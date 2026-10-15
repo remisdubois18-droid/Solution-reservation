@@ -1,0 +1,178 @@
+"""Protections du parcours public : limitation de débit, jetons signés, contrôle d'origine.
+
+Pourquoi des jetons signés et pas seulement la session ?
+Dans la version intégrable (/integre/), la page est affichée dans une iframe
+d'un autre site. Les navigateurs (Safari, Firefox, Chrome en navigation
+privée…) refusent alors les cookies : ni la session, ni le cookie CSRF ne
+sont utilisables. Le parcours « intégré » ne dépend donc d'aucun cookie : il
+s'appuie sur des jetons signés par le serveur (django.core.signing), qui
+n'ont besoin d'aucun stockage côté navigateur.
+"""
+
+import secrets
+import time
+from urllib.parse import urlsplit
+
+from django.core import signing
+
+from core import security
+
+# --- Limitation de débit (par adresse IP réelle) ------------------------------
+# Chaque valeur est une constante nommée pour être facile à ajuster.
+CONSULT_LIMIT = 60  # consultations (disponibilités, formulaire) …
+CONSULT_WINDOW = 10 * 60  # … par fenêtre de 10 minutes
+BOOKING_LIMIT = 8  # tentatives de réservation …
+BOOKING_WINDOW = 60 * 60  # … par heure
+LOG_LIMIT = 3  # lignes de journal de sécurité par adresse, par type et par fenêtre de 10 minutes
+LOG_WINDOW = 10 * 60
+
+# --- Jetons signés -------------------------------------------------------------
+FORM_TOKEN_SALT = "public.formulaire"
+FORM_TOKEN_MAX_AGE = 3 * 60 * 60  # un formulaire reste utilisable 3 heures
+SUCCESS_TOKEN_SALT = "public.confirmation"
+SUCCESS_TOKEN_MAX_AGE = 10 * 60  # le lien de confirmation (version intégrée) vit 10 minutes
+TOKEN_MAX_LENGTH = 200  # on refuse tout de suite un jeton plus long : ce n'est pas le nôtre
+
+# --- Mémoire de la dernière réservation (page « merci ») ---------------------
+SESSION_KEY = "public_derniere_reservation"
+SESSION_MAX_AGE = 30 * 60  # la page de confirmation n'est consultable que 30 minutes
+
+# Préfixe des clés d'idempotence : les réservations faites par un agent n'utilisent pas le même.
+IDEMPOTENCY_PREFIX = "web-"
+
+
+# ---------------------------------------------------------------------------
+# Limitation de débit et journal
+# ---------------------------------------------------------------------------
+
+
+def _ip(request):
+    return getattr(request, "client_ip", None) or "inconnue"
+
+
+def log_throttled(request, kind, **detail):
+    """Écrit dans le journal de sécurité, mais pas plus de quelques lignes par adresse.
+
+    Sans cette précaution, un robot pourrait remplir le journal (et la base)
+    en envoyant des milliers de requêtes refusées.
+    """
+    if security.allow(f"public:log:{kind}:{_ip(request)}", LOG_LIMIT, LOG_WINDOW):
+        security.log_event(kind, request, **detail)
+
+
+def consult_allowed(request):
+    """Vrai si cette adresse n'a pas dépassé son quota de consultations."""
+    if security.allow(f"public:consult:{_ip(request)}", CONSULT_LIMIT, CONSULT_WINDOW):
+        return True
+    log_throttled(request, "public_rate_limited", scope="consultation")
+    return False
+
+
+def booking_allowed(request):
+    """Vrai si cette adresse n'a pas dépassé son quota de tentatives de réservation."""
+    if security.allow(f"public:book:{_ip(request)}", BOOKING_LIMIT, BOOKING_WINDOW):
+        return True
+    log_throttled(request, "public_rate_limited", scope="reservation")
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Jeton du formulaire (clé d'idempotence)
+# ---------------------------------------------------------------------------
+
+
+def _signer(salt):
+    return signing.TimestampSigner(salt=salt)
+
+
+def new_form_token():
+    """Jeton à placer dans le champ caché du formulaire.
+
+    Il contient une clé aléatoire (la « clé d'idempotence ») signée par le
+    serveur : une famille ne peut pas inventer sa propre clé, et deux envois
+    du même formulaire (double clic, renvoi) portent la même clé, donc ne
+    créent qu'une seule réservation.
+    """
+    return _signer(FORM_TOKEN_SALT).sign(secrets.token_hex(16))
+
+
+def read_form_token(token):
+    """Renvoie la clé contenue dans le jeton, ou None s'il est absent, falsifié ou périmé."""
+    if not token or len(token) > TOKEN_MAX_LENGTH:
+        return None
+    try:
+        return _signer(FORM_TOKEN_SALT).unsign(token, max_age=FORM_TOKEN_MAX_AGE)
+    except signing.BadSignature:  # SignatureExpired en est une sous-classe
+        return None
+
+
+def idempotency_key(form_key):
+    """Clé enregistrée avec la réservation (champ Booking.idempotency_key, 64 caractères au plus)."""
+    return IDEMPOTENCY_PREFIX + form_key
+
+
+# ---------------------------------------------------------------------------
+# Retrouver la réservation sur la page « merci »
+# ---------------------------------------------------------------------------
+
+
+def new_success_token(booking_id):
+    """Jeton court pour la version intégrée (sans cookie) : il contient seulement l'identifiant."""
+    return _signer(SUCCESS_TOKEN_SALT).sign(str(booking_id))
+
+
+def read_success_token(token):
+    """Identifiant de réservation contenu dans le jeton, ou None s'il est invalide ou périmé."""
+    if not token or len(token) > TOKEN_MAX_LENGTH:
+        return None
+    try:
+        value = _signer(SUCCESS_TOKEN_SALT).unsign(token, max_age=SUCCESS_TOKEN_MAX_AGE)
+        return int(value)
+    except (signing.BadSignature, ValueError):
+        return None
+
+
+def remember_in_session(request, booking_id):
+    """Mémorise la réservation dans la session (parcours en page autonome)."""
+    request.session[SESSION_KEY] = {"id": booking_id, "at": int(time.time())}
+
+
+def recall_from_session(request):
+    """Identifiant mémorisé dans la session, s'il existe et s'il est récent, sinon None."""
+    saved = request.session.get(SESSION_KEY)
+    if not isinstance(saved, dict):
+        return None
+    try:
+        booking_id, saved_at = int(saved["id"]), int(saved["at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if time.time() - saved_at > SESSION_MAX_AGE:
+        return None
+    return booking_id
+
+
+# ---------------------------------------------------------------------------
+# Contrôle d'origine (version intégrée)
+# ---------------------------------------------------------------------------
+
+
+def same_origin_post(request):
+    """Vrai si l'envoi du formulaire vient bien d'une page de ce service.
+
+    Dans la version intégrée on ne peut pas utiliser le cookie CSRF de Django
+    (voir l'en-tête de ce fichier). On vérifie donc l'en-tête « Origin » que
+    le navigateur ajoute à tout envoi de formulaire : une page d'un autre site
+    qui tenterait d'envoyer un formulaire à la place d'une famille serait
+    refusée. À défaut d'« Origin » (très vieux navigateurs), on se rabat sur
+    « Sec-Fetch-Site » ; sans aucun des deux, on laisse passer car le jeton
+    signé du formulaire et la preuve anti-robot restent exigés.
+    """
+    origin = request.META.get("HTTP_ORIGIN")
+    if origin is not None:
+        # On compare l'hôte (et le port) seulement : derrière un frontal, le
+        # schéma vu par Django peut différer de celui du navigateur.
+        return urlsplit(origin).netloc.lower() == request.get_host().lower()
+    fetch_site = request.META.get("HTTP_SEC_FETCH_SITE")
+    if fetch_site is not None:
+        return fetch_site == "same-origin"
+    return True

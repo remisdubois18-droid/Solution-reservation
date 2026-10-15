@@ -1,0 +1,11 @@
+{% load public_extras %}
+{% comment %}Rappel du professeur choisi. Variables attendues : teacher, multiple_teachers.{% endcomment %}
+<div class="chosen-teacher">
+  <span class="avatar avatar-teacher" style="{{ teacher|teacher_style }}" aria-hidden="true">{{ teacher.initials }}</span>
+  <div>
+    <span class="overline">Professeur choisi</span>
+    <strong>{{ teacher.display_name }}</strong>
+    {% if teacher.discipline %}<span class="teacher-discipline">{{ teacher.discipline }}</span>{% endif %}
+  </div>
+  {% if multiple_teachers %}<a class="text-button" href="{% url 'public:home' %}">Changer de professeur</a>{% endif %}
+</div>

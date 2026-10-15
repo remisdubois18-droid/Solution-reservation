@@ -1,0 +1,104 @@
+{% extends "public/base_public.html" %}
+{% load public_extras %}
+{% block title %}Disponibilités de {{ teacher.display_name }}{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
+      <h1>Choisir un créneau</h1>
+      <p>Sélectionnez un jour, puis un horaire. Choisir un créneau ne réserve rien&nbsp;: vous confirmerez à l'étape suivante.</p>
+    </div>
+  </div>
+  {% include "public/_steps.html" %}
+  {% include "public/_teacher_bar.html" %}
+  <div class="reservation-layout">
+    <section class="panel panel-padded" aria-labelledby="week-title">
+      <div class="date-toolbar">
+        <h2 id="week-title">{{ week_title }}</h2>
+        <div class="date-tools" role="group" aria-label="Changer de semaine">
+          {% if previous_url %}
+            <a class="button secondary" href="{{ previous_url }}">{% icon "left" %}<span>Semaine précédente</span></a>
+          {% else %}
+            <button class="button secondary" type="button" disabled>{% icon "left" %}<span>Semaine précédente</span></button>
+          {% endif %}
+          {% if is_current_week %}
+            <button class="button secondary" type="button" disabled>Cette semaine</button>
+          {% else %}
+            <a class="button secondary" href="{{ current_week_url }}">Cette semaine</a>
+          {% endif %}
+          {% if next_url %}
+            <a class="button secondary" href="{{ next_url }}"><span>Semaine suivante</span>{% icon "right" %}</a>
+          {% else %}
+            <button class="button secondary" type="button" disabled><span>Semaine suivante</span>{% icon "right" %}</button>
+          {% endif %}
+        </div>
+      </div>
+
+      <form class="date-jump" method="get" action="{% url 'public:availability' teacher_id=teacher.pk %}">
+        <div class="field">
+          <label for="date-saisie">Aller à une date</label>
+          <input type="date" id="date-saisie" name="jour" min="{{ date_min }}" max="{{ date_max }}" value="{{ date_value }}" aria-describedby="date-aide">
+        </div>
+        <button class="button secondary" type="submit">Afficher cette date</button>
+        <span class="field-help date-help" id="date-aide">Réservations ouvertes jusqu'au {{ horizon_label }}. Si votre navigateur n'affiche pas de calendrier, saisissez la date au format JJ/MM/AAAA.</span>
+      </form>
+
+      <ul class="week-strip" role="list" aria-label="Jours de la semaine, avec le nombre de créneaux libres">
+        {% for d in days %}
+          <li>
+            {% if d.url %}
+              <a class="day-button{% if d.is_selected %} selected{% endif %}{% if d.is_today %} today{% endif %}" href="{{ d.url }}"{% if d.is_selected %} aria-current="true"{% endif %}>{% include "public/_day_label.html" %}</a>
+            {% else %}
+              <span class="day-button is-disabled{% if d.is_selected %} selected{% endif %}{% if d.is_today %} today{% endif %}">{% include "public/_day_label.html" %}</span>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+
+      <div class="availability-caption">
+        <span>{% icon "check" %} Uniquement les créneaux disponibles</span>
+        <span>Heure de Paris</span>
+      </div>
+
+      <section id="creneaux" class="slots-section" tabindex="-1" aria-labelledby="slots-title">
+        {% if not week_has_slots %}
+          <div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">{% icon "calendar" %}</div>
+            <h3 id="slots-title">Aucun créneau disponible cette semaine</h3>
+            {% if next_week %}
+              <p>Le prochain créneau libre de {{ teacher.display_name }} se trouve la semaine du {{ next_week.label }}.</p>
+              <a class="button" href="{{ next_week.url }}">Voir la semaine du {{ next_week.label }} {% icon "right" %}</a>
+            {% else %}
+              <p>Aucun créneau n'est ouvert pour le moment. Contactez le conservatoire pour organiser votre rendez-vous.</p>
+              {% include "public/_contact.html" %}
+            {% endif %}
+          </div>
+        {% elif slots %}
+          <div class="slots-head">
+            <h3 id="slots-title">Créneaux du {{ selected_day|local_day }}</h3>
+            <span class="duration-pill">{{ slots|length }} créneau{{ slots|length|pluralize:"x" }} · {{ duration }} min</span>
+          </div>
+          <ul class="slot-grid" role="list">
+            {% for item in slots %}
+              <li>
+                <a class="slot-button" href="{{ item.url }}">
+                  <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}</span>
+                  <span class="sr-only">, {{ item.slot.duration }} minutes, réserver ce créneau</span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">{% icon "calendar" %}</div>
+            <h3 id="slots-title">Aucun créneau libre ce jour-là</h3>
+            <p>Choisissez un autre jour de la semaine parmi ceux qui affichent des créneaux, ou changez de semaine.</p>
+          </div>
+        {% endif %}
+      </section>
+    </section>
+    {% include "public/_help.html" %}
+  </div>
+</div>
+{% endblock %}

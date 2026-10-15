@@ -1,0 +1,525 @@
+"""Vues du parcours public de réservation (EF-01 à EF-09).
+
+Les mêmes vues servent deux adresses :
+- la page autonome (espace de noms « public »),
+- la version intégrable dans le site d'un tiers (espace de noms « embed », /integre/).
+
+Ne codez jamais une adresse en dur : utilisez `url_for()` dans les vues et
+`{% url 'public:…' %}` dans les gabarits. Django choisit tout seul l'espace de
+noms de la page en cours, donc tous les liens restent dans /integre/ quand
+la page est intégrée.
+
+Le parcours : accueil (choix du professeur) → disponibilités (choix du
+créneau) → formulaire de l'élève → page de confirmation. Rien n'est
+enregistré avant l'envoi du formulaire.
+"""
+
+import datetime as dt
+
+from django.http import HttpResponseRedirect
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import urlencode
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
+from django.views.decorators.http import require_http_methods, require_safe
+
+from core import antirobot, security, timeutils
+from core.models import Booking, SiteSettings, Teacher
+from core.services import availability as availability_service
+from core.services.booking import BookingError, LimitReached, SlotUnavailable, create_booking
+
+from . import planning, protection
+from .forms import BookingForm
+
+# Nom du champ piège (honeypot) : invisible pour les familles, rempli par les robots.
+HONEYPOT_FIELD = "site_web"
+
+STEP_LABELS = ["Professeur", "Disponibilités", "L'élève", "Réservation"]
+STEP_TEACHER, STEP_SLOT, STEP_STUDENT, STEP_DONE = range(4)
+
+# Messages affichés en haut du formulaire quand la réservation n'a pas abouti.
+# "contact" = afficher aussi les coordonnées du conservatoire.
+NOTICE_SLOT_TAKEN = {
+    "title": "Ce créneau n'est plus disponible",
+    "text": "Il vient d'être réservé par une autre personne ou n'est plus ouvert. "
+    "Vos informations sont conservées : choisissez un autre créneau ci-dessous.",
+}
+NOTICE_VERIFICATION = {
+    "title": "La vérification de sécurité n'a pas abouti",
+    "text": "Votre réservation n'a pas été enregistrée. Vos informations sont conservées : "
+    "patientez quelques secondes puis confirmez à nouveau. Si le problème continue, "
+    "vérifiez que JavaScript est activé dans votre navigateur ou contactez le conservatoire.",
+    "contact": True,
+}
+NOTICE_RATE_LIMIT = {
+    "title": "Trop de tentatives depuis votre connexion",
+    "text": "Pour protéger le service, le nombre de réservations par heure est limité. "
+    "Vos informations sont conservées : réessayez un peu plus tard ou contactez le conservatoire.",
+    "contact": True,
+}
+NOTICE_EXPIRED = {
+    "title": "Le formulaire est resté ouvert trop longtemps",
+    "text": "Par sécurité, il a été renouvelé. Vos informations sont conservées : "
+    "vérifiez-les puis confirmez à nouveau la réservation.",
+}
+NOTICE_ALREADY_USED = {
+    "title": "Cette demande a déjà été traitée",
+    "text": "Le rendez-vous correspondant a été annulé depuis. Si vous souhaitez réserver à nouveau, "
+    "confirmez de nouveau : vos informations sont conservées.",
+}
+NOTICE_LIMIT_REACHED = {
+    "title": "Réservation impossible en ligne pour le moment",
+    "text": "Cette adresse e-mail ne peut pas être utilisée pour une nouvelle réservation en ligne. "
+    "Contactez le conservatoire pour organiser un rendez-vous supplémentaire.",
+    "contact": True,
+}
+NOTICE_GENERIC = {
+    "title": "La réservation n'a pas pu être enregistrée",
+    "text": "Aucun rendez-vous n'a été créé. Vos informations sont conservées : réessayez ou contactez le conservatoire.",
+    "contact": True,
+}
+NOTICE_PICK_SLOT = {
+    "title": "Aucun créneau choisi",
+    "text": "Sélectionnez l'un des créneaux proposés, puis validez.",
+}
+
+
+# ---------------------------------------------------------------------------
+# Petits outils communs
+# ---------------------------------------------------------------------------
+
+
+def is_embed(request):
+    """Vrai si la page est affichée par la version intégrable (/integre/)."""
+    return request.resolver_match.namespace == "embed"
+
+
+def url_for(request, name, query=None, **kwargs):
+    """Adresse d'une page du parcours, dans l'espace de noms de la page en cours.
+
+    `query` est un dictionnaire de paramètres d'adresse ; `kwargs` les
+    arguments du chemin (teacher_id…). `redirect("public:…")` ne convient pas
+    ici : il ignorerait l'espace de noms et renverrait vers /… depuis /integre/.
+    """
+    url = reverse(f"public:{name}", kwargs=kwargs, current_app=request.resolver_match.namespace)
+    return f"{url}?{urlencode(query)}" if query else url
+
+
+def get_active_teacher(teacher_id):
+    """Professeur proposé au public, ou erreur 404 (professeur inconnu ou désactivé)."""
+    return get_object_or_404(Teacher, pk=teacher_id, active=True)
+
+
+def has_several_teachers():
+    """Vrai s'il y a plusieurs professeurs actifs : « Changer de professeur » n'a de sens que dans ce cas."""
+    return Teacher.objects.filter(active=True).count() > 1
+
+
+def booking_period(site_settings):
+    """(aujourd'hui, dernier jour réservable) en heure de Paris."""
+    today = timeutils.local_today()
+    return today, today + dt.timedelta(days=site_settings.booking_horizon_days)
+
+
+def steps_for(current):
+    """Les 4 étapes du fil d'Ariane avec leur état (terminée, en cours ou à venir)."""
+    steps = []
+    for index, label in enumerate(STEP_LABELS):
+        state = "complete" if index < current else "active" if index == current else ""
+        steps.append({"number": index + 1, "label": label, "state": state})
+    return steps
+
+
+def base_context(current_step, **extra):
+    context = {"steps": steps_for(current_step)}
+    context.update(extra)
+    return context
+
+
+def show_message(request, status, title, text, extra_headers=None):
+    """Page de message simple (trop de demandes, envoi refusé…)."""
+    response = render(request, "public/message.html", {"title": title, "text": text}, status=status)
+    for header, value in (extra_headers or {}).items():
+        response[header] = value
+    return response
+
+
+def too_many_requests(request):
+    return show_message(
+        request,
+        429,
+        "Trop de demandes",
+        "Vous avez consulté ce service très souvent en peu de temps. Patientez quelques minutes avant de réessayer.",
+        {"Retry-After": str(protection.CONSULT_WINDOW)},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Étape 1 : choix du professeur
+# ---------------------------------------------------------------------------
+
+
+@require_safe
+def home(request):
+    """Liste des professeurs actifs. Avec un seul professeur, l'étape est validée automatiquement."""
+    teachers = list(Teacher.objects.filter(active=True))
+    if len(teachers) == 1:
+        return redirect(url_for(request, "availability", teacher_id=teachers[0].pk))
+    return render(request, "public/home.html", base_context(STEP_TEACHER, teachers=teachers))
+
+
+# ---------------------------------------------------------------------------
+# Étape 2 : disponibilités
+# ---------------------------------------------------------------------------
+
+
+@never_cache
+@require_safe
+def availability(request, teacher_id):
+    """Semaine de disponibilités d'un professeur, jour choisi et liste de ses créneaux libres."""
+    teacher = get_active_teacher(teacher_id)
+    if not protection.consult_allowed(request):
+        return too_many_requests(request)
+    site_settings = SiteSettings.load()
+    today, last_day = booking_period(site_settings)
+
+    week_start = planning.requested_week(request.GET, today, last_day)
+    week_days = [week_start + dt.timedelta(days=offset) for offset in range(7)]
+    # Une seule passe de calcul pour toute la semaine (trois requêtes SQL en tout).
+    slots_by_day = availability_service.free_slots_by_day(teacher, week_days[0], week_days[-1], settings=site_settings)
+    # Hors période réservable (jours passés, au-delà de l'horizon) il n'y a jamais de créneau.
+    counts = {day: len(slots_by_day[day]) if today <= day <= last_day else 0 for day in week_days}
+
+    selected_day = planning.requested_day(request.GET, week_start)
+    if selected_day is not None and not today <= selected_day <= last_day:
+        selected_day = None
+    if selected_day is None:
+        # Par défaut, le premier jour de la semaine qui a des créneaux libres.
+        selected_day = next((day for day in week_days if counts[day]), None)
+
+    def day_url(day):
+        query = {"semaine": week_start.isoformat(), "jour": day.isoformat()}
+        return url_for(request, "availability", query, teacher_id=teacher.pk) + "#creneaux"
+
+    days = [
+        {
+            "date": day,
+            "short": timeutils.WEEKDAY_NAMES[day.weekday()][:3],
+            "long": timeutils.format_day(day, with_year=False),
+            "number": day.day,
+            "count": counts[day],
+            "is_today": day == today,
+            "is_selected": day == selected_day,
+            "url": day_url(day) if counts[day] else None,
+        }
+        for day in week_days
+    ]
+
+    slots = []
+    if selected_day is not None and counts[selected_day]:
+        for slot in slots_by_day[selected_day]:
+            slots.append(
+                {"slot": slot, "url": url_for(request, "booking_form", {"debut": slot.iso}, teacher_id=teacher.pk)}
+            )
+
+    first_monday = timeutils.monday_of(today)
+    is_current_week = week_start == first_monday
+    previous_url = None
+    if week_start > first_monday:
+        previous_url = url_for(
+            request, "availability", {"semaine": (week_start - dt.timedelta(days=7)).isoformat()}, teacher_id=teacher.pk
+        )
+    next_url = None
+    if week_start + dt.timedelta(days=7) <= last_day:
+        next_url = url_for(
+            request, "availability", {"semaine": (week_start + dt.timedelta(days=7)).isoformat()}, teacher_id=teacher.pk
+        )
+
+    # Aucun créneau cette semaine : on cherche la prochaine semaine qui en a.
+    next_week = None
+    if not any(counts.values()):
+        monday = planning.next_week_with_slots(teacher, week_start + dt.timedelta(days=7), last_day, site_settings)
+        if monday is not None:
+            next_week = {
+                "label": planning.week_label(monday),
+                "url": url_for(request, "availability", {"semaine": monday.isoformat()}, teacher_id=teacher.pk),
+            }
+
+    context = base_context(
+        STEP_SLOT,
+        teacher=teacher,
+        multiple_teachers=has_several_teachers(),
+        week_title=f"Semaine du {planning.week_label(week_start)}",
+        days=days,
+        selected_day=selected_day,
+        slots=slots,
+        duration=teacher.default_duration,
+        previous_url=previous_url,
+        next_url=next_url,
+        current_week_url=url_for(request, "availability", teacher_id=teacher.pk),
+        is_current_week=is_current_week,
+        next_week=next_week,
+        week_has_slots=any(counts.values()),
+        date_min=today.isoformat(),
+        date_max=last_day.isoformat(),
+        horizon_label=timeutils.format_day(last_day),
+        date_value=(selected_day or max(week_start, today)).isoformat(),
+    )
+    return render(request, "public/availability.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Étape 3 : formulaire de l'élève, puis enregistrement
+# ---------------------------------------------------------------------------
+
+
+def _initial_form(post):
+    """Formulaire non validé qui reprend les saisies, sans afficher d'erreur."""
+    return BookingForm(initial={name: post.get(name, "") for name in BookingForm.base_fields})
+
+
+def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_start=None, notice=None, status=200):
+    """Affiche le formulaire avec le récapitulatif du créneau.
+
+    - `starts_at` : créneau demandé. S'il n'est plus libre, on affiche le
+      message « créneau plus disponible » et des créneaux proches.
+    - `lost_start` : créneau que l'on sait déjà indisponible (conflit à l'enregistrement).
+    Sans créneau valide, la famille choisit un autre créneau : ses saisies sont conservées.
+    """
+    slot = None
+    if starts_at is not None:
+        slot = availability_service.find_slot(teacher, starts_at, settings=site_settings)
+        if slot is None:
+            lost_start, notice = starts_at, NOTICE_SLOT_TAKEN
+    today, last_day = booking_period(site_settings)
+
+    alternatives = []
+    back_query = None
+    if slot is not None:
+        day = timeutils.to_local(slot.starts_at).date()
+        back_query = {"semaine": timeutils.monday_of(day).isoformat(), "jour": day.isoformat()}
+    else:
+        around = timeutils.to_local(lost_start).date() if lost_start is not None else today
+        alternatives = planning.alternative_slots(teacher, around, today, last_day, site_settings)
+    back_url = url_for(request, "availability", back_query, teacher_id=teacher.pk)
+    if back_query:
+        back_url += "#creneaux"
+
+    form.link_errors_to_fields()
+    context = base_context(
+        STEP_STUDENT,
+        teacher=teacher,
+        multiple_teachers=has_several_teachers(),
+        form=form,
+        error_list=form.error_list(),
+        notice=notice,
+        slot=slot,
+        alternatives=alternatives,
+        token=protection.new_form_token(),
+        honeypot_field=HONEYPOT_FIELD,
+        back_url=back_url,
+    )
+    response = render(request, "public/booking_form.html", context, status=status)
+    # Avec « Referrer-Policy: no-referrer » (réglage général du site), les navigateurs envoient
+    # « Origin: null » à l'envoi d'un formulaire, même vers le même site : le contrôle CSRF
+    # de Django et le contrôle d'origine de la version intégrée refuseraient alors toutes les
+    # réservations. « same-origin » envoie la vraie origine à ce site et rien aux autres.
+    response["Referrer-Policy"] = "same-origin"
+    return response
+
+
+def _show_booking_form(request, teacher):
+    """GET : affiche le formulaire. Le clic sur un créneau n'enregistre rien."""
+    if not protection.consult_allowed(request):
+        return too_many_requests(request)
+    site_settings = SiteSettings.load()
+    today, last_day = booking_period(site_settings)
+    starts_at = planning.parse_start(request.GET.get("debut"), today, last_day)
+    if starts_at is None:
+        return redirect(url_for(request, "availability", teacher_id=teacher.pk))
+    return _render_form(request, teacher, BookingForm(), site_settings, starts_at=starts_at)
+
+
+def _booking_by_key(form_key):
+    return (
+        Booking.objects.select_related("teacher")
+        .filter(idempotency_key=protection.idempotency_key(form_key))
+        .first()
+    )
+
+
+def _booking_done(request, booking):
+    """Réservation enregistrée : on redirige (POST → redirection → GET) vers la page de confirmation.
+
+    - Page autonome : l'identifiant est mémorisé dans la session.
+    - Version intégrable : pas de cookie fiable en iframe, on passe par un jeton signé et court dans l'adresse.
+    """
+    if is_embed(request):
+        return HttpResponseRedirect(url_for(request, "success", {"r": protection.new_success_token(booking.pk)}))
+    protection.remember_in_session(request, booking.pk)
+    return HttpResponseRedirect(url_for(request, "success"))
+
+
+def _submit_booking_form(request, teacher):
+    """POST : vérifie, puis enregistre la réservation.
+
+    Ordre des contrôles (du moins coûteux au plus coûteux) :
+    origine (version intégrée) → champ piège → jeton du formulaire →
+    renvoi d'un formulaire déjà traité → changement de créneau →
+    preuve anti-robot → limitation de débit → validation → enregistrement.
+    """
+    post = request.POST
+    if is_embed(request) and not protection.same_origin_post(request):
+        protection.log_throttled(request, "public_origin_refused")
+        return show_message(request, 403, "Envoi refusé", "Cette demande ne provient pas de ce service.")
+
+    site_settings = SiteSettings.load()
+    today, last_day = booking_period(site_settings)
+    starts_at = planning.parse_start(post.get("debut"), today, last_day)
+
+    # 1. Champ piège : un robot le remplit, pas une famille. Même message qu'un échec anti-robot.
+    if post.get(HONEYPOT_FIELD):
+        protection.log_throttled(request, "public_honeypot", teacher=teacher.pk)
+        return _render_form(
+            request, teacher, _initial_form(post), site_settings, starts_at=starts_at,
+            notice=NOTICE_VERIFICATION, status=400,
+        )
+
+    # 2. Jeton du formulaire (il porte la clé d'idempotence).
+    form_key = protection.read_form_token(post.get("jeton"))
+    if form_key is None:
+        return _render_form(
+            request, teacher, _initial_form(post), site_settings, starts_at=starts_at, notice=NOTICE_EXPIRED
+        )
+
+    # 3. Renvoi d'un formulaire déjà enregistré (double clic, actualisation de la page, réponse perdue).
+    previous = _booking_by_key(form_key)
+    if previous is not None:
+        if previous.status != Booking.Status.CANCELLED:
+            return _booking_done(request, previous)
+        return _render_form(
+            request, teacher, _initial_form(post), site_settings, starts_at=starts_at, notice=NOTICE_ALREADY_USED
+        )
+
+    # 4. Choix d'un autre créneau : on réaffiche le formulaire, rien n'est enregistré.
+    if "choisir_creneau" in post:
+        if not protection.consult_allowed(request):
+            return too_many_requests(request)
+        chosen = planning.parse_start(post.get("autre_creneau"), today, last_day)
+        notice = None if chosen is not None else NOTICE_PICK_SLOT
+        return _render_form(
+            request, teacher, _initial_form(post), site_settings, starts_at=chosen, lost_start=starts_at, notice=notice
+        )
+
+    if starts_at is None:
+        return redirect(url_for(request, "availability", teacher_id=teacher.pk))
+
+    # 5. Preuve anti-robot (à usage unique : elle est consommée ici).
+    if not antirobot.verify(post.get("antirobot", "")):
+        protection.log_throttled(request, "public_antirobot_failed", teacher=teacher.pk)
+        return _render_form(
+            request, teacher, _initial_form(post), site_settings, starts_at=starts_at,
+            notice=NOTICE_VERIFICATION, status=400,
+        )
+
+    # 6. Limitation de débit par adresse IP.
+    if not protection.booking_allowed(request):
+        response = _render_form(
+            request, teacher, _initial_form(post), site_settings, starts_at=starts_at,
+            notice=NOTICE_RATE_LIMIT, status=429,
+        )
+        response["Retry-After"] = str(protection.BOOKING_WINDOW)
+        return response
+
+    # 7. Validation des champs.
+    form = BookingForm(post)
+    if not form.is_valid():
+        return _render_form(request, teacher, form, site_settings, starts_at=starts_at)
+
+    # 8. Enregistrement (revérifie le créneau dans une transaction).
+    try:
+        booking, created = create_booking(
+            teacher_id=teacher.pk,
+            starts_at=starts_at,
+            student=form.student_input(),
+            idempotency_key=protection.idempotency_key(form_key),
+        )
+    except SlotUnavailable:
+        # Deux envois simultanés du même formulaire : si l'autre a gagné, c'est un succès.
+        twin = _booking_by_key(form_key)
+        if twin is not None:
+            return _booking_done(request, twin)
+        return _render_form(request, teacher, form, site_settings, lost_start=starts_at, notice=NOTICE_SLOT_TAKEN)
+    except LimitReached:
+        return _render_form(request, teacher, form, site_settings, starts_at=starts_at, notice=NOTICE_LIMIT_REACHED)
+    except BookingError:
+        return _render_form(request, teacher, form, site_settings, starts_at=starts_at, notice=NOTICE_GENERIC)
+
+    if created:
+        security.log_event("public_booking_created", request, booking=booking.pk, teacher=teacher.pk)
+    return _booking_done(request, booking)
+
+
+def _booking_form(request, teacher_id):
+    teacher = get_active_teacher(teacher_id)
+    if request.method == "POST":
+        return _submit_booking_form(request, teacher)
+    return _show_booking_form(request, teacher)
+
+
+# Version de la vue protégée par le contrôle CSRF standard de Django.
+_booking_form_with_csrf = csrf_protect(_booking_form)
+
+
+@csrf_exempt
+@never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def booking_form(request, teacher_id):
+    """Formulaire de réservation (GET) et enregistrement (POST).
+
+    Page autonome : contrôle CSRF standard de Django (cookie + champ caché).
+    Version intégrable : pas de cookie CSRF possible dans une iframe d'un autre
+    site. Le contrôle est remplacé par la vérification de l'en-tête « Origin »
+    et par le jeton signé du formulaire (voir public/protection.py). C'est
+    pourquoi la vue est exemptée du contrôle automatique (csrf_exempt) :
+    le contrôle est refait ici à la main, jamais supprimé.
+    """
+    if is_embed(request):
+        return _booking_form(request, teacher_id)
+    return _booking_form_with_csrf(request, teacher_id)
+
+
+# ---------------------------------------------------------------------------
+# Étape 4 : confirmation
+# ---------------------------------------------------------------------------
+
+
+@never_cache
+@require_safe
+def success(request):
+    """Page « merci ». La réservation est retrouvée par la session (page autonome) ou par un jeton signé
+    et court (version intégrable) : jamais par sa référence, que n'importe qui pourrait essayer de deviner.
+    """
+    if is_embed(request):
+        booking_id = protection.read_success_token(request.GET.get("r"))
+    else:
+        booking_id = protection.recall_from_session(request)
+    booking = None
+    if booking_id is not None:
+        booking = (
+            Booking.objects.select_related("teacher")
+            .filter(pk=booking_id, source=Booking.Source.PUBLIC, anonymized_at__isnull=True)
+            .exclude(status=Booking.Status.CANCELLED)
+            .first()
+        )
+    if booking is None:
+        return redirect(url_for(request, "home"))
+    context = base_context(
+        STEP_DONE,
+        booking=booking,
+        teacher=booking.teacher,
+        multiple_teachers=has_several_teachers(),
+        new_booking_url=url_for(request, "availability", teacher_id=booking.teacher_id),
+    )
+    return render(request, "public/success.html", context)

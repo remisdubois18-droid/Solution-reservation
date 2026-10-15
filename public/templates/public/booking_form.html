@@ -1,0 +1,142 @@
+{% extends "public/base_public.html" %}
+{% load public_extras %}
+{% block title %}{% if notice or error_list %}Erreur&nbsp;: {% endif %}Informations de l'élève{% endblock %}
+{% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block public_scripts %}
+  {% if slot %}<script src="{% static 'resco/js/antirobot.js' %}" defer></script>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
+      <h1>Réserver ce créneau</h1>
+      <p>Renseignez les informations de l'élève, vérifiez le récapitulatif puis confirmez la réservation.</p>
+    </div>
+  </div>
+  {% include "public/_steps.html" %}
+  {% include "public/_teacher_bar.html" %}
+
+  <div id="booking-panel" class="booking-step">
+    {% if notice %}
+      <div class="error-summary" role="alert" tabindex="-1" data-focus-on-load aria-labelledby="notice-title">
+        <h2 id="notice-title">{{ notice.title }}</h2>
+        <p>{{ notice.text }}</p>
+        {% if notice.contact %}{% include "public/_contact.html" %}{% endif %}
+      </div>
+    {% endif %}
+    {% if error_list %}
+      <div class="error-summary" role="alert" tabindex="-1"{% if not notice %} data-focus-on-load{% endif %} aria-labelledby="errors-title">
+        <h2 id="errors-title">Le formulaire contient {{ error_list|length }} erreur{{ error_list|length|pluralize }}</h2>
+        <ul>
+          {% for field_id, label, message in error_list %}
+            <li><a href="#{{ field_id }}">{{ label }}&nbsp;: {{ message }}</a></li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <section class="panel form-panel" aria-label="Votre réservation">
+      {% if slot %}
+        <div class="selected-summary">
+          <span class="overline">Votre créneau</span>
+          <div class="teacher-name">{{ teacher.display_name }}</div>
+          <div class="summary-date">{{ slot.starts_at|local_day|capfirst_fr }}</div>
+          <div class="summary-time">{{ slot.start_label }} – {{ slot.end_label }} <span class="small">· {{ slot.duration }} min</span></div>
+        </div>
+      {% endif %}
+
+      <form class="form-content" method="post" action="{% url 'public:booking_form' teacher_id=teacher.pk %}">
+        {% comment %}
+        Page autonome : jeton CSRF de Django. Version intégrable : pas de cookie possible
+        dans une iframe d'un autre site, la protection repose sur le jeton signé ci-dessous.
+        {% endcomment %}
+        {% if not is_embed %}{% csrf_token %}{% endif %}
+        <input type="hidden" name="jeton" value="{{ token }}">
+        {% if slot %}
+          <input type="hidden" name="debut" value="{{ slot.iso }}">
+          <input type="hidden" name="antirobot" value="" data-antirobot="{% url 'antirobot_challenge' %}">
+        {% endif %}
+        <div class="honeypot" aria-hidden="true">
+          <label for="id_{{ honeypot_field }}">Ne pas remplir ce champ</label>
+          <input type="text" name="{{ honeypot_field }}" id="id_{{ honeypot_field }}" value="" tabindex="-1" autocomplete="off">
+        </div>
+
+        {% if not slot %}
+          <section class="alternatives" aria-labelledby="alternatives-title">
+            <h2 id="alternatives-title">Choisissez un autre créneau</h2>
+            {% if alternatives %}
+              <p class="subtle">Voici les prochains créneaux libres de {{ teacher.display_name }}. Choisir un créneau ne réserve rien&nbsp;: vous confirmerez ensuite.</p>
+              {% for group in alternatives %}
+                <fieldset class="slot-day">
+                  <legend>{{ group.day|local_day|capfirst_fr }}</legend>
+                  <ul class="slot-grid" role="list">
+                    {% for item in group.slots %}
+                      <li>
+                        <label class="slot-choice">
+                          <input class="slot-radio sr-only" type="radio" name="autre_creneau" value="{{ item.iso }}">
+                          <span class="slot-button"><span>{{ item.start_label }}</span><span class="slot-end">– {{ item.end_label }}</span><span class="sr-only">, {{ item.duration }} minutes</span></span>
+                        </label>
+                      </li>
+                    {% endfor %}
+                  </ul>
+                </fieldset>
+              {% endfor %}
+              <div class="button-row">
+                <button class="button" type="submit" name="choisir_creneau" value="1" formnovalidate>Continuer avec ce créneau {% icon "right" %}</button>
+              </div>
+            {% else %}
+              <p>Aucun autre créneau n'est libre prochainement pour ce professeur. Contactez le conservatoire pour organiser votre rendez-vous.</p>
+              {% include "public/_contact.html" %}
+              <p><a href="{{ back_url }}">Voir les disponibilités de {{ teacher.display_name }}</a></p>
+            {% endif %}
+          </section>
+        {% endif %}
+
+        <h2>Les informations de l'élève</h2>
+        <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
+        <div class="form-grid">
+          {% include "public/_field.html" with field=form.student_last_name %}
+          {% include "public/_field.html" with field=form.student_first_name %}
+        </div>
+        {% include "public/_field.html" with field=form.email %}
+        {% include "public/_field.html" with field=form.instrument %}
+        <div class="form-grid">
+          {% include "public/_field.html" with field=form.class_name %}
+          {% include "public/_field.html" with field=form.phone %}
+        </div>
+
+        {% if slot %}
+          <section class="booking-recap" aria-labelledby="recap-title">
+            <h3 id="recap-title">Récapitulatif</h3>
+            <span>Professeur&nbsp;: {{ teacher.display_name }}</span>
+            <span>Date&nbsp;: {{ slot.starts_at|local_day }}</span>
+            <span>Horaire&nbsp;: {{ slot.start_label }} – {{ slot.end_label }}</span>
+            <span>Durée&nbsp;: {{ slot.duration }} minutes</span>
+          </section>
+          <p class="subtle small" data-antirobot-status role="status"></p>
+          <noscript>
+            <div class="inline-warning">
+              <strong>JavaScript est nécessaire pour confirmer en ligne.</strong>
+              Il permet de vérifier, sans rien vous demander, que vous n'êtes pas un robot. Vous pouvez aussi contacter le conservatoire pour organiser votre rendez-vous.
+              {% include "public/_contact.html" %}
+            </div>
+          </noscript>
+          <div class="button-row">
+            <a class="button quiet" href="{{ back_url }}">{% icon "left" %} Changer de créneau</a>
+            <button class="button" type="submit">Confirmer la réservation {% icon "check" %}</button>
+          </div>
+        {% endif %}
+
+        <p class="form-note">
+          <strong>Vos données personnelles.</strong>
+          Les informations saisies servent uniquement à organiser ce rendez-vous et à vous envoyer sa confirmation.
+          Elles sont réservées aux agents habilités du conservatoire et conservées {{ site.retention_months }} mois après le rendez-vous.
+          Vous pouvez demander à les consulter, les corriger ou les supprimer en contactant le conservatoire.
+          <a href="{% url 'privacy' %}"{% if is_embed %} target="_blank" rel="noopener"{% endif %}>Lire la page Confidentialité{% if is_embed %}<span class="sr-only"> (s'ouvre dans un nouvel onglet)</span>{% endif %}</a>
+        </p>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "public/base_public.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<div class="page prose">
+  <div class="page-heading"><div><div class="eyebrow">{{ site.organization_name }}</div><h1>{{ title }}</h1></div></div>
+  <section class="panel panel-padded">
+    <p>{{ text }}</p>
+    {% include "public/_contact.html" %}
+    <a class="button secondary" href="{% url 'public:home' %}">Retour à l'accueil</a>
+  </section>
+</div>
+{% endblock %}

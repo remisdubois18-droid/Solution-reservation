@@ -1,0 +1,46 @@
+{% extends "public/base_public.html" %}
+{% load public_extras %}
+{% block title %}Choisir un professeur{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
+      <h1>Réserver un accompagnement</h1>
+      <p>Choisissez votre professeur et un horaire, puis renseignez les informations de l'élève.</p>
+    </div>
+    <div class="heading-aside">Un rendez-vous ponctuel,<br>sans compte famille à créer.</div>
+  </div>
+  {% include "public/_steps.html" %}
+  <div class="reservation-layout">
+    <section class="panel panel-padded" aria-labelledby="teacher-choice-title">
+      <h2 id="teacher-choice-title">Avec quel professeur souhaitez-vous réserver&nbsp;?</h2>
+      <p class="subtle">Choisissez un professeur pour consulter ses disponibilités. Aucune coordonnée n'est demandée à cette étape.</p>
+      {% if teachers %}
+        <ul class="teacher-choice-grid" role="list">
+          {% for teacher in teachers %}
+            <li>
+              <a class="teacher-choice" href="{% url 'public:availability' teacher_id=teacher.pk %}">
+                <span class="avatar avatar-teacher" style="{{ teacher|teacher_style }}" aria-hidden="true">{{ teacher.initials }}</span>
+                <span>
+                  <strong>{{ teacher.display_name }}</strong>
+                  <span class="teacher-discipline">{{ teacher.discipline|default:"Accompagnement musical" }}</span>
+                  <span class="teacher-choice-link">Voir les disponibilités {% icon "right" %}</span>
+                </span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state">
+          <div class="empty-icon" aria-hidden="true">{% icon "calendar" %}</div>
+          <h3>Aucun professeur disponible</h3>
+          <p>Contactez le conservatoire pour organiser votre rendez-vous.</p>
+          {% include "public/_contact.html" %}
+        </div>
+      {% endif %}
+    </section>
+    {% include "public/_help.html" %}
+  </div>
+</div>
+{% endblock %}

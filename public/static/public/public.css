@@ -1,0 +1,412 @@
+/* PRJ-RESCO — parcours public de réservation.
+ * Complète core/static/resco/css/app.css (mêmes variables de couleur) :
+ * on ne redéfinit ici que ce que le parcours en pages serveur change par rapport à la maquette
+ * (liens à la place des boutons JavaScript, listes, formulaires lisibles, cibles tactiles de 44 px).
+ */
+
+/* --- Cibles tactiles et lisibilité ------------------------------------------ */
+.public-page .button,
+.public-page .icon-button,
+.public-page .text-button {
+  min-height:44px;
+}
+.public-page .button {
+  font-size:14px;
+}
+.public-page .text-button {
+  font-size:14px;
+}
+.public-page .page-heading p {
+  font-size:15px;
+}
+.public-page .subtle {
+  font-size:14px;
+}
+.public-page .subtle.small {
+  font-size:13px;
+}
+
+/* Un élément reçoit le focus par programme (message d'erreur) : on l'entoure clairement. */
+[tabindex="-1"]:focus {
+  outline:3px solid var(--focus);
+  outline-offset:3px;
+}
+.slots-section:focus {
+  outline:none;
+}
+
+/* Version intégrable : pas de hauteur minimale, pour que l'iframe puisse rétrécir (voir embed-child.js). */
+body.embedded {
+  min-height:0;
+}
+
+/* --- Étape 1 : choix du professeur -------------------------------------------- */
+.teacher-choice-grid {
+  list-style:none;
+  padding:0;
+}
+.teacher-choice-grid > li {
+  display:flex;
+}
+.teacher-choice {
+  flex:1;
+  text-decoration:none;
+}
+.teacher-choice:hover {
+  text-decoration:none;
+}
+.teacher-choice strong {
+  font-size:15px;
+}
+.teacher-choice .teacher-discipline {
+  font-size:13px;
+  margin-top:2px;
+}
+.teacher-choice-link {
+  font-size:14px;
+  font-weight:600;
+}
+.avatar-teacher {
+  background:var(--teacher-color,var(--plum));
+  color:var(--teacher-ink,#fff);
+}
+.chosen-teacher .teacher-discipline {
+  display:block;
+  font-size:13px;
+  color:var(--muted);
+}
+.chosen-teacher .text-button {
+  margin-left:auto;
+  align-items:center;
+}
+
+/* --- Étape 2 : semaine, jours, créneaux ----------------------------------------- */
+.public-page .date-toolbar {
+  flex-wrap:wrap;
+  align-items:flex-start;
+}
+.public-page .date-toolbar h2 {
+  text-transform:none;
+  font-size:18px;
+}
+.date-tools {
+  flex-wrap:wrap;
+  gap:8px;
+}
+.date-tools .button[disabled] {
+  border-style:dashed;
+}
+.date-jump {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-end;
+  gap:10px 12px;
+  margin:0 0 18px;
+}
+.date-jump .field {
+  margin:0;
+  flex:0 1 220px;
+}
+.date-jump .field label {
+  font-size:14px;
+}
+.date-help {
+  flex-basis:100%;
+  font-size:13px;
+}
+
+.week-strip {
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.week-strip > li {
+  display:flex;
+  min-width:0;
+}
+.week-strip .day-button {
+  flex:1;
+  min-width:0;
+  min-height:84px;
+  justify-content:center;
+  text-decoration:none;
+}
+.week-strip a.day-button:hover {
+  text-decoration:none;
+}
+.day-button .day-name {
+  font-size:11px;
+}
+.day-button .day-count {
+  font-size:12px;
+  font-weight:600;
+  color:var(--green);
+  white-space:nowrap;
+}
+.day-button .count-word {
+  font-weight:400;
+}
+.day-button.selected .day-count {
+  color:#fff;
+}
+/* Jour sans créneau ou hors période : tirets et texte atténué, jamais la couleur seule. */
+.day-button.is-disabled {
+  background:var(--paper);
+  border-style:dashed;
+  color:var(--muted);
+}
+.day-button.is-disabled .day-number,
+.day-button.is-disabled .day-count {
+  color:var(--muted);
+}
+.day-button.selected.is-disabled {
+  background:var(--plum-wash);
+  border-color:var(--plum);
+}
+.day-button.selected.is-disabled .day-number {
+  color:var(--plum);
+}
+.day-button.today {
+  border-width:2px;
+}
+.day-button.today:not(.selected) {
+  border-color:var(--plum);
+}
+
+.availability-caption {
+  padding-top:14px;
+  font-size:13px;
+}
+.availability-caption span:first-child {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+.slots-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px 12px;
+  margin:6px 0 14px;
+}
+.slots-head h3 {
+  margin:0;
+}
+.slots-head .duration-pill {
+  font-size:12px;
+  color:#4f4c54;
+}
+.slot-grid {
+  list-style:none;
+  margin:0;
+  padding:0;
+  grid-template-columns:repeat(auto-fill,minmax(132px,1fr));
+}
+.slot-grid > li {
+  display:flex;
+  min-width:0;
+}
+.public-page .slot-button {
+  flex:1;
+  min-height:48px;
+  font-size:15px;
+  font-weight:600;
+  text-decoration:none;
+}
+.public-page .slot-button .slot-end {
+  font-size:12px;
+  font-weight:400;
+  opacity:1;
+}
+.public-page .slot-button:hover {
+  text-decoration:none;
+}
+
+/* --- Étape 3 : formulaire --------------------------------------------------------- */
+.public-page .field label,
+.public-page .field-label {
+  font-size:14px;
+}
+.public-page .field label .optional {
+  font-size:13px;
+}
+.public-page .field-help {
+  font-size:13px;
+}
+/* 16 px minimum : en dessous, les iPhone zooment sur le champ au moment de la saisie. */
+.public-page input,
+.public-page select,
+.public-page textarea {
+  font-size:16px;
+  min-height:46px;
+}
+.public-page input[type=radio] {
+  min-height:0;
+}
+.field.has-error input,
+.field.has-error select {
+  border:2px solid var(--red);
+}
+.field-error {
+  margin:0;
+  color:#8f2230;
+  font-size:14px;
+  font-weight:600;
+}
+.public-page .form-note {
+  font-size:13px;
+  line-height:1.6;
+}
+.public-page .form-content > h2 {
+  font-size:19px;
+}
+.booking-recap h3 {
+  font-size:14px;
+  margin-bottom:5px;
+}
+.booking-recap {
+  font-size:14px;
+}
+.contact-lines {
+  font-size:14px;
+}
+
+/* Résumé et message d'erreur en tête de formulaire. */
+.error-summary ul {
+  margin:8px 0 0;
+  padding-left:20px;
+}
+.error-summary li {
+  margin-bottom:4px;
+}
+.error-summary a {
+  color:#8f2230;
+  font-weight:600;
+  text-decoration:underline;
+}
+.error-summary p {
+  margin:0 0 .6rem;
+  font-size:14px;
+}
+.error-summary h2 {
+  margin-bottom:.4rem;
+}
+
+/* Choix d'un autre créneau après un conflit : une liste de boutons radio présentés comme des créneaux. */
+.alternatives {
+  margin-bottom:26px;
+  padding-bottom:22px;
+  border-bottom:1px solid var(--line);
+}
+.slot-day {
+  border:0;
+  margin:0 0 14px;
+  padding:0;
+  min-width:0;
+}
+.slot-day legend {
+  font-size:14px;
+  font-weight:650;
+  padding:0;
+  margin-bottom:8px;
+}
+.slot-choice {
+  display:flex;
+  flex:1;
+  cursor:pointer;
+}
+.slot-choice .slot-button {
+  width:100%;
+}
+.slot-choice:hover .slot-button {
+  border-color:var(--green);
+  background:var(--green-wash);
+}
+.slot-radio:focus-visible + .slot-button {
+  outline:3px solid var(--focus);
+  outline-offset:3px;
+}
+.slot-radio:checked + .slot-button {
+  background:var(--green);
+  border-color:var(--green);
+  color:#fff;
+}
+.slot-radio:checked + .slot-button::before {
+  content:"\2713";
+  font-weight:700;
+}
+
+/* --- Étape 4 : confirmation --------------------------------------------------------- */
+.public-page .selected-summary .summary-date {
+  text-transform:none;
+  font-size:13px;
+}
+.public-page .success-banner p {
+  font-size:15px;
+}
+.public-page .reference {
+  font-size:13px;
+}
+.public-page .reference strong {
+  font-size:17px;
+  letter-spacing:.12em;
+  color:var(--ink);
+}
+.public-page .summary-list > div {
+  font-size:14px;
+}
+.success-body .button-row {
+  margin-top:18px;
+}
+
+/* --- Petits écrans (jusqu'à 320 px de large) -------------------------------------- */
+@media(max-width:520px) {
+  .public-page .form-grid {
+    grid-template-columns:1fr;
+  }
+  .date-tools {
+    width:100%;
+  }
+  /* « Semaine précédente » et « Semaine suivante » côte à côte, « Cette semaine » en dessous. */
+  .date-tools .button {
+    flex:1 1 calc(50% - 4px);
+    padding-left:8px;
+    padding-right:8px;
+  }
+  .date-tools .button:nth-child(2) {
+    order:3;
+    flex-basis:100%;
+  }
+  .week-strip {
+    gap:4px;
+  }
+  .week-strip .day-button {
+    padding:8px 2px;
+    min-height:76px;
+  }
+  .day-button .count-word {
+    display:none;
+  }
+  .day-button .day-name {
+    font-size:10px;
+  }
+  .slot-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .public-page .booking-step .button-row {
+    flex-direction:column-reverse;
+    align-items:stretch;
+  }
+  .chosen-teacher .text-button {
+    width:100%;
+  }
+}
+@media(max-width:380px) {
+  .week-strip {
+    gap:3px;
+  }
+  .day-button .day-number {
+    font-size:17px;
+  }
+}

@@ -1,0 +1,14 @@
+{% comment %}
+Un champ de formulaire accessible : libellé relié au champ, signalement
+« obligatoire » ou « facultatif » en toutes lettres, erreur et aide reliées au
+champ par aria-describedby (posé par BookingForm.link_errors_to_fields).
+Variable attendue : field.
+{% endcomment %}
+<div class="field{% if field.errors %} has-error{% endif %}">
+  <label for="{{ field.id_for_label }}">{{ field.label }}
+    {% if field.field.required %}<span aria-hidden="true">*</span><span class="sr-only"> (obligatoire)</span>{% else %}<span class="optional">(facultatif)</span>{% endif %}
+  </label>
+  {% if field.errors %}<p class="field-error" id="erreur-{{ field.name }}"><span class="sr-only">Erreur&nbsp;: </span>{{ field.errors.0 }}</p>{% endif %}
+  {{ field }}
+  {% if field.help_text %}<span class="field-help" id="aide-{{ field.name }}">{{ field.help_text }}</span>{% endif %}
+</div>

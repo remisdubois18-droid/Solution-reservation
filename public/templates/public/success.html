@@ -1,0 +1,36 @@
+{% extends "public/base_public.html" %}
+{% load public_extras %}
+{% block title %}Réservation enregistrée{% endblock %}
+{% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<div class="page">
+  {% include "public/_steps.html" %}
+  <section class="panel success-layout" aria-labelledby="success-title">
+    <div class="success-banner">
+      <div class="success-icon" aria-hidden="true">{% icon "check" %}</div>
+      <h1 id="success-title">Votre réservation est enregistrée</h1>
+      <p>Un e-mail de confirmation contenant votre lien personnel vous a été envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
+    </div>
+    <div class="success-body">
+      <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
+      <h2 class="sr-only">Récapitulatif de la réservation</h2>
+      <dl class="summary-list">
+        <div><dt>Élève</dt><dd>{{ booking.student_name }}</dd></div>
+        <div><dt>Professeur</dt><dd>{{ teacher.display_name }}</dd></div>
+        <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
+        <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
+        <div><dt>Instrument</dt><dd>{{ booking.instrument }}</dd></div>
+        <div><dt>Classe</dt><dd>{{ booking.class_name|default:"Non précisée" }}</dd></div>
+      </dl>
+      <hr class="summary-divider">
+      <p class="subtle">Conservez cet e-mail&nbsp;: votre lien personnel permet de consulter, déplacer ou annuler ce rendez-vous{% if site.family_cutoff_hours %}, jusqu'à {{ site.family_cutoff_hours }} heure{{ site.family_cutoff_hours|pluralize }} avant le début{% endif %}.</p>
+      <p class="subtle">Vous ne le trouvez pas&nbsp;? Regardez dans vos courriers indésirables ou contactez le conservatoire.</p>
+      {% include "public/_contact.html" %}
+      <div class="button-row">
+        <a class="button secondary" href="{{ new_booking_url }}">Réserver pour un autre élève</a>
+        {% if multiple_teachers %}<a class="text-button" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

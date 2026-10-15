@@ -1,0 +1,9 @@
+{% load public_extras %}
+{% comment %}Coordonnées du conservatoire (réglées par l'administrateur). Rien n'est affiché si elles sont vides.{% endcomment %}
+{% if site.contact_phone or site.contact_email %}
+  <p class="contact-lines">
+    {% if site.contact_phone %}Téléphone&nbsp;: <a href="tel:{{ site.contact_phone|tel_href }}">{{ site.contact_phone }}</a>{% endif %}
+    {% if site.contact_phone and site.contact_email %}<br>{% endif %}
+    {% if site.contact_email %}E-mail&nbsp;: <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% endif %}
+  </p>
+{% endif %}

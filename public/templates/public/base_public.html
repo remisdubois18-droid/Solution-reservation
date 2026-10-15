@@ -1,0 +1,18 @@
+{% extends "resco/base.html" %}
+{% comment %}
+Gabarit commun du parcours public. Il ajoute la feuille de style du module
+(public.css) et laisse chaque page déclarer ses propres scripts :
+- public_head : balises supplémentaires de l'en-tête de la page ;
+- public_scripts : scripts propres à la page (<script src defer>, jamais de script en ligne).
+Aucun style ni script en ligne : la politique de sécurité du contenu (CSP) les refuserait.
+{% endcomment %}
+{% block body_class %}public-page{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'public/public.css' %}">
+  {% block public_head %}{% endblock %}
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'public/form.js' %}" defer></script>
+  {% if is_embed %}<script src="{% static 'public/embed-child.js' %}" defer></script>{% endif %}
+  {% block public_scripts %}{% endblock %}
+{% endblock %}
