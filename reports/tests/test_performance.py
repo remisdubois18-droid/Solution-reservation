@@ -56,7 +56,7 @@ class PerformanceTests(ReportsTestCase):
         addresses = [url("home") + "?" + period]
         addresses += [f"{url('report', slug)}?{period}" for slug in SLUGS]
         addresses += [f"{url('report_csv', slug)}?{period}" for slug in SLUGS]
-        builder = f"mesure=count&periode=custom&du=2026-01-01&au=2026-03-31&tri=dimension&sens=asc"
+        builder = "mesure=count&periode=custom&du=2026-01-01&au=2026-03-31&tri=dimension&sens=asc"
         addresses += [f"{url('builder')}?dim1={dim}&dim2=teacher&{builder}" for dim in ("day", "instrument", "status")]
         addresses.append(f"{url('builder_csv')}?dim1=week&dim2=instrument&{builder}")
         return addresses

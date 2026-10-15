@@ -38,8 +38,12 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 # Les tests ont le droit d'utiliser assert, de faux mots de passe et des chaînes longues.
-"**/tests/**" = ["S101", "S108", "E501", "DTZ001", "DTZ005"]
-"**/test_*.py" = ["S101", "S108", "E501", "DTZ001", "DTZ005"]
+# B007/C416/E731 : lisibilité des tests ; DTZ011 : dates « du jour » dans des jeux de données de test ;
+# S103 : un test vérifie justement les droits de fichiers.
+"**/tests/**" = ["S101", "S108", "E501", "DTZ001", "DTZ005", "DTZ011", "B007", "C416", "E731", "S103"]
+"**/test_*.py" = ["S101", "S108", "E501", "DTZ001", "DTZ005", "DTZ011", "B007", "C416", "E731", "S103"]
+# Tracés SVG des icônes : lignes longues par nature.
+"core/templatetags/resco.py" = ["E501"]
 # Les migrations sont générées par Django : on ne les reformate pas à la main.
 "**/migrations/*.py" = ["E501", "I001", "UP"]
 

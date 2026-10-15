@@ -8,8 +8,8 @@ Toute autre valeur est refusée avant d'arriver à la base de données.
 
 import datetime as dt
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from django.db.models import Case, CharField, F, Q, Value, When
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek

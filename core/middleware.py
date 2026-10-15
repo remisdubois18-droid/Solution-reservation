@@ -1,5 +1,7 @@
 """Intergiciels (middlewares) transverses."""
 
+from urllib.parse import quote
+
 from django.conf import settings
 from django.contrib.auth import logout
 from django.shortcuts import redirect
@@ -46,7 +48,9 @@ class StaffAreaMiddleware:
                     if user.is_authenticated:
                         logout(request)
                     login_url = reverse("accounts:login")
-                    return redirect(f"{login_url}?suite={path}" if request.method == "GET" else login_url)
+                    if request.method != "GET":
+                        return redirect(login_url)
+                    return redirect(f"{login_url}?suite={quote(path, safe='/')}")
             response = self.get_response(request)
             response["Cache-Control"] = "no-store"
             return response
@@ -68,7 +72,11 @@ class SecurityHeadersMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         match = getattr(request, "resolver_match", None)
-        if match is not None and match.namespace == "embed":
+        # Adresse inconnue sous /integre/ : pas de resolver_match, on se fie au préfixe du chemin.
+        in_embed = (match is not None and match.namespace == "embed") or (
+            match is None and request.path.startswith("/integre/")
+        )
+        if in_embed:
             origins = " ".join(SiteSettings.load().allowed_origins())
             ancestors = f"'self' {origins}".strip()
             response.xframe_options_exempt = True

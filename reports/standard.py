@@ -6,8 +6,8 @@ décrit la liste affichée sur la page « Rapports » : ajouter un rapport = éc
 """
 
 import datetime as dt
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from core.models import Teacher
 from reports import dimensions, queries

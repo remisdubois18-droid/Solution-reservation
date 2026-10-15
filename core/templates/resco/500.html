@@ -1,9 +1,9 @@
 {% extends "resco/base.html" %}
-{% block title %}Erreur 500{% endblock %}
+{% block title %}Une erreur est survenue{% endblock %}
 {% block content %}
 <div class="page"><section class="panel panel-padded empty-state">
-  <h1>{% if "500" == "404" %}Page introuvable{% else %}Une erreur est survenue{% endif %}</h1>
-  <p>{% if "500" == "404" %}Cette page n'existe pas ou n'est plus disponible.{% else %}Le service rencontre un problème. Réessayez dans quelques instants.{% endif %}</p>
-  <p><a class="button" href="/">Retour à l'accueil</a></p>
+  <h1>Une erreur est survenue</h1>
+  <p>Le service rencontre un problème. Réessayez dans quelques instants.</p>
+  <p><a class="button" href="{% url 'public:home' %}">Retour à l'accueil</a></p>
 </section></div>
 {% endblock %}

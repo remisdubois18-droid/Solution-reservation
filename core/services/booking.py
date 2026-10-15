@@ -125,8 +125,11 @@ def _cancel_pending_reminders(booking):
 
 
 def _lock(booking_id):
+    # of=("self",) : on ne verrouille que la ligne du rendez-vous, pas celle du professeur.
+    # Sans cela, une annulation (rendez-vous puis professeur) et une fermeture (professeur puis
+    # rendez-vous) pourraient s'attendre mutuellement (interblocage).
     try:
-        return Booking.objects.select_for_update().select_related("teacher").get(pk=booking_id)
+        return Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
     except Booking.DoesNotExist as exc:
         raise BookingError("Rendez-vous introuvable.") from exc
 
@@ -245,8 +248,10 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
         with transaction.atomic():
             booking = _lock(booking_id)
             _check_version(booking, expected_version)
-            if booking.status != Booking.Status.CONFIRMED:
+            if booking.status != Booking.Status.CONFIRMED or booking.anonymized_at:
                 raise InvalidStatus()
+            if booking.starts_at <= now:
+                raise InvalidStatus("Ce rendez-vous a déjà commencé : il ne peut plus être déplacé.")
             if by_family:
                 _check_family_cutoff(booking, now)
                 new_teacher_id = None
@@ -324,7 +329,7 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
     with transaction.atomic():
         booking = _lock(booking_id)
         _check_version(booking, expected_version)
-        if booking.status == Booking.Status.CANCELLED:
+        if booking.status == Booking.Status.CANCELLED or booking.anonymized_at:
             raise InvalidStatus()
         diff = {}
         for field, value in changes.items():

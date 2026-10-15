@@ -4,8 +4,8 @@ Aucune page de /gestion/ ne doit s'ouvrir sans mot de passe ET double authentifi
 C'est core.middleware.StaffAreaMiddleware qui l'impose ; ces tests le vérifient de bout en bout.
 """
 
-from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.sessions.backends.db import SessionStore
 from django.test import Client, RequestFactory
 from django.urls import reverse
 

@@ -20,7 +20,8 @@ from core.models import PersonalLink
 
 
 def _key():
-    return hashlib.sha256(("resco-personal-link:" + settings.SECRET_KEY).encode("utf-8")).digest()
+    secret = settings.RESCO_LINK_KEY or settings.SECRET_KEY
+    return hashlib.sha256(("resco-personal-link:" + secret).encode("utf-8")).digest()
 
 
 def hash_token(token):

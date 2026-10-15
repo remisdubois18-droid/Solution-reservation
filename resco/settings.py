@@ -28,8 +28,11 @@ def env_list(name, default=""):
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
 
-# production, recette, dev ou test
+# production, recette, dev ou test. Une faute de frappe (« prod ») ferait tourner le service
+# comme un poste de développement (clé codée en dur, cookies non sécurisés) : on refuse.
 RESCO_ENV = env("RESCO_ENV", "dev")
+if RESCO_ENV not in {"production", "recette", "dev", "test"}:
+    raise ImproperlyConfigured(f"RESCO_ENV doit valoir production, recette, dev ou test (reçu : {RESCO_ENV!r}).")
 IS_PRODUCTION_LIKE = RESCO_ENV in {"production", "recette"}
 
 DEBUG = env_bool("RESCO_DEBUG", RESCO_ENV == "dev")
@@ -152,6 +155,16 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = Path(env("RESCO_STATIC_ROOT", str(BASE_DIR / "var" / "static")))
+if IS_PRODUCTION_LIKE:
+    # Noms de fichiers empreints : le navigateur peut garder les fichiers un an sans risque de CSS périmé.
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"},
+    }
+
+# Clé servant à fabriquer les liens personnels des familles. Par défaut, SECRET_KEY ; une clé
+# dédiée permet de changer SECRET_KEY (rotation) sans invalider les liens déjà envoyés.
+RESCO_LINK_KEY = env("RESCO_LINK_KEY", "")
 
 # --- Sessions et cookies -------------------------------------------------
 SESSION_COOKIE_NAME = "resco_session"
@@ -174,7 +187,10 @@ if IS_PRODUCTION_LIKE:
     CSRF_TRUSTED_ORIGINS = [RESCO_SITE_URL]
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_REFERRER_POLICY = "no-referrer"
+# « same-origin » et non « no-referrer » : avec « no-referrer », Chrome et Firefox envoient
+# « Origin: null » pour les formulaires POST, et Django rejette alors tous les formulaires
+# (protection CSRF). Aucun en-tête Referer n'est envoyé vers un autre site dans les deux cas.
+SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
@@ -199,8 +215,10 @@ else:
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    # Les jetons (liens personnels, invitations, réinitialisations) ne doivent jamais apparaître dans les journaux.
+    "filters": {"mask_tokens": {"()": "core.logging.MaskTokensFilter"}},
     "formatters": {"simple": {"format": "%(levelname)s %(name)s %(message)s"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple", "filters": ["mask_tokens"]}},
     "root": {"handlers": ["console"], "level": env("RESCO_LOG_LEVEL", "INFO")},
     "loggers": {
         "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},

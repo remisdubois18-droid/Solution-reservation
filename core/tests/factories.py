@@ -12,9 +12,8 @@ _counter = itertools.count(1)
 def make_teacher(name=None, duration=30, windows=((1, "14:00", "17:00"),), **extra):
     """Crée un professeur avec ses horaires hebdomadaires (jour, début, fin)."""
     n = next(_counter)
-    teacher = Teacher.objects.create(
-        display_name=name or f"Professeur {n}", default_duration=duration, notification_email=f"prof{n}@example.invalid", **extra
-    )
+    values = {"notification_email": f"prof{n}@example.invalid", **extra}
+    teacher = Teacher.objects.create(display_name=name or f"Professeur {n}", default_duration=duration, **values)
     for weekday, start, end in windows:
         WeeklyAvailability.objects.create(
             teacher=teacher,

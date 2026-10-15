@@ -31,19 +31,4 @@
     form.dataset.submitted = '1';
     window.setTimeout(function () { form.dataset.submitted = ''; }, 8000);
   });
-
-  // Version intégrée (iframe) : indiquer la hauteur de la page au site hôte.
-  if (document.body.classList.contains('embedded') && window.parent !== window) {
-    var lastHeight = 0;
-    var report = function () {
-      var height = document.documentElement.scrollHeight;
-      if (height !== lastHeight) {
-        lastHeight = height;
-        window.parent.postMessage({ type: 'resco:height', height: height }, '*');
-      }
-    };
-    window.addEventListener('load', report);
-    window.addEventListener('resize', report);
-    if (window.ResizeObserver) new ResizeObserver(report).observe(document.body);
-  }
 })();

@@ -29,7 +29,12 @@ def client_ip(request):
     trusted = {str(ip) for ip in (_parse_ip(p) for p in settings.RESCO_TRUSTED_PROXIES) if ip}
     remote_ip = _parse_ip(remote)
     if remote_ip is None:
-        return None
+        if remote:
+            return None
+        # Gunicorn derrière nginx sur un socket Unix : REMOTE_ADDR est vide. La connexion vient donc
+        # forcément du frontal local, qui est de confiance : on lit l'adresse qu'il a transmise.
+        remote_ip = ipaddress.ip_address("127.0.0.1")
+        trusted = trusted | {"127.0.0.1"}
     if str(remote_ip) not in trusted:
         return str(remote_ip)
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")

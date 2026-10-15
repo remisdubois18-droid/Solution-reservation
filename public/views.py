@@ -340,10 +340,10 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
         back_url=back_url,
     )
     response = render(request, "public/booking_form.html", context, status=status)
-    # Avec « Referrer-Policy: no-referrer » (réglage général du site), les navigateurs envoient
-    # « Origin: null » à l'envoi d'un formulaire, même vers le même site : le contrôle CSRF
-    # de Django et le contrôle d'origine de la version intégrée refuseraient alors toutes les
-    # réservations. « same-origin » envoie la vraie origine à ce site et rien aux autres.
+    # Avec « Referrer-Policy: no-referrer », les navigateurs envoient « Origin: null » à l'envoi
+    # d'un formulaire, même vers le même site : le contrôle CSRF de Django et le contrôle d'origine de la
+    # version intégrée refuseraient toutes les réservations. Le réglage général du site est déjà
+    # « same-origin » ; on le répète ici volontairement pour que cette page ne dépende pas d'un réglage global.
     response["Referrer-Policy"] = "same-origin"
     return response
 

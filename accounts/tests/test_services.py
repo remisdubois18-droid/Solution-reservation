@@ -1,13 +1,14 @@
 """Opérations sur les comptes utilisées par l'espace d'administration (contrat d'interface de accounts.services)."""
 
+import datetime as dt
+
 from django.test import Client
 from django.urls import reverse
 
 from accounts import services
-from accounts.tests.helpers import AccountsTestCase, PASSWORD, last_email_link, make_agent, make_invited_user
+from accounts.tests.helpers import PASSWORD, AccountsTestCase, last_email_link, make_agent, make_invited_user
 from core import timeutils
 from core.models import OutboundEmail, SecurityEvent
-import datetime as dt
 
 
 class InvitationAndResetMailTests(AccountsTestCase):

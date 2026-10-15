@@ -2767,3 +2767,6 @@ dialog::backdrop {
 .side-nav a {
   text-decoration:none;
 }
+.side-nav a {
+  min-height:44px;
+}

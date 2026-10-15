@@ -33,6 +33,7 @@ Gabarit commun de l'espace agents. Les vues fournissent `nav_section`
         {% if request.user.role == "admin" %}
           <a href="{% url 'administration:home' %}" class="{% if nav_section == 'admin' %}active{% endif %}"{% if nav_section == 'admin' %} aria-current="page"{% endif %}>{% icon "settings" %}Administration</a>
         {% endif %}
+        {% block nav_extra %}{% endblock %}
         <div class="nav-note">
           {% if request.user.role == "reader" %}Consultation uniquement. Les données affichées correspondent à vos habilitations.
           {% elif request.user.role == "professor" %}Vous gérez votre planning. Les autres rendez-vous restent en lecture seule.

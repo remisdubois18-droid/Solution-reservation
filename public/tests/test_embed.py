@@ -88,13 +88,13 @@ class EmbedHeadersTests(PublicTestCase):
         self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
 
     def test_le_formulaire_envoie_l_origine_exacte_au_meme_site(self):
-        """Avec « no-referrer », le navigateur enverrait « Origin: null » et le contrôle d'origine échouerait."""
+        """Jamais « no-referrer » : le navigateur enverrait « Origin: null » et le contrôle d'origine échouerait."""
         for base in ("", "/integre"):
             response = self.client.get(form_url(base, self.teacher, self.slot()))
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response["Referrer-Policy"], "same-origin")
-        # Les autres pages gardent la politique générale.
-        self.assertEqual(self.client.get("/merci/")["Referrer-Policy"], "no-referrer")
+        # La politique générale du site est la même (voir resco/settings.py, SECURE_REFERRER_POLICY).
+        self.assertEqual(self.client.get("/merci/")["Referrer-Policy"], "same-origin")
 
 
 class EmbedPageContentTests(PublicTestCase):

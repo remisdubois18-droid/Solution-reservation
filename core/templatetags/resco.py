@@ -7,6 +7,7 @@ from core import timeutils
 
 register = template.Library()
 
+# Tracés SVG des icônes (maquette 0.2.1) : lignes longues par nature, non reformatées.
 ICON_PATHS = {
     "arrow": "M5 12h14m-5-5 5 5-5 5",
     "left": "m14 6-6 6 6 6",

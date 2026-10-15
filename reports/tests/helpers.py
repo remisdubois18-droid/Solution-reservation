@@ -28,7 +28,6 @@ import csv
 import datetime as dt
 import io
 import itertools
-
 from urllib.parse import urlencode
 
 from django.test import Client, TestCase

@@ -11,7 +11,9 @@ import secrets
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
+from django.contrib.sessions.models import Session
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
@@ -43,12 +45,31 @@ def send_password_reset(user, request=None):
     security.log_event("password_reset_sent", request, user=user)
 
 
+def end_sessions(user, keep_session_key=None):
+    """Ferme toutes les sessions ouvertes de l'agent (téléphone perdu, compte compromis, départ)."""
+    closed = 0
+    for session in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        if session.session_key == keep_session_key:
+            continue
+        try:
+            data = session.get_decoded()
+        except Exception:  # noqa: BLE001 — une session illisible est simplement supprimée
+            session.delete()
+            continue
+        if str(data.get("_auth_user_id")) == str(user.pk):
+            session.delete()
+            closed += 1
+    return closed
+
+
 def reset_mfa(user, by=None, request=None):
     user.totp_secret = ""
     user.totp_confirmed_at = None
     user.totp_last_step = 0
     user.save(update_fields=["totp_secret", "totp_confirmed_at", "totp_last_step"])
-    security.log_event("mfa_reset", request, user=user, by=getattr(by, "pk", None))
+    # Le téléphone est peut-être perdu ou volé : on déconnecte l'agent partout.
+    closed = end_sessions(user)
+    security.log_event("mfa_reset", request, user=user, by=getattr(by, "pk", None), sessions_closed=closed)
 
 
 def unlock(user, by=None, request=None):

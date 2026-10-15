@@ -21,9 +21,9 @@ SÉCURITÉ
   configuration partagée ne donne jamais accès à plus que ce que l'ouvrant peut voir.
 """
 
+import dataclasses
 import datetime as dt
 import re
-import dataclasses
 
 from core import permissions, timeutils
 from reports import dimensions, periods, queries

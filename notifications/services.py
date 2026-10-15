@@ -787,6 +787,59 @@ def _anonymize_booking(booking, report, now, retention_months):
     report.references.append(booking.reference)
 
 
+class ErasureError(Exception):
+    """Effacement refusé (rien n'est modifié)."""
+
+
+def erase_personal_data(*, reference=None, email=None, cancel_future=False, now=None):
+    """Droit à l'effacement (RGPD art. 17) : anonymise tout de suite, sans attendre l'échéance de conservation.
+
+    On désigne les rendez-vous soit par leur référence, soit par l'adresse e-mail de contact (toutes les
+    réservations de la famille). Un rendez-vous encore à venir n'est effacé que si `cancel_future` est
+    vrai : il est alors annulé SANS e-mail (l'adresse va disparaître) avant l'anonymisation.
+    Renvoie un PurgeReport. Aucune donnée personnelle n'est écrite dans le journal.
+    """
+    if bool(reference) == bool(email):
+        raise ErasureError("Indiquez soit une référence de rendez-vous, soit une adresse e-mail.")
+    now = _now(now)
+    site = SiteSettings.load()
+    queryset = Booking.objects.filter(anonymized_at__isnull=True)
+    queryset = queryset.filter(reference=reference.strip().upper()) if reference else queryset.filter(
+        email=email.strip().lower()
+    )
+    ids = list(queryset.order_by("starts_at", "pk").values_list("pk", flat=True))
+    if not ids:
+        raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
+    upcoming = list(
+        Booking.objects.filter(pk__in=ids, status=Booking.Status.CONFIRMED, ends_at__gt=now).values_list(
+            "reference", flat=True
+        )
+    )
+    if upcoming and not cancel_future:
+        raise ErasureError(
+            "Rendez-vous encore à venir (%s). Relancez avec l'option d'annulation pour les annuler sans e-mail "
+            "puis effacer les données." % ", ".join(upcoming)
+        )
+    report = PurgeReport()
+    with transaction.atomic():
+        for booking_id in ids:
+            booking = Booking.objects.select_for_update().get(pk=booking_id)
+            if booking.status == Booking.Status.CONFIRMED and booking.ends_at > now:
+                booking.status = Booking.Status.CANCELLED
+                booking.cancelled_at = now
+                booking.version += 1
+                booking.save(update_fields=["status", "cancelled_at", "version", "updated_at"])
+                record_event(
+                    booking,
+                    Actor.system("Effacement à la demande"),
+                    BookingEvent.Action.CANCELLED,
+                    {"motif": "[effacé]"},
+                )
+            _anonymize_booking(booking, report, now, site.retention_months)
+        log_event("erase_personal_data", bookings=report.bookings, cancelled_future=len(upcoming))
+    return report
+
+
 def _delete_old_logs(report, now, site):
     report.security_events = SecurityEvent.objects.filter(
         at__lt=months_before(now, site.log_retention_months)

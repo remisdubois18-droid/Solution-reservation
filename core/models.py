@@ -437,7 +437,9 @@ class SiteSettings(models.Model):
     contact_email = models.EmailField("e-mail de contact", blank=True)
     contact_phone = models.CharField("téléphone de contact", max_length=40, blank=True)
     booking_horizon_days = models.PositiveSmallIntegerField(
-        "réservations ouvertes à l'avance (jours)", default=180, validators=[MinValueValidator(1), MaxValueValidator(730)]
+        "réservations ouvertes à l'avance (jours)",
+        default=180,
+        validators=[MinValueValidator(1), MaxValueValidator(730)],
     )
     reminder_hours = models.PositiveSmallIntegerField(
         "rappel avant le rendez-vous (heures, 0 = aucun)", default=24, validators=[MaxValueValidator(336)]

@@ -224,7 +224,7 @@ class OutputSafetyTests(PersonalTestCase):
         csp = response["Content-Security-Policy"]
         self.assertIn("script-src 'self'", csp)
         self.assertIn("frame-ancestors 'none'", csp)
-        self.assertEqual(response["Referrer-Policy"], "no-referrer")
+        self.assertEqual(response["Referrer-Policy"], "same-origin")
         self.assertEqual(response["X-Frame-Options"], "DENY")
         self.assertIn("no-store", response["Cache-Control"])
 

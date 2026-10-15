@@ -37,7 +37,7 @@ def create_challenge(max_number=MAX_NUMBER):
     expires = int(time.time()) + VALIDITY_SECONDS
     salt = f"{secrets.token_hex(12)}?expires={expires}"
     number = secrets.randbelow(max_number + 1)
-    challenge = hashlib.sha256(f"{salt}{number}".encode("utf-8")).hexdigest()
+    challenge = hashlib.sha256(f"{salt}{number}".encode()).hexdigest()
     return {
         "algorithm": ALGORITHM,
         "challenge": challenge,
@@ -64,7 +64,7 @@ def verify(payload_b64):
         return False
     if not hmac.compare_digest(_sign(challenge), signature):
         return False
-    if hashlib.sha256(f"{salt}{number}".encode("utf-8")).hexdigest() != challenge:
+    if hashlib.sha256(f"{salt}{number}".encode()).hexdigest() != challenge:
         return False
     try:
         expires = int(salt.split("expires=", 1)[1])
@@ -86,7 +86,7 @@ def verify(payload_b64):
 def solve(challenge):
     """Résout un défi (utilisé par les tests automatiques)."""
     for number in range(challenge["maxnumber"] + 1):
-        if hashlib.sha256(f"{challenge['salt']}{number}".encode("utf-8")).hexdigest() == challenge["challenge"]:
+        if hashlib.sha256(f"{challenge['salt']}{number}".encode()).hexdigest() == challenge["challenge"]:
             payload = {
                 "algorithm": challenge["algorithm"],
                 "challenge": challenge["challenge"],

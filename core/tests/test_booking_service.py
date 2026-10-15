@@ -463,3 +463,29 @@ class PersonalLinkTests(TestCase):
     def test_jeton_invalide(self):
         for value in ("", "x", "a" * 500, None):
             self.assertIsNone(tokens.resolve(value))
+
+
+class HardeningTests(TestCase):
+    """Garde-fous ajoutés après la revue d'intégration."""
+
+    def setUp(self):
+        self.teacher = make_teacher(duration=30, windows=((1, "14:00", "17:00"),))
+        self.slot = next_weekday(1)
+        self.booking, _ = create_booking(teacher_id=self.teacher.pk, starts_at=self.slot, student=STUDENT)
+        self.staff = Actor.staff(make_user("manager", contacts="all"))
+
+    def test_un_rendez_vous_commence_ne_se_deplace_pas(self):
+        later = self.slot + dt.timedelta(minutes=10)
+        with self.assertRaises(InvalidStatus):
+            move_booking(
+                booking_id=self.booking.pk, new_starts_at=self.slot.replace(hour=16), expected_version=1, actor=self.staff, now=later
+            )
+
+    def test_un_rendez_vous_anonymise_ne_se_modifie_pas(self):
+        Booking.objects.filter(pk=self.booking.pk).update(anonymized_at=timeutils.now())
+        with self.assertRaises(InvalidStatus):
+            update_booking(
+                booking_id=self.booking.pk, expected_version=1, actor=self.staff, changes={"instrument": "Alto"}, allow_contacts=True
+            )
+        with self.assertRaises(InvalidStatus):
+            move_booking(booking_id=self.booking.pk, new_starts_at=self.slot.replace(hour=16), expected_version=1, actor=self.staff)
