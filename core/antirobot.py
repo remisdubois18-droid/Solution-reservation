@@ -22,7 +22,15 @@ from core.models import UsedChallenge
 
 ALGORITHM = "SHA-256"
 VALIDITY_SECONDS = 20 * 60
-MAX_NUMBER = 60_000
+
+def default_max_number():
+    """Difficulté : le navigateur cherche un nombre entre 0 et ce maximum (environ la moitié en moyenne).
+
+    250 000 essais : de l'ordre de la seconde pour un navigateur (fait pendant que la famille remplit le
+    formulaire), mais un coût réel pour un script qui en demanderait des milliers. C'est un ralentisseur,
+    pas une barrière : la limitation de débit et le champ piège complètent. Réglable : RESCO_ANTIROBOT_MAX.
+    """
+    return int(settings.RESCO_ANTIROBOT_MAX)
 
 
 def _key():
@@ -33,15 +41,16 @@ def _sign(challenge):
     return hmac.new(_key(), challenge.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def create_challenge(max_number=MAX_NUMBER):
+def create_challenge(max_number=None):
+    maximum = max_number or default_max_number()
     expires = int(time.time()) + VALIDITY_SECONDS
     salt = f"{secrets.token_hex(12)}?expires={expires}"
-    number = secrets.randbelow(max_number + 1)
+    number = secrets.randbelow(maximum + 1)
     challenge = hashlib.sha256(f"{salt}{number}".encode()).hexdigest()
     return {
         "algorithm": ALGORITHM,
         "challenge": challenge,
-        "maxnumber": max_number,
+        "maxnumber": maximum,
         "salt": salt,
         "signature": _sign(challenge),
     }
@@ -58,9 +67,10 @@ def verify(payload_b64):
         number = int(payload["number"])
         salt = str(payload["salt"])
         signature = str(payload["signature"])
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError, UnicodeDecodeError, AttributeError):
+        # Toute charge mal formée est simplement refusée (jamais d'erreur 500 pour un visiteur anonyme).
         return False
-    if algorithm != ALGORITHM or number < 0:
+    if algorithm != ALGORITHM or number < 0 or number > 10 * default_max_number():
         return False
     if not hmac.compare_digest(_sign(challenge), signature):
         return False

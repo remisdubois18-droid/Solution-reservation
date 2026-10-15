@@ -76,8 +76,12 @@ export_pg_environment
 KEEP_HOURLY="${RESCO_BACKUP_KEEP_HOURLY:-48}"
 KEEP_DAILY="${RESCO_BACKUP_KEEP_DAILY:-35}"
 KEEP_OTHER="${RESCO_BACKUP_KEEP_OTHER:-10}"
+# Âge maximal des sauvegardes « manuelle » et « avant-maj » (en jours) : sans cette borne elles survivraient
+# des années tant que le nombre ne dépasse pas KEEP_OTHER, alors que les données personnelles ne doivent pas
+# être conservées plus longtemps que la durée annoncée (registre RGPD).
+MAX_AGE_OTHER_DAYS="${RESCO_BACKUP_MAX_AGE_OTHER_DAYS:-35}"
 MIN_FREE_MB="${RESCO_BACKUP_MIN_FREE_MB:-500}"
-for value in "$KEEP_HOURLY" "$KEEP_DAILY" "$KEEP_OTHER" "$MIN_FREE_MB"; do
+for value in "$KEEP_HOURLY" "$KEEP_DAILY" "$KEEP_OTHER" "$MIN_FREE_MB" "$MAX_AGE_OTHER_DAYS"; do
     [[ "$value" =~ ^[0-9]+$ ]] || die "Réglage de rétention invalide : « $value » (nombre entier attendu)."
 done
 if [[ "$KEEP_HOURLY" -lt 1 || "$KEEP_DAILY" -lt 1 || "$KEEP_OTHER" -lt 1 ]]; then
@@ -123,7 +127,12 @@ log_info "Sauvegarde ($BACKUP_TYPE) de la base « $PGDATABASE » vers $RESCO_BAC
 PARTIAL="$RESCO_BACKUP_DIR/.en-cours-$$.dump"
 # --no-owner / --no-acl : la sauvegarde ne dépend pas du nom du rôle propriétaire, ce qui permet
 # de la restaurer dans une autre base ou sur un autre serveur.
-pg_dump --format=custom --no-owner --no-acl --file "$PARTIAL"
+# --exclude-table-data : on ne sauvegarde JAMAIS les sessions (identifiants déjà validés par la double
+# authentification : les rejouer après une restauration serait un risque), ni les compteurs de limitation de
+# débit ni les défis anti-robot (éphémères). Les agents se reconnectent simplement après une restauration.
+pg_dump --format=custom --no-owner --no-acl \
+    --exclude-table-data=django_session --exclude-table-data=core_ratelimitbucket \
+    --exclude-table-data=core_usedchallenge --file "$PARTIAL"
 
 # --- 4. Vérification d'intégrité ------------------------------------------------------
 SIZE="$(stat -c %s "$PARTIAL")"
@@ -160,10 +169,31 @@ apply_retention() {
         rm -f -- "$old" "$old.sha256"
     done < <(find "$RESCO_BACKUP_DIR" -maxdepth 1 -type f -name "resco-*Z-$kind.dump" | sort -r | tail -n +"$((keep + 1))")
 }
+# apply_age_retention <motif du type> <jours> : supprime les sauvegardes plus vieilles que la limite. L'âge est lu
+# dans le NOM du fichier (resco-AAAAMMJJTHHMMSSZ-type.dump) et non dans sa date de modification, qu'une copie
+# ou une restauration peut changer.
+apply_age_retention() {
+    local kind="$1" days="$2" cutoff file base stamp epoch
+    cutoff="$(date -u -d "-$days days" +%s)"
+    while IFS= read -r file; do
+        [[ -n "$file" ]] || continue
+        base="$(basename "$file")"
+        if [[ "$base" =~ ^resco-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z- ]]; then
+            stamp="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}"
+            epoch="$(date -u -d "$stamp" +%s 2>/dev/null || echo "$cutoff")"
+            if [[ "$epoch" -lt "$cutoff" ]]; then
+                log_info "Rétention (âge > $days jours) : suppression de $base"
+                rm -f -- "$file" "$file.sha256"
+            fi
+        fi
+    done < <(find "$RESCO_BACKUP_DIR" -maxdepth 1 -type f -name "resco-*Z-$kind.dump")
+}
 apply_retention horaire "$KEEP_HOURLY"
 apply_retention quotidienne "$KEEP_DAILY"
 apply_retention manuelle "$KEEP_OTHER"
 apply_retention avant-maj "$KEEP_OTHER"
+apply_age_retention manuelle "$MAX_AGE_OTHER_DAYS"
+apply_age_retention avant-maj "$MAX_AGE_OTHER_DAYS"
 
 # --- 7. Témoin de réussite pour la supervision -------------------------------------------------
 printf '%s\n' "$STAMP" >"$RESCO_BACKUP_DIR/.derniere-sauvegarde-ok.tmp"

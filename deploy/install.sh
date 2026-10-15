@@ -181,6 +181,14 @@ if [[ -z "${SECRET_LINE#RESCO_SECRET_KEY=}" ]]; then
     set_env_value RESCO_SECRET_KEY "$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
     log_info "Clé secrète générée (stockée uniquement dans $RESCO_ENV_FILE)."
 fi
+# Clé des liens personnels : DISTINCTE de la clé secrète, pour pouvoir changer la clé secrète (rotation après un
+# incident) sans rendre inutilisables les liens des e-mails déjà envoyés. À sauvegarder avec la configuration :
+# sans elle, les liens personnels existants ne fonctionnent plus (docs/exploitation/sauvegarde-restauration.md).
+LINK_LINE="$(grep -E '^RESCO_LINK_KEY=' "$RESCO_ENV_FILE" | head -n 1 || true)"
+if [[ -z "${LINK_LINE#RESCO_LINK_KEY=}" ]]; then
+    set_env_value RESCO_LINK_KEY "$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
+    log_info "Clé des liens personnels générée (stockée uniquement dans $RESCO_ENV_FILE)."
+fi
 chown root:"$RESCO_USER" "$RESCO_ENV_FILE"
 chmod 0640 "$RESCO_ENV_FILE"
 load_env_file "$RESCO_ENV_FILE"
@@ -241,8 +249,16 @@ install_units "$RELEASE"
 if [[ "$WITH_NGINX" == "1" ]]; then
     install -d -m 0755 "$NGINX_DIR/snippets" "$NGINX_DIR/sites-available" "$NGINX_DIR/sites-enabled" \
         /usr/share/nginx/resco
-    install -m 0644 "$RELEASE/deploy/nginx/resco-http.inc" "$NGINX_DIR/snippets/resco-http.inc"
-    install -m 0644 "$RELEASE/deploy/nginx/resco-locations.inc" "$NGINX_DIR/snippets/resco-locations.inc"
+    # Les « snippets » contiennent des réglages propres au site (liste d'autorisation de /sante…) : une
+    # réinstallation ne les écrase pas. La nouvelle version est déposée à côté (.nouveau) pour comparaison.
+    for snippet in resco-http.inc resco-locations.inc; do
+        if [[ -e "$NGINX_DIR/snippets/$snippet" ]] && ! cmp -s "$RELEASE/deploy/nginx/$snippet" "$NGINX_DIR/snippets/$snippet"; then
+            install -m 0644 "$RELEASE/deploy/nginx/$snippet" "$NGINX_DIR/snippets/$snippet.nouveau"
+            log_warn "$NGINX_DIR/snippets/$snippet existe déjà et diffère du modèle : conservé. Nouveau modèle : $snippet.nouveau (comparez avec diff)."
+        else
+            install -m 0644 "$RELEASE/deploy/nginx/$snippet" "$NGINX_DIR/snippets/$snippet"
+        fi
+    done
     install -m 0644 "$RELEASE/deploy/nginx/maintenance.html" /usr/share/nginx/resco/maintenance.html
 
     SITE_FILE="$NGINX_DIR/sites-available/resco"

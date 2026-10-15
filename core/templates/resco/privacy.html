@@ -1,5 +1,5 @@
 {% extends "resco/base.html" %}
-{% block title %}Confidentialité{% endblock %}
+{% block title %}Protection de vos données personnelles{% endblock %}
 {% block content %}
 <div class="page prose">
   <div class="page-heading"><div><div class="eyebrow">{{ site.organization_name }}</div><h1>Protection de vos données personnelles</h1></div></div>
@@ -7,9 +7,25 @@
     {% if site.privacy_notice %}
       {{ site.privacy_notice|linebreaks }}
     {% else %}
-      <p>Les informations saisies pour réserver (nom et prénom de l'élève, instrument, classe, adresse e-mail, téléphone) servent uniquement à organiser et à gérer votre rendez-vous d'accompagnement musical.</p>
-      <p>Elles sont conservées {{ site.retention_months }} mois après le rendez-vous, puis supprimées ou rendues anonymes. Elles ne sont ni vendues ni transmises à des tiers.</p>
-      <p>Vous pouvez demander l'accès, la rectification ou l'effacement de vos données en contactant le conservatoire{% if site.contact_email %} : {{ site.contact_email }}{% endif %}.</p>
+      <h2>Qui est responsable de vos données&nbsp;?</h2>
+      <p>{{ site.organization_name }} est responsable du traitement. Pour toute question&nbsp;:
+        {% if site.contact_email %}{{ site.contact_email }}{% else %}contactez le conservatoire{% endif %}{% if site.contact_phone %}, {{ site.contact_phone }}{% endif %}.
+        Vous pouvez aussi vous adresser au délégué à la protection des données (DPO) de la collectivité.</p>
+
+      <h2>Pourquoi vos données sont-elles utilisées&nbsp;?</h2>
+      <p>Pour organiser et gérer votre rendez-vous d'accompagnement musical&nbsp;: réservation, confirmation, rappel, déplacement ou annulation, et statistiques anonymes de fréquentation. Ce traitement relève de la mission de service public du conservatoire.</p>
+
+      <h2>Quelles données&nbsp;?</h2>
+      <p>Nom et prénom de l'élève, instrument, classe (facultative), adresse e-mail de contact, téléphone (facultatif), date et horaire du rendez-vous, et son historique. Pour la sécurité du service, l'adresse IP (tronquée pour les adresses IPv6) est inscrite dans un journal de sécurité. Le site dépose uniquement des cookies indispensables à son fonctionnement (protection des formulaires, session)&nbsp;: aucun cookie de mesure d'audience ni de publicité.</p>
+
+      <h2>Qui y a accès&nbsp;?</h2>
+      <p>Les agents habilités du conservatoire, le professeur concerné (qui reçoit par e-mail le nom et l'instrument de l'élève) et les services informatiques de la collectivité. Vos données ne sont ni vendues ni transmises à des tiers, et ne sont pas transférées hors de l'Union européenne.</p>
+
+      <h2>Combien de temps&nbsp;?</h2>
+      <p>Les données personnelles d'un rendez-vous sont conservées {{ site.retention_months }}&nbsp;mois après sa date, puis rendues anonymes. Le journal de sécurité est conservé {{ site.log_retention_months }}&nbsp;mois. Les copies de sauvegarde sont supprimées au plus tard après 35&nbsp;jours.</p>
+
+      <h2>Quels sont vos droits&nbsp;?</h2>
+      <p>Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, ou vous opposer à leur traitement, en contactant le conservatoire. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (www.cnil.fr). Aucune décision automatisée n'est prise à partir de vos données.</p>
     {% endif %}
   </section>
 </div>

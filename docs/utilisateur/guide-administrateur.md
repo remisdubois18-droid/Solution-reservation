@@ -244,6 +244,24 @@ Une **violation de données** (compte piraté, fichier envoyé à la mauvaise pe
 signalée **immédiatement** au DPO et au RSSI : la collectivité a 72 heures pour notifier la CNIL
 ([incident.md, §6](../exploitation/incident.md)).
 
+### 7.1 Effacer les données d'une famille à sa demande (droit à l'effacement)
+
+L'anonymisation automatique efface les données après la durée de conservation réglée dans les paramètres (12 mois par défaut). Une famille peut demander
+l'effacement **plus tôt**. Après avoir vérifié son identité et prévenu le DPO, un administrateur système lance sur le serveur :
+
+```
+sudo resco-manage erase_personal_data --reference ABCD2345
+sudo resco-manage erase_personal_data --email famille@exemple.fr
+```
+
+- `--reference` : un seul rendez-vous ; `--email` : tous les rendez-vous de cette adresse.
+- Un rendez-vous **encore à venir** est refusé, sauf avec `--cancel-future` : il est alors annulé **sans e-mail** (l'adresse
+  va disparaître) avant d'être rendu anonyme.
+- Nom, prénom, e-mail et téléphone sont remplacés ; l'instrument et la classe ne sont conservés que s'ils figurent dans
+  vos listes officielles. L'historique, les liens personnels et les e-mails en attente sont aussi nettoyés.
+- Les **sauvegardes** déjà faites contiennent encore les données jusqu'à leur expiration (au plus 35 jours) : dites-le à la
+  famille. Notez la demande dans le registre des exercices de droits.
+
 ## 8. Calendrier de vos tâches
 
 | Quand | Quoi |

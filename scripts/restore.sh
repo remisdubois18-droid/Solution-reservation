@@ -16,8 +16,9 @@
 #       est neutralisée, l'application est redémarrée et /sante est contrôlé.
 #
 # Options :
-#   --incident-a "2026-10-15 08:30"  instant de l'incident, si vous le connaissez. Par défaut :
-#                                    l'instant de la sauvegarde (lu dans le nom du fichier).
+#   --incident-a "2026-10-15 08:30"  instant de l'incident, si vous le connaissez. Par défaut : MAINTENANT
+#                                    (l'instant de la restauration), ce qui est le plus sûr : tout rappel ou
+#                                    récapitulatif déjà parti avant ne sera pas renvoyé.
 #   --oui                            ne pas demander de confirmation (déconseillé hors script).
 #   --aide                           afficher cette aide.
 #
@@ -109,18 +110,16 @@ fi
 pg_restore --list "$DUMP" >/dev/null || die "pg_restore ne sait pas lire ce fichier : sauvegarde corrompue ?"
 log_info "Fichier lisible : $(basename "$DUMP")"
 
-# Instant de la sauvegarde, déduit du nom resco-AAAAMMJJTHHMMSSZ-type.dump (heure UTC).
-BACKUP_ISO=""
-if [[ "$(basename "$DUMP")" =~ ^resco-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z- ]]; then
-    BACKUP_ISO="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}T${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}+00:00"
-fi
 if [[ -n "$INCIDENT_AT" ]]; then
     BEFORE_ISO="$(date -d "$INCIDENT_AT" +%Y-%m-%dT%H:%M:%S%:z 2>/dev/null)" ||
         die "Instant de l'incident illisible : « $INCIDENT_AT » (exemple : \"2026-10-15 08:30\")."
-elif [[ -n "$BACKUP_ISO" ]]; then
-    BEFORE_ISO="$BACKUP_ISO"
 else
-    die "Le nom du fichier ne contient pas la date de la sauvegarde : indiquez --incident-a \"AAAA-MM-JJ HH:MM\"."
+    # L'instant de la SAUVEGARDE serait trop ancien : les rappels et récapitulatifs partis entre la sauvegarde et
+    # l'incident n'ont laissé aucune trace dans la base restaurée et seraient renvoyés. On prend donc « maintenant ».
+    BEFORE_ISO="$(date +%Y-%m-%dT%H:%M:%S%:z)"
+    log_warn "Instant de l'incident non indiqué : « maintenant » est utilisé. Les messages de confort (rappels,"
+    log_warn "récapitulatifs) qui auraient dû partir pendant l'indisponibilité ne seront PAS envoyés ; les"
+    log_warn "confirmations déjà enregistrées mais non envoyées sont aussi neutralisées (voir la documentation)."
 fi
 log_info "Instant utilisé pour neutraliser la file d'e-mails : $BEFORE_ISO"
 

@@ -4,7 +4,7 @@ Nous vous rappelons votre rendez-vous d'accompagnement musical.
 
 {% include "emails/_details.txt" %}
 
-{% if can_change|default:True %}En cas d'empêchement, merci de l'annuler avec votre lien personnel :
-{{ link }}{% else %}Le délai pour modifier ou annuler ce rendez-vous en ligne est dépassé. En cas d'empêchement, merci de contacter le conservatoire{% if site.contact_phone %} au {{ site.contact_phone }}{% endif %}{% if site.contact_email %} ({{ site.contact_email }}){% endif %}.{% endif %}
+{% if can_change is False %}Le délai pour modifier ou annuler ce rendez-vous en ligne est dépassé. En cas d'empêchement, merci de contacter le conservatoire{% if site.contact_phone %} au {{ site.contact_phone }}{% endif %}{% if site.contact_email %} ({{ site.contact_email }}){% endif %}.{% elif link %}En cas d'empêchement, merci de l'annuler avec votre lien personnel :
+{{ link }}{% else %}En cas d'empêchement, merci de contacter le conservatoire{% if site.contact_phone %} au {{ site.contact_phone }}{% endif %}{% if site.contact_email %} ({{ site.contact_email }}){% endif %}.{% endif %}
 
 {% include "emails/_footer.txt" %}

@@ -18,6 +18,20 @@ def _parse_ip(value):
         return None
 
 
+def _normalize(ip):
+    """Adresse retenue pour les limites de débit et les journaux.
+
+    IPv4 : telle quelle. IPv6 : le préfixe /64 (une connexion domestique ou d'entreprise reçoit au minimum
+    un /64 et peut changer d'adresse à chaque requête : sans regroupement, aucune limite ne s'appliquerait).
+    Une IPv4 encapsulée en IPv6 (::ffff:a.b.c.d) redevient une IPv4. Le journal ne garde donc que le /64.
+    """
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False).network_address)
+    return str(ip)
+
+
 def client_ip(request):
     """Adresse IP du visiteur.
 
@@ -36,15 +50,15 @@ def client_ip(request):
         remote_ip = ipaddress.ip_address("127.0.0.1")
         trusted = trusted | {"127.0.0.1"}
     if str(remote_ip) not in trusted:
-        return str(remote_ip)
+        return _normalize(remote_ip)
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
     for candidate in reversed([part for part in forwarded.split(",") if part.strip()]):
         ip = _parse_ip(candidate)
         if ip is None:
             break
         if str(ip) not in trusted:
-            return str(ip)
-    return str(remote_ip)
+            return _normalize(ip)
+    return _normalize(remote_ip)
 
 
 def hit(key, window_seconds):

@@ -73,7 +73,7 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 | Redirection ouverte | Paramètres `next` validés avec `url_has_allowed_host_and_scheme` | F | `accounts/`, `staff/` |
 | Détournement de clic (clickjacking) | `X-Frame-Options: DENY` et `frame-ancestors 'none'`, sauf version intégrable limitée aux sites autorisés par l'administrateur | F | `core/middleware.py` |
 | Usurpation de nom de domaine (en-tête Host) | `ALLOWED_HOSTS` ; origines CSRF de confiance limitées à l'adresse du site | F | `resco/settings.py` |
-| Sniffing de type, fuite de référent, API sensibles | `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (caméra, micro, géolocalisation, paiement interdits), `Cross-Origin-Opener-Policy: same-origin` ; nginx : `server_tokens off`, `X-Permitted-Cross-Domain-Policies: none`, CSP « sandbox » sur les fichiers statiques | F | `resco/settings.py`, `deploy/nginx/` |
+| Sniffing de type, fuite de référent, API sensibles | `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (et non `no-referrer` : avec `no-referrer`, les navigateurs envoient `Origin: null` aux formulaires et le contrôle CSRF de Django les refuse tous), `Permissions-Policy` (caméra, micro, géolocalisation, paiement interdits), `Cross-Origin-Opener-Policy: same-origin` ; nginx : `server_tokens off`, `X-Permitted-Cross-Domain-Policies: none`, CSP « sandbox » sur les fichiers statiques | F | `resco/settings.py`, `deploy/nginx/` |
 | Pages sensibles gardées en cache | `Cache-Control: no-store` sur tout l'espace agents | F | `core/middleware.py` |
 | Messages d'erreur trop bavards | Pas d'information sensible dans les erreurs (pages 403/404/500 sobres, `DEBUG` désactivé hors développement, messages génériques sur les liens et codes invalides) | F | `core/views.py`, `resco/settings.py` |
 | Téléversement de fichiers | Non applicable : l'application n'accepte aucun fichier | — | — |
@@ -85,10 +85,10 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 | nginx, pages de l'application | 20 requêtes/s par adresse, rafale de 60 | 429 |
 | nginx, connexion (POST) | 10 / min / adresse, rafale de 5 | 429 |
 | nginx, réservation (POST) | 20 / min / adresse, rafale de 10 | 429 |
-| Application, consultation publique | 60 consultations / 10 min / adresse | message, journal |
-| Application, tentatives de réservation | 8 / heure / adresse | message, journal |
+| Application, consultation publique | 300 consultations / 10 min / adresse (seuil large : une école ou une mairie partage souvent une seule adresse) | message, journal |
+| Application, tentatives de réservation | 20 / heure / adresse | message, journal |
 | Application, ouverture de lien personnel | 60 / 10 min / adresse ; liens invalides : 8 / 10 min / adresse ; modifications par lien : 20 / heure | message, journal |
-| Application, défi anti-robot | 120 / 10 min / adresse | 429 |
+| Application, défi anti-robot | 120 / 10 min / adresse (les adresses IPv6 sont regroupées par bloc /64, aussi dans nginx) | 429 |
 | Application, agents | 120 écritures et 30 créations / 10 min / compte ; 30 actions de messagerie / heure (administration) | message, journal |
 
 Les adresses sont les **adresses réelles** des visiteurs (en-tête `X-Forwarded-For` reçu d'un proxy de confiance
@@ -100,10 +100,10 @@ arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de déla
 
 | Risque | Mesure | État |
 |---|---|---|
-| Lien deviné | Jeton de **256 bits** ; seule son **empreinte** SHA-256 est en base (une lecture de la base ne donne pas les liens) ; limitation des liens invalides | F |
+| Lien deviné | Jeton de **256 bits** ; dans la table des liens, seuls un sel et l'**empreinte** SHA-256 sont stockés. Le jeton peut être recalculé avec la clé du serveur (`RESCO_LINK_KEY`), donc quiconque obtient la base **et** cette clé peut refabriquer les liens. Après envoi, le texte des e-mails (qui contenait le lien) est **effacé** de la file : le lien n'y reste pas. Limitation des liens invalides | F |
 | Lien transmis à un tiers | Un lien = **un seul rendez-vous** ; **révocable** par un agent ; nouveau lien sur demande | F |
 | Action déclenchée par un antivirus de messagerie qui ouvre les liens | Ouvrir ne modifie rien ; déplacer et annuler demandent un clic de confirmation (POST + CSRF) | F |
-| Jeton dans les journaux ou les en-têtes | Masqué dans le journal d'accès nginx ; `Referrer-Policy: no-referrer` ; le lien est ensuite remplacé par une session | F (limites §5) |
+| Jeton dans les journaux ou les en-têtes | Masqué dans le journal d'accès nginx et dans les journaux d'erreurs de l'application ; `Referrer-Policy: same-origin` (rien n'est envoyé aux autres sites) ; le lien est ensuite remplacé par une session | F (limites §5) |
 | Lien envoyé par e-mail non chiffré | Risque inhérent à l'e-mail : le lien ne donne accès qu'à un rendez-vous, jusqu'au délai limite | P (accepté) |
 
 ### 3.6 Intégrité et disponibilité (ENF-05, ENF-09)
@@ -167,7 +167,7 @@ arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de déla
 
 Conformité RGAA 4.1 visée : gabarits avec libellés associés, erreurs liées aux champs et résumé d'erreurs, titres
 hiérarchisés, navigation au clavier, focus visible, contrastes contrôlés, tableaux légendés, cibles tactiles de
-44 px, lecture à 320 px, aucune information par la seule couleur ; page « Déclaration d'accessibilité » publiée.
+44 px, lecture à 320 px, aucune information par la seule couleur ; page « Déclaration d'accessibilité » **publiée mais à compléter** : l'état de conformité est « non évalué » tant que l'audit RGAA n'a pas eu lieu.
 Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détectent qu'une partie des défauts : un
 **audit manuel** par un tiers reste à planifier avant d'afficher un taux de conformité.
 

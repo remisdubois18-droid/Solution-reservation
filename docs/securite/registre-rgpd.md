@@ -71,11 +71,13 @@ Le consentement n'est pas la base de ce traitement.
 | Comptes d'agents | Nom, adresse e-mail, rôle, périmètre, habilitation « coordonnées », empreinte du mot de passe (Argon2), secret de double authentification, compteurs de connexion, préférences de notification | Générées / saisies |
 | Journaux de sécurité | Date, type d'événement, compte, **adresse IP**, détails | Générées |
 | Journaux techniques | Adresse IP, date, chemin visité (jetons masqués), navigateur, code de réponse (nginx) ; événements de l'application (journald) | Générées |
-| File d'e-mails | Destinataire, objet, contenu, statut d'envoi | Générées |
+| File d'e-mails | Destinataire, objet, statut d'envoi ; le contenu est effacé après envoi (il peut contenir un lien secret) | Générées |
 
 **Aucune donnée sensible** (article 9) ni donnée de paiement ni donnée d'opinion n'est collectée. Pas de
-décision automatisée ni de profilage. **Pas de cookie de suivi, pas de service tiers, pas d'outil de mesure
-d'audience.** Cookies strictement nécessaires : session des agents, protection contre les envois frauduleux (CSRF).
+décision automatisée ni de profilage. **Pas de cookie de suivi, pas de service tiers pour le fonctionnement de l'application, pas d'outil de
+mesure d'audience.** Cookies strictement nécessaires : protection contre les envois frauduleux (CSRF, tous visiteurs sur
+la page autonome), session (agents, et famille qui ouvre son lien ou vient de réserver). L'**adresse IP** est inscrite dans
+le journal de sécurité (tronquée au bloc /64 pour l'IPv6) et dans les journaux du serveur web.
 
 ## 5. Origine des données
 
@@ -87,14 +89,16 @@ guichet) ; générées par l'application (références, historique, journaux).
 | Destinataire | Accès | Condition |
 |---|---|---|
 | Agents habilités du conservatoire | Selon rôle et périmètre. **Coordonnées** (e-mail, téléphone) : habilitation distincte (aucune / de ses rendez-vous / toutes) | Compte nominatif, double authentification obligatoire |
-| Professeur concerné | Ses propres rendez-vous | Idem |
+| Professeur concerné | Ses propres rendez-vous. **Par e-mail** (si activé) : nom, prénom, instrument, classe et référence de l'élève, à l'adresse de notification renseignée pour ce professeur | Idem. **Attention** : l'adresse de notification est saisie librement ; si elle n'appartient pas à la collectivité (messagerie personnelle), il s'agit d'une transmission à un tiers, voire hors UE : **à trancher par le DPO** (liste blanche de domaines possible) |
 | Administrateur de l'application | Tous les agendas, les comptes, l'export complet, les journaux | Idem |
 | DSI (administrateurs système) | Accès technique aux serveurs, bases et sauvegardes | Tenue à la confidentialité ; accès journalisés [à confirmer] |
 | Relais d'envoi d'e-mails de la DSI | Adresse du destinataire et contenu du message, le temps de l'acheminement | Service de la collectivité [à confirmer] |
 | Développeur / mainteneur | Aucun accès aux données en fonctionnement normal ; accès éventuel à la production encadré par une clause de sous-traitance (article 28) | [à préciser] |
 
-Aucune donnée n'est vendue, partagée à des fins commerciales ni transmise à des tiers. Les **rapports** et
-statistiques ne contiennent ni nom d'élève ni coordonnée.
+Aucune donnée n'est vendue ni partagée à des fins commerciales. Hors les cas ci-dessus (relais de messagerie, boîtes
+des professeurs), aucune donnée n'est transmise à des tiers. Les **rapports** et statistiques ne contiennent ni nom
+d'élève ni coordonnée. Les journaux de PostgreSQL peuvent contenir, en cas d'erreur SQL, des valeurs de requête :
+régler `log_min_error_statement = panic` ou en restreindre l'accès [à décider avec la DSI].
 
 ## 7. Transferts hors de l'Union européenne
 
@@ -105,14 +109,15 @@ de suivi, aucune police de caractères ou script chargé depuis l'extérieur.
 
 | Donnée | Durée | Mécanisme |
 |---|---|---|
-| Identité de l'élève, coordonnées, instrument, classe, historique nominatif, liens personnels, e-mails liés | **12 mois après le rendez-vous** [durée proposée, à valider par le DPO ; réglable de 1 à 120 mois dans l'application] | Anonymisation automatique chaque nuit. **Les statistiques anonymes** (date, professeur, instrument, classe, statut) sont conservées. |
+| Identité de l'élève, coordonnées, instrument, classe, historique nominatif, liens personnels, e-mails liés | **12 mois après le rendez-vous** [durée proposée, à valider par le DPO ; réglable de 1 à 120 mois dans l'application] | Anonymisation automatique chaque nuit. **Les statistiques anonymes** (date, professeur, statut ; instrument et classe **seulement s'ils figurent dans les listes officielles** : un texte saisi librement est remplacé par « Non précisé ») sont conservées. **Effacement individuel à la demande** : `manage.py erase_personal_data --reference REF` ou `--email ADRESSE` (voir guide administrateur). |
 | Rendez-vous annulés ou passés, sans données personnelles | Durée des statistiques [à fixer] | Conservés sous forme anonyme |
 | Journal de sécurité (adresses IP incluses) | **12 mois** [réglable de 1 à 60 mois ; à valider] | Purge automatique chaque nuit |
-| E-mails de la file d'attente (contenu et destinataire) | **90 jours** après leur création, une fois envoyés, annulés ou en échec | Purge automatique chaque nuit |
+| E-mails de la file d'attente (destinataire, objet ; le **contenu** est effacé dès l'envoi) | **90 jours** après leur création, une fois envoyés, annulés ou en échec | Purge automatique chaque nuit |
+| Sessions (identifiants de session) | Expirent après 8 h ; supprimées chaque nuit ; **non sauvegardées** | `clearsessions` dans la purge nocturne |
 | Compteurs de limitation de débit (adresses IP), défis anti-robot | 2 jours au plus ; défis expirés supprimés | Purge automatique chaque nuit |
 | Journaux nginx (adresses IP, pas de jeton) | **14 semaines** par défaut (rotation hebdomadaire) [à valider ; au plus 12 mois] | `logrotate` |
 | Journal systemd | Par défaut jusqu'à 10 % du disque ; durée à borner (ex. 6 mois) [à valider] | `journald.conf` |
-| Sauvegardes de la base | **35 jours** (quotidiennes) en local ; 48 heures pour les horaires ; durée de la copie externe [à fixer par la DSI] | Rotation par `backup.sh` ; copie externe : outil de la DSI |
+| Sauvegardes de la base | **35 jours** (quotidiennes) en local ; 48 heures pour les horaires ; **35 jours au plus** pour les sauvegardes « manuelle » et « avant mise à jour » (borne d'âge de `backup.sh`) ; les sessions ne sont pas sauvegardées ; durée de la copie externe [à fixer par la DSI] | Rotation par `backup.sh` ; copie externe : outil de la DSI |
 | Comptes d'agents | Tant que l'agent exerce ; compte **désactivé** au départ ; suppression [à définir] | Action de l'administrateur |
 
 Remarque : une donnée supprimée de l'application subsiste dans les sauvegardes jusqu'à leur expiration (§9) ; après
@@ -125,7 +130,7 @@ Détail : [mesures.md](mesures.md). Résumé :
 - **Accès** : comptes nominatifs, mots de passe Argon2 (12 caractères minimum), **double authentification
   obligatoire**, verrouillage progressif, droits par rôle et par périmètre, coordonnées en habilitation distincte,
   contrôle systématique côté serveur ;
-- **Lien personnel des familles** : jeton de 256 bits, seule l'empreinte stockée, révocable, un lien par rendez-vous,
+- **Lien personnel des familles** : jeton de 256 bits (la table des liens ne garde que sel et empreinte ; le texte des e-mails qui contenait le lien est effacé après envoi), révocable, un lien par rendez-vous,
   confirmation avant toute modification ;
 - **Protection du service** : HTTPS (TLS 1.2/1.3, HSTS), protection CSRF, CSP stricte, limitation de débit, anti-robot
   invisible sans service tiers ;

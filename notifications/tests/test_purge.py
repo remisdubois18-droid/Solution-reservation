@@ -10,9 +10,11 @@ from django.core.management import call_command
 from core.models import (
     Booking,
     BookingEvent,
+    Instrument,
     OutboundEmail,
     PersonalLink,
     RateLimitBucket,
+    SchoolClass,
     SecurityEvent,
     UsedChallenge,
 )
@@ -142,11 +144,12 @@ class AnonymizationTests(PurgeTestCase):
         self.assertEqual(events["created"]["student_last_name"], "[effacé]")
         self.assertEqual(events["created"]["email"], "[effacé]")
         self.assertEqual(events["created"]["phone"], "[effacé]")
-        self.assertEqual(events["created"]["instrument"], "Violon")  # informations de planning conservées
+        # Instrument et classe peuvent être du texte libre saisi par la famille : effacés de l'historique.
+        self.assertEqual(events["created"]["instrument"], "[effacé]")
         self.assertEqual(events["created"]["teacher"], "Alice Martin")
         self.assertEqual(events["updated"]["email"], ["[effacé]", "[effacé]"])
         self.assertEqual(events["updated"]["phone"], ["", "[effacé]"])  # une valeur vide reste vide
-        self.assertEqual(events["updated"]["instrument"], ["Violon", "Alto"])
+        self.assertEqual(events["updated"]["instrument"], ["[effacé]", "[effacé]"])
         self.assertEqual(events["cancelled"], {"motif": "[effacé]"})
         self.assertEqual(events["moved"]["après"]["teacher"], "Bruno Petit")
 
@@ -160,6 +163,12 @@ class AnonymizationTests(PurgeTestCase):
         self.assertEqual(BookingEvent.objects.filter(booking=booking, action="anonymized").count(), 1)
 
     def test_statistiques_conservees(self):
+        # Les valeurs des listes officielles sont conservées ; celles saisies librement ne le sont pas
+        # (voir test_texte_libre_non_conserve_a_l_anonymisation).
+        for name in ("Violon", "Piano", "Chant"):
+            Instrument.objects.create(name=name)
+        for name in ("Cycle 1", "Cycle 2"):
+            SchoolClass.objects.create(name=name)
         self.ended(13, instrument="Violon", class_name="Cycle 1")
         self.ended(14, instrument="Piano", class_name="Cycle 2", status=Booking.Status.ATTENDED)
         self.ended(15, instrument="Piano", class_name="", status=Booking.Status.ABSENT)
@@ -411,7 +420,7 @@ class PurgeHelpersTests(NotificationTestCase):
         cleaned = services.redact_changes(changes)
         self.assertEqual(cleaned["student_last_name"], "[effacé]")
         self.assertEqual(cleaned["inconnu"], "[effacé]")  # par défaut, on efface
-        self.assertEqual(cleaned["instrument"], ["Violon", "Alto"])
+        self.assertEqual(cleaned["instrument"], ["[effacé]", "[effacé]"])  # texte libre possible : effacé
         self.assertEqual(cleaned["avant"], {"teacher": "Alice", "email": "[effacé]"})
         self.assertEqual(cleaned["motif"], "[effacé]")
         self.assertEqual((cleaned["vide"], cleaned["nul"]), ("", None))

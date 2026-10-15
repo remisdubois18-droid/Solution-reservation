@@ -39,7 +39,7 @@ class StaffAreaMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        path = request.path
+        path = request.path_info  # sans le préfixe éventuel de déploiement (SCRIPT_NAME)
         if path.startswith("/gestion/"):
             if not path.startswith(STAFF_PUBLIC_PREFIXES):
                 user = request.user
@@ -74,7 +74,7 @@ class SecurityHeadersMiddleware:
         match = getattr(request, "resolver_match", None)
         # Adresse inconnue sous /integre/ : pas de resolver_match, on se fie au préfixe du chemin.
         in_embed = (match is not None and match.namespace == "embed") or (
-            match is None and request.path.startswith("/integre/")
+            match is None and request.path_info.startswith("/integre/")
         )
         if in_embed:
             origins = " ".join(SiteSettings.load().allowed_origins())

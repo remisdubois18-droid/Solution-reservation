@@ -1,6 +1,7 @@
 """Rappels aux familles : fenêtre, pas de rappel rétroactif, déplacement, déduplication, heure d'été (EF-16)."""
 
 import datetime as dt
+import re
 from io import StringIO
 from unittest import mock
 
@@ -30,7 +31,9 @@ class ReminderWindowTests(NotificationTestCase):
         self.assertEqual(email.booking, booking)
         self.assertEqual(email.to_address, booking.email)
         self.assertEqual(email.status, OutboundEmail.Status.PENDING)
-        self.assertEqual(email.dedupe_key, f"reminder:{booking.pk}:{booking.starts_at.astimezone(UTC).isoformat()}")
+        start = booking.starts_at.astimezone(UTC).isoformat()
+        self.assertRegex(email.dedupe_key, rf"^reminder:{booking.pk}:{re.escape(start)}:[0-9a-f]{{8}}$")
+        self.assertEqual(email.dedupe_key, services.reminder_key(booking))
 
     def test_contenu_du_rappel(self):
         booking = self.booking_in(20)
@@ -353,6 +356,81 @@ class ReminderDaylightSavingTests(NotificationTestCase):
 
     def test_cle_de_deduplication_identique_quel_que_soit_le_fuseau_de_lecture(self):
         booking = self.booking_on(paris(2026, 3, 29, 10, 0))
-        in_paris = Booking(pk=booking.pk, starts_at=paris(2026, 3, 29, 10, 0))
+        in_paris = Booking(pk=booking.pk, starts_at=paris(2026, 3, 29, 10, 0), email=booking.email)
         self.assertEqual(services.reminder_key(booking), services.reminder_key(in_paris))
-        self.assertTrue(services.reminder_key(booking).endswith("2026-03-29T08:00:00+00:00"))
+        self.assertIn("2026-03-29T08:00:00+00:00:", services.reminder_key(booking))
+
+
+class ReminderHardeningTests(NotificationTestCase):
+    """Corrections de la revue : délai dépassé, lien révoqué durable, adresse corrigée."""
+
+    def _booking(self):
+        from core.models import SiteSettings
+        from core.services.booking import StudentInput, create_booking
+        from core.tests.factories import make_teacher
+
+        self.site = SiteSettings.load()
+        self.site.reminder_hours = 24
+        self.site.family_cutoff_hours = 6
+        self.site.contact_phone = "04 70 00 00 00"
+        self.site.save()
+        teacher = make_teacher(windows=tuple((d, "08:00", "20:00") for d in range(7)))
+        created = paris(2026, 4, 1, 9, 0)
+        booking, _ = create_booking(
+            teacher_id=teacher.pk,
+            starts_at=paris(2026, 4, 7, 10, 0),
+            student=StudentInput("Dupont", "Léa", "famille@example.invalid", "Piano"),
+            now=created,
+        )
+        # created_at est posé automatiquement à l'instant réel : on le recule pour simuler une réservation ancienne.
+        Booking.objects.filter(pk=booking.pk).update(created_at=created)
+        booking.refresh_from_db()
+        return booking
+
+    def _reminder_body(self, booking, now):
+        services.queue_reminders(now=now)
+        return OutboundEmail.objects.get(booking=booking, kind="family_reminder").body_text
+
+    def test_delai_depasse_ne_propose_plus_d_annuler_en_ligne(self):
+        booking = self._booking()
+        body = self._reminder_body(booking, paris(2026, 4, 7, 5, 0))  # 5 h avant : délai limite de 6 h dépassé
+        self.assertIn("délai pour modifier ou annuler", body)
+        self.assertNotIn("/rendez-vous/", body)
+        self.assertIn("04 70 00 00 00", body)
+
+    def test_avant_le_delai_le_lien_est_propose(self):
+        booking = self._booking()
+        body = self._reminder_body(booking, paris(2026, 4, 6, 12, 0))
+        self.assertIn("/rendez-vous/", body)
+
+    def test_un_lien_revoque_n_est_pas_recree_par_le_rappel(self):
+        from core.models import PersonalLink
+        from core.services import tokens
+
+        booking = self._booking()
+        tokens.revoke_links(booking)
+        body = self._reminder_body(booking, paris(2026, 4, 6, 12, 0))
+        self.assertNotIn("/rendez-vous/", body)
+        self.assertEqual(PersonalLink.objects.filter(booking=booking, revoked_at__isnull=True).count(), 0)
+        self.assertIn("contacter le conservatoire", body)
+
+    def test_adresse_corrigee_le_rappel_part_vers_la_nouvelle_adresse(self):
+        from core.services.booking import Actor, update_booking
+        from core.tests.factories import make_user
+
+        booking = self._booking()
+        services.queue_reminders(now=paris(2026, 4, 6, 12, 0))
+        old = OutboundEmail.objects.get(booking=booking, kind="family_reminder")
+        self.assertEqual(old.to_address, "famille@example.invalid")
+        update_booking(
+            booking_id=booking.pk,
+            expected_version=booking.version,
+            actor=Actor.staff(make_user("manager", contacts="all")),
+            changes={"email": "nouvelle@example.invalid"},
+            allow_contacts=True,
+        )
+        old.refresh_from_db()
+        self.assertEqual(old.status, OutboundEmail.Status.CANCELLED)  # ne partira plus à l'ancienne adresse
+        services.queue_reminders(now=paris(2026, 4, 6, 12, 5))
+        new = OutboundEmail.objects.get(booking=booking, kind="family_reminder", to_address="nouvelle@example.invalid")
+        self.assertEqual(new.status, OutboundEmail.Status.PENDING)

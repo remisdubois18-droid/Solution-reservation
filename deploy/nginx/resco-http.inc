@@ -19,10 +19,16 @@ map $request_uri $resco_uri_masque {
         "${rv_debut}***${rv_fin}";
     "~^(?<mdp_debut>/gestion/(?:reinitialisation|invitation)/)[^/?]+/[^/?]+(?<mdp_fin>.*)$"
         "${mdp_debut}***/***${mdp_fin}";
+    # Espace agents : la chaîne de requête contient les recherches (noms, prénoms, e-mails d'élèves). On garde le
+    # chemin, on masque les paramètres. (La première expression qui correspond l'emporte : celle-ci vient après
+    # les deux précédentes, qui masquent aussi les jetons.)
+    "~^(?<g_debut>/gestion/[^?]*)\?.*$"
+        "${g_debut}?***";
     default $request_uri;
 }
 
-# Format du journal d'accès. Règles : jamais $request ni $request_uri (ils contiennent le jeton), jamais
+# Format du journal d'accès. Règles : jamais $request (il contient le jeton) ni $request_uri BRUT (la table ci-dessus
+# le masque avant de l'écrire : jeton des liens, paramètres de recherche de l'espace agents), jamais
 # $http_referer, jamais $request_body (corps des formulaires : noms d'enfants, e-mails…).
 log_format resco_masque '$remote_addr [$time_iso8601] "$request_method $resco_uri_masque $server_protocol" '
                         '$status $body_bytes_sent "$http_user_agent" rt=$request_time';
@@ -31,14 +37,20 @@ log_format resco_masque '$remote_addr [$time_iso8601] "$request_method $resco_ur
 # Clé = adresse IP du visiteur (réelle : voir real_ip dans resco-frontal.conf si un frontal est devant nginx).
 # Pour les zones « _post », seules les requêtes POST sont comptées (une clé vide n'est pas limitée) :
 # consulter une page n'épuise pas le quota de connexion.
+# Clé de limitation : l'adresse IPv4, ou le préfixe /64 d'une adresse IPv6 (un /64 est le minimum attribué à un
+# abonné ; sans regroupement, changer d'adresse à chaque requête contournerait toute limite).
+map $remote_addr $resco_cle_ip {
+    "~^(?<p64>[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}):" $p64;
+    default $remote_addr;
+}
 map $request_method $resco_cle_post {
-    POST    $binary_remote_addr;
+    POST    $resco_cle_ip;
     default "";
 }
-limit_req_zone $binary_remote_addr zone=resco_global:10m rate=20r/s;
+limit_req_zone $resco_cle_ip       zone=resco_global:10m rate=20r/s;
 limit_req_zone $resco_cle_post     zone=resco_connexion:10m rate=10r/m;
 limit_req_zone $resco_cle_post     zone=resco_reservation:10m rate=20r/m;
-limit_conn_zone $binary_remote_addr zone=resco_conn:10m;
+limit_conn_zone $resco_cle_ip zone=resco_conn:10m;
 limit_req_status 429;
 limit_conn_status 429;
 limit_req_log_level warn;

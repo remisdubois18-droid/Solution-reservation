@@ -391,6 +391,8 @@ def user_deactivate(request, pk):
                 if account.is_active:
                     account.is_active = False
                     account.save(update_fields=["is_active"])
+                    # Un cookie volé ne doit pas redevenir valable si le compte est un jour réactivé.
+                    account_services.end_sessions(account)
         except GuardError as error:
             messages.error(request, str(error))
             return redirect(edit_url)

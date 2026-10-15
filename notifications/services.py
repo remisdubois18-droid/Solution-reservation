@@ -21,6 +21,7 @@ Principes communs
 
 import calendar
 import datetime as dt
+import hashlib
 import logging
 import re
 import smtplib
@@ -29,6 +30,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
+from django.core.management import call_command
 from django.db import Error as DatabaseLayerError
 from django.db import connection, transaction
 from django.db.models import Max, Q
@@ -37,9 +39,11 @@ from core import timeutils
 from core.models import (
     Booking,
     BookingEvent,
+    Instrument,
     OutboundEmail,
     PersonalLink,
     RateLimitBucket,
+    SchoolClass,
     SecurityEvent,
     SiteSettings,
     Teacher,
@@ -167,7 +171,9 @@ def reminder_key(booking):
     façon dont la date a été lue (base de données ou calcul en mémoire).
     """
     start = booking.starts_at.astimezone(dt.timezone.utc).isoformat()
-    return f"reminder:{booking.pk}:{start}"
+    # L'adresse entre dans la clé : si elle est corrigée, un nouveau rappel part vers la bonne adresse.
+    address = hashlib.sha256(booking.email.encode("utf-8")).hexdigest()[:8]
+    return f"reminder:{booking.pk}:{start}:{address}"
 
 
 def skip_reason(email, now):
@@ -335,8 +341,10 @@ def _send_batch(emails, report, now):
                 _close_quietly(smtp)  # la connexion est peut-être cassée : la suivante repartira de zéro
                 _record_failure(email, describe_error(exc), report, now)
             else:
+                # Le texte contient des données personnelles et parfois un lien secret (lien personnel,
+                # invitation, réinitialisation) : une fois le message parti, on ne le garde plus.
                 OutboundEmail.objects.filter(pk=email.pk).update(
-                    status=OutboundEmail.Status.SENT, sent_at=_now(now), last_error=""
+                    status=OutboundEmail.Status.SENT, sent_at=_now(now), last_error="", body_text=SENT_BODY
                 )
                 report.sent += 1
     finally:
@@ -438,7 +446,10 @@ def queue_reminders(*, dry_run=False, now=None):
                     report.too_late += 1
                     continue
                 with transaction.atomic():
-                    link = tokens.link_url(tokens.current_token(booking))
+                    # Un lien révoqué par un agent n'est JAMAIS recréé par le rappel : sans lien actif, le
+                    # message renvoie vers le conservatoire (la révocation reste durable).
+                    token = tokens.reminder_token(booking)
+                    link = tokens.link_url(token) if token else ""
                     # `can_change` : la famille peut-elle encore déplacer ou annuler en ligne ? Le gabarit
                     # peut l'utiliser pour ne pas inviter à annuler quand le délai limite est dépassé.
                     context = mail.booking_context(booking, link=link, can_change=family_can_change(booking, now, site))
@@ -640,8 +651,12 @@ RATE_LIMIT_DAYS = 2  # compteurs de limitation de débit
 # TOUT le reste (nom, prénom, e-mail, téléphone, motif libre, et toute rubrique ajoutée plus tard) est effacé :
 # par défaut on efface, on ne conserve que ce qui est connu comme sans risque.
 SAFE_CHANGE_KEYS = frozenset(
-    {"teacher", "starts_at", "ends_at", "instrument", "class_name", "avant", "après", "conservation_mois"}
+    {"teacher", "starts_at", "ends_at", "avant", "après", "conservation_mois"}
 )
+
+
+UNKNOWN_VALUE = "Non précisé"
+SENT_BODY = "[Contenu effacé après envoi : protection des données personnelles]\n"
 
 
 @dataclass
@@ -723,6 +738,8 @@ def purge_old_data(*, dry_run=False, now=None):
             _anonymize_old_bookings(report, now, site.retention_months)
             _delete_old_logs(report, now, site)
         if not dry_run:
+            # Sessions expirées : identifiants de session, secrets d'activation de double authentification abandonnés.
+            call_command("clearsessions")
             logger.info("purge_data : %s", report.counters())
             log_event("purge_data", **report.counters())
     return report
@@ -749,6 +766,12 @@ def _anonymize_booking(booking, report, now, retention_months):
     booking.student_first_name = ANONYMIZED_NAME
     booking.email = f"anonyme-{booking.pk}@{ANONYMIZED_DOMAIN}"
     booking.phone = ""
+    # Instrument et classe sont conservés pour les statistiques SEULEMENT s'ils figurent dans les listes
+    # officielles : en saisie libre (listes vides), la famille a pu écrire n'importe quoi (un nom, une situation).
+    if not Instrument.objects.filter(name__iexact=booking.instrument).exists():
+        booking.instrument = UNKNOWN_VALUE
+    if booking.class_name and not SchoolClass.objects.filter(name__iexact=booking.class_name).exists():
+        booking.class_name = ""
     # Le motif d'annulation est un texte libre saisi par un agent : il peut citer l'élève ou sa situation.
     booking.cancellation_reason = ""
     booking.anonymized_at = now
@@ -759,6 +782,8 @@ def _anonymize_booking(booking, report, now, retention_months):
             "student_first_name",
             "email",
             "phone",
+            "instrument",
+            "class_name",
             "cancellation_reason",
             "anonymized_at",
             "version",
@@ -767,6 +792,13 @@ def _anonymize_booking(booking, report, now, retention_months):
     )
     report.links += PersonalLink.objects.filter(booking=booking).delete()[0]
     report.family_emails += OutboundEmail.objects.filter(booking=booking).delete()[0]
+    # Récapitulatifs du professeur encore en attente : ils citent le nom de l'élève, on les annule.
+    # (Ceux déjà envoyés ont vu leur texte effacé à l'envoi : voir SENT_BODY.)
+    OutboundEmail.objects.filter(
+        kind=DIGEST_KIND,
+        dedupe_key__startswith=f"digest:{booking.teacher_id}:",
+        status=OutboundEmail.Status.PENDING,
+    ).update(status=OutboundEmail.Status.CANCELLED, body_text=SENT_BODY)
 
     changed = []
     for event in BookingEvent.objects.filter(booking=booking):

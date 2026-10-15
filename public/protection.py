@@ -19,9 +19,11 @@ from core import security
 
 # --- Limitation de débit (par adresse IP réelle) ------------------------------
 # Chaque valeur est une constante nommée pour être facile à ajuster.
-CONSULT_LIMIT = 60  # consultations (disponibilités, formulaire) …
+# Une école, une mairie ou un opérateur mobile peut mettre beaucoup de familles derrière UNE adresse (NAT) :
+# les seuils restent donc larges ; ils ne visent que les robots (la vraie protection est l'anti-robot).
+CONSULT_LIMIT = 300  # consultations (disponibilités, formulaire) …
 CONSULT_WINDOW = 10 * 60  # … par fenêtre de 10 minutes
-BOOKING_LIMIT = 8  # tentatives de réservation …
+BOOKING_LIMIT = 20  # tentatives de réservation …
 BOOKING_WINDOW = 60 * 60  # … par heure
 LOG_LIMIT = 3  # lignes de journal de sécurité par adresse, par type et par fenêtre de 10 minutes
 LOG_WINDOW = 10 * 60

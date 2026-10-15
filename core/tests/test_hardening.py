@@ -106,3 +106,66 @@ class EndSessionsTests(TestCase):
         account_services.reset_mfa(user)
         remaining = [SessionStore(session_key=key).exists(key) for key in sessions]
         self.assertEqual(remaining, [False, False, True])
+
+
+class Ipv6AndAntirobotTests(SimpleTestCase):
+    def test_ipv6_regroupee_par_bloc_64(self):
+        factory = RequestFactory()
+        a = client_ip(factory.get("/", REMOTE_ADDR="2001:db8:1:2:aaaa:bbbb:cccc:dddd"))
+        b = client_ip(factory.get("/", REMOTE_ADDR="2001:db8:1:2:1111:2222:3333:4444"))
+        other = client_ip(factory.get("/", REMOTE_ADDR="2001:db8:1:3::1"))
+        self.assertEqual(a, b)
+        self.assertEqual(a, "2001:db8:1:2::")
+        self.assertNotEqual(a, other)
+
+    def test_ipv4_inchangee_et_ipv4_encapsulee(self):
+        factory = RequestFactory()
+        self.assertEqual(client_ip(factory.get("/", REMOTE_ADDR="203.0.113.9")), "203.0.113.9")
+        self.assertEqual(client_ip(factory.get("/", REMOTE_ADDR="::ffff:203.0.113.9")), "203.0.113.9")
+
+    def test_ipv6_derriere_un_frontal_de_confiance(self):
+        factory = RequestFactory()
+        request = factory.get("/", REMOTE_ADDR="127.0.0.1", HTTP_X_FORWARDED_FOR="2001:db8:9:9:1:2:3:4")
+        self.assertEqual(client_ip(request), "2001:db8:9:9::")
+
+
+class AntirobotRobustnessTests(TestCase):
+    def test_charges_malformees_refusees_sans_erreur(self):
+        import base64
+        import json
+
+        from core import antirobot
+
+        def encode(obj):
+            return base64.b64encode(json.dumps(obj).encode()).decode()
+
+        challenge = antirobot.create_challenge()
+        hostile = [
+            "",
+            "pas-du-base64!!",
+            base64.b64encode(b"\xff\xfe").decode(),
+            encode([]),
+            encode("texte"),
+            encode(None),
+            encode({"algorithm": "SHA-256", "challenge": "x", "number": 1e999, "salt": "s", "signature": "x"}),
+            base64.b64encode(b'{"algorithm":"SHA-256","number":Infinity,"challenge":"x","salt":"s","signature":"x"}').decode(),
+            base64.b64encode(b"[" * 5000 + b"]" * 5000).decode(),
+            encode({**challenge, "number": 10**30}),
+            encode({**challenge, "number": [1]}),
+            encode({**challenge, "number": -1}),
+        ]
+        for payload in hostile:
+            self.assertFalse(antirobot.verify(payload), payload[:40])
+
+    def test_la_difficulte_est_reglable(self):
+        from core import antirobot
+
+        with self.settings(RESCO_ANTIROBOT_MAX=123):
+            self.assertEqual(antirobot.create_challenge()["maxnumber"], 123)
+
+    def test_defi_valide_accepte_une_fois(self):
+        from core import antirobot
+
+        proof = antirobot.solve(antirobot.create_challenge())
+        self.assertTrue(antirobot.verify(proof))
+        self.assertFalse(antirobot.verify(proof))

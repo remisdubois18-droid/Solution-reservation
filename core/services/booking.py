@@ -246,7 +246,16 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
     by_family = actor.type == BookingEvent.ActorType.FAMILY
     try:
         with transaction.atomic():
+            # Ordre des verrous : PROFESSEUR(S) puis rendez-vous, comme la fermeture avec annulation groupée
+            # (administration). L'ordre inverse permettrait un interblocage entre un déplacement et une fermeture.
+            known_teacher = Booking.objects.filter(pk=booking_id).values_list("teacher_id", flat=True).first()
+            if known_teacher is None:
+                raise BookingError("Rendez-vous introuvable.")
+            wanted = {known_teacher, new_teacher_id or known_teacher}
+            list(Teacher.objects.select_for_update().filter(pk__in=wanted).order_by("pk"))
             booking = _lock(booking_id)
+            if booking.teacher_id != known_teacher:  # déplacé par quelqu'un d'autre entre-temps
+                raise VersionConflict()
             _check_version(booking, expected_version)
             if booking.status != Booking.Status.CONFIRMED or booking.anonymized_at:
                 raise InvalidStatus()
@@ -350,6 +359,8 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
         booking.save()
         record_event(booking, actor, BookingEvent.Action.UPDATED, diff)
         if "email" in diff and booking.status == Booking.Status.CONFIRMED:
+            # Un rappel déjà en attente partirait à l'ANCIENNE adresse avec un lien désormais révoqué.
+            _cancel_pending_reminders(booking)
             # Nouvelle adresse : on lui envoie la confirmation et un nouveau lien.
             tokens.issue_link(booking)
             _family_email("family_confirmation", booking, f"v{booking.version}")

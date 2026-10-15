@@ -86,7 +86,9 @@ def email_fingerprint(email):
 
     On ne journalise pas l'adresse saisie : une faute de frappe pourrait contenir un mot de passe.
     """
-    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:24]
+    # .upper().lower() : même équivalence de casse que la recherche en base (UPPER de PostgreSQL), sinon
+    # des variantes Unicode (« ſ » ~ « s », « ı » ~ « i ») désignent le même compte avec une autre empreinte.
+    return hashlib.sha256(email.strip().upper().lower().encode("utf-8")).hexdigest()[:24]
 
 
 def find_user(email):

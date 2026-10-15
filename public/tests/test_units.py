@@ -316,8 +316,8 @@ class ProtectionTests(TestCase):
         self.assertTrue(protection.same_origin_post(same_site))
 
     def test_les_valeurs_par_defaut_sont_documentees(self):
-        self.assertEqual((protection.BOOKING_LIMIT, protection.BOOKING_WINDOW), (8, 60 * 60))
-        self.assertEqual((protection.CONSULT_LIMIT, protection.CONSULT_WINDOW), (60, 10 * 60))
+        self.assertEqual((protection.BOOKING_LIMIT, protection.BOOKING_WINDOW), (20, 60 * 60))
+        self.assertEqual((protection.CONSULT_LIMIT, protection.CONSULT_WINDOW), (300, 10 * 60))
         self.assertLessEqual(protection.SUCCESS_TOKEN_MAX_AGE, 15 * 60)
 
 

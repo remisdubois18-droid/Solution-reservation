@@ -78,7 +78,7 @@ La recette (tests avant chaque mise à jour) tourne sur la même VM, avec une ba
 - Table d'historique : qui, quand, quoi (anciennes et nouvelles valeurs), y compris les actions des familles par leur lien.
 
 ### Lien personnel des familles (EF-06)
-- Jeton aléatoire de 256 bits, stocké seulement sous forme d'empreinte en base, valable pour un seul rendez-vous, révocable.
+- Jeton aléatoire de 256 bits, valable pour un seul rendez-vous, révocable. La table des liens ne garde que sel et empreinte ; le jeton est recalculable avec une clé du serveur dédiée (`RESCO_LINK_KEY`), et le texte des e-mails (qui contient le lien) est effacé de la file après envoi.
 - Ouvrir le lien affiche le rendez-vous sans rien modifier. Déplacer ou annuler demande un clic de confirmation : les antivirus de messagerie qui ouvrent les liens automatiquement ne peuvent rien annuler.
 - Délai limite de modification paramétrable.
 
@@ -175,5 +175,5 @@ Une ouverture **début décembre 2026** est possible si la DSI fournit la VM ver
 | Code produit par IA sans relecture humaine | Faille non détectée | Tests automatiques poussés, scans, revue par le RSSI ; test d'intrusion dès qu'un budget existe. |
 | Propriété du code floue | Refus d'hébergement ou litige | Convention écrite (section 5). |
 | VM livrée trop tard | Ouverture repoussée | Demande DSI immédiate. |
-| Formulaire ouvert à tous sans quota | Agenda rempli de fausses réservations | Anti-robot, limitation de débit par IP, annulation groupée par un agent. Quota par e-mail activable plus tard en paramètre, désactivé par défaut. |
+| Formulaire ouvert à tous sans quota | Agenda rempli de fausses réservations | Anti-robot (un ralentisseur, pas une barrière), limitation de débit par IP (adresses IPv6 regroupées par /64), annulation individuelle par un agent ; l'annulation en lot par adresse e-mail reste à construire. Quota par e-mail activable plus tard en paramètre, désactivé par défaut. |
 | Réputation de l'adresse d'envoi | E-mails classés en indésirables | Sous-domaine d'envoi avec SPF, DKIM et DMARC. |

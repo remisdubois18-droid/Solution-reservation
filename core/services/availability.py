@@ -22,7 +22,10 @@ class Slot:
 
     @property
     def duration(self):
-        return int((self.ends_at - self.starts_at).total_seconds() // 60)
+        # En UTC : deux heures locales du MÊME fuseau se soustraient « à l'heure murale » en Python, ce qui
+        # fausse la durée les jours de changement d'heure.
+        utc = dt.timezone.utc
+        return int((self.ends_at.astimezone(utc) - self.starts_at.astimezone(utc)).total_seconds() // 60)
 
     @property
     def start_label(self):
@@ -104,7 +107,12 @@ def free_slots_by_day(
         slots = []
         if not (enforce_horizon and day > horizon_day):
             for start, end in sorted(ranges):
-                cursor = start
+                # On avance en TEMPS RÉEL (UTC) et non en heure murale : « 02:30 + 30 min » le dernier dimanche
+                # de mars n'existe pas, et celui d'octobre existe deux fois. En UTC, chaque créneau dure
+                # exactement la durée demandée ; l'heure manquante de mars est sautée, l'heure doublée
+                # d'octobre donne deux créneaux distincts (décalages +02:00 puis +01:00).
+                cursor = start.astimezone(dt.timezone.utc)
+                end = end.astimezone(dt.timezone.utc)
                 while cursor + step <= end:
                     candidate_end = cursor + step
                     if (
@@ -114,7 +122,8 @@ def free_slots_by_day(
                         and not any(_overlaps(cursor, candidate_end, s, e) for s, e in busy)
                     ):
                         seen.add(cursor)
-                        slots.append(Slot(cursor, candidate_end))
+                        # Même instant, exprimé en heure de Paris (affichage, adresses des créneaux).
+                        slots.append(Slot(timeutils.to_local(cursor), timeutils.to_local(candidate_end)))
                     cursor = candidate_end
         result[day] = sorted(slots, key=lambda slot: slot.starts_at)
         day += dt.timedelta(days=1)
@@ -128,7 +137,10 @@ def free_slots(teacher, day, **kwargs):
 def find_slot(teacher, starts_at, *, duration=None, **kwargs):
     """Renvoie le créneau libre commençant exactement à starts_at, ou None."""
     day = timeutils.to_local(starts_at).date()
+    wanted = starts_at.astimezone(dt.timezone.utc)
     for slot in free_slots(teacher, day, duration=duration, **kwargs):
-        if slot.starts_at == starts_at:
+        # Comparaison d'INSTANTS (UTC) : « == » entre datetimes de fuseaux différents est toujours faux dans
+        # l'heure répétée d'octobre (PEP 495), ce qui rendrait ces créneaux impossibles à réserver.
+        if slot.starts_at.astimezone(dt.timezone.utc) == wanted:
             return slot
     return None

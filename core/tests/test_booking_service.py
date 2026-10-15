@@ -489,3 +489,76 @@ class HardeningTests(TestCase):
             )
         with self.assertRaises(InvalidStatus):
             move_booking(booking_id=self.booking.pk, new_starts_at=self.slot.replace(hour=16), expected_version=1, actor=self.staff)
+
+
+class DaylightSavingSlotTests(TestCase):
+    """Dimanches de changement d'heure : chaque créneau dure exactement la durée demandée."""
+
+    def _slots(self, day, start, end, duration):
+        teacher = make_teacher(duration=duration, windows=((6, start, end),))
+        return availability.free_slots_by_day(
+            teacher, day, day, now=timeutils.aware(dt.date(2026, 3, 1), dt.time(0, 0)), enforce_horizon=False
+        )[day]
+
+    def test_mars_l_heure_manquante_est_sautee(self):
+        slots = self._slots(dt.date(2027, 3, 28), "01:00", "04:00", 30)
+        self.assertEqual([s.start_label for s in slots], ["01:00", "01:30", "03:00", "03:30"])
+        self.assertTrue(all(s.duration == 30 for s in slots))
+
+    def test_octobre_l_heure_doublee_donne_deux_series_distinctes(self):
+        slots = self._slots(dt.date(2026, 10, 25), "01:00", "04:00", 30)
+        self.assertEqual(len(slots), 8)  # 4 heures réelles
+        self.assertTrue(all(s.duration == 30 for s in slots))
+        self.assertEqual(len({s.iso for s in slots}), 8)  # tous distincts (le décalage figure dans l'ISO)
+        labels = [s.start_label for s in slots]
+        self.assertEqual(labels.count("02:00"), 2)
+
+    def test_duree_90_minutes_exacte(self):
+        slots = self._slots(dt.date(2026, 10, 25), "01:00", "04:00", 90)
+        self.assertTrue(all(s.duration == 90 for s in slots))
+
+    def test_reservation_possible_sur_un_creneau_de_changement_d_heure(self):
+        teacher = make_teacher(duration=30, windows=((6, "01:00", "04:00"),))
+        slots = availability.free_slots_by_day(
+            teacher,
+            dt.date(2026, 10, 25),
+            dt.date(2026, 10, 25),
+            now=timeutils.aware(dt.date(2026, 3, 1), dt.time(0, 0)),
+            enforce_horizon=False,
+        )[dt.date(2026, 10, 25)]
+        utc = dt.timezone.utc
+        for slot in slots:
+            parsed = timeutils.parse_iso_datetime(slot.iso)  # comme en production : décalage fixe
+            self.assertEqual(parsed.astimezone(utc), slot.starts_at.astimezone(utc))
+        # Et on peut réellement réserver, y compris dans l'heure répétée (deux « 02:00 » distincts).
+        now = timeutils.aware(dt.date(2026, 10, 20), dt.time(0, 0))  # dans l'horizon de réservation
+        for slot in [s for s in slots if s.start_label == "02:00"]:
+            booking, _ = create_booking(
+                teacher_id=teacher.pk,
+                starts_at=timeutils.parse_iso_datetime(slot.iso),
+                student=STUDENT,
+                now=now,
+            )
+            self.assertEqual(booking.duration, 30)
+        self.assertEqual(Booking.objects.count(), 2)
+
+
+class LockOrderTests(TestCase):
+    def test_deplacement_verrouille_le_professeur_avant_le_rendez_vous(self):
+        """Même ordre que la fermeture groupée : professeur puis rendez-vous (pas d'interblocage possible)."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        teacher = make_teacher(windows=((1, "14:00", "17:00"),))
+        slot = next_weekday(1)
+        booking, _ = create_booking(teacher_id=teacher.pk, starts_at=slot, student=STUDENT)
+        with CaptureQueriesContext(connection) as queries:
+            move_booking(
+                booking_id=booking.pk,
+                new_starts_at=slot.replace(hour=16),
+                expected_version=1,
+                actor=Actor.staff(make_user("manager", contacts="all")),
+            )
+        locks = [q["sql"] for q in queries if "FOR UPDATE" in q["sql"]]
+        self.assertIn("core_teacher", locks[0])
+        self.assertIn("core_booking", locks[1])

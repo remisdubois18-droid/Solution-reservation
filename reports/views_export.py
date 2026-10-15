@@ -8,9 +8,11 @@ Le fichier contient des données personnelles de mineurs (noms, e-mails, télép
 La même fonction existe en ligne de commande : python manage.py export_data (reports/management/commands).
 """
 
+from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_http_methods
 
 from core import security
+from core.models import StaffUser
 from reports import csvutil, fulldump
 from reports.access import export_required, page, too_many_requests
 from reports.forms import ExportForm
@@ -22,7 +24,17 @@ EXPORT_WINDOW = 3600
 @export_required
 @require_http_methods(["GET", "POST"])
 def export_all(request):
-    """GET : page d'avertissement et choix du format. POST : téléchargement du fichier."""
+    """GET : page d'avertissement et choix du format. POST : téléchargement du fichier.
+
+    Le fichier contient les coordonnées des familles : le rôle Administrateur ne suffit pas, il faut aussi
+    l'habilitation « toutes les coordonnées » (EF-11 : l'accès aux coordonnées est une habilitation distincte).
+    """
+    if request.user.contacts_scope != StaffUser.ContactsScope.ALL:
+        security.log_event("export_all_refused", request, user=request.user)
+        return HttpResponseForbidden(
+            "L'export complet contient les coordonnées des familles : il demande l'habilitation "
+            "« Toutes les coordonnées ». Un administrateur peut l'accorder à votre compte."
+        )
     if request.method == "POST":
         form = ExportForm(request.POST)
         if form.is_valid():

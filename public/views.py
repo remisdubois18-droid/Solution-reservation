@@ -46,6 +46,11 @@ NOTICE_SLOT_TAKEN = {
     "text": "Il vient d'être réservé par une autre personne ou n'est plus ouvert. "
     "Vos informations sont conservées\u00a0: choisissez un autre créneau ci-dessous.",
 }
+NOTICE_SLOT_TAKEN_NO_ALTERNATIVE = {
+    "title": "Ce créneau n'est plus disponible",
+    "text": "Il vient d'être réservé par une autre personne ou n'est plus ouvert, et aucun autre créneau n'est "
+    "libre prochainement pour ce professeur. Aucune réservation n'a été enregistrée.",
+}
 NOTICE_VERIFICATION = {
     "title": "La vérification de sécurité n'a pas abouti",
     "text": "Votre réservation n'a pas été enregistrée. Vos informations sont conservées\u00a0: "
@@ -321,6 +326,9 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
     else:
         around = timeutils.to_local(lost_start).date() if lost_start is not None else today
         alternatives = planning.alternative_slots(teacher, around, today, last_day, site_settings)
+        if not alternatives and notice is NOTICE_SLOT_TAKEN:
+            # Rien à proposer : on ne promet donc pas « vos informations sont conservées » (aucun champ n'est affiché).
+            notice = NOTICE_SLOT_TAKEN_NO_ALTERNATIVE
     back_url = url_for(request, "availability", back_query, teacher_id=teacher.pk)
     if back_query:
         back_url += "#creneaux"

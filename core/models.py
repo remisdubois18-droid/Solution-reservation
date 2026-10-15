@@ -349,7 +349,7 @@ class Booking(models.Model):
 
 
 class PersonalLink(models.Model):
-    """Lien personnel envoyé à la famille. Seule l'empreinte du jeton est stockée."""
+    """Lien personnel envoyé à la famille. Sel et empreinte du jeton sont stockés, jamais le jeton lui-même."""
 
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="links")
     # Le jeton est recalculable à partir du sel et de la clé du serveur (HMAC),

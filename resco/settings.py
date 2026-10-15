@@ -30,7 +30,9 @@ def env_list(name, default=""):
 
 # production, recette, dev ou test. Une faute de frappe (« prod ») ferait tourner le service
 # comme un poste de développement (clé codée en dur, cookies non sécurisés) : on refuse.
-RESCO_ENV = env("RESCO_ENV", "dev")
+# Absent = production : on échoue du côté sûr (clé secrète obligatoire, cookies sécurisés) plutôt que de
+# démarrer en mode développement par oubli. En développement : RESCO_ENV=dev.
+RESCO_ENV = env("RESCO_ENV", "production")
 if RESCO_ENV not in {"production", "recette", "dev", "test"}:
     raise ImproperlyConfigured(f"RESCO_ENV doit valoir production, recette, dev ou test (reçu : {RESCO_ENV!r}).")
 IS_PRODUCTION_LIKE = RESCO_ENV in {"production", "recette"}
@@ -40,7 +42,10 @@ DEBUG = env_bool("RESCO_DEBUG", RESCO_ENV == "dev")
 SECRET_KEY = env("RESCO_SECRET_KEY")
 if not SECRET_KEY:
     if IS_PRODUCTION_LIKE:
-        raise ImproperlyConfigured("RESCO_SECRET_KEY est obligatoire en production et en recette.")
+        raise ImproperlyConfigured(
+            "RESCO_SECRET_KEY est obligatoire en production et en recette "
+            "(en développement, définissez RESCO_ENV=dev)."
+        )
     SECRET_KEY = "dev-seulement-cle-non-secrete-a-ne-jamais-utiliser-en-production"
 
 ALLOWED_HOSTS = env_list("RESCO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1],testserver")
@@ -50,6 +55,9 @@ RESCO_SITE_URL = env("RESCO_SITE_URL", "http://localhost:8000").rstrip("/")
 
 # Adresses IP des frontaux/reverse proxies dont on accepte l'en-tête
 # X-Forwarded-For pour connaître l'adresse réelle du visiteur.
+# Difficulté de l'anti-robot (nombre maximal d'essais demandés au navigateur), voir core/antirobot.py.
+RESCO_ANTIROBOT_MAX = int(env("RESCO_ANTIROBOT_MAX", "5000" if RESCO_ENV == "test" else "250000"))
+
 RESCO_TRUSTED_PROXIES = env_list("RESCO_TRUSTED_PROXIES", "127.0.0.1,::1")
 
 INSTALLED_APPS = [
@@ -141,7 +149,11 @@ PASSWORD_HASHERS = [
 # Recommandation CNIL 2022 : au moins 12 caractères avec plusieurs types,
 # ici renforcée par la double authentification obligatoire.
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        # Le modèle de compte n'a pas de « username » : on compare au nom complet et à l'adresse e-mail.
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "OPTIONS": {"user_attributes": ("email", "full_name")},
+    },
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},

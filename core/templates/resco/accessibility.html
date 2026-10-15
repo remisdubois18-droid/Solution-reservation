@@ -1,11 +1,27 @@
 {% extends "resco/base.html" %}
-{% block title %}Accessibilité{% endblock %}
+{% block title %}Déclaration d'accessibilité{% endblock %}
 {% block content %}
 <div class="page prose">
   <div class="page-heading"><div><div class="eyebrow">{{ site.organization_name }}</div><h1>Déclaration d'accessibilité</h1></div></div>
   <section class="panel panel-padded">
-    <p><strong>État de conformité :</strong> non évalué. Cette page sera complétée après l'audit d'accessibilité (RGAA) du service.</p>
-    <p>Si vous rencontrez une difficulté pour utiliser ce service, contactez le conservatoire{% if site.contact_email %} : {{ site.contact_email }}{% endif %}{% if site.contact_phone %} ou par téléphone au {{ site.contact_phone }}{% endif %}. Nous organiserons votre rendez-vous autrement.</p>
+    <p>{{ site.organization_name }} s'engage à rendre son service de réservation « {{ site.service_name }} » accessible, conformément à l'article 47 de la loi n° 2005-102 du 11 février 2005.</p>
+
+    <h2>État de conformité</h2>
+    <p><strong>Ce service n'a pas encore fait l'objet d'un audit de conformité au référentiel général d'amélioration de l'accessibilité (RGAA).</strong> Son niveau de conformité est donc <strong>non évalué</strong> à ce jour. Cette déclaration sera complétée (taux de conformité, liste des contenus non accessibles, dérogations) après l'audit.</p>
+
+    <h2>Ce qui a été fait</h2>
+    <p>Libellés associés à chaque champ, messages d'erreur reliés aux champs, navigation complète au clavier, focus visible, titres hiérarchisés, contrastes vérifiés, lisibilité à 320&nbsp;px de large, et contrôles automatiques d'accessibilité sur les pages principales. Ces contrôles automatiques ne détectent qu'une partie des défauts.</p>
+
+    <h2>Technologies utilisées</h2>
+    <p>HTML, CSS et JavaScript (le service reste utilisable sans JavaScript, sauf la vérification anti-robot de la réservation, pour laquelle le conservatoire vous propose une alternative).</p>
+
+    <h2>Retour d'information et contact</h2>
+    <p>Si vous n'arrivez pas à accéder à un contenu ou à un service, contactez le conservatoire{% if site.contact_email %} : {{ site.contact_email }}{% endif %}{% if site.contact_phone %}{% if site.contact_email %} ou{% endif %} par téléphone au {{ site.contact_phone }}{% endif %}. Nous organiserons votre rendez-vous autrement et vous renverrons l'information sous une autre forme.</p>
+
+    <h2>Voies de recours</h2>
+    <p>Si vous constatez un défaut d'accessibilité vous empêchant d'accéder à un contenu ou à une fonctionnalité du site, que vous nous l'avez signalé et que vous n'avez pas obtenu de réponse satisfaisante, vous êtes en droit de faire parvenir vos doléances ou une demande de saisine au Défenseur des droits&nbsp;: par le formulaire en ligne (formulaire.defenseurdesdroits.fr), par courrier (Défenseur des droits, Libre réponse 71120, 75342 Paris CEDEX 07) ou par téléphone au 09&nbsp;69&nbsp;39&nbsp;00&nbsp;00.</p>
+
+    <p class="subtle">Déclaration établie en octobre 2026.</p>
   </section>
 </div>
 {% endblock %}
