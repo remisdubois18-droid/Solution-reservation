@@ -154,7 +154,10 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "/static/"
-STATIC_ROOT = Path(env("RESCO_STATIC_ROOT", str(BASE_DIR / "var" / "static")))
+# En production, collectstatic (scripts/lib/release.sh) écrit dans <version>/static et nginx sert ce dossier.
+# Le MÊME dossier doit servir de STATIC_ROOT à l'exécution : ManifestStaticFilesStorage y lit son manifeste,
+# sans quoi toutes les pages répondent 500. En développement : var/static.
+STATIC_ROOT = Path(env("RESCO_STATIC_ROOT", str(BASE_DIR / ("static" if IS_PRODUCTION_LIKE else "var/static"))))
 if IS_PRODUCTION_LIKE:
     # Noms de fichiers empreints : le navigateur peut garder les fichiers un an sans risque de CSS périmé.
     STORAGES = {

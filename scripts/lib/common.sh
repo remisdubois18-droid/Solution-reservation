@@ -115,8 +115,15 @@ export_pg_environment() {
 # RESCO_PG_ADMIN_CMD (par exemple « psql -h localhost -U postgres » pour un essai).
 pg_admin() {
     local -a cmd
-    read -r -a cmd <<<"${RESCO_PG_ADMIN_CMD:-runuser -u postgres -- psql}"
-    (cd / && "${cmd[@]}" -X -v ON_ERROR_STOP=1 -tA "$@")
+    if [[ -n "${RESCO_PG_ADMIN_CMD:-}" ]]; then
+        read -r -a cmd <<<"$RESCO_PG_ADMIN_CMD"
+        (cd / && "${cmd[@]}" -X -v ON_ERROR_STOP=1 -tA "$@")
+    else
+        # runuser conserve l'environnement : sans le nettoyage ci-dessous, psql (lancé en tant que
+        # « postgres ») se connecterait comme PGUSER=resco et l'authentification « peer » échouerait.
+        (cd / && runuser -u postgres -- env -u PGUSER -u PGDATABASE -u PGPASSWORD -u PGHOST psql \
+            -X -v ON_ERROR_STOP=1 -tA "$@")
+    fi
 }
 
 # Les noms de base et de rôle sont insérés dans des ordres SQL : on n'accepte que des caractères sûrs.
@@ -202,9 +209,13 @@ wait_health() {
     local tries="${1:-30}" delay="${2:-2}" i host body
     host="$(health_host)"
     for ((i = 1; i <= tries; i++)); do
+        # /sante ne rend aucun gabarit : on contrôle AUSSI une vraie page (confidentialité), qui échoue
+        # en 500 si les fichiers statiques sont introuvables (manifeste absent), ce que /sante ne voit pas.
         if body="$(curl -fsS --max-time 5 -H "Host: $host" -H 'X-Forwarded-Proto: https' \
-            "http://127.0.0.1:${RESCO_PORT}/sante" 2>/dev/null)"; then
-            log_info "Contrôle de santé réussi : $body"
+            "http://127.0.0.1:${RESCO_PORT}/sante" 2>/dev/null)" &&
+            curl -fsS --max-time 10 -o /dev/null -H "Host: $host" -H 'X-Forwarded-Proto: https' \
+                "http://127.0.0.1:${RESCO_PORT}/confidentialite" 2>/dev/null; then
+            log_info "Contrôle de santé réussi (service et page rendue) : $body"
             return 0
         fi
         sleep "$delay"

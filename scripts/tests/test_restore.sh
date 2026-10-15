@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Test de scripts/restore.sh sur une base PostgreSQL JETABLE, avec injection d'un échec à chaque
+# étape. Vérifie la garantie centrale : la base d'origine n'est JAMAIS perdue, quel que soit l'échec.
+#
+# Prérequis : un PostgreSQL local accessible en super-utilisateur SANS mot de passe (trust ou socket),
+# les commandes psql, pg_dump, pg_restore, createdb, et être root (le script restore.sh l'exige).
+#
+# Usage :  PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/tests/test_restore.sh
+#
+# Ce test avait été écrit après qu'une revue a montré que restore.sh --remplacer pouvait détruire la
+# base de production (piège ERR exécuté deux fois à cause d'un sous-shell). Il doit rester vert.
+# =============================================================================
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+HOST="${PGTEST_HOST:-localhost}"
+PORT="${PGTEST_PORT:-5432}"
+SUPER="${PGTEST_SUPERUSER:-postgres}"
+export PGHOST="$HOST" PGPORT="$PORT" PGUSER="$SUPER"
+
+[[ "$(id -u)" -eq 0 ]] || { echo "À lancer en root (restore.sh l'exige)."; exit 2; }
+
+WORK="$(mktemp -d)"
+DB="resco_restoretest"
+FAILURES=0
+trap 'rm -rf "$WORK"; psql -X -qAt -d postgres -c "DROP DATABASE IF EXISTS \"$DB\"" -c "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" >/dev/null 2>&1; for d in $(psql -X -qAt -d postgres -c "SELECT datname FROM pg_database WHERE datname LIKE '"'"'${DB}_avant_restauration_%'"'"'"); do psql -X -qAt -d postgres -c "DROP DATABASE \"$d\"" >/dev/null 2>&1; done' EXIT
+
+ok()   { echo "  ✓ $*"; }
+fail() { echo "  ✗ $*"; FAILURES=$((FAILURES + 1)); }
+sql()  { psql -X -qAt -d "$1" -c "$2"; }
+db_exists() { [[ "$(sql postgres "SELECT 1 FROM pg_database WHERE datname='$1'")" == "1" ]]; }
+
+# --- Faux environnement d'installation -------------------------------------------------------
+PREFIX="$WORK/opt"; mkdir -p "$PREFIX/releases/1.0.0/venv/bin" "$WORK/etc" "$WORK/backups"
+ln -s "$PREFIX/releases/1.0.0" "$PREFIX/current"
+cat >"$WORK/etc/resco.env" <<ENV
+RESCO_DB_NAME=$DB
+RESCO_DB_USER=$SUPER
+RESCO_DB_HOST=$HOST
+RESCO_DB_PORT=$PORT
+RESCO_ENV=production
+RESCO_SITE_URL=https://test.invalid
+ENV
+# Faux « python » : manage.py migrate / neutralize_mail_queue réussissent ou échouent selon FAIL_STEP.
+cat >"$PREFIX/releases/1.0.0/venv/bin/python" <<'PY'
+#!/usr/bin/env bash
+# $1 = manage.py, $2 = commande
+[[ "${FAIL_STEP:-}" == "$2" ]] && { echo "échec simulé de $2" >&2; exit 1; }
+exit 0
+PY
+chmod +x "$PREFIX/releases/1.0.0/venv/bin/python"
+: >"$PREFIX/releases/1.0.0/manage.py"
+# Faux curl : le contrôle de santé final réussit.
+mkdir -p "$WORK/bin"; printf '#!/usr/bin/env bash\necho "{\\"status\\": \\"ok\\"}"\n' >"$WORK/bin/curl"; chmod +x "$WORK/bin/curl"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/systemctl"; chmod +x "$WORK/bin/systemctl"
+
+run_restore() {  # run_restore <arguments restore.sh…>
+    PATH="$WORK/bin:$PATH" RESCO_PREFIX="$PREFIX" RESCO_ETC="$WORK/etc" RESCO_ENV_FILE="$WORK/etc/resco.env" \
+        RESCO_USER=root RESCO_PG_ADMIN_CMD="psql -h $HOST -p $PORT -U $SUPER" RESCO_ASSUME_YES=1 \
+        "$REPO/scripts/restore.sh" "$@" >"$WORK/last.log" 2>&1
+}
+fresh_production_db() {  # base « de production » avec une donnée POSTÉRIEURE à la sauvegarde
+    sql postgres "DROP DATABASE IF EXISTS \"$DB\"" >/dev/null
+    sql postgres "CREATE DATABASE \"$DB\"" >/dev/null
+    sql "$DB" "CREATE TABLE core_booking(id int, ref text); CREATE TABLE core_staffuser(id int); CREATE TABLE core_teacher(id int);
+               CREATE TABLE core_outboundemail(id int); INSERT INTO core_booking VALUES (1,'AVANT-SAUVEGARDE')" >/dev/null
+}
+make_backup() {
+    DUMP="$WORK/backups/resco-20261015T080000Z-test.dump"
+    pg_dump -Fc -d "$DB" -f "$DUMP" && (cd "$WORK/backups" && sha256sum "$(basename "$DUMP")" >"$(basename "$DUMP").sha256")
+    sql "$DB" "INSERT INTO core_booking VALUES (2,'APRES-SAUVEGARDE-DONNEE-TEMOIN')" >/dev/null
+}
+witness_survives() {  # la donnée postérieure à la sauvegarde existe-t-elle encore dans la base de production ?
+    db_exists "$DB" && [[ "$(sql "$DB" "SELECT count(*) FROM core_booking WHERE ref='APRES-SAUVEGARDE-DONNEE-TEMOIN'" 2>/dev/null)" == "1" ]]
+}
+
+echo "== 1. --remplacer : succès"
+fresh_production_db; make_backup
+if FAIL_STEP="" run_restore --remplacer "$DUMP"; then ok "restore.sh --remplacer réussi"; else fail "échec inattendu (voir $WORK/last.log)"; cat "$WORK/last.log"; fi
+[[ "$(sql "$DB" "SELECT count(*) FROM core_booking" 2>/dev/null)" == "1" ]] && ok "base restaurée (état de la sauvegarde)" || fail "contenu restauré inattendu"
+OLD="$(sql postgres "SELECT datname FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'" | head -1)"
+[[ -n "$OLD" && "$(sql "$OLD" "SELECT count(*) FROM core_booking WHERE ref='APRES-SAUVEGARDE-DONNEE-TEMOIN'")" == "1" ]] && ok "ancienne base conservée avec sa donnée témoin" || fail "ancienne base non conservée"
+
+for step in migrate neutralize_mail_queue; do
+    echo "== 2. --remplacer : échec simulé de « $step » (le cas qui détruisait la production)"
+    for d in $(sql postgres "SELECT datname FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'"); do sql postgres "DROP DATABASE \"$d\"" >/dev/null; done
+    fresh_production_db; make_backup
+    if FAIL_STEP="$step" run_restore --remplacer "$DUMP"; then fail "le script aurait dû échouer"; else ok "le script échoue comme prévu"; fi
+    if witness_survives; then ok "LA BASE D'ORIGINE EST INTACTE (donnée témoin présente sous le nom de production)"; else fail "BASE D'ORIGINE PERDUE après échec de $step"; tail -20 "$WORK/last.log"; fi
+    n="$(sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'")"
+    [[ "$n" == "0" ]] && ok "pas de base résiduelle" || fail "$n base(s) « avant_restauration » résiduelle(s)"
+done
+
+echo "== 3. --remplacer : sauvegarde tronquée (échec de pg_restore)"
+for d in $(sql postgres "SELECT datname FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'"); do sql postgres "DROP DATABASE \"$d\"" >/dev/null; done
+fresh_production_db; make_backup; head -c 200 "$DUMP" >"$DUMP.cut"; mv "$DUMP.cut" "$DUMP"; rm -f "$DUMP.sha256"
+if run_restore --remplacer "$DUMP"; then fail "le script aurait dû refuser une sauvegarde tronquée"; else ok "sauvegarde tronquée refusée"; fi
+witness_survives && ok "base d'origine intacte" || fail "BASE D'ORIGINE PERDUE (sauvegarde tronquée)"
+
+echo "== 4. --nouvelle-base : succès, la production n'est pas touchée"
+fresh_production_db; make_backup
+if run_restore --nouvelle-base "${DB}_nouvelle" "$DUMP"; then ok "restauration dans une base nouvelle"; else fail "échec inattendu"; cat "$WORK/last.log"; fi
+witness_survives && ok "base de production intacte" || fail "production modifiée par --nouvelle-base"
+db_exists "${DB}_nouvelle" && ok "base d'essai créée" || fail "base d'essai absente"
+sql postgres "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" >/dev/null
+
+echo "== 5. --nouvelle-base : échec de migrate, la base d'essai est supprimée, la production intacte"
+fresh_production_db; make_backup
+if FAIL_STEP=migrate run_restore --nouvelle-base "${DB}_nouvelle" "$DUMP"; then fail "aurait dû échouer"; else ok "échec attendu"; fi
+witness_survives && ok "base de production intacte" || fail "production perdue"
+
+echo
+if [[ "$FAILURES" -eq 0 ]]; then echo "TOUS LES CONTRÔLES PASSENT"; exit 0; else echo "$FAILURES CONTRÔLE(S) EN ÉCHEC"; exit 1; fi

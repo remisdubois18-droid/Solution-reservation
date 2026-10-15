@@ -3,7 +3,7 @@
 import datetime as dt
 
 from django.db import connection
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -65,5 +65,17 @@ def page_not_found(request, exception=None):
     return render(request, "resco/404.html", status=404)
 
 
+_FALLBACK_500 = (
+    "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>Erreur</title></head>"
+    "<body><h1>Une erreur est survenue</h1><p>Le service rencontre un problème. "
+    "Réessayez dans quelques instants.</p></body></html>"
+)
+
+
 def server_error(request):
-    return render(request, "resco/500.html", status=500)
+    """Page d'erreur 500. Si son propre gabarit échoue (fichiers statiques introuvables, base
+    inaccessible…), on renvoie une page minimale plutôt que de provoquer une seconde erreur."""
+    try:
+        return render(request, "resco/500.html", status=500)
+    except Exception:  # noqa: BLE001 — la page d'erreur ne doit jamais elle-même planter
+        return HttpResponse(_FALLBACK_500, status=500, content_type="text/html; charset=utf-8")

@@ -123,7 +123,15 @@ step "3/6 Installation de la nouvelle version à côté de l'ancienne"
 # Si cette étape échoue, l'ancienne version n'a pas été touchée : on retire seulement le dossier
 # incomplet. (Un dossier du même nom resté d'une tentative précédente est refait à neuf, pour être
 # certain de ne pas réutiliser un code différent de celui de cette archive.)
-trap 'trap - ERR; log_error "L'"'"'installation de la version $NEW_VERSION a échoué ; la version $OLD_VERSION n'"'"'a pas été modifiée."; rm -rf -- "$NEW"; exit 1' ERR
+MAIN_PID=$$
+abort_install() {
+    [[ "$BASHPID" == "$MAIN_PID" ]] || return 0   # sous-shell hérité de « set -E » : ne rien faire
+    trap - ERR
+    log_error "L'installation de la version $NEW_VERSION a échoué ; la version $OLD_VERSION n'a pas été modifiée."
+    rm -rf -- "$NEW"
+    exit 1
+}
+trap abort_install ERR
 rm -rf -- "$NEW"
 install_release "$SRC_DIR"
 manage_in "$NEW" check
@@ -134,7 +142,12 @@ STAGE="préparation"
 MIGRATED=0
 SWITCHED=0
 
+MAIN_PID=$$
 rollback_upgrade() {
+    # « set -E » fait hériter ce piège aux sous-shells (manage_in en lance un) : sans cette garde,
+    # le retour arrière s'exécuterait deux fois (sous-shell puis shell principal), ce qui pourrait
+    # annuler deux fois les migrations ou lancer deux restaurations. Seul le shell principal agit.
+    [[ "$BASHPID" == "$MAIN_PID" ]] || return 0
     trap - ERR
     set +e
     log_error "ÉCHEC de la mise à jour (étape « $STAGE »). Retour automatique à la version $OLD_VERSION."

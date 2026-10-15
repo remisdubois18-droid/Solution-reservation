@@ -131,8 +131,18 @@ create_database() {
     pg_admin -d postgres -c "CREATE DATABASE \"$name\" OWNER \"$APP_ROLE\" ENCODING 'UTF8' TEMPLATE template0"
 }
 
+# Vrai si la base existe. Une ERREUR de psql (authentification, serveur arrêté) n'est PAS lue
+# comme « la base n'existe pas » : le script s'arrête (sinon on pourrait écraser la mauvaise base).
 database_exists() {
-    [[ "$(pg_admin -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" == "1" ]]
+    local answer
+    answer="$(pg_admin -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" ||
+        die "psql a échoué : impossible de savoir si la base « $1 » existe. Rien n'a été modifié."
+    [[ "$answer" == "1" ]]
+}
+
+# Version silencieuse pour le retour arrière : en cas d'erreur de psql, répond « non » sans arrêter.
+database_present() {
+    [[ "$(pg_admin -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$1'" 2>/dev/null)" == "1" ]]
 }
 
 # Restaure le fichier dans la base indiquée, en tant que propriétaire de l'application.
@@ -209,16 +219,34 @@ fi
 
 OLD_RENAMED=0
 NEW_CREATED=0
+MAIN_PID=$$
+# Retour arrière après un échec. IMPORTANT : « set -E » fait hériter ce piège aux sous-shells
+# (manage_in en lance un) ; sans la garde ci-dessous, il s'exécuterait deux fois — une fois dans le
+# sous-shell (dont les drapeaux ne remontent pas au parent) puis dans le parent — et supprimerait
+# l'ancienne base remise en place. Seul le shell principal défait, une seule fois, selon l'ÉTAT RÉEL.
 rollback_replace() {
+    [[ "$BASHPID" == "$MAIN_PID" ]] || return 0
+    trap - ERR
     log_error "Échec pendant la restauration : retour à l'état précédent."
     if [[ "$NEW_CREATED" == "1" ]]; then
-        pg_admin -d postgres -c "DROP DATABASE IF EXISTS \"$APP_DB\"" || true
+        # On ne supprime la base restaurée (qui porte le nom de production) que si l'ancienne est bien
+        # conservée à côté, ou s'il n'y avait pas d'ancienne base.
+        if [[ "$OLD_RENAMED" == "0" ]] || database_present "$OLD_DB"; then
+            pg_admin -d postgres -c "DROP DATABASE IF EXISTS \"$APP_DB\"" || true
+        else
+            log_error "L'ancienne base « $OLD_DB » est introuvable : « $APP_DB » n'est PAS supprimée par précaution."
+        fi
     fi
-    if [[ "$OLD_RENAMED" == "1" ]]; then
+    if [[ "$OLD_RENAMED" == "1" ]] && database_present "$OLD_DB" && ! database_present "$APP_DB"; then
         pg_admin -d postgres -c "ALTER DATABASE \"$OLD_DB\" RENAME TO \"$APP_DB\"" || true
-        log_info "L'ancienne base a été remise en place sous le nom « $APP_DB »."
     fi
-    systemctl_quiet start resco.service resco-scheduler.timer resco-purge.timer resco-backup.timer
+    if database_present "$APP_DB" && ! database_present "$OLD_DB"; then
+        [[ "$OLD_RENAMED" == "0" ]] || log_info "L'ancienne base a été remise en place sous le nom « $APP_DB »."
+        systemctl_quiet start resco.service resco-scheduler.timer resco-purge.timer resco-backup.timer
+    else
+        log_error "État de la base à vérifier à la main : « $APP_DB » ou « $OLD_DB » (voir : runuser -u postgres -- psql -l)."
+        log_error "Les services n'ont PAS été redémarrés."
+    fi
 }
 trap rollback_replace ERR
 
