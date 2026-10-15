@@ -1,0 +1,10 @@
+Bonjour {{ user.full_name }},
+
+Un compte a été créé pour vous dans l'espace agents du service « {{ site.service_name }} ».
+
+Pour choisir votre mot de passe puis activer la double authentification, ouvrez ce lien (valable 3 jours) :
+{{ link }}
+
+Votre identifiant de connexion est votre adresse e-mail : {{ user.email }}
+
+{% include "emails/_footer.txt" %}
