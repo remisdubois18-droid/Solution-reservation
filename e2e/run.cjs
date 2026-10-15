@@ -1,0 +1,208 @@
+// Test de bout en bout dans un vrai navigateur (Chromium) : parcours famille, lien personnel,
+// connexion agent avec TOTP, agenda, audit d'accessibilité (axe-core). Voir e2e/README.md.
+const { chromium } = require('playwright');
+const fs = require('fs');
+const { execSync } = require('child_process');
+
+const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8801';
+const OUT = process.env.E2E_OUT || __dirname + '/shots';
+const REPO = require('path').resolve(__dirname, '..');
+const DB = process.env.E2E_DB || 'resco_e2e';
+const AXE = fs.readFileSync(__dirname + '/node_modules/axe-core/axe.min.js', 'utf8');
+fs.mkdirSync(OUT, { recursive: true });
+
+const problems = [];
+const note = (m) => { console.log(m); };
+const bad = (m) => { problems.push(m); console.log('  ✗ ' + m); };
+const ok = (m) => console.log('  ✓ ' + m);
+
+function py(code) {
+  return execSync(`cd ${REPO} && RESCO_ENV=dev RESCO_DB_NAME=${DB} RESCO_SITE_URL=${BASE} .venv/bin/python -c "${code.replace(/"/g, '\\"')}"`, { encoding: 'utf8' }).trim();
+}
+function manage(args) {
+  return execSync(`cd ${REPO} && RESCO_ENV=dev RESCO_DB_NAME=${DB} RESCO_SITE_URL=${BASE} .venv/bin/python manage.py ${args}`, { encoding: 'utf8' });
+}
+function totp() {
+  return py("import os,django;os.environ['DJANGO_SETTINGS_MODULE']='resco.settings';django.setup();from accounts import totp;print(totp.current_code('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'))");
+}
+
+async function watch(page, label) {
+  page.on('console', (msg) => {
+    const t = msg.text();
+    if (msg.type() === 'error' || /Content Security Policy|Refused to/i.test(t)) bad(`[${label}] console: ${t.slice(0, 200)}`);
+  });
+  page.on('pageerror', (e) => bad(`[${label}] erreur JS: ${e.message.slice(0, 200)}`));
+  page.on('requestfailed', (r) => { if (!/favicon/.test(r.url())) bad(`[${label}] requête échouée: ${r.url()} ${r.failure()?.errorText}`); });
+}
+
+async function axeCheck(page, name) {
+  await page.evaluate(AXE);
+  const result = await page.evaluate(async () => {
+    const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } });
+    return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split('\n').slice(1, 2).join(' ')) }));
+  });
+  if (result.length === 0) ok(`axe ${name} : aucune violation`);
+  for (const v of result) bad(`axe ${name} [${v.impact}] ${v.id} — ${v.help} → ${v.nodes.join(' | ')}`);
+}
+
+async function shot(page, name, full = true) {
+  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
+}
+
+(async () => {
+  const browser = await chromium.launch();
+
+  // ------------------------------------------------------------------ FAMILLE (ordinateur)
+  note('\n=== 1. Parcours famille (ordinateur 1280 px) ===');
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+  const page = await ctx.newPage();
+  await watch(page, 'famille');
+  await page.goto(BASE + '/');
+  await shot(page, '01-accueil');
+  ok('accueil : ' + (await page.title()));
+  await axeCheck(page, 'accueil');
+  const teacherLinks = await page.locator('a[href*="/professeur/"]').count();
+  if (teacherLinks < 3) bad(`accueil : ${teacherLinks} professeurs affichés (attendu 3)`); else ok(`${teacherLinks} professeurs proposés`);
+  await page.locator('a[href*="/professeur/"]').first().click();
+  await page.waitForLoadState('networkidle');
+  await shot(page, '02-disponibilites');
+  await axeCheck(page, 'disponibilités');
+  // Premier créneau libre (avancer de semaine si besoin)
+  let slot = page.locator('a[href*="/reserver/"]').first();
+  for (let i = 0; i < 6 && (await slot.count()) === 0; i++) {
+    const next = page.getByRole('link', { name: /suivante/i }).first();
+    if ((await next.count()) === 0) break;
+    await next.click(); await page.waitForLoadState('networkidle');
+    slot = page.locator('a[href*="/reserver/"]').first();
+  }
+  if ((await slot.count()) === 0) { bad('aucun créneau trouvé'); }
+  else {
+    ok('créneau trouvé : ' + (await slot.innerText()).replace(/\s+/g, ' '));
+    await slot.click(); await page.waitForLoadState('networkidle');
+    await shot(page, '03-formulaire');
+    await axeCheck(page, 'formulaire');
+    // erreurs de validation : soumettre vide
+    await page.waitForFunction(() => document.querySelector('input[name="antirobot"]')?.value, null, { timeout: 30000 }).then(() => ok('anti-robot résolu par le navigateur')).catch(() => bad('anti-robot non résolu en 30 s'));
+    await page.evaluate(() => { document.querySelector('form[method="post"]').noValidate = true; });
+    await page.getByRole('button', { name: /Confirmer la réservation/ }).click();
+    await page.waitForLoadState('networkidle');
+    await shot(page, '04-formulaire-erreurs');
+    const summary = await page.locator('.error-summary').count();
+    if (summary) ok('résumé des erreurs affiché'); else bad('pas de résumé d\'erreurs après envoi vide');
+    const focused = await page.evaluate(() => document.activeElement?.className + ' / ' + document.activeElement?.id);
+    note('  focus après erreur : ' + focused);
+    await axeCheck(page, 'formulaire en erreur');
+    // remplir
+    await page.getByLabel(/Nom de l.élève/).fill('Dupont');
+    await page.getByLabel(/Prénom de l.élève/).fill('Camille');
+    await page.getByLabel(/E-mail de contact/).fill('camille.famille@example.invalid');
+    const instr = page.getByLabel(/Instrument/);
+    if ((await instr.evaluate((e) => e.tagName)) === 'SELECT') await instr.selectOption({ index: 1 }); else await instr.fill('Piano');
+    await page.waitForFunction(() => document.querySelector('input[name="antirobot"]')?.value, null, { timeout: 30000 }).catch(() => {});
+    await page.getByRole('button', { name: /Confirmer la réservation/ }).click();
+    await page.waitForLoadState('networkidle');
+    await shot(page, '05-confirmation');
+    const body = await page.innerText('body');
+    if (/Référence/i.test(body) && /Dupont/.test(body)) ok('réservation confirmée dans un vrai navigateur (CSRF/Origin OK)'); else bad('la confirmation n\'apparaît pas : ' + body.slice(0, 300).replace(/\s+/g, ' '));
+    await axeCheck(page, 'confirmation');
+  }
+
+  // ------------------------------------------------------------------ LIEN PERSONNEL
+  note('\n=== 2. Lien personnel ===');
+  manage('send_emails -v 0');
+  const mailDir = REPO + '/var/mail';
+  const files = fs.existsSync(mailDir) ? fs.readdirSync(mailDir).map((f) => mailDir + '/' + f).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs) : [];
+  let link = null;
+  for (const f of files) {
+    const t = fs.readFileSync(f, 'utf8');
+    if (/camille\.famille@example\.invalid/.test(t) && /\/rendez-vous\/[A-Za-z0-9_-]{20,}\//.test(t)) { link = t.match(/http:\/\/127\.0\.0\.1:8801\/rendez-vous\/[A-Za-z0-9_-]{20,}\//)[0]; break; }
+  }
+  if (!link) bad('aucun e-mail de confirmation avec lien personnel trouvé dans var/mail');
+  else {
+    ok('e-mail de confirmation envoyé, lien : ' + link.replace(/\/[A-Za-z0-9_-]{20,}\//, '/***/'));
+    const p2 = await ctx.newPage(); await watch(p2, 'lien');
+    await p2.goto(link); await p2.waitForLoadState('networkidle');
+    if (/\/rendez-vous\/[A-Za-z0-9_-]{20,}/.test(p2.url())) bad('le jeton est resté dans l\'adresse : ' + p2.url()); else ok('jeton retiré de l\'adresse : ' + p2.url());
+    await shot(p2, '06-mon-rendez-vous');
+    await axeCheck(p2, 'mon rendez-vous');
+    const t = await p2.innerText('body');
+    if (/camille\.famille@/.test(t)) bad('e-mail affiché en clair sur la page du lien'); else ok('e-mail masqué');
+    await p2.getByRole('link', { name: /Déplacer/ }).first().click(); await p2.waitForLoadState('networkidle');
+    await shot(p2, '07-deplacer');
+    await axeCheck(p2, 'déplacer');
+    await p2.goBack(); await p2.waitForLoadState('networkidle');
+    await p2.getByRole('link', { name: /Annuler le rendez-vous/ }).first().click(); await p2.waitForLoadState('networkidle');
+    await shot(p2, '08-annuler');
+    await p2.getByRole('button', { name: /Oui, annuler/ }).click(); await p2.waitForLoadState('networkidle');
+    await shot(p2, '09-annule');
+    if (/annulé/i.test(await p2.innerText('body'))) ok('annulation par la famille OK'); else bad('annulation non confirmée');
+  }
+
+  // ------------------------------------------------------------------ AGENT
+  note('\n=== 3. Espace agents (connexion + TOTP, ordinateur) ===');
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+  const a = await ctx2.newPage(); await watch(a, 'agent');
+  await a.goto(BASE + '/gestion/agenda');
+  if (!/connexion/.test(a.url())) bad('/gestion/agenda accessible sans connexion : ' + a.url()); else ok('redirigé vers la connexion');
+  await shot(a, '10-connexion');
+  await axeCheck(a, 'connexion');
+  await a.getByLabel(/Adresse e-mail/).fill('admin@demo.invalid');
+  await a.getByLabel(/Mot de passe/).fill('Demonstration-2026!');
+  await a.getByRole('button', { name: /Se connecter/ }).click(); await a.waitForLoadState('networkidle');
+  await shot(a, '11-code-totp');
+  await axeCheck(a, 'code TOTP');
+  await a.getByLabel(/Code/).fill(totp());
+  await a.getByRole('button').filter({ hasText: /Valider|Vérifier|Continuer|Se connecter/ }).first().click(); await a.waitForLoadState('networkidle');
+  note('  URL après connexion : ' + a.url());
+  await shot(a, '12-agenda');
+  if (/\/gestion\/(agenda)?\/?(\?|$)/.test(a.url())) ok('connexion avec double authentification OK'); else bad('connexion non aboutie : ' + a.url());
+  await axeCheck(a, 'agenda');
+  const events = a.locator('a[href*="/gestion/reservations/"]');
+  note('  rendez-vous affichés : ' + (await events.count()));
+  // Dialogue de détail
+  const first = a.locator('.agenda-event').first();
+  if (await first.count()) {
+    await first.click(); await a.waitForTimeout(800);
+    await shot(a, '13-detail-dialog', false);
+    const open = await a.locator('dialog[open]').count();
+    if (open) ok('détail ouvert dans une boîte de dialogue'); else note('  (pas de dialog : page complète ouverte → ' + a.url() + ')');
+    await axeCheck(a, 'détail');
+  } else bad('aucun rendez-vous cliquable dans l\'agenda');
+  for (const [path, name] of [['/gestion/reservations', '14-reservations'], ['/gestion/administration/', '15-admin'], ['/gestion/administration/disponibilites', '16-disponibilites'], ['/gestion/rapports/', '17-rapports']]) {
+    const r = await a.goto(BASE + path); await a.waitForLoadState('networkidle');
+    if (r.status() !== 200) bad(`${path} → HTTP ${r.status()}`); else ok(`${path} → 200`);
+    await shot(a, name);
+    await axeCheck(a, name);
+  }
+
+  // ------------------------------------------------------------------ MOBILE
+  note('\n=== 4. Téléphone (390 px) ===');
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+  const m = await ctx3.newPage(); await watch(m, 'mobile');
+  await m.goto(BASE + '/');
+  await shot(m, '20-mobile-accueil');
+  const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  if (overflow) bad('mobile : défilement horizontal sur l\'accueil'); else ok('mobile : pas de défilement horizontal (accueil)');
+  await m.locator('a[href*="/professeur/"]').first().click(); await m.waitForLoadState('networkidle');
+  await shot(m, '21-mobile-disponibilites');
+  const overflow2 = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  if (overflow2) bad('mobile : défilement horizontal sur les disponibilités'); else ok('mobile : pas de défilement horizontal (disponibilités)');
+  await axeCheck(m, 'mobile disponibilités');
+  await m.goto(BASE + '/gestion/connexion');
+  await m.getByLabel(/Adresse e-mail/).fill('gestion@demo.invalid');
+  await m.getByLabel(/Mot de passe/).fill('Demonstration-2026!');
+  await m.getByRole('button', { name: /Se connecter/ }).click(); await m.waitForLoadState('networkidle');
+  await m.getByLabel(/Code/).fill(totp());
+  await m.getByRole('button').filter({ hasText: /Valider|Vérifier|Continuer|Se connecter/ }).first().click(); await m.waitForLoadState('networkidle');
+  await m.goto(BASE + '/gestion/agenda'); await m.waitForLoadState('networkidle');
+  await shot(m, '22-mobile-agenda');
+  const overflow3 = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  if (overflow3) bad('mobile : défilement horizontal dans l\'agenda'); else ok('mobile : pas de défilement horizontal (agenda)');
+  await axeCheck(m, 'mobile agenda');
+
+  await browser.close();
+  console.log('\n===== RÉSUMÉ : ' + problems.length + ' problème(s) =====');
+  problems.forEach((p, i) => console.log(`${i + 1}. ${p}`));
+  fs.writeFileSync(OUT + '/problems.json', JSON.stringify(problems, null, 1));
+  process.exit(problems.length ? 1 : 0);
+})().catch((e) => { console.error('ÉCHEC DU SCRIPT', e); process.exit(1); });

@@ -12,7 +12,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}{% if is_embed %} embedded{% endif %}">
   {% if resco_env == "recette" or resco_env == "dev" %}
-    <div class="env-banner" role="note">Environnement de {% if resco_env == "recette" %}recette{% else %}développement{% endif %} : n'utilisez pas de données réelles.</div>
+    <aside class="env-banner" aria-label="Environnement">Environnement de {% if resco_env == "recette" %}recette{% else %}développement{% endif %} : n'utilisez pas de données réelles.</aside>
   {% endif %}
   <a class="skip-link" href="#main-content">Aller au contenu</a>
   {% if not is_embed %}
