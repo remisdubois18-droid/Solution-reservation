@@ -1,0 +1,137 @@
+# Guide du gestionnaire
+
+> Pour les agents qui gèrent les rendez-vous de **plusieurs professeurs** (secrétariat, direction). Ce guide
+> complète le [guide du professeur](guide-professeur.md), dont les écrans sont les mêmes : lisez-le d'abord. Ici, les
+> différences et les tâches propres au gestionnaire (EF-11 à EF-15, EF-19).
+
+## Ce qui change par rapport à un professeur
+
+| | Professeur | Gestionnaire |
+|---|---|---|
+| Agendas qu'on **voit** | Tous, en lecture seule (sauf le sien et ceux qui lui sont confiés) | Ceux de son **périmètre** (voir ci-dessous) |
+| Rendez-vous qu'on **gère** | Les siens, et ceux de collègues qu'on lui a confiés | **Tous ceux de son périmètre** |
+| Disponibilités (horaires, fermetures) | Les siennes | Celles de tous les professeurs de son périmètre |
+| Générateur de rapports | Rapports standard seulement | Rapports standard **et** générateur, rapports enregistrés |
+| Page d'arrivée | Son agenda | L'agenda de son périmètre |
+| Comptes, professeurs, paramètres | Non | Non (réservé à l'administrateur) |
+
+**Votre périmètre** est la liste des professeurs que l'administrateur vous a attribués (ou « tous les
+professeurs »). Vous ne voyez et ne gérez rien en dehors. Si un professeur manque, demandez à l'administrateur.
+
+**Les coordonnées des familles** (e-mail, téléphone) sont un droit distinct. Selon ce que l'administrateur a
+accordé, vous voyez : aucune coordonnée, celles des rendez-vous que vous gérez, ou toutes celles de votre périmètre.
+Si vous voyez « Accès restreint », c'est normal. Ne demandez pas à un collègue de vous les communiquer en dehors du
+site : c'est précisément ce que ce droit sépare.
+
+## Tâches courantes
+
+### Suivre l'activité
+
+- **Agenda** : choisissez un professeur ou « Tous les professeurs », une semaine, éventuellement « Afficher les
+  annulations ». Les rendez-vous simultanés de plusieurs professeurs s'affichent côte à côte.
+- **Réservations** : le tableau de tous les rendez-vous de votre périmètre. Filtrez par **période**, **professeur**,
+  **statut** ; **recherchez un élève** par son nom ; triez par date. Utile pour retrouver un rendez-vous quand une
+  famille appelle.
+
+### Prendre un rendez-vous pour une famille (par téléphone, au guichet)
+
+1. **« Nouveau rendez-vous »**.
+2. Choisissez le **professeur** et un **créneau libre** (seuls les créneaux libres sont proposés).
+3. Renseignez l'élève : nom, prénom, instrument, classe (facultative), e-mail et téléphone si la famille les donne.
+4. Enregistrez. Si une adresse e-mail est saisie, la famille reçoit la confirmation avec son **lien personnel**.
+
+### Déplacer, modifier, annuler
+
+Ouvrez le rendez-vous (depuis l'agenda ou la liste), puis **« Déplacer »**, **« Modifier »** ou **« Annuler le
+rendez-vous »**. La famille est prévenue par e-mail pour un déplacement ou une annulation. L'annulation est
+définitive et libère le créneau. Chaque action est inscrite dans l'**historique** du rendez-vous (qui, quand, quoi).
+
+Si le site affiche **« Ce rendez-vous a été modifié entre-temps »**, c'est qu'un collègue ou la famille l'a modifié
+pendant que votre page était ouverte : rien n'a été écrasé, vérifiez la version à jour puis recommencez.
+
+### Noter la présence
+
+Après le rendez-vous, ouvrez-le et choisissez **« Honoré »** ou **« Absent »**. Les rendez-vous passés non renseignés
+apparaissent avec le statut **« À renseigner »** : parcourez-les régulièrement (filtre « Statut » de la liste) pour
+garder des taux de présence fiables dans les rapports.
+
+### Une famille a perdu son lien, ou l'a transmis à quelqu'un d'autre
+
+Ouvrez le rendez-vous, rubrique **« Lien personnel de la famille »** :
+
+- **« Révoquer le lien personnel »** : l'ancien lien (dans l'e-mail de confirmation) ne fonctionne plus. Cochez
+  l'option d'envoi pour que la famille reçoive **un nouveau lien** par e-mail.
+- Si le lien est déjà révoqué : **« Envoyer un nouveau lien »**.
+
+Avant d'envoyer, assurez-vous de parler à la bonne personne (l'adresse e-mail du rendez-vous doit être la sienne).
+
+### Une famille ne reçoit pas ses e-mails
+
+Vérifiez l'adresse (corrigez-la si elle est fausse, avec le droit « coordonnées »), demandez de regarder dans les
+indésirables, puis envoyez un nouveau lien. Si tous les e-mails sont concernés, prévenez l'administrateur : il voit la
+file des e-mails (rubrique « E-mails » de l'administration).
+
+## Gérer les plannings des professeurs
+
+Menu **« Disponibilités »**. Choisissez le professeur dans **« Planning du professeur »** puis **« Afficher ce
+planning »**. Vous pouvez, pour chaque professeur de votre périmètre :
+
+- fixer la **durée des rendez-vous** ;
+- gérer ses **horaires de la semaine** ;
+- ajouter des **ouvertures ponctuelles** ;
+- ajouter des **fermetures**.
+
+Un avertissement s'affiche si le professeur n'est pas proposé au public (« Ce professeur n'est pas proposé au public
+pour le moment »).
+
+### Absence d'un professeur : fermer et prévenir les familles
+
+C'est la situation la plus délicate, car elle touche des familles réelles. Avancez dans cet ordre :
+
+1. Planning du professeur → **« Ajouter une fermeture »**.
+2. Saisissez la **période** (cochez « Journée entière » si besoin) et un **motif** si vous le souhaitez (il sera écrit
+   dans l'e-mail aux familles ; sans motif, l'e-mail indique « Absence du professeur »).
+3. **« Vérifier les rendez-vous concernés »**. **Rien n'est enregistré à ce stade.** Le site vous montre la liste des
+   rendez-vous confirmés qui tombent pendant la fermeture (nom de l'élève, date, heure ; aucune coordonnée).
+4. Choisissez :
+   - **« Fermer sans toucher aux rendez-vous existants »** : les rendez-vous restent, personne n'est prévenu. À
+     choisir si vous préférez appeler les familles ou reporter vous-même ;
+   - **« Fermer ET annuler… en prévenant les familles par e-mail »** : annulation groupée ; chaque famille reçoit un
+     e-mail avec un lien pour choisir un autre créneau. **Irréversible.**
+5. **« Enregistrer la fermeture »**.
+
+Si la liste a changé entre-temps (une famille a réservé ou annulé), le site vous le dit et n'enregistre rien tant que
+vous n'avez pas revu la liste à jour.
+
+Pour **supprimer** une fermeture (absence annulée), utilisez **« Supprimer la fermeture »** dans la liste. Les
+rendez-vous déjà annulés ne sont pas rétablis.
+
+## Rapports
+
+Menu **« Rapports »**. Vous disposez de :
+
+- **Vue d'ensemble** : chiffres de la période choisie (rendez-vous, présence, annulations), limités à votre
+  périmètre ;
+- **Rapports prêts à l'emploi** : par période, par professeur, par instrument, par classe, taux de présence,
+  annulations ;
+- **Générateur de rapports** (gestionnaire et administrateur) : composez un rapport en quatre étapes —
+  *1. Que voulez-vous calculer ? 2. Sur quelle période ? 3. Quels rendez-vous retenir ? 4. Comment trier ?* —
+  puis **« Afficher l'aperçu »**. Vous pouvez l'**exporter en CSV** (lisible par Excel et LibreOffice) ou
+  l'**enregistrer** ;
+- **Rapports enregistrés** : les vôtres et ceux que vos collègues ont partagés ; un rapport partagé affiche toujours
+  les chiffres de **votre** périmètre.
+
+Les rapports ne contiennent **jamais** de noms d'élèves ni de coordonnées. Les rendez-vous annulés ne sont comptés
+que si vous choisissez le statut « Annulé » ou la mesure « Taux d'annulation ».
+
+L'**export complet des données** est réservé à l'administrateur : il contient des données personnelles.
+
+## Règles de bon usage
+
+- Ne consultez que ce dont vous avez besoin pour votre travail. Les modifications sont inscrites dans l'historique
+  des rendez-vous, et les actions sensibles dans le journal de sécurité.
+- Ne transmettez jamais de coordonnées par messagerie non sécurisée.
+- Fermez votre session en quittant votre poste.
+- Un doute sur un accès, un message suspect, une donnée envoyée à la mauvaise personne ? **Prévenez
+  immédiatement l'administrateur** : [nom, téléphone, adresse e-mail]. Il alertera le RSSI et le délégué à la
+  protection des données si nécessaire.

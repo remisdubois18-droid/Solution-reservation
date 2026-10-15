@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# =============================================================================
+# PRJ-RESCO — mise à jour vers une nouvelle version, avec retour automatique en cas d'échec.
+#
+# À lancer en root, depuis le dossier de la NOUVELLE archive décompressée :
+#     tar xzf resco-0.4.0.tar.gz && cd resco-0.4.0
+#     sudo ./deploy/upgrade.sh
+#
+# Déroulement :
+#   1. contrôles (archive intacte, espace disque, application actuelle en bonne santé) ;
+#   2. SAUVEGARDE préalable de la base (backup.sh --type avant-maj) : sans elle, rien ne continue ;
+#   3. installation de la nouvelle version À CÔTÉ de l'ancienne (qui continue de servir) ;
+#   4. arrêt des tâches planifiées ; si des migrations sont à appliquer, arrêt bref du site
+#      (nginx affiche alors la page de maintenance) puis « migrate » ;
+#   5. bascule ATOMIQUE du lien /opt/resco/current vers la nouvelle version, redémarrage ;
+#   6. contrôle de /sante. En cas d'échec à n'importe quelle étape : RETOUR AUTOMATIQUE (voir ci-dessous).
+#
+# RETOUR AUTOMATIQUE
+#   - Si aucune migration n'a été appliquée : on remet simplement l'ancienne version en service.
+#   - Si des migrations ont été appliquées : le script les ANNULE (avec le code de la nouvelle
+#     version, seule à savoir les défaire), puis remet l'ancienne version en service.
+#   - MIGRATIONS NON RÉVERSIBLES : certaines migrations ne peuvent pas être défaites (suppression
+#     d'une colonne ou d'une table, transformation de données sans fonction inverse). Dans ce cas
+#     le retour automatique est impossible : le site est laissé ARRÊTÉ (la page de maintenance
+#     s'affiche), RIEN n'est supprimé, et le script indique la marche à suivre : restaurer la
+#     sauvegarde faite à l'étape 2 avec  resco-restore --remplacer <fichier>. Avec l'option
+#     --restauration-auto, cette restauration est lancée automatiquement ; les données saisies
+#     entre la sauvegarde et l'échec (quelques minutes au plus) sont alors perdues.
+#     Les notes de chaque version (CHANGELOG.md) signalent les migrations non réversibles.
+#
+# Options :
+#   --restauration-auto   si le retour en arrière des migrations est impossible, restaurer
+#                         automatiquement la sauvegarde préalable (voir ci-dessus)
+#   --oui                 répond « oui » aux questions
+#   --aide                affiche cette aide
+#
+# Codes de sortie : 0 mise à jour réussie ; 1 échec avec retour à l'ancienne version (ou rien de
+# modifié) ; 2 échec avec INTERVENTION HUMAINE nécessaire (site arrêté).
+# =============================================================================
+set -Eeuo pipefail
+umask 022
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/common.sh
+. "$DEPLOY_DIR/../scripts/lib/common.sh"
+# shellcheck source=scripts/lib/release.sh
+. "$DEPLOY_DIR/../scripts/lib/release.sh"
+
+usage() {
+    sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
+}
+
+AUTO_RESTORE=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --restauration-auto)
+            AUTO_RESTORE=1
+            shift
+            ;;
+        --oui)
+            RESCO_ASSUME_YES=1
+            shift
+            ;;
+        -h | --help | --aide)
+            usage
+            exit 0
+            ;;
+        *) die "Option inconnue : $1 (voir --aide)." ;;
+    esac
+done
+
+# =============================================================================
+step "1/6 Contrôles préalables"
+# =============================================================================
+require_root
+require_command curl runuser systemctl
+[[ -f "$SRC_DIR/VERSION" && -d "$SRC_DIR/wheelhouse" ]] ||
+    die "Lancez ce script depuis la nouvelle archive resco-<version>.tar.gz décompressée."
+verify_archive_checksums "$SRC_DIR"
+
+OLD="$(current_release)"
+[[ -n "$OLD" ]] || die "Aucune version en service : utilisez deploy/install.sh pour une première installation."
+OLD_VERSION="$(release_version "$OLD")"
+NEW_VERSION="$(release_version "$SRC_DIR")"
+validate_version "$NEW_VERSION"
+NEW="$RESCO_PREFIX/releases/$NEW_VERSION"
+[[ "$NEW_VERSION" != "$OLD_VERSION" ]] || die "La version $NEW_VERSION est déjà en service."
+if [[ "$(printf '%s\n%s\n' "$OLD_VERSION" "$NEW_VERSION" | sort -V | head -n 1)" != "$OLD_VERSION" ]]; then
+    log_warn "La version $NEW_VERSION est plus ANCIENNE que la version en service ($OLD_VERSION)."
+    ask_yes_no "Continuer quand même (pour un simple retour en arrière, préférez rollback.sh) ?" n || die "Opération annulée."
+fi
+OLD_PREVIOUS="$(previous_release)"
+load_env_file "$RESCO_ENV_FILE"
+export_pg_environment
+
+[[ "$(free_mb "$RESCO_PREFIX")" -ge 1024 ]] ||
+    die "Moins de 1 Go libre dans $RESCO_PREFIX : libérez de la place avant de mettre à jour."
+if ! wait_health 3 1; then
+    log_warn "L'application en service ne répond pas correctement à /sante avant la mise à jour."
+    ask_yes_no "Continuer malgré tout ?" n || die "Opération annulée : rien n'a été modifié."
+fi
+log_info "Mise à jour de $OLD_VERSION vers $NEW_VERSION"
+if ! ask_yes_no "Lancer la mise à jour ?" o; then
+    [[ -t 0 ]] || die "Aucun terminal : ajoutez --oui pour confirmer d'avance."
+    die "Opération annulée : rien n'a été modifié."
+fi
+
+# =============================================================================
+step "2/6 Sauvegarde préalable"
+# =============================================================================
+BACKUP_FILE="$(run_as_resco "$OLD/scripts/backup.sh" --type avant-maj | tail -n 1)" ||
+    die "La sauvegarde préalable a échoué : la mise à jour est abandonnée, rien n'a été modifié."
+[[ -f "$BACKUP_FILE" ]] || die "Sauvegarde préalable introuvable : la mise à jour est abandonnée."
+log_info "Sauvegarde préalable : $BACKUP_FILE"
+LEAVES_BEFORE="$(mktemp)"
+chmod 0644 "$LEAVES_BEFORE"
+trap 'rm -f "$LEAVES_BEFORE"' EXIT
+migration_leaves "$OLD" >"$LEAVES_BEFORE"
+
+# =============================================================================
+step "3/6 Installation de la nouvelle version à côté de l'ancienne"
+# =============================================================================
+# Si cette étape échoue, l'ancienne version n'a pas été touchée : on retire seulement le dossier
+# incomplet. (Un dossier du même nom resté d'une tentative précédente est refait à neuf, pour être
+# certain de ne pas réutiliser un code différent de celui de cette archive.)
+trap 'trap - ERR; log_error "L'"'"'installation de la version $NEW_VERSION a échoué ; la version $OLD_VERSION n'"'"'a pas été modifiée."; rm -rf -- "$NEW"; exit 1' ERR
+rm -rf -- "$NEW"
+install_release "$SRC_DIR"
+manage_in "$NEW" check
+trap - ERR
+
+# --- À partir d'ici, le service est touché : toute erreur déclenche le retour automatique. ---
+STAGE="préparation"
+MIGRATED=0
+SWITCHED=0
+
+rollback_upgrade() {
+    trap - ERR
+    set +e
+    log_error "ÉCHEC de la mise à jour (étape « $STAGE »). Retour automatique à la version $OLD_VERSION."
+    systemctl stop resco.service 2>/dev/null
+    local irreversible=0
+    if [[ "$MIGRATED" == "1" ]]; then
+        log_info "Annulation des migrations appliquées par la version $NEW_VERSION"
+        # On vérifie d'abord, sans rien modifier, que TOUTES savent être défaites : pas de retour partiel.
+        if ! check_reversible "$NEW" "$LEAVES_BEFORE" || ! reverse_migrations "$NEW" "$LEAVES_BEFORE"; then
+            irreversible=1
+        fi
+    fi
+    if [[ "$SWITCHED" == "1" ]]; then
+        switch_link current "$OLD"
+        if [[ -n "$OLD_PREVIOUS" ]]; then switch_link previous "$OLD_PREVIOUS"; else rm -f "$RESCO_PREFIX/previous"; fi
+    fi
+    install_units "$OLD"
+    if [[ "$irreversible" == "1" ]]; then
+        if [[ "$AUTO_RESTORE" == "1" ]]; then
+            log_warn "Migration non réversible : restauration automatique de la sauvegarde préalable."
+            if "$OLD/scripts/restore.sh" --remplacer --oui "$BACKUP_FILE"; then
+                log_info "Sauvegarde restaurée : la version $OLD_VERSION est de nouveau en service."
+                exit 1
+            fi
+        fi
+        log_error "INTERVENTION NÉCESSAIRE : la base contient des migrations de la version $NEW_VERSION qui"
+        log_error "ne peuvent pas être annulées. Le site est ARRÊTÉ. Aucune donnée n'a été supprimée."
+        log_error "Pour revenir à l'état d'avant la mise à jour, restaurez la sauvegarde préalable :"
+        log_error "    sudo resco-restore --remplacer $BACKUP_FILE"
+        log_error "Pour garder la nouvelle base et corriger la version $NEW_VERSION, contactez le développeur."
+        exit 2
+    fi
+    systemctl start resco.service
+    systemctl start "${RESCO_TIMERS[@]}"
+    if wait_health 30 2; then
+        log_info "Retour réussi : la version $OLD_VERSION est de nouveau en service."
+    else
+        log_error "La version $OLD_VERSION ne répond pas non plus. Consultez : journalctl -u resco.service -n 100"
+        log_error "Sauvegarde préalable disponible : $BACKUP_FILE (resco-restore --remplacer)."
+        exit 2
+    fi
+    log_info "Dossier de la version refusée, conservé pour analyse : $NEW"
+    exit 1
+}
+trap rollback_upgrade ERR
+
+# =============================================================================
+step "4/6 Tâches planifiées et migrations"
+# =============================================================================
+STAGE="arrêt des tâches planifiées"
+stop_background_jobs
+PENDING=0
+if ! manage_in "$NEW" migrate --check >/dev/null 2>&1; then PENDING=1; fi
+if [[ "$PENDING" == "1" ]]; then
+    log_info "Des migrations sont à appliquer : arrêt bref du site (page de maintenance)."
+    STAGE="arrêt du site"
+    systemctl stop resco.service
+    STAGE="migrations"
+    MIGRATED=1 # même si 'migrate' échoue à mi-chemin, des migrations ont pu être appliquées
+    manage_in "$NEW" migrate --noinput
+else
+    log_info "Aucune migration à appliquer."
+fi
+
+# =============================================================================
+step "5/6 Bascule vers la version $NEW_VERSION"
+# =============================================================================
+STAGE="bascule"
+switch_link previous "$OLD"
+switch_link current "$NEW"
+SWITCHED=1
+install_units "$NEW"
+STAGE="redémarrage"
+systemctl restart resco.service
+systemctl enable "${RESCO_TIMERS[@]}" >/dev/null 2>&1
+start_background_jobs
+
+# =============================================================================
+step "6/6 Contrôle de santé"
+# =============================================================================
+STAGE="contrôle de santé"
+if ! wait_health 30 2; then
+    false # déclenche le retour automatique
+fi
+
+trap - ERR
+prune_releases
+log_info "Mise à jour terminée : la version $NEW_VERSION est en service (précédente : $OLD_VERSION)."
+log_info "Pour revenir en arrière : sudo $NEW/deploy/rollback.sh"
+log_info "Sauvegarde préalable conservée : $BACKUP_FILE"
+NGINX_SNIPPETS="${RESCO_NGINX_DIR:-/etc/nginx}/snippets"
+if ! cmp -s "$NEW/deploy/nginx/resco-http.inc" "$NGINX_SNIPPETS/resco-http.inc" 2>/dev/null ||
+    ! cmp -s "$NEW/deploy/nginx/resco-locations.inc" "$NGINX_SNIPPETS/resco-locations.inc" 2>/dev/null; then
+    log_warn "La configuration nginx fournie a changé depuis l'installation : relisez le CHANGELOG puis, si besoin,"
+    log_warn "copiez deploy/nginx/*.inc dans /etc/nginx/snippets/ et rechargez nginx (nginx -t && systemctl reload nginx)."
+fi

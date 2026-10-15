@@ -1,0 +1,70 @@
+# Configuration des outils de développement de PRJ-RESCO.
+#
+# Ce fichier ne décrit PAS l'installation de l'application (il n'y a volontairement pas de
+# section [project] : le dépôt n'est pas un paquet à installer avec pip). Les dépendances
+# d'exécution sont dans requirements.in / requirements.txt, celles de développement dans
+# requirements-dev.txt.
+
+[tool.ruff]
+# Même limite que la règle de relecture du projet : lignes de 120 caractères au plus.
+line-length = 120
+target-version = "py313"
+extend-exclude = ["var", "static_collected", "dist"]
+
+[tool.ruff.lint]
+# Jeu de règles « raisonnable » : il attrape les vraies erreurs sans imposer de style pointilleux.
+#   E, W  : style PEP 8 (hors règles de mise en forme que ruff ne contrôle pas)
+#   F     : erreurs probables (variable inutilisée, nom non défini, import inutile…)
+#   I     : imports triés
+#   B     : pièges courants (flake8-bugbear)
+#   UP    : syntaxe Python moderne
+#   C4    : compréhensions et appels de collections inutiles
+#   DTZ   : interdit les dates sans fuseau horaire (règle du projet : tout passe par core.timeutils)
+#   S     : failles classiques (bandit)
+#   DJ    : bonnes pratiques Django
+#   T20   : pas de print() oublié
+select = ["E", "W", "F", "I", "B", "UP", "C4", "DTZ", "S", "DJ", "T20"]
+ignore = [
+    "DJ001",  # champs texte « null=True » : jugé au cas par cas dans les modèles
+    "DJ008",  # __str__ des modèles : l'interface d'administration de Django n'est pas utilisée
+    "S105",   # faux positifs : constantes dont le NOM contient PASSWORD, SECRET ou SALT (aucun secret dans le code)
+    "S106",   # idem pour les arguments nommés ; les vrais secrets viennent de l'environnement
+    "S311",   # random non cryptographique : le code sensible utilise « secrets »
+    "UP017",  # datetime.timezone.utc accepté (équivalent de datetime.UTC)
+    "UP031",  # formatage « % » accepté (messages de journal)
+    "B905",   # zip() sans strict= : style
+    "C408",   # dict()/list() avec arguments nommés : style
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Les tests ont le droit d'utiliser assert, de faux mots de passe et des chaînes longues.
+"**/tests/**" = ["S101", "S108", "E501", "DTZ001", "DTZ005"]
+"**/test_*.py" = ["S101", "S108", "E501", "DTZ001", "DTZ005"]
+# Les migrations sont générées par Django : on ne les reformate pas à la main.
+"**/migrations/*.py" = ["E501", "I001", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "accounts",
+    "administration",
+    "core",
+    "notifications",
+    "personal",
+    "public",
+    "reports",
+    "resco",
+    "staff",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["core", "accounts", "public", "personal", "staff", "administration", "notifications", "reports"]
+omit = ["*/migrations/*", "*/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

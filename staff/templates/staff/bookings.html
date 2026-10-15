@@ -1,0 +1,126 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Réservations{% endblock %}
+{% block page_scripts %}<script src="{% static 'staff/agenda.js' %}" defer></script>{% endblock %}
+{% block staff_title %}Réservations{% endblock %}
+{% block staff_intro %}<p>Tous les rendez-vous de votre périmètre. Heure de Paris.</p>{% endblock %}
+{% block staff_content %}
+  <div class="view-title">
+    <div>
+      <h2>Les réservations</h2>
+      <p>Un planning partagé, avec des droits adaptés à chaque agent.</p>
+    </div>
+    {% if can_create %}
+      <div class="button-row">
+        <a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>
+      </div>
+    {% endif %}
+  </div>
+
+  {% include "staff/_error_summary.html" %}
+
+  <form class="filter-bar" method="get" action="{% url 'staff:bookings' %}" role="search" aria-label="Filtrer les réservations">
+    <div class="field narrow">
+      <label for="{{ form.du.id_for_label }}">Du</label>
+      <input type="date" id="{{ form.du.id_for_label }}" name="du" value="{{ form.du.value|default_if_none:'' }}"{% if form.du.errors %} aria-invalid="true"{% endif %}>
+    </div>
+    <div class="field narrow">
+      <label for="{{ form.au.id_for_label }}">Au</label>
+      <input type="date" id="{{ form.au.id_for_label }}" name="au" value="{{ form.au.value|default_if_none:'' }}"{% if form.au.errors %} aria-invalid="true"{% endif %}>
+    </div>
+    <div class="field">
+      <label for="{{ form.prof.id_for_label }}">Professeur</label>
+      <select id="{{ form.prof.id_for_label }}" name="prof">
+        <option value="">Tous les professeurs</option>
+        {% for teacher in teachers %}
+          <option value="{{ teacher.pk }}"{% if teacher.pk == selected_teacher %} selected{% endif %}>{{ teacher.display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="{{ form.statut.id_for_label }}">Statut</label>
+      {{ form.statut }}
+    </div>
+    <div class="field">
+      <label for="{{ form.q.id_for_label }}">Rechercher un élève</label>
+      {{ form.q }}
+      <span class="field-help" id="{{ form.q.auto_id }}_helptext">{{ form.q.help_text }}</span>
+    </div>
+    <div class="field">
+      <label for="{{ form.tri.id_for_label }}">Tri par date</label>
+      {{ form.tri }}
+    </div>
+    <button class="button secondary" type="submit">Afficher</button>
+    <a class="button quiet" href="{{ all_period_url }}">Toute la période</a>
+  </form>
+
+  {% if rows %}
+    <section class="panel table-panel" aria-label="Liste des rendez-vous">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des rendez-vous, défilement horizontal possible">
+        <table>
+          <caption class="sr-only">Rendez-vous, {{ page.paginator.count }} résultat{{ page.paginator.count|pluralize }}, triés par date {% if descending %}décroissante{% else %}croissante{% endif %}</caption>
+          <thead>
+            <tr>
+              <th scope="col" aria-sort="{% if descending %}descending{% else %}ascending{% endif %}">
+                <a href="{{ sort_url }}">Date et horaire <span aria-hidden="true">{% if descending %}↓{% else %}↑{% endif %}</span><span class="sr-only">(changer le sens du tri)</span></a>
+              </th>
+              <th scope="col">Élève</th>
+              <th scope="col">Instrument · classe</th>
+              <th scope="col">Professeur</th>
+              <th scope="col">Statut</th>
+              {% if show_contacts_column %}<th scope="col">Coordonnées</th>{% endif %}
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td class="cell-nowrap">
+                  <div class="cell-primary">{{ row.starts_at|local_day|capfirst_fr }}</div>
+                  <div class="cell-secondary">{{ row.starts_at|local_time }} – {{ row.ends_at|local_time }}</div>
+                </td>
+                <td><div class="cell-primary">{{ row.student_name }}</div></td>
+                <td><div class="cell-primary">{{ row.instrument }}</div>{% if row.class_name %}<div class="cell-secondary">{{ row.class_name }}</div>{% endif %}</td>
+                <td><div class="cell-primary">{{ row.teacher_name }}</div><div class="cell-secondary">{{ row.duration }}&nbsp;minutes</div></td>
+                <td><span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span></td>
+                {% if show_contacts_column %}
+                  <td class="contact-cell">
+                    {% if row.can_view_contacts %}
+                      <div class="cell-secondary">{{ row.email|default:"E-mail non renseigné" }}</div>
+                      <div class="cell-secondary">{{ row.phone|default:"Téléphone non renseigné" }}</div>
+                    {% else %}
+                      <span class="contact-hidden">{% icon "lock" %} Accès restreint</span>
+                    {% endif %}
+                  </td>
+                {% endif %}
+                <td class="table-actions">
+                  <a class="button quiet small-button" href="{% url 'staff:booking_detail' row.pk %}?{{ next_qs }}" data-booking-link>
+                    {% if row.can_manage %}Gérer{% else %}Consulter{% endif %}<span class="sr-only"> le rendez-vous de {{ row.student_name }}</span> {% icon "right" %}
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="table-footer">
+        <span>{{ page.paginator.count }} rendez-vous trouvé{{ page.paginator.count|pluralize }}, affichés de {{ page.start_index }} à {{ page.end_index }}</span>
+        <span>Les coordonnées ne sont affichées qu'aux agents habilités.</span>
+      </div>
+    </section>
+    {% if page.has_other_pages %}
+      <nav class="pagination" aria-label="Pagination">
+        {% if previous_url %}<a class="button secondary small-button" href="{{ previous_url }}" rel="prev">{% icon "left" %} Page précédente</a>{% else %}<span class="button secondary small-button is-disabled" aria-disabled="true">{% icon "left" %} Page précédente</span>{% endif %}
+        <span class="pagination-status">Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+        {% if next_url %}<a class="button secondary small-button" href="{{ next_url }}" rel="next">Page suivante {% icon "right" %}</a>{% else %}<span class="button secondary small-button is-disabled" aria-disabled="true">Page suivante {% icon "right" %}</span>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">{% icon "list" %}</div>
+      <h3>Aucun rendez-vous pour ces filtres</h3>
+      <p>Modifiez la période, le professeur ou le statut pour élargir votre recherche. Pour retrouver un ancien rendez-vous, élargissez la période.</p>
+    </div>
+  {% endif %}
+
+  <dialog id="app-dialog" data-type="booking" aria-label="Détail du rendez-vous"></dialog>
+{% endblock %}

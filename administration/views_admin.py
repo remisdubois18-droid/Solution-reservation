@@ -1,0 +1,1265 @@
+"""Vues de la partie « administration » : comptes, professeurs, listes, paramètres, e-mails, journal.
+
+Règles communes à toutes les vues de ce fichier :
+- elles sont réservées aux administrateurs (décorateur `administrator_required`) ;
+- une action qui modifie des données n'accepte QUE la méthode POST (jamais GET) et est protégée
+  par le jeton CSRF de Django ; les actions graves passent d'abord par une page de confirmation ;
+- après une action, on redirige vers une page (modèle « POST puis redirection ») ;
+- tout changement important est écrit dans le journal de sécurité (`core.security.log_event`).
+"""
+
+import datetime as dt
+import re
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Count, ProtectedError, Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
+
+from accounts import services as account_services
+from administration.decorators import administrator_required
+from administration.forms_admin import (
+    IDENTITY_FIELDS,
+    RIGHTS_FIELDS,
+    AccountFilterForm,
+    AccountForm,
+    GuardError,
+    ListItemForm,
+    MailFilterForm,
+    SecurityFilterForm,
+    SiteSettingsForm,
+    TeacherForm,
+    account_snapshot,
+    check_admin_guard,
+    security_kinds,
+    settings_snapshot,
+    snapshot_changes,
+    teacher_snapshot,
+)
+from core import security, timeutils
+from core.models import (
+    Booking,
+    Instrument,
+    OutboundEmail,
+    SchoolClass,
+    SecurityEvent,
+    SiteSettings,
+    StaffUser,
+    Teacher,
+)
+
+Role = StaffUser.Role
+Scope = StaffUser.ContactsScope
+
+NBSP = " "
+PAGE_SIZE = 50
+SECURITY_LOG_SIZE = 200
+
+# Limitation de débit : au plus 30 demandes d'envoi d'e-mail par heure et par administrateur
+# (invitations, liens de mot de passe, renvois). Évite d'inonder une boîte par erreur ou par malveillance.
+MAIL_ACTIONS_PER_HOUR = 30
+
+DEFAULT_COLOR = "#76546e"
+
+TOO_MANY_MAILS = "Trop d'envois d'e-mails en peu de temps. Patientez quelques minutes avant de réessayer."
+
+
+# ---------------------------------------------------------------------------
+# Outils communs
+# ---------------------------------------------------------------------------
+
+
+def page(request, template, section, title, intro="", status=200, **context):
+    """Affiche une page d'administration (rubrique `section` surlignée dans le menu)."""
+    context.update(nav_section="admin", admin_section=section, page_title=title, page_intro=intro)
+    return render(request, template, context, status=status)
+
+
+def posted_data(request):
+    """Données du formulaire si la page vient d'être envoyée (POST), sinon None."""
+    return request.POST if request.method == "POST" else None
+
+
+def log(request, kind, **detail):
+    """Événement du journal de sécurité dont l'auteur est l'administrateur connecté."""
+    security.log_event(kind, request, user=request.user, **detail)
+
+
+def log_about(request, kind, target, **detail):
+    """Événement concernant le compte `target` ; l'administrateur qui agit est noté dans « by »."""
+    security.log_event(kind, request, user=target, by=request.user.pk, **detail)
+
+
+def return_url(request, fallback):
+    """Page où revenir après une action : le champ « next » du formulaire, s'il est sûr, sinon `fallback`.
+
+    On n'accepte qu'une adresse de CE site et de l'administration, pour qu'un lien piégé ne puisse pas
+    envoyer l'administrateur ailleurs (redirection ouverte).
+    """
+    target = request.POST.get("next", "")
+    allowed = url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    )
+    if target and allowed and target.startswith(reverse("administration:home")):
+        return target
+    return fallback
+
+
+def allow_mail_action(request):
+    """Vrai tant que l'administrateur n'a pas dépassé sa limite d'envois d'e-mails."""
+    return security.allow(f"admin-mail:{request.user.pk}", MAIL_ACTIONS_PER_HOUR, 3600)
+
+
+def paginate(request, queryset):
+    """Page demandée d'une liste, et la chaîne des filtres à reprendre dans les liens de pagination."""
+    page_obj = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
+    params = request.GET.copy()
+    params.pop("page", None)
+    return page_obj, params.urlencode()
+
+
+def confirmation_page(request, title, lead, submit_label, cancel_url, points=(), danger=False):
+    """Page « Êtes-vous sûr ? » : un formulaire POST (avec jeton CSRF) et un lien pour renoncer."""
+    return page(
+        request,
+        "administration/admin_confirm.html",
+        "",
+        title,
+        lead=lead,
+        points=points,
+        submit_label=submit_label,
+        cancel_url=cancel_url,
+        danger=danger,
+    )
+
+
+def safe_color(value):
+    """Couleur « #rrggbb » sûre à poser dans un attribut style (sinon la couleur par défaut)."""
+    return value if re.fullmatch(r"#[0-9a-fA-F]{6}", value or "") else DEFAULT_COLOR
+
+
+def move_item(model, pk, direction):
+    """Échange un élément avec son voisin (« up » ou « down »), puis renumérote 1, 2, 3…
+
+    Renuméroter évite les égalités de position (plusieurs éléments à 0 au départ), qui rendraient
+    l'ordre imprévisible. Fonctionne pour les professeurs, les instruments et les classes.
+    """
+    with transaction.atomic():
+        items = list(model.objects.select_for_update())
+        ids = [item.pk for item in items]
+        if pk not in ids:
+            raise Http404
+        index = ids.index(pk)
+        other = index - 1 if direction == "up" else index + 1
+        if 0 <= other < len(items):
+            items[index], items[other] = items[other], items[index]
+        for position, item in enumerate(items, start=1):
+            if item.position != position:
+                item.position = position
+                item.save(update_fields=["position"])
+
+
+# ---------------------------------------------------------------------------
+# Tableau de bord
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@require_safe
+def home(request):
+    now = timeutils.now()
+    active_accounts = StaffUser.objects.filter(is_active=True)
+    mails = OutboundEmail.objects
+    context = {
+        "accounts_active": active_accounts.count(),
+        "accounts_invited": active_accounts.filter(password__startswith=UNUSABLE_PASSWORD_PREFIX).count(),
+        "accounts_locked": active_accounts.filter(locked_until__gt=now).count(),
+        "teachers_active": Teacher.objects.filter(active=True).count(),
+        "teachers_total": Teacher.objects.count(),
+        "mail_pending": mails.filter(status=OutboundEmail.Status.PENDING).count(),
+        "mail_late": mails.filter(
+            status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=15)
+        ).count(),
+        "mail_failed": mails.filter(status=OutboundEmail.Status.FAILED).count(),
+    }
+    return page(
+        request,
+        "administration/admin_home.html",
+        "home",
+        "Administration",
+        "Comptes des agents, professeurs, listes de saisie, paramètres du site et suivi technique.",
+        **context,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Comptes des agents
+# ---------------------------------------------------------------------------
+
+
+def is_locked(account, now):
+    return bool(account.locked_until and account.locked_until > now)
+
+
+def account_actions(account, acting_user, now):
+    """Actions possibles sur un compte. La même règle sert à afficher les boutons ET à refuser côté serveur."""
+    is_self = account.pk == acting_user.pk
+    usable_password = account.has_usable_password()
+    return {
+        "can_deactivate": account.is_active and not is_self,
+        "can_reactivate": not account.is_active,
+        "can_invite": account.is_active and not usable_password,
+        "can_password_link": account.is_active and usable_password,
+        "can_reset_mfa": account.is_active and account.has_mfa and not is_self,
+        "can_unlock": is_locked(account, now) or account.failed_logins > 0,
+    }
+
+
+def perimeter_text(account):
+    """Ce que le compte peut consulter, en une phrase courte."""
+    if account.role == Role.ADMIN:
+        return "Tous les agendas, tous les droits"
+    if account.role == Role.PROFESSOR:
+        own = account.teacher.display_name if account.teacher_id else "aucun agenda associé"
+        extra = [t.display_name for t in account.extra_managed.all()]
+        text = f"Son agenda ({own})\u00a0; les autres en lecture seule"
+        return f"{text}\u00a0; gère aussi\u00a0: {', '.join(extra)}" if extra else text
+    if account.all_teachers:
+        return "Tous les professeurs"
+    names = [t.display_name for t in account.perimeter.all()]
+    return ", ".join(names) if names else "Aucun professeur"
+
+
+@administrator_required
+@require_safe
+def users(request):
+    now = timeutils.now()
+    form = AccountFilterForm(request.GET)
+    filters = form.cleaned_data if form.is_valid() else {}
+    accounts = StaffUser.objects.select_related("teacher").prefetch_related("perimeter", "extra_managed")
+
+    term = filters.get("q", "").strip()
+    if term:
+        accounts = accounts.filter(Q(full_name__icontains=term) | Q(email__icontains=term))
+    if filters.get("role"):
+        accounts = accounts.filter(role=filters["role"])
+    state = filters.get("state")
+    if state == "active":
+        accounts = accounts.filter(is_active=True)
+    elif state == "inactive":
+        accounts = accounts.filter(is_active=False)
+    elif state == "invited":
+        accounts = accounts.filter(is_active=True, password__startswith=UNUSABLE_PASSWORD_PREFIX)
+    elif state == "locked":
+        accounts = accounts.filter(is_active=True, locked_until__gt=now)
+    elif state == "no_mfa":
+        accounts = accounts.filter(is_active=True).filter(Q(totp_secret="") | Q(totp_confirmed_at__isnull=True))
+
+    page_obj, query = paginate(request, accounts.order_by("full_name", "email"))
+    rows = [
+        {
+            "account": account,
+            "perimeter": perimeter_text(account),
+            "locked": is_locked(account, now),
+            "invited": account.is_active and not account.has_usable_password(),
+        }
+        for account in page_obj
+    ]
+    return page(
+        request,
+        "administration/admin_users.html",
+        "users",
+        "Comptes des agents",
+        "Créez les comptes, attribuez les rôles et les habilitations. "
+        "L'accès aux coordonnées des familles est un droit distinct du droit de voir les agendas.",
+        filter_form=form,
+        filters_active=bool(term or filters.get("role") or state),
+        page_obj=page_obj,
+        query=query,
+        rows=rows,
+    )
+
+
+def record_account_changes(request, account, before, after):
+    """Écrit dans le journal chaque changement « ancien → nouveau ». Renvoie True s'il y en a eu."""
+    rights = snapshot_changes(before, after, RIGHTS_FIELDS)
+    identity = snapshot_changes(before, after, IDENTITY_FIELDS)
+    if rights:
+        log_about(request, "admin_rights_changed", account, changes=rights)
+    if identity:
+        log_about(request, "admin_user_updated", account, changes=identity)
+    return bool(rights or identity)
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def user_create(request):
+    form = AccountForm(posted_data(request), acting_user=request.user)
+    if request.method == "POST" and form.is_valid():
+        if not allow_mail_action(request):
+            form.add_error(None, TOO_MANY_MAILS)
+        else:
+            # Le compte et l'e-mail d'invitation sont enregistrés ensemble : l'un sans l'autre n'existe pas.
+            with transaction.atomic():
+                account = form.save()
+                account_services.send_invitation(account, request)
+            rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
+            log_about(request, "admin_user_created", account, **rights)
+            messages.success(
+                request,
+                f"Le compte de {account.full_name} est créé. Une invitation a été mise en file d'envoi à "
+                f"{account.email}\u00a0: la personne y choisira son mot de passe.",
+            )
+            return redirect("administration:users")
+    return page(
+        request,
+        "administration/admin_user_form.html",
+        "users",
+        "Créer un compte",
+        "La personne recevra un e-mail d'invitation pour choisir son mot de passe puis activer la "
+        "double authentification.",
+        form=form,
+        account=None,
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def user_edit(request, pk):
+    # `account` sert à l'affichage ; le formulaire travaille sur sa propre copie, car Django y recopie les
+    # valeurs saisies avant même de les valider (on ne veut pas afficher en titre un nom non enregistré).
+    account = get_object_or_404(StaffUser, pk=pk)
+    form = AccountForm(posted_data(request), instance=StaffUser.objects.get(pk=pk), acting_user=request.user)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                saved = form.save()
+        except GuardError as error:
+            form.add_error("role", str(error))
+        else:
+            if record_account_changes(request, saved, form.before, account_snapshot(saved)):
+                messages.success(request, f"Les modifications du compte de {saved.full_name} sont enregistrées.")
+            else:
+                messages.info(request, "Aucune modification à enregistrer.")
+            return redirect("administration:user_edit", pk=saved.pk)
+    now = timeutils.now()
+    return page(
+        request,
+        "administration/admin_user_form.html",
+        "users",
+        f"Compte de {account.full_name}",
+        form=form,
+        account=account,
+        locked=is_locked(account, now),
+        is_self=account.pk == request.user.pk,
+        **account_actions(account, request.user, now),
+    )
+
+
+def check_deactivation(account, acting_user, lock=False):
+    """Lève GuardError si ce compte ne peut pas être désactivé (soi-même, dernier administrateur)."""
+    check_admin_guard(
+        pk=account.pk,
+        role=account.role,
+        is_active=account.is_active,
+        new_role=account.role,
+        new_active=False,
+        acting_user=acting_user,
+        lock=lock,
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def user_deactivate(request, pk):
+    account = get_object_or_404(StaffUser, pk=pk)
+    edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
+    if request.method == "POST":
+        try:
+            with transaction.atomic():
+                # On relit le compte en le verrouillant : son rôle a pu changer depuis l'affichage de la page.
+                account = StaffUser.objects.select_for_update().get(pk=pk)
+                check_deactivation(account, request.user, lock=True)
+                if account.is_active:
+                    account.is_active = False
+                    account.save(update_fields=["is_active"])
+        except GuardError as error:
+            messages.error(request, str(error))
+            return redirect(edit_url)
+        log_about(request, "admin_user_deactivated", account)
+        messages.success(
+            request, f"Le compte de {account.full_name} est désactivé\u00a0: il ne peut plus se connecter."
+        )
+        return redirect(return_url(request, reverse("administration:users")))
+    try:
+        check_deactivation(account, request.user)
+    except GuardError as error:
+        messages.error(request, str(error))
+        return redirect(edit_url)
+    return confirmation_page(
+        request,
+        f"Désactiver le compte de {account.full_name}\u00a0?",
+        "La personne ne pourra plus se connecter. Ses rendez-vous et l'historique sont conservés.",
+        "Désactiver ce compte",
+        edit_url,
+        points=["Vous pourrez le réactiver à tout moment.", "Les sessions déjà ouvertes sont refusées aussitôt."],
+        danger=True,
+    )
+
+
+@administrator_required
+@require_POST
+def user_reactivate(request, pk):
+    account = get_object_or_404(StaffUser, pk=pk)
+    if account.is_active:
+        messages.info(request, "Ce compte est déjà actif.")
+    else:
+        account.is_active = True
+        account.save(update_fields=["is_active"])
+        log_about(request, "admin_user_reactivated", account)
+        messages.success(request, f"Le compte de {account.full_name} est réactivé.")
+    return redirect(return_url(request, reverse("administration:user_edit", kwargs={"pk": pk})))
+
+
+@administrator_required
+@require_POST
+def user_invite(request, pk):
+    """Renvoie l'invitation à un compte qui n'a pas encore choisi son mot de passe."""
+    account = get_object_or_404(StaffUser, pk=pk)
+    back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if not account_actions(account, request.user, timeutils.now())["can_invite"]:
+        messages.error(request, "Ce compte a déjà choisi son mot de passe, ou il est désactivé.")
+    elif not allow_mail_action(request):
+        messages.error(request, TOO_MANY_MAILS)
+    else:
+        account_services.send_invitation(account, request)
+        log_about(request, "admin_invitation_resent", account)
+        messages.success(request, f"Une nouvelle invitation est mise en file d'envoi à {account.email}.")
+    return redirect(return_url(request, back))
+
+
+@administrator_required
+@require_POST
+def user_password_link(request, pk):
+    """Envoie à l'agent un lien pour choisir un nouveau mot de passe (l'administrateur ne le voit jamais)."""
+    account = get_object_or_404(StaffUser, pk=pk)
+    back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if not account_actions(account, request.user, timeutils.now())["can_password_link"]:
+        messages.error(
+            request,
+            "Ce compte n'a pas encore de mot de passe (envoyez-lui plutôt l'invitation), ou il est désactivé.",
+        )
+    elif not allow_mail_action(request):
+        messages.error(request, TOO_MANY_MAILS)
+    else:
+        account_services.send_password_reset(account, request)
+        log_about(request, "admin_password_link_sent", account)
+        messages.success(
+            request,
+            f"Un lien de réinitialisation du mot de passe est mis en file d'envoi à {account.email}.",
+        )
+    return redirect(return_url(request, back))
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def user_reset_mfa(request, pk):
+    account = get_object_or_404(StaffUser, pk=pk)
+    edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
+    if not account_actions(account, request.user, timeutils.now())["can_reset_mfa"]:
+        messages.error(
+            request,
+            "La double authentification de ce compte ne peut pas être réinitialisée\u00a0: "
+            "elle n'est pas configurée, "
+            "le compte est désactivé, ou il s'agit de votre propre compte.",
+        )
+        return redirect(edit_url)
+    if request.method == "POST":
+        account_services.reset_mfa(account, by=request.user, request=request)
+        messages.success(
+            request,
+            f"La double authentification de {account.full_name} est réinitialisée. "
+            "Elle devra la configurer de nouveau à sa prochaine connexion.",
+        )
+        return redirect(edit_url)
+    return confirmation_page(
+        request,
+        f"Réinitialiser la double authentification de {account.full_name}\u00a0?",
+        "À utiliser quand la personne a perdu ou changé de téléphone et ne peut plus se connecter.",
+        "Réinitialiser la double authentification",
+        edit_url,
+        points=[
+            "À sa prochaine connexion, la personne devra configurer de nouveau son application d'authentification.",
+            "Vérifiez son identité avant de confirmer (par exemple en l'appelant).",
+            "L'opération est inscrite au journal de sécurité.",
+        ],
+        danger=True,
+    )
+
+
+@administrator_required
+@require_POST
+def user_unlock(request, pk):
+    account = get_object_or_404(StaffUser, pk=pk)
+    if account_actions(account, request.user, timeutils.now())["can_unlock"]:
+        account_services.unlock(account, by=request.user, request=request)
+        messages.success(request, f"Le compte de {account.full_name} est débloqué.")
+    else:
+        messages.info(request, "Ce compte n'est pas verrouillé.")
+    return redirect(return_url(request, reverse("administration:user_edit", kwargs={"pk": pk})))
+
+
+# ---------------------------------------------------------------------------
+# Professeurs
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@require_safe
+def teachers(request):
+    now = timeutils.now()
+    upcoming = Q(bookings__starts_at__gte=now) & ~Q(bookings__status=Booking.Status.CANCELLED)
+    teachers_list = list(
+        Teacher.objects.annotate(
+            bookings_total=Count("bookings", distinct=True),
+            bookings_upcoming=Count("bookings", filter=upcoming, distinct=True),
+            accounts_total=Count("accounts", distinct=True),
+        ).order_by("position", "display_name")
+    )
+    rows = [
+        {
+            "teacher": teacher,
+            "color": safe_color(teacher.color),
+            "is_first": index == 0,
+            "is_last": index == len(teachers_list) - 1,
+        }
+        for index, teacher in enumerate(teachers_list)
+    ]
+    return page(
+        request,
+        "administration/admin_teachers.html",
+        "teachers",
+        "Professeurs",
+        "Pour proposer un nouveau professeur, il suffit de l'ajouter ici puis de définir ses disponibilités.",
+        rows=rows,
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def teacher_create(request):
+    form = TeacherForm(posted_data(request))
+    if request.method == "POST" and form.is_valid():
+        teacher = form.save()
+        log(request, "admin_teacher_created", teacher=teacher.pk, name=teacher.display_name)
+        messages.success(
+            request,
+            f"{teacher.display_name} est ajouté. Il reste à définir ses disponibilités avec le bouton "
+            "«\u00a0Gérer ses disponibilités\u00a0», pour que des créneaux soient proposés aux familles.",
+        )
+        return redirect("administration:teacher_edit", pk=teacher.pk)
+    return page(
+        request,
+        "administration/admin_teacher_form.html",
+        "teachers",
+        "Ajouter un professeur",
+        form=form,
+        teacher=None,
+        color=DEFAULT_COLOR,
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def teacher_edit(request, pk):
+    teacher = get_object_or_404(Teacher, pk=pk)  # affichage (voir la remarque de user_edit)
+    form = TeacherForm(posted_data(request), instance=Teacher.objects.get(pk=pk))
+    if request.method == "POST" and form.is_valid():
+        saved = form.save()
+        changes = snapshot_changes(form.before, teacher_snapshot(saved), form.before.keys())
+        if changes:
+            log(request, "admin_teacher_updated", teacher=saved.pk, changes=changes)
+            messages.success(request, f"Les informations de {saved.display_name} sont enregistrées.")
+        else:
+            messages.info(request, "Aucune modification à enregistrer.")
+        return redirect("administration:teacher_edit", pk=saved.pk)
+    return page(
+        request,
+        "administration/admin_teacher_form.html",
+        "teachers",
+        f"Professeur\u00a0: {teacher.display_name}",
+        form=form,
+        teacher=teacher,
+        color=safe_color(teacher.color),
+        **teacher_usage(teacher),
+    )
+
+
+def teacher_usage(teacher):
+    """Ce qui rattache un professeur au reste de l'application (et empêche de le supprimer)."""
+    now = timeutils.now()
+    bookings = teacher.bookings.all()
+    return {
+        "bookings_total": bookings.count(),
+        "bookings_upcoming": bookings.filter(starts_at__gte=now).exclude(status=Booking.Status.CANCELLED).count(),
+        "accounts_total": teacher.accounts.count(),
+    }
+
+
+@administrator_required
+@require_POST
+def teacher_toggle(request, pk):
+    """Désactive (ne plus proposer aux familles) ou réactive un professeur."""
+    with transaction.atomic():
+        teacher = get_object_or_404(Teacher.objects.select_for_update(), pk=pk)
+        teacher.active = not teacher.active
+        teacher.save(update_fields=["active"])
+    log(request, "admin_teacher_activation", teacher=teacher.pk, name=teacher.display_name, active=teacher.active)
+    if teacher.active:
+        messages.success(request, f"{teacher.display_name} est de nouveau proposé aux familles.")
+    else:
+        usage = teacher_usage(teacher)
+        text = f"{teacher.display_name} n'est plus proposé aux familles."
+        if usage["bookings_upcoming"]:
+            text += f" Ses {usage['bookings_upcoming']} rendez-vous à venir sont conservés."
+        if not Teacher.objects.filter(active=True).exists():
+            text += " Attention\u00a0: plus aucun professeur n'est proposé aux familles."
+        messages.success(request, text)
+    return redirect(return_url(request, reverse("administration:teachers")))
+
+
+@administrator_required
+@require_POST
+def teacher_move(request, pk):
+    direction = request.POST.get("direction")
+    if direction not in ("up", "down"):
+        raise Http404
+    move_item(Teacher, pk, direction)
+    log(request, "admin_teacher_reordered", teacher=pk, direction=direction)
+    messages.success(request, "L'ordre d'affichage est modifié.")
+    return redirect(return_url(request, reverse("administration:teachers")))
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def teacher_delete(request, pk):
+    """Suppression définitive : seulement pour un professeur sans rendez-vous ni compte associé."""
+    teacher = get_object_or_404(Teacher, pk=pk)
+    edit_url = reverse("administration:teacher_edit", kwargs={"pk": pk})
+    usage = teacher_usage(teacher)
+    if usage["bookings_total"]:
+        messages.error(
+            request,
+            f"{teacher.display_name} a des rendez-vous (passés, à venir ou annulés)\u00a0: il ne peut pas être "
+            "supprimé. Désactivez-le plutôt\u00a0: il ne sera plus proposé aux familles "
+            "et son historique reste intact.",
+        )
+        return redirect(edit_url)
+    if usage["accounts_total"]:
+        messages.error(
+            request,
+            f"Des comptes d'agents sont associés à {teacher.display_name}\u00a0: modifiez-les avant de le supprimer, "
+            "ou désactivez simplement ce professeur.",
+        )
+        return redirect(edit_url)
+    if request.method == "POST":
+        name = teacher.display_name
+        try:
+            with transaction.atomic():
+                teacher.delete()
+        except ProtectedError:
+            # Un rendez-vous vient d'être pris entre la page de confirmation et le clic : la base refuse.
+            messages.error(request, f"{name} vient de recevoir un rendez-vous\u00a0: il ne peut plus être supprimé.")
+            return redirect(edit_url)
+        log(request, "admin_teacher_deleted", teacher=pk, name=name)
+        messages.success(request, f"{name} est supprimé.")
+        return redirect("administration:teachers")
+    return confirmation_page(
+        request,
+        f"Supprimer {teacher.display_name}\u00a0?",
+        "Ce professeur n'a aucun rendez-vous\u00a0: il peut être supprimé définitivement.",
+        "Supprimer définitivement",
+        edit_url,
+        points=[
+            "Ses horaires, ouvertures et fermetures sont supprimés avec lui.",
+            "Cette action est irréversible. Pour simplement ne plus le proposer, désactivez-le.",
+        ],
+        danger=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Listes : instruments et classes
+# ---------------------------------------------------------------------------
+
+# Chaque liste : le modèle, la colonne des rendez-vous où la valeur est recopiée en texte, et ses libellés.
+LIST_KINDS = {
+    "instruments": {
+        "model": Instrument,
+        "booking_field": "instrument",
+        "title": "Instruments",
+        "singular": "instrument",
+        "new_label": "Nouvel instrument",
+        "intro": "Valeurs proposées dans le champ «\u00a0Instrument\u00a0» du formulaire de réservation.",
+    },
+    "classes": {
+        "model": SchoolClass,
+        "booking_field": "class_name",
+        "title": "Classes",
+        "singular": "classe",
+        "new_label": "Nouvelle classe",
+        "intro": "Valeurs proposées dans le champ «\u00a0Classe\u00a0» du formulaire de réservation.",
+    },
+}
+
+
+def list_config(kind):
+    config = LIST_KINDS.get(kind)
+    if config is None:
+        raise Http404
+    return config
+
+
+def usage_counts(config):
+    """{libellé en minuscules: nombre de rendez-vous} pour une liste (le rendez-vous garde le libellé en texte)."""
+    field = config["booking_field"]
+    counts = {}
+    for row in Booking.objects.exclude(**{field: ""}).values(field).annotate(total=Count("id")):
+        key = row[field].lower()
+        counts[key] = counts.get(key, 0) + row["total"]
+    return counts
+
+
+def lists_url(kind):
+    return f"{reverse('administration:lists')}#liste-{kind}"
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def lists(request):
+    """Les deux listes sur une seule page, avec un formulaire d'ajout pour chacune."""
+    posted_kind = request.POST.get("kind") if request.method == "POST" else None
+    if request.method == "POST":
+        list_config(posted_kind)  # 404 si le type de liste est inconnu
+    add_forms = {}
+    for kind, config in LIST_KINDS.items():
+        data = posted_data(request) if kind == posted_kind else None
+        add_forms[kind] = ListItemForm(data, model=config["model"], prefix=kind)
+        add_forms[kind].fields["name"].label = config["new_label"]  # un libellé distinct par liste
+    if posted_kind and add_forms[posted_kind].is_valid():
+        config = list_config(posted_kind)
+        model = config["model"]
+        last = model.objects.order_by("-position").values_list("position", flat=True).first()
+        item = model.objects.create(name=add_forms[posted_kind].cleaned_data["name"], position=(last or 0) + 1)
+        log(request, "admin_list_item_created", list=posted_kind, item=item.name)
+        messages.success(request, f"«\u00a0{item.name}\u00a0» est ajouté à la liste des {config['title'].lower()}.")
+        return redirect(lists_url(posted_kind))
+
+    sections = []
+    for kind, config in LIST_KINDS.items():
+        counts = usage_counts(config)
+        items = list(config["model"].objects.all())
+        sections.append(
+            {
+                "kind": kind,
+                "title": config["title"],
+                "singular": config["singular"],
+                "intro": config["intro"],
+                "form": add_forms[kind],
+                "rows": [
+                    {
+                        "item": item,
+                        "used": counts.get(item.name.lower(), 0),
+                        "is_first": index == 0,
+                        "is_last": index == len(items) - 1,
+                    }
+                    for index, item in enumerate(items)
+                ],
+            }
+        )
+    return page(
+        request,
+        "administration/admin_lists.html",
+        "lists",
+        "Instruments et classes",
+        "Ces listes alimentent le formulaire de réservation. Une valeur déjà utilisée par un rendez-vous "
+        "ne se supprime pas\u00a0: on la désactive, et elle disparaît du formulaire.",
+        sections=sections,
+        error_form=next((f for f in add_forms.values() if f.errors), None),
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def list_item_edit(request, kind, pk):
+    config = list_config(kind)
+    item = get_object_or_404(config["model"], pk=pk)  # affichage
+    editable = config["model"].objects.get(pk=pk)
+    form = ListItemForm(posted_data(request), model=config["model"], instance=editable)
+    used = usage_counts(config).get(item.name.lower(), 0)
+    if request.method == "POST" and form.is_valid():
+        new_name, new_active = form.cleaned_data["name"], form.cleaned_data["active"]
+        changes = {}
+        if new_name != item.name:
+            changes["name"] = {"old": item.name, "new": new_name}
+        if new_active != item.active:
+            changes["active"] = {"old": item.active, "new": new_active}
+        if changes:
+            editable.name, editable.active = new_name, new_active
+            editable.save(update_fields=["name", "active"])
+            log(request, "admin_list_item_updated", list=kind, item=item.pk, changes=changes)
+            text = f"«\u00a0{new_name}\u00a0» est enregistré."
+            if "name" in changes and used:
+                text += (
+                    f" Les {used} rendez-vous déjà pris gardent l'ancien libellé «\u00a0{item.name}\u00a0»\u00a0: "
+                    "ils restent tels que la famille les a saisis."
+                )
+            messages.success(request, text)
+        else:
+            messages.info(request, "Aucune modification à enregistrer.")
+        return redirect(lists_url(kind))
+    return page(
+        request,
+        "administration/admin_list_item_form.html",
+        "lists",
+        f"Modifier {config['singular']} «\u00a0{item.name}\u00a0»",
+        form=form,
+        item=item,
+        config=config,
+        kind=kind,
+        used=used,
+    )
+
+
+@administrator_required
+@require_POST
+def list_item_toggle(request, kind, pk):
+    config = list_config(kind)
+    with transaction.atomic():
+        item = get_object_or_404(config["model"].objects.select_for_update(), pk=pk)
+        item.active = not item.active
+        item.save(update_fields=["active"])
+    log(request, "admin_list_item_activation", list=kind, item=item.name, active=item.active)
+    if item.active:
+        messages.success(request, f"«\u00a0{item.name}\u00a0» est de nouveau proposé dans le formulaire.")
+    else:
+        messages.success(request, f"«\u00a0{item.name}\u00a0» n'est plus proposé dans le formulaire.")
+    return redirect(return_url(request, lists_url(kind)))
+
+
+@administrator_required
+@require_POST
+def list_item_move(request, kind, pk):
+    config = list_config(kind)
+    direction = request.POST.get("direction")
+    if direction not in ("up", "down"):
+        raise Http404
+    move_item(config["model"], pk, direction)
+    log(request, "admin_list_item_reordered", list=kind, item=pk, direction=direction)
+    return redirect(return_url(request, lists_url(kind)))
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def list_item_delete(request, kind, pk):
+    """Suppression d'une valeur jamais utilisée. Sinon : désactivation seulement."""
+    config = list_config(kind)
+    item = get_object_or_404(config["model"], pk=pk)
+    used = usage_counts(config).get(item.name.lower(), 0)
+    if used:
+        messages.error(
+            request,
+            f"«\u00a0{item.name}\u00a0» est utilisé par {used} rendez-vous\u00a0: il ne peut pas être supprimé. "
+            "Désactivez-le pour ne plus le proposer.",
+        )
+        return redirect(lists_url(kind))
+    if request.method == "POST":
+        name = item.name
+        item.delete()
+        log(request, "admin_list_item_deleted", list=kind, item=name)
+        messages.success(request, f"«\u00a0{name}\u00a0» est supprimé de la liste.")
+        return redirect(lists_url(kind))
+    return confirmation_page(
+        request,
+        f"Supprimer «\u00a0{item.name}\u00a0»\u00a0?",
+        f"Aucun rendez-vous n'utilise cette valeur de la liste des {config['title'].lower()}.",
+        "Supprimer cette valeur",
+        lists_url(kind),
+        points=["Cette action est irréversible."],
+        danger=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Paramètres du site
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def site_settings(request):
+    form = SiteSettingsForm(posted_data(request), instance=SiteSettings.load())
+    if request.method == "POST" and form.is_valid():
+        saved = form.save()
+        changes = snapshot_changes(form.before, settings_snapshot(saved), form.before.keys())
+        if changes:
+            log(request, "admin_settings_updated", changes=changes)
+            messages.success(request, "Les paramètres sont enregistrés.")
+        else:
+            messages.info(request, "Aucune modification à enregistrer.")
+        return redirect("administration:settings")
+    return page(
+        request,
+        "administration/admin_settings.html",
+        "settings",
+        "Paramètres du site",
+        "Ces réglages s'appliquent aussitôt à tout le site\u00a0: réservation, e-mails, conservation des données.",
+        form=form,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Intégration dans un autre site
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@require_safe
+def embed(request):
+    """Bloc HTML à coller sur n'importe quel site (WordPress, Drupal, Joomla, site statique…)."""
+    site_url = settings.RESCO_SITE_URL
+    embed_url = site_url + reverse("embed:home")
+    script_url = static("public/embed-host.js")
+    if not script_url.startswith(("http://", "https://")):
+        script_url = site_url + script_url
+    snippet = (
+        f'<iframe src="{embed_url}" data-resco-embed\n'
+        '        title="Réserver un rendez-vous d\'accompagnement musical"\n'
+        '        width="100%" height="700" style="border:0"></iframe>\n'
+        f'<script src="{script_url}" defer></script>'
+    )
+    return page(
+        request,
+        "administration/admin_embed.html",
+        "embed",
+        "Intégration dans un autre site",
+        "Affichez la réservation dans une page de votre site, sans rien installer\u00a0: "
+        "il suffit de coller un bloc de code.",
+        snippet=snippet,
+        embed_url=embed_url,
+        standalone_url=site_url + reverse("public:home"),
+        origins=SiteSettings.load().allowed_origins(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# File des e-mails
+# ---------------------------------------------------------------------------
+
+MAIL_KIND_LABELS = {
+    "family_confirmation": "Confirmation à la famille",
+    "family_moved": "Déplacement (famille)",
+    "family_cancelled": "Annulation (famille)",
+    "family_reminder": "Rappel à la famille",
+    "family_new_link": "Nouveau lien personnel (famille)",
+    "teacher_event": "Notification à un professeur",
+    "teacher_digest": "Récapitulatif quotidien d'un professeur",
+    "staff_invitation": "Invitation d'un agent",
+    "staff_password_reset": "Réinitialisation de mot de passe",
+}
+
+
+def mail_kind_label(kind):
+    return MAIL_KIND_LABELS.get(kind, kind)
+
+
+def mail_row(email, can_see_families):
+    """Un message prêt à afficher.
+
+    L'adresse d'une famille (et toute trace de cette adresse dans le message d'erreur du serveur de
+    messagerie) n'est montrée qu'à l'administrateur qui a l'habilitation «\u00a0toutes les coordonnées\u00a0».
+    """
+    # Par défaut (type inconnu compris), l'adresse est masquée : seules celles des agents et des
+    # professeurs, que l'administrateur gère lui-même, sont toujours visibles.
+    hidden = not (can_see_families or email.kind.startswith(("staff_", "teacher_")))
+    error = email.last_error
+    if hidden and error:
+        error = re.sub(re.escape(email.to_address), "[adresse masquée]", error, flags=re.IGNORECASE)
+    return {
+        "mail": email,
+        "kind_label": mail_kind_label(email.kind),
+        "recipient": None if hidden else email.to_address,
+        "error": error,
+    }
+
+
+@administrator_required
+@require_safe
+def mail_queue(request):
+    form = MailFilterForm(request.GET)
+    state = form.cleaned_data["state"] if form.is_valid() else ""
+    emails = OutboundEmail.objects.all()
+    if state:
+        emails = emails.filter(status=state)
+    page_obj, query = paginate(request, emails.order_by("-created_at", "-pk"))
+    counts = dict(OutboundEmail.objects.order_by().values_list("status").annotate(total=Count("id")))
+    can_see_families = request.user.contacts_scope == Scope.ALL
+    tabs = [
+        {"value": value, "label": label, "count": sum(counts.values()) if not value else counts.get(value, 0)}
+        for value, label in MailFilterForm.STATES
+    ]
+    return page(
+        request,
+        "administration/admin_mail.html",
+        "mail",
+        "File des e-mails",
+        "Tous les e-mails (confirmations, rappels, invitations) passent par cette file\u00a0: une panne de messagerie "
+        "retarde l'envoi sans rien perdre.",
+        rows=[mail_row(email, can_see_families) for email in page_obj],
+        page_obj=page_obj,
+        query=query,
+        tabs=tabs,
+        state=state,
+        can_see_families=can_see_families,
+    )
+
+
+@administrator_required
+@require_safe
+def mail_detail(request, pk):
+    email = get_object_or_404(OutboundEmail.objects.select_related("booking"), pk=pk)
+    can_see_families = request.user.contacts_scope == Scope.ALL
+    return page(
+        request,
+        "administration/admin_mail_detail.html",
+        "mail",
+        "Détail d'un e-mail",
+        row=mail_row(email, can_see_families),
+        can_see_families=can_see_families,
+    )
+
+
+@administrator_required
+@require_POST
+def mail_retry(request, pk):
+    """Remet un message en échec dans la file : il sera renvoyé au prochain passage."""
+    email = get_object_or_404(OutboundEmail, pk=pk)
+    updated = OutboundEmail.objects.filter(pk=pk, status=OutboundEmail.Status.FAILED).update(
+        status=OutboundEmail.Status.PENDING, attempts=0, next_attempt_at=timeutils.now()
+    )
+    if updated:
+        log(request, "admin_mail_requeued", mail=pk, mail_kind=email.kind)
+        messages.success(request, "Le message est remis dans la file\u00a0: il sera renvoyé dans quelques instants.")
+    else:
+        messages.error(request, "Seul un message en échec peut être renvoyé.")
+    return redirect(return_url(request, reverse("administration:mail_detail", kwargs={"pk": pk})))
+
+
+@administrator_required
+@require_POST
+def mail_cancel(request, pk):
+    """Annule un message qui n'est pas encore parti."""
+    email = get_object_or_404(OutboundEmail, pk=pk)
+    updated = OutboundEmail.objects.filter(pk=pk, status=OutboundEmail.Status.PENDING).update(
+        status=OutboundEmail.Status.CANCELLED
+    )
+    if updated:
+        log(request, "admin_mail_cancelled", mail=pk, mail_kind=email.kind)
+        messages.success(request, "Le message est annulé\u00a0: il ne sera pas envoyé.")
+    else:
+        messages.error(request, "Seul un message en attente d'envoi peut être annulé.")
+    return redirect(return_url(request, reverse("administration:mail_detail", kwargs={"pk": pk})))
+
+
+# ---------------------------------------------------------------------------
+# Journal de sécurité
+# ---------------------------------------------------------------------------
+
+EVENT_LABELS = {
+    "login_success": "Connexion réussie",
+    "login_password_ok": "Mot de passe validé",
+    "login_failed": "Échec de connexion",
+    "mfa_failed": "Code de double authentification refusé",
+    "mfa_replay": "Code de double authentification déjà utilisé",
+    "mfa_enrolled": "Double authentification activée",
+    "mfa_setup_failed": "Échec de l'activation de la double authentification",
+    "mfa_reset": "Double authentification réinitialisée",
+    "logout": "Déconnexion",
+    "password_changed": "Mot de passe modifié",
+    "password_reset_requested": "Réinitialisation du mot de passe demandée",
+    "password_reset_throttled": "Réinitialisation du mot de passe bloquée (trop de demandes)",
+    "password_reset_sent": "Lien de réinitialisation envoyé",
+    "password_reset_done": "Mot de passe réinitialisé",
+    "invitation_sent": "Invitation envoyée",
+    "invitation_accepted": "Invitation acceptée",
+    "link_invalid": "Lien de compte invalide ou expiré",
+    "account_unlocked": "Compte débloqué",
+    "rate_limited": "Limite de débit atteinte",
+    "admin_created": "Premier administrateur créé",
+    "public_booking_created": "Réservation en ligne",
+    "personal_move": "Rendez-vous déplacé par la famille",
+    "personal_cancel": "Rendez-vous annulé par la famille",
+    "personal_token_invalid": "Lien personnel inconnu",
+    "personal_rate_limited": "Lien personnel\u00a0: limite de débit atteinte",
+    "personal_session_refused": "Lien personnel\u00a0: session refusée",
+    "admin_access_denied": "Accès refusé à l'administration",
+    "admin_user_created": "Compte créé",
+    "admin_user_updated": "Compte modifié",
+    "admin_rights_changed": "Droits d'un compte modifiés",
+    "admin_user_deactivated": "Compte désactivé",
+    "admin_user_reactivated": "Compte réactivé",
+    "admin_invitation_resent": "Invitation renvoyée",
+    "admin_password_link_sent": "Lien de mot de passe envoyé par un administrateur",
+    "admin_teacher_created": "Professeur ajouté",
+    "admin_teacher_updated": "Professeur modifié",
+    "admin_teacher_activation": "Professeur activé ou désactivé",
+    "admin_teacher_reordered": "Ordre des professeurs modifié",
+    "admin_teacher_deleted": "Professeur supprimé",
+    "admin_list_item_created": "Valeur de liste ajoutée",
+    "admin_list_item_updated": "Valeur de liste modifiée",
+    "admin_list_item_activation": "Valeur de liste activée ou désactivée",
+    "admin_list_item_reordered": "Ordre d'une liste modifié",
+    "admin_list_item_deleted": "Valeur de liste supprimée",
+    "admin_settings_updated": "Paramètres modifiés",
+    "admin_mail_requeued": "E-mail remis dans la file",
+    "admin_mail_cancelled": "E-mail annulé",
+}
+
+DETAIL_LABELS = {
+    "by": "Par",
+    "changes": "Changements",
+    "path": "Adresse demandée",
+    "role": "Rôle",
+    "teacher": "Professeur",
+    "name": "Nom",
+    "item": "Valeur",
+    "list": "Liste",
+    "active": "Actif",
+    "mail": "E-mail n°",
+    "mail_kind": "Type d'e-mail",
+    "direction": "Sens",
+    "reason": "Raison",
+    "scope": "Zone",
+    "booking": "Rendez-vous n°",
+    "all_teachers": "Tous les professeurs",
+    "perimeter": "Périmètre",
+    "extra_managed": "Professeurs gérés en plus",
+    "contacts_scope": "Accès aux coordonnées",
+}
+
+FIELD_LABELS = {
+    "email": "Adresse e-mail",
+    "full_name": "Nom",
+    "role": "Rôle",
+    "teacher": "Professeur associé",
+    "all_teachers": "Tous les professeurs",
+    "perimeter": "Périmètre",
+    "extra_managed": "Professeurs gérés en plus",
+    "contacts_scope": "Accès aux coordonnées",
+    "display_name": "Nom affiché",
+    "discipline": "Discipline",
+    "default_duration": "Durée par défaut",
+    "color": "Couleur",
+    "active": "Actif",
+    "position": "Ordre",
+    "notification_email": "E-mail de notification",
+    "notify_each_event": "E-mail à chaque événement",
+    "notify_daily_digest": "Récapitulatif quotidien",
+    "digest_hour": "Heure du récapitulatif",
+    "name": "Libellé",
+    "organization_name": "Nom de l'établissement",
+    "service_name": "Nom du service",
+    "contact_email": "E-mail de contact",
+    "contact_phone": "Téléphone de contact",
+    "booking_horizon_days": "Horizon de réservation (jours)",
+    "max_active_bookings_per_email": "Rendez-vous à venir par e-mail",
+    "family_cutoff_hours": "Délai limite famille (heures)",
+    "reminder_hours": "Rappel (heures)",
+    "retention_months": "Conservation des données (mois)",
+    "log_retention_months": "Conservation des journaux (mois)",
+    "privacy_notice": "Mentions RGPD",
+    "embed_allowed_origins": "Sites autorisés à intégrer",
+}
+
+MAX_VALUE_LENGTH = 200
+
+
+def event_label(kind):
+    return EVENT_LABELS.get(kind, kind)
+
+
+def format_value(value):
+    """Valeur d'un détail du journal, en texte court et lisible (le gabarit l'échappe)."""
+    if value is None or value == "" or value == []:
+        return "aucun"
+    if isinstance(value, bool):
+        return "oui" if value else "non"
+    if isinstance(value, (list, tuple)):
+        text = ", ".join(format_value(item) for item in value)
+    elif isinstance(value, dict):
+        text = ", ".join(f"{key}\u00a0: {format_value(item)}" for key, item in value.items())
+    else:
+        text = str(value)
+    return text if len(text) <= MAX_VALUE_LENGTH else text[: MAX_VALUE_LENGTH - 1] + "…"
+
+
+def detail_lines(detail, agent_names):
+    """Détail d'un événement sous forme de lignes « Libellé : valeur »."""
+    if not isinstance(detail, dict):
+        return [format_value(detail)]
+    lines = []
+    for key, value in detail.items():
+        if key == "changes" and isinstance(value, dict):
+            for field, change in value.items():
+                old = change.get("old") if isinstance(change, dict) else None
+                new = change.get("new") if isinstance(change, dict) else change
+                label = FIELD_LABELS.get(field, field)
+                lines.append(f"{label}{NBSP}: {format_value(old)} → {format_value(new)}")
+        elif key == "by" and isinstance(value, int):
+            lines.append(f"Par{NBSP}: {agent_names.get(value, f'agent n°{value}')}")
+        else:
+            lines.append(f"{DETAIL_LABELS.get(key, key)}{NBSP}: {format_value(value)}")
+    return lines
+
+
+@administrator_required
+@require_safe
+def security_log(request):
+    choices = sorted(((kind, event_label(kind)) for kind in security_kinds()), key=lambda choice: choice[1].lower())
+    form = SecurityFilterForm(request.GET, kind_choices=choices)
+    kind = form.cleaned_data["kind"] if form.is_valid() else ""
+    events = SecurityEvent.objects.select_related("user")
+    if kind:
+        events = events.filter(kind=kind)
+    events = list(events.order_by("-at", "-pk")[:SECURITY_LOG_SIZE])
+
+    # Les noms des agents cités dans « by » (un seul accès à la base pour toute la page).
+    author_ids = {
+        event.detail["by"]
+        for event in events
+        if isinstance(event.detail, dict) and isinstance(event.detail.get("by"), int)
+    }
+    agent_names = dict(StaffUser.objects.filter(pk__in=author_ids).values_list("pk", "full_name"))
+    rows = [
+        {"event": event, "label": event_label(event.kind), "lines": detail_lines(event.detail, agent_names)}
+        for event in events
+    ]
+    return page(
+        request,
+        "administration/admin_security.html",
+        "security",
+        "Journal de sécurité",
+        f"Les {SECURITY_LOG_SIZE} derniers événements\u00a0: connexions, échecs, changements de droits et d'accès.",
+        filter_form=form,
+        rows=rows,
+        limit=SECURITY_LOG_SIZE,
+        filtered=bool(kind),
+    )

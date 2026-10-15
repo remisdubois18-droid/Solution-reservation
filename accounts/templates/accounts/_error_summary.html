@@ -1,0 +1,12 @@
+{# Résumé des erreurs en tête de formulaire. Le script lui donne le focus ; sans script, il reste en haut de page. #}
+{% if form.errors %}
+  <div class="error-summary" id="error-summary" role="group" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
+    <h2 id="error-summary-title">Un problème a été détecté</h2>
+    <ul class="errorlist">
+      {% for error in form.general_errors %}<li>{{ error }}</li>{% endfor %}
+      {% for field_id, label, message in form.error_list %}
+        <li><a href="#{{ field_id }}">{{ label }}&nbsp;: {{ message }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}

@@ -1,0 +1,16 @@
+{% comment %}
+Contenu seul du détail (sans page autour), affiché dans la boîte de dialogue de l'agenda
+(staff/static/staff/agenda.js). Sans JavaScript, le lien ouvre la page complète.
+{% endcomment %}
+<div class="dialog-head">
+  <h2 id="booking-dialog-title" tabindex="-1">Rendez-vous de {{ row.student_name }}</h2>
+  <button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">{% icon "close" %}</button>
+</div>
+<div class="dialog-body">
+  <p class="subtle small"><a href="{{ links.detail }}">Ouvrir la page complète</a></p>
+  {% include "staff/_booking_detail.html" %}
+</div>
+<div class="dialog-actions">
+  <button class="button quiet action-left" type="button" data-action="close-dialog">Fermer</button>
+  {% include "staff/_booking_actions.html" %}
+</div>

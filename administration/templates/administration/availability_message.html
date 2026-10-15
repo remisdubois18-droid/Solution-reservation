@@ -1,0 +1,11 @@
+{% extends "administration/availability_base.html" %}
+{% comment %}Page d'explication affichée avec un code d'erreur HTTP (403 : droits insuffisants, 429 : trop d'actions).{% endcomment %}
+{% block availability_content %}
+  <section class="panel panel-padded" aria-labelledby="message-title">
+    <h2 id="message-title">{{ page_title }}</h2>
+    <p>{{ text }}</p>
+    <div class="button-row">
+      <a class="button" href="{% url 'staff:home' %}">Retourner à l'espace agents</a>
+    </div>
+  </section>
+{% endblock %}

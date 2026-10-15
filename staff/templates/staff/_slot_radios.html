@@ -1,0 +1,25 @@
+{% comment %}
+Liste des créneaux libres du jour choisi, sous forme de boutons radio (fonctionne sans JavaScript).
+À placer DANS le formulaire POST. Variables : picker, duration, chosen_slot.
+{% endcomment %}
+<fieldset class="slot-fieldset">
+  <legend>Créneaux libres le {{ picker.selected_day|local_day }} <span class="subtle">(durée&nbsp;: {{ duration }}&nbsp;minutes)</span></legend>
+  {% if picker.slots %}
+    <ul class="slot-grid slot-list">
+      {% for slot in picker.slots %}
+        <li>
+          <label class="slot-choice">
+            <input class="slot-radio sr-only" type="radio" name="creneau" value="{{ slot.iso }}"{% if forloop.first %} id="id_creneau"{% endif %}{% if slot.iso == chosen_slot %} checked{% endif %} required>
+            <span class="slot-button"><span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}</span><span class="sr-only">, {{ picker.selected_day|local_day }}</span></span>
+          </label>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">{% icon "calendar" %}</div>
+      <h4>Aucun créneau libre ce jour-là</h4>
+      <p>Choisissez une autre journée ou une autre semaine.</p>
+    </div>
+  {% endif %}
+</fieldset>

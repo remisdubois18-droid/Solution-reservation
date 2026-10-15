@@ -1,0 +1,23 @@
+{% comment %}
+Sélecteur de période et de professeur, commun à tous les rapports standard (formulaire GET : rien n'est modifié).
+Variables : form (PeriodForm), presets = [(libellé, paramètres d'adresse)].
+{% endcomment %}
+<form method="get" action="{{ request.path }}" class="panel panel-padded period-form" aria-labelledby="period-title">
+  <h2 id="period-title">Période et professeur</h2>
+  <div class="period-grid">
+    {% include "reports/_field.html" with field=form.du %}
+    {% include "reports/_field.html" with field=form.au %}
+    {% include "reports/_field.html" with field=form.prof %}
+    {% if form.par %}{% include "reports/_field.html" with field=form.par %}{% endif %}
+  </div>
+  <div class="button-row">
+    <button class="button" type="submit">Afficher les chiffres</button>
+  </div>
+  {% if presets %}
+    <div class="stats-presets" role="group" aria-label="Périodes prédéfinies">
+      {% for label, params in presets %}
+        <a class="button quiet small-button" href="{{ request.path }}?{{ params }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  {% endif %}
+</form>

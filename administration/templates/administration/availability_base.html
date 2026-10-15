@@ -1,0 +1,18 @@
+{% extends "resco/staff_base.html" %}
+{% comment %}
+Gabarit commun des pages de la rubrique « Disponibilités ». Les vues fournissent `page_title` (titre unique de la
+page, repris dans le <h1>), `page_intro` (facultatif) et `nav_section` (voir views_availability.page).
+{% endcomment %}
+{% block title %}{% if has_errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Espace agents{% endblock %}
+{% block body_class %}availability-page{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'administration/availability.css' %}">
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'administration/availability.js' %}" defer></script>
+{% endblock %}
+{% block staff_title %}{{ page_title }}{% endblock %}
+{% block staff_intro %}{% if page_intro %}<p>{{ page_intro }}</p>{% endif %}{% endblock %}
+{% block staff_content %}
+  {% block availability_content %}{% endblock %}
+{% endblock %}

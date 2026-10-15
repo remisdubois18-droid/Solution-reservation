@@ -1,0 +1,43 @@
+# =============================================================================
+# PRJ-RESCO — outils de DÉVELOPPEMENT et de contrôle qualité.
+#
+# Ils ne sont JAMAIS installés sur le serveur de production : l'archive de livraison
+# ne contient que requirements.txt. Installation sur un poste de développement ou en
+# intégration continue (après requirements.txt) :
+#     python3 -m venv .venv
+#     .venv/bin/pip install --require-hashes -r requirements.txt
+#     .venv/bin/pip install -r requirements-dev.txt
+#
+# Tous ces noms existent sur PyPI ; les versions ont été installées ensemble avec Python 3.13
+# (octobre 2026). Dependabot propose leurs mises à jour.
+# =============================================================================
+
+# Analyse statique et formatage du code Python (règles dans pyproject.toml) :
+#   ruff check .            -> erreurs, imports, failles classiques
+ruff==0.17.0
+
+# Contrôle des failles connues dans les dépendances d'exécution :
+#   pip-audit -r requirements.txt
+# (interroge la base publique des avis de sécurité Python, il faut donc Internet ;
+#  lancé à chaque modification et chaque semaine, voir .github/workflows/)
+pip-audit==2.10.1
+
+# Mesure de la couverture des tests :
+#   coverage run manage.py test --parallel 1 && coverage report
+coverage==7.16.2
+
+# Outil pour régénérer requirements.txt (pip-compile) avec les empreintes de sécurité.
+pip-tools==7.6.2
+
+# Vérification des scripts d'exploitation (deploy/*.sh, scripts/*.sh) : fournit le programme
+# « shellcheck » sans paquet système (  shellcheck deploy/*.sh scripts/*.sh scripts/lib/*.sh  ).
+shellcheck-py==0.11.0.1
+
+# Tests de parcours dans un vrai navigateur (réservation, agenda) ; après l'installation,
+# télécharger le navigateur une fois : « playwright install chromium ».
+# Utile uniquement si des tests de bout en bout sont écrits (dossier tests_e2e/, hors dépôt actuel).
+playwright==1.64.0
+
+# Contrôles d'accessibilité automatiques (moteur axe-core) pilotés par Playwright ; détecte une
+# partie seulement des défauts RGAA : une revue manuelle reste nécessaire (docs/securite/mesures.md).
+axe-playwright-python==0.1.8

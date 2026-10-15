@@ -1,0 +1,11 @@
+{# Un champ de formulaire : libellé, champ, aide et erreur. Les identifiants aide-/erreur- sont repris par aria-describedby (accounts/forms.py). #}
+<div class="field">
+  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {{ field }}
+  {% if field.help_text %}<div class="field-help" id="aide-{{ field.name }}">{{ field.help_text }}</div>{% endif %}
+  {% if field.errors %}
+    <ul class="errorlist" id="erreur-{{ field.name }}">
+      {% for error in field.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+</div>

@@ -1,0 +1,113 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <p><a class="back-link" href="{% url 'administration:users' %}">&larr; Retour à la liste des comptes</a></p>
+  <div class="section-stack">
+    {% if account %}
+      <section class="panel panel-padded" aria-labelledby="state-title">
+        <h2 id="state-title">État du compte</h2>
+        <dl class="detail-list">
+          <div><dt>Adresse e-mail</dt><dd>{{ account.email }}</dd></div>
+          <div>
+            <dt>État</dt>
+            <dd>
+              {% if account.is_active %}<span class="status-badge active">Actif</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}
+              {% if account.is_active and not account.has_usable_password %}<span class="status-badge queued">Invitation en attente</span>{% endif %}
+              {% if locked %}<span class="status-badge failed">Verrouillé jusqu'à {{ account.locked_until|date:"H:i" }}</span>{% endif %}
+            </dd>
+          </div>
+          <div><dt>Double authentification</dt><dd>{% if account.has_mfa %}Activée{% else %}Pas encore configurée{% endif %}</dd></div>
+          <div><dt>Dernière connexion</dt><dd>{% if account.last_login %}{{ account.last_login|local_day }} à {{ account.last_login|local_time }}{% else %}Jamais{% endif %}</dd></div>
+          <div><dt>Compte créé le</dt><dd>{{ account.created_at|local_day }}</dd></div>
+        </dl>
+      </section>
+    {% endif %}
+
+    <form class="panel panel-padded admin-form" method="post" novalidate>
+      {% csrf_token %}
+      {% include "administration/admin_errors.html" %}
+
+      <section class="form-section" aria-labelledby="identity-title">
+        <h2 id="identity-title">Identité</h2>
+        <div class="form-grid">
+          {% include "administration/admin_field.html" with field=form.full_name %}
+          {% include "administration/admin_field.html" with field=form.email %}
+        </div>
+      </section>
+
+      <section class="form-section" aria-labelledby="role-title">
+        <h2 id="role-title">Rôle</h2>
+        {% include "administration/admin_field.html" with field=form.role %}
+        {% include "administration/admin_field.html" with field=form.teacher %}
+      </section>
+
+      <section class="form-section" aria-labelledby="scope-title">
+        <h2 id="scope-title">Agendas accessibles</h2>
+        <div data-visible-for="reader manager">
+          {% include "administration/admin_field.html" with field=form.all_teachers %}
+          {% include "administration/admin_field.html" with field=form.perimeter %}
+        </div>
+        <div data-visible-for="professor">
+          {% include "administration/admin_field.html" with field=form.extra_managed %}
+        </div>
+        <p class="form-note" data-visible-for="admin">Pour un administrateur&nbsp;: tous les agendas sont visibles et modifiables, sans réglage.</p>
+      </section>
+
+      <section class="form-section" aria-labelledby="contacts-title">
+        <h2 id="contacts-title">Coordonnées des familles</h2>
+        {% include "administration/admin_field.html" with field=form.contacts_scope %}
+      </section>
+
+      <div class="button-row">
+        <button class="button" type="submit">{% if account %}Enregistrer les modifications{% else %}Créer le compte et envoyer l'invitation{% endif %}</button>
+        <a class="button secondary" href="{% url 'administration:users' %}">Annuler</a>
+      </div>
+    </form>
+
+    {% if account %}
+      <section class="panel panel-padded" aria-labelledby="actions-title">
+        <h2 id="actions-title">Actions sur ce compte</h2>
+        <ul class="action-list">
+          {% if can_invite %}
+            <li>
+              <div><strong>Renvoyer l'invitation</strong><p>Cette personne n'a pas encore choisi son mot de passe. Un nouveau lien lui est envoyé par e-mail.</p></div>
+              <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Renvoyer l'invitation</button></form>
+            </li>
+          {% endif %}
+          {% if can_password_link %}
+            <li>
+              <div><strong>Envoyer un lien de réinitialisation du mot de passe</strong><p>La personne reçoit un lien pour choisir un nouveau mot de passe. Vous ne voyez jamais ce mot de passe.</p></div>
+              <form method="post" action="{% url 'administration:user_password_link' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Envoyer le lien</button></form>
+            </li>
+          {% endif %}
+          {% if can_unlock %}
+            <li>
+              <div><strong>Débloquer le compte</strong><p>Le compte est verrouillé après plusieurs échecs de connexion. Cette action le rouvre aussitôt.</p></div>
+              <form method="post" action="{% url 'administration:user_unlock' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Débloquer le compte</button></form>
+            </li>
+          {% endif %}
+          {% if can_reset_mfa %}
+            <li>
+              <div><strong>Réinitialiser la double authentification</strong><p>À utiliser si la personne a perdu son téléphone. Une confirmation vous sera demandée.</p></div>
+              <a class="button secondary" href="{% url 'administration:user_reset_mfa' pk=account.pk %}">Réinitialiser&hellip;</a>
+            </li>
+          {% endif %}
+          {% if can_deactivate %}
+            <li>
+              <div><strong>Désactiver le compte</strong><p>La personne ne peut plus se connecter. Rien n'est supprimé, et vous pouvez le réactiver. Une confirmation vous sera demandée.</p></div>
+              <a class="button danger-quiet" href="{% url 'administration:user_deactivate' pk=account.pk %}">Désactiver&hellip;</a>
+            </li>
+          {% endif %}
+          {% if can_reactivate %}
+            <li>
+              <div><strong>Réactiver le compte</strong><p>La personne pourra de nouveau se connecter avec ses identifiants.</p></div>
+              <form method="post" action="{% url 'administration:user_reactivate' pk=account.pk %}">{% csrf_token %}<button class="button" type="submit">Réactiver le compte</button></form>
+            </li>
+          {% endif %}
+        </ul>
+        {% if is_self %}
+          <p class="form-note">Il s'agit de votre propre compte&nbsp;: pour éviter de vous enfermer dehors, vous ne pouvez ni le désactiver, ni réinitialiser votre double authentification, ni vous retirer le rôle d'administrateur.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+  </div>
+{% endblock %}

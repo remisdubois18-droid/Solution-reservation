@@ -1,0 +1,66 @@
+{% extends "reports/base.html" %}
+{% block title_text %}Rapports enregistrés{% endblock %}
+{% block page_title %}Rapports enregistrés{% endblock %}
+{% block page_intro %}<p>Retrouvez les rapports que vous avez composés et ceux que vos collègues ont partagés. Un rapport partagé affiche toujours les chiffres de <strong>votre</strong> périmètre.</p>{% endblock %}
+{% block report_content %}
+  <div class="button-row report-actions">
+    <a class="button" href="{% url 'reports:builder' %}">{% icon "plus" %} Composer un rapport</a>
+  </div>
+
+  <section class="report-section" aria-labelledby="own-title">
+    <h2 id="own-title">Mes rapports</h2>
+    {% if own %}
+      <section class="panel table-panel report-table">
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="legende-own">
+          <table>
+            <caption id="legende-own">Mes rapports enregistrés</caption>
+            <thead><tr><th scope="col">Nom</th><th scope="col">Partage</th><th scope="col">Dernière modification</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {% for report in own %}
+                <tr>
+                  <th scope="row"><a href="{% url 'reports:saved_open' report.pk %}">{{ report.name }}</a></th>
+                  <td>{% if report.shared %}Partagé{% else %}Privé{% endif %}</td>
+                  <td>{{ report.updated_at|date:"d/m/Y H:i" }}</td>
+                  <td class="table-actions"><a class="button quiet small-button" href="{% url 'reports:saved_delete' report.pk %}">Supprimer<span class="sr-only"> le rapport {{ report.name }}</span></a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% else %}
+      <div class="empty-state">
+        <h3>Aucun rapport enregistré</h3>
+        <p>Composez un rapport dans le générateur, puis enregistrez-le pour le retrouver ici.</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="report-section" aria-labelledby="shared-title">
+    <h2 id="shared-title">Partagés avec moi</h2>
+    {% if shared %}
+      <section class="panel table-panel report-table">
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="legende-shared">
+          <table>
+            <caption id="legende-shared">Rapports partagés par d'autres agents</caption>
+            <thead><tr><th scope="col">Nom</th><th scope="col">Auteur</th><th scope="col">Dernière modification</th></tr></thead>
+            <tbody>
+              {% for report in shared %}
+                <tr>
+                  <th scope="row"><a href="{% url 'reports:saved_open' report.pk %}">{{ report.name }}</a></th>
+                  <td>{{ report.owner.full_name }}</td>
+                  <td>{{ report.updated_at|date:"d/m/Y H:i" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% else %}
+      <div class="empty-state">
+        <h3>Aucun rapport partagé</h3>
+        <p>Les rapports que vos collègues partagent avec les agents habilités apparaîtront ici.</p>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

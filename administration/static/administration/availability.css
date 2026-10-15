@@ -1,0 +1,442 @@
+/* PRJ-RESCO — gestion des disponibilités.
+ *
+ * Complète core/static/resco/css/app.css (mêmes variables, mêmes composants : .panel, .field, .button,
+ * .rule-row, .status-badge…). On ne définit ici que ce qui manque, et on agrandit les textes et les zones à
+ * toucher (au moins 44 px) : ces pages servent aussi sur téléphone. Les règles sont limitées à « main » pour
+ * ne pas modifier l'en-tête commun.
+ */
+
+/* --- Lisibilité et zones à toucher ---------------------------------------------- */
+.availability-page main .eyebrow {
+  font-size:12px;
+}
+.availability-page main .page-heading p,
+.availability-page main .view-title p {
+  font-size:14px;
+}
+.availability-page main .field label {
+  font-size:14px;
+}
+.availability-page main .field label .optional {
+  font-size:13px;
+}
+.availability-page main .field-help,
+.availability-page main .form-note,
+.availability-page main .subtle {
+  font-size:13px;
+  line-height:1.6;
+}
+.availability-page main input,
+.availability-page main select,
+.availability-page main textarea {
+  font-size:16px; /* 16 px minimum : évite le zoom automatique des navigateurs sur téléphone */
+  min-height:44px;
+}
+.availability-page main input[type=checkbox] {
+  width:24px;
+  height:24px;
+  min-height:24px;
+  flex:0 0 auto;
+  margin:0;
+}
+.availability-page main input[aria-invalid="true"],
+.availability-page main select[aria-invalid="true"] {
+  border:2px solid var(--red);
+}
+.availability-page main .checkbox-row {
+  margin:6px 0 12px;
+}
+.availability-page main .checkbox-row label {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:44px;
+  font-size:14px;
+}
+.availability-page main .button,
+.availability-page main .button.small-button {
+  min-height:44px;
+  font-size:14px;
+  padding:9px 14px;
+  text-align:center;
+}
+.availability-page main .text-button {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  font-size:14px;
+  text-decoration:underline;
+  background:none;
+  border:0;
+  padding:0;
+  color:var(--plum);
+}
+.availability-page main .errorlist {
+  font-size:14px;
+}
+.availability-page main .error-prefix {
+  font-weight:700;
+}
+.availability-page main .error-summary a {
+  color:inherit;
+  text-decoration:underline;
+}
+/* Les liens au milieu d'un texte restent soulignés : la couleur seule ne suffit pas. */
+.availability-page main p a:not(.button),
+.availability-page main .back-link {
+  text-decoration:underline;
+}
+.availability-page main .back-link {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-height:44px;
+  margin-bottom:6px;
+}
+.availability-page main .inline-warning,
+.availability-page main .inline-notice {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  font-size:14px;
+}
+.availability-page main .inline-warning svg,
+.availability-page main .inline-notice svg {
+  flex:0 0 auto;
+  margin-top:2px;
+}
+.availability-page main .form-panel,
+.availability-page main .confirm-panel {
+  max-width:760px;
+}
+.availability-page main .form-panel .subtle {
+  margin:0 0 18px;
+}
+.availability-page main .plain-list {
+  margin:0 0 20px;
+  padding-left:20px;
+  font-size:14px;
+  line-height:1.7;
+}
+
+/* --- Choix du professeur et durée --------------------------------------------------- */
+.availability-page main .rule-top {
+  align-items:flex-start;
+}
+.availability-page main .rule-top .field {
+  margin-bottom:0;
+}
+.availability-page main .teacher-picker {
+  display:flex;
+  align-items:flex-end;
+  gap:10px;
+  flex:1 1 320px;
+  flex-wrap:wrap;
+}
+.availability-page main .teacher-picker .field {
+  flex:1 1 200px;
+}
+.availability-page main .duration-form {
+  flex:1 1 320px;
+  flex-wrap:wrap;
+}
+.availability-page main .duration-form .field {
+  flex:1 1 200px;
+  max-width:none;
+}
+.availability-page main .duration-form .error-summary {
+  flex:1 1 100%;
+  margin-bottom:0;
+}
+.availability-page main .teacher-line {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:0 16px;
+  margin:8px 0;
+}
+.availability-page main .teacher-line p {
+  font-size:14px;
+  margin:0;
+}
+.availability-page main .section-stack {
+  margin-top:16px;
+}
+
+/* --- Blocs de la page principale ------------------------------------------------------ */
+.availability-page main .block-head {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:16px;
+  flex-wrap:wrap;
+  margin-bottom:16px;
+}
+.availability-page main .block-head > div {
+  flex:1 1 320px;
+  min-width:0;
+}
+.availability-page main .block-head h2 {
+  margin:0 0 4px;
+}
+.availability-page main .block-head p {
+  margin:0;
+  max-width:640px;
+}
+.availability-page main .weekday-group {
+  padding:14px 0 6px;
+  border-top:1px solid var(--line);
+}
+.availability-page main .weekday-group h3 {
+  font-size:1rem;
+  margin:0 0 8px;
+}
+.availability-page main .weekday-group > .subtle {
+  margin:0 0 4px;
+}
+.availability-page main .rule-list {
+  list-style:none;
+  margin:0 0 6px;
+  padding:0;
+}
+.availability-page main .rule-row {
+  flex-wrap:wrap;
+}
+.availability-page main .rule-description p {
+  font-size:14px;
+  color:var(--muted);
+  margin:0 0 3px;
+}
+.availability-page main .rule-description .rule-title {
+  color:var(--ink);
+  font-size:15px;
+}
+.availability-page main .rule-description .rule-warning {
+  display:flex;
+  align-items:flex-start;
+  gap:6px;
+  color:var(--amber);
+}
+.availability-page main .rule-warning svg {
+  flex:0 0 auto;
+  margin-top:3px;
+}
+.availability-page main .rule-actions {
+  flex-wrap:wrap;
+  gap:8px;
+  margin-left:auto;
+}
+.availability-page main .status-badge {
+  font-size:12px;
+}
+.availability-page main .rule-kind {
+  width:40px;
+  height:40px;
+}
+
+/* --- Calendrier des créneaux libres ------------------------------------------------------ */
+.availability-page main .calendar-heads {
+  display:none;
+}
+.availability-page main .calendar-week h3 {
+  font-size:.95rem;
+  margin:14px 0 6px;
+}
+.availability-page main .calendar-days {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:grid;
+  gap:6px;
+}
+.availability-page main .calendar-day a {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:2px 12px;
+  min-height:48px;
+  padding:8px 12px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--white);
+  color:var(--ink);
+  font-size:14px;
+}
+.availability-page main .calendar-day a:hover {
+  background:var(--plum-wash);
+  border-color:var(--plum);
+}
+.availability-page main .calendar-day.is-selected a {
+  border:2px solid var(--plum);
+  background:var(--plum-wash);
+}
+.availability-page main .calendar-day.is-closed a {
+  background:var(--red-wash);
+}
+.availability-page main .calendar-date {
+  font-weight:600;
+  min-width:140px;
+}
+.availability-page main .calendar-count {
+  color:var(--muted);
+}
+.availability-page main .calendar-flag {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font-size:13px;
+  font-weight:600;
+  color:var(--red);
+}
+.availability-page main .calendar-flag svg {
+  width:16px;
+  height:16px;
+}
+.availability-page main .calendar-day.is-outside {
+  display:none;
+}
+.availability-page main .day-slots {
+  margin-top:22px;
+  padding-top:16px;
+  border-top:1px solid var(--line);
+}
+.availability-page main .day-slots h3 {
+  font-size:1rem;
+  margin:0 0 10px;
+}
+.availability-page main .time-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.availability-page main .time-list li {
+  padding:8px 12px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--paper);
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+
+/* Écrans larges : une vraie grille de 7 colonnes, lundi à dimanche. */
+@media (min-width:900px) {
+  .availability-page main .calendar-heads {
+    display:grid;
+    grid-template-columns:repeat(7,minmax(0,1fr));
+    gap:6px;
+    font-size:13px;
+    font-weight:600;
+    color:var(--muted);
+    text-align:center;
+    margin-bottom:2px;
+  }
+  .availability-page main .calendar-days {
+    grid-template-columns:repeat(7,minmax(0,1fr));
+  }
+  .availability-page main .calendar-day.is-outside {
+    display:block;
+  }
+  .availability-page main .calendar-day a {
+    flex-direction:column;
+    align-items:flex-start;
+    height:100%;
+    min-height:84px;
+  }
+  .availability-page main .calendar-date {
+    min-width:0;
+  }
+  /* Dans la grille, le jour de la semaine et le mois sont déjà donnés par les en-têtes : on ne les affiche
+     plus, mais les lecteurs d'écran les lisent toujours. */
+  .availability-page main .calendar-weekday,
+  .availability-page main .calendar-month {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip:rect(0,0,0,0);
+    white-space:nowrap;
+  }
+  .availability-page main .calendar-number {
+    font-size:18px;
+  }
+  .availability-page main .calendar-week h3 {
+    margin-top:10px;
+  }
+}
+
+/* --- Aperçu d'une fermeture --------------------------------------------------------------- */
+.availability-page main .affected-panel,
+.availability-page main .panel + .panel {
+  margin-top:16px;
+}
+.availability-page main .availability-table th,
+.availability-page main .availability-table td {
+  font-size:14px;
+  padding:12px 14px;
+  white-space:normal;
+}
+.availability-page main .availability-table th {
+  color:var(--ink);
+  letter-spacing:0;
+}
+.availability-page main .availability-table thead th {
+  color:var(--muted);
+}
+.availability-page main .availability-table tbody th {
+  background:none;
+  font-weight:600;
+  border-bottom:1px solid #eeebef;
+  text-align:left;
+}
+.availability-page main .availability-table tbody tr:last-child th {
+  border-bottom:0;
+}
+.availability-page main .availability-table .cell-nowrap {
+  white-space:nowrap;
+}
+.availability-page main .choice-list {
+  display:grid;
+  gap:14px;
+  margin-bottom:18px;
+}
+.availability-page main .choice-card {
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--paper);
+}
+.availability-page main .choice-card p {
+  font-size:14px;
+  margin:0 0 12px;
+}
+.availability-page main .choice-card .button {
+  white-space:normal;
+}
+.availability-page main .summary-list {
+  font-size:14px;
+}
+.availability-page main .summary-list > div {
+  font-size:14px;
+}
+.availability-page main .preview-back {
+  margin-top:6px;
+}
+
+@media (max-width:640px) {
+  .availability-page main .form-grid {
+    grid-template-columns:1fr;
+  }
+  .availability-page main .rule-actions {
+    width:100%;
+  }
+  .availability-page main .rule-actions .button {
+    flex:1 1 auto;
+  }
+  .availability-page main .choice-card .button,
+  .availability-page main .block-head .button {
+    width:100%;
+  }
+}

@@ -1,0 +1,12 @@
+{% extends "reports/base.html" %}
+{% block title_text %}Trop de demandes{% endblock %}
+{% block page_title %}Trop de demandes{% endblock %}
+{% block report_content %}
+  <section class="panel panel-padded" aria-labelledby="busy-title">
+    <h2 id="busy-title">Patientez quelques minutes</h2>
+    <p>Vous avez demandé beaucoup de rapports en peu de temps. Pour préserver le service, attendez quelques minutes avant de réessayer.</p>
+    <div class="button-row">
+      <a class="button" href="{% url 'reports:home' %}">Retourner aux rapports</a>
+    </div>
+  </section>
+{% endblock %}

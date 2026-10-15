@@ -1,0 +1,242 @@
+"""Paramètres du site (EF-09, EF-18) : formulaire groupé, validation stricte des sites autorisés, journalisation."""
+
+from django.test import Client, SimpleTestCase
+
+from administration.forms_admin import normalize_origin
+from administration.tests.admin_helpers import AdminTestCase, messages_of, url
+from core.models import SecurityEvent, SiteSettings
+
+
+def settings_data(**overrides):
+    data = {
+        "organization_name": "Conservatoire de Montluçon",
+        "service_name": "Accompagnement musical",
+        "contact_email": "contact@example.fr",
+        "contact_phone": "04 70 00 00 00",
+        "booking_horizon_days": "90",
+        "max_active_bookings_per_email": "0",
+        "family_cutoff_hours": "24",
+        "reminder_hours": "48",
+        "retention_months": "12",
+        "log_retention_months": "12",
+        "privacy_notice": "",
+        "embed_allowed_origins": "",
+    }
+    data.update(overrides)
+    return data
+
+
+class OriginNormalizationTests(SimpleTestCase):
+    def test_origines_valides(self):
+        cases = {
+            "https://www.exemple.fr": "https://www.exemple.fr",
+            "  HTTPS://WWW.Exemple.FR/  ": "https://www.exemple.fr",
+            "https://exemple.fr:8443": "https://exemple.fr:8443",
+            "https://exemple.fr:443": "https://exemple.fr",
+            "https://exemple.fr:00443": "https://exemple.fr",
+            "https://exemple.fr:08443": "https://exemple.fr:8443",
+            "https://a.b.c.exemple.fr": "https://a.b.c.exemple.fr",
+            "https://xn--caf-dma.fr": "https://xn--caf-dma.fr",
+        }
+        for given, expected in cases.items():
+            with self.subTest(given=given):
+                self.assertEqual(normalize_origin(given), expected)
+
+    def test_origines_refusees(self):
+        for given in (
+            "http://exemple.fr",
+            "exemple.fr",
+            "//exemple.fr",
+            "https://",
+            "https://exemple",
+            "https://*.exemple.fr",
+            "https://exemple.fr/chemin",
+            "https://exemple.fr/?a=1",
+            "https://exemple.fr#x",
+            "https://exemple.fr:0",
+            "https://exemple.fr:65536",
+            "https://exemple.fr:abc",
+            "https://user@exemple.fr",
+            "https://exemple.fr https://autre.fr",
+            "https://exemple.fr; script-src *",
+            "https://exemple.fr\tx",
+            "https://café.fr",
+            "https://192.168.0.1",
+            "https://[::1]",
+            "https://-exemple.fr",
+            "https://exemple..fr",
+            "'self'",
+            "*",
+            "data:",
+            "javascript:alert(1)",
+            "",
+        ):
+            with self.subTest(given=given):
+                self.assertIsNone(normalize_origin(given))
+
+
+class SettingsPageTests(AdminTestCase):
+    def test_formulaire_groupe_par_themes(self):
+        response = self.client.get(url("settings"))
+        for title in (
+            "Établissement et contacts",
+            "Réservation par les familles",
+            "Rappels",
+            "Conservation des données",
+            "Information des personnes (RGPD)",
+            "Intégration dans d&#x27;autres sites",
+        ):
+            self.assertContains(response, title)
+        self.assertContains(response, "0 signifie sans limite")
+        self.assertEqual(len(response.context["form"].groups()), 6)
+
+    def test_enregistrement_et_journal(self):
+        response = self.client.post(
+            url("settings"),
+            settings_data(booking_horizon_days="120", reminder_hours="0", contact_phone="04.70.00.00.01"),
+        )
+        self.assertRedirects(response, url("settings"))
+        site = SiteSettings.load()
+        self.assertEqual((site.booking_horizon_days, site.reminder_hours, site.family_cutoff_hours), (120, 0, 24))
+        self.assertEqual(site.contact_phone, "04.70.00.00.01")
+        event = SecurityEvent.objects.get(kind="admin_settings_updated")
+        self.assertEqual(event.user, self.admin)
+        self.assertEqual(event.detail["changes"]["booking_horizon_days"], {"old": 180, "new": 120})
+        self.assertEqual(event.detail["changes"]["reminder_hours"], {"old": 24, "new": 0})
+
+    def test_aucun_changement_aucun_evenement(self):
+        site = SiteSettings.load()
+        data = settings_data(
+            booking_horizon_days=site.booking_horizon_days,
+            reminder_hours=site.reminder_hours,
+            family_cutoff_hours=site.family_cutoff_hours,
+            contact_email=site.contact_email,
+            contact_phone=site.contact_phone,
+        )
+        response = self.client.post(url("settings"), data)
+        self.assertTrue(any("Aucune modification" in text for text in messages_of(response)))
+        self.assertFalse(SecurityEvent.objects.filter(kind="admin_settings_updated").exists())
+
+    def test_le_texte_rgpd_n_est_pas_recopie_dans_le_journal(self):
+        self.client.post(url("settings"), settings_data(privacy_notice="Texte confidentiel très long. " * 20))
+        event = SecurityEvent.objects.get(kind="admin_settings_updated")
+        change = event.detail["changes"]["privacy_notice"]
+        self.assertIn("caractères", change["new"])
+        self.assertNotIn("confidentiel", str(event.detail))
+
+    def test_modifier_le_texte_rgpd_a_longueur_egale_est_detecte(self):
+        self.client.post(url("settings"), settings_data(privacy_notice="AAAA"))
+        SecurityEvent.objects.all().delete()
+        self.client.post(url("settings"), settings_data(privacy_notice="BBBB"))
+        self.assertTrue(SecurityEvent.objects.filter(kind="admin_settings_updated").exists())
+
+    def test_bornes_des_valeurs_numeriques(self):
+        invalid = {
+            "booking_horizon_days": ["0", "731", "-1", "abc", ""],
+            "max_active_bookings_per_email": ["-1", "51"],
+            "family_cutoff_hours": ["-1", "721"],
+            "reminder_hours": ["-1", "337"],
+            "retention_months": ["0", "121"],
+            "log_retention_months": ["0", "61"],
+        }
+        for field, values in invalid.items():
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    response = self.client.post(url("settings"), settings_data(**{field: value}))
+                    self.assertEqual(response.status_code, 200)
+                    self.assertTrue(response.context["form"].errors[field])
+        self.assertEqual(SiteSettings.load().booking_horizon_days, 180)
+
+    def test_valeurs_limites_acceptees(self):
+        response = self.client.post(
+            url("settings"),
+            settings_data(
+                booking_horizon_days="1",
+                max_active_bookings_per_email="50",
+                family_cutoff_hours="720",
+                reminder_hours="336",
+                retention_months="120",
+                log_retention_months="60",
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_champs_obligatoires_et_formats(self):
+        for overrides in (
+            {"organization_name": ""},
+            {"service_name": "  "},
+            {"contact_email": "pas-un-email"},
+            {"contact_phone": "<script>"},
+            {"contact_phone": "0470"},
+        ):
+            with self.subTest(overrides=overrides):
+                self.assertEqual(self.client.post(url("settings"), settings_data(**overrides)).status_code, 200)
+
+    def test_contacts_facultatifs(self):
+        response = self.client.post(url("settings"), settings_data(contact_email="", contact_phone=""))
+        self.assertEqual(response.status_code, 302)
+
+    def test_erreurs_reliees_aux_champs(self):
+        html = self.client.post(url("settings"), settings_data(booking_horizon_days="0")).content.decode()
+        self.assertIn('id="error-summary"', html)
+        self.assertIn('aria-describedby="aide-booking_horizon_days erreur-booking_horizon_days"', html)
+        self.assertIn('href="#id_booking_horizon_days"', html)
+
+
+class EmbedOriginSettingsTests(AdminTestCase):
+    def save_origins(self, text):
+        return self.client.post(url("settings"), settings_data(embed_allowed_origins=text))
+
+    def test_origines_normalisees_et_dedoublonnees(self):
+        response = self.save_origins("HTTPS://www.Exemple.fr/\n\nhttps://www.exemple.fr\r\nhttps://autre.fr:8443\n")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(SiteSettings.load().embed_allowed_origins, "https://www.exemple.fr\nhttps://autre.fr:8443")
+        self.assertEqual(SiteSettings.load().allowed_origins(), ["https://www.exemple.fr", "https://autre.fr:8443"])
+
+    def test_origines_invalides_refusees_avec_le_numero_de_ligne(self):
+        response = self.save_origins("https://ok.fr\nhttp://pas-ok.fr\nhttps://exemple.fr/page")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ligne 2")
+        self.assertContains(response, "Ligne 3")
+        self.assertNotContains(response, "Ligne 1 ")
+        self.assertEqual(SiteSettings.load().embed_allowed_origins, "")
+
+    def test_injection_dans_l_en_tete_de_securite_impossible(self):
+        for payload in (
+            "https://ok.fr; script-src *",
+            "https://ok.fr 'unsafe-inline'",
+            "https://ok.fr\nframe-ancestors *",
+            "*",
+            "https://*.ok.fr",
+        ):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.save_origins(payload).status_code, 200)
+        self.assertEqual(SiteSettings.load().embed_allowed_origins, "")
+
+    def test_trop_de_sites(self):
+        text = "\n".join(f"https://site{i}.exemple.fr" for i in range(21))
+        self.assertContains(self.save_origins(text), "20 sites au plus")
+
+    def test_liste_vide_autorisee(self):
+        self.save_origins("https://ok.fr")
+        self.assertEqual(self.save_origins("").status_code, 302)
+        self.assertEqual(SiteSettings.load().embed_allowed_origins, "")
+
+    def test_les_sites_autorises_pilotent_l_en_tete_frame_ancestors_de_la_page_integree(self):
+        public = Client()
+        before = public.get("/integre/")
+        self.assertIn("frame-ancestors 'self'", before["Content-Security-Policy"])
+        self.assertNotIn("exemple.fr", before["Content-Security-Policy"])
+        self.save_origins("https://www.exemple.fr\nhttps://blog.exemple.fr:8443")
+        after = public.get("/integre/")
+        policy = after["Content-Security-Policy"]
+        self.assertIn("frame-ancestors 'self' https://www.exemple.fr https://blog.exemple.fr:8443", policy)
+        # La page autonome, elle, ne peut jamais être mise dans un cadre.
+        self.assertIn("frame-ancestors 'none'", public.get("/")["Content-Security-Policy"])
+
+    def test_un_changement_d_origines_est_journalise(self):
+        self.save_origins("https://www.exemple.fr")
+        event = SecurityEvent.objects.get(kind="admin_settings_updated")
+        self.assertEqual(
+            event.detail["changes"]["embed_allowed_origins"], {"old": [], "new": ["https://www.exemple.fr"]}
+        )

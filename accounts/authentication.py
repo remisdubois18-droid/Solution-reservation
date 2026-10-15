@@ -11,6 +11,10 @@ courtes. Le déroulé complet d'une connexion est :
 3. Seulement alors : `login()` de Django, changement de la clé de session et
    `session["mfa_verified"] = True`. C'est ce drapeau que contrôle
    core.middleware.StaffAreaMiddleware pour chaque page de /gestion/.
+
+Évolution possible (EF-10, connexion par l'annuaire de la collectivité) : un module SSO
+n'aurait qu'à identifier l'agent puis appeler `start_pre_mfa()` (ou `complete_login()` si
+l'annuaire impose déjà sa propre double authentification) ; rien d'autre ne change.
 """
 
 import datetime as dt
@@ -49,18 +53,21 @@ BACKEND = "django.contrib.auth.backends.ModelBackend"
 
 
 def safe_next_url(request, value):
-    """Renvoie `value` si c'est une adresse du site (jamais un site extérieur), sinon None.
+    """Renvoie `value` si c'est une page de l'espace agents (jamais un site extérieur), sinon None.
 
     Sans ce contrôle, un lien piégé « /gestion/connexion?suite=https://pirate.example »
     renverrait l'agent vers un faux site juste après sa vraie connexion.
+    Le middleware n'écrit que des adresses commençant par « /gestion/ » : on n'accepte rien d'autre.
     """
-    if not value or len(value) > 500:
+    if not value or not isinstance(value, str) or len(value) > 500:
+        return None
+    # Pas de retour à la ligne ni d'autre caractère de contrôle (injection d'en-têtes HTTP).
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
         return None
     allowed = url_has_allowed_host_and_scheme(
         value, allowed_hosts={request.get_host()}, require_https=request.is_secure()
     )
-    # On refuse aussi les adresses relatives sans « / » initial (« page.html »).
-    return value if allowed and value.startswith("/") else None
+    return value if allowed and value.startswith("/gestion/") else None
 
 
 # ---------------------------------------------------------------------------
@@ -69,7 +76,7 @@ def safe_next_url(request, value):
 
 
 @functools.cache
-def _dummy_password_hash():
+def dummy_password_hash():
     """Empreinte factice, calculée une fois, avec le même algorithme que les vrais comptes."""
     return make_password("mot-de-passe-factice-pour-egaliser-les-durees")
 
@@ -99,20 +106,26 @@ def check_password_safely(user, password):
     raison ne sert qu'au journal de sécurité, jamais à l'affichage.
     """
     if user is None:
-        check_password(password, _dummy_password_hash())
+        check_password(password, dummy_password_hash())
         return False, "unknown_account"
     if not user.is_active:
-        check_password(password, _dummy_password_hash())
+        check_password(password, dummy_password_hash())
         return False, "inactive_account"
     if is_locked(user):
-        check_password(password, _dummy_password_hash())
+        check_password(password, dummy_password_hash())
         return False, "locked_account"
     if not user.has_usable_password():
-        check_password(password, _dummy_password_hash())
+        check_password(password, dummy_password_hash())
         return False, "no_password_yet"
     if user.check_password(password):
         return True, "ok"
     return False, "bad_password"
+
+
+def lock_minutes_for(failures):
+    """Durée du verrouillage (en minutes) décidé après `failures` échecs consécutifs (multiple de 5)."""
+    level = min(failures // FAILURES_PER_LEVEL, len(LOCK_MINUTES)) - 1
+    return LOCK_MINUTES[max(level, 0)]
 
 
 def register_failure(user):
@@ -126,8 +139,7 @@ def register_failure(user):
         fresh.failed_logins += 1
         locked_now = fresh.failed_logins % FAILURES_PER_LEVEL == 0
         if locked_now:
-            level = min(fresh.failed_logins // FAILURES_PER_LEVEL, len(LOCK_MINUTES)) - 1
-            fresh.locked_until = timeutils.now() + dt.timedelta(minutes=LOCK_MINUTES[level])
+            fresh.locked_until = timeutils.now() + dt.timedelta(minutes=lock_minutes_for(fresh.failed_logins))
         fresh.save(update_fields=["failed_logins", "locked_until"])
     user.failed_logins, user.locked_until = fresh.failed_logins, fresh.locked_until
     return locked_now

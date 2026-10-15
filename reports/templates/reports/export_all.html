@@ -1,0 +1,34 @@
+{% extends "reports/base.html" %}
+{% block title_text %}Export complet des données{% endblock %}
+{% block page_title %}Export complet des données{% endblock %}
+{% block page_intro %}<p>Téléchargez l'ensemble des données du service dans un format ouvert, par exemple pour changer d'outil ou pour une sauvegarde de sécurité.</p>{% endblock %}
+{% block report_content %}
+  {% include "reports/_error_summary.html" %}
+
+  <div class="inline-warning" role="note">
+    <strong>Ce fichier contient des données personnelles de mineurs</strong> (noms, e-mails, téléphones des familles).
+    Conservez-le dans un emplacement protégé, ne l'envoyez pas par e-mail non chiffré et supprimez-le dès qu'il ne sert plus.
+    Ce téléchargement est enregistré dans le journal de sécurité.
+  </div>
+
+  <section class="panel panel-padded" aria-labelledby="content-title">
+    <h2 id="content-title">Ce que contient l'export</h2>
+    <ul class="help-list">
+      <li>Les professeurs, les listes d'instruments et de classes, les horaires, les ouvertures et fermetures.</li>
+      <li>Tous les rendez-vous, <strong>avec les noms des élèves et les coordonnées</strong>, et leur historique.</li>
+      <li>Les paramètres du service et les rapports enregistrés.</li>
+      <li>Les comptes des agents (nom, e-mail, rôle, habilitations), <strong>sans mot de passe ni secret de double authentification</strong>.</li>
+    </ul>
+    <p class="subtle">Ne sont pas exportés&nbsp;: les liens personnels des familles, la file d'e-mails et le journal de sécurité.</p>
+  </section>
+
+  <form method="post" action="{% url 'reports:export_all' %}" class="panel panel-padded export-form" aria-labelledby="download-title">
+    {% csrf_token %}
+    <h2 id="download-title">Télécharger</h2>
+    {% include "reports/_field.html" with field=form.format %}
+    <div class="button-row">
+      <button class="button" type="submit">{% icon "download" %} Télécharger l'export</button>
+    </div>
+    <p class="subtle">Le même export est disponible en ligne de commande pour les sauvegardes planifiées&nbsp;: <code>python manage.py export_data --format json --output /dossier/protégé</code>. Le format est décrit dans <code>reports/EXPORT.md</code> (clé <code>format_version</code>).</p>
+  </form>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "accounts/base.html" %}
+{% block title %}Lien non valable{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Espace réservé aux agents</div>
+      <h1>Ce lien n'est plus valable</h1>
+    </div>
+    <section class="panel panel-padded" aria-labelledby="invalid-title">
+      <h2 id="invalid-title" class="sr-only">Que faire&nbsp;?</h2>
+      <p>Il a peut-être déjà été utilisé, ou il a expiré (les liens sont valables 3&nbsp;jours).</p>
+      <p>Vous pouvez demander un nouveau lien en quelques secondes.</p>
+      <a class="button full" href="{% url 'accounts:password_reset_request' %}">Recevoir un nouveau lien {% icon "mail" %}</a>
+      <p class="login-footer"><a class="link-action" href="{% url 'accounts:login' %}">Retour à la connexion</a></p>
+    </section>
+  </div>
+</div>
+{% endblock %}

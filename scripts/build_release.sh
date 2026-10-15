@@ -1,0 +1,252 @@
+#!/usr/bin/env bash
+# =============================================================================
+# PRJ-RESCO — construction de l'archive de livraison (ENF-02, ENF-08).
+#
+# À lancer sur un poste ou en intégration continue AYANT ACCÈS À INTERNET (le serveur de
+# production, lui, n'en a pas besoin). Produit dans dist/ :
+#
+#   resco-<version>.tar.gz          archive à INSTALLER : code, documentation, scripts de
+#                                   déploiement, et wheelhouse/ (les bibliothèques Python
+#                                   téléchargées en roues binaires pour Debian 13, Python 3.13,
+#                                   x86-64). Sans tests ni outils de développement.
+#   resco-<version>-source.tar.gz   code source COMPLET (tests inclus), sans wheelhouse : c'est la
+#                                   « remise du code source à chaque version » de la convention.
+#   SHA256SUMS                      empreintes des deux archives (à transmettre avec elles).
+#
+# La version vient du fichier VERSION à la racine du dépôt.
+#
+# Utilisation :
+#     scripts/build_release.sh                 construction normale (dépôt git propre exigé)
+#     scripts/build_release.sh --allow-dirty   inclut aussi les fichiers non validés (essais)
+#     scripts/build_release.sh --output /dossier
+#
+# Variables facultatives : RESCO_PYTHON (interpréteur utilisé pour pip, par défaut .venv/bin/python
+# s'il existe, sinon python3), SOURCE_DATE_EPOCH (date figée dans l'archive, pour qu'une même
+# version reconstruite donne exactement le même fichier).
+#
+# Les roues sont téléchargées avec --only-binary=:all: : rien n'est compilé, ni ici, ni sur le
+# serveur. Les empreintes de requirements.txt sont vérifiées au téléchargement.
+# =============================================================================
+set -Eeuo pipefail
+umask 022
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/lib/common.sh
+. "$REPO_DIR/scripts/lib/common.sh"
+cd "$REPO_DIR"
+
+usage() {
+    sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
+}
+
+ALLOW_DIRTY=0
+OUTPUT_DIR="$REPO_DIR/dist"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --allow-dirty)
+            ALLOW_DIRTY=1
+            shift
+            ;;
+        --output)
+            OUTPUT_DIR="${2:-}"
+            shift 2
+            ;;
+        -h | --help | --aide)
+            usage
+            exit 0
+            ;;
+        *) die "Option inconnue : $1 (voir --aide)." ;;
+    esac
+done
+
+require_command git tar gzip sha256sum python3 find sort
+[[ -f VERSION ]] || die "Fichier VERSION introuvable à la racine du dépôt."
+VERSION="$(tr -d '[:space:]' <VERSION)"
+validate_version "$VERSION"
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Ce n'est pas un dépôt git : impossible de lister les fichiers."
+
+if [[ -x "$REPO_DIR/.venv/bin/python" ]]; then DEFAULT_PYTHON="$REPO_DIR/.venv/bin/python"; else DEFAULT_PYTHON="python3"; fi
+PYTHON="${RESCO_PYTHON:-$DEFAULT_PYTHON}"
+
+COMMIT="$(git rev-parse HEAD 2>/dev/null || echo inconnu)"
+if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
+    DIRTY=1
+else
+    DIRTY=0
+fi
+if [[ "$DIRTY" == "1" && "$ALLOW_DIRTY" != "1" ]]; then
+    git status --short >&2
+    die "Des modifications ne sont pas validées dans git. Validez-les (git commit) ou utilisez --allow-dirty pour un essai."
+fi
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+    if [[ "$DIRTY" == "0" ]]; then SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"; else SOURCE_DATE_EPOCH="$(date +%s)"; fi
+fi
+export SOURCE_DATE_EPOCH
+
+WORK="$(mktemp -d)"
+trap 'rm -rf -- "$WORK"' EXIT
+NAME="resco-$VERSION"
+STAGE="$WORK/$NAME"
+mkdir -p "$STAGE" "$OUTPUT_DIR"
+
+# --- 1. Liste des fichiers du dépôt -----------------------------------------------------
+step "Liste des fichiers (version $VERSION, commit ${COMMIT:0:12}$([[ "$DIRTY" == "1" ]] && echo ', ÉTAT NON VALIDÉ'))"
+ALL_LIST="$WORK/tous.lst"
+RUNTIME_LIST="$WORK/execution.lst"
+# git ls-files : seulement les fichiers suivis (jamais .venv, var/, secrets oubliés…).
+# Avec --allow-dirty, on ajoute les nouveaux fichiers non encore suivis (mais pas ceux ignorés).
+if [[ "$ALLOW_DIRTY" == "1" ]]; then
+    git ls-files -z --cached --others --exclude-standard
+else
+    git ls-files -z
+fi | while IFS= read -r -d '' path; do
+    # Un fichier suivi mais supprimé dans le répertoire de travail est ignoré.
+    if [[ -f "$path" ]]; then printf '%s\0' "$path"; fi
+done >"$ALL_LIST"
+
+# Exclus de l'archive d'installation : tests, outils de développement, intégration continue,
+# ancienne maquette, éventuels résultats de construction.
+EXCLUDE='(^|/)tests/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^docs/maquette/|^dist/|^var/'
+while IFS= read -r -d '' path; do
+    if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
+done <"$ALL_LIST" >"$RUNTIME_LIST"
+log_info "$(tr -cd '\0' <"$RUNTIME_LIST" | wc -c) fichiers dans l'archive d'installation, $(tr -cd '\0' <"$ALL_LIST" | wc -c) dans l'archive source."
+
+tar -C "$REPO_DIR" --null -T "$RUNTIME_LIST" -cf - | tar -C "$STAGE" -xf -
+for required in deploy/install.sh deploy/upgrade.sh deploy/rollback.sh scripts/backup.sh scripts/restore.sh \
+    manage.py requirements.txt VERSION; do
+    [[ -e "$STAGE/$required" ]] || die "Fichier indispensable absent de l'archive : $required"
+done
+chmod 755 "$STAGE"/deploy/*.sh "$STAGE"/scripts/*.sh
+
+# --- 2. Wheelhouse : les bibliothèques Python, téléchargées en roues binaires ---------------
+step "Téléchargement du wheelhouse (Debian 13, Python 3.13, x86-64)"
+WHEELHOUSE="$STAGE/wheelhouse"
+mkdir -p "$WHEELHOUSE"
+# --require-hashes : pip refuse tout fichier dont l'empreinte n'est pas dans requirements.txt.
+# --only-binary=:all: : aucune archive source, donc aucune compilation.
+# Les marqueurs « platform » couvrent la glibc de Debian 13 (2.41) et celles, plus anciennes, que
+# les roues « manylinux » déclarent exiger.
+"$PYTHON" -m pip download \
+    --disable-pip-version-check --quiet \
+    --require-hashes --only-binary=:all: \
+    --python-version 3.13 --implementation cp --abi cp313 --abi abi3 --abi none \
+    --platform manylinux_2_28_x86_64 --platform manylinux_2_26_x86_64 --platform manylinux_2_17_x86_64 \
+    --platform manylinux2014_x86_64 --platform manylinux_2_5_x86_64 --platform manylinux1_x86_64 \
+    -r requirements.txt -d "$WHEELHOUSE"
+
+step "Contrôle du wheelhouse : aucune source, bonne plateforme, tout ce qui est épinglé"
+"$PYTHON" -I - "$WHEELHOUSE" requirements.txt <<'PYEOF'
+import os
+import re
+import sys
+
+wheelhouse, requirements = sys.argv[1], sys.argv[2]
+pattern = re.compile(
+    r"^(?P<name>[^-]+)-(?P<version>[^-]+)(?:-(?P<build>\d[^-]*))?-(?P<py>[^-]+)-(?P<abi>[^-]+)-(?P<plat>[^-]+)\.whl$"
+)
+
+
+def normalize(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+problems = []
+found = {}
+for filename in sorted(os.listdir(wheelhouse)):
+    match = pattern.match(filename)
+    if not match:
+        problems.append(f"{filename} : ce n'est pas une roue binaire (source ou fichier inattendu)")
+        continue
+    tags = match.groupdict()
+    py_tags = tags["py"].split(".")
+    abi_tags = tags["abi"].split(".")
+    ok_python = any(
+        t in {"py3", "py313", "cp313"} or (t.startswith("cp3") and "abi3" in abi_tags and int(t[3:]) <= 313)
+        for t in py_tags
+    )
+    if not ok_python:
+        problems.append(f"{filename} : version de Python incompatible avec 3.13")
+    ok_platform = False
+    for plat in tags["plat"].split("."):
+        if plat == "any":
+            ok_platform = True
+        elif plat.endswith("_x86_64") and plat.startswith(("manylinux", "linux")):
+            glibc = re.match(r"manylinux_2_(\d+)_x86_64$", plat)
+            if plat.startswith("manylinux") and (not glibc or int(glibc.group(1)) <= 41):
+                ok_platform = True
+    if not ok_platform:
+        problems.append(f"{filename} : plateforme incompatible avec Debian 13 x86-64")
+    found.setdefault(normalize(tags["name"]), []).append((tags["version"], filename))
+
+pins = {}
+for line in open(requirements, encoding="utf-8"):
+    match = re.match(r"^([A-Za-z0-9_.-]+)==([^\s\\]+)", line)
+    if match:
+        pins[normalize(match.group(1))] = match.group(2)
+
+for name, version in pins.items():
+    versions = found.get(name, [])
+    if not any(v == version for v, _ in versions):
+        problems.append(f"{name}=={version} : aucune roue dans le wheelhouse")
+for name in found:
+    if name not in pins:
+        problems.append(f"{name} : roue inattendue (absente de requirements.txt)")
+
+if problems:
+    print("\n".join("ERREUR : " + p for p in problems), file=sys.stderr)
+    sys.exit(1)
+print(f"{sum(len(v) for v in found.values())} roues binaires, {len(pins)} paquets épinglés : conforme.")
+PYEOF
+
+# --- 3. Essai d'installation hors ligne, comme sur le serveur -----------------------------------
+step "Essai d'installation sans Internet (pip install --no-index)"
+if "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)'; then
+    "$PYTHON" -m venv "$WORK/essai-venv"
+    "$WORK/essai-venv/bin/pip" install --disable-pip-version-check --quiet --no-index \
+        --find-links "$WHEELHOUSE" --require-hashes -r requirements.txt
+    "$WORK/essai-venv/bin/python" -I -c \
+        'import django, psycopg, argon2, gunicorn, segno; print("Django", django.get_version(), "- psycopg", psycopg.__version__)'
+else
+    log_warn "L'interpréteur $PYTHON n'est pas en version 3.13 : essai d'installation sauté (il aura lieu à l'installation)."
+fi
+
+# --- 4. Fichiers d'identification et empreintes internes ----------------------------------------------
+step "Empreintes et informations de construction"
+{
+    echo "version=$VERSION"
+    echo "commit=$COMMIT"
+    echo "depot=$([[ "$DIRTY" == "1" ]] && echo 'modifie (essai, non validé)' || echo 'propre')"
+    echo "construit_le=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
+    echo "cible=Debian 13 (trixie), Python 3.13, x86-64"
+} >"$STAGE/BUILD-INFO"
+# shellcheck disable=SC2094  # SHA256SUMS est exclu de la liste (! -name) : pas de lecture du fichier écrit
+(cd "$STAGE" && find . -type f ! -name SHA256SUMS -printf '%P\0' | sort -z | xargs -0 sha256sum >SHA256SUMS)
+log_info "$(wc -l <"$STAGE/SHA256SUMS") fichiers listés dans SHA256SUMS."
+
+# --- 5. Archives -----------------------------------------------------------------------------------------
+pack() {
+    # pack <dossier_parent> <nom_du_dossier> <fichier_sortie> : archive reproductible
+    # (ordre trié, propriétaires neutres, date figée, gzip sans horodatage).
+    tar -C "$1" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -cf - "$2" |
+        gzip -n -9 >"$3"
+}
+
+step "Création des archives dans $OUTPUT_DIR"
+pack "$WORK" "$NAME" "$OUTPUT_DIR/$NAME.tar.gz"
+
+SRC_NAME="$NAME-source"
+mkdir -p "$WORK/$SRC_NAME"
+tar -C "$REPO_DIR" --null -T "$ALL_LIST" -cf - | tar -C "$WORK/$SRC_NAME" -xf -
+pack "$WORK" "$SRC_NAME" "$OUTPUT_DIR/$SRC_NAME.tar.gz"
+
+(cd "$OUTPUT_DIR" && sha256sum "$NAME.tar.gz" "$SRC_NAME.tar.gz" >SHA256SUMS)
+
+# --- 6. Dernier contrôle du contenu de l'archive d'installation -----------------------------------------------
+if tar tzf "$OUTPUT_DIR/$NAME.tar.gz" | grep -E '/tests/|\.pyc$|/\.git/|\.env$|\.sqlite3$' >&2; then
+    die "L'archive contient des fichiers qui n'ont rien à y faire (voir ci-dessus)."
+fi
+log_info "Archive d'installation : $OUTPUT_DIR/$NAME.tar.gz ($(du -h "$OUTPUT_DIR/$NAME.tar.gz" | cut -f1))"
+log_info "Archive source         : $OUTPUT_DIR/$SRC_NAME.tar.gz ($(du -h "$OUTPUT_DIR/$SRC_NAME.tar.gz" | cut -f1))"
+log_info "Empreintes             : $OUTPUT_DIR/SHA256SUMS"
+cat "$OUTPUT_DIR/SHA256SUMS"

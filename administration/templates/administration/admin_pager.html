@@ -1,0 +1,12 @@
+{# Pagination d'une liste. Reprend les filtres de la page grâce à `query`. #}
+{% if page_obj.paginator.num_pages > 1 %}
+  <nav class="pager" aria-label="Pages de résultats">
+    {% if page_obj.has_previous %}
+      <a class="button secondary small-button" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Page précédente</a>
+    {% endif %}
+    <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a class="button secondary small-button" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Page suivante</a>
+    {% endif %}
+  </nav>
+{% endif %}

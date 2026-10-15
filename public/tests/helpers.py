@@ -1,10 +1,10 @@
 """Outils communs aux tests du parcours public."""
 
-import datetime as dt
 import re
 from html import unescape
 from html.parser import HTMLParser
-from urllib.parse import quote
+from unittest import mock
+from urllib.parse import parse_qs, quote, urlsplit
 
 from django.test import TestCase
 
@@ -61,6 +61,12 @@ class PublicTestCase(TestCase):
     base = ""  # préfixe de l'espace de noms : "" (page autonome) ou "/integre" (version intégrable)
 
     def setUp(self):
+        # Les limites de débit sont relevées pour que les tests puissent envoyer le formulaire plusieurs fois ;
+        # les tests de limitation les abaissent eux-mêmes.
+        for name in ("BOOKING_LIMIT", "CONSULT_LIMIT"):
+            patcher = mock.patch.object(protection, name, 10_000)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.site = SiteSettings.load()
         self.teacher = make_teacher("Alice Martin", duration=30, windows=((1, "14:00", "17:00"),), discipline="Piano")
         self.tuesday = next_weekday(1, 14, 0, weeks_ahead=1)  # un mardi à 14:00, dans 1 à 2 semaines
@@ -71,6 +77,14 @@ class PublicTestCase(TestCase):
 
     def url(self, path):
         return f"{self.base}{path}"
+
+    def assertShows(self, response, text, status_code=200):
+        """Comme assertContains, mais sur le texte lu par l'utilisateur (apostrophes et &nbsp; décodés)."""
+        self.assertEqual(response.status_code, status_code)
+        self.assertIn(text, unescape(response.content.decode("utf-8")))
+
+    def assertNotShows(self, response, text):
+        self.assertNotIn(text, unescape(response.content.decode("utf-8")))
 
     def booking_url(self, slot_start, teacher=None):
         return form_url(self.base, teacher or self.teacher, slot_start)
@@ -185,3 +199,41 @@ def monday_iso(slot_start):
 
 def plain(html):
     return unescape(re.sub(r"<[^>]+>", " ", html))
+
+
+# ---------------------------------------------------------------------------
+# Lecture d'une page de formulaire, comme le ferait un navigateur
+# ---------------------------------------------------------------------------
+
+
+def hidden_fields(response):
+    """Champs cachés de la page (jeton, début du créneau…) sous la forme {nom: valeur}."""
+    return {
+        attrs["name"]: attrs.get("value", "")
+        for tag, attrs in parse(response).inputs
+        if attrs.get("type") == "hidden" and "name" in attrs
+    }
+
+
+def field_values(response):
+    """Valeurs préremplies des champs de saisie visibles (texte, e-mail, téléphone) : {nom: valeur}."""
+    return {
+        attrs["name"]: attrs.get("value", "")
+        for tag, attrs in parse(response).inputs
+        if tag == "input" and attrs.get("type", "text") in ("text", "email", "tel") and "name" in attrs
+    }
+
+
+def slot_hrefs(response):
+    """Adresses des liens de créneau (celles qui ouvrent le formulaire de réservation)."""
+    return [href for href, _ in parse(response).links if "/reserver/?debut=" in href]
+
+
+def slot_starts(response):
+    """Débuts (texte ISO 8601) des créneaux proposés par les liens de la page."""
+    return [parse_qs(urlsplit(href).query)["debut"][0] for href in slot_hrefs(response)]
+
+
+def alternative_starts(response):
+    """Débuts des créneaux de remplacement (boutons radio) proposés après un conflit."""
+    return re.findall(r'name="autre_creneau" value="([^"]+)"', response.content.decode("utf-8"))

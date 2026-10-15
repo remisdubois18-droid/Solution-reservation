@@ -1,0 +1,904 @@
+"""Services de notification : file d'e-mails, rappels, récapitulatifs et purge RGPD.
+
+Les commandes de gestion (notifications/management/commands/) sont de minces
+enveloppes autour des fonctions de ce fichier : elles lisent les options,
+appellent le service et affichent le résultat. Toute la logique est ici, ce qui
+permet de la tester sans passer par la ligne de commande.
+
+Principes communs
+-----------------
+- Chaque fonction accepte un paramètre `now` (l'heure courante). En production
+  on ne le renseigne jamais ; il sert uniquement aux tests pour « voyager dans
+  le temps » sans modifier l'horloge du serveur.
+- Un verrou consultatif PostgreSQL empêche deux exécutions simultanées de la
+  même tâche (par exemple si un envoi dure plus d'une minute et que le minuteur
+  systemd relance la commande).
+- Le paramètre `dry_run` (mode essai) ne modifie jamais rien : pour les envois
+  on se contente de compter ; pour le reste on exécute le vrai traitement dans
+  une transaction qui est annulée à la fin, de sorte que les chiffres affichés
+  sont exactement ceux d'une vraie exécution.
+"""
+
+import calendar
+import datetime as dt
+import logging
+import re
+import smtplib
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+
+from django.conf import settings
+from django.core.mail import EmailMessage, get_connection
+from django.db import Error as DatabaseLayerError
+from django.db import connection, transaction
+from django.db.models import Max, Q
+
+from core import timeutils
+from core.models import (
+    Booking,
+    BookingEvent,
+    OutboundEmail,
+    PersonalLink,
+    RateLimitBucket,
+    SecurityEvent,
+    SiteSettings,
+    Teacher,
+    UsedChallenge,
+)
+from core.security import log_event
+from core.services import mail, tokens
+from core.services.booking import Actor, family_can_change, record_event
+
+logger = logging.getLogger("resco.notifications")
+
+
+# ---------------------------------------------------------------------------
+# Verrous consultatifs PostgreSQL
+# ---------------------------------------------------------------------------
+
+# Un verrou consultatif est identifié par un nombre que nous choisissons. Les
+# valeurs sont arbitraires mais doivent rester distinctes entre elles (et ne
+# pas être réutilisées par une autre application de la même base).
+LOCK_SEND = 7_240_001  # envoi de la file d'e-mails
+LOCK_QUEUE = 7_240_002  # mise en file des rappels et des récapitulatifs
+LOCK_PURGE = 7_240_003  # purge des données
+LOCK_RUN = 7_240_004  # enchaînement complet (commande run_scheduled)
+
+
+@contextmanager
+def advisory_lock(key, enabled=True):
+    """Prend le verrou `key` sans attendre ; fournit True si on l'a obtenu, False sinon.
+
+    Le verrou est lié à la connexion à la base : si le programme est tué, la
+    connexion se ferme et PostgreSQL libère le verrou tout seul. Il n'y a donc
+    jamais de verrou « orphelin » à nettoyer à la main.
+    Avec `enabled=False` (mode essai), on ne verrouille rien et on fournit True.
+    """
+    if not enabled:
+        yield True
+        return
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", [key])
+        acquired = cursor.fetchone()[0]
+    try:
+        yield acquired
+    finally:
+        if acquired:
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
+            except DatabaseLayerError:
+                # Connexion perdue : PostgreSQL a déjà libéré le verrou.
+                logger.warning("Libération du verrou %s impossible (connexion perdue).", key)
+
+
+@contextmanager
+def dry_run_guard(dry_run):
+    """En mode essai, annule à la sortie tout ce qui a été écrit dans le bloc.
+
+    Hors mode essai, ne fait rien : chaque traitement gère alors ses propres
+    transactions.
+    """
+    if not dry_run:
+        yield
+        return
+    with transaction.atomic():
+        yield
+        transaction.set_rollback(True)
+
+
+def _now(now):
+    """L'heure fournie (tests) ou l'heure réelle."""
+    return now or timeutils.now()
+
+
+def _log_activity(task, counters):
+    """Journalise le bilan d'une tâche, mais seulement s'il s'est passé quelque chose.
+
+    Les tâches tournent chaque minute : une ligne « rien à signaler » à chaque passage noierait le journal.
+    """
+    done = {label: value for label, value in counters.items() if value}
+    if done:
+        logger.info("%s : %s", task, ", ".join(f"{value} {label}" for label, value in done.items()))
+
+
+# ---------------------------------------------------------------------------
+# 1. Envoi de la file d'e-mails
+# ---------------------------------------------------------------------------
+
+BATCH_SIZE = 50  # messages traités par lot (une seule connexion SMTP par lot)
+MAX_ATTEMPTS = 8  # au-delà, le message passe en « échec définitif »
+
+# Réservation d'un message avant envoi : si le programme est tué entre l'envoi
+# et l'enregistrement du résultat, le message sera simplement réessayé après ce
+# délai (voir _claim_batch).
+CLAIM_DELAY = dt.timedelta(minutes=10)
+
+# Retard avant la nouvelle tentative, selon le nombre de tentatives déjà faites :
+# 1 min, 5 min, 15 min, 1 h, 4 h, 8 h, 16 h. La 8e tentative en échec est définitive,
+# soit environ 29 heures après la première : une panne d'une journée de la
+# messagerie ne fait perdre aucun message.
+RETRY_DELAYS_MINUTES = (1, 5, 15, 60, 240, 480, 960)
+
+# Les adresses « anonyme-<id>@anonymise.invalid » sont créées par la purge RGPD :
+# on n'envoie jamais rien à une adresse anonymisée.
+ANONYMIZED_DOMAIN = "anonymise.invalid"
+
+EMAIL_PATTERN = re.compile(r"\S+@\S+")
+
+
+@dataclass
+class SendReport:
+    """Résultat d'une exécution de l'envoi."""
+
+    sent: int = 0  # messages partis
+    retry: int = 0  # échecs avec nouvelle tentative programmée
+    failed: int = 0  # abandons définitifs (8 tentatives)
+    cancelled: int = 0  # rappels devenus inutiles, annulés sans envoi
+    locked: bool = False  # un autre envoi était déjà en cours
+    smtp_down: bool = False  # impossible de joindre le serveur de messagerie
+    dry_run: bool = False
+
+
+def reminder_key(booking):
+    """Clé de déduplication du rappel : un seul rappel par rendez-vous ET par horaire.
+
+    L'horaire est écrit en UTC pour que la clé soit identique quelle que soit la
+    façon dont la date a été lue (base de données ou calcul en mémoire).
+    """
+    start = booking.starts_at.astimezone(dt.timezone.utc).isoformat()
+    return f"reminder:{booking.pk}:{start}"
+
+
+def skip_reason(email, now):
+    """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir."""
+    if email.to_address.lower().endswith("@" + ANONYMIZED_DOMAIN):
+        return "Adresse anonymisée : message non envoyé."
+    if email.kind != "family_reminder":
+        return None
+    booking = email.booking
+    if booking is None:
+        return "Rendez-vous supprimé : rappel annulé."
+    if booking.status != Booking.Status.CONFIRMED:
+        return "Rendez-vous annulé : rappel non envoyé."
+    if booking.starts_at <= now:
+        return "Rendez-vous déjà commencé : rappel non envoyé."
+    if email.dedupe_key != reminder_key(booking):
+        return "Rendez-vous déplacé : rappel périmé non envoyé."
+    return None
+
+
+def describe_error(exc):
+    """Texte court décrivant une panne d'envoi, sans adresse e-mail.
+
+    Les serveurs SMTP recopient souvent l'adresse du destinataire dans leur
+    message d'erreur (« 550 <nom@exemple.fr> : adresse inconnue »). Cette
+    adresse est une donnée personnelle : on la remplace avant d'enregistrer
+    l'erreur en base, où elle serait conservée et affichée.
+    """
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        codes = sorted({str(code) for code, _ in exc.recipients.values()})
+        return f"Destinataire refusé par le serveur de messagerie (code {', '.join(codes)})."
+    if isinstance(exc, smtplib.SMTPResponseException):
+        detail = exc.smtp_error
+        if isinstance(detail, bytes):
+            detail = detail.decode("utf-8", errors="replace")
+        text = f"{exc.smtp_code} {detail}"
+    else:
+        text = str(exc)
+    text = " ".join(EMAIL_PATTERN.sub("[adresse]", text).split())
+    return f"{type(exc).__name__} : {text}"[:500]
+
+
+def send_pending_emails(*, limit=None, dry_run=False, now=None):
+    """Envoie les messages « en attente » dont l'échéance est arrivée.
+
+    Séquence sûre, message par message :
+
+    1. Réservation (courte transaction) : le message est verrouillé
+       (FOR UPDATE SKIP LOCKED), son nombre de tentatives passe à +1 et son
+       échéance est repoussée de 10 minutes.
+    2. Envoi par SMTP, hors transaction.
+    3. Enregistrement du résultat : « envoyé », ou nouvelle échéance en cas
+       d'échec.
+
+    Pourquoi enregistrer la tentative AVANT d'envoyer ? Si le serveur s'arrête
+    brutalement entre l'envoi et l'enregistrement du résultat, le message reste
+    « en attente » avec une échéance à +10 minutes : il sera renvoyé. Au pire, la
+    famille reçoit un doublon ; elle ne perd jamais un message. Enregistrer le
+    résultat avant l'envoi donnerait l'inverse (message perdu), ce qui est bien
+    pire pour une confirmation de rendez-vous.
+    """
+    report = SendReport(dry_run=dry_run)
+    run_start = _now(now)
+    if dry_run:
+        _preview_send(report, limit, run_start)
+        return report
+
+    with advisory_lock(LOCK_SEND) as acquired:
+        if not acquired:
+            report.locked = True
+            logger.warning("send_emails : un autre envoi est en cours, cette exécution ne fait rien.")
+            return report
+        handled = 0
+        # `run_start` sert de seuil d'échéance pendant toute l'exécution : un message qui vient d'être traité
+        # (échéance repoussée) ne peut donc pas être repris dans la même exécution.
+        while limit is None or handled < limit:
+            size = BATCH_SIZE if limit is None else min(BATCH_SIZE, limit - handled)
+            to_send, cancelled = _claim_batch(size, run_start)
+            handled += len(to_send) + len(cancelled)
+            report.cancelled += len(cancelled)
+            if not to_send and not cancelled:
+                break
+            if to_send and not _send_batch(to_send, report, now):
+                break  # serveur de messagerie injoignable : inutile d'insister avec le lot suivant
+    _log_activity(
+        "send_emails",
+        {
+            "envoyé(s)": report.sent,
+            "à réessayer": report.retry,
+            "abandonné(s)": report.failed,
+            "annulé(s)": report.cancelled,
+        },
+    )
+    return report
+
+
+def _preview_send(report, limit, now):
+    """Mode essai : compte ce qui partirait, sans rien envoyer ni modifier."""
+    due = (
+        OutboundEmail.objects.select_related("booking")
+        .filter(status=OutboundEmail.Status.PENDING, next_attempt_at__lte=now)
+        .order_by("next_attempt_at", "id")
+    )
+    if limit is not None:
+        due = due[:limit]
+    for email in due:
+        if skip_reason(email, now):
+            report.cancelled += 1
+        else:
+            report.sent += 1
+
+
+def _claim_batch(size, now):
+    """Réserve jusqu'à `size` messages. Renvoie (messages à envoyer, messages annulés)."""
+    to_send, cancelled = [], []
+    with transaction.atomic():
+        # SKIP LOCKED : une ligne déjà verrouillée par un autre processus est ignorée au lieu de nous bloquer.
+        # of=("self",) : on ne verrouille que la file, pas le rendez-vous lié (jointure facultative).
+        due = (
+            OutboundEmail.objects.select_for_update(skip_locked=True, of=("self",))
+            .select_related("booking")
+            .filter(status=OutboundEmail.Status.PENDING, next_attempt_at__lte=now)
+            .order_by("next_attempt_at", "id")[:size]
+        )
+        for email in due:
+            reason = skip_reason(email, now)
+            if reason:
+                email.status = OutboundEmail.Status.CANCELLED
+                email.last_error = reason
+                cancelled.append(email)
+            else:
+                email.attempts += 1
+                email.next_attempt_at = now + CLAIM_DELAY
+                to_send.append(email)
+        OutboundEmail.objects.bulk_update(to_send + cancelled, ["status", "last_error", "attempts", "next_attempt_at"])
+    return to_send, cancelled
+
+
+def _send_batch(emails, report, now):
+    """Envoie un lot avec UNE connexion SMTP. Renvoie False si le serveur est injoignable."""
+    smtp = get_connection()
+    try:
+        smtp.open()
+    except Exception as exc:  # toute panne (réseau, TLS, identifiants) est traitée de la même façon
+        error = describe_error(exc)
+        for email in emails:
+            _record_failure(email, error, report, now)
+        report.smtp_down = True
+        return False
+    try:
+        for email in emails:
+            try:
+                message = EmailMessage(
+                    subject=email.subject,
+                    body=email.body_text,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[email.to_address],
+                    # Indique aux robots de réponse automatique (absence du bureau…) de ne pas répondre.
+                    headers={"Auto-Submitted": "auto-generated"},
+                    connection=smtp,
+                )
+                if message.send() != 1:
+                    raise RuntimeError("Le serveur de messagerie n'a accepté aucun message.")
+            except Exception as exc:  # idem : l'échec d'un message ne doit jamais arrêter le lot
+                _close_quietly(smtp)  # la connexion est peut-être cassée : la suivante repartira de zéro
+                _record_failure(email, describe_error(exc), report, now)
+            else:
+                OutboundEmail.objects.filter(pk=email.pk).update(
+                    status=OutboundEmail.Status.SENT, sent_at=_now(now), last_error=""
+                )
+                report.sent += 1
+    finally:
+        _close_quietly(smtp)
+    return True
+
+
+def _close_quietly(smtp):
+    try:
+        smtp.close()
+    except Exception:  # la connexion est déjà en difficulté : on la referme sans s'en préoccuper
+        logger.debug("Fermeture de la connexion SMTP impossible.", exc_info=True)
+
+
+def _record_failure(email, error, report, now):
+    """Enregistre un échec : nouvelle échéance, ou abandon définitif après MAX_ATTEMPTS tentatives."""
+    if email.attempts >= MAX_ATTEMPTS:
+        OutboundEmail.objects.filter(pk=email.pk).update(status=OutboundEmail.Status.FAILED, last_error=error)
+        report.failed += 1
+        logger.error("E-mail %s (%s) abandonné après %s tentatives.", email.pk, email.kind, email.attempts)
+        log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts)
+        return
+    delay = RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1]
+    OutboundEmail.objects.filter(pk=email.pk).update(
+        next_attempt_at=_now(now) + dt.timedelta(minutes=delay), last_error=error
+    )
+    report.retry += 1
+    logger.warning(
+        "E-mail %s (%s) : tentative %s en échec, nouvel essai dans %s min.", email.pk, email.kind, email.attempts, delay
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. Rappels aux familles
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class ReminderReport:
+    queued: int = 0  # rappels mis en file
+    already_queued: int = 0  # rendez-vous qui ont déjà leur rappel (ou dont il a été annulé)
+    too_late: int = 0  # rendez-vous réservés ou déplacés trop près de l'échéance : pas de rappel
+    disabled: bool = False  # SiteSettings.reminder_hours = 0
+    locked: bool = False
+    dry_run: bool = False
+
+
+def queue_reminders(*, dry_run=False, now=None):
+    """Met en file un rappel pour chaque rendez-vous confirmé qui commence dans les `reminder_hours` heures.
+
+    Pas de rappel rétroactif. Un rappel n'a de sens que si la famille a réservé
+    longtemps à l'avance. Le « moment du rappel » d'un rendez-vous est
+    (début − reminder_hours). Si le rendez-vous a été créé, ou déplacé, APRÈS
+    ce moment, la famille vient de recevoir l'e-mail de confirmation ou de
+    déplacement : lui envoyer aussitôt un rappel serait redondant. On compare
+    donc l'instant de la dernière modification d'horaire (création, ou dernier
+    événement « Déplacement » de l'historique) au moment du rappel.
+
+    Un rendez-vous déplacé change d'horaire donc de clé de déduplication : un
+    nouveau rappel est possible pour le nouvel horaire (le service de
+    déplacement a déjà annulé le rappel en attente de l'ancien horaire).
+    """
+    report = ReminderReport(dry_run=dry_run)
+    site = SiteSettings.load()
+    if site.reminder_hours <= 0:
+        report.disabled = True
+        return report
+    now = _now(now)
+    lead = dt.timedelta(hours=site.reminder_hours)
+
+    with advisory_lock(LOCK_QUEUE, enabled=not dry_run) as acquired:
+        if not acquired:
+            report.locked = True
+            logger.warning("schedule_reminders : une autre mise en file est en cours, rien à faire.")
+            return report
+        with dry_run_guard(dry_run):
+            # `last_move` : date du dernier déplacement (vide si le rendez-vous n'a jamais été déplacé).
+            candidates = list(
+                Booking.objects.select_related("teacher")
+                .filter(
+                    status=Booking.Status.CONFIRMED,
+                    anonymized_at__isnull=True,
+                    starts_at__gt=now,
+                    starts_at__lte=now + lead,
+                )
+                .annotate(last_move=Max("events__at", filter=Q(events__action=BookingEvent.Action.MOVED)))
+                .order_by("starts_at", "pk")
+            )
+            keys = {booking.pk: reminder_key(booking) for booking in candidates}
+            known = set(
+                OutboundEmail.objects.filter(dedupe_key__in=list(keys.values())).values_list("dedupe_key", flat=True)
+            )
+            for booking in candidates:
+                if keys[booking.pk] in known:
+                    report.already_queued += 1
+                    continue
+                last_schedule_change = max(filter(None, [booking.created_at, booking.last_move]))
+                if last_schedule_change > booking.starts_at - lead:
+                    report.too_late += 1
+                    continue
+                with transaction.atomic():
+                    link = tokens.link_url(tokens.current_token(booking))
+                    # `can_change` : la famille peut-elle encore déplacer ou annuler en ligne ? Le gabarit
+                    # peut l'utiliser pour ne pas inviter à annuler quand le délai limite est dépassé.
+                    context = mail.booking_context(booking, link=link, can_change=family_can_change(booking, now, site))
+                    queued = mail.enqueue("family_reminder", booking.email, context, keys[booking.pk], booking=booking)
+                if queued is not None:
+                    report.queued += 1
+    _log_activity("schedule_reminders", {"rappel(s) mis en file": report.queued})
+    return report
+
+
+# ---------------------------------------------------------------------------
+# 3. Récapitulatif quotidien des professeurs
+# ---------------------------------------------------------------------------
+
+DIGEST_KIND = "teacher_digest"
+DIGEST_WINDOW = dt.timedelta(hours=24)
+
+
+@dataclass
+class DigestLine:
+    """Un rendez-vous du jour ou du lendemain."""
+
+    time: str
+    student: str
+    instrument: str
+
+
+@dataclass
+class DigestChange:
+    """Une réservation, un déplacement ou une annulation récents."""
+
+    label: str
+    detail: str
+    student: str
+    instrument: str
+
+
+@dataclass
+class DigestReport:
+    queued: int = 0  # récapitulatifs mis en file
+    nothing_to_say: int = 0  # professeurs sans rien à signaler
+    too_early: int = 0  # heure du récapitulatif pas encore atteinte
+    already_done: int = 0  # récapitulatif déjà mis en file aujourd'hui
+    locked: bool = False
+    dry_run: bool = False
+
+
+def digest_key(teacher, day):
+    return f"digest:{teacher.pk}:{day.isoformat()}"
+
+
+def queue_digests(*, dry_run=False, now=None):
+    """Met en file le récapitulatif quotidien des professeurs qui l'ont demandé.
+
+    Pour chaque professeur actif, avec une adresse de notification et
+    « récapitulatif quotidien » coché : dès que l'heure locale (Paris) atteint
+    l'heure choisie, on prépare UN message pour la journée. La clé
+    `digest:<id>:<date locale>` interdit un second message le même jour.
+
+    S'il n'y a rien à dire, rien n'est mis en file ; la vérification est refaite
+    à chaque passage jusqu'à la fin de la journée, donc un récapitulatif part
+    dès qu'une nouveauté apparaît (jamais avant l'heure choisie, au plus un par jour).
+    """
+    report = DigestReport(dry_run=dry_run)
+    now = _now(now)
+    local_now = timeutils.to_local(now)
+    today = local_now.date()
+    with advisory_lock(LOCK_QUEUE, enabled=not dry_run) as acquired:
+        if not acquired:
+            report.locked = True
+            logger.warning("send_digests : une autre mise en file est en cours, rien à faire.")
+            return report
+        teachers = (
+            Teacher.objects.filter(active=True, notify_daily_digest=True).exclude(notification_email="").order_by("pk")
+        )
+        with dry_run_guard(dry_run):
+            site = SiteSettings.load()
+            for teacher in teachers:
+                if local_now.hour < teacher.digest_hour:
+                    report.too_early += 1
+                    continue
+                key = digest_key(teacher, today)
+                if OutboundEmail.objects.filter(dedupe_key=key).exists():
+                    report.already_done += 1
+                    continue
+                context = _digest_context(teacher, site, now, today)
+                if not (context["today_lines"] or context["tomorrow_lines"] or context["changes"]):
+                    report.nothing_to_say += 1
+                    continue
+                if mail.enqueue(DIGEST_KIND, teacher.notification_email, context, key) is not None:
+                    report.queued += 1
+    _log_activity("send_digests", {"récapitulatif(s) mis en file": report.queued})
+    return report
+
+
+def _digest_context(teacher, site, now, today):
+    """Données du récapitulatif d'un professeur. Jamais d'e-mail ni de téléphone d'élève."""
+    tomorrow = today + dt.timedelta(days=1)
+    start_today, _ = timeutils.day_bounds(today)
+    _, end_tomorrow = timeutils.day_bounds(tomorrow)
+    bookings = list(
+        Booking.objects.filter(teacher=teacher, starts_at__gte=start_today, starts_at__lt=end_tomorrow)
+        .exclude(status=Booking.Status.CANCELLED)
+        .order_by("starts_at", "pk")
+    )
+
+    def lines_of(day):
+        return [
+            DigestLine(timeutils.format_time(b.starts_at), b.student_name, b.instrument)
+            for b in bookings
+            if timeutils.to_local(b.starts_at).date() == day
+        ]
+
+    return {
+        "site": site,
+        "site_url": settings.RESCO_SITE_URL,
+        "teacher": teacher,
+        "today_label": timeutils.format_day(today),
+        "tomorrow_label": timeutils.format_day(tomorrow),
+        "today_lines": lines_of(today),
+        "tomorrow_lines": lines_of(tomorrow),
+        "changes": _recent_changes(teacher, now),
+    }
+
+
+def _recent_changes(teacher, now):
+    """Réservations, déplacements et annulations récents concernant ce professeur.
+
+    La fenêtre court depuis le dernier récapitulatif envoyé à ce professeur (au plus 24 h en arrière) :
+    une nouveauté n'apparaît ainsi jamais dans deux récapitulatifs de suite, et aucune n'est oubliée.
+    """
+    since = now - DIGEST_WINDOW
+    previous = (
+        OutboundEmail.objects.filter(kind=DIGEST_KIND, dedupe_key__startswith=f"digest:{teacher.pk}:")
+        .exclude(status=OutboundEmail.Status.CANCELLED)
+        .order_by("-created_at")
+        .values_list("created_at", flat=True)
+        .first()
+    )
+    if previous is not None and previous > since:
+        since = min(previous, now)
+
+    actions = [BookingEvent.Action.CREATED, BookingEvent.Action.MOVED, BookingEvent.Action.CANCELLED]
+    events = (
+        BookingEvent.objects.select_related("booking", "booking__teacher")
+        .filter(at__gt=since, at__lte=now, action__in=actions, booking__anonymized_at__isnull=True)
+        # Un déplacement vers un AUTRE professeur concerne aussi celui qui perd le rendez-vous.
+        .filter(
+            Q(booking__teacher=teacher)
+            | Q(action=BookingEvent.Action.MOVED, changes__avant__teacher=teacher.display_name)
+        )
+        .order_by("at", "id")
+    )
+    changes = []
+    for event in events:
+        booking = event.booking
+        if event.action == BookingEvent.Action.CREATED:
+            label = "Nouvelle réservation"
+            detail = _when(event.changes.get("starts_at") or booking.starts_at)
+        elif event.action == BookingEvent.Action.CANCELLED:
+            label = "Annulation"
+            detail = _when(booking.starts_at)
+        else:
+            label = "Déplacement"
+            before = _when((event.changes.get("avant") or {}).get("starts_at"))
+            if booking.teacher_id != teacher.pk:
+                detail = f"du {before} vers un autre professeur"
+            else:
+                after = _when((event.changes.get("après") or {}).get("starts_at") or booking.starts_at)
+                detail = f"du {before} au {after}"
+        changes.append(DigestChange(label, detail, booking.student_name, booking.instrument))
+    return changes
+
+
+def _when(value):
+    """« mardi 20 octobre à 14:00 » à partir d'un datetime ou d'un texte ISO 8601 ('' si illisible)."""
+    if isinstance(value, str):
+        try:
+            value = dt.datetime.fromisoformat(value)
+        except ValueError:
+            return ""
+    if not isinstance(value, dt.datetime) or value.tzinfo is None:
+        return ""
+    local = timeutils.to_local(value)
+    return f"{timeutils.format_day(local.date(), with_year=False)} à {timeutils.format_time(value)}"
+
+
+# ---------------------------------------------------------------------------
+# 4. Conservation des données (RGPD)
+# ---------------------------------------------------------------------------
+
+ANONYMIZED_NAME = "Anonymisé"
+ERASED = "[effacé]"
+OLD_MAIL_DAYS = 90  # messages envoyés, annulés ou en échec : supprimés après ce délai
+RATE_LIMIT_DAYS = 2  # compteurs de limitation de débit
+
+# Dans l'historique d'un rendez-vous, seules ces rubriques sont conservées telles quelles : ce sont des
+# informations de planning (professeur, horaires, instrument, classe, statuts), sans personne identifiable.
+# TOUT le reste (nom, prénom, e-mail, téléphone, motif libre, et toute rubrique ajoutée plus tard) est effacé :
+# par défaut on efface, on ne conserve que ce qui est connu comme sans risque.
+SAFE_CHANGE_KEYS = frozenset(
+    {"teacher", "starts_at", "ends_at", "instrument", "class_name", "avant", "après", "conservation_mois"}
+)
+
+
+@dataclass
+class PurgeReport:
+    bookings: int = 0  # rendez-vous anonymisés
+    events: int = 0  # lignes d'historique dont les valeurs personnelles ont été effacées
+    links: int = 0  # liens personnels supprimés
+    family_emails: int = 0  # e-mails liés à ces rendez-vous, supprimés
+    security_events: int = 0  # entrées du journal de sécurité supprimées
+    rate_limits: int = 0  # compteurs de limitation de débit supprimés
+    challenges: int = 0  # défis anti-robot expirés supprimés
+    old_emails: int = 0  # anciens e-mails de la file supprimés
+    references: list = field(default_factory=list)  # références des rendez-vous anonymisés (option --verbose)
+    locked: bool = False
+    dry_run: bool = False
+
+    def counters(self):
+        """Chiffres de l'exécution (sans données personnelles), pour le journal de sécurité."""
+        return {
+            "bookings": self.bookings,
+            "events": self.events,
+            "links": self.links,
+            "family_emails": self.family_emails,
+            "security_events": self.security_events,
+            "rate_limits": self.rate_limits,
+            "challenges": self.challenges,
+            "old_emails": self.old_emails,
+        }
+
+
+def months_before(moment, months):
+    """Le même instant, `months` mois plus tôt (calendrier de Paris ; 31 mars − 1 mois = 28 ou 29 février)."""
+    local = timeutils.to_local(moment)
+    index = local.year * 12 + (local.month - 1) - months
+    year, month = divmod(index, 12)
+    month += 1
+    day = min(local.day, calendar.monthrange(year, month)[1])
+    return local.replace(year=year, month=month, day=day)
+
+
+def redact_changes(value):
+    """Copie d'une rubrique d'historique où toute valeur personnelle est remplacée par « [effacé] »."""
+    if isinstance(value, dict):
+        return {key: redact_changes(item) if key in SAFE_CHANGE_KEYS else _erase(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_changes(item) for item in value]
+    return value
+
+
+def _erase(value):
+    if isinstance(value, dict):
+        return {key: _erase(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_erase(item) for item in value]
+    return ERASED if value not in ("", None) else value
+
+
+def purge_old_data(*, dry_run=False, now=None):
+    """Applique les durées de conservation validées avec le DPO (EF-20, ENF-06).
+
+    - Les rendez-vous terminés depuis plus de `retention_months` mois sont ANONYMISÉS, pas supprimés : on
+      garde l'instrument, la classe, le statut et les dates pour les statistiques, mais plus aucune
+      donnée qui identifie l'élève ou sa famille.
+    - Le journal de sécurité est supprimé après `log_retention_months` mois.
+    - Les compteurs de limitation de débit, les défis anti-robot expirés et les anciens e-mails de la file
+      sont supprimés.
+
+    Le traitement peut être relancé à volonté : un rendez-vous déjà anonymisé n'est plus sélectionné.
+    """
+    report = PurgeReport(dry_run=dry_run)
+    now = _now(now)
+    site = SiteSettings.load()
+    with advisory_lock(LOCK_PURGE, enabled=not dry_run) as acquired:
+        if not acquired:
+            report.locked = True
+            logger.warning("purge_data : une autre purge est en cours, rien à faire.")
+            return report
+        with dry_run_guard(dry_run):
+            _anonymize_old_bookings(report, now, site.retention_months)
+            _delete_old_logs(report, now, site)
+        if not dry_run:
+            logger.info("purge_data : %s", report.counters())
+            log_event("purge_data", **report.counters())
+    return report
+
+
+def _anonymize_old_bookings(report, now, retention_months):
+    cutoff = months_before(now, retention_months)
+    ids = list(
+        Booking.objects.filter(anonymized_at__isnull=True, ends_at__lt=cutoff)
+        .order_by("ends_at", "pk")
+        .values_list("pk", flat=True)
+    )
+    for booking_id in ids:
+        # Une transaction par rendez-vous : une erreur sur l'un n'empêche pas d'avoir traité les précédents.
+        with transaction.atomic():
+            booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
+            if booking is None:  # déjà anonymisé par une exécution concurrente
+                continue
+            _anonymize_booking(booking, report, now, retention_months)
+
+
+def _anonymize_booking(booking, report, now, retention_months):
+    booking.student_last_name = ANONYMIZED_NAME
+    booking.student_first_name = ANONYMIZED_NAME
+    booking.email = f"anonyme-{booking.pk}@{ANONYMIZED_DOMAIN}"
+    booking.phone = ""
+    # Le motif d'annulation est un texte libre saisi par un agent : il peut citer l'élève ou sa situation.
+    booking.cancellation_reason = ""
+    booking.anonymized_at = now
+    booking.version += 1  # un écran resté ouvert chez un agent sera refusé (modification concurrente)
+    booking.save(
+        update_fields=[
+            "student_last_name",
+            "student_first_name",
+            "email",
+            "phone",
+            "cancellation_reason",
+            "anonymized_at",
+            "version",
+            "updated_at",
+        ]
+    )
+    report.links += PersonalLink.objects.filter(booking=booking).delete()[0]
+    report.family_emails += OutboundEmail.objects.filter(booking=booking).delete()[0]
+
+    changed = []
+    for event in BookingEvent.objects.filter(booking=booking):
+        cleaned = redact_changes(event.changes)
+        if cleaned != event.changes:
+            event.changes = cleaned
+            changed.append(event)
+    BookingEvent.objects.bulk_update(changed, ["changes"])
+    report.events += len(changed)
+
+    record_event(
+        booking,
+        Actor.system("Purge automatique"),
+        BookingEvent.Action.ANONYMIZED,
+        {"conservation_mois": retention_months},
+    )
+    report.bookings += 1
+    report.references.append(booking.reference)
+
+
+def _delete_old_logs(report, now, site):
+    report.security_events = SecurityEvent.objects.filter(
+        at__lt=months_before(now, site.log_retention_months)
+    ).delete()[0]
+    report.rate_limits = RateLimitBucket.objects.filter(
+        window_start__lt=now - dt.timedelta(days=RATE_LIMIT_DAYS)
+    ).delete()[0]
+    report.challenges = UsedChallenge.objects.filter(expires_at__lt=now).delete()[0]
+    # Un récapitulatif cite des noms d'élèves mais n'est lié à aucun rendez-vous : on ne le garde jamais plus
+    # longtemps que les données personnelles elles-mêmes. Le seuil est donc le plus récent des deux délais
+    # (90 jours, ou durée de conservation si elle est plus courte).
+    mail_cutoff = max(now - dt.timedelta(days=OLD_MAIL_DAYS), months_before(now, site.retention_months))
+    old_emails = OutboundEmail.objects.exclude(status=OutboundEmail.Status.PENDING).filter(created_at__lt=mail_cutoff)
+    report.old_emails = old_emails.delete()[0]
+
+
+# ---------------------------------------------------------------------------
+# 5. Neutralisation de la file après une restauration de sauvegarde
+# ---------------------------------------------------------------------------
+
+
+def pending_before(before):
+    """Messages « en attente » créés avant l'instant donné."""
+    return OutboundEmail.objects.filter(status=OutboundEmail.Status.PENDING, created_at__lt=before)
+
+
+@dataclass
+class NeutralizeReport:
+    cancelled: int = 0  # messages en attente annulés
+    reminders: int = 0  # rappels « déjà peut-être envoyés » marqués pour ne pas être recréés
+    digests: int = 0  # récapitulatifs idem
+
+
+def neutralize_queue(before, now=None):
+    """Neutralise la file d'e-mails après une restauration. `before` : instant de l'incident.
+
+    Après une restauration, la base est celle de la sauvegarde ; l'ancien serveur a pu envoyer des messages
+    entre la sauvegarde et l'incident. Pour ne rien renvoyer en double :
+
+    1. les messages « en attente » créés avant `before` sont annulés (ils ont peut-être déjà été expédiés) ;
+    2. les rappels et récapitulatifs qui ont pu partir avant l'incident, mais dont la trace a disparu avec la
+       restauration, sont marqués « annulés » : sans cela, le planificateur les recréerait aussitôt.
+       Un rappel dont le moment (début − délai de rappel) tombe APRÈS l'incident n'a forcément pas été envoyé :
+       il reste à faire et partira normalement, avec un peu de retard.
+
+    Le prix à payer : un message réellement jamais parti est perdu. Pour des messages de confort (rappels,
+    récapitulatifs) c'est préférable à des doublons ; pour une confirmation, la famille peut redemander son lien.
+    """
+    now = _now(now)
+    report = NeutralizeReport()
+    with transaction.atomic():
+        note = f"Neutralisé après restauration (créé avant {before.isoformat()})."
+        report.cancelled = pending_before(before).update(status=OutboundEmail.Status.CANCELLED, last_error=note[:500])
+        report.reminders = _mark_reminders_as_handled(before, now)
+        report.digests = _mark_digests_as_handled(before, now)
+    log_event(
+        "mail_queue_neutralized",
+        count=report.cancelled,
+        reminders=report.reminders,
+        digests=report.digests,
+        before=before.isoformat(),
+    )
+    logger.warning(
+        "File d'e-mails neutralisée : %s message(s) annulé(s), %s rappel(s) et %s récapitulatif(s) marqués, avant %s.",
+        report.cancelled,
+        report.reminders,
+        report.digests,
+        before.isoformat(),
+    )
+    return report
+
+
+def _mark_handled(kind, key, to_address, booking=None):
+    """Enregistre un message « annulé » qui occupe la clé de déduplication. Vrai si la clé était libre."""
+    _, created = OutboundEmail.objects.get_or_create(
+        dedupe_key=key,
+        defaults={
+            "kind": kind,
+            "to_address": to_address,
+            "booking": booking,
+            "subject": "(message neutralisé après restauration)",
+            "body_text": "",
+            "status": OutboundEmail.Status.CANCELLED,
+            "last_error": "Neutralisé après restauration : peut-être déjà envoyé avant l'incident.",
+        },
+    )
+    return created
+
+
+def _mark_reminders_as_handled(before, now):
+    site = SiteSettings.load()
+    if site.reminder_hours <= 0:
+        return 0
+    # Le moment du rappel (début − délai) est avant l'incident  <=>  début avant (incident + délai).
+    lead = dt.timedelta(hours=site.reminder_hours)
+    bookings = Booking.objects.filter(
+        status=Booking.Status.CONFIRMED,
+        anonymized_at__isnull=True,
+        starts_at__gt=now,
+        starts_at__lte=before + lead,
+    ).exclude(email="")
+    return sum(_mark_handled("family_reminder", reminder_key(b), b.email, booking=b) for b in bookings)
+
+
+def _mark_digests_as_handled(before, now):
+    local_before = timeutils.to_local(before)
+    today = timeutils.local_today(now)
+    if local_before.date() != today:
+        return 0  # le récapitulatif d'aujourd'hui n'a pas pu partir avant l'incident
+    teachers = Teacher.objects.filter(active=True, notify_daily_digest=True).exclude(notification_email="")
+    return sum(
+        _mark_handled(DIGEST_KIND, digest_key(t, today), t.notification_email)
+        for t in teachers
+        if local_before.hour >= t.digest_hour
+    )

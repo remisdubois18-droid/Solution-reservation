@@ -1,0 +1,12 @@
+{% extends "resco/staff_base.html" %}
+{% comment %}
+Gabarit commun des pages de l'espace agents du module « staff ».
+Aucun script ni style dans les pages (politique CSP stricte) : tout est dans des fichiers statiques.
+{% endcomment %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'staff/staff.css' %}">
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'staff/staff.js' %}" defer></script>
+  {% block page_scripts %}{% endblock %}
+{% endblock %}

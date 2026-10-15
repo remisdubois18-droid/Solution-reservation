@@ -36,6 +36,12 @@ class AccessibleForm(forms.Form):
         super().full_clean()
         self._link_fields()
 
+    def add_error(self, field, error):
+        """Les vues ajoutent parfois une erreur APRÈS la validation (code faux, mot de passe incorrect) :
+        il faut alors relier de nouveau le champ à son message."""
+        super().add_error(field, error)
+        self._link_fields()
+
     def _link_fields(self):
         """Pose aria-describedby / aria-invalid. Les identifiants sont ceux de accounts/_field.html."""
         errors = self._errors or {}

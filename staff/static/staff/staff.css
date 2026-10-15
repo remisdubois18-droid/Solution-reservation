@@ -1,0 +1,316 @@
+/* PRJ-RESCO — espace agents (module « staff »).
+ *
+ * Complète core/static/resco/css/app.css (maquette validée) : mêmes variables et mêmes composants.
+ * On ne fait ici que :
+ *   - adapter à la version serveur (liens à la place des boutons dans l'agenda) ;
+ *   - respecter l'accessibilité : cibles tactiles d'au moins 44 px, textes d'au moins 12 px,
+ *     contrastes suffisants, rien qui repose sur la seule couleur ;
+ *   - styliser les pages propres au module (choix du créneau, pagination, message d'erreur).
+ */
+
+/* --- Cibles tactiles (44 px minimum) et lisibilité ---------------------------------------- */
+.internal-page .button,
+.internal-page .button.small-button,
+.internal-page .icon-button,
+.internal-page .side-nav a {
+  min-height:44px;
+}
+.internal-page .icon-button {
+  min-width:44px;
+}
+.internal-page input,
+.internal-page select {
+  min-height:44px;
+  font-size:14px;
+}
+.internal-page input[type=checkbox] {
+  width:22px;
+  height:22px;
+  min-height:22px;
+  flex:0 0 auto;
+}
+.internal-page .checkbox-row {
+  align-items:center;
+  min-height:44px;
+  font-size:14px;
+}
+.internal-page .agenda-check {
+  min-height:44px;
+  font-size:14px;
+}
+.internal-page .agenda-check input {
+  width:22px;
+  height:22px;
+}
+.internal-page .field label,
+.internal-page .filter-bar label {
+  font-size:13px;
+}
+.internal-page .field label .optional,
+.internal-page .field-help,
+.internal-page .nav-note,
+.internal-page .cell-secondary,
+.internal-page .contact-hidden,
+.internal-page .audit-meta,
+.internal-page .audit-detail,
+.internal-page .table-footer,
+.internal-page .agenda-caption,
+.internal-page .agenda-legend,
+.internal-page .form-note,
+.internal-page .count-pill,
+.internal-page .status-badge,
+.internal-page th {
+  font-size:13px;
+}
+.internal-page .summary-list > div,
+.internal-page .modal-booking-meta,
+.internal-page .audit-action {
+  font-size:14px;
+}
+.internal-page .nav-note {
+  line-height:1.6;
+}
+.internal-page .contact-hidden {
+  color:var(--muted);
+}
+/* Contraste renforcé (4,5:1 minimum) pour le statut « Annulé ». */
+.internal-page .status-badge.cancelled {
+  color:#5f5764;
+}
+.internal-page .modal-booking-meta .status-badge {
+  display:inline-flex;
+  margin-top:8px;
+}
+.internal-page .field-help {
+  line-height:1.5;
+}
+.internal-page .checkbox-help {
+  margin:-8px 0 14px 31px;
+}
+.internal-page .has-error input,
+.internal-page .has-error select,
+.internal-page .has-error textarea {
+  border-color:var(--red);
+  border-width:2px;
+}
+/* L'erreur est annoncée par un mot, pas seulement par la couleur rouge. */
+.internal-page .field .errorlist li::before {
+  content:"Erreur\00a0: ";
+  font-weight:650;
+}
+.internal-page .errorlist {
+  font-size:14px;
+}
+.internal-page .error-summary a {
+  color:var(--red);
+  text-decoration:underline;
+}
+.plain-fieldset {
+  border:0;
+  padding:0;
+  margin:0 0 15px;
+  min-width:0;
+}
+.plain-fieldset legend {
+  font-size:13px;
+  font-weight:600;
+  padding:0;
+  margin-bottom:8px;
+}
+.is-disabled {
+  opacity:.45;
+  pointer-events:none;
+}
+.message-page {
+  max-width:640px;
+}
+.detail-actions {
+  margin-top:24px;
+}
+
+/* --- Agenda : rendez-vous sous forme de liens ---------------------------------------------- */
+.agenda-event,
+.agenda-list-event,
+.agenda-event:hover,
+.agenda-list-event:hover {
+  text-decoration:none;
+}
+.agenda-event {
+  font-size:11px;
+  padding:3px 6px;
+  gap:0;
+  line-height:1.25;
+}
+.agenda-event > strong {
+  font-size:12px;
+}
+.agenda-event .event-teacher {
+  color:#4f4953;
+}
+.agenda-event .event-status {
+  font-weight:600;
+}
+/* Annulé : trait en pointillés ET texte barré ET mot « Annulé » (jamais la couleur seule). */
+.agenda-event.is-cancelled .event-status {
+  text-decoration:none;
+}
+.agenda-event:focus-visible,
+.agenda-list-event:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:2px;
+  z-index:5;
+}
+.agenda-list-event .status-badge {
+  flex:0 0 auto;
+}
+.agenda-list-day h3 {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.agenda-view-switch a {
+  border-radius:0;
+}
+.agenda-view-switch a:first-child {
+  border-radius:7px 0 0 7px;
+}
+.agenda-view-switch a:last-child {
+  border-radius:0 7px 7px 0;
+}
+.agenda-options .button {
+  align-self:flex-end;
+}
+.agenda-legend span {
+  gap:8px;
+}
+.agenda-legend i {
+  width:12px;
+  height:12px;
+  border:1px solid #0003;
+}
+.agenda-scroll:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:-3px;
+}
+
+/* --- Choix d'un créneau (déplacer, saisir un rendez-vous) --------------------------------- */
+.day-button {
+  text-decoration:none;
+}
+.day-button:hover {
+  text-decoration:none;
+}
+.day-button .day-name {
+  font-size:12px;
+}
+.day-count {
+  font-size:13px;
+  color:var(--muted);
+}
+.day-button.selected .day-count {
+  color:#f4e9f0;
+}
+.day-button.is-disabled {
+  opacity:.5;
+}
+.availability-legend {
+  margin:12px 0 0;
+  font-size:13px;
+}
+.date-search {
+  margin-bottom:18px;
+  flex-wrap:wrap;
+}
+.slot-fieldset {
+  border:0;
+  padding:0;
+  margin:22px 0 20px;
+  min-width:0;
+}
+.slot-fieldset legend {
+  font-size:16px;
+  font-weight:650;
+  padding:0;
+  margin-bottom:12px;
+}
+.slot-list {
+  list-style:none;
+  padding:0;
+  margin:0;
+}
+.slot-choice {
+  position:relative;
+  display:flex;
+  cursor:pointer;
+}
+.slot-choice .slot-button {
+  width:100%;
+  min-height:44px;
+  font-size:14px;
+}
+.slot-choice .slot-end {
+  font-size:12px;
+  opacity:1;
+}
+.slot-choice:hover .slot-button {
+  border-color:var(--green);
+  background:var(--green-wash);
+}
+.slot-radio:focus-visible + .slot-button {
+  outline:3px solid var(--focus);
+  outline-offset:3px;
+}
+.slot-radio:checked + .slot-button {
+  background:var(--green);
+  border-color:var(--green);
+  color:#fff;
+}
+/* Le créneau choisi est aussi marqué par une coche, pas seulement par la couleur. */
+.slot-radio:checked + .slot-button::before {
+  content:"\2713";
+  font-weight:700;
+}
+
+/* --- Liste des réservations --------------------------------------------------------------- */
+.filter-bar input,
+.filter-bar select {
+  font-size:14px;
+}
+.internal-page th a {
+  color:inherit;
+  text-decoration:underline;
+}
+.pagination {
+  display:flex;
+  gap:14px;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  margin:18px 0 6px;
+}
+.pagination-status {
+  font-size:14px;
+}
+
+/* --- Petits écrans ------------------------------------------------------------------------ */
+@media(max-width:520px) {
+  .week-strip {
+    gap:3px;
+  }
+  .day-button {
+    padding:8px 2px;
+  }
+  .agenda-list-event {
+    align-items:flex-start;
+  }
+  .filter-bar .field.narrow {
+    flex:1 1 130px;
+  }
+  .pagination .button {
+    flex:1 1 140px;
+  }
+  .button-row .button {
+    flex:1 1 auto;
+  }
+}

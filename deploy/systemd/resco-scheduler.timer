@@ -1,0 +1,16 @@
+# =============================================================================
+# PRJ-RESCO — déclenche resco-scheduler.service chaque minute (file d'e-mails, rappels).
+# =============================================================================
+[Unit]
+Description=PRJ-RESCO — tâches de fond chaque minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+# Précision à la seconde près : les e-mails de confirmation partent sans attendre.
+AccuracySec=1s
+# Après une coupure du serveur, rattrape tout de suite le passage manqué.
+Persistent=true
+Unit=resco-scheduler.service
+
+[Install]
+WantedBy=timers.target

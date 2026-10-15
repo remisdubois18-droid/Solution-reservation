@@ -1,0 +1,91 @@
+# Export complet des données (EF-22) — format `format_version` 1
+
+Cet export permet de récupérer **toutes les données** de PRJ-RESCO dans des formats ouverts, par exemple pour
+changer d'outil (ENF-01) ou pour une sauvegarde de sécurité. Il contient des **données personnelles de mineurs** :
+à conserver dans un emplacement protégé et à supprimer quand il ne sert plus.
+
+## Obtenir l'export
+
+| Moyen | Qui | Détail |
+|---|---|---|
+| Page « Export complet » de l'espace agents (`/gestion/rapports/export-complet/`) | Administrateur uniquement | Téléchargement par un formulaire POST (jeton CSRF). L'accès est inscrit dans le journal de sécurité (`export_all`). Limité à 5 exports par heure. |
+| `python manage.py export_data --format json --output <dossier>` | Personne ayant accès au serveur | Un fichier JSON. |
+| `python manage.py export_data --format csv --output <dossier>` | Idem | Plusieurs fichiers CSV + `LISEZMOI.txt`. |
+
+La commande crée le dossier avec les droits `0700` et chaque fichier avec les droits `0600`. Elle refuse d'écrire
+dans un dossier existant accessible à d'autres utilisateurs, et elle n'écrase jamais un fichier existant.
+Chaque exécution est inscrite dans le journal de sécurité (`export_all`, `via: export_data`).
+
+## Ce qui est exporté, et ce qui ne l'est jamais
+
+Exporté : paramètres du service, professeurs, listes d'instruments et de classes, comptes des agents (nom, e-mail,
+rôle, habilitations, périmètre), horaires hebdomadaires, ouvertures et fermetures, **rendez-vous avec noms des
+élèves et coordonnées**, historique des rendez-vous, rapports enregistrés.
+
+**Jamais exporté** : mots de passe (même hachés), secrets de double authentification, compteurs de verrouillage,
+jetons et empreintes des liens personnels des familles, clés d'idempotence, file d'e-mails (leur texte contient des
+liens personnels), journal de sécurité, sessions. Les champs exportés sont écrits **un par un** dans
+`reports/fulldump.py` (liste blanche) : un champ ajouté plus tard au modèle de données ne sort donc pas par erreur.
+
+## Format JSON
+
+Un seul fichier UTF-8. Toutes les dates et heures sont en ISO 8601 avec le décalage horaire de Paris
+(`2026-03-03T14:00:00+01:00`) ; les heures seules (`start_time`) sont au format `HH:MM:SS`. Les liens entre éléments
+se font par identifiant.
+
+```json
+{
+  "format": "resco-export",
+  "format_version": 1,
+  "exported_at": "2026-10-15T14:30:00+02:00",
+  "exported_by": "Prénom Nom <adresse@exemple.fr>",
+  "timezone": "Europe/Paris",
+  "contains_personal_data": true,
+  "counts": {"teachers": 3, "bookings": 1520, "...": 0},
+  "settings": {"organization_name": "...", "booking_horizon_days": 180, "...": "..."},
+  "teachers": [{"id": 1, "display_name": "Alice Martin", "default_duration": 30, "active": true, "...": "..."}],
+  "instruments": [{"id": 1, "name": "Violon", "active": true, "position": 0}],
+  "classes": [{"id": 1, "name": "Cycle 1", "active": true, "position": 0}],
+  "staff_accounts": [{"id": 1, "email": "...", "role": "admin", "perimeter_teacher_ids": [], "...": "..."}],
+  "weekly_availabilities": [{"id": 1, "teacher_id": 1, "weekday": 1, "start_time": "14:00:00", "...": "..."}],
+  "availability_exceptions": [{"id": 1, "teacher_id": 1, "kind": "closed", "starts_at": "...", "...": "..."}],
+  "bookings": [{"id": 1, "reference": "K7M2XQ4P", "teacher_id": 1, "starts_at": "...", "status": "attended",
+                "student_last_name": "...", "email": "...", "phone": "...", "...": "..."}],
+  "booking_events": [{"id": 1, "booking_id": 1, "at": "...", "action": "created", "changes": {}, "...": "..."}],
+  "saved_reports": [{"id": 1, "name": "...", "owner_id": 1, "shared": false, "config": {}}]
+}
+```
+
+### Valeurs à connaître
+
+| Champ | Valeurs |
+|---|---|
+| `bookings[].status` | `confirmed` (à venir, ou passé sans présence saisie : « à renseigner »), `attended` (honoré), `absent`, `cancelled` |
+| `bookings[].source` | `public` (réservation en ligne), `staff` (saisie par un agent) |
+| `booking_events[].actor_type` | `family`, `staff`, `system` |
+| `booking_events[].action` | `created`, `updated`, `moved`, `cancelled`, `attendance`, `link_revoked`, `link_sent`, `anonymized` |
+| `availability_exceptions[].kind` | `open` (ouverture ponctuelle), `closed` (fermeture) |
+| `weekly_availabilities[].weekday` | 0 = lundi … 6 = dimanche |
+| `staff_accounts[].role` | `reader`, `professor`, `manager`, `admin` |
+| `staff_accounts[].contacts_scope` | `none`, `own`, `all` |
+| `staff_accounts[].mfa_confirmed_at` | date d'activation de la double authentification, ou `null` (le secret n'est jamais exporté) |
+
+Un rendez-vous dont `anonymized_at` est renseigné a déjà perdu ses données personnelles (durée de conservation, EF-20).
+
+## Format CSV
+
+Une archive ZIP (page web) ou plusieurs fichiers (ligne de commande), un fichier par type d'élément :
+`professeurs`, `instruments`, `classes`, `comptes-agents`, `horaires-hebdomadaires`, `ouvertures-et-fermetures`,
+`rendez-vous`, `historique`, `rapports-enregistres`, `parametres`, plus un fichier `LISEZMOI`.
+
+- UTF-8 **avec BOM**, séparateur **point-virgule**, fin de ligne `CRLF`, première ligne = en-têtes en français ;
+- dates `JJ/MM/AAAA HH:MM` (heure de Paris), heures `HH:MM`, booléens `oui` / `non` ;
+- protection contre l'injection de formule : une cellule de texte qui commence par `=`, `+`, `-`, `@`, une
+  tabulation ou un retour chariot est précédée d'une apostrophe (`'+33612345678`). Retirez l'apostrophe si vous
+  réimportez ces données dans un autre outil ;
+- les listes (périmètre d'un compte) sont écrites `1, 2, 3` ; l'historique contient son détail en JSON compact.
+
+## Évolution du format
+
+`format_version` est augmenté à chaque changement **incompatible** (champ renommé ou supprimé, changement de sens).
+Ajouter un champ ou une nouvelle liste ne change pas la version : un lecteur doit ignorer les clés qu'il ne connaît pas.

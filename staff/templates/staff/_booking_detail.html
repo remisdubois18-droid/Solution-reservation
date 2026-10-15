@@ -1,0 +1,80 @@
+{% comment %}
+Contenu du détail d'un rendez-vous, partagé par la page complète et la boîte de dialogue.
+Variables : row (BookingRow), flags, link_active, history, links, next_url.
+Les coordonnées ne figurent dans row que si l'agent y a droit.
+{% endcomment %}
+<div class="button-row spread mb12">
+  <span class="reference m0"><span class="sr-only">Référence&nbsp;: </span>{{ row.reference }}</span>
+  <span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span>
+</div>
+
+<dl class="summary-list">
+  <div><dt>Élève</dt><dd>{{ row.student_name }}</dd></div>
+  <div><dt>Professeur</dt><dd>{{ row.teacher_name }}</dd></div>
+  <div><dt>Date</dt><dd>{{ row.starts_at|local_day|capfirst_fr }}</dd></div>
+  <div><dt>Horaire</dt><dd>{{ row.starts_at|local_time }} – {{ row.ends_at|local_time }}</dd></div>
+  <div><dt>Durée</dt><dd>{{ row.duration }}&nbsp;minutes</dd></div>
+  <div><dt>Instrument</dt><dd>{{ row.instrument }}</dd></div>
+  <div><dt>Classe</dt><dd>{{ row.class_name|default:"Non précisée" }}</dd></div>
+  {% if row.can_view_contacts %}
+    <div><dt>E-mail</dt><dd>{{ row.email|default:"Non renseigné" }}</dd></div>
+    <div><dt>Téléphone</dt><dd>{{ row.phone|default:"Non renseigné" }}</dd></div>
+  {% else %}
+    <div><dt>Coordonnées</dt><dd>{% icon "lock" %} Réservées aux agents habilités</dd></div>
+  {% endif %}
+  <div><dt>Origine</dt><dd>{{ row.source_label }}, le {{ row.created_at|local_day }}</dd></div>
+</dl>
+
+{% if row.status == "cancelled" and row.cancellation_reason %}
+  <div class="inline-notice mt12">Motif de l'annulation&nbsp;: {{ row.cancellation_reason }}</div>
+{% endif %}
+
+{% if row.anonymized %}
+  <div class="inline-notice mt12" role="note">Les données personnelles de ce rendez-vous ont été effacées (durée de conservation). Il n'est plus modifiable.</div>
+{% elif not row.can_manage %}
+  <div class="inline-notice mt12" role="note">Lecture seule — ce rendez-vous est géré par {{ row.teacher_name }}.</div>
+{% endif %}
+
+{% if flags.attendance %}
+  <hr class="summary-divider">
+  <h3>Présence de l'élève</h3>
+  <p class="subtle">Renseignez la présence constatée pour ce rendez-vous.</p>
+  <form method="post" action="{{ links.attendance }}" class="button-row">
+    {% csrf_token %}
+    <input type="hidden" name="version" value="{{ row.version }}">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <button class="button green small-button" type="submit" name="statut" value="attended"{% if row.status == "attended" %} disabled{% endif %}>{% icon "check" %} Honoré</button>
+    <button class="button danger-quiet small-button" type="submit" name="statut" value="absent"{% if row.status == "absent" %} disabled{% endif %}>Absent</button>
+    {% if row.status == "attended" or row.status == "absent" %}
+      <button class="button quiet small-button" type="submit" name="statut" value="confirmed">Remettre à renseigner</button>
+    {% endif %}
+  </form>
+{% elif row.can_manage and row.is_editable and row.is_future %}
+  <hr class="summary-divider">
+  <p class="subtle mb0">La présence pourra être renseignée une fois le rendez-vous commencé.</p>
+{% endif %}
+
+{% if flags.link %}
+  <hr class="summary-divider">
+  <h3>Lien personnel de la famille</h3>
+  <p class="subtle">
+    {% if link_active %}La famille peut consulter, déplacer ou annuler ce rendez-vous avec son lien personnel.
+    {% else %}Aucun lien personnel n'est actif&nbsp;: la famille ne peut plus agir en ligne sur ce rendez-vous.{% endif %}
+  </p>
+  <a class="button quiet small-button" href="{{ links.link }}">{% icon "lock" %} {% if link_active %}Révoquer le lien personnel{% else %}Envoyer un nouveau lien{% endif %}</a>
+{% endif %}
+
+<hr class="summary-divider">
+<h3>Historique</h3>
+<p class="subtle small">Du plus récent au plus ancien.</p>
+<ol class="audit-list">
+  {% for item in history %}
+    <li>
+      <div class="audit-action">{{ item.action }}</div>
+      <div class="audit-meta">{{ item.who }} · {{ item.at|local_day }} à {{ item.at|local_time }}</div>
+      {% for line in item.lines %}<div class="audit-detail">{{ line }}</div>{% endfor %}
+    </li>
+  {% empty %}
+    <li><div class="audit-meta">Aucun événement enregistré.</div></li>
+  {% endfor %}
+</ol>

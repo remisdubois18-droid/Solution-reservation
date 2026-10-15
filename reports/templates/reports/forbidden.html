@@ -1,0 +1,12 @@
+{% extends "reports/base.html" %}
+{% block title_text %}Accès refusé{% endblock %}
+{% block page_title %}Accès refusé{% endblock %}
+{% block report_content %}
+  <section class="panel panel-padded" aria-labelledby="forbidden-title">
+    <h2 id="forbidden-title">Cette partie est réservée {% if audience %}{{ audience }}{% else %}aux agents habilités{% endif %}</h2>
+    <p>Votre compte n'a pas les droits nécessaires pour ouvrir cette page. Si vous pensez que c'est une erreur, contactez un administrateur du service.</p>
+    <div class="button-row">
+      <a class="button" href="{% url 'reports:home' %}">Retourner aux rapports</a>
+    </div>
+  </section>
+{% endblock %}

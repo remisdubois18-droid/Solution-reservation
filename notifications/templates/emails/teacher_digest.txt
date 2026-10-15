@@ -1,0 +1,20 @@
+Bonjour {{ teacher.display_name }},
+
+Voici votre récapitulatif du {{ today_label }}.
+
+Aujourd'hui, {{ today_label }}
+{% for line in today_lines %}- {{ line.time }} : {{ line.student }} ({{ line.instrument }})
+{% empty %}Aucun rendez-vous.
+{% endfor %}
+Demain, {{ tomorrow_label }}
+{% for line in tomorrow_lines %}- {{ line.time }} : {{ line.student }} ({{ line.instrument }})
+{% empty %}Aucun rendez-vous.
+{% endfor %}{% if changes %}
+Nouveautés des dernières 24 heures
+{% for change in changes %}- {{ change.label }} ({{ change.detail }}) : {{ change.student }} ({{ change.instrument }})
+{% endfor %}{% endif %}
+Agenda : {{ site_url }}{% url 'staff:agenda' %}
+
+Vous recevez ce message car vous avez demandé un récapitulatif quotidien. Ce réglage se modifie dans l'espace agents.
+
+{% include "emails/_footer.txt" %}

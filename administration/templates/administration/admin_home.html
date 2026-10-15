@@ -1,0 +1,49 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <section aria-labelledby="indicators-title">
+    <h2 id="indicators-title">En bref</h2>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <h3 class="stat-label">Comptes d'agents actifs</h3>
+        <p class="stat-number">{{ accounts_active }}</p>
+        <p class="stat-context">
+          {% if accounts_invited %}Dont {{ accounts_invited }} en attente de première connexion.{% else %}Tous ont activé leur compte.{% endif %}
+          {% if accounts_locked %} {{ accounts_locked }} compte{{ accounts_locked|pluralize }} verrouillé{{ accounts_locked|pluralize }}.{% endif %}
+        </p>
+        <a class="text-button" href="{% url 'administration:users' %}">Gérer les comptes</a>
+      </div>
+      <div class="stat-card">
+        <h3 class="stat-label">Professeurs proposés aux familles</h3>
+        <p class="stat-number">{{ teachers_active }}</p>
+        <p class="stat-context">Sur {{ teachers_total }} professeur{{ teachers_total|pluralize }} enregistré{{ teachers_total|pluralize }}.</p>
+        <a class="text-button" href="{% url 'administration:teachers' %}">Gérer les professeurs</a>
+      </div>
+      <div class="stat-card">
+        <h3 class="stat-label">E-mails en attente d'envoi</h3>
+        <p class="stat-number">{{ mail_pending }}</p>
+        <p class="stat-context">{% if mail_late %}Dont {{ mail_late }} en retard de plus de 15 minutes&nbsp;: à vérifier.{% else %}Aucun retard.{% endif %}</p>
+        <a class="text-button" href="{% url 'administration:mail' %}?state=pending">Voir les e-mails en attente</a>
+      </div>
+      <div class="stat-card">
+        <h3 class="stat-label">E-mails en échec</h3>
+        <p class="stat-number{% if mail_failed %} red-text{% endif %}">{{ mail_failed }}</p>
+        <p class="stat-context">{% if mail_failed %}À vérifier&nbsp;: renvoyez ou annulez ces messages.{% else %}Aucun échec à traiter.{% endif %}</p>
+        <a class="text-button" href="{% url 'administration:mail' %}?state=failed">Voir les échecs</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="quick-section" aria-labelledby="shortcuts-title">
+    <h2 id="shortcuts-title">Accès rapides</h2>
+    <ul class="quick-links">
+      <li><a class="quick-link" href="{% url 'administration:users' %}">{% icon "users" %}<span><strong>Comptes des agents</strong><span>Rôles, habilitations, invitations, double authentification.</span></span></a></li>
+      <li><a class="quick-link" href="{% url 'administration:teachers' %}">{% icon "music" %}<span><strong>Professeurs</strong><span>Ajouter, désactiver, couleur et durée par défaut.</span></span></a></li>
+      <li><a class="quick-link" href="{% url 'administration:availability' %}">{% icon "clock" %}<span><strong>Disponibilités</strong><span>Horaires, ouvertures ponctuelles et fermetures.</span></span></a></li>
+      <li><a class="quick-link" href="{% url 'administration:lists' %}">{% icon "list" %}<span><strong>Instruments et classes</strong><span>Valeurs proposées dans le formulaire de réservation.</span></span></a></li>
+      <li><a class="quick-link" href="{% url 'administration:settings' %}">{% icon "settings" %}<span><strong>Paramètres du site</strong><span>Réservation, rappels, conservation des données, mentions RGPD.</span></span></a></li>
+      <li><a class="quick-link" href="{% url 'administration:embed' %}">{% icon "arrow" %}<span><strong>Intégration</strong><span>Le code à coller pour afficher la réservation sur un autre site.</span></span></a></li>
+      <li><a class="quick-link" href="{% url 'administration:mail' %}">{% icon "mail" %}<span><strong>File des e-mails</strong><span>Suivre, renvoyer ou annuler les messages.</span></span></a></li>
+      <li><a class="quick-link" href="{% url 'administration:security' %}">{% icon "lock" %}<span><strong>Journal de sécurité</strong><span>Connexions, échecs et changements de droits.</span></span></a></li>
+    </ul>
+  </section>
+{% endblock %}

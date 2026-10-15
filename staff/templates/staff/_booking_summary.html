@@ -1,0 +1,6 @@
+{# Rappel du rendez-vous concerné, sans coordonnées. Variable : booking (voir views.booking_header). #}
+<div class="modal-booking-meta">
+  <strong>{{ booking.student_name }}</strong>
+  {{ booking.teacher_name }} · {{ booking.starts_at|local_day }} · {{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }}&nbsp;minutes
+  <span class="status-badge {{ booking.status_key }}">{{ booking.status_label }}</span>
+</div>

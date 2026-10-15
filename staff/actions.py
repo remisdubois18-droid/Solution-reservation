@@ -1,0 +1,572 @@
+"""Actions des agents sur les rendez-vous : modifier, déplacer, annuler, présence, lien, saisie (EF-13).
+
+Chaque action suit le même schéma :
+1. retrouver le rendez-vous parmi ceux que l'agent peut voir (sinon 404) ;
+2. vérifier qu'il a le droit de le gérer (sinon page 403, rien ne change) ;
+3. GET : afficher le formulaire ou la page de confirmation, sans rien modifier ;
+4. POST : valider le formulaire, appeler le service (core.services.booking), puis rediriger
+   avec un message. Les conflits (version périmée, créneau pris, statut incompatible) ne
+   perdent aucune donnée et n'écrasent rien.
+"""
+
+import re
+import uuid
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods
+
+from core import security, timeutils
+from core.models import Booking, PersonalLink, SiteSettings
+from core.permissions import can_edit_contacts
+from core.services.booking import (
+    Actor,
+    BookingError,
+    LimitReached,
+    SlotUnavailable,
+    StudentInput,
+    VersionConflict,
+    cancel_booking,
+    create_booking,
+    move_booking,
+    revoke_link,
+    set_attendance,
+    update_booking,
+)
+from staff import slots
+from staff.common import (
+    ANONYMIZED_MESSAGE,
+    STALE_PAGE_MESSAGE,
+    VERSION_MESSAGE,
+    booking_header,
+    detail_url,
+    finish,
+    get_visible_booking,
+    log_action,
+    managed_teachers,
+    message_page,
+    nav_section_for,
+    next_url_of,
+    permissions_of,
+    refuse_unless_manager,
+    too_many_actions,
+)
+from staff.forms import (
+    AttendanceForm,
+    BookingCreateForm,
+    BookingEditForm,
+    CancelForm,
+    DayChoiceForm,
+    LinkForm,
+    MoveForm,
+)
+from staff.links import url_with_query
+
+# ---------------------------------------------------------------------------
+# Modifier (EF-13)
+# ---------------------------------------------------------------------------
+
+
+def edit_initial(booking, with_contacts):
+    initial = {
+        "student_last_name": booking.student_last_name,
+        "student_first_name": booking.student_first_name,
+        "instrument": booking.instrument,
+        "class_name": booking.class_name,
+        "version": booking.version,
+    }
+    if with_contacts:
+        initial.update(email=booking.email, phone=booking.phone)
+    return initial
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def booking_edit(request, pk):
+    """Modification des informations de l'élève ; e-mail et téléphone seulement si l'agent y est habilité."""
+    booking = get_visible_booking(request, pk)
+    next_url = next_url_of(request)
+    refused = refuse_unless_manager(request, booking, "edit")
+    if refused:
+        return refused
+    if booking.anonymized_at is not None or booking.status == Booking.Status.CANCELLED:
+        messages.error(request, ANONYMIZED_MESSAGE if booking.anonymized_at else "Ce rendez-vous est annulé.")
+        return redirect(detail_url(booking.pk, next_url))
+
+    allow_contacts = can_edit_contacts(request.user, booking)
+    current = {"instrument": booking.instrument, "class_name": booking.class_name}
+    status = 200
+
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        form = BookingEditForm(request.POST, with_contacts=allow_contacts, current=current)
+        if form.has_error("version"):
+            messages.error(request, STALE_PAGE_MESSAGE)
+            return redirect(detail_url(booking.pk, next_url))
+        if form.is_valid():
+            try:
+                _booking, diff = update_booking(
+                    booking_id=booking.pk,
+                    expected_version=form.cleaned_data["version"],
+                    actor=Actor.staff(request.user),
+                    changes=form.student_values(),
+                    allow_contacts=allow_contacts,
+                )
+            except VersionConflict:
+                # On garde la saisie à l'écran, mais on ne l'enregistre pas : l'agent compare avec la version à jour.
+                form.add_error(None, VERSION_MESSAGE)
+                status = 409
+            except BookingError as error:
+                messages.error(request, error.message)
+                return redirect(detail_url(booking.pk, next_url))
+            else:
+                if diff:
+                    log_action(request, "staff_booking_updated", booking.pk, fields=sorted(diff))
+                    text = "Les modifications ont été enregistrées."
+                    if "email" in diff:
+                        text += " La famille reçoit une nouvelle confirmation, avec un nouveau lien personnel."
+                    messages.success(request, text)
+                else:
+                    messages.info(request, "Aucune modification à enregistrer.")
+                return finish(request, booking.pk, next_url)
+    else:
+        initial = edit_initial(booking, allow_contacts)
+        form = BookingEditForm(initial=initial, with_contacts=allow_contacts, current=current)
+
+    context = {
+        "nav_section": nav_section_for(next_url),
+        "booking": booking_header(booking, timeutils.now()),
+        "booking_id": booking.pk,
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else [],
+        "allow_contacts": allow_contacts,
+        "next_url": next_url,
+        "detail_url": detail_url(booking.pk, next_url),
+    }
+    return render(request, "staff/booking_edit.html", context, status=status)
+
+
+# ---------------------------------------------------------------------------
+# Déplacer (EF-13)
+# ---------------------------------------------------------------------------
+
+
+def picker_query(prof, next_url):
+    """Fabrique la fonction qui donne les paramètres d'adresse d'un jour (liens de la semaine)."""
+
+    def query_for(day):
+        params = {"prof": prof, "jour": day.isoformat()}
+        if next_url:
+            params["next"] = next_url
+        return urlencode(params)
+
+    return query_for
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def booking_move(request, pk):
+    """Déplacement vers un créneau libre, en conservant la durée (éventuellement chez un autre professeur géré)."""
+    snapshot = permissions_of(request)
+    booking = get_visible_booking(request, pk)
+    next_url = next_url_of(request)
+    refused = refuse_unless_manager(request, booking, "move")
+    if refused:
+        return refused
+    now = timeutils.now()
+    if booking.anonymized_at is not None:
+        messages.error(request, ANONYMIZED_MESSAGE)
+        return redirect(detail_url(booking.pk, next_url))
+    if booking.status != Booking.Status.CONFIRMED or booking.starts_at <= now:
+        messages.error(request, "Ce rendez-vous ne peut plus être déplacé : il est annulé, terminé ou déjà commencé.")
+        return redirect(detail_url(booking.pk, next_url))
+
+    teachers = managed_teachers(request)
+    form = MoveForm(request.POST) if request.method == "POST" else MoveForm(initial={"version": booking.version})
+
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        if form.has_error("version"):
+            messages.error(request, STALE_PAGE_MESSAGE)
+            return redirect(detail_url(booking.pk, next_url))
+        if form.is_valid():
+            target_id = form.cleaned_data["prof"]
+            if target_id not in snapshot.managed:
+                # Déplacer chez un professeur que l'agent ne gère pas : refusé, rien ne change.
+                security.log_event(
+                    "staff_action_refused", request, user=request.user, booking=booking.pk, action="move_target"
+                )
+                return message_page(
+                    request,
+                    403,
+                    "Action non autorisée",
+                    "Vous ne pouvez pas déplacer un rendez-vous vers ce professeur.",
+                )
+            starts_at = form.cleaned_data["creneau"]
+            if target_id == booking.teacher_id and starts_at == booking.starts_at:
+                # Même professeur, même horaire : rien à déplacer (et pas d'e-mail inutile à la famille).
+                messages.error(request, "Ce créneau est déjà celui du rendez-vous. Choisissez un autre horaire.")
+                return redirect(url_with_query("staff:booking_move", booking.pk, prof=target_id, next=next_url))
+            try:
+                moved = move_booking(
+                    booking_id=booking.pk,
+                    new_starts_at=starts_at,
+                    expected_version=form.cleaned_data["version"],
+                    actor=Actor.staff(request.user),
+                    new_teacher_id=target_id,
+                    now=now,
+                )
+            except SlotUnavailable:
+                messages.error(
+                    request,
+                    "Ce créneau vient d'être pris ou n'est plus disponible. "
+                    "Le rendez-vous n'a pas été modifié : choisissez un autre créneau.",
+                )
+                day = timeutils.to_local(starts_at).date().isoformat()
+                return redirect(
+                    url_with_query("staff:booking_move", booking.pk, prof=target_id, jour=day, next=next_url)
+                )
+            except VersionConflict:
+                messages.error(request, VERSION_MESSAGE)
+                return redirect(detail_url(booking.pk, next_url))
+            except BookingError as error:
+                messages.error(request, error.message)
+                return redirect(detail_url(booking.pk, next_url))
+            log_action(request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id)
+            messages.success(request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail.")
+            return finish(request, booking.pk, next_url)
+        # Formulaire invalide (créneau non choisi) : on réaffiche la page avec les erreurs.
+        source = request.POST
+    else:
+        source = request.GET
+
+    day_form = DayChoiceForm(source, teachers=teachers)
+    day_form.is_valid()
+    target = next((t for t in teachers if str(t.pk) == (day_form.cleaned_data.get("prof") or "")), None)
+    target = target or next((t for t in teachers if t.pk == booking.teacher_id), booking.teacher)
+    chosen_day = day_form.cleaned_data.get("jour")
+    booking_day = timeutils.to_local(booking.starts_at).date()
+    picker = slots.build_slot_picker(
+        target,
+        chosen_day=chosen_day,
+        default_day=booking_day,
+        duration=booking.duration,
+        now=now,
+        settings=SiteSettings.load(),
+        query_for=picker_query(target.pk, next_url),
+        enforce_horizon=False,
+        exclude_booking_id=booking.pk,
+        hide_start=booking.starts_at if target.pk == booking.teacher_id else None,
+    )
+    context = {
+        "nav_section": nav_section_for(next_url),
+        "booking": booking_header(booking, now),
+        "booking_id": booking.pk,
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else day_form.error_list(),
+        "day_form": day_form,
+        "picker": picker,
+        "target": target,
+        "teachers": teachers,
+        "page_url": reverse("staff:booking_move", args=[booking.pk]),
+        "next_url": next_url,
+        "version": booking.version,
+        "detail_url": detail_url(booking.pk, next_url),
+    }
+    return render(request, "staff/booking_move.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Annuler (EF-13)
+# ---------------------------------------------------------------------------
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def booking_cancel(request, pk):
+    """Annulation après confirmation : motif facultatif, famille prévenue par e-mail (case cochée par défaut)."""
+    booking = get_visible_booking(request, pk)
+    next_url = next_url_of(request)
+    refused = refuse_unless_manager(request, booking, "cancel")
+    if refused:
+        return refused
+    if booking.anonymized_at is not None:
+        messages.error(request, ANONYMIZED_MESSAGE)
+        return redirect(detail_url(booking.pk, next_url))
+    if booking.status != Booking.Status.CONFIRMED:
+        messages.error(
+            request, "Ce rendez-vous ne peut pas être annulé : il est déjà annulé ou sa présence est renseignée."
+        )
+        return redirect(detail_url(booking.pk, next_url))
+
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        form = CancelForm(request.POST)
+        if form.has_error("version"):
+            messages.error(request, STALE_PAGE_MESSAGE)
+            return redirect(detail_url(booking.pk, next_url))
+        if form.is_valid():
+            notify = form.cleaned_data["prevenir"]
+            try:
+                cancel_booking(
+                    booking_id=booking.pk,
+                    expected_version=form.cleaned_data["version"],
+                    actor=Actor.staff(request.user),
+                    reason=form.cleaned_data["motif"],
+                    notify_family=notify,
+                )
+            except VersionConflict:
+                messages.error(request, VERSION_MESSAGE)
+                return redirect(detail_url(booking.pk, next_url))
+            except BookingError as error:
+                messages.error(request, error.message)
+                return redirect(detail_url(booking.pk, next_url))
+            log_action(request, "staff_booking_cancelled", booking.pk, family_notified=notify)
+            text = "Le rendez-vous a été annulé."
+            messages.success(request, text + (" La famille a été prévenue par e-mail." if notify else ""))
+            return finish(request, booking.pk, next_url)
+    else:
+        form = CancelForm(initial={"version": booking.version, "prevenir": True})
+
+    context = {
+        "nav_section": nav_section_for(next_url),
+        "booking": booking_header(booking, timeutils.now()),
+        "booking_id": booking.pk,
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else [],
+        "next_url": next_url,
+        "detail_url": detail_url(booking.pk, next_url),
+    }
+    return render(request, "staff/booking_cancel.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Présence (EF-13)
+# ---------------------------------------------------------------------------
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def booking_attendance(request, pk):
+    """Présence : honoré, absent, ou remise à « À renseigner ».
+
+    POST uniquement : un GET ne fait que renvoyer au détail du rendez-vous.
+    """
+    booking = get_visible_booking(request, pk)
+    next_url = next_url_of(request)
+    if request.method != "POST":
+        return redirect(detail_url(booking.pk, next_url))
+    refused = refuse_unless_manager(request, booking, "attendance")
+    if refused:
+        return refused
+    limited = too_many_actions(request)
+    if limited:
+        return limited
+    form = AttendanceForm(request.POST)
+    if form.has_error("version"):
+        messages.error(request, STALE_PAGE_MESSAGE)
+        return redirect(detail_url(booking.pk, next_url))
+    if not form.is_valid():
+        messages.error(request, "La présence demandée n'est pas valide. Rien n'a été modifié.")
+        return redirect(detail_url(booking.pk, next_url))
+    status = form.cleaned_data["statut"]
+    try:
+        set_attendance(
+            booking_id=booking.pk,
+            expected_version=form.cleaned_data["version"],
+            actor=Actor.staff(request.user),
+            status=status,
+        )
+    except VersionConflict:
+        messages.error(request, VERSION_MESSAGE)
+        return redirect(detail_url(booking.pk, next_url))
+    except BookingError as error:  # annulé, pas encore commencé…
+        messages.error(request, error.message)
+        return redirect(detail_url(booking.pk, next_url))
+    log_action(request, "staff_booking_attendance", booking.pk, status=status)
+    labels = {"attended": "Honoré", "absent": "Absent", "confirmed": "À renseigner"}
+    messages.success(request, f"La présence a été enregistrée : {labels[status]}.")
+    return finish(request, booking.pk, next_url)
+
+
+# ---------------------------------------------------------------------------
+# Lien personnel de la famille (EF-06)
+# ---------------------------------------------------------------------------
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def booking_link(request, pk):
+    """Révocation du lien personnel, avec l'option d'en envoyer un nouveau à la famille."""
+    booking = get_visible_booking(request, pk)
+    next_url = next_url_of(request)
+    refused = refuse_unless_manager(request, booking, "link")
+    if refused:
+        return refused
+    if booking.anonymized_at is not None or booking.status == Booking.Status.CANCELLED:
+        messages.error(request, "Le lien personnel d'un rendez-vous annulé ou effacé n'est plus utile.")
+        return redirect(detail_url(booking.pk, next_url))
+    link_active = PersonalLink.objects.filter(booking_id=booking.pk, revoked_at__isnull=True).exists()
+
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        form = LinkForm(request.POST)
+        if form.has_error("version"):
+            messages.error(request, STALE_PAGE_MESSAGE)
+            return redirect(detail_url(booking.pk, next_url))
+        if form.is_valid():
+            if form.cleaned_data["version"] != booking.version:
+                messages.error(request, VERSION_MESSAGE)
+                return redirect(detail_url(booking.pk, next_url))
+            send_new = form.cleaned_data["nouveau_lien"]
+            try:
+                revoke_link(booking_id=booking.pk, actor=Actor.staff(request.user), send_new=send_new)
+            except BookingError as error:
+                messages.error(request, error.message)
+                return redirect(detail_url(booking.pk, next_url))
+            log_action(request, "staff_link_revoked", booking.pk, new_link_sent=send_new)
+            if send_new:
+                messages.success(
+                    request, "Le lien personnel a été remplacé. La famille reçoit un e-mail avec le nouveau lien."
+                )
+            else:
+                messages.success(request, "Le lien personnel a été révoqué. L'ancien lien ne fonctionne plus.")
+            return finish(request, booking.pk, next_url)
+    else:
+        form = LinkForm(initial={"version": booking.version, "nouveau_lien": not link_active})
+
+    context = {
+        "nav_section": nav_section_for(next_url),
+        "booking": booking_header(booking, timeutils.now()),
+        "booking_id": booking.pk,
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else [],
+        "link_active": link_active,
+        "next_url": next_url,
+        "detail_url": detail_url(booking.pk, next_url),
+    }
+    return render(request, "staff/booking_link.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Saisie d'un rendez-vous par un agent (téléphone, guichet)
+# ---------------------------------------------------------------------------
+
+KEY_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+
+
+def idempotency_key(user, token):
+    """Clé qui protège du double clic : le même formulaire envoyé deux fois ne crée qu'un rendez-vous."""
+    if not KEY_PATTERN.match(token or ""):
+        return None
+    return f"staff-{user.pk}-{token}"
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def booking_create(request):
+    """Choix du professeur, du jour et d'un créneau libre, puis saisie des informations de l'élève."""
+    snapshot = permissions_of(request)
+    teachers = [t for t in managed_teachers(request) if t.active]
+    next_url = next_url_of(request)
+    if not teachers:
+        return message_page(
+            request,
+            403,
+            "Saisie non autorisée",
+            "Vous ne gérez aucun planning : vous ne pouvez pas enregistrer de rendez-vous.",
+            nav_section="bookings",
+        )
+
+    form = None
+    if request.method == "POST":
+        limited = too_many_actions(request, "create")
+        if limited:
+            return limited
+        form = BookingCreateForm(request.POST)
+        if form.is_valid():
+            teacher_id = form.cleaned_data["prof"]
+            if teacher_id not in snapshot.managed or teacher_id not in {t.pk for t in teachers}:
+                security.log_event(
+                    "staff_action_refused", request, user=request.user, teacher=teacher_id, action="create"
+                )
+                return message_page(
+                    request,
+                    403,
+                    "Saisie non autorisée",
+                    "Vous ne pouvez pas enregistrer de rendez-vous pour ce professeur.",
+                    nav_section="bookings",
+                )
+            values = form.student_values()
+            student = StudentInput(
+                student_last_name=values["student_last_name"],
+                student_first_name=values["student_first_name"],
+                email=values["email"],
+                instrument=values["instrument"],
+                class_name=values.get("class_name", ""),
+                phone=values.get("phone", ""),
+            )
+            try:
+                created, is_new = create_booking(
+                    teacher_id=teacher_id,
+                    starts_at=form.cleaned_data["creneau"],
+                    student=student,
+                    idempotency_key=idempotency_key(request.user, request.POST.get("cle")),
+                    actor=Actor.staff(request.user),
+                )
+            except (SlotUnavailable, LimitReached) as error:
+                # La saisie reste à l'écran ; la liste des créneaux ci-dessous est recalculée.
+                form.add_error(None, error.message)
+            except BookingError as error:
+                form.add_error(None, error.message)
+            else:
+                if is_new:
+                    log_action(request, "staff_booking_created", created.pk, teacher=teacher_id)
+                messages.success(
+                    request,
+                    "Le rendez-vous a été enregistré. "
+                    "La famille reçoit un e-mail de confirmation avec son lien personnel.",
+                )
+                return redirect(detail_url(created.pk, next_url))
+        source = request.POST
+    else:
+        source = request.GET
+
+    day_form = DayChoiceForm(source, teachers=teachers)
+    day_form.is_valid()
+    chosen = day_form.cleaned_data.get("prof") or (str(teachers[0].pk) if len(teachers) == 1 else "")
+    teacher = next((t for t in teachers if str(t.pk) == chosen), None)
+    now = timeutils.now()
+    picker = None
+    if teacher is not None:
+        picker = slots.build_slot_picker(
+            teacher,
+            chosen_day=day_form.cleaned_data.get("jour"),
+            default_day=timeutils.local_today(now),
+            duration=teacher.default_duration,
+            now=now,
+            settings=SiteSettings.load(),
+            query_for=picker_query(teacher.pk, next_url),
+            enforce_horizon=True,  # comme pour les familles : create_booking applique l'horizon
+        )
+    if form is None:
+        form = BookingCreateForm(initial={"prof": teacher.pk if teacher else ""})
+    context = {
+        "nav_section": "bookings",
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else day_form.error_list(),
+        "day_form": day_form,
+        "picker": picker,
+        "target": teacher,
+        "teachers": teachers,
+        "page_url": reverse("staff:booking_create"),
+        "next_url": next_url,
+        "key": uuid.uuid4().hex,
+        "chosen_slot": request.POST.get("creneau", "") if request.method == "POST" else "",
+        "back_url": next_url or reverse("staff:agenda"),
+    }
+    return render(request, "staff/booking_create.html", context)

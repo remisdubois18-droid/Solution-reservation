@@ -1,0 +1,39 @@
+{% extends "accounts/base.html" %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Activer la double authentification{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout setup-layout">
+    <div class="login-header">
+      <div class="eyebrow">Connexion&nbsp;: étape 2 sur 2</div>
+      <h1>Activer la double authentification</h1>
+      <p>Bonjour {{ pending_user.full_name }}. Pour protéger les données des élèves, l'accès à l'espace agents demande un code temporaire en plus du mot de passe. Cette activation ne se fait qu'une seule fois.</p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <div class="panel setup-panel">
+      <ol class="setup-steps">
+        <li>
+          <h2>Installez une application d'authentification</h2>
+          <p>Sur votre téléphone, installez par exemple FreeOTP, Aegis, Google Authenticator ou Microsoft Authenticator.</p>
+        </li>
+        <li>
+          <h2>Ajoutez le compte du conservatoire</h2>
+          <p>Dans l'application, choisissez «&nbsp;Ajouter un compte&nbsp;», puis scannez ce code QR.</p>
+          <div class="qr-box" role="img" aria-label="Code QR à scanner avec l'application d'authentification">{{ qr_svg }}</div>
+          <p>Vous ne pouvez pas scanner le code&nbsp;? Choisissez la saisie manuelle dans l'application, puis indiquez cette clé (type «&nbsp;basé sur le temps&nbsp;»)&nbsp;:</p>
+          <p class="totp-secret" translate="no"><span class="sr-only">Clé secrète&nbsp;: </span>{{ secret_text }}</p>
+          <p class="subtle">Gardez cette clé pour vous seul&nbsp;: elle donne accès à vos codes.</p>
+        </li>
+        <li>
+          <h2>Confirmez avec un code</h2>
+          <form method="post" action="{% url 'accounts:mfa_setup' %}" novalidate>
+            {% csrf_token %}
+            {% include "accounts/_field.html" with field=form.code %}
+            <button class="button full" type="submit">Activer et me connecter {% icon "arrow" %}</button>
+          </form>
+        </li>
+      </ol>
+    </div>
+    <p class="login-footer"><a class="link-action" href="{% url 'accounts:login' %}">Annuler et revenir à la connexion</a></p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,444 @@
+/* PRJ-RESCO — pages d'administration.
+ *
+ * Complète core/static/resco/css/app.css (mêmes variables, mêmes composants : .panel, .field, .button,
+ * .stat-card, .status-badge, .table-panel…). On ne définit ici que ce qui manque, et on agrandit les
+ * textes et les zones à toucher (au moins 44 px) : ces pages servent aussi sur téléphone.
+ * Les règles sont limitées à « main » pour ne pas modifier l'en-tête commun.
+ */
+
+/* --- Lisibilité et zones à toucher ---------------------------------------------- */
+.admin-page main .eyebrow {
+  font-size:12px;
+}
+.admin-page main .page-heading p,
+.admin-page main .view-title p {
+  font-size:14px;
+}
+.admin-page main .field label,
+.admin-page main .choice-group legend {
+  font-size:14px;
+}
+.admin-page main .field-help,
+.admin-page main .form-note,
+.admin-page main .subtle {
+  font-size:13px;
+  line-height:1.6;
+}
+.admin-page main input,
+.admin-page main select,
+.admin-page main textarea {
+  font-size:16px; /* 16 px minimum : évite le zoom automatique des navigateurs sur téléphone */
+  min-height:44px;
+}
+.admin-page main textarea {
+  min-height:96px;
+}
+.admin-page main input[type=checkbox],
+.admin-page main input[type=radio] {
+  width:22px;
+  height:22px;
+  min-height:22px;
+  flex:0 0 auto;
+  margin:0;
+}
+.admin-page main input[aria-invalid="true"],
+.admin-page main select[aria-invalid="true"],
+.admin-page main textarea[aria-invalid="true"] {
+  border:2px solid var(--red);
+}
+.admin-page main .button,
+.admin-page main .button.small-button {
+  min-height:44px;
+  font-size:14px;
+  padding:9px 14px;
+}
+.admin-page main .text-button {
+  min-height:44px;
+  font-size:14px;
+  text-decoration:underline;
+}
+.admin-page main .errorlist {
+  font-size:14px;
+}
+.admin-page main .error-prefix {
+  font-weight:700;
+}
+.admin-page main .error-summary a {
+  color:inherit;
+  text-decoration:underline;
+}
+/* Les liens au milieu d'un texte restent soulignés : la couleur seule ne suffit pas. */
+.admin-page main p a:not(.button),
+.admin-page main li a:not(.button):not(.quick-link),
+.admin-page main .back-link {
+  text-decoration:underline;
+}
+.admin-page main .back-link {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+}
+.admin-page main .table-scroll:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:-3px;
+}
+
+/* --- Rubriques de l'administration ----------------------------------------------- */
+.admin-tabs {
+  display:flex;
+  flex-wrap:wrap;
+  gap:2px 6px;
+  border-bottom:1px solid var(--line);
+  margin-bottom:22px;
+}
+.admin-tabs a {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-height:44px;
+  padding:8px 14px;
+  border-bottom:3px solid transparent;
+  border-radius:7px 7px 0 0;
+  color:var(--muted);
+  font-size:14px;
+  text-decoration:none;
+}
+.admin-tabs a:hover {
+  background:#efedf0;
+  color:var(--plum);
+  text-decoration:none;
+}
+.admin-tabs a[aria-current="page"] {
+  border-bottom-color:var(--plum);
+  color:var(--plum);
+  font-weight:650;
+}
+.sub-tabs {
+  margin-top:-6px;
+}
+
+/* --- Tableau de bord --------------------------------------------------------------- */
+.admin-page main .stat-label {
+  font-size:14px;
+  font-weight:600;
+  margin:0;
+  letter-spacing:0;
+}
+.admin-page main .stat-number {
+  margin:10px 0 6px;
+}
+.admin-page main .stat-context {
+  font-size:13px;
+  line-height:1.5;
+  margin:0 0 8px;
+}
+.quick-section {
+  margin-top:26px;
+}
+.quick-links {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));
+  gap:13px;
+}
+.quick-link {
+  display:flex;
+  gap:12px;
+  align-items:flex-start;
+  height:100%;
+  padding:16px 18px;
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:11px;
+  color:var(--ink);
+}
+.quick-link:hover {
+  border-color:#a88fa2;
+  background:var(--plum-wash);
+  text-decoration:none;
+}
+.quick-link svg {
+  margin-top:2px;
+  color:var(--plum);
+}
+.quick-link strong {
+  display:block;
+  color:var(--plum);
+  font-size:15px;
+}
+.quick-link span span {
+  display:block;
+  font-size:13px;
+  color:var(--muted);
+  line-height:1.5;
+}
+
+/* --- Tableaux ---------------------------------------------------------------------- */
+.admin-page main table {
+  font-size:14px;
+}
+.admin-page main th {
+  font-size:12px;
+}
+.admin-page main tbody th[scope="row"] {
+  background:transparent;
+  color:var(--ink);
+  font-size:14px;
+  font-weight:400;
+  letter-spacing:0;
+  text-align:left;
+  white-space:normal;
+  border-bottom:1px solid #eeebef;
+}
+.admin-page main tbody tr:last-child th[scope="row"] {
+  border-bottom:0;
+}
+.admin-page main .cell-primary {
+  display:block;
+  font-size:14px;
+}
+.admin-page main .cell-secondary {
+  display:block;
+  font-size:12px;
+}
+.admin-page main .status-badge {
+  font-size:12px;
+  margin:0 4px 4px 0;
+}
+/* Textes un peu plus foncés que dans la feuille commune, pour atteindre le contraste de 4,5 : 1. */
+.admin-page main .status-badge.inactive,
+.admin-page main .status-badge.cancelled {
+  color:#5f5764;
+}
+.admin-page main .contact-hidden {
+  color:var(--muted);
+  font-size:12px;
+}
+.admin-page main ::placeholder {
+  color:#6f6a73;
+  opacity:1;
+}
+.admin-page main .mail-error {
+  font-size:12px;
+}
+.admin-page main .table-footer {
+  font-size:12px;
+}
+.stacked-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  justify-content:flex-end;
+}
+.stacked-actions form {
+  margin:0;
+}
+.swatch {
+  display:inline-block;
+  width:16px;
+  height:16px;
+  margin-right:8px;
+  border:1px solid #0000004d;
+  border-radius:50%;
+  vertical-align:-2px;
+}
+.swatch-large {
+  width:28px;
+  height:28px;
+  margin-right:12px;
+  vertical-align:middle;
+}
+.detail-lines {
+  list-style:none;
+  margin:0;
+  padding:0;
+  font-size:13px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.pager {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  margin:18px 0 0;
+}
+
+/* --- Formulaires --------------------------------------------------------------------- */
+.admin-form .form-section {
+  padding-bottom:18px;
+  margin-bottom:22px;
+  border-bottom:1px solid var(--line);
+}
+.admin-form .form-section h2 {
+  font-size:17px;
+  margin-bottom:14px;
+}
+.narrow-form {
+  max-width:560px;
+}
+.choice-group {
+  border:0;
+  padding:0;
+  margin:0 0 15px;
+  min-width:0;
+}
+.choice-group legend {
+  padding:0;
+  margin-bottom:6px;
+  font-weight:600;
+  color:#46404a;
+}
+.choice-list {
+  display:grid;
+  gap:2px;
+  margin-top:4px;
+}
+.admin-page main .field .checkbox-row,
+.admin-page main .choice-list .checkbox-row {
+  margin:0;
+  font-size:14px;
+}
+.admin-page main .checkbox-row label {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:44px;
+  font-size:14px;
+  font-weight:400;
+  line-height:1.4;
+  color:var(--ink);
+  cursor:pointer;
+}
+.color-check {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4px;
+  margin:-4px 0 15px;
+  font-size:13px;
+  color:var(--muted);
+}
+.admin-page main input[type=color] {
+  width:96px;
+  padding:4px;
+}
+.code-box {
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  font-size:13px;
+  line-height:1.6;
+  white-space:pre;
+  overflow:auto;
+}
+.admin-page main .code-box {
+  font-size:14px;
+}
+.copy-status {
+  color:var(--green);
+  font-size:14px;
+  font-weight:600;
+}
+
+/* --- Blocs d'information --------------------------------------------------------------- */
+.detail-list {
+  display:grid;
+  margin:0;
+}
+.detail-list > div {
+  display:grid;
+  grid-template-columns:minmax(150px,230px) minmax(0,1fr);
+  gap:4px 16px;
+  padding:11px 0;
+  border-bottom:1px solid #eeebef;
+}
+.detail-list > div:last-child {
+  border-bottom:0;
+}
+.detail-list dt {
+  font-size:14px;
+  font-weight:600;
+  color:#46404a;
+}
+.detail-list dd {
+  margin:0;
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+.action-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.action-list li {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  padding:16px 0;
+  border-bottom:1px solid var(--line);
+}
+.action-list li:last-child {
+  border-bottom:0;
+}
+.action-list p {
+  margin:4px 0 0;
+  max-width:62ch;
+  font-size:13px;
+  color:var(--muted);
+}
+.action-list form {
+  margin:0;
+}
+.plain-list,
+.step-list {
+  margin:0 0 1rem;
+  padding-left:22px;
+  line-height:1.7;
+}
+.plain-list li,
+.step-list li {
+  margin-bottom:6px;
+}
+.confirm-panel {
+  max-width:680px;
+}
+.list-section + .list-section {
+  margin-top:10px;
+}
+.add-form {
+  margin-top:14px;
+  max-width:560px;
+}
+.add-form h3 {
+  font-size:16px;
+}
+
+/* --- Téléphone ---------------------------------------------------------------------------- */
+@media (max-width:620px) {
+  .detail-list > div {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .action-list li {
+    flex-direction:column;
+    align-items:stretch;
+    gap:12px;
+  }
+  .action-list .button {
+    width:100%;
+  }
+  .admin-tabs a {
+    padding:8px 10px;
+  }
+  .stacked-actions {
+    justify-content:flex-start;
+  }
+}
+
+@media (max-width:480px) {
+  .admin-page main .stat-grid {
+    grid-template-columns:minmax(0,1fr);
+  }
+}

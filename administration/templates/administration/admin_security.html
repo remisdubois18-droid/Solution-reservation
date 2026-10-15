@@ -1,0 +1,47 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <form class="filter-bar" method="get" role="search" aria-label="Filtrer le journal">
+    <div class="field">
+      <label for="{{ filter_form.kind.id_for_label }}">{{ filter_form.kind.label }}</label>
+      {{ filter_form.kind }}
+    </div>
+    <button class="button" type="submit">Filtrer</button>
+    {% if filtered %}<a class="button secondary" href="{% url 'administration:security' %}">Effacer le filtre</a>{% endif %}
+  </form>
+
+  {% if rows %}
+    <section class="panel table-panel">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau du journal de sécurité">
+        <table>
+          <caption class="sr-only">Derniers événements de sécurité, du plus récent au plus ancien</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date et heure</th>
+              <th scope="col">Événement</th>
+              <th scope="col">Compte concerné</th>
+              <th scope="col">Adresse IP</th>
+              <th scope="col">Détails</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <th scope="row" class="cell-nowrap"><span class="cell-primary">{{ row.event.at|date:"d/m/Y" }}</span><span class="cell-secondary">{{ row.event.at|date:"H:i:s" }}</span></th>
+                <td>{{ row.label }}</td>
+                <td>{% if row.event.user %}<span class="cell-primary">{{ row.event.user.full_name }}</span><span class="cell-secondary">{{ row.event.user.email }}</span>{% else %}<span class="cell-secondary">Aucun</span>{% endif %}</td>
+                <td class="cell-nowrap">{% if row.event.ip %}{{ row.event.ip }}{% else %}<span class="cell-secondary">Inconnue</span>{% endif %}</td>
+                <td>{% if row.lines %}<ul class="detail-lines">{% for line in row.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<span class="cell-secondary">Aucun détail</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="table-footer"><span>{{ rows|length }} événement{{ rows|length|pluralize }} affiché{{ rows|length|pluralize }} (au plus {{ limit }}).</span></div>
+    </section>
+  {% else %}
+    <div class="panel empty-state">
+      <h3>Aucun événement</h3>
+      <p>{% if filtered %}Aucun événement de ce type n'a été enregistré.{% else %}Le journal est vide pour le moment.{% endif %}</p>
+    </div>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,16 @@
+# =============================================================================
+# PRJ-RESCO — purge nocturne des données personnelles périmées.
+# =============================================================================
+[Unit]
+Description=PRJ-RESCO — purge nocturne (RGPD)
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+# Délai aléatoire de 15 minutes au plus : évite de tomber pile en même temps que d'autres tâches de la nuit.
+RandomizedDelaySec=15min
+# Si le serveur était éteint à 03h15, la purge est faite au démarrage suivant.
+Persistent=true
+Unit=resco-purge.service
+
+[Install]
+WantedBy=timers.target

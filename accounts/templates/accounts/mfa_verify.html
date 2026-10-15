@@ -1,0 +1,24 @@
+{% extends "accounts/base.html" %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Vérification en deux étapes{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Connexion&nbsp;: étape 2 sur 2</div>
+      <h1>Vérification en deux étapes</h1>
+      <p>Bonjour {{ pending_user.full_name }}. Ouvrez l'application d'authentification de votre téléphone et saisissez le code à 6&nbsp;chiffres affiché pour le conservatoire.</p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <form class="panel" method="post" action="{% url 'accounts:mfa_verify' %}" novalidate>
+      {% csrf_token %}
+      {% include "accounts/_field.html" with field=form.code %}
+      <button class="button full" type="submit">Valider {% icon "arrow" %}</button>
+      <p class="form-note">Le code change toutes les 30&nbsp;secondes. Il ne peut servir qu'une seule fois.</p>
+    </form>
+    <p class="login-footer">
+      Téléphone perdu ou application effacée&nbsp;? Contactez votre administrateur&nbsp;: il pourra réinitialiser votre double authentification.<br>
+      <a class="link-action" href="{% url 'accounts:login' %}">Recommencer la connexion</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

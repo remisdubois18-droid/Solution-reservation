@@ -1,0 +1,47 @@
+# =============================================================================
+# PRJ-RESCO — mises à jour proposées automatiquement par Dependabot (une fois par semaine).
+#
+# Chaque proposition est une demande de fusion : l'intégration continue (ci.yml) la teste. Si tout
+# est au vert, on la fusionne, puis on livre une nouvelle version (docs/exploitation/mise-a-jour.md).
+# Les mises à jour de sécurité de Django sont proposées en priorité par GitHub, hors de ce calendrier.
+# =============================================================================
+version: 2
+updates:
+  # Bibliothèques Python : Dependabot reconnaît le couple requirements.in / requirements.txt et
+  # régénère les empreintes (pip-compile).
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    open-pull-requests-limit: 5
+    labels:
+      - "dépendances"
+    groups:
+      outils-de-developpement:
+        patterns:
+          - "ruff"
+          - "pip-audit"
+          - "coverage"
+          - "pip-tools"
+          - "shellcheck-py"
+          - "playwright"
+          - "axe-playwright-python"
+    ignore:
+      # Django reste sur la version à support long 5.2 jusqu'au passage planifié à la LTS suivante
+      # (docs/reprise-developpeur.md) : pas de proposition de saut de version majeure.
+      - dependency-name: "django"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # Actions GitHub utilisées par les workflows.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    labels:
+      - "dépendances"

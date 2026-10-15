@@ -1,0 +1,22 @@
+{% extends "administration/availability_base.html" %}
+{% comment %}
+Confirmation d'une suppression. Un GET affiche seulement cette page ; la suppression a lieu à l'envoi du formulaire
+(POST protégé par le jeton CSRF).
+{% endcomment %}
+{% block availability_content %}
+  <a class="back-link" href="{{ cancel_url }}">{% icon "left" %} Retour aux disponibilités</a>
+  <section class="panel panel-padded confirm-panel" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Avant de confirmer</h2>
+    <p><strong>{{ lead }}</strong></p>
+    <ul class="plain-list">
+      {% for point in points %}<li>{{ point }}</li>{% endfor %}
+    </ul>
+    <form method="post">
+      {% csrf_token %}
+      <div class="button-row">
+        <button class="button danger" type="submit">{{ submit_label }}</button>
+        <a class="button secondary" href="{{ cancel_url }}">Annuler</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

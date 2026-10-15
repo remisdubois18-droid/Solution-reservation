@@ -1,0 +1,26 @@
+{% extends "accounts/base.html" %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Connexion{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Espace réservé aux agents</div>
+      <h1>Connexion au conservatoire</h1>
+      <p>Consultez les rendez-vous et gérez votre planning selon vos habilitations.</p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <form class="panel" method="post" action="{% url 'accounts:login' %}" novalidate>
+      {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="suite" value="{{ next_url }}">{% endif %}
+      {% include "accounts/_field.html" with field=form.email %}
+      {% include "accounts/_field.html" with field=form.password %}
+      <button class="button full" type="submit">Se connecter {% icon "arrow" %}</button>
+      <p class="form-note">Une double authentification vous sera demandée à l'étape suivante. Après plusieurs essais infructueux, la connexion est suspendue quelques minutes.</p>
+    </form>
+    <p class="login-footer">
+      <a class="link-action" href="{% url 'accounts:password_reset_request' %}">Mot de passe oublié&nbsp;?</a><br>
+      Pour obtenir un compte, contactez votre administrateur.
+    </p>
+  </div>
+</div>
+{% endblock %}

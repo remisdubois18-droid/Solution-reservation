@@ -1,0 +1,391 @@
+"""Formulaires de l'espace agents.
+
+Tout ce qui vient du navigateur (paramètres d'adresse, champs de formulaire) est
+validé ici, jamais directement dans les vues. Les formulaires de filtre sont
+envoyés en GET : une valeur invalide ne bloque pas la page, elle est signalée et
+la valeur par défaut est utilisée.
+"""
+
+import datetime as dt
+import re
+import unicodedata
+
+from django import forms
+from django.core.exceptions import ValidationError
+
+from core import timeutils
+from core.models import Booking, Instrument, SchoolClass
+from core.services.booking import EDITABLE_FIELDS
+
+# Catégories Unicode refusées dans un texte d'une ligne : contrôle (retour à la ligne, tabulation…),
+# mise en forme invisible, séparateurs de ligne et caractères non attribués.
+FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
+# Un tableur interprète une cellule qui commence par l'un de ces signes comme une formule (export, EF-22).
+FORMULA_STARTS = "=+-@"
+PHONE_ALLOWED = re.compile(r"[0-9+()./ -]+")
+PHONE_MIN_DIGITS = 6
+PHONE_MAX_DIGITS = 15
+
+# Les dates des filtres restent dans une plage raisonnable (évite les dépassements de calcul).
+MIN_DATE = dt.date(2000, 1, 1)
+MAX_DATE = dt.date(2100, 12, 31)
+
+DATE_ERROR = "Cette date n'est pas valide. Saisissez-la sous la forme 25/10/2026."
+HIDDEN_FIELD_ERROR = "Le formulaire n'est plus à jour. Choisissez de nouveau le professeur et le créneau."
+
+
+def date_field(label, required=False):
+    return forms.DateField(
+        label=label,
+        required=required,
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+        error_messages={"invalid": DATE_ERROR, "required": "Indiquez une date."},
+    )
+
+
+class ErrorSummaryMixin:
+    """Liste des erreurs pour le résumé placé en tête de formulaire (accessibilité)."""
+
+    def error_list(self):
+        """[(identifiant du champ, libellé, message), …] ; identifiant vide pour une erreur générale."""
+        entries = []
+        for name, errors in self.errors.items():
+            for message in errors:
+                if name == "__all__":
+                    entries.append(("", "", message))
+                elif not isinstance(self.fields[name].widget, forms.HiddenInput):
+                    entries.append((self[name].id_for_label, self.fields[name].label or name, message))
+                elif name != "version":
+                    # Champ caché invalide (formulaire modifié ou périmé) : rien à corriger, on le dit simplement.
+                    entries.append(("", "", HIDDEN_FIELD_ERROR))
+        return entries
+
+
+class OneLineField(forms.CharField):
+    """Champ texte d'une ligne : sans caractères de contrôle, espaces superflus retirés."""
+
+    def to_python(self, value):
+        text = super().to_python(value)  # retire déjà les espaces en début et en fin
+        if not text:
+            return text
+        if any(unicodedata.category(char) in FORBIDDEN_CATEGORIES for char in text):
+            raise ValidationError("Ce champ contient un caractère non autorisé.", code="forbidden_character")
+        text = " ".join(text.split())
+        if text[0] in FORMULA_STARTS:
+            raise ValidationError("Ce champ ne peut pas commencer par = + - ou @.", code="formula_start")
+        return text
+
+
+class StrictCheckbox(forms.CheckboxInput):
+    """Case à cocher d'un filtre : seules les valeurs « 1 », « on » et « true » comptent comme cochées."""
+
+    def value_from_datadict(self, data, files, name):
+        return data.get(name) in ("1", "on", "true")
+
+
+# ---------------------------------------------------------------------------
+# Agenda et liste : filtres (GET)
+# ---------------------------------------------------------------------------
+
+
+def _teacher_choices(teachers, empty_label):
+    return [("", empty_label)] + [(str(teacher.pk), teacher.display_name) for teacher in teachers]
+
+
+def _check_date_range(value):
+    if value is not None and not MIN_DATE <= value <= MAX_DATE:
+        raise ValidationError(DATE_ERROR, code="invalid")
+    return value
+
+
+class AgendaFilterForm(ErrorSummaryMixin, forms.Form):
+    """Paramètres de l'agenda : ?semaine=AAAA-MM-JJ&prof=<id>&annules=1&vue=semaine|liste."""
+
+    semaine = date_field("Aller à la semaine du")
+    prof = forms.ChoiceField(label="Professeur", required=False)
+    annules = forms.BooleanField(label="Afficher les annulations", required=False, widget=StrictCheckbox)
+    # Pas de ChoiceField : une valeur inconnue revient simplement à la vue « semaine » (aucun champ visible à corriger).
+    vue = forms.CharField(label="Présentation", required=False, max_length=20)
+
+    def __init__(self, *args, teachers, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Seuls les professeurs visibles par l'agent sont proposés (et acceptés).
+        self.fields["prof"].choices = _teacher_choices(teachers, "Tous les professeurs")
+        self.fields["prof"].error_messages["invalid_choice"] = "Ce professeur n'est pas disponible."
+
+    def clean_semaine(self):
+        return _check_date_range(self.cleaned_data["semaine"])
+
+    def clean_vue(self):
+        return "liste" if self.cleaned_data["vue"] == "liste" else "semaine"
+
+
+class BookingFilterForm(ErrorSummaryMixin, forms.Form):
+    """Filtres de la liste des réservations."""
+
+    STATUS_CHOICES = [
+        ("", "Tous les statuts"),
+        ("a_venir", "À venir"),
+        ("a_renseigner", "À renseigner"),
+        ("honore", "Honoré"),
+        ("absent", "Absent"),
+        ("annule", "Annulé"),
+    ]
+    SORT_CHOICES = [("date", "Du plus ancien au plus récent"), ("-date", "Du plus récent au plus ancien")]
+
+    du = date_field("Du")
+    au = date_field("Au")
+    prof = forms.ChoiceField(label="Professeur", required=False)
+    statut = forms.ChoiceField(label="Statut", required=False, choices=STATUS_CHOICES)
+    q = forms.CharField(
+        label="Rechercher un élève",
+        required=False,
+        max_length=100,
+        widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+    )
+    tri = forms.ChoiceField(label="Tri", required=False, choices=SORT_CHOICES)
+
+    def __init__(self, *args, teachers, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["prof"].choices = _teacher_choices(teachers, "Tous les professeurs")
+        self.fields["prof"].error_messages["invalid_choice"] = "Ce professeur n'est pas disponible."
+
+    def clean_du(self):
+        return _check_date_range(self.cleaned_data["du"])
+
+    def clean_au(self):
+        return _check_date_range(self.cleaned_data["au"])
+
+    def clean(self):
+        cleaned = super().clean()
+        du, au = cleaned.get("du"), cleaned.get("au")
+        if du and au and au < du:
+            self.add_error("au", "La date de fin doit être postérieure à la date de début.")
+        return cleaned
+
+
+class DayChoiceForm(ErrorSummaryMixin, forms.Form):
+    """Choix du professeur et du jour pour déplacer ou saisir un rendez-vous (GET)."""
+
+    jour = date_field("Aller à une date")
+    prof = forms.ChoiceField(label="Professeur", required=False)
+
+    def __init__(self, *args, teachers, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["prof"].choices = _teacher_choices(teachers, "Choisir un professeur")
+        self.fields["prof"].error_messages["invalid_choice"] = "Ce professeur n'est pas disponible."
+
+    def clean_jour(self):
+        return _check_date_range(self.cleaned_data["jour"])
+
+
+# ---------------------------------------------------------------------------
+# Informations de l'élève (modification et saisie par un agent)
+# ---------------------------------------------------------------------------
+
+
+def _list_choices(model, current, blank_label):
+    """Liste déroulante des valeurs actives d'un référentiel (instruments, classes).
+
+    La valeur actuelle du rendez-vous est toujours proposée, même si l'administrateur
+    l'a désactivée depuis : sinon on ne pourrait plus corriger les autres champs.
+    """
+    names = list(model.objects.filter(active=True).values_list("name", flat=True))
+    if not names:
+        return None
+    if current and current not in names:
+        names.append(current)
+    return [("", blank_label)] + [(name, name) for name in names]
+
+
+class StudentForm(ErrorSummaryMixin, forms.Form):
+    """Nom, instrument, classe et (selon les droits) coordonnées de l'élève (EF-03, EF-13)."""
+
+    student_last_name = OneLineField(
+        label="Nom de l'élève", max_length=120, error_messages={"required": "Indiquez le nom de l'élève."}
+    )
+    student_first_name = OneLineField(
+        label="Prénom de l'élève", max_length=120, error_messages={"required": "Indiquez le prénom de l'élève."}
+    )
+    instrument = OneLineField(
+        label="Instrument", max_length=80, error_messages={"required": "Indiquez l'instrument de l'élève."}
+    )
+    class_name = OneLineField(label="Classe", max_length=80, required=False)
+    email = forms.EmailField(
+        label="E-mail de contact",
+        max_length=254,
+        error_messages={
+            "required": "Indiquez une adresse e-mail pour prévenir la famille.",
+            "invalid": "Saisissez une adresse e-mail valide, par exemple prenom.nom@exemple.fr.",
+        },
+        widget=forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
+    )
+    phone = forms.CharField(
+        label="Téléphone",
+        max_length=40,
+        required=False,
+        widget=forms.TextInput(attrs={"type": "tel", "autocomplete": "off", "inputmode": "tel"}),
+    )
+
+    CONTACT_FIELDS = ("email", "phone")
+
+    def __init__(self, *args, with_contacts=True, current=None, **kwargs):
+        """`with_contacts=False` : les champs e-mail et téléphone n'existent pas du tout.
+
+        `current` : valeurs actuelles (instrument, classe) à conserver dans les listes déroulantes.
+        """
+        super().__init__(*args, **kwargs)
+        current = current or {}
+        if not with_contacts:
+            for name in self.CONTACT_FIELDS:
+                del self.fields[name]
+        self._use_list_if_any("instrument", Instrument, current.get("instrument", ""), "Choisir un instrument")
+        self._use_list_if_any("class_name", SchoolClass, current.get("class_name", ""), "Non précisée")
+
+    def _use_list_if_any(self, name, model, current, blank_label):
+        choices = _list_choices(model, current, blank_label)
+        if choices is None:
+            return  # aucune liste paramétrée : saisie libre
+        old = self.fields[name]
+        self.fields[name] = forms.ChoiceField(
+            label=old.label,
+            required=old.required,
+            choices=choices,
+            error_messages={
+                "required": old.error_messages.get("required", "Ce champ est obligatoire."),
+                "invalid_choice": "Choisissez une valeur dans la liste proposée.",
+            },
+        )
+
+    def clean_email(self):
+        email = self.cleaned_data["email"]
+        domain = email.rpartition("@")[2]
+        # « nom@localhost » est valide mais ne peut pas recevoir de courrier sur Internet.
+        if "." not in domain or email[0] in FORMULA_STARTS:
+            raise ValidationError(self.fields["email"].error_messages["invalid"], code="invalid")
+        return email
+
+    def clean_phone(self):
+        phone = " ".join(self.cleaned_data["phone"].split())
+        if not phone:
+            return ""
+        digits = sum(1 for char in phone if char in "0123456789")
+        if not PHONE_ALLOWED.fullmatch(phone) or not PHONE_MIN_DIGITS <= digits <= PHONE_MAX_DIGITS:
+            raise ValidationError(
+                "Saisissez un numéro de téléphone valide (chiffres, espaces et les signes + . - ( ) uniquement).",
+                code="invalid",
+            )
+        if phone[0] in FORMULA_STARTS and phone[0] != "+":
+            raise ValidationError("Saisissez un numéro de téléphone valide.", code="invalid")
+        return phone
+
+    def student_values(self):
+        """Valeurs validées des champs de l'élève présents dans le formulaire (clés = champs de Booking)."""
+        return {name: self.cleaned_data[name] for name in EDITABLE_FIELDS if name in self.fields}
+
+
+class VersionedForm(forms.Form):
+    """Base des formulaires d'action : porte le numéro de version du rendez-vous affiché.
+
+    Si le rendez-vous a changé depuis l'affichage de la page, le service refuse l'action
+    (VersionConflict) au lieu d'écraser la modification de quelqu'un d'autre.
+    """
+
+    version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+
+
+class BookingEditForm(StudentForm, VersionedForm):
+    pass
+
+
+class BookingCreateForm(StudentForm):
+    """Saisie d'un rendez-vous par un agent : élève + professeur + créneau choisis."""
+
+    prof = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    creneau = forms.CharField(max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."})
+
+    def clean_creneau(self):
+        starts_at = timeutils.parse_iso_datetime(self.cleaned_data["creneau"])
+        if starts_at is None:
+            raise ValidationError("Ce créneau n'est pas valide. Choisissez-en un autre.")
+        return starts_at
+
+
+class MoveForm(ErrorSummaryMixin, VersionedForm):
+    """Déplacement : professeur d'arrivée, créneau choisi, version affichée."""
+
+    prof = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    creneau = forms.CharField(max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."})
+
+    def clean_creneau(self):
+        starts_at = timeutils.parse_iso_datetime(self.cleaned_data["creneau"])
+        if starts_at is None:
+            raise ValidationError("Ce créneau n'est pas valide. Choisissez-en un autre.")
+        return starts_at
+
+
+class CancelForm(ErrorSummaryMixin, VersionedForm):
+    motif = OneLineField(
+        label="Motif de l'annulation",
+        required=False,
+        max_length=300,
+        help_text="Facultatif. Le motif figure dans l'historique et dans l'e-mail envoyé à la famille.",
+    )
+    prevenir = forms.BooleanField(label="Prévenir la famille par e-mail", required=False, initial=True)
+
+
+class AttendanceForm(ErrorSummaryMixin, VersionedForm):
+    statut = forms.ChoiceField(
+        choices=[
+            (Booking.Status.ATTENDED, "Honoré"),
+            (Booking.Status.ABSENT, "Absent"),
+            (Booking.Status.CONFIRMED, "À renseigner"),
+        ]
+    )
+
+
+class LinkForm(ErrorSummaryMixin, VersionedForm):
+    nouveau_lien = forms.BooleanField(
+        label="Envoyer un nouveau lien à la famille",
+        required=False,
+        help_text="La famille reçoit un e-mail contenant un nouveau lien personnel. L'ancien lien ne fonctionne plus.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Préférences de notification du professeur (EF-17)
+# ---------------------------------------------------------------------------
+
+
+class NotificationForm(ErrorSummaryMixin, forms.Form):
+    notification_email = forms.EmailField(
+        label="Adresse e-mail de notification",
+        required=False,
+        max_length=254,
+        help_text="Les messages sont envoyés à cette adresse.",
+        error_messages={"invalid": "Saisissez une adresse e-mail valide, par exemple prenom.nom@exemple.fr."},
+        widget=forms.EmailInput(attrs={"autocomplete": "email", "autocapitalize": "off"}),
+    )
+    notify_each_event = forms.BooleanField(
+        label="Un e-mail à chaque événement",
+        required=False,
+        help_text="Nouvelle réservation, déplacement ou annulation d'un de vos rendez-vous.",
+    )
+    notify_daily_digest = forms.BooleanField(
+        label="Un récapitulatif quotidien",
+        required=False,
+        help_text="Un seul message par jour avec les rendez-vous à venir.",
+    )
+    digest_hour = forms.TypedChoiceField(
+        label="Heure d'envoi du récapitulatif",
+        coerce=int,
+        choices=[(hour, f"{hour:02d} h") for hour in range(24)],
+        help_text="Heure de Paris.",
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        wants_mail = cleaned.get("notify_each_event") or cleaned.get("notify_daily_digest")
+        if wants_mail and not cleaned.get("notification_email") and "notification_email" not in self.errors:
+            self.add_error("notification_email", "Indiquez l'adresse e-mail qui doit recevoir ces messages.")
+        return cleaned

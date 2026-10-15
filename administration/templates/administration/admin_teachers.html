@@ -1,0 +1,86 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <div class="view-title">
+    <div>
+      <h2>Les professeurs</h2>
+      <p>{{ rows|length }} professeur{{ rows|length|pluralize }}. L'ordre ci-dessous est celui proposé aux familles.</p>
+    </div>
+    <div class="button-row">
+      <a class="button" href="{% url 'administration:teacher_create' %}">{% icon "plus" %} Ajouter un professeur</a>
+    </div>
+  </div>
+
+  {% if rows %}
+    <section class="panel table-panel">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des professeurs">
+        <table>
+          <caption class="sr-only">Professeurs, dans leur ordre d'affichage</caption>
+          <thead>
+            <tr>
+              <th scope="col">Professeur</th>
+              <th scope="col">Durée par défaut</th>
+              <th scope="col">Rendez-vous</th>
+              <th scope="col">État</th>
+              <th scope="col">Ordre</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              {% with teacher=row.teacher %}
+                <tr>
+                  <th scope="row">
+                    <span class="cell-primary"><span class="swatch" style="background:{{ row.color }}" aria-hidden="true"></span>{{ teacher.display_name }}</span>
+                    <span class="cell-secondary">{% if teacher.discipline %}{{ teacher.discipline }}{% else %}Discipline non précisée{% endif %}</span>
+                    <span class="cell-secondary">{% if teacher.notification_email %}{{ teacher.notification_email }}{% else %}Pas d'e-mail de notification{% endif %}</span>
+                  </th>
+                  <td class="cell-nowrap">{{ teacher.default_duration }} min</td>
+                  <td>
+                    {{ teacher.bookings_upcoming }} à venir
+                    <span class="cell-secondary">{{ teacher.bookings_total }} au total</span>
+                  </td>
+                  <td>{% if teacher.active %}<span class="status-badge active">Proposé aux familles</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}</td>
+                  <td>
+                    <div class="stacked-actions">
+                      <form method="post" action="{% url 'administration:teacher_move' pk=teacher.pk %}">
+                        {% csrf_token %}<input type="hidden" name="direction" value="up"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="button quiet small-button" type="submit"{% if row.is_first %} disabled{% endif %}>Monter<span class="sr-only"> {{ teacher.display_name }}</span></button>
+                      </form>
+                      <form method="post" action="{% url 'administration:teacher_move' pk=teacher.pk %}">
+                        {% csrf_token %}<input type="hidden" name="direction" value="down"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="button quiet small-button" type="submit"{% if row.is_last %} disabled{% endif %}>Descendre<span class="sr-only"> {{ teacher.display_name }}</span></button>
+                      </form>
+                    </div>
+                  </td>
+                  <td class="table-actions">
+                    <div class="stacked-actions">
+                      <a class="button quiet small-button" href="{% url 'administration:teacher_edit' pk=teacher.pk %}">Modifier<span class="sr-only"> {{ teacher.display_name }}</span></a>
+                      <a class="button quiet small-button" href="{% url 'administration:availability' %}?prof={{ teacher.pk }}">Gérer ses disponibilités<span class="sr-only"> ({{ teacher.display_name }})</span></a>
+                      <form method="post" action="{% url 'administration:teacher_toggle' pk=teacher.pk %}">
+                        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        {% if teacher.active %}
+                          <button class="button danger-quiet small-button" type="submit">Désactiver<span class="sr-only"> {{ teacher.display_name }}</span></button>
+                        {% else %}
+                          <button class="button secondary small-button" type="submit">Réactiver<span class="sr-only"> {{ teacher.display_name }}</span></button>
+                        {% endif %}
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              {% endwith %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% else %}
+    <div class="panel empty-state">
+      <h3>Aucun professeur enregistré</h3>
+      <p>Ajoutez un professeur, puis définissez ses disponibilités.</p>
+    </div>
+  {% endif %}
+  <div class="panel explainer">
+    <h3>Désactiver ou supprimer&nbsp;?</h3>
+    <p>Désactiver un professeur le retire du site public sans toucher à ses rendez-vous ni à son historique. La suppression définitive n'est possible que pour un professeur qui n'a jamais eu de rendez-vous, et n'est proposée que dans sa fiche.</p>
+  </div>
+{% endblock %}

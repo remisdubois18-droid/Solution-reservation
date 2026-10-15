@@ -1,0 +1,812 @@
+"""Formulaires de la partie « administration » (comptes, professeurs, listes, paramètres).
+
+Principes :
+- chaque formulaire valide TOUTES ses données côté serveur (le navigateur n'est jamais cru sur parole) ;
+- chaque champ est relié à son aide et à son message d'erreur par `aria-describedby` (accessibilité) ;
+- les règles de protection (« on ne retire pas le dernier administrateur ») sont écrites une seule fois,
+  dans `check_admin_guard`, et réutilisées par les formulaires et par les actions de désactivation.
+"""
+
+import hashlib
+import re
+
+from django import forms
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator
+from django.db.models import Max
+
+from core.models import OutboundEmail, SecurityEvent, SiteSettings, StaffUser, Teacher
+
+Role = StaffUser.Role
+Scope = StaffUser.ContactsScope
+
+NBSP = " "
+
+
+# ---------------------------------------------------------------------------
+# Accessibilité des formulaires
+# ---------------------------------------------------------------------------
+
+
+class AccessibleFormMixin:
+    """Relie chaque champ à son aide et à son erreur, et prépare le résumé d'erreurs.
+
+    Les identifiants posés ici (`aide-<champ>`, `erreur-<champ>`) sont ceux que
+    administration/admin_field.html donne aux blocs d'aide et d'erreur.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._link_fields()
+
+    def full_clean(self):
+        super().full_clean()
+        self._link_fields()
+
+    def add_error(self, field, error):
+        # Les vues ajoutent parfois une erreur après la validation : il faut alors relier le champ.
+        super().add_error(field, error)
+        self._link_fields()
+
+    def _link_fields(self):
+        errors = self._errors or {}
+        for name, field in self.fields.items():
+            if field.widget.use_fieldset:
+                # Cases à cocher et boutons radio : c'est le <fieldset> du gabarit qui est relié.
+                continue
+            html_name = self.add_prefix(name)
+            described_by = []
+            if field.help_text:
+                described_by.append(f"aide-{html_name}")
+            if name in errors:
+                described_by.append(f"erreur-{html_name}")
+                field.widget.attrs["aria-invalid"] = "true"
+            else:
+                field.widget.attrs.pop("aria-invalid", None)
+            if described_by:
+                field.widget.attrs["aria-describedby"] = " ".join(described_by)
+            else:
+                field.widget.attrs.pop("aria-describedby", None)
+
+    def error_list(self):
+        """Erreurs de champ sous la forme [(identifiant du champ, libellé, message), …] pour le résumé."""
+        entries = []
+        for name, messages in self.errors.items():
+            if name not in self.fields:
+                continue
+            for message in messages:
+                entries.append((self[name].auto_id, self.fields[name].label, message))
+        return entries
+
+    def general_errors(self):
+        """Erreurs qui ne concernent pas un champ en particulier."""
+        return list(self.non_field_errors())
+
+
+class TeacherChoiceMixin:
+    """Dans les listes de professeurs, signale ceux qui ne sont plus proposés au public."""
+
+    def label_from_instance(self, obj):
+        return obj.display_name if obj.active else f"{obj.display_name} (inactif)"
+
+
+class TeacherChoiceField(TeacherChoiceMixin, forms.ModelChoiceField):
+    pass
+
+
+class TeacherMultipleChoiceField(TeacherChoiceMixin, forms.ModelMultipleChoiceField):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Comptes des agents
+# ---------------------------------------------------------------------------
+
+
+class GuardError(Exception):
+    """Une règle de protection interdit l'opération. Le message est affichable tel quel."""
+
+
+def check_admin_guard(*, pk, role, is_active, new_role, new_active, acting_user, lock=False):
+    """Refuse de retirer le dernier administrateur actif, ou de se retirer soi-même ce rôle.
+
+    - pk, role, is_active : état ACTUEL du compte (tel qu'il est en base) ;
+    - new_role, new_active : état voulu ;
+    - lock=True : à utiliser dans une transaction juste avant d'enregistrer. Les lignes des
+      administrateurs sont alors verrouillées : si deux administrateurs essayaient en même temps
+      de se rétrograder l'un l'autre, le second serait refusé au lieu de laisser zéro administrateur.
+    """
+    if role != Role.ADMIN or not is_active:
+        return  # ce compte n'est pas un administrateur actif : rien à protéger
+    if new_role == Role.ADMIN and new_active:
+        return  # il le reste
+    if acting_user is not None and acting_user.pk == pk:
+        if not new_active:
+            raise GuardError("Vous ne pouvez pas désactiver votre propre compte.")
+        raise GuardError(
+            "Vous ne pouvez pas vous retirer vous-même le rôle d'administrateur. Demandez-le à un autre administrateur."
+        )
+    admins = StaffUser.objects.filter(role=Role.ADMIN, is_active=True)
+    if lock:
+        admins = admins.select_for_update()
+    if not [other for other in admins.values_list("pk", flat=True) if other != pk]:
+        raise GuardError(
+            "Ce compte est le dernier administrateur actif. Créez ou activez d'abord un autre "
+            "administrateur\u00a0: l'application ne doit jamais se retrouver sans administrateur."
+        )
+
+
+def account_snapshot(account):
+    """Photographie lisible des informations et des droits d'un compte (pour le journal « ancien → nouveau »)."""
+    if not account.pk:
+        return {}
+    return {
+        "email": account.email,
+        "full_name": account.full_name,
+        "role": account.get_role_display(),
+        "teacher": account.teacher.display_name if account.teacher_id else "aucun",
+        "all_teachers": "oui" if account.all_teachers else "non",
+        "perimeter": sorted(account.perimeter.values_list("display_name", flat=True)),
+        "extra_managed": sorted(account.extra_managed.values_list("display_name", flat=True)),
+        "contacts_scope": account.get_contacts_scope_display(),
+    }
+
+
+# Les deux familles de changements journalisées séparément.
+IDENTITY_FIELDS = ("email", "full_name")
+RIGHTS_FIELDS = ("role", "teacher", "all_teachers", "perimeter", "extra_managed", "contacts_scope")
+
+
+def snapshot_changes(before, after, fields):
+    """{champ: {"old": ancienne valeur, "new": nouvelle valeur}} pour les champs qui ont changé."""
+    return {
+        name: {"old": before.get(name), "new": after.get(name)}
+        for name in fields
+        if before.get(name) != after.get(name)
+    }
+
+
+class AccountForm(AccessibleFormMixin, forms.ModelForm):
+    """Création et modification d'un compte d'agent (e-mail, nom, rôle, périmètre, coordonnées)."""
+
+    class Meta:
+        model = StaffUser
+        fields = [
+            "email",
+            "full_name",
+            "role",
+            "teacher",
+            "contacts_scope",
+            "all_teachers",
+            "perimeter",
+            "extra_managed",
+        ]
+        field_classes = {
+            "teacher": TeacherChoiceField,
+            "perimeter": TeacherMultipleChoiceField,
+            "extra_managed": TeacherMultipleChoiceField,
+        }
+        labels = {
+            "email": "Adresse e-mail professionnelle",
+            "full_name": "Nom complet",
+            "role": "Rôle",
+            "teacher": "Professeur associé",
+            "contacts_scope": "Accès aux e-mails et aux téléphones des familles",
+            "all_teachers": "Tous les professeurs",
+            "perimeter": "Professeurs concernés",
+            "extra_managed": "Professeurs gérés en plus",
+        }
+        help_texts = {
+            "email": (
+                "C'est l'identifiant de connexion. L'invitation à créer son mot de passe est envoyée à cette adresse."
+            ),
+            "full_name": "Prénom et nom, tels qu'ils apparaîtront dans l'application.",
+            "role": (
+                "Lecteur\u00a0: consulte uniquement. "
+                "Professeur\u00a0: gère son agenda et voit les autres en lecture seule. "
+                "Gestionnaire\u00a0: gère les rendez-vous des professeurs de son périmètre. "
+                "Administrateur\u00a0: tous les droits, y compris cette partie."
+            ),
+            "teacher": (
+                "Obligatoire pour un compte Professeur\u00a0: c'est l'agenda sur lequel la personne arrive. "
+                "Facultatif pour les autres rôles."
+            ),
+            "contacts_scope": (
+                "Droit distinct de celui de voir l'agenda. Sans cette habilitation, les e-mails et "
+                "téléphones des familles restent masqués."
+            ),
+            "all_teachers": (
+                "Pour un lecteur ou un gestionnaire. Décochez pour limiter son périmètre à quelques professeurs. "
+                "Ignoré pour un professeur et pour un administrateur, qui voient tous les agendas."
+            ),
+            "perimeter": "Utilisé seulement si «\u00a0Tous les professeurs\u00a0» est décoché.",
+            "extra_managed": (
+                "Pour un compte Professeur\u00a0: agendas de collègues dont il peut aussi gérer les rendez-vous. "
+                "Ignoré pour les autres rôles."
+            ),
+        }
+        widgets = {
+            "email": forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
+            "full_name": forms.TextInput(attrs={"autocomplete": "off"}),
+            "contacts_scope": forms.RadioSelect,
+            "perimeter": forms.CheckboxSelectMultiple,
+            "extra_managed": forms.CheckboxSelectMultiple,
+        }
+        error_messages = {
+            "email": {
+                "required": "Indiquez l'adresse e-mail professionnelle de l'agent.",
+                "invalid": "Saisissez une adresse e-mail valide, par exemple prenom.nom@exemple.fr.",
+            },
+            "full_name": {"required": "Indiquez le nom complet de l'agent."},
+        }
+
+    def __init__(self, *args, acting_user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.acting_user = acting_user
+        # État du compte AVANT toute modification : sert aux garde-fous et au journal.
+        self.original = {"pk": self.instance.pk, "role": self.instance.role, "is_active": self.instance.is_active}
+        self.before = account_snapshot(self.instance)
+        self.fields["teacher"].empty_label = "Aucun"
+
+    # --- Validation ---------------------------------------------------------
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        same = StaffUser.objects.filter(email__iexact=email).exclude(pk=self.instance.pk)
+        if same.exists():
+            raise ValidationError("Un compte existe déjà avec cette adresse e-mail.")
+        return email
+
+    def clean_full_name(self):
+        name = " ".join(self.cleaned_data["full_name"].split())
+        if not name:
+            raise ValidationError("Indiquez le nom complet de l'agent.")
+        return name
+
+    def clean(self):
+        cleaned = super().clean()
+        role = cleaned.get("role")
+        if role is None:
+            return cleaned
+        teacher = cleaned.get("teacher")
+        scope = cleaned.get("contacts_scope")
+
+        # Cohérence entre le rôle et les autres champs.
+        if role == Role.PROFESSOR and not teacher and "teacher" not in self.errors:
+            self.add_error(
+                "teacher", "Un compte Professeur doit être associé à un professeur\u00a0: choisissez son agenda."
+            )
+        if role == Role.READER and scope == Scope.OWN:
+            self.add_error(
+                "contacts_scope",
+                "Un lecteur ne gère aucun rendez-vous\u00a0: choisissez «\u00a0Aucune coordonnée\u00a0» "
+                "ou «\u00a0Toutes les coordonnées\u00a0».",
+            )
+
+        # Les champs qui ne concernent pas le rôle choisi sont remis à leur valeur neutre : ainsi la base
+        # ne garde jamais de réglage « fantôme » qui prendrait effet à un futur changement de rôle.
+        if role in (Role.ADMIN, Role.PROFESSOR):
+            cleaned["all_teachers"] = True
+        if cleaned.get("all_teachers", True):
+            cleaned["perimeter"] = Teacher.objects.none()
+        elif role in (Role.READER, Role.MANAGER) and not cleaned.get("perimeter") and "perimeter" not in self.errors:
+            self.add_error(
+                "perimeter",
+                f"Choisissez au moins un professeur, ou cochez «{NBSP}Tous les professeurs{NBSP}».",
+            )
+        if role != Role.PROFESSOR:
+            cleaned["extra_managed"] = Teacher.objects.none()
+        elif teacher and cleaned.get("extra_managed") is not None:
+            cleaned["extra_managed"] = cleaned["extra_managed"].exclude(pk=teacher.pk)
+
+        # Garde-fou : dernier administrateur, auto-rétrogradation (revérifié au moment d'enregistrer).
+        if self.original["pk"]:
+            try:
+                check_admin_guard(
+                    pk=self.original["pk"],
+                    role=self.original["role"],
+                    is_active=self.original["is_active"],
+                    new_role=role,
+                    new_active=self.original["is_active"],
+                    acting_user=self.acting_user,
+                )
+            except GuardError as error:
+                self.add_error("role", str(error))
+        return cleaned
+
+    # --- Enregistrement -----------------------------------------------------
+
+    def save(self, commit=True):
+        """À appeler dans une transaction : le garde-fou est revérifié avec verrouillage avant d'écrire."""
+        if self.original["pk"]:
+            check_admin_guard(
+                pk=self.original["pk"],
+                role=self.original["role"],
+                is_active=self.original["is_active"],
+                new_role=self.cleaned_data["role"],
+                new_active=self.original["is_active"],
+                acting_user=self.acting_user,
+                lock=True,
+            )
+        elif self.instance._state.adding:
+            # Pas de mot de passe à la création : la personne le choisit via le lien d'invitation.
+            self.instance.set_unusable_password()
+        if not commit:
+            return super().save(commit=False)
+        account = super().save(commit=False)
+        if self.original["pk"]:
+            # On n'écrit QUE les champs du formulaire : une connexion ou un échec de connexion survenu pendant
+            # la saisie (compteur d'échecs, dernière connexion…) ne doit pas être écrasé par une copie périmée.
+            names = [name for name in self._meta.fields if name not in ("perimeter", "extra_managed")]
+            account.save(update_fields=names)
+        else:
+            account.save()
+        self.save_m2m()
+        return account
+
+
+class AccountFilterForm(forms.Form):
+    """Recherche et filtres de la liste des comptes (formulaire GET : il ne modifie rien)."""
+
+    STATES = [
+        ("", "Tous les états"),
+        ("active", "Actifs"),
+        ("inactive", "Désactivés"),
+        ("invited", "Invitation en attente"),
+        ("locked", "Verrouillés"),
+        ("no_mfa", "Double authentification à configurer"),
+    ]
+
+    q = forms.CharField(
+        label="Rechercher un agent",
+        max_length=100,
+        required=False,
+        help_text="",
+        widget=forms.TextInput(attrs={"type": "search", "autocomplete": "off"}),
+    )
+    role = forms.ChoiceField(label="Rôle", choices=[("", "Tous les rôles")] + Role.choices, required=False)
+    state = forms.ChoiceField(label="État", choices=STATES, required=False)
+
+
+# ---------------------------------------------------------------------------
+# Professeurs
+# ---------------------------------------------------------------------------
+
+# Rapport de contraste minimal (WCAG 2.2, niveau AA) pour du texte courant.
+MIN_CONTRAST = 4.5
+
+
+def relative_luminance(hex_color):
+    """Luminance relative d'une couleur « #rrggbb » (formule WCAG)."""
+    channels = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast_ratio(color_a, color_b):
+    """Rapport de contraste WCAG entre deux couleurs « #rrggbb » (de 1 à 21)."""
+    lighter, darker = sorted((relative_luminance(color_a), relative_luminance(color_b)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+class ColorInput(forms.TextInput):
+    """Sélecteur de couleur du navigateur ; sans lui, la couleur se saisit comme #76546e."""
+
+    input_type = "color"
+
+
+class TeacherForm(AccessibleFormMixin, forms.ModelForm):
+    """Création et modification d'un professeur."""
+
+    class Meta:
+        model = Teacher
+        fields = [
+            "display_name",
+            "discipline",
+            "default_duration",
+            "color",
+            "active",
+            "position",
+            "notification_email",
+            "notify_each_event",
+            "notify_daily_digest",
+            "digest_hour",
+        ]
+        labels = {
+            "display_name": "Nom affiché",
+            "discipline": "Discipline",
+            "default_duration": "Durée par défaut d'un rendez-vous (minutes)",
+            "color": "Couleur de repérage",
+            "active": "Proposé aux familles pour la réservation",
+            "position": "Ordre d'affichage",
+            "notification_email": "Adresse e-mail de notification",
+            "notify_each_event": "Un e-mail à chaque rendez-vous pris, déplacé ou annulé",
+            "notify_daily_digest": "Un récapitulatif quotidien",
+            "digest_hour": "Heure d'envoi du récapitulatif (0 à 23)",
+        }
+        help_texts = {
+            "display_name": "Le nom que les familles voient, par exemple «\u00a0Alice Martin\u00a0».",
+            "discipline": "Par exemple «\u00a0Violon\u00a0» ou «\u00a0Accompagnement piano\u00a0».",
+            "default_duration": (
+                "De 5 à 240 minutes. C'est aussi la durée des créneaux proposés aux familles. "
+                "Modifier cette durée ne change pas celle des rendez-vous déjà pris."
+            ),
+            "color": (
+                "Repère dans l'agenda et dans la légende. Le texte blanc doit rester lisible sur cette couleur "
+                f"(contraste d'au moins 4,5{NBSP}:{NBSP}1)."
+            ),
+            "active": (
+                "Décochez pour ne plus proposer ce professeur. Ses rendez-vous existants sont conservés\u00a0: "
+                "un professeur ne se supprime pas tant qu'il en a."
+            ),
+            "position": "Les petits nombres passent en premier. Vous pouvez aussi utiliser les boutons de la liste.",
+            "notification_email": "Sans adresse, aucun e-mail n'est envoyé à ce professeur.",
+            "notify_each_event": "",
+            "notify_daily_digest": "",
+            "digest_hour": "Heure de Paris. Utilisée seulement si le récapitulatif quotidien est coché.",
+        }
+        widgets = {
+            "color": ColorInput,
+            "notification_email": forms.EmailInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+        }
+        error_messages = {"display_name": {"required": "Indiquez le nom du professeur."}}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.before = teacher_snapshot(self.instance)
+        if not self.instance.pk:
+            # Un nouveau professeur passe en dernier par défaut.
+            last = Teacher.objects.aggregate(last=Max("position"))["last"]
+            self.initial["position"] = 0 if last is None else last + 1
+        self.fields["digest_hour"].widget.attrs.update({"min": "0", "max": "23"})
+        self.fields["default_duration"].widget.attrs.update({"min": "5", "max": "240"})
+
+    def clean_display_name(self):
+        name = " ".join(self.cleaned_data["display_name"].split())
+        if not name:
+            raise ValidationError("Indiquez le nom du professeur.")
+        return name
+
+    def clean_color(self):
+        color = self.cleaned_data["color"].strip().lower()
+        # Le modèle vérifie le format plus tard seulement : on le contrôle ici avant de calculer le contraste.
+        if not re.fullmatch(r"#[0-9a-f]{6}", color):
+            raise ValidationError("Choisissez une couleur au format #RRGGBB, par exemple #76546e.")
+        ratio = contrast_ratio(color, "#ffffff")
+        if ratio < MIN_CONTRAST:
+            shown = f"{ratio:.1f}".replace(".", ",")
+            raise ValidationError(
+                f"Cette couleur est trop claire\u00a0: le texte blanc y serait difficile à lire "
+                f"(contraste de {shown}{NBSP}:{NBSP}1, il faut au moins 4,5{NBSP}:{NBSP}1). "
+                "Choisissez une couleur plus foncée."
+            )
+        return color
+
+
+def teacher_snapshot(teacher):
+    """Valeurs d'un professeur suivies dans le journal."""
+    if not teacher.pk:
+        return {}
+    return {
+        "display_name": teacher.display_name,
+        "discipline": teacher.discipline,
+        "default_duration": teacher.default_duration,
+        "color": teacher.color,
+        "active": "oui" if teacher.active else "non",
+        "position": teacher.position,
+        "notification_email": teacher.notification_email,
+        "notify_each_event": "oui" if teacher.notify_each_event else "non",
+        "notify_daily_digest": "oui" if teacher.notify_daily_digest else "non",
+        "digest_hour": teacher.digest_hour,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Listes : instruments et classes
+# ---------------------------------------------------------------------------
+
+
+class ListItemForm(AccessibleFormMixin, forms.Form):
+    """Ajout (libellé seul) ou modification (libellé + actif) d'un instrument ou d'une classe."""
+
+    name = forms.CharField(
+        label="Libellé",
+        max_length=80,
+        error_messages={"required": "Indiquez un libellé."},
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
+    active = forms.BooleanField(
+        label="Proposé dans le formulaire de réservation",
+        required=False,
+        help_text="Décochez pour retirer cette valeur du formulaire sans toucher aux rendez-vous existants.",
+    )
+
+    def __init__(self, *args, model, instance=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.model = model
+        self.instance = instance
+        if instance is None:
+            del self.fields["active"]  # une valeur ajoutée est active d'emblée
+        else:
+            self.initial.setdefault("name", instance.name)
+            self.initial.setdefault("active", instance.active)
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        if not name:
+            raise ValidationError("Indiquez un libellé.")
+        same = self.model.objects.filter(name__iexact=name)
+        if self.instance is not None:
+            same = same.exclude(pk=self.instance.pk)
+        if same.exists():
+            raise ValidationError("Ce libellé existe déjà dans la liste.")
+        return name
+
+
+# ---------------------------------------------------------------------------
+# Paramètres du site
+# ---------------------------------------------------------------------------
+
+# Origine autorisée à intégrer la réservation : « https://domaine » avec port facultatif,
+# sans chemin, sans joker, sans espace. Cette valeur est copiée dans l'en-tête de sécurité
+# `frame-ancestors` : une validation stricte empêche d'y glisser autre chose qu'un site.
+ORIGIN_PATTERN = re.compile(
+    r"^https://(?P<host>(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62})(?::(?P<port>[0-9]{1,5}))?$"
+)
+MAX_ORIGINS = 20
+PHONE_PATTERN = re.compile(r"^[0-9+().\s-]{6,40}$")
+
+
+def normalize_origin(line):
+    """Origine propre (minuscules, sans barre finale ni port 443) ou None si elle n'est pas valide."""
+    candidate = line.strip().rstrip("/").lower()
+    match = ORIGIN_PATTERN.match(candidate)
+    if not match:
+        return None
+    host, port = match.group("host"), match.group("port")
+    if port is None:
+        return f"https://{host}"
+    number = int(port)
+    if not 1 <= number <= 65535:
+        return None
+    return f"https://{host}" if number == 443 else f"https://{host}:{number}"
+
+
+class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
+    """Tous les paramètres du site, groupés par thème."""
+
+    booking_horizon_days = forms.IntegerField(
+        label="Réservations ouvertes à l'avance (jours)",
+        min_value=1,
+        max_value=730,
+        help_text="Jusqu'à combien de jours à l'avance une famille peut réserver (de 1 à 730).",
+    )
+    max_active_bookings_per_email = forms.IntegerField(
+        label="Rendez-vous à venir par adresse e-mail",
+        min_value=0,
+        max_value=50,
+        help_text=(
+            "Nombre maximal de rendez-vous à venir pour une même adresse e-mail. "
+            "0 signifie sans limite\u00a0: c'est le réglage conseillé, car une famille peut avoir plusieurs enfants."
+        ),
+    )
+    family_cutoff_hours = forms.IntegerField(
+        label="Délai limite de modification par la famille (heures)",
+        min_value=0,
+        max_value=720,
+        help_text=(
+            "Une famille ne peut plus déplacer ni annuler son rendez-vous moins de N heures avant son début. "
+            "0 signifie qu'elle peut le faire jusqu'au dernier moment."
+        ),
+    )
+    reminder_hours = forms.IntegerField(
+        label="Rappel avant le rendez-vous (heures)",
+        min_value=0,
+        max_value=336,
+        help_text=(
+            "Un e-mail de rappel est envoyé N heures avant le rendez-vous. 0 signifie aucun rappel. "
+            "Une réservation faite trop tard pour recevoir son rappel reçoit seulement sa confirmation."
+        ),
+    )
+    retention_months = forms.IntegerField(
+        label="Conservation des données personnelles (mois)",
+        min_value=1,
+        max_value=120,
+        help_text=(
+            "Durée pendant laquelle les noms, e-mails et téléphones sont gardés après le rendez-vous. "
+            "Passé ce délai ils sont effacés\u00a0; les statistiques anonymes restent disponibles. "
+            "À valider avec le délégué à la protection des données."
+        ),
+    )
+    log_retention_months = forms.IntegerField(
+        label="Conservation des journaux (mois)",
+        min_value=1,
+        max_value=60,
+        help_text="Durée de conservation du journal de sécurité et des journaux techniques (de 1 à 60).",
+    )
+
+    GROUPS = [
+        (
+            "identite",
+            "Établissement et contacts",
+            "Ces informations s'affichent sur le site public, dans les e-mails et sur les pages d'information.",
+            ["organization_name", "service_name", "contact_email", "contact_phone"],
+        ),
+        (
+            "reservation",
+            "Réservation par les familles",
+            "",
+            ["booking_horizon_days", "max_active_bookings_per_email", "family_cutoff_hours"],
+        ),
+        ("rappels", "Rappels", "", ["reminder_hours"]),
+        (
+            "conservation",
+            "Conservation des données",
+            "Les durées sont appliquées chaque nuit. Elles doivent être validées avec le délégué "
+            "à la protection des données.",
+            ["retention_months", "log_retention_months"],
+        ),
+        (
+            "rgpd",
+            "Information des personnes (RGPD)",
+            "",
+            ["privacy_notice"],
+        ),
+        (
+            "integration",
+            "Intégration dans d'autres sites",
+            "",
+            ["embed_allowed_origins"],
+        ),
+    ]
+
+    class Meta:
+        model = SiteSettings
+        fields = [
+            "organization_name",
+            "service_name",
+            "contact_email",
+            "contact_phone",
+            "booking_horizon_days",
+            "max_active_bookings_per_email",
+            "family_cutoff_hours",
+            "reminder_hours",
+            "retention_months",
+            "log_retention_months",
+            "privacy_notice",
+            "embed_allowed_origins",
+        ]
+        labels = {
+            "organization_name": "Nom de l'établissement",
+            "service_name": "Nom du service",
+            "contact_email": "Adresse e-mail de contact",
+            "contact_phone": "Téléphone de contact",
+            "privacy_notice": "Mentions d'information sur les données personnelles",
+            "embed_allowed_origins": "Sites autorisés à intégrer la réservation",
+        }
+        help_texts = {
+            "organization_name": "Par exemple «\u00a0Conservatoire de Montluçon\u00a0».",
+            "service_name": "Par exemple «\u00a0Accompagnement musical\u00a0».",
+            "contact_email": "Proposée aux familles pour toute question.",
+            "contact_phone": "Proposé aux familles pour toute question.",
+            "privacy_notice": (
+                "Texte affiché sur la page «\u00a0Confidentialité\u00a0» et depuis le formulaire de réservation. "
+                "Séparez les paragraphes par une ligne vide. Laissez vide pour afficher le texte standard."
+            ),
+            "embed_allowed_origins": (
+                "Les sites qui ont le droit d'afficher la réservation dans leur page. Une adresse par ligne, "
+                "sous la forme https://www.exemple.fr (ou https://www.exemple.fr:8443). "
+                "Uniquement en https, sans chemin ni joker (*). Laissez vide pour n'autoriser aucun site."
+            ),
+        }
+        widgets = {
+            "contact_email": forms.EmailInput(attrs={"autocomplete": "off"}),
+            "contact_phone": forms.TextInput(attrs={"type": "tel", "autocomplete": "off"}),
+            "privacy_notice": forms.Textarea(attrs={"rows": 10}),
+            "embed_allowed_origins": forms.Textarea(
+                attrs={
+                    "rows": 4,
+                    "autocapitalize": "off",
+                    "spellcheck": "false",
+                    "placeholder": "https://www.exemple.fr",
+                }
+            ),
+        }
+        error_messages = {
+            "organization_name": {"required": "Indiquez le nom de l'établissement."},
+            "service_name": {"required": "Indiquez le nom du service."},
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.before = settings_snapshot(self.instance)
+        # Le modèle n'impose pas de longueur maximale aux textes longs : on la fixe ici.
+        for name, limit in (("privacy_notice", 20000), ("embed_allowed_origins", 2000)):
+            self.fields[name].validators.append(MaxLengthValidator(limit))
+            self.fields[name].widget.attrs["maxlength"] = str(limit)
+
+    def groups(self):
+        """Les champs regroupés par thème, pour le gabarit."""
+        return [
+            {"id": key, "title": title, "intro": intro, "fields": [self[name] for name in names]}
+            for key, title, intro, names in self.GROUPS
+        ]
+
+    def clean_contact_phone(self):
+        phone = " ".join(self.cleaned_data["contact_phone"].split())
+        if phone and not PHONE_PATTERN.match(phone):
+            raise ValidationError("Saisissez un numéro de téléphone valide, par exemple 04 70 00 00 00.")
+        return phone
+
+    def clean_privacy_notice(self):
+        return self.cleaned_data["privacy_notice"].strip()
+
+    def clean_embed_allowed_origins(self):
+        origins = []
+        problems = []
+        for number, line in enumerate(self.cleaned_data["embed_allowed_origins"].splitlines(), start=1):
+            if not line.strip():
+                continue
+            origin = normalize_origin(line)
+            if origin is None:
+                shown = line.strip()[:60]
+                problems.append(f"Ligne {number}{NBSP}: «{NBSP}{shown}{NBSP}» n'est pas une adresse valide.")
+            elif origin not in origins:
+                origins.append(origin)
+        if problems:
+            problems.append(
+                "Chaque ligne doit être de la forme https://www.exemple.fr (ou avec un port, "
+                "https://www.exemple.fr:8443)\u00a0: en https, sans chemin, sans espace et sans joker (*)."
+            )
+            raise ValidationError(problems)
+        if len(origins) > MAX_ORIGINS:
+            raise ValidationError(f"Indiquez {MAX_ORIGINS} sites au plus.")
+        return "\n".join(origins)
+
+
+def settings_snapshot(site):
+    """Valeurs des paramètres suivies dans le journal (le texte RGPD, trop long, est résumé)."""
+    values = {}
+    for field in SiteSettingsForm.Meta.fields:
+        value = getattr(site, field)
+        if field == "privacy_notice":
+            fingerprint = hashlib.sha256(value.encode()).hexdigest()[:8]
+            value = f"{len(value)} caractères (empreinte {fingerprint})"
+        elif field == "embed_allowed_origins":
+            value = [line for line in value.splitlines() if line.strip()]
+        values[field] = value
+    return values
+
+
+# ---------------------------------------------------------------------------
+# File des e-mails, journal de sécurité
+# ---------------------------------------------------------------------------
+
+
+class MailFilterForm(forms.Form):
+    """Filtre de la file d'e-mails par état (formulaire GET)."""
+
+    STATES = [
+        ("", "Tous"),
+        (OutboundEmail.Status.PENDING, "À envoyer"),
+        (OutboundEmail.Status.SENT, "Envoyés"),
+        (OutboundEmail.Status.FAILED, "Échecs"),
+        (OutboundEmail.Status.CANCELLED, "Annulés"),
+    ]
+
+    state = forms.ChoiceField(label="État", choices=STATES, required=False)
+
+
+class SecurityFilterForm(forms.Form):
+    """Filtre du journal de sécurité par type d'événement (formulaire GET)."""
+
+    kind = forms.ChoiceField(label="Type d'événement", choices=[("", "Tous les types")], required=False)
+
+    def __init__(self, *args, kind_choices=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["kind"].choices = [("", "Tous les types")] + list(kind_choices)
+
+
+def security_kinds():
+    """Types d'événements présents dans le journal."""
+    return list(SecurityEvent.objects.order_by().values_list("kind", flat=True).distinct())

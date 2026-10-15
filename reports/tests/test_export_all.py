@@ -1,0 +1,283 @@
+"""Export complet des données (EF-22) : droits, contenu, secrets absents, journalisation, formats."""
+
+import io
+import json
+import zipfile
+
+from django.test import Client
+
+from core.models import OutboundEmail, PersonalLink, SecurityEvent, SiteSettings
+from core.services import tokens
+from reports import fulldump
+from reports.tests.helpers import ReportsTestCase, Role, book, login, make_user, url
+
+SECRET_TOTP = "JBSWY3DPEHPK3PXPSECRETTOTP"
+
+
+class ExportTestCase(ReportsTestCase):
+    def setUp(self):
+        super().setUp()
+        # Un compte avec mot de passe, secret TOTP et verrouillage : rien de tout cela ne doit sortir.
+        self.admin.totp_secret = SECRET_TOTP
+        self.admin.failed_logins = 7
+        self.admin.save()
+        self.agent = make_user(Role.MANAGER, contacts="own")
+        self.agent.perimeter.set([self.alice])
+        self.agent.extra_managed.set([self.bruno])
+
+    def download(self, export_format="json", client=None):
+        return (client or self.client).post(url("export_all"), {"format": export_format})
+
+    def json_export(self):
+        response = self.download("json")
+        self.assertEqual(response.status_code, 200)
+        return json.loads(response.content.decode("utf-8")), response
+
+    def zip_export(self):
+        response = self.download("csv")
+        self.assertEqual(response.status_code, 200)
+        return zipfile.ZipFile(io.BytesIO(response.content)), response
+
+
+class DroitsTests(ExportTestCase):
+    def test_reserve_a_l_administrateur(self):
+        for role in (Role.MANAGER, Role.PROFESSOR, Role.READER):
+            teacher = self.alice if role == Role.PROFESSOR else None
+            client = self.second_client(make_user(role, contacts="all", teacher=teacher))
+            self.assertEqual(client.get(url("export_all")).status_code, 403, role)
+            response = self.download("json", client=client)
+            self.assertEqual(response.status_code, 403, role)
+            self.assertNotIn(b"format_version", response.content)
+            self.assertNotIn("Nomsecret", response.content.decode())
+
+    def test_refus_journalise(self):
+        client = self.second_client(make_user(Role.MANAGER))
+        self.download("json", client=client)
+        self.assertTrue(SecurityEvent.objects.filter(kind="reports_access_denied").exists())
+        self.assertFalse(SecurityEvent.objects.filter(kind="export_all").exists())
+
+    def test_sans_connexion(self):
+        response = Client().post(url("export_all"), {"format": "json"})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/gestion/connexion", response["Location"])
+
+    def test_csrf_obligatoire(self):
+        client = Client(enforce_csrf_checks=True)
+        login(client, self.admin)
+        response = client.post(url("export_all"), {"format": "json"})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(SecurityEvent.objects.filter(kind="export_all").exists())
+
+    def test_la_page_seule_ne_telecharge_rien_et_n_est_pas_journalisee(self):
+        response = self.client.get(url("export_all"), {"format": "json"})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("Content-Disposition", response)
+        self.assertFalse(SecurityEvent.objects.filter(kind="export_all").exists())
+
+    def test_la_page_avertit_des_donnees_personnelles(self):
+        response = self.client.get(url("export_all"))
+        self.assertContains(response, "données personnelles de mineurs")
+        self.assertContains(response, "csrfmiddlewaretoken")
+        self.assertContains(response, "sans mot de passe ni secret de double authentification")
+        self.assertContains(response, "export_data")
+
+    def test_format_invalide(self):
+        for value in ("xml", "", "json; rm -rf /"):
+            response = self.client.post(url("export_all"), {"format": value})
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "error-summary")
+            self.assertNotIn("Content-Disposition", response)
+
+    def test_limitation_de_debit(self):
+        for _ in range(5):
+            self.assertEqual(self.download("json").status_code, 200)
+        self.assertEqual(self.download("json").status_code, 429)
+
+
+class JournalTests(ExportTestCase):
+    def test_export_journalise(self):
+        self.download("json")
+        event = SecurityEvent.objects.get(kind="export_all")
+        self.assertEqual(event.user, self.admin)
+        self.assertEqual(event.detail["format"], "json")
+
+    def test_le_journal_ne_contient_aucune_donnee_personnelle(self):
+        self.download("csv")
+        event = SecurityEvent.objects.get(kind="export_all")
+        self.assertNotIn("Nomsecret", json.dumps(event.detail))
+        self.assertEqual(event.detail["format"], "csv")
+
+
+class JsonTests(ExportTestCase):
+    def test_en_tetes_et_version_du_format(self):
+        data, response = self.json_export()
+        self.assertEqual(response["Content-Type"], "application/json; charset=utf-8")
+        self.assertTrue(response["Content-Disposition"].startswith("attachment;"))
+        self.assertIn("resco-export-complet", response["Content-Disposition"])
+        self.assertTrue(response["Content-Disposition"].rstrip('"').endswith(".json"))
+        self.assertEqual(data["format"], "resco-export")
+        self.assertEqual(data["format_version"], 1)
+        self.assertEqual(data["timezone"], "Europe/Paris")
+        self.assertTrue(data["contains_personal_data"])
+        self.assertEqual(data["exported_by"], f"{self.admin.full_name} <{self.admin.email}>")
+
+    def test_contenu_complet(self):
+        data, _ = self.json_export()
+        self.assertEqual(
+            set(data),
+            {"format", "format_version", "exported_at", "exported_by", "timezone", "contains_personal_data", "counts",
+             "settings", "teachers", "instruments", "classes", "staff_accounts", "weekly_availabilities",
+             "availability_exceptions", "bookings", "booking_events", "saved_reports"},
+        )
+        self.assertEqual(data["counts"]["bookings"], 12)
+        self.assertEqual(len(data["bookings"]), 12)
+        self.assertEqual({t["display_name"] for t in data["teachers"]}, {"Alice Martin", "Bruno Petit"})
+        self.assertEqual(len(data["weekly_availabilities"]), 2)
+        self.assertEqual(data["booking_events"][0]["action"], "cancelled")
+        self.assertEqual(data["settings"]["organization_name"], SiteSettings.load().organization_name)
+
+    def test_les_rendez_vous_contiennent_les_coordonnees(self):
+        data, _ = self.json_export()
+        first = next(b for b in data["bookings"] if b["starts_at"].startswith("2026-03-03T14:00"))
+        self.assertTrue(first["email"].endswith("@contact.example"))
+        self.assertTrue(first["phone"].startswith("0699"))
+        self.assertTrue(first["student_last_name"].startswith("Nomsecret"))
+        self.assertEqual(first["teacher_name"], "Alice Martin")
+        self.assertEqual(first["status"], "attended")
+
+    def test_dates_iso_avec_decalage_horaire_de_paris(self):
+        data, _ = self.json_export()
+        starts = {b["starts_at"] for b in data["bookings"]}
+        self.assertIn("2026-03-03T14:00:00+01:00", starts)  # hiver
+        self.assertIn("2026-03-29T00:30:00+01:00", starts)  # juste avant le passage à l'heure d'été
+        self.assertIn("2026-03-31T23:30:00+02:00", starts)  # été
+
+    def test_comptes_sans_mot_de_passe_ni_secret(self):
+        data, response = self.json_export()
+        text = response.content.decode()
+        self.assertNotIn(SECRET_TOTP, text)
+        self.assertNotIn(self.admin.password, text)
+        forbidden_words = (
+            "argon2", "pbkdf2", "password", "totp_secret", "totp_last_step", "failed_logins", "locked_until"
+        )
+        for forbidden in forbidden_words:
+            self.assertNotIn(forbidden, text)
+        account = next(a for a in data["staff_accounts"] if a["id"] == self.agent.id)
+        self.assertEqual(account["email"], self.agent.email)
+        self.assertEqual(account["role"], "manager")
+        self.assertEqual(account["perimeter_teacher_ids"], [self.alice.id])
+        self.assertEqual(account["extra_managed_teacher_ids"], [self.bruno.id])
+        self.assertEqual(account["contacts_scope"], "own")
+        self.assertIsNone(account["mfa_confirmed_at"])
+        for account in data["staff_accounts"]:
+            self.assertEqual(
+                set(account),
+                {"id", "email", "full_name", "role", "teacher_id", "all_teachers", "contacts_scope", "is_active",
+                 "mfa_confirmed_at", "created_at", "perimeter_teacher_ids", "extra_managed_teacher_ids"},
+            )
+
+    def test_jetons_et_file_d_e_mails_non_exportes(self):
+        booking = book(self.alice, "2026-03-17", "14:00")
+        token = tokens.issue_link(booking)
+        mail = OutboundEmail.objects.create(
+            kind="confirmation", dedupe_key="x", to_address="famille@contact.example", subject="s",
+            body_text=f"Votre lien : https://exemple.invalid/{token}",
+        )
+        link = PersonalLink.objects.get(booking=booking)
+        _, response = self.json_export()
+        text = response.content.decode()
+        self.assertNotIn(token, text)
+        self.assertNotIn(link.token_hash, text)
+        self.assertNotIn("Votre lien", text)
+        self.assertNotIn("body_text", text)
+        self.assertTrue(mail.pk)
+
+    def test_rapports_enregistres_inclus(self):
+        from core.models import SavedReport
+
+        SavedReport.objects.create(name="Mon rapport", owner=self.admin, config={"version": 1})
+        data, _ = self.json_export()
+        self.assertEqual(data["saved_reports"][0]["name"], "Mon rapport")
+        self.assertEqual(data["saved_reports"][0]["config"], {"version": 1})
+
+    def test_export_d_une_base_vide_de_rendez_vous(self):
+        from core.models import Booking
+
+        Booking.objects.all().delete()
+        data, _ = self.json_export()
+        self.assertEqual(data["bookings"], [])
+        self.assertEqual(data["counts"]["bookings"], 0)
+
+
+class CsvZipTests(ExportTestCase):
+    def test_archive_et_fichiers(self):
+        archive, response = self.zip_export()
+        self.assertEqual(response["Content-Type"], "application/zip")
+        self.assertTrue(response["Content-Disposition"].rstrip('"').endswith(".zip"))
+        self.assertEqual(
+            set(archive.namelist()),
+            {"LISEZMOI.txt", "professeurs.csv", "instruments.csv", "classes.csv", "comptes-agents.csv",
+             "horaires-hebdomadaires.csv", "ouvertures-et-fermetures.csv", "rendez-vous.csv", "historique.csv",
+             "rapports-enregistres.csv", "parametres.csv"},
+        )
+
+    def test_rendez_vous_csv(self):
+        archive, _ = self.zip_export()
+        raw = archive.read("rendez-vous.csv")
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
+        lines = raw.decode("utf-8-sig").split("\r\n")
+        header = lines[0].split(";")
+        self.assertIn("E-mail de contact", header)
+        self.assertIn("Téléphone", header)
+        self.assertEqual(len([line for line in lines if line]), 13)  # en-tête + 12 rendez-vous
+        self.assertIn("@contact.example", raw.decode())
+        self.assertIn("03/03/2026 14:00", raw.decode())  # heure de Paris, format français
+
+    def test_comptes_agents_sans_secret(self):
+        archive, _ = self.zip_export()
+        text = archive.read("comptes-agents.csv").decode("utf-8-sig")
+        self.assertNotIn(SECRET_TOTP, text)
+        self.assertNotIn("argon2", text)
+        self.assertIn(self.agent.email, text)
+
+    def test_protection_contre_les_formules_dans_l_export(self):
+        book(self.alice, "2026-03-17", "14:00", student_last_name="=cmd|' /C calc'!A0", phone="+33612345678")
+        archive, _ = self.zip_export()
+        text = archive.read("rendez-vous.csv").decode("utf-8-sig")
+        self.assertIn("'=cmd", text)
+        self.assertIn("'+33612345678", text)
+
+    def test_lisez_moi_avertit(self):
+        archive, _ = self.zip_export()
+        self.assertIn("données personnelles", archive.read("LISEZMOI.txt").decode("utf-8"))
+
+    def test_parametres(self):
+        archive, _ = self.zip_export()
+        text = archive.read("parametres.csv").decode("utf-8-sig")
+        self.assertIn("organization_name;Conservatoire de Montluçon", text)
+
+
+class DumpUnitTests(ExportTestCase):
+    def test_liste_blanche_explicite(self):
+        """Aucun champ sensible ne figure dans les listes de champs exportés."""
+        names = set()
+        for fields in fulldump.LABELS.values():
+            names |= {lookup for _, lookup, _ in fields}
+        names |= set(fulldump.SETTINGS_FIELDS)
+        for sensitive in ("password", "totp_secret", "totp_last_step", "failed_logins", "locked_until", "token_hash",
+                          "salt", "idempotency_key", "body_text"):
+            self.assertNotIn(sensitive, names)
+
+    def test_requetes_en_nombre_constant(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        fulldump.collect()  # premier appel : crée au besoin la ligne des paramètres
+        with CaptureQueriesContext(connection) as small:
+            fulldump.collect()
+        for index in range(30):
+            book(self.alice, "2026-02-03", f"{8 + index // 2:02d}:{30 * (index % 2):02d}")
+        with CaptureQueriesContext(connection) as large:
+            fulldump.collect()
+        self.assertEqual(len(small), len(large))
+        self.assertLess(len(large), 20)

@@ -1,0 +1,36 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Modifier le rendez-vous{% endblock %}
+{% block staff_title %}Modifier le rendez-vous{% endblock %}
+{% block staff_intro %}<p>Corrigez les informations de l'élève. Pour changer de jour ou d'heure, utilisez « Déplacer » dans le détail du rendez-vous.</p>{% endblock %}
+{% block staff_content %}
+  {% include "staff/_booking_summary.html" %}
+  {% include "staff/_error_summary.html" %}
+  <form class="panel panel-padded" method="post" action="{% url 'staff:booking_edit' booking_id %}">
+    {% csrf_token %}
+    {{ form.version }}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires.</p>
+    <div class="form-grid">
+      {% include "staff/_field.html" with field=form.student_last_name %}
+      {% include "staff/_field.html" with field=form.student_first_name %}
+    </div>
+    <div class="form-grid">
+      {% include "staff/_field.html" with field=form.instrument %}
+      {% include "staff/_field.html" with field=form.class_name %}
+    </div>
+    {% if allow_contacts %}
+      <div class="form-grid">
+        {% include "staff/_field.html" with field=form.email %}
+        {% include "staff/_field.html" with field=form.phone %}
+      </div>
+      <p class="form-note">Si l'e-mail change, l'ancien lien personnel est invalidé&nbsp;: la famille reçoit une nouvelle confirmation, avec un nouveau lien, à la nouvelle adresse.</p>
+    {% else %}
+      <div class="inline-notice">Les coordonnées restent inchangées. Les consulter et les modifier demande une habilitation distincte.</div>
+    {% endif %}
+    <p class="form-note">Le jour, l'horaire et la durée sont conservés. La correction est enregistrée dans l'historique.</p>
+    <div class="button-row end">
+      <a class="button secondary" href="{{ detail_url }}">Revenir sans enregistrer</a>
+      <button class="button" type="submit">Enregistrer les modifications</button>
+    </div>
+  </form>
+{% endblock %}

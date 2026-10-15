@@ -1,0 +1,56 @@
+# =============================================================================
+# PRJ-RESCO — tâches de fond : envoi de la file d'e-mails, rappels, récapitulatifs.
+# Lancé chaque minute par resco-scheduler.timer. Voir docs/exploitation/supervision.md.
+# =============================================================================
+[Unit]
+Description=PRJ-RESCO — envoi des e-mails, rappels et récapitulatifs
+Documentation=file:///opt/resco/current/docs/exploitation/supervision.md
+After=network.target postgresql.service
+Wants=postgresql.service
+ConditionPathExists=/etc/resco/resco.env
+
+[Service]
+# « oneshot » : une exécution à la fois. Si la précédente dure encore, le minuteur n'en lance pas
+# une seconde (et la commande prend de toute façon un verrou en base : double sécurité).
+Type=oneshot
+User=resco
+Group=resco
+WorkingDirectory=/opt/resco/current
+EnvironmentFile=/etc/resco/resco.env
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# -v 0 : le journal ne contient que ce qui s'est réellement passé (envois, pannes), pas un résumé par minute.
+# Un code de sortie différent de 0 (étape en échec) place l'unité en état « failed » : visible par la supervision.
+ExecStart=/opt/resco/current/venv/bin/python manage.py run_scheduled -v 0
+# Plafond large : un envoi lent (relais SMTP en difficulté) ne doit pas être tué en plein milieu,
+# ce qui pourrait provoquer un doublon.
+TimeoutStartSec=15min
+SyslogIdentifier=resco-scheduler
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+MemoryMax=512M
+TasksMax=64

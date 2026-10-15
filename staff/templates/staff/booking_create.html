@@ -1,0 +1,44 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Nouveau rendez-vous{% endblock %}
+{% block staff_title %}Nouveau rendez-vous{% endblock %}
+{% block staff_intro %}<p>Pour une demande reçue par téléphone ou au guichet&nbsp;: choisissez le professeur, le jour et un créneau libre, puis saisissez l'élève. La famille reçoit la confirmation et son lien personnel par e-mail.</p>{% endblock %}
+{% block staff_content %}
+  {% include "staff/_error_summary.html" %}
+  <section class="panel panel-padded" aria-labelledby="create-slot-title">
+    <h2 id="create-slot-title">1. Professeur, jour et créneau</h2>
+    {% include "staff/_slot_picker.html" %}
+    {% if not picker %}
+      <p class="subtle">Choisissez un professeur, puis affichez ses créneaux libres.</p>
+    {% endif %}
+  </section>
+
+  {% if picker %}
+    <form class="panel panel-padded mt20" method="post" action="{{ page_url }}">
+      {% csrf_token %}
+      <input type="hidden" name="prof" value="{{ target.pk }}">
+      <input type="hidden" name="jour" value="{{ picker.selected_day|date:'Y-m-d' }}">
+      <input type="hidden" name="cle" value="{{ key }}">
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+      {% include "staff/_slot_radios.html" with duration=target.default_duration %}
+
+      {% if picker.slots %}
+        <h2>2. L'élève</h2>
+        <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires.</p>
+        <div class="form-grid">
+          {% include "staff/_field.html" with field=form.student_last_name %}
+          {% include "staff/_field.html" with field=form.student_first_name %}
+        </div>
+        {% include "staff/_field.html" with field=form.email %}
+        <div class="form-grid">
+          {% include "staff/_field.html" with field=form.instrument %}
+          {% include "staff/_field.html" with field=form.class_name %}
+        </div>
+        {% include "staff/_field.html" with field=form.phone %}
+        <div class="button-row end">
+          <a class="button secondary" href="{{ back_url }}">Annuler la saisie</a>
+          <button class="button" type="submit">Enregistrer le rendez-vous {% icon "check" %}</button>
+        </div>
+      {% endif %}
+    </form>
+  {% endif %}
+{% endblock %}

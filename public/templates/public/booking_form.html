@@ -66,7 +66,7 @@
           <section class="alternatives" aria-labelledby="alternatives-title">
             <h2 id="alternatives-title">Choisissez un autre créneau</h2>
             {% if alternatives %}
-              <p class="subtle">Voici les prochains créneaux libres de {{ teacher.display_name }}. Choisir un créneau ne réserve rien&nbsp;: vous confirmerez ensuite.</p>
+              <p class="subtle">Voici les prochains créneaux libres avec {{ teacher.display_name }}. Choisir un créneau ne réserve rien&nbsp;: vous confirmerez ensuite.</p>
               {% for group in alternatives %}
                 <fieldset class="slot-day">
                   <legend>{{ group.day|local_day|capfirst_fr }}</legend>
@@ -88,23 +88,27 @@
             {% else %}
               <p>Aucun autre créneau n'est libre prochainement pour ce professeur. Contactez le conservatoire pour organiser votre rendez-vous.</p>
               {% include "public/_contact.html" %}
-              <p><a href="{{ back_url }}">Voir les disponibilités de {{ teacher.display_name }}</a></p>
+              <p><a href="{{ back_url }}">Voir les disponibilités du professeur</a></p>
             {% endif %}
           </section>
         {% endif %}
 
-        <h2>Les informations de l'élève</h2>
-        <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
-        <div class="form-grid">
-          {% include "public/_field.html" with field=form.student_last_name %}
-          {% include "public/_field.html" with field=form.student_first_name %}
-        </div>
-        {% include "public/_field.html" with field=form.email %}
-        {% include "public/_field.html" with field=form.instrument %}
-        <div class="form-grid">
-          {% include "public/_field.html" with field=form.class_name %}
-          {% include "public/_field.html" with field=form.phone %}
-        </div>
+        {% comment %}Sans créneau ni solution de repli, il n'y a rien à envoyer : on n'affiche pas de champs.{% endcomment %}
+        {% if slot or alternatives %}
+          <h2>Les informations de l'élève</h2>
+          <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
+          <div class="form-grid">
+            {% include "public/_field.html" with field=form.student_last_name %}
+            {% include "public/_field.html" with field=form.student_first_name %}
+          </div>
+          {% include "public/_field.html" with field=form.email %}
+          {% include "public/_field.html" with field=form.instrument %}
+          <div class="form-grid">
+            {% include "public/_field.html" with field=form.class_name %}
+            {% include "public/_field.html" with field=form.phone %}
+          </div>
+
+        {% endif %}
 
         {% if slot %}
           <section class="booking-recap" aria-labelledby="recap-title">
@@ -130,6 +134,7 @@
 
         <p class="form-note">
           <strong>Vos données personnelles.</strong>
+          Responsable du traitement&nbsp;: {{ site.organization_name }}.
           Les informations saisies servent uniquement à organiser ce rendez-vous et à vous envoyer sa confirmation.
           Elles sont réservées aux agents habilités du conservatoire et conservées {{ site.retention_months }} mois après le rendez-vous.
           Vous pouvez demander à les consulter, les corriger ou les supprimer en contactant le conservatoire.

@@ -1,0 +1,21 @@
+{% extends "resco/staff_base.html" %}
+{% comment %}
+Gabarit commun des pages de rapports : feuille de style et script du module, menu des rapports.
+Les vues fournissent `section` (page courante dans le menu), `reports_list`, `can_build` et `is_admin`
+(voir reports/access.py, fonction page).
+Les pages remplissent trois blocs : `title_text` (titre de l'onglet), `page_title` (le seul h1) et `report_content`.
+{% endcomment %}
+{% block title %}{% if error_list or has_errors %}Erreur&nbsp;: {% endif %}{% block title_text %}Rapports{% endblock %} · Rapports{% endblock %}
+{% block body_class %}reports-page{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'reports/reports.css' %}">
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'reports/reports.js' %}" defer></script>
+{% endblock %}
+{% block staff_title %}{% block page_title %}Rapports{% endblock %}{% endblock %}
+{% block staff_intro %}{% block page_intro %}{% endblock %}{% endblock %}
+{% block staff_content %}
+  {% include "reports/_nav.html" %}
+  {% block report_content %}{% endblock %}
+{% endblock %}

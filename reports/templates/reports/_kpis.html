@@ -1,0 +1,10 @@
+{# Chiffres clés : variable `kpis` (liste de reports.tables.Kpi). La valeur est toujours écrite en texte. #}
+<ul class="stat-grid report-kpis" aria-label="Chiffres clés">
+  {% for kpi in kpis %}
+    <li class="stat-card{% if kpi.featured %} featured{% endif %}">
+      <div class="stat-label">{{ kpi.label }}</div>
+      <div class="stat-number {{ kpi.tone }}">{{ kpi.value }}</div>
+      {% if kpi.context %}<div class="stat-context">{{ kpi.context }}</div>{% endif %}
+    </li>
+  {% endfor %}
+</ul>

@@ -1,0 +1,16 @@
+{% extends "accounts/base.html" %}
+{% block title %}Trop de tentatives{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Espace réservé aux agents</div>
+      <h1>Trop de tentatives</h1>
+    </div>
+    <section class="panel panel-padded">
+      <p>Patientez quelques minutes avant de réessayer.</p>
+      <a class="button full" href="{% url 'accounts:login' %}">Retour à la connexion</a>
+    </section>
+  </div>
+</div>
+{% endblock %}

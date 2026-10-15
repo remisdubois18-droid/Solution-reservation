@@ -1,0 +1,16 @@
+{% extends "reports/base.html" %}
+{% block title_text %}Supprimer un rapport{% endblock %}
+{% block page_title %}Supprimer un rapport{% endblock %}
+{% block report_content %}
+  <section class="panel panel-padded" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Supprimer «&nbsp;{{ saved.name }}&nbsp;»&nbsp;?</h2>
+    <p>Le rapport sera supprimé définitivement{% if saved.shared %}, y compris pour les agents avec qui vous l'avez partagé{% endif %}. Les rendez-vous ne sont pas concernés.</p>
+    <form method="post" action="{% url 'reports:saved_delete' saved.pk %}">
+      {% csrf_token %}
+      <div class="button-row">
+        <button class="button danger" type="submit">{% icon "trash" %} Supprimer définitivement</button>
+        <a class="button quiet" href="{% url 'reports:saved_open' saved.pk %}">Annuler</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

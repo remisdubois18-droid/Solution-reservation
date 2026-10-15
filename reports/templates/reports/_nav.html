@@ -1,0 +1,14 @@
+{# Menu des rapports. `carry_query` conserve la période et le professeur choisis d'un rapport à l'autre. #}
+<nav class="report-tabs" aria-label="Rubriques des rapports">
+  <a href="{% url 'reports:home' %}{% if carry_query %}?{{ carry_query }}{% endif %}"{% if section == "home" %} aria-current="page"{% endif %}>Vue d'ensemble</a>
+  {% for item in reports_list %}
+    <a href="{% url 'reports:report' item.slug %}{% if carry_query %}?{{ carry_query }}{% endif %}"{% if section == item.slug %} aria-current="page"{% endif %}>{{ item.title }}</a>
+  {% endfor %}
+  {% if can_build %}
+    <a href="{% url 'reports:builder' %}"{% if section == "builder" %} aria-current="page"{% endif %}>Générateur de rapports</a>
+    <a href="{% url 'reports:saved_list' %}"{% if section == "saved_list" %} aria-current="page"{% endif %}>Rapports enregistrés</a>
+  {% endif %}
+  {% if is_admin %}
+    <a href="{% url 'reports:export_all' %}"{% if section == "export_all" %} aria-current="page"{% endif %}>Export complet</a>
+  {% endif %}
+</nav>

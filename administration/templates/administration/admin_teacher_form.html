@@ -1,0 +1,71 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <p><a class="back-link" href="{% url 'administration:teachers' %}">&larr; Retour à la liste des professeurs</a></p>
+  <div class="section-stack">
+    <form class="panel panel-padded admin-form" method="post" novalidate>
+      {% csrf_token %}
+      {% include "administration/admin_errors.html" %}
+
+      <section class="form-section" aria-labelledby="teacher-identity-title">
+        <h2 id="teacher-identity-title">Identité</h2>
+        <div class="form-grid">
+          {% include "administration/admin_field.html" with field=form.display_name %}
+          {% include "administration/admin_field.html" with field=form.discipline %}
+        </div>
+      </section>
+
+      <section class="form-section" aria-labelledby="teacher-booking-title">
+        <h2 id="teacher-booking-title">Rendez-vous et affichage</h2>
+        <div class="form-grid">
+          {% include "administration/admin_field.html" with field=form.default_duration %}
+          {% include "administration/admin_field.html" with field=form.position %}
+        </div>
+        {% include "administration/admin_field.html" with field=form.color %}
+        <p class="color-check" data-contrast-output data-contrast-source="{{ form.color.id_for_label }}">
+          <span class="swatch swatch-large" style="background:{{ color }}" aria-hidden="true" data-swatch></span>
+        </p>
+        {% include "administration/admin_field.html" with field=form.active %}
+      </section>
+
+      <section class="form-section" aria-labelledby="teacher-notify-title">
+        <h2 id="teacher-notify-title">Notifications</h2>
+        {% include "administration/admin_field.html" with field=form.notification_email %}
+        {% include "administration/admin_field.html" with field=form.notify_each_event %}
+        {% include "administration/admin_field.html" with field=form.notify_daily_digest %}
+        {% include "administration/admin_field.html" with field=form.digest_hour %}
+      </section>
+
+      <div class="button-row">
+        <button class="button" type="submit">{% if teacher %}Enregistrer les modifications{% else %}Ajouter ce professeur{% endif %}</button>
+        <a class="button secondary" href="{% url 'administration:teachers' %}">Annuler</a>
+      </div>
+    </form>
+
+    {% if teacher %}
+      <section class="panel panel-padded" aria-labelledby="teacher-availability-title">
+        <h2 id="teacher-availability-title">Disponibilités</h2>
+        <p>Les créneaux proposés aux familles viennent des horaires hebdomadaires, des ouvertures ponctuelles et des fermetures de ce professeur.</p>
+        <div class="button-row">
+          <a class="button secondary" href="{% url 'administration:availability' %}?prof={{ teacher.pk }}">Gérer ses disponibilités</a>
+        </div>
+      </section>
+
+      <section class="panel panel-padded" aria-labelledby="teacher-links-title">
+        <h2 id="teacher-links-title">Rendez-vous et comptes associés</h2>
+        <dl class="detail-list">
+          <div><dt>Rendez-vous à venir</dt><dd>{{ bookings_upcoming }}</dd></div>
+          <div><dt>Rendez-vous au total (annulés compris)</dt><dd>{{ bookings_total }}</dd></div>
+          <div><dt>Comptes d'agents associés</dt><dd>{{ accounts_total }}</dd></div>
+        </dl>
+        {% if bookings_total or accounts_total %}
+          <p class="form-note">Ce professeur ne peut pas être supprimé{% if bookings_total %} parce qu'il a des rendez-vous{% else %} parce que des comptes y sont associés{% endif %}. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus.</p>
+        {% else %}
+          <p>Ce professeur n'a ni rendez-vous ni compte associé&nbsp;: il peut être supprimé définitivement.</p>
+          <div class="button-row">
+            <a class="button danger-quiet" href="{% url 'administration:teacher_delete' pk=teacher.pk %}">Supprimer ce professeur&hellip;</a>
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+  </div>
+{% endblock %}

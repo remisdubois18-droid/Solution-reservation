@@ -1,0 +1,451 @@
+"""Formulaires de la gestion des disponibilités (EF-14, EF-15).
+
+Principes :
+- chaque formulaire valide TOUTES ses données côté serveur (le navigateur n'est jamais cru sur parole) ;
+- les dates et les heures sont saisies dans des champs séparés (plus accessibles qu'un champ
+  « date et heure ») et toujours comprises comme des heures de Paris : la conversion en datetime
+  avec fuseau passe uniquement par `core.timeutils.aware` et `core.timeutils.day_bounds` ;
+- chaque champ est relié à son aide et à son message d'erreur par `aria-describedby`.
+"""
+
+import datetime as dt
+
+from django import forms
+
+from core import timeutils
+from core.models import WeeklyAvailability
+
+NBSP = "\u00a0"
+
+# Formats acceptés : le format du navigateur (<input type="date"> envoie AAAA-MM-JJ), et la saisie
+# à la main (jj/mm/aaaa) pour les navigateurs qui n'ont pas de sélecteur de date.
+DATE_FORMATS = ["%Y-%m-%d", "%d/%m/%Y"]
+TIME_FORMATS = ["%H:%M", "%H:%M:%S", "%Hh%M", "%Hh"]
+
+# Une date plus éloignée que cela est presque sûrement une faute de frappe (2062 au lieu de 2026).
+MAX_YEARS_AHEAD = 5
+
+# Limites de la durée d'un rendez-vous (les mêmes que celles du modèle Teacher).
+MIN_DURATION = 5
+MAX_DURATION = 240
+
+
+# ---------------------------------------------------------------------------
+# Petites fonctions de calcul et de présentation
+# ---------------------------------------------------------------------------
+
+
+def to_utc(value):
+    """Datetime avec fuseau → UTC.
+
+    Deux datetimes qui portent le MÊME objet de fuseau (ici « Paris ») se comparent selon leur
+    heure affichée, sans tenir compte du changement d'heure. En passant par UTC, on compare des
+    instants réels : c'est ce que fait la base de données.
+    """
+    return value.astimezone(dt.timezone.utc)
+
+
+def minutes_between(start_time, end_time):
+    """Nombre de minutes entre deux heures d'une même journée."""
+    return (end_time.hour * 60 + end_time.minute) - (start_time.hour * 60 + start_time.minute)
+
+
+def format_minutes(total):
+    """« 45 min », « 2 h », « 2 h 10 » (espaces insécables)."""
+    hours, minutes = divmod(total, 60)
+    if not hours:
+        return f"{minutes}{NBSP}min"
+    if not minutes:
+        return f"{hours}{NBSP}h"
+    return f"{hours}{NBSP}h{NBSP}{minutes:02d}"
+
+
+def plural(count, singular, plural_form):
+    """« 1 rendez-vous », « 3 rendez-vous » : accord d'un mot avec un nombre."""
+    return f"{count}{NBSP}{singular if count < 2 else plural_form}"
+
+
+def range_warning(total_minutes, duration):
+    """Avertissement (texte) si une plage ne se découpe pas exactement en rendez-vous, sinon « ».
+
+    Les créneaux sont des rendez-vous consécutifs de `duration` minutes à partir du début de la
+    plage : le reste de la division est perdu (jamais proposé aux familles).
+    """
+    if total_minutes < duration:
+        return (
+            f"Cette plage dure {format_minutes(total_minutes)}, soit moins qu'un rendez-vous "
+            f"({duration}{NBSP}minutes){NBSP}: aucun créneau ne sera proposé."
+        )
+    lost = total_minutes % duration
+    if lost:
+        return (
+            f"Cette plage dure {format_minutes(total_minutes)}, ce qui n'est pas un multiple de la durée d'un "
+            f"rendez-vous ({duration}{NBSP}minutes){NBSP}: les {plural(lost, 'dernière minute', 'dernières minutes')} "
+            "ne seront jamais proposées."
+        )
+    return ""
+
+
+def _periods_overlap(from_a, until_a, from_b, until_b):
+    """Deux périodes de validité se recoupent-elles ? Une borne absente (None) veut dire « sans limite »."""
+    a_starts_before_b_ends = until_b is None or from_a is None or from_a <= until_b
+    b_starts_before_a_ends = until_a is None or from_b is None or from_b <= until_a
+    return a_starts_before_b_ends and b_starts_before_a_ends
+
+
+def _single_line(text):
+    """Un motif tient sur une ligne : les retours à la ligne et espaces multiples deviennent un espace."""
+    return " ".join((text or "").split())
+
+
+# ---------------------------------------------------------------------------
+# Accessibilité des formulaires
+# ---------------------------------------------------------------------------
+
+
+class AccessibleFormMixin:
+    """Relie chaque champ à son aide et à son erreur, et prépare le résumé d'erreurs.
+
+    Les identifiants posés ici (`aide-<champ>`, `erreur-<champ>`) sont ceux que
+    administration/availability_field.html donne aux blocs d'aide et d'erreur.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._link_fields()
+
+    def full_clean(self):
+        super().full_clean()
+        self._link_fields()
+
+    def add_error(self, field, error):
+        super().add_error(field, error)
+        self._link_fields()
+
+    def _link_fields(self):
+        errors = self._errors or {}
+        for name, field in self.fields.items():
+            html_name = self.add_prefix(name)
+            described_by = []
+            if field.help_text:
+                described_by.append(f"aide-{html_name}")
+            if name in errors:
+                described_by.append(f"erreur-{html_name}")
+                field.widget.attrs["aria-invalid"] = "true"
+            else:
+                field.widget.attrs.pop("aria-invalid", None)
+            if described_by:
+                field.widget.attrs["aria-describedby"] = " ".join(described_by)
+            else:
+                field.widget.attrs.pop("aria-describedby", None)
+
+    def error_list(self):
+        """Erreurs de champ sous la forme [(identifiant du champ, libellé, message), …] pour le résumé."""
+        entries = []
+        for name, messages in self.errors.items():
+            if name not in self.fields:
+                continue
+            for message in messages:
+                entries.append((self[name].auto_id, self.fields[name].label, message))
+        return entries
+
+    def general_errors(self):
+        """Erreurs qui ne concernent pas un champ en particulier."""
+        return list(self.non_field_errors())
+
+
+def date_field(label, required=True, help_text=""):
+    return forms.DateField(
+        label=label,
+        required=required,
+        help_text=help_text,
+        input_formats=DATE_FORMATS,
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+        error_messages={
+            "required": f"Indiquez {'la' if label.lower().startswith('date') else 'une'} {label.lower()}.",
+            "invalid": "Cette date n'est pas valide. Exemple\u00a0: 15/10/2026.",
+        },
+    )
+
+
+def time_field(label, required=True, help_text=""):
+    return forms.TimeField(
+        label=label,
+        required=required,
+        help_text=help_text,
+        input_formats=TIME_FORMATS,
+        widget=forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+        error_messages={
+            "required": "Indiquez une heure.",
+            "invalid": "Cette heure n'est pas valide. Exemple\u00a0: 14:30.",
+        },
+    )
+
+
+def reason_field(help_text):
+    return forms.CharField(
+        label="Motif",
+        required=False,
+        max_length=200,
+        help_text=help_text,
+        widget=forms.TextInput(attrs={"maxlength": 200, "autocomplete": "off"}),
+        error_messages={"max_length": "Le motif est limité à 200 caractères."},
+    )
+
+
+def check_not_too_far(form, field_name, day):
+    """Refuse une date plus éloignée que MAX_YEARS_AHEAD ans (probable faute de frappe)."""
+    limit = timeutils.local_today() + dt.timedelta(days=365 * MAX_YEARS_AHEAD)
+    if day > limit:
+        form.add_error(field_name, f"Cette date est trop éloignée (au plus {MAX_YEARS_AHEAD}{NBSP}ans à l'avance).")
+        return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Horaires hebdomadaires récurrents
+# ---------------------------------------------------------------------------
+
+
+class WeeklyAvailabilityForm(AccessibleFormMixin, forms.ModelForm):
+    """Ajout ou modification d'une plage hebdomadaire d'un professeur.
+
+    Le professeur ne vient JAMAIS du formulaire : la vue le donne (après avoir vérifié les droits).
+    """
+
+    weekday = forms.TypedChoiceField(
+        label="Jour de la semaine",
+        choices=WeeklyAvailability.WEEKDAYS,
+        coerce=int,
+        error_messages={
+            "required": "Choisissez un jour de la semaine.",
+            "invalid_choice": "Choisissez un jour de la semaine dans la liste.",
+        },
+    )
+    start_time = time_field("Heure de début")
+    end_time = time_field("Heure de fin", help_text="Une plage ne peut pas dépasser minuit.")
+    valid_from = date_field(
+        "À partir du", required=False, help_text="Laissez vide pour une plage valable dès maintenant."
+    )
+    valid_until = date_field(
+        "Jusqu'au (inclus)", required=False, help_text="Laissez vide pour une plage sans date de fin."
+    )
+
+    class Meta:
+        model = WeeklyAvailability
+        fields = ["weekday", "start_time", "end_time", "valid_from", "valid_until"]
+
+    def __init__(self, *args, teacher, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.teacher = teacher
+        # Le modèle exige un professeur : on le pose avant la validation, jamais depuis la saisie.
+        self.instance.teacher = teacher
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("start_time"), cleaned.get("end_time")
+        valid_from, valid_until = cleaned.get("valid_from"), cleaned.get("valid_until")
+        weekday = cleaned.get("weekday")
+
+        ok = True
+        if start and end and end <= start:
+            if end < start:
+                message = (
+                    f"La fin ({end:%H:%M}) est avant le début ({start:%H:%M}). "
+                    "Une plage ne peut pas passer minuit\u00a0: créez-en une autre pour le jour suivant."
+                )
+            else:
+                message = "La fin doit être après le début."
+            self.add_error("end_time", message)
+            ok = False
+        if valid_from and valid_until and valid_until < valid_from:
+            self.add_error("valid_until", "Cette date doit être le même jour que la date de début, ou après.")
+            ok = False
+        for name in ("valid_from", "valid_until"):
+            if cleaned.get(name) and not check_not_too_far(self, name, cleaned[name]):
+                ok = False
+
+        if ok and start and end and weekday is not None:
+            self._check_overlap(weekday, start, end, valid_from, valid_until)
+        return cleaned
+
+    def _check_overlap(self, weekday, start, end, valid_from, valid_until):
+        """Refuse une plage qui en chevauche une autre du même jour (aux mêmes dates de validité).
+
+        Deux plages qui se touchent (l'une finit à 14:00, l'autre commence à 14:00) sont acceptées.
+        """
+        others = WeeklyAvailability.objects.filter(teacher=self.teacher, weekday=weekday)
+        if self.instance.pk:
+            others = others.exclude(pk=self.instance.pk)
+        for other in others:
+            if not (start < other.end_time and other.start_time < end):
+                continue
+            if not _periods_overlap(valid_from, valid_until, other.valid_from, other.valid_until):
+                continue
+            self.add_error(
+                "start_time",
+                f"Cette plage chevauche l'horaire du {other.get_weekday_display().lower()} de "
+                f"{other.start_time:%H:%M} à {other.end_time:%H:%M}, déjà enregistré. "
+                "Modifiez cet horaire existant ou choisissez d'autres heures.",
+            )
+            return
+
+
+# ---------------------------------------------------------------------------
+# Ouvertures ponctuelles
+# ---------------------------------------------------------------------------
+
+
+class OpeningForm(AccessibleFormMixin, forms.Form):
+    """Ouverture ponctuelle : un jour précis, de telle heure à telle heure."""
+
+    date = date_field("Date")
+    start_time = time_field("Heure de début")
+    end_time = time_field("Heure de fin")
+    reason = reason_field("Pour vous repérer dans la liste (200 caractères au plus).")
+
+    starts_at = None
+    ends_at = None
+
+    def clean_reason(self):
+        return _single_line(self.cleaned_data.get("reason"))
+
+    def clean(self):
+        cleaned = super().clean()
+        day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
+        if not (day and start and end):
+            return cleaned
+        if end <= start:
+            self.add_error("end_time", "La fin doit être après le début.")
+            return cleaned
+        if not check_not_too_far(self, "date", day):
+            return cleaned
+        starts_at, ends_at = timeutils.aware(day, start), timeutils.aware(day, end)
+        if to_utc(ends_at) <= timeutils.now():
+            self.add_error("date", "Cette ouverture est déjà passée\u00a0: choisissez un moment à venir.")
+            return cleaned
+        self.starts_at, self.ends_at = starts_at, ends_at
+        return cleaned
+
+
+# ---------------------------------------------------------------------------
+# Fermetures
+# ---------------------------------------------------------------------------
+
+
+class ClosureForm(AccessibleFormMixin, forms.Form):
+    """Fermeture : journée entière, plusieurs jours, ou seulement quelques heures.
+
+    - « Journée entière » cochée : les heures sont ignorées, la fermeture va du début du premier
+      jour à la fin du dernier jour (jour de fin inclus), en heure de Paris ;
+    - sinon : dates et heures de début et de fin.
+    Si la date de fin est vide, la fermeture a lieu le même jour que la date de début.
+    """
+
+    all_day = forms.BooleanField(
+        label="Journée entière",
+        required=False,
+        help_text="Cochée, les heures ci-dessous sont ignorées.",
+    )
+    start_date = date_field("Date de début")
+    start_time = time_field("Heure de début", required=False)
+    end_date = date_field(
+        "Date de fin (incluse)", required=False, help_text="Laissez vide si la fermeture a lieu le même jour."
+    )
+    end_time = time_field("Heure de fin", required=False)
+    reason = reason_field(
+        "200 caractères au plus. Si vous annulez des rendez-vous, "
+        "les familles verront ce motif dans l'e-mail."
+    )
+
+    starts_at = None
+    ends_at = None
+
+    def clean_reason(self):
+        return _single_line(self.cleaned_data.get("reason"))
+
+    def clean(self):
+        cleaned = super().clean()
+        start_date = cleaned.get("start_date")
+        if not start_date:
+            return cleaned  # l'erreur de la date de début est déjà enregistrée
+        end_date = cleaned.get("end_date") or start_date
+        all_day = cleaned.get("all_day")
+
+        ok = check_not_too_far(self, "start_date", start_date)
+        if ok and cleaned.get("end_date"):
+            ok = check_not_too_far(self, "end_date", end_date)
+        if not ok:
+            return cleaned
+
+        if all_day:
+            # « Les heures sont ignorées » : même mal écrites, elles ne doivent pas bloquer l'enregistrement.
+            self._errors.pop("start_time", None)
+            self._errors.pop("end_time", None)
+            if end_date < start_date:
+                self.add_error("end_date", "La date de fin doit être le même jour ou après la date de début.")
+                return cleaned
+            # day_bounds donne minuit → minuit en heure de Paris : correct même un jour de changement d'heure
+            # (le dernier dimanche de mars dure 23 heures, celui d'octobre 25 heures).
+            starts_at = timeutils.day_bounds(start_date)[0]
+            ends_at = timeutils.day_bounds(end_date)[1]
+        else:
+            start_time, end_time = cleaned.get("start_time"), cleaned.get("end_time")
+            if start_time is None:
+                self.add_error("start_time", "Indiquez l'heure de début, ou cochez «\u00a0Journée entière\u00a0».")
+            if end_time is None:
+                self.add_error("end_time", "Indiquez l'heure de fin, ou cochez «\u00a0Journée entière\u00a0».")
+            if start_time is None or end_time is None:
+                return cleaned
+            starts_at = timeutils.aware(start_date, start_time)
+            ends_at = timeutils.aware(end_date, end_time)
+            if to_utc(ends_at) <= to_utc(starts_at):
+                self.add_error("end_time", "La fermeture doit se terminer après son début.")
+                return cleaned
+
+        if to_utc(ends_at) <= timeutils.now():
+            self.add_error("start_date", "Cette période est déjà terminée\u00a0: choisissez un moment à venir.")
+            return cleaned
+        self.starts_at, self.ends_at = starts_at, ends_at
+        return cleaned
+
+    def hidden_values(self):
+        """Valeurs VALIDÉES à renvoyer d'une étape à l'autre : [(nom du champ, valeur), …].
+
+        L'écran de confirmation les remet dans des champs cachés. Elles sont revalidées à l'étape
+        suivante : un champ caché modifié à la main n'a donc aucun pouvoir particulier.
+        """
+        cleaned = self.cleaned_data
+        all_day = bool(cleaned.get("all_day"))
+        start_time, end_time = cleaned.get("start_time"), cleaned.get("end_time")
+        return [
+            ("all_day", "on" if all_day else ""),
+            ("start_date", cleaned["start_date"].isoformat()),
+            ("start_time", "" if all_day or start_time is None else f"{start_time:%H:%M}"),
+            ("end_date", (cleaned.get("end_date") or cleaned["start_date"]).isoformat()),
+            ("end_time", "" if all_day or end_time is None else f"{end_time:%H:%M}"),
+            ("reason", cleaned.get("reason", "")),
+        ]
+
+
+# ---------------------------------------------------------------------------
+# Durée d'un rendez-vous
+# ---------------------------------------------------------------------------
+
+
+class DurationForm(AccessibleFormMixin, forms.Form):
+    """Durée par défaut d'un rendez-vous pour un professeur (EF-14)."""
+
+    default_duration = forms.IntegerField(
+        label="Durée d'un rendez-vous (minutes)",
+        min_value=MIN_DURATION,
+        max_value=MAX_DURATION,
+        help_text=f"Entre {MIN_DURATION} et {MAX_DURATION} minutes. Les rendez-vous déjà pris ne changent pas.",
+        error_messages={
+            "required": "Indiquez la durée d'un rendez-vous, en minutes.",
+            "invalid": "Indiquez un nombre entier de minutes. Exemple\u00a0: 30.",
+            "min_value": f"La durée doit être d'au moins {MIN_DURATION}\u00a0minutes.",
+            "max_value": f"La durée ne peut pas dépasser {MAX_DURATION}\u00a0minutes.",
+        },
+    )
+

@@ -1,0 +1,43 @@
+{% extends "reports/base.html" %}
+{% block title_text %}{{ report.title }}{% endblock %}
+{% block page_title %}{{ report.title }}{% endblock %}
+{% block page_intro %}<p>{{ report.summary }}</p>{% endblock %}
+{% block report_content %}
+  {% include "reports/_error_summary.html" %}
+  {% include "reports/_period_form.html" %}
+
+  {% if valid %}
+    <section class="panel panel-padded explainer" aria-labelledby="definition-title">
+      <h2 id="definition-title">Ce que ce rapport compte</h2>
+      <p><strong>Période&nbsp;:</strong> du {{ form.cleaned_data.du|date:"d/m/Y" }} au {{ form.cleaned_data.au|date:"d/m/Y" }}.</p>
+      {% for paragraph in report.definition %}<p>{{ paragraph }}</p>{% endfor %}
+      <p>Aucune coordonnée ni aucun nom d'élève ne figure dans ce rapport.</p>
+    </section>
+
+    {% for note in result.notes %}<div class="inline-warning" role="note">{{ note }}</div>{% endfor %}
+
+    {% if result.kpis and not no_teacher %}
+      {% with kpis=result.kpis %}{% include "reports/_kpis.html" %}{% endwith %}
+    {% endif %}
+
+    {% if result.error %}
+      <div class="inline-error" role="alert">{{ result.error }}</div>
+    {% else %}
+      <div class="button-row report-actions">
+        <a class="button secondary" href="{% url 'reports:report_csv' report.slug %}?{{ csv_query }}">{% icon "download" %} Exporter en CSV{% if result.tables|length > 1 %} (détail){% endif %}</a>
+      </div>
+      {% if result.is_empty %}
+        <div class="empty-state">
+          <h2>Aucun rendez-vous à afficher</h2>
+          <p>Aucun rendez-vous ne correspond à cette période et à ce professeur. Essayez une période plus large.</p>
+        </div>
+      {% else %}
+        {% for table in result.tables %}
+          {% with table_id=forloop.counter %}
+            {% include "reports/_table.html" %}
+          {% endwith %}
+        {% endfor %}
+      {% endif %}
+    {% endif %}
+  {% endif %}
+{% endblock %}

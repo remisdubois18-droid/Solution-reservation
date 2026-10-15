@@ -1,0 +1,14 @@
+{% extends "resco/base.html" %}
+{% comment %}
+Gabarit commun des pages de connexion (visiteur non connecté). Aucune de ces pages ne doit
+être indexée. Pas de script ni de style en ligne (politique de sécurité du contenu) :
+tout est dans accounts/static/accounts/.
+{% endcomment %}
+{% block body_class %}accounts-page{% endblock %}
+{% block extra_head %}
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="{% static 'accounts/accounts.css' %}">
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'accounts/accounts.js' %}" defer></script>
+{% endblock %}

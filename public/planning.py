@@ -6,6 +6,7 @@ créneaux libres reste dans core.services.availability.
 """
 
 import datetime as dt
+import re
 
 from core import timeutils
 from core.services import availability
@@ -46,6 +47,8 @@ def parse_start(value, today, last_day):
     """
     if not value or len(value) > 40:
         return None
+    # Un « + » non encodé dans une adresse devient une espace : « …T14:00:00 01:00 » redevient « …+01:00 ».
+    value = re.sub(r" (\d\d:\d\d)$", r"+\1", value)
     parsed = timeutils.parse_iso_datetime(value)
     if parsed is None:
         return None
@@ -63,6 +66,28 @@ def requested_week(params, today, last_day):
     wanted = parse_date(params.get("semaine")) or parse_date(params.get("jour")) or today
     wanted = min(max(wanted, today), last_day)
     return timeutils.monday_of(wanted)
+
+
+def date_notice(params, today, last_day):
+    """Phrase d'explication quand la date saisie (?jour=) ne peut pas être affichée telle quelle, sinon "".
+
+    Sans elle, une famille qui saisit une date passée ou trop lointaine verrait une autre semaine
+    s'afficher sans comprendre pourquoi.
+    """
+    text = (params.get("jour") or "").strip()
+    if not text:
+        return ""
+    day = parse_date(text)
+    if day is None:
+        return "Cette date n'est pas reconnue. Saisissez-la au format JJ/MM/AAAA, par exemple 27/10/2026."
+    if day < today:
+        return "Cette date est passée\u00a0: la semaine en cours est affichée."
+    if day > last_day:
+        return (
+            f"Les réservations sont ouvertes jusqu'au {timeutils.format_day(last_day)}\u00a0: "
+            "la dernière semaine réservable est affichée."
+        )
+    return ""
 
 
 def requested_day(params, week_start):

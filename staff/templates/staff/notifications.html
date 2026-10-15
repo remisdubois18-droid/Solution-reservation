@@ -1,0 +1,31 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Mes notifications{% endblock %}
+{% block staff_title %}Mes notifications{% endblock %}
+{% block staff_intro %}<p>Choisissez les e-mails que vous recevez au sujet de vos rendez-vous.</p>{% endblock %}
+{% block staff_content %}
+  {% if not teacher %}
+    <section class="panel panel-padded" aria-labelledby="notif-title">
+      <h2 id="notif-title">Réglage fait par l'administrateur</h2>
+      <p>Les notifications par e-mail sont réglées par l'administrateur de l'application pour votre profil. Si vous souhaitez les modifier, contactez-le.</p>
+      <p><a class="button secondary" href="{% url 'staff:agenda' %}">{% icon "left" %} Retour à l'agenda</a></p>
+    </section>
+  {% else %}
+    {% include "staff/_error_summary.html" %}
+    <form class="panel panel-padded" method="post" action="{% url 'staff:notifications' %}">
+      {% csrf_token %}
+      <h2>Fiche de {{ teacher.display_name }}</h2>
+      <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires.</p>
+      {% include "staff/_field.html" with field=form.notification_email %}
+      <fieldset class="plain-fieldset">
+        <legend>Quand souhaitez-vous être prévenu(e)&nbsp;?</legend>
+        {% include "staff/_checkbox.html" with field=form.notify_each_event %}
+        {% include "staff/_checkbox.html" with field=form.notify_daily_digest %}
+      </fieldset>
+      {% include "staff/_field.html" with field=form.digest_hour %}
+      <div class="button-row end">
+        <a class="button secondary" href="{% url 'staff:agenda' %}">Retour à l'agenda</a>
+        <button class="button" type="submit">Enregistrer</button>
+      </div>
+    </form>
+  {% endif %}
+{% endblock %}

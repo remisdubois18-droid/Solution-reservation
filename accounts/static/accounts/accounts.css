@@ -1,0 +1,153 @@
+/* PRJ-RESCO — pages de connexion des agents.
+ *
+ * Complète core/static/resco/css/app.css (mêmes variables, mêmes composants : .login-layout,
+ * .panel, .field, .button…). On ne fait ici qu'agrandir les textes et les zones à toucher
+ * (au moins 44 px), car ces pages servent aussi sur téléphone, et mettre en forme
+ * l'activation de la double authentification (étapes, code QR, clé secrète).
+ * Les règles sont limitées à « main » pour ne pas modifier l'en-tête commun.
+ */
+
+/* --- Lisibilité ------------------------------------------------------------ */
+.accounts-page main .eyebrow {
+  font-size:12px;
+}
+.accounts-page main .login-header p,
+.accounts-page main .panel p {
+  font-size:15px;
+}
+.accounts-page main .field label {
+  font-size:14px;
+}
+.accounts-page main .field-help,
+.accounts-page main .form-note,
+.accounts-page main .login-footer,
+.accounts-page main .subtle {
+  font-size:13px;
+  line-height:1.6;
+}
+.accounts-page main .form-note {
+  margin-top:16px;
+}
+.accounts-page main input {
+  font-size:16px; /* 16 px minimum : évite le zoom automatique des navigateurs mobiles */
+  min-height:46px;
+}
+.accounts-page main .button {
+  min-height:46px;
+  font-size:15px;
+}
+.accounts-page main .errorlist {
+  font-size:14px;
+}
+.accounts-page main .error-prefix {
+  font-weight:700;
+}
+.accounts-page main .error-summary a {
+  color:inherit;
+  text-decoration:underline;
+}
+
+/* Les liens au milieu d'un texte restent soulignés : la couleur seule ne suffit pas. */
+.accounts-page main .link-action {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  padding:0 4px;
+  text-decoration:underline;
+}
+
+/* --- Afficher / masquer le mot de passe (ajouté par accounts.js) ---------------- */
+.accounts-page main .password-toggle {
+  align-self:flex-start;
+  min-height:44px;
+  font-size:14px;
+  text-decoration:underline;
+}
+
+/* --- Changement de mot de passe (dans l'espace agents) --------------------------- */
+.change-layout {
+  max-width:560px;
+}
+
+/* --- Activation de la double authentification ------------------------------------ */
+.setup-layout {
+  max-width:560px;
+}
+.setup-panel {
+  padding:26px;
+}
+.setup-steps {
+  list-style:none;
+  margin:0;
+  padding:0;
+  counter-reset:step;
+}
+.setup-steps>li {
+  counter-increment:step;
+  margin-bottom:30px;
+}
+.setup-steps>li:last-child {
+  margin-bottom:0;
+}
+.setup-steps h2 {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  font-size:1.05rem;
+}
+.setup-steps h2::before {
+  content:counter(step);
+  flex:0 0 auto;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:32px;
+  height:32px;
+  border-radius:50%;
+  background:var(--plum-wash);
+  color:var(--plum);
+  font-weight:700;
+  font-size:15px;
+}
+.qr-box {
+  width:fit-content;
+  max-width:100%;
+  margin:14px auto;
+  padding:10px;
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:10px;
+}
+.qr-box svg {
+  display:block;
+  width:min(220px,100%);
+  height:auto;
+}
+.totp-secret {
+  margin:0 0 .8rem;
+  padding:12px 14px;
+  background:var(--plum-wash);
+  border:1px solid #e3d7e1;
+  border-radius:8px;
+  font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  font-size:18px;
+  letter-spacing:.06em;
+  word-spacing:.5em;
+  overflow-wrap:anywhere;
+  user-select:all;
+}
+
+/* --- Petits écrans (lisible dès 320 px) ------------------------------------------ */
+@media(max-width:520px) {
+  .accounts-page .page {
+    padding-left:16px;
+    padding-right:16px;
+  }
+  .accounts-page .login-layout .panel,
+  .accounts-page .setup-panel {
+    padding:20px;
+  }
+  .accounts-page .totp-secret {
+    font-size:16px;
+  }
+}

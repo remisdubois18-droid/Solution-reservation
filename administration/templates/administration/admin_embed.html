@@ -1,0 +1,44 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <div class="section-stack">
+    <section class="panel panel-padded" aria-labelledby="embed-code-title">
+      <h2 id="embed-code-title">Le code à coller</h2>
+      <p>Collez ce bloc dans une page de votre site, à l'endroit où vous voulez afficher la réservation. Il convient à tous les sites&nbsp;: WordPress (bloc «&nbsp;HTML personnalisé&nbsp;»), Drupal, Joomla ou une page web classique.</p>
+      <div class="field">
+        <label for="embed-code">Code HTML à copier</label>
+        <textarea id="embed-code" class="code-box" readonly rows="6" spellcheck="false" aria-describedby="embed-code-help">{{ snippet }}</textarea>
+        <div class="field-help" id="embed-code-help">La deuxième ligne (le script) est facultative&nbsp;: elle ajuste automatiquement la hauteur du cadre à son contenu, pour éviter une double barre de défilement.</div>
+      </div>
+      <div class="button-row">
+        <button class="button hidden" type="button" data-copy-target="embed-code">{% icon "check" %} Copier le code</button>
+        <span class="copy-status" role="status" aria-live="polite" data-copy-status></span>
+      </div>
+    </section>
+
+    <section class="panel panel-padded" aria-labelledby="embed-origins-title">
+      <h2 id="embed-origins-title">Sites autorisés</h2>
+      <p>Pour des raisons de sécurité, seuls les sites que vous avez autorisés peuvent afficher la réservation dans leurs pages. Sur un autre site, le cadre reste vide.</p>
+      {% if origins %}
+        <ul class="plain-list">
+          {% for origin in origins %}<li><code>{{ origin }}</code></li>{% endfor %}
+        </ul>
+      {% else %}
+        <div class="inline-warning" role="note">Aucun site n'est autorisé pour le moment&nbsp;: la réservation ne peut être affichée sur aucun autre site.</div>
+      {% endif %}
+      <div class="button-row">
+        <a class="button secondary" href="{% url 'administration:settings' %}#id_embed_allowed_origins">Modifier les sites autorisés</a>
+      </div>
+    </section>
+
+    <section class="panel panel-padded" aria-labelledby="embed-help-title">
+      <h2 id="embed-help-title">Pas à pas</h2>
+      <ol class="step-list">
+        <li>Dans les <a href="{% url 'administration:settings' %}#id_embed_allowed_origins">paramètres</a>, ajoutez l'adresse du site qui affichera la réservation, par exemple <code>https://www.exemple.fr</code>.</li>
+        <li>Copiez le code ci-dessus.</li>
+        <li>Collez-le dans la page de votre site, puis enregistrez cette page.</li>
+        <li>Ouvrez la page&nbsp;: la réservation doit s'afficher dans le cadre.</li>
+      </ol>
+      <p>Vous pouvez aussi simplement placer un lien vers la page autonome&nbsp;: <a href="{{ standalone_url }}">{{ standalone_url }}</a></p>
+    </section>
+  </div>
+{% endblock %}

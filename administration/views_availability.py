@@ -1,0 +1,936 @@
+"""Vues de la gestion des disponibilités : horaires, ouvertures ponctuelles, fermetures (EF-14, EF-15).
+
+Règles communes à toutes les vues de ce fichier :
+- les pages sont réservées aux agents qui GÈRENT le planning du professeur concerné
+  (`core.permissions.can_manage_availability`). Le contrôle est fait ICI, côté serveur, à chaque
+  requête : un lien masqué dans un menu ne protège rien. Un professeur hors du périmètre de l'agent est
+  « introuvable » (404) ; un professeur visible mais en lecture seule répond « 403 Interdit » ;
+- une action qui modifie des données n'accepte QUE la méthode POST (jamais GET), protégée par le jeton
+  CSRF de Django. Les suppressions et les fermetures passent d'abord par une page de confirmation
+  (un GET n'affiche que cette page, il ne change rien) ;
+- après une action réussie, on redirige vers la page principale (modèle « POST puis redirection »),
+  avec un message de réussite ;
+- chaque modification est écrite dans le journal de sécurité (`core.security.log_event`) ;
+- la fermeture se fait en DEUX TEMPS : un aperçu des rendez-vous concernés, puis la confirmation avec un
+  choix explicite (ne pas toucher aux rendez-vous existants, ou les annuler en prévenant les familles) ;
+- les coordonnées des familles (e-mail, téléphone) ne sont JAMAIS envoyées aux gabarits de ce module : l'aperçu
+  ne montre que le nom de l'élève, la date et l'heure.
+"""
+
+import datetime as dt
+from dataclasses import dataclass
+from functools import wraps
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.db import transaction
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods, require_safe
+
+from administration.forms_availability import (
+    ClosureForm,
+    DurationForm,
+    OpeningForm,
+    WeeklyAvailabilityForm,
+    minutes_between,
+    plural,
+    range_warning,
+    to_utc,
+)
+from core import permissions, security, timeutils
+from core.models import AvailabilityException, Booking, StaffUser, Teacher, WeeklyAvailability
+from core.services import availability
+from core.services.booking import Actor, BookingError, bookings_in_period, create_closure
+
+Kind = AvailabilityException.Kind
+Role = StaffUser.Role
+
+NBSP = "\u00a0"
+
+# Limitation de débit des actions, par agent et par fenêtre de 10 minutes : un compte détourné ne peut pas
+# annuler des rendez-vous en masse ni faire envoyer des milliers d'e-mails.
+RATE_LIMIT = 60
+RATE_WINDOW_SECONDS = 600
+
+# Aperçu des créneaux libres : 4 semaines à partir d'aujourd'hui.
+PREVIEW_DAYS = 28
+
+ALLOWED_METHODS = ["GET", "HEAD", "POST"]
+
+
+# ---------------------------------------------------------------------------
+# Refus d'accès, limitation de débit, journal
+# ---------------------------------------------------------------------------
+
+
+class Refused(Exception):
+    """Une règle interdit la demande : la page d'explication est affichée avec le code HTTP `status`."""
+
+    def __init__(self, status, title, text, retry_after=None):
+        super().__init__(title)
+        self.status = status
+        self.title = title
+        self.text = text
+        self.retry_after = retry_after
+
+
+def guarded(view):
+    """Transforme un `Refused` levé par la vue en une page d'explication (403, 429)."""
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        try:
+            return view(request, *args, **kwargs)
+        except Refused as refusal:
+            response = page(
+                request,
+                "administration/availability_message.html",
+                refusal.title,
+                status=refusal.status,
+                text=refusal.text,
+            )
+            if refusal.retry_after:
+                response["Retry-After"] = str(refusal.retry_after)
+            return response
+
+    return wrapper
+
+
+def log(request, event, **detail):
+    """Événement du journal de sécurité dont l'auteur est l'agent connecté."""
+    security.log_event(event, request, user=request.user, **detail)
+
+
+def refuse(request, text, **detail):
+    """Enregistre la tentative (sans remplir le journal si elle se répète) puis lève un refus 403."""
+    if security.allow(f"availability-denied:{request.user.pk}", 20, 900):
+        log(request, "availability_refused", path=request.path[:200], **detail)
+    raise Refused(403, "Accès refusé", text)
+
+
+def check_rate(request):
+    """À appeler avant toute modification : refuse (429) l'agent qui agit beaucoup trop souvent."""
+    count = security.hit(f"availability:{request.user.pk}", RATE_WINDOW_SECONDS)
+    if count > RATE_LIMIT:
+        if count == RATE_LIMIT + 1:
+            log(request, "availability_rate_limited")
+        raise Refused(
+            429,
+            "Trop d'actions en peu de temps",
+            "Par sécurité, le nombre de modifications est limité. Patientez quelques minutes avant de recommencer.",
+            retry_after=RATE_WINDOW_SECONDS,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Droits et recherche des objets
+# ---------------------------------------------------------------------------
+
+
+def get_managed_teacher(request, teacher_id):
+    """Le professeur demandé, si l'agent peut gérer son planning.
+
+    - professeur inconnu ou hors du périmètre de l'agent : 404 (on ne révèle pas son existence) ;
+    - professeur visible mais que l'agent ne gère pas (lecteur, collègue sans habilitation) : 403.
+    """
+    teacher = Teacher.objects.filter(pk=teacher_id).first()
+    if teacher is None or not permissions.can_view_teacher(request.user, teacher.pk):
+        raise Http404("Professeur introuvable.")
+    if not permissions.can_manage_availability(request.user, teacher.pk):
+        refuse(
+            request,
+            "Vous n'avez pas le droit de modifier les disponibilités de ce professeur. Un professeur gère son "
+            "propre planning\u00a0; pour en gérer d'autres, demandez une habilitation à un administrateur.",
+            teacher=teacher.pk,
+        )
+    return teacher
+
+
+def get_managed_object(request, model, pk, **filters):
+    """Horaire ou exception demandé, si l'agent gère le planning du professeur concerné ; sinon 404 / 403."""
+    obj = model.objects.select_related("teacher").filter(pk=pk, **filters).first()
+    if obj is None:
+        raise Http404("Introuvable.")
+    get_managed_teacher(request, obj.teacher_id)
+    return obj
+
+
+def lock_teacher(teacher):
+    """Verrouille la ligne du professeur jusqu'à la fin de la transaction.
+
+    Deux agents qui modifient en même temps le planning d'un même professeur passent l'un après l'autre
+    (on évite ainsi deux plages qui se chevauchent). La création d'un rendez-vous par une famille verrouille
+    la même ligne : une fermeture et une réservation ne peuvent donc pas se croiser.
+    """
+    locked = Teacher.objects.select_for_update().filter(pk=teacher.pk).first()
+    if locked is None:
+        raise Http404("Professeur introuvable.")
+    return locked
+
+
+# ---------------------------------------------------------------------------
+# Outils d'affichage
+# ---------------------------------------------------------------------------
+
+
+def page(request, template, title, intro="", status=200, **context):
+    """Affiche une page de la rubrique « Disponibilités » (menu surligné, titre unique de la page)."""
+    context.update(nav_section="availability", page_title=title, page_intro=intro)
+    context["has_errors"] = any(
+        getattr(context.get(name), "errors", None) for name in ("form", "duration_form")
+    )
+    return render(request, template, context, status=status)
+
+
+def main_url(teacher_id, **params):
+    """Page principale pour un professeur : /gestion/administration/disponibilites?prof=3."""
+    query = urlencode({"prof": teacher_id, **params})
+    return f"{reverse('administration:availability')}?{query}"
+
+
+def parse_int(value):
+    """Entier lu dans une adresse ; None si ce n'est pas un entier."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def capitalize(text):
+    return text[:1].upper() + text[1:]
+
+
+def day_label(day):
+    """« Jeudi 15 octobre 2026 »."""
+    return capitalize(timeutils.format_day(day))
+
+
+def describe_period(starts_at, ends_at):
+    """Période en français, en heure de Paris : journée(s) entière(s), quelques heures, ou plusieurs jours."""
+    start, end = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
+    midnight = dt.time(0, 0)
+    if start.time() == midnight and end.time() == midnight:
+        last_day = end.date() - dt.timedelta(days=1)
+        if last_day <= start.date():
+            return f"{day_label(start.date())} (journée entière)"
+        return f"Du {timeutils.format_day(start.date())} au {timeutils.format_day(last_day)} (journées entières)"
+    if start.date() == end.date():
+        return f"{day_label(start.date())}, de {start:%H:%M} à {end:%H:%M}"
+    return (
+        f"Du {timeutils.format_day(start.date())} à {start:%H:%M} "
+        f"au {timeutils.format_day(end.date())} à {end:%H:%M}"
+    )
+
+
+def minutes_of(starts_at, ends_at):
+    """Durée réelle, en minutes (calculée en UTC : exacte même un jour de changement d'heure)."""
+    return int((to_utc(ends_at) - to_utc(starts_at)).total_seconds() // 60)
+
+
+def validity_text(rule):
+    """« Chaque semaine », « À partir du … », « Jusqu'au … » ou « Du … au … »."""
+    if rule.valid_from and rule.valid_until:
+        return f"Chaque semaine, du {timeutils.format_day(rule.valid_from)} au {timeutils.format_day(rule.valid_until)}"
+    if rule.valid_from:
+        return f"Chaque semaine, à partir du {timeutils.format_day(rule.valid_from)}"
+    if rule.valid_until:
+        return f"Chaque semaine, jusqu'au {timeutils.format_day(rule.valid_until)}"
+    return "Chaque semaine, sans date limite"
+
+
+def rule_state(rule, today):
+    """Mention affichée quand une plage n'est pas en vigueur aujourd'hui (le texte, pas seulement la couleur)."""
+    if rule.valid_until and rule.valid_until < today:
+        return "Terminé"
+    if rule.valid_from and rule.valid_from > today:
+        return "Pas encore en vigueur"
+    return ""
+
+
+def future_affected(teacher_id, starts_at, ends_at, now):
+    """Rendez-vous confirmés À VENIR qui tombent dans la période (ceux qu'une annulation groupée toucherait).
+
+    Un rendez-vous déjà commencé n'est jamais annulé par une fermeture (voir core.services.booking).
+    """
+    return [booking for booking in bookings_in_period(teacher_id, starts_at, ends_at) if booking.starts_at > now]
+
+
+# ---------------------------------------------------------------------------
+# Page principale
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class WeeklyRow:
+    label: str  # « 14:00 – 17:00 »
+    description: str  # « mardi, de 14:00 à 17:00 » (pour les lecteurs d'écran)
+    validity: str
+    state: str
+    warning: str
+    edit_url: str
+    delete_url: str
+
+
+@dataclass
+class WeekdayGroup:
+    weekday: int
+    name: str
+    rows: list
+    add_url: str
+
+
+@dataclass
+class ExceptionRow:
+    period: str
+    reason: str
+    warning: str  # plage trop courte ou non multiple de la durée (ouvertures)
+    remaining: int  # rendez-vous confirmés encore prévus pendant une fermeture
+    delete_url: str
+
+
+@dataclass
+class CalendarDay:
+    day: dt.date
+    weekday_name: str  # « mardi »
+    month_name: str  # « octobre »
+    number: int
+    count: int
+    count_label: str
+    closed: str  # "" | "all" (fermé toute la journée) | "part" (fermé en partie)
+    is_today: bool
+    is_selected: bool
+    url: str
+
+
+@dataclass
+class CalendarWeek:
+    title: str  # « Semaine du 19 octobre »
+    days: list  # 7 éléments : un CalendarDay, ou None pour un jour hors de la période
+
+
+def weekly_groups(teacher, today):
+    """Les horaires hebdomadaires du professeur, regroupés par jour de la semaine (lundi → dimanche)."""
+    duration = teacher.default_duration
+    groups = [
+        WeekdayGroup(
+            weekday=number,
+            name=name,
+            rows=[],
+            add_url=f"{reverse('administration:availability_weekly_add', args=[teacher.pk])}?jour={number}",
+        )
+        for number, name in enumerate(timeutils.WEEKDAY_NAMES)
+    ]
+    rules = WeeklyAvailability.objects.filter(teacher=teacher).order_by("weekday", "start_time", "valid_from")
+    for rule in rules:
+        group = groups[rule.weekday]
+        group.rows.append(
+            WeeklyRow(
+                label=f"{rule.start_time:%H:%M}{NBSP}–{NBSP}{rule.end_time:%H:%M}",
+                description=f"{group.name.lower()} de {rule.start_time:%H:%M} à {rule.end_time:%H:%M}",
+                validity=validity_text(rule),
+                state=rule_state(rule, today),
+                warning=range_warning(minutes_between(rule.start_time, rule.end_time), duration),
+                edit_url=reverse("administration:availability_weekly_edit", args=[rule.pk]),
+                delete_url=reverse("administration:availability_weekly_delete", args=[rule.pk]),
+            )
+        )
+    return groups
+
+
+def opening_rows(teacher, now):
+    """Ouvertures ponctuelles à venir (celles qui ne sont pas terminées)."""
+    openings = AvailabilityException.objects.filter(teacher=teacher, kind=Kind.OPEN, ends_at__gt=now)
+    return [
+        ExceptionRow(
+            period=describe_period(item.starts_at, item.ends_at),
+            reason=item.reason,
+            warning=range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration),
+            remaining=0,
+            delete_url=reverse("administration:availability_open_delete", args=[item.pk]),
+        )
+        for item in openings.order_by("starts_at")
+    ]
+
+
+def closure_rows(teacher, closures, now):
+    """Fermetures en cours ou à venir, avec le nombre de rendez-vous qui y restent confirmés."""
+    upcoming = list(
+        Booking.objects.filter(teacher=teacher, status=Booking.Status.CONFIRMED, starts_at__gt=now).values_list(
+            "starts_at", "ends_at"
+        )
+    )
+    rows = []
+    for item in closures:
+        remaining = sum(1 for start, end in upcoming if start < item.ends_at and end > item.starts_at)
+        rows.append(
+            ExceptionRow(
+                period=describe_period(item.starts_at, item.ends_at),
+                reason=item.reason,
+                warning="",
+                remaining=remaining,
+                delete_url=reverse("administration:availability_closure_delete", args=[item.pk]),
+            )
+        )
+    return rows
+
+
+def closure_state(day, closures):
+    """"all" si une fermeture couvre toute la journée locale, "part" si elle en couvre une partie, sinon ""."""
+    day_start, day_end = timeutils.day_bounds(day)
+    state = ""
+    for item in closures:
+        if item.starts_at < day_end and item.ends_at > day_start:
+            if item.starts_at <= day_start and item.ends_at >= day_end:
+                return "all"
+            state = "part"
+    return state
+
+
+def build_calendar(teacher, today, selected_day, closures):
+    """Petit calendrier des 4 prochaines semaines : nombre de créneaux libres par jour.
+
+    Les créneaux sont ceux que les FAMILLES pourraient réserver (même calcul que le parcours public :
+    core.services.availability), donc l'agent voit l'effet réel de ses réglages.
+    """
+    first_day = today
+    last_day = today + dt.timedelta(days=PREVIEW_DAYS - 1)
+    free = availability.free_slots_by_day(teacher, first_day, last_day)
+    weeks = []
+    monday = timeutils.monday_of(first_day)
+    while monday <= last_day:
+        days = []
+        for offset in range(7):
+            day = monday + dt.timedelta(days=offset)
+            if day < first_day or day > last_day:
+                days.append(None)
+                continue
+            count = len(free[day])
+            days.append(
+                CalendarDay(
+                    day=day,
+                    weekday_name=timeutils.WEEKDAY_NAMES[day.weekday()].lower(),
+                    month_name=timeutils.MONTH_NAMES[day.month - 1],
+                    number=day.day,
+                    count=count,
+                    count_label=("Aucun créneau" if not count else plural(count, "créneau", "créneaux")),
+                    closed=closure_state(day, closures),
+                    is_today=day == today,
+                    is_selected=day == selected_day,
+                    url=main_url(teacher.pk, jour=day.isoformat()) + "#creneaux-du-jour",
+                )
+            )
+        weeks.append(CalendarWeek(title=f"Semaine du {timeutils.format_day(monday, with_year=False)}", days=days))
+        monday += dt.timedelta(days=7)
+    return weeks, free
+
+
+def render_main(request, teacher, teachers, duration_form=None, status=200):
+    """Construit et affiche la page principale pour `teacher`."""
+    now = timeutils.now()
+    today = timeutils.local_today(now)
+
+    selected_day = timeutils.parse_iso_date(request.GET.get("jour"))
+    last_day = today + dt.timedelta(days=PREVIEW_DAYS - 1)
+    if selected_day is not None and not today <= selected_day <= last_day:
+        selected_day = None
+
+    range_start = timeutils.day_bounds(today)[0]
+    range_end = timeutils.day_bounds(last_day)[1]
+    closures = list(
+        AvailabilityException.objects.filter(
+            teacher=teacher, kind=Kind.CLOSED, starts_at__lt=range_end, ends_at__gt=range_start
+        )
+    )
+    weeks, free = build_calendar(teacher, today, selected_day, closures)
+
+    current_closures = AvailabilityException.objects.filter(teacher=teacher, kind=Kind.CLOSED, ends_at__gt=now)
+    context = {
+        "teachers": teachers,
+        "teacher": teacher,
+        "duration_form": duration_form or DurationForm(initial={"default_duration": teacher.default_duration}),
+        "weekly_groups": weekly_groups(teacher, today),
+        "openings": opening_rows(teacher, now),
+        "closures": closure_rows(teacher, list(current_closures.order_by("starts_at")), now),
+        "weeks": weeks,
+        "weekday_heads": [f"{name[:3]}." for name in timeutils.WEEKDAY_NAMES],
+        "preview_last_day": last_day,
+        "selected_day": selected_day,
+        "selected_day_label": timeutils.format_day(selected_day) if selected_day else "",
+        "selected_slots": free[selected_day] if selected_day else [],
+        "add_weekly_url": reverse("administration:availability_weekly_add", args=[teacher.pk]),
+        "add_opening_url": reverse("administration:availability_open_add", args=[teacher.pk]),
+        "add_closure_url": reverse("administration:availability_closure_add", args=[teacher.pk]),
+        "duration_url": reverse("administration:availability_duration", args=[teacher.pk]),
+    }
+    return page(
+        request,
+        "administration/availability_page.html",
+        "Disponibilités",
+        "Horaires habituels, ouvertures ponctuelles et fermetures de chaque professeur.",
+        status=status,
+        **context,
+    )
+
+
+@require_safe
+@guarded
+def index(request):
+    """Page principale : /gestion/administration/disponibilites?prof=<identifiant>."""
+    user = request.user
+    managed_ids = permissions.managed_teacher_ids(user)
+    if not managed_ids:
+        if user.role == Role.READER:
+            refuse(request, "Votre compte permet de consulter l'agenda, pas de modifier les disponibilités.")
+        # Professeur sans planning associé, gestionnaire sans professeur dans son périmètre : rien à gérer.
+        return page(request, "administration/availability_page.html", "Disponibilités", teacher=None, teachers=[])
+
+    # Le sélecteur n'affiche QUE les professeurs gérés par l'agent.
+    teachers = list(Teacher.objects.filter(pk__in=managed_ids))
+    requested = parse_int(request.GET.get("prof"))
+    if requested is not None:
+        teacher = get_managed_teacher(request, requested)  # 404 ou 403 si hors droits
+    else:
+        own = [item for item in teachers if item.pk == user.teacher_id]
+        teacher = own[0] if own else teachers[0]
+    return render_main(request, teacher, teachers)
+
+
+# ---------------------------------------------------------------------------
+# Durée d'un rendez-vous
+# ---------------------------------------------------------------------------
+
+
+@require_http_methods(["POST"])
+@guarded
+def duration_update(request, teacher_id):
+    """Change la durée par défaut d'un rendez-vous (les rendez-vous déjà pris ne changent pas)."""
+    teacher = get_managed_teacher(request, teacher_id)
+    check_rate(request)
+    form = DurationForm(request.POST)
+    if not form.is_valid():
+        teachers = list(Teacher.objects.filter(pk__in=permissions.managed_teacher_ids(request.user)))
+        return render_main(request, teacher, teachers, duration_form=form)
+
+    before = teacher.default_duration
+    teacher.default_duration = form.cleaned_data["default_duration"]
+    # update_fields : on ne touche à rien d'autre (un administrateur peut modifier la fiche au même moment).
+    teacher.save(update_fields=["default_duration"])
+    log(
+        request,
+        "availability_duration_changed",
+        teacher=teacher.pk,
+        before=before,
+        after=teacher.default_duration,
+    )
+    messages.success(request, f"La durée d'un rendez-vous est maintenant de {teacher.default_duration}{NBSP}minutes.")
+    uneven = sum(
+        1
+        for rule in WeeklyAvailability.objects.filter(teacher=teacher)
+        if range_warning(minutes_between(rule.start_time, rule.end_time), teacher.default_duration)
+    )
+    if uneven:
+        messages.warning(
+            request,
+            f"Attention\u00a0: {plural(uneven, 'horaire ne se découpe', 'horaires ne se découpent')} plus en "
+            "rendez-vous entiers. Ils sont signalés dans la liste ci-dessous.",
+        )
+    return redirect(main_url(teacher.pk))
+
+
+# ---------------------------------------------------------------------------
+# Horaires hebdomadaires
+# ---------------------------------------------------------------------------
+
+
+def weekly_snapshot(rule):
+    """Valeurs d'une plage pour le journal de sécurité."""
+    return {
+        "weekday": rule.weekday,
+        "start": f"{rule.start_time:%H:%M}",
+        "end": f"{rule.end_time:%H:%M}",
+        "valid_from": rule.valid_from.isoformat() if rule.valid_from else None,
+        "valid_until": rule.valid_until.isoformat() if rule.valid_until else None,
+    }
+
+
+def weekly_form_page(request, teacher, instance=None):
+    """Formulaire d'une plage hebdomadaire : ajout (instance=None) ou modification."""
+    adding = instance is None
+    before = None if adding else weekly_snapshot(instance)
+    if request.method == "POST":
+        check_rate(request)
+        with transaction.atomic():
+            lock_teacher(teacher)
+            if not adding:
+                # Relue après le verrou : si un collègue l'a supprimée entre-temps, on ne la ressuscite pas.
+                instance = WeeklyAvailability.objects.filter(pk=instance.pk).first()
+                if instance is None:
+                    raise Http404("Horaire introuvable.")
+            form = WeeklyAvailabilityForm(request.POST, instance=instance, teacher=teacher)
+            if form.is_valid():
+                rule = form.save()
+                log(
+                    request,
+                    "availability_weekly_added" if adding else "availability_weekly_updated",
+                    teacher=teacher.pk,
+                    rule=rule.pk,
+                    before=before,
+                    after=weekly_snapshot(rule),
+                )
+                messages.success(
+                    request,
+                    f"Horaire {'ajouté' if adding else 'modifié'}\u00a0: {rule.get_weekday_display().lower()} de "
+                    f"{rule.start_time:%H:%M} à {rule.end_time:%H:%M}.",
+                )
+                warning = range_warning(minutes_between(rule.start_time, rule.end_time), teacher.default_duration)
+                if warning:
+                    messages.warning(request, warning)
+                return redirect(main_url(teacher.pk))
+    else:
+        initial = {}
+        weekday = parse_int(request.GET.get("jour"))
+        if adding and weekday is not None and 0 <= weekday <= 6:
+            initial["weekday"] = weekday
+        form = WeeklyAvailabilityForm(instance=instance, teacher=teacher, initial=initial)
+    return page(
+        request,
+        "administration/availability_weekly_form.html",
+        "Ajouter un horaire hebdomadaire" if adding else "Modifier un horaire hebdomadaire",
+        form=form,
+        teacher=teacher,
+        back_url=main_url(teacher.pk),
+        adding=adding,
+    )
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def weekly_add(request, teacher_id):
+    return weekly_form_page(request, get_managed_teacher(request, teacher_id))
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def weekly_edit(request, pk):
+    rule = get_managed_object(request, WeeklyAvailability, pk)
+    return weekly_form_page(request, rule.teacher, rule)
+
+
+def bookings_under_rule(rule, now):
+    """Nombre de rendez-vous confirmés à venir qui tombent dans cette plage hebdomadaire."""
+    count = 0
+    upcoming = Booking.objects.filter(
+        teacher_id=rule.teacher_id, status=Booking.Status.CONFIRMED, starts_at__gt=now
+    ).values_list("starts_at", flat=True)
+    for starts_at in upcoming:
+        local = timeutils.to_local(starts_at)
+        if local.weekday() != rule.weekday or not rule.start_time <= local.time() < rule.end_time:
+            continue
+        if rule.valid_from and local.date() < rule.valid_from:
+            continue
+        if rule.valid_until and local.date() > rule.valid_until:
+            continue
+        count += 1
+    return count
+
+
+def confirmation_page(request, teacher, title, lead, points, submit_label, cancel_url):
+    """Page « Êtes-vous sûr ? » : un formulaire POST (avec jeton CSRF) et un lien pour renoncer."""
+    return page(
+        request,
+        "administration/availability_delete.html",
+        title,
+        teacher=teacher,
+        lead=lead,
+        points=points,
+        submit_label=submit_label,
+        cancel_url=cancel_url,
+    )
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def weekly_delete(request, pk):
+    rule = get_managed_object(request, WeeklyAvailability, pk)
+    teacher = rule.teacher
+    if request.method == "POST":
+        check_rate(request)
+        snapshot = weekly_snapshot(rule)
+        description = f"{rule.get_weekday_display().lower()} de {rule.start_time:%H:%M} à {rule.end_time:%H:%M}"
+        rule.delete()
+        log(request, "availability_weekly_deleted", teacher=teacher.pk, rule=pk, before=snapshot)
+        messages.success(
+            request,
+            f"Horaire supprimé\u00a0: {description}. Les rendez-vous déjà pris ne sont pas modifiés.",
+        )
+        return redirect(main_url(teacher.pk))
+
+    booked = bookings_under_rule(rule, timeutils.now())
+    points = ["Cette plage ne proposera plus de nouveaux créneaux aux familles."]
+    if booked:
+        points.append(
+            f"{plural(booked, 'rendez-vous confirmé tombe', 'rendez-vous confirmés tombent')} dans cette plage\u00a0: "
+            "ils sont conservés, personne n'est prévenu."
+        )
+    else:
+        points.append("Aucun rendez-vous à venir ne tombe dans cette plage.")
+    return confirmation_page(
+        request,
+        teacher,
+        "Supprimer cet horaire\u00a0?",
+        f"Horaire du {rule.get_weekday_display().lower()} de {rule.start_time:%H:%M} à {rule.end_time:%H:%M}, "
+        f"pour {teacher.display_name}.",
+        points,
+        "Supprimer cet horaire",
+        main_url(teacher.pk),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Ouvertures ponctuelles
+# ---------------------------------------------------------------------------
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def open_add(request, teacher_id):
+    teacher = get_managed_teacher(request, teacher_id)
+    if request.method == "POST":
+        check_rate(request)
+        form = OpeningForm(request.POST)
+        if form.is_valid():
+            item = AvailabilityException.objects.create(
+                teacher=teacher,
+                kind=Kind.OPEN,
+                starts_at=form.starts_at,
+                ends_at=form.ends_at,
+                reason=form.cleaned_data["reason"],
+                created_by=request.user,
+            )
+            log(
+                request,
+                "availability_open_added",
+                teacher=teacher.pk,
+                opening=item.pk,
+                starts_at=item.starts_at.isoformat(),
+                ends_at=item.ends_at.isoformat(),
+            )
+            messages.success(request, f"Ouverture ajoutée\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
+            warning = range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration)
+            if warning:
+                messages.warning(request, warning)
+            covered = AvailabilityException.objects.filter(
+                teacher=teacher, kind=Kind.CLOSED, starts_at__lt=item.ends_at, ends_at__gt=item.starts_at
+            ).exists()
+            if covered:
+                messages.warning(
+                    request,
+                    "Attention\u00a0: une fermeture recouvre cette ouverture, au moins en partie. Les fermetures "
+                    "sont prioritaires\u00a0: les créneaux concernés ne seront pas proposés.",
+                )
+            return redirect(main_url(teacher.pk))
+    else:
+        form = OpeningForm()
+    return page(
+        request,
+        "administration/availability_open_form.html",
+        "Ajouter une ouverture ponctuelle",
+        form=form,
+        teacher=teacher,
+        back_url=main_url(teacher.pk),
+    )
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def open_delete(request, pk):
+    item = get_managed_object(request, AvailabilityException, pk, kind=Kind.OPEN)
+    teacher = item.teacher
+    description = describe_period(item.starts_at, item.ends_at)
+    if request.method == "POST":
+        check_rate(request)
+        detail = {"starts_at": item.starts_at.isoformat(), "ends_at": item.ends_at.isoformat()}
+        item.delete()
+        log(request, "availability_open_deleted", teacher=teacher.pk, opening=pk, **detail)
+        messages.success(request, f"Ouverture supprimée\u00a0: {description}.")
+        return redirect(main_url(teacher.pk))
+    return confirmation_page(
+        request,
+        teacher,
+        "Supprimer cette ouverture\u00a0?",
+        f"{description}, pour {teacher.display_name}.",
+        [
+            "Les créneaux de cette ouverture ne seront plus proposés aux familles.",
+            "Les rendez-vous déjà pris pendant cette ouverture ne sont pas modifiés.",
+        ],
+        "Supprimer cette ouverture",
+        main_url(teacher.pk),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Fermetures : aperçu, puis confirmation
+# ---------------------------------------------------------------------------
+
+
+def closure_form_page(request, teacher, form):
+    return page(
+        request,
+        "administration/availability_closure_form.html",
+        "Ajouter une fermeture",
+        "Absence, vacances, jour férié… Vous verrez les rendez-vous concernés avant de valider.",
+        form=form,
+        teacher=teacher,
+        back_url=main_url(teacher.pk),
+    )
+
+
+def closure_preview_page(request, teacher, form, affected, changed=False):
+    """Écran 1/2 : récapitulatif de la fermeture et rendez-vous concernés (nom de l'élève, date, heure)."""
+    rows = [
+        {
+            "student": booking.student_name,
+            "day": day_label(timeutils.to_local(booking.starts_at).date()),
+            "time": f"{timeutils.format_time(booking.starts_at)}{NBSP}–{NBSP}"
+            f"{timeutils.format_time(booking.ends_at)}",
+        }
+        for booking in affected
+    ]
+    return page(
+        request,
+        "administration/availability_closure_preview.html",
+        "Vérifier la fermeture",
+        "Rien n'est enregistré tant que vous n'avez pas choisi l'un des boutons de confirmation.",
+        teacher=teacher,
+        form=form,
+        period=describe_period(form.starts_at, form.ends_at),
+        reason=form.cleaned_data["reason"],
+        rows=rows,
+        count=len(rows),
+        affected_ids=",".join(str(booking.pk) for booking in affected),
+        hidden_values=form.hidden_values(),
+        changed=changed,
+        back_url=main_url(teacher.pk),
+        form_url=reverse("administration:availability_closure_add", args=[teacher.pk]),
+    )
+
+
+def parse_ids(text):
+    """« 4,7,12 » → {4, 7, 12} (les valeurs qui ne sont pas des entiers sont ignorées)."""
+    return {number for number in (parse_int(part) for part in (text or "").split(",")) if number is not None}
+
+
+def confirm_closure(request, teacher, form, choice):
+    """Écran 2/2 : enregistre la fermeture, avec ou sans annulation des rendez-vous concernés."""
+    cancel = choice == "cancel"
+    shown_ids = parse_ids(request.POST.get("affected"))
+    now = timeutils.now()
+    try:
+        with transaction.atomic():
+            # Verrou : plus aucune réservation ne peut se glisser dans la période pendant l'opération.
+            lock_teacher(teacher)
+            affected = future_affected(teacher.pk, form.starts_at, form.ends_at, now)
+            # Si la liste n'est plus celle que l'agent a vue, on ne lui fait pas annuler d'autres rendez-vous.
+            changed = cancel and {booking.pk for booking in affected} != shown_ids
+            if not changed:
+                closure, cancelled = create_closure(
+                    teacher_id=teacher.pk,
+                    starts_at=form.starts_at,
+                    ends_at=form.ends_at,
+                    reason=form.cleaned_data["reason"],
+                    actor=Actor.staff(request.user),
+                    cancel_bookings=cancel,
+                    now=now,
+                )
+    except BookingError as error:
+        # La transaction est annulée : ni fermeture, ni annulation, ni e-mail.
+        messages.error(request, f"La fermeture n'a pas pu être enregistrée, rien n'a été modifié. {error.message}")
+        return redirect(main_url(teacher.pk))
+    if changed:
+        return closure_preview_page(request, teacher, form, affected, changed=True)
+
+    log(
+        request,
+        "availability_closure_created",
+        teacher=teacher.pk,
+        closure=closure.pk,
+        starts_at=closure.starts_at.isoformat(),
+        ends_at=closure.ends_at.isoformat(),
+        cancel_bookings=cancel,
+        cancelled=len(cancelled),
+    )
+    if cancel and cancelled:
+        count = plural(len(cancelled), "rendez-vous annulé", "rendez-vous annulés")
+        text = f"La fermeture est enregistrée. {count}\u00a0: chaque famille concernée reçoit un e-mail."
+    elif cancel:
+        text = "La fermeture est enregistrée. Aucun rendez-vous n'était concerné\u00a0: aucune annulation."
+    elif affected:
+        text = (
+            "La fermeture est enregistrée. Aucun rendez-vous n'a été annulé\u00a0: "
+            f"{plural(len(affected), 'rendez-vous existant reste', 'rendez-vous existants restent')} en place."
+        )
+    else:
+        text = "La fermeture est enregistrée. Aucun rendez-vous n'était concerné."
+    messages.success(request, text)
+    return redirect(main_url(teacher.pk))
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def closure_add(request, teacher_id):
+    """Ajouter une fermeture. Le POST fonctionne en deux temps :
+
+    1. le formulaire est envoyé (sans « choice ») → on affiche l'aperçu des rendez-vous concernés ;
+    2. l'aperçu renvoie les mêmes valeurs (champs cachés, revalidées) avec choice = « keep » ou « cancel »
+       → seulement alors la fermeture est enregistrée. Avec choice = « edit », on revient au formulaire.
+    """
+    teacher = get_managed_teacher(request, teacher_id)
+    if request.method != "POST":
+        # « Journée entière » est le cas le plus courant : on la coche d'office (les heures sont alors masquées).
+        return closure_form_page(request, teacher, ClosureForm(initial={"all_day": True}))
+
+    check_rate(request)
+    form = ClosureForm(request.POST)
+    if not form.is_valid():
+        return closure_form_page(request, teacher, form)
+    choice = request.POST.get("choice", "")
+    if choice == "edit":
+        return closure_form_page(request, teacher, form)
+    if choice in ("keep", "cancel"):
+        return confirm_closure(request, teacher, form, choice)
+    affected = future_affected(teacher.pk, form.starts_at, form.ends_at, timeutils.now())
+    return closure_preview_page(request, teacher, form, affected)
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def closure_delete(request, pk):
+    item = get_managed_object(request, AvailabilityException, pk, kind=Kind.CLOSED)
+    teacher = item.teacher
+    description = describe_period(item.starts_at, item.ends_at)
+    if request.method == "POST":
+        check_rate(request)
+        detail = {"starts_at": item.starts_at.isoformat(), "ends_at": item.ends_at.isoformat()}
+        item.delete()
+        log(request, "availability_closure_deleted", teacher=teacher.pk, closure=pk, **detail)
+        messages.success(
+            request,
+            f"Fermeture supprimée\u00a0: {description}. Les créneaux de cette période peuvent de nouveau être "
+            "réservés. Les rendez-vous déjà annulés ne sont pas rétablis.",
+        )
+        return redirect(main_url(teacher.pk))
+    return confirmation_page(
+        request,
+        teacher,
+        "Supprimer cette fermeture\u00a0?",
+        f"{description}, pour {teacher.display_name}.",
+        [
+            "Les créneaux de cette période pourront de nouveau être réservés par les familles.",
+            "Cette suppression ne rétablit PAS les rendez-vous qui ont été annulés lors de la création de la "
+            "fermeture\u00a0: les familles ne sont pas prévenues et devront réserver à nouveau.",
+        ],
+        "Supprimer cette fermeture",
+        main_url(teacher.pk),
+    )

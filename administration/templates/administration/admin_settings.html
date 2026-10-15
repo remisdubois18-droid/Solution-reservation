@@ -1,0 +1,23 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <form class="panel settings-form admin-form" method="post" novalidate>
+    {% csrf_token %}
+    {% include "administration/admin_errors.html" %}
+    {% for group in form.groups %}
+      <section class="settings-section" id="parametres-{{ group.id }}" aria-labelledby="titre-{{ group.id }}">
+        <h2 id="titre-{{ group.id }}">{{ group.title }}</h2>
+        {% if group.intro %}<p class="subtle">{{ group.intro }}</p>{% endif %}
+        {% for field in group.fields %}
+          {% include "administration/admin_field.html" with field=field %}
+        {% endfor %}
+        {% if group.id == "integration" %}
+          <p class="form-note">Pour obtenir le code à coller dans l'autre site, ouvrez la page <a href="{% url 'administration:embed' %}">Intégration</a>.</p>
+        {% endif %}
+      </section>
+    {% endfor %}
+    <div class="button-row">
+      <button class="button" type="submit">Enregistrer les paramètres</button>
+      <a class="button secondary" href="{% url 'administration:home' %}">Annuler</a>
+    </div>
+  </form>
+{% endblock %}

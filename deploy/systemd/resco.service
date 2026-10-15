@@ -1,0 +1,90 @@
+# =============================================================================
+# PRJ-RESCO — application web (gunicorn derrière nginx).
+#
+# Installé dans /etc/systemd/system/ par deploy/install.sh. Pour un réglage propre au serveur,
+# ne modifiez PAS ce fichier (il serait écrasé à la mise à jour) : créez un complément avec
+#     systemctl edit resco.service
+# =============================================================================
+[Unit]
+Description=PRJ-RESCO — réservation d'accompagnement musical (application web)
+Documentation=file:///opt/resco/current/docs/exploitation/installation.md
+After=network.target postgresql.service
+Wants=postgresql.service
+ConditionPathExists=/etc/resco/resco.env
+
+[Service]
+# gunicorn prévient systemd quand il est prêt (Type=notify) : « systemctl start » n'attend plus au hasard.
+Type=notify
+NotifyAccess=main
+User=resco
+Group=resco
+WorkingDirectory=/opt/resco/current
+EnvironmentFile=/etc/resco/resco.env
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+
+# 3 processus « sync » : une requête à la fois par processus, largement suffisant pour ~100 utilisateurs
+# (les pages sont rapides). Écoute sur 127.0.0.1 uniquement : seul nginx peut l'atteindre.
+#
+# Pourquoi pas une socket Unix : l'application a besoin de l'adresse IP de l'appelant pour savoir si
+# l'en-tête X-Forwarded-For vient d'un proxy de confiance (RESCO_TRUSTED_PROXIES) ; avec une socket Unix
+# gunicorn ne fournit aucune adresse et la limitation de débit par IP ne fonctionnerait plus.
+#
+# Pas de journal d'accès (--access-logfile absent) : il contiendrait l'adresse /rendez-vous/<jeton>/ complète.
+# Les accès sont journalisés par nginx, jeton masqué (voir deploy/nginx/resco-http.inc).
+ExecStart=/opt/resco/current/venv/bin/gunicorn resco.wsgi:application \
+    --bind 127.0.0.1:8000 \
+    --workers 3 --worker-class sync \
+    --timeout 30 --graceful-timeout 30 --keep-alive 2 \
+    --max-requests 1000 --max-requests-jitter 100 \
+    --limit-request-line 4094 --limit-request-fields 50 --limit-request-field_size 8190 \
+    --error-logfile - --log-level info --capture-output
+# Rechargement sans coupure du code et de la configuration : systemctl reload resco
+ExecReload=/bin/kill -s HUP $MAINPID
+KillMode=mixed
+TimeoutStartSec=60
+TimeoutStopSec=40
+Restart=on-failure
+RestartSec=3
+SyslogIdentifier=resco
+
+# --- Durcissement --------------------------------------------------------------------------
+# L'application ne lit que son code (en lecture seule) et parle à PostgreSQL (socket Unix ou
+# localhost) et au relais SMTP : elle n'a besoin d'écrire nulle part sur le disque.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+# MemoryDenyWriteExecute=yes n'est pas activé : à essayer en recette (il peut gêner la bibliothèque cffi
+# utilisée pour Argon2). Vérification possible : systemd-analyze security resco.service
+# ReadWritePaths : volontairement vide.
+
+# --- Limites de ressources (VM de 4 Go : de la marge pour PostgreSQL et nginx) -----------------------
+MemoryHigh=768M
+MemoryMax=1G
+TasksMax=128
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

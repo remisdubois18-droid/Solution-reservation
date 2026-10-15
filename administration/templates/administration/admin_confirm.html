@@ -1,0 +1,19 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <section class="panel panel-padded confirm-panel" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Avant de confirmer</h2>
+    <p>{{ lead }}</p>
+    {% if points %}
+      <ul class="plain-list">
+        {% for point in points %}<li>{{ point }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <div class="button-row">
+        <button class="button{% if danger %} danger{% endif %}" type="submit">{{ submit_label }}</button>
+        <a class="button secondary" href="{{ cancel_url }}">Annuler</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

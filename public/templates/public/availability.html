@@ -1,6 +1,6 @@
 {% extends "public/base_public.html" %}
 {% load public_extras %}
-{% block title %}Disponibilités de {{ teacher.display_name }}{% endblock %}
+{% block title %}Disponibilités · {{ teacher.display_name }}{% endblock %}
 {% block content %}
 <div class="page">
   <div class="page-heading">
@@ -44,6 +44,8 @@
         <span class="field-help date-help" id="date-aide">Réservations ouvertes jusqu'au {{ horizon_label }}. Si votre navigateur n'affiche pas de calendrier, saisissez la date au format JJ/MM/AAAA.</span>
       </form>
 
+      {% if date_notice %}<p class="inline-warning" role="status">{{ date_notice }}</p>{% endif %}
+
       <ul class="week-strip" role="list" aria-label="Jours de la semaine, avec le nombre de créneaux libres">
         {% for d in days %}
           <li>
@@ -67,7 +69,7 @@
             <div class="empty-icon" aria-hidden="true">{% icon "calendar" %}</div>
             <h3 id="slots-title">Aucun créneau disponible cette semaine</h3>
             {% if next_week %}
-              <p>Le prochain créneau libre de {{ teacher.display_name }} se trouve la semaine du {{ next_week.label }}.</p>
+              <p>Le prochain créneau libre avec {{ teacher.display_name }} se trouve la semaine du {{ next_week.label }}.</p>
               <a class="button" href="{{ next_week.url }}">Voir la semaine du {{ next_week.label }} {% icon "right" %}</a>
             {% else %}
               <p>Aucun créneau n'est ouvert pour le moment. Contactez le conservatoire pour organiser votre rendez-vous.</p>

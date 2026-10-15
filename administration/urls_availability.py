@@ -1,10 +1,28 @@
-"""Adresses de la gestion des disponibilités (horaires, ouvertures, fermetures)."""
+"""Adresses de la gestion des disponibilités (horaires, ouvertures ponctuelles, fermetures).
 
-from django.http import HttpResponse
+Montées sous /gestion/administration/ (voir administration/urls.py). Le nom « availability » est utilisé par
+les gabarits communs (menu de l'espace agents) : ne pas le renommer.
+
+Les adresses qui créent quelque chose portent l'identifiant du professeur (…/<teacher_id>/…) ; celles qui
+modifient ou suppriment portent l'identifiant de l'objet (…/<pk>/…), dont on déduit le professeur. Dans les
+deux cas la vue vérifie les droits de l'agent sur ce professeur (voir views_availability.py).
+"""
+
 from django.urls import path
 
-_stub = lambda request: HttpResponse("stub")  # noqa: E731 — remplacé par le module disponibilités
+from administration import views_availability as views
 
 urlpatterns = [
-    path("disponibilites", _stub, name="availability"),
+    path("disponibilites", views.index, name="availability"),
+    path("disponibilites/<int:teacher_id>/duree", views.duration_update, name="availability_duration"),
+    # Horaires hebdomadaires récurrents
+    path("disponibilites/<int:teacher_id>/horaires/nouveau", views.weekly_add, name="availability_weekly_add"),
+    path("disponibilites/horaires/<int:pk>", views.weekly_edit, name="availability_weekly_edit"),
+    path("disponibilites/horaires/<int:pk>/supprimer", views.weekly_delete, name="availability_weekly_delete"),
+    # Ouvertures ponctuelles
+    path("disponibilites/<int:teacher_id>/ouvertures/nouvelle", views.open_add, name="availability_open_add"),
+    path("disponibilites/ouvertures/<int:pk>/supprimer", views.open_delete, name="availability_open_delete"),
+    # Fermetures (aperçu des rendez-vous concernés, puis confirmation)
+    path("disponibilites/<int:teacher_id>/fermetures/nouvelle", views.closure_add, name="availability_closure_add"),
+    path("disponibilites/fermetures/<int:pk>/supprimer", views.closure_delete, name="availability_closure_delete"),
 ]

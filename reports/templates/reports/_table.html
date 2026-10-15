@@ -1,0 +1,48 @@
+{% comment %}
+Tableau de résultats accessible : <caption>, en-têtes <th scope="col">, première colonne <th scope="row">, ligne de total
+dans <tfoot>. Les barres (largeur calculée) complètent la valeur écrite, elles ne la remplacent jamais : elles sont
+masquées aux lecteurs d'écran. Variable : table (reports.tables.Table) ; table_id (suffixe unique de l'identifiant de la légende).
+{% endcomment %}
+<section class="panel table-panel report-table">
+  <div class="table-scroll" tabindex="0" role="region" aria-labelledby="legende-{{ table_id }}">
+    <table>
+      <caption id="legende-{{ table_id }}">{{ table.caption }}</caption>
+      <thead>
+        <tr>
+          {% for column in table.columns %}<th scope="col"{% if column.numeric %} class="num"{% endif %}>{{ column.label }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in table.display_rows %}
+          <tr>
+            {% for cell in row %}
+              {% if forloop.first %}
+                <th scope="row">{{ cell.text }}</th>
+              {% else %}
+                <td{% if cell.numeric %} class="num"{% endif %}>
+                  {% if cell.empty %}<span aria-hidden="true">—</span><span class="sr-only">non calculable</span>{% else %}{{ cell.text }}{% endif %}
+                  {% if cell.bar_width %}<span class="bar" aria-hidden="true"><span class="bar-fill" style="width:{{ cell.bar_width }}%"></span></span>{% endif %}
+                </td>
+              {% endif %}
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+      {% with total=table.display_total %}
+        {% if total %}
+          <tfoot>
+            <tr>
+              {% for cell in total %}
+                {% if forloop.first %}
+                  <th scope="row">{{ cell.text }}</th>
+                {% else %}
+                  <td{% if cell.numeric %} class="num"{% endif %}>{% if cell.empty %}<span aria-hidden="true">—</span><span class="sr-only">non calculable</span>{% else %}{{ cell.text }}{% endif %}</td>
+                {% endif %}
+              {% endfor %}
+            </tr>
+          </tfoot>
+        {% endif %}
+      {% endwith %}
+    </table>
+  </div>
+</section>

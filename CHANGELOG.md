@@ -1,0 +1,71 @@
+# Journal des versions
+
+Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le versionnement
+[SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Le numéro de version est dans le
+fichier `VERSION` ; c'est lui qui nomme l'archive de livraison (`dist/resco-<version>.tar.gz`).
+
+**Pour l'exploitant** : chaque version indique sous « Mise à jour » si elle contient des migrations de base
+de données et si elles sont réversibles. Une migration **non réversible** empêche le retour automatique de
+`deploy/upgrade.sh` et de `deploy/rollback.sh` (voir `docs/exploitation/mise-a-jour.md`).
+
+**Pour le développeur** : à chaque modification visible, ajoutez une ligne sous « Non publié », dans la
+rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète). Au moment de livrer, renommez
+« Non publié » en numéro de version avec la date, mettez à jour `VERSION`, puis `scripts/build_release.sh`.
+
+## [Non publié]
+
+## [0.3.0] - 2026-10-15 (première version complète, non encore livrée en production)
+
+Première version avec un vrai serveur. Elle remplace l'aperçu interactif 0.2.1 (page unique avec API
+simulée), dont les libellés, l'apparence et les parcours ont été conservés.
+
+### Ajouté
+
+- **Socle** (`core`) : modèle de données PostgreSQL avec contrainte d'exclusion garantissant l'absence de
+  chevauchement de rendez-vous par professeur (ENF-05), services de disponibilité et de réservation,
+  droits centralisés, jetons, journal de sécurité, limitation de débit, anti-robot invisible (EF-05).
+- **Parcours public** (`public`) : choix du professeur, des créneaux par semaine, informations de l'élève,
+  récapitulatif et confirmation ; version autonome et version intégrable par `iframe` (EF-01 à EF-09).
+- **Lien personnel des familles** (`personal`) : consulter, déplacer ou annuler un rendez-vous, sans compte
+  (EF-06).
+- **Comptes et connexion des agents** (`accounts`) : mots de passe Argon2, double authentification TOTP
+  obligatoire, verrouillage progressif, réinitialisation par e-mail, invitation, commandes `createadmin` et
+  `resetmfa` (EF-10, EF-11).
+- **Espace agents** (`staff`) : agenda hebdomadaire, liste des réservations, modification, déplacement,
+  annulation, présence, notifications personnelles (EF-12, EF-13, EF-17).
+- **Administration** (`administration`) : comptes, professeurs, instruments et classes, paramètres, plannings
+  (horaires, ouvertures, fermetures avec annulation groupée), intégration, suivi des e-mails, journal de
+  sécurité (EF-14, EF-15, EF-18, EF-21).
+- **Notifications** (`notifications`) : file d'e-mails persistante avec réessais, rappels, récapitulatifs
+  quotidiens, neutralisation de la file après restauration, purge et anonymisation RGPD (EF-16, EF-17, EF-20).
+- **Rapports** (`reports`) : rapports standard, générateur, rapports enregistrés, export tableur et export
+  complet CSV/JSON (EF-19, EF-22).
+- **Déploiement et exploitation** (ENF-02, ENF-03, ENF-08) :
+  - archive de livraison installable sans Internet (`scripts/build_release.sh`) avec wheelhouse pour
+    Debian 13 / Python 3.13 / x86-64 et empreintes SHA-256 ;
+  - `deploy/install.sh`, `deploy/upgrade.sh` (sauvegarde préalable, bascule atomique, retour automatique),
+    `deploy/rollback.sh`, et les raccourcis `resco-manage`, `resco-backup`, `resco-restore` ;
+  - services et minuteurs systemd durcis, configuration nginx (HTTPS ou derrière le frontal, jetons masqués
+    dans les journaux, limitation de débit, page de maintenance) ;
+  - `scripts/backup.sh` et `scripts/restore.sh` (pg_dump vérifié, rétention 48 horaires + 35 quotidiennes,
+    restauration guidée avec neutralisation de la file d'e-mails) ;
+  - intégration continue GitHub (tests, ruff, shellcheck, contrôle de production `scripts/check_deploy.sh`,
+    migrations, audit des dépendances, archive), audit hebdomadaire, Dependabot ;
+  - documentation d'exploitation, de reprise, guides utilisateur, mesures de sécurité et modèle de registre
+    RGPD.
+
+### Sécurité
+
+- CSP stricte (aucun script ni style en ligne), HSTS, cookies sécurisés, CSRF sur tous les envois,
+  redirections validées, accès toujours contrôlés côté serveur.
+- Dépendances d'exécution limitées à 5 bibliothèques, épinglées avec empreintes (`requirements.txt`).
+
+### Mise à jour
+
+- Première installation : `deploy/install.sh`. Aucune mise à jour depuis une version précédente.
+- Migrations : `core.0001_initial` (création du schéma ; installe l'extension PostgreSQL `btree_gist`).
+
+## [0.2.1] - Aperçu interactif (maquette)
+
+Page unique en JavaScript avec une API simulée, servant à valider l'apparence, les libellés et les parcours
+(`docs/maquette/PRJ-RESCO-0.2.1-apercu.html`). Aucun serveur, aucune donnée réelle.

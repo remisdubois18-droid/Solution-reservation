@@ -1,0 +1,401 @@
+"""Mot de passe oublié, réinitialisation et invitation (EF-10, ENF-04)."""
+
+import datetime as dt
+import re
+from unittest import mock
+
+from django.contrib.auth.tokens import default_token_generator
+from django.test import Client
+from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+
+from accounts import services, views
+from accounts.tests.helpers import (
+    NEW_PASSWORD,
+    PASSWORD,
+    AccountsTestCase,
+    clock_at,
+    code_for,
+    hidden_value,
+    last_email_link,
+    make_agent,
+    make_invited_user,
+    messages_of,
+)
+from core.models import OutboundEmail, StaffUser
+
+
+class PasswordResetRequestTests(AccountsTestCase):
+    url = "/gestion/mot-de-passe-oublie"
+
+    def ask(self, email, client=None):
+        return (client or self.client).post(reverse("accounts:password_reset_request"), {"email": email})
+
+    def test_page(self):
+        response = self.client.get(reverse("accounts:password_reset_request"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertEqual(html.count("<h1"), 1)
+        self.assertIn('<label for="id_email">Adresse e-mail professionnelle</label>', html)
+
+    def test_compte_existant_recoit_un_lien(self):
+        response = self.ask(self.user.email)
+        self.assertRedirects(response, reverse("accounts:password_reset_sent"), fetch_redirect_response=False)
+        email = OutboundEmail.objects.get(to_address=self.user.email)
+        self.assertEqual(email.kind, "staff_password_reset")
+        self.assertIn("Réinitialisation de votre mot de passe", email.subject)
+        self.assertRegex(email.body_text, r"http://localhost:8000/gestion/reinitialisation/[\w-]+/[\w-]+/")
+        self.assertEqual(self.events("password_reset_sent").count(), 1)
+
+    def test_meme_reponse_que_le_compte_existe_ou_non(self):
+        """La réponse (statut, adresse de redirection, page affichée) ne dépend pas de l'existence du compte."""
+        inactive = make_agent(is_active=False)
+        results = []
+        for email in (self.user.email, "personne@example.invalid", inactive.email, self.user.email.upper()):
+            client = Client()
+            response = self.ask(email, client)
+            page = client.get(response["Location"])
+            results.append((response.status_code, response["Location"], page.status_code, page.content))
+        # Le contenu de la page de confirmation est identique (hors jeton CSRF, absent de cette page).
+        self.assertEqual(len({(r[0], r[1], r[2]) for r in results}), 1)
+        self.assertEqual(len({r[3] for r in results}), 1)
+        # Seul le compte actif reçoit un e-mail.
+        self.assertEqual(
+            list(OutboundEmail.objects.values_list("to_address", flat=True)), [self.user.email, self.user.email]
+        )
+
+    def test_compte_inconnu_aucun_email_aucune_fuite(self):
+        response = self.ask("personne@example.invalid")
+        self.assertRedirects(response, reverse("accounts:password_reset_sent"), fetch_redirect_response=False)
+        self.assertEqual(OutboundEmail.objects.count(), 0)
+        self.assertEqual(self.events("password_reset_sent").count(), 0)
+        self.assertEqual(self.events("password_reset_requested").count(), 1)
+        self.assertNotIn(
+            "personne@example.invalid", str(list(self.events("password_reset_requested").values("detail")))
+        )
+
+    def test_compte_inactif_aucun_email(self):
+        inactive = make_agent(is_active=False)
+        self.ask(inactive.email)
+        self.assertEqual(OutboundEmail.objects.count(), 0)
+
+    def test_page_de_confirmation_ne_confirme_rien(self):
+        html = self.client.get(reverse("accounts:password_reset_sent")).content.decode()
+        self.assertIn("Si cette adresse correspond à un compte actif", html)
+
+    def test_adresse_mal_formee(self):
+        response = self.ask("pas-une-adresse")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Saisissez une adresse e-mail valide")
+        self.assertEqual(OutboundEmail.objects.count(), 0)
+
+    def test_limite_par_adresse_email_sans_changer_la_reponse(self):
+        locations = []
+        for _ in range(views.RESET_EMAIL_LIMIT + 3):
+            response = self.ask(self.user.email)
+            locations.append((response.status_code, response["Location"]))
+        self.assertEqual(len(set(locations)), 1)  # toujours la même réponse
+        self.assertEqual(OutboundEmail.objects.filter(to_address=self.user.email).count(), views.RESET_EMAIL_LIMIT)
+        self.assertEqual(self.events("password_reset_throttled").count(), 3)
+
+    def test_limite_par_adresse_ip(self):
+        with mock.patch.object(views, "RESET_IP_LIMIT", 2):
+            statuses = [self.ask(f"personne{n}@example.invalid").status_code for n in range(4)]
+        self.assertEqual(statuses, [302, 302, 429, 429])
+        self.assertEqual(OutboundEmail.objects.count(), 0)
+
+    def test_csrf_obligatoire(self):
+        client = Client(enforce_csrf_checks=True)
+        response = client.post(reverse("accounts:password_reset_request"), {"email": self.user.email})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(OutboundEmail.objects.count(), 0)
+
+    def test_demande_ne_modifie_pas_le_compte(self):
+        self.ask(self.user.email)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+        self.assertTrue(self.user.has_mfa)
+
+
+class PasswordResetConfirmTests(AccountsTestCase):
+    def setUp(self):
+        super().setUp()
+        services.send_password_reset(self.user)
+        self.link = last_email_link(self.user.email)
+
+    def test_lien_valide_affiche_le_formulaire_sans_rien_modifier(self):
+        response = self.client.get(self.link)
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertEqual(html.count("<h1"), 1)
+        self.assertIn("Choisissez un nouveau mot de passe", html)
+        self.assertRegex(html, r'<input type="password" name="new_password1" autocomplete="new-password"')
+        self.assertRegex(html, r'<input type="password" name="new_password2" autocomplete="new-password"')
+        self.assertIn("Au moins 12", html)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+        # Le lien reste utilisable après une simple consultation (analyse automatique par la messagerie).
+        self.assertEqual(self.client.get(self.link).status_code, 200)
+        self.assertFalse(self.is_authenticated())
+
+    def test_nouveau_mot_de_passe(self):
+        response = self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(NEW_PASSWORD))
+        self.assertFalse(self.user.check_password(PASSWORD))
+        self.assertEqual(self.events("password_reset_done").count(), 1)
+        self.assertTrue(any("modifié" in m for m in messages_of(response)))
+        # La réinitialisation ne connecte pas : il faut encore passer par la connexion complète.
+        self.assertFalse(self.is_authenticated())
+        self.assertNotIn("pre_mfa_user_id", self.client.session)
+
+    def test_ne_desactive_pas_la_double_authentification(self):
+        secret = self.user.totp_secret
+        self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.has_mfa)
+        self.assertEqual(self.user.totp_secret, secret)
+        # Et la connexion suivante demande bien le code.
+        other = Client()
+        response = self.post_password(password=NEW_PASSWORD, client=other)
+        self.assertRedirects(response, reverse("accounts:mfa_verify"), fetch_redirect_response=False)
+        self.assertFalse(self.is_mfa_verified(other))
+
+    def test_invalide_les_sessions_ouvertes(self):
+        # Les connexions ont lieu AVANT l'envoi du lien (une connexion rend les liens précédents inutilisables).
+        other = Client()
+        self.force_agent_session(other)
+        self.force_agent_session(self.client)
+        self.assertEqual(other.get(reverse("accounts:password_change")).status_code, 200)
+        services.send_password_reset(self.user)
+        link = last_email_link(self.user.email)
+        response = self.client.post(link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertEqual(response.status_code, 302)
+        # Ni l'autre appareil, ni ce navigateur ne restent connectés.
+        self.assertEqual(other.get(reverse("accounts:password_change")).status_code, 302)
+        self.assertFalse(self.is_authenticated())
+        self.assertEqual(self.client.get(reverse("accounts:password_change")).status_code, 302)
+
+    def test_leve_le_verrouillage(self):
+        StaffUser.objects.filter(pk=self.user.pk).update(failed_logins=10)
+        self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.failed_logins, 0)
+        self.assertIsNone(self.user.locked_until)
+
+    def test_lien_deja_utilise(self):
+        data = {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD}
+        self.client.post(self.link, data)
+        for method in (
+            self.client.get,
+            lambda url: self.client.post(
+                url, {"new_password1": "Autre-mdp-valide-3", "new_password2": "Autre-mdp-valide-3"}
+            ),
+        ):
+            response = method(self.link)
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Ce lien n'est plus valable")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(NEW_PASSWORD))
+
+    def test_lien_expire(self):
+        late = dt.datetime.now() + dt.timedelta(days=3, minutes=1)
+        with mock.patch.object(default_token_generator, "_now", return_value=late):
+            response = self.client.get(self.link)
+            self.assertContains(response, "Ce lien n'est plus valable")
+            response = self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+            self.assertContains(response, "Ce lien n'est plus valable")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_lien_encore_valable_apres_deux_jours(self):
+        soon = dt.datetime.now() + dt.timedelta(days=2, hours=23)
+        with mock.patch.object(default_token_generator, "_now", return_value=soon):
+            self.assertContains(self.client.get(self.link), "Choisissez un nouveau mot de passe")
+
+    def test_lien_invalide_apres_une_connexion(self):
+        """Le jeton dépend de la dernière connexion : se connecter entre-temps le rend inutilisable."""
+        self.full_login()
+        other = Client()
+        self.assertContains(other.get(self.link), "Ce lien n'est plus valable")
+
+    def test_liens_falsifies(self):
+        uid, token = re.search(r"/reinitialisation/([^/]+)/([^/]+)/", self.link).groups()
+        other = make_agent()
+        other_uid = urlsafe_base64_encode(force_bytes(other.pk))
+        bad_links = [
+            f"/gestion/reinitialisation/{uid}/{token[:-1]}x/",  # jeton modifié
+            f"/gestion/reinitialisation/{other_uid}/{token}/",  # jeton d'un autre compte
+            f"/gestion/reinitialisation/{uid}/abc-123/",
+            "/gestion/reinitialisation/!!!/jeton/",
+            "/gestion/reinitialisation/abc/jeton/",
+            f"/gestion/reinitialisation/{urlsafe_base64_encode(force_bytes(10**30))}/{token}/",
+            f"/gestion/reinitialisation/{urlsafe_base64_encode(force_bytes(-5))}/{token}/",
+            f"/gestion/reinitialisation/{urlsafe_base64_encode(b'\xff\xfe')}/{token}/",
+        ]
+        for link in bad_links:
+            with self.subTest(link=link):
+                response = self.client.get(link)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Ce lien n'est plus valable")
+                self.assertNotContains(response, "new_password1")
+
+    def test_message_identique_pour_tous_les_liens_invalides(self):
+        uid, token = re.search(r"/reinitialisation/([^/]+)/([^/]+)/", self.link).groups()
+        pages = {
+            self.client.get(f"/gestion/reinitialisation/{uid}/{token[:-1]}x/").content,
+            self.client.get("/gestion/reinitialisation/AAAA/inconnu/").content,
+        }
+        self.assertEqual(len(pages), 1)
+
+    def test_compte_desactive_depuis_l_envoi(self):
+        StaffUser.objects.filter(pk=self.user.pk).update(is_active=False)
+        self.assertContains(self.client.get(self.link), "Ce lien n'est plus valable")
+        response = self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertContains(response, "Ce lien n'est plus valable")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_regles_de_mot_de_passe(self):
+        for password in ("court", "abcdefghijklmnop", "password1234"):
+            with self.subTest(password=password):
+                response = self.client.post(self.link, {"new_password1": password, "new_password2": password})
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, 'id="error-summary"')
+                self.assertNotContains(response, f'value="{password}"')
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_confirmation_differente(self):
+        response = self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD + "x"})
+        self.assertContains(response, "Les deux mots de passe ne sont pas identiques.")
+
+    def test_limitation_des_liens_invalides(self):
+        with mock.patch.object(views, "INVALID_LINK_LIMIT", 2):
+            statuses = [self.client.get("/gestion/reinitialisation/AAAA/inconnu/").status_code for _ in range(4)]
+            valid = self.client.get(self.link)  # un lien valable reste utilisable
+        self.assertEqual(statuses, [200, 200, 429, 429])
+        self.assertEqual(valid.status_code, 200)
+
+    def test_csrf_obligatoire(self):
+        client = Client(enforce_csrf_checks=True)
+        response = client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertEqual(response.status_code, 403)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_csrf_accepte_avec_jeton(self):
+        client = Client(enforce_csrf_checks=True)
+        page = client.get(self.link)
+        response = client.post(
+            self.link,
+            {
+                "new_password1": NEW_PASSWORD,
+                "new_password2": NEW_PASSWORD,
+                "csrfmiddlewaretoken": hidden_value(page, "csrfmiddlewaretoken"),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_le_mot_de_passe_oublie_pour_un_compte_sans_mot_de_passe(self):
+        """Un agent invité qui n'a jamais utilisé son invitation peut passer par « Mot de passe oublié »."""
+        user = make_invited_user()
+        self.client.post(reverse("accounts:password_reset_request"), {"email": user.email})
+        link = last_email_link(user.email)
+        self.client.post(link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(NEW_PASSWORD))
+        other = Client()
+        response = self.post_password(email=user.email, password=NEW_PASSWORD, client=other)
+        self.assertRedirects(response, reverse("accounts:mfa_setup"), fetch_redirect_response=False)
+
+
+class InvitationTests(AccountsTestCase):
+    def setUp(self):
+        super().setUp()
+        self.invited = make_invited_user()
+        services.send_invitation(self.invited)
+        self.link = last_email_link(self.invited.email)
+
+    def test_le_compte_invite_n_a_pas_de_mot_de_passe(self):
+        self.assertFalse(self.invited.has_usable_password())
+        self.assertEqual(self.post_password(email=self.invited.email, password="n-importe-quoi-1").status_code, 200)
+
+    def test_page_d_invitation(self):
+        response = self.client.get(self.link)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choisissez votre mot de passe")
+        self.assertContains(response, "double authentification")
+        self.assertContains(response, self.invited.full_name)
+
+    def test_parcours_complet_invitation_mot_de_passe_double_authentification(self):
+        # 1. Choix du mot de passe : on enchaîne sur l'activation, sans être encore connecté.
+        response = self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertRedirects(response, reverse("accounts:mfa_setup"), fetch_redirect_response=False)
+        self.invited.refresh_from_db()
+        self.assertTrue(self.invited.check_password(NEW_PASSWORD))
+        session = self.client.session
+        self.assertEqual(session["pre_mfa_user_id"], self.invited.pk)
+        self.assertNotIn("_auth_user_id", session)
+        self.assertNotIn("mfa_verified", session)
+        self.assertEqual(self.events("invitation_accepted").count(), 1)
+        self.assertEqual(self.client.get("/gestion/agenda").status_code, 302)
+        # 2. Activation de la double authentification.
+        page = self.client.get(reverse("accounts:mfa_setup"))
+        self.assertContains(page, "Activer la double authentification")
+        secret = self.client.session["pre_mfa_secret"]
+        with clock_at():
+            response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
+        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertTrue(self.is_mfa_verified())
+        self.invited.refresh_from_db()
+        self.assertTrue(self.invited.has_mfa)
+
+    def test_invitation_a_usage_unique(self):
+        self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        other = Client()
+        self.assertContains(other.get(self.link), "Ce lien n'est plus valable")
+        response = other.post(
+            self.link, {"new_password1": "Pirate-mdp-valide-5", "new_password2": "Pirate-mdp-valide-5"}
+        )
+        self.assertContains(response, "Ce lien n'est plus valable")
+        self.invited.refresh_from_db()
+        self.assertTrue(self.invited.check_password(NEW_PASSWORD))
+
+    def test_invitation_expiree(self):
+        late = dt.datetime.now() + dt.timedelta(days=4)
+        with mock.patch.object(default_token_generator, "_now", return_value=late):
+            self.assertContains(self.client.get(self.link), "Ce lien n'est plus valable")
+        self.invited.refresh_from_db()
+        self.assertFalse(self.invited.has_usable_password())
+
+    def test_invitation_d_un_compte_desactive(self):
+        StaffUser.objects.filter(pk=self.invited.pk).update(is_active=False)
+        self.assertContains(self.client.get(self.link), "Ce lien n'est plus valable")
+
+    def test_invitation_d_un_compte_qui_a_deja_la_double_authentification(self):
+        """Le code reste exigé : l'invitation ne permet pas de contourner la double authentification."""
+        user = make_agent()
+        services.send_invitation(user)
+        link = last_email_link(user.email)
+        response = self.client.post(link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertRedirects(response, reverse("accounts:mfa_verify"), fetch_redirect_response=False)
+        self.assertFalse(self.is_authenticated())
+        self.assertFalse(self.is_mfa_verified())
+
+    def test_regles_de_mot_de_passe(self):
+        response = self.client.post(self.link, {"new_password1": "court", "new_password2": "court"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="error-summary"')
+        self.invited.refresh_from_db()
+        self.assertFalse(self.invited.has_usable_password())
+
+    def test_le_lien_de_reinitialisation_n_est_pas_un_lien_d_invitation_mais_meme_mecanique(self):
+        """Les deux jetons sont de même nature : ils ne sont pas interchangeables entre comptes."""
+        other = make_agent()
+        uid = urlsafe_base64_encode(force_bytes(other.pk))
+        token = default_token_generator.make_token(self.invited)
+        response = self.client.get(reverse("accounts:invitation", kwargs={"uidb64": uid, "token": token}))
+        self.assertContains(response, "Ce lien n'est plus valable")

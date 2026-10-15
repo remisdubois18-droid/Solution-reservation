@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# =============================================================================
+# PRJ-RESCO — restauration guidée d'une sauvegarde (ENF-08, EF-16).
+#
+# Deux modes, à choisir explicitement :
+#
+#   restore.sh --nouvelle-base resco_essai /var/backups/resco/resco-...dump
+#       Restaure dans une base NOUVELLE, à côté de la base en service, qui n'est pas touchée.
+#       C'est le mode de l'exercice trimestriel de restauration (docs/exploitation/
+#       sauvegarde-restauration.md) : on vérifie que la sauvegarde est exploitable.
+#
+#   restore.sh --remplacer /var/backups/resco/resco-...dump
+#       Remplace la base de l'application par la sauvegarde (après un incident). L'application
+#       est arrêtée, l'ancienne base est CONSERVÉE sous un autre nom (jamais supprimée par ce
+#       script), la sauvegarde est restaurée, les migrations sont appliquées, la file d'e-mails
+#       est neutralisée, l'application est redémarrée et /sante est contrôlé.
+#
+# Options :
+#   --incident-a "2026-10-15 08:30"  instant de l'incident, si vous le connaissez. Par défaut :
+#                                    l'instant de la sauvegarde (lu dans le nom du fichier).
+#   --oui                            ne pas demander de confirmation (déconseillé hors script).
+#   --aide                           afficher cette aide.
+#
+# Pourquoi neutraliser la file d'e-mails : entre la sauvegarde et l'incident, l'ancien serveur a
+# peut-être déjà envoyé des messages (confirmations, rappels) encore « en attente » dans la
+# sauvegarde. Sans précaution, la base restaurée les enverrait une seconde fois aux familles.
+# La commande neutralize_mail_queue annule ces messages (EF-16).
+#
+# Doit être lancé en root sur le serveur. Prévoyez quelques minutes d'indisponibilité en
+# mode --remplacer.
+# =============================================================================
+set -Eeuo pipefail
+umask 077
+
+# readlink -f : le script peut être appelé par un lien (/usr/local/sbin/resco-*).
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=scripts/lib/common.sh
+. "$SCRIPT_DIR/lib/common.sh"
+
+usage() {
+    sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
+}
+
+MODE=""
+NEW_DB=""
+INCIDENT_AT=""
+DUMP=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --nouvelle-base)
+            MODE="nouvelle"
+            NEW_DB="${2:-}"
+            shift 2
+            ;;
+        --remplacer)
+            MODE="remplacer"
+            shift
+            ;;
+        --incident-a)
+            INCIDENT_AT="${2:-}"
+            shift 2
+            ;;
+        --oui)
+            RESCO_ASSUME_YES=1
+            shift
+            ;;
+        -h | --help | --aide)
+            usage
+            exit 0
+            ;;
+        -*) die "Option inconnue : $1 (voir --aide)." ;;
+        *)
+            [[ -z "$DUMP" ]] || die "Un seul fichier de sauvegarde peut être indiqué."
+            DUMP="$1"
+            shift
+            ;;
+    esac
+done
+
+[[ -n "$MODE" ]] || die "Choisissez un mode : --nouvelle-base NOM ou --remplacer (voir --aide)."
+[[ -n "$DUMP" ]] || die "Indiquez le fichier de sauvegarde à restaurer (voir --aide)."
+require_root
+require_command pg_restore psql sha256sum date
+
+# --- Réglages de l'application ------------------------------------------------------
+load_env_file "$RESCO_ENV_FILE"
+export_pg_environment
+APP_DB="$PGDATABASE"
+APP_ROLE="$PGUSER"
+validate_identifier "$APP_DB"
+validate_identifier "$APP_ROLE"
+
+CURRENT="$(current_release)"
+[[ -n "$CURRENT" ]] || die "Aucune version de l'application n'est installée ($RESCO_PREFIX/current est absent)."
+
+# --- Contrôles du fichier de sauvegarde -------------------------------------------------
+[[ -f "$DUMP" && -r "$DUMP" ]] || die "Fichier de sauvegarde introuvable ou illisible : $DUMP"
+DUMP="$(readlink -f "$DUMP")"
+step "Contrôle de la sauvegarde"
+if [[ -f "$DUMP.sha256" ]]; then
+    (cd "$(dirname "$DUMP")" && sha256sum --check --status "$(basename "$DUMP").sha256") ||
+        die "L'empreinte SHA-256 du fichier ne correspond pas : le fichier est altéré ou incomplet."
+    log_info "Empreinte SHA-256 conforme."
+else
+    log_warn "Pas de fichier .sha256 à côté de la sauvegarde : l'empreinte n'a pas pu être vérifiée."
+fi
+# Un utilisateur non root ne peut pas lire le fichier de toute façon (0600) : on lit donc en root,
+# puis on lui passe le contenu sur l'entrée standard pour pg_restore (voir plus bas).
+pg_restore --list "$DUMP" >/dev/null || die "pg_restore ne sait pas lire ce fichier : sauvegarde corrompue ?"
+log_info "Fichier lisible : $(basename "$DUMP")"
+
+# Instant de la sauvegarde, déduit du nom resco-AAAAMMJJTHHMMSSZ-type.dump (heure UTC).
+BACKUP_ISO=""
+if [[ "$(basename "$DUMP")" =~ ^resco-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z- ]]; then
+    BACKUP_ISO="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}T${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}+00:00"
+fi
+if [[ -n "$INCIDENT_AT" ]]; then
+    BEFORE_ISO="$(date -d "$INCIDENT_AT" +%Y-%m-%dT%H:%M:%S%:z 2>/dev/null)" ||
+        die "Instant de l'incident illisible : « $INCIDENT_AT » (exemple : \"2026-10-15 08:30\")."
+elif [[ -n "$BACKUP_ISO" ]]; then
+    BEFORE_ISO="$BACKUP_ISO"
+else
+    die "Le nom du fichier ne contient pas la date de la sauvegarde : indiquez --incident-a \"AAAA-MM-JJ HH:MM\"."
+fi
+log_info "Instant utilisé pour neutraliser la file d'e-mails : $BEFORE_ISO"
+
+# --- Fonctions de restauration ---------------------------------------------------------------
+create_database() {
+    local name="$1"
+    validate_identifier "$name"
+    pg_admin -d postgres -c "CREATE DATABASE \"$name\" OWNER \"$APP_ROLE\" ENCODING 'UTF8' TEMPLATE template0"
+}
+
+database_exists() {
+    [[ "$(pg_admin -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" == "1" ]]
+}
+
+# Restaure le fichier dans la base indiquée, en tant que propriétaire de l'application.
+# --single-transaction : tout ou rien (une erreur ne laisse pas une base à moitié remplie).
+# La sauvegarde contient aussi l'extension btree_gist de la contrainte anti-chevauchement :
+# elle est recréée par pg_restore avec les droits du propriétaire de la base.
+restore_into() {
+    local db="$1"
+    run_as_resco pg_restore --dbname="$db" --no-owner --no-acl --single-transaction --exit-on-error <"$DUMP"
+}
+
+post_restore() {
+    local db="$1"
+    step "Application des migrations (si la sauvegarde est plus ancienne que le code installé)"
+    RESCO_DB_NAME="$db" manage_in "$CURRENT" migrate --noinput
+    step "Neutralisation de la file d'e-mails avant $BEFORE_ISO"
+    RESCO_DB_NAME="$db" manage_in "$CURRENT" neutralize_mail_queue --before "$BEFORE_ISO" --yes
+}
+
+systemctl_quiet() { systemctl "$@" 2>/dev/null || true; }
+
+# =============================================================================
+# Mode 1 : base nouvelle (exercice de restauration, contrôle d'une sauvegarde)
+# =============================================================================
+if [[ "$MODE" == "nouvelle" ]]; then
+    validate_identifier "$NEW_DB"
+    [[ "$NEW_DB" != "$APP_DB" ]] || die "Pour remplacer la base de l'application, utilisez --remplacer."
+    ! database_exists "$NEW_DB" || die "La base « $NEW_DB » existe déjà : choisissez un autre nom ou supprimez-la."
+
+    step "Restauration dans la base nouvelle « $NEW_DB » (la base « $APP_DB » n'est pas touchée)"
+    if ! ask_yes_no "Créer la base « $NEW_DB » et y restaurer $(basename "$DUMP") ?" o; then
+        die "Opération annulée."
+    fi
+    create_database "$NEW_DB"
+    if ! restore_into "$NEW_DB"; then
+        pg_admin -d postgres -c "DROP DATABASE IF EXISTS \"$NEW_DB\"" || true
+        die "La restauration a échoué : la base « $NEW_DB » a été supprimée. La sauvegarde est peut-être inutilisable."
+    fi
+    post_restore "$NEW_DB"
+
+    step "Contrôle du contenu restauré"
+    run_as_resco psql -X -d "$NEW_DB" -tA -F ' : ' -c \
+        "SELECT 'rendez-vous', count(*) FROM core_booking
+         UNION ALL SELECT 'comptes agents', count(*) FROM core_staffuser
+         UNION ALL SELECT 'professeurs', count(*) FROM core_teacher
+         UNION ALL SELECT 'e-mails en file', count(*) FROM core_outboundemail"
+    log_info "Restauration réussie dans « $NEW_DB »."
+    log_info "Une fois le contrôle terminé, supprimez la base d'essai :  runuser -u postgres -- dropdb $NEW_DB"
+    exit 0
+fi
+
+# =============================================================================
+# Mode 2 : remplacement de la base de l'application
+# =============================================================================
+STAMP="$(date -u +%Y%m%d%H%M%S)"
+OLD_DB="${APP_DB}_avant_restauration_${STAMP}"
+validate_identifier "$OLD_DB"
+
+cat >&2 <<EOF
+
+ATTENTION — remplacement de la base de l'application
+
+  Base actuelle      : $APP_DB
+  Sera conservée sous : $OLD_DB (pour pouvoir revenir en arrière)
+  Sauvegarde utilisée : $(basename "$DUMP")
+  Conséquences       : l'application est ARRÊTÉE pendant l'opération ; les rendez-vous créés
+                       après l'instant de la sauvegarde ne seront PAS dans la base restaurée.
+EOF
+if [[ "${RESCO_ASSUME_YES:-0}" != "1" ]]; then
+    [[ -t 0 ]] || die "Aucun terminal : confirmation impossible (ajoutez --oui pour confirmer d'avance)."
+    read -r -p 'Pour continuer, tapez le mot RESTAURER : ' answer
+    [[ "$answer" == "RESTAURER" ]] || die "Opération annulée : aucune modification n'a été faite."
+fi
+
+OLD_RENAMED=0
+NEW_CREATED=0
+rollback_replace() {
+    log_error "Échec pendant la restauration : retour à l'état précédent."
+    if [[ "$NEW_CREATED" == "1" ]]; then
+        pg_admin -d postgres -c "DROP DATABASE IF EXISTS \"$APP_DB\"" || true
+    fi
+    if [[ "$OLD_RENAMED" == "1" ]]; then
+        pg_admin -d postgres -c "ALTER DATABASE \"$OLD_DB\" RENAME TO \"$APP_DB\"" || true
+        log_info "L'ancienne base a été remise en place sous le nom « $APP_DB »."
+    fi
+    systemctl_quiet start resco.service resco-scheduler.timer resco-purge.timer resco-backup.timer
+}
+trap rollback_replace ERR
+
+step "Arrêt de l'application et des tâches planifiées"
+systemctl_quiet stop resco-scheduler.timer resco-purge.timer resco-backup.timer
+systemctl_quiet stop resco-scheduler.service resco-purge.service resco-backup.service
+systemctl_quiet stop resco.service
+
+step "Mise de côté de l'ancienne base"
+if database_exists "$APP_DB"; then
+    pg_admin -d postgres -c \
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$APP_DB' AND pid <> pg_backend_pid()" \
+        >/dev/null
+    pg_admin -d postgres -c "ALTER DATABASE \"$APP_DB\" RENAME TO \"$OLD_DB\""
+    OLD_RENAMED=1
+    log_info "Ancienne base conservée sous le nom « $OLD_DB »."
+fi
+
+step "Création de la base et restauration"
+create_database "$APP_DB"
+NEW_CREATED=1
+restore_into "$APP_DB"
+post_restore "$APP_DB"
+trap - ERR
+
+step "Redémarrage"
+systemctl_quiet start resco.service
+systemctl_quiet start resco-scheduler.timer resco-purge.timer resco-backup.timer
+if wait_health 30 2; then
+    log_info "Restauration terminée : l'application répond."
+else
+    log_error "L'application ne répond pas correctement après la restauration."
+    log_error "Consultez : journalctl -u resco.service -n 100. L'ancienne base est toujours disponible : $OLD_DB"
+    exit 1
+fi
+log_info "Quand tout est vérifié, vous pourrez supprimer l'ancienne base :  runuser -u postgres -- dropdb $OLD_DB"
+log_info "N'oubliez pas de noter l'incident et de prévenir le DPO si des données personnelles sont concernées."

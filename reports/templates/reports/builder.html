@@ -1,0 +1,111 @@
+{% extends "reports/base.html" %}
+{% block title_text %}{% if saved %}{{ saved.name }}{% else %}Générateur de rapports{% endif %}{% endblock %}
+{% block page_title %}{% if saved %}{{ saved.name }}{% else %}Générateur de rapports{% endif %}{% endblock %}
+{% block page_intro %}
+  {% if saved %}
+    <p>Rapport enregistré par {{ saved.owner.full_name }}{% if saved.shared %}, partagé avec les agents habilités{% endif %}. Les chiffres affichés sont ceux de <strong>votre</strong> périmètre, même si l'auteur voit plus de professeurs que vous.</p>
+  {% else %}
+    <p>Composez votre propre rapport&nbsp;: choisissez un ou deux regroupements, une mesure et des filtres. L'aperçu s'affiche aussitôt et peut être exporté vers un tableur ou enregistré.</p>
+  {% endif %}
+{% endblock %}
+{% block report_content %}
+  {% include "reports/_error_summary.html" %}
+
+  <form method="get" action="{% if saved %}{% url 'reports:saved_open' saved.pk %}{% else %}{% url 'reports:builder' %}{% endif %}" class="panel panel-padded builder-form" aria-labelledby="builder-title">
+    <h2 id="builder-title">Composer le rapport</h2>
+
+    <section class="builder-group" aria-labelledby="group-measure">
+      <h3 id="group-measure">1. Que voulez-vous calculer&nbsp;?</h3>
+      <div class="builder-grid">
+        {% include "reports/_field.html" with field=form.mesure %}
+        {% include "reports/_field.html" with field=form.dim1 %}
+        {% include "reports/_field.html" with field=form.dim2 %}
+      </div>
+    </section>
+
+    <section class="builder-group" aria-labelledby="group-period">
+      <h3 id="group-period">2. Sur quelle période&nbsp;?</h3>
+      <div class="builder-grid">
+        {% include "reports/_field.html" with field=form.periode %}
+        {% include "reports/_field.html" with field=form.du %}
+        {% include "reports/_field.html" with field=form.au %}
+      </div>
+    </section>
+
+    <section class="builder-group" aria-labelledby="group-filters">
+      <h3 id="group-filters">3. Quels rendez-vous retenir&nbsp;?</h3>
+      {% include "reports/_field.html" with field=form.profs %}
+      {% include "reports/_field.html" with field=form.instruments %}
+      {% include "reports/_field.html" with field=form.classes %}
+      {% include "reports/_field.html" with field=form.statuts %}
+    </section>
+
+    <section class="builder-group" aria-labelledby="group-sort">
+      <h3 id="group-sort">4. Comment trier&nbsp;?</h3>
+      <div class="builder-grid">
+        {% include "reports/_field.html" with field=form.tri %}
+        {% include "reports/_field.html" with field=form.sens %}
+      </div>
+    </section>
+
+    <div class="button-row">
+      <button class="button" type="submit">Afficher l'aperçu</button>
+    </div>
+  </form>
+
+  {% if problem %}
+    <div class="inline-warning" role="alert">
+      {{ problem }}
+      {% if owns %}<a href="{% url 'reports:saved_delete' saved.pk %}">Supprimer ce rapport</a>{% endif %}
+    </div>
+  {% endif %}
+  {% if run_error %}<div class="inline-error" role="alert">{{ run_error }}</div>{% endif %}
+
+  {% if output %}
+    <section class="report-section" aria-labelledby="preview-title">
+      <h2 id="preview-title">Aperçu</h2>
+      <ul class="report-recap">
+        {% for line in output.description %}<li>{{ line }}</li>{% endfor %}
+      </ul>
+      {% for note in output.notes %}<div class="inline-warning" role="note">{{ note }}</div>{% endfor %}
+      <p class="subtle">Les rendez-vous annulés ne sont comptés que si vous choisissez le statut «&nbsp;Annulé&nbsp;» ou la mesure «&nbsp;Taux d'annulation&nbsp;». Seules les lignes qui comptent au moins un rendez-vous sont affichées. Aucune coordonnée ni aucun nom d'élève ne figure dans ce rapport.</p>
+
+      {% if csv_url %}
+        <div class="button-row report-actions">
+          <a class="button secondary" href="{{ csv_url }}">{% icon "download" %} Exporter en CSV</a>
+        </div>
+      {% endif %}
+
+      {% if output.table.rows %}
+        {% with table=output.table table_id="apercu" %}{% include "reports/_table.html" %}{% endwith %}
+      {% else %}
+        <div class="empty-state">
+          <h3>Aucun rendez-vous à afficher</h3>
+          <p>Aucun rendez-vous ne correspond à ces choix. Élargissez la période ou retirez un filtre.</p>
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if save_form %}
+    <section class="panel panel-padded save-panel" aria-labelledby="save-title">
+      <h2 id="save-title">{% if owns %}Enregistrer ce rapport{% else %}Enregistrer ce rapport pour le retrouver{% endif %}</h2>
+      {% include "reports/_error_summary.html" with error_list=save_form.error_list summary_id="resume-enregistrement" %}
+      <form method="post" action="{% url 'reports:saved_create' %}">
+        {% csrf_token %}
+        {{ save_form.config_json }}
+        {% include "reports/_field.html" with field=save_form.name %}
+        {% include "reports/_field.html" with field=save_form.shared %}
+        <div class="button-row">
+          {% if owns %}
+            <button class="button" type="submit" formaction="{% url 'reports:saved_update' saved.pk %}">Mettre à jour ce rapport</button>
+            <button class="button secondary" type="submit">Enregistrer comme nouveau rapport</button>
+            <a class="button danger-quiet" href="{% url 'reports:saved_delete' saved.pk %}">{% icon "trash" %} Supprimer ce rapport</a>
+          {% else %}
+            <button class="button" type="submit">Enregistrer ce rapport</button>
+          {% endif %}
+        </div>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

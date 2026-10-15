@@ -1,0 +1,66 @@
+{% comment %}
+Choix du jour : formulaire de recherche (GET), puis semaine navigable avec le nombre de créneaux libres.
+Variables : picker, day_form, page_url, next_url, teachers (liste ; un menu seulement s'il y a un choix),
+target (professeur choisi ou None).
+Cette partie ne contient QUE des formulaires et des liens en GET : elle ne modifie rien.
+{% endcomment %}
+<form class="move-date-row date-search" method="get" action="{{ page_url }}">
+  {% if teachers|length > 1 %}
+    <div class="field">
+      <label for="{{ day_form.prof.id_for_label }}">Professeur</label>
+      <select id="{{ day_form.prof.id_for_label }}" name="prof">
+        {% if not target %}<option value="">Choisir un professeur</option>{% endif %}
+        {% for teacher in teachers %}
+          <option value="{{ teacher.pk }}"{% if target and teacher.pk == target.pk %} selected{% endif %}>{{ teacher.display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  {% elif target %}
+    <input type="hidden" name="prof" value="{{ target.pk }}">
+  {% endif %}
+  <div class="field">
+    <label for="{{ day_form.jour.id_for_label }}">Aller à une date</label>
+    <input type="date" id="{{ day_form.jour.id_for_label }}" name="jour"{% if picker %} value="{{ picker.selected_day|date:'Y-m-d' }}" min="{{ picker.first_day|date:'Y-m-d' }}" max="{{ picker.last_day|date:'Y-m-d' }}"{% endif %}{% if day_form.jour.errors %} aria-invalid="true" aria-describedby="{{ day_form.jour.auto_id }}_error"{% endif %}>
+    {{ day_form.jour.errors }}
+  </div>
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <button type="submit" class="button secondary">Afficher</button>
+</form>
+
+{% if picker %}
+  <div class="date-toolbar">
+    <h3 id="picker-title">{{ picker.title }}</h3>
+    <div class="date-tools">
+      {% if picker.previous_query %}
+        <a class="icon-button bordered" href="{{ page_url }}?{{ picker.previous_query }}" aria-label="Semaine précédente">{% icon "left" %}</a>
+      {% else %}
+        <span class="icon-button bordered is-disabled" aria-hidden="true">{% icon "left" %}</span>
+      {% endif %}
+      {% if picker.next_query %}
+        <a class="icon-button bordered" href="{{ page_url }}?{{ picker.next_query }}" aria-label="Semaine suivante">{% icon "right" %}</a>
+      {% else %}
+        <span class="icon-button bordered is-disabled" aria-hidden="true">{% icon "right" %}</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="week-strip" role="group" aria-labelledby="picker-title">
+    {% for day in picker.days %}
+      {% if day.enabled %}
+        <a class="day-button{% if day.selected %} selected{% endif %}{% if day.today %} today{% endif %}" href="{{ page_url }}?{{ day.query }}"{% if day.selected %} aria-current="date"{% endif %}>
+          <span class="day-name" aria-hidden="true">{{ day.short_name }}</span>
+          <span class="day-number" aria-hidden="true">{{ day.date.day }}</span>
+          <span class="day-count" aria-hidden="true">{{ day.count }}</span>
+          <span class="sr-only">{{ day.text }}</span>
+        </a>
+      {% else %}
+        <span class="day-button is-disabled">
+          <span class="day-name" aria-hidden="true">{{ day.short_name }}</span>
+          <span class="day-number" aria-hidden="true">{{ day.date.day }}</span>
+          <span class="day-count" aria-hidden="true">–</span>
+          <span class="sr-only">{{ day.text }}&nbsp;: jour non proposé</span>
+        </span>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <p class="availability-legend subtle">Le chiffre sous chaque jour indique le nombre de créneaux libres.</p>
+{% endif %}

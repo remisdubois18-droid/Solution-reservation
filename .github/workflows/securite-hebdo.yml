@@ -1,0 +1,45 @@
+# =============================================================================
+# PRJ-RESCO — audit hebdomadaire des dépendances.
+#
+# Les failles se découvrent après la publication des bibliothèques : même sans modification du
+# code, on vérifie chaque semaine que les versions épinglées n'ont pas de faille connue.
+# En cas d'échec, GitHub envoie un message au propriétaire du dépôt : il faut alors mettre à jour
+# la bibliothèque concernée (Dependabot propose en général déjà la correction), tester, puis
+# livrer une nouvelle version (docs/exploitation/mise-a-jour.md).
+# =============================================================================
+name: Audit hebdomadaire des dépendances
+
+on:
+  schedule:
+    # Lundi 05h17 UTC (minute choisie hors de l'heure ronde, où GitHub est surchargé).
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: pip-audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: debian:trixie
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - name: Paquets système
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv
+
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Installation de pip-audit (version épinglée dans requirements-dev.txt)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install "$(grep -E '^pip-audit==' requirements-dev.txt)"
+
+      - name: Audit des dépendances d'exécution
+        run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip

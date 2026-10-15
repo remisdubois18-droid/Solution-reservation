@@ -1,10 +1,46 @@
-"""Adresses de l'administration (comptes, professeurs, listes, paramètres, journaux)."""
+"""Adresses de l'administration (comptes, professeurs, listes, paramètres, e-mails, journaux).
 
-from django.http import HttpResponse
+Toutes sont préfixées par /gestion/administration/ (voir resco/urls.py) et réservées aux
+administrateurs. Les actions qui modifient des données n'acceptent que la méthode POST.
+"""
+
 from django.urls import path
 
-_stub = lambda request: HttpResponse("stub")  # noqa: E731 — remplacé par le module administration
+from administration import views_admin as views
 
 urlpatterns = [
-    path("", _stub, name="home"),
+    path("", views.home, name="home"),
+    # Comptes des agents
+    path("comptes", views.users, name="users"),
+    path("comptes/nouveau", views.user_create, name="user_create"),
+    path("comptes/<int:pk>", views.user_edit, name="user_edit"),
+    path("comptes/<int:pk>/desactiver", views.user_deactivate, name="user_deactivate"),
+    path("comptes/<int:pk>/reactiver", views.user_reactivate, name="user_reactivate"),
+    path("comptes/<int:pk>/invitation", views.user_invite, name="user_invite"),
+    path("comptes/<int:pk>/mot-de-passe", views.user_password_link, name="user_password_link"),
+    path("comptes/<int:pk>/double-authentification", views.user_reset_mfa, name="user_reset_mfa"),
+    path("comptes/<int:pk>/debloquer", views.user_unlock, name="user_unlock"),
+    # Professeurs
+    path("professeurs", views.teachers, name="teachers"),
+    path("professeurs/nouveau", views.teacher_create, name="teacher_create"),
+    path("professeurs/<int:pk>", views.teacher_edit, name="teacher_edit"),
+    path("professeurs/<int:pk>/activation", views.teacher_toggle, name="teacher_toggle"),
+    path("professeurs/<int:pk>/ordre", views.teacher_move, name="teacher_move"),
+    path("professeurs/<int:pk>/supprimer", views.teacher_delete, name="teacher_delete"),
+    # Listes : instruments et classes (kind = « instruments » ou « classes »)
+    path("listes", views.lists, name="lists"),
+    path("listes/<slug:kind>/<int:pk>", views.list_item_edit, name="list_item_edit"),
+    path("listes/<slug:kind>/<int:pk>/activation", views.list_item_toggle, name="list_item_toggle"),
+    path("listes/<slug:kind>/<int:pk>/ordre", views.list_item_move, name="list_item_move"),
+    path("listes/<slug:kind>/<int:pk>/supprimer", views.list_item_delete, name="list_item_delete"),
+    # Paramètres du site et intégration dans d'autres sites
+    path("parametres", views.site_settings, name="settings"),
+    path("integration", views.embed, name="embed"),
+    # File des e-mails
+    path("courriels", views.mail_queue, name="mail"),
+    path("courriels/<int:pk>", views.mail_detail, name="mail_detail"),
+    path("courriels/<int:pk>/renvoyer", views.mail_retry, name="mail_retry"),
+    path("courriels/<int:pk>/annuler", views.mail_cancel, name="mail_cancel"),
+    # Journal de sécurité
+    path("securite", views.security_log, name="security"),
 ]

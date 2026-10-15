@@ -1,0 +1,166 @@
+# Réserver un accompagnement musical au conservatoire
+
+> **Texte d'aide destiné au site de la ville** (à copier dans la page d'information du service de réservation).
+> Les éléments entre crochets sont à compléter par le conservatoire. Vouvoiement, phrases courtes, aucun terme
+> technique. Ce guide correspond à la réservation en ligne du conservatoire (exigences EF-01 à EF-09).
+
+## En deux minutes
+
+Vous souhaitez réserver un rendez-vous d'accompagnement musical pour votre enfant (ou pour vous) ?
+**Vous n'avez pas de compte à créer.** Il suffit de :
+
+1. choisir un professeur ;
+2. choisir un jour et une heure ;
+3. renseigner les informations de l'élève ;
+4. confirmer.
+
+Vous recevez tout de suite un e-mail de confirmation. Il contient **votre lien personnel**, qui vous permet de
+consulter, déplacer ou annuler le rendez-vous.
+
+Les heures affichées sont celles de Paris.
+
+## Réserver, étape par étape
+
+### 1. Choisir un professeur
+
+Sur la page **« Réserver un accompagnement »**, la liste des professeurs s'affiche. Choisissez-en un, puis
+**« Voir les disponibilités »**. À ce stade, on ne vous demande aucune information personnelle.
+
+### 2. Choisir un créneau
+
+Vous voyez la semaine en cours.
+
+- Les boutons **« Semaine précédente »** et **« Semaine suivante »** vous font naviguer.
+- Vous pouvez aussi saisir une date dans **« Aller à une date »**.
+- Seuls les créneaux libres sont proposés. Cliquez sur un jour, puis sur l'horaire qui vous convient.
+
+**Choisir un créneau ne réserve rien.** Vous confirmerez à l'étape suivante, en toute tranquillité.
+
+Aucun créneau cette semaine ? Le site vous indique la prochaine semaine où un créneau est libre.
+
+### 3. Renseigner les informations de l'élève
+
+Remplissez le formulaire. Les champs marqués d'un astérisque (\*) sont obligatoires :
+
+| Information | Obligatoire ? |
+|---|---|
+| Nom et prénom de l'élève | oui |
+| Adresse e-mail de contact (c'est là que nous envoyons la confirmation) | oui |
+| Instrument | oui |
+| Classe | non |
+| Téléphone | non |
+
+Vous pouvez réserver **plusieurs rendez-vous avec la même adresse e-mail** (par exemple pour des frères et sœurs).
+
+### 4. Vérifier et confirmer
+
+Un récapitulatif vous rappelle le professeur, la date, l'horaire et la durée. Vérifiez-le, puis cliquez sur
+**« Confirmer la réservation »**.
+
+- Le site revérifie que le créneau est toujours libre au moment où vous confirmez.
+- **Si quelqu'un l'a réservé juste avant vous**, vos informations sont conservées : il vous suffit de choisir un autre
+  créneau parmi ceux qui sont proposés.
+- Une petite vérification, **invisible**, s'assure que vous n'êtes pas un robot. Elle ne vous demande rien. Elle
+  nécessite que JavaScript soit activé dans votre navigateur (c'est le cas par défaut). Si le bouton de confirmation
+  ne fonctionne pas, contactez le conservatoire : [téléphone] / [adresse e-mail].
+
+### 5. C'est fait
+
+La page **« Votre réservation est enregistrée »** affiche votre référence et le récapitulatif. Un e-mail est envoyé
+à l'adresse indiquée. **Conservez-le** : il contient votre lien personnel.
+
+Vous ne le trouvez pas ? Regardez dans vos courriers indésirables (spams), ou contactez le conservatoire.
+
+## Après la réservation : votre lien personnel
+
+Le lien personnel de l'e-mail ouvre la page **« Mon rendez-vous »**. Il donne accès à **ce rendez-vous
+uniquement**, et à personne d'autre. Ne le transmettez pas.
+
+### Consulter
+
+Cliquez sur le lien : vous voyez le professeur, la date, l'horaire, la durée et le statut. Ouvrir le lien **ne
+modifie rien**.
+
+### Déplacer le rendez-vous
+
+1. Sur la page « Mon rendez-vous », cliquez sur **« Déplacer »**.
+2. Choisissez un nouveau créneau (même durée que le rendez-vous actuel).
+3. Cliquez sur **« Confirmer le déplacement »**.
+
+Votre rendez-vous actuel est conservé tant que vous n'avez pas confirmé. Vous recevez un e-mail de confirmation du
+nouvel horaire.
+
+### Annuler le rendez-vous
+
+1. Cliquez sur **« Annuler le rendez-vous »**.
+2. Vérifiez les informations, puis cliquez sur **« Oui, annuler le rendez-vous »**.
+
+L'annulation est **définitive** et libère le créneau pour d'autres familles. Vous recevez un e-mail d'annulation.
+Si vous voulez seulement changer d'horaire, utilisez plutôt **« Déplacer »**. Vous pouvez ensuite **« Reprendre un
+rendez-vous »**.
+
+### Jusqu'à quand ?
+
+Vous pouvez déplacer ou annuler **[jusqu'au début du rendez-vous / jusqu'à N heures avant son début]** (le
+conservatoire indique ici son délai). Passé ce délai, contactez le conservatoire : [téléphone] / [adresse e-mail].
+
+### Rappel
+
+Vous recevez un e-mail de rappel **[24 heures]** avant le rendez-vous.
+
+## Questions fréquentes
+
+**Je n'ai pas reçu l'e-mail de confirmation.**
+Regardez d'abord dans vos courriers indésirables. Vérifiez que l'adresse saisie est la bonne (la page « Votre
+réservation est enregistrée » la rappelle). Sinon, contactez le conservatoire : on peut vous renvoyer votre lien.
+
+**J'ai perdu mon lien personnel.**
+Contactez le conservatoire : un agent peut vous envoyer un nouveau lien. L'ancien lien cesse alors de fonctionner.
+
+**Quelqu'un d'autre a pu utiliser mon lien ?**
+Le lien est long et impossible à deviner, et il ne donne accès qu'à un seul rendez-vous. Si vous pensez qu'il a été
+transmis à une mauvaise personne, prévenez le conservatoire : le lien sera désactivé et un nouveau vous sera envoyé.
+
+**Le créneau que je voulais n'est plus disponible.**
+Il vient d'être réservé par une autre famille. Choisissez-en un autre : vos informations sont conservées.
+
+**Je me suis trompé dans le nom ou l'instrument.**
+Contactez le conservatoire : les agents peuvent corriger les informations de l'élève.
+
+**Je ne vois aucun professeur, ou aucun créneau.**
+Aucun créneau n'est ouvert pour le moment. Contactez le conservatoire pour organiser votre rendez-vous.
+
+**Un rendez-vous a été annulé par le conservatoire.**
+Vous recevez un e-mail avec un lien pour choisir un autre créneau. Le motif (par exemple « absence du professeur »)
+y figure.
+
+**Est-ce payant ?**
+Non, la réservation en ligne est gratuite.
+
+## Vos données personnelles
+
+Les informations que vous saisissez (nom et prénom de l'élève, instrument, classe, adresse e-mail, téléphone)
+servent **uniquement** à organiser et à gérer le rendez-vous. Elles sont réservées aux agents habilités du
+conservatoire, conservées **[12 mois]** après le rendez-vous, puis supprimées ou rendues anonymes. Elles ne sont ni
+vendues ni transmises à des tiers.
+
+Vous pouvez demander l'**accès**, la **rectification** ou l'**effacement** de vos données en contactant le
+conservatoire : [adresse e-mail] / [adresse postale]. Vous pouvez aussi contacter le délégué à la protection des
+données de la collectivité : [adresse e-mail du DPO]. En cas de difficulté, vous pouvez saisir la CNIL
+(<https://www.cnil.fr>).
+
+Le texte complet est accessible depuis le formulaire de réservation, sur la page **« Protection de vos données
+personnelles »**.
+
+Le site n'utilise **aucun service tiers**, aucun traceur publicitaire et aucun outil de mesure d'audience.
+
+## Accessibilité
+
+Le site est conçu pour être utilisable au clavier, avec un lecteur d'écran, sur téléphone comme sur ordinateur, et
+sans dépendre de la seule couleur. Une déclaration d'accessibilité est publiée sur la page **« Déclaration
+d'accessibilité »**. Si vous rencontrez une difficulté, contactez le conservatoire : on vous aidera à réserver
+autrement.
+
+## Nous contacter
+
+Conservatoire de Montluçon — [adresse] — [téléphone] — [adresse e-mail] — [horaires d'accueil]

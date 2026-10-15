@@ -1,0 +1,87 @@
+{% extends "administration/admin_base.html" %}
+{% block title %}{% if error_form %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
+{% block admin_content %}
+  <div class="section-stack">
+    {% for section in sections %}
+      <section class="list-section" id="liste-{{ section.kind }}" aria-labelledby="titre-{{ section.kind }}">
+        <div class="view-title">
+          <div>
+            <h2 id="titre-{{ section.kind }}">{{ section.title }}</h2>
+            <p>{{ section.intro }}</p>
+          </div>
+        </div>
+        {% if section.rows %}
+          <div class="panel table-panel">
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau&nbsp;: {{ section.title|lower }}">
+              <table>
+                <caption class="sr-only">{{ section.title }}, dans leur ordre d'affichage</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Libellé</th>
+                    <th scope="col">Utilisation</th>
+                    <th scope="col">État</th>
+                    <th scope="col">Ordre</th>
+                    <th scope="col"><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in section.rows %}
+                    <tr>
+                      <th scope="row"><span class="cell-primary">{{ row.item.name }}</span></th>
+                      <td>{% if row.used %}{{ row.used }} rendez-vous{% else %}<span class="cell-secondary">Jamais utilisé</span>{% endif %}</td>
+                      <td>{% if row.item.active %}<span class="status-badge active">Proposé</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}</td>
+                      <td>
+                        <div class="stacked-actions">
+                          <form method="post" action="{% url 'administration:list_item_move' kind=section.kind pk=row.item.pk %}">
+                            {% csrf_token %}<input type="hidden" name="direction" value="up">
+                            <button class="button quiet small-button" type="submit"{% if row.is_first %} disabled{% endif %}>Monter<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></button>
+                          </form>
+                          <form method="post" action="{% url 'administration:list_item_move' kind=section.kind pk=row.item.pk %}">
+                            {% csrf_token %}<input type="hidden" name="direction" value="down">
+                            <button class="button quiet small-button" type="submit"{% if row.is_last %} disabled{% endif %}>Descendre<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></button>
+                          </form>
+                        </div>
+                      </td>
+                      <td class="table-actions">
+                        <div class="stacked-actions">
+                          <a class="button quiet small-button" href="{% url 'administration:list_item_edit' kind=section.kind pk=row.item.pk %}">Modifier<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></a>
+                          <form method="post" action="{% url 'administration:list_item_toggle' kind=section.kind pk=row.item.pk %}">
+                            {% csrf_token %}
+                            {% if row.item.active %}
+                              <button class="button danger-quiet small-button" type="submit">Désactiver<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></button>
+                            {% else %}
+                              <button class="button secondary small-button" type="submit">Réactiver<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></button>
+                            {% endif %}
+                          </form>
+                          {% if not row.used %}
+                            <a class="button danger-quiet small-button" href="{% url 'administration:list_item_delete' kind=section.kind pk=row.item.pk %}">Supprimer<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></a>
+                          {% endif %}
+                        </div>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        {% else %}
+          <div class="panel empty-state">
+            <h3>La liste est vide</h3>
+            <p>Ajoutez une première valeur ci-dessous.</p>
+          </div>
+        {% endif %}
+
+        <form class="panel panel-padded add-form" method="post" action="{% url 'administration:lists' %}" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="kind" value="{{ section.kind }}">
+          {% include "administration/admin_errors.html" with form=section.form %}
+          <h3>Ajouter à la liste «&nbsp;{{ section.title }}&nbsp;»</h3>
+          {% include "administration/admin_field.html" with field=section.form.name %}
+          <div class="button-row">
+            <button class="button" type="submit">{% icon "plus" %} Ajouter</button>
+          </div>
+        </form>
+      </section>
+    {% endfor %}
+  </div>
+{% endblock %}

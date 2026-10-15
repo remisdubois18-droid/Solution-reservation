@@ -67,7 +67,8 @@ class BookingForm(forms.Form):
     email = forms.EmailField(
         label="E-mail de contact",
         max_length=254,
-        help_text="L'adresse de l'élève ou de son représentant. Une même adresse peut servir pour plusieurs enfants.",
+        help_text="L'adresse de l'élève ou de son représentant. "
+        "Une même adresse peut servir pour plusieurs enfants.",
         error_messages={
             "required": "Indiquez une adresse e-mail pour recevoir la confirmation.",
             "invalid": "Saisissez une adresse e-mail valide, par exemple prenom.nom@exemple.fr.",
@@ -90,7 +91,9 @@ class BookingForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._use_list_if_any("instrument", Instrument, "Choisir un instrument", "Choisissez l'instrument de l'élève.")
+        self._use_list_if_any(
+            "instrument", Instrument, "Choisir un instrument", "Choisissez l'instrument de l'élève."
+        )
         self._use_list_if_any("class_name", SchoolClass, "Non précisée", "")
 
     def _use_list_if_any(self, field_name, model, blank_label, required_message):

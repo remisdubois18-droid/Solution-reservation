@@ -1,0 +1,75 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <nav class="admin-tabs sub-tabs" aria-label="Filtrer les e-mails par état">
+    {% for tab in tabs %}
+      <a href="{% url 'administration:mail' %}{% if tab.value %}?state={{ tab.value }}{% endif %}"{% if state == tab.value %} aria-current="page"{% endif %}>{{ tab.label }} <span class="count-pill">{{ tab.count }}</span></a>
+    {% endfor %}
+  </nav>
+
+  {% if rows %}
+    <section class="panel table-panel">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des e-mails">
+        <table>
+          <caption class="sr-only">E-mails de la file d'envoi, du plus récent au plus ancien</caption>
+          <thead>
+            <tr>
+              <th scope="col">Message</th>
+              <th scope="col">Destinataire</th>
+              <th scope="col">État</th>
+              <th scope="col">Dates</th>
+              <th scope="col">Dernière erreur</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              {% with mail=row.mail %}
+                <tr>
+                  <th scope="row">
+                    <span class="cell-primary">{{ row.kind_label }}</span>
+                    <span class="cell-secondary">{{ mail.subject }}</span>
+                  </th>
+                  <td class="contact-cell">{% if row.recipient %}{{ row.recipient }}{% else %}<span class="contact-hidden">Adresse masquée (habilitation requise)</span>{% endif %}</td>
+                  <td>
+                    <span class="status-badge {{ mail.status }}">{{ mail.get_status_display }}</span>
+                    <span class="cell-secondary">{{ mail.attempts }} tentative{{ mail.attempts|pluralize }}</span>
+                  </td>
+                  <td class="cell-secondary">
+                    Créé le {{ mail.created_at|date:"d/m/Y H:i" }}<br>
+                    {% if mail.sent_at %}Envoyé le {{ mail.sent_at|date:"d/m/Y H:i" }}{% elif mail.status == "pending" %}Prochain essai le {{ mail.next_attempt_at|date:"d/m/Y H:i" }}{% endif %}
+                  </td>
+                  <td>{% if row.error %}<div class="mail-error">{{ row.error }}</div>{% else %}<span class="cell-secondary">Aucune</span>{% endif %}</td>
+                  <td class="table-actions">
+                    <div class="stacked-actions">
+                      <a class="button quiet small-button" href="{% url 'administration:mail_detail' pk=mail.pk %}">Détail<span class="sr-only"> du message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
+                      {% if mail.status == "failed" %}
+                        <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">
+                          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                          <button class="button secondary small-button" type="submit">Renvoyer<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>
+                        </form>
+                      {% elif mail.status == "pending" %}
+                        <form method="post" action="{% url 'administration:mail_cancel' pk=mail.pk %}">
+                          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                          <button class="button danger-quiet small-button" type="submit">Annuler<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>
+                        </form>
+                      {% endif %}
+                    </div>
+                  </td>
+                </tr>
+              {% endwith %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% include "administration/admin_pager.html" %}
+  {% else %}
+    <div class="panel empty-state">
+      <h3>Aucun e-mail à afficher</h3>
+      <p>Les confirmations, rappels et invitations apparaîtront ici dès leur mise en file d'envoi.</p>
+    </div>
+  {% endif %}
+  {% if not can_see_families %}
+    <p class="form-note">Les adresses e-mail des familles sont masquées&nbsp;: leur affichage demande l'habilitation «&nbsp;Toutes les coordonnées&nbsp;» sur votre compte.</p>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,103 @@
+# =============================================================================
+# PRJ-RESCO — intégration continue.
+#
+# À chaque envoi (push) et chaque demande de fusion (pull request), dans un conteneur Debian 13
+# identique à la production (Python 3.13 du système) avec une vraie base PostgreSQL :
+#   analyse statique, contrôle de la configuration de production, migrations à jour, tests,
+#   audit des dépendances, scripts d'exploitation, puis construction de l'archive de livraison.
+#
+# Pour reproduire en local : voir docs/reprise-developpeur.md, section « Lancer les tests ».
+# =============================================================================
+name: Intégration continue
+
+on:
+  push:
+  pull_request:
+
+# Droits minimaux : le workflow ne fait que lire le dépôt.
+permissions:
+  contents: read
+
+# Un nouvel envoi sur la même branche annule l'exécution précédente encore en cours.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Qualité, tests et archive (Debian 13)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: debian:trixie
+    services:
+      # Même famille de PostgreSQL que Debian 13 (version 17).
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # Base de test : le service ci-dessus est joignable sous le nom « postgres ».
+      RESCO_ENV: test
+      RESCO_DB_HOST: postgres
+      RESCO_DB_PORT: "5432"
+      RESCO_DB_USER: postgres
+      RESCO_DB_PASSWORD: postgres
+      RESCO_DB_NAME: resco
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Paquets système
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv curl
+
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      # Le dossier est monté par le runner avec un autre propriétaire : sans cette ligne, git refuse de l'ouvrir.
+      - name: Autoriser git sur le dossier de travail
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Environnement Python (dépendances épinglées avec empreintes, puis outils de développement)
+        run: |
+          python3 --version
+          python3 -m venv .venv
+          .venv/bin/pip install --require-hashes -r requirements.txt
+          .venv/bin/pip install -r requirements-dev.txt
+
+      - name: Analyse statique (ruff)
+        run: .venv/bin/ruff check .
+
+      - name: Scripts d'exploitation (shellcheck)
+        run: .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh
+
+      - name: Configuration de production (manage.py check --deploy, variables factices)
+        run: scripts/check_deploy.sh .venv/bin/python
+
+      - name: Migrations à jour (échoue si un modèle a changé sans migration)
+        run: .venv/bin/python manage.py makemigrations --check --dry-run
+
+      - name: Tests
+        run: .venv/bin/python manage.py test --parallel 1
+
+      - name: Audit des dépendances d'exécution (failles connues)
+        run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
+
+      - name: Archive de livraison (avec wheelhouse pour Debian 13)
+        run: scripts/build_release.sh
+
+      - name: Dépôt de l'archive (artefact téléchargeable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: resco-archive-${{ github.sha }}
+          path: |
+            dist/resco-*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30

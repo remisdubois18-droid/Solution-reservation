@@ -1,0 +1,345 @@
+"""Vues de consultation de l'espace agents : agenda, liste des réservations, détail, notifications.
+
+Les actions (modifier, déplacer, annuler, présence, lien, saisie) sont dans staff/actions.py.
+Les règles communes (droits, rendez-vous visibles, adresse de retour) sont dans staff/common.py.
+"""
+
+import datetime as dt
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods, require_safe
+
+from core import security, timeutils
+from core.models import Booking, PersonalLink, StaffUser, Teacher
+from staff.agenda import build_week, safe_color, week_label
+from staff.common import (
+    get_visible_booking,
+    message_page,
+    next_url_of,
+    permissions_of,
+    too_many_actions,
+    visible_teachers,
+)
+from staff.display import history_items, make_row
+from staff.forms import AgendaFilterForm, BookingFilterForm, NotificationForm
+from staff.links import booking_links
+
+PAGE_SIZE = 25
+# Période proposée par défaut dans la liste des réservations.
+DEFAULT_PAST_DAYS = 7
+DEFAULT_FUTURE_DAYS = 90
+MAX_SEARCH_WORDS = 5
+
+
+# ---------------------------------------------------------------------------
+# Accueil et agenda (EF-12)
+# ---------------------------------------------------------------------------
+
+
+@require_safe
+def home(request):
+    """/gestion/ : l'agenda. Un professeur y voit déjà SON agenda (voir `agenda`)."""
+    return redirect("staff:agenda")
+
+
+def agenda_query(monday, teacher_id, show_cancelled, mode):
+    """Paramètres d'adresse de l'agenda. « prof » est toujours présent : vide = tous les professeurs."""
+    params = {"semaine": monday.isoformat(), "prof": teacher_id or ""}
+    if show_cancelled:
+        params["annules"] = "1"
+    if mode == "liste":
+        params["vue"] = "liste"
+    return urlencode(params)
+
+
+@require_safe
+def agenda(request):
+    """Agenda hebdomadaire : ?semaine=AAAA-MM-JJ&prof=<id>&annules=1&vue=semaine|liste."""
+    snapshot = permissions_of(request)
+    teachers = visible_teachers(request)
+    user = request.user
+    now = timeutils.now()
+    today = timeutils.local_today(now)
+
+    data = request.GET.copy()
+    if "prof" not in data and user.role == StaffUser.Role.PROFESSOR and user.teacher_id in snapshot.visible:
+        # Un professeur arrive sur son propre agenda ; « Tous les professeurs » reste un choix.
+        data["prof"] = str(user.teacher_id)
+    form = AgendaFilterForm(data, teachers=teachers)
+    form.is_valid()  # une valeur invalide est signalée plus bas, la valeur par défaut est utilisée
+    cleaned = form.cleaned_data
+    monday = timeutils.monday_of(cleaned.get("semaine") or today)
+    teacher_id = int(cleaned["prof"]) if cleaned.get("prof") else None
+    show_cancelled = bool(cleaned.get("annules"))
+    mode = cleaned.get("vue") or "semaine"
+
+    start, _ = timeutils.day_bounds(monday)
+    _, end = timeutils.day_bounds(monday + dt.timedelta(days=6))
+    bookings = Booking.objects.filter(starts_at__gte=start, starts_at__lt=end, teacher_id__in=snapshot.visible)
+    if teacher_id:
+        bookings = bookings.filter(teacher_id=teacher_id)
+    if not show_cancelled:
+        bookings = bookings.exclude(status=Booking.Status.CANCELLED)
+    # L'agenda n'affiche aucune coordonnée : on ne les charge même pas.
+    bookings = bookings.select_related("teacher").defer("email", "phone").order_by("starts_at", "pk")
+    rows = [make_row(booking, snapshot, now) for booking in bookings]
+    grid = build_week(rows, monday, today)
+
+    shown_teacher_ids = {row.teacher_id for row in rows}
+    legend = [(t.display_name, safe_color(t.color)) for t in teachers if t.pk in shown_teacher_ids]
+
+    def query(week, mode_value=mode):
+        return agenda_query(week, teacher_id, show_cancelled, mode_value)
+
+    base = reverse("staff:agenda")
+    full_path = request.get_full_path()
+    context = {
+        "nav_section": "agenda",
+        "form": form,
+        "error_list": form.error_list(),
+        "teachers": teachers,
+        "selected_teacher": teacher_id,
+        "show_cancelled": show_cancelled,
+        "mode": mode,
+        "monday": monday,
+        "week_title": week_label(monday),
+        "grid": grid,
+        "legend": legend,
+        "previous_url": f"{base}?{query(monday - dt.timedelta(days=7))}",
+        "next_url": f"{base}?{query(monday + dt.timedelta(days=7))}",
+        "today_url": f"{base}?{query(timeutils.monday_of(today))}",
+        "week_mode_url": f"{base}?{query(monday, 'semaine')}",
+        "list_mode_url": f"{base}?{query(monday, 'liste')}",
+        "refresh_url": full_path,
+        "next_qs": urlencode({"next": full_path}),
+        "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
+        "has_own_notifications": user.role == StaffUser.Role.PROFESSOR and user.teacher_id is not None,
+    }
+    return render(request, "staff/agenda.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Liste des réservations
+# ---------------------------------------------------------------------------
+
+
+def contact_teacher_ids(snapshot):
+    """Professeurs pour lesquels l'agent a le droit de voir les coordonnées (recherche par e-mail)."""
+    if snapshot.scope == StaffUser.ContactsScope.ALL:
+        return set(snapshot.visible)
+    if snapshot.scope == StaffUser.ContactsScope.OWN:
+        return set(snapshot.managed) & set(snapshot.visible)
+    return set()
+
+
+def search_filter(text, contact_ids):
+    """Chaque mot saisi doit correspondre au nom, au prénom ou à la référence.
+
+    L'e-mail n'est recherché que dans les rendez-vous dont l'agent peut voir les
+    coordonnées : sinon la recherche permettrait de deviner une adresse qu'il n'a pas le droit de lire.
+    """
+    query = Q()
+    for word in text.split()[:MAX_SEARCH_WORDS]:
+        condition = (
+            Q(student_last_name__icontains=word) | Q(student_first_name__icontains=word) | Q(reference__iexact=word)
+        )
+        if contact_ids:
+            condition |= Q(email__icontains=word, teacher_id__in=contact_ids)
+        query &= condition
+    return query
+
+
+def status_filter(value, now):
+    """Condition correspondant à un statut affiché (voir Booking.status_key)."""
+    conditions = {
+        "a_venir": Q(status=Booking.Status.CONFIRMED, starts_at__gt=now),
+        "a_renseigner": Q(status=Booking.Status.CONFIRMED, starts_at__lte=now),
+        "honore": Q(status=Booking.Status.ATTENDED),
+        "absent": Q(status=Booking.Status.ABSENT),
+        "annule": Q(status=Booking.Status.CANCELLED),
+    }
+    return conditions.get(value)
+
+
+@require_safe
+def bookings(request):
+    """Liste des réservations : filtres, recherche, tri par date, 25 par page."""
+    snapshot = permissions_of(request)
+    teachers = visible_teachers(request)
+    now = timeutils.now()
+    today = timeutils.local_today(now)
+
+    probe = BookingFilterForm(teachers=teachers)
+    if any(name in request.GET for name in probe.fields):
+        data = request.GET.copy()
+    else:
+        # Première visite : période par défaut, affichée dans les champs pour que l'agent la voie.
+        data = {
+            "du": (today - dt.timedelta(days=DEFAULT_PAST_DAYS)).isoformat(),
+            "au": (today + dt.timedelta(days=DEFAULT_FUTURE_DAYS)).isoformat(),
+        }
+    form = BookingFilterForm(data, teachers=teachers)
+    # L'aide indique si l'e-mail est cherché ; à poser avant la validation (qui prépare les champs).
+    contact_ids = contact_teacher_ids(snapshot)
+    form.fields["q"].help_text = "Nom, prénom, e-mail ou référence." if contact_ids else "Nom, prénom ou référence."
+    form.is_valid()
+    cleaned = form.cleaned_data
+
+    queryset = Booking.objects.filter(teacher_id__in=snapshot.visible).select_related("teacher")
+    if cleaned.get("du"):
+        queryset = queryset.filter(starts_at__gte=timeutils.day_bounds(cleaned["du"])[0])
+    if cleaned.get("au"):
+        queryset = queryset.filter(starts_at__lt=timeutils.day_bounds(cleaned["au"])[1])
+    if cleaned.get("prof"):
+        queryset = queryset.filter(teacher_id=int(cleaned["prof"]))
+    status_condition = status_filter(cleaned.get("statut"), now)
+    if status_condition is not None:
+        queryset = queryset.filter(status_condition)
+    text = (cleaned.get("q") or "").strip()
+    if text:
+        queryset = queryset.filter(search_filter(text, contact_ids))
+    descending = cleaned.get("tri") == "-date"
+    queryset = queryset.order_by("-starts_at", "-pk") if descending else queryset.order_by("starts_at", "pk")
+    if snapshot.scope == StaffUser.ContactsScope.NONE:
+        queryset = queryset.defer("email", "phone")  # jamais affichées : inutile de les charger
+
+    page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
+    rows = [make_row(booking, snapshot, now, with_contacts=True) for booking in page.object_list]
+
+    def query_string(**changes):
+        params = {key: value for key, value in dict(data.items()).items() if key != "page" and value}
+        params.update(changes)
+        return urlencode({key: value for key, value in params.items() if value})
+
+    base = reverse("staff:bookings")
+    full_path = request.get_full_path()
+    all_period = {key: value for key, value in dict(data.items()).items() if key not in ("page", "du", "au") and value}
+    all_period_query = urlencode({**all_period, "du": "", "au": ""})
+    context = {
+        "nav_section": "bookings",
+        "form": form,
+        "error_list": form.error_list(),
+        "teachers": teachers,
+        "selected_teacher": int(cleaned["prof"]) if cleaned.get("prof") else None,
+        "page": page,
+        "rows": rows,
+        "descending": descending,
+        "sort_url": f"{base}?{query_string(tri='' if descending else '-date')}",
+        # « Toute la période » : les mêmes filtres, sans borne de dates (des champs vides, pas des champs absents).
+        "all_period_url": f"{base}?{all_period_query}",
+        "previous_url": f"{base}?{query_string(page=page.previous_page_number())}" if page.has_previous() else "",
+        "next_url": f"{base}?{query_string(page=page.next_page_number())}" if page.has_next() else "",
+        "next_qs": urlencode({"next": full_path}),
+        "show_contacts_column": snapshot.scope != StaffUser.ContactsScope.NONE,
+        "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
+    }
+    return render(request, "staff/bookings.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Détail d'un rendez-vous (EF-12, EF-13)
+# ---------------------------------------------------------------------------
+
+
+def action_flags(row, now):
+    """Actions proposées pour ce rendez-vous (l'agent doit en plus passer le contrôle des droits du serveur)."""
+    managed = row.can_manage and not row.anonymized
+    confirmed = row.status == Booking.Status.CONFIRMED
+    return {
+        "edit": managed and row.is_editable,
+        "move": managed and confirmed and row.starts_at > now,
+        "cancel": managed and confirmed,
+        # La présence ne se renseigne qu'une fois le rendez-vous commencé.
+        "attendance": managed and row.is_editable and row.starts_at <= now,
+        "link": managed and row.is_editable,
+    }
+
+
+@require_safe
+def booking_detail(request, pk):
+    """Page complète du rendez-vous, ou seulement son contenu avec ?fragment=1 (boîte de dialogue)."""
+    snapshot = permissions_of(request)
+    booking = get_visible_booking(request, pk)
+    now = timeutils.now()
+    row = make_row(booking, snapshot, now, with_contacts=True)
+    next_url = next_url_of(request)
+    from_list = next_url.startswith(reverse("staff:bookings"))
+
+    flags = action_flags(row, now)
+    link_active = False
+    if flags["link"]:
+        link_active = PersonalLink.objects.filter(booking_id=booking.pk, revoked_at__isnull=True).exists()
+    context = {
+        "nav_section": "bookings" if from_list else "agenda",
+        "row": row,  # jamais l'objet Booking : il contient les coordonnées
+        "flags": flags,
+        "link_active": link_active,
+        "history": history_items(list(booking.events.all()), row.can_view_contacts),
+        "links": booking_links(booking.pk, next_url),
+        "next_url": next_url,
+        "back_url": next_url or reverse("staff:agenda"),
+        "back_label": "Retour à la liste des réservations" if from_list else "Retour à l'agenda",
+    }
+    template = "staff/booking_fragment.html" if request.GET.get("fragment") == "1" else "staff/booking_detail.html"
+    return render(request, template, context)
+
+
+# ---------------------------------------------------------------------------
+# Préférences de notification du professeur (EF-17)
+# ---------------------------------------------------------------------------
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def notifications(request):
+    """Un Professeur règle les e-mails qu'il reçoit ; les autres rôles sont renvoyés à l'administrateur."""
+    user = request.user
+    teacher = None
+    if user.role == StaffUser.Role.PROFESSOR and user.teacher_id:
+        teacher = Teacher.objects.filter(pk=user.teacher_id).first()
+
+    if teacher is None:
+        if request.method == "POST":
+            security.log_event("staff_action_refused", request, user=user, action="notifications")
+            return message_page(
+                request, 403, "Action non autorisée", "Ces réglages sont faits par l'administrateur.", nav_section=""
+            )
+        return render(request, "staff/notifications.html", {"nav_section": "", "teacher": None})
+
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        form = NotificationForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            teacher.notification_email = data["notification_email"]
+            teacher.notify_each_event = data["notify_each_event"]
+            teacher.notify_daily_digest = data["notify_daily_digest"]
+            teacher.digest_hour = data["digest_hour"]
+            teacher.save(
+                update_fields=["notification_email", "notify_each_event", "notify_daily_digest", "digest_hour"]
+            )
+            security.log_event("staff_notifications_updated", request, user=user, teacher=teacher.pk)
+            messages.success(request, "Vos préférences de notification ont été enregistrées.")
+            return redirect("staff:notifications")
+    else:
+        form = NotificationForm(
+            initial={
+                "notification_email": teacher.notification_email,
+                "notify_each_event": teacher.notify_each_event,
+                "notify_daily_digest": teacher.notify_daily_digest,
+                "digest_hour": teacher.digest_hour,
+            }
+        )
+    context = {
+        "nav_section": "",
+        "teacher": teacher,
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else [],
+    }
+    return render(request, "staff/notifications.html", context)

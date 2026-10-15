@@ -7,7 +7,7 @@ Contrat d'interface (ne pas changer les signatures sans prévenir les autres mod
 - unlock(user, by=None, request=None)     : lève un verrouillage après échecs de connexion
 """
 
-import time
+import secrets
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -28,8 +28,9 @@ def _link(route, user):
 
 def _send(kind, user, link):
     context = {"site": SiteSettings.load(), "site_url": settings.RESCO_SITE_URL, "user": user, "link": link}
-    # Chaque envoi est distinct : la clé contient l'heure.
-    return mail.enqueue(kind, user.email, context, f"{kind}:{user.pk}:{int(time.time())}")
+    # Chaque demande d'envoi est distincte (un nouveau lien remplace l'ancien) : la clé de
+    # dédoublonnage de la file d'e-mails contient donc une part aléatoire.
+    return mail.enqueue(kind, user.email, context, f"{kind}:{user.pk}:{secrets.token_hex(6)}")
 
 
 def send_invitation(user, request=None):

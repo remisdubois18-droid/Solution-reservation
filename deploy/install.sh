@@ -1,0 +1,343 @@
+#!/usr/bin/env bash
+# =============================================================================
+# PRJ-RESCO — première installation sur un serveur Debian 13 (« trixie »).
+#
+# À lancer en root, depuis le dossier de l'archive décompressée :
+#     tar xzf resco-0.3.0.tar.gz && cd resco-0.3.0
+#     sudo ./deploy/install.sh --server-name reservation.exemple.fr
+#
+# Le serveur n'a PAS besoin d'accès à Internet pour ce script (seuls les paquets Debian sont
+# installés, depuis le miroir habituel de la DSI) : les bibliothèques Python viennent de l'archive.
+#
+# Ce que fait le script (il peut être relancé sans danger : ce qui existe déjà est conservé) :
+#   1.  vérifie le système (Debian 13, Python 3.13, x86-64) et l'intégrité de l'archive ;
+#   2.  installe les paquets Debian : python3, python3-venv, postgresql, nginx, curl, openssl ;
+#   3.  crée l'utilisateur système « resco » (sans shell) et les dossiers ;
+#   4.  crée le rôle et la base PostgreSQL « resco » (connexion par socket Unix : AUCUN mot de
+#       passe, rien n'écoute sur le réseau) ;
+#   5.  crée /etc/resco/resco.env (clé secrète générée) s'il n'existe pas ;
+#   6.  installe l'application dans /opt/resco/releases/<version>/ et active le lien « current » ;
+#   7.  applique les migrations de la base ;
+#   8.  installe les unités systemd et la configuration nginx, puis démarre tout ;
+#   9.  contrôle /sante, fait une première sauvegarde, propose de créer l'administrateur.
+#
+# Options :
+#   --server-name NOM    nom de domaine public du site (obligatoire ; ou variable RESCO_SERVER_NAME)
+#   --frontal IP[,IP…]   mode « derrière le frontal de la DSI » : nginx écoute en HTTP simple et fait
+#                        confiance à ces adresses pour connaître l'adresse réelle des visiteurs
+#   --sans-nginx         n'installe pas la configuration nginx (vous gérez le serveur web vous-même)
+#   --sans-admin         ne propose pas la création de l'administrateur
+#   --oui                répond « oui » aux questions
+#   --aide               affiche cette aide
+#
+# Variables facultatives (surtout pour les essais) : RESCO_SKIP_OS_CHECK=1, RESCO_SKIP_APT=1.
+# =============================================================================
+set -Eeuo pipefail
+umask 022
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/common.sh
+. "$DEPLOY_DIR/../scripts/lib/common.sh"
+# shellcheck source=scripts/lib/release.sh
+. "$DEPLOY_DIR/../scripts/lib/release.sh"
+
+usage() {
+    sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
+}
+
+SERVER_NAME="${RESCO_SERVER_NAME:-}"
+FRONTAL=""
+WITH_NGINX=1
+WITH_ADMIN=1
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --server-name)
+            SERVER_NAME="${2:-}"
+            shift 2
+            ;;
+        --frontal)
+            FRONTAL="${2:-}"
+            shift 2
+            ;;
+        --sans-nginx)
+            WITH_NGINX=0
+            shift
+            ;;
+        --sans-admin)
+            WITH_ADMIN=0
+            shift
+            ;;
+        --oui)
+            RESCO_ASSUME_YES=1
+            shift
+            ;;
+        -h | --help | --aide)
+            usage
+            exit 0
+            ;;
+        *) die "Option inconnue : $1 (voir --aide)." ;;
+    esac
+done
+
+NGINX_DIR="${RESCO_NGINX_DIR:-/etc/nginx}"
+TLS_DIR="${RESCO_TLS_DIR:-/etc/ssl/resco}"
+
+# =============================================================================
+step "1/9 Contrôles préalables"
+# =============================================================================
+require_root
+
+if [[ "${RESCO_SKIP_OS_CHECK:-0}" != "1" ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    [[ "${ID:-}" == "debian" && "${VERSION_ID:-}" == "13" ]] ||
+        die "Ce script est prévu pour Debian 13. Système détecté : ${PRETTY_NAME:-inconnu}."
+    [[ "$(uname -m)" == "x86_64" ]] || die "Architecture $(uname -m) non prise en charge (x86-64 attendu)."
+else
+    log_warn "Contrôle du système désactivé (RESCO_SKIP_OS_CHECK=1)."
+fi
+
+[[ -f "$SRC_DIR/VERSION" && -d "$SRC_DIR/wheelhouse" ]] ||
+    die "Lancez ce script depuis l'archive resco-<version>.tar.gz décompressée (VERSION et wheelhouse/ introuvables)."
+verify_archive_checksums "$SRC_DIR"
+VERSION="$(release_version "$SRC_DIR")"
+validate_version "$VERSION"
+
+if [[ -z "$SERVER_NAME" ]]; then
+    if [[ -t 0 ]]; then
+        read -r -p "Nom de domaine public du site (par exemple reservation.exemple.fr) : " SERVER_NAME
+    fi
+fi
+[[ "$SERVER_NAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] ||
+    die "Indiquez un nom de domaine valide avec --server-name (reçu : « $SERVER_NAME »)."
+if [[ -n "$FRONTAL" ]]; then
+    [[ "$FRONTAL" =~ ^[0-9A-Fa-f:./,]+$ ]] || die "Adresses du frontal invalides : « $FRONTAL »."
+fi
+
+EXISTING="$(current_release)"
+if [[ -n "$EXISTING" && "$EXISTING" != "$RESCO_PREFIX/releases/$VERSION" ]]; then
+    die "Une version est déjà installée ($EXISTING). Pour installer la version $VERSION, utilisez deploy/upgrade.sh."
+fi
+log_info "Installation de PRJ-RESCO $VERSION pour https://$SERVER_NAME"
+
+# =============================================================================
+step "2/9 Paquets Debian"
+# =============================================================================
+if [[ "${RESCO_SKIP_APT:-0}" != "1" ]]; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends python3 python3-venv postgresql nginx curl openssl ca-certificates
+fi
+python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)' ||
+    die "Python 3.13 est exigé (les bibliothèques de l'archive sont compilées pour lui). Trouvé : $(python3 --version 2>&1)."
+require_command psql pg_dump pg_restore runuser
+
+# =============================================================================
+step "3/9 Utilisateur système et dossiers"
+# =============================================================================
+if ! getent passwd "$RESCO_USER" >/dev/null; then
+    useradd --system --user-group --home-dir "$RESCO_DATA" --no-create-home --shell /usr/sbin/nologin "$RESCO_USER"
+    log_info "Utilisateur système « $RESCO_USER » créé (sans shell, sans mot de passe)."
+fi
+install -d -m 0755 -o root -g root "$RESCO_PREFIX" "$RESCO_PREFIX/releases"
+install -d -m 0750 -o root -g "$RESCO_USER" "$RESCO_ETC"
+install -d -m 0750 -o "$RESCO_USER" -g "$RESCO_USER" "$RESCO_DATA"
+install -d -m 0700 -o "$RESCO_USER" -g "$RESCO_USER" "$RESCO_BACKUP_DIR"
+
+# =============================================================================
+step "4/9 Configuration (/etc/resco/resco.env)"
+# =============================================================================
+# set_env_value CLE VALEUR : remplace la ligne CLE=… (ou l'ajoute) sans interpréter la valeur.
+set_env_value() {
+    local tmp
+    tmp="$(mktemp "$RESCO_ETC/.resco.env.XXXXXX")"
+    K="$1" V="$2" awk 'BEGIN { FS = "=" }
+        $1 == ENVIRON["K"] { print ENVIRON["K"] "=" ENVIRON["V"]; found = 1; next }
+        { print }
+        END { if (!found) print ENVIRON["K"] "=" ENVIRON["V"] }' "$RESCO_ENV_FILE" >"$tmp"
+    chown root:"$RESCO_USER" "$tmp"
+    chmod 0640 "$tmp"
+    mv -f -- "$tmp" "$RESCO_ENV_FILE"
+}
+
+if [[ ! -f "$RESCO_ENV_FILE" ]]; then
+    install -m 0640 -o root -g "$RESCO_USER" "$SRC_DIR/deploy/env/resco.env.example" "$RESCO_ENV_FILE"
+    set_env_value RESCO_ENV production
+    set_env_value RESCO_SITE_URL "https://$SERVER_NAME"
+    set_env_value RESCO_ALLOWED_HOSTS "$SERVER_NAME"
+    # Réglages de base de données donnés dans l'environnement de l'installation (cas particuliers, essais).
+    for var in RESCO_DB_NAME RESCO_DB_USER RESCO_DB_HOST RESCO_DB_PORT; do
+        if [[ -n "${!var:-}" ]]; then set_env_value "$var" "${!var}"; fi
+    done
+    log_info "Fichier de configuration créé : $RESCO_ENV_FILE"
+else
+    log_info "Fichier de configuration existant conservé : $RESCO_ENV_FILE"
+fi
+# La clé secrète signe les sessions, les liens de réinitialisation et les défis anti-robot, et sert à
+# recalculer les liens personnels des familles. Elle n'est générée qu'une fois : la changer déconnecte
+# tout le monde et casse les liens personnels des e-mails envoyés ensuite.
+SECRET_LINE="$(grep -E '^RESCO_SECRET_KEY=' "$RESCO_ENV_FILE" | head -n 1 || true)"
+if [[ -z "${SECRET_LINE#RESCO_SECRET_KEY=}" ]]; then
+    set_env_value RESCO_SECRET_KEY "$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
+    log_info "Clé secrète générée (stockée uniquement dans $RESCO_ENV_FILE)."
+fi
+chown root:"$RESCO_USER" "$RESCO_ENV_FILE"
+chmod 0640 "$RESCO_ENV_FILE"
+load_env_file "$RESCO_ENV_FILE"
+
+# =============================================================================
+step "5/9 Base de données PostgreSQL"
+# =============================================================================
+if [[ "${RESCO_SKIP_APT:-0}" != "1" ]]; then
+    systemctl enable --now postgresql
+    for _ in $(seq 1 30); do
+        if pg_isready -q; then break; fi
+        sleep 1
+    done
+    pg_isready -q || die "PostgreSQL ne répond pas (essayez : systemctl status postgresql)."
+fi
+DB_NAME="${RESCO_DB_NAME:-resco}"
+DB_ROLE="${RESCO_DB_USER:-resco}"
+validate_identifier "$DB_NAME"
+validate_identifier "$DB_ROLE"
+if [[ "$(pg_admin -d postgres -c "SELECT 1 FROM pg_roles WHERE rolname = '$DB_ROLE'")" != "1" ]]; then
+    pg_admin -d postgres -c "CREATE ROLE \"$DB_ROLE\" LOGIN"
+    log_info "Rôle PostgreSQL « $DB_ROLE » créé (sans mot de passe : authentification par socket Unix)."
+fi
+if [[ "$(pg_admin -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'")" != "1" ]]; then
+    pg_admin -d postgres -c "CREATE DATABASE \"$DB_NAME\" OWNER \"$DB_ROLE\" ENCODING 'UTF8' TEMPLATE template0"
+    log_info "Base « $DB_NAME » créée."
+fi
+# Personne d'autre que le propriétaire ne peut se connecter à la base.
+pg_admin -d postgres -c "REVOKE CONNECT ON DATABASE \"$DB_NAME\" FROM PUBLIC"
+
+# =============================================================================
+step "6/9 Installation de l'application"
+# =============================================================================
+install_release "$SRC_DIR"
+RELEASE="$RESCO_PREFIX/releases/$VERSION"
+if [[ "$(current_release)" != "$RELEASE" ]]; then
+    switch_link current "$RELEASE"
+fi
+manage_in "$RELEASE" check
+
+# Raccourcis stables (le lien « current » change à chaque mise à jour, ces commandes non).
+BIN_DIR="${RESCO_BIN_DIR:-/usr/local/sbin}"
+install -d -m 0755 "$BIN_DIR"
+ln -sfn "$RESCO_PREFIX/current/scripts/manage.sh" "$BIN_DIR/resco-manage"
+ln -sfn "$RESCO_PREFIX/current/scripts/backup.sh" "$BIN_DIR/resco-backup"
+ln -sfn "$RESCO_PREFIX/current/scripts/restore.sh" "$BIN_DIR/resco-restore"
+
+# =============================================================================
+step "7/9 Migrations de la base"
+# =============================================================================
+manage_in "$RELEASE" migrate --noinput
+
+# =============================================================================
+step "8/9 Services systemd et nginx"
+# =============================================================================
+install_units "$RELEASE"
+
+if [[ "$WITH_NGINX" == "1" ]]; then
+    install -d -m 0755 "$NGINX_DIR/snippets" "$NGINX_DIR/sites-available" "$NGINX_DIR/sites-enabled" \
+        /usr/share/nginx/resco
+    install -m 0644 "$RELEASE/deploy/nginx/resco-http.inc" "$NGINX_DIR/snippets/resco-http.inc"
+    install -m 0644 "$RELEASE/deploy/nginx/resco-locations.inc" "$NGINX_DIR/snippets/resco-locations.inc"
+    install -m 0644 "$RELEASE/deploy/nginx/maintenance.html" /usr/share/nginx/resco/maintenance.html
+
+    SITE_FILE="$NGINX_DIR/sites-available/resco"
+    if [[ -n "$FRONTAL" ]]; then TEMPLATE="$RELEASE/deploy/nginx/resco-frontal.conf"; else TEMPLATE="$RELEASE/deploy/nginx/resco.conf"; fi
+    if [[ -f "$SITE_FILE" ]]; then
+        # Le fichier existe peut-être avec des réglages propres au site : on ne l'écrase pas.
+        log_info "Configuration nginx existante conservée : $SITE_FILE (modèle fourni : $TEMPLATE)"
+    else
+        # Un joker « # @FRONTAUX@ » du modèle devient une ligne set_real_ip_from par adresse de frontal.
+        FRONTAL_LINES=""
+        if [[ -n "$FRONTAL" ]]; then
+            IFS=',' read -r -a FRONTAL_IPS <<<"$FRONTAL"
+            for ip in "${FRONTAL_IPS[@]}"; do FRONTAL_LINES+="    set_real_ip_from $ip;"$'\n'; done
+        fi
+        NAME="$SERVER_NAME" LINES="$FRONTAL_LINES" awk '
+            /# @FRONTAUX@/ { printf "%s", ENVIRON["LINES"]; next }
+            { gsub(/reservation\.exemple\.fr/, ENVIRON["NAME"]); print }' "$TEMPLATE" >"$SITE_FILE"
+        chmod 0644 "$SITE_FILE"
+    fi
+
+    if [[ -z "$FRONTAL" ]] && [[ ! -f "$TLS_DIR/fullchain.pem" || ! -f "$TLS_DIR/privkey.pem" ]]; then
+        # Sans certificat, nginx refuserait de démarrer. On en crée un TEMPORAIRE pour que le site réponde ;
+        # les navigateurs afficheront un avertissement tant que le vrai certificat n'est pas en place.
+        install -d -m 0750 -o root -g root "$TLS_DIR"
+        openssl req -x509 -newkey rsa:3072 -nodes -days 30 -subj "/CN=$SERVER_NAME" \
+            -addext "subjectAltName=DNS:$SERVER_NAME" -keyout "$TLS_DIR/privkey.pem" -out "$TLS_DIR/fullchain.pem" \
+            2>/dev/null
+        chmod 0600 "$TLS_DIR/privkey.pem"
+        log_warn "CERTIFICAT TEMPORAIRE auto-signé (30 jours) créé dans $TLS_DIR."
+        log_warn "Remplacez fullchain.pem et privkey.pem par le certificat fourni par la DSI, puis : systemctl reload nginx"
+    fi
+
+    ln -sfn "$SITE_FILE" "$NGINX_DIR/sites-enabled/resco"
+    # Le site d'accueil par défaut de Debian répondrait sinon aux noms inconnus : on retire son lien (le fichier reste).
+    if [[ -L "$NGINX_DIR/sites-enabled/default" ]]; then rm -f "$NGINX_DIR/sites-enabled/default"; fi
+    if nginx -t 2>/dev/null; then
+        systemctl enable nginx
+        systemctl reload-or-restart nginx
+        log_info "nginx configuré et rechargé."
+    else
+        nginx -t || true
+        rm -f "$NGINX_DIR/sites-enabled/resco"
+        die "La configuration nginx est invalide (détail ci-dessus). Corrigez $SITE_FILE puis relancez ce script."
+    fi
+else
+    log_info "Configuration nginx non installée (--sans-nginx) : voir deploy/nginx/ pour les modèles."
+fi
+
+systemctl enable --now resco.service
+systemctl enable --now "${RESCO_TIMERS[@]}"
+
+# =============================================================================
+step "9/9 Contrôles finaux"
+# =============================================================================
+if wait_health 30 2; then
+    log_info "L'application répond."
+else
+    log_error "L'application ne répond pas. Consultez : journalctl -u resco.service -n 100 --no-pager"
+    exit 1
+fi
+
+log_info "Première sauvegarde de contrôle"
+run_as_resco "$RELEASE/scripts/backup.sh" --type manuelle >/dev/null ||
+    log_warn "La première sauvegarde a échoué : corrigez avant la mise en service (journalctl -t backup.sh)."
+
+if [[ "$WITH_ADMIN" == "1" ]]; then
+    ADMIN_COUNT="$(manage_in "$RELEASE" shell -c \
+        'from core.models import StaffUser; print(StaffUser.objects.filter(role=StaffUser.Role.ADMIN).count())' |
+        tail -n 1 || echo 0)"
+    if [[ "$ADMIN_COUNT" == "0" ]]; then
+        if [[ -t 0 ]] && ask_yes_no "Aucun administrateur n'existe. Le créer maintenant ?" o; then
+            read -r -p "Adresse e-mail de l'administrateur : " ADMIN_EMAIL
+            read -r -p "Nom complet (par exemple Camille Durand) : " ADMIN_NAME
+            manage_in "$RELEASE" createadmin --email "$ADMIN_EMAIL" --nom "$ADMIN_NAME"
+        else
+            log_info "Plus tard :  sudo resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\""
+        fi
+    else
+        log_info "$ADMIN_COUNT administrateur(s) déjà présent(s)."
+    fi
+fi
+
+if [[ -n "$FRONTAL" ]]; then
+    TLS_NOTE="  - vérifier avec la DSI les trois conditions du frontal (installation.md, §7) ;"
+else
+    TLS_NOTE="  - remplacer le certificat temporaire s'il y en a un (installation.md, §6) ;"
+fi
+cat >&2 <<EOF
+
+Installation terminée : PRJ-RESCO $VERSION est en service sur https://$SERVER_NAME
+À faire maintenant (détails dans docs/exploitation/installation.md) :
+  - renseigner le relais SMTP dans $RESCO_ENV_FILE (RESCO_SMTP_*), puis : systemctl restart resco
+$TLS_NOTE
+  - autoriser le réseau de supervision pour /sante (installation.md, §5, étape 6) ;
+  - brancher la supervision sur /sante et sur les sauvegardes ($RESCO_BACKUP_DIR) ;
+  - demander à la DSI d'externaliser $RESCO_BACKUP_DIR et de sauvegarder $RESCO_ETC à part (jamais la copie
+    à chaud des fichiers PostgreSQL).
+EOF

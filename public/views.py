@@ -17,7 +17,7 @@ enregistré avant l'envoi du formulaire.
 import datetime as dt
 
 from django.http import HttpResponseRedirect
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
@@ -40,14 +40,15 @@ STEP_TEACHER, STEP_SLOT, STEP_STUDENT, STEP_DONE = range(4)
 
 # Messages affichés en haut du formulaire quand la réservation n'a pas abouti.
 # "contact" = afficher aussi les coordonnées du conservatoire.
+# \u00a0 est l'espace insécable : en français, elle évite qu'un deux-points se retrouve seul en début de ligne.
 NOTICE_SLOT_TAKEN = {
     "title": "Ce créneau n'est plus disponible",
     "text": "Il vient d'être réservé par une autre personne ou n'est plus ouvert. "
-    "Vos informations sont conservées : choisissez un autre créneau ci-dessous.",
+    "Vos informations sont conservées\u00a0: choisissez un autre créneau ci-dessous.",
 }
 NOTICE_VERIFICATION = {
     "title": "La vérification de sécurité n'a pas abouti",
-    "text": "Votre réservation n'a pas été enregistrée. Vos informations sont conservées : "
+    "text": "Votre réservation n'a pas été enregistrée. Vos informations sont conservées\u00a0: "
     "patientez quelques secondes puis confirmez à nouveau. Si le problème continue, "
     "vérifiez que JavaScript est activé dans votre navigateur ou contactez le conservatoire.",
     "contact": True,
@@ -55,28 +56,30 @@ NOTICE_VERIFICATION = {
 NOTICE_RATE_LIMIT = {
     "title": "Trop de tentatives depuis votre connexion",
     "text": "Pour protéger le service, le nombre de réservations par heure est limité. "
-    "Vos informations sont conservées : réessayez un peu plus tard ou contactez le conservatoire.",
+    "Vos informations sont conservées\u00a0: réessayez un peu plus tard ou contactez le conservatoire.",
     "contact": True,
 }
 NOTICE_EXPIRED = {
     "title": "Le formulaire est resté ouvert trop longtemps",
-    "text": "Par sécurité, il a été renouvelé. Vos informations sont conservées : "
+    "text": "Par sécurité, il a été renouvelé. Vos informations sont conservées\u00a0: "
     "vérifiez-les puis confirmez à nouveau la réservation.",
 }
 NOTICE_ALREADY_USED = {
     "title": "Cette demande a déjà été traitée",
     "text": "Le rendez-vous correspondant a été annulé depuis. Si vous souhaitez réserver à nouveau, "
-    "confirmez de nouveau : vos informations sont conservées.",
+    "confirmez de nouveau\u00a0: vos informations sont conservées.",
 }
+# Volontairement vague : ce message ne doit pas révéler si une adresse e-mail a déjà des rendez-vous.
 NOTICE_LIMIT_REACHED = {
     "title": "Réservation impossible en ligne pour le moment",
-    "text": "Cette adresse e-mail ne peut pas être utilisée pour une nouvelle réservation en ligne. "
-    "Contactez le conservatoire pour organiser un rendez-vous supplémentaire.",
+    "text": "Nous ne pouvons pas enregistrer cette réservation en ligne. "
+    "Contactez le conservatoire pour organiser votre rendez-vous.",
     "contact": True,
 }
 NOTICE_GENERIC = {
     "title": "La réservation n'a pas pu être enregistrée",
-    "text": "Aucun rendez-vous n'a été créé. Vos informations sont conservées : réessayez ou contactez le conservatoire.",
+    "text": "Aucun rendez-vous n'a été créé. Vos informations sont conservées\u00a0: "
+    "réessayez ou contactez le conservatoire.",
     "contact": True,
 }
 NOTICE_PICK_SLOT = {
@@ -107,8 +110,21 @@ def url_for(request, name, query=None, **kwargs):
 
 
 def get_active_teacher(teacher_id):
-    """Professeur proposé au public, ou erreur 404 (professeur inconnu ou désactivé)."""
-    return get_object_or_404(Teacher, pk=teacher_id, active=True)
+    """Professeur proposé au public, ou None (professeur inconnu ou désactivé)."""
+    return Teacher.objects.filter(pk=teacher_id, active=True).first()
+
+
+def teacher_not_found(request):
+    """Réponse 404 propre au parcours : le lien de retour reste dans l'espace de noms de la page en cours.
+
+    La page 404 générale du site renverrait vers « / », qui ne peut pas s'afficher dans une iframe.
+    """
+    return show_message(
+        request,
+        404,
+        "Professeur introuvable",
+        "Ce professeur n'existe pas ou ne propose plus de rendez-vous en ligne.",
+    )
 
 
 def has_several_teachers():
@@ -179,6 +195,8 @@ def home(request):
 def availability(request, teacher_id):
     """Semaine de disponibilités d'un professeur, jour choisi et liste de ses créneaux libres."""
     teacher = get_active_teacher(teacher_id)
+    if teacher is None:
+        return teacher_not_found(request)
     if not protection.consult_allowed(request):
         return too_many_requests(request)
     site_settings = SiteSettings.load()
@@ -265,6 +283,7 @@ def availability(request, teacher_id):
         date_max=last_day.isoformat(),
         horizon_label=timeutils.format_day(last_day),
         date_value=(selected_day or max(week_start, today)).isoformat(),
+        date_notice=planning.date_notice(request.GET, today, last_day),
     )
     return render(request, "public/availability.html", context)
 
@@ -463,6 +482,8 @@ def _submit_booking_form(request, teacher):
 
 def _booking_form(request, teacher_id):
     teacher = get_active_teacher(teacher_id)
+    if teacher is None:
+        return teacher_not_found(request)
     if request.method == "POST":
         return _submit_booking_form(request, teacher)
     return _show_booking_form(request, teacher)

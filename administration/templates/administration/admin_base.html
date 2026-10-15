@@ -1,0 +1,28 @@
+{% extends "resco/staff_base.html" %}
+{% comment %}
+Gabarit commun des pages d'administration : menu des rubriques puis contenu.
+Les vues fournissent `page_title`, `page_intro` et `admin_section` (voir views_admin.page).
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'administration/admin.css' %}">
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'administration/admin.js' %}" defer></script>
+{% endblock %}
+{% block staff_title %}{{ page_title }}{% endblock %}
+{% block staff_intro %}{% if page_intro %}<p>{{ page_intro }}</p>{% endif %}{% endblock %}
+{% block staff_content %}
+  <nav class="admin-tabs" aria-label="Rubriques d'administration">
+    <a href="{% url 'administration:home' %}"{% if admin_section == 'home' %} aria-current="page"{% endif %}>Accueil</a>
+    <a href="{% url 'administration:users' %}"{% if admin_section == 'users' %} aria-current="page"{% endif %}>Comptes</a>
+    <a href="{% url 'administration:teachers' %}"{% if admin_section == 'teachers' %} aria-current="page"{% endif %}>Professeurs</a>
+    <a href="{% url 'administration:lists' %}"{% if admin_section == 'lists' %} aria-current="page"{% endif %}>Instruments et classes</a>
+    <a href="{% url 'administration:settings' %}"{% if admin_section == 'settings' %} aria-current="page"{% endif %}>Paramètres</a>
+    <a href="{% url 'administration:embed' %}"{% if admin_section == 'embed' %} aria-current="page"{% endif %}>Intégration</a>
+    <a href="{% url 'administration:mail' %}"{% if admin_section == 'mail' %} aria-current="page"{% endif %}>E-mails</a>
+    <a href="{% url 'administration:security' %}"{% if admin_section == 'security' %} aria-current="page"{% endif %}>Journal de sécurité</a>
+  </nav>
+  {% block admin_content %}{% endblock %}
+{% endblock %}

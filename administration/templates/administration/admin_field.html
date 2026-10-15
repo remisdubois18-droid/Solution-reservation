@@ -1,0 +1,42 @@
+{% comment %}
+Un champ de formulaire : libellé, aide, erreur, champ. À inclure avec `field=form.nom`.
+Les identifiants aide-… / erreur-… sont repris par aria-describedby (administration/forms_admin.py).
+Trois présentations : groupe de cases ou de boutons radio (fieldset), case à cocher seule, champ simple.
+{% endcomment %}
+{% if field.field.widget.use_fieldset %}
+  <fieldset class="field choice-group" id="{{ field.auto_id }}" tabindex="-1"{% if field.help_text or field.errors %} aria-describedby="{% if field.help_text %}aide-{{ field.html_name }}{% endif %}{% if field.errors %} erreur-{{ field.html_name }}{% endif %}"{% endif %}>
+    <legend>{{ field.label }}</legend>
+    {% if field.help_text %}<div class="field-help" id="aide-{{ field.html_name }}">{{ field.help_text }}</div>{% endif %}
+    {% if field.errors %}
+      <ul class="errorlist" id="erreur-{{ field.html_name }}">
+        {% for error in field.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    <div class="choice-list">
+      {% for choice in field %}
+        <div class="checkbox-row"><label for="{{ choice.id_for_label }}">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label></div>
+      {% endfor %}
+    </div>
+  </fieldset>
+{% elif field.field.widget.input_type == "checkbox" %}
+  <div class="field">
+    <div class="checkbox-row"><label for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label></div>
+    {% if field.help_text %}<div class="field-help" id="aide-{{ field.html_name }}">{{ field.help_text }}</div>{% endif %}
+    {% if field.errors %}
+      <ul class="errorlist" id="erreur-{{ field.html_name }}">
+        {% for error in field.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+{% else %}
+  <div class="field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="optional">(facultatif)</span>{% endif %}</label>
+    {% if field.help_text %}<div class="field-help" id="aide-{{ field.html_name }}">{{ field.help_text }}</div>{% endif %}
+    {% if field.errors %}
+      <ul class="errorlist" id="erreur-{{ field.html_name }}">
+        {% for error in field.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {{ field }}
+  </div>
+{% endif %}

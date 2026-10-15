@@ -1,0 +1,24 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Déplacer le rendez-vous{% endblock %}
+{% block staff_title %}Déplacer le rendez-vous{% endblock %}
+{% block staff_intro %}<p>Choisissez un nouveau créneau de {{ booking.duration }}&nbsp;minutes. Le rendez-vous actuel est conservé jusqu'à votre confirmation.</p>{% endblock %}
+{% block staff_content %}
+  {% include "staff/_booking_summary.html" %}
+  {% include "staff/_error_summary.html" %}
+  <section class="panel panel-padded" aria-labelledby="move-title">
+    <h2 id="move-title">Nouveau créneau</h2>
+    {% include "staff/_slot_picker.html" %}
+    <form method="post" action="{{ page_url }}" class="move-form">
+      {% csrf_token %}
+      {{ form.version }}
+      <input type="hidden" name="prof" value="{{ target.pk }}">
+      <input type="hidden" name="jour" value="{{ picker.selected_day|date:'Y-m-d' }}">
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+      {% include "staff/_slot_radios.html" with duration=booking.duration chosen_slot="" %}
+      <div class="button-row end">
+        <a class="button secondary" href="{{ detail_url }}">Conserver le rendez-vous</a>
+        {% if picker.slots %}<button class="button" type="submit">Confirmer le déplacement</button>{% endif %}
+      </div>
+    </form>
+  </section>
+{% endblock %}

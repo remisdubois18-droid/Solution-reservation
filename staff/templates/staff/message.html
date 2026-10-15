@@ -1,0 +1,10 @@
+{% extends "staff/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block staff_title %}{{ title }}{% endblock %}
+{% block staff_content %}
+  <section class="panel panel-padded message-page" aria-labelledby="message-title">
+    <h2 id="message-title">{{ title }}</h2>
+    <p>{{ text }}</p>
+    <p><a class="button secondary" href="{% url 'staff:agenda' %}">{% icon "left" %} Retour à l'agenda</a></p>
+  </section>
+{% endblock %}

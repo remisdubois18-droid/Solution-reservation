@@ -1,0 +1,17 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <p><a class="back-link" href="{% url 'administration:lists' %}#liste-{{ kind }}">&larr; Retour aux listes</a></p>
+  <form class="panel panel-padded admin-form narrow-form" method="post" novalidate>
+    {% csrf_token %}
+    {% include "administration/admin_errors.html" %}
+    {% include "administration/admin_field.html" with field=form.name %}
+    {% include "administration/admin_field.html" with field=form.active %}
+    {% if used %}
+      <p class="form-note">{{ used }} rendez-vous utilisent déjà cette valeur. Si vous la renommez, ils gardent le libellé saisi à l'époque&nbsp;; seuls les nouveaux rendez-vous utilisent le nouveau libellé.</p>
+    {% endif %}
+    <div class="button-row">
+      <button class="button" type="submit">Enregistrer</button>
+      <a class="button secondary" href="{% url 'administration:lists' %}#liste-{{ kind }}">Annuler</a>
+    </div>
+  </form>
+{% endblock %}

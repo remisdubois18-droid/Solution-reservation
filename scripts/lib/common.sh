@@ -1,0 +1,283 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# =============================================================================
+# PRJ-RESCO — fonctions communes aux scripts d'exploitation
+# (backup.sh, restore.sh, deploy/install.sh, upgrade.sh, rollback.sh).
+#
+# Ce fichier est « sourcé » (. common.sh), jamais exécuté seul. Il ne change aucun
+# réglage du shell (pas de « set -e » ici) : c'est le script appelant qui décide.
+#
+# Pourquoi une bibliothèque : les mêmes gestes (lire /etc/resco/resco.env, lancer une
+# commande Django sous l'utilisateur « resco », contrôler /sante, basculer la version
+# courante) servent dans plusieurs scripts. Les écrire une seule fois évite qu'ils
+# divergent. Tous les messages sont en français.
+# =============================================================================
+
+# --- Emplacements (modifiables par variable d'environnement, surtout pour les essais) ---
+RESCO_PREFIX="${RESCO_PREFIX:-/opt/resco}"               # code : releases/<version>/ et lien « current »
+RESCO_ETC="${RESCO_ETC:-/etc/resco}"                     # configuration
+RESCO_ENV_FILE="${RESCO_ENV_FILE:-$RESCO_ETC/resco.env}" # variables d'environnement de l'application
+RESCO_DATA="${RESCO_DATA:-/var/lib/resco}"               # données locales (répertoire personnel de « resco »)
+RESCO_BACKUP_DIR="${RESCO_BACKUP_DIR:-/var/backups/resco}"
+RESCO_USER="${RESCO_USER:-resco}"                        # utilisateur système de l'application
+RESCO_PORT="${RESCO_PORT:-8000}"                         # port local de gunicorn (voir resco.service)
+RESCO_RELEASES_TO_KEEP="${RESCO_RELEASES_TO_KEEP:-3}"    # nombre de versions conservées sur le disque
+
+# Dossier racine du code qui contient CE script (archive décompressée ou version installée).
+COMMON_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC2034  # utilisée par les scripts qui sourcent cette bibliothèque
+SRC_DIR="$(cd "$COMMON_SH_DIR/../.." && pwd)"
+
+# --- Messages -----------------------------------------------------------------
+# Quand le script tourne sous systemd, un préfixe « <3> » place la ligne au niveau « erreur »
+# dans le journal (journalctl -p err), ce qui permet à la supervision de la repérer.
+_prefix() {
+    if [[ -n "${JOURNAL_STREAM:-}" ]]; then printf '<%s>' "$1"; fi
+}
+
+log_info() { printf '%s%s\n' "$(_prefix 6)" "$*" >&2; }
+log_warn() { printf '%sATTENTION : %s\n' "$(_prefix 4)" "$*" >&2; }
+log_error() { printf '%sERREUR : %s\n' "$(_prefix 3)" "$*" >&2; }
+
+die() {
+    log_error "$*"
+    exit 1
+}
+
+# Étape numérotée d'une procédure, bien visible dans le terminal.
+step() { printf '\n%s== %s\n' "$(_prefix 6)" "$*" >&2; }
+
+# --- Contrôles de base ----------------------------------------------------------
+require_root() {
+    [[ "$(id -u)" -eq 0 ]] || die "Ce script doit être lancé en tant que root (par exemple : sudo $0)."
+}
+
+require_command() {
+    local cmd
+    for cmd in "$@"; do
+        command -v "$cmd" >/dev/null 2>&1 || die "La commande « $cmd » est introuvable. Installez le paquet correspondant."
+    done
+}
+
+# Pose une question à l'opérateur. Renvoie 0 si la réponse est « o » ou « oui ».
+# $1 = question, $2 = réponse par défaut (o/n). Sans terminal : refuse (réponse « non »),
+# sauf si RESCO_ASSUME_YES=1 (option --oui des scripts).
+ask_yes_no() {
+    local question="$1" default="${2:-n}" answer prompt
+    if [[ "${RESCO_ASSUME_YES:-0}" == "1" ]]; then return 0; fi
+    if [[ ! -t 0 ]]; then return 1; fi
+    if [[ "$default" == "o" ]]; then prompt="[O/n]"; else prompt="[o/N]"; fi
+    read -r -p "$question $prompt " answer || return 1
+    answer="${answer,,}"
+    if [[ -z "$answer" ]]; then answer="$default"; fi
+    [[ "$answer" == "o" || "$answer" == "oui" || "$answer" == "y" || "$answer" == "yes" ]]
+}
+
+# --- Fichier de configuration ---------------------------------------------------
+# Lit /etc/resco/resco.env (lignes CLE=valeur) et exporte les variables.
+# On n'utilise surtout pas « source » : le fichier est destiné à systemd, dont la syntaxe
+# diffère de celle de bash (un « $ » ou un « < » dans un mot de passe serait interprété).
+# Règles reconnues, identiques à celles de systemd : lignes vides et lignes commençant
+# par # ignorées ; valeur éventuellement entre apostrophes ou guillemets ; pas de commentaire
+# en fin de ligne.
+load_env_file() {
+    local file="${1:-$RESCO_ENV_FILE}" line key value
+    [[ -r "$file" ]] || die "Fichier de configuration illisible : $file"
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line#"${line%%[![:space:]]*}"}"
+        if [[ -z "$line" || "$line" == \#* || "$line" == \;* ]]; then continue; fi
+        if [[ "$line" != *=* ]]; then continue; fi
+        key="${line%%=*}"
+        value="${line#*=}"
+        key="${key%"${key##*[![:space:]]}"}"
+        if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then continue; fi
+        value="${value%"${value##*[![:space:]]}"}"
+        if [[ ${#value} -ge 2 && ( ( "$value" == \"*\" ) || ( "$value" == \'*\' ) ) ]]; then
+            value="${value:1:${#value}-2}"
+        fi
+        export "$key=$value"
+    done <"$file"
+}
+
+# Prépare les variables PG* de libpq à partir des réglages de l'application, pour que pg_dump,
+# pg_restore et psql se connectent exactement comme Django (socket Unix par défaut).
+export_pg_environment() {
+    export PGDATABASE="${RESCO_DB_NAME:-resco}"
+    export PGUSER="${RESCO_DB_USER:-resco}"
+    export PGPORT="${RESCO_DB_PORT:-5432}"
+    if [[ -n "${RESCO_DB_HOST:-}" ]]; then export PGHOST="$RESCO_DB_HOST"; else unset PGHOST; fi
+    if [[ -n "${RESCO_DB_PASSWORD:-}" ]]; then export PGPASSWORD="$RESCO_DB_PASSWORD"; else unset PGPASSWORD; fi
+}
+
+# --- Administration de PostgreSQL ---------------------------------------------------
+# Exécute psql avec les droits de super-utilisateur PostgreSQL (compte système « postgres »),
+# nécessaire pour créer le rôle et la base. La commande peut être remplacée par la variable
+# RESCO_PG_ADMIN_CMD (par exemple « psql -h localhost -U postgres » pour un essai).
+pg_admin() {
+    local -a cmd
+    read -r -a cmd <<<"${RESCO_PG_ADMIN_CMD:-runuser -u postgres -- psql}"
+    (cd / && "${cmd[@]}" -X -v ON_ERROR_STOP=1 -tA "$@")
+}
+
+# Les noms de base et de rôle sont insérés dans des ordres SQL : on n'accepte que des caractères sûrs.
+validate_identifier() {
+    [[ "$1" =~ ^[a-z][a-z0-9_]{1,62}$ ]] || die "Nom invalide : « $1 » (minuscules, chiffres et _ uniquement)."
+}
+
+# --- Exécution sous l'utilisateur de l'application ------------------------------
+# Exécute une commande sous l'identité « resco » (nécessaire pour la connexion PostgreSQL par
+# socket Unix : le nom du rôle doit être celui de l'utilisateur système). L'environnement est
+# transmis tel quel (les secrets ne passent donc jamais par la liste des arguments).
+run_as_resco() {
+    if [[ "$(id -un)" == "$RESCO_USER" ]]; then
+        "$@"
+    else
+        runuser -u "$RESCO_USER" -- "$@"
+    fi
+}
+
+# Lance « manage.py <arguments> » d'une version donnée : manage_in <dossier_version> <arguments…>
+manage_in() {
+    local release="$1"
+    shift
+    (cd "$release" && run_as_resco env PYTHONDONTWRITEBYTECODE=1 "$release/venv/bin/python" manage.py "$@")
+}
+
+# --- Versions installées ----------------------------------------------------------
+current_release() {
+    if [[ -L "$RESCO_PREFIX/current" ]]; then readlink -f "$RESCO_PREFIX/current"; fi
+}
+
+previous_release() {
+    if [[ -L "$RESCO_PREFIX/previous" ]]; then readlink -f "$RESCO_PREFIX/previous"; fi
+}
+
+release_version() {
+    [[ -r "$1/VERSION" ]] || die "Pas de fichier VERSION dans $1."
+    tr -d '[:space:]' <"$1/VERSION"
+}
+
+# Une version ne doit contenir que des caractères sûrs : elle sert de nom de dossier.
+validate_version() {
+    [[ "$1" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ ]] || die "Numéro de version invalide : « $1 »."
+}
+
+# Bascule atomique du lien symbolique : on crée un lien temporaire puis on le renomme
+# (rename(2) est atomique) ; il n'existe donc jamais d'instant où « current » est absent.
+switch_link() {
+    local name="$1" target="$2" tmp
+    tmp="$RESCO_PREFIX/.${name}.nouveau.$$"
+    ln -sfn "$target" "$tmp"
+    mv -T "$tmp" "$RESCO_PREFIX/$name"
+}
+
+# Supprime les anciennes versions : on garde la courante, la précédente et les plus récentes.
+prune_releases() {
+    local keep="${1:-$RESCO_RELEASES_TO_KEEP}" cur prev dir count=0
+    cur="$(current_release)"
+    prev="$(previous_release)"
+    # ls -t : de la plus récente à la plus ancienne.
+    while IFS= read -r dir; do
+        dir="$RESCO_PREFIX/releases/$dir"
+        count=$((count + 1))
+        if [[ "$dir" == "$cur" || "$dir" == "$prev" || "$count" -le "$keep" ]]; then continue; fi
+        log_info "Suppression de l'ancienne version $dir"
+        rm -rf -- "$dir"
+    done < <(ls -1t "$RESCO_PREFIX/releases" 2>/dev/null)
+}
+
+# --- Contrôle de santé -----------------------------------------------------------
+# Interroge /sante directement sur gunicorn (sans passer par nginx), en se faisant passer pour
+# une requête HTTPS arrivée par le proxy (sinon Django répondrait par une redirection vers HTTPS)
+# et avec un nom de domaine autorisé (sinon Django refuserait la requête).
+health_host() {
+    local first
+    first="$(printf '%s' "${RESCO_ALLOWED_HOSTS:-}" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' |
+        grep -v -e '^$' -e '^\.' -e '^\*' | head -n 1 || true)"
+    printf '%s' "${first:-localhost}"
+}
+
+# wait_health [nombre_d_essais] [secondes_entre_essais] : renvoie 0 dès que /sante répond 200.
+wait_health() {
+    local tries="${1:-30}" delay="${2:-2}" i host body
+    host="$(health_host)"
+    for ((i = 1; i <= tries; i++)); do
+        if body="$(curl -fsS --max-time 5 -H "Host: $host" -H 'X-Forwarded-Proto: https' \
+            "http://127.0.0.1:${RESCO_PORT}/sante" 2>/dev/null)"; then
+            log_info "Contrôle de santé réussi : $body"
+            return 0
+        fi
+        sleep "$delay"
+    done
+    return 1
+}
+
+# --- Migrations de base de données ------------------------------------------------
+# Pour chaque application, donne la dernière migration appliquée connue d'une version :
+# une ligne « application migration » par application, de la plus ancienne à la plus récente
+# dans le plan de Django. Sert à revenir en arrière après un échec (voir upgrade.sh).
+migration_leaves() {
+    manage_in "$1" showmigrations --plan |
+        awk '/^\[X\]/ { split($2, p, "."); leaf[p[1]] = p[2]; order[p[1]] = NR }
+             END { for (a in leaf) print order[a], a, leaf[a] }' |
+        sort -n | cut -d' ' -f2-
+}
+
+# migrations_to_undo <version_qui_connait_les_nouvelles_migrations> <fichier_des_feuilles_d_origine>
+# Liste (« application migration », de la plus récente à la plus ancienne) les migrations appliquées
+# APRÈS l'état décrit par le fichier : ce sont celles qu'il faudrait défaire pour y revenir.
+migrations_to_undo() {
+    manage_in "$1" showmigrations --plan </dev/null |
+        awk -v before="$2" '
+            BEGIN { while ((getline line < before) > 0) { split(line, f, " "); leaf[f[1]] = f[2] } }
+            /^\[X\]/ {
+                split($2, p, "."); app = p[1]; name = p[2]
+                if (!(app in leaf)) { undo[++n] = app " " name; next }
+                if (seen[app]) { undo[++n] = app " " name }
+                if (name == leaf[app]) { seen[app] = 1 }
+            }
+            END { for (i = n; i >= 1; i--) print undo[i] }'
+}
+
+# check_reversible <version> <fichier_des_feuilles_d_origine> : vérifie, SANS RIEN MODIFIER, que chaque
+# migration à défaire sait être défaite (sqlmigrate --backwards échoue pour une migration non réversible).
+# Renvoie 1 et nomme la migration fautive dans le cas contraire.
+check_reversible() {
+    local release="$1" before_file="$2" list app name
+    list="$(migrations_to_undo "$release" "$before_file")" || return 1
+    while read -r app name; do
+        [[ -n "$app" ]] || continue
+        if ! manage_in "$release" sqlmigrate --backwards "$app" "$name" </dev/null >/dev/null 2>&1; then
+            log_error "La migration « $app.$name » n'est pas réversible."
+            return 1
+        fi
+    done <<<"$list"
+    return 0
+}
+
+# reverse_migrations <version_qui_connait_les_nouvelles_migrations> <fichier_des_feuilles_d_origine>
+# Annule, avec le code de la version NOUVELLE (seule à savoir défaire ses migrations), les migrations
+# ajoutées depuis l'état décrit par le fichier. Renvoie 1 en cas d'échec : l'appelant doit alors décider
+# (restauration de la sauvegarde). À faire précéder de check_reversible, qui évite tout changement partiel.
+reverse_migrations() {
+    local release="$1" before_file="$2" app leaf wanted status=0 after
+    after="$(migration_leaves "$release" | tac)" || return 1
+    while read -r app leaf; do
+        [[ -n "$app" ]] || continue
+        wanted="$(awk -v a="$app" '$1 == a { print $2 }' "$before_file")"
+        if [[ "$wanted" == "$leaf" ]]; then continue; fi
+        if [[ -z "$wanted" ]]; then wanted="zero"; fi
+        log_info "Retour en arrière de l'application « $app » jusqu'à « $wanted »"
+        if ! manage_in "$release" migrate --noinput "$app" "$wanted" </dev/null; then
+            log_error "Migration non réversible ou en échec pour « $app » (cible « $wanted »)."
+            status=1
+            break
+        fi
+    done <<<"$after"
+    return "$status"
+}
+
+# --- Espace disque -----------------------------------------------------------------
+free_mb() {
+    df -Pm "$1" | awk 'NR == 2 { print $4 }'
+}

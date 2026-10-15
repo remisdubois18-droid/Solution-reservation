@@ -1,0 +1,132 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Agenda de la semaine{% endblock %}
+{% block page_scripts %}<script src="{% static 'staff/agenda.js' %}" defer></script>{% endblock %}
+{% block staff_title %}Agenda{% endblock %}
+{% block staff_intro %}<p>Les rendez-vous des professeurs, en un coup d'œil. Heure de Paris.</p>{% endblock %}
+{% block staff_content %}
+  <div class="view-title">
+    <div>
+      <h2>L'agenda de la semaine</h2>
+    </div>
+    <div class="button-row">
+      {% if has_own_notifications %}
+        <a class="button quiet small-button" href="{% url 'staff:notifications' %}">{% icon "mail" %} Mes notifications</a>
+      {% endif %}
+      <a class="button secondary small-button" href="{{ refresh_url }}">{% icon "refresh" %} Actualiser</a>
+      {% if can_create %}
+        <a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% include "staff/_error_summary.html" %}
+
+  <section class="panel agenda-toolbar" aria-label="Filtres de l'agenda">
+    <div class="agenda-week-nav">
+      <a class="icon-button bordered" href="{{ previous_url }}" aria-label="Semaine précédente">{% icon "left" %}</a>
+      <span class="agenda-week-title">{{ week_title }}</span>
+      <a class="icon-button bordered" href="{{ next_url }}" aria-label="Semaine suivante">{% icon "right" %}</a>
+      <a class="button quiet small-button" href="{{ today_url }}">Aujourd'hui</a>
+    </div>
+    <form class="agenda-options" method="get" action="{% url 'staff:agenda' %}">
+      <div class="field">
+        <label for="{{ form.semaine.id_for_label }}">Aller à la semaine du</label>
+        <input type="date" id="{{ form.semaine.id_for_label }}" name="semaine" value="{{ monday|date:'Y-m-d' }}"{% if form.semaine.errors %} aria-invalid="true"{% endif %}>
+      </div>
+      <div class="field">
+        <label for="{{ form.prof.id_for_label }}">Professeur</label>
+        <select id="{{ form.prof.id_for_label }}" name="prof">
+          <option value="">Tous les professeurs</option>
+          {% for teacher in teachers %}
+            <option value="{{ teacher.pk }}"{% if teacher.pk == selected_teacher %} selected{% endif %}>{{ teacher.display_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <label class="agenda-check" for="{{ form.annules.id_for_label }}">
+        <input type="checkbox" id="{{ form.annules.id_for_label }}" name="annules" value="1"{% if show_cancelled %} checked{% endif %}>
+        Afficher les annulations
+      </label>
+      {% if mode == "liste" %}<input type="hidden" name="vue" value="liste">{% endif %}
+      <button class="button secondary" type="submit">Afficher</button>
+      <nav class="agenda-view-switch" aria-label="Présentation de l'agenda">
+        <a class="button small-button{% if mode != 'semaine' %} secondary{% endif %}" href="{{ week_mode_url }}"{% if mode == "semaine" %} aria-current="true"{% endif %}>Semaine</a>
+        <a class="button small-button{% if mode != 'liste' %} secondary{% endif %}" href="{{ list_mode_url }}"{% if mode == "liste" %} aria-current="true"{% endif %}>Liste</a>
+      </nav>
+    </form>
+  </section>
+
+  <div class="agenda-caption">
+    <span>{{ grid.event_count }} rendez-vous affiché{{ grid.event_count|pluralize }}</span>
+    <span>{% if not show_cancelled %}Les annulations sont masquées.{% else %}Les annulations sont affichées.{% endif %}</span>
+  </div>
+
+  {% if grid.event_count == 0 %}
+    <div class="empty-state">
+      <div class="empty-icon">{% icon "calendar" %}</div>
+      <h3>Aucun rendez-vous cette semaine</h3>
+      <p>Consultez une autre semaine ou choisissez un autre professeur. Les annulations sont masquées tant que la case « Afficher les annulations » n'est pas cochée.</p>
+    </div>
+  {% else %}
+    <div class="agenda-legend" role="group" aria-label="Légende des professeurs">
+      {% for name, color in legend %}<span><i style="background:{{ color }}" aria-hidden="true"></i>{{ name }}</span>{% endfor %}
+    </div>
+    <div class="panel agenda-surface{% if mode == 'liste' %} agenda-as-list{% endif %}">
+      <div class="agenda-scroll" style="{{ grid.scroll_style }}" tabindex="0" role="region" aria-label="Agenda hebdomadaire, défilement horizontal et vertical possible">
+        <div class="agenda-grid-head">
+          <span class="agenda-corner">Heure</span>
+          {% for day in grid.days %}
+            <div class="agenda-day-heading{% if day.is_today %} agenda-today{% endif %}"{% if day.is_today %} aria-current="date"{% endif %}>
+              <span>{{ day.name }}</span>
+              <strong>{{ day.short_label }}</strong>
+              <small>{{ day.count }} RDV</small>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="agenda-grid-body" style="{{ grid.body_style }}">
+          <div class="agenda-hours">
+            {% for label, style in grid.hours %}<span style="{{ style }}">{{ label }}</span>{% endfor %}
+          </div>
+          {% for day in grid.days %}
+            <div class="agenda-day-column" role="group" aria-label="{{ day.long_label }}, {{ day.count }} rendez-vous">
+              {% for event in day.events %}
+                <a class="agenda-event{% if event.row.status == 'cancelled' %} is-cancelled{% endif %}{% if event.compact %} compact-event{% endif %}"
+                   href="{% url 'staff:booking_detail' event.row.pk %}?{{ next_qs }}" data-booking-link
+                   title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}" style="{{ event.style }}">
+                  <span class="event-time">{{ event.row.starts_at|local_time }} – {{ event.row.ends_at|local_time }}</span>
+                  <strong>{{ event.row.student_name }}</strong>
+                  <span>{{ event.row.instrument_class }}</span>
+                  <span class="event-teacher">{{ event.row.teacher_name }}</span>
+                  <span class="event-status">{{ event.row.status_label }}</span>
+                </a>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="agenda-day-list">
+        {% for day in grid.days %}
+          <section class="agenda-list-day" aria-labelledby="jour-{{ day.date|date:'Y-m-d' }}">
+            <h3 id="jour-{{ day.date|date:'Y-m-d' }}">{{ day.name }} {{ day.short_label }}{% if day.is_today %} (aujourd'hui){% endif %} <span class="count-pill">{{ day.count }} RDV</span></h3>
+            {% for event in day.events %}
+              <a class="agenda-list-event" href="{% url 'staff:booking_detail' event.row.pk %}?{{ next_qs }}" data-booking-link aria-label="{{ event.row.summary }}">
+                <span class="agenda-list-time">{{ event.row.starts_at|local_time }}<small>{{ event.row.ends_at|local_time }}</small></span>
+                <span class="agenda-list-description">
+                  <strong>{{ event.row.student_name }}</strong>
+                  <span>{{ event.row.instrument_class }}</span>
+                  <span>{{ event.row.teacher_name }} · {{ event.row.duration }}&nbsp;min</span>
+                </span>
+                <span class="status-badge {{ event.row.status_key }}">{{ event.row.status_label }}</span>
+              </a>
+            {% empty %}
+              <p class="subtle">Aucun rendez-vous.</p>
+            {% endfor %}
+          </section>
+        {% endfor %}
+      </div>
+    </div>
+    <p class="form-note">Sélectionnez un rendez-vous pour ouvrir son détail. Sur téléphone, la semaine est présentée en liste. Les coordonnées restent réservées aux personnes habilitées.</p>
+  {% endif %}
+
+  <dialog id="app-dialog" data-type="booking" aria-label="Détail du rendez-vous"></dialog>
+{% endblock %}
