@@ -4,7 +4,7 @@
 
 ---
 
-**Objet : PRJ-RESCO — hébergement de l'outil de réservation des accompagnements du conservatoire (ouverture visée mi-décembre 2026)**
+**Objet : PRJ-RESCO — hébergement de l'outil de réservation des accompagnements du conservatoire (ouverture visée début décembre 2026)**
 
 Bonjour,
 
@@ -13,14 +13,14 @@ Le conservatoire va ouvrir un service de réservation en ligne des rendez-vous d
 Volumétrie : environ 2 000 réservations par an, une vingtaine d'agents, jusqu'à une centaine d'utilisateurs simultanés lors des pics. Le service doit être accessible depuis Internet, pour les familles comme pour les agents (avec double authentification).
 
 L'application est développée sur des briques libres et standard, sans licence ni service tiers :
-Debian 13, nginx, PHP 8.4 (PHP-FPM), framework Symfony 7.4 LTS, PostgreSQL. Tous les composants système viennent des dépôts Debian.
+Debian 13, nginx, Python 3.13, PostgreSQL (paquets Debian) et le framework Django 5.2 LTS. Django et ses deux ou trois bibliothèques sont livrés dans l'archive de l'application : le serveur n'a pas besoin d'accès Internet.
 
 ## 1. Ce dont nous avons besoin
 
 | Élément | Besoin |
 |---|---|
 | VM | Debian 13 64 bits sans interface graphique, 2 vCPU, 4 Go de RAM, 40 Go de disque (la base restera sous 1 Go pendant des années). |
-| Paquets | `nginx`, `php8.4-fpm` et les extensions `php8.4-pgsql`, `-intl`, `-mbstring`, `-xml`, `-opcache`, `postgresql` et `postgresql-contrib` (versions Debian 13). |
+| Paquets | `nginx`, `python3`, `python3-venv`, `postgresql` (versions Debian 13). |
 | Environnements | Production et recette. La recette peut être sur la même VM (base et nom DNS distincts) si une seconde VM n'est pas possible. |
 | Noms DNS | `[reservation.exemple.fr]` (production) et `[recette-reservation.exemple.fr]`. |
 | Certificats | Certificats TLS valides et renouvellement automatique (ou terminaison TLS sur votre frontal). |
@@ -46,8 +46,8 @@ PostgreSQL n'écoute que localement ; aucun port de base de données n'est ouver
 
 ## 3. Calendrier
 
-- Recette : VM disponible **au plus tard le [27 novembre 2026]**.
-- Ouverture au public : **semaine du 14 décembre 2026**, après décision d'homologation.
+- Recette : VM disponible **si possible vers le [20 novembre 2026]**.
+- Ouverture au public : **début décembre 2026**, après décision d'homologation.
 
 ## 4. Questions
 
@@ -56,7 +56,7 @@ PostgreSQL n'écoute que localement ; aucun port de base de données n'est ouver
 3. La recette peut-elle avoir sa propre VM, ou doit-elle partager celle de production ?
 4. Quel relais SMTP, quelle adresse d'expédition, et pouvez-vous configurer SPF, DKIM et DMARC ?
 5. Quel outil de sauvegarde, quelle rétention, quel délai de restauration visez-vous ?
-6. À terme, la DSI pourrait-elle reprendre la maintenance applicative (code Symfony documenté et testé) ou désigner un prestataire ?
+6. À terme, la DSI pourrait-elle reprendre la maintenance applicative (code Python/Django documenté et testé) ou désigner un prestataire ?
 
 Merci d'avance,
 [Nom, fonction]

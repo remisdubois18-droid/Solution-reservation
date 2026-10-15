@@ -22,6 +22,9 @@
 | Accès agents | Depuis Internet (domicile, téléphone). Une partie seulement des professeurs a un compte de la collectivité. |
 | Responsable fonctionnel | Le titulaire du rôle Administrateur. |
 | RSSI, DPO | Informés. |
+| Propriété du code | Développé par le porteur sur son temps personnel : le code reste sa propriété. La collectivité l'utilise dans le cadre d'une convention écrite (voir ENF-02). |
+| Suppléant | Aucun identifié à ce jour (risque accepté, à inscrire dans l'homologation). |
+| Technologie | Composants alignés sur Debian et simples à faire évoluer avec l'IA (voir `03-architecture.md`). |
 
 ## 2. Exigences fonctionnelles
 
@@ -72,7 +75,7 @@
 ## 3. Exigences non fonctionnelles
 
 - **ENF-01 — Indépendance.** Uniquement des logiciels libres, standard et largement répandus. Interfaces documentées (API, schéma de base, formats d'export) pour pouvoir remplacer une brique sans refaire les autres.
-- **ENF-02 — Propriété.** Le code, la documentation et les données appartiennent à la collectivité. Le dépôt doit à terme être rattaché à un compte de la collectivité.
+- **ENF-02 — Propriété et droits d'usage.** Le code et la documentation restent la propriété du porteur. Les **données** appartiennent à la collectivité, responsable de traitement. Une convention écrite accorde à la collectivité un droit d'utilisation gratuit et durable, le droit de faire modifier le code par un tiers si le porteur n'est plus disponible, et la remise du code source à chaque version ; elle limite la responsabilité du porteur.
 - **ENF-03 — Reprise par un tiers.** Code conventionnel, commenté là où c'est utile, tests automatisés, guide de reprise, journal des versions.
 - **ENF-04 — Sécurité.** HTTPS ; double authentification des agents ; mots de passe hachés (Argon2) ; protection CSRF ; politique CSP stricte ; limitation de débit par adresse IP réelle derrière le proxy ; journaux de sécurité ; dépendances minimales et surveillées. Référentiel visé : OWASP ASVS niveau 2.
 - **ENF-05 — Intégrité des réservations.** L'impossibilité de deux rendez-vous qui se chevauchent pour un même professeur est garantie par la base de données elle-même, pas seulement par le code.

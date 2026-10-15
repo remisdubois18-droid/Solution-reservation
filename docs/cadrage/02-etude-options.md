@@ -2,6 +2,7 @@
 
 > **Statut :** étude documentaire du 15/10/2026, avec contre-vérification indépendante de chaque axe de recherche.
 > La position retenue et ses écarts avec cette étude figurent dans [`03-architecture.md`](03-architecture.md).
+> **Écart principal :** l'étude recommandait Symfony par défaut. Le porteur a demandé une technologie alignée sur Debian et simple à modifier avec l'IA : la position retenue est Python/Django 5.2 LTS (voir 03, section 1).
 > Dates de support vérifiées à nouveau le 15/10/2026 (source : endoflife.date, d'après les dépôts officiels) : Symfony 7.4 LTS, correctifs de sécurité jusqu'au 30/11/2029 ; Django 5.2 LTS, jusqu'au 30/04/2028.
 
 
