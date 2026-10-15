@@ -1,0 +1,212 @@
+"""Configuration de PRJ-RESCO.
+
+Toute la configuration propre à un serveur passe par des variables
+d'environnement (fichier /etc/resco/resco.env en production, chargé par
+systemd). Voir docs/exploitation/configuration.md.
+"""
+
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def env(name, default=None):
+    return os.environ.get(name, default)
+
+
+def env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "oui", "on"}
+
+
+def env_list(name, default=""):
+    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+# production, recette, dev ou test
+RESCO_ENV = env("RESCO_ENV", "dev")
+IS_PRODUCTION_LIKE = RESCO_ENV in {"production", "recette"}
+
+DEBUG = env_bool("RESCO_DEBUG", RESCO_ENV == "dev")
+
+SECRET_KEY = env("RESCO_SECRET_KEY")
+if not SECRET_KEY:
+    if IS_PRODUCTION_LIKE:
+        raise ImproperlyConfigured("RESCO_SECRET_KEY est obligatoire en production et en recette.")
+    SECRET_KEY = "dev-seulement-cle-non-secrete-a-ne-jamais-utiliser-en-production"
+
+ALLOWED_HOSTS = env_list("RESCO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1],testserver")
+
+# Adresse publique du site, utilisée dans les e-mails (sans barre finale).
+RESCO_SITE_URL = env("RESCO_SITE_URL", "http://localhost:8000").rstrip("/")
+
+# Adresses IP des frontaux/reverse proxies dont on accepte l'en-tête
+# X-Forwarded-For pour connaître l'adresse réelle du visiteur.
+RESCO_TRUSTED_PROXIES = env_list("RESCO_TRUSTED_PROXIES", "127.0.0.1,::1")
+
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.postgres",
+    "core",
+    "accounts",
+    "public",
+    "personal",
+    "staff",
+    "administration",
+    "notifications",
+    "reports",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "core.middleware.ClientIpMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.SecurityHeadersMiddleware",
+    "core.middleware.StaffAreaMiddleware",
+]
+
+ROOT_URLCONF = "resco.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+                "core.context_processors.site",
+            ],
+            "builtins": ["django.templatetags.static", "core.templatetags.resco"],
+        },
+    },
+    {
+        # Moteur des e-mails en texte brut : pas d'échappement HTML.
+        "NAME": "text",
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "autoescape": False,
+            "builtins": ["core.templatetags.resco"],
+        },
+    },
+]
+
+WSGI_APPLICATION = "resco.wsgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": env("RESCO_DB_NAME", "resco"),
+        "USER": env("RESCO_DB_USER", "postgres" if not IS_PRODUCTION_LIKE else "resco"),
+        "PASSWORD": env("RESCO_DB_PASSWORD", ""),
+        "HOST": env("RESCO_DB_HOST", "localhost" if not IS_PRODUCTION_LIKE else ""),
+        "PORT": env("RESCO_DB_PORT", "5433" if not IS_PRODUCTION_LIKE else "5432"),
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
+        "ATOMIC_REQUESTS": False,
+    }
+}
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_USER_MODEL = "core.StaffUser"
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "staff:home"
+
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+
+# Recommandation CNIL 2022 : au moins 12 caractères avec plusieurs types,
+# ici renforcée par la double authentification obligatoire.
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "accounts.validators.CharacterClassesValidator"},
+]
+
+LANGUAGE_CODE = "fr-fr"
+TIME_ZONE = "Europe/Paris"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "/static/"
+STATIC_ROOT = Path(env("RESCO_STATIC_ROOT", str(BASE_DIR / "var" / "static")))
+
+# --- Sessions et cookies -------------------------------------------------
+SESSION_COOKIE_NAME = "resco_session"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 8 * 3600
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+CSRF_COOKIE_NAME = "resco_csrf"
+CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"
+
+if IS_PRODUCTION_LIKE:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env_bool("RESCO_SSL_REDIRECT", True)
+    SECURE_HSTS_SECONDS = int(env("RESCO_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    CSRF_TRUSTED_ORIGINS = [RESCO_SITE_URL]
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "no-referrer"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+
+# --- Messagerie ----------------------------------------------------------
+DEFAULT_FROM_EMAIL = env("RESCO_MAIL_FROM", "Conservatoire <noreply@localhost>")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+EMAIL_HOST = env("RESCO_SMTP_HOST", "localhost")
+EMAIL_PORT = int(env("RESCO_SMTP_PORT", "587"))
+EMAIL_HOST_USER = env("RESCO_SMTP_USER", "")
+EMAIL_HOST_PASSWORD = env("RESCO_SMTP_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("RESCO_SMTP_STARTTLS", EMAIL_PORT == 587)
+EMAIL_USE_SSL = env_bool("RESCO_SMTP_SSL", EMAIL_PORT == 465)
+EMAIL_TIMEOUT = 20
+if RESCO_ENV == "dev" and not env("RESCO_SMTP_HOST"):
+    # En développement, les e-mails sont écrits dans var/mail au lieu d'être envoyés.
+    EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+    EMAIL_FILE_PATH = BASE_DIR / "var" / "mail"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+
+# --- Journalisation (vers journald en production) ------------------------
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"simple": {"format": "%(levelname)s %(name)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple"}},
+    "root": {"handlers": ["console"], "level": env("RESCO_LOG_LEVEL", "INFO")},
+    "loggers": {
+        "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+    },
+}
+
+if RESCO_ENV == "test":
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"

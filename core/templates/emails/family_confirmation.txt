@@ -1,0 +1,12 @@
+Bonjour,
+
+Votre rendez-vous d'accompagnement musical est confirmé.
+
+{% include "emails/_details.txt" %}
+
+Pour consulter, déplacer ou annuler ce rendez-vous, utilisez ce lien personnel (ne le transmettez pas) :
+{{ link }}
+{% if site.family_cutoff_hours %}
+Les modifications en ligne sont possibles jusqu'à {{ site.family_cutoff_hours }} h avant le rendez-vous.{% endif %}
+
+{% include "emails/_footer.txt" %}

@@ -1,0 +1,5 @@
+--
+{{ site.organization_name }} · {{ site.service_name }}{% if site.contact_email or site.contact_phone %}
+Contact : {% if site.contact_email %}{{ site.contact_email }}{% endif %}{% if site.contact_email and site.contact_phone %} · {% endif %}{% if site.contact_phone %}{{ site.contact_phone }}{% endif %}{% endif %}
+Ce message est envoyé automatiquement, merci de ne pas y répondre.
+Informations sur vos données personnelles : {{ site_url }}{% url 'privacy' %}

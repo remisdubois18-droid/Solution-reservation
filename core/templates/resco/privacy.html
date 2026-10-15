@@ -1,0 +1,16 @@
+{% extends "resco/base.html" %}
+{% block title %}Confidentialité{% endblock %}
+{% block content %}
+<div class="page prose">
+  <div class="page-heading"><div><div class="eyebrow">{{ site.organization_name }}</div><h1>Protection de vos données personnelles</h1></div></div>
+  <section class="panel panel-padded">
+    {% if site.privacy_notice %}
+      {{ site.privacy_notice|linebreaks }}
+    {% else %}
+      <p>Les informations saisies pour réserver (nom et prénom de l'élève, instrument, classe, adresse e-mail, téléphone) servent uniquement à organiser et à gérer votre rendez-vous d'accompagnement musical.</p>
+      <p>Elles sont conservées {{ site.retention_months }} mois après le rendez-vous, puis supprimées ou rendues anonymes. Elles ne sont ni vendues ni transmises à des tiers.</p>
+      <p>Vous pouvez demander l'accès, la rectification ou l'effacement de vos données en contactant le conservatoire{% if site.contact_email %} : {{ site.contact_email }}{% endif %}.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

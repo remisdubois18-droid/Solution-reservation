@@ -1,0 +1,26 @@
+"""Plan des adresses de PRJ-RESCO."""
+
+from django.urls import include, path
+
+from core import views as core_views
+
+urlpatterns = [
+    # Parcours public : en page autonome et en version intégrable (iframe).
+    path("", include(("public.urls", "public"), namespace="public")),
+    path("integre/", include(("public.urls", "public"), namespace="embed")),
+    # Lien personnel des familles.
+    path("rendez-vous/", include(("personal.urls", "personal"), namespace="personal")),
+    # Espace agents (tout est protégé par core.middleware.StaffAreaMiddleware).
+    path("gestion/", include(("accounts.urls", "accounts"), namespace="accounts")),
+    path("gestion/", include(("staff.urls", "staff"), namespace="staff")),
+    path("gestion/administration/", include(("administration.urls", "administration"), namespace="administration")),
+    path("gestion/rapports/", include(("reports.urls", "reports"), namespace="reports")),
+    # Pages transverses.
+    path("sante", core_views.health, name="health"),
+    path("anti-robot/defi", core_views.antirobot_challenge, name="antirobot_challenge"),
+    path("confidentialite", core_views.privacy, name="privacy"),
+    path("accessibilite", core_views.accessibility, name="accessibility"),
+]
+
+handler404 = "core.views.page_not_found"
+handler500 = "core.views.server_error"

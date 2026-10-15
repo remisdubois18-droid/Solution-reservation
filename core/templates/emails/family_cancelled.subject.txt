@@ -1,0 +1,1 @@
+Rendez-vous annulé : {{ day_label }} à {{ start_label }}

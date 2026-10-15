@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#542d45">
+  <meta name="color-scheme" content="light">
+  {% if resco_env != "production" %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  <title>{% block title %}{{ site.service_name }}{% endblock %} · {{ site.organization_name }}</title>
+  <link rel="stylesheet" href="{% static 'resco/css/app.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}{% if is_embed %} embedded{% endif %}">
+  {% if resco_env == "recette" or resco_env == "dev" %}
+    <div class="env-banner" role="note">Environnement de {% if resco_env == "recette" %}recette{% else %}développement{% endif %} : n'utilisez pas de données réelles.</div>
+  {% endif %}
+  <a class="skip-link" href="#main-content">Aller au contenu</a>
+  {% if not is_embed %}
+    {% block header %}
+      <header class="site-header">
+        <div class="header-inner">
+          <a class="brand" href="{% url 'public:home' %}" aria-label="{{ site.organization_name }}, accueil des réservations">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M8 26V10l10 10 10-10v16M8 18l10 10 10-10" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span><strong>Conservatoire</strong><span class="brand-town">MONTLUÇON</span></span>
+          </a>
+          <nav class="header-nav" aria-label="Navigation principale">
+            {% block header_nav %}
+              <a class="nav-reserve" href="{% url 'public:home' %}">Réserver</a>
+              <a href="{% url 'staff:home' %}" class="button secondary small-button">{% icon "lock" %} Espace agents</a>
+            {% endblock %}
+          </nav>
+        </div>
+      </header>
+    {% endblock %}
+  {% endif %}
+  <div id="notifications" class="notifications" aria-live="polite" aria-atomic="true">
+    {% for message in messages %}
+      <div class="toast {% if message.level_tag == 'error' %}error{% else %}{{ message.level_tag }}{% endif %}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">
+        {% if message.level_tag == "error" %}{% icon "info" %}{% else %}{% icon "check" %}{% endif %}
+        <span class="toast-text">{{ message }}</span>
+        <button class="icon-button" type="button" data-action="dismiss-notice" aria-label="Fermer ce message">{% icon "close" %}</button>
+      </div>
+    {% endfor %}
+  </div>
+  <main id="main-content" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+  {% if not is_embed %}
+    {% block footer %}
+      <footer class="site-footer">
+        <div>
+          <span>{{ site.organization_name }} <span class="footer-dot">·</span> {{ site.service_name }}</span>
+          <div class="footer-links">
+            <span>Heure de Paris</span>
+            <a href="{% url 'privacy' %}">Confidentialité</a>
+            <a href="{% url 'accessibility' %}">Accessibilité</a>
+          </div>
+        </div>
+      </footer>
+    {% endblock %}
+  {% endif %}
+  <script src="{% static 'resco/js/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

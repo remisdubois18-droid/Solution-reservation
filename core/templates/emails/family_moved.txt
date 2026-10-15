@@ -1,0 +1,10 @@
+Bonjour,
+
+Votre rendez-vous d'accompagnement musical a été déplacé. Voici le nouvel horaire :
+
+{% include "emails/_details.txt" %}
+
+Votre lien personnel :
+{{ link }}
+
+{% include "emails/_footer.txt" %}

@@ -1,0 +1,519 @@
+"""Modèle de données de PRJ-RESCO.
+
+Toutes les dates/heures sont stockées en UTC (USE_TZ) et affichées en heure
+de Paris. Les durées sont exprimées en minutes.
+"""
+
+import secrets
+
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.db import models
+from django.db.models import F, Func, Q
+from django.utils import timezone
+
+
+class TsTzRange(Func):
+    """Plage horaire PostgreSQL [début, fin) utilisée par la contrainte anti-chevauchement."""
+
+    function = "TSTZRANGE"
+    output_field = DateTimeRangeField()
+
+
+# ---------------------------------------------------------------------------
+# Référentiels
+# ---------------------------------------------------------------------------
+
+
+class Teacher(models.Model):
+    """Professeur (ou accompagnateur) proposant des rendez-vous."""
+
+    display_name = models.CharField("nom affiché", max_length=120)
+    discipline = models.CharField("discipline", max_length=120, blank=True)
+    default_duration = models.PositiveSmallIntegerField(
+        "durée par défaut (minutes)",
+        default=30,
+        validators=[MinValueValidator(5), MaxValueValidator(240)],
+    )
+    color = models.CharField(
+        "couleur",
+        max_length=7,
+        default="#76546e",
+        validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Couleur au format #RRGGBB.")],
+    )
+    active = models.BooleanField("proposé au public", default=True)
+    position = models.PositiveSmallIntegerField("ordre d'affichage", default=0)
+    notification_email = models.EmailField("e-mail de notification", blank=True)
+    notify_each_event = models.BooleanField("e-mail à chaque événement", default=True)
+    notify_daily_digest = models.BooleanField("récapitulatif quotidien", default=False)
+    digest_hour = models.PositiveSmallIntegerField(
+        "heure du récapitulatif", default=7, validators=[MaxValueValidator(23)]
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "display_name"]
+        verbose_name = "professeur"
+
+    def __str__(self):
+        return self.display_name
+
+    @property
+    def initials(self):
+        parts = [p for p in self.display_name.replace("-", " ").split() if p]
+        return "".join(p[0] for p in parts[:2]).upper() or "?"
+
+
+class ListItem(models.Model):
+    name = models.CharField("libellé", max_length=80, unique=True)
+    active = models.BooleanField("actif", default=True)
+    position = models.PositiveSmallIntegerField("ordre", default=0)
+
+    class Meta:
+        abstract = True
+        ordering = ["position", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Instrument(ListItem):
+    class Meta(ListItem.Meta):
+        verbose_name = "instrument"
+
+
+class SchoolClass(ListItem):
+    class Meta(ListItem.Meta):
+        verbose_name = "classe"
+
+
+# ---------------------------------------------------------------------------
+# Comptes des agents
+# ---------------------------------------------------------------------------
+
+
+class StaffUserManager(BaseUserManager):
+    use_in_migrations = True
+
+    def create_user(self, email, password=None, **extra):
+        if not email:
+            raise ValueError("L'adresse e-mail est obligatoire.")
+        user = self.model(email=self.normalize_email(email).lower(), **extra)
+        if password:
+            user.set_password(password)
+        else:
+            user.set_unusable_password()
+        user.save(using=self._db)
+        return user
+
+    def get_by_natural_key(self, username):
+        return self.get(email__iexact=username)
+
+
+class StaffUser(AbstractBaseUser):
+    """Compte d'un agent (lecteur, professeur, gestionnaire, administrateur)."""
+
+    class Role(models.TextChoices):
+        READER = "reader", "Lecteur"
+        PROFESSOR = "professor", "Professeur"
+        MANAGER = "manager", "Gestionnaire"
+        ADMIN = "admin", "Administrateur"
+
+    class ContactsScope(models.TextChoices):
+        NONE = "none", "Aucune coordonnée"
+        OWN = "own", "Coordonnées des rendez-vous qu'il gère"
+        ALL = "all", "Toutes les coordonnées de son périmètre"
+
+    email = models.EmailField("e-mail", unique=True)
+    full_name = models.CharField("nom complet", max_length=150)
+    role = models.CharField("rôle", max_length=12, choices=Role.choices, default=Role.READER)
+    teacher = models.ForeignKey(
+        Teacher,
+        verbose_name="professeur associé",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="accounts",
+        help_text="Pour un compte Professeur : son propre agenda.",
+    )
+    all_teachers = models.BooleanField(
+        "périmètre : tous les professeurs",
+        default=True,
+        help_text="Lecteurs et gestionnaires : voir tous les professeurs, ou seulement ceux cochés.",
+    )
+    perimeter = models.ManyToManyField(
+        Teacher, verbose_name="périmètre", blank=True, related_name="+"
+    )
+    extra_managed = models.ManyToManyField(
+        Teacher,
+        verbose_name="professeurs gérés en plus",
+        blank=True,
+        related_name="+",
+        help_text="Habilitation supplémentaire d'un professeur sur l'agenda de collègues.",
+    )
+    contacts_scope = models.CharField(
+        "accès aux coordonnées", max_length=8, choices=ContactsScope.choices, default=ContactsScope.NONE
+    )
+    is_active = models.BooleanField("actif", default=True)
+
+    totp_secret = models.CharField(max_length=64, blank=True, editable=False)
+    totp_confirmed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    totp_last_step = models.BigIntegerField(default=0, editable=False)
+    failed_logins = models.PositiveIntegerField(default=0, editable=False)
+    locked_until = models.DateTimeField(null=True, blank=True, editable=False)
+    password_changed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = StaffUserManager()
+
+    USERNAME_FIELD = "email"
+    EMAIL_FIELD = "email"
+    REQUIRED_FIELDS = ["full_name"]
+
+    class Meta:
+        ordering = ["full_name"]
+        verbose_name = "compte agent"
+
+    def __str__(self):
+        return self.full_name or self.email
+
+    def get_full_name(self):
+        return self.full_name
+
+    def get_short_name(self):
+        return self.full_name.split(" ")[0] if self.full_name else self.email
+
+    @property
+    def has_mfa(self):
+        return bool(self.totp_secret and self.totp_confirmed_at)
+
+    def set_password(self, raw_password):
+        super().set_password(raw_password)
+        self.password_changed_at = timezone.now()
+
+
+# ---------------------------------------------------------------------------
+# Disponibilités
+# ---------------------------------------------------------------------------
+
+
+class WeeklyAvailability(models.Model):
+    """Plage horaire récurrente chaque semaine (ex. : mardi 14:00 → 17:00)."""
+
+    WEEKDAYS = [
+        (0, "Lundi"),
+        (1, "Mardi"),
+        (2, "Mercredi"),
+        (3, "Jeudi"),
+        (4, "Vendredi"),
+        (5, "Samedi"),
+        (6, "Dimanche"),
+    ]
+
+    teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="weekly_availabilities")
+    weekday = models.PositiveSmallIntegerField("jour", choices=WEEKDAYS)
+    start_time = models.TimeField("début")
+    end_time = models.TimeField("fin")
+    valid_from = models.DateField("à partir du", null=True, blank=True)
+    valid_until = models.DateField("jusqu'au", null=True, blank=True)
+
+    class Meta:
+        ordering = ["teacher", "weekday", "start_time"]
+        constraints = [
+            models.CheckConstraint(condition=Q(end_time__gt=F("start_time")), name="weekly_end_after_start"),
+        ]
+        verbose_name = "horaire hebdomadaire"
+
+    def __str__(self):
+        return f"{self.get_weekday_display()} {self.start_time:%H:%M}–{self.end_time:%H:%M}"
+
+
+class AvailabilityException(models.Model):
+    """Ouverture ponctuelle ou fermeture (absence, vacances…)."""
+
+    class Kind(models.TextChoices):
+        OPEN = "open", "Ouverture ponctuelle"
+        CLOSED = "closed", "Fermeture"
+
+    teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="exceptions")
+    kind = models.CharField("type", max_length=6, choices=Kind.choices)
+    starts_at = models.DateTimeField("début")
+    ends_at = models.DateTimeField("fin")
+    reason = models.CharField("motif", max_length=200, blank=True)
+    created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at"]
+        constraints = [
+            models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="exception_end_after_start"),
+        ]
+        verbose_name = "ouverture ou fermeture"
+
+
+# ---------------------------------------------------------------------------
+# Réservations
+# ---------------------------------------------------------------------------
+
+
+def new_reference():
+    # 8 caractères sans ambiguïté (pas de 0/O, 1/I/L).
+    alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    return "".join(secrets.choice(alphabet) for _ in range(8))
+
+
+class Booking(models.Model):
+    class Status(models.TextChoices):
+        CONFIRMED = "confirmed", "À venir"
+        ATTENDED = "attended", "Honoré"
+        ABSENT = "absent", "Absent"
+        CANCELLED = "cancelled", "Annulé"
+
+    class Source(models.TextChoices):
+        PUBLIC = "public", "Réservation en ligne"
+        STAFF = "staff", "Saisie par un agent"
+
+    reference = models.CharField("référence", max_length=12, unique=True, default=new_reference, editable=False)
+    idempotency_key = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    teacher = models.ForeignKey(Teacher, on_delete=models.PROTECT, related_name="bookings")
+    starts_at = models.DateTimeField("début")
+    ends_at = models.DateTimeField("fin")
+    status = models.CharField("statut", max_length=10, choices=Status.choices, default=Status.CONFIRMED)
+    source = models.CharField(max_length=8, choices=Source.choices, default=Source.PUBLIC)
+
+    student_last_name = models.CharField("nom de l'élève", max_length=120)
+    student_first_name = models.CharField("prénom de l'élève", max_length=120)
+    instrument = models.CharField("instrument", max_length=80)
+    class_name = models.CharField("classe", max_length=80, blank=True)
+    email = models.EmailField("e-mail de contact", max_length=254)
+    phone = models.CharField("téléphone", max_length=40, blank=True)
+
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancellation_reason = models.CharField("motif d'annulation", max_length=300, blank=True)
+    anonymized_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["starts_at"]
+        indexes = [
+            models.Index(fields=["teacher", "starts_at"]),
+            models.Index(fields=["starts_at"]),
+            models.Index(fields=["email"]),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="booking_end_after_start"),
+            # Garantie physique : jamais deux rendez-vous actifs qui se chevauchent
+            # pour un même professeur (ENF-05). Intervalles semi-ouverts [début, fin).
+            ExclusionConstraint(
+                name="booking_no_overlap",
+                expressions=[
+                    ("teacher", RangeOperators.EQUAL),
+                    (TsTzRange("starts_at", "ends_at", RangeBoundary()), RangeOperators.OVERLAPS),
+                ],
+                condition=~Q(status="cancelled"),
+            ),
+        ]
+        verbose_name = "rendez-vous"
+
+    def __str__(self):
+        return f"{self.reference} · {self.student_first_name} {self.student_last_name}"
+
+    @property
+    def duration(self):
+        return int((self.ends_at - self.starts_at).total_seconds() // 60)
+
+    @property
+    def is_active(self):
+        return self.status != self.Status.CANCELLED
+
+    @property
+    def student_name(self):
+        return f"{self.student_first_name} {self.student_last_name}".strip()
+
+    def display_status(self, now=None):
+        """Libellé affiché : un rendez-vous passé sans présence saisie est « À renseigner »."""
+        now = now or timezone.now()
+        if self.status == self.Status.CONFIRMED and self.starts_at <= now:
+            return "À renseigner"
+        return self.get_status_display()
+
+    def status_key(self, now=None):
+        now = now or timezone.now()
+        if self.status == self.Status.CONFIRMED and self.starts_at <= now:
+            return "unrecorded"
+        return self.status
+
+
+class PersonalLink(models.Model):
+    """Lien personnel envoyé à la famille. Seule l'empreinte du jeton est stockée."""
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="links")
+    # Le jeton est recalculable à partir du sel et de la clé du serveur (HMAC),
+    # ce qui permet de remettre le même lien dans chaque e-mail sans le stocker.
+    salt = models.CharField(max_length=32)
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class BookingEvent(models.Model):
+    """Historique d'un rendez-vous : qui a fait quoi, quand, avec quelles valeurs."""
+
+    class ActorType(models.TextChoices):
+        FAMILY = "family", "Famille"
+        STAFF = "staff", "Agent"
+        SYSTEM = "system", "Système"
+
+    class Action(models.TextChoices):
+        CREATED = "created", "Réservation"
+        UPDATED = "updated", "Modification des informations"
+        MOVED = "moved", "Déplacement"
+        CANCELLED = "cancelled", "Annulation"
+        ATTENDANCE = "attendance", "Présence"
+        LINK_REVOKED = "link_revoked", "Révocation du lien personnel"
+        LINK_SENT = "link_sent", "Envoi d'un nouveau lien personnel"
+        ANONYMIZED = "anonymized", "Anonymisation (durée de conservation)"
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="events")
+    at = models.DateTimeField(default=timezone.now)
+    actor_type = models.CharField(max_length=8, choices=ActorType.choices)
+    actor = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    actor_label = models.CharField(max_length=150, blank=True)
+    action = models.CharField(max_length=16, choices=Action.choices)
+    changes = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+
+# ---------------------------------------------------------------------------
+# Messagerie (file d'attente persistante)
+# ---------------------------------------------------------------------------
+
+
+class OutboundEmail(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "À envoyer"
+        SENT = "sent", "Envoyé"
+        FAILED = "failed", "Échec définitif"
+        CANCELLED = "cancelled", "Annulé"
+
+    kind = models.CharField(max_length=40)
+    dedupe_key = models.CharField(max_length=200, unique=True)
+    booking = models.ForeignKey(Booking, null=True, blank=True, on_delete=models.SET_NULL, related_name="emails")
+    to_address = models.EmailField(max_length=254)
+    subject = models.CharField(max_length=250)
+    body_text = models.TextField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    last_error = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["status", "next_attempt_at"])]
+
+
+# ---------------------------------------------------------------------------
+# Paramètres, sécurité, rapports
+# ---------------------------------------------------------------------------
+
+
+class SiteSettings(models.Model):
+    """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
+
+    organization_name = models.CharField("nom de l'établissement", max_length=150, default="Conservatoire de Montluçon")
+    service_name = models.CharField("nom du service", max_length=150, default="Accompagnement musical")
+    contact_email = models.EmailField("e-mail de contact", blank=True)
+    contact_phone = models.CharField("téléphone de contact", max_length=40, blank=True)
+    booking_horizon_days = models.PositiveSmallIntegerField(
+        "réservations ouvertes à l'avance (jours)", default=180, validators=[MinValueValidator(1), MaxValueValidator(730)]
+    )
+    reminder_hours = models.PositiveSmallIntegerField(
+        "rappel avant le rendez-vous (heures, 0 = aucun)", default=24, validators=[MaxValueValidator(336)]
+    )
+    family_cutoff_hours = models.PositiveSmallIntegerField(
+        "délai limite de modification par la famille (heures)", default=0, validators=[MaxValueValidator(720)]
+    )
+    max_active_bookings_per_email = models.PositiveSmallIntegerField(
+        "rendez-vous à venir par e-mail (0 = sans limite)", default=0
+    )
+    retention_months = models.PositiveSmallIntegerField(
+        "conservation des données personnelles après le rendez-vous (mois)",
+        default=12,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
+    )
+    log_retention_months = models.PositiveSmallIntegerField(
+        "conservation des journaux (mois)", default=12, validators=[MinValueValidator(1), MaxValueValidator(60)]
+    )
+    embed_allowed_origins = models.TextField(
+        "sites autorisés à intégrer la réservation",
+        blank=True,
+        help_text="Une adresse par ligne, par exemple https://www.exemple.fr",
+    )
+    privacy_notice = models.TextField("mentions d'information (RGPD)", blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "paramètres"
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def allowed_origins(self):
+        return [line.strip().rstrip("/") for line in self.embed_allowed_origins.splitlines() if line.strip()]
+
+
+class SecurityEvent(models.Model):
+    """Journal de sécurité (connexions, échecs, changements de droits)."""
+
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+    kind = models.CharField(max_length=40)
+    user = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    detail = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+
+class RateLimitBucket(models.Model):
+    """Compteur de limitation de débit (fenêtre fixe)."""
+
+    key = models.CharField(max_length=200)
+    window_start = models.DateTimeField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["key", "window_start"], name="ratelimit_unique_window")]
+
+
+class UsedChallenge(models.Model):
+    """Défis anti-robot déjà utilisés (usage unique)."""
+
+    signature = models.CharField(max_length=128, unique=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class SavedReport(models.Model):
+    name = models.CharField("nom", max_length=120)
+    owner = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="reports")
+    shared = models.BooleanField("partagé avec les autres agents habilités", default=False)
+    config = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]

@@ -1,0 +1,47 @@
+{% extends "resco/base.html" %}
+{% comment %}
+Gabarit commun de l'espace agents. Les vues fournissent `nav_section`
+(agenda, bookings, availability, reports, admin) pour surligner la rubrique.
+{% endcomment %}
+{% block header_nav %}
+  <a class="nav-reserve" href="{% url 'public:home' %}">Réserver</a>
+  <span class="header-user">{{ request.user.full_name }}</span>
+  <a href="{% url 'accounts:password_change' %}" class="icon-button" aria-label="Modifier mon mot de passe" title="Modifier mon mot de passe">{% icon "lock" %}</a>
+  <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
+    {% csrf_token %}
+    <button class="icon-button" type="submit" aria-label="Se déconnecter" title="Se déconnecter">{% icon "logout" %}</button>
+  </form>
+{% endblock %}
+{% block content %}
+  <div class="page internal-page">
+    <div class="page-heading internal-heading">
+      <div>
+        <div class="eyebrow">{{ site.organization_name }}</div>
+        <h1>{% block staff_title %}Espace agents{% endblock %}</h1>
+        {% block staff_intro %}{% endblock %}
+      </div>
+      <div><span class="role-badge">{{ request.user.get_role_display }}</span></div>
+    </div>
+    <div class="management-layout">
+      <nav class="side-nav" aria-label="Rubriques de l'espace agents">
+        <a href="{% url 'staff:agenda' %}" class="{% if nav_section == 'agenda' %}active{% endif %}"{% if nav_section == 'agenda' %} aria-current="page"{% endif %}>{% icon "calendar" %}Agenda</a>
+        <a href="{% url 'staff:bookings' %}" class="{% if nav_section == 'bookings' %}active{% endif %}"{% if nav_section == 'bookings' %} aria-current="page"{% endif %}>{% icon "list" %}Réservations</a>
+        {% if request.user.role != "reader" %}
+          <a href="{% url 'administration:availability' %}" class="{% if nav_section == 'availability' %}active{% endif %}"{% if nav_section == 'availability' %} aria-current="page"{% endif %}>{% icon "clock" %}Disponibilités</a>
+        {% endif %}
+        <a href="{% url 'reports:home' %}" class="{% if nav_section == 'reports' %}active{% endif %}"{% if nav_section == 'reports' %} aria-current="page"{% endif %}>{% icon "chart" %}Rapports</a>
+        {% if request.user.role == "admin" %}
+          <a href="{% url 'administration:home' %}" class="{% if nav_section == 'admin' %}active{% endif %}"{% if nav_section == 'admin' %} aria-current="page"{% endif %}>{% icon "settings" %}Administration</a>
+        {% endif %}
+        <div class="nav-note">
+          {% if request.user.role == "reader" %}Consultation uniquement. Les données affichées correspondent à vos habilitations.
+          {% elif request.user.role == "professor" %}Vous gérez votre planning. Les autres rendez-vous restent en lecture seule.
+          {% else %}Vous pouvez intervenir sur les plannings autorisés.{% endif %}
+        </div>
+      </nav>
+      <div id="management-content">
+        {% block staff_content %}{% endblock %}
+      </div>
+    </div>
+  </div>
+{% endblock %}

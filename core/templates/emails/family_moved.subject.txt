@@ -1,0 +1,1 @@
+Rendez-vous déplacé au {{ day_label }} à {{ start_label }}

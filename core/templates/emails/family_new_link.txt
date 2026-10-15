@@ -1,0 +1,10 @@
+Bonjour,
+
+Un nouveau lien personnel a été créé pour votre rendez-vous. Les liens envoyés précédemment ne fonctionnent plus.
+
+{% include "emails/_details.txt" %}
+
+Votre nouveau lien personnel :
+{{ link }}
+
+{% include "emails/_footer.txt" %}

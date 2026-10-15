@@ -1,0 +1,69 @@
+"""Pages transverses : santé, confidentialité, accessibilité, anti-robot, erreurs."""
+
+import datetime as dt
+
+from django.db import connection
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
+
+from core import antirobot, security
+from core.models import OutboundEmail
+
+
+@never_cache
+@require_GET
+def health(request):
+    """Contrôle de santé pour la supervision : base de données et file d'e-mails."""
+    checks = {}
+    healthy = True
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        checks["database"] = "ok"
+    except Exception:  # noqa: BLE001 — la supervision doit recevoir une réponse
+        checks["database"] = "error"
+        return JsonResponse({"status": "error", "checks": checks}, status=503)
+    late = OutboundEmail.objects.filter(
+        status=OutboundEmail.Status.PENDING,
+        next_attempt_at__lt=timezone.now() - dt.timedelta(minutes=15),
+    ).count()
+    failed = OutboundEmail.objects.filter(
+        status=OutboundEmail.Status.FAILED,
+        created_at__gt=timezone.now() - dt.timedelta(days=1),
+    ).count()
+    checks["mail_queue_late"] = late
+    checks["mail_failed_24h"] = failed
+    if late or failed:
+        healthy = False
+    return JsonResponse({"status": "ok" if healthy else "degraded", "checks": checks}, status=200)
+
+
+@never_cache
+@require_GET
+def antirobot_challenge(request):
+    if not security.allow(f"antirobot:{request.client_ip}", limit=120, window_seconds=600):
+        return JsonResponse({"error": "Trop de demandes. Réessayez dans quelques minutes."}, status=429)
+    return JsonResponse(antirobot.create_challenge())
+
+
+def privacy(request):
+    return render(request, "resco/privacy.html")
+
+
+def accessibility(request):
+    return render(request, "resco/accessibility.html")
+
+
+def csrf_failure(request, reason=""):
+    return render(request, "resco/csrf_failure.html", status=403)
+
+
+def page_not_found(request, exception=None):
+    return render(request, "resco/404.html", status=404)
+
+
+def server_error(request):
+    return render(request, "resco/500.html", status=500)

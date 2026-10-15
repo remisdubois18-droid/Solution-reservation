@@ -1,0 +1,1 @@
+Nouveau lien pour votre rendez-vous du {{ day_label }}

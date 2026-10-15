@@ -1,0 +1,75 @@
+"""Outils de sécurité partagés : adresse IP réelle, limitation de débit, journal de sécurité."""
+
+import datetime as dt
+import ipaddress
+import logging
+
+from django.conf import settings
+from django.db import connection
+from django.utils import timezone
+
+logger = logging.getLogger("resco.security")
+
+
+def _parse_ip(value):
+    try:
+        return ipaddress.ip_address(value.strip())
+    except (ValueError, AttributeError):
+        return None
+
+
+def client_ip(request):
+    """Adresse IP du visiteur.
+
+    L'en-tête X-Forwarded-For n'est pris en compte que si la connexion vient
+    d'un frontal de confiance (RESCO_TRUSTED_PROXIES). On prend alors l'adresse
+    la plus à droite qui n'est pas elle-même un frontal de confiance.
+    """
+    remote = request.META.get("REMOTE_ADDR", "")
+    trusted = {str(ip) for ip in (_parse_ip(p) for p in settings.RESCO_TRUSTED_PROXIES) if ip}
+    remote_ip = _parse_ip(remote)
+    if remote_ip is None:
+        return None
+    if str(remote_ip) not in trusted:
+        return str(remote_ip)
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    for candidate in reversed([part for part in forwarded.split(",") if part.strip()]):
+        ip = _parse_ip(candidate)
+        if ip is None:
+            break
+        if str(ip) not in trusted:
+            return str(ip)
+    return str(remote_ip)
+
+
+def hit(key, window_seconds):
+    """Incrémente le compteur `key` pour la fenêtre courante et renvoie sa valeur."""
+    now = timezone.now()
+    epoch = int(now.timestamp())
+    window_start = dt.datetime.fromtimestamp(epoch - epoch % window_seconds, tz=dt.timezone.utc)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO core_ratelimitbucket (key, window_start, count) VALUES (%s, %s, 1)
+            ON CONFLICT (key, window_start)
+            DO UPDATE SET count = core_ratelimitbucket.count + 1
+            RETURNING count
+            """,
+            [key[:200], window_start],
+        )
+        return cursor.fetchone()[0]
+
+
+def allow(key, limit, window_seconds):
+    """Vrai tant que la limite n'est pas dépassée sur la fenêtre."""
+    return hit(key, window_seconds) <= limit
+
+
+def log_event(kind, request=None, user=None, **detail):
+    from core.models import SecurityEvent
+
+    ip = getattr(request, "client_ip", None) if request is not None else None
+    if user is not None and not getattr(user, "pk", None):
+        user = None
+    SecurityEvent.objects.create(kind=kind[:40], user=user, ip=ip, detail=detail)
+    logger.info("security %s user=%s ip=%s %s", kind, getattr(user, "pk", None), ip, detail)

@@ -1,0 +1,7 @@
+Élève : {{ booking.student_first_name }} {{ booking.student_last_name }}
+Professeur : {{ teacher.display_name }}
+Date : {{ day_label|capfirst_fr }}
+Horaire : {{ start_label }} – {{ end_label }} ({{ booking.duration }} min)
+Instrument : {{ booking.instrument }}{% if booking.class_name %}
+Classe : {{ booking.class_name }}{% endif %}
+Référence : {{ booking.reference }}

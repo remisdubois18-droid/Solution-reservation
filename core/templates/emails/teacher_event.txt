@@ -1,0 +1,13 @@
+Bonjour {{ teacher.display_name }},
+
+{% if event == "created" %}Un nouveau rendez-vous a été réservé.{% elif event == "moved" %}Un rendez-vous a été déplacé. Nouvel horaire :{% else %}Un rendez-vous a été annulé.{% endif %}
+
+Élève : {{ booking.student_first_name }} {{ booking.student_last_name }}
+Date : {{ day_label|capfirst_fr }}
+Horaire : {{ start_label }} – {{ end_label }} ({{ booking.duration }} min)
+Instrument : {{ booking.instrument }}{% if booking.class_name %} · Classe : {{ booking.class_name }}{% endif %}
+Référence : {{ booking.reference }}
+
+Agenda : {{ site_url }}{% url 'staff:agenda' %}
+
+Vous recevez ce message car vous avez demandé à être prévenu à chaque événement. Ce réglage se modifie dans l'espace agents.

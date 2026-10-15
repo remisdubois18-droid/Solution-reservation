@@ -1,0 +1,433 @@
+"""Opérations sur les rendez-vous.
+
+Chaque opération :
+- s'exécute dans une transaction ;
+- verrouille la ligne concernée (SELECT … FOR UPDATE) ;
+- vérifie le numéro de version attendu (pas d'écrasement silencieux, EF-13) ;
+- écrit l'historique et met les e-mails en file dans la même transaction.
+
+La contrainte d'exclusion PostgreSQL `booking_no_overlap` reste la garantie
+ultime contre deux rendez-vous simultanés pour un même professeur (ENF-05).
+"""
+
+import datetime as dt
+from dataclasses import dataclass
+
+from django.db import IntegrityError, transaction
+
+from core import timeutils
+from core.models import (
+    AvailabilityException,
+    Booking,
+    BookingEvent,
+    OutboundEmail,
+    SiteSettings,
+    Teacher,
+)
+from core.services import availability, mail, tokens
+
+EDITABLE_FIELDS = ("student_last_name", "student_first_name", "instrument", "class_name", "email", "phone")
+CONTACT_FIELDS = ("email", "phone")
+
+
+class BookingError(Exception):
+    code = "invalid"
+    message = "Opération impossible."
+
+    def __init__(self, message=None):
+        super().__init__(message or self.message)
+        self.message = message or self.message
+
+
+class SlotUnavailable(BookingError):
+    code = "slot_unavailable"
+    message = "Ce créneau n'est plus disponible. Choisissez-en un autre."
+
+
+class VersionConflict(BookingError):
+    code = "booking_changed"
+    message = "Ce rendez-vous a été modifié entre-temps. Rechargez la page pour voir sa version à jour."
+
+
+class InvalidStatus(BookingError):
+    code = "invalid_status"
+    message = "Cette action n'est pas possible pour un rendez-vous dans cet état."
+
+
+class PastCutoff(BookingError):
+    code = "past_cutoff"
+    message = "Le délai pour modifier ou annuler ce rendez-vous en ligne est dépassé. Contactez le conservatoire."
+
+
+class LimitReached(BookingError):
+    code = "limit_reached"
+    message = "Le nombre maximal de rendez-vous à venir pour cette adresse e-mail est atteint."
+
+
+@dataclass
+class StudentInput:
+    student_last_name: str
+    student_first_name: str
+    email: str
+    instrument: str
+    class_name: str = ""
+    phone: str = ""
+
+
+@dataclass
+class Actor:
+    """Auteur d'une action, pour l'historique."""
+
+    type: str
+    user: object = None
+    label: str = ""
+
+    @classmethod
+    def family(cls):
+        return cls(BookingEvent.ActorType.FAMILY, None, "Famille (lien personnel)")
+
+    @classmethod
+    def system(cls, label="Système"):
+        return cls(BookingEvent.ActorType.SYSTEM, None, label)
+
+    @classmethod
+    def staff(cls, user):
+        return cls(BookingEvent.ActorType.STAFF, user, user.full_name or user.email)
+
+
+def record_event(booking, actor, action, changes=None):
+    return BookingEvent.objects.create(
+        booking=booking,
+        actor_type=actor.type,
+        actor=actor.user,
+        actor_label=actor.label[:150],
+        action=action,
+        changes=changes or {},
+    )
+
+
+def _constraint_name(error):
+    cause = error.__cause__
+    diag = getattr(cause, "diag", None)
+    return getattr(diag, "constraint_name", "") or ""
+
+
+def _family_email(kind, booking, key_suffix):
+    token = tokens.current_token(booking)
+    context = mail.booking_context(booking, link=tokens.link_url(token))
+    return mail.enqueue(kind, booking.email, context, f"{kind}:{booking.pk}:{key_suffix}", booking=booking)
+
+
+def _cancel_pending_reminders(booking):
+    OutboundEmail.objects.filter(
+        booking=booking, kind="family_reminder", status=OutboundEmail.Status.PENDING
+    ).update(status=OutboundEmail.Status.CANCELLED)
+
+
+def _lock(booking_id):
+    try:
+        return Booking.objects.select_for_update().select_related("teacher").get(pk=booking_id)
+    except Booking.DoesNotExist as exc:
+        raise BookingError("Rendez-vous introuvable.") from exc
+
+
+def _check_version(booking, expected_version):
+    if expected_version is not None and int(expected_version) != booking.version:
+        raise VersionConflict()
+
+
+def _check_family_cutoff(booking, now, settings=None):
+    settings = settings or SiteSettings.load()
+    limit = booking.starts_at - dt.timedelta(hours=settings.family_cutoff_hours)
+    if now >= limit:
+        raise PastCutoff()
+
+
+def family_can_change(booking, now=None, settings=None):
+    """Vrai si la famille peut encore déplacer ou annuler en ligne."""
+    now = now or timeutils.now()
+    if booking.status != Booking.Status.CONFIRMED:
+        return False
+    try:
+        _check_family_cutoff(booking, now, settings)
+    except PastCutoff:
+        return False
+    return True
+
+
+def _snapshot(booking):
+    return {
+        "teacher": booking.teacher.display_name,
+        "starts_at": booking.starts_at.isoformat(),
+        "ends_at": booking.ends_at.isoformat(),
+        "student_last_name": booking.student_last_name,
+        "student_first_name": booking.student_first_name,
+        "instrument": booking.instrument,
+        "class_name": booking.class_name,
+        "email": booking.email,
+        "phone": booking.phone,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Création
+# ---------------------------------------------------------------------------
+
+
+def create_booking(*, teacher_id, starts_at, student, idempotency_key=None, actor=None, now=None):
+    """Réserve un créneau. Renvoie (booking, created).
+
+    Si idempotency_key a déjà servi, renvoie la réservation existante sans en
+    créer une autre (double clic, renvoi du formulaire).
+    """
+    now = now or timeutils.now()
+    actor = actor or Actor.family()
+    settings = SiteSettings.load()
+    if idempotency_key:
+        existing = Booking.objects.select_related("teacher").filter(idempotency_key=idempotency_key).first()
+        if existing:
+            return existing, False
+    try:
+        with transaction.atomic():
+            # Verrou par professeur : les réservations d'un même professeur passent une par une.
+            teacher = Teacher.objects.select_for_update().filter(pk=teacher_id, active=True).first()
+            if teacher is None:
+                raise SlotUnavailable("Ce professeur ne propose plus de rendez-vous en ligne.")
+            slot = availability.find_slot(teacher, starts_at, now=now, settings=settings)
+            if slot is None:
+                raise SlotUnavailable()
+            email = student.email.strip().lower()
+            if settings.max_active_bookings_per_email:
+                active = Booking.objects.filter(
+                    email=email, status=Booking.Status.CONFIRMED, starts_at__gt=now
+                ).count()
+                if active >= settings.max_active_bookings_per_email:
+                    raise LimitReached()
+            booking = Booking.objects.create(
+                teacher=teacher,
+                starts_at=slot.starts_at,
+                ends_at=slot.ends_at,
+                student_last_name=student.student_last_name.strip(),
+                student_first_name=student.student_first_name.strip(),
+                email=email,
+                instrument=student.instrument.strip(),
+                class_name=student.class_name.strip(),
+                phone=student.phone.strip(),
+                idempotency_key=idempotency_key or None,
+                source=Booking.Source.PUBLIC if actor.type == BookingEvent.ActorType.FAMILY else Booking.Source.STAFF,
+            )
+            tokens.issue_link(booking)
+            record_event(booking, actor, BookingEvent.Action.CREATED, _snapshot(booking))
+            _family_email("family_confirmation", booking, "v1")
+            mail.notify_teacher(booking, "created", actor=actor.user)
+            return booking, True
+    except IntegrityError as exc:
+        name = _constraint_name(exc)
+        if idempotency_key and "idempotency" in name:
+            existing = Booking.objects.select_related("teacher").filter(idempotency_key=idempotency_key).first()
+            if existing:
+                return existing, False
+        if name == "booking_no_overlap" or "idempotency" in name:
+            raise SlotUnavailable() from exc
+        raise
+
+
+# ---------------------------------------------------------------------------
+# Déplacement, annulation, modification, présence
+# ---------------------------------------------------------------------------
+
+
+def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teacher_id=None, now=None):
+    """Déplace un rendez-vous vers un créneau libre, en conservant sa durée."""
+    now = now or timeutils.now()
+    by_family = actor.type == BookingEvent.ActorType.FAMILY
+    try:
+        with transaction.atomic():
+            booking = _lock(booking_id)
+            _check_version(booking, expected_version)
+            if booking.status != Booking.Status.CONFIRMED:
+                raise InvalidStatus()
+            if by_family:
+                _check_family_cutoff(booking, now)
+                new_teacher_id = None
+            target_id = new_teacher_id or booking.teacher_id
+            target = Teacher.objects.select_for_update().filter(pk=target_id).first()
+            if target is None or (by_family and not target.active):
+                raise SlotUnavailable()
+            slot = availability.find_slot(
+                target,
+                new_starts_at,
+                duration=booking.duration,
+                now=now,
+                exclude_booking_id=booking.pk,
+                enforce_horizon=by_family,
+            )
+            if slot is None:
+                raise SlotUnavailable()
+            before = {
+                "teacher": booking.teacher.display_name,
+                "starts_at": booking.starts_at.isoformat(),
+                "ends_at": booking.ends_at.isoformat(),
+            }
+            booking.teacher = target
+            booking.starts_at = slot.starts_at
+            booking.ends_at = slot.ends_at
+            booking.version += 1
+            booking.save()
+            record_event(
+                booking,
+                actor,
+                BookingEvent.Action.MOVED,
+                {
+                    "avant": before,
+                    "après": {
+                        "teacher": target.display_name,
+                        "starts_at": slot.starts_at.isoformat(),
+                        "ends_at": slot.ends_at.isoformat(),
+                    },
+                },
+            )
+            _cancel_pending_reminders(booking)
+            _family_email("family_moved", booking, f"v{booking.version}")
+            mail.notify_teacher(booking, "moved", actor=actor.user)
+            return booking
+    except IntegrityError as exc:
+        if _constraint_name(exc) == "booking_no_overlap":
+            raise SlotUnavailable() from exc
+        raise
+
+
+def cancel_booking(*, booking_id, expected_version, actor, reason="", notify_family=True, now=None):
+    now = now or timeutils.now()
+    with transaction.atomic():
+        booking = _lock(booking_id)
+        _check_version(booking, expected_version)
+        if booking.status != Booking.Status.CONFIRMED:
+            raise InvalidStatus()
+        if actor.type == BookingEvent.ActorType.FAMILY:
+            _check_family_cutoff(booking, now)
+        booking.status = Booking.Status.CANCELLED
+        booking.cancelled_at = now
+        booking.cancellation_reason = (reason or "").strip()[:300]
+        booking.version += 1
+        booking.save()
+        record_event(booking, actor, BookingEvent.Action.CANCELLED, {"motif": booking.cancellation_reason})
+        _cancel_pending_reminders(booking)
+        if notify_family:
+            _family_email("family_cancelled", booking, f"v{booking.version}")
+        mail.notify_teacher(booking, "cancelled", actor=actor.user)
+        return booking
+
+
+def update_booking(*, booking_id, expected_version, actor, changes, allow_contacts):
+    """Modifie les informations de l'élève (et les coordonnées si l'agent y est habilité)."""
+    with transaction.atomic():
+        booking = _lock(booking_id)
+        _check_version(booking, expected_version)
+        if booking.status == Booking.Status.CANCELLED:
+            raise InvalidStatus()
+        diff = {}
+        for field, value in changes.items():
+            if field not in EDITABLE_FIELDS:
+                raise BookingError("Champ non modifiable.")
+            if field in CONTACT_FIELDS and not allow_contacts:
+                raise BookingError("Vous n'êtes pas habilité à modifier les coordonnées.")
+            value = (value or "").strip()
+            if field == "email":
+                value = value.lower()
+            old = getattr(booking, field)
+            if value != old:
+                diff[field] = [old, value]
+                setattr(booking, field, value)
+        if not diff:
+            return booking, {}
+        booking.version += 1
+        booking.save()
+        record_event(booking, actor, BookingEvent.Action.UPDATED, diff)
+        if "email" in diff and booking.status == Booking.Status.CONFIRMED:
+            # Nouvelle adresse : on lui envoie la confirmation et un nouveau lien.
+            tokens.issue_link(booking)
+            _family_email("family_confirmation", booking, f"v{booking.version}")
+        return booking, diff
+
+
+def set_attendance(*, booking_id, expected_version, actor, status, now=None):
+    now = now or timeutils.now()
+    allowed = {Booking.Status.ATTENDED, Booking.Status.ABSENT, Booking.Status.CONFIRMED}
+    if status not in allowed:
+        raise BookingError("Statut de présence invalide.")
+    with transaction.atomic():
+        booking = _lock(booking_id)
+        _check_version(booking, expected_version)
+        if booking.status == Booking.Status.CANCELLED:
+            raise InvalidStatus()
+        if booking.starts_at > now:
+            raise InvalidStatus("La présence se renseigne une fois le rendez-vous commencé.")
+        if booking.status == status:
+            return booking
+        before = booking.status
+        booking.status = status
+        booking.version += 1
+        booking.save()
+        record_event(booking, actor, BookingEvent.Action.ATTENDANCE, {"avant": before, "après": status})
+        return booking
+
+
+def revoke_link(*, booking_id, actor, send_new=False):
+    with transaction.atomic():
+        booking = _lock(booking_id)
+        tokens.revoke_links(booking)
+        record_event(booking, actor, BookingEvent.Action.LINK_REVOKED)
+        if send_new:
+            tokens.issue_link(booking)
+            record_event(booking, actor, BookingEvent.Action.LINK_SENT)
+            nonce = BookingEvent.objects.filter(booking=booking).count()
+            _family_email("family_new_link", booking, f"link{nonce}")
+        return booking
+
+
+# ---------------------------------------------------------------------------
+# Fermetures (absence d'un professeur, EF-15)
+# ---------------------------------------------------------------------------
+
+
+def bookings_in_period(teacher_id, starts_at, ends_at):
+    return list(
+        Booking.objects.select_related("teacher")
+        .filter(
+            teacher_id=teacher_id,
+            status=Booking.Status.CONFIRMED,
+            starts_at__lt=ends_at,
+            ends_at__gt=starts_at,
+        )
+        .order_by("starts_at")
+    )
+
+
+def create_closure(*, teacher_id, starts_at, ends_at, reason, actor, cancel_bookings, now=None):
+    """Crée une fermeture. Si demandé, annule les rendez-vous concernés et prévient les familles."""
+    now = now or timeutils.now()
+    with transaction.atomic():
+        closure = AvailabilityException.objects.create(
+            teacher_id=teacher_id,
+            kind=AvailabilityException.Kind.CLOSED,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            reason=(reason or "").strip()[:200],
+            created_by=actor.user,
+        )
+        cancelled = []
+        if cancel_bookings:
+            for booking in bookings_in_period(teacher_id, starts_at, ends_at):
+                if booking.starts_at <= now:
+                    continue
+                cancelled.append(
+                    cancel_booking(
+                        booking_id=booking.pk,
+                        expected_version=None,
+                        actor=actor,
+                        reason=reason or "Absence du professeur",
+                        now=now,
+                    )
+                )
+        return closure, cancelled

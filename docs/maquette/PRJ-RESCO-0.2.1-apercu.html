@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#542d45">
+    <meta name="color-scheme" content="light">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description" content="Réservation des rendez-vous d’accompagnement musical du Conservatoire de Montluçon.">
+    <title>Réserver un accompagnement · Conservatoire de Montluçon</title>
+    <style>@charset "UTF-8";
+*{box-sizing:border-box} :root{--ink:#28262a;--muted:#68656d;--faint:#858089;--plum:#542d45;--plum-dark:#3b1f30;--plum-wash:#f2eaf0;--green:#326652;--green-wash:#edf4ef;--paper:#f7f6f2;--white:#fff;--line:#e2dfe3;--red:#a82e3c;--red-wash:#fbeef0;--amber:#86591a;--amber-wash:#fbf3e5;--radius:14px;--shadow:0 4px 20px #30213306;--focus:#8b5d81} html{font-family:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,Arial,sans-serif;color:var(--ink);background:var(--paper);font-size:15px;line-height:1.5;scroll-behavior:smooth}body{margin:0;min-height:100vh;display:flex;flex-direction:column}button,input,select,textarea{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}a{color:var(--plum);text-decoration:none}a:hover{text-decoration:underline}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:3px}button svg,a svg,.icon{width:19px;height:19px;flex:0 0 auto;vertical-align:middle}p{margin:0 0 1rem}h1,h2,h3,h4{line-height:1.2;margin:0 0 .7rem;font-weight:650;letter-spacing:-.025em}h1{font-size:clamp(1.65rem,3vw,2.25rem)}h2{font-size:1.25rem}h3{font-size:1.08rem}strong{font-weight:650}.hidden{display:none!important}.sr-only{position:absolute!important;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.skip-link{position:fixed;top:-80px;left:15px;z-index:200;padding:12px 18px;background:var(--white);border:2px solid var(--plum);border-radius:8px}.skip-link:focus{top:12px}.site-header{height:90px;background:var(--white);border-bottom:1px solid var(--line)}.header-inner{max-width:1280px;height:100%;margin:0 auto;padding:0 36px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:13px;color:var(--plum);flex-shrink:0}.brand:hover{text-decoration:none}.brand-mark{width:46px;height:48px;background:var(--plum);color:#fff;border-radius:8px 8px 18px 8px;display:grid;place-items:center}.brand-mark svg{width:34px;height:34px}.brand strong{font-size:19px;display:block;letter-spacing:-.045em;line-height:1.25}.brand-town{font-size:10px;display:block;letter-spacing:.23em;margin-top:4px;font-weight:700}.header-nav{display:flex;align-items:center;gap:20px;font-size:13px}.header-nav .nav-current{font-weight:650}.header-user{max-width:165px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}.demo-bar{padding:8px 24px;background:#eee9ef;border-bottom:1px solid #ded4df;color:#514653;font-size:11px}.demo-inner{max-width:1208px;margin:auto;display:flex;gap:16px;align-items:center;justify-content:space-between}.demo-copy{display:flex;align-items:center;gap:8px}.demo-tag{font-size:10px;letter-spacing:.1em;font-weight:750;border:1px solid #b0a0b4;border-radius:4px;padding:2px 6px;white-space:nowrap}.demo-switch{display:flex;align-items:center;gap:8px;white-space:nowrap}.demo-switch select{font-size:11px;padding:4px 25px 4px 8px;min-height:30px;max-width:220px;background:#faf8fa;border:1px solid #c9bdcb;border-radius:5px}.notifications{max-width:1208px;width:calc(100% - 72px);margin:0 auto;position:relative}.toast{margin-top:14px;padding:12px 16px;display:flex;align-items:flex-start;gap:10px;border:1px solid #b7d0c0;border-radius:9px;background:var(--green-wash);font-size:13px;color:#27523c}.toast.error{background:var(--red-wash);border-color:#e9bcc2;color:#832331}.toast .icon-button{margin-left:auto;margin-top:-5px;margin-bottom:-5px}.toast-text{flex:1}main{flex:1;outline:none}.page{max-width:1280px;margin:auto;padding:38px 36px 50px}.page-heading{margin-bottom:25px;display:flex;align-items:flex-start;justify-content:space-between;gap:20px}.page-heading p{font-size:14px;color:var(--muted);margin:9px 0 0;max-width:690px}.eyebrow{display:flex;align-items:center;gap:7px;text-transform:uppercase;font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:700;margin-bottom:12px}.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green)}.heading-aside{font-size:11px;color:var(--muted);text-align:right;max-width:185px;padding-top:7px;line-height:1.6}.steps{display:flex;align-items:center;gap:0;flex-wrap:wrap;margin:0 0 26px;list-style:none;padding:0}.step{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}.step:not(:last-child)::after{content:"";width:42px;height:1px;background:var(--line);margin:0 17px 0 9px}.step-number{height:24px;width:24px;border:1px solid #ccc6ce;border-radius:50%;display:grid;place-items:center;font-size:11px}.step.active{color:var(--plum);font-weight:650}.step.active .step-number{background:var(--plum);border-color:var(--plum);color:white}.step.complete .step-number{background:var(--green-wash);color:var(--green);border-color:#bdd1c3}.reservation-layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:24px;align-items:start}.panel{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}.panel-padded{padding:24px}.panel-head{display:flex;justify-content:space-between;gap:15px;align-items:center;padding:21px 24px;border-bottom:1px solid var(--line)}.panel-head h2,.panel-head h3{margin:0}.panel-head .overline{margin-bottom:5px}.subtle{color:var(--muted);font-size:13px}.small{font-size:12px}.tiny{font-size:11px}.overline{font-size:10px;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:var(--muted)}.date-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.date-toolbar h2{margin:0;text-transform:capitalize;font-size:17px}.date-tools{display:flex;gap:6px;align-items:center}.date-tools input{max-width:155px;font-size:12px;min-height:36px;padding:7px 9px}.icon-button{padding:7px;border:1px solid transparent;border-radius:7px;background:transparent;display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;color:var(--muted)}.icon-button:hover{background:var(--paper);color:var(--plum)}.icon-button.bordered{border-color:var(--line);background:var(--white)}.week-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}.day-button{display:flex;align-items:center;flex-direction:column;gap:4px;background:var(--white);border:1px solid var(--line);border-radius:10px;padding:10px 4px;color:var(--muted);min-height:69px}.day-button .day-name{text-transform:uppercase;letter-spacing:.08em;font-size:10px}.day-button .day-number{font-size:20px;color:var(--ink);font-weight:550;line-height:1.1}.day-button:hover:not(:disabled){border-color:var(--plum);background:#fbf9fb}.day-button.selected{background:var(--plum);border-color:var(--plum);color:#e5d7e1}.day-button.selected .day-number{color:#fff}.day-button.today:not(.selected){border-color:#beb0be}.availability-filters{display:flex;align-items:center;gap:11px;padding:20px 0 14px}.availability-filters label{font-size:12px;white-space:nowrap;color:var(--muted)}.availability-filters select{flex:1;font-size:12px;min-height:38px}.availability-caption{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--muted);padding:0 1px 13px}.availability-caption span:first-child{color:var(--green)}.teacher-cards{display:grid;grid-template-columns:1fr;gap:13px}.teacher-card{border:1px solid var(--line);border-radius:11px;padding:17px}.teacher-card-header{display:flex;align-items:center;gap:12px;margin-bottom:15px}.avatar{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;font-size:12px;letter-spacing:.02em;font-weight:650;background:var(--plum-wash);color:var(--plum);flex-shrink:0}.avatar.tone-green{background:var(--green-wash);color:var(--green)}.avatar.tone-blue{background:#edf0f8;color:#425780}.avatar.tone-gold{background:#f7efe2;color:#795c2e}.teacher-name{font-size:13px;font-weight:650}.teacher-discipline{font-size:11px;color:var(--muted);margin-top:2px}.teacher-card-header .duration-pill{margin-left:auto}.duration-pill{font-size:10px;padding:4px 7px;background:var(--paper);border-radius:5px;color:var(--muted);white-space:nowrap}.slot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:7px}.slot-button{border:1px solid #cbdacd;border-radius:7px;min-height:39px;padding:8px 7px;background:#f9fcf9;color:#31563e;font-size:12px;display:flex;align-items:center;justify-content:center;gap:5px}.slot-button:hover{border-color:var(--green);background:var(--green-wash)}.slot-button.selected{background:var(--green);border-color:var(--green);color:#fff}.slot-button .slot-end{font-size:10px;opacity:.75}.select-help{background:#f1f3ed;padding:24px;border-radius:var(--radius);border:1px solid #dce3d7;position:sticky;top:20px}.help-symbol{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid #c6d3c2;border-radius:10px;color:var(--green);margin-bottom:17px;background:#f8faf5}.help-symbol svg{width:21px;height:21px}.select-help h2{font-size:17px;margin-bottom:10px}.select-help p{font-size:12px;line-height:1.7;color:#56624f}.help-list{list-style:none;margin:22px 0 0;padding:18px 0 0;border-top:1px solid #d4dfce;display:grid;gap:15px}.help-list li{display:flex;gap:10px;color:#4d604b;font-size:12px}.help-list svg{width:17px;height:17px;flex:0 0 auto;margin-top:1px}.form-panel{position:sticky;top:20px;overflow:hidden}.selected-summary{background:var(--plum-wash);padding:20px 22px;border-bottom:1px solid #e3d7e1}.selected-summary .teacher-name{font-size:14px;margin:7px 0}.selected-summary .summary-time{font-size:18px;font-weight:650;color:var(--plum);margin-top:6px}.selected-summary .summary-date{font-size:12px;text-transform:capitalize;color:#665062}.form-content{padding:21px}.field{display:flex;flex-direction:column;gap:6px;min-width:0;margin-bottom:15px}.field label,.field-label{font-size:12px;font-weight:600;color:#46404a}.field label .optional{font-weight:400;color:var(--muted);font-size:11px}.field-help{font-size:11px;line-height:1.5;color:var(--muted)}input,select,textarea{display:block;border:1px solid #cfcbd2;border-radius:7px;background:#fff;color:var(--ink);width:100%;padding:9px 11px;min-height:41px;font-size:13px;line-height:1.4}select{padding-right:30px}textarea{resize:vertical;min-height:88px}input::placeholder,textarea::placeholder{color:#908a94;opacity:1}input[type=checkbox]{width:17px;height:17px;min-height:17px;accent-color:var(--plum);margin:1px 0 0}input[type=color]{height:41px;padding:5px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 13px}.form-grid .span-2{grid-column:1/-1}.checkbox-row{display:flex;align-items:flex-start;gap:9px;font-size:12px;margin:10px 0 18px}.checkbox-row label{line-height:1.5}.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:10px 15px;border:1px solid var(--plum);border-radius:7px;background:var(--plum);color:#fff;font-size:12px;font-weight:600;line-height:1.3;text-decoration:none;transition:background .15s,border-color .15s}.button:hover{background:var(--plum-dark);border-color:var(--plum-dark);text-decoration:none}.button.secondary{background:#fff;color:var(--plum);border-color:#d3c8d1}.button.secondary:hover{background:var(--plum-wash);border-color:#a88fa2}.button.quiet{border-color:var(--line);background:transparent;color:var(--muted)}.button.quiet:hover{background:var(--paper);color:var(--ink)}.button.danger{background:var(--red);border-color:var(--red);color:#fff}.button.danger:hover{background:#81232e}.button.danger-quiet{color:var(--red);background:#fff;border-color:#e2c0c5}.button.danger-quiet:hover{background:var(--red-wash)}.button.green{background:var(--green);border-color:var(--green)}.button.green:hover{background:#244d3e}.button.small-button{min-height:33px;padding:7px 10px;font-size:11px}.button.full{width:100%}.text-button{border:0;background:none;color:var(--plum);font-size:12px;padding:0;display:inline-flex;align-items:center;gap:5px;min-height:26px}.text-button:hover{text-decoration:underline}.form-note{font-size:10px;color:var(--muted);margin:13px 0 0;line-height:1.7}.inline-error{padding:10px 12px;background:var(--red-wash);border:1px solid #e9c7cc;border-radius:7px;color:#882637;font-size:12px;margin-bottom:15px}.inline-notice{padding:12px 14px;background:var(--green-wash);border:1px solid #c8dbce;border-radius:8px;color:#355b42;font-size:12px;margin-bottom:18px;line-height:1.6}.inline-warning{padding:12px 14px;background:var(--amber-wash);border:1px solid #e6d3b3;border-radius:8px;color:#785019;font-size:12px;margin-bottom:18px;line-height:1.6}.summary-list{margin:0;display:grid;gap:12px}.summary-list>div{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;font-size:12px}.summary-list dt{color:var(--muted);flex-shrink:0}.summary-list dd{margin:0;text-align:right;overflow-wrap:anywhere;font-weight:500}.summary-divider{border:0;border-top:1px solid var(--line);margin:18px 0}.button-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.button-row.end{justify-content:flex-end}.button-row.spread{justify-content:space-between}.review-actions{display:grid;gap:10px;margin-top:20px}.empty-state{text-align:center;padding:36px 20px;background:#fbfafb;border:1px dashed #d9d3dc;border-radius:10px}.empty-state .empty-icon{color:#948291;margin-bottom:11px}.empty-state .empty-icon svg{width:31px;height:31px}.empty-state h3{font-size:15px}.empty-state p{font-size:12px;color:var(--muted);max-width:440px;margin:8px auto 17px;line-height:1.7}.empty-state p:last-child{margin-bottom:0}.loading-state{display:flex;align-items:center;justify-content:center;gap:11px;padding:36px;color:var(--muted);font-size:13px}.spinner{display:inline-block;width:18px;height:18px;border:2px solid #ded5df;border-top-color:var(--plum);border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0}.initial-loading{display:flex;justify-content:center;align-items:center;gap:12px;padding:90px 20px;color:var(--muted);font-size:14px}@keyframes spin{to{transform:rotate(360deg)}}.success-layout{max-width:760px;margin:5px auto 40px}.success-banner{padding:31px 35px;background:var(--green-wash);border-bottom:1px solid #d2e2d6}.success-icon{display:grid;place-items:center;background:var(--green);color:#fff;border-radius:50%;height:42px;width:42px;margin-bottom:20px}.success-icon svg{width:23px;height:23px}.success-banner h1{font-size:25px;color:#284f39}.success-banner p{color:#44604b;font-size:13px;margin:0;line-height:1.7}.success-body{padding:27px 35px}.reference{font-size:10px;text-transform:uppercase;color:var(--muted);letter-spacing:.08em;margin-bottom:20px}.personal-layout{max-width:830px;margin:auto}.personal-card{overflow:hidden}.personal-content{padding:26px}.personal-actions{border-top:1px solid var(--line);padding:20px 26px;display:flex;gap:10px;align-items:center;justify-content:flex-end;background:#fcfbfc}.status-badge{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:600;padding:4px 8px;border-radius:5px;white-space:nowrap;background:#edf1f7;color:#49607b}.status-badge.confirmed,.status-badge.upcoming,.status-badge.pending{background:#edf1f7;color:#49607b}.status-badge.attended,.status-badge.accepted,.status-badge.captured,.status-badge.active{background:var(--green-wash);color:var(--green)}.status-badge.absent,.status-badge.failed,.status-badge.error,.status-badge.dead{background:var(--red-wash);color:#a03241}.status-badge.cancelled,.status-badge.revoked,.status-badge.inactive,.status-badge.skipped{background:#f0eef1;color:#736b78}.status-badge.unrecorded,.status-badge.queued,.status-badge.running,.status-badge.processing,.status-badge.sending,.status-badge.uncertain{background:var(--amber-wash);color:#8a5b1b}.internal-page{max-width:1380px}.internal-heading{margin-bottom:22px}.role-badge{font-size:10px;border:1px solid #d3c7d2;color:var(--plum);border-radius:5px;padding:4px 8px;white-space:nowrap}.management-layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:26px;align-items:start}.side-nav{display:grid;gap:5px;padding:4px 0}.side-nav button{border:0;background:transparent;border-radius:8px;display:flex;align-items:center;gap:10px;padding:12px 13px;text-align:left;color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap;min-height:42px}.side-nav button:hover{background:#efedf0;color:var(--plum)}.side-nav button.active{background:var(--plum-wash);color:var(--plum);font-weight:650}.nav-note{border-top:1px solid var(--line);margin:15px 8px 0;padding-top:15px;font-size:10px;color:var(--muted);line-height:1.7}.view-title{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;margin-bottom:20px}.view-title h2{font-size:20px;margin-bottom:6px}.view-title p{font-size:12px;color:var(--muted);margin:0}.filter-bar{display:flex;gap:11px;flex-wrap:wrap;align-items:flex-end;padding:16px 20px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:16px}.filter-bar .field{margin:0;flex:1;min-width:130px}.filter-bar .field.narrow{flex:0 1 146px}.filter-bar input,.filter-bar select{font-size:12px;min-height:37px;padding:7px 9px}.filter-bar label{font-size:10px}.filter-bar .button{min-height:37px}.table-panel{overflow:hidden}.table-scroll{overflow:auto;width:100%;overscroll-behavior-x:contain}table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}th{color:var(--muted);font-size:10px;letter-spacing:.035em;font-weight:600;padding:13px 17px;background:#faf9fb;border-bottom:1px solid var(--line);white-space:nowrap}td{padding:14px 17px;border-bottom:1px solid #eeebef;vertical-align:middle}tr:last-child td{border-bottom:0}tbody tr:hover{background:#fdfbfc}.cell-primary{font-size:12px;font-weight:600;margin-bottom:3px}.cell-secondary{font-size:10px;color:var(--muted);line-height:1.6}.cell-nowrap{white-space:nowrap}.table-actions{white-space:nowrap;text-align:right}.table-footer{border-top:1px solid var(--line);padding:12px 18px;font-size:10px;color:var(--muted);display:flex;gap:15px;justify-content:space-between}.contact-cell{max-width:220px;overflow-wrap:anywhere}.contact-hidden{font-size:10px;color:var(--faint)}.section-stack{display:grid;gap:20px}.rule-top{display:flex;align-items:end;gap:20px;padding:20px 22px;flex-wrap:wrap}.rule-top .field{margin:0;flex:1;min-width:150px}.duration-form{display:flex;align-items:flex-end;gap:10px}.duration-form .field{max-width:160px}.rule-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 16px}.rule-list{display:grid;gap:10px}.rule-row{display:flex;gap:15px;align-items:center;padding:17px 20px;border:1px solid var(--line);border-radius:10px;background:white}.rule-kind{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:37px;height:37px;border-radius:9px;color:var(--plum);background:var(--plum-wash)}.rule-kind.closure{color:#8b5b25;background:var(--amber-wash)}.rule-kind.opening{color:var(--green);background:var(--green-wash)}.rule-kind svg{width:19px;height:19px}.rule-description{flex:1;min-width:0}.rule-description h3{font-size:12px;margin:0 0 5px}.rule-description p{font-size:11px;color:var(--muted);margin:0;line-height:1.6;overflow-wrap:anywhere}.rule-actions{display:flex;gap:4px}.stats-presets{display:flex;gap:8px;margin-bottom:13px;flex-wrap:wrap}.stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.stat-card{background:#fff;border:1px solid var(--line);border-radius:11px;padding:20px}.stat-card.featured{background:var(--plum);color:#fff;border-color:var(--plum)}.stat-label{font-size:11px;color:var(--muted);line-height:1.5}.featured .stat-label{color:#e1d4dd}.stat-number{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-.04em;margin:10px 0 5px}.stat-context{font-size:10px;color:var(--muted)}.featured .stat-context{color:#d6c3d1}.stat-number.green-text{color:var(--green)}.stat-number.red-text{color:var(--red)}.explainer{padding:21px 24px;margin-top:20px;font-size:12px;line-height:1.75;color:var(--muted)}.explainer h3{font-size:13px;color:var(--ink);margin-bottom:9px}.explainer p:last-child{margin-bottom:0}.admin-tabs{display:flex;gap:5px;border-bottom:1px solid var(--line);margin-bottom:20px}.admin-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;padding:11px 14px;color:var(--muted);font-size:12px}.admin-tabs button.active{border-bottom-color:var(--plum);color:var(--plum);font-weight:650}.settings-form{padding:24px;max-width:780px}.settings-section{padding-bottom:20px;margin-bottom:24px;border-bottom:1px solid var(--line)}.settings-section h3{font-size:15px;margin-bottom:17px}.settings-section:last-of-type{margin-bottom:0}.mail-captures{display:grid;gap:10px}.capture-card{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}.capture-card summary{list-style:none;cursor:pointer;padding:17px 19px;display:flex;gap:13px;align-items:center}.capture-card summary::-webkit-details-marker{display:none}.capture-card summary::after{content:"+";font-size:20px;color:var(--muted);margin-left:auto}.capture-card[open] summary::after{content:"−"}.capture-body{border-top:1px solid var(--line);padding:20px;white-space:pre-wrap;font-family:inherit;overflow-wrap:anywhere;font-size:12px;line-height:1.8;background:#fcfbfc}.capture-body a{display:inline-flex;padding:3px 8px;border:1px solid #d4c4d1;border-radius:5px;background:var(--plum-wash);font-weight:600}.capture-title{font-size:12px;font-weight:600;display:block}.mail-section-title{font-size:15px;margin:24px 0 13px}.mail-error{max-width:230px;font-size:10px;color:var(--red);line-height:1.5;overflow-wrap:anywhere}.login-layout{max-width:430px;margin:25px auto 65px}.login-layout h1{font-size:25px}.login-layout .panel{padding:30px}.login-header{text-align:center;margin-bottom:28px}.login-header p{font-size:12px;color:var(--muted);margin-top:10px}.login-footer{text-align:center;margin-top:20px;font-size:11px;color:var(--muted)}dialog{width:calc(100% - 32px);max-width:600px;padding:0;border:1px solid #d8d1db;border-radius:14px;background:#fff;color:var(--ink);box-shadow:0 20px 90px #24132b33;max-height:calc(100vh - 40px);overflow:auto}dialog::backdrop{background:#26202d80;backdrop-filter:blur(2px)}.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:15px;border-bottom:1px solid var(--line);padding:19px 23px}.dialog-head h2{font-size:18px;margin:0}.dialog-body{padding:23px}.dialog-body>p{font-size:13px;color:var(--muted);line-height:1.7}.dialog-actions{display:flex;justify-content:flex-end;gap:9px;padding:17px 23px;border-top:1px solid var(--line);background:#fcfbfc;flex-wrap:wrap}.dialog-actions .action-left{margin-right:auto}.dialog-errors:empty{display:none}.dialog-errors{padding:15px 23px 0}.modal-booking-meta{padding:13px 15px;background:var(--paper);border-radius:8px;margin-bottom:20px;font-size:12px;line-height:1.7}.modal-booking-meta strong{display:block}.move-date-row{display:flex;gap:12px;align-items:end;margin-bottom:12px}.move-date-row .field{flex:1;margin:0}.move-slots{margin-top:15px;min-height:40px}.move-selection{margin-top:16px;font-size:12px;color:var(--green);padding:11px 13px;background:var(--green-wash);border-radius:7px}.audit-list{display:grid;gap:0;list-style:none;margin:0;padding:0}.audit-list li{position:relative;margin-left:6px;padding:0 0 19px 22px;border-left:1px solid #ded4df}.audit-list li:last-child{border-left-color:transparent;padding-bottom:0}.audit-list li::before{content:"";width:7px;height:7px;border-radius:50%;position:absolute;top:5px;left:-4px;background:#8e6885}.audit-action{font-size:12px;font-weight:600}.audit-meta{font-size:10px;color:var(--muted);margin-top:3px}.audit-detail{font-size:11px;line-height:1.6;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}.affected-list{font-size:12px;line-height:1.7;margin:10px 0 0;padding-left:18px}.site-footer{border-top:1px solid var(--line);color:var(--muted);font-size:10px;background:#f5f4f0}.site-footer>div{max-width:1280px;margin:auto;padding:19px 36px;display:flex;gap:20px;justify-content:space-between;align-items:center}.footer-links{display:flex;gap:18px;align-items:center}.footer-links .text-button{font-size:10px;color:var(--muted)}.footer-dot{padding:0 6px}.noscript{padding:25px;margin:20px;border:1px solid var(--red);background:var(--red-wash)}.break-anywhere{overflow-wrap:anywhere}.muted{color:var(--muted)}.m0{margin:0}.mt12{margin-top:12px}.mt20{margin-top:20px}.mb0{margin-bottom:0}.mb12{margin-bottom:12px}.count-pill{display:inline-block;font-size:10px;font-weight:600;color:var(--muted);background:var(--paper);border-radius:20px;padding:4px 8px;white-space:nowrap}
+@media(min-width:1180px){.teacher-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-card-header{gap:9px}.teacher-card .avatar{height:33px;width:33px;font-size:11px}.teacher-card .teacher-name{font-size:12px}.teacher-card .duration-pill{font-size:9px}.teacher-card .slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1050px){.reservation-layout{grid-template-columns:minmax(0,1fr) 320px;gap:20px}.header-inner,.page{padding-left:25px;padding-right:25px}.notifications{width:calc(100% - 50px)}.management-layout{grid-template-columns:155px minmax(0,1fr);gap:20px}.side-nav button{padding-left:10px;gap:8px;font-size:11px}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filter-bar{padding:14px}.heading-aside{display:none}.panel-padded{padding:20px}}
+@media(max-width:800px){.site-header{height:76px}.header-inner{padding:0 20px}.header-nav{gap:14px;font-size:11px}.header-user{display:none}.brand strong{font-size:17px}.brand-mark{width:39px;height:41px}.brand-town{font-size:9px}.page{padding:28px 20px 36px}.page-heading{margin-bottom:22px}.reservation-layout{grid-template-columns:1fr}.select-help{position:static;padding:20px}.help-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:16px;padding-top:16px}.help-list li{font-size:11px}.select-help .help-symbol{display:none}.select-help h2{font-size:15px}.select-help p{margin-bottom:0}.form-panel{position:static}.teacher-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-card{padding:14px}.teacher-card-header{gap:8px}.teacher-card .avatar{width:30px;height:30px;font-size:10px}.teacher-card .teacher-name{font-size:12px}.teacher-card .duration-pill{display:none}.teacher-card .slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.form-content .form-grid{grid-template-columns:1fr 1fr}.form-panel .form-content{padding:23px}.management-layout{display:block}.side-nav{display:flex;overflow:auto;gap:4px;margin:0 0 24px;padding:0 0 5px;scrollbar-width:thin}.side-nav button{padding:10px 12px;flex-shrink:0}.nav-note{display:none}.internal-heading{margin-bottom:18px}.notifications{width:calc(100% - 40px)}.site-footer>div{padding:17px 20px}.demo-bar{padding:7px 20px}.demo-copy .demo-description{max-width:240px}.demo-switch label{display:none}.filter-bar .field{min-width:120px}.table-scroll table{min-width:640px}.view-title h2{font-size:18px}.success-layout{margin-top:0}.personal-actions{justify-content:flex-start}}
+@media(max-width:520px){html{font-size:14px}.header-inner{padding:0 16px}.brand{gap:9px}.brand strong{font-size:15px}.brand-town{font-size:8px;letter-spacing:.19em}.brand-mark{width:35px;height:38px}.brand-mark svg{width:29px;height:29px}.header-nav{gap:10px}.header-nav .button{font-size:10px;padding:8px 10px;min-height:34px}.header-nav .nav-reserve{display:none}.page{padding:24px 15px 30px}.page-heading{gap:10px;display:block}.page-heading h1{font-size:25px}.page-heading p{font-size:12px;line-height:1.65}.eyebrow{font-size:9px;margin-bottom:10px}.steps{margin-bottom:21px}.step{font-size:10px;gap:6px}.step-number{height:21px;width:21px;font-size:10px}.step:not(:last-child)::after{width:20px;margin:0 9px 0 3px}.panel-padded{padding:16px}.date-toolbar{flex-wrap:wrap;gap:12px}.date-toolbar h2{font-size:15px}.date-tools{gap:3px}.date-tools input{max-width:130px;font-size:11px}.icon-button{min-width:30px;min-height:30px;padding:5px}.week-strip{gap:5px}.day-button{min-height:60px;padding:8px 3px;border-radius:8px}.day-button .day-name{font-size:9px}.day-button .day-number{font-size:18px}.availability-filters{padding-top:17px}.availability-caption{font-size:10px;gap:7px}.teacher-cards{grid-template-columns:1fr}.teacher-card .teacher-name{font-size:13px}.teacher-card .avatar{height:35px;width:35px;font-size:11px}.teacher-card .duration-pill{display:block;font-size:10px}.teacher-card .slot-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.slot-button{padding:7px 4px;font-size:11px;gap:3px}.slot-button .slot-end{font-size:9px}.teacher-card-header{margin-bottom:12px}.teacher-card{padding:15px}.select-help{padding:18px}.help-list{grid-template-columns:1fr;gap:12px}.help-list li{align-items:center}.help-list svg{margin:0}.selected-summary{padding:18px}.form-panel .form-content{padding:18px}.form-grid{gap:0 11px}.notifications{width:calc(100% - 30px)}.demo-bar{padding:7px 15px}.demo-inner{gap:9px}.demo-copy{gap:6px;align-items:flex-start}.demo-tag{font-size:8px;padding:2px 4px}.demo-description{font-size:9px;line-height:1.45;max-width:145px}.demo-switch select{font-size:10px;max-width:153px;min-height:29px}.site-footer>div{padding:17px 15px;display:block;font-size:9px}.footer-links{margin-top:8px;gap:16px}.footer-links .text-button{font-size:9px}.footer-dot{padding:0 3px}.success-banner{padding:25px 22px}.success-banner h1{font-size:23px}.success-body{padding:23px 22px}.personal-content{padding:20px}.personal-actions{padding:18px 20px}.summary-list>div{font-size:11px;gap:10px}.role-badge{display:inline-block;margin-top:12px}.side-nav{margin-left:-3px;margin-right:-3px}.side-nav button{font-size:11px;padding:9px 11px;gap:7px}.side-nav button svg{width:16px;height:16px}.view-title{flex-wrap:wrap;gap:12px;margin-bottom:17px}.view-title .button-row{width:100%}.filter-bar{gap:10px;padding:13px}.filter-bar .field,.filter-bar .field.narrow{min-width:calc(50% - 10px);flex:1}.filter-bar>.button{width:100%}.filter-bar .field label{font-size:10px}.stat-card{padding:16px}.stat-grid{gap:10px}.stat-number{font-size:29px}.stat-label{font-size:10px}.stat-context{font-size:9px}.rule-top{padding:17px;gap:17px}.rule-top>.field{width:100%;flex:auto}.duration-form{width:100%}.duration-form .field{max-width:none;min-width:120px}.rule-row{padding:14px;gap:10px;flex-wrap:wrap}.rule-kind{height:32px;width:32px}.rule-actions{margin-left:auto}.rule-description h3{font-size:11px}.rule-description p{font-size:10px}.rule-toolbar .button{font-size:10px;gap:5px;padding:8px 10px;min-height:36px}.rule-toolbar{gap:6px}.admin-tabs button{font-size:11px;padding:10px 12px}.settings-form{padding:18px}.settings-form .form-grid{grid-template-columns:1fr}.settings-form .span-2{grid-column:auto}.dialog-head{padding:17px 18px}.dialog-head h2{font-size:16px}.dialog-body{padding:18px}.dialog-actions{padding:15px 18px}.dialog-actions .button{font-size:11px}.dialog-errors{padding:13px 18px 0}.move-date-row{flex-wrap:wrap}.move-date-row .field{min-width:45%}.capture-card summary{padding:15px}.capture-body{padding:16px;font-size:11px}.login-layout{margin:5px auto 30px}.login-layout .panel{padding:25px}.table-footer{font-size:9px;flex-wrap:wrap;gap:5px}.panel-head{padding:17px 18px}.form-content .form-grid{grid-template-columns:1fr 1fr}}
+.teacher-card{border-top:2px solid var(--teacher-color,var(--line))}.status-badge.sent{background:var(--green-wash);color:var(--green)}.embedded .site-header,.embedded .site-footer{display:none}.embedded .page{max-width:1150px;padding-top:25px}.embedded .heading-aside{display:none}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;animation-iteration-count:1!important}.spinner{animation:none;border-top-color:var(--plum);border-right-color:var(--plum)}}
+
+/* Évolution 0.2.0 — parcours guidé et agenda hebdomadaire. */
+.teacher-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:24px}
+.teacher-choice{display:flex;align-items:flex-start;gap:14px;text-align:left;background:var(--white);border:1px solid var(--line);border-radius:11px;padding:20px;color:var(--ink);min-height:140px}
+.teacher-choice:hover{border-color:var(--plum);background:var(--plum-wash)}
+.teacher-choice strong,.teacher-choice .teacher-discipline{display:block}
+.teacher-choice-link{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--plum);margin-top:16px}
+.chosen-teacher{display:flex;align-items:center;gap:12px;padding:15px 19px;margin:0 0 20px;background:var(--white);border:1px solid var(--line);border-radius:10px}
+.chosen-teacher strong,.chosen-teacher .overline{display:block}.chosen-teacher .text-button{margin-left:auto}
+.booking-step{max-width:780px;margin:0 auto}.booking-step .form-content{padding:28px}.booking-step .selected-summary{padding:22px 28px}
+.booking-step .button-row{justify-content:space-between}.booking-recap{display:flex;flex-direction:column;gap:3px;background:var(--paper);padding:15px 18px;border-radius:8px;font-size:13px;margin:8px 0 20px}
+.booking-recap strong{margin-bottom:5px}
+.internal-page #management-content{min-width:0}.internal-page{max-width:1600px}
+.agenda-toolbar{padding:18px;margin-bottom:16px}.agenda-week-nav{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.agenda-week-title{font-weight:650;font-size:15px;min-width:230px;text-align:center}
+.agenda-options{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:17px}.agenda-options .field{margin:0;flex:1;min-width:175px}.agenda-options .field:first-child{flex:0 1 180px}
+.agenda-check{font-size:12px;display:flex;align-items:center;gap:7px;min-height:41px;cursor:pointer}.agenda-check input{width:17px;height:17px;accent-color:var(--plum);margin:0}
+.agenda-view-switch{display:flex;gap:0}.agenda-view-switch button{border-radius:7px 0 0 7px}.agenda-view-switch button+button{border-radius:0 7px 7px 0}
+.agenda-caption{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin:13px 0}.agenda-legend{display:flex;gap:10px 20px;flex-wrap:wrap;margin:12px 0 16px;font-size:12px}
+.agenda-legend span{display:inline-flex;align-items:center;gap:7px}.agenda-legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.agenda-surface{overflow:hidden}.agenda-scroll{overflow:auto;max-height:72vh;min-height:280px;overscroll-behavior:contain;position:relative;scrollbar-gutter:stable}
+.agenda-grid-head,.agenda-grid-body{display:grid;grid-template-columns:var(--agenda-columns,54px repeat(7,minmax(145px,1fr)));min-width:var(--agenda-min-width,1069px)}
+.agenda-grid-head{position:sticky;top:0;z-index:3;background:var(--white);border-bottom:1px solid var(--line)}
+.agenda-day-heading{padding:12px 5px;text-align:center;border-left:1px solid var(--line);display:flex;flex-direction:column;font-size:11px;color:var(--muted)}
+.agenda-day-heading strong{font-size:14px;color:var(--ink);margin:2px 0}.agenda-day-heading small{font-size:10px}.agenda-day-heading.agenda-today{background:var(--plum-wash)}
+.agenda-corner{font-size:10px;display:grid;place-items:center;color:var(--muted);background:var(--white);position:sticky;left:0;z-index:4}
+.agenda-grid-body{position:relative}.agenda-hours{position:sticky;left:0;z-index:2;background:var(--white)}
+.agenda-hours>span{position:absolute;left:4px;font-size:10px;color:var(--muted);padding:3px}
+.agenda-day-column{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0,transparent 71px,#f0edf0 71px,#f0edf0 72px,transparent 72px,transparent 143px,var(--line) 143px,var(--line) 144px)}
+.agenda-event{position:absolute;display:flex;flex-direction:column;gap:1px;padding:4px 6px;border:1px solid var(--line);border-left:3px solid var(--event-color,var(--plum));border-radius:5px;background:#f6f3f6;background:color-mix(in srgb,var(--event-color,var(--plum)) 8%,white);color:var(--ink);font-size:10px;line-height:1.3;text-align:left;overflow:hidden;min-width:0}
+.agenda-event>span:not(.sr-only),.agenda-event>strong{display:block;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%}.agenda-event>strong{font-size:11px}.agenda-event:hover,.agenda-event:focus-visible{z-index:1;border-color:var(--event-color,var(--plum));box-shadow:0 1px 7px #28202b30}.agenda-event .event-time{font-weight:650}.agenda-event .event-teacher{color:#59535c}.agenda-event.is-cancelled{background:var(--paper);border-style:dashed}.agenda-event.is-cancelled>strong{text-decoration:line-through}.agenda-event.compact-event{padding-top:2px;gap:0}
+.agenda-day-list{display:none;padding:6px 20px}.agenda-as-list .agenda-scroll{display:none}.agenda-as-list .agenda-day-list{display:block}
+.agenda-list-day{padding:20px 0 10px}.agenda-list-day+.agenda-list-day{border-top:1px solid var(--line)}.agenda-list-day h3{font-size:14px;margin-bottom:13px}
+.agenda-list-event{display:flex;align-items:center;gap:16px;width:100%;border:1px solid var(--line);background:var(--white);border-radius:8px;padding:13px 15px;text-align:left;color:var(--ink);margin-bottom:10px}
+.agenda-list-event:hover{border-color:var(--plum);background:var(--paper)}.agenda-list-time{font-weight:650;font-size:15px;min-width:47px}.agenda-list-time small{display:block;font-size:12px;font-weight:400;color:var(--muted)}.agenda-list-description{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;font-size:12px}.agenda-list-description strong{font-size:14px}.agenda-list-description span{color:var(--muted);overflow-wrap:anywhere}
+#app-dialog[data-type="booking"]{position:fixed;inset:0 0 0 auto;margin:0;width:min(500px,100vw);height:100dvh;max-height:100dvh;border-radius:0;padding:0}
+#app-dialog[data-type="booking"] .dialog-body{overflow-y:auto}#app-dialog[data-type="booking"] .dialog-actions{position:sticky;bottom:0;background:var(--white)}
+@media(max-width:1100px){.teacher-choice-grid{grid-template-columns:1fr}.agenda-week-title{min-width:190px;font-size:13px}.agenda-options{gap:12px}}
+@media(max-width:800px){.chosen-teacher{align-items:flex-start;flex-wrap:wrap}.chosen-teacher .text-button{font-size:12px}.booking-step{max-width:none}.booking-step .form-content,.booking-step .selected-summary{padding:20px}.teacher-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-choice{padding:15px;gap:10px}.agenda-scroll,.agenda-view-switch{display:none}.agenda-day-list{display:block;padding:4px 15px}.agenda-options .field{min-width:130px}.agenda-check{width:100%}.agenda-week-nav{gap:5px}.agenda-week-title{flex:1;min-width:150px;font-size:12px}.agenda-week-nav>[data-action="agenda-today"]{margin-left:auto}.agenda-toolbar{padding:13px}.agenda-list-event{padding:12px 10px;gap:10px;flex-wrap:wrap}.agenda-list-description{flex:1;min-width:120px}.agenda-list-event>.status-badge{margin-left:57px}.agenda-legend{gap:7px 15px}.steps{row-gap:10px}}
+@media(max-width:480px){.teacher-choice-grid{grid-template-columns:1fr}.teacher-choice{min-height:115px}.chosen-teacher .text-button{margin-left:0;width:100%;justify-content:flex-start}.booking-step .button-row{flex-direction:column-reverse;align-items:stretch}.booking-step .button-row>.button{justify-content:center}.step:not(:last-child)::after{width:10px;margin:0 8px 0 3px}.step{font-size:10px;gap:5px}.step-number{width:22px;height:22px}.agenda-options .field:first-child{flex:1}.agenda-list-description strong{overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* 0.2.1 — keep the edit actions reachable on short and mobile screens. */
+#app-dialog[open][data-type="booking-edit"]{display:flex;flex-direction:column;max-height:calc(100dvh - 32px);overflow:hidden}
+#app-dialog[data-type="booking-edit"] .dialog-head,#app-dialog[data-type="booking-edit"] .dialog-actions,#app-dialog[data-type="booking-edit"] .dialog-errors{flex-shrink:0}
+#app-dialog[data-type="booking-edit"] .dialog-body{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+
+.preview-disclaimer{display:grid;gap:5px;padding:15px 22px;background:#fff3d6;color:#493711;border-bottom:1px solid #dfc37c;font:13px/1.5 system-ui,sans-serif}.preview-disclaimer strong{font-size:14px}
+</style>
+
+  </head>
+  <body><aside class="preview-disclaimer" aria-label="Limites de cet aperçu"><strong>PRJ-RESCO 0.2.1 · APERÇU LOCAL INTERACTIF</strong><span>Données fictives et API simulée. Aucune vraie réservation, aucun e-mail, aucun enregistrement durable. Ne saisissez pas de données personnelles.</span><span>Commencez par un professeur ; pour l’agenda, choisissez « Gestionnaire », « Lecteur » ou « Professeur » dans le bandeau ci-dessous.</span></aside>
+    <a class="skip-link" href="#main-content">Aller au contenu</a>
+    <div id="demo-bar"></div>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/" aria-label="Conservatoire de Montluçon, accueil des réservations">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M8 26V10l10 10 10-10v16M8 18l10 10 10-10" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span><strong>Conservatoire</strong><span class="brand-town">MONTLUÇON</span></span>
+        </a>
+        <nav id="user-nav" class="header-nav" aria-label="Navigation principale"><a href="/gestion">Espace agents</a></nav>
+      </div>
+    </header>
+    <div id="notifications" class="notifications" aria-live="polite" aria-atomic="true"></div>
+    <main id="main-content" tabindex="-1">
+      <div class="initial-loading" role="status"><span class="spinner" aria-hidden="true"></span>Chargement du portail…</div>
+    </main>
+    <footer class="site-footer"><div><span>Conservatoire de Montluçon <span class="footer-dot">·</span> Accompagnement musical</span><div class="footer-links"><span>Heure de Paris</span><button type="button" class="text-button" data-action="privacy">Confidentialité</button></div></div></footer>
+    <dialog id="app-dialog" aria-labelledby="dialog-title"></dialog>
+    <noscript><div class="noscript">JavaScript est nécessaire pour consulter les disponibilités et réserver. Vous pouvez également contacter le conservatoire pour organiser votre rendez-vous.</div></noscript>
+  <script type="module">/* APERÇU D’INTERFACE UNIQUEMENT. API SIMULÉE, données fictives en mémoire.
+ * Ne valide ni les contrôles HTTP/SQL réels, ni le SMTP, ni l’hébergement.
+ * Ce fichier n’est importé par aucun adaptateur applicatif de production.
+ */
+(() => {
+  const pad=n=>String(n).padStart(2,'0');
+  const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'});
+  const today=fmt.format(new Date());
+  const add=(date,n)=>{const d=new Date(`${date}T12:00Z`);d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+  const week=add(today,-((new Date(`${today}T12:00Z`).getUTCDay()+6)%7));
+  const local=(date,minute)=>{
+    const noon=Date.parse(`${date}T12:00Z`),h=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',hourCycle:'h23'}).format(noon));
+    return Date.parse(`${date}T00:00Z`)+minute*60000-(h-12)*3600000;
+  };
+  const label=ms=>new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ms));
+  const teachers=[
+    {id:'alice',name:'Alice Martin',discipline:'Accompagnement piano',color:'#76546e',default_duration:30},
+    {id:'hugo',name:'Hugo Bernard',discipline:'Accompagnement instrumental',color:'#43796b',default_duration:45},
+    {id:'claire',name:'Claire Dubois',discipline:'Accompagnement vocal',color:'#47759a',default_duration:30},
+    {id:'julien',name:'Julien Moreau',discipline:'Accompagnement piano',color:'#986c32',default_duration:60},
+  ].map(t=>({...t,active:true}));
+  const state={today,week,teachers,user:null,requests:[],bookings:[],receipts:new Map(),bookDelay:0,nextBookConflict:false,nextBookNetworkError:false,emptyDates:[],slotDelays:{},internalDelay:0,editDelay:0,nextEditNetworkError:false,edits:new Map(),audit:[]};
+  const users={admin:{id:'demo-admin',name:'Administration · démonstration',role:'admin',contacts_scope:'all'},manager:{id:'demo-manager',name:'Gestion · démonstration',role:'manager',contacts_scope:'all'},reader:{id:'demo-reader',name:'Lecture · démonstration',role:'reader',contacts_scope:'none'}};
+  const teacherName=id=>teachers.find(t=>t.id===id)?.name||id;
+  function seed(id,teacher,offset,minute,duration,first,last,instrument,class_name,status='confirmed'){
+    const date=add(week,offset),start=local(date,minute);
+    state.bookings.push({id,reference:`DEMO-${id}`,teacher_id:teacher,teacher_name:teacherName(teacher),start_ms:start,end_ms:start+duration*60000,date,label:label(start),end_label:label(start+duration*60000),duration,student_first_name:first,student_last_name:last,instrument,class_name,email:`${id}@famille.example.invalid`,phone:'0600000000',status,version:1});
+  }
+  seed('a1','alice',1,600,30,'Emma','Laurent','Violon','Cycle 1');
+  seed('h1','hugo',1,615,45,'Noah','Petit','Clarinette','Cycle 2');
+  seed('a2','alice',1,630,30,'Lucas','Robert','Flûte','Cycle 1');
+  seed('c1','claire',1,630,30,'Lila','Morel','Chant','Cycle 2');
+  seed('j1','julien',2,840,60,'Jules','Garcia','Violoncelle','Cycle 3');
+  seed('c2','claire',3,570,30,'Inès','Martin','Chant','Cycle 1');
+  seed('h2','hugo',3,840,45,'Louise','Bernard','Saxophone','Cycle 2');
+  seed('a3','alice',4,660,30,'Arthur','Leroy','Violon','Cycle 1','cancelled');
+  seed('a4','alice',5,660,30,'Maël','Lefebvre','Flûte','Cycle 2');
+  seed('h3','hugo',0,630,45,'Zoé','Faure','Clarinette','Cycle 3','attended');
+  seed('c3','claire',0,840,30,'Louis','Roux','Chant','Cycle 1','absent');
+  function canEdit(b){return state.user&&state.user.active!==false&&(['admin','manager'].includes(state.user.role)||state.user.can_manage_all||state.user.role==='professor'&&state.user.teacher_id===b.teacher_id)}
+  function visible(b){
+    const contacts=state.user&&(state.user.contacts_scope==='all'||state.user.contacts_scope==='own'&&state.user.teacher_id===b.teacher_id);
+    const out={...b,can_edit:!!canEdit(b),can_view_contacts:!!contacts};if(!contacts){delete out.email;delete out.phone}return out;
+  }
+  function slots(date,teacher,duration){
+    if(state.emptyDates.includes(date))return [];
+    const out=[];
+    for(const t of teachers.filter(t=>!teacher||t.id===teacher))for(let m=840;m+(duration||t.default_duration)<=1020;m+=(duration||t.default_duration)){
+      const start=local(date,m),d=duration||t.default_duration,end=start+d*60000;
+      if(start<=Date.now()||state.bookings.some(b=>b.status!=='cancelled'&&b.teacher_id===t.id&&b.start_ms<end&&b.end_ms>start))continue;
+      out.push({teacher_id:t.id,teacher_name:t.name,date,start_ms:start,end_ms:end,label:label(start),end_label:label(end),duration:d});
+    }
+    return out;
+  }
+  const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
+  const error=(text,status=400,code='invalid')=>response({error:text,code},status);
+  window.__rescoPreview=state;
+  const realFetch=window.fetch.bind(window);
+  window.fetch=async function(url,options={}){
+    const target=new URL(String(url),'http://preview.invalid');if(!target.pathname.startsWith('/api/'))return realFetch(url,options);
+    const path=target.pathname,params=target.searchParams,body=JSON.parse(options.body||'{}');
+    state.requests.push({path,query:target.search,method:options.method||'GET',body});
+    if(path==='/api/bootstrap')return response({demo:true,csrf:'simulation-locale-sans-securite-serveur',user:state.user,teachers,classes:['Cycle 1','Cycle 2','Cycle 3'],instruments:['Violon','Piano','Flûte','Chant','Clarinette'],today,settings:{booking_horizon_days:180,reminder_hours:24,family_cutoff_hours:0,privacy_notice:'Aperçu local : données fictives uniquement. Rien n’est transmis à un serveur ni enregistré durablement. Aucun e-mail n’est envoyé.'},features:{mail_capture:true}});
+    if(path==='/api/demo/login'){
+      state.user=body.role==='family'?null:body.role==='professor'?{id:`demo-${body.teacher_id}`,name:teacherName(body.teacher_id),role:'professor',teacher_id:body.teacher_id,contacts_scope:'own',active:true}:{...users[body.role],active:true};return response({user:state.user});
+    }
+    if(path==='/api/logout'){state.user=null;return response({logged_out:true})}
+    if(path==='/api/slots'){
+      const date=params.get('date'),tid=params.get('teacher');
+      const data={date,slots:slots(date,tid),timezone:'Europe/Paris'};
+      if(state.slotDelays[tid])await new Promise(r=>setTimeout(r,state.slotDelays[tid]));return response(data);
+    }
+    if(path==='/api/book'){
+      if(state.bookDelay)await new Promise(r=>setTimeout(r,state.bookDelay));
+      if(state.nextBookNetworkError){state.nextBookNetworkError=false;throw new TypeError('Simulation réseau')}
+      if(state.nextBookConflict){state.nextBookConflict=false;return error('Ce créneau vient d’être réservé.',409,'slot_conflict')}
+      if(state.receipts.has(body.idempotency_key))return response({booking:state.receipts.get(body.idempotency_key),mail_queued:true},201);
+      for(const k of ['student_last_name','student_first_name','email','instrument'])if(!body[k]?.trim())return error('Renseignez les champs obligatoires.');
+      const date=fmt.format(new Date(body.start_ms)),slot=slots(date,body.teacher_id).find(s=>s.start_ms===body.start_ms&&s.duration===body.duration);
+      if(!slot)return error('Le créneau n’est plus disponible.',409,'slot_conflict');
+      const b={...body,...slot,id:crypto.randomUUID?crypto.randomUUID():'preview-'+Math.random().toString(36).slice(2),reference:'DEMO-LOCAL',status:'confirmed',version:1};delete b.idempotency_key;
+      state.bookings.push(b);state.receipts.set(body.idempotency_key,b);return response({booking:b,mail_queued:true},201);
+    }
+    if(path.startsWith('/api/internal/')){
+      if(!state.user)return error('Veuillez vous connecter.',401,'unauthenticated');
+      if(path==='/api/internal/bookings'){
+        if(state.internalDelay)await new Promise(r=>setTimeout(r,state.internalDelay));
+        const from=params.get('from'),to=params.get('to'),tid=params.get('teacher'),status=params.get('status');
+        return response({bookings:state.bookings.filter(b=>(!from||b.date>=from)&&(!to||b.date<=to)&&(!tid||b.teacher_id===tid)&&(!status||b.status===status)).map(visible),teachers});
+      }
+      if(path==='/api/internal/slots')return response({slots:slots(params.get('date'),params.get('teacher'),Number(params.get('duration'))||undefined)});
+      const slotRequest=path.match(/^\/api\/internal\/bookings\/([^/]+)\/slots$/);
+      if(slotRequest){
+        const b=state.bookings.find(b=>b.id===slotRequest[1]);
+        if(!b)return error('Rendez-vous introuvable.',404);
+        if(!canEdit(b))return error('Lecture seule.',403);
+        return response({slots:slots(params.get('date'),params.get('teacher')||b.teacher_id,b.duration)});
+      }
+
+      const action=path.match(/^\/api\/internal\/bookings\/([^/]+)\/(cancel|move|attendance|revoke-link|audit|update)$/);
+      if(action){
+        const b=state.bookings.find(b=>b.id===action[1]);if(!b)return error('Rendez-vous introuvable.',404);
+        if(!canEdit(b))return error('Lecture seule.',403);
+        if(action[2]==='audit')return response({events:state.audit.filter(e=>e.booking_id===b.id)});
+        if(action[2]==='update'){
+          if(state.editDelay)await new Promise(r=>setTimeout(r,state.editDelay));
+          if(state.nextEditNetworkError){state.nextEditNetworkError=false;throw new TypeError('Simulation réseau')}
+          const key=body.idempotency_key,payload=JSON.stringify({id:b.id,user:state.user.id,body});
+          if(state.edits.has(key)){
+            if(state.edits.get(key)!==payload)return error('Cette validation a déjà été utilisée.',409,'idempotency_conflict');
+            return response({booking:visible(b),mail_queued:true});
+          }
+          if(body.version!==b.version)return error('Le rendez-vous a changé.',409,'booking_changed');
+          if(b.status==='cancelled')return error('Ce rendez-vous est annulé.',409,'invalid_status');
+          const fields=['student_last_name','student_first_name','instrument','class_name','email','phone'];
+          if(Object.keys(body).some(k=>![...fields,'version','idempotency_key'].includes(k)))return error('Champ non autorisé.',400);
+          if(!visible(b).can_view_contacts&&('email' in body||'phone' in body))return error('Coordonnées non autorisées.',403,'contacts_forbidden');
+          const changes={};
+          for(const key of fields.filter(k=>Object.hasOwn(body,k))){
+            if(typeof body[key]!=='string')return error('Champ invalide.',400);
+            const value=body[key].trim(),max=key==='email'?254:key==='phone'?40:120;
+            if(/[\x00-\x1f\x7f]/.test(value)||value.length>max||(['student_last_name','student_first_name','instrument','email'].includes(key)&&!value))return error('Champ invalide.',400);
+            if(key==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))return error('E-mail invalide.',400);
+            changes[key]=key==='email'?value.toLowerCase():value;
+          }
+          Object.assign(b,changes);b.version++;state.edits.set(key,payload);
+          state.audit.push({id:crypto.randomUUID?crypto.randomUUID():'preview-audit-'+state.audit.length,booking_id:b.id,at:Date.now(),actor:state.user.name,action:'updated',detail:Object.keys(changes).join(', ')});
+          return response({booking:visible(b),mail_queued:true});
+        }
+        if(action[2]==='cancel')b.status='cancelled';
+        if(action[2]==='attendance')b.status=body.status;
+        if(action[2]==='move'){
+          const slot=slots(fmt.format(new Date(body.start_ms)),body.teacher_id||b.teacher_id,b.duration).find(s=>s.start_ms===body.start_ms);
+          if(!slot)return error('Créneau indisponible.',409);Object.assign(b,slot);
+        }
+        b.version++;return response({booking:visible(b),mail_queued:true});
+      }
+      if(path==='/api/internal/audit'){const b=state.bookings.find(b=>b.id===params.get('booking_id'));if(!b||!canEdit(b))return error('Accès refusé.',403);return response({events:state.audit.filter(e=>e.booking_id===b.id)})}
+      if(path==='/api/internal/stats')return response({scheduled:state.bookings.length,upcoming:8,attended:1,absent:1,cancelled:1,pending:0,created:0,definition:'Compteurs simulés pour l’aperçu.'});
+      if(path==='/api/internal/rules')return response({rules:[],teacher:teachers.find(t=>t.id===params.get('teacher'))});
+      if(path==='/api/internal/users')return response({users:Object.values(users)});
+      if(path==='/api/internal/teachers')return response({teachers});
+      if(path==='/api/internal/settings')return response({settings:{}});
+      if(path==='/api/internal/mail')return response({jobs:[],capture_messages:[]});
+    }
+    return error('Cette action n’est pas simulée dans l’aperçu local. Utilisez l’application complète pour ce contrôle.',501,'preview_only');
+  };
+})();
+
+/* PRJ-RESCO — calculs d’affichage purs, sans donnée stockée ni appel réseau. */
+const paris = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function addCalendarDays(date, count) {
+  const value = new Date(`${date}T12:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(value.getTime()) ||
+      value.toISOString().slice(0, 10) !== date || !Number.isInteger(count)) {
+    throw new TypeError('Date ou décalage de calendrier invalide.');
+  }
+  value.setUTCDate(value.getUTCDate() + count);
+  return value.toISOString().slice(0, 10);
+}
+
+function mondayFor(date) {
+  addCalendarDays(date, 0);
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return addCalendarDays(date, -((weekday + 6) % 7));
+}
+
+function parisParts(timestamp) {
+  if (!Number.isFinite(Number(timestamp))) throw new TypeError('Horaire invalide.');
+  const parts = Object.fromEntries(paris.formatToParts(new Date(Number(timestamp))).map(p => [p.type, p.value]));
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    minute: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+}
+
+/** Couloirs distincts pour chaque groupe de rendez-vous qui se chevauchent.
+ * Les intervalles sont semi-ouverts : un rendez-vous finissant à 15 h et un
+ * autre commençant à 15 h peuvent occuper le même couloir. Entrée non modifiée.
+ */
+function layoutDayEvents(events) {
+  const items = events.map(event => {
+    if (!Number.isFinite(event.startMinute) || !Number.isFinite(event.endMinute) ||
+        event.startMinute < 0 || event.endMinute > 1440 || event.startMinute >= event.endMinute) {
+      throw new TypeError('Intervalle de rendez-vous invalide.');
+    }
+    return { ...event };
+  }).sort((a, b) => a.startMinute - b.startMinute || b.endMinute - a.endMinute || String(a.id).localeCompare(String(b.id)));
+  let group = [], laneEnds = [], groupEnd = -1;
+  const flush = () => {
+    for (const event of group) event.lanes = laneEnds.length;
+    group = []; laneEnds = []; groupEnd = -1;
+  };
+  for (const event of items) {
+    if (event.startMinute >= groupEnd && group.length) flush();
+    let lane = laneEnds.findIndex(end => end <= event.startMinute);
+    if (lane < 0) lane = laneEnds.length;
+    laneEnds[lane] = event.endMinute;
+    event.lane = lane;
+    group.push(event);
+    groupEnd = Math.max(groupEnd, event.endMinute);
+  }
+  flush();
+  return items;
+}
+
+function buildWeekModel(bookings, { week, teacher = '', showCancelled = false }) {
+  const monday = mondayFor(week);
+  const days = Array.from({ length: 7 }, (_, i) => ({ date: addCalendarDays(monday, i), events: [] }));
+  for (const booking of bookings) {
+    if ((teacher && booking.teacher_id !== teacher) || (!showCancelled && booking.status === 'cancelled')) continue;
+    const start = parisParts(booking.start_ms), end = parisParts(booking.end_ms);
+    const day = days.find(item => item.date === start.date);
+    if (!day) continue;
+    // Un rendez-vous finissant à minuit finit à 24 h dans la colonne de départ.
+    const endMinute = end.date > start.date ? 1440 : end.minute;
+    day.events.push({ ...booking, startMinute: start.minute, endMinute });
+  }
+  for (const day of days) day.events = layoutDayEvents(day.events);
+  const events = days.flatMap(day => day.events);
+  // Montrer toute la plage occupée ; le contexte 8 h–19 h reste visible.
+  const startMinute = Math.min(480, ...events.map(event => Math.floor(event.startMinute / 60) * 60));
+  const endMinute = Math.max(1140, ...events.map(event => Math.ceil(event.endMinute / 60) * 60));
+  return { monday, days, events, startMinute, endMinute };
+}
+
+/* PRJ-RESCO — interface française, sans dépendance ni suivi externe. */
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const paths = {
+  arrow:'M5 12h14m-5-5 5 5-5 5', left:'m14 6-6 6 6 6', right:'m10 6 6 6-6 6',
+  check:'m5 12 4 4L19 6', close:'m6 6 12 12M6 18 18 6', clock:'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+  calendar:'M8 3v4m8-4v4M4 10h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2',
+  mail:'M4 5h16v14H4zM4 6l8 6 8-6', lock:'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+  music:'M9 18V5l11-2v13M9 8l11-2M9 18c0 1.7-1.6 3-3.5 3S2 19.7 2 18s1.6-3 3.5-3S9 16.3 9 18m11-2c0 1.7-1.6 3-3.5 3s-3.5-1.3-3.5-3 1.6-3 3.5-3S20 14.3 20 16',
+  users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8m7 .1a4 4 0 0 1 0 7.8',
+  list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1', chart:'M4 3v18h17M8 16v-5m5 5V7m5 9V4',
+  settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2',
+  plus:'M12 5v14M5 12h14', edit:'m16 3 5 5L9 20l-6 1 1-6L16 3m-2 2 5 5', trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+  download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5', refresh:'M20 7v5h-5M4 17v-5h5M6.1 6a8 8 0 0 1 13.5 3M4.4 15A8 8 0 0 0 18 18',
+  info:'M12 11v6m0-10h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0', eye:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7m10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+  logout:'M9 3H4v18h5m6-15 6 6-6 6m-6-6h12', block:'M5.6 5.6l12.8 12.8M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0'
+};
+const icon = (name, cls = '') => `<svg class="icon ${esc(cls)}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name] || paths.info}"/></svg>`;
+const roleNames = {admin:'Administrateur',manager:'Gestionnaire',professor:'Professeur',reader:'Lecteur'};
+const weekNames = ['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
+const statusNames = {confirmed:'À venir',attended:'Honoré',absent:'Absent',cancelled:'Annulé',unrecorded:'À renseigner',pending:'En attente',queued:'À traiter',running:'En cours',processing:'En cours',sending:'En cours',uncertain:'À vérifier — envoi incertain',accepted:'Accepté par le SMTP',captured:'Capturé · test',failed:'Échec',error:'Échec',dead:'Échec définitif',skipped:'Sans envoi',revoked:'Révoqué',active:'Actif',inactive:'Désactivé',sent:'Accepté par le SMTP'};
+const kindNames = {updated:'Modification des informations',moved:'Déplacement',cancelled:'Annulation',link_revoked:'Révocation du lien',confirmation:'Confirmation',booking_confirmation:'Confirmation',reminder:'Rappel',cancellation:'Annulation',cancel:'Annulation',reschedule:'Déplacement',move:'Déplacement',teacher_confirmation:'Information professeur',teacher_notification:'Information professeur'};
+const state = {
+  boot:null, date:'',teacher:'',slots:[],slotsLoading:false,slotsError:'',selected:null,draft:{},review:false,booked:null,bookKey:'',bookingBusy:false,
+  section:'agenda',agenda:{week:'',teacher:'',showCancelled:false,view:'week'},agendaUser:null,agendaUpdatedAt:null,sectionLoading:false,sectionError:'',filters:{from:'',to:'',teacher:'',status:''},bookings:[],
+  rules:[],ruleTeacher:'',ruleTeacherData:null,stats:null,mail:{jobs:[],capture_messages:[]},
+  adminTab:'users',users:[],teachers:[],settings:{},personal:null,personalLoading:false,personalError:''
+};
+const rawPath = '/'.replace(/\/$/, '') || '/';
+let path = rawPath === '/connexion' ? '/gestion' : rawPath;
+const isEmbedded = path === '/reservation/integree';
+const personalToken = path === '/rendez-vous' ? new URLSearchParams(window.location.hash.slice(1)).get('cle') || '' : '';
+let modal = null;
+let dialogReturnFocus = null;
+let confirmCallback = null;
+let requestSequence = 0;
+let sectionSequence = 0;
+const dialog = $('#app-dialog');
+const isManager = () => ['manager','admin'].includes(state.boot?.user?.role) || Boolean(state.boot?.user?.can_manage_all);
+const canMail = () => ['manager','admin'].includes(state.boot?.user?.role) && state.boot?.user?.contacts_scope === 'all';
+const canRules = () => isManager() || state.boot?.user?.role === 'professor';
+const teacherList = () => state.teachers.length ? state.teachers : state.boot?.teachers || [];
+const writableTeachers = () => isManager() ? teacherList() : teacherList().filter(t => t.id === state.boot?.user?.teacher_id);
+const uid = () => window.crypto?.randomUUID ? window.crypto.randomUUID() : Array.from(window.crypto.getRandomValues(new Uint8Array(20)), x => x.toString(16).padStart(2,'0')).join('');
+const dateAdd = (date, n) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+const dateLabel = (date, short = false) => date ? new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',weekday:short?undefined:'long',day:'numeric',month:short?'short':'long',year:short?undefined:'numeric'}).format(new Date(`${String(date).slice(0,10)}T12:00:00Z`)) : '—';
+const momentLabel = value => { const d = new Date(typeof value === 'number' ? value : /^\d{12,}$/.test(String(value)) ? Number(value) : value); return Number.isNaN(d.getTime()) ? '—' : new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(d); };
+const hour = ms => ms ? new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}).format(new Date(Number(ms))) : '—';
+const minuteLabel = n => `${String(Math.floor(Number(n)/60)).padStart(2,'0')}:${String(Number(n)%60).padStart(2,'0')}`;
+const minuteValue = s => { const p = String(s).split(':').map(Number); return p[0]*60+p[1]; };
+const localDate = ms => { const p = new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(Number(ms))); return ['year','month','day'].map(x => p.find(y=>y.type===x)?.value).join('-'); };
+const bookingDate = b => b.date || (b.start_ms ? localDate(b.start_ms) : '');
+const bookingStart = b => b.label || hour(b.start_ms);
+const bookingEnd = b => b.end_label || hour(b.end_ms || Number(b.start_ms)+Number(b.duration)*60000);
+const studentName = b => [b.student_first_name,b.student_last_name].filter(Boolean).join(' ') || 'Élève';
+const bookingStatus = b => b.status === 'confirmed' && b.end_ms && Number(b.end_ms) <= Date.now() ? 'unrecorded' : b.status || 'confirmed';
+const badge = status => `<span class="status-badge ${Object.hasOwn(statusNames,status)?esc(status):''}">${esc(statusNames[status] || status)}</span>`;
+const option = (value,label,current) => `<option value="${esc(value)}"${String(value)===String(current)?' selected':''}>${esc(label)}</option>`;
+const teacherOptions = (current, all = true, teachers = teacherList()) => `${all?option('','Tous les professeurs',current):''}${teachers.map(t=>option(t.id,t.name,current)).join('')}`;
+const initials = name => String(name||'').split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase();
+const teacherColor = teacher => /^#[\da-f]{6}$/i.test(teacher.color) ? teacher.color : '#542d45';
+const avatar = teacher => { const i = Math.max(0,(state.boot?.teachers||[]).findIndex(t=>t.id===teacher.id)); return `<span class="avatar ${['','tone-green','tone-blue','tone-gold'][i%4]}" aria-hidden="true">${esc(initials(teacher.name))}</span>`; };
+const empty = (title,text,action='') => `<div class="empty-state"><div class="empty-icon">${icon('calendar')}</div><h3>${esc(title)}</h3><p>${esc(text)}</p>${action}</div>`;
+const loading = text => `<div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>${esc(text||'Chargement…')}</div>`;
+const errorBox = text => `<div class="inline-error" role="alert">${esc(text)}</div>`;
+const query = values => new URLSearchParams(Object.entries(values).filter(([,v])=>v !== '' && v !== undefined && v !== null)).toString();
+class ApiError extends Error { constructor(message,status,data){super(message);this.status=status;this.data=data;} }
+async function api(url,{method='GET',body,personal=false}={}){
+  const headers = {'Accept':'application/json'};
+  if(method !== 'GET') {headers['Content-Type']='application/json';headers['X-CSRF-Token']=state.boot?.csrf||'';}
+  if(personal) headers.Authorization = `Bearer ${personalToken}`;
+  let response;
+  try { response = await fetch(url,{method,headers,credentials:'same-origin',cache:'no-store',...(method!=='GET'?{body:JSON.stringify(body||{})}:{})}); }
+  catch { throw new ApiError('La connexion a été interrompue. Vérifiez votre connexion puis réessayez. Si une réservation a été confirmée, ne la recréez pas.',0,{}); }
+  const data = await response.json().catch(()=>({error:'Le service n’a pas renvoyé une réponse lisible. Réessayez dans un instant.'}));
+  if(!response.ok) throw new ApiError(data.error || `Le service est temporairement indisponible (${response.status}).`,response.status,data);
+  return data;
+}
+function notify(text,error=false){
+  $('#notifications').innerHTML = `<div class="toast ${error?'error':''}" role="${error?'alert':'status'}">${icon(error?'info':'check')}<span class="toast-text">${esc(text)}</span><button class="icon-button" type="button" data-action="dismiss-notice" aria-label="Fermer ce message">${icon('close')}</button></div>`;
+}
+function clearNotice(){ $('#notifications').innerHTML=''; }
+function setDialogError(message){ const el=$('.dialog-errors',dialog); if(el)el.innerHTML=errorBox(message);else notify(message,true); }
+function openDialog(title,content,actions='',type='generic'){
+  if(!dialog.open) dialogReturnFocus = document.activeElement;
+  dialog.innerHTML=`<div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Fermer la fenêtre">${icon('close')}</button></div><div class="dialog-errors" aria-live="polite"></div><div class="dialog-body">${content}</div>${actions?`<div class="dialog-actions">${actions}</div>`:''}`;
+  dialog.dataset.type=type;
+  if(!dialog.open) dialog.showModal();
+}
+function closeDialog(){ dialog.close();modal=null;confirmCallback=null; }
+dialog.addEventListener('close',()=>{ modal=null;confirmCallback=null;if(dialogReturnFocus?.isConnected)dialogReturnFocus.focus(); });
+function askConfirm(title,text,callback,{danger=false,label='Confirmer',detail=''}={}){
+  confirmCallback=callback;
+  openDialog(title,`<p>${esc(text)}</p>${detail}`,`<button type="button" class="button secondary" data-action="close-dialog">Revenir</button><button type="button" class="button ${danger?'danger':''}" data-action="confirm-dialog">${esc(label)}</button>`,'confirm');
+}
+async function syncBootstrap(){
+  state.boot=await api('/api/bootstrap');
+  const userKey=state.boot.user?.id||null;
+  if(state.agendaUser!==userKey||!state.agenda.week){
+    state.agenda={week:mondayFor(state.boot.today),teacher:state.boot.user?.role==='professor'?state.boot.user.teacher_id||'':'',showCancelled:false,view:'week'};
+    state.agendaUser=userKey;state.bookings=[];
+  }
+  state.teachers=state.boot.teachers||[];
+  if(!state.date)state.date=state.boot.today;
+  if(!state.filters.from)state.filters.from=state.boot.today;
+  if(!state.filters.to)state.filters.to=dateAdd(state.boot.today,30);
+  if(!state.ruleTeacher || !writableTeachers().some(t=>t.id===state.ruleTeacher))state.ruleTeacher=state.boot.user?.teacher_id || writableTeachers()[0]?.id || state.boot.teachers[0]?.id || '';
+  renderChrome();
+}
+function renderChrome(){
+  document.body.classList.toggle('embedded',isEmbedded);
+  const u=state.boot?.user;
+  $('#user-nav').innerHTML=`<a class="nav-reserve ${path==='/'?'nav-current':''}" href="/">Réserver</a>${u?`<span class="header-user">${esc(u.name)}</span><a href="/gestion" class="${path==='/gestion'?'nav-current':''}">Espace agents</a><button class="icon-button" type="button" data-action="password" aria-label="Modifier mon mot de passe" title="Modifier mon mot de passe">${icon('lock')}</button><button class="icon-button" type="button" data-action="logout" aria-label="Se déconnecter" title="Se déconnecter">${icon('logout')}</button>`:`<a href="/gestion" class="button secondary small-button">${icon('lock')} Espace agents</a>`}`;
+  if(state.boot?.demo){
+    const role=u?`${u.role}${u.role==='professor'?`:${u.teacher_id}`:''}`:'family';
+    $('#demo-bar').innerHTML=`<div class="demo-bar"><div class="demo-inner"><div class="demo-copy"><span class="demo-tag">DÉMO</span><span class="demo-description">Aperçu local · aucun e-mail</span></div><div class="demo-switch"><label for="demo-role">Essayer en tant que</label><select id="demo-role" aria-label="Changer de profil de démonstration">${option('family','Famille · réservation',role)}${option('professor:alice','Professeur · Alice',role)}${option('professor:hugo','Professeur · Hugo',role)}${option('manager','Gestionnaire',role)}${option('reader','Lecteur',role)}${option('admin','Administrateur',role)}</select></div></div></div>`;
+  }else $('#demo-bar').innerHTML='';
+  if(isEmbedded)$('#demo-role')?.closest('.demo-switch')?.classList.add('hidden');
+}
+function render(){
+  if(!state.boot)return;
+  const main=$('#main-content');
+  if(path==='/gestion'){ document.title='Espace agents · Conservatoire de Montluçon';main.innerHTML=state.boot.user?renderManagement():renderLogin(); }
+  else if(path==='/rendez-vous'){ document.title='Mon rendez-vous · Conservatoire de Montluçon';main.innerHTML=renderPersonal(); }
+  else {document.title='Réserver un accompagnement · Conservatoire de Montluçon';main.innerHTML=renderPublic();}
+}
+function renderSteps(){
+  const n=state.booked?3:state.selected?2:state.teacher?1:0;
+  return `<ol class="steps" aria-label="Étapes de réservation">${['Professeur','Disponibilités','L’élève','Réservation'].map((x,i)=>`<li class="step ${i===n?'active':i<n?'complete':''}"${i===n?' aria-current="step"':''}><span class="step-number">${i<n?'✓':i+1}</span>${x}</li>`).join('')}</ol>`;
+}
+function renderTeacherChoice(){
+  const teachers=state.boot.teachers||[];
+  return `<section class="panel panel-padded" aria-labelledby="teacher-choice-title"><h2 id="teacher-choice-title">Avec quel professeur souhaitez-vous réserver ?</h2><p class="subtle">Choisissez un professeur pour consulter ses disponibilités. Aucune coordonnée n’est demandée à cette étape.</p>${teachers.length?`<div class="teacher-choice-grid">${teachers.map(t=>`<button class="teacher-choice" type="button" data-action="choose-teacher" data-teacher="${esc(t.id)}">${avatar(t)}<span><strong>${esc(t.name)}</strong><span class="teacher-discipline">${esc(t.discipline||'Accompagnement musical')}</span><span class="teacher-choice-link">Voir les disponibilités ${icon('right')}</span></span></button>`).join('')}</div>`:empty('Aucun professeur disponible','Contactez le conservatoire pour organiser votre rendez-vous.')}</section>`;
+}
+function renderPublic(){
+  if(state.booked)return `<div class="page">${renderSuccess()}</div>`;
+  const teacher=teacherList().find(t=>t.id===state.teacher);
+  const teacherBar=teacher?`<div class="chosen-teacher">${avatar(teacher)}<div><span class="overline">Professeur choisi</span><strong>${esc(teacher.name)}</strong></div><button class="text-button" type="button" data-action="change-teacher">Changer de professeur</button></div>`:'';
+  let content;
+  if(!state.teacher)content=`<div class="reservation-layout">${renderTeacherChoice()}<aside>${renderHelp()}</aside></div>`;
+  else if(state.selected)content=`${teacherBar}<div id="booking-panel" class="booking-step" aria-label="Votre réservation">${renderBookingForm()}</div>`;
+  else content=`${teacherBar}<div class="reservation-layout"><section class="panel panel-padded" aria-labelledby="availability-title">${renderDayPicker()}<div class="availability-caption"><span>${icon('check')} Uniquement les créneaux disponibles</span><span>Heure de Paris</span></div><div id="slot-results" aria-live="polite">${renderSlotResults()}</div></section><aside>${renderHelp()}</aside></div>`;
+  return `<div class="page"><div class="page-heading"><div><div class="eyebrow"><span class="live-dot"></span> Accompagnement musical</div><h1>Réserver un accompagnement</h1><p>Choisissez votre professeur et un horaire, puis renseignez les informations de l’élève.</p></div><div class="heading-aside">Un rendez-vous ponctuel,<br>sans compte famille à créer.</div></div>${renderSteps()}${content}</div>`;
+}
+
+function renderDayPicker(){
+  const date=new Date(`${state.date}T12:00:00Z`),monday=dateAdd(state.date,-((date.getUTCDay()+6)%7));
+  return `<div class="date-toolbar"><h2 id="availability-title">${esc(new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(date))}</h2><div class="date-tools"><button type="button" class="icon-button bordered" data-action="week" data-delta="-7" aria-label="Semaine précédente"${dateAdd(monday,-1)<state.boot.today?' disabled':''}>${icon('left')}</button><input type="date" id="public-date" aria-label="Choisir la journée" min="${esc(state.boot.today)}" max="${esc(dateAdd(state.boot.today,state.boot.settings.booking_horizon_days||180))}" value="${esc(state.date)}"><button type="button" class="icon-button bordered" data-action="week" data-delta="7" aria-label="Semaine suivante"${dateAdd(monday,7)>dateAdd(state.boot.today,state.boot.settings.booking_horizon_days||180)?' disabled':''}>${icon('right')}</button></div></div><div class="week-strip" aria-label="Jours de la semaine">${Array.from({length:7},(_,i)=>{const d=dateAdd(monday,i),disabled=d<state.boot.today||d>dateAdd(state.boot.today,state.boot.settings.booking_horizon_days||180);return `<button type="button" data-action="day" data-date="${d}" class="day-button ${d===state.date?'selected':''} ${d===state.boot.today?'today':''}" aria-label="${esc(dateLabel(d))}" aria-pressed="${d===state.date}"${disabled?' disabled':''}><span class="day-name">${weekNames[i].slice(0,3)}</span><span class="day-number">${Number(d.slice(8))}</span></button>`;}).join('')}</div>`;
+}
+function renderSlotResults(){
+  if(state.slotsLoading)return loading('Recherche des disponibilités…');
+  if(state.slotsError)return `${errorBox(state.slotsError)}<button class="button secondary" type="button" data-action="reload-slots">Réessayer</button>`;
+  if(!state.slots.length)return empty('Aucun créneau disponible ce jour','Choisissez une autre journée, une autre semaine ou un autre professeur.',`<div class="button-row end"><button class="button secondary small-button" type="button" data-action="next-day"${state.date>=dateAdd(state.boot.today,state.boot.settings.booking_horizon_days||180)?' disabled':''}>Voir le lendemain ${icon('right')}</button><button class="button quiet small-button" type="button" data-action="change-teacher">Changer de professeur</button></div>`);
+  const teachers=(state.boot.teachers||[]).filter(t=>state.slots.some(s=>s.teacher_id===t.id));
+  return `<div class="teacher-cards">${teachers.map(t=>{const list=state.slots.filter(s=>s.teacher_id===t.id),durations=[...new Set(list.map(s=>s.duration))];return `<article class="teacher-card" style="--teacher-color:${esc(teacherColor(t))}"><div class="teacher-card-header">${avatar(t)}<div><div class="teacher-name">${esc(t.name)}</div><div class="teacher-discipline">${esc(t.discipline||'Accompagnement')}</div></div><span class="duration-pill">${esc(durations.join(' / '))} min</span></div><div class="slot-grid" aria-label="Créneaux de ${esc(t.name)}">${list.map(s=>`<button type="button" class="slot-button ${state.selected?.start_ms===s.start_ms&&state.selected?.teacher_id===s.teacher_id?'selected':''}" data-action="select-slot" data-index="${state.slots.indexOf(s)}" aria-label="${esc(`${t.name}, ${s.label} à ${s.end_label}, ${s.duration} minutes`)}" aria-pressed="${state.selected?.start_ms===s.start_ms&&state.selected?.teacher_id===s.teacher_id}"><span>${esc(s.label)}</span><span class="slot-end">– ${esc(s.end_label)}</span></button>`).join('')}</div></article>`;}).join('')}</div>`;
+}
+function renderHelp(){return `<div class="select-help"><div class="help-symbol">${icon('music')}</div><h2>Un temps pour progresser</h2><p>Les créneaux sont proposés selon les disponibilités et la durée définies par chaque professeur.</p><ul class="help-list"><li>${icon('users')}<span>Un formulaire par élève.<br>Une adresse e-mail peut servir à plusieurs enfants.</span></li><li>${icon('mail')}<span>Confirmation et rappel par e-mail.</span></li><li>${icon('lock')}<span>Un lien personnel pour consulter ou modifier votre rendez-vous.</span></li></ul></div>`;}
+function selectedSummary(s){return `<div class="selected-summary"><span class="overline">Votre créneau</span><div class="teacher-name">${esc(s.teacher_name||teacherList().find(t=>t.id===s.teacher_id)?.name)}</div><div class="summary-date">${esc(dateLabel(s.date||state.date))}</div><div class="summary-time">${esc(s.label)} <span class="muted">—</span> ${esc(s.end_label)} <span class="small">· ${Number(s.duration)} min</span></div></div>`;}
+function renderBookingForm(){
+  const d=state.draft,s=state.selected;
+  return `<section class="panel form-panel">${selectedSummary(s)}<form id="booking-details-form" class="form-content" data-form="booking-details"><h2>Les informations de l’élève</h2><p class="subtle small">Les champs marqués * sont obligatoires. Le créneau sera revérifié à la confirmation.</p><div class="form-grid"><div class="field"><label for="student-last">Nom de l’élève *</label><input id="student-last" name="student_last_name" autocomplete="family-name" required maxlength="100" value="${esc(d.student_last_name)}"></div><div class="field"><label for="student-first">Prénom de l’élève *</label><input id="student-first" name="student_first_name" autocomplete="given-name" required maxlength="80" value="${esc(d.student_first_name)}"></div></div><div class="field"><label for="contact-email">E-mail de contact *</label><input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254" aria-describedby="email-help" value="${esc(d.email)}"><span id="email-help" class="field-help">L’adresse de l’élève ou de son représentant familial. Une même adresse peut servir pour plusieurs enfants.</span></div><div class="field"><label for="instrument">Instrument *</label><input id="instrument" name="instrument" list="instruments-list" required maxlength="100" value="${esc(d.instrument)}"><datalist id="instruments-list">${(state.boot.instruments||[]).map(v=>option(v,v)).join('')}</datalist></div><div class="form-grid"><div class="field"><label for="class-name">Classe <span class="optional">(facultatif)</span></label><input id="class-name" name="class_name" list="classes-list" maxlength="100" value="${esc(d.class_name)}"><datalist id="classes-list">${(state.boot.classes||[]).map(v=>option(v,v)).join('')}</datalist></div><div class="field"><label for="contact-phone">Téléphone <span class="optional">(facultatif)</span></label><input id="contact-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" value="${esc(d.phone)}"></div></div><div class="booking-recap"><strong>Récapitulatif</strong><span>${esc(s.teacher_name||teacherList().find(t=>t.id===s.teacher_id)?.name)} · ${esc(dateLabel(s.date||state.date))}</span><span>${esc(s.label)} – ${esc(s.end_label)} · ${Number(s.duration)} minutes</span></div><div class="button-row"><button class="button quiet" type="button" data-action="back-to-slots">${icon('left')} Changer de créneau</button><button class="button" type="submit"${state.bookingBusy?' disabled':''}>Confirmer la réservation ${icon('check')}</button></div><p class="form-note">Les coordonnées sont réservées aux personnes habilitées. Le lien personnel envoyé par e-mail ne donnera accès qu’à ce rendez-vous.</p></form></section>`;
+}
+
+function summaryRows(rows){return `<dl class="summary-list">${rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;}
+function renderSuccess(){const b=state.booked;return `<section class="panel success-layout"><div class="success-banner"><div class="success-icon">${icon('check')}</div><h1>Votre réservation fictive est enregistrée</h1><p>La réservation est enregistrée. La confirmation a été placée dans la file d’envoi à l’adresse de contact.</p></div><div class="success-body"><div class="reference">Référence ${esc(b.reference||b.id)}</div>${summaryRows([['Élève',studentName(b)],['Professeur',b.teacher_name],['Date',dateLabel(bookingDate(b))],['Horaire',`${bookingStart(b)} – ${bookingEnd(b)} · ${b.duration} min`],['Instrument',b.instrument],['Classe',b.class_name||'Non précisée']])}<hr class="summary-divider"><p class="subtle">Conservez l’e-mail : votre lien personnel permet de consulter, déplacer ou annuler ce rendez-vous selon le délai autorisé.</p>${state.boot.demo?'<div class="inline-notice">Démonstration : aucun e-mail réel n’est envoyé. Dans l’espace agent, le profil Gestionnaire ou Administrateur peut ouvrir la boîte de test pour consulter le lien personnel.</div>':''}<div class="button-row"><button class="button secondary" type="button" data-action="new-booking">Réserver pour un autre élève</button><a class="text-button" href="/">Retour aux disponibilités</a></div></div></section>`;}
+function collectPublicDraft(){const f=$('#booking-details-form');if(f)state.draft=Object.fromEntries(new FormData(f));}
+async function loadSlots(){
+  collectPublicDraft();
+  if(!state.teacher){++requestSequence;state.slots=[];state.slotsLoading=false;state.slotsError='';render();return;}
+  const sequence=++requestSequence;state.slotsLoading=true;state.slotsError='';render();
+  try {const data=await api(`/api/slots?${query({date:state.date,teacher:state.teacher})}`);if(sequence!==requestSequence)return;state.slots=data.slots||[];}
+  catch(e){if(sequence!==requestSequence)return;state.slotsError=e.message;state.slots=[];}
+  collectPublicDraft();state.slotsLoading=false;render();
+}
+async function changeDate(date){if(!date)return;if(date<state.boot.today||date>dateAdd(state.boot.today,state.boot.settings.booking_horizon_days||180))throw new Error('Cette journée est en dehors de la période ouverte aux réservations.');collectPublicDraft();state.date=date;state.selected=null;state.review=false;await loadSlots();}
+async function loadPersonal(){
+  if(!personalToken){state.personalError='Ce lien personnel est incomplet. Utilisez le lien reçu dans l’e-mail de confirmation.';state.personalLoading=false;render();return;}
+  state.personalLoading=true;state.personalError='';render();
+  try {state.personal=await api('/api/personal/view',{method:'POST',body:{},personal:true});}
+  catch(e){state.personalError=e.status===404?'Ce lien personnel n’est plus utilisable. Il peut être expiré, révoqué ou incorrect. Contactez le conservatoire si vous avez besoin d’aide.':e.message;}
+  state.personalLoading=false;render();
+}
+function renderPersonal(){
+  let body;
+  if(state.personalLoading)body=loading('Ouverture de votre rendez-vous…');
+  else if(state.personalError)body=`<section class="panel panel-padded">${empty('Lien personnel indisponible',state.personalError,'<a class="button secondary" href="/">Consulter les disponibilités</a>')}</section>`;
+  else if(!state.personal)body=loading();
+  else {const {booking:b,can_change,cutoff_message}=state.personal;body=`<section class="panel personal-card"><div class="panel-head"><div><div class="overline">Référence ${esc(b.reference||'rendez-vous')}</div><h2>${esc(studentName(b))}</h2></div>${badge(bookingStatus(b))}</div><div class="personal-content">${summaryRows([['Professeur',b.teacher_name],['Date',dateLabel(bookingDate(b))],['Horaire',`${bookingStart(b)} – ${bookingEnd(b)}`],['Durée',`${b.duration} minutes`],['Instrument',b.instrument],['Classe',b.class_name||'Non précisée']])}<hr class="summary-divider">${b.status==='cancelled'?'<div class="inline-notice mb0">Ce rendez-vous est annulé. Son créneau a été libéré.</div>':`<p class="subtle mb0">${esc(can_change?'Votre lien personnel donne accès uniquement à ce rendez-vous. Un déplacement conserve sa durée et n’est effectif qu’après votre confirmation.':cutoff_message||'Les modifications en ligne ne sont plus possibles pour ce rendez-vous. Contactez le conservatoire.')}</p>`}</div><div class="personal-actions">${can_change&&b.status!=='cancelled'?`<button class="button secondary" type="button" data-action="personal-move">${icon('calendar')} Déplacer</button><button class="button danger-quiet" type="button" data-action="personal-cancel">Annuler le rendez-vous</button>`:'<a class="button secondary" href="/">Consulter les disponibilités</a>'}</div></section>`;}
+  return `<div class="page personal-layout"><div class="page-heading"><div><div class="eyebrow">${icon('lock')} Accès personnel</div><h1>Mon rendez-vous</h1><p>Retrouvez les informations de votre accompagnement musical.</p></div></div>${body}</div>`;
+}
+function renderLogin(){return `<div class="page"><div class="login-layout"><div class="login-header"><div class="eyebrow">Espace réservé aux agents</div><h1>Connexion au conservatoire</h1><p>Consultez les rendez-vous et gérez votre planning selon vos habilitations.</p></div><form class="panel" data-form="login"><div class="field"><label for="login-email">Adresse e-mail professionnelle</label><input id="login-email" name="email" type="email" autocomplete="username" required></div><div class="field"><label for="login-password">Mot de passe</label><input id="login-password" name="password" type="password" autocomplete="current-password" required></div><button class="button full" type="submit">Se connecter ${icon('arrow')}</button></form><p class="login-footer">Pour obtenir un compte ou réinitialiser un mot de passe,<br>contactez votre administrateur.${state.boot.demo?'<br>En démonstration, choisissez un profil dans le bandeau supérieur.':''}</p></div></div>`;}
+function allowedSections(){return [['agenda','Agenda','calendar'],['bookings','Réservations','list'],...(canRules()?[['rules','Disponibilités','calendar']]:[]),['stats','Statistiques','chart'],...(canMail()?[['mail','Messagerie','mail']]:[]),...(state.boot.user?.role==='admin'?[['admin','Administration','settings']]:[])];}
+function renderManagement(){
+  const user=state.boot.user;
+  const content=state.sectionLoading?loading('Chargement de votre espace…'):state.sectionError?`${errorBox(state.sectionError)}<button class="button secondary" type="button" data-action="reload-section">Réessayer</button>`:({agenda:renderAgenda,bookings:renderBookings,rules:renderRules,stats:renderStats,mail:renderMail,admin:renderAdmin}[state.section]||renderBookings)();
+  return `<div class="page internal-page"><div class="page-heading internal-heading"><div><div class="eyebrow">Conservatoire de Montluçon</div><h1>Espace agents</h1><p>Bonjour ${esc(user.name)}. Retrouvez les rendez-vous et les disponibilités du conservatoire.</p></div><div><span class="role-badge">${esc(roleNames[user.role]||user.role)}</span></div></div><div class="management-layout"><nav class="side-nav" aria-label="Rubriques de l’espace agents">${allowedSections().map(([id,label,symbol])=>`<button type="button" class="${state.section===id?'active':''}" data-action="section" data-section="${id}"${state.section===id?' aria-current="page"':''}>${icon(symbol)}${label}</button>`).join('')}<div class="nav-note">${user.role==='reader'&&!user.can_manage_all?'Consultation uniquement. Les données affichées correspondent à vos habilitations.':user.role==='professor'&&!user.can_manage_all?'Vous gérez votre planning. Les autres rendez-vous restent en lecture seule.':'Vous pouvez intervenir sur les plannings autorisés.'}<br><br><button class="text-button" type="button" data-action="password">Mon mot de passe</button></div></nav><div id="management-content">${content}</div></div></div>`;
+}
+async function loadSection(section=state.section){
+  const allowed=allowedSections().map(x=>x[0]);
+  state.section=allowed.includes(section)?section:'agenda';
+  const sequence=++sectionSequence,view=state.section;
+  state.sectionLoading=true;state.sectionError='';render();
+  try {
+    switch(view){
+      case 'agenda': {const data=await api(`/api/internal/bookings?${query(agendaQuery())}`);if(sequence!==sectionSequence)return;state.bookings=data.bookings||[];if(data.teachers)state.teachers=data.teachers;state.agendaUpdatedAt=Date.now();break;}
+      case 'bookings': {const data=await api(`/api/internal/bookings?${query(state.filters)}`);if(sequence!==sectionSequence)return;state.bookings=data.bookings||[];if(data.teachers)state.teachers=data.teachers;break;}
+      case 'rules': {if(!state.ruleTeacher)throw new Error('Aucun professeur n’est associé à ce compte. Un administrateur peut compléter votre affectation.');const data=await api(`/api/internal/rules?${query({teacher:state.ruleTeacher})}`);if(sequence!==sectionSequence)return;state.rules=data.rules||[];state.ruleTeacherData=data.teacher||teacherList().find(t=>t.id===state.ruleTeacher);break;}
+      case 'stats': {const data=await api(`/api/internal/stats?${query({from:state.filters.from,to:state.filters.to,teacher:state.filters.teacher})}`);if(sequence!==sectionSequence)return;state.stats=data;break;}
+      case 'mail': {const data=await api('/api/internal/mail');if(sequence!==sectionSequence)return;state.mail=data;break;}
+      case 'admin': {const [users,teachers,settings]=await Promise.all([api('/api/internal/users'),api('/api/internal/teachers'),api('/api/internal/settings')]);if(sequence!==sectionSequence)return;state.users=users.users||[];state.teachers=teachers.teachers||[];state.settings=settings.settings||{};break;}
+    }
+  }catch(e){if(sequence!==sectionSequence)return;state.sectionError=e.message;}
+  state.sectionLoading=false;render();
+}
+function renderFilters(type='bookings'){
+  const f=state.filters;
+  return `<form class="filter-bar" data-form="${type}-filters"><div class="field narrow"><label for="filter-from">Du</label><input type="date" id="filter-from" name="from" value="${esc(f.from)}" required></div><div class="field narrow"><label for="filter-to">Au</label><input type="date" id="filter-to" name="to" value="${esc(f.to)}" required></div><div class="field"><label for="filter-teacher">Professeur</label><select id="filter-teacher" name="teacher">${teacherOptions(f.teacher)}</select></div>${type==='bookings'?`<div class="field"><label for="filter-status">Statut</label><select id="filter-status" name="status">${option('','Tous les statuts',f.status)}${option('confirmed','Confirmés / à renseigner',f.status)}${option('pending','À renseigner uniquement',f.status)}${option('attended','Honorés',f.status)}${option('absent','Absents',f.status)}${option('cancelled','Annulés',f.status)}</select></div>`:''}<button class="button secondary" type="submit">Afficher</button></form>`;
+}
+function agendaQuery(){return {from:state.agenda.week,to:dateAdd(state.agenda.week,6),teacher:state.agenda.teacher};}
+function reloadBookingsView(){return loadSection(state.section==='agenda'?'agenda':'bookings');}
+function agendaEventTitle(b){return `${bookingStart(b)} – ${bookingEnd(b)} · ${studentName(b)} · ${b.instrument}${b.class_name?' · '+b.class_name:''} · ${b.teacher_name} · ${statusNames[bookingStatus(b)]}`;}
+function renderAgenda(){
+  const a=state.agenda;
+  return `<div class="view-title"><div><h2>L’agenda de la semaine</h2><p>Les rendez-vous des professeurs, en un coup d’œil. Heure de Paris.</p></div><button type="button" class="button secondary small-button" data-action="agenda-refresh">${icon('refresh')} Actualiser</button></div><section class="panel agenda-toolbar" aria-label="Filtres de l’agenda"><div class="agenda-week-nav"><button class="icon-button bordered" type="button" data-action="agenda-week" data-delta="-7" aria-label="Semaine précédente">${icon('left')}</button><span class="agenda-week-title">Du ${esc(dateLabel(a.week,true))} au ${esc(dateLabel(dateAdd(a.week,6),true))} ${esc(dateAdd(a.week,6).slice(0,4))}</span><button class="icon-button bordered" type="button" data-action="agenda-week" data-delta="7" aria-label="Semaine suivante">${icon('right')}</button><button type="button" class="button quiet small-button" data-action="agenda-today">Aujourd’hui</button></div><div class="agenda-options"><div class="field"><label for="agenda-date">Aller à la semaine du</label><input type="date" id="agenda-date" value="${esc(a.week)}"></div><div class="field"><label for="agenda-teacher">Professeur</label><select id="agenda-teacher">${teacherOptions(a.teacher)}</select></div><label class="agenda-check"><input type="checkbox" id="agenda-cancelled"${a.showCancelled?' checked':''}> Afficher les annulations</label><div class="agenda-view-switch" aria-label="Présentation de l’agenda"><button type="button" class="button small-button ${a.view==='week'?'':'secondary'}" data-action="agenda-view" data-view="week" aria-pressed="${a.view==='week'}">Semaine</button><button type="button" class="button small-button ${a.view==='list'?'':'secondary'}" data-action="agenda-view" data-view="list" aria-pressed="${a.view==='list'}">Liste</button></div></div></section><div id="agenda-results" aria-live="polite">${renderAgendaResults()}</div>`;
+}
+function renderAgendaResults(){
+  const model=buildWeekModel(state.bookings,state.agenda),pixels=2.4;
+  const teacherIds=new Set(model.events.map(b=>b.teacher_id));
+  const legend=teacherList().filter(t=>teacherIds.has(t.id)).map(t=>`<span><i style="background:${esc(teacherColor(t))}" aria-hidden="true"></i>${esc(t.name)}</span>`).join('');
+  const caption=`<div class="agenda-caption"><span>${model.events.length} rendez-vous affiché${model.events.length>1?'s':''}</span><span>${state.agendaUpdatedAt?'Actualisé à '+esc(hour(state.agendaUpdatedAt)):''}</span></div>`;
+  if(!model.events.length)return `${caption}${empty('Aucun rendez-vous cette semaine','Consultez une autre semaine ou choisissez un autre professeur. Les annulations sont masquées par défaut.')}`;
+  const hours=Array.from({length:(model.endMinute-model.startMinute)/60},(_,i)=>model.startMinute+i*60);
+  // Élargir seulement les journées chargées : les rendez-vous simultanés restent lisibles.
+  const columnWidths=model.days.map(d=>d.events.length?Math.max(140,Math.max(...d.events.map(b=>b.lanes))*124):100);
+  const gridStyle=`--agenda-columns:54px ${columnWidths.map(w=>`minmax(${w}px,1fr)`).join(' ')};--agenda-min-width:${54+columnWidths.reduce((a,b)=>a+b,0)}px`;
+  const grid=`<div class="agenda-scroll" style="${gridStyle}" tabindex="0" role="region" aria-label="Agenda hebdomadaire, défilement horizontal et vertical possible"><div class="agenda-grid-head"><span class="agenda-corner">Heure</span>${model.days.map((d,i)=>`<div class="agenda-day-heading ${d.date===state.boot.today?'agenda-today':''}"><span>${weekNames[i]}</span><strong>${esc(dateLabel(d.date,true))}</strong><small>${d.events.length} RDV</small></div>`).join('')}</div><div class="agenda-grid-body" style="height:${(model.endMinute-model.startMinute)*pixels}px"><div class="agenda-hours">${hours.map(m=>`<span style="top:${(m-model.startMinute)*pixels}px">${minuteLabel(m)}</span>`).join('')}</div>${model.days.map(d=>`<div class="agenda-day-column" data-date="${d.date}">${d.events.map(b=>{
+    const teacher=teacherList().find(t=>t.id===b.teacher_id)||{},height=(b.endMinute-b.startMinute)*pixels;
+    return `<button type="button" class="agenda-event ${b.status==='cancelled'?'is-cancelled':''} ${height<60?'compact-event':''}" data-action="booking-detail" data-id="${esc(b.id)}" title="${esc(agendaEventTitle(b))}" aria-label="${esc(agendaEventTitle(b))}" style="--event-color:${esc(teacherColor(teacher))};top:${(b.startMinute-model.startMinute)*pixels}px;height:${height}px;left:calc(${b.lane/b.lanes*100}% + 2px);width:calc(${100/b.lanes}% - 4px)"><span class="event-time">${esc(bookingStart(b))} – ${esc(bookingEnd(b))}</span><strong>${esc(studentName(b))}</strong><span>${esc(b.instrument)}${b.class_name?' · '+esc(b.class_name):''}</span><span class="event-teacher">${esc(b.teacher_name)}</span><span class="sr-only">${esc(statusNames[bookingStatus(b)])}</span></button>`;
+  }).join('')}</div>`).join('')}</div></div>`;
+  const list=`<div class="agenda-day-list">${model.days.map((d,i)=>`<section class="agenda-list-day"><h3>${weekNames[i]} ${esc(dateLabel(d.date,true))}</h3>${d.events.length?d.events.map(b=>`<button type="button" class="agenda-list-event" data-action="booking-detail" data-id="${esc(b.id)}" aria-label="${esc(agendaEventTitle(b))}"><span class="agenda-list-time">${esc(bookingStart(b))}<small>${esc(bookingEnd(b))}</small></span><span class="agenda-list-description"><strong>${esc(studentName(b))}</strong><span>${esc(b.instrument)}${b.class_name?' · '+esc(b.class_name):''}</span><span>${esc(b.teacher_name)} · ${Number(b.duration)} min</span></span>${badge(bookingStatus(b))}</button>`).join(''):'<p class="subtle">Aucun rendez-vous.</p>'}</section>`).join('')}</div>`;
+  return `${caption}<div class="agenda-legend" aria-label="Légende des professeurs">${legend}</div><div class="panel agenda-surface ${state.agenda.view==='list'?'agenda-as-list':''}">${grid}${list}</div><p class="form-note">Cliquez sur un rendez-vous pour ouvrir son détail. Sur téléphone, la semaine est présentée en liste. Les coordonnées restent réservées aux personnes habilitées.</p>`;
+}
+async function refreshAgenda({automatic=false}={}){
+  if(path!=='/gestion'||!state.boot?.user||state.section!=='agenda'||state.sectionLoading||dialog.open)return;
+  if(automatic&&document.activeElement?.closest('#management-content'))return;
+  const sequence=++sectionSequence,oldScroll=$('.agenda-scroll');
+  const scroll=oldScroll?{top:oldScroll.scrollTop,left:oldScroll.scrollLeft}:null;
+  try{
+    const data=await api(`/api/internal/bookings?${query(agendaQuery())}`);
+    if(sequence!==sectionSequence||state.section!=='agenda')return;
+    state.bookings=data.bookings||[];state.agendaUpdatedAt=Date.now();
+    const target=$('#agenda-results');if(target)target.innerHTML=renderAgendaResults();
+    const next=$('.agenda-scroll');if(scroll&&next){next.scrollTop=scroll.top;next.scrollLeft=scroll.left;}
+  }catch(e){
+    if(sequence!==sectionSequence)return;
+    if(e.status===401){
+      // Une session expirée ne doit pas laisser les données de l'agenda à l'écran.
+      state.bookings=[];state.boot.user=null;state.agendaUser=null;state.agendaUpdatedAt=null;
+      renderChrome();render();notify('Votre session a expiré. Reconnectez-vous pour consulter l’agenda.',true);
+    }else notify('Actualisation impossible : les informations affichées peuvent être anciennes. '+e.message,true);
+  }
+}
+function renderBookings(){
+  const bookings=state.bookings;
+  return `<div class="view-title"><div><h2>Les réservations</h2><p>Un planning partagé, avec des droits adaptés à chaque agent.</p></div><div class="button-row"><a class="button quiet small-button" href="/api/internal/export?${esc(query(state.filters))}" download="reservations-conservatoire.csv">${icon('download')} Export CSV</a><a class="button small-button" href="/">${icon('plus')} Réserver</a></div></div>${renderFilters()}${bookings.length?`<section class="panel table-panel" aria-label="Liste des rendez-vous"><div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des rendez-vous, défilement horizontal possible"><table><thead><tr><th scope="col">Élève</th><th scope="col">Professeur</th><th scope="col">Date et horaire</th><th scope="col">Statut</th><th scope="col">Coordonnées</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${bookings.map(b=>`<tr><td><div class="cell-primary">${esc(studentName(b))}</div><div class="cell-secondary">${esc(b.instrument)}${b.class_name?` · ${esc(b.class_name)}`:''}</div></td><td><div class="cell-primary">${esc(b.teacher_name)}</div><div class="cell-secondary">${Number(b.duration)} minutes</div></td><td class="cell-nowrap"><div class="cell-primary">${esc(dateLabel(bookingDate(b),true))}</div><div class="cell-secondary">${esc(bookingStart(b))} – ${esc(bookingEnd(b))}</div></td><td>${badge(bookingStatus(b))}</td><td class="contact-cell">${b.can_view_contacts?`<div class="cell-secondary">${esc(b.email||'E-mail non renseigné')}</div><div class="cell-secondary">${esc(b.phone||'Téléphone non renseigné')}</div>`:`<span class="contact-hidden">${icon('lock')} Accès restreint</span>`}</td><td class="table-actions"><button class="button quiet small-button" type="button" data-action="booking-detail" data-id="${esc(b.id)}">${b.can_edit?'Gérer':'Consulter'} ${icon('right')}</button></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>${bookings.length} rendez-vous affiché${bookings.length>1?'s':''}</span><span>Les coordonnées ne sont affichées qu’aux agents habilités.</span></div></section>`:empty('Aucun rendez-vous pour ces filtres','Modifiez la période ou le professeur pour élargir votre recherche.')}`;
+}
+function renderRules(){
+  const teacher=state.ruleTeacherData||teacherList().find(t=>t.id===state.ruleTeacher)||{};
+  return `<div class="view-title"><div><h2>Les disponibilités</h2><p>Horaires habituels, fermetures et ouvertures ponctuelles.</p></div></div><section class="panel rule-top"><div class="field"><label for="rules-teacher">Planning du professeur</label><select id="rules-teacher">${teacherOptions(state.ruleTeacher,false,writableTeachers())}</select></div><form class="duration-form" data-form="teacher-duration"><div class="field"><label for="teacher-duration">Durée par défaut · minutes</label><input id="teacher-duration" name="default_duration" type="number" min="5" max="480" step="1" required value="${Number(teacher.default_duration||30)}"></div><button class="button secondary" type="submit">Enregistrer</button></form></section><div class="rule-toolbar"><button class="button small-button" type="button" data-action="new-rule" data-kind="weekly">${icon('plus')} Horaire habituel</button><button class="button secondary small-button" type="button" data-action="new-rule" data-kind="opening">${icon('plus')} Ouverture ponctuelle</button><button class="button quiet small-button" type="button" data-action="new-rule" data-kind="closure">${icon('block')} Fermeture</button></div><div class="inline-notice">La répétition concerne uniquement les disponibilités. Les familles réservent toujours un rendez-vous ponctuel. Une modification conserve les réservations existantes.</div>${state.rules.length?`<div class="rule-list">${[...state.rules].sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date))||a.start_minute-b.start_minute).map(renderRuleRow).join('')}</div>`:empty('Aucune plage définie','Ajoutez des horaires habituels ou une ouverture ponctuelle pour proposer des créneaux aux familles.')}`;
+}
+function renderRuleRow(rule){
+  const kind=rule.kind==='opening'&&rule.replace_regular?'Horaires de remplacement':{weekly:'Horaire habituel',opening:'Ouverture ponctuelle',closure:'Fermeture'}[rule.kind]||rule.kind;
+  const allDay=Number(rule.start_minute)===0&&Number(rule.end_minute)===1440;
+  const title=`${rule.kind==='weekly'?`${weekNames[Number(rule.weekday)]} · `:''}${allDay?'Toute la journée':`${minuteLabel(rule.start_minute)} – ${minuteLabel(rule.end_minute)}`}`;
+  return `<article class="rule-row"><div class="rule-kind ${esc(rule.kind)}">${icon(rule.kind==='closure'?'block':rule.kind==='opening'?'plus':'calendar')}</div><div class="rule-description"><h3>${esc(title)} ${rule.kind!=='closure'?`<span class="duration-pill">${Number(rule.duration||state.ruleTeacherData?.default_duration||30)} min${rule.duration?'':' · défaut'}</span>`:''}</h3><p>${esc(kind)} · ${rule.start_date===rule.end_date?esc(dateLabel(rule.start_date,true)):`Du ${esc(dateLabel(rule.start_date,true))} au ${esc(dateLabel(rule.end_date,true))}`}${rule.note?`<br>${esc(rule.note)}`:''}</p></div><div class="rule-actions"><button class="icon-button" type="button" data-action="edit-rule" data-id="${esc(rule.id)}" aria-label="Modifier ${esc(kind.toLowerCase())}">${icon('edit')}</button><button class="icon-button" type="button" data-action="delete-rule" data-id="${esc(rule.id)}" aria-label="Supprimer ${esc(kind.toLowerCase())}">${icon('trash')}</button></div></article>`;
+}
+function renderStats(){
+  const stats=state.stats||{};
+  const cards=[['scheduled','Rendez-vous prévus','Annulations incluses','featured'],['attended','Honorés','Présence renseignée','green-text'],['absent','Absents','Absence renseignée','red-text'],['cancelled','Annulés','Annulation enregistrée',''],['pending','À renseigner','Rendez-vous passés sans présence',''],['upcoming','À venir','Rendez-vous futurs confirmés',''],['created','Réservations créées','Selon la date de création','']];
+  return `<div class="view-title"><div><h2>Le suivi des rendez-vous</h2><p>Des compteurs simples, selon la période et le professeur.</p></div></div><div class="stats-presets"><button class="button quiet small-button" type="button" data-action="stats-preset" data-period="year">Année civile en cours</button><button class="button quiet small-button" type="button" data-action="stats-preset" data-period="school">Année scolaire en cours</button></div>${renderFilters('stats')}<div class="stat-grid">${cards.map(([key,label,context,cls])=>`<section class="stat-card ${cls==='featured'?cls:''}"><div class="stat-label">${esc(label)}</div><div class="stat-number ${cls!=='featured'?cls:''}">${Number(stats[key]||0).toLocaleString('fr-FR')}</div><div class="stat-context">${esc(context)}</div></section>`).join('')}</div><section class="panel explainer"><h3>Comment lire ces chiffres ?</h3><p>Les rendez-vous sont rattachés à leur date prévue, annulations incluses. Un déplacement conserve l’identité de la réservation : il ne crée pas un deuxième rendez-vous dans les statistiques.</p><p>Le compteur « Réservations créées » utilise la date de création. Il répond à une autre question et ne s’ajoute pas au total des rendez-vous prévus.</p><p>Un rendez-vous passé sans présence renseignée reste « À renseigner ». Il n’est jamais considéré automatiquement comme honoré ou absent.</p></section>`;
+}
+function mailText(text){
+  let cursor=0,out='';
+  for(const match of String(text||'').matchAll(/https?:\/\/[^\s<>"']+/g)){
+    out+=esc(String(text).slice(cursor,match.index));
+    try {const url=new URL(match[0]);if(url.pathname==='/rendez-vous'&&url.hash.startsWith('#cle=')&&!url.search){out+=`<a href="${esc(`${url.pathname}${url.hash}`)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien personnel ${icon('arrow')}</a>`;}else out+=esc(match[0]);}
+    catch{out+=esc(match[0]);}
+    cursor=match.index+match[0].length;
+  }
+  return out+esc(String(text||'').slice(cursor));
+}
+function renderMail(){
+  const jobs=state.mail.jobs||[],captures=state.mail.capture_messages||[];
+  return `<div class="view-title"><div><h2>Les e-mails et rappels</h2><p>Suivi des envois destinés aux familles et aux professeurs concernés.</p></div><div class="button-row"><button class="button quiet small-button" type="button" data-action="reload-section">${icon('refresh')} Actualiser</button>${state.boot.demo?`<button class="button small-button" type="button" data-action="process-mail">${icon('mail')} Traiter la file de test</button>`:''}</div></div>${state.boot.demo?'<div class="inline-notice">Boîte de test : les messages sont capturés dans cette démonstration. Aucun e-mail n’est envoyé à un destinataire réel. Seuls les messages arrivés à échéance sont traités.</div>':state.boot.features?.mail_capture?'<div class="inline-notice">Mode capture : les messages traités sont conservés dans cette boîte de test. Aucun e-mail n’est envoyé à un destinataire réel. Seuls les messages arrivés à échéance sont traités.</div>':'<div class="inline-notice">« Accepté par le SMTP » signifie que le serveur de messagerie a accepté le message. Ce statut ne garantit pas sa réception dans la boîte du destinataire.</div>'}${jobs.length?`<section class="panel table-panel"><div class="table-scroll" tabindex="0" role="region" aria-label="File des e-mails"><table><thead><tr><th>Message</th><th>Destinataire</th><th>Échéance</th><th>Statut</th><th>Essais</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${jobs.map(job=>`<tr><td><div class="cell-primary">${esc(kindNames[job.kind]||job.kind)}</div><div class="cell-secondary">${esc(job.subject||'')}</div>${job.last_error?`<div class="mail-error">${esc(job.last_error)}</div>`:''}</td><td class="contact-cell cell-secondary">${esc(job.to_address)}</td><td class="cell-secondary cell-nowrap">${esc(momentLabel(job.due_at))}</td><td>${badge(job.status)}</td><td>${Number(job.attempts||0)}</td><td class="table-actions">${['failed','error','dead'].includes(job.status)?`<button class="button quiet small-button" type="button" data-action="retry-mail" data-id="${esc(job.id)}">Réessayer</button>`:''}</td></tr>`).join('')}</tbody></table></div></section>`:empty('La file de messages est vide','Les confirmations, changements et rappels apparaîtront ici après les réservations.')} ${state.boot.features?.mail_capture||state.boot.demo?`<h3 class="mail-section-title">Messages capturés <span class="count-pill">${captures.length}</span></h3>${captures.length?`<div class="mail-captures">${captures.map(message=>`<details class="capture-card"><summary>${icon('mail')}<span><span class="capture-title">${esc(message.subject)}</span><span class="cell-secondary">${esc(message.to_address)} · ${esc(momentLabel(message.accepted_at))}</span></span></summary><div class="capture-body">${mailText(message.text)}</div></details>`).join('')}</div>`:empty('Aucun message capturé',state.boot.demo?'Créez une réservation puis traitez la file de test pour consulter la confirmation et son lien personnel.':'Les messages apparaîtront ici après le traitement des tâches arrivées à échéance.')}`:''}`;
+}
+function renderAdmin(){return `<div class="view-title"><div><h2>L’administration</h2><p>Comptes nominatifs, professeurs et paramètres du portail.</p></div></div><nav class="admin-tabs" aria-label="Rubriques d’administration">${[['users','Comptes'],['teachers','Professeurs'],['settings','Paramètres']].map(([id,label])=>`<button type="button" class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}"${state.adminTab===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav>${state.adminTab==='users'?renderUsers():state.adminTab==='teachers'?renderTeachers():renderSettings()}`;}
+function renderUsers(){
+  return `<div class="view-title"><div><h3>Les comptes internes</h3><p>La consultation des coordonnées est un droit distinct du planning.</p></div><button class="button small-button" type="button" data-action="new-user">${icon('plus')} Créer un compte</button></div>${state.users.length?`<section class="panel table-panel"><div class="table-scroll" tabindex="0" role="region" aria-label="Comptes internes"><table><thead><tr><th>Agent</th><th>Profil</th><th>Coordonnées visibles</th><th>État</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${state.users.map(u=>`<tr><td><div class="cell-primary">${esc(u.name)}</div><div class="cell-secondary">${esc(u.email)}</div></td><td><div>${esc(roleNames[u.role]||u.role)}</div>${u.can_manage_all?'<div class="cell-secondary">Gestion de tous les plannings</div>':''}</td><td class="cell-secondary">${esc({none:'Aucune',own:'Ses rendez-vous',all:'Tous les rendez-vous'}[u.contacts_scope]||'Aucune')}</td><td>${badge(u.active===false||u.active===0?'inactive':'active')}</td><td class="table-actions"><button class="button quiet small-button" type="button" data-action="edit-user" data-id="${esc(u.id)}">Modifier</button></td></tr>`).join('')}</tbody></table></div></section>`:empty('Aucun compte à afficher','Les comptes créés apparaîtront dans cette liste.')}`;
+}
+function renderTeachers(){return `<div class="view-title"><div><h3>Les professeurs</h3><p>Identité, discipline et durée proposée par défaut.</p></div><button class="button small-button" type="button" data-action="new-teacher">${icon('plus')} Ajouter un professeur</button></div>${state.teachers.length?`<section class="panel table-panel"><div class="table-scroll" tabindex="0" role="region" aria-label="Professeurs"><table><thead><tr><th>Professeur</th><th>Discipline</th><th>Contact</th><th>Durée par défaut</th><th>État</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${state.teachers.map(t=>`<tr><td class="cell-primary">${esc(t.name)}</td><td>${esc(t.discipline)}</td><td class="cell-secondary">${esc(t.email||'Non renseigné')}</td><td>${Number(t.default_duration)} min</td><td>${badge(t.active===false||t.active===0?'inactive':'active')}</td><td class="table-actions"><button class="button quiet small-button" type="button" data-action="edit-teacher" data-id="${esc(t.id)}">Modifier</button></td></tr>`).join('')}</tbody></table></div></section>`:empty('Aucun professeur enregistré','Ajoutez un professeur, puis définissez ses disponibilités.')}`;}
+function listText(value){return Array.isArray(value)?value.join('\n'):String(value||'');}
+function renderSettings(){
+  const s=state.settings;
+  return `<form class="panel settings-form" data-form="settings"><section class="settings-section"><h3>Réservations et notifications</h3><div class="form-grid"><div class="field"><label for="setting-reminder">Rappel avant rendez-vous · heures</label><input id="setting-reminder" name="reminder_hours" type="number" min="1" max="720" required value="${Number(s.reminder_hours??24)}"><span class="field-help">Une réservation plus tardive reçoit sa confirmation, sans rappel rétroactif.</span></div><div class="field"><label for="setting-cutoff">Délai limite de modification · heures</label><input id="setting-cutoff" name="family_cutoff_hours" type="number" min="0" max="720" required value="${Number(s.family_cutoff_hours??0)}"><span class="field-help">S’applique aux modifications faites par la famille.</span></div><div class="field"><label for="setting-horizon">Réservations ouvertes à l’avance · jours</label><input id="setting-horizon" name="booking_horizon_days" type="number" min="1" max="730" required value="${Number(s.booking_horizon_days??180)}"></div><div class="field"><label for="setting-retention">Conservation cible · jours</label><input id="setting-retention" name="retention_days" type="number" min="1" max="36500" value="${s.retention_days?Number(s.retention_days):''}"><span class="field-help">Facultatif. Durée à valider avec le métier et le DPO.</span></div></div></section><section class="settings-section"><h3>Listes de saisie</h3><div class="form-grid"><div class="field"><label for="setting-classes">Classes · une par ligne</label><textarea id="setting-classes" name="classes" rows="6">${esc(listText(s.classes||state.boot.classes))}</textarea></div><div class="field"><label for="setting-instruments">Instruments · un par ligne</label><textarea id="setting-instruments" name="instruments" rows="6">${esc(listText(s.instruments||state.boot.instruments))}</textarea></div></div></section><section class="settings-section"><h3>Information des usagers</h3><div class="field"><label for="setting-privacy">Notice de confidentialité</label><textarea id="setting-privacy" name="privacy_notice" rows="6" minlength="10" maxlength="5000" required>${esc(s.privacy_notice||'')}</textarea><span class="field-help">Texte à valider avant toute utilisation avec des données réelles.</span></div></section><div class="button-row end"><button class="button" type="submit">Enregistrer les paramètres ${icon('check')}</button></div></form>`;
+}
+function bookingById(id){return state.bookings.find(b=>String(b.id)===String(id));}
+function openBookingDetail(id){
+  const b=bookingById(id);if(!b)throw new Error('Le rendez-vous n’est plus dans cette liste. Actualisez les réservations.');
+  const past=b.end_ms?Number(b.end_ms)<=Date.now():bookingDate(b)<state.boot.today;
+  const rows=[['Élève',studentName(b)],['Instrument',b.instrument],['Classe',b.class_name||'Non précisée'],['Professeur',b.teacher_name],['Date',dateLabel(bookingDate(b))],['Horaire',`${bookingStart(b)} – ${bookingEnd(b)} · ${b.duration} minutes`]];
+  if(b.can_view_contacts)rows.push(['E-mail',b.email||'Non renseigné'],['Téléphone',b.phone||'Non renseigné']);
+  let content=`<div class="button-row spread mb12"><span class="reference m0">${esc(b.reference||b.id)}</span>${badge(bookingStatus(b))}</div>${summaryRows(rows)}`;
+  if(!b.can_edit)content+='<hr class="summary-divider"><p class="subtle mb0">Vous consultez ce rendez-vous en lecture seule.</p>';
+  if(b.can_edit&&b.status!=='cancelled'&&past)content+=`<hr class="summary-divider"><h3>Présence de l’élève</h3><p class="subtle">Renseignez la présence constatée pour ce rendez-vous.</p><div class="button-row"><button type="button" class="button green small-button" data-action="attendance" data-id="${esc(b.id)}" data-status="attended"${b.status==='attended'?' disabled':''}>${icon('check')} Honoré</button><button type="button" class="button danger-quiet small-button" data-action="attendance" data-id="${esc(b.id)}" data-status="absent"${b.status==='absent'?' disabled':''}>Absent</button>${['attended','absent'].includes(b.status)?`<button type="button" class="button quiet small-button" data-action="attendance" data-id="${esc(b.id)}" data-status="confirmed">Remettre à renseigner</button>`:''}</div>`;
+  if(b.can_edit)content+=`<hr class="summary-divider"><div class="button-row spread"><button class="text-button" type="button" data-action="audit" data-id="${esc(b.id)}">${icon('list')} Consulter l’historique</button><button class="text-button" type="button" data-action="revoke-link" data-id="${esc(b.id)}">${icon('lock')} Révoquer le lien personnel</button></div>`;
+  const actions=`<button class="button quiet action-left" type="button" data-action="close-dialog">Fermer</button>${b.can_edit&&b.status!=='cancelled'?`<button class="button danger-quiet" type="button" data-action="cancel-booking" data-id="${esc(b.id)}">Annuler</button>${b.status==='confirmed'&&Number(b.start_ms)>Date.now()?`<button class="button secondary" type="button" data-action="move-booking" data-id="${esc(b.id)}">${icon('calendar')} Déplacer</button>`:''}<button class="button" type="button" data-action="edit-booking" data-id="${esc(b.id)}">${icon('edit')} Modifier</button>`:''}`;
+  openDialog('Détail du rendez-vous',content,actions,'booking');
+}
+function openBookingEdit(id){
+  const b=bookingById(id);
+  if(!b||!b.can_edit)throw new Error('Vous pouvez uniquement modifier les rendez-vous de votre périmètre autorisé.');
+  if(b.status==='cancelled')throw new Error('Ce rendez-vous est annulé.');
+  modal={type:'booking-edit',booking:{...b},saving:false};
+  const field=(key,label,{required=false,type='text',max=120,list=''}={})=>`<div class="field"><label for="edit-${key}">${esc(label)}${required?' *':' <span class="optional">(facultatif)</span>'}</label><input id="edit-${key}" name="${key}" type="${type}" maxlength="${max}" ${required?'required':''} ${list?`list="${list}"`:''} value="${esc(b[key])}"></div>`;
+  let body=`<div class="modal-booking-meta"><strong>${esc(b.teacher_name)}</strong>${esc(dateLabel(bookingDate(b)))} · ${esc(bookingStart(b))} – ${esc(bookingEnd(b))} · ${Number(b.duration)} minutes</div><p>Corrigez les informations de cet élève. Pour changer de jour ou d’heure, utilisez « Déplacer » dans le détail du rendez-vous.</p><form id="booking-edit-form" data-form="booking-edit"><div class="form-grid">${field('student_last_name','Nom de l’élève',{required:true})}${field('student_first_name','Prénom de l’élève',{required:true})}</div>${field('instrument','Instrument',{required:true,list:'edit-instruments'})}<datalist id="edit-instruments">${(state.boot.instruments||[]).map(v=>`<option value="${esc(v)}"></option>`).join('')}</datalist>${field('class_name','Classe',{list:'edit-classes'})}<datalist id="edit-classes">${(state.boot.classes||[]).map(v=>`<option value="${esc(v)}"></option>`).join('')}</datalist>`;
+  if(b.can_view_contacts)body+=`${field('email','E-mail de contact',{required:true,type:'email',max:254})}${field('phone','Téléphone de contact',{type:'tel',max:40})}<p class="form-note">Si l’e-mail change, l’ancien lien personnel sera invalidé. La notification sera adressée au nouveau contact ; un lien déjà révoqué ou expiré ne sera pas réactivé.</p>`;
+  else body+='<div class="inline-notice">Les coordonnées restent inchangées. Leur consultation et leur modification nécessitent une habilitation distincte.</div>';
+  body+='<p class="form-note">La réservation, son horaire et sa durée sont conservés. La correction est historisée ; les notifications et rappels sont mis à jour.</p></form>';
+  openDialog('Modifier le rendez-vous',body,`<button class="button secondary" type="button" data-action="booking-detail" data-id="${esc(b.id)}">Revenir sans enregistrer</button><button class="button" type="submit" form="booking-edit-form">Enregistrer les modifications</button>`,'booking-edit');
+}
+async function saveBookingEdit(values){
+  if(modal?.type!=='booking-edit'||modal.saving)return;
+  const m=modal;m.saving=true;
+  const fields=['student_last_name','student_first_name','instrument','class_name',...(m.booking.can_view_contacts?['email','phone']:[])];
+  const changed=Object.fromEntries(fields.map(key=>[key,(values[key]||'').trim()]).filter(([key,value])=>value!==String(m.booking[key]||'')));
+  if(!Object.keys(changed).length){m.saving=false;closeDialog();notify('Aucune modification à enregistrer.');return;}
+  const payload={...changed,version:m.booking.version,idempotency_key:mutationKey(`${m.booking.id}:update:${m.booking.version}:${JSON.stringify(changed)}`)};
+  try{
+    await api(`/api/internal/bookings/${encodeURIComponent(m.booking.id)}/update`,{method:'POST',body:payload});
+    // A late response must not close a different window the user has since opened.
+    if(modal!==m)return;
+    closeDialog();await reloadBookingsView();notify('Les modifications ont été enregistrées. Les notifications sont placées dans la file d’envoi.');
+  }catch(e){
+    if(modal!==m)return;
+    if(e.status===409&&e.data?.code==='booking_changed'){
+      setDialogError('Ce rendez-vous a été modifié entretemps. Vos saisies restent affichées, mais elles ne sont pas enregistrées. Fermez cette fenêtre et actualisez l’agenda avant de reprendre.');
+      m.stale=true;
+    }else if(e.status===401||e.status===403){
+      closeDialog();await reloadBookingsView();notify('Votre accès ne permet plus cette modification. Aucune nouvelle donnée n’a été enregistrée.',true);
+    }else setDialogError(e.message);
+  }finally{m.saving=false;}
+}
+
+async function openMove(booking,personal=false){
+  modal={type:'move',booking,personal,date:bookingDate(booking)>=state.boot.today?bookingDate(booking):state.boot.today,teacher:booking.teacher_id,slots:[],selected:null,loading:true,key:uid()};
+  const own=modal;
+  openDialog('Déplacer le rendez-vous',`<div class="modal-booking-meta"><strong>${esc(studentName(booking))}</strong>${esc(booking.teacher_name)} · ${esc(dateLabel(bookingDate(booking),true))} · ${esc(bookingStart(booking))} – ${esc(bookingEnd(booking))}</div><p>Choisissez un nouveau créneau de <strong>${Number(booking.duration)} minutes</strong>. Le rendez-vous actuel est conservé jusqu’à votre confirmation.</p><form data-form="move-search"><div class="move-date-row"><div class="field"><label for="move-date">Nouvelle journée</label><input id="move-date" name="date" type="date" required min="${esc(state.boot.today)}" value="${esc(own.date)}"></div>${!personal&&isManager()?`<div class="field"><label for="move-teacher">Professeur</label><select id="move-teacher" name="teacher">${teacherOptions(own.teacher,false)}</select></div>`:''}<button type="submit" class="button secondary">Afficher</button></div></form><div class="move-slots" aria-live="polite">${loading('Recherche des créneaux compatibles…')}</div><div id="move-selection" aria-live="polite"></div>`,`<button class="button secondary" type="button" data-action="close-dialog">Conserver le rendez-vous</button><button id="confirm-move" class="button" type="button" data-action="confirm-move" disabled>Confirmer le déplacement</button>`,'move');
+  await loadMoveSlots();
+}
+async function loadMoveSlots(){
+  if(modal?.type!=='move')return;
+  const m=modal,sequence=(m.sequence||0)+1;m.sequence=sequence;m.loading=true;m.selected=null;
+  $('.move-slots',dialog).innerHTML=loading('Recherche des créneaux compatibles…');$('#move-selection',dialog).innerHTML='';$('#confirm-move',dialog).disabled=true;
+  try {const data=m.personal?await api('/api/personal/slots',{method:'POST',personal:true,body:{date:m.date}}):await api(`/api/internal/bookings/${encodeURIComponent(m.booking.id)}/slots?${query({date:m.date,teacher:m.teacher})}`);if(modal!==m||m.sequence!==sequence)return;m.slots=(data.slots||[]).filter(s=>!(Number(s.start_ms)===Number(m.booking.start_ms)&&m.teacher===m.booking.teacher_id));m.loading=false;renderMoveSlots();}
+  catch(e){if(modal!==m)return;m.loading=false;$('.move-slots',dialog).innerHTML=errorBox(e.message);}
+}
+function renderMoveSlots(){
+  if(modal?.type!=='move')return;
+  const m=modal;
+  $('.move-slots',dialog).innerHTML=m.slots.length?`<div class="slot-grid">${m.slots.map((s,i)=>`<button type="button" class="slot-button ${m.selected===s?'selected':''}" data-action="move-slot" data-index="${i}" aria-pressed="${m.selected===s}" aria-label="${esc(`${s.label} à ${s.end_label}, ${m.booking.duration} minutes`)}">${esc(s.label)} <span class="slot-end">– ${esc(s.end_label)}</span></button>`).join('')}</div>`:empty('Aucun créneau compatible','Choisissez une autre journée. La durée du rendez-vous est conservée.');
+  $('#move-selection',dialog).innerHTML=m.selected?`<div class="move-selection">Nouveau rendez-vous : <strong>${esc(dateLabel(m.date,true))}, ${esc(m.selected.label)} – ${esc(m.selected.end_label)}</strong>${!m.personal&&m.teacher!==m.booking.teacher_id?` avec ${esc(teacherList().find(t=>t.id===m.teacher)?.name)}`:''}.</div>`:'';
+  $('#confirm-move',dialog).disabled=!m.selected;
+}
+function openRuleForm(rule=null,kind='weekly'){
+  const r=rule||{kind,weekday:0,start_date:state.boot.today,end_date:kind==='weekly'?dateAdd(state.boot.today,120):state.boot.today,start_minute:kind==='closure'?0:840,end_minute:kind==='closure'?1440:1020,duration:null,note:''};
+  modal={type:'rule',rule:r};
+  const allDay=r.kind==='closure'&&Number(r.start_minute)===0&&Number(r.end_minute)===1440;
+  openDialog(rule?'Modifier une disponibilité':'Ajouter une disponibilité',`<form id="rule-form" data-form="rule"><input type="hidden" name="id" value="${esc(r.id||'')}"><div class="field"><label for="rule-kind">Type de plage</label><select id="rule-kind" name="kind">${option('weekly','Horaire habituel',r.kind)}${option('opening','Ouverture ponctuelle',r.kind)}${option('closure','Fermeture / indisponibilité',r.kind)}</select></div><div id="rule-weekday-field" class="field ${r.kind==='weekly'?'':'hidden'}"><label for="rule-weekday">Jour de la semaine</label><select id="rule-weekday" name="weekday">${weekNames.map((name,i)=>option(i,name,r.weekday)).join('')}</select></div><div class="form-grid"><div class="field"><label for="rule-start-date">Date de début</label><input id="rule-start-date" name="start_date" type="date" required value="${esc(r.start_date)}"></div><div class="field"><label for="rule-end-date">Date de fin incluse</label><input id="rule-end-date" name="end_date" type="date" required value="${esc(r.end_date)}"></div></div><div id="rule-replace-field" class="field ${r.kind==='opening'?'':'hidden'}"><div class="checkbox-row mb0"><input id="rule-replace" name="replace_regular" type="checkbox"${r.replace_regular?' checked':''}><label for="rule-replace">Remplacer les horaires habituels pour cette journée</label></div><span class="field-help">Toutes les plages habituelles de la journée sont remplacées par les ouvertures ponctuelles. Les fermetures restent prioritaires.</span></div><div id="rule-all-day-field" class="checkbox-row ${r.kind==='closure'?'':'hidden'}"><input id="rule-all-day" name="all_day" type="checkbox"${allDay?' checked':''}><label for="rule-all-day">Fermer toute la journée</label></div><div id="rule-times" class="form-grid ${allDay?'hidden':''}"><div class="field"><label for="rule-start-time">Heure de début</label><input id="rule-start-time" name="start_time" type="time" required value="${allDay?'09:00':minuteLabel(r.start_minute)}"></div><div class="field"><label for="rule-end-time">Heure de fin</label><input id="rule-end-time" name="end_time" type="time" required value="${allDay?'17:00':minuteLabel(Math.min(1439,Number(r.end_minute)))}"></div></div><div id="rule-duration-field" class="field ${r.kind==='closure'?'hidden':''}"><label for="rule-duration">Durée pour cette plage · minutes <span class="optional">(facultatif)</span></label><input id="rule-duration" name="duration" type="number" min="5" max="480" value="${r.duration?Number(r.duration):''}" placeholder="Par défaut : ${Number(state.ruleTeacherData?.default_duration||30)} minutes"><span class="field-help">Laissez vide pour utiliser la durée par défaut du professeur.</span></div><div class="field"><label for="rule-note">Note interne <span class="optional">(facultatif)</span></label><input id="rule-note" name="note" maxlength="500" value="${esc(r.note)}"></div><p class="form-note">Une fermeture contradictoire doit être résolue explicitement. Les réservations déjà enregistrées ne sont ni déplacées ni supprimées.</p></form>`,`<button class="button secondary" type="button" data-action="close-dialog">Annuler</button><button type="submit" class="button" form="rule-form">Enregistrer la plage</button>`,'rule');
+}
+function updateRuleFields(){
+  const kind=$('#rule-kind',dialog)?.value;if(!kind)return;
+  const allDay=kind==='closure'&&$('#rule-all-day',dialog).checked;
+  $('#rule-weekday-field',dialog).classList.toggle('hidden',kind!=='weekly');
+  $('#rule-all-day-field',dialog).classList.toggle('hidden',kind!=='closure');
+  $('#rule-replace-field',dialog).classList.toggle('hidden',kind!=='opening');
+  $('#rule-duration-field',dialog).classList.toggle('hidden',kind==='closure');
+  $('#rule-times',dialog).classList.toggle('hidden',allDay);
+  $('#rule-start-time',dialog).required=!allDay;$('#rule-end-time',dialog).required=!allDay;
+}
+function affectedDetail(affected){return `<div class="inline-warning">Les rendez-vous ci-dessous restent enregistrés. Les personnes concernées doivent être accompagnées si les nouvelles disponibilités les rendent incompatibles.</div><ul class="affected-list">${(affected||[]).map(b=>`<li>${esc(studentName(b))} · ${esc(dateLabel(bookingDate(b),true))} · ${esc(bookingStart(b))}</li>`).join('')}</ul>`;}
+async function saveRule(data){
+  try {await api('/api/internal/rules',{method:'POST',body:data});closeDialog();await loadSection('rules');notify('La disponibilité a été enregistrée.');}
+  catch(e){if(e.status===409&&e.data?.code==='affected_bookings'){askConfirm('Des rendez-vous sont concernés',e.data.error||'Cette modification touche des rendez-vous existants. Souhaitez-vous confirmer la modification du planning ?',()=>saveRule({...data,acknowledge_bookings:true}),{label:'Confirmer la modification',detail:affectedDetail(e.data.affected)});}else setDialogError(e.message);}
+}
+async function deleteRule(id,acknowledge=false){
+  try {await api(`/api/internal/rules/${encodeURIComponent(id)}/delete`,{method:'POST',body:{acknowledge_bookings:acknowledge}});closeDialog();await loadSection('rules');notify('La disponibilité a été supprimée. Les réservations sont conservées.');}
+  catch(e){if(e.status===409&&e.data?.code==='affected_bookings'){askConfirm('Des rendez-vous sont concernés',e.data.error||'La suppression de cette plage touche des rendez-vous existants.',()=>deleteRule(id,true),{danger:true,label:'Supprimer la plage',detail:affectedDetail(e.data.affected)});}else setDialogError(e.message);}
+}
+function openUserForm(user=null){
+  const u=user||{name:'',email:'',role:'reader',teacher_id:'',contacts_scope:'none',can_manage_all:false,active:true};
+  openDialog(user?'Modifier un compte':'Créer un compte interne',`<form id="user-form" data-form="user"><input type="hidden" name="id" value="${esc(u.id||'')}"><div class="field"><label for="user-name">Nom de l’agent *</label><input id="user-name" name="name" required maxlength="120" value="${esc(u.name)}"></div><div class="field"><label for="user-email">E-mail professionnel *</label><input id="user-email" name="email" type="email" required maxlength="254" value="${esc(u.email)}" autocomplete="off"></div><div class="form-grid"><div class="field"><label for="user-role">Profil *</label><select id="user-role" name="role">${Object.entries(roleNames).map(([id,label])=>option(id,label,u.role)).join('')}</select></div><div class="field"><label for="user-teacher">Professeur associé</label><select id="user-teacher" name="teacher_id">${option('','Aucun',u.teacher_id)}${teacherOptions(u.teacher_id,false)}</select></div></div><div class="field"><label for="user-contacts">Accès aux coordonnées</label><select id="user-contacts" name="contacts_scope">${option('none','Aucune coordonnée',u.contacts_scope)}${option('own','Coordonnées de ses rendez-vous',u.contacts_scope)}${option('all','Coordonnées de tous les rendez-vous',u.contacts_scope)}</select><span class="field-help">Ce droit est distinct de la lecture du planning.</span></div><div class="checkbox-row"><input type="checkbox" id="user-manage-all" name="can_manage_all"${u.can_manage_all?' checked':''}><label for="user-manage-all">Droit supplémentaire : gérer tous les plannings et rendez-vous</label></div><div class="field"><label for="user-password">${user?'Nouveau mot de passe':'Mot de passe initial *'}</label><input id="user-password" name="password" type="password" minlength="12" maxlength="200" autocomplete="new-password"${user?'':' required'}><span class="field-help">Au moins 12 caractères.${user?' Laissez vide pour conserver le mot de passe actuel.':''}</span></div><div class="checkbox-row"><input id="user-active" name="active" type="checkbox"${u.active!==false&&u.active!==0?' checked':''}><label for="user-active">Compte actif</label></div></form>`,`<button class="button secondary" type="button" data-action="close-dialog">Annuler</button><button class="button" type="submit" form="user-form">${user?'Enregistrer':'Créer le compte'}</button>`,'user');
+}
+function openTeacherForm(teacher=null){
+  const t=teacher||{name:'',discipline:'',email:'',default_duration:30,color:'#542d45',active:true};
+  openDialog(teacher?'Modifier un professeur':'Ajouter un professeur',`<form id="teacher-form" data-form="teacher"><input type="hidden" name="id" value="${esc(t.id||'')}"><div class="field"><label for="teacher-name">Nom du professeur *</label><input id="teacher-name" name="name" required maxlength="120" value="${esc(t.name)}"></div><div class="field"><label for="teacher-discipline">Discipline *</label><input id="teacher-discipline" name="discipline" required maxlength="100" value="${esc(t.discipline)}"></div><div class="field"><label for="teacher-email">E-mail du professeur *</label><input id="teacher-email" name="email" type="email" required maxlength="254" value="${esc(t.email)}"></div><div class="form-grid"><div class="field"><label for="teacher-default">Durée par défaut · minutes *</label><input id="teacher-default" name="default_duration" type="number" min="5" max="480" required value="${Number(t.default_duration||30)}"></div><div class="field"><label for="teacher-color">Couleur de repérage</label><input id="teacher-color" name="color" type="color" value="${/^#[\da-f]{6}$/i.test(t.color)?esc(t.color):'#542d45'}"></div></div><div class="checkbox-row"><input id="teacher-active" name="active" type="checkbox"${t.active!==false&&t.active!==0?' checked':''}${teacher?'':' disabled'}><label for="teacher-active">Professeur actif</label></div><p class="form-note">La modification de la durée par défaut conserve la durée des rendez-vous déjà enregistrés.</p></form>`,`<button class="button secondary" type="button" data-action="close-dialog">Annuler</button><button class="button" type="submit" form="teacher-form">${teacher?'Enregistrer':'Ajouter le professeur'}</button>`,'teacher');
+}
+function openPassword(){openDialog('Modifier mon mot de passe',`<form id="password-form" data-form="password"><div class="field"><label for="current-password">Mot de passe actuel</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required></div><div class="field"><label for="new-password">Nouveau mot de passe</label><input id="new-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required><span class="field-help">Au moins 12 caractères.</span></div><div class="field"><label for="confirm-password">Confirmer le nouveau mot de passe</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" required></div></form>`,`<button class="button secondary" type="button" data-action="close-dialog">Annuler</button><button class="button" type="submit" form="password-form">Modifier le mot de passe</button>`,'password');}
+async function showAudit(id){
+  openDialog('Historique du rendez-vous',loading('Chargement de l’historique…'),`<button class="button secondary" type="button" data-action="booking-detail" data-id="${esc(id)}">Retour au rendez-vous</button>`,'audit');
+  try {const data=await api(`/api/internal/audit?${query({booking_id:id})}`);if(!dialog.open||dialog.dataset.type!=='audit')return;$('.dialog-body',dialog).innerHTML=(data.events||[]).length?`<ol class="audit-list">${data.events.map(event=>{let detail=typeof event.detail==='object'?JSON.stringify(event.detail,null,2):event.detail;if(event.action==='moved'&&/^\d+\s*→\s*\d+$/.test(String(detail))){const dates=String(detail).split('→').map(v=>Number(v.trim()));detail=`Du ${momentLabel(dates[0])} au ${momentLabel(dates[1])}`;}if(event.action==='attendance')detail=statusNames[detail]||detail;const action={updated:'Informations du rendez-vous modifiées',created:'Réservation créée',booking_created:'Réservation créée',moved:'Rendez-vous déplacé',booking_moved:'Rendez-vous déplacé',cancelled:'Rendez-vous annulé',booking_cancelled:'Rendez-vous annulé',attendance:'Présence renseignée',link_revoked:'Lien personnel révoqué'}[event.action]||event.action;return `<li><div class="audit-action">${esc(action)}</div><div class="audit-meta">${esc(momentLabel(event.at))} · ${esc(typeof event.actor==='object'?event.actor?.name:event.actor||'Système')}</div>${detail?`<div class="audit-detail">${esc(detail)}</div>`:''}</li>`;}).join('')}</ol>`:empty('Aucun événement à afficher','Les changements de ce rendez-vous seront consignés ici.');}
+  catch(e){setDialogError(e.message);}
+}
+const mutationKeys=new Map();
+function mutationKey(identity){if(!mutationKeys.has(identity))mutationKeys.set(identity,uid());return mutationKeys.get(identity);}
+async function mutateBooking(booking,action,values,message){
+  const payload={...values,version:booking.version,idempotency_key:mutationKey(`${booking.id}:${action}:${booking.version}:${JSON.stringify(values)}`)};
+  try{await api(`/api/internal/bookings/${encodeURIComponent(booking.id)}/${action}`,{method:'POST',body:payload});}
+  catch(e){if(e.status===409&&e.data?.code==='booking_changed'){closeDialog();await reloadBookingsView();notify('Le rendez-vous a changé entretemps. La liste a été actualisée ; vérifiez son état avant une nouvelle action.',true);return;}throw e;}
+  closeDialog();await reloadBookingsView();notify(message);
+}
+async function confirmPersonalCancel(){
+  const b=state.personal.booking;
+  const data=await api('/api/personal/cancel',{method:'POST',personal:true,body:{version:b.version,idempotency_key:mutationKey(`personal-cancel:${b.id||b.reference}:${b.version}`)}});
+  state.personal={...state.personal,booking:data.booking||{...b,status:'cancelled'},can_change:false};
+  closeDialog();render();notify('Le rendez-vous a été annulé. Une confirmation est placée dans la file d’envoi.');
+}
+async function confirmMove(){
+  if(modal?.type!=='move'||!modal.selected)return;
+  const m=modal,values={start_ms:m.selected.start_ms,version:m.booking.version,idempotency_key:m.key};
+  if(!m.personal)values.teacher_id=m.teacher;
+  let result;
+  try{result=await api(m.personal?'/api/personal/move':`/api/internal/bookings/${encodeURIComponent(m.booking.id)}/move`,{method:'POST',personal:m.personal,body:values});}
+  catch(e){if(e.status===409&&['booking_changed','past_cutoff','invalid_status'].includes(e.data?.code)){closeDialog();if(m.personal)await loadPersonal();else await reloadBookingsView();notify(e.message,true);return;}if(e.status===409){await loadMoveSlots();setDialogError(e.message);return;}throw e;}
+  closeDialog();
+  if(m.personal){state.personal={...state.personal,booking:result.booking||{...m.booking,start_ms:m.selected.start_ms,end_ms:m.selected.end_ms,date:m.date,label:m.selected.label,end_label:m.selected.end_label,version:Number(m.booking.version)+1}};render();await loadPersonal();}
+  else await reloadBookingsView();
+  notify('Le rendez-vous a été déplacé. Les personnes concernées seront informées par e-mail.');
+}
+async function confirmBooking(){
+  if(!state.selected||state.bookingBusy)return;
+  state.bookKey ||= uid();state.bookingBusy=true;
+  try {
+    const s=state.selected,result=await api('/api/book',{method:'POST',body:{teacher_id:s.teacher_id,start_ms:s.start_ms,duration:s.duration,...state.draft,idempotency_key:state.bookKey}});
+    state.booked=result.booking;clearNotice();render();$('#main-content').focus();window.scrollTo({top:0,behavior:'smooth'});
+  }catch(e){
+    if(e.status===409){state.selected=null;state.review=false;state.bookKey='';await loadSlots();notify(`${e.message} Vos informations sont conservées : choisissez un créneau disponible.`,true);}
+    else throw e;
+  }finally{state.bookingBusy=false;}
+}
+
+function publicPrivacy(){
+  const notice=state.boot?.settings?.privacy_notice||state.settings?.privacy_notice;
+  openDialog('Vos informations personnelles',`${notice?`<p>${esc(notice).replace(/\n/g,'<br>')}</p>`:`<p>Le nom, le prénom, la classe et l’instrument identifient l’élève inscrit au rendez-vous. L’e-mail et le téléphone peuvent être ceux de son représentant familial.</p><p>Ces informations servent à organiser les accompagnements, envoyer les confirmations et les rappels. Les coordonnées sont réservées aux agents habilités.</p><p>Le lien personnel reçu par e-mail permet d’accéder uniquement au rendez-vous concerné. Conservez-le et ne le transmettez pas à des tiers.</p><p>Pour toute question concernant vos données ou votre rendez-vous, contactez le conservatoire.</p>`}${state.boot?.demo?'<div class="inline-notice mb0">Cette démonstration utilise des données fictives et une messagerie de test. Aucun message n’est envoyé à une vraie famille.</div>':''}`,`<button class="button secondary" type="button" data-action="close-dialog">Fermer</button>`,'privacy');
+}
+async function handleAction(action,button){
+  const {id}=button.dataset;
+  switch(action){
+    case 'dismiss-notice':clearNotice();break;
+    case 'close-dialog':closeDialog();break;
+    case 'privacy':publicPrivacy();break;
+    case 'password':openPassword();break;
+    case 'confirm-dialog':if(confirmCallback)await confirmCallback();break;
+    case 'logout':await api('/api/logout',{method:'POST'});await syncBootstrap();render();notify('Vous êtes déconnecté.');break;
+    case 'day':await changeDate(button.dataset.date);break;
+    case 'week':{const d=dateAdd(state.date,Number(button.dataset.delta)),max=dateAdd(state.boot.today,state.boot.settings.booking_horizon_days||180);await changeDate(d<state.boot.today?state.boot.today:d>max?max:d);break;}
+    case 'next-day':await changeDate(dateAdd(state.date,1));break;
+    case 'reload-slots':await loadSlots();break;
+    case 'change-teacher':collectPublicDraft();state.teacher='';state.selected=null;state.bookKey='';await loadSlots();$('#teacher-choice-title')?.scrollIntoView({block:'nearest'});break;
+    case 'choose-teacher':{
+      const id=button.dataset.teacher;if(!teacherList().some(t=>t.id===id))return;
+      collectPublicDraft();state.teacher=id;state.selected=null;state.bookKey='';await loadSlots();break;
+    }
+    case 'back-to-slots':collectPublicDraft();state.selected=null;state.bookKey='';await loadSlots();break;
+    case 'agenda-week':state.agenda.week=dateAdd(state.agenda.week,Number(button.dataset.delta));await loadSection('agenda');break;
+    case 'agenda-today':state.agenda.week=mondayFor(localDate(Date.now()));await loadSection('agenda');break;
+    case 'agenda-view':state.agenda.view=button.dataset.view==='list'?'list':'week';render();break;
+    case 'agenda-refresh':await refreshAgenda();break;
+    case 'select-slot':{
+      collectPublicDraft();const slot=state.slots[Number(button.dataset.index)];if(!slot)return;state.selected=slot;state.review=false;state.bookKey=uid();clearNotice();render();
+      const field=$('#student-last');field?.focus({preventScroll:true});if(window.innerWidth<801)$('#booking-panel')?.scrollIntoView({behavior:'smooth',block:'start'});break;
+    }
+    case 'edit-booking-form':state.review=false;render();$('#student-first')?.focus();break;
+    case 'confirm-booking':await confirmBooking();break;
+    case 'new-booking':state.booked=null;state.selected=null;state.review=false;state.bookKey='';state.draft={email:state.draft.email||'',phone:state.draft.phone||''};await loadSlots();break;
+    case 'personal-move':await openMove(state.personal.booking,true);break;
+    case 'personal-cancel':askConfirm('Annuler ce rendez-vous ?',`Le rendez-vous de ${studentName(state.personal.booking)}, le ${dateLabel(bookingDate(state.personal.booking))} à ${bookingStart(state.personal.booking)}, sera annulé et son créneau libéré.`,confirmPersonalCancel,{danger:true,label:'Annuler le rendez-vous'});break;
+    case 'section':await loadSection(button.dataset.section);break;
+    case 'reload-section':await loadSection();break;
+    case 'booking-detail':modal=null;openBookingDetail(id);if(button.closest('#main-content'))dialogReturnFocus=button;break;
+    case 'edit-booking':openBookingEdit(id);break;
+    case 'move-booking':await openMove(bookingById(id),false);break;
+    case 'cancel-booking':{
+      const b=bookingById(id);askConfirm('Annuler ce rendez-vous ?',`${studentName(b)} · ${dateLabel(bookingDate(b))} · ${bookingStart(b)}. La famille et le professeur concerné seront informés.`,()=>mutateBooking(b,'cancel',{},'Le rendez-vous a été annulé. Les notifications sont placées dans la file d’envoi.'),{danger:true,label:'Annuler le rendez-vous'});break;
+    }
+    case 'attendance':await mutateBooking(bookingById(id),'attendance',{status:button.dataset.status},button.dataset.status==='confirmed'?'La présence est à nouveau à renseigner.':'La présence a été enregistrée.');break;
+    case 'revoke-link':{
+      const b=bookingById(id);askConfirm('Révoquer le lien personnel ?',`Le lien actuel du rendez-vous de ${studentName(b)} cessera de fonctionner. La réservation reste enregistrée ; seul l’accès par ce lien est révoqué.`,()=>mutateBooking(b,'revoke-link',{},'Le lien personnel a été révoqué.'),{danger:true,label:'Révoquer le lien'});break;
+    }
+    case 'audit':await showAudit(id);break;
+    case 'move-slot':if(modal?.type==='move'){modal.selected=modal.slots[Number(button.dataset.index)];modal.key=uid();renderMoveSlots();}break;
+    case 'confirm-move':await confirmMove();break;
+    case 'new-rule':openRuleForm(null,button.dataset.kind);break;
+    case 'edit-rule':openRuleForm(state.rules.find(r=>String(r.id)===String(id)));break;
+    case 'delete-rule':askConfirm('Supprimer cette disponibilité ?','Cette plage ne proposera plus de nouveaux créneaux. Les rendez-vous déjà enregistrés seront conservés.',()=>deleteRule(id),{danger:true,label:'Supprimer la plage'});break;
+    case 'stats-preset':{
+      const today=state.boot.today,year=Number(today.slice(0,4));if(button.dataset.period==='year'){state.filters.from=`${year}-01-01`;state.filters.to=`${year}-12-31`;}else{const start=Number(today.slice(5,7))>=9?year:year-1;state.filters.from=`${start}-09-01`;state.filters.to=`${start+1}-08-31`;}await loadSection('stats');break;
+    }
+    case 'process-mail':await api('/api/internal/mail/process',{method:'POST'});await loadSection('mail');notify('La file de test a été traitée. Les messages arrivés à échéance apparaissent dans la boîte de test.');break;
+    case 'retry-mail':await api(`/api/internal/mail/${encodeURIComponent(id)}/retry`,{method:'POST'});await loadSection('mail');notify('Le message a été remis en attente pour une nouvelle tentative.');break;
+    case 'admin-tab':state.adminTab=button.dataset.tab;render();break;
+    case 'new-user':openUserForm();break;
+    case 'edit-user':openUserForm(state.users.find(u=>String(u.id)===String(id)));break;
+    case 'new-teacher':openTeacherForm();break;
+    case 'edit-teacher':openTeacherForm(state.teachers.find(t=>String(t.id)===String(id)));break;
+  }
+}
+const splitLines=value=>[...new Set(String(value||'').split(/\r?\n/).map(v=>v.trim()).filter(Boolean))];
+async function handleForm(form){
+  const values=Object.fromEntries(new FormData(form));
+  switch(form.dataset.form){
+    case 'booking-details':{
+      const draft=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,String(v).trim()]));
+      if(JSON.stringify(draft)!==JSON.stringify(state.draft))state.bookKey='';
+      state.draft=draft;
+      if(!state.draft.student_first_name||!state.draft.student_last_name||!state.draft.instrument)throw new Error('Renseignez le prénom, le nom et l’instrument de l’élève.');
+      if(!state.draft.email)throw new Error('Renseignez l’e-mail de contact.');
+      clearNotice();await confirmBooking();break;
+    }
+    case 'login':await api('/api/login',{method:'POST',body:values});await syncBootstrap();await loadSection('agenda');clearNotice();break;
+    case 'bookings-filters':case 'stats-filters':{
+      if(values.from>values.to)throw new Error('La date de fin doit être postérieure ou égale à la date de début.');
+      state.filters={...state.filters,...values};await loadSection(form.dataset.form==='stats-filters'?'stats':'bookings');break;
+    }
+    case 'move-search':{
+      if(modal?.type!=='move')return;modal.date=values.date;if(values.teacher)modal.teacher=values.teacher;await loadMoveSlots();break;
+    }
+    case 'booking-edit':if(modal?.stale)throw new Error('Actualisez l’agenda avant de reprendre cette modification.');await saveBookingEdit(values);break;
+    case 'teacher-duration':{
+      const body={default_duration:Number(values.default_duration)};if(state.ruleTeacherData?.version!=null)body.version=state.ruleTeacherData.version;
+      await api(`/api/internal/teachers/${encodeURIComponent(state.ruleTeacher)}`,{method:'POST',body});await syncBootstrap();await loadSection('rules');notify('La durée par défaut a été mise à jour. Les rendez-vous existants conservent leur durée.');break;
+    }
+    case 'rule':{
+      if(values.start_date>values.end_date)throw new Error('La date de fin doit être postérieure ou égale à la date de début.');
+      const allDay=values.kind==='closure'&&values.all_day==='on';
+      const start=allDay?0:minuteValue(values.start_time),end=allDay?1440:minuteValue(values.end_time);
+      if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)throw new Error('La plage horaire doit avoir une heure de fin après l’heure de début.');
+      const body={teacher_id:state.ruleTeacher,kind:values.kind,start_date:values.start_date,end_date:values.end_date,start_minute:start,end_minute:end,duration:values.kind==='closure'||!values.duration?null:Number(values.duration),note:values.note.trim(),replace_regular:values.kind==='opening'&&values.replace_regular==='on',acknowledge_bookings:false};
+      if(values.kind==='weekly')body.weekday=Number(values.weekday);if(values.id)body.id=values.id;await saveRule(body);break;
+    }
+    case 'user':{
+      if(values.role==='professor'&&!values.teacher_id)throw new Error('Associez un professeur au compte pour lui donner accès à son planning.');
+      const body={name:values.name.trim(),email:values.email.trim(),role:values.role,teacher_id:values.teacher_id||null,contacts_scope:values.contacts_scope,can_manage_all:values.can_manage_all==='on',active:values.active==='on'};
+      if(values.id)body.id=values.id;if(values.password)body.password=values.password;
+      await api('/api/internal/users',{method:'POST',body});closeDialog();await syncBootstrap();await loadSection('admin');notify('Le compte et ses habilitations ont été enregistrés.');break;
+    }
+    case 'teacher':{
+      const body={name:values.name.trim(),discipline:values.discipline.trim(),email:values.email.trim(),default_duration:Number(values.default_duration),color:values.color,active:values.id?values.active==='on':true};
+      await api(values.id?`/api/internal/teachers/${encodeURIComponent(values.id)}`:'/api/internal/teachers',{method:'POST',body});closeDialog();await syncBootstrap();await loadSection('admin');notify('Le professeur a été enregistré.');break;
+    }
+    case 'settings':{
+      const body={reminder_hours:Number(values.reminder_hours),family_cutoff_hours:Number(values.family_cutoff_hours),booking_horizon_days:Number(values.booking_horizon_days),retention_days:values.retention_days?Number(values.retention_days):null,classes:splitLines(values.classes),instruments:splitLines(values.instruments),privacy_notice:values.privacy_notice.trim()};
+      await api('/api/internal/settings',{method:'POST',body});await syncBootstrap();await loadSection('admin');notify('Les paramètres du portail ont été enregistrés.');break;
+    }
+    case 'password':{
+      if(values.password!==values.confirm_password)throw new Error('Les deux nouveaux mots de passe ne sont pas identiques.');
+      await api('/api/password',{method:'POST',body:{current_password:values.current_password,password:values.password}});closeDialog();await syncBootstrap();render();notify('Votre mot de passe a été modifié. Reconnectez-vous avec votre nouveau mot de passe.');break;
+    }
+  }
+}
+async function withBusy(button,callback){
+  if(button?.dataset.busy==='true')return;
+  if(button){button.dataset.busy='true';button.disabled=true;button.setAttribute('aria-busy','true');}
+  try{await callback();}
+  catch(e){if(dialog.open)setDialogError(e.message||'Une erreur est survenue. Réessayez.');else notify(e.message||'Une erreur est survenue. Réessayez.',true);}
+  finally{if(button?.isConnected){button.disabled=false;button.removeAttribute('aria-busy');delete button.dataset.busy;}}
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
+  event.preventDefault();void withBusy(button,()=>handleAction(button.dataset.action,button));
+});
+document.addEventListener('submit',event=>{
+  const form=event.target.closest('form[data-form]');if(!form)return;event.preventDefault();
+  const button=event.submitter||$('button[type="submit"]',form);void withBusy(button,()=>handleForm(form));
+});
+document.addEventListener('change',event=>{
+  const el=event.target;
+  if(el.id==='public-date')void withBusy(null,()=>changeDate(el.value));
+  else if(el.id==='agenda-teacher')void withBusy(null,async()=>{state.agenda.teacher=el.value;await loadSection('agenda');});
+  else if(el.id==='agenda-date')void withBusy(null,async()=>{if(el.value){state.agenda.week=mondayFor(el.value);await loadSection('agenda');}});
+  else if(el.id==='agenda-cancelled'){state.agenda.showCancelled=el.checked;render();}
+  else if(el.id==='rules-teacher')void withBusy(null,async()=>{state.ruleTeacher=el.value;await loadSection('rules');});
+  else if(el.id==='rule-kind'||el.id==='rule-all-day')updateRuleFields();
+  else if(el.id==='rule-start-date'){const end=$('#rule-end-date',dialog);if(end&&end.value<el.value)end.value=el.value;}
+  else if(el.id==='user-role'){
+    const contact=$('#user-contacts',dialog);if(contact)contact.value={admin:'all',manager:'all',professor:'own',reader:'none'}[el.value]||'none';
+  }
+  else if(el.id==='demo-role')void withBusy(el,async()=>{
+    const [role,teacher_id]=el.value.split(':');await api('/api/demo/login',{method:'POST',body:{role,...(teacher_id?{teacher_id}:{})}});await syncBootstrap();
+    if(role==='family'){if(path==='/')await loadSlots();else await previewNavigate('/');}
+    else if(path==='/gestion')await loadSection('agenda');else await previewNavigate('/gestion');
+  });
+});
+async function start(){
+  try{
+    await syncBootstrap();
+    if(path==='/gestion'){const desired=window.location.hash.slice(1);if(state.boot.user)await loadSection(desired||'agenda');else render();}
+    else if(path==='/rendez-vous')await loadPersonal();
+    else await loadSlots();
+  }catch(e){$('#main-content').innerHTML=`<div class="page"><section class="panel panel-padded">${empty('Le portail ne peut pas être chargé',e.message,'<a class="button secondary" href="">Recharger la page</a>')}</section></div>`;}
+}
+window.addEventListener('focus',()=>void refreshAgenda({automatic:true}));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshAgenda({automatic:true});});
+window.setInterval(()=>{if(!document.hidden)void refreshAgenda({automatic:true});},60000);
+void start();
+
+
+async function previewNavigate(next){
+  collectPublicDraft();closeDialog();path=next;
+  await syncBootstrap();renderChrome();clearNotice();
+  if(path==='/gestion'&&state.boot.user)await loadSection('agenda');
+  else if(path==='/gestion')render();
+  else await loadSlots();
+  window.scrollTo({top:0,behavior:'instant'});
+}
+document.addEventListener('click',event=>{
+  const anchor=event.target.closest('a[href]');if(!anchor)return;
+  const href=anchor.getAttribute('href');
+  if(href==='/'||href==='/gestion'){event.preventDefault();void withBusy(null,()=>previewNavigate(href));}
+  else if(href&&!href.startsWith('#')){event.preventDefault();notify('Ce lien ne fonctionne que dans l’application complète, pas dans cet aperçu local.',true);}
+},true);
+// Cet export autonome ne doit ni naviguer vers un serveur ni émettre des e-mails.
+renderSuccess=function(){const b=state.booked;return `<section class="panel success-layout"><div class="success-banner"><div class="success-icon">${icon('check')}</div><h1>Votre réservation fictive est enregistrée</h1><p>Simulation locale uniquement : aucune vraie réservation et aucun e-mail.</p></div><div class="success-body">${summaryRows([['Élève',studentName(b)],['Professeur',b.teacher_name],['Date',dateLabel(bookingDate(b))],['Horaire',`${bookingStart(b)} – ${bookingEnd(b)}`],['Instrument',b.instrument]])}<p>Choisissez « Gestionnaire » dans le bandeau pour retrouver ce rendez-vous fictif dans l’agenda. Les données disparaissent à l’actualisation ou à la fermeture de cet onglet.</p><div class="button-row"><button class="button secondary" type="button" data-action="new-booking">Réserver pour un autre élève</button><a href="/gestion" class="text-button">Espace agents</a></div></div></section>`;};
+</script></body>
+</html>

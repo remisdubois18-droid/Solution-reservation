@@ -1,0 +1,11 @@
+{% extends "resco/base.html" %}
+{% block title %}Accessibilité{% endblock %}
+{% block content %}
+<div class="page prose">
+  <div class="page-heading"><div><div class="eyebrow">{{ site.organization_name }}</div><h1>Déclaration d'accessibilité</h1></div></div>
+  <section class="panel panel-padded">
+    <p><strong>État de conformité :</strong> non évalué. Cette page sera complétée après l'audit d'accessibilité (RGAA) du service.</p>
+    <p>Si vous rencontrez une difficulté pour utiliser ce service, contactez le conservatoire{% if site.contact_email %} : {{ site.contact_email }}{% endif %}{% if site.contact_phone %} ou par téléphone au {{ site.contact_phone }}{% endif %}. Nous organiserons votre rendez-vous autrement.</p>
+  </section>
+</div>
+{% endblock %}

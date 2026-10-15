@@ -1,0 +1,1 @@
+Rappel : rendez-vous le {{ day_label }} à {{ start_label }}

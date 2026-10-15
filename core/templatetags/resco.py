@@ -1,0 +1,79 @@
+"""Balises de gabarits communes (chargées automatiquement dans tous les gabarits)."""
+
+from django import template
+from django.utils.html import format_html
+
+from core import timeutils
+
+register = template.Library()
+
+ICON_PATHS = {
+    "arrow": "M5 12h14m-5-5 5 5-5 5",
+    "left": "m14 6-6 6 6 6",
+    "right": "m10 6 6 6-6 6",
+    "check": "m5 12 4 4L19 6",
+    "close": "m6 6 12 12M6 18 18 6",
+    "clock": "M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    "calendar": "M8 3v4m8-4v4M4 10h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2",
+    "mail": "M4 5h16v14H4zM4 6l8 6 8-6",
+    "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4",
+    "music": "M9 18V5l11-2v13M9 8l11-2M9 18c0 1.7-1.6 3-3.5 3S2 19.7 2 18s1.6-3 3.5-3S9 16.3 9 18m11-2c0 1.7-1.6 3-3.5 3s-3.5-1.3-3.5-3 1.6-3 3.5-3S20 14.3 20 16",
+    "users": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8m7 .1a4 4 0 0 1 0 7.8",
+    "list": "M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1",
+    "chart": "M4 3v18h17M8 16v-5m5 5V7m5 9V4",
+    "settings": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",
+    "plus": "M12 5v14M5 12h14",
+    "edit": "m16 3 5 5L9 20l-6 1 1-6L16 3m-2 2 5 5",
+    "trash": "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
+    "download": "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+    "refresh": "M20 7v5h-5M4 17v-5h5M6.1 6a8 8 0 0 1 13.5 3M4.4 15A8 8 0 0 0 18 18",
+    "info": "M12 11v6m0-10h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    "eye": "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7m10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+    "logout": "M9 3H4v18h5m6-15 6 6-6 6m-6-6h12",
+    "block": "M5.6 5.6l12.8 12.8M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+}
+
+
+@register.simple_tag
+def icon(name, css_class=""):
+    """Icône SVG décorative : {% icon "calendar" %}."""
+    path = ICON_PATHS.get(name, ICON_PATHS["info"])
+    return format_html(
+        '<svg class="icon {}" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="{}"/></svg>',
+        css_class,
+        path,
+    )
+
+
+@register.filter
+def local_time(value):
+    """« 14:30 » en heure de Paris."""
+    return timeutils.format_time(value) if value else ""
+
+
+@register.filter
+def local_day(value, with_year=True):
+    """« jeudi 15 octobre 2026 » (accepte une date ou un datetime)."""
+    if not value:
+        return ""
+    day = timeutils.to_local(value).date() if hasattr(value, "hour") else value
+    return timeutils.format_day(day, with_year=with_year)
+
+
+@register.filter
+def capfirst_fr(value):
+    text = str(value or "")
+    return text[:1].upper() + text[1:]
+
+
+@register.filter
+def weekday_name(value):
+    day = timeutils.to_local(value).date() if hasattr(value, "hour") else value
+    return timeutils.WEEKDAY_NAMES[day.weekday()]
+
+
+@register.filter
+def month_name(value):
+    return timeutils.MONTH_NAMES[value.month - 1]
