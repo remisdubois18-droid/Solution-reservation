@@ -1,5 +1,20 @@
+"""Adresses du lien personnel des familles (montées sous /rendez-vous/).
+
+Attention à l'ordre : l'adresse « <jeton>/ » accepte n'importe quel texte, elle
+doit donc rester la dernière pour ne pas masquer les autres pages.
+"""
+
 from django.urls import path
-from django.http import HttpResponse
+
+from personal import views
 
 app_name = "personal"
-urlpatterns = [path("<str:token>/", lambda request, token: HttpResponse("lien"), name="open")]
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("deplacer/", views.move, name="move"),
+    path("deplacer/confirmer/", views.move_confirm, name="move_confirm"),
+    path("annuler/", views.cancel, name="cancel"),
+    path("annule/", views.cancelled, name="cancelled"),
+    # Adresse envoyée par e-mail (core.services.tokens.link_url) : ne modifie rien, redirige vers « home ».
+    path("<str:token>/", views.open_link, name="open"),
+]

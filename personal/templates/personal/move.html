@@ -1,0 +1,107 @@
+{% extends "personal/base.html" %}
+{% block title %}Déplacer mon rendez-vous{% endblock %}
+{% block content %}
+<div class="page personal-layout">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
+      <h1>Déplacer mon rendez-vous</h1>
+      <p>
+        Choisissez un nouveau créneau de {{ summary.duration }}&nbsp;minutes avec {{ summary.teacher_name }}.
+        Votre rendez-vous actuel est conservé tant que vous n'avez pas confirmé le déplacement.
+      </p>
+    </div>
+  </div>
+
+  <ol class="steps" aria-label="Étapes du déplacement">
+    <li class="step active" aria-current="step"><span class="step-number">1</span>Choisir un créneau</li>
+    <li class="step"><span class="step-number">2</span>Confirmer</li>
+  </ol>
+
+  {% include "personal/_error_summary.html" %}
+
+  <div class="modal-booking-meta">
+    <strong>Rendez-vous actuel</strong>
+    {{ summary.student_name }} · {{ summary.teacher_name }}<br>
+    {{ summary.starts_at|local_day|capfirst_fr }}, de {{ summary.starts_at|local_time }} à {{ summary.ends_at|local_time }}
+  </div>
+
+  <section class="panel panel-padded" id="disponibilites" aria-labelledby="availability-title">
+    <div class="date-toolbar">
+      <h2 id="availability-title">Semaine du {{ week_title }}</h2>
+      <div class="date-tools">
+        {% if previous_url %}
+          <a class="icon-button bordered" href="{{ previous_url }}" aria-label="Semaine précédente">{% icon "left" %}</a>
+        {% else %}
+          <span class="icon-button bordered is-disabled" aria-hidden="true">{% icon "left" %}</span>
+        {% endif %}
+        {% if next_url %}
+          <a class="icon-button bordered" href="{{ next_url }}" aria-label="Semaine suivante">{% icon "right" %}</a>
+        {% else %}
+          <span class="icon-button bordered is-disabled" aria-hidden="true">{% icon "right" %}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="week-strip" role="group" aria-label="Jours de la semaine">
+      {% for day in days %}
+        {% if day.in_range %}
+          <a class="day-button{% if day.selected %} selected{% endif %}{% if day.today %} today{% endif %}" href="{{ day.url }}"{% if day.selected %} aria-current="date"{% endif %}>
+            <span class="day-name" aria-hidden="true">{{ day.short_name }}</span>
+            <span class="day-number" aria-hidden="true">{{ day.date.day }}</span>
+            <span class="day-count" aria-hidden="true">{{ day.count }}</span>
+            <span class="sr-only">{{ day.text }}</span>
+          </a>
+        {% else %}
+          <span class="day-button is-disabled">
+            <span class="day-name" aria-hidden="true">{{ day.short_name }}</span>
+            <span class="day-number" aria-hidden="true">{{ day.date.day }}</span>
+            <span class="day-count" aria-hidden="true">–</span>
+            <span class="sr-only">{{ day.text }}&nbsp;: jour non réservable</span>
+          </span>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <p class="availability-legend">Le chiffre sous chaque jour indique le nombre de créneaux libres.</p>
+
+    <form class="move-date-row date-search" method="get" action="{% url 'personal:move' %}#disponibilites">
+      <div class="field">
+        <label for="id_jour">Aller à une date</label>
+        <input type="date" id="id_jour" name="jour" value="{{ selected_day|date:'Y-m-d' }}" min="{{ first_day|date:'Y-m-d' }}" max="{{ last_day|date:'Y-m-d' }}" required{% if form.jour.errors %} aria-invalid="true" aria-describedby="jour-error"{% endif %}>
+        {% if form.jour.errors %}
+          <ul class="errorlist" id="jour-error">{% for error in form.jour.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+      <button type="submit" class="button secondary">Afficher</button>
+    </form>
+
+    <div class="availability-caption">
+      <span>{% icon "check" %} Uniquement les créneaux disponibles</span>
+      <span>Heure de Paris</span>
+    </div>
+
+    <h3 id="creneaux" tabindex="-1" class="slots-title">{{ selected_day|local_day|capfirst_fr }}</h3>
+    {% if slots %}
+      <ul class="slot-grid slot-list">
+        {% for slot in slots %}
+          <li>
+            <a class="slot-button" href="{% url 'personal:move_confirm' %}?creneau={{ slot.iso|urlencode }}">
+              <span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}</span>
+              <span class="sr-only">, {{ selected_day|local_day }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">{% icon "calendar" %}</div>
+        <h4>Aucun créneau libre ce jour-là</h4>
+        <p>Choisissez une autre journée ou une autre semaine. La durée du rendez-vous est conservée.</p>
+        {% if next_url %}<p><a class="button secondary small-button" href="{{ next_url }}">Semaine suivante {% icon "right" %}</a></p>{% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  <p class="mt20"><a class="button quiet" href="{% url 'personal:home' %}">{% icon "left" %} Conserver mon rendez-vous actuel</a></p>
+</div>
+{% endblock %}

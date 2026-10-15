@@ -1,0 +1,62 @@
+{% extends "personal/base.html" %}
+{% block title %}Mon rendez-vous{% endblock %}
+{% block content %}
+<div class="page personal-layout">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
+      <h1>Mon rendez-vous</h1>
+      <p>Retrouvez les informations de votre accompagnement musical.</p>
+    </div>
+  </div>
+
+  <section class="panel personal-card" aria-labelledby="student-title">
+    <div class="panel-head">
+      <div>
+        <div class="overline">Référence {{ summary.reference }}</div>
+        <h2 id="student-title">{{ summary.student_name }}</h2>
+      </div>
+      <span class="status-badge {{ summary.status_key }}"><span class="sr-only">Statut&nbsp;: </span>{{ summary.status_label }}</span>
+    </div>
+    <div class="personal-content">
+      {% include "personal/_summary.html" %}
+      <hr class="summary-divider">
+      {% if can_change %}
+        <p class="subtle">
+          Votre lien personnel donne accès uniquement à ce rendez-vous. Un déplacement conserve sa durée
+          et n'est effectif qu'après votre confirmation.
+        </p>
+        <p class="subtle mb0">
+          {% if has_cutoff %}
+            Vous pouvez déplacer ou annuler ce rendez-vous en ligne jusqu'au {{ deadline|local_day }} à {{ deadline|local_time }}.
+          {% else %}
+            Vous pouvez déplacer ou annuler ce rendez-vous en ligne jusqu'à son début.
+          {% endif %}
+        </p>
+        {% if not can_move %}
+          <div class="inline-warning mt20" role="note">
+            Ce professeur ne propose plus de rendez-vous en ligne. Pour déplacer ce rendez-vous, contactez le conservatoire.
+            Vous pouvez toujours l'annuler.
+          </div>
+          {% include "personal/_contact.html" %}
+        {% endif %}
+      {% else %}
+        <div class="{% if summary.status_key == 'cancelled' %}inline-notice{% else %}inline-warning{% endif %}" role="note">{{ blocked_reason }}</div>
+        {% include "personal/_contact.html" %}
+      {% endif %}
+    </div>
+    <div class="personal-actions">
+      {% if can_change %}
+        {% if can_move %}
+          <a class="button secondary" href="{% url 'personal:move' %}">{% icon "calendar" %} Déplacer</a>
+        {% endif %}
+        <a class="button danger-quiet" href="{% url 'personal:cancel' %}">Annuler le rendez-vous</a>
+      {% elif summary.status_key == "cancelled" %}
+        <a class="button" href="{% url 'public:home' %}">Reprendre un rendez-vous</a>
+      {% else %}
+        <a class="button secondary" href="{% url 'public:home' %}">Consulter les disponibilités</a>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

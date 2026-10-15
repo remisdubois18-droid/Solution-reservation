@@ -1,0 +1,20 @@
+{% extends "personal/base.html" %}
+{% block title %}Lien personnel nécessaire{% endblock %}
+{% block content %}
+<div class="page personal-layout">
+  <section class="panel panel-padded">
+    <div class="empty-state">
+      <div class="empty-icon">{% icon "lock" %}</div>
+      <h1>Ouvrez votre lien personnel</h1>
+      <p>
+        Pour consulter, déplacer ou annuler votre rendez-vous, cliquez sur le lien personnel reçu par e-mail
+        dans le message de confirmation. Si vous l'aviez déjà ouvert, votre session a peut-être expiré&nbsp;:
+        cliquez de nouveau sur ce lien.
+      </p>
+      <p>Vérifiez aussi que votre navigateur accepte les cookies.</p>
+      {% include "personal/_contact.html" %}
+      <p><a class="button secondary" href="{% url 'public:home' %}">Réserver un rendez-vous</a></p>
+    </div>
+  </section>
+</div>
+{% endblock %}

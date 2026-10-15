@@ -1,0 +1,17 @@
+{% extends "personal/base.html" %}
+{% block title %}Trop de tentatives{% endblock %}
+{% block content %}
+<div class="page personal-layout">
+  <section class="panel panel-padded">
+    <div class="empty-state">
+      <div class="empty-icon">{% icon "clock" %}</div>
+      <h1>Trop de tentatives</h1>
+      <p>
+        Pour la sécurité de vos données, veuillez patienter une dizaine de minutes avant de réessayer.
+        Si le problème persiste, contactez le conservatoire.
+      </p>
+      {% include "personal/_contact.html" %}
+    </div>
+  </section>
+</div>
+{% endblock %}

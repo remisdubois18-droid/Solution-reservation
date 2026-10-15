@@ -1,0 +1,210 @@
+/* PRJ-RESCO — pages du lien personnel des familles.
+ *
+ * Complète core/static/resco/css/app.css : mêmes variables, mêmes composants
+ * (panneaux, boutons, bande de jours, créneaux…). On ne fait ici qu'agrandir
+ * les textes et les cibles tactiles (au moins 44 px) pour ces pages, que les
+ * familles consultent souvent sur téléphone, et adapter la bande de jours
+ * à l'écran étroit (lisible dès 320 px de large).
+ * Les règles sont limitées à « main » pour ne pas modifier l'en-tête commun.
+ */
+
+/* --- Lisibilité ------------------------------------------------------------ */
+.personal-page main .eyebrow,
+.personal-page main .overline,
+.personal-page main .reference {
+  font-size:12px;
+}
+.personal-page main .subtle,
+.personal-page main .summary-list>div,
+.personal-page main .inline-warning,
+.personal-page main .inline-notice,
+.personal-page main .modal-booking-meta,
+.personal-page main .move-selection,
+.personal-page main .empty-state p,
+.personal-page main .success-banner p {
+  font-size:14px;
+}
+.personal-page main .page-heading p {
+  font-size:15px;
+}
+.personal-page main .status-badge {
+  font-size:13px;
+  padding:5px 10px;
+}
+/* Contraste renforcé (4,5:1 minimum) pour le statut « Annulé ». */
+.personal-page main .status-badge.cancelled {
+  color:#5f5764;
+}
+.personal-page main .step {
+  font-size:13px;
+}
+.personal-page main .availability-caption,
+.personal-page main .availability-legend {
+  font-size:13px;
+}
+.personal-page main .availability-legend {
+  margin:12px 0 0;
+  color:var(--muted);
+}
+.personal-page main .empty-state h1 {
+  font-size:1.5rem;
+}
+.personal-page main .empty-state h4 {
+  font-size:15px;
+  margin:0 0 .7rem;
+}
+.personal-page main .contact-line {
+  margin-bottom:1rem;
+}
+
+/* Les liens au milieu d'un texte restent soulignés : la couleur ne suffit pas à les repérer. */
+.personal-page main p a:not(.button),
+.personal-page main a.text-button {
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+
+/* --- Cibles tactiles d'au moins 44 px ---------------------------------------- */
+.personal-page main .button,
+.personal-page main .button.small-button {
+  min-height:44px;
+  padding:10px 18px;
+  font-size:14px;
+}
+.personal-page main .icon-button {
+  min-width:44px;
+  min-height:44px;
+}
+.personal-page main .text-button {
+  min-height:44px;
+  font-size:14px;
+}
+.personal-page main input[type=date] {
+  min-height:44px;
+  font-size:15px;
+}
+.personal-page main .field label {
+  font-size:14px;
+}
+.personal-page main .icon-button.is-disabled {
+  opacity:.4;
+  cursor:not-allowed;
+}
+
+/* --- Bande des jours et créneaux (liens, pas boutons) ------------------------ */
+.personal-page main .date-toolbar h2 {
+  text-transform:none;
+  font-size:17px;
+}
+.personal-page main .day-button {
+  min-height:76px;
+  padding:8px 2px;
+  justify-content:center;
+  text-decoration:none;
+}
+.personal-page main .day-button .day-name {
+  font-size:12px;
+}
+.personal-page main .day-button .day-count {
+  font-size:12px;
+  line-height:1;
+  color:var(--muted);
+}
+.personal-page main .day-button.selected .day-count {
+  color:#e5d7e1;
+}
+/* Jour choisi : repéré aussi par une barre (pas seulement par la couleur de fond). */
+.personal-page main .day-button.selected::after {
+  content:"";
+  display:block;
+  width:20px;
+  border-top:3px solid currentColor;
+  border-radius:2px;
+}
+/* Aujourd'hui : repéré aussi par un soulignement, pas seulement par la bordure. */
+.personal-page main .day-button.today .day-number {
+  text-decoration:underline;
+  text-underline-offset:4px;
+}
+.personal-page main .day-button.is-disabled {
+  background:var(--paper);
+  cursor:not-allowed;
+  opacity:.65;
+}
+.personal-page main .slots-title {
+  margin:20px 0 14px;
+  font-size:1.1rem;
+}
+.personal-page main .slots-title:focus-visible,
+.personal-page main .error-summary:focus {
+  outline:3px solid var(--focus);
+  outline-offset:3px;
+}
+.personal-page main .slot-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.personal-page main .slot-list li {
+  display:flex;
+}
+.personal-page main .slot-list .slot-button {
+  width:100%;
+  min-height:48px;
+  font-size:15px;
+  text-decoration:none;
+}
+.personal-page main .slot-button .slot-end {
+  font-size:13px;
+}
+.personal-page main .date-search {
+  margin-top:20px;
+}
+
+/* --- Comparaison avant/après d'un déplacement -------------------------------- */
+.personal-page main .move-compare {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+  margin-bottom:20px;
+}
+.personal-page main .move-compare .modal-booking-meta,
+.personal-page main .move-compare .move-selection {
+  margin:0;
+  line-height:1.7;
+}
+.personal-page main .move-compare .move-selection {
+  border:1px solid #c8dbce;
+}
+.personal-page main .modal-booking-meta {
+  margin-bottom:20px;
+}
+
+/* --- Écrans étroits (jusqu'à 320 px) ------------------------------------------ */
+@media(max-width:600px) {
+  .personal-page main .move-compare {
+    grid-template-columns:1fr;
+  }
+}
+@media(max-width:480px) {
+  /* Sept colonnes seraient trop étroites pour un doigt : on passe à quatre colonnes sur deux rangées. */
+  .personal-page main .week-strip {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+  .personal-page main .personal-actions {
+    flex-direction:column;
+    align-items:stretch;
+  }
+  .personal-page main .personal-actions .button {
+    width:100%;
+  }
+  .personal-page main .date-search {
+    flex-wrap:wrap;
+  }
+  .personal-page main .date-search .button {
+    width:100%;
+  }
+  .personal-page main .panel-head {
+    flex-wrap:wrap;
+  }
+}

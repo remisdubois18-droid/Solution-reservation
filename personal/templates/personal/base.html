@@ -1,0 +1,14 @@
+{% extends "resco/base.html" %}
+{% comment %}
+Gabarit commun des pages du lien personnel. Ces pages contiennent des données
+personnelles : elles ne doivent jamais être indexées par un moteur de recherche.
+Aucun script ni style en ligne (CSP stricte) : tout est dans des fichiers statiques.
+{% endcomment %}
+{% block body_class %}personal-page{% endblock %}
+{% block extra_head %}
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="{% static 'personal/personal.css' %}">
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'personal/personal.js' %}" defer></script>
+{% endblock %}

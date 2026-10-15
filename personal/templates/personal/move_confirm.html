@@ -1,0 +1,53 @@
+{% extends "personal/base.html" %}
+{% block title %}Confirmer le déplacement{% endblock %}
+{% block content %}
+<div class="page personal-layout">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
+      <h1>Confirmer le déplacement</h1>
+      <p>Vérifiez le nouveau créneau. Rien n'est modifié tant que vous n'avez pas confirmé.</p>
+    </div>
+  </div>
+
+  <ol class="steps" aria-label="Étapes du déplacement">
+    <li class="step complete"><span class="step-number" aria-hidden="true">✓</span>Choisir un créneau<span class="sr-only"> (étape terminée)</span></li>
+    <li class="step active" aria-current="step"><span class="step-number">2</span>Confirmer</li>
+  </ol>
+
+  <section class="panel personal-card" aria-labelledby="move-title">
+    <div class="panel-head">
+      <div>
+        <div class="overline">Référence {{ summary.reference }}</div>
+        <h2 id="move-title">{{ summary.student_name }}</h2>
+      </div>
+    </div>
+    <div class="personal-content">
+      <div class="move-compare">
+        <div class="modal-booking-meta">
+          <strong>Rendez-vous actuel</strong>
+          {{ summary.starts_at|local_day|capfirst_fr }}<br>
+          de {{ summary.starts_at|local_time }} à {{ summary.ends_at|local_time }}
+        </div>
+        <div class="move-selection">
+          <strong>Nouveau créneau</strong><br>
+          {{ slot.starts_at|local_day|capfirst_fr }}<br>
+          de {{ slot.start_label }} à {{ slot.end_label }}
+        </div>
+      </div>
+      <dl class="summary-list">
+        <div><dt>Professeur</dt><dd>{{ summary.teacher_name }}</dd></div>
+        <div><dt>Durée</dt><dd>{{ summary.duration }}&nbsp;minutes</dd></div>
+        <div><dt>Confirmation par e-mail à</dt><dd>{{ summary.masked_email }}</dd></div>
+      </dl>
+    </div>
+    <form class="personal-actions" method="post" action="{% url 'personal:move_confirm' %}">
+      {% csrf_token %}
+      <input type="hidden" name="creneau" value="{{ slot.iso }}">
+      <input type="hidden" name="version" value="{{ summary.version }}">
+      <a class="button quiet" href="{{ back_url }}">{% icon "left" %} Choisir un autre créneau</a>
+      <button type="submit" class="button">Confirmer le déplacement {% icon "check" %}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

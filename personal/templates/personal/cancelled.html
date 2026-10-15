@@ -1,0 +1,30 @@
+{% extends "personal/base.html" %}
+{% block title %}Rendez-vous annulé{% endblock %}
+{% block content %}
+<div class="page">
+  <section class="panel success-layout" aria-labelledby="cancelled-title">
+    <div class="success-banner">
+      <div class="success-icon">{% icon "check" %}</div>
+      <h1 id="cancelled-title">Votre rendez-vous est annulé</h1>
+      <p>
+        Le créneau a été libéré. Une confirmation est envoyée à l'adresse de contact ({{ summary.masked_email }}).
+      </p>
+    </div>
+    <div class="success-body">
+      <div class="reference">Référence {{ summary.reference }}</div>
+      <dl class="summary-list">
+        <div><dt>Élève</dt><dd>{{ summary.student_name }}</dd></div>
+        <div><dt>Professeur</dt><dd>{{ summary.teacher_name }}</dd></div>
+        <div><dt>Date</dt><dd>{{ summary.starts_at|local_day|capfirst_fr }}</dd></div>
+        <div><dt>Horaire</dt><dd>{{ summary.starts_at|local_time }} – {{ summary.ends_at|local_time }}</dd></div>
+      </dl>
+      <hr class="summary-divider">
+      <p class="subtle">Vous pouvez à tout moment réserver un nouveau rendez-vous. Vous pouvez aussi fermer cette page.</p>
+      <div class="button-row">
+        <a class="button" href="{% url 'public:home' %}">Reprendre un rendez-vous</a>
+        <a class="text-button" href="{% url 'personal:home' %}">Consulter ce rendez-vous annulé</a>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

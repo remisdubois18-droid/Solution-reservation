@@ -1,0 +1,39 @@
+{% extends "personal/base.html" %}
+{% block title %}Annuler mon rendez-vous{% endblock %}
+{% block content %}
+<div class="page personal-layout">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
+      <h1>Annuler mon rendez-vous</h1>
+      <p>Vérifiez les informations ci-dessous avant de confirmer l'annulation.</p>
+    </div>
+  </div>
+
+  <section class="panel personal-card" aria-labelledby="cancel-title">
+    <div class="panel-head">
+      <div>
+        <div class="overline">Référence {{ summary.reference }}</div>
+        <h2 id="cancel-title">{{ summary.student_name }}</h2>
+      </div>
+    </div>
+    <div class="personal-content">
+      {% include "personal/_summary.html" %}
+      <hr class="summary-divider">
+      <div class="inline-warning" role="note">
+        Le rendez-vous sera annulé et son créneau sera libéré pour d'autres familles. Cette action est définitive.
+      </div>
+      <p class="subtle mb0">
+        Vous souhaitez seulement changer d'horaire&nbsp;? Utilisez plutôt
+        <a href="{% url 'personal:move' %}">Déplacer le rendez-vous</a>.
+      </p>
+    </div>
+    <form class="personal-actions" method="post" action="{% url 'personal:cancel' %}">
+      {% csrf_token %}
+      <input type="hidden" name="version" value="{{ summary.version }}">
+      <a class="button secondary" href="{% url 'personal:home' %}">Conserver le rendez-vous</a>
+      <button type="submit" class="button danger">Oui, annuler le rendez-vous</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
