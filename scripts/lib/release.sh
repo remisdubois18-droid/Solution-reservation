@@ -16,9 +16,14 @@ RESCO_UNITS=(resco.service resco-scheduler.service resco-scheduler.timer resco-p
     resco-purge.timer resco-backup.service resco-backup.timer)
 RESCO_TIMERS=(resco-scheduler.timer resco-purge.timer resco-backup.timer)
 
-# Vérifie les empreintes SHA-256 de l'archive (fichier SHA256SUMS produit par build_release.sh).
+# shellcheck source=scripts/lib/signature.sh
+. "$COMMON_SH_DIR/signature.sh"
+
+# Vérifie la signature (si la DSI a installé une clé de confiance, voir signature.sh), puis les
+# empreintes SHA-256 de l'archive (fichier SHA256SUMS produit par build_release.sh).
 verify_archive_checksums() {
     local src="$1"
+    verify_archive_signature "$src"
     if [[ ! -f "$src/SHA256SUMS" ]]; then
         log_warn "Pas de fichier SHA256SUMS : le contenu de l'archive n'a pas pu être vérifié."
         return 0
