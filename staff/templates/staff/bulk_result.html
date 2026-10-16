@@ -1,0 +1,29 @@
+{% extends "staff/base.html" %}
+{% block title %}Annulation en masse n°{{ operation.pk }}{% endblock %}
+{% block staff_title %}Annulation en masse n°{{ operation.pk }}{% endblock %}
+{% block staff_intro %}<p>Résultat de l'opération. Chaque rendez-vous annulé en garde la trace dans son historique.</p>{% endblock %}
+{% block staff_content %}
+  <section class="panel panel-padded" aria-labelledby="bulk-result-title">
+    <h2 id="bulk-result-title">{% if finished %}Rendez-vous annulés&nbsp;: {{ count }}{% else %}Opération interrompue ou en cours&nbsp;: {{ count }} rendez-vous annulé{{ count|pluralize }}{% endif %}</h2>
+    <dl class="summary-list">
+      <div><dt>Demandée par</dt><dd>{{ operation.created_by.full_name|default:"Compte supprimé" }}, le {{ operation.created_at|local_day }} à {{ operation.created_at|local_time }}</dd></div>
+      <div><dt>Motif</dt><dd>{{ operation.reason }}</dd></div>
+      <div><dt>Familles prévenues</dt><dd>{% if operation.notify_family %}Oui, par e-mail{% else %}Non{% endif %}</dd></div>
+      <div><dt>Rendez-vous sélectionnés</dt><dd>{{ operation.requested }}</dd></div>
+      <div><dt>Non annulés</dt><dd>{{ operation.skipped }}{% if operation.skipped %} (déjà annulés, commencés ou modifiés entre-temps){% endif %}</dd></div>
+      <div><dt>Critères</dt><dd>{% for line in operation.criteria %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% empty %}aucun{% endfor %}</dd></div>
+    </dl>
+    {% if not finished %}<div class="inline-warning">Lancez une nouvelle recherche avec les mêmes critères pour annuler les rendez-vous restants.</div>{% endif %}
+    <div class="button-row end mt20">
+      <a class="button secondary" href="{% url 'staff:bulk_search' %}">Nouvelle recherche</a>
+      {% if can_block %}<a class="button" href="{% url 'administration:blocklist_from_operation' operation.pk %}">Bloquer ces adresses ou ce domaine</a>{% endif %}
+    </div>
+    {% if not can_block and count %}<p class="field-help">Pour empêcher ces adresses de réserver à nouveau en ligne, demandez à un administrateur de les bloquer depuis cette page (annulation n°{{ operation.pk }}).</p>{% endif %}
+  </section>
+  {% if rows %}
+    <section class="panel table-panel mt20" aria-labelledby="bulk-cancelled-title">
+      <h2 class="panel-padded" id="bulk-cancelled-title">Rendez-vous annulés par cette opération</h2>
+      {% include "staff/_bulk_rows.html" with selectable=False caption="Rendez-vous annulés par cette opération" %}
+    </section>
+  {% endif %}
+{% endblock %}

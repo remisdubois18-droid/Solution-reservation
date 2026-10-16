@@ -976,6 +976,7 @@ MAIL_KIND_LABELS = {
     "teacher_digest": "Récapitulatif quotidien d'un professeur",
     "staff_invitation": "Invitation d'un agent",
     "staff_password_reset": "Réinitialisation de mot de passe",
+    "teacher_bulk_cancelled": "Annulation en masse (professeur)",
 }
 
 
@@ -1133,6 +1134,12 @@ EVENT_LABELS = {
     "admin_settings_updated": "Paramètres modifiés",
     "admin_mail_requeued": "E-mail remis dans la file",
     "admin_mail_cancelled": "E-mail annulé",
+    "admin_blocklist_added": "Adresse ou domaine bloqué",
+    "admin_blocklist_removed": "Adresse ou domaine débloqué",
+    "public_booking_blocked": "Réservation en ligne refusée (liste de blocage)",
+    "personal_move_blocked": "Déplacement par la famille refusé (liste de blocage)",
+    "staff_bulk_cancel": "Annulation en masse",
+    "staff_bulk_cancel_failed": "Annulation en masse interrompue",
 }
 
 DETAIL_LABELS = {
@@ -1155,6 +1162,16 @@ DETAIL_LABELS = {
     "perimeter": "Périmètre",
     "extra_managed": "Professeurs gérés en plus",
     "contacts_scope": "Accès aux coordonnées",
+    "entry": "Entrée de la liste de blocage n°",
+    "rule": "Règle de la liste de blocage n°",
+    "rule_kind": "Type de règle",
+    "domain": "Domaine",
+    "source": "Origine",
+    "operation": "Annulation en masse n°",
+    "cancelled": "Rendez-vous annulés",
+    "skipped": "Rendez-vous non annulés",
+    "family_notified": "Familles prévenues",
+    "fraud": "Réservations frauduleuses",
 }
 
 FIELD_LABELS = {

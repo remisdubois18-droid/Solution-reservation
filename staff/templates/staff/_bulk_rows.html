@@ -1,0 +1,43 @@
+{% comment %}
+Tableau des rendez-vous de l'annulation en masse. Variables : rows (BookingRow), show_contacts_column,
+selectable (cases à cocher « rdv »), caption.
+{% endcomment %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="{{ caption }}, défilement horizontal possible">
+  <table>
+    <caption class="sr-only">{{ caption }}</caption>
+    <thead>
+      <tr>
+        {% if selectable %}<th scope="col"><span class="sr-only">Sélection</span></th>{% endif %}
+        <th scope="col">Date et horaire</th>
+        <th scope="col">Élève</th>
+        <th scope="col">Professeur</th>
+        <th scope="col">Réservé le</th>
+        {% if show_contacts_column %}<th scope="col">E-mail</th>{% endif %}
+        <th scope="col">Statut</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          {% if selectable %}
+            <td>
+              <input type="checkbox" name="rdv" value="{{ row.pk }}" id="rdv-{{ row.pk }}" checked data-bulk-item>
+              <label for="rdv-{{ row.pk }}" class="sr-only">Sélectionner le rendez-vous de {{ row.student_name }} du {{ row.starts_at|local_day }} à {{ row.starts_at|local_time }}</label>
+            </td>
+          {% endif %}
+          <td class="cell-nowrap">
+            <div class="cell-primary">{{ row.starts_at|local_day|capfirst_fr }}</div>
+            <div class="cell-secondary">{{ row.starts_at|local_time }} – {{ row.ends_at|local_time }}</div>
+          </td>
+          <td><div class="cell-primary">{{ row.student_name }}</div><div class="cell-secondary">{{ row.instrument }} · {{ row.reference }}</div></td>
+          <td>{{ row.teacher_name }}</td>
+          <td class="cell-nowrap"><div>{{ row.created_at|local_day }}</div><div class="cell-secondary">{{ row.created_at|local_time }} · {{ row.source_label }}</div></td>
+          {% if show_contacts_column %}
+            <td class="contact-cell">{% if row.can_view_contacts %}<span class="break-anywhere">{{ row.email }}</span>{% else %}<span class="contact-hidden">{% icon "lock" %} Accès restreint</span>{% endif %}</td>
+          {% endif %}
+          <td><span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span>{% if row.cancellation_reason %}<div class="cell-secondary">{{ row.cancellation_reason }}</div>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

@@ -237,6 +237,7 @@ def bookings(request):
         "next_qs": urlencode({"next": full_path}),
         "show_contacts_column": snapshot.scope != StaffUser.ContactsScope.NONE,
         "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
+        "can_bulk_cancel": request.user.role in (StaffUser.Role.ADMIN, StaffUser.Role.MANAGER),
     }
     return render(request, "staff/bookings.html", context)
 

@@ -13,6 +13,7 @@ ultime contre deux rendez-vous simultanés pour un même professeur (ENF-05).
 import datetime as dt
 from dataclasses import dataclass
 
+from django.conf import settings as django_settings
 from django.db import IntegrityError, transaction
 
 from core import timeutils
@@ -24,7 +25,7 @@ from core.models import (
     SiteSettings,
     Teacher,
 )
-from core.services import availability, mail, tokens
+from core.services import availability, blocklist, mail, tokens
 
 EDITABLE_FIELDS = ("student_last_name", "student_first_name", "instrument", "class_name", "email", "phone")
 CONTACT_FIELDS = ("email", "phone")
@@ -62,6 +63,17 @@ class PastCutoff(BookingError):
 class LimitReached(BookingError):
     code = "limit_reached"
     message = "Le nombre maximal de rendez-vous à venir pour cette adresse e-mail est atteint."
+
+
+class AddressBlocked(BookingError):
+    """Adresse ou domaine de la liste de blocage (EF-24). Le message ne dit pas que l'adresse est bloquée."""
+
+    code = "blocked"
+    message = "Réservation impossible en ligne. Contactez le conservatoire."
+
+    def __init__(self, rule, message=None):
+        super().__init__(message)
+        self.rule = rule
 
 
 @dataclass
@@ -134,6 +146,15 @@ def _lock(booking_id):
         raise BookingError("Rendez-vous introuvable.") from exc
 
 
+def _check_blocklist(email, actor, message=None):
+    """Refuse une adresse de la liste de blocage, pour les familles seulement (un agent peut saisir le rendez-vous)."""
+    if actor.type != BookingEvent.ActorType.FAMILY:
+        return
+    rule = blocklist.find_rule(email)
+    if rule is not None:
+        raise AddressBlocked(rule, message)
+
+
 def _check_version(booking, expected_version):
     if expected_version is not None and int(expected_version) != booking.version:
         raise VersionConflict()
@@ -190,6 +211,7 @@ def create_booking(*, teacher_id, starts_at, student, idempotency_key=None, acto
         existing = Booking.objects.select_related("teacher").filter(idempotency_key=idempotency_key).first()
         if existing:
             return existing, False
+    _check_blocklist(student.email, actor)
     try:
         with transaction.atomic():
             # Verrou par professeur : les réservations d'un même professeur passent une par une.
@@ -263,6 +285,7 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
                 raise InvalidStatus("Ce rendez-vous a déjà commencé : il ne peut plus être déplacé.")
             if by_family:
                 _check_family_cutoff(booking, now)
+                _check_blocklist(booking.email, actor, "Modification impossible en ligne. Contactez le conservatoire.")
                 new_teacher_id = None
             target_id = new_teacher_id or booking.teacher_id
             target = Teacher.objects.select_for_update().filter(pk=target_id).first()
@@ -311,6 +334,24 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
         raise
 
 
+def _apply_cancel(booking, actor, reason, now, notify_family=True, notify_teacher=True, changes=None):
+    """Annule un rendez-vous DÉJÀ verrouillé et vérifié (statut, version) : historique, rappels, e-mails."""
+    booking.status = Booking.Status.CANCELLED
+    booking.cancelled_at = now
+    booking.cancellation_reason = (reason or "").strip()[:300]
+    booking.version += 1
+    booking.save()
+    record_event(
+        booking, actor, BookingEvent.Action.CANCELLED, {"motif": booking.cancellation_reason, **(changes or {})}
+    )
+    _cancel_pending_reminders(booking)
+    if notify_family:
+        _family_email("family_cancelled", booking, f"v{booking.version}")
+    if notify_teacher:
+        mail.notify_teacher(booking, "cancelled", actor=actor.user)
+    return booking
+
+
 def cancel_booking(*, booking_id, expected_version, actor, reason="", notify_family=True, now=None):
     now = now or timeutils.now()
     with transaction.atomic():
@@ -320,17 +361,117 @@ def cancel_booking(*, booking_id, expected_version, actor, reason="", notify_fam
             raise InvalidStatus()
         if actor.type == BookingEvent.ActorType.FAMILY:
             _check_family_cutoff(booking, now)
-        booking.status = Booking.Status.CANCELLED
-        booking.cancelled_at = now
-        booking.cancellation_reason = (reason or "").strip()[:300]
-        booking.version += 1
-        booking.save()
-        record_event(booking, actor, BookingEvent.Action.CANCELLED, {"motif": booking.cancellation_reason})
-        _cancel_pending_reminders(booking)
-        if notify_family:
-            _family_email("family_cancelled", booking, f"v{booking.version}")
-        mail.notify_teacher(booking, "cancelled", actor=actor.user)
-        return booking
+        return _apply_cancel(booking, actor, reason, now, notify_family=notify_family)
+
+
+# ---------------------------------------------------------------------------
+# Annulation en masse (EF-23)
+# ---------------------------------------------------------------------------
+
+BULK_BATCH_SIZE = 100
+
+
+@dataclass
+class BulkResult:
+    cancelled: list  # identifiants des rendez-vous annulés par CETTE opération
+    skipped: list  # identifiants demandés mais non annulés (déjà annulés, commencés, modifiés entre-temps…)
+
+
+def _cancellable(queryset, now):
+    """Rendez-vous qu'une annulation en masse peut annuler : à venir, confirmés, non anonymisés."""
+    return queryset.filter(status=Booking.Status.CONFIRMED, starts_at__gt=now, anonymized_at__isnull=True)
+
+
+def cancel_many(
+    *,
+    booking_ids,
+    allowed_teacher_ids,
+    actor,
+    reason,
+    notify_family,
+    still_matching=None,
+    operation_id=None,
+    now=None,
+    batch_size=BULK_BATCH_SIZE,
+):
+    """Annule une liste de rendez-vous en une opération (réservations parasites, par exemple).
+
+    - Par lots de `batch_size`, chacun dans sa transaction : les verrous ne sont jamais gardés longtemps
+      (les familles peuvent continuer à réserver chez les autres professeurs, puis chez ceux-ci).
+    - Ordre des verrous : PROFESSEURS (par identifiant croissant) puis RENDEZ-VOUS, comme move_booking et
+      la fermeture : pas d'interblocage avec un déplacement ou une réservation simultanés.
+    - Une fois les verrous pris, on ne retient que les rendez-vous encore annulables (confirmés, à venir, non
+      anonymisés), encore chez un professeur de `allowed_teacher_ids` (périmètre de l'agent) et encore
+      conformes aux critères de recherche (`still_matching`, un objet Q) : un rendez-vous déplacé ou modifié
+      entre-temps hors des critères n'est pas annulé, il est compté dans `skipped`.
+    - Idempotent : un rendez-vous déjà annulé est simplement ignoré.
+    - Pour chaque rendez-vous : historique (avec le numéro de l'opération), liens personnels révoqués, e-mails
+      encore en attente pour la famille annulés (confirmation, rappel…), e-mail d'annulation seulement si
+      `notify_family`. Les professeurs ne reçoivent pas un e-mail par rendez-vous : la vue leur envoie un
+      seul message récapitulatif (voir notify_teachers_of_bulk).
+    """
+    now = now or timeutils.now()
+    allowed = set(allowed_teacher_ids)
+    wanted = sorted({int(pk) for pk in booking_ids})
+    cancelled = []
+    changes = {"operation": operation_id} if operation_id else {}
+    for start in range(0, len(wanted), batch_size):
+        chunk = wanted[start : start + batch_size]
+        with transaction.atomic():
+            teacher_ids = sorted(
+                set(Booking.objects.filter(pk__in=chunk).values_list("teacher_id", flat=True)) & allowed
+            )
+            list(Teacher.objects.select_for_update().filter(pk__in=teacher_ids).order_by("pk"))
+            queryset = _cancellable(Booking.objects.filter(pk__in=chunk, teacher_id__in=teacher_ids), now)
+            if still_matching is not None:
+                queryset = queryset.filter(still_matching)
+            bookings = list(queryset.select_for_update(of=("self",)).select_related("teacher").order_by("pk"))
+            if not bookings:
+                continue
+            ids = [booking.pk for booking in bookings]
+            # E-mails encore en attente pour ces familles (confirmation, rappel, nouveau lien…) : on ne les
+            # envoie plus. Les adresses peuvent être fausses : l'application ne doit pas servir de relais.
+            OutboundEmail.objects.filter(booking_id__in=ids, status=OutboundEmail.Status.PENDING).exclude(
+                kind__startswith="teacher_"
+            ).update(status=OutboundEmail.Status.CANCELLED, last_error="Annulation en masse du rendez-vous")
+            for booking in bookings:
+                _apply_cancel(
+                    booking,
+                    actor,
+                    reason,
+                    now,
+                    notify_family=notify_family,
+                    notify_teacher=False,
+                    changes=changes,
+                )
+                if tokens.revoke_links(booking):
+                    record_event(booking, actor, BookingEvent.Action.LINK_REVOKED, changes)
+            cancelled.extend(ids)
+    done = set(cancelled)
+    return BulkResult(cancelled=cancelled, skipped=[pk for pk in wanted if pk not in done])
+
+
+def notify_teachers_of_bulk(*, operation_id, booking_ids, reason, actor=None):
+    """Un seul e-mail par professeur concerné (s'il le souhaite) au lieu d'un par rendez-vous annulé."""
+    counts = {}
+    for teacher_id in Booking.objects.filter(pk__in=booking_ids).values_list("teacher_id", flat=True):
+        counts[teacher_id] = counts.get(teacher_id, 0) + 1
+    site = SiteSettings.load()
+    for teacher in Teacher.objects.filter(pk__in=counts).order_by("pk"):
+        if not (teacher.notify_each_event and teacher.notification_email):
+            continue
+        if actor is not None and getattr(actor, "teacher_id", None) == teacher.pk:
+            continue
+        context = {
+            "site": site,
+            "site_url": django_settings.RESCO_SITE_URL,
+            "teacher": teacher,
+            "count": counts[teacher.pk],
+            "reason": reason,
+        }
+        mail.enqueue(
+            "teacher_bulk_cancelled", teacher.notification_email, context, f"teacher:bulk:{operation_id}:{teacher.pk}"
+        )
 
 
 def update_booking(*, booking_id, expected_version, actor, changes, allow_contacts):

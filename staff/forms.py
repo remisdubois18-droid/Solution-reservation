@@ -15,6 +15,7 @@ from django.core.exceptions import ValidationError
 
 from core import timeutils
 from core.models import Booking, Instrument, SchoolClass
+from core.services import blocklist
 from core.services.booking import EDITABLE_FIELDS
 
 # Catégories Unicode refusées dans un texte d'une ligne : contrôle (retour à la ligne, tabulation…),
@@ -54,7 +55,9 @@ class ErrorSummaryMixin:
                 if name == "__all__":
                     entries.append(("", "", message))
                 elif not isinstance(self.fields[name].widget, forms.HiddenInput):
-                    entries.append((self[name].id_for_label, self.fields[name].label or name, message))
+                    # Groupe de boutons radio : pas d'identifiant de libellé, on vise le groupe (fieldset).
+                    target = self[name].id_for_label or self[name].auto_id
+                    entries.append((target, self.fields[name].label or name, message))
                 elif name != "version":
                     # Champ caché invalide (formulaire modifié ou périmé) : rien à corriger, on le dit simplement.
                     entries.append(("", "", HIDDEN_FIELD_ERROR))
@@ -389,3 +392,173 @@ class NotificationForm(ErrorSummaryMixin, forms.Form):
         if wants_mail and not cleaned.get("notification_email") and "notification_email" not in self.errors:
             self.add_error("notification_email", "Indiquez l'adresse e-mail qui doit recevoir ces messages.")
         return cleaned
+
+
+# ---------------------------------------------------------------------------
+# Annulation en masse (EF-23)
+# ---------------------------------------------------------------------------
+
+
+class BulkSearchForm(ErrorSummaryMixin, forms.Form):
+    """Critères de recherche de l'annulation en masse (GET, puis recopiés en champs cachés).
+
+    Les critères se combinent (ET). Au moins un critère autre que le statut et l'origine est exigé : on ne
+    propose pas d'annuler « tous les rendez-vous à venir » d'un coup. Les champs e-mail et domaine ne
+    sont proposés qu'aux agents qui ont accès aux coordonnées (`with_contacts`).
+    """
+
+    STATUS_CHOICES = [("a_venir", "À venir (annulables)"), ("annule", "Déjà annulés")]
+    SOURCE_CHOICES = [
+        ("", "Toutes les origines"),
+        (Booking.Source.PUBLIC, "Réservations en ligne"),
+        (Booking.Source.STAFF, "Saisies par un agent"),
+    ]
+    RESTRICTING = ("email", "domaine", "cree_du", "cree_au", "du", "au", "prof")
+
+    email = forms.EmailField(
+        label="Adresse e-mail exacte",
+        required=False,
+        max_length=254,
+        widget=forms.EmailInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+        error_messages={"invalid": "Saisissez une adresse e-mail valide, par exemple nom@exemple.fr."},
+    )
+    domaine = forms.CharField(
+        label="Domaine de l'adresse",
+        required=False,
+        max_length=253,
+        help_text="Par exemple exemple.fr (sans « @ »). Les sous-domaines sont inclus.",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+    )
+    cree_du = date_field("Réservé à partir du")
+    cree_au = date_field("Réservé jusqu'au")
+    du = date_field("Rendez-vous à partir du")
+    au = date_field("Rendez-vous jusqu'au")
+    prof = forms.ChoiceField(label="Professeur", required=False)
+    statut = forms.ChoiceField(label="Statut", required=False, choices=STATUS_CHOICES)
+    origine = forms.ChoiceField(label="Origine", required=False, choices=SOURCE_CHOICES)
+
+    def __init__(self, *args, teachers, with_contacts, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Seuls les professeurs que l'agent GÈRE sont proposés (et acceptés).
+        self.fields["prof"].choices = _teacher_choices(teachers, "Tous les professeurs de votre périmètre")
+        self.fields["prof"].error_messages["invalid_choice"] = "Ce professeur n'est pas disponible."
+        self.with_contacts = with_contacts
+        if not with_contacts:
+            # Sans accès aux coordonnées, chercher par adresse permettrait de deviner des adresses.
+            del self.fields["email"]
+            del self.fields["domaine"]
+
+    def clean_email(self):
+        return (self.cleaned_data.get("email") or "").strip().lower()
+
+    def clean_domaine(self):
+        value = blocklist.normalize_domain(self.cleaned_data.get("domaine"))
+        if value and not blocklist.DOMAIN_PATTERN.match(value):
+            raise ValidationError("Saisissez un nom de domaine valide, par exemple exemple.fr.")
+        return value
+
+    def clean_cree_du(self):
+        return _check_date_range(self.cleaned_data["cree_du"])
+
+    def clean_cree_au(self):
+        return _check_date_range(self.cleaned_data["cree_au"])
+
+    def clean_du(self):
+        return _check_date_range(self.cleaned_data["du"])
+
+    def clean_au(self):
+        return _check_date_range(self.cleaned_data["au"])
+
+    def clean_statut(self):
+        return self.cleaned_data.get("statut") or "a_venir"
+
+    def clean(self):
+        cleaned = super().clean()
+        for start, end in (("cree_du", "cree_au"), ("du", "au")):
+            first, last = cleaned.get(start), cleaned.get(end)
+            if first and last and last < first:
+                self.add_error(end, "La date de fin doit être postérieure à la date de début.")
+        if not self.errors and not any(cleaned.get(name) for name in self.RESTRICTING):
+            self.add_error(
+                None,
+                "Indiquez au moins un critère (adresse, domaine, période, professeur) pour limiter la recherche.",
+            )
+        return cleaned
+
+    def hidden_values(self):
+        """[(nom, valeur)] des critères validés, à recopier en champs cachés dans les étapes suivantes."""
+        values = []
+        for name in self.fields:
+            value = self.cleaned_data.get(name)
+            if value:
+                values.append((name, value.isoformat() if hasattr(value, "isoformat") else str(value)))
+        return values
+
+
+class BulkCancelForm(ErrorSummaryMixin, forms.Form):
+    """Récapitulatif de l'annulation en masse : motif obligatoire et choix explicite de prévenir ou non."""
+
+    FRAUD = "fraude"
+    OTHER = "autre"
+    FRAUD_LABEL = "Réservation frauduleuse"
+
+    categorie = forms.ChoiceField(
+        label="Motif de l'annulation",
+        choices=[
+            (FRAUD, "Réservations frauduleuses ou parasites (fausses adresses, robot)"),
+            (OTHER, "Autre motif (à préciser)"),
+        ],
+        widget=forms.RadioSelect,
+        error_messages={"required": "Choisissez le motif de l'annulation."},
+    )
+    precision = OneLineField(
+        label="Précision sur le motif",
+        required=False,
+        max_length=250,
+        help_text="Obligatoire pour « Autre motif ». Le motif figure dans l'historique de chaque rendez-vous "
+        "et, si vous prévenez les familles, dans leur e-mail.",
+    )
+    prevenir = forms.ChoiceField(
+        label="Prévenir les familles",
+        choices=[
+            ("non", "Ne pas prévenir les familles"),
+            ("oui", "Prévenir chaque famille par e-mail"),
+        ],
+        widget=forms.RadioSelect,
+        error_messages={"required": "Indiquez si les familles doivent être prévenues."},
+    )
+    cle = forms.CharField(widget=forms.HiddenInput, max_length=32, min_length=32)
+    rdv = forms.CharField(widget=forms.HiddenInput, required=False, max_length=20000)
+
+    def clean_cle(self):
+        value = self.cleaned_data["cle"]
+        if not re.fullmatch(r"[0-9a-f]{32}", value):
+            raise ValidationError("Formulaire invalide.")
+        return value
+
+    def clean_rdv(self):
+        ids = []
+        for part in (self.cleaned_data.get("rdv") or "").split(","):
+            if part.strip().isdigit():
+                ids.append(int(part))
+        return sorted(set(ids))
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("categorie") == self.OTHER and not cleaned.get("precision"):
+            self.add_error("precision", "Précisez le motif de l'annulation.")
+        return cleaned
+
+    @property
+    def is_fraud(self):
+        return self.cleaned_data.get("categorie") == self.FRAUD
+
+    @property
+    def notify(self):
+        return self.cleaned_data.get("prevenir") == "oui"
+
+    def reason(self):
+        precision = self.cleaned_data.get("precision") or ""
+        if self.is_fraud:
+            return f"{self.FRAUD_LABEL} ({precision})" if precision else self.FRAUD_LABEL
+        return precision

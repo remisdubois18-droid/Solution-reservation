@@ -29,9 +29,10 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from core import security, timeutils
 from core.models import Booking, PersonalLink, SiteSettings
-from core.services import availability, tokens
+from core.services import availability, blocklist, tokens
 from core.services.booking import (
     Actor,
+    AddressBlocked,
     BookingError,
     SlotUnavailable,
     VersionConflict,
@@ -59,6 +60,8 @@ CHANGE_WINDOW_SECONDS = 3600
 TEACHER_INACTIVE_MESSAGE = (
     "Ce professeur ne propose plus de rendez-vous en ligne. Contactez le conservatoire pour déplacer ce rendez-vous."
 )
+# Adresse du rendez-vous sur la liste de blocage (EF-24) : message neutre, sans dire que l'adresse est bloquée.
+MOVE_BLOCKED_MESSAGE = "Modification impossible en ligne. Contactez le conservatoire."
 
 
 # ---------------------------------------------------------------------------
@@ -118,6 +121,22 @@ def family_session_required(view):
         return view(request, link, *args, **kwargs)
 
     return wrapper
+
+
+def log_move_blocked(request, booking, rule):
+    """Trace d'un déplacement refusé (liste de blocage), au plus 3 lignes par rendez-vous et par 10 minutes."""
+    if security.allow(f"personal-move-blocked:{booking.pk}", 3, RATE_WINDOW_SECONDS):
+        security.log_event("personal_move_blocked", request, booking=booking.pk, rule=rule.pk, rule_kind=rule.kind)
+
+
+def move_refused_by_blocklist(request, booking):
+    """Vrai si l'adresse du rendez-vous est bloquée : message neutre et trace ; la vue renvoie à l'accueil."""
+    rule = blocklist.find_rule(booking.email)
+    if rule is None:
+        return False
+    log_move_blocked(request, booking, rule)
+    messages.error(request, MOVE_BLOCKED_MESSAGE)
+    return True
 
 
 def too_many_attempts(request):
@@ -253,6 +272,8 @@ def move(request, link):
     if not booking.teacher.active:
         messages.error(request, TEACHER_INACTIVE_MESSAGE)
         return redirect("personal:home")
+    if move_refused_by_blocklist(request, booking):
+        return redirect("personal:home")
 
     today = timeutils.local_today(now)
     last_day = today + dt.timedelta(days=site_settings.booking_horizon_days)
@@ -314,6 +335,8 @@ def move_confirm(request, link):
         return redirect("personal:home")
     if not booking.teacher.active:
         messages.error(request, TEACHER_INACTIVE_MESSAGE)
+        return redirect("personal:home")
+    if move_refused_by_blocklist(request, booking):
         return redirect("personal:home")
 
     if request.method == "POST":
@@ -379,6 +402,10 @@ def perform_move(request, link, now):
                 "Ce rendez-vous a été modifié entre-temps. Voici sa version à jour\u00a0: "
                 "vérifiez-la avant de recommencer.",
             )
+        return redirect("personal:home")
+    except AddressBlocked as error:  # adresse bloquée entre l'affichage et la confirmation
+        log_move_blocked(request, booking, error.rule)
+        messages.error(request, error.message)
         return redirect("personal:home")
     except BookingError as error:
         # Délai dépassé, rendez-vous déjà annulé… : le message du service est clair pour la famille.

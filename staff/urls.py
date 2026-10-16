@@ -6,7 +6,7 @@ les gabarits communs : ne pas les renommer.
 
 from django.urls import path
 
-from staff import actions, views
+from staff import actions, bulk, views
 
 app_name = "staff"
 urlpatterns = [
@@ -20,5 +20,10 @@ urlpatterns = [
     path("reservations/<int:pk>/annuler/", actions.booking_cancel, name="booking_cancel"),
     path("reservations/<int:pk>/presence/", actions.booking_attendance, name="booking_attendance"),
     path("reservations/<int:pk>/lien/", actions.booking_link, name="booking_link"),
+    # Annulation en masse (EF-23) : recherche, récapitulatif, confirmation, résultat.
+    path("reservations/annulation-en-masse/", bulk.bulk_search, name="bulk_search"),
+    path("reservations/annulation-en-masse/recapitulatif", bulk.bulk_review, name="bulk_review"),
+    path("reservations/annulation-en-masse/confirmer", bulk.bulk_confirm, name="bulk_confirm"),
+    path("reservations/annulation-en-masse/<int:pk>/", bulk.bulk_result, name="bulk_result"),
     path("notifications", views.notifications, name="notifications"),
 ]

@@ -1,0 +1,237 @@
+"""Liste de blocage des adresses e-mail et des domaines (EF-24), réservée aux administrateurs.
+
+Une entrée empêche les NOUVELLES réservations en ligne (et le déplacement par lien personnel) avec
+cette adresse ou ce domaine ; la famille ne voit qu'un message neutre. Les entrées se créent ici,
+ou depuis le résultat d'une annulation en masse (« Bloquer ces adresses ou ce domaine »).
+
+Les adresses des familles ne sont affichées en clair qu'à l'administrateur qui a l'habilitation
+« toutes les coordonnées » (même règle que la file des e-mails) ; sinon elles sont masquées.
+"""
+
+from django import forms
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods
+
+from administration.decorators import administrator_required
+from administration.forms_admin import AccessibleFormMixin
+from administration.views_admin import confirmation_page, log, page, posted_data
+from core.models import BlockedEmail, Booking, BulkCancellation, StaffUser
+from core.services import blocklist
+
+Kind = BlockedEmail.Kind
+NBSP = " "
+PUBLIC_WARNING = (
+    "«{nbsp}{domain}{nbsp}» est une messagerie grand public{nbsp}: le bloquer empêcherait de nombreuses familles "
+    "de réserver en ligne. Cochez la case de confirmation si c'est bien voulu."
+)
+
+
+# ---------------------------------------------------------------------------
+# Formulaires
+# ---------------------------------------------------------------------------
+
+
+class BlockedEmailForm(AccessibleFormMixin, forms.Form):
+    kind = forms.ChoiceField(
+        label="Type",
+        choices=Kind.choices,
+        initial=Kind.ADDRESS,
+        widget=forms.RadioSelect,
+        error_messages={"required": "Choisissez le type d'entrée."},
+    )
+    value = forms.CharField(
+        label="Adresse e-mail ou domaine",
+        max_length=254,
+        help_text="Une adresse (nom@exemple.fr : ses variantes nom+1@exemple.fr sont bloquées aussi) "
+        "ou un domaine (exemple.fr : ses sous-domaines sont bloqués aussi).",
+        error_messages={"required": "Indiquez l'adresse ou le domaine à bloquer."},
+        widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+    )
+    reason = forms.CharField(label="Motif", max_length=200, required=False)
+    confirm_public = forms.BooleanField(label="Je confirme vouloir bloquer une messagerie grand public", required=False)
+
+    def clean(self):
+        cleaned = super().clean()
+        kind, value = cleaned.get("kind"), cleaned.get("value")
+        if not kind or not value:
+            return cleaned
+        try:
+            cleaned["value"] = blocklist.clean_value(kind, value)
+        except ValidationError as error:
+            self.add_error("value", error)
+            return cleaned
+        if kind == Kind.DOMAIN and blocklist.is_public_provider(cleaned["value"]) and not cleaned.get("confirm_public"):
+            self.add_error("confirm_public", PUBLIC_WARNING.format(nbsp=NBSP, domain=cleaned["value"]))
+        if BlockedEmail.objects.filter(kind=kind, value=cleaned["value"]).exists():
+            self.add_error("value", "Cette entrée figure déjà dans la liste.")
+        cleaned["reason"] = " ".join((cleaned.get("reason") or "").split())
+        return cleaned
+
+
+class FromOperationForm(AccessibleFormMixin, forms.Form):
+    """Choix des adresses et domaines d'une annulation en masse à bloquer (valeurs : numéros de ligne)."""
+
+    addresses = forms.MultipleChoiceField(label="Adresses e-mail", required=False, widget=forms.CheckboxSelectMultiple)
+    domains = forms.MultipleChoiceField(label="Domaines", required=False, widget=forms.CheckboxSelectMultiple)
+    reason = forms.CharField(label="Motif", max_length=200, required=False)
+    confirm_public = BlockedEmailForm.base_fields["confirm_public"]
+
+    def __init__(self, *args, addresses, domains, show_addresses, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.address_values, self.domain_values = addresses, domains
+        self.fields["addresses"].choices = [
+            (str(index), value if show_addresses else blocklist.mask_address(value))
+            for index, value in enumerate(addresses)
+        ]
+        self.fields["domains"].choices = [
+            (str(index), f"{value} (messagerie grand public)" if blocklist.is_public_provider(value) else value)
+            for index, value in enumerate(domains)
+        ]
+
+    def clean(self):
+        cleaned = super().clean()
+        cleaned["address_values"] = [self.address_values[int(i)] for i in cleaned.get("addresses", [])]
+        cleaned["domain_values"] = [self.domain_values[int(i)] for i in cleaned.get("domains", [])]
+        if not cleaned["address_values"] and not cleaned["domain_values"]:
+            self.add_error("addresses", "Cochez au moins une adresse ou un domaine.")
+        public = [value for value in cleaned["domain_values"] if blocklist.is_public_provider(value)]
+        if public and not cleaned.get("confirm_public"):
+            self.add_error("confirm_public", PUBLIC_WARNING.format(nbsp=NBSP, domain=", ".join(public)))
+        cleaned["reason"] = " ".join((cleaned.get("reason") or "").split())
+        return cleaned
+
+
+# ---------------------------------------------------------------------------
+# Vues
+# ---------------------------------------------------------------------------
+
+
+def shows_addresses(user):
+    return user.contacts_scope == StaffUser.ContactsScope.ALL
+
+
+def entry_label(entry, show_addresses):
+    if entry.kind == Kind.ADDRESS and not show_addresses:
+        return blocklist.mask_address(entry.value)
+    return entry.value
+
+
+def add_entry(request, kind, value, reason, source):
+    """Crée l'entrée (sauf si elle existe déjà) et l'inscrit au journal ; renvoie l'entrée ou None."""
+    try:
+        with transaction.atomic():
+            entry = BlockedEmail.objects.create(kind=kind, value=value, reason=reason, created_by=request.user)
+    except IntegrityError:  # créée entre-temps (double envoi, autre administrateur)
+        return None
+    # Journal : le numéro de l'entrée et, pour un domaine seulement, sa valeur (une adresse est une donnée
+    # personnelle, peut-être celle d'un tiers dont l'adresse a été usurpée).
+    detail = {"entry": entry.pk, "rule_kind": kind, "source": source}
+    if kind == Kind.DOMAIN:
+        detail["domain"] = value
+    log(request, "admin_blocklist_added", **detail)
+    return entry
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def blocklist_page(request):
+    form = BlockedEmailForm(posted_data(request))
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        if add_entry(request, data["kind"], data["value"], data["reason"], "manual"):
+            messages.success(request, "L'entrée est ajoutée à la liste de blocage.")
+        else:
+            messages.info(request, "Cette entrée figure déjà dans la liste.")
+        return redirect("administration:blocklist")
+    show = shows_addresses(request.user)
+    rows = [
+        {"entry": entry, "label": entry_label(entry, show)}
+        for entry in BlockedEmail.objects.select_related("created_by").order_by("kind", "value")
+    ]
+    return page(
+        request,
+        "administration/admin_blocklist.html",
+        "blocklist",
+        "Liste de blocage",
+        "Adresses e-mail et domaines interdits pour les nouvelles réservations en ligne. La famille voit "
+        "seulement « Réservation impossible en ligne, contactez le conservatoire ». Les rendez-vous "
+        "déjà pris ne changent pas, et un agent peut toujours saisir un rendez-vous pour la famille.",
+        form=form,
+        rows=rows,
+        show_addresses=show,
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def blocklist_delete(request, pk):
+    entry = get_object_or_404(BlockedEmail, pk=pk)
+    label = entry_label(entry, shows_addresses(request.user))
+    if request.method == "POST":
+        entry.delete()
+        log(request, "admin_blocklist_removed", entry=pk, rule_kind=entry.kind)
+        messages.success(request, f"« {label} » est retiré de la liste de blocage.")
+        return redirect("administration:blocklist")
+    return confirmation_page(
+        request,
+        f"Retirer « {label} » de la liste de blocage ?",
+        "Cette adresse ou ce domaine pourra de nouveau servir à réserver en ligne.",
+        "Retirer de la liste",
+        reverse("administration:blocklist"),
+        danger=True,
+    )
+
+
+def operation_values(operation):
+    """Adresses (forme canonique) et domaines des rendez-vous annulés par l'opération, pas encore bloqués."""
+    emails = Booking.objects.filter(pk__in=operation.cancelled_ids, anonymized_at__isnull=True).values_list(
+        "email", flat=True
+    )
+    addresses = sorted({value for value in (blocklist.canonical_address(email) for email in emails) if value})
+    domains = sorted({blocklist.domain_of(address) for address in addresses})
+    domains = [domain for domain in domains if blocklist.DOMAIN_PATTERN.match(domain)]
+    blocked = set(BlockedEmail.objects.values_list("kind", "value"))
+    addresses = [value for value in addresses if (Kind.ADDRESS, value) not in blocked]
+    domains = [value for value in domains if (Kind.DOMAIN, value) not in blocked]
+    return addresses, domains
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def blocklist_from_operation(request, pk):
+    operation = get_object_or_404(BulkCancellation, pk=pk)
+    addresses, domains = operation_values(operation)
+    show = shows_addresses(request.user)
+    initial = {
+        "addresses": [str(index) for index in range(len(addresses))],
+        "domains": [str(index) for index, value in enumerate(domains) if not blocklist.is_public_provider(value)],
+        "reason": f"Annulation en masse n°{operation.pk}",
+    }
+    form = FromOperationForm(
+        posted_data(request), initial=initial, addresses=addresses, domains=domains, show_addresses=show
+    )
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        created = 0
+        for kind, values in ((Kind.ADDRESS, data["address_values"]), (Kind.DOMAIN, data["domain_values"])):
+            for value in values:
+                if add_entry(request, kind, value, data["reason"], f"operation:{operation.pk}"):
+                    created += 1
+        messages.success(request, f"Entrées ajoutées à la liste de blocage : {created}.")
+        return redirect("administration:blocklist")
+    return page(
+        request,
+        "administration/admin_blocklist_operation.html",
+        "blocklist",
+        f"Bloquer les adresses de l'annulation n°{operation.pk}",
+        "Les adresses et domaines cochés ne pourront plus servir à réserver en ligne. Les domaines de "
+        "messagerie grand public ne sont pas cochés d'office.",
+        form=form,
+        operation=operation,
+        has_values=bool(addresses or domains),
+        show_addresses=show,
+    )
