@@ -71,6 +71,8 @@
 - **EF-20 — Conservation.** Purge ou anonymisation automatique des données personnelles selon les durées validées avec le DPO ; les statistiques anonymes restent disponibles.
 - **EF-21 — Plusieurs professeurs.** Passer de 1 à N professeurs ne demande qu'un paramétrage.
 - **EF-22 — Export complet.** L'administrateur peut exporter l'ensemble des données dans des formats ouverts (CSV, JSON).
+- **EF-23 — Annulation en masse.** Les gestionnaires et administrateurs retrouvent, dans leur périmètre, des rendez-vous à venir par critères combinables (adresse e-mail exacte, domaine, période de réservation, période du rendez-vous, professeur, statut), cochent ceux à annuler, vérifient un récapitulatif (nombre exact, critères), puis les annulent en une fois avec un motif obligatoire, en choisissant de prévenir ou non les familles (par défaut non pour des réservations frauduleuses). Créneaux libérés, liens personnels révoqués, chaque annulation et l'opération tracées ; opération idempotente ; plusieurs centaines de rendez-vous à la fois.
+- **EF-24 — Liste de blocage.** L'administrateur interdit des adresses e-mail exactes et des domaines pour les nouvelles réservations en ligne et le déplacement par lien personnel. La famille ne voit qu'un message neutre ; les refus sont tracés au journal de sécurité. Les adresses d'une annulation en masse peuvent être bloquées depuis sa page de résultat.
 
 ## 3. Exigences non fonctionnelles
 

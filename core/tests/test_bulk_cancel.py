@@ -322,3 +322,15 @@ class ConcurrencyTests(TransactionTestCase):
         self.assertEqual(results["family"], "refusé")
         self.booking.refresh_from_db()
         self.assertEqual((self.booking.status, self.booking.starts_at), (Booking.Status.CANCELLED, self.slot))
+
+
+class PurgeTests(TestCase):
+    def test_les_anciennes_operations_sont_purgees_avec_les_journaux(self):
+        from core.models import BulkCancellation, SiteSettings
+        from notifications.services import PurgeReport, _delete_old_logs
+
+        old = BulkCancellation.objects.create(key="a" * 32, reason="x", criteria=["Adresse e-mail : a@b.fr"])
+        BulkCancellation.objects.filter(pk=old.pk).update(created_at=timeutils.now() - dt.timedelta(days=500))
+        recent = BulkCancellation.objects.create(key="b" * 32, reason="x")
+        _delete_old_logs(PurgeReport(), timeutils.now(), SiteSettings.load())
+        self.assertEqual(list(BulkCancellation.objects.values_list("pk", flat=True)), [recent.pk])

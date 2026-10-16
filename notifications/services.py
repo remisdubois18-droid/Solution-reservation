@@ -39,6 +39,7 @@ from core import timeutils
 from core.models import (
     Booking,
     BookingEvent,
+    BulkCancellation,
     Instrument,
     OutboundEmail,
     PersonalLink,
@@ -876,6 +877,9 @@ def _delete_old_logs(report, now, site):
     report.security_events = SecurityEvent.objects.filter(
         at__lt=months_before(now, site.log_retention_months)
     ).delete()[0]
+    # Annulations en masse (EF-23) : leurs critères peuvent citer une adresse e-mail ; on les garde aussi
+    # longtemps que le journal de sécurité, qui en garde la trace.
+    BulkCancellation.objects.filter(created_at__lt=months_before(now, site.log_retention_months)).delete()
     report.rate_limits = RateLimitBucket.objects.filter(
         window_start__lt=now - dt.timedelta(days=RATE_LIMIT_DAYS)
     ).delete()[0]

@@ -49,6 +49,34 @@ définitive et libère le créneau. Chaque action est inscrite dans l'**historiq
 Si le site affiche **« Ce rendez-vous a été modifié entre-temps »**, c'est qu'un collègue ou la famille l'a modifié
 pendant que votre page était ouverte : rien n'a été écrasé, vérifiez la version à jour puis recommencez.
 
+### Réservations parasites : annuler en masse
+
+Un robot ou une personne malveillante peut remplir des créneaux avec de fausses adresses. Plutôt que d'annuler les
+rendez-vous un par un : **Réservations → « Annulation en masse »** (gestionnaires et administrateurs seulement ;
+uniquement les professeurs de votre périmètre).
+
+1. **Recherchez** avec un ou plusieurs critères, qui se combinent : **adresse e-mail exacte**, **domaine** de l'adresse
+   (par exemple `exemple.fr`, sous-domaines compris), **période de réservation** (date à laquelle le rendez-vous a été
+   pris), **période du rendez-vous**, **professeur**, **origine** (en ligne ou saisi par un agent). Au moins un critère
+   parmi l'adresse, le domaine, les périodes et le professeur est demandé. La recherche par adresse ou par domaine
+   n'est proposée que si vous avez accès aux coordonnées.
+2. La liste affiche le **nombre** de rendez-vous trouvés (500 au plus à la fois : au-delà, affinez les critères).
+   Tout est coché ; décochez ce qui ne doit pas être annulé (boutons **« Tout cocher »** / **« Tout décocher »**).
+3. **« Vérifier la sélection avant d'annuler »** : le récapitulatif rappelle le **nombre exact** et les **critères**.
+   Rien n'est encore annulé.
+4. Choisissez le **motif** (obligatoire) et si les familles sont **prévenues par e-mail**. Pour des **réservations
+   frauduleuses**, laissez « Ne pas prévenir les familles » (choix par défaut) : les adresses sont souvent fausses ou
+   usurpées, et le conservatoire ne doit pas envoyer d'e-mails à des inconnus. Les e-mails encore en attente pour ces
+   rendez-vous (confirmation, rappel) sont annulés dans tous les cas.
+5. **« Annuler ces N rendez-vous »**. Les créneaux redeviennent libres, les liens personnels ne fonctionnent plus,
+   chaque rendez-vous garde la trace de l'opération dans son historique (« Annulation en masse n° … »). Chaque
+   professeur concerné reçoit **un seul** e-mail récapitulatif (s'il a demandé à être prévenu).
+
+Un double clic ou un rechargement de la page ne relance rien : la page de résultat de l'opération s'affiche. Un rendez-vous
+modifié entre-temps (déplacé par la famille hors des critères, déjà annulé, déjà commencé) n'est pas annulé : il est
+compté dans « Non annulés ». Pour **empêcher ces adresses de réserver à nouveau**, transmettez le numéro de l'opération
+à l'administrateur : il peut les ajouter à la **liste de blocage** depuis la page de résultat.
+
 ### Noter la présence
 
 Après le rendez-vous, ouvrez-le et choisissez **« Honoré »** ou **« Absent »**. Les rendez-vous passés non renseignés

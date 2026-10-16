@@ -89,12 +89,28 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 | Application, tentatives de réservation | 20 / heure / adresse | message, journal |
 | Application, ouverture de lien personnel | 60 / 10 min / adresse ; liens invalides : 8 / 10 min / adresse ; modifications par lien : 20 / heure | message, journal |
 | Application, défi anti-robot | 120 / 10 min / adresse (les adresses IPv6 sont regroupées par bloc /64, aussi dans nginx) | 429 |
-| Application, agents | 120 écritures et 30 créations / 10 min / compte ; 30 actions de messagerie / heure (administration) | message, journal |
+| Application, agents | 120 écritures et 30 créations / 10 min / compte ; 10 annulations en masse / 10 min / compte (500 rendez-vous au plus chacune) ; 30 actions de messagerie / heure (administration) | message, journal |
 
 Les adresses sont les **adresses réelles** des visiteurs (en-tête `X-Forwarded-For` reçu d'un proxy de confiance
 seulement, `RESCO_TRUSTED_PROXIES`). **Anti-robot invisible** (preuve de travail au format ALTCHA, sans service
 tiers) : le serveur propose un défi signé (valable 20 minutes, **usage unique**), le navigateur le résout en
 arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de délai minimal (décisions du 15/10/2026).
+
+**Après une attaque** (EF-23, EF-24) : un gestionnaire ou l'administrateur retrouve les réservations parasites
+(adresse, domaine, période de réservation…) et les **annule en masse** sans écrire aux adresses (choix par défaut
+pour une fraude : l'application ne sert pas de relais de spam ; les e-mails encore en attente sont annulés).
+L'administrateur peut ensuite **bloquer** les adresses ou le domaine pour les nouvelles réservations en ligne et les
+déplacements par lien personnel. Le refus est **neutre** (même message que la limite par adresse : rien n'indique
+qu'une adresse est bloquée) et tracé au journal (numéro de la règle, jamais l'adresse saisie).
+
+| Risque propre à ces fonctions | Mesure |
+|---|---|
+| Un gestionnaire annule hors de son périmètre | Recherche, récapitulatif et confirmation limités aux professeurs **gérés** ; sélection du navigateur jamais crue : revérifiée sous verrou (périmètre, statut, critères) |
+| Deviner une adresse par la recherche | Critères e-mail et domaine réservés aux agents habilités aux coordonnées ; affichage selon l'habilitation |
+| Double clic, rechargement, envois simultanés | Clé d'opération unique (contrainte en base) : la même opération n'est jamais lancée deux fois |
+| Interblocage avec un déplacement ou une réservation | Même ordre de verrous que le reste de l'application (professeurs puis rendez-vous), lots de 100 transactions courtes |
+| Compte d'agent détourné qui vide l'agenda | Réservé aux gestionnaires et administrateurs, double authentification, limite de débit, journal de sécurité, historique de chaque rendez-vous ; une annulation reste définitive (pas de restauration automatique) |
+| Bloquer par erreur une messagerie grand public | Confirmation explicite demandée ; jamais cochée d'office depuis une annulation |
 
 ### 3.5 Lien personnel des familles (EF-06)
 
@@ -121,7 +137,8 @@ arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de déla
 - **Journal de sécurité** en base (consultable dans l'administration) : connexions réussies/échouées, double
   authentification, mots de passe, créations de comptes et d'invitations, verrouillages, accès refusés, limitations
   de débit, liens invalides, réservations par le public, déplacements et annulations par les familles, échecs
-  d'e-mail, téléchargements d'export, purge. Chaque ligne : date, type, compte, adresse IP, détails. Durée de
+  d'e-mail, téléchargements d'export, purge, annulations en masse, ajouts et retraits de la liste de blocage,
+  réservations et déplacements refusés par la liste de blocage. Chaque ligne : date, type, compte, adresse IP, détails. Durée de
   conservation réglable (12 mois par défaut), purgée automatiquement. Les lignes répétitives sont plafonnées (3 par
   adresse, par type et par 10 minutes) pour qu'une attaque n'inonde pas le journal.
 - **Historique des rendez-vous** : qui a fait quoi et quand (agent, famille par lien, système).
@@ -208,8 +225,8 @@ Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détecten
 | 17 | **Recette éventuellement sur la même machine que la production.** | Séparation incomplète des environnements. | Machine de recette distincte. |
 | 19 | **Verrouillage de compte exploitable pour gêner un agent** : 5 mots de passe faux envoyés par n'importe qui verrouillent le compte 1 minute (puis 5, 15, 60 minutes en cas de répétition). | Déni de service ciblé sur la connexion d'un agent, y compris l'administrateur (un lien de réinitialisation ou l'administrateur lève le verrou). | Comportement voulu contre la force brute ; à atténuer par un filtrage d'adresses côté DSI (accès agents depuis le réseau interne ou un VPN). |
 | 20 | **Le quota de rendez-vous par e-mail (désactivé par défaut) est un oracle d'existence d'adresse** : s'il est activé, le refus ou l'acceptation révèle qu'une adresse a des rendez-vous à venir. | Fuite d'un bit d'information sur une adresse déjà connue de l'attaquant. | Ne pas l'activer ; la limitation de débit et l'anti-robot sont les protections retenues. |
-| 21 | **L'anti-robot est un ralentisseur, pas une barrière** (preuve de travail de l'ordre de la seconde). | Un attaquant déterminé peut remplir des créneaux avec de fausses réservations. | Surveillance, annulation par un agent, quota/confirmation par e-mail à construire si le problème se pose. |
-| 22 | **L'annulation en lot de réservations parasites** (par adresse e-mail) n'existe pas. | Nettoyer une attaque demande d'annuler les rendez-vous un par un. | À construire si besoin. |
+| 21 | **L'anti-robot est un ralentisseur, pas une barrière** (preuve de travail de l'ordre de la seconde). | Un attaquant déterminé peut remplir des créneaux avec de fausses réservations, en changeant d'adresse et de domaine à chaque fois. | Surveillance ; **annulation en masse** et **liste de blocage** (EF-23, EF-24, §3.4) pour nettoyer puis freiner ; confirmation par e-mail à construire si le problème se répète. |
+| 22 | **Liste de blocage contournable** : elle porte sur l'adresse saisie (variantes « + » et sous-domaines compris), pas sur la personne. Pas de normalisation propre à chaque messagerie (points de Gmail, alias). | Un attaquant qui change de domaine n'est pas arrêté ; bloquer une messagerie grand public gênerait de vraies familles. | Ralentisseur seulement, avec la limitation de débit et l'anti-robot ; confirmation par e-mail si besoin. **Annulation en masse limitée à 500 rendez-vous par opération** (affiner les critères au-delà). |
 | 18 | Adresses IP dans les journaux nginx et systemd : **données personnelles**. | À inscrire au registre ; durée à valider. | Voir [registre](registre-rgpd.md). |
 
 ## 6. Décisions à prendre par le RSSI et le DPO

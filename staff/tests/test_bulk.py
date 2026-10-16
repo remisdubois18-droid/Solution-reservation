@@ -316,7 +316,7 @@ class ReviewAndConfirmTests(BulkTestCase):
         self.assertEqual(response.status_code, 400)
         html = self.html(response)
         self.assertIn('href="#id_categorie"', html)
-        self.assertIn('<fieldset class="plain-fieldset field has-error" id="id_categorie" tabindex="-1" aria-describedby="id_categorie_error"', html)
+        self.assertIn('<fieldset class="plain-fieldset has-error" id="id_categorie" tabindex="-1" aria-describedby="id_categorie_error"', html)
         self.assertIn('href="#id_prevenir"', html)
 
     def test_idempotent_double_clic_et_rechargement(self):

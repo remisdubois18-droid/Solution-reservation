@@ -2,7 +2,7 @@
 Groupe de boutons radio accessible : fieldset et légende, erreur et aide reliées au groupe.
 Le résumé d'erreurs renvoie à l'identifiant du groupe (field.auto_id). Variable : field.
 {% endcomment %}
-<fieldset class="plain-fieldset field{% if field.errors %} has-error{% endif %}" id="{{ field.auto_id }}" tabindex="-1"{% if field.help_text or field.errors %} aria-describedby="{% if field.errors %}{{ field.auto_id }}_error{% endif %}{% if field.help_text and field.errors %} {% endif %}{% if field.help_text %}{{ field.auto_id }}_helptext{% endif %}"{% endif %}>
+<fieldset class="plain-fieldset{% if field.errors %} has-error{% endif %}" id="{{ field.auto_id }}" tabindex="-1"{% if field.help_text or field.errors %} aria-describedby="{% if field.errors %}{{ field.auto_id }}_error{% endif %}{% if field.help_text and field.errors %} {% endif %}{% if field.help_text %}{{ field.auto_id }}_helptext{% endif %}"{% endif %}>
   <legend>{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span><span class="sr-only">(obligatoire)</span>{% endif %}</legend>
   {% if field.errors %}
     <ul class="errorlist" id="{{ field.auto_id }}_error">{% for error in field.errors %}<li>{{ error }}</li>{% endfor %}</ul>

@@ -20,6 +20,21 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `LicenseRef-Resco-Usage-Collectivite`, ni libre ni cédée) et projet de convention avec la collectivité
   (`docs/juridique/`), à faire relire par le service juridique et à signer avant la mise en production ;
   `LICENSE`, `THIRD-PARTY-NOTICES.md` et `docs/juridique` sont inclus dans l'archive de livraison.
+- **Annulation en masse** (EF-23) : Réservations → « Annulation en masse », pour les gestionnaires et administrateurs,
+  dans leur périmètre. Recherche par adresse exacte, domaine, période de réservation, période du rendez-vous,
+  professeur, statut et origine ; sélection par cases à cocher ; récapitulatif ; motif obligatoire ; familles non
+  prévenues par défaut pour des réservations frauduleuses. Lots transactionnels (verrous professeurs puis
+  rendez-vous), critères revérifiés sous verrou, liens personnels révoqués, e-mails en attente annulés, historique de
+  chaque rendez-vous, journal de sécurité, un seul e-mail récapitulatif par professeur, opération idempotente.
+- **Liste de blocage** (EF-24) : Administration → « Liste de blocage » (adresses exactes, variantes « + » comprises,
+  et domaines, sous-domaines compris ; confirmation pour une messagerie grand public). Refus neutre des nouvelles
+  réservations en ligne et des déplacements par lien personnel, tracé au journal. Blocage proposé depuis le résultat
+  d'une annulation en masse.
+
+### Mise à jour
+
+- Migration `core/0003_blocage_annulation_masse` : création de deux tables (`BulkCancellation`, `BlockedEmail`),
+  **réversible**.
 
 ## [0.3.0] - 2026-10-15 (première version complète, non encore livrée en production)
 

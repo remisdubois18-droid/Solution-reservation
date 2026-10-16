@@ -159,7 +159,10 @@ async function shot(page, name, full = true) {
   await axeCheck(a, 'agenda');
   const events = a.locator('a[href*="/gestion/reservations/"]');
   note('  rendez-vous affichés : ' + (await events.count()));
-  // Dialogue de détail
+  // Dialogue de détail (en fin de semaine, les rendez-vous de démonstration sont la semaine suivante)
+  if ((await a.locator('.agenda-event').count()) === 0) {
+    await a.getByRole('link', { name: 'Semaine suivante' }).click(); await a.waitForLoadState('networkidle');
+  }
   const first = a.locator('.agenda-event').first();
   if (await first.count()) {
     await first.click(); await a.waitForTimeout(800);
@@ -174,6 +177,45 @@ async function shot(page, name, full = true) {
     await shot(a, name);
     await axeCheck(a, name);
   }
+
+  // ------------------------------------------------------------------ ANNULATION EN MASSE
+  note('\n=== 3 bis. Annulation en masse puis liste de blocage (administrateur) ===');
+  // Trois réservations « parasites » loin dans le futur, la nuit (aucun créneau de démonstration ne les gêne).
+  py("import os,django,datetime as dt;os.environ['DJANGO_SETTINGS_MODULE']='resco.settings';django.setup();" +
+     "from django.utils import timezone;from core.models import Booking,Teacher;t=Teacher.objects.order_by('pk').first();" +
+     "base=(timezone.now()+dt.timedelta(days=300)).replace(hour=2,minute=0,second=0,microsecond=0);" +
+     "[Booking.objects.create(teacher=t,starts_at=base+dt.timedelta(minutes=30*i),ends_at=base+dt.timedelta(minutes=30*i+30)," +
+     "student_last_name='Robot',student_first_name='N%d'%i,instrument='Piano',email='robot%d@spam.example'%i) for i in range(3)]");
+  await a.goto(BASE + '/gestion/reservations/annulation-en-masse/'); await a.waitForLoadState('networkidle');
+  await axeCheck(a, 'annulation en masse (recherche)');
+  await a.getByLabel(/Domaine de l.adresse/).fill('spam.example');
+  await a.getByRole('button', { name: /Rechercher/ }).click(); await a.waitForLoadState('networkidle');
+  await shot(a, '18-masse-recherche');
+  const found = await a.locator('input[name="rdv"]').count();
+  if (found === 3) ok('3 réservations parasites trouvées'); else bad(`annulation en masse : ${found} rendez-vous trouvés (attendu 3)`);
+  await a.getByRole('button', { name: 'Tout décocher' }).click();
+  if ((await a.locator('input[name="rdv"]:checked').count()) === 0) ok('« Tout décocher » fonctionne'); else bad('« Tout décocher » sans effet');
+  await a.getByRole('button', { name: 'Tout cocher' }).click();
+  const counter = await a.locator('[data-bulk-count]').innerText();
+  if (/3 rendez-vous cochés sur 3/.test(counter)) ok('compteur : ' + counter); else bad('compteur inattendu : ' + counter);
+  await axeCheck(a, 'annulation en masse (résultats)');
+  await a.getByRole('button', { name: /Vérifier la sélection/ }).click(); await a.waitForLoadState('networkidle');
+  await shot(a, '19-masse-recapitulatif');
+  await axeCheck(a, 'annulation en masse (récapitulatif)');
+  if (await a.locator('input[name="prevenir"][value="non"]').isChecked()) ok('par défaut : familles non prévenues (fraude)'); else bad('« ne pas prévenir » n\'est pas coché par défaut');
+  await a.getByLabel(/Autre motif/).check();
+  if (await a.locator('input[name="prevenir"][value="oui"]').isChecked()) ok('« Autre motif » propose de prévenir les familles'); else bad('le choix « prévenir » ne suit pas le motif');
+  await a.getByLabel(/Réservations frauduleuses/).check();
+  await a.getByRole('button', { name: /Annuler ces 3 rendez-vous/ }).click(); await a.waitForLoadState('networkidle');
+  await shot(a, '19b-masse-resultat');
+  if (/Rendez-vous annulés\s*: 3/.test(await a.innerText('body'))) ok('3 rendez-vous annulés en une fois'); else bad('résultat de l\'annulation en masse inattendu');
+  await axeCheck(a, 'annulation en masse (résultat)');
+  await a.getByRole('link', { name: /Bloquer ces adresses/ }).click(); await a.waitForLoadState('networkidle');
+  await axeCheck(a, 'blocage depuis une annulation');
+  await a.getByRole('button', { name: /Bloquer la sélection/ }).click(); await a.waitForLoadState('networkidle');
+  await shot(a, '19c-liste-de-blocage');
+  if (/spam\.example/.test(await a.innerText('body'))) ok('adresses et domaine ajoutés à la liste de blocage'); else bad('liste de blocage vide après blocage');
+  await axeCheck(a, 'liste de blocage');
 
   // ------------------------------------------------------------------ MOBILE
   note('\n=== 4. Téléphone (390 px) ===');

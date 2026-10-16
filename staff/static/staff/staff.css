@@ -23,7 +23,8 @@
   min-height:44px;
   font-size:14px;
 }
-.internal-page input[type=checkbox] {
+.internal-page input[type=checkbox],
+.internal-page input[type=radio] {
   width:22px;
   height:22px;
   min-height:22px;
@@ -116,6 +117,15 @@
   font-weight:600;
   padding:0;
   margin-bottom:8px;
+}
+/* Groupe de boutons radio (annulation en masse) : bordure rouge du groupe en cas d'erreur. */
+.plain-fieldset.has-error {
+  border-left:3px solid var(--red);
+  padding-left:12px;
+}
+.plain-fieldset .checkbox-row {
+  gap:10px;
+  margin:4px 0;
 }
 .is-disabled {
   opacity:.45;
