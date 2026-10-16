@@ -9,7 +9,7 @@
 |---|---|
 | Version de la fiche | 0.2 (brouillon) |
 | Date de création | [à compléter] |
-| Dernière mise à jour | 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité (§14) |
+| Dernière mise à jour | 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité ; sécurité des comptes des agents (codes de secours, appareil reconnu) (§14) |
 | Validée par le DPO le | [à compléter] |
 | Version de l'application décrite | 0.3.0 ; la connexion par l'annuaire arrive dans la version suivante, **inactive** tant que l'exploitant ne l'a pas configurée (`RESCO_LDAP_URI`) |
 
@@ -72,7 +72,7 @@ Le consentement n'est pas la base de ce traitement.
 | Rendez-vous | Professeur, date, heure, durée, statut (confirmé, annulé, honoré, absent), motif d'annulation, origine (public / agent), référence | Générées |
 | Historique | Qui (agent, famille par lien, système), quand, quelles modifications | Générées |
 | Lien personnel | Empreinte du jeton, dates de création, de dernier usage, de révocation (le jeton lui-même n'est pas stocké) | Générées |
-| Comptes d'agents | Nom, adresse e-mail, rôle, périmètre, habilitation « coordonnées », empreinte du mot de passe (Argon2), secret de double authentification, compteurs de connexion, préférences de notification, **mode de connexion** (compte local ou annuaire de la collectivité) | Générées / saisies |
+| Comptes d'agents | Nom, adresse e-mail, rôle, périmètre, habilitation « coordonnées », empreinte du mot de passe (Argon2), secret de double authentification (**chiffré** avec une clé du serveur hors de la base), **empreintes des codes de secours** (jamais les codes ; date de création et d'utilisation), compteurs de connexion, préférences de notification, **mode de connexion** (compte local ou annuaire de la collectivité) | Générées / saisies |
 | Compte relié à l'annuaire (si la fonction est activée) | **Identifiant immuable de l'entrée** de l'agent dans l'annuaire (`objectGUID` ou `entryUUID` : donnée d'identification pseudonyme, jamais affichée en entier ni exportée) ; compteur de mots de passe d'annuaire refusés et date de fin de suspension de l'accès par l'annuaire. **Aucun mot de passe** : le mot de passe local est inutilisable (la base l'impose) et le mot de passe d'annuaire n'est jamais enregistré | Lue dans l'annuaire (identifiant) / générées |
 | Journaux de sécurité | Date, type d'événement, compte, **adresse IP**, détails. Pour la connexion par l'annuaire : motif du refus, cause technique prise dans une liste fermée (dont la catégorie d'un mot de passe refusé par l'annuaire : incorrect, expiré, à changer, compte verrouillé ou désactivé, hors des heures ou du poste autorisés), empreinte de l'adresse saisie (jamais l'adresse elle-même), 8 premiers caractères de l'identifiant d'entrée lors d'un rattachement (jamais l'identifiant entier ni le nom de l'entrée) | Générées |
 | Journaux techniques | Adresse IP, date, chemin visité (jetons masqués), navigateur, code de réponse (nginx) ; événements de l'application (journald) | Générées |
@@ -83,7 +83,11 @@ Le consentement n'est pas la base de ce traitement.
 **Aucune donnée sensible** (article 9) ni donnée de paiement ni donnée d'opinion n'est collectée. Pas de
 décision automatisée ni de profilage. **Pas de cookie de suivi, pas de service tiers pour le fonctionnement de l'application, pas d'outil de
 mesure d'audience.** Cookies strictement nécessaires : protection contre les envois frauduleux (CSRF, tous visiteurs sur
-la page autonome), session (agents, et famille qui ouvre son lien ou vient de réserver). L'**adresse IP** est inscrite dans
+la page autonome), session (agents, et famille qui ouvre son lien ou vient de réserver), **« appareil reconnu »**
+(agents seulement, `resco_appareil`, limité à l'espace agents, 90 jours : numéro du compte, identifiant aléatoire
+de l'appareil et empreinte de l'état du compte, signés ; sert uniquement à ne pas bloquer l'agent quand un tiers
+fait verrouiller son compte, sécurité : cookie strictement nécessaire, sans consentement). Les essais d'un appareil
+reconnu sont comptés en base (compteurs de limitation de débit, 24 heures au plus). L'**adresse IP** est inscrite dans
 le journal de sécurité (tronquée au bloc /64 pour l'IPv6) et dans les journaux du serveur web.
 
 **Connexion par l'annuaire : données lues ou transmises, mais non conservées.**
@@ -141,7 +145,9 @@ autre conception, et une nouvelle analyse.
 | Annulations en masse (critères, numéros des rendez-vous) | Comme le journal de sécurité (**12 mois** par défaut) | Purge automatique chaque nuit |
 | Liste de blocage (adresses e-mail bloquées) | **Jusqu'au retrait par un administrateur** [durée maximale à fixer avec le DPO ; revue trimestrielle prévue au guide administrateur] | Manuel |
 | E-mails de la file d'attente (destinataire, objet ; le **contenu** est effacé dès l'envoi) | **90 jours** après leur création, une fois envoyés, annulés ou en échec | Purge automatique chaque nuit |
-| Sessions (identifiants de session) | Expirent après 8 h ; supprimées chaque nuit ; **non sauvegardées** | `clearsessions` dans la purge nocturne |
+| Sessions (identifiants de session) | Expirent après 8 h, ou après l'inactivité réglée (30 minutes par défaut) pour l'espace agents ; supprimées chaque nuit ; **non sauvegardées** | `clearsessions` dans la purge nocturne |
+| Empreintes des codes de secours | Jusqu'à la génération de nouveaux codes par l'agent ou la réinitialisation de sa double authentification (les codes utilisés gardent leur date d'utilisation jusque-là) ; supprimées avec le compte | Automatique |
+| Cookie « appareil reconnu » (navigateur de l'agent) | 90 jours, renouvelé à chaque connexion ; sans effet dès que le mot de passe, la double authentification ou l'adresse du compte change | Navigateur |
 | Compteurs de limitation de débit (adresses IP), défis anti-robot | 2 jours au plus ; défis expirés supprimés | Purge automatique chaque nuit |
 | Journaux nginx (adresses IP ; jetons masqués dans le journal d'accès, le journal d'erreurs pouvant exceptionnellement en citer un : [mesures.md](mesures.md), §5, n° 6) | **14 semaines** par défaut (rotation hebdomadaire) [à valider ; au plus 12 mois] | `logrotate` |
 | Journal systemd | Par défaut jusqu'à 10 % du disque ; durée à borner (ex. 6 mois) [à valider] | `journald.conf` |
@@ -169,6 +175,9 @@ Détail : [mesures.md](mesures.md). Résumé :
 - **Traçabilité** : historique des rendez-vous, journal de sécurité, journaux d'accès sans jeton ;
 - **Serveur** : utilisateur dédié sans shell, services en bac à sable, code en lecture seule, base non exposée au
   réseau, dépendances limitées et épinglées avec empreintes, audit hebdomadaire des failles ;
+- **Comptes des agents** : secret de double authentification chiffré avec une clé gardée hors de la base et des
+  sauvegardes ; codes de secours à usage unique (empreintes seules), e-mail d'information à chaque utilisation ;
+  déconnexion après inactivité ; « appareil reconnu » contre le verrouillage provoqué par un tiers ;
 - **Sauvegardes** : horaires, vérifiées, accès restreint (0600), copie externe par la DSI, restauration testée chaque
   trimestre ;
 - **Connexion par l'annuaire** (facultative, désactivée par défaut) : aucun mot de passe transmis à l'annuaire sans
@@ -179,8 +188,8 @@ Détail : [mesures.md](mesures.md). Résumé :
   local ; identifiant d'entrée exclu de l'export complet et des journaux (8 caractères au plus). Mise en service
   après décision du RSSI et recette avec la DSI ([mesures.md §3.1, §3.8, §6](mesures.md)) ;
 - **Limites reconnues** ([mesures.md §5](mesures.md)) : **pas de chiffrement des données au repos par
-  l'application** (à assurer par le chiffrement du disque et des sauvegardes de la DSI), secret de double
-  authentification stocké en clair en base, pas de pare-feu applicatif, pas de test d'intrusion ; si la connexion
+  l'application** (à assurer par le chiffrement du disque et des sauvegardes de la DSI), clé du secret de double
+  authentification sur le même serveur que la base (une prise du serveur lui-même livre les secrets), pas de pare-feu applicatif, pas de test d'intrusion ; si la connexion
   par l'annuaire est activée, l'application voit passer les mots de passe de domaine saisis par les agents.
 
 ## 10. Droits des personnes et modalités d'exercice
@@ -227,4 +236,5 @@ concernés (valables aussi pour leur poste, leur messagerie, leur VPN), après u
 |---|---|---|
 | [date] | Création du brouillon à partir de la version 0.3.0 | |
 | 16/10/2026 | Connexion facultative des agents par l'annuaire de la collectivité (version suivante) : finalité 5, personnes, catégories de données (mode de connexion, identifiant d'entrée, compteurs ; nom affiché lu au rattachement et non conservé ; mot de passe jamais conservé), origine, destinataires (annuaire de la collectivité, DSI sur demande), transferts, durées, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié à l'annuaire** (porte G2) | |
+| 16/10/2026 | Sécurité des comptes des agents : secret de double authentification chiffré, empreintes des codes de secours (catégories de données, durées), cookie « appareil reconnu » (strictement nécessaire), déconnexion après inactivité ; mesures et limites mises à jour. Aucune nouvelle catégorie de personnes ni nouveau destinataire | |
 | | | |

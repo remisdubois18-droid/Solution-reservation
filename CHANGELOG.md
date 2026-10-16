@@ -18,7 +18,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > tant que `RESCO_LDAP_URI` est vide, elle n'a aucune page de connexion, aucun texte et la bibliothèque `ldap3` n'est
 > même pas chargée (vérifié par des tests). Elle ne s'active qu'après l'accord écrit de la DSI et du RSSI (porte G0
 > de `docs/cadrage/05-connexion-annuaire.md`, guide `docs/exploitation/annuaire-ldap.md`). Les migrations s'appliquent
-> dans l'ordre `0002` (annuaire) puis `0003` (annulation en masse et liste de blocage).
+> dans l'ordre `0002` (annuaire), `0003` (annulation en masse et liste de blocage) puis `0004` (sécurité des comptes des agents).
 
 ### Ajouté
 
@@ -73,6 +73,22 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   une nouvelle archive : `scripts/verify_release.sh` (raccourci `resco-verifier-livraison`). Test :
   `scripts/tests/test_signature.sh` (intégration continue).
 
+- **Codes de secours de la double authentification** (limite n° 5 de `docs/securite/mesures.md`) : 10 codes à
+  usage unique générés à l'activation (affichés une seule fois), régénérables par l'agent après un code de son
+  application (page « Codes de secours », icône de la clé), utilisables à la place du code sur la page de connexion
+  locale et sur la nouvelle page « Connexion avec l'annuaire et un code de secours » (code vérifié et consommé avant
+  toute liaison à l'annuaire). Empreintes seules en base, consommation atomique, mêmes compteurs et limites que le
+  code TOTP, journal, e-mail d'information à l'agent, nombre restant sur la fiche du compte ; supprimés par la
+  réinitialisation de la double authentification.
+- **Déconnexion après inactivité** de l'espace agents : 30 minutes par défaut, réglable de 5 à 240 minutes
+  (Administration → Paramètres, « Sécurité de l'espace agents »), message « session expirée par inactivité » ; durée
+  maximale de 8 heures désormais contrôlée par l'application. Sans effet sur le site public, les familles et la
+  version intégrable ; les requêtes automatiques ne prolongent pas la session.
+- **« Appareil reconnu »** (limite n° 19) : après une connexion complète, un cookie signé permet à l'agent de se
+  connecter depuis ce navigateur même si un tiers a fait verrouiller son compte ; essais de l'appareil comptés d'avance
+  (10 par quart d'heure, 30 par jour) ; règles inchangées pour tout navigateur inconnu ; budget de l'annuaire
+  inchangé.
+- Commande **`totp_key`** : état de la clé de la double authentification, rotation (`--rechiffrer`), génération.
 ### Modifié
 
 - Dépendances d'exécution : ajout de `ldap3` 2.9.1 (`LGPL-3.0-or-later`, pur Python, utilisée par le seul fichier
@@ -122,7 +138,22 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   l'application ni dans le journal d'accès nginx.
 - `pyasn1` borné à `>=0.6.4` : les versions antérieures sont visées par des avis de sécurité de 2026.
 
+- **Secret de double authentification chiffré** (limite n° 2) avec la clé `RESCO_TOTP_KEY`, hors de la base
+  (`core/totp_key.py`, bibliothèque standard seulement : HMAC-SHA256 en mode compteur, étiquette d'intégrité, nonce
+  aléatoire) : une copie de la base ou d'une sauvegarde ne permet plus de fabriquer les codes des agents.
 ### Mise à jour
+
+- **Migration** `core.0004_securite_comptes` : **réversible**. Ajoute le réglage d'inactivité et la table des codes
+  de secours, élargit la colonne du secret TOTP et **chiffre les secrets existants** (les agents n'ont pas à réactiver
+  leur téléphone). Son annulation les déchiffre : elle exige la même clé. **Ne jamais** revenir à 0.3.0 avec
+  `rollback.sh --ignorer-migrations` (secrets chiffrés illisibles par l'ancien code).
+- **Nouvelle variable obligatoire `RESCO_TOTP_KEY`** dans `/etc/resco/resco.env` : générée par `upgrade.sh` (avant
+  les migrations) si elle manque. **Copiez ensuite `/etc/resco/resco.env` au coffre de la DSI, à part des
+  sauvegardes** : sans cette clé, chaque agent devrait réactiver son téléphone. `check --deploy` échoue sans elle
+  (`resco.E102`). Rotation : `docs/exploitation/configuration.md`, §7.
+- Les agents connectés pendant la mise à jour gardent leur session (sans délai d'inactivité jusqu'à leur
+  reconnexion). Les agents déjà inscrits n'ont pas de codes de secours : ils les génèrent depuis la page « Codes de
+  secours » (à leur rappeler).
 
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.

@@ -37,10 +37,10 @@ fonctionne sans JavaScript (amélioration progressive).
 | Module | Rôle | Fichiers à connaître |
 |---|---|---|
 | `resco/` | Configuration : `settings.py` (tout vient de variables d'environnement `RESCO_*`), `urls.py`, `wsgi.py` | `settings.py` |
-| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/mail.py`, `services/tokens.py`, `security.py`, `middleware.py`, `timeutils.py`, `templatetags/resco.py` |
+| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/mail.py`, `services/tokens.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py` |
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler | `views.py`, `display.py` |
-| `accounts/` | Connexion des agents (compte local, ou annuaire de la collectivité), double authentification TOTP, mots de passe, invitations, diagnostic `ldap_check` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py` |
+| `accounts/` | Connexion des agents (compte local, ou annuaire de la collectivité), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `middleware.py` |
 | `staff/` | Espace agents (EF-12, EF-13, EF-17) : agenda, réservations, notifications | `views.py`, `actions.py`, `forms.py`, `display.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | `views_admin.py`, `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
@@ -54,8 +54,36 @@ passe par **`core.services.booking`** (jamais directement par le modèle).
 ### Cheminement d'une requête
 
 `nginx` → `gunicorn` → intergiciels (`SecurityMiddleware`, `ClientIpMiddleware` : adresse réelle du visiteur,
-sessions, CSRF, authentification, `SecurityHeadersMiddleware` : CSP, `StaffAreaMiddleware` : tout `/gestion/` exige
-un agent connecté **et** ayant passé la double authentification) → vue → services → modèles.
+sessions, CSRF, authentification, `SecurityHeadersMiddleware` : CSP, `StaffIdleTimeoutMiddleware` : fin d'une session
+d'agent inactive ou de plus de 8 heures, `StaffAreaMiddleware` : tout `/gestion/` exige un agent connecté **et** ayant
+passé la double authentification, `accounts.middleware.AccountSecurityMiddleware` : cookie « appareil reconnu » après
+une connexion complète) → vue → services → modèles.
+
+### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
+
+Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître avant de toucher à la connexion :
+
+- **Secret TOTP chiffré** (`core/totp_key.py`) : `StaffUser.totp_secret` est un `EncryptedTotpSecretField`. En
+  Python, le secret est en clair ; en base, `t1:<id de clé>:<base64>` (HMAC-SHA256 en mode compteur + étiquette
+  HMAC, chiffrer puis authentifier). Conséquences : seul un filtre `totp_secret=""` a un sens ; un `UPDATE` en SQL
+  brut doit chiffrer lui-même (`totp_key.encrypt`) ; une valeur illisible devient un `UnreadableSecret` (aucun code
+  accepté, `has_mfa` vrai, valeur brute réécrite telle quelle). En développement et en test, la clé est dérivée de
+  `SECRET_KEY` si `RESCO_TOTP_KEY` est vide ; en production elle est obligatoire (contrôles `resco.W102`/`E102`).
+  Commande `totp_key` (état, `--rechiffrer`, `--generer`).
+- **Codes de secours** (`accounts/recovery.py`, modèle `core.StaffRecoveryCode`) : empreintes HMAC liées au compte,
+  consommation par un seul `UPDATE … WHERE used_at IS NULL`. Les échecs passent par `devices.register_failure`, comme
+  ceux du code TOTP. Page de l'annuaire : `_ldap_login(…, with_recovery_code=True)` vérifie **et consomme** le code à
+  l'étape F, avant toute liaison. Générés à l'activation (`mfa_setup` → `recovery.issue_on_enrollment`), gardés
+  chiffrés en session puis affichés une fois en tête de la première page (`accounts.context_processors`,
+  `accounts/_pending_recovery_codes.html`).
+- **Inactivité** : `complete_login` pose `staff_login_at` et `staff_last_activity` (secondes Unix) ; une session sans
+  ces horodatages (ouverte avant la 0.4, ou par `force_login` dans les tests) n'est ni contrôlée ni modifiée. Tout
+  script qui interrogerait le serveur à intervalles réguliers doit envoyer `X-Resco-Automatique: 1`.
+- **Appareil reconnu** (`accounts/devices.py`) : dans les vues, utilisez `devices.is_locked`,
+  `devices.register_failure`, `devices.lock_as_seen_by` et `devices.bypasses_email_limit` au lieu des fonctions de
+  `authentication`, dont les signatures sont figées par un test de contrat. Chaque essai avec un cookie valable est
+  compté **avant** la vérification (incrément atomique), une fois par requête. Le budget de l'annuaire
+  (`ldap_failures`) n'est jamais concerné.
 
 ### Connexion par l'annuaire (LDAP / Active Directory, facultative)
 
@@ -372,7 +400,10 @@ que la règle du projet est « rien n'est compilé ».
    facteur (`start_pre_mfa`, puis `mfa_verify`). La première activation de la double authentification ne s'ouvre que
    par un lien signé envoyé par e-mail, comme `ldap_activation` : `mfa_setup` ne doit jamais être atteignable
    autrement pour un compte non local. Ne modifiez pas `login_view`. `complete_login` reste le seul appelant de
-   `login()` (test `ast`). Toute adresse qui porte un jeton s'ajoute au filtre `core/logging.py` **et** à la table
+   `login()` (test `ast`) ; elle pose aussi les horodatages de la déconnexion après inactivité et le signal du cookie
+   « appareil reconnu » : le nouveau mode en profite sans rien faire. Les verrouillages se lisent par
+   `accounts/devices.py` (pas par `authentication.is_locked`), et si le nouveau mode offre une page sans second facteur
+   préalable, les codes de secours doivent y être vérifiés avant tout échange avec le fournisseur, comme `_ldap_login`. Toute adresse qui porte un jeton s'ajoute au filtre `core/logging.py` **et** à la table
    `$resco_uri_masque` de `deploy/nginx/resco-http.inc` (`core/tests/test_masquage_jetons.py` le vérifie) ; une
    modification de ce fichier nginx doit être signalée dans le `CHANGELOG.md`, car `upgrade.sh` ne le recopie pas.
 6. **Relire chaque `not is_local`**. Certains signifient vraiment « pas de mot de passe local » et valent pour toute
@@ -443,7 +474,8 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Adresse IP derrière le proxy** | `core.security.client_ip` croit `X-Forwarded-For` seulement si la connexion vient d'une adresse de `RESCO_TRUSTED_PROXIES`. gunicorn doit donc écouter en **TCP sur 127.0.0.1** : avec une socket Unix, `REMOTE_ADDR` est vide, `client_ip` renvoie `None` et toute la limitation de débit par adresse cesse de fonctionner. | `core/security.py`, `deploy/systemd/resco.service` |
 | **Jetons des liens personnels** | Le jeton est dérivé par HMAC de `SECRET_KEY` et d'un sel stocké en base. La clé utilisée est `RESCO_LINK_KEY` (par défaut `SECRET_KEY`) : la changer rend inutilisables TOUS les liens déjà envoyés. `install.sh` génère une clé dédiée, distincte de `SECRET_KEY`, pour pouvoir faire tourner `SECRET_KEY` sans casser les liens. `RESCO_LINK_KEY` fait partie des éléments à sauvegarder avec la configuration. | `core/services/tokens.py` |
 | **Jeton dans les journaux** | Les adresses à jeton (`/rendez-vous/<jeton>/`, invitation, réinitialisation, activation d'un compte de l'annuaire) sont masquées dans le journal d'accès nginx (table `$resco_uri_masque`) et dans le journal de l'application (filtre `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). **Toute nouvelle route à jeton** doit être ajoutée aux deux listes : `core/tests/test_masquage_jetons.py` parcourt les routes qui ont un paramètre `token` et échoue sinon. Reste en clair : le journal d'**erreurs** nginx (gunicorn injoignable, refus 429 de la limite de débit), lisible par `root` et `adm` seulement. | `core/logging.py`, `deploy/nginx/resco-http.inc`, `resco/settings.py` |
-| **Secret TOTP en clair** | Le secret de double authentification d'un agent est stocké tel quel en base (`StaffUser.totp_secret`) : nécessaire pour vérifier les codes. Protection : accès à la base et sauvegardes restreints. Amélioration possible : chiffrement avec une clé dédiée. | `core/models.py`, `accounts/totp.py` |
+| **Secret TOTP chiffré** | `StaffUser.totp_secret` est chiffré de façon transparente avec `RESCO_TOTP_KEY` (hors base). Un `UPDATE` en SQL brut ou une restauration manuelle doivent passer par `core.totp_key.encrypt` : une valeur en clair est refusée (échec fermé). Les tests posent des secrets en clair sur l'objet Python : c'est le champ qui chiffre. Ne reliez jamais un secret à une valeur de `SECRET_KEY` en production. | `core/totp_key.py`, `core/models.py` |
+| **Retour arrière de la migration 0004** | Elle chiffre les secrets ; l'annuler les déchiffre (clé nécessaire). `rollback.sh --ignorer-migrations` vers 0.3.0 casserait la double authentification de tous les agents. | `core/migrations/0004_securite_comptes.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |
 | **CSP et JavaScript** | Un script ou style en ligne est silencieusement bloqué par le navigateur. Après toute modification d'interface, ouvrez la console du navigateur : aucune violation CSP ne doit apparaître. | `core/middleware.py` |
 | **Fichiers statiques sans empreinte** | Les noms de fichiers ne changent pas d'une version à l'autre ; nginx les met en cache un jour. Après une mise à jour, un navigateur peut garder l'ancien CSS jusqu'à 24 h. Amélioration : `ManifestStaticFilesStorage`. | `deploy/nginx/resco-locations.inc` |
