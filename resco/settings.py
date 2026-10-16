@@ -228,7 +228,8 @@ else:
 
 # --- Annuaire LDAP (facultatif) ------------------------------------------
 # Connexion des agents avec le mot de passe de l'annuaire de la collectivité (Active Directory ou OpenLDAP).
-# RESCO_LDAP_URI vide (cas par défaut) = fonction ABSENTE : aucune page, aucun lien, rien dans /sante.
+# RESCO_LDAP_URI vide (cas par défaut) = fonction ABSENTE : pages de connexion par l'annuaire en 404, aucun lien,
+# rien dans /sante (seul « Repasser en local » reste possible dans l'administration pour un compte encore relié).
 # Les valeurs sont lues TELLES QUELLES (chaîne vide si la variable est absente) : aucune conversion ni
 # validation ici, pour qu'une faute de frappe dans cette option ne puisse jamais empêcher le site de démarrer.
 # C'est accounts/directory.py qui convertit, borne et signale les valeurs fautives (la fonction reste alors
@@ -249,7 +250,8 @@ RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES = env("RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    # Les jetons (liens personnels, invitations, réinitialisations) ne doivent jamais apparaître dans les journaux.
+    # Les jetons (liens personnels, invitations, réinitialisations, activations de l'annuaire) ne doivent jamais
+    # apparaître dans les journaux.
     "filters": {"mask_tokens": {"()": "core.logging.MaskTokensFilter"}},
     "formatters": {"simple": {"format": "%(levelname)s %(name)s %(message)s"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple", "filters": ["mask_tokens"]}},

@@ -16,7 +16,9 @@ Group=resco
 WorkingDirectory=/opt/resco/current
 EnvironmentFile=/etc/resco/resco.env
 Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-ExecStart=/opt/resco/current/venv/bin/python manage.py purge_data
+# --skip-checks : les contrôles Django (dont resco.W101, réglage d'annuaire fautif) sont faits par install.sh,
+# upgrade.sh, « resco-manage check --deploy » et ldap_check ; inutile de les répéter chaque nuit dans ce journal.
+ExecStart=/opt/resco/current/venv/bin/python manage.py purge_data --skip-checks
 TimeoutStartSec=1h
 SyslogIdentifier=resco-purge
 

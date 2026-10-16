@@ -465,8 +465,9 @@ class RelinkTests(ServicesLdapTestCase):
         self.assertActivationLink(self.only_email(agent, "staff_ldap_welcome"), agent)
 
     def test_meme_entree(self):
+        # Même entrée : règle du déblocage (section 8.4), un seul essai d'annuaire rendu (N − 1 = 2), jamais N.
         services.switch_auth_source(self.agent, "ldap", external_id=self.old_id)
-        self.assertUnchanged(self.agent, external_id=self.old_id, ldap_failures=0)
+        self.assertUnchanged(self.agent, external_id=self.old_id, ldap_failures=2, ldap_locked_until=None)
 
     def test_l_identifiant_entier_n_est_jamais_journalise(self):
         services.switch_auth_source(self.agent, "ldap", external_id=self.new_id, reset_mfa=True, by=self.admin)

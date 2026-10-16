@@ -60,7 +60,9 @@ BACKEND = "django.contrib.auth.backends.ModelBackend"
 
 # Mot de passe d'annuaire : pendant qu'il est en route vers l'annuaire, l'accès par l'annuaire du
 # compte est suspendu par un « bail » de quelques secondes (section 8.3). Une requête simultanée est
-# refusée sans réseau. Si le processus meurt pendant l'échange, le bail expire seul.
+# refusée sans réseau. Si le processus meurt pendant l'échange, le bail expire seul. Au N-ième mot de
+# passe, c'est la suspension elle-même qui est posée d'avance, à la place du bail : un processus arrêté
+# pendant cet échange ne peut plus la faire perdre.
 LDAP_LEASE_SECONDS = 15
 
 # Issues d'une tentative de connexion par l'annuaire (LdapAttempt.outcome).
@@ -306,11 +308,14 @@ class LdapAttempt:
 
 @dataclass(frozen=True)
 class _LdapLease:
-    """Ce que la transaction 1 a écrit : l'entrée visée, le compteur après l'échec compté d'avance, la fin du bail."""
+    """Ce que la transaction 1 a écrit : l'entrée visée, le compteur après l'échec compté d'avance, la fin du bail
+    (ou de la suspension posée d'avance), et si ce mot de passe est le N-ième (`suspends`, suspension posée d'avance).
+    """
 
     external_id: str
     failures: int
     until: dt.datetime
+    suspends: bool = False
 
 
 @sensitive_variables("password")
@@ -324,14 +329,18 @@ def check_ldap_password(user, password):
     1. transaction 1 (compte verrouillé quelques millisecondes) : relit tout le compte. Refus (refused) s'il
        n'est plus actif, plus rattaché à l'annuaire, ou si sa double authentification a changé depuis la
        vérification du code. Refus (suspended) si un bail ou une suspension court encore. Sinon l'échec est
-       compté D'AVANCE (ldap_failures + 1) et un bail de LDAP_LEASE_SECONDS est posé ;
+       compté D'AVANCE (ldap_failures + 1) et un bail de LDAP_LEASE_SECONDS est posé ; si ce mot de passe est
+       le N-ième, c'est la suspension de lock_policy() minutes qui est posée d'avance, à la place du bail ;
     2. directory.authenticate(), hors transaction ;
     3. transaction 2 : succès = compteur remis à 0 ; mot de passe parti sans être accepté
-       (counts_as_failure : refus, ou sort inconnu) = échec gardé, et suspension de lock_policy() minutes
-       au N-ième ; toute autre réponse (erreur certainement antérieure à l'envoi) = échec rendu. Le bail est levé.
+       (counts_as_failure : refus, ou sort inconnu) = échec gardé, et au N-ième la suspension posée d'avance
+       est gardée ; toute autre réponse (erreur certainement antérieure à l'envoi) = échec rendu. Le bail, ou
+       la suspension posée d'avance par un N-ième mot de passe accepté ou jamais parti, est levé.
 
     Une exception de l'annuaire n'est PAS rattrapée ici : comme pour un processus arrêté en plein échange,
-    l'échec reste compté et le bail expire seul (comptage pessimiste). La vue entoure l'appel d'un try/except.
+    l'échec reste compté, et le bail expire seul ou la suspension posée d'avance reste (comptage pessimiste :
+    jamais plus de N mots de passe envoyés par période, même avec un plantage). La vue entoure l'appel d'un
+    try/except.
     `user` est mis à jour en mémoire (champs LDAP_STATE_FIELDS). Rien n'est journalisé ici : la vue écrit
     les événements, car elle connaît la requête (adresse IP).
     """
@@ -361,7 +370,9 @@ def _copy_ldap_state(fresh, user):
 
 def _take_ldap_lease(user):
     """Transaction 1. Renvoie (refus, None), ou (None, bail) quand le mot de passe peut partir."""
+    max_failures, lock_minutes = directory.lock_policy()
     refusal = None
+    suspends = False
     with transaction.atomic():
         fresh = StaffUser.objects.select_for_update().filter(pk=user.pk).first()
         now = timeutils.now()
@@ -372,22 +383,27 @@ def _take_ldap_lease(user):
             refusal = LdapAttempt(LDAP_SUSPENDED, retry_at=fresh.ldap_locked_until)
         else:
             fresh.ldap_failures += 1
-            fresh.ldap_locked_until = now + dt.timedelta(seconds=LDAP_LEASE_SECONDS)
+            suspends = fresh.ldap_failures % max_failures == 0
+            if suspends:
+                # N-ième mot de passe : la suspension est posée AVANT l'envoi (comptage pessimiste). Si le processus
+                # meurt pendant l'échange, elle reste ; la transaction 2 la lève si ce mot de passe est accepté ou
+                # n'est jamais parti.
+                fresh.ldap_locked_until = now + dt.timedelta(minutes=lock_minutes)
+            else:
+                fresh.ldap_locked_until = now + dt.timedelta(seconds=LDAP_LEASE_SECONDS)
             fresh.save(update_fields=["ldap_failures", "ldap_locked_until"])
     if fresh is not None:
         _copy_ldap_state(fresh, user)
     if refusal is not None:
         return refusal, None
-    return None, _LdapLease(fresh.external_id, fresh.ldap_failures, fresh.ldap_locked_until)
+    return None, _LdapLease(fresh.external_id, fresh.ldap_failures, fresh.ldap_locked_until, suspends)
 
 
 def _record_ldap_result(user, lease, result):
     """Transaction 2 : enregistre le sort du mot de passe envoyé et lève le bail. Renvoie le LdapAttempt."""
-    max_failures, lock_minutes = directory.lock_policy()
     retry_at = None
     with transaction.atomic():
         fresh = StaffUser.objects.select_for_update().filter(pk=user.pk).first()
-        now = timeutils.now()
         # Compte basculé en local ou relié à une autre entrée pendant l'échange : switch_auth_source a déjà
         # remis les compteurs à zéro, et ce mot de passe ne concerne plus ce compte. On n'y touche pas.
         same_entry = (
@@ -399,17 +415,22 @@ def _record_ldap_result(user, lease, result):
             if result.status == directory.OK:
                 fresh.ldap_failures = 0
             elif result.counts_as_failure:
-                # Échec gardé (compté d'avance). Suspension si CE mot de passe était le N-ième : on regarde la
-                # valeur écrite par la transaction 1, car le compteur a pu bouger depuis (déblocage, autre essai).
-                if lease.failures % max_failures == 0:
-                    retry_at = now + dt.timedelta(minutes=lock_minutes)
+                # Échec gardé (compté d'avance). Si CE mot de passe était le N-ième, la suspension posée d'avance par
+                # la transaction 1 est gardée : c'est sa décision qui compte, car le compteur a pu bouger depuis
+                # (déblocage, autre essai). Elle est reposée si un administrateur l'a levée pendant l'échange, et
+                # jamais raccourcie.
+                if lease.suspends:
+                    retry_at = lease.until
+                    if fresh.ldap_locked_until is not None and fresh.ldap_locked_until > retry_at:
+                        retry_at = fresh.ldap_locked_until
             else:
                 # Erreur certainement antérieure à l'envoi du mot de passe : l'échec compté d'avance est rendu.
                 fresh.ldap_failures = max(fresh.ldap_failures - 1, 0)
             if retry_at is not None:
                 fresh.ldap_locked_until = retry_at
             elif fresh.ldap_locked_until is not None and fresh.ldap_locked_until <= lease.until:
-                # Bail levé : le nôtre seulement, jamais une suspension ni le bail d'une tentative plus récente.
+                # Bail (ou suspension posée d'avance par ce N-ième mot de passe, accepté ou jamais parti) levé : le
+                # nôtre seulement, jamais une suspension plus longue ni le bail d'une tentative plus récente.
                 fresh.ldap_locked_until = None
             fresh.save(update_fields=["ldap_failures", "ldap_locked_until"])
     if fresh is not None:

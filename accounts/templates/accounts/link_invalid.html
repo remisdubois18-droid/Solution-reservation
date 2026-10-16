@@ -10,8 +10,14 @@
     <section class="panel panel-padded" aria-labelledby="invalid-title">
       <h2 id="invalid-title" class="sr-only">Que faire&nbsp;?</h2>
       <p>Il a peut-être déjà été utilisé, ou il a expiré (les liens sont valables 3&nbsp;jours).</p>
+      {% if ldap_activation %}
+      {# Lien d'activation de l'annuaire : « Mot de passe oublié » n'enverrait rien à ce compte. #}
+      <p>Votre accès est déjà activé&nbsp;? Connectez-vous sur la page «&nbsp;Connexion avec l'annuaire&nbsp;». Sinon, demandez à votre administrateur de vous renvoyer l'e-mail d'activation.</p>
+      <a class="button full" href="{% url 'accounts:ldap_login' %}">Connexion avec l'annuaire {% icon "arrow" %}</a>
+      {% else %}
       <p>Vous pouvez demander un nouveau lien en quelques secondes.</p>
       <a class="button full" href="{% url 'accounts:password_reset_request' %}">Recevoir un nouveau lien {% icon "mail" %}</a>
+      {% endif %}
       <p class="login-footer"><a class="link-action" href="{% url 'accounts:login' %}">Retour à la connexion</a></p>
     </section>
   </div>

@@ -688,31 +688,30 @@ class ConcurrencyTests(LdapTestMixin, TransactionTestCase):
         self.assertEqual(fake.max_in_flight, 1)  # au plus une liaison en vol pour le compte
 
     def test_echange_plus_long_que_le_bail_la_suspension_tombe_quand_meme(self):
-        # Cas limite (12.2) : un annuaire qui répond au compte-gouttes retient A plus longtemps que le bail ;
-        # B part après l'expiration du bail. A était le N-ième refus : la suspension doit être posée, et la
-        # fin de B ne doit pas la lever.
+        # Cas limite (12.2) : un annuaire qui répond au compte-gouttes retient A plus longtemps que le bail.
+        # A est le N-ième mot de passe : la suspension est posée d'avance (transaction 1), pas un bail de 15 s.
+        # B, qui arrive après la durée d'un bail, est donc refusé sans réseau ; la fin de A garde la suspension.
         StaffUser.objects.filter(pk=self.agent.pk).update(ldap_failures=N - 1)
-        gate_a, gate_b = threading.Event(), threading.Event()
-        fake = FakeAuthenticate(REFUSED, gates=[gate_a, gate_b])
+        gate_a = threading.Event()
+        fake = FakeAuthenticate(REFUSED, gates=[gate_a])
         with fake.installed():
             thread_a, result_a = start_threads(1, self.new_request)
-            wait_until(lambda: len(fake.calls) == 1)
-            with clock_moved(seconds=LDAP_LEASE_SECONDS + 1):
-                thread_b, result_b = start_threads(1, self.new_request)
-                try:
-                    wait_until(lambda: len(fake.calls) == 2)
-                finally:
-                    gate_a.set()
-                    join(thread_a)
-                    gate_b.set()
-                    join(thread_b)
-                account = reload(self.agent)
-                self.assertEqual(account.ldap_failures, N + 1)
-                self.assertTrue(result_a[0].locked_now)
-                self.assertEqual(account.ldap_locked_until, result_a[0].retry_at)
-                self.assertEqual((result_b[0].outcome, result_b[0].retry_at), ("bad_password", None))
-                self.assertEqual(self.new_request().outcome, "suspended")
-        self.assertEqual(len(fake.calls), 2)
+            try:
+                wait_until(lambda: len(fake.calls) == 1)
+                with clock_moved(seconds=LDAP_LEASE_SECONDS + 1):
+                    result_b = self.new_request()
+            finally:
+                gate_a.set()
+                join(thread_a)
+            account = reload(self.agent)
+            self.assertEqual(account.ldap_failures, N)
+            self.assertTrue(result_a[0].locked_now)
+            self.assertEqual(account.ldap_locked_until, result_a[0].retry_at)
+            self.assertEqual(
+                (result_b.outcome, result_b.result, result_b.retry_at), ("suspended", None, result_a[0].retry_at)
+            )
+            self.assertEqual(self.new_request().outcome, "suspended")
+        self.assertEqual(len(fake.calls), 1)
 
 
 # ---------------------------------------------------------------------------
@@ -746,6 +745,10 @@ class KilledProcessTests(LdapTestMixin, TransactionTestCase):
             "DJANGO_SETTINGS_MODULE": "resco.settings",
             "RESCO_ENV": "test",
             "RESCO_DB_NAME": connection.settings_dict["NAME"],
+            # Même règle que ldap_settings() (N = 3) : sans seuil, lock_policy() donne N = 1 et le premier mot de
+            # passe serait le N-ième (suspension posée d'avance au lieu du bail).
+            "RESCO_LDAP_AD_LOCKOUT_THRESHOLD": "5",
+            "RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES": "30",
         }
         process = subprocess.Popen(  # noqa: S603 (interpréteur courant, arguments fixes)
             [sys.executable, "-c", KILLED_PROCESS_SCRIPT, str(agent.pk)],

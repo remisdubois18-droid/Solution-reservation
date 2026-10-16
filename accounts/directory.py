@@ -26,6 +26,7 @@ import re
 import socket
 import ssl
 import sys
+import threading
 import time
 import unicodedata
 import uuid
@@ -654,6 +655,23 @@ def _classify(exc):
 
 
 def _network_cause(exc, errors):
+    # Nom à deux adresses (D15) : ldap3 regroupe les échecs de chaque adresse dans UN LDAPSocketOpenError
+    # (« unable to open socket », [(exception, adresse), …]). Chaque tentative est classée ; une cause TLS (contrôleur
+    # joint, certificat refusé : à corriger par la DSI) l'emporte sur une panne réseau de l'autre adresse, quel que
+    # soit l'ordre des adresses. Sinon, la cause de la première tentative.
+    grouped = errors is not None and isinstance(exc, errors.LDAPSocketOpenError) and len(exc.args) > 1
+    history = exc.args[1] if grouped else None
+    if isinstance(history, list):
+        causes = [
+            _network_cause(item[0], errors)
+            for item in history
+            if isinstance(item, tuple) and item and isinstance(item[0], BaseException)
+        ]
+        for cause in causes:
+            if cause in TLS_CAUSES:
+                return cause
+        if causes:
+            return causes[0]
     if isinstance(exc, ssl.SSLCertVerificationError):
         return _certificate_cause(exc)
     if errors is not None and isinstance(exc, errors.LDAPCertificateError):
@@ -786,9 +804,33 @@ def _bind_service(conn, budget):
     raise _Refusal(UNAVAILABLE, _code_detail("bind", code))
 
 
+def _resolve_within(config, budget):
+    """Résout le nom du contrôleur en temps borné, AVANT que ldap3 ne le fasse elle-même (D15).
+
+    ldap3 2.9.1 ne borne pas la résolution DNS et, quand le nom ne se résout pas, appelle getaddrinfo jusqu'à
+    4 fois par ouverture : avec un DNS muet, 8 à 24 secondes selon /etc/resolv.conf, malgré RES_OPTIONS, pendant
+    lesquelles un processus gunicorn (qui sert aussi le public) est bloqué. La résolution se fait donc dans un fil
+    séparé, abandonné au bout de min(TIMEOUT, reste du budget) : il se termine seul, et le disjoncteur de 30 s
+    évite d'en lancer d'autres. Aucun mot de passe n'est encore parti : ce refus ne compte jamais comme un échec.
+    """
+    found = []
+
+    def resolve():
+        with contextlib.suppress(Exception):  # aucune exception ne doit sortir du fil (elle serait affichée)
+            found.extend(_resolve(config.host, config.port))
+
+    timeout = budget.connect_timeout()  # min(3 s, reste du budget) ; budget épuisé : refus « timeout »
+    worker = threading.Thread(target=resolve, name="resco-ldap-dns", daemon=True)  # daemon : n'empêche aucun arrêt
+    worker.start()
+    worker.join(timeout)
+    if not found:
+        raise _Refusal(UNAVAILABLE, "dns", BREAKER_NETWORK_SECONDS)
+
+
 @sensitive_variables()
 def _service_connection(ldap3, config, budget):
     """Connexion du compte de service : ouverte, vérifiée et liée. À fermer par l'appelant (_close)."""
+    _resolve_within(config, budget)
     conn = _new_connection(ldap3, config, config.bind_dn, _service_secret(), budget)
     try:
         _establish(conn, config, budget)
@@ -927,6 +969,7 @@ def _authenticate(external_id, password, attempt):
         dn = _search_pinned(ldap3, service, config, pinned, budget)
         _close(service)  # une seule connexion ouverte à la fois
         service = None
+        _resolve_within(config, budget)  # DNS tombé entre les deux connexions : refus borné, avant tout envoi
         agent = _new_connection(ldap3, config, dn, secret, budget)
         _establish(agent, config, budget)
         budget.check()
@@ -1285,16 +1328,27 @@ def _test_search_step(steps, ldap3, conn, config, budget):
     """Recherche d'essai avec le VRAI filtre (une entrée au plus, aucun attribut lu)."""
     started = _clock()
     try:
-        _entries, code = _search(ldap3, conn, budget, config.base_dn, config.user_filter, ldap3.SUBTREE, ["1.1"], 1)
+        entries, code = _search(ldap3, conn, budget, config.base_dn, config.user_filter, ldap3.SUBTREE, ["1.1"], 1)
     except Exception as exc:
         result = _result_from_exception(exc)
         steps.append(Step("recherche", STEP_ERROR, "Recherche d'essai\u00a0: " + _advice(result.detail), result=result))
         return False
     elapsed = int((_clock() - started) * 1000)
-    if code in (CODE_SUCCESS, CODE_SIZE_LIMIT):
+    if code == CODE_SIZE_LIMIT or (code == CODE_SUCCESS and entries):
         message = f"Recherche d'essai\u00a0: base trouvée, filtre accepté, en {elapsed} ms."
         steps.append(Step("recherche", STEP_OK, message))
         return True
+    if code == CODE_SUCCESS:
+        # Code 0 mais AUCUNE entrée : groupe d'admission renommé ou mal écrit, base vide, filtre mal formé que la
+        # bibliothèque laisse partir (« (=x) »), ou entrées illisibles pour le compte de service. Tous les agents
+        # seraient refusés (« plus reconnu »), sans aucun événement d'alerte : c'est un échec, pas un avertissement.
+        message = (
+            "Recherche d'essai\u00a0: base trouvée, mais le filtre ne retient AUCUNE entrée (nom du groupe "
+            "d'admission, base, ou droits de lecture du compte de service à vérifier)\u00a0: tous les agents "
+            "seraient refusés."
+        )
+        steps.append(Step("recherche", STEP_ERROR, message))
+        return False
     steps.append(Step("recherche", STEP_ERROR, "Recherche d'essai\u00a0: " + _advice(_code_detail("search", code))))
     return False
 

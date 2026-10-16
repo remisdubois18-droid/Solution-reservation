@@ -1,8 +1,11 @@
 """Filtre de journalisation : masque les jetons secrets présents dans les adresses.
 
-Les adresses /rendez-vous/<jeton>/, /gestion/invitation/<uid>/<jeton>/ et
-/gestion/reinitialisation/<uid>/<jeton>/ donnent un pouvoir sur un rendez-vous
-ou un compte : on ne les écrit jamais telles quelles dans les journaux.
+Les adresses /rendez-vous/<jeton>/, /gestion/invitation/<uid>/<jeton>/,
+/gestion/reinitialisation/<uid>/<jeton>/ et /gestion/connexion-annuaire/activation/<uid>/<jeton>/
+(activation d'un compte de l'annuaire : avec le mot de passe de domaine, ce lien permet d'enregistrer
+un téléphone) donnent un pouvoir sur un rendez-vous ou un compte : on ne les écrit jamais telles
+quelles dans les journaux. Toute nouvelle adresse à jeton doit être ajoutée ici ET dans la table
+$resco_uri_masque de deploy/nginx/resco-http.inc (core/tests/test_masquage_jetons.py le vérifie).
 """
 
 import logging
@@ -10,7 +13,10 @@ import re
 
 _PATTERNS = [
     (re.compile(r"(/rendez-vous/)[A-Za-z0-9_\-]{20,}"), r"\1***"),
-    (re.compile(r"(/gestion/(?:invitation|reinitialisation)/[^/\s]+/)[A-Za-z0-9_\-]{10,}"), r"\1***"),
+    (
+        re.compile(r"(/gestion/(?:invitation|reinitialisation|connexion-annuaire/activation)/[^/\s]+/)[A-Za-z0-9_\-]{10,}"),
+        r"\1***",
+    ),
 ]
 
 

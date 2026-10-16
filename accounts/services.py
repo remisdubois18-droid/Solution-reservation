@@ -18,6 +18,7 @@ Connexion par l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire
 L'administration ne parle jamais à accounts.directory directement : elle passe par ce fichier.
 """
 
+import datetime as dt
 import secrets
 import uuid
 
@@ -31,8 +32,8 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 from accounts import directory
-from accounts.authentication import SESSION_USER
-from core import security
+from accounts.authentication import LDAP_LEASE_SECONDS, SESSION_USER
+from core import security, timeutils
 from core.models import SiteSettings, StaffUser
 from core.services import mail
 
@@ -141,11 +142,29 @@ def reset_mfa(user, by=None, request=None):
     return activation
 
 
+def _give_back_one_ldap_try(fresh):
+    """Règle du déblocage (section 8.4) pour un compte de l'annuaire relu sous verrou (`fresh`, non enregistré).
+
+    Un seul essai est rendu (ldap_failures = min(courant, N − 1)) : le compteur d'échecs de l'annuaire lui-même
+    n'est pas remis à zéro, et N nouveaux essais pourraient y verrouiller le compte. La suspension est levée, mais
+    PAS le bail d'un échange en cours (mot de passe en route vers l'annuaire, section 8.3) : sinon une seconde
+    liaison pourrait partir pendant la première. Ce bail tombe seul à la fin de l'échange (LDAP_LEASE_SECONDS au
+    plus). Une date déjà échue est toujours effacée.
+    """
+    max_failures, _minutes = directory.lock_policy()
+    fresh.ldap_failures = min(fresh.ldap_failures, max_failures - 1)
+    now = timeutils.now()  # même horloge que accounts.authentication
+    until = fresh.ldap_locked_until
+    lease_running = until is not None and now < until <= now + dt.timedelta(seconds=LDAP_LEASE_SECONDS)
+    if not lease_running:
+        fresh.ldap_locked_until = None
+
+
 def unlock(user, by=None, request=None):
     """Lève le verrouillage dû aux codes faux. Compte annuaire : lève aussi la suspension de l'accès par
     l'annuaire, en ne rendant qu'UN essai (ldap_failures = min(courant, N − 1), section 8.4) : le compteur
     d'échecs de l'annuaire lui-même n'est pas remis à zéro, et N nouveaux essais pourraient y verrouiller
-    le compte."""
+    le compte. Un bail en cours (échange avec l'annuaire en route) n'est pas levé."""
     fields = ["failed_logins", "locked_until"]
     with transaction.atomic():
         # Relu sous verrou de ligne : le compteur d'annuaire a pu bouger depuis l'affichage de la page.
@@ -153,9 +172,7 @@ def unlock(user, by=None, request=None):
         fresh.failed_logins = 0
         fresh.locked_until = None
         if not fresh.is_local:
-            max_failures, _minutes = directory.lock_policy()
-            fresh.ldap_failures = min(fresh.ldap_failures, max_failures - 1)
-            fresh.ldap_locked_until = None
+            _give_back_one_ldap_try(fresh)
             fields += ["ldap_failures", "ldap_locked_until"]
         fresh.save(update_fields=fields)
     for name in fields:
@@ -214,7 +231,8 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
     - annuaire → local : identifiant effacé, mot de passe inutilisable jusqu'à l'invitation, invitation envoyée ;
     - annuaire → annuaire (nouveau rattachement) : nouvel identifiant ; e-mail d'activation seulement si la
       double authentification est absente (réinitialisée par `reset_mfa=True`, ou jamais activée).
-    Dans tous les cas : compteurs d'échecs remis à zéro, sessions fermées (étape intermédiaire comprise),
+    Dans tous les cas : compteurs d'échecs remis à zéro (sauf re-liaison à la MÊME entrée : règle du déblocage,
+    un seul essai d'annuaire rendu, section 8.4), sessions fermées (étape intermédiaire comprise),
     double authentification effacée si `reset_mfa`, journal (admin_auth_source_changed ou admin_ldap_relinked,
     avec le seul début des identifiants). Aucun e-mail pour un compte désactivé.
 
@@ -262,8 +280,13 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
         fresh.external_id = external_id
         fresh.failed_logins = 0
         fresh.locked_until = None
-        fresh.ldap_failures = 0
-        fresh.ldap_locked_until = None
+        if old_source == ldap and new_source == ldap and old_id == external_id:
+            # Même entrée de l'annuaire : son propre compteur d'échecs n'a pas bougé. Règle du déblocage
+            # (section 8.4) : un seul essai rendu, sinon N nouveaux essais pourraient y verrouiller le compte.
+            _give_back_one_ldap_try(fresh)
+        else:
+            fresh.ldap_failures = 0
+            fresh.ldap_locked_until = None
         if reset_mfa:
             fresh.totp_secret = ""
             fresh.totp_confirmed_at = None

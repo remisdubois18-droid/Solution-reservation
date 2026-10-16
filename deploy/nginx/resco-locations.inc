@@ -14,7 +14,9 @@
 # valider par le DPO (journaux techniques : 12 mois au plus).
 access_log /var/log/nginx/resco-access.log resco_masque;
 # Attention : le journal d'ERREURS de nginx peut citer la requête complète (donc le jeton) quand
-# gunicorn est injoignable. Il est lisible par root et le groupe adm seulement ; gardez-le à ce niveau.
+# gunicorn est injoignable, ou quand la limite de débit refuse une requête (429) : le lien d'activation des
+# comptes de l'annuaire est concerné (zone resco_connexion). Il est lisible par root et le groupe adm
+# seulement ; gardez-le à ce niveau.
 error_log  /var/log/nginx/resco-error.log warn;
 
 # --- Réglages généraux ---------------------------------------------------------------------------------------------------

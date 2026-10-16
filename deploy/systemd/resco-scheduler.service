@@ -19,8 +19,11 @@ WorkingDirectory=/opt/resco/current
 EnvironmentFile=/etc/resco/resco.env
 Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # -v 0 : le journal ne contient que ce qui s'est réellement passé (envois, pannes), pas un résumé par minute.
+# --skip-checks : les contrôles Django (dont les avertissements resco.W101 d'un réglage d'annuaire fautif) sont
+# faits par install.sh, upgrade.sh, « resco-manage check --deploy » et ldap_check ; les répéter ici chaque minute
+# noierait le journal.
 # Un code de sortie différent de 0 (étape en échec) place l'unité en état « failed » : visible par la supervision.
-ExecStart=/opt/resco/current/venv/bin/python manage.py run_scheduled -v 0
+ExecStart=/opt/resco/current/venv/bin/python manage.py run_scheduled -v 0 --skip-checks
 # Plafond large : un envoi lent (relais SMTP en difficulté) ne doit pas être tué en plein milieu,
 # ce qui pourrait provoquer un doublon.
 TimeoutStartSec=15min

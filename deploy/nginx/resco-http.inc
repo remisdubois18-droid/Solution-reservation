@@ -10,14 +10,16 @@
 # --- 1. Masquage des jetons dans les journaux d'accès (RGPD, ENF-04) -----------------------------------
 # L'adresse /rendez-vous/<jeton>/ donne accès à un rendez-vous : elle ne doit pas rester en clair dans
 # les journaux (lus par des administrateurs, copiés, sauvegardés). Même précaution pour les liens de
-# réinitialisation de mot de passe et d'invitation des agents. Le jeton est remplacé par ***.
+# réinitialisation de mot de passe et d'invitation des agents, et d'activation des comptes de l'annuaire
+# (/gestion/connexion-annuaire/activation/…). Le jeton est remplacé par ***. Toute nouvelle adresse à jeton
+# doit être ajoutée ici ET dans core/logging.py (core/tests/test_masquage_jetons.py le vérifie).
 # Les pages fixes (/rendez-vous/deplacer/, /rendez-vous/annuler/…) ne sont pas touchées : un jeton fait
 # 43 caractères, on ne masque que les segments d'au moins 20 caractères.
 map $request_uri $resco_uri_masque {
     # (les expressions contenant des accolades doivent être entre guillemets pour nginx)
     "~^(?<rv_debut>/rendez-vous/)[^/?]{20,}(?<rv_fin>.*)$"
         "${rv_debut}***${rv_fin}";
-    "~^(?<mdp_debut>/gestion/(?:reinitialisation|invitation)/)[^/?]+/[^/?]+(?<mdp_fin>.*)$"
+    "~^(?<mdp_debut>/gestion/(?:reinitialisation|invitation|connexion-annuaire/activation)/)[^/?]+/[^/?]+(?<mdp_fin>.*)$"
         "${mdp_debut}***/***${mdp_fin}";
     # Espace agents : la chaîne de requête contient les recherches (noms, prénoms, e-mails d'élèves). On garde le
     # chemin, on masque les paramètres. (La première expression qui correspond l'emporte : celle-ci vient après

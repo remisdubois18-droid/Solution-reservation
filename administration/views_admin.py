@@ -703,6 +703,12 @@ def user_ldap_link(request, pk):
         "reliez de nouveau le compte.",
     ]
     if relink:
+        # Re-liaison à la même entrée : services.switch_auth_source applique la règle du déblocage (section 8.4).
+        points[0] = (
+            "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro. Si l'entrée "
+            "trouvée est celle déjà reliée, l'accès par l'annuaire est rendu comme par «\u00a0Débloquer le "
+            "compte\u00a0»\u00a0: un seul nouvel essai de mot de passe."
+        )
         points[:0] = [
             "Le compte est relié à l'entrée trouvée\u00a0: l'ancienne entrée ne permet plus de se connecter.",
             "Si la case est cochée, la double authentification est réinitialisée et un e-mail d'activation est "
@@ -1539,8 +1545,13 @@ def detail_lines(detail, agent_names):
                 lines.append(f"{label}{NBSP}: {format_value(old)} → {format_value(new)}")
         elif key == "by" and isinstance(value, int):
             lines.append(f"Par{NBSP}: {agent_names.get(value, f'agent n°{value}')}")
-        elif key == "source" and isinstance(value, str):
-            lines.append(f"{DETAIL_LABELS['source']}{NBSP}: {SOURCE_LABELS.get(value, value)}")
+        elif key == "source" and isinstance(value, str) and value in SOURCE_LABELS:
+            # Mode de connexion (« local », « ldap ») : écrit en clair.
+            lines.append(f"{DETAIL_LABELS['source']}{NBSP}: {SOURCE_LABELS[value]}")
+        elif key == "source":
+            # Autre origine (« createadmin » : premier administrateur créé en ligne de commande) : ce n'est pas un
+            # mode de connexion, la ligne reste affichée comme avant la connexion par l'annuaire.
+            lines.append(f"source{NBSP}: {format_value(value)}")
         else:
             lines.append(f"{DETAIL_LABELS.get(key, key)}{NBSP}: {format_value(value)}")
     return lines

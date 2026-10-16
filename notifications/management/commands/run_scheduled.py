@@ -8,10 +8,12 @@ Exemple de minuteur systemd (toutes les minutes), avec le service associé :
     OnCalendar=*-*-* *:*:00
     AccuracySec=5s
     [Service]
-    ExecStart=/opt/resco/.venv/bin/python manage.py run_scheduled -v 0
+    ExecStart=/opt/resco/.venv/bin/python manage.py run_scheduled -v 0 --skip-checks
 
 L'option `-v 0` supprime le résumé affiché à chaque passage : le journal du serveur ne contient alors que ce
 qui s'est réellement passé (messages envoyés, pannes). Sans cette option, le résumé détaillé est affiché.
+L'option `--skip-checks` évite de répéter chaque minute les contrôles de Django (par exemple les avertissements
+resco.W101 d'un réglage d'annuaire fautif), déjà faits à l'installation et à chaque mise à jour.
 
 Enchaîne : envoi de la file → mise en file des rappels → mise en file des
 récapitulatifs → nouvel envoi (pour que les messages créés à l'instant partent

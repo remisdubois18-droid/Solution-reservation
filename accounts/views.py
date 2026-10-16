@@ -37,6 +37,7 @@ from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.hashers import check_password
 from django.contrib.auth.tokens import default_token_generator
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils.encoding import force_str
@@ -57,6 +58,7 @@ from accounts.authentication import (
     LDAP_SUSPENDED,
     LDAP_UNAVAILABLE,
     SESSION_SECRET,
+    SESSION_USER,
     check_ldap_password,
     check_password_safely,
     clear_failures,
@@ -141,6 +143,10 @@ PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE = (
 LDAP_ACTIVATION_OK_MESSAGE = (
     "Le mot de passe de votre session est reconnu. Il reste une étape\u00a0: la double authentification."
 )
+LDAP_ACTIVATION_EXPIRED_MESSAGE = (
+    "Votre activation a expiré. Pour votre sécurité, rouvrez le lien reçu par e-mail et saisissez de nouveau le "
+    "mot de passe de votre session. Si le lien n'est plus valable, demandez un nouvel e-mail à votre administrateur."
+)
 
 # Motif du journal (login_failed.reason) pour chaque refus de check_ldap_password (section 4.5).
 # « refused » (compte désactivé ou modifié pendant la tentative) est traité à part.
@@ -195,8 +201,19 @@ def agent_required(view):
 
 def _pre_mfa_user(request):
     """Agent en cours de connexion : renvoie (agent, None) ou (None, redirection vers la connexion)."""
+    pending_pk = request.session.get(SESSION_USER)  # lu AVANT : pre_mfa_state vide la session à l'expiration
     user, expired = pre_mfa_state(request)
     if user is None:
+        # Compte de l'annuaire (étape ouverte par le lien d'activation) : il n'a ni mot de passe local ni encore de
+        # code, seul le lien d'activation rouvre l'étape (section 4.3). Si la fonction a été désactivée entre-temps :
+        # la page locale, comme pour tout autre compte.
+        if (
+            expired
+            and services.directory_enabled()
+            and StaffUser.objects.filter(pk=pending_pk, is_active=True, auth_source=StaffUser.AuthSource.LDAP).exists()
+        ):
+            messages.error(request, LDAP_ACTIVATION_EXPIRED_MESSAGE)
+            return None, redirect("accounts:ldap_login")
         if expired:
             messages.error(request, PRE_MFA_EXPIRED_MESSAGE)
         return None, redirect("accounts:login")
@@ -414,7 +431,11 @@ def password_change(request):
     if not form.is_valid():
         return render(request, "accounts/password_change.html", context)
 
-    form.save()
+    if not _save_local_password(form, user):
+        # Compte relié à l'annuaire pendant le changement : la base a refusé le mot de passe local (ses sessions,
+        # celle-ci comprise, ont été fermées par la bascule).
+        messages.error(request, PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE)
+        return redirect("staff:home")
     # Les autres sessions de cet agent sont invalidées (l'empreinte du mot de passe a changé),
     # mais celle-ci est conservée : l'agent n'a pas à se reconnecter.
     update_session_auth_hash(request, user)
@@ -488,11 +509,32 @@ def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL):
 
 def _invalid_link(request, purpose, invitation):
     """Page « lien invalide ». Limite les essais au hasard, et reste muette sur la raison (expiré, déjà
-    utilisé, inconnu, compte d'un autre mode de connexion…)."""
+    utilisé, inconnu, compte d'un autre mode de connexion…).
+
+    Le conseil affiché dépend seulement de l'adresse demandée (`purpose`), jamais de l'état du compte : un lien
+    d'activation de l'annuaire renvoie vers la page « Connexion avec l'annuaire » (« Mot de passe oublié »
+    n'envoie rien à un compte de l'annuaire), les autres liens vers « Mot de passe oublié ».
+    """
     if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, "accounts/too_many.html", {}, "link")
     security.log_event("link_invalid", request, purpose=purpose)
-    return render(request, "accounts/link_invalid.html", {"invitation": invitation})
+    context = {"invitation": invitation, "ldap_activation": purpose == "ldap_activation"}
+    return render(request, "accounts/link_invalid.html", context)
+
+
+def _save_local_password(form, user):
+    """Enregistre le nouveau mot de passe local choisi dans `form`. Renvoie False si le compte a été relié à
+    l'annuaire pendant l'enregistrement (le calcul de l'empreinte prend un moment) : la base refuse alors tout
+    mot de passe local (contrainte staffuser_ldap_no_password), et la page répond sans erreur 500."""
+    try:
+        # Point de sauvegarde : si la base refuse, la suite de la requête (journal, limitation) peut encore écrire.
+        with transaction.atomic():
+            form.save()
+    except IntegrityError:
+        if StaffUser.objects.filter(pk=user.pk, auth_source=StaffUser.AuthSource.LOCAL).exists():
+            raise  # compte toujours local : une autre erreur, jamais masquée
+        return False
+    return True
 
 
 def _choose_password(request, uidb64, token, invitation):
@@ -512,7 +554,9 @@ def _choose_password(request, uidb64, token, invitation):
     if not form.is_valid():
         return render(request, "accounts/password_set.html", {**context, "form": form})
 
-    form.save()
+    if not _save_local_password(form, user):
+        # Compte relié à l'annuaire pendant l'enregistrement : le lien ne vaut plus rien, comme après la bascule.
+        return _invalid_link(request, "invitation" if invitation else "reset", invitation)
     # Un nouveau mot de passe lève un éventuel verrouillage : la personne vient de prouver
     # qu'elle contrôle la boîte e-mail. La double authentification, elle, n'est JAMAIS touchée.
     clear_failures(user)
@@ -624,7 +668,8 @@ def _check_directory_password(request, user, password, **log_detail):
         # H, I, J : bail, liaison, enregistrement du sort du mot de passe (accounts.authentication).
         attempt = check_ldap_password(user, password)
     except Exception as error:  # noqa: BLE001 — refus fermé, jamais d'erreur 500 (section 4.5)
-        # L'échec compté d'avance reste compté et le bail expire seul (comptage pessimiste, section 8.3).
+        # L'échec compté d'avance reste compté, et le bail expire seul ou la suspension posée d'avance au N-ième
+        # mot de passe reste (comptage pessimiste, section 8.3).
         # Seul le nom de la classe est journalisé, jamais le texte de l'exception.
         _log_ldap_alert("ldap_config_error", request, user, problem="exception", error=type(error).__name__)
         security.log_event("login_failed", request, user=user, reason="ldap_misconfigured", source="ldap", **log_detail)
@@ -665,6 +710,21 @@ def _check_directory_password(request, user, password, **log_detail):
         )
         errors.append(ldap_suspended_message(attempt.retry_at))
     return attempt.outcome, errors
+
+
+def _show_directory_errors(form, outcome, errors):
+    """Ajoute au formulaire les messages d'un refus de l'annuaire (après un code ou un lien valable).
+
+    Le mot de passe refusé est relié au champ « Mot de passe de votre session » (accessibilité : le champ est
+    marqué en erreur et le résumé d'erreurs mène à lui) ; les autres messages (suspension « jusqu'à HH:MM »,
+    annuaire indisponible, compte plus reconnu…) restent généraux. Le message UNIQUE d'avant le code ne passe
+    jamais par ici : il ne désigne aucun champ.
+    """
+    if outcome == LDAP_BAD_PASSWORD:
+        form.add_error("password", errors[0])
+        errors = errors[1:]
+    for message in errors:
+        form.add_error(None, message)
 
 
 @directory_required
@@ -726,10 +786,9 @@ def ldap_login_view(request):
         return render(request, template, context)
 
     # G à J. Le second facteur est prouvé : le mot de passe peut partir vers l'annuaire.
-    _outcome, errors = _check_directory_password(request, user, form.cleaned_data["password"], email_fp=fingerprint)
+    outcome, errors = _check_directory_password(request, user, form.cleaned_data["password"], email_fp=fingerprint)
     if errors:
-        for message in errors:
-            form.add_error(None, message)
+        _show_directory_errors(form, outcome, errors)
         return render(request, template, context)
 
     # K. Le code n'est consommé qu'ici : une autre requête a pu s'en servir pendant l'échange avec l'annuaire.
@@ -780,10 +839,9 @@ def ldap_activation(request, uidb64, token):
     if outcome == LDAP_REFUSED:
         # Compte désactivé, relié à une autre entrée ou double authentification activée entre-temps :
         # ce lien ne vaut plus rien.
-        return render(request, "accounts/link_invalid.html", {"invitation": True})
+        return render(request, "accounts/link_invalid.html", {"invitation": True, "ldap_activation": True})
     if errors:
-        for message in errors:
-            form.add_error(None, message)
+        _show_directory_errors(form, outcome, errors)
         return render(request, template, context)
 
     start_pre_mfa(request, user)
