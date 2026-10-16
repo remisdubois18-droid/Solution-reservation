@@ -5,6 +5,7 @@
   de base dans la transaction 2, ne peut plus la faire perdre : jamais plus de N mots de passe faux par période
   (avant cette correction : jusqu'à 2N, soit un compte de domaine verrouillé). Accepté ou jamais parti, le N-ième
   mot de passe lève cette suspension posée d'avance.
+- DatabaseErrorThroughPageTests : même garantie par la vraie page de connexion, base coupée pendant le N-ième échange.
 - KilledAtNthAttemptTests : un vrai processus arrêté net (SIGKILL) pendant le N-ième échange.
 - UnlockDuringExchangeTests : « Débloquer le compte » pendant un échange ne lève pas le bail (sinon deux liaisons
   en vol pour un même compte).
@@ -24,7 +25,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.db import DatabaseError, connection
-from django.test import TransactionTestCase
+from django.test import Client, TransactionTestCase
 
 from accounts import authentication, directory, services
 from accounts.authentication import LDAP_LEASE_SECONDS, check_ldap_password
@@ -42,6 +43,7 @@ from accounts.tests.test_ldap_budget import (
     clock_moved,
     reload,
 )
+from accounts.tests.test_login_ldap import LdapLoginTestCase
 from core import timeutils
 from core.models import StaffUser
 
@@ -118,7 +120,9 @@ class SuspensionInAdvanceTests(BudgetTestCase):
     def test_requete_simultanee_pendant_le_n_ieme_echange(self):
         self.set_state(failures=N - 1)
         concurrent = []
-        fake = FakeAuthenticate(ACCEPTED, during=lambda: concurrent.append(check_ldap_password(reload(self.agent), "x")))
+        fake = FakeAuthenticate(
+            ACCEPTED, during=lambda: concurrent.append(check_ldap_password(reload(self.agent), "x"))
+        )
         attempt = self.attempt(fake)
         # La requête simultanée est refusée sans réseau, avec l'heure de la suspension posée d'avance.
         [other] = concurrent
@@ -136,6 +140,26 @@ class SuspensionInAdvanceTests(BudgetTestCase):
         self.assertFalse(attempt.locked_now)
         self.assertEqual(self.state(), (N - 1, None))  # échec rendu, aucune suspension
 
+    def test_n_ieme_echange_plus_long_qu_un_bail_puis_erreur_avant_l_envoi(self):
+        # A (N-ième) dure plus qu'un bail et finit par une erreur antérieure à l'envoi. B arrive pendant ce temps,
+        # après la durée d'un bail : il est refusé sans réseau (avant la correction, B partait, puis 3 refus de plus).
+        self.set_state(failures=N - 1)
+        refused = FakeAuthenticate(REFUSED)
+        during_a = []
+
+        def b_after_a_lease():
+            with clock_moved(seconds=LDAP_LEASE_SECONDS + 1):
+                during_a.append(self.attempt(refused))
+
+        attempt_a = self.attempt(FakeAuthenticate(BEFORE_SENDING, during=b_after_a_lease))
+        self.assertEqual((during_a[0].outcome, during_a[0].result), ("suspended", None))
+        self.assertEqual(attempt_a.outcome, "unavailable")
+        self.assertEqual(self.state(), (N - 1, None))  # A n'est jamais parti : son essai est rendu
+        # Le N-ième mot de passe réellement envoyé suspend l'accès ; plus rien ne part ensuite.
+        self.assertTrue(self.attempt(refused).locked_now)
+        self.assertEqual(self.attempt(refused).outcome, "suspended")
+        self.assertEqual(len(refused.calls), 1)
+
     def test_debloque_pendant_le_n_ieme_echange_la_suspension_est_reposee(self):
         admin = make_agent(role=StaffUser.Role.ADMIN)
         self.set_state(failures=N - 1)
@@ -143,6 +167,30 @@ class SuspensionInAdvanceTests(BudgetTestCase):
         attempt = self.attempt(fake)
         self.assertTrue(attempt.locked_now)
         self.assertEqual(self.state(), (N - 1, attempt.retry_at))  # un essai rendu, mais ce refus suspend
+
+
+class DatabaseErrorThroughPageTests(LdapLoginTestCase):
+    """Connexion PostgreSQL coupée pendant le N-ième échange, par la vraie page « Connexion avec l'annuaire »."""
+
+    def test_erreur_de_base_au_n_ieme_essai(self):
+        self.authenticate.return_value = REFUSED
+        for _ in range(N - 1):
+            self.post(client=Client())
+        with mock.patch.object(authentication, "_record_ldap_result", side_effect=DatabaseError("coupure simulée")):
+            response = self.post(client=Client())
+        self.assertEqual(response.status_code, 200)  # refus fermé, jamais d'erreur 500
+        self.assertNotLoggedIn()
+        self.assertEqual(self.authenticate.call_count, N)
+        account = self.fresh()
+        self.assertEqual(account.ldap_failures, N)
+        self.assertGreater(account.ldap_locked_until, timeutils.now() + dt.timedelta(minutes=LOCK_MINUTES - 1))
+        # Bien après la durée d'un bail : toujours suspendu, aucun mot de passe ne part plus.
+        with clock_moved(seconds=LDAP_LEASE_SECONDS + 1):
+            response = self.post(client=Client())
+        [message] = response.context["form"].non_field_errors()
+        self.assertIn("suspendu jusqu'à", message)
+        self.assertEqual(self.authenticate.call_count, N)
+        self.assertNotLoggedIn()
 
 
 class KilledAtNthAttemptTests(LdapTestMixin, TransactionTestCase):
@@ -203,8 +251,12 @@ class UnlockDuringExchangeTests(BudgetTestCase):
 
         def unlock_then_retry():
             # L'administrateur clique « Débloquer le compte » pendant l'échange, et l'agent réessaie aussitôt.
+            # Une seule fois : si le second essai partait vers l'annuaire (défaut corrigé), il ne recommence pas.
+            if second:
+                return
+            second.append(None)
             services.unlock(reload(self.agent), by=admin)
-            second.append(check_ldap_password(reload(self.agent), AGENT_PASSWORD))
+            second[0] = check_ldap_password(reload(self.agent), AGENT_PASSWORD)
 
         fake = FakeAuthenticate(REFUSED, during=unlock_then_retry)
         first = self.attempt(fake)
@@ -249,10 +301,13 @@ class RelinkSameEntryTests(BudgetTestCase):
         second = []
 
         def relink_then_retry():
+            if second:  # une seule fois (voir test_debloquer_pendant_un_echange_ne_leve_pas_le_bail)
+                return
+            second.append(None)
             services.switch_auth_source(reload(self.agent), "ldap", external_id=self.agent.external_id)
-            second.append(check_ldap_password(reload(self.agent), AGENT_PASSWORD))
+            second[0] = check_ldap_password(reload(self.agent), AGENT_PASSWORD)
 
         fake = FakeAuthenticate(REFUSED, during=relink_then_retry)
         self.attempt(fake)
         self.assertEqual(second[0].outcome, "suspended")
-        self.assertEqual(fake.max_in_flight, 1)
+        self.assertEqual((len(fake.calls), fake.max_in_flight), (1, 1))  # une seule liaison en vol

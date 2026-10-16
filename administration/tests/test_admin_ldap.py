@@ -805,6 +805,24 @@ class LinkPageTests(AdminLdapTestCase):
         self.lookup.return_value = found(external_id=agent.external_id)
         self.assertRedirects(self.link(agent), url("user_edit", pk=agent.pk))
 
+    def test_meme_entree_apres_une_suspension_un_seul_essai_rendu(self):
+        # « Relier de nouveau » un compte suspendu à la MÊME entrée : règle du déblocage (section 8.4). Le compteur
+        # d'échecs de l'annuaire n'a pas bougé : rendre N essais pourrait y verrouiller le compte.
+        agent = make_ldap_agent()
+        StaffUser.objects.filter(pk=agent.pk).update(ldap_failures=3, ldap_locked_until=self.locked_until(minutes=35))
+        page = self.client.get(url("user_ldap_link", pk=agent.pk))
+        self.assertContains(page, "un seul nouvel essai de mot de passe")
+        self.lookup.return_value = found(external_id=agent.external_id)
+        self.assertRedirects(self.link(agent), url("user_edit", pk=agent.pk))
+        agent.refresh_from_db()
+        self.assertEqual((agent.ldap_failures, agent.ldap_locked_until), (2, None))
+        # Une autre entrée : nouveau compteur dans l'annuaire, remise à zéro.
+        StaffUser.objects.filter(pk=agent.pk).update(ldap_failures=3, ldap_locked_until=self.locked_until(minutes=35))
+        self.lookup.return_value = found()
+        self.link(agent)
+        agent.refresh_from_db()
+        self.assertEqual((agent.ldap_failures, agent.ldap_locked_until), (0, None))
+
     def test_refus_selon_la_reponse_de_l_annuaire(self):
         for status, field, message in [
             ("not_found", "address", DIRECTORY_NOT_FOUND),

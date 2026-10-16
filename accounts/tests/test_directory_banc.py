@@ -922,9 +922,10 @@ class EntryCasesTests(BancTestCase):
                 self.assertRefusedBeforeSending(
                     directory.lookup(MAILS["cdurand"]), directory.MISCONFIGURED, "search_10"
                 )
-                # Disjoncteur d'une heure : plus aucune connexion tant qu'on n'a pas corrigé et redémarré.
+                # Disjoncteur d'une heure : plus aucune connexion tant qu'on n'a pas corrigé et redémarré. Il garde
+                # le statut de la panne qui l'a ouvert (configuration fautive), pas « indisponible ».
                 result = directory.authenticate(external_id, PASSWORDS["cdurand"])
-                self.assertRefusedBeforeSending(result, directory.UNAVAILABLE, "breaker")
+                self.assertRefusedBeforeSending(result, directory.MISCONFIGURED, "breaker")
         resolved = {call.args[0] for call in resolver.call_args_list}
         self.assertIn("localhost", resolved)
         self.assertNotIn("annuaire-inexistant.invalid", resolved)

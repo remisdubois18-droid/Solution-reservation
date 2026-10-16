@@ -30,7 +30,9 @@ class SecurityLogSourceTests(AdminTestCase):
 
     def test_premier_administrateur_cree_en_ligne_de_commande(self):
         with mock.patch.dict(os.environ, {"RESCO_ADMIN_PASSWORD": "Secours-Tres-Solide-2026!"}):
-            call_command("createadmin", "--email", "secours@example.fr", "--nom", "Compte de secours", stdout=StringIO())
+            call_command(
+                "createadmin", "--email", "secours@example.fr", "--nom", "Compte de secours", stdout=StringIO()
+            )
         html = self.security_page()
         self.assertIn("Premier administrateur créé", html)
         self.assertIn(f"source{NBSP}: createadmin", html)
@@ -45,7 +47,8 @@ class SecurityLogSourceTests(AdminTestCase):
 
     def test_detail_lines(self):
         self.assertEqual(detail_lines({"source": "createadmin"}, {}), [f"source{NBSP}: createadmin"])
-        self.assertEqual(detail_lines({"source": ["x"]}, {}), [f"source{NBSP}: x"])  # valeur inattendue : jamais d'erreur
+        # Valeur inattendue (liste) : jamais d'erreur.
+        self.assertEqual(detail_lines({"source": ["x"]}, {}), [f"source{NBSP}: x"])
         self.assertEqual(
             detail_lines({"source": "ldap"}, {}), [f"Mode de connexion{NBSP}: Annuaire de la collectivité"]
         )

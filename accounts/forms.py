@@ -82,7 +82,8 @@ LDAP_ATTEMPT_MESSAGES = {
 
 def ldap_suspended_message(retry_at):
     """Message « accès suspendu » : « pour quelques secondes » (une autre tentative est en cours) ou
-    « jusqu'à HH:MM », heure de Paris (suspension après plusieurs mots de passe refusés)."""
+    « jusqu'à HH:MM », heure de Paris (suspension après plusieurs mots de passe refusés, ou posée d'avance
+    pendant l'échange du N-ième mot de passe : une requête simultanée la voit déjà)."""
     if retry_at - timeutils.now() <= dt.timedelta(seconds=LDAP_LEASE_SECONDS):
         until = "pour quelques secondes"
     else:

@@ -236,6 +236,13 @@ class _Refusal(Exception):
 
 # Instant (horloge monotone) avant lequel aucune connexion n'est tentée. Remis à zéro par un redémarrage.
 _blocked_until = 0.0
+# Statut renvoyé tant que le disjoncteur est ouvert : celui de la panne qui l'a ouvert. Après un refus du compte de
+# service ou une base fautive (disjoncteur d'une heure), chaque tentative reste « service_rejected » ou
+# « misconfigured » (detail « breaker ») pendant toute l'heure : l'agent lit « prévenez votre administrateur » et non
+# « réessayez dans quelques minutes », et le journal garde la cause (ldap_service_rejected, ldap_config_error).
+_blocked_status = UNAVAILABLE
+# Fil de résolution DNS encore en cours (voir _resolve_within) : un seul à la fois par processus.
+_pending_resolution = None
 
 
 def _clock():
@@ -249,20 +256,31 @@ def _wall_clock():
 
 
 def reset_state():
-    """Ferme les disjoncteurs de ce processus (tests, et `ldap_check` qui contourne ainsi un disjoncteur ouvert)."""
-    global _blocked_until
+    """Ferme les disjoncteurs de ce processus (tests, et `ldap_check` qui contourne ainsi un disjoncteur ouvert).
+    Oublie aussi un fil de résolution DNS encore en cours (il se termine seul)."""
+    global _blocked_until, _blocked_status, _pending_resolution
     _blocked_until = 0.0
+    _blocked_status = UNAVAILABLE
+    _pending_resolution = None
 
 
 def _breaker_open():
     return _clock() < _blocked_until
 
 
-def _trip(seconds):
-    """Ouvre le disjoncteur pour `seconds` secondes (sans jamais raccourcir un disjoncteur déjà ouvert)."""
-    global _blocked_until
-    if seconds:
-        _blocked_until = max(_blocked_until, _clock() + seconds)
+def _breaker_result():
+    """Réponse d'un disjoncteur ouvert : aucun socket, statut de la panne qui l'a ouvert (voir _blocked_status)."""
+    return DirectoryResult(_blocked_status, detail="breaker")
+
+
+def _trip(seconds, status=UNAVAILABLE):
+    """Ouvre le disjoncteur pour `seconds` secondes (sans jamais raccourcir un disjoncteur déjà ouvert) et retient
+    `status`, le statut de la panne, s'il ouvre ou prolonge le disjoncteur."""
+    global _blocked_until, _blocked_status
+    until = _clock() + seconds
+    if seconds and until > _blocked_until:
+        _blocked_until = until
+        _blocked_status = status
 
 
 class _Budget:
@@ -695,7 +713,7 @@ def _network_cause(exc, errors):
 
 def _result_from_exception(exc, counts_as_failure=False):
     status, detail, breaker = _classify(exc)
-    _trip(breaker)
+    _trip(breaker, status)
     return DirectoryResult(status, counts_as_failure=counts_as_failure, detail=detail)
 
 
@@ -808,11 +826,16 @@ def _resolve_within(config, budget):
     """Résout le nom du contrôleur en temps borné, AVANT que ldap3 ne le fasse elle-même (D15).
 
     ldap3 2.9.1 ne borne pas la résolution DNS et, quand le nom ne se résout pas, appelle getaddrinfo jusqu'à
-    4 fois par ouverture : avec un DNS muet, 8 à 24 secondes selon /etc/resolv.conf, malgré RES_OPTIONS, pendant
+    4 fois par ouverture : avec un DNS muet, 8 à 48 secondes selon /etc/resolv.conf, malgré RES_OPTIONS, pendant
     lesquelles un processus gunicorn (qui sert aussi le public) est bloqué. La résolution se fait donc dans un fil
     séparé, abandonné au bout de min(TIMEOUT, reste du budget) : il se termine seul, et le disjoncteur de 30 s
-    évite d'en lancer d'autres. Aucun mot de passe n'est encore parti : ce refus ne compte jamais comme un échec.
+    évite d'en lancer d'autres. Un seul fil à la fois par processus : tant que le précédent n'a pas fini (DNS
+    toujours muet), la tentative est refusée aussitôt, sans en lancer un autre. Aucun mot de passe n'est encore
+    parti : ce refus ne compte jamais comme un échec.
     """
+    global _pending_resolution
+    if _pending_resolution is not None and _pending_resolution.is_alive():
+        raise _Refusal(UNAVAILABLE, "dns", BREAKER_NETWORK_SECONDS)
     found = []
 
     def resolve():
@@ -821,6 +844,7 @@ def _resolve_within(config, budget):
 
     timeout = budget.connect_timeout()  # min(3 s, reste du budget) ; budget épuisé : refus « timeout »
     worker = threading.Thread(target=resolve, name="resco-ldap-dns", daemon=True)  # daemon : n'empêche aucun arrêt
+    _pending_resolution = worker
     worker.start()
     worker.join(timeout)
     if not found:
@@ -960,7 +984,7 @@ def _authenticate(external_id, password, attempt):
     if secret is None:
         return DirectoryResult(BAD_CREDENTIALS)  # rien n'est parti : ne compte pas
     if _breaker_open():
-        return DirectoryResult(UNAVAILABLE, detail="breaker")
+        return _breaker_result()
     service = agent = None
     try:
         ldap3 = _ldap3()
@@ -1014,7 +1038,7 @@ def _lookup(address):
     if not address or len(address) > 254 or _has_control_characters(address):
         return DirectoryResult(NOT_FOUND)
     if _breaker_open():
-        return DirectoryResult(UNAVAILABLE, detail="breaker")
+        return _breaker_result()
     service = None
     try:
         ldap3 = _ldap3()
@@ -1063,7 +1087,7 @@ def _find_entry(external_id):
     if pinned is None:
         return DirectoryResult(MISCONFIGURED, detail="external_id")
     if _breaker_open():
-        return DirectoryResult(UNAVAILABLE, detail="breaker")
+        return _breaker_result()
     service = None
     try:
         ldap3 = _ldap3()

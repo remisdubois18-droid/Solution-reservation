@@ -14,7 +14,9 @@ import re
 _PATTERNS = [
     (re.compile(r"(/rendez-vous/)[A-Za-z0-9_\-]{20,}"), r"\1***"),
     (
-        re.compile(r"(/gestion/(?:invitation|reinitialisation|connexion-annuaire/activation)/[^/\s]+/)[A-Za-z0-9_\-]{10,}"),
+        re.compile(
+            r"(/gestion/(?:invitation|reinitialisation|connexion-annuaire/activation)/[^/\s]+/)[A-Za-z0-9_\-]{10,}"
+        ),
         r"\1***",
     ),
 ]

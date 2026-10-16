@@ -21,9 +21,11 @@ Group=resco
 WorkingDirectory=/opt/resco/current
 EnvironmentFile=/etc/resco/resco.env
 Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-# Résolution des noms (DNS) bornée : 1 seconde par essai et par serveur DNS, 2 essais (par défaut : 5 s et 2).
-# Utile à la connexion facultative par l'annuaire LDAP : un DNS muet ne doit pas figer un processus gunicorn,
-# qui sert aussi les familles. Pour l'annuaire, le mieux reste d'inscrire le contrôleur dans /etc/hosts.
+# Résolution des noms (DNS) : 1 seconde par essai et par serveur DNS, 2 essais (par défaut : 5 s et 2).
+# Pour la connexion facultative par l'annuaire LDAP, c'est l'APPLICATION qui borne la résolution du nom du
+# contrôleur (3 secondes au plus, accounts/directory.py) : un DNS muet ne fige pas un processus gunicorn, qui
+# sert aussi les familles. Cette option raccourcit la résolution abandonnée, qui se termine en arrière-plan
+# (jusqu'à 2 s par serveur DNS et par nom essayé). Le mieux reste d'inscrire le contrôleur dans /etc/hosts.
 # Sans effet sur l'envoi des e-mails (fait par resco-scheduler). Guillemets obligatoires : la valeur
 # contient une espace (sans eux, systemd ne garderait que « timeout:1 »).
 Environment="RES_OPTIONS=timeout:1 attempts:2"

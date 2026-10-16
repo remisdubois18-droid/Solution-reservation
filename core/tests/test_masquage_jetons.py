@@ -115,7 +115,9 @@ class TokenRoutesTests(SimpleTestCase):
 
     def test_pages_sans_jeton_et_recherches_de_l_espace_agents(self):
         self.assertEqual(nginx_mask("/gestion/connexion-annuaire"), "/gestion/connexion-annuaire")
-        self.assertEqual(nginx_mask("/gestion/connexion-annuaire?suite=/gestion/eleves"), "/gestion/connexion-annuaire?***")
+        self.assertEqual(
+            nginx_mask("/gestion/connexion-annuaire?suite=/gestion/eleves"), "/gestion/connexion-annuaire?***"
+        )
         self.assertEqual(resco_logging.mask("GET /gestion/connexion-annuaire"), "GET /gestion/connexion-annuaire")
 
 
