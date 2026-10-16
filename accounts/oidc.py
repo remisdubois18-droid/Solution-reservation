@@ -970,9 +970,16 @@ def _request(config, url, budget, body=None):
     try:
         connection.request("POST" if body is not None else "GET", target, body=body, headers=headers)
         response = connection.getresponse()
-        connection.sock.settimeout(budget.timeout())
-        raw = response.read(MAX_DOCUMENT_BYTES + 1)
         status = response.status
+        # Lecture par morceaux : le budget de temps est revérifié entre deux morceaux (un serveur qui envoie au
+        # compte-gouttes ne bloque pas le processus au-delà du budget), et la taille est bornée.
+        raw = b""
+        while len(raw) <= MAX_DOCUMENT_BYTES:
+            budget.timeout()
+            chunk = response.read(65536)
+            if not chunk:
+                break
+            raw += chunk
     except ssl.SSLError as error:
         raise _Refusal(UNAVAILABLE, "tls", breaker=True) from error
     except TimeoutError as error:

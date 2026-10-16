@@ -100,6 +100,13 @@ class OidcStartForm(AccessibleForm):
     (résumé d'erreurs commun des pages de connexion)."""
 
 
+def _form():
+    """Formulaire vide, déjà validé : les vues peuvent y ajouter des erreurs générales (add_error)."""
+    form = OidcStartForm({})
+    form.is_valid()
+    return form
+
+
 def oidc_required(view):
     """Ces pages n'existent pas (404) tant que la fonction est désactivée, quelle que soit la méthode."""
 
@@ -120,7 +127,7 @@ def _log_alert(kind, request, user=None, detail=""):
 
 def _page(request, errors=(), next_url=None, status=200):
     """Page « Connexion avec le compte Microsoft », avec d'éventuels messages d'erreur."""
-    form = OidcStartForm()
+    form = _form()
     for error in errors:
         form.add_error(None, error)
     context = {"form": form, "next_url": next_url, "provider_is_entra": oidc.is_entra()}
@@ -144,9 +151,8 @@ def _start(request, flow_extra, error_next_url=None):
         "at": int(timeutils.now().timestamp()),
         **flow_extra,
     }
-    # Les plus anciennes tentatives sont oubliées au-delà de MAX_FLOWS.
-    newest = sorted(flows.items(), key=lambda item: item[1].get("at", 0), reverse=True)[:MAX_FLOWS]
-    request.session[SESSION_FLOWS] = dict(newest)
+    # Les plus anciennes tentatives (les premières insérées) sont oubliées au-delà de MAX_FLOWS.
+    request.session[SESSION_FLOWS] = dict(list(flows.items())[-MAX_FLOWS:])
     response = redirect(result.url)
     # Chrome applique la directive form-action à la redirection qui suit l'envoi d'un formulaire : elle est élargie
     # à l'hôte du fournisseur, sur cette seule réponse (le middleware ne remplace pas un en-tête déjà posé).
@@ -167,7 +173,7 @@ def oidc_login(request):
     if request.method != "POST":
         return _page(request, next_url=next_url)
     if not security.allow(f"oidc-ip:{_ip(request)}", OIDC_IP_LIMIT, RATE_WINDOW_SECONDS):
-        context = {"form": OidcStartForm(), "next_url": next_url, "provider_is_entra": oidc.is_entra()}
+        context = {"form": _form(), "next_url": next_url, "provider_is_entra": oidc.is_entra()}
         return _too_many(request, "accounts/oidc_login.html", context, "oidc")
     return _start(request, {"purpose": "login", "next": next_url or ""}, next_url)
 
@@ -187,8 +193,8 @@ def oidc_activation(request, uidb64, token):
         return _invalid_link(request, "oidc_activation", invitation=True)
     template = "accounts/oidc_activation.html"
     if request.method != "POST":
-        return render(request, template, {"form": OidcStartForm(), "link_user": user})
-    context = {"form": OidcStartForm(), "link_user": user}
+        return render(request, template, {"form": _form(), "link_user": user})
+    context = {"form": _form(), "link_user": user}
     if not security.allow(f"oidc-ip:{_ip(request)}", OIDC_IP_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, template, context, "oidc")
     if not security.allow(f"oidc-activation:{user.pk}", OIDC_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
