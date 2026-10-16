@@ -815,6 +815,18 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         help_text="Durée de conservation du journal de sécurité et des journaux techniques (de 1 à 60).",
     )
 
+    staff_idle_minutes = forms.IntegerField(
+        label="Déconnexion après inactivité (minutes)",
+        min_value=5,
+        max_value=240,
+        required=False,
+        help_text=(
+            "Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement "
+            "(de 5 à 240\u00a0minutes\u00a0; laissé vide\u00a0: 30, la valeur conseillée). Une session ne dure "
+            "de toute façon jamais plus de 8\u00a0heures."
+        ),
+    )
+
     GROUPS = [
         (
             "identite",
@@ -865,6 +877,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "log_retention_months",
             "privacy_notice",
             "embed_allowed_origins",
+            "staff_idle_minutes",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -921,6 +934,18 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             {"id": key, "title": title, "intro": intro, "fields": [self[name] for name in names]}
             for key, title, intro, names in self.GROUPS
         ]
+
+    # Section à part (après les groupes ci-dessus) : elle concerne l'espace agents, pas le site public.
+    SECURITY_GROUP = ("securite", "Sécurité de l'espace agents", "", ["staff_idle_minutes"])
+
+    def security_group(self):
+        key, title, intro, names = self.SECURITY_GROUP
+        return {"id": key, "title": title, "intro": intro, "fields": [self[name] for name in names]}
+
+    def clean_staff_idle_minutes(self):
+        """Champ laissé vide : la valeur conseillée (30 minutes), et non une absence de délai."""
+        value = self.cleaned_data.get("staff_idle_minutes")
+        return 30 if value is None else value
 
     def clean_contact_phone(self):
         phone = " ".join(self.cleaned_data["contact_phone"].split())

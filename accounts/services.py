@@ -4,7 +4,7 @@ Contrat d'interface (ne pas changer les signatures sans prévenir les autres mod
 - send_invitation(user, request=None)     : compte local : lien de création du mot de passe ;
                                             compte annuaire : e-mail d'activation (section 11.2)
 - send_password_reset(user, request=None) : envoie le lien de réinitialisation (comptes locaux seulement)
-- reset_mfa(user, by=None, request=None)  : supprime la double authentification (perte du téléphone)
+- reset_mfa(user, by=None, request=None)  : supprime la double authentification et les codes de secours
 - unlock(user, by=None, request=None)     : lève un verrouillage après échecs de connexion
 - end_sessions(user, keep_session_key=None) : ferme les sessions ouvertes de l'agent
 
@@ -31,7 +31,7 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from accounts import directory
+from accounts import directory, recovery
 from accounts.authentication import LDAP_LEASE_SECONDS, SESSION_USER
 from core import security, timeutils
 from core.models import SiteSettings, StaffUser
@@ -133,9 +133,18 @@ def reset_mfa(user, by=None, request=None):
         user.totp_confirmed_at = None
         user.totp_last_step = 0
         user.save(update_fields=MFA_FIELDS)
+        # Les codes de secours vont avec la double authentification : de nouveaux seront générés à la réactivation.
+        codes_deleted = recovery.delete_all(user)
         # Le téléphone est peut-être perdu ou volé : on déconnecte l'agent partout.
         closed = end_sessions(user)
-        security.log_event("mfa_reset", request, user=user, by=getattr(by, "pk", None), sessions_closed=closed)
+        security.log_event(
+            "mfa_reset",
+            request,
+            user=user,
+            by=getattr(by, "pk", None),
+            sessions_closed=closed,
+            recovery_codes_deleted=codes_deleted,
+        )
         activation = not user.is_local and directory_enabled()
         if activation:
             send_invitation(user, request)
@@ -298,6 +307,8 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
             fresh.totp_confirmed_at = None
             fresh.totp_last_step = 0
         fresh.save(update_fields=fields)
+        if reset_mfa:
+            recovery.delete_all(fresh)  # les codes de secours vont avec la double authentification
 
         closed = end_sessions(fresh)
         by_pk = getattr(by, "pk", None)

@@ -7,6 +7,7 @@ from django.contrib.auth import logout
 from django.shortcuts import redirect
 from django.urls import reverse
 
+from core import security, timeutils
 from core.models import SiteSettings
 from core.security import client_ip
 
@@ -30,6 +31,99 @@ class ClientIpMiddleware:
     def __call__(self, request):
         request.client_ip = client_ip(request)
         return self.get_response(request)
+
+
+# Clés de session de l'espace agents. Les deux horodatages (secondes Unix) sont posés par
+# accounts.authentication.complete_login. Une session qui ne les a pas (ouverte avant la mise à jour) n'est ni
+# contrôlée ni modifiée ici : elle reste bornée par sa date d'expiration en base (SESSION_COOKIE_AGE, 8 heures).
+SESSION_LOGIN_AT = "staff_login_at"
+SESSION_ACTIVITY = "staff_last_activity"
+# Motif d'une fin de session automatique (« inactivite » ou « duree »), montré une fois sur la page de connexion.
+SESSION_EXPIRED = "staff_session_expired"
+# L'heure de la dernière activité n'est réécrite qu'au plus une fois par minute (une écriture en base par
+# requête serait inutile) : la déconnexion intervient donc entre N et N + 1 minutes d'inactivité.
+ACTIVITY_WRITE_SECONDS = 60
+IDLE_MINUTES_MIN = 5
+IDLE_MINUTES_MAX = 240
+
+
+def is_background_request(request):
+    """Requête qui ne traduit pas une action de l'agent : elle ne prolonge pas la session.
+
+    - HEAD (outils de contrôle de liens) ;
+    - préchargement spéculatif du navigateur (en-têtes « Sec-Purpose » ou « Purpose » contenant « prefetch ») ;
+    - tout script futur qui interrogerait le serveur à intervalles réguliers DOIT envoyer l'en-tête
+      « X-Resco-Automatique: 1 » (aucun ne le fait aujourd'hui : les seules requêtes de scripts de l'espace
+      agents, l'ouverture d'un rendez-vous dans l'agenda, suivent un clic).
+    """
+    if request.method == "HEAD":
+        return True
+    purpose = (request.headers.get("Sec-Purpose", "") + " " + request.headers.get("Purpose", "")).lower()
+    return "prefetch" in purpose or bool(request.headers.get("X-Resco-Automatique"))
+
+
+def idle_limit_seconds():
+    """Délai d'inactivité réglé par l'administrateur, borné entre 5 et 240 minutes quoi qu'il y ait en base."""
+    minutes = SiteSettings.load().staff_idle_minutes or 30
+    return min(max(minutes, IDLE_MINUTES_MIN), IDLE_MINUTES_MAX) * 60
+
+
+class StaffIdleTimeoutMiddleware:
+    """Déconnexion automatique de l'espace agents après une période sans activité (par défaut 30 minutes,
+    réglable dans les paramètres), et au plus tard SESSION_COOKIE_AGE (8 heures) après la connexion.
+
+    Ne concerne que /gestion/ et les sessions d'agents VRAIMENT connectés (double authentification faite) :
+    le site public, les familles et le mode intégré ne sont pas touchés. Une visite du site public ne prolonge
+    pas la session de l'espace agents. Le motif de la déconnexion est montré sur la page de connexion.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        path = request.path_info
+        if path.startswith("/gestion/"):
+            reason = self._expired(request)
+            if reason:
+                return self._expire(request, reason, path)
+            if path.startswith("/gestion/connexion") and request.method == "GET":
+                # Pas pour un script (ouverture d'un rendez-vous dans l'agenda) : après une redirection vers la
+                # connexion, il recharge la page entière, qui doit encore montrer le message.
+                if request.headers.get("X-Requested-With") != "fetch":
+                    request.resco_session_expired = request.session.pop(SESSION_EXPIRED, None)
+        return self.get_response(request)
+
+    def _expired(self, request):
+        """Motif de fin de session (« inactivite » ou « duree »), ou None. Met à jour l'heure d'activité."""
+        user = request.user
+        if not (user.is_authenticated and request.session.get("mfa_verified") is True):
+            return None
+        session = request.session
+        login_at, last = session.get(SESSION_LOGIN_AT), session.get(SESSION_ACTIVITY)
+        if not isinstance(login_at, int) or not isinstance(last, int):
+            # Session ouverte avant la mise à jour : la modifier ici la réenregistrerait, et repousserait sa date
+            # d'expiration en base, seule limite de sa durée.
+            return None
+        now = int(timeutils.now().timestamp())
+        if now - last > idle_limit_seconds():
+            return "inactivite"
+        if now - login_at > settings.SESSION_COOKIE_AGE:
+            return "duree"
+        if now - last >= ACTIVITY_WRITE_SECONDS and not is_background_request(request):
+            session[SESSION_ACTIVITY] = now
+        return None
+
+    def _expire(self, request, reason, path):
+        user = request.user
+        security.log_event(
+            "session_expired", request, user=user, reason=reason, idle_minutes=idle_limit_seconds() // 60
+        )
+        logout(request)  # vide entièrement la session
+        request.session[SESSION_EXPIRED] = reason
+        login_url = reverse("accounts:login")
+        if request.method != "GET" or path.startswith(STAFF_PUBLIC_PREFIXES):
+            return redirect(login_url)
+        return redirect(f"{login_url}?suite={quote(path, safe='/')}")
 
 
 class StaffAreaMiddleware:

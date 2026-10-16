@@ -2808,3 +2808,19 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   text-decoration:underline;
   text-underline-offset:2px;
 }
+
+/* Codes de secours (accounts/recovery_codes.html, accounts/_pending_recovery_codes.html) : deux colonnes, police à chasse fixe, lisibles à l'impression. */
+.recovery-code-list {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:8px 24px;
+  margin:16px 0;
+  padding-left:28px;
+}
+.recovery-code-list code {
+  font-size:16px;
+  letter-spacing:.08em;
+}
+@media (max-width: 480px) {
+  .recovery-code-list { grid-template-columns:1fr; }
+}

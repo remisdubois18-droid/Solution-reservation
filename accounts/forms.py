@@ -13,6 +13,7 @@ from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError
 from django.views.decorators.debug import sensitive_variables
 
+from accounts import recovery
 from accounts.authentication import (
     LDAP_BAD_PASSWORD,
     LDAP_IDENTITY_MISMATCH,
@@ -219,6 +220,53 @@ class LdapLoginForm(LoginForm, TotpCodeForm):
     password = session_password_field()
 
     field_order = ["email", "password", "code"]
+
+
+def recovery_code_field():
+    """Code de secours (téléphone perdu ou indisponible). Minuscules, espaces et tirets acceptés."""
+    return forms.CharField(
+        label="Code de secours",
+        max_length=30,
+        help_text=f"10{NBSP}caractères, par exemple ABCDE-FGHJK. Chaque code ne sert qu'une fois.",
+        error_messages={"required": "Saisissez un de vos codes de secours."},
+        widget=forms.TextInput(attrs={"autocomplete": "off", "autocapitalize": "characters", "spellcheck": "false"}),
+    )
+
+
+def clean_recovery_value(value):
+    """Forme canonique du code de secours saisi (accounts.recovery.normalize), ou erreur de saisie."""
+    canonical = recovery.normalize(value)
+    if canonical is None:
+        raise ValidationError(
+            f"Un code de secours comporte 10{NBSP}lettres et chiffres, par exemple ABCDE-FGHJK. Vérifiez votre saisie.",
+            code="invalid",
+        )
+    return canonical
+
+
+class RecoveryCodeForm(AccessibleForm):
+    """Connexion avec un compte local : code de secours à la place du code TOTP (étape 2)."""
+
+    recovery_code = recovery_code_field()
+
+    def clean_recovery_code(self):
+        return clean_recovery_value(self.cleaned_data["recovery_code"])
+
+
+class LdapRecoveryLoginForm(LoginForm):
+    """Page « Connexion avec l'annuaire et un code de secours » : adresse, mot de passe de session, code de secours.
+
+    Le champ du code s'appelle « code », comme sur la page avec le code TOTP : la vue commune
+    (accounts.views._ldap_login) lit cleaned_data["code"].
+    """
+
+    password = session_password_field()
+    code = recovery_code_field()
+
+    field_order = ["email", "password", "code"]
+
+    def clean_code(self):
+        return clean_recovery_value(self.cleaned_data["code"])
 
 
 class LdapActivationForm(AccessibleForm):

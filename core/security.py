@@ -65,11 +65,22 @@ def client_ip(request):
     return _normalize(remote_ip)
 
 
+def _window_start(window_seconds):
+    epoch = int(timezone.now().timestamp())
+    return dt.datetime.fromtimestamp(epoch - epoch % window_seconds, tz=dt.timezone.utc)
+
+
+def count(key, window_seconds):
+    """Valeur actuelle du compteur `key` pour la fenêtre courante, SANS l'incrémenter (0 s'il n'existe pas)."""
+    from core.models import RateLimitBucket
+
+    row = RateLimitBucket.objects.filter(key=key[:200], window_start=_window_start(window_seconds)).first()
+    return row.count if row is not None else 0
+
+
 def hit(key, window_seconds):
     """Incrémente le compteur `key` pour la fenêtre courante et renvoie sa valeur."""
-    now = timezone.now()
-    epoch = int(now.timestamp())
-    window_start = dt.datetime.fromtimestamp(epoch - epoch % window_seconds, tz=dt.timezone.utc)
+    window_start = _window_start(window_seconds)
     with connection.cursor() as cursor:
         cursor.execute(
             """

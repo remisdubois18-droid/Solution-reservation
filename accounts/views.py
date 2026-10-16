@@ -47,7 +47,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from accounts import directory, services, totp
+from accounts import devices, directory, recovery, services, totp
 from accounts.authentication import (
     LDAP_BAD_PASSWORD,
     LDAP_IDENTITY_MISMATCH,
@@ -73,7 +73,6 @@ from accounts.authentication import (
     is_locked,
     lock_minutes_for,
     pre_mfa_state,
-    register_failure,
     safe_next_url,
     start_pre_mfa,
 )
@@ -85,6 +84,7 @@ from accounts.forms import (
     TOO_MANY_ATTEMPTS_MESSAGE,
     LdapActivationForm,
     LdapLoginForm,
+    LdapRecoveryLoginForm,
     LoginForm,
     PasswordChangeForm,
     PasswordResetRequestForm,
@@ -246,14 +246,19 @@ def login_view(request):
 
     email = form.cleaned_data["email"]
     fingerprint = email_fingerprint(email)
-    # Même réponse que le compte existe ou non : le compteur par e-mail s'applique aux deux cas.
-    if not security.allow(f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS):
+    # Même réponse que le compte existe ou non : le compteur par e-mail s'applique aux deux cas. Seul un appareil
+    # reconnu pour ce compte y échappe (n'importe qui peut épuiser ce compteur : accounts/devices.py).
+    if not devices.bypasses_email_limit(request, email) and not security.allow(
+        f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS
+    ):
         return _too_many(request, "accounts/login.html", context, "login-email")
 
     user = find_user(email)
-    success, reason = check_password_safely(user, form.cleaned_data["password"])
+    # Verrouillage et échecs : ceux de l'appareil s'il est reconnu pour ce compte, sinon ceux du compte.
+    with devices.lock_as_seen_by(request, user):
+        success, reason = check_password_safely(user, form.cleaned_data["password"])
     if not success:
-        locked_now = register_failure(user) if reason == "bad_password" else False
+        locked_now = devices.register_failure(request, user) if reason == "bad_password" else False
         security.log_event("login_failed", request, user=user, reason=reason, email_fp=fingerprint)
         if locked_now:
             security.log_event(
@@ -295,7 +300,7 @@ def mfa_verify(request):
     if (
         not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS)
         or not security.allow(f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS)
-        or is_locked(user)
+        or devices.is_locked(request, user)
     ):
         return _too_many(request, "accounts/mfa_verify.html", context, "mfa")
     if not form.is_valid():
@@ -306,8 +311,9 @@ def mfa_verify(request):
         next_url = complete_login(request, user)
         return redirect(next_url or "staff:home")
 
-    # Un échec de code compte comme un échec de mot de passe (verrouillage progressif).
-    locked_now = register_failure(user)
+    # Un échec de code compte comme un échec de mot de passe (verrouillage progressif ; appareil reconnu :
+    # compteur de l'appareil, accounts/devices.py).
+    locked_now = devices.register_failure(request, user)
     security.log_event("mfa_replay" if result == "replay" else "mfa_failed", request, user=user)
     if locked_now:
         security.log_event(
@@ -370,6 +376,8 @@ def mfa_setup(request):
             if enroll(user, secret, form.cleaned_data["code"]):
                 security.log_event("mfa_enrolled", request, user=user)
                 next_url = complete_login(request, user)
+                # Codes de secours : montrés une fois, en tête de la page suivante (accounts.context_processors).
+                recovery.issue_on_enrollment(request, user)
                 messages.success(request, "La double authentification est activée. Vous êtes connecté(e).")
                 return redirect(next_url or "staff:home")
             user.refresh_from_db()
@@ -644,6 +652,34 @@ def _ldap_code_refusal(user, code):
     return "ldap_replay" if totp.verify(user.totp_secret, code) is not None else "ldap_bad_code"
 
 
+def _ldap_recovery_refusal(request, user, code):
+    """Étape F avec un code de secours : motif du refus (pour le journal), ou None si le code est accepté.
+
+    Contrairement au code TOTP, le code de secours est CONSOMMÉ dès cette vérification, avant toute liaison :
+    un code de secours vaut un seul essai de mot de passe d'annuaire (accounts/recovery.py). L'agent en est
+    informé par e-mail, que le mot de passe soit ensuite accepté ou non.
+    """
+    result = recovery.consume(user, code)
+    if result == recovery.OK:
+        recovery.record_use(request, user)
+        return None
+    return "ldap_recovery_replay" if result == recovery.REPLAY else "ldap_bad_recovery_code"
+
+
+def recovery_login_message(request, user):
+    """Après une connexion avec un code de secours : codes restants, et conseil s'il en reste peu."""
+    left = recovery.remaining(user)
+    if left > recovery.LOW_REMAINING:
+        messages.success(request, f"Code de secours accepté. Il vous reste {left}\u00a0codes de secours.")
+    else:
+        messages.warning(
+            request,
+            f"Code de secours accepté. Il ne vous reste que {left}\u00a0code(s) de secours\u00a0: dès que vous "
+            "retrouvez votre téléphone, générez-en de nouveaux (page «\u00a0Codes de secours\u00a0»). "
+            "Téléphone perdu\u00a0: demandez à votre administrateur de réinitialiser votre double authentification.",
+        )
+
+
 def _log_ldap_alert(kind, request, user, **detail):
     """Événement d'alerte de l'annuaire (ldap_unavailable…), au plus LDAP_ALERT_LIMIT par type et par fenêtre."""
     if security.allow(f"ldap-log:{kind}", LDAP_ALERT_LIMIT, RATE_WINDOW_SECONDS):
@@ -732,7 +768,21 @@ def _show_directory_errors(form, outcome, errors):
 @sensitive_post_parameters("password", "code")
 @require_http_methods(PAGE_METHODS)
 def ldap_login_view(request):
-    """Connexion avec l'annuaire : e-mail, mot de passe de session ET code, en un seul envoi (section 4.2).
+    """Connexion avec l'annuaire : e-mail, mot de passe de session ET code, en un seul envoi (section 4.2)."""
+    return _ldap_login(request, LdapLoginForm, "accounts/ldap_login.html", with_recovery_code=False)
+
+
+@directory_required
+@never_cache
+@sensitive_post_parameters("password", "code")
+@require_http_methods(PAGE_METHODS)
+def ldap_recovery_login_view(request):
+    """Connexion avec l'annuaire et un CODE DE SECOURS à la place du code TOTP (téléphone perdu ou indisponible)."""
+    return _ldap_login(request, LdapRecoveryLoginForm, "accounts/ldap_recovery.html", with_recovery_code=True)
+
+
+def _ldap_login(request, form_class, template, with_recovery_code):
+    """Déroulé commun des deux pages de connexion avec l'annuaire (code TOTP, ou code de secours).
 
     Ordre des contrôles (lettres de la conception) : A compteur par adresse IP, B formulaire, C compteur par
     e-mail (mêmes compteurs, mêmes clés que la page locale), D recherche du compte, E compte refusé, F code.
@@ -740,15 +790,16 @@ def ldap_login_view(request):
     Le code valable prouve le second facteur, d'où des messages précis ensuite : G à J mot de passe d'annuaire
     (budget du compte). Enfin K consommation du code (anti-rejeu) et L connexion (start_pre_mfa puis
     complete_login, utilisées telles quelles).
+    Code de secours (`with_recovery_code`) : vérifié ET consommé à l'étape F, avant toute liaison ; pas d'étape K.
+    Verrouillage et échecs de code : ceux de l'appareil s'il est reconnu pour ce compte (accounts/devices.py).
     """
-    template = "accounts/ldap_login.html"
     next_url = safe_next_url(request, request.POST.get("suite") or request.GET.get("suite"))
     if is_fully_logged_in(request):
         return redirect(next_url or "staff:home")
     if request.method != "POST":
-        return render(request, template, {"form": LdapLoginForm(), "next_url": next_url})
+        return render(request, template, {"form": form_class(), "next_url": next_url})
 
-    form = LdapLoginForm(request.POST)
+    form = form_class(request.POST)
     context = {"form": form, "next_url": next_url}
     # A. Toute tentative compte, même un formulaire incomplet.
     if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
@@ -758,18 +809,25 @@ def ldap_login_view(request):
         return render(request, template, context)
     email = form.cleaned_data["email"]
     fingerprint = email_fingerprint(email)
-    # C. Même réponse que le compte existe ou non.
-    if not security.allow(f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS):
+    # C. Même réponse que le compte existe ou non (sauf appareil reconnu pour ce compte : accounts/devices.py).
+    if not devices.bypasses_email_limit(request, email) and not security.allow(
+        f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS
+    ):
         return _too_many(request, template, context, "login-email")
 
     # D, E, F.
     user = find_user(email)
-    reason = _ldap_account_refusal(user)
+    with devices.lock_as_seen_by(request, user):
+        reason = _ldap_account_refusal(user)
     locked_now = False
     if reason is None:
-        reason = _ldap_code_refusal(user, form.cleaned_data["code"])
+        code = form.cleaned_data["code"]
+        if with_recovery_code:
+            reason = _ldap_recovery_refusal(request, user, code)
+        else:
+            reason = _ldap_code_refusal(user, code)
         # Code faux, périmé ou déjà utilisé : un échec de connexion (verrouillage progressif, inchangé).
-        locked_now = reason is not None and register_failure(user)
+        locked_now = reason is not None and devices.register_failure(request, user)
     if reason is not None:
         _dummy_password_check(form.cleaned_data["password"])
         security.log_event("login_failed", request, user=user, reason=reason, source="ldap", email_fp=fingerprint)
@@ -792,7 +850,8 @@ def ldap_login_view(request):
         return render(request, template, context)
 
     # K. Le code n'est consommé qu'ici : une autre requête a pu s'en servir pendant l'échange avec l'annuaire.
-    if consume_code(user, form.cleaned_data["code"]) != "ok":
+    # (Un code de secours, lui, a été consommé à l'étape F.)
+    if not with_recovery_code and consume_code(user, form.cleaned_data["code"]) != "ok":
         security.log_event(
             "login_failed", request, user=user, reason="ldap_replay", source="ldap", email_fp=fingerprint
         )
@@ -803,6 +862,8 @@ def ldap_login_view(request):
     start_pre_mfa(request, user, next_url)
     security.log_event("login_password_ok", request, user=user, source="ldap")
     next_url = complete_login(request, user)
+    if with_recovery_code:
+        recovery_login_message(request, user)
     return redirect(next_url or "staff:home")
 
 

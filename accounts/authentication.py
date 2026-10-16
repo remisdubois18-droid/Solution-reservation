@@ -40,6 +40,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from accounts import directory, totp
 from core import security, timeutils
+from core.middleware import SESSION_ACTIVITY, SESSION_LOGIN_AT
 from core.models import StaffUser
 
 # Clés de la session pendant l'étape intermédiaire (mot de passe correct, code pas encore saisi).
@@ -453,6 +454,12 @@ def complete_login(request, user):
     login(request, user, backend=BACKEND)
     request.session.cycle_key()
     request.session["mfa_verified"] = True
+    # Début de session et dernière activité : durée maximale et déconnexion après inactivité
+    # (core.middleware.StaffIdleTimeoutMiddleware).
+    now = int(timeutils.now().timestamp())
+    request.session[SESSION_LOGIN_AT] = request.session[SESSION_ACTIVITY] = now
+    # Cookie « appareil reconnu » posé sur la réponse (accounts.middleware, accounts/devices.py).
+    request.resco_completed_login = user
     clear_failures(user)
     security.log_event("login_success", request, user=user)
     return safe_next_url(request, next_url)

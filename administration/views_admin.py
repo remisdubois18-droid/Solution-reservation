@@ -1272,6 +1272,7 @@ MAIL_KIND_LABELS = {
     "staff_invitation": "Invitation d'un agent",
     "staff_password_reset": "Réinitialisation de mot de passe",
     "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
+    "staff_recovery_code_used": "Code de secours utilisé (information de l'agent)",
     "teacher_bulk_cancelled": "Annulation en masse (professeur)",
 }
 
@@ -1445,6 +1446,14 @@ EVENT_LABELS = {
     "personal_move_blocked": "Déplacement par la famille refusé (liste de blocage)",
     "staff_bulk_cancel": "Annulation en masse",
     "staff_bulk_cancel_failed": "Annulation en masse interrompue",
+    # Sécurité des comptes : codes de secours, inactivité, appareil reconnu, clé TOTP
+    "recovery_code_used": "Code de secours utilisé",
+    "recovery_codes_generated": "Codes de secours générés",
+    "recovery_codes_shown": "Codes de secours affichés à l'agent",
+    "session_expired": "Session terminée automatiquement",
+    "trusted_device_bypass": "Connexion depuis un appareil reconnu malgré le verrouillage du compte",
+    "device_locked": "Appareil reconnu suspendu (trop d'échecs)",
+    "totp_key_rotated": "Secrets de double authentification rechiffrés (nouvelle clé)",
 }
 
 DETAIL_LABELS = {
@@ -1486,6 +1495,13 @@ DETAIL_LABELS = {
     "skipped": "Rendez-vous non annulés",
     "family_notified": "Familles prévenues",
     "fraud": "Réservations frauduleuses",
+    # Sécurité des comptes
+    "remaining": "Codes de secours restants",
+    "method": "Méthode",
+    "context": "Page",
+    "idle_minutes": "Délai d'inactivité (minutes)",
+    "recovery_codes_deleted": "Codes de secours supprimés",
+    "accounts": "Comptes",
 }
 
 FIELD_LABELS = {
@@ -1520,6 +1536,7 @@ FIELD_LABELS = {
     "log_retention_months": "Conservation des journaux (mois)",
     "privacy_notice": "Mentions RGPD",
     "embed_allowed_origins": "Sites autorisés à intégrer",
+    "staff_idle_minutes": "Déconnexion après inactivité (minutes)",
     "auth_source": "Mode de connexion",
     "external_id": "Identifiant dans l'annuaire",
 }

@@ -8,6 +8,7 @@
       <h1>Connexion au conservatoire</h1>
       <p>Consultez les rendez-vous et gérez votre planning selon vos habilitations.</p>
     </div>
+    {% include "accounts/_session_expired.html" %}
     {% include "accounts/_error_summary.html" %}
     <form class="panel" method="post" action="{% url 'accounts:login' %}" novalidate>
       {% csrf_token %}

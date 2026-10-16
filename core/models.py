@@ -15,6 +15,8 @@ from django.db import models
 from django.db.models import F, Func, Q
 from django.utils import timezone
 
+from accounts.totp_key import EncryptedTotpSecretField
+
 
 class TsTzRange(Func):
     """Plage horaire PostgreSQL [début, fin) utilisée par la contrainte anti-chevauchement."""
@@ -175,7 +177,8 @@ class StaffUser(AbstractBaseUser):
     )
     is_active = models.BooleanField("actif", default=True)
 
-    totp_secret = models.CharField(max_length=64, blank=True, editable=False)
+    # Chiffré en base avec la clé du serveur RESCO_TOTP_KEY (accounts/totp_key.py) : en clair en Python seulement.
+    totp_secret = EncryptedTotpSecretField(max_length=200, blank=True, editable=False)
     totp_confirmed_at = models.DateTimeField(null=True, blank=True, editable=False)
     totp_last_step = models.BigIntegerField(default=0, editable=False)
     failed_logins = models.PositiveIntegerField(default=0, editable=False)
@@ -250,6 +253,11 @@ class StaffUser(AbstractBaseUser):
     @property
     def has_mfa(self):
         return bool(self.totp_secret and self.totp_confirmed_at)
+
+    @property
+    def recovery_codes_remaining(self):
+        """Codes de secours encore utilisables (accounts/recovery.py)."""
+        return self.recovery_codes.filter(used_at__isnull=True).count()
 
     @property
     def is_local(self):
@@ -565,6 +573,28 @@ class OutboundEmail(models.Model):
 # ---------------------------------------------------------------------------
 
 
+class StaffRecoveryCode(models.Model):
+    """Code de secours de la double authentification (accounts/recovery.py), à usage unique.
+
+    Seule l'empreinte est stockée : HMAC-SHA256 du code avec une clé dérivée de RESCO_TOTP_KEY (hors base).
+    `key_id` dit quelle clé a servi (rotation). Un code utilisé garde sa ligne (`used_at`) jusqu'à la
+    prochaine génération : on peut ainsi distinguer « déjà utilisé » de « faux » dans le journal.
+    """
+
+    user = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="recovery_codes")
+    code_hash = models.CharField(max_length=64)
+    key_id = models.CharField(max_length=16)
+    created_at = models.DateTimeField(default=timezone.now)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "code_hash"], name="recoverycode_unique_hash"),
+        ]
+        verbose_name = "code de secours"
+
+
 class SiteSettings(models.Model):
     """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
 
@@ -600,6 +630,12 @@ class SiteSettings(models.Model):
         help_text="Une adresse par ligne, par exemple https://www.exemple.fr",
     )
     privacy_notice = models.TextField("mentions d'information (RGPD)", blank=True)
+    # Déconnexion automatique de l'espace agents après une période sans activité (core.middleware).
+    staff_idle_minutes = models.PositiveSmallIntegerField(
+        "déconnexion après inactivité (minutes)",
+        default=30,
+        validators=[MinValueValidator(5), MaxValueValidator(240)],
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

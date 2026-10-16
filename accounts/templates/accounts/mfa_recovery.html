@@ -1,0 +1,29 @@
+{% extends "accounts/base.html" %}
+{% comment %}
+Connexion avec un compte local, étape 2 : un code de secours à la place du code de l'application
+(accounts/views_security.py, mfa_recovery). Mêmes limites et même verrouillage que le code de l'application.
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Connexion avec un code de secours{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Connexion&nbsp;: étape 2 sur 2</div>
+      <h1>Connexion avec un code de secours</h1>
+      <p>Bonjour {{ pending_user.full_name }}. Saisissez un des codes de secours que vous avez notés lors de l'activation de la double authentification. Chaque code ne sert qu'une fois&nbsp;; un e-mail vous informera de son utilisation.</p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <form class="panel" method="post" action="{% url 'accounts:mfa_recovery' %}" novalidate>
+      {% csrf_token %}
+      {% include "accounts/_field.html" with field=form.recovery_code %}
+      <button class="button full" type="submit">Valider {% icon "arrow" %}</button>
+      <p class="form-note">Après plusieurs essais infructueux, la connexion est suspendue quelques minutes.</p>
+    </form>
+    <p class="login-footer">
+      <a class="link-action" href="{% url 'accounts:mfa_verify' %}">Utiliser plutôt le code de l'application</a><br>
+      Plus de code de secours&nbsp;? Contactez votre administrateur&nbsp;: il pourra réinitialiser votre double authentification.<br>
+      <a class="link-action" href="{% url 'accounts:login' %}">Recommencer la connexion</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

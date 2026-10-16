@@ -20,6 +20,7 @@
             <div><dt>Mode de connexion</dt><dd>{{ account.get_auth_source_display }}{% if external_id_short %} (entrée {{ external_id_short }}){% endif %}</dd></div>
           {% endif %}
           <div><dt>Double authentification</dt><dd>{% if account.has_mfa %}Activée{% else %}Pas encore configurée{% endif %}</dd></div>
+          {% if account.has_mfa %}<div><dt>Codes de secours</dt><dd>{% with left=account.recovery_codes_remaining %}{{ left }}&nbsp;utilisable{{ left|pluralize }}{% endwith %}</dd></div>{% endif %}
           <div><dt>Dernière connexion</dt><dd>{% if account.last_login %}{{ account.last_login|local_day }} à {{ account.last_login|local_time }}{% else %}Jamais{% endif %}</dd></div>
           <div><dt>Compte créé le</dt><dd>{{ account.created_at|local_day }}</dd></div>
         </dl>

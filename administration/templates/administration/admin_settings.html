@@ -15,6 +15,14 @@
         {% endif %}
       </section>
     {% endfor %}
+    {% with group=form.security_group %}
+      <section class="settings-section" id="parametres-{{ group.id }}" aria-labelledby="titre-{{ group.id }}">
+        <h2 id="titre-{{ group.id }}">{{ group.title }}</h2>
+        {% for field in group.fields %}
+          {% include "administration/admin_field.html" with field=field %}
+        {% endfor %}
+      </section>
+    {% endwith %}
     <div class="button-row">
       <button class="button" type="submit">Enregistrer les paramètres</button>
       <a class="button secondary" href="{% url 'administration:home' %}">Annuler</a>

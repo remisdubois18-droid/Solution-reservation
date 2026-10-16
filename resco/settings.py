@@ -96,7 +96,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.SecurityHeadersMiddleware",
+    "core.middleware.StaffIdleTimeoutMiddleware",
     "core.middleware.StaffAreaMiddleware",
+    "accounts.middleware.AccountSecurityMiddleware",
 ]
 
 ROOT_URLCONF = "resco.urls"
@@ -112,6 +114,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.site",
+                "accounts.context_processors.pending_recovery_codes",
             ],
             "builtins": ["django.templatetags.static", "core.templatetags.resco"],
         },
@@ -189,6 +192,15 @@ if IS_PRODUCTION_LIKE:
 # Clé servant à fabriquer les liens personnels des familles. Par défaut, SECRET_KEY ; une clé
 # dédiée permet de changer SECRET_KEY (rotation) sans invalider les liens déjà envoyés.
 RESCO_LINK_KEY = env("RESCO_LINK_KEY", "")
+
+# Clé qui chiffre les secrets de double authentification (TOTP) et hache les codes de secours
+# (accounts/totp_key.py). Hors de la base : une copie de la base ou d'une sauvegarde ne suffit plus à
+# fabriquer les codes des agents. Obligatoire en production et en recette (contrôle « check --deploy »,
+# générée par deploy/install.sh et deploy/upgrade.sh) ; en développement et en test, dérivée de SECRET_KEY
+# si elle est vide. RESCO_TOTP_OLD_KEYS : anciennes clés, séparées par des virgules, gardées le temps
+# d'une rotation (commande totp_key --rechiffrer).
+RESCO_TOTP_KEY = env("RESCO_TOTP_KEY", "")
+RESCO_TOTP_OLD_KEYS = env_list("RESCO_TOTP_OLD_KEYS", "")
 
 # --- Sessions et cookies -------------------------------------------------
 SESSION_COOKIE_NAME = "resco_session"

@@ -22,6 +22,55 @@ def check_ldap_configuration(app_configs=None, **kwargs):
     return [checks.Warning(problem, hint=hint, id="resco.W101") for problem in directory.config_problems()]
 
 
+def _totp_key_problem():
+    """Message si la clé RESCO_TOTP_KEY manque en production ou en recette (accounts/totp_key.py), sinon None."""
+    from django.conf import settings
+
+    from accounts import totp_key
+
+    if not settings.IS_PRODUCTION_LIKE:
+        return None
+    try:
+        totp_key.current_key()
+    except totp_key.KeyUnavailable:
+        return totp_key.MISSING_KEY_MESSAGE
+    return None
+
+
+TOTP_KEY_HINT = "deploy/upgrade.sh la génère ; sinon voir docs/exploitation/configuration.md (RESCO_TOTP_KEY)."
+
+
+def check_totp_key(app_configs=None, **kwargs):
+    """Contrôle Django (manage.py check, migrate…) de la clé RESCO_TOTP_KEY, en production et en recette.
+
+    - AVERTISSEMENT resco.W102 si elle manque (une erreur bloquerait aussi une restauration de secours) : sans
+      elle, aucun secret de double authentification ne peut être lu ni écrit ;
+    - AVERTISSEMENT resco.W103 si elle est identique à RESCO_SECRET_KEY ou RESCO_LINK_KEY : elle doit pouvoir être
+      changée, sauvegardée et perdue indépendamment des autres.
+    """
+    from django.conf import settings
+
+    problem = _totp_key_problem()
+    if problem:
+        return [checks.Warning(problem, hint=TOTP_KEY_HINT, id="resco.W102")]
+    key = settings.RESCO_TOTP_KEY.strip()
+    if settings.IS_PRODUCTION_LIKE and key in (settings.SECRET_KEY, settings.RESCO_LINK_KEY):
+        return [
+            checks.Warning(
+                "RESCO_TOTP_KEY doit être différente de RESCO_SECRET_KEY et de RESCO_LINK_KEY.",
+                hint="Générez-en une : python3 -c 'import secrets; print(secrets.token_urlsafe(64))'.",
+                id="resco.W103",
+            )
+        ]
+    return []
+
+
+def check_totp_key_deploy(app_configs=None, **kwargs):
+    """« manage.py check --deploy » (scripts/check_deploy.sh, recette) : ERREUR resco.E102 si la clé manque."""
+    problem = _totp_key_problem()
+    return [checks.Error(problem, hint=TOTP_KEY_HINT, id="resco.E102")] if problem else []
+
+
 class AccountsConfig(AppConfig):
     name = "accounts"
     verbose_name = "Connexion des agents"
@@ -34,3 +83,5 @@ class AccountsConfig(AppConfig):
 
         dummy_password_hash()
         checks.register(check_ldap_configuration)
+        checks.register(check_totp_key, checks.Tags.security)
+        checks.register(check_totp_key_deploy, checks.Tags.security, deploy=True)
