@@ -16,8 +16,8 @@
               {% if ldap_suspended %}<span class="status-badge failed">Accès par l'annuaire suspendu jusqu'à {{ account.ldap_locked_until|date:"H:i" }}</span>{% endif %}
             </dd>
           </div>
-          {% if ldap_enabled or not account.is_local %}
-            <div><dt>Mode de connexion</dt><dd>{{ account.get_auth_source_display }}{% if external_id_short %} (entrée {{ external_id_short }}){% endif %}</dd></div>
+          {% if ldap_enabled or oidc_enabled or not account.is_local %}
+            <div><dt>Mode de connexion</dt><dd>{{ account.get_auth_source_display }}{% if external_id_short %} ({% if account.auth_source == "oidc" %}identifiant{% else %}entrée{% endif %} {{ external_id_short }}){% endif %}</dd></div>
           {% endif %}
           <div><dt>Double authentification</dt><dd>{% if account.has_mfa %}Activée{% else %}Pas encore configurée{% endif %}</dd></div>
           <div><dt>Dernière connexion</dt><dd>{% if account.last_login %}{{ account.last_login|local_day }} à {{ account.last_login|local_time }}{% else %}Jamais{% endif %}</dd></div>
@@ -42,7 +42,8 @@
         <section class="form-section" aria-labelledby="mode-title">
           <h2 id="mode-title">Connexion</h2>
           {% include "administration/admin_field.html" with field=form.auth_mode %}
-          {% include "administration/admin_field.html" with field=form.directory_address %}
+          {% if form.directory_address %}{% include "administration/admin_field.html" with field=form.directory_address %}{% endif %}
+          {% if form.oidc_subject %}{% include "administration/admin_field.html" with field=form.oidc_subject %}{% endif %}
         </section>
       {% endif %}
 
@@ -86,7 +87,7 @@
             </li>
           {% elif can_invite %}
             <li>
-              <div><strong>Renvoyer l'e-mail d'activation</strong><p>Cette personne n'a pas encore activé son compte. Un nouveau lien lui est envoyé par e-mail&nbsp;: elle y saisira le mot de passe de sa session, puis configurera sa double authentification.</p></div>
+              <div><strong>Renvoyer l'e-mail d'activation</strong><p>Cette personne n'a pas encore activé son compte. Un nouveau lien lui est envoyé par e-mail&nbsp;: elle y {% if account.auth_source == "oidc" %}se connectera avec son compte Microsoft{% else %}saisira le mot de passe de sa session{% endif %}, puis configurera sa double authentification.</p></div>
               <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Renvoyer l'e-mail d'activation</button></form>
             </li>
           {% endif %}
@@ -98,18 +99,34 @@
           {% endif %}
           {% if can_unlock %}
             <li>
-              <div><strong>Débloquer le compte</strong><p>Le compte est verrouillé après plusieurs échecs de connexion. Cette action le rouvre aussitôt.{% if not account.is_local %} Si l'accès par l'annuaire est suspendu après des mots de passe refusés, un seul nouvel essai est rendu, pour ne pas faire verrouiller le compte dans l'annuaire.{% endif %}</p></div>
+              <div><strong>Débloquer le compte</strong><p>Le compte est verrouillé après plusieurs échecs de connexion. Cette action le rouvre aussitôt.{% if account.auth_source == "ldap" %} Si l'accès par l'annuaire est suspendu après des mots de passe refusés, un seul nouvel essai est rendu, pour ne pas faire verrouiller le compte dans l'annuaire.{% endif %}</p></div>
               <form method="post" action="{% url 'administration:user_unlock' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Débloquer le compte</button></form>
             </li>
           {% endif %}
           {% if can_ldap_link %}
             <li>
-              {% if account.is_local %}
+              {% if account.auth_source != "ldap" %}
                 <div><strong>Relier à l'annuaire</strong><p>La personne se connectera avec le mot de passe de sa session, vérifié par l'annuaire de la collectivité. Une confirmation vous sera demandée.</p></div>
               {% else %}
                 <div><strong>Relier de nouveau à l'annuaire</strong><p>Si l'entrée de l'annuaire a été recréée, ou si le compte a été relié à la mauvaise entrée. Une confirmation vous sera demandée.</p></div>
               {% endif %}
               <a class="button secondary" href="{% url 'administration:user_ldap_link' pk=account.pk %}">Relier&hellip;</a>
+            </li>
+          {% endif %}
+          {% if can_oidc_link %}
+            <li>
+              {% if account.auth_source == "oidc" %}
+                <div><strong>Relier à un autre compte Microsoft</strong><p>Si le compte a été relié au mauvais compte Microsoft, ou si celui-ci a été recréé. La double authentification sera réinitialisée et un e-mail d'activation envoyé. Une confirmation vous sera demandée.</p></div>
+              {% else %}
+                <div><strong>Relier au compte Microsoft</strong><p>La personne se connectera sur la page de Microsoft, avec son compte de la collectivité. Elle activera son accès par un lien reçu par e-mail. Une confirmation vous sera demandée.</p></div>
+              {% endif %}
+              <a class="button secondary" href="{% url 'administration:user_oidc_link' pk=account.pk %}">Relier&hellip;</a>
+            </li>
+          {% endif %}
+          {% if can_oidc_unlink %}
+            <li>
+              <div><strong>Repasser en compte local</strong><p>La personne choisira un mot de passe propre à cette application, grâce à une invitation envoyée par e-mail. Utile si Microsoft est indisponible pour elle. Une confirmation vous sera demandée.</p></div>
+              <a class="button secondary" href="{% url 'administration:user_oidc_unlink' pk=account.pk %}">Repasser en local&hellip;</a>
             </li>
           {% endif %}
           {% if can_ldap_unlink %}

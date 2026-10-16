@@ -28,6 +28,43 @@ NBSP = " "
 
 EMAIL_TAKEN = "Un compte existe déjà avec cette adresse e-mail."
 
+# Identifiant du compte Microsoft d'un agent (connexion OIDC, docs/cadrage/06-connexion-oidc.md, O8).
+OIDC_ID_INVALID = (
+    "Saisissez l'«\u00a0ID d'objet\u00a0» de l'agent tel que l'affiche le centre d'administration Microsoft Entra, "
+    "par exemple 00000000-0000-0000-0000-000000000000."
+)
+OIDC_ID_HELP = (
+    "Fourni par la DSI (centre d'administration Microsoft Entra, fiche de l'utilisateur, «\u00a0ID d'objet\u00a0»). "
+    "L'application ne peut pas le vérifier\u00a0: la personne activera son accès par un lien reçu par e-mail, en se "
+    "connectant avec ce compte Microsoft, puis enregistrera son téléphone."
+)
+
+
+def oidc_subject_field(required):
+    """Champ « ID d'objet Microsoft Entra » (hors modèle)."""
+    return forms.CharField(
+        label="ID d'objet du compte Microsoft",
+        required=required,
+        max_length=64,
+        help_text=OIDC_ID_HELP,
+        error_messages={"required": OIDC_ID_INVALID},
+        widget=forms.TextInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
+    )
+
+
+def find_oidc_id(form, field, text, account_pk=None):
+    """Identifiant épinglé tiré de la saisie, s'il est valable et libre ; sinon ajoute l'erreur et renvoie ""."""
+    external_id = account_services.oidc_external_id(text or "")
+    if not external_id:
+        form.add_error(field, OIDC_ID_INVALID)
+        return ""
+    others = StaffUser.objects.filter(auth_source=Source.OIDC, external_id=external_id).exclude(pk=account_pk)
+    if others.exists():
+        form.add_error(field, account_services.OIDC_ID_ALREADY_LINKED)
+        return ""
+    return external_id
+
+
 # Réponses à la recherche de l'entrée d'un agent dans l'annuaire (section 9.2).
 DIRECTORY_NOT_FOUND = (
     "Aucune entrée de l'annuaire ne correspond à cette adresse (ou l'agent n'est pas dans le groupe d'accès)."
@@ -222,6 +259,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
     AUTH_MODES = [
         (Source.LOCAL, "Compte local\u00a0: la personne choisit son mot de passe grâce à une invitation par e-mail"),
         (Source.LDAP, "Annuaire de la collectivité\u00a0: la personne se connecte avec le mot de passe de sa session"),
+        (Source.OIDC, "Compte Microsoft de la collectivité\u00a0: la personne se connecte sur la page de Microsoft"),
     ]
 
     class Meta:
@@ -304,8 +342,16 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         self.fields["teacher"].empty_label = "Aucun"
         # Entrée de l'annuaire trouvée par clean() à la création d'un compte de l'annuaire (sinon None).
         self.directory_entry = None
-        if self.original["pk"] is None and account_services.directory_enabled():
+        # Compte Microsoft (OIDC) : identifiant épinglé calculé par clean() à la création (sinon "").
+        self.oidc_external_id = ""
+        creation = self.original["pk"] is None
+        if creation and (account_services.directory_enabled() or account_services.oidc_enabled()):
             self._add_directory_fields()
+        elif self.instance.auth_source == Source.OIDC:
+            self.fields["email"].help_text = (
+                "C'est l'adresse où part l'e-mail d'activation. La modifier ne change pas le compte Microsoft relié "
+                "à ce compte."
+            )
         elif not self.instance.is_local:
             self.fields["email"].help_text = (
                 "C'est l'identifiant de connexion, et l'adresse où part l'e-mail d'activation. La modifier ne change "
@@ -319,14 +365,25 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             "C'est l'identifiant de connexion. L'invitation (compte local) ou l'e-mail d'activation (compte de "
             "l'annuaire) est envoyé à cette adresse."
         )
+        enabled = {
+            Source.LOCAL: True,
+            Source.LDAP: account_services.directory_enabled(),
+            Source.OIDC: account_services.oidc_enabled(),
+        }
         self.fields["auth_mode"] = forms.ChoiceField(
             label="Mode de connexion",
-            choices=self.AUTH_MODES,
+            choices=[(value, label) for value, label in self.AUTH_MODES if enabled[value]],
             initial=Source.LOCAL,
             widget=forms.RadioSelect,
             help_text="Il se change ensuite depuis la fiche du compte. Un administrateur a toujours un compte local.",
             error_messages={"required": "Choisissez le mode de connexion.", "invalid_choice": "Mode inconnu."},
         )
+        if enabled[Source.OIDC]:
+            self.fields["oidc_subject"] = oidc_subject_field(required=False)
+            self.fields["oidc_subject"].help_text = "Pour un compte Microsoft seulement. " + OIDC_ID_HELP
+        if not enabled[Source.LDAP]:
+            self._link_fields()
+            return
         self.fields["directory_address"] = forms.EmailField(
             label="Adresse dans l'annuaire",
             required=False,
@@ -415,6 +472,12 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
 
         if cleaned.get("auth_mode") == Source.LDAP:
             self._clean_directory_entry(cleaned)
+        elif cleaned.get("auth_mode") == Source.OIDC:
+            # Un administrateur a toujours un compte local ; sinon l'identifiant saisi doit être valable et libre.
+            if cleaned["role"] == Role.ADMIN:
+                self.add_error("auth_mode", account_services.ADMIN_MUST_BE_LOCAL)
+            else:
+                self.oidc_external_id = find_oidc_id(self, "oidc_subject", cleaned.get("oidc_subject"))
         return cleaned
 
     def _clean_directory_entry(self, cleaned):
@@ -444,6 +507,9 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         entry = self.directory_entry
         if entry is not None and others.filter(auth_source=Source.LDAP, external_id=entry.external_id).exists():
             self.add_error("directory_address", account_services.ENTRY_ALREADY_LINKED)
+            return True
+        if self.oidc_external_id and others.filter(auth_source=Source.OIDC, external_id=self.oidc_external_id).exists():
+            self.add_error("oidc_subject", account_services.OIDC_ID_ALREADY_LINKED)
             return True
         not_local = StaffUser.objects.filter(pk=self.original["pk"]).exclude(auth_source=Source.LOCAL)
         if self.cleaned_data["role"] == Role.ADMIN and not_local.exists():
@@ -549,12 +615,33 @@ class DirectoryLinkForm(AccessibleFormMixin, forms.Form):
         self.entry = None
         self.initial.setdefault("address", account.email)
         # Cochée par défaut pour un nouveau rattachement : la personne derrière l'entrée a peut-être changé.
-        self.initial.setdefault("reset_mfa", not account.is_local)
+        self.initial.setdefault("reset_mfa", account.auth_source == Source.LDAP)
 
     def clean(self):
         cleaned = super().clean()
         if not self.errors:
             self.entry = find_directory_entry(self, "address", cleaned["address"], account_pk=self.account.pk)
+        return cleaned
+
+
+class OidcLinkForm(AccessibleFormMixin, forms.Form):
+    """Page « Relier au compte Microsoft » (connexion OIDC) : l'« ID d'objet » de l'agent, fourni par la DSI.
+
+    L'identifiant épinglé calculé est gardé dans `self.external_id` ; c'est la vue qui fait la bascule. Un nouvel
+    identifiant réinitialise toujours la double authentification (accounts.services.switch_auth_source).
+    """
+
+    def __init__(self, *args, account, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account = account
+        self.external_id = ""
+        self.fields["subject"] = oidc_subject_field(required=True)
+        self._link_fields()
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.errors:
+            self.external_id = find_oidc_id(self, "subject", cleaned.get("subject"), account_pk=self.account.pk)
         return cleaned
 
 

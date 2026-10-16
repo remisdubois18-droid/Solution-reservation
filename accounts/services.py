@@ -153,7 +153,7 @@ def reset_mfa(user, by=None, request=None):
         # Le téléphone est peut-être perdu ou volé : on déconnecte l'agent partout.
         closed = end_sessions(user)
         security.log_event("mfa_reset", request, user=user, by=getattr(by, "pk", None), sessions_closed=closed)
-        activation = _activation_possible(user)
+        activation = activation_possible(user)
         if activation:
             send_invitation(user, request)
     return activation
@@ -208,7 +208,7 @@ def unlock(user, by=None, request=None):
 # ---------------------------------------------------------------------------
 
 
-def _activation_possible(user):
+def activation_possible(user):
     """Un e-mail d'activation peut-il partir pour ce compte non local (fonction de sa source activée) ?"""
     if user.auth_source == StaffUser.AuthSource.LDAP:
         return directory_enabled()
