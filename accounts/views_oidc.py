@@ -125,13 +125,28 @@ def _log_alert(kind, request, user=None, detail=""):
         security.log_event(kind, request, user=user, **{_ALERT_DETAIL.get(kind, "detail"): detail})
 
 
+def _allow_provider_form_action(response):
+    """Élargit la directive CSP form-action de cette page à l'hôte du fournisseur.
+
+    Le bouton envoie un formulaire (POST) dont la réponse redirige vers Microsoft : Chrome applique alors la
+    directive form-action DE LA PAGE QUI CONTIENT LE FORMULAIRE à la redirection, et la bloquerait avec
+    « form-action 'self' ». Seules les pages du bouton sont concernées ; le middleware ne remplace pas un en-tête
+    déjà posé. Configuration fautive : aucune origine ajoutée (le départ affichera de toute façon un refus).
+    """
+    origin = oidc.authorization_origin()
+    if origin:
+        policy = SecurityHeadersMiddleware.BASE_POLICY.replace("form-action 'self'", f"form-action 'self' {origin}")
+        response["Content-Security-Policy"] = f"{policy}; frame-ancestors 'none'"
+    return response
+
+
 def _page(request, errors=(), next_url=None, status=200):
     """Page « Connexion avec le compte Microsoft », avec d'éventuels messages d'erreur."""
     form = _form()
     for error in errors:
         form.add_error(None, error)
     context = {"form": form, "next_url": next_url, "provider_is_entra": oidc.is_entra()}
-    return render(request, "accounts/oidc_login.html", context, status=status)
+    return _allow_provider_form_action(render(request, "accounts/oidc_login.html", context, status=status))
 
 
 def _start(request, flow_extra, error_next_url=None):
@@ -153,13 +168,7 @@ def _start(request, flow_extra, error_next_url=None):
     }
     # Les plus anciennes tentatives (les premières insérées) sont oubliées au-delà de MAX_FLOWS.
     request.session[SESSION_FLOWS] = dict(list(flows.items())[-MAX_FLOWS:])
-    response = redirect(result.url)
-    # Chrome applique la directive form-action à la redirection qui suit l'envoi d'un formulaire : elle est élargie
-    # à l'hôte du fournisseur, sur cette seule réponse (le middleware ne remplace pas un en-tête déjà posé).
-    origin = oidc.authorization_origin()
-    policy = SecurityHeadersMiddleware.BASE_POLICY.replace("form-action 'self'", f"form-action 'self' {origin}")
-    response["Content-Security-Policy"] = f"{policy}; frame-ancestors 'none'"
-    return response
+    return redirect(result.url)
 
 
 @oidc_required
@@ -174,7 +183,7 @@ def oidc_login(request):
         return _page(request, next_url=next_url)
     if not security.allow(f"oidc-ip:{_ip(request)}", OIDC_IP_LIMIT, RATE_WINDOW_SECONDS):
         context = {"form": _form(), "next_url": next_url, "provider_is_entra": oidc.is_entra()}
-        return _too_many(request, "accounts/oidc_login.html", context, "oidc")
+        return _allow_provider_form_action(_too_many(request, "accounts/oidc_login.html", context, "oidc"))
     return _start(request, {"purpose": "login", "next": next_url or ""}, next_url)
 
 
@@ -193,12 +202,12 @@ def oidc_activation(request, uidb64, token):
         return _invalid_link(request, "oidc_activation", invitation=True)
     template = "accounts/oidc_activation.html"
     if request.method != "POST":
-        return render(request, template, {"form": _form(), "link_user": user})
+        return _allow_provider_form_action(render(request, template, {"form": _form(), "link_user": user}))
     context = {"form": _form(), "link_user": user}
     if not security.allow(f"oidc-ip:{_ip(request)}", OIDC_IP_LIMIT, RATE_WINDOW_SECONDS):
-        return _too_many(request, template, context, "oidc")
+        return _allow_provider_form_action(_too_many(request, template, context, "oidc"))
     if not security.allow(f"oidc-activation:{user.pk}", OIDC_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
-        return _too_many(request, template, context, "oidc-activation")
+        return _allow_provider_form_action(_too_many(request, template, context, "oidc-activation"))
     return _start(request, {"purpose": "activation", "uid": uidb64, "token": token})
 
 

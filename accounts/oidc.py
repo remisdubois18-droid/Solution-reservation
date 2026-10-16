@@ -879,14 +879,25 @@ class _Connection(http.client.HTTPSConnection):
     (le proxy ne voit ni le code, ni le secret, ni le jeton).
     """
 
-    def __init__(self, host, port, address, context, timeout, tunnel=False):
-        super().__init__(host, port, timeout=timeout, context=context)
-        self._resco_address = address
+    def __init__(self, host, port, addresses, context, budget, tunnel=False):
+        super().__init__(host, port, timeout=budget.timeout(), context=context)
+        self._resco_addresses = addresses
         self._resco_context = context
+        self._resco_budget = budget
         self._resco_tunnel = tunnel
 
     def connect(self):
-        sock = socket.create_connection(self._resco_address, self.timeout)
+        # Chaque adresse du nom est essayée à son tour (IPv6 puis IPv4, par exemple, si la VM n'a pas de route IPv6),
+        # tant que le budget de temps le permet. La dernière erreur est remontée.
+        error = OSError("aucune adresse")
+        for address in self._resco_addresses:
+            try:
+                sock = socket.create_connection(address, self._resco_budget.timeout())
+                break
+            except OSError as exc:
+                error = exc
+        else:
+            raise error
         try:
             if self._resco_tunnel:
                 _open_tunnel(sock, self.host, self.port)
@@ -937,7 +948,7 @@ def _resolve_within(host, port, budget):
     worker.join(timeout)
     if not found:
         raise _Refusal(UNAVAILABLE, "dns", breaker=True)
-    return found[0]
+    return list(found[:4])  # quatre adresses au plus : chacune peut coûter un délai d'ouverture
 
 
 @sensitive_variables("body")
@@ -956,14 +967,12 @@ def _request(config, url, budget, body=None):
     target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     # Avec un proxy sortant, c'est son nom qui est résolu ici ; celui du fournisseur l'est par le proxy.
     connect_host, connect_port = config.proxy or (config.host, config.port)
-    address = _resolve_within(connect_host, connect_port, budget)
+    addresses = [(ip, connect_port) for ip, _port in _resolve_within(connect_host, connect_port, budget)]
     try:
         context = _ssl_context(config)
     except (OSError, ssl.SSLError, ValueError) as error:
         raise _Refusal(MISCONFIGURED, "config") from error
-    connection = _Connection(
-        config.host, config.port, (address[0], connect_port), context, budget.timeout(), tunnel=bool(config.proxy)
-    )
+    connection = _Connection(config.host, config.port, addresses, context, budget, tunnel=bool(config.proxy))
     headers = {"Accept": "application/json", "User-Agent": "resco"}
     if body is not None:
         headers["Content-Type"] = "application/x-www-form-urlencoded"

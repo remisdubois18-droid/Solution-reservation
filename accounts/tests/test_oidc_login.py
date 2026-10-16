@@ -60,15 +60,22 @@ class StartTests(OidcTestCase):
         # Le secret client ne part jamais vers le navigateur.
         self.assertNotIn(CLIENT_SECRET, location)
 
-    def test_la_csp_autorise_la_redirection_vers_le_fournisseur_seulement(self):
-        response = self.start_login()
-        policy = response["Content-Security-Policy"]
-        self.assertIn(f"form-action 'self' https://login.microsoftonline.com:{self.provider.port};", policy)
+    def test_la_page_du_bouton_autorise_la_redirection_vers_le_fournisseur(self):
+        # Chrome applique la directive form-action de la page QUI CONTIENT le formulaire à la redirection qui suit
+        # son envoi (vérifié dans e2e/oidc.cjs) : c'est cette page qui doit nommer l'hôte du fournisseur.
+        origin = f"https://login.microsoftonline.com:{self.provider.port}"
+        page = self.client.get(reverse("accounts:oidc_login"))
+        policy = page["Content-Security-Policy"]
+        self.assertIn(f"form-action 'self' {origin};", policy)
         self.assertIn("frame-ancestors 'none'", policy)
         self.assertIn("script-src 'self'", policy)
-        # Les autres pages gardent form-action 'self'.
-        page = self.client.get(reverse("accounts:oidc_login"))
-        self.assertIn("form-action 'self';", page["Content-Security-Policy"])
+        # Page d'erreur (même bouton) : idem.
+        self.provider.status_override = {"openid-configuration": 500}
+        self.assertIn(origin, self.start_login()["Content-Security-Policy"])
+
+    def test_les_autres_pages_gardent_form_action_self(self):
+        for name in ("accounts:login", "accounts:password_reset_request"):
+            self.assertIn("form-action 'self';", self.client.get(reverse(name))["Content-Security-Policy"])
 
     def test_depart_en_get_ne_part_pas(self):
         response = self.client.get(reverse("accounts:oidc_login"))
@@ -648,6 +655,12 @@ class ProviderFailureTests(OidcTestCase):
         # Adresse de bouclage où rien n'écoute : connexion refusée.
         with mock.patch.object(oidc, "_resolve", lambda host, port: [("127.0.0.2", port)]):
             self.assert_start_refused(OIDC_UNAVAILABLE_MESSAGE, "oidc_unavailable", "cause", "network")
+
+    def test_adresse_suivante_essayee(self):
+        # Première adresse injoignable (par exemple IPv6 sans route), seconde joignable : la connexion aboutit.
+        addresses = lambda host, port: [("127.0.0.2", port), ("127.0.0.1", port)]  # noqa: E731
+        with mock.patch.object(oidc, "_resolve", addresses):
+            self.assertEqual(self.start_login().status_code, 302)
 
     def test_autorite_inconnue(self):
         from accounts.tests.oidc_provider import DATA
