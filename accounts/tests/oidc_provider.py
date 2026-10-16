@@ -59,7 +59,14 @@ def make_jwt(header, claims, key, signature=None):
 
 def jwk(name, kid=None, **extra):
     key = KEYS[name]
-    return {"kty": "RSA", "use": "sig", "kid": kid or name, "n": int_b64url(key["n"]), "e": int_b64url(key["e"]), **extra}
+    return {
+        "kty": "RSA",
+        "use": "sig",
+        "kid": kid or name,
+        "n": int_b64url(key["n"]),
+        "e": int_b64url(key["e"]),
+        **extra,
+    }
 
 
 class FakeProvider:
@@ -106,7 +113,11 @@ class FakeProvider:
 
     @property
     def base(self):
-        return f"https://{self.host}:{self.port}/{self.tenant_id}" if self.tenant_id else f"https://{self.host}:{self.port}"
+        return (
+            f"https://{self.host}:{self.port}/{self.tenant_id}"
+            if self.tenant_id
+            else f"https://{self.host}:{self.port}"
+        )
 
     def discovery(self):
         document = {
@@ -198,7 +209,11 @@ class FakeProvider:
         verifier = form.get("code_verifier", "")
         if b64url(hashlib.sha256(verifier.encode()).digest()) != request.get("code_challenge"):
             return 400, {"error": "invalid_grant"}
-        return 200, {"token_type": "Bearer", "access_token": "jeton-acces-non-utilise", "id_token": self.id_token(request)}
+        return 200, {
+            "token_type": "Bearer",
+            "access_token": "jeton-acces-non-utilise",
+            "id_token": self.id_token(request),
+        }
 
     # --- serveur --------------------------------------------------------------------------------------
 

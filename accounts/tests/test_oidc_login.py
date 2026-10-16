@@ -709,7 +709,9 @@ class ActivationTests(OidcTestCase):
 
         user = user or self.agent
         uid = urlsafe_base64_encode(force_bytes(user.pk))
-        return reverse("accounts:oidc_activation", kwargs={"uidb64": uid, "token": default_token_generator.make_token(user)})
+        return reverse(
+            "accounts:oidc_activation", kwargs={"uidb64": uid, "token": default_token_generator.make_token(user)}
+        )
 
     def test_page_d_activation(self):
         response = self.client.get(self.activation_url())
@@ -772,7 +774,9 @@ class ActivationTests(OidcTestCase):
         from django.utils.http import urlsafe_base64_encode
 
         uid = urlsafe_base64_encode(force_bytes(self.agent.pk))
-        url = reverse("accounts:invitation", kwargs={"uidb64": uid, "token": default_token_generator.make_token(self.agent)})
+        url = reverse(
+            "accounts:invitation", kwargs={"uidb64": uid, "token": default_token_generator.make_token(self.agent)}
+        )
         self.assertContains(self.client.get(url), "plus valable")
 
     def test_lien_d_un_compte_local_inerte(self):
@@ -1026,7 +1030,9 @@ class ProxyTests(OidcTestCase):
             response = self.full_login()
         self.assertRedirects(response, reverse("accounts:mfa_verify"), fetch_redirect_response=False)
         self.assertTrue(self.tunnels)
-        self.assertTrue(all(line == f"CONNECT login.microsoftonline.com:{self.provider.port} HTTP/1.1" for line in self.tunnels))
+        self.assertTrue(
+            all(line == f"CONNECT login.microsoftonline.com:{self.provider.port} HTTP/1.1" for line in self.tunnels)
+        )
         self.assertEqual(set(self.resolved), {"proxy.resco.test"})
         self.assertTrue(agent.pk)
 

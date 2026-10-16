@@ -25,8 +25,8 @@ urlpatterns = [
     path("comptes/<int:pk>/relier-annuaire", views.user_ldap_link, name="user_ldap_link"),
     path("comptes/<int:pk>/repasser-en-local", views.user_ldap_unlink, name="user_ldap_unlink"),
     # Connexion par le compte Microsoft de la collectivité (docs/cadrage/06-connexion-oidc.md, O8)
-    path("comptes/<int:pk>/relier-microsoft", views_oidc.user_oidc_link, name="user_oidc_link"),
-    path("comptes/<int:pk>/repasser-en-local-microsoft", views_oidc.user_oidc_unlink, name="user_oidc_unlink"),
+    path("comptes/<int:pk>/microsoft/relier", views_oidc.user_oidc_link, name="user_oidc_link"),
+    path("comptes/<int:pk>/microsoft/repasser-en-local", views_oidc.user_oidc_unlink, name="user_oidc_unlink"),
     # Professeurs
     path("professeurs", views.teachers, name="teachers"),
     path("professeurs/nouveau", views.teacher_create, name="teacher_create"),
