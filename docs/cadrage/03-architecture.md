@@ -137,26 +137,25 @@ Le code est écrit par l'IA. Pour qu'il reste fiable et reprenable :
 | Mainteneur désigné (agent de la DSI ou prestataire), avec l'IA ; le porteur contribue « au mieux », sans obligation | Valider les mises à jour de Django proposées automatiquement (environ une par mois), une fois les tests au vert ; installer en recette puis en production avec le guide (la DSI seule installe en production). | Environ 1 h par mois. |
 | Mainteneur désigné, avec l'IA | Passage à Django 6.2 LTS entre avril 2027 et avril 2028. | Une à deux journées. |
 
-**Risque résiduel à écrire dans l'homologation :** une seule personne, non développeuse, sans suppléant, porte l'application. Parade : un mainteneur nommé (agent de la DSI ou prestataire) est désigné avant la mise en ligne (condition de l'article 19 de la convention), et la licence donne à la collectivité le droit de faire maintenir le code par un tiers, avec une documentation suffisante pour cela.
+**Risque résiduel à écrire dans l'homologation :** une seule personne, non développeuse, sans suppléant, porte l'application. Parade : désigner un mainteneur (agent de la DSI ou prestataire) avant la mise en ligne (recommandé), et la licence donne à la collectivité le droit de faire maintenir le code par un tiers, avec une documentation suffisante pour cela.
 
 ## 5. Propriété du code, licence et convention avec la collectivité
 
 **Décision du porteur (16/10/2026) :** le produit n'appartient pas à la collectivité ; elle a seulement le droit de l'utiliser gratuitement. Le code, la documentation, les textes et le schéma de données restent la **propriété exclusive du porteur** (ENF-02). Il n'y a donc **ni licence libre (ni MIT, ni GPL), ni cession**. Les composants tiers (Django, psycopg, etc.) gardent leur propre licence (`THIRD-PARTY-NOTICES.md`). Le dépôt GitHub est privé.
 
-Le porteur étant **agent contractuel de la collectivité**, la licence seule ne suffit pas : l'article L113-9 du code de la propriété intellectuelle donne en principe à l'employeur les droits sur un logiciel créé par un agent « dans l'exercice de ses fonctions ou d'après les instructions de son employeur », sauf stipulation contraire. Il faut donc une **convention écrite, acceptée par la collectivité par délibération**. Elle protège aussi le porteur. Les textes sont dans `docs/juridique/` (guide : `docs/juridique/README.md`) et `LICENSE`, et **doivent être relus par le service juridique de la collectivité** avant signature.
+Le porteur étant **agent contractuel de la collectivité**, la licence s'accompagne d'une **convention écrite** : l'article L113-9 du code de la propriété intellectuelle donne en principe à l'employeur les droits sur un logiciel créé par un agent « dans l'exercice de ses fonctions ou d'après les instructions de son employeur », sauf stipulation contraire. Le porteur y déclare avoir développé le logiciel à titre personnel, sur son temps personnel, hors de ses missions et sans instruction, et la collectivité reconnaît qu'il en reste propriétaire. Les textes sont dans `docs/juridique/` (guide : `docs/juridique/README.md`) et `LICENSE`, et **doivent être relus par le service juridique de la collectivité** avant signature.
 
 Contenu de la licence et de la convention :
 
-1. **Droit d'utilisation gratuit et durable**, non exclusif, pour la durée de protection des droits, irrévocable sauf manquement grave non réparé ; limité aux besoins du Conservatoire de Montluçon. Pas de vente, de publication, de sous-licence ni de mise à disposition d'autres organismes sans accord écrit du porteur (mutualisation possible, au choix du porteur).
-2. **Droit de faire modifier, maintenir et héberger** le code par la DSI ou un prestataire, y compris si le porteur n'est plus disponible, sans avoir à le justifier ; aucun retour obligatoire des modifications vers le porteur (une contrepartie exposerait à une requalification en marché public).
-3. **Remise du code source et de la documentation** à la DSI à chaque version, dans un dépôt contrôlé par la collectivité (copie de référence), avec un bordereau et une reconstruction de l'archive par la DSI ou le mainteneur.
-4. **Absence de garantie et limitation de responsabilité** du porteur, qui fournit le logiciel gracieusement ; aucune obligation de support (engagements « au mieux » seulement).
-5. **Données** : la collectivité en est propriétaire et responsable de traitement ; export complet en formats ouverts garanti. Par défaut, le porteur n'accède à aucune donnée de production ; un accès éventuel exige un avenant (clause de sous-traitance de l'article 28 du RGPD en modèle).
-6. **Déclaration de l'agent et vérification par l'employeur** : développement hors fonctions, hors instructions, hors temps de service et avec des moyens propres, avec relevé daté et dossier de preuve ; stipulation de la collectivité que les droits restent au porteur (L113-9) ; déport du porteur dans les décisions de la collectivité (adoption, homologation, budget) ; déclaration du cumul d'activités ; **aucune rémunération** (une maintenance payante serait un contrat distinct soumis à la commande publique, jamais avec le porteur tant qu'il est agent) ; le porteur n'est ni administrateur de l'application en production ni interlocuteur de la DSI.
-7. **Conditions préalables à la mise en production** : mainteneur nommé, revue de sécurité indépendante, homologation, décision du DPO, audit ou déclaration d'accessibilité, assurance.
-8. **Connexion à l'annuaire de la collectivité (LDAP)** : fonction facultative, développée sans commande ni instruction de la collectivité, de préférence par authentification déléguée (OIDC, SAML ou CAS) ; une liaison LDAP directe n'est mise en service qu'après homologation, avec connexion chiffrée, compte de service en lecture seule et double authentification maintenue (convention, article 12).
+1. **Droit d'utilisation gratuit et durable**, non exclusif, pour la durée de protection des droits, irrévocable sauf manquement grave non réparé ; limité aux besoins du Conservatoire de Montluçon. Pas de vente, de publication, de sous-licence ni de mise à disposition d'autres organismes sans accord écrit du porteur.
+2. **Droit de faire modifier, maintenir et héberger** le code par la DSI ou un prestataire, à tout moment, notamment si le porteur n'est plus disponible.
+3. **Remise du code source et de la documentation** à chaque version, avec un bordereau, dans un dépôt contrôlé par la collectivité.
+4. **Gratuité** : aucune somme versée, dans un sens comme dans l'autre.
+5. **Absence de garantie et limitation de responsabilité** du porteur ; aucune obligation de support (propositions de versions et de corrections « au mieux »).
+6. **Données** : la collectivité en est propriétaire et responsable de traitement ; export complet en formats ouverts. Par défaut, le porteur n'accède à aucune donnée de production (un accès éventuel passerait par un avenant conforme à l'article 28 du RGPD).
+7. **Sécurité** : la collectivité décide de la mise en service après son homologation (RSSI) et l'avis du DPO.
 
-**Ordre des étapes :** revue juridique, protocole de remise provisoire (avant la recette), délibération, signature de la convention et de la licence, conditions de l'article 19, ouverture. Rien ne s'ouvre en production avant la signature.
+**Ordre des étapes :** relecture juridique, formalités internes de la collectivité (décision ou délibération si ses règles l'exigent), signature, ouverture. Avant la signature, la DSI peut installer le logiciel en recette avec des données fictives ; rien ne s'ouvre en production avant la signature.
 
 ## 6. Plan
 
@@ -171,7 +170,7 @@ Le développement est rapide : **de l'ordre d'une à deux semaines de travail** 
 | Essais par les agents en recette, corrections | Agents + IA | 1 semaine |
 | Revue de sécurité, mentions RGPD, registre, déclaration d'accessibilité (rédigées par l'IA, validées par le RSSI et le DPO) | RSSI, DPO | 1 à 2 semaines, en parallèle |
 | Décision d'homologation (provisoire 6 mois possible) | Autorité de la collectivité | Variable |
-| Revue juridique, délibération, signature de la licence et de la convention (protocole de remise provisoire signé avant la recette) | Collectivité (juridique, assemblée) + porteur | Variable : dépend du calendrier de l'assemblée ; à engager **tout de suite**, nécessaire avant l'ouverture |
+| Relecture juridique et signature de la licence et de la convention | Collectivité (juridique) + porteur | Variable : à engager **tôt**, nécessaire avant l'ouverture |
 
 Une ouverture **début décembre 2026** est possible si la DSI fournit la VM vers le 20 novembre. La connexion par l'annuaire de la collectivité (SSO) est la seule fonction repoussée, parce qu'elle dépend de la DSI ; elle s'ajoute plus tard sans refonte.
 
@@ -181,7 +180,7 @@ Une ouverture **début décembre 2026** est possible si la DSI fournit la VM ver
 |---|---|---|
 | Pas de suppléant, porteur non développeur | Application qui vieillit sans correctifs | Mises à jour automatisées et testées, documentation de reprise, convention avec droit de faire maintenir par un tiers. |
 | Code produit par IA sans relecture humaine | Faille non détectée | Tests automatiques poussés, scans, revue par le RSSI ; test d'intrusion dès qu'un budget existe. |
-| Propriété du code floue | Refus d'hébergement ou litige | Licence et convention signées après délibération, avant la mise en production (section 5). |
+| Propriété du code floue | Refus d'hébergement ou litige | Licence et convention signées avant la mise en production (section 5). |
 | VM livrée trop tard | Ouverture repoussée | Demande DSI immédiate. |
 | Formulaire ouvert à tous sans quota | Agenda rempli de fausses réservations | Anti-robot (un ralentisseur, pas une barrière), limitation de débit par IP (adresses IPv6 regroupées par /64), annulation individuelle par un agent ; l'annulation en lot par adresse e-mail reste à construire. Quota par e-mail activable plus tard en paramètre, désactivé par défaut. |
 | Réputation de l'adresse d'envoi | E-mails classés en indésirables | Sous-domaine d'envoi avec SPF, DKIM et DMARC. |

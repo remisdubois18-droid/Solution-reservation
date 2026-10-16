@@ -31,12 +31,12 @@ appartiennent à la collectivité et sont exportables en format ouvert. Les comp
 gardent leur propre licence : voir [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 - Licence : [`LICENSE`](LICENSE) (identifiant `LicenseRef-Resco-Usage-Collectivite`).
-- Convention avec la collectivité (titularité, hébergement, données, continuité, déontologie) :
+- Convention avec la collectivité (propriété, gratuité, hébergement, code source, données, continuité) :
   [`docs/juridique/convention-mise-a-disposition.md`](docs/juridique/convention-mise-a-disposition.md). Guide, ordre
   des signatures et champs à remplir : [`docs/juridique/README.md`](docs/juridique/README.md).
 - **La convention et la licence doivent être signées avant toute mise en production** (exigence **ENF-02**). Avant
-  la signature, la licence ne concède aucun droit ; le code ne peut être remis à la DSI qu'à titre provisoire, pour la
-  recette, selon le protocole de l'annexe 7 de la convention. Ces textes sont des projets : ils doivent être relus
+  la signature, la licence ne concède aucun droit ; la DSI peut seulement installer le logiciel en recette, avec des
+  données fictives (article 11.2 de la convention). Ces textes sont des projets : ils doivent être relus
   par le service juridique de la collectivité avant signature.
 
 Le dépôt est privé. Ne le publiez pas et n'installez pas ce logiciel hors du cadre de la convention.
