@@ -16,6 +16,12 @@ Connexion par l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire
                                       bascule local ↔ annuaire, ou nouveau rattachement d'un compte annuaire
 - short_external_id(external_id)    : début de l'identifiant d'entrée, seule forme affichée ou journalisée
 L'administration ne parle jamais à accounts.directory directement : elle passe par ce fichier.
+
+Connexion par le fournisseur d'identité (OIDC, Microsoft Entra ID ; docs/cadrage/06-connexion-oidc.md) :
+- oidc_enabled()                    : la fonction est-elle activée (RESCO_OIDC_ISSUER renseignée) ?
+- oidc_external_id(saisie)          : identifiant épinglé à partir de l'« ID d'objet » saisi (ou "" si invalide)
+- switch_auth_source(…, new_source="oidc", external_id=…) : un NOUVEL identifiant réinitialise toujours la double
+                                      authentification ; l'agent active son compte par le lien reçu par e-mail.
 """
 
 import datetime as dt
@@ -31,7 +37,7 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from accounts import directory
+from accounts import directory, oidc
 from accounts.authentication import LDAP_LEASE_SECONDS, SESSION_USER
 from core import security, timeutils
 from core.models import SiteSettings, StaffUser
@@ -42,6 +48,9 @@ ADMIN_MUST_BE_LOCAL = (
     "Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire tombe en panne."
 )
 DIRECTORY_DISABLED = "La connexion par l'annuaire de la collectivité n'est pas activée sur ce serveur."
+OIDC_DISABLED = "La connexion par le compte Microsoft de la collectivité n'est pas activée sur ce serveur."
+OIDC_ID_ALREADY_LINKED = "Ce compte Microsoft est déjà relié à un autre compte de l'application."
+BAD_OIDC_ID = "Identifiant du compte Microsoft absent ou mal formé."
 ENTRY_ALREADY_LINKED = "Cette entrée de l'annuaire est déjà reliée à un autre compte."
 BAD_EXTERNAL_ID = "Identifiant d'entrée de l'annuaire absent ou mal formé."
 ALREADY_LOCAL = "Ce compte est déjà un compte local."
@@ -84,6 +93,14 @@ def send_invitation(user, request=None):
     if user.is_local:
         _send("staff_invitation", user, _link("invitation", user))
         security.log_event("invitation_sent", request, user=user)
+        return
+    if user.auth_source == StaffUser.AuthSource.OIDC:
+        # Compte Microsoft : même principe (lien d'activation tant que la double authentification n'est pas activée).
+        if not oidc_enabled():
+            raise ValueError(OIDC_DISABLED)
+        link = "" if user.has_mfa else _link("oidc_activation", user)
+        _send("staff_oidc_welcome", user, link)
+        security.log_event("invitation_sent", request, user=user, source=user.auth_source)
         return
     if not directory_enabled():
         raise ValueError(DIRECTORY_DISABLED)
@@ -136,7 +153,7 @@ def reset_mfa(user, by=None, request=None):
         # Le téléphone est peut-être perdu ou volé : on déconnecte l'agent partout.
         closed = end_sessions(user)
         security.log_event("mfa_reset", request, user=user, by=getattr(by, "pk", None), sessions_closed=closed)
-        activation = not user.is_local and directory_enabled()
+        activation = _activation_possible(user)
         if activation:
             send_invitation(user, request)
     return activation
@@ -177,7 +194,7 @@ def unlock(user, by=None, request=None):
         fresh = StaffUser.objects.select_for_update().get(pk=user.pk)
         fresh.failed_logins = 0
         fresh.locked_until = None
-        if not fresh.is_local:
+        if fresh.auth_source == StaffUser.AuthSource.LDAP:
             _give_back_one_ldap_try(fresh)
             fields += ["ldap_failures", "ldap_locked_until"]
         fresh.save(update_fields=fields)
@@ -189,6 +206,25 @@ def unlock(user, by=None, request=None):
 # ---------------------------------------------------------------------------
 # Connexion par l'annuaire de la collectivité (LDAP / Active Directory)
 # ---------------------------------------------------------------------------
+
+
+def _activation_possible(user):
+    """Un e-mail d'activation peut-il partir pour ce compte non local (fonction de sa source activée) ?"""
+    if user.auth_source == StaffUser.AuthSource.LDAP:
+        return directory_enabled()
+    if user.auth_source == StaffUser.AuthSource.OIDC:
+        return oidc_enabled()
+    return False
+
+
+def oidc_enabled():
+    """Vrai si la connexion par le fournisseur d'identité est activée (RESCO_OIDC_ISSUER renseignée)."""
+    return oidc.is_enabled()
+
+
+def oidc_external_id(text):
+    """Identifiant épinglé à partir de l'« ID d'objet » Entra ID saisi par l'administrateur, ou "" s'il est invalide."""
+    return oidc.external_id_from_input(text)
 
 
 def directory_enabled():
@@ -237,6 +273,9 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
     - annuaire → local : identifiant effacé, mot de passe inutilisable jusqu'à l'invitation, invitation envoyée ;
     - annuaire → annuaire (nouveau rattachement) : nouvel identifiant ; e-mail d'activation seulement si la
       double authentification est absente (réinitialisée par `reset_mfa=True`, ou jamais activée).
+    - vers le compte Microsoft (`new_source="oidc"`, `external_id` = oidc_external_id(saisie)) : un identifiant
+      NOUVEAU (bascule, ou autre identifiant) réinitialise toujours la double authentification, et l'e-mail
+      « staff_oidc_welcome » contient le lien d'activation (conception OIDC, O8).
     Dans tous les cas : compteurs d'échecs remis à zéro (sauf re-liaison à la MÊME entrée : règle du déblocage,
     un seul essai d'annuaire rendu, section 8.4), sessions fermées (étape intermédiaire comprise),
     double authentification effacée si `reset_mfa`, journal (admin_auth_source_changed ou admin_ldap_relinked,
@@ -249,14 +288,18 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
     possible si deux administrateurs relient la même entrée au même instant : à rattraper par l'appelant.
     Renvoie True si un e-mail a été mis en file.
     """
-    local, ldap = StaffUser.AuthSource.LOCAL, StaffUser.AuthSource.LDAP
-    if new_source not in (local, ldap):
+    local, ldap, oidc_source = StaffUser.AuthSource.LOCAL, StaffUser.AuthSource.LDAP, StaffUser.AuthSource.OIDC
+    # Connexion par le compte Microsoft désactivée : cette source n'existe pas sur ce serveur (fonction absente).
+    if new_source not in (local, ldap, oidc_source) or (new_source == oidc_source and not oidc_enabled()):
         raise ValueError(UNKNOWN_SOURCE)
     if new_source == ldap:
         if not directory_enabled():
             raise ValueError(DIRECTORY_DISABLED)
         if not _is_pinned_id(external_id):
             raise ValueError(BAD_EXTERNAL_ID)
+    elif new_source == oidc_source:
+        if not oidc.is_external_id(external_id):
+            raise ValueError(BAD_OIDC_ID)
     elif external_id:
         raise ValueError(BAD_EXTERNAL_ID)  # un compte local n'a jamais d'identifiant d'annuaire
     else:
@@ -264,20 +307,26 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
 
     fields = ["password", "auth_source", "external_id", "failed_logins", "locked_until"]
     fields += ["ldap_failures", "ldap_locked_until"]
-    if reset_mfa:
-        fields += MFA_FIELDS
     with transaction.atomic():
         # Relu sous verrou de ligne : le rôle ou la source ont pu changer depuis l'affichage de la page.
         fresh = StaffUser.objects.select_for_update().get(pk=account.pk)
         old_source, old_id = fresh.auth_source, fresh.external_id
         if new_source == local and old_source == local:
             raise ValueError(ALREADY_LOCAL)
-        if new_source == ldap:
+        if new_source != local:
             if fresh.role == StaffUser.Role.ADMIN:
                 raise ValueError(ADMIN_MUST_BE_LOCAL)
-            taken = StaffUser.objects.filter(auth_source=ldap, external_id=external_id).exclude(pk=fresh.pk)
+            taken = StaffUser.objects.filter(auth_source=new_source, external_id=external_id).exclude(pk=fresh.pk)
             if taken.exists():
-                raise ValueError(ENTRY_ALREADY_LINKED)
+                raise ValueError(OIDC_ID_ALREADY_LINKED if new_source == oidc_source else ENTRY_ALREADY_LINKED)
+        if new_source == oidc_source and (old_source != oidc_source or old_id != external_id):
+            # Compte Microsoft : l'application ne peut pas vérifier l'identifiant saisi par l'administrateur. Un
+            # nouvel identifiant réinitialise donc TOUJOURS la double authentification : l'activation par le lien
+            # reçu par e-mail exige la boîte e-mail, le compte Microsoft épinglé ET un nouveau téléphone. Un
+            # identifiant d'un collègue saisi par erreur ne donne ainsi jamais accès au compte (conception, O8).
+            reset_mfa = True
+        if reset_mfa:
+            fields += MFA_FIELDS
 
         # La base vérifie ses contraintes à chaque UPDATE : mot de passe inutilisable, source et
         # identifiant doivent donc être écrits ensemble, dans le même save().
@@ -303,7 +352,7 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
         by_pk = getattr(by, "pk", None)
         changes = {"external_id": {"old": short_external_id(old_id), "new": short_external_id(external_id)}}
         if old_source == new_source:
-            kind = "admin_ldap_relinked"
+            kind = "admin_oidc_relinked" if new_source == oidc_source else "admin_ldap_relinked"
         else:
             kind = "admin_auth_source_changed"
             changes = {"auth_source": {"old": old_source, "new": new_source}, **changes}

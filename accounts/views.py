@@ -143,6 +143,9 @@ PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE = (
 LDAP_ACTIVATION_OK_MESSAGE = (
     "Le mot de passe de votre session est reconnu. Il reste une étape\u00a0: la double authentification."
 )
+OIDC_PRE_MFA_EXPIRED_MESSAGE = (
+    "Votre tentative de connexion a expiré. Pour votre sécurité, reconnectez-vous avec votre compte Microsoft."
+)
 LDAP_ACTIVATION_EXPIRED_MESSAGE = (
     "Votre activation a expiré. Pour votre sécurité, rouvrez le lien reçu par e-mail et saisissez de nouveau le "
     "mot de passe de votre session. Si le lien n'est plus valable, demandez un nouvel e-mail à votre administrateur."
@@ -214,6 +217,14 @@ def _pre_mfa_user(request):
         ):
             messages.error(request, LDAP_ACTIVATION_EXPIRED_MESSAGE)
             return None, redirect("accounts:ldap_login")
+        # Compte Microsoft (OIDC) : il n'a pas de mot de passe local ; on le renvoie vers sa propre page.
+        if (
+            expired
+            and services.oidc_enabled()
+            and StaffUser.objects.filter(pk=pending_pk, is_active=True, auth_source=StaffUser.AuthSource.OIDC).exists()
+        ):
+            messages.error(request, OIDC_PRE_MFA_EXPIRED_MESSAGE)
+            return None, redirect("accounts:oidc_login")
         if expired:
             messages.error(request, PRE_MFA_EXPIRED_MESSAGE)
         return None, redirect("accounts:login")
@@ -518,7 +529,11 @@ def _invalid_link(request, purpose, invitation):
     if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, "accounts/too_many.html", {}, "link")
     security.log_event("link_invalid", request, purpose=purpose)
-    context = {"invitation": invitation, "ldap_activation": purpose == "ldap_activation"}
+    context = {
+        "invitation": invitation,
+        "ldap_activation": purpose == "ldap_activation",
+        "oidc_activation": purpose == "oidc_activation",
+    }
     return render(request, "accounts/link_invalid.html", context)
 
 

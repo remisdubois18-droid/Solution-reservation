@@ -445,6 +445,11 @@ def _usable_config():
     return config
 
 
+def configured_issuer():
+    """Émetteur configuré, tel que comparé au paramètre « iss » du retour (RFC 9207) et au jeton."""
+    return _setting("RESCO_OIDC_ISSUER").strip()
+
+
 def redirect_uri():
     """Adresse de retour, à déclarer à l'identique dans l'inscription de l'application chez le fournisseur."""
     return _setting("RESCO_SITE_URL").rstrip("/") + reverse("accounts:oidc_callback")

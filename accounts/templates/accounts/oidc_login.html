@@ -1,0 +1,30 @@
+{% extends "accounts/base.html" %}
+{% comment %}
+Page « Connexion avec le compte Microsoft » (docs/cadrage/06-connexion-oidc.md, section 1.1). Le bouton envoie un
+formulaire (POST + CSRF) : la tentative est ouverte côté serveur, puis le navigateur part chez Microsoft. La page
+n'existe (route) que si la connexion par le fournisseur d'identité est activée.
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Connexion avec le compte Microsoft{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Espace réservé aux agents</div>
+      <h1>Connexion avec le compte Microsoft</h1>
+      <p>Utilisez le compte Microsoft de la collectivité (celui de votre messagerie professionnelle). Vous saisirez votre mot de passe sur la page de Microsoft&nbsp;: cette application ne le voit jamais. <strong>Première connexion&nbsp;: utilisez le lien reçu par e-mail.</strong></p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <form class="panel" method="post" action="{% url 'accounts:oidc_login' %}">
+      {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="suite" value="{{ next_url }}">{% endif %}
+      <button class="button full" type="submit">Se connecter avec Microsoft {% icon "arrow" %}</button>
+      <p class="form-note">Au retour, le code de votre application d'authentification peut vous être demandé. Sur un poste partagé, choisissez bien votre propre compte, puis déconnectez-vous aussi de Microsoft 365 en partant.</p>
+    </form>
+    <p class="login-footer">
+      Mot de passe Microsoft oublié ou expiré&nbsp;? Adressez-vous à la DSI.<br>
+      Téléphone perdu&nbsp;? Contactez votre administrateur.<br>
+      <a class="link-action" href="{% url 'accounts:login' %}{% if next_url %}?suite={{ next_url|urlencode }}{% endif %}">Connexion avec un compte local</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

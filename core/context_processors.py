@@ -15,4 +15,6 @@ def site(request):
         # Connexion par l'annuaire LDAP activée (adresse de l'annuaire renseignée). Calculé depuis le
         # réglage, comme accounts.directory.is_enabled() : core n'importe jamais un module fonctionnel.
         "ldap_enabled": bool(settings.RESCO_LDAP_URI),
+        # Connexion par le fournisseur d'identité (OIDC) activée : même règle, depuis le réglage.
+        "oidc_enabled": bool(settings.RESCO_OIDC_ISSUER),
     }
