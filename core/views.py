@@ -2,6 +2,7 @@
 
 import datetime as dt
 
+from django.conf import settings
 from django.db import connection
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
@@ -10,13 +11,17 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from core import antirobot, security
-from core.models import OutboundEmail
+from core.models import OutboundEmail, SecurityEvent
 
 
 @never_cache
 @require_GET
 def health(request):
-    """Contrôle de santé pour la supervision : base de données et file d'e-mails."""
+    """Contrôle de santé pour la supervision : base de données et file d'e-mails.
+
+    Si la connexion par l'annuaire LDAP est activée, ajoute le nombre d'incidents d'annuaire des
+    15 dernières minutes, à titre d'information (aucune connexion à l'annuaire n'est ouverte ici).
+    """
     checks = {}
     healthy = True
     try:
@@ -38,6 +43,13 @@ def health(request):
     checks["mail_failed_24h"] = failed
     if late or failed:
         healthy = False
+    if settings.RESCO_LDAP_URI:
+        # Ne change PAS « status » : une panne de l'annuaire ne doit pas déclencher l'alerte « site en panne »
+        # (les comptes locaux et le site public fonctionnent toujours). Clé absente si la fonction est désactivée.
+        checks["ldap_incidents_15min"] = SecurityEvent.objects.filter(
+            kind__in=security.LDAP_INCIDENT_EVENTS,
+            at__gte=timezone.now() - dt.timedelta(minutes=15),
+        ).count()
     return JsonResponse({"status": "ok" if healthy else "degraded", "checks": checks}, status=200)
 
 

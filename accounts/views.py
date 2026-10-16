@@ -11,6 +11,17 @@ Parcours d'une connexion
 Autres pages : déconnexion (POST), changement de mot de passe, mot de passe oublié,
 réinitialisation et invitation (liens reçus par e-mail).
 
+Connexion avec l'ANNUAIRE de la collectivité (LDAP / Active Directory, facultative ;
+docs/cadrage/05-connexion-annuaire.md, sections 4 et 11.2) : deux pages de plus, absentes (404)
+tant que RESCO_LDAP_URI est vide.
+- ldap_login      : e-mail + mot de passe de session + code, en un seul envoi. Le code est vérifié
+                    AVANT que le mot de passe parte vers l'annuaire (« règle d'or ») ;
+- ldap_activation : première connexion par le lien reçu par e-mail : mot de passe de session,
+                    puis activation de la double authentification (mfa_setup), comme une invitation.
+La page de connexion locale (login_view) n'est pas modifiée. Un compte de l'annuaire n'a pas de
+mot de passe local : changement de mot de passe, « mot de passe oublié », réinitialisation et
+invitation ne le concernent pas.
+
 Règles de ce fichier
 --------------------
 - Aucun message d'erreur ne dit si une adresse e-mail correspond à un compte.
@@ -24,23 +35,35 @@ from functools import wraps
 import segno
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth.tokens import default_token_generator
+from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.utils.safestring import mark_safe
 from django.views.decorators.cache import never_cache
-from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from accounts import services, totp
+from accounts import directory, services, totp
 from accounts.authentication import (
+    LDAP_BAD_PASSWORD,
+    LDAP_IDENTITY_MISMATCH,
+    LDAP_MISCONFIGURED,
+    LDAP_NOT_FOUND,
+    LDAP_OK,
+    LDAP_REFUSED,
+    LDAP_SUSPENDED,
+    LDAP_UNAVAILABLE,
     SESSION_SECRET,
+    check_ldap_password,
     check_password_safely,
     clear_failures,
     clear_pre_mfa,
     complete_login,
     consume_code,
+    dummy_password_hash,
     email_fingerprint,
     enroll,
     find_user,
@@ -53,13 +76,20 @@ from accounts.authentication import (
     start_pre_mfa,
 )
 from accounts.forms import (
+    LDAP_LOGIN_FAILED_MESSAGE,
+    LDAP_OUT_OF_SERVICE_MESSAGE,
+    LDAP_PASSWORD_REFUSED_MESSAGE,
     LOGIN_FAILED_MESSAGE,
     TOO_MANY_ATTEMPTS_MESSAGE,
+    LdapActivationForm,
+    LdapLoginForm,
     LoginForm,
     PasswordChangeForm,
     PasswordResetRequestForm,
     SetPasswordForm,
     TotpCodeForm,
+    ldap_attempt_message,
+    ldap_suspended_message,
 )
 from core import security
 from core.models import SiteSettings, StaffUser
@@ -88,6 +118,11 @@ INVALID_LINK_LIMIT = 20
 RESET_WINDOW_SECONDS = 3600
 RESET_IP_LIMIT = 10
 RESET_EMAIL_LIMIT = 3
+# Activation d'un compte de l'annuaire par lien : mots de passe essayés par compte (en plus du compteur par adresse IP).
+LDAP_ACTIVATION_LIMIT = 10
+# Événements d'alerte de l'annuaire (ldap_unavailable…) : au plus 3 par type et par fenêtre de 10 minutes,
+# pour qu'une panne ou une attaque ne remplisse pas le journal (section 13.1).
+LDAP_ALERT_LIMIT = 3
 
 BAD_CODE_MESSAGE = (
     "Ce code n'est pas valable ou a déjà été utilisé. Attendez que l'application en affiche un nouveau "
@@ -100,6 +135,23 @@ BAD_SETUP_CODE_MESSAGE = (
 PRE_MFA_EXPIRED_MESSAGE = (
     "Votre tentative de connexion a expiré. Pour votre sécurité, saisissez de nouveau votre mot de passe."
 )
+PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE = (
+    "Votre mot de passe est géré par l'annuaire de la collectivité\u00a0: adressez-vous à la DSI."
+)
+LDAP_ACTIVATION_OK_MESSAGE = (
+    "Le mot de passe de votre session est reconnu. Il reste une étape\u00a0: la double authentification."
+)
+
+# Motif du journal (login_failed.reason) pour chaque refus de check_ldap_password (section 4.5).
+# « refused » (compte désactivé ou modifié pendant la tentative) est traité à part.
+LDAP_FAILURE_REASONS = {
+    LDAP_SUSPENDED: "ldap_locked",
+    LDAP_BAD_PASSWORD: "ldap_bad_password",
+    LDAP_UNAVAILABLE: "ldap_unavailable",
+    LDAP_NOT_FOUND: "ldap_not_found",
+    LDAP_MISCONFIGURED: "ldap_misconfigured",
+    LDAP_IDENTITY_MISMATCH: "ldap_identity_mismatch",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -348,6 +400,10 @@ def logout_view(request):
 def password_change(request):
     """Changement du mot de passe par un agent connecté (l'ancien mot de passe est exigé)."""
     user = request.user
+    if not user.is_local:
+        # Compte de l'annuaire : il n'a pas de mot de passe local. Redirection AVANT toute lecture du formulaire.
+        messages.error(request, PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE)
+        return redirect("staff:home")
     if request.method != "POST":
         return render(request, "accounts/password_change.html", {"form": PasswordChangeForm(user)})
 
@@ -394,7 +450,9 @@ def password_reset_request(request):
         security.log_event("password_reset_throttled", request, email_fp=fingerprint)
     else:
         security.log_event("password_reset_requested", request, email_fp=fingerprint)
-        if user is not None and user.is_active:
+        # Compte de l'annuaire : son mot de passe se change auprès de la DSI. Aucun e-mail, et la même réponse
+        # et le même journal que pour une adresse inconnue (section 11.2).
+        if user is not None and user.is_active and user.is_local:
             services.send_password_reset(user, request)
     return redirect("accounts:password_reset_sent")
 
@@ -406,12 +464,15 @@ def password_reset_sent(request):
     return render(request, "accounts/password_reset_sent.html")
 
 
-def user_from_link(uidb64, token):
-    """Agent actif désigné par un lien de réinitialisation ou d'invitation encore valable, sinon None.
+def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL):
+    """Agent actif désigné par un lien reçu par e-mail encore valable, sinon None.
 
     Le jeton (django.contrib.auth.tokens) est lié au mot de passe actuel, à la dernière connexion
     et à l'heure : il cesse de fonctionner dès qu'il a servi, qu'une connexion a eu lieu ou
     après 3 jours (PASSWORD_RESET_TIMEOUT).
+    `source` : seuls les comptes de ce mode de connexion sont acceptés. Par défaut, les comptes LOCAUX
+    (réinitialisation, invitation) : un lien de mot de passe forgé pour un compte de l'annuaire est un
+    lien invalide. La page d'activation de l'annuaire demande source="ldap".
     """
     try:
         pk = int(force_str(urlsafe_base64_decode(uidb64)))
@@ -419,21 +480,29 @@ def user_from_link(uidb64, token):
         return None
     if not 0 < pk < 2**62:
         return None
-    user = StaffUser.objects.filter(pk=pk, is_active=True).first()
+    user = StaffUser.objects.filter(pk=pk, is_active=True, auth_source=source).first()
     if user is None or not default_token_generator.check_token(user, token):
         return None
     return user
 
 
+def _invalid_link(request, purpose, invitation):
+    """Page « lien invalide ». Limite les essais au hasard, et reste muette sur la raison (expiré, déjà
+    utilisé, inconnu, compte d'un autre mode de connexion…)."""
+    if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
+        return _too_many(request, "accounts/too_many.html", {}, "link")
+    security.log_event("link_invalid", request, purpose=purpose)
+    return render(request, "accounts/link_invalid.html", {"invitation": invitation})
+
+
 def _choose_password(request, uidb64, token, invitation):
-    """Mécanique commune à la réinitialisation et à l'invitation : choix d'un nouveau mot de passe."""
+    """Mécanique commune à la réinitialisation et à l'invitation : choix d'un nouveau mot de passe.
+
+    Comptes locaux seulement (user_from_link) : un compte de l'annuaire n'a pas de mot de passe local.
+    """
     user = user_from_link(uidb64, token)
     if user is None:
-        # Limite les essais au hasard, et reste muet sur la raison (expiré, déjà utilisé, inconnu…).
-        if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
-            return _too_many(request, "accounts/too_many.html", {}, "link")
-        security.log_event("link_invalid", request, purpose="invitation" if invitation else "reset")
-        return render(request, "accounts/link_invalid.html", {"invitation": invitation})
+        return _invalid_link(request, "invitation" if invitation else "reset", invitation)
 
     context = {"invitation": invitation, "link_user": user}
     if request.method != "POST":
@@ -475,3 +544,249 @@ def password_reset_confirm(request, uidb64, token):
 def invitation(request, uidb64, token):
     """Lien reçu par e-mail à la création du compte : mot de passe, puis activation de la double authentification."""
     return _choose_password(request, uidb64, token, invitation=True)
+
+
+# ---------------------------------------------------------------------------
+# Connexion avec l'annuaire de la collectivité (LDAP / Active Directory)
+# ---------------------------------------------------------------------------
+
+
+def directory_required(view):
+    """Les pages de l'annuaire n'existent pas (404) tant que la fonction est désactivée (RESCO_LDAP_URI vide).
+
+    Ce contrôle passe AVANT celui de la méthode : la réponse est celle d'une adresse inconnue, quelle que soit
+    la requête (GET, POST, PUT…).
+    """
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not services.directory_enabled():
+            raise Http404
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
+@sensitive_variables("password")
+def _dummy_password_check(password):
+    """Empreinte factice (même coût qu'une vraie vérification) : un refus avant le code prend à peu près
+    le même temps, quel qu'en soit le motif (section 4.4)."""
+    check_password(password, dummy_password_hash())
+
+
+def _ldap_account_refusal(user):
+    """Étape E : motif (pour le journal) pour lequel ce compte ne peut pas se connecter sur la page de
+    l'annuaire, ou None. Aucun échange avec l'annuaire."""
+    if user is None:
+        return "unknown_account"
+    if not user.is_active:
+        return "inactive_account"
+    if is_locked(user):
+        return "locked_account"  # trop de codes faux (politique locale, inchangée)
+    if user.auth_source != StaffUser.AuthSource.LDAP:
+        return "not_ldap_account"  # compte local saisi sur cette page
+    if not user.has_mfa:
+        return "ldap_not_activated"  # première connexion : par le lien d'activation reçu par e-mail
+    return None
+
+
+def _ldap_code_refusal(user, code):
+    """Étape F : motif du refus du code (pour le journal), ou None si le code est valable.
+
+    Vérification SANS effet de bord : le code n'est consommé (anti-rejeu) qu'après la liaison, par consume_code.
+    """
+    if totp.verify(user.totp_secret, code, last_step=user.totp_last_step) is not None:
+        return None
+    return "ldap_replay" if totp.verify(user.totp_secret, code) is not None else "ldap_bad_code"
+
+
+def _log_ldap_alert(kind, request, user, **detail):
+    """Événement d'alerte de l'annuaire (ldap_unavailable…), au plus LDAP_ALERT_LIMIT par type et par fenêtre."""
+    if security.allow(f"ldap-log:{kind}", LDAP_ALERT_LIMIT, RATE_WINDOW_SECONDS):
+        security.log_event(kind, request, user=user, **detail)
+
+
+@sensitive_variables("password")
+def _check_directory_password(request, user, password, **log_detail):
+    """Étapes G à J (section 4.2) : mot de passe d'annuaire, vérifié dans la limite du budget du compte.
+
+    À n'appeler qu'après un code valable (page de connexion) ou un lien d'activation valable. Journalise le refus
+    (login_failed et, selon le cas, un événement d'alerte). Renvoie (issue, messages) : l'issue est une valeur de
+    accounts.authentication.LDAP_OUTCOMES ; les messages à afficher, vide si le mot de passe est accepté. Quand ce
+    refus vient de suspendre l'accès (N-ième mot de passe refusé), le message « suspendu jusqu'à HH:MM » suit.
+    `log_detail` : détails ajoutés à login_failed (empreinte de l'adresse saisie).
+    """
+    if not password.strip():
+        # G. Mot de passe vide ou fait d'espaces : refusé sans aucun échange avec l'annuaire.
+        security.log_event("login_failed", request, user=user, reason="ldap_bad_password", source="ldap", **log_detail)
+        return LDAP_BAD_PASSWORD, [LDAP_PASSWORD_REFUSED_MESSAGE]
+    try:
+        # H, I, J : bail, liaison, enregistrement du sort du mot de passe (accounts.authentication).
+        attempt = check_ldap_password(user, password)
+    except Exception as error:  # noqa: BLE001 — refus fermé, jamais d'erreur 500 (section 4.5)
+        # L'échec compté d'avance reste compté et le bail expire seul (comptage pessimiste, section 8.3).
+        # Seul le nom de la classe est journalisé, jamais le texte de l'exception.
+        _log_ldap_alert("ldap_config_error", request, user, problem="exception", error=type(error).__name__)
+        security.log_event("login_failed", request, user=user, reason="ldap_misconfigured", source="ldap", **log_detail)
+        return LDAP_MISCONFIGURED, [LDAP_OUT_OF_SERVICE_MESSAGE]
+
+    if attempt.outcome == LDAP_OK:
+        return LDAP_OK, []
+
+    result = attempt.result  # None si l'annuaire n'a pas été appelé (compte refusé, accès suspendu)
+    detail = result.detail if result is not None else ""  # valeur d'une liste blanche (accounts.directory)
+    if attempt.outcome == LDAP_REFUSED:
+        # Compte désactivé ou modifié depuis la vérification du code (ou du lien).
+        reason = "not_ldap_account" if user.is_active else "inactive_account"
+    elif result is not None and result.status == directory.SERVICE_REJECTED:
+        reason = "ldap_service_rejected"
+        _log_ldap_alert("ldap_service_rejected", request, user, step=detail.split("_")[0])
+    else:
+        reason = LDAP_FAILURE_REASONS.get(attempt.outcome, "ldap_misconfigured")
+        if attempt.outcome == LDAP_UNAVAILABLE:
+            _log_ldap_alert("ldap_unavailable", request, user, cause=detail)
+        elif attempt.outcome == LDAP_IDENTITY_MISMATCH:
+            _log_ldap_alert("ldap_identity_mismatch", request, user)
+        elif reason == "ldap_misconfigured":
+            _log_ldap_alert("ldap_config_error", request, user, problem=detail)
+    if detail:
+        log_detail["detail"] = detail
+    security.log_event("login_failed", request, user=user, reason=reason, source="ldap", **log_detail)
+    errors = [ldap_attempt_message(attempt)]
+    if attempt.locked_now:
+        # N-ième mot de passe refusé : l'accès par l'annuaire est suspendu (budget du compte, section 8.3).
+        security.log_event(
+            "account_locked",
+            request,
+            user=user,
+            minutes=directory.lock_policy()[1],
+            failures=user.ldap_failures,
+            source="ldap",
+        )
+        errors.append(ldap_suspended_message(attempt.retry_at))
+    return attempt.outcome, errors
+
+
+@directory_required
+@never_cache
+@sensitive_post_parameters("password", "code")
+@require_http_methods(PAGE_METHODS)
+def ldap_login_view(request):
+    """Connexion avec l'annuaire : e-mail, mot de passe de session ET code, en un seul envoi (section 4.2).
+
+    Ordre des contrôles (lettres de la conception) : A compteur par adresse IP, B formulaire, C compteur par
+    e-mail (mêmes compteurs, mêmes clés que la page locale), D recherche du compte, E compte refusé, F code.
+    Jusque-là : message UNIQUE, empreinte factice, AUCUN échange avec l'annuaire (« règle d'or »).
+    Le code valable prouve le second facteur, d'où des messages précis ensuite : G à J mot de passe d'annuaire
+    (budget du compte). Enfin K consommation du code (anti-rejeu) et L connexion (start_pre_mfa puis
+    complete_login, utilisées telles quelles).
+    """
+    template = "accounts/ldap_login.html"
+    next_url = safe_next_url(request, request.POST.get("suite") or request.GET.get("suite"))
+    if is_fully_logged_in(request):
+        return redirect(next_url or "staff:home")
+    if request.method != "POST":
+        return render(request, template, {"form": LdapLoginForm(), "next_url": next_url})
+
+    form = LdapLoginForm(request.POST)
+    context = {"form": form, "next_url": next_url}
+    # A. Toute tentative compte, même un formulaire incomplet.
+    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+        return _too_many(request, template, context, "login")
+    # B.
+    if not form.is_valid():
+        return render(request, template, context)
+    email = form.cleaned_data["email"]
+    fingerprint = email_fingerprint(email)
+    # C. Même réponse que le compte existe ou non.
+    if not security.allow(f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS):
+        return _too_many(request, template, context, "login-email")
+
+    # D, E, F.
+    user = find_user(email)
+    reason = _ldap_account_refusal(user)
+    locked_now = False
+    if reason is None:
+        reason = _ldap_code_refusal(user, form.cleaned_data["code"])
+        # Code faux, périmé ou déjà utilisé : un échec de connexion (verrouillage progressif, inchangé).
+        locked_now = reason is not None and register_failure(user)
+    if reason is not None:
+        _dummy_password_check(form.cleaned_data["password"])
+        security.log_event("login_failed", request, user=user, reason=reason, source="ldap", email_fp=fingerprint)
+        if locked_now:
+            security.log_event(
+                "account_locked",
+                request,
+                user=user,
+                minutes=lock_minutes_for(user.failed_logins),
+                failures=user.failed_logins,
+            )
+        # Message unique : il ne dit ni si le compte existe, ni lequel des éléments saisis est faux.
+        form.add_error(None, LDAP_LOGIN_FAILED_MESSAGE)
+        return render(request, template, context)
+
+    # G à J. Le second facteur est prouvé : le mot de passe peut partir vers l'annuaire.
+    _outcome, errors = _check_directory_password(request, user, form.cleaned_data["password"], email_fp=fingerprint)
+    if errors:
+        for message in errors:
+            form.add_error(None, message)
+        return render(request, template, context)
+
+    # K. Le code n'est consommé qu'ici : une autre requête a pu s'en servir pendant l'échange avec l'annuaire.
+    if consume_code(user, form.cleaned_data["code"]) != "ok":
+        security.log_event(
+            "login_failed", request, user=user, reason="ldap_replay", source="ldap", email_fp=fingerprint
+        )
+        form.add_error(None, LDAP_LOGIN_FAILED_MESSAGE)
+        return render(request, template, context)
+
+    # L. Session renouvelée (anti-fixation), puis la vraie connexion : les mêmes fonctions que la page locale.
+    start_pre_mfa(request, user, next_url)
+    security.log_event("login_password_ok", request, user=user, source="ldap")
+    next_url = complete_login(request, user)
+    return redirect(next_url or "staff:home")
+
+
+@directory_required
+@never_cache
+@sensitive_post_parameters("password")
+@require_http_methods(PAGE_METHODS)
+def ldap_activation(request, uidb64, token):
+    """Première connexion d'un compte de l'annuaire, par le lien reçu par e-mail (section 4.3).
+
+    Le lien (jeton signé, valable 3 jours) prouve la possession de la boîte e-mail. Le mot de passe de session est
+    ensuite vérifié par l'annuaire (mêmes étapes que la page de connexion : budget du compte, messages précis),
+    puis l'agent active sa double authentification (mfa_setup), exactement comme après une invitation.
+    C'est le SEUL chemin qui ouvre mfa_setup à un compte de l'annuaire. Le lien meurt à la première connexion
+    complète (dernière connexion modifiée), après 3 jours, ou si l'adresse ou le mot de passe du compte changent.
+    """
+    user = user_from_link(uidb64, token, source=StaffUser.AuthSource.LDAP)
+    if user is None or user.has_mfa:
+        return _invalid_link(request, "ldap_activation", invitation=True)
+    template = "accounts/ldap_activation.html"
+    if request.method != "POST":
+        return render(request, template, {"form": LdapActivationForm(), "link_user": user})
+
+    form = LdapActivationForm(request.POST)
+    context = {"form": form, "link_user": user}
+    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+        return _too_many(request, template, context, "login")
+    if not security.allow(f"ldap-activation:{user.pk}", LDAP_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
+        return _too_many(request, template, context, "ldap-activation")
+    if not form.is_valid():
+        return render(request, template, context)
+
+    outcome, errors = _check_directory_password(request, user, form.cleaned_data["password"])
+    if outcome == LDAP_REFUSED:
+        # Compte désactivé, relié à une autre entrée ou double authentification activée entre-temps :
+        # ce lien ne vaut plus rien.
+        return render(request, "accounts/link_invalid.html", {"invitation": True})
+    if errors:
+        for message in errors:
+            form.add_error(None, message)
+        return render(request, template, context)
+
+    start_pre_mfa(request, user)
+    security.log_event("login_password_ok", request, user=user, source="ldap")
+    messages.success(request, LDAP_ACTIVATION_OK_MESSAGE)
+    return redirect("accounts:mfa_setup")

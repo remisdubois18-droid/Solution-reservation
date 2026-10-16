@@ -11,10 +11,14 @@
             <dt>État</dt>
             <dd>
               {% if account.is_active %}<span class="status-badge active">Actif</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}
-              {% if account.is_active and not account.has_usable_password %}<span class="status-badge queued">Invitation en attente</span>{% endif %}
+              {% if account.is_active and account.is_invited %}<span class="status-badge queued">{% if account.is_local %}Invitation en attente{% else %}Activation en attente{% endif %}</span>{% endif %}
               {% if locked %}<span class="status-badge failed">Verrouillé jusqu'à {{ account.locked_until|date:"H:i" }}</span>{% endif %}
+              {% if ldap_suspended %}<span class="status-badge failed">Accès par l'annuaire suspendu jusqu'à {{ account.ldap_locked_until|date:"H:i" }}</span>{% endif %}
             </dd>
           </div>
+          {% if ldap_enabled or not account.is_local %}
+            <div><dt>Mode de connexion</dt><dd>{{ account.get_auth_source_display }}{% if external_id_short %} (entrée {{ external_id_short }}){% endif %}</dd></div>
+          {% endif %}
           <div><dt>Double authentification</dt><dd>{% if account.has_mfa %}Activée{% else %}Pas encore configurée{% endif %}</dd></div>
           <div><dt>Dernière connexion</dt><dd>{% if account.last_login %}{{ account.last_login|local_day }} à {{ account.last_login|local_time }}{% else %}Jamais{% endif %}</dd></div>
           <div><dt>Compte créé le</dt><dd>{{ account.created_at|local_day }}</dd></div>
@@ -33,6 +37,14 @@
           {% include "administration/admin_field.html" with field=form.email %}
         </div>
       </section>
+
+      {% if form.asks_auth_mode %}
+        <section class="form-section" aria-labelledby="mode-title">
+          <h2 id="mode-title">Connexion</h2>
+          {% include "administration/admin_field.html" with field=form.auth_mode %}
+          {% include "administration/admin_field.html" with field=form.directory_address %}
+        </section>
+      {% endif %}
 
       <section class="form-section" aria-labelledby="role-title">
         <h2 id="role-title">Rôle</h2>
@@ -58,7 +70,7 @@
       </section>
 
       <div class="button-row">
-        <button class="button" type="submit">{% if account %}Enregistrer les modifications{% else %}Créer le compte et envoyer l'invitation{% endif %}</button>
+        <button class="button" type="submit">{% if account %}Enregistrer les modifications{% elif form.asks_auth_mode %}Créer le compte et envoyer l'e-mail{% else %}Créer le compte et envoyer l'invitation{% endif %}</button>
         <a class="button secondary" href="{% url 'administration:users' %}">Annuler</a>
       </div>
     </form>
@@ -67,10 +79,15 @@
       <section class="panel panel-padded" aria-labelledby="actions-title">
         <h2 id="actions-title">Actions sur ce compte</h2>
         <ul class="action-list">
-          {% if can_invite %}
+          {% if can_invite and account.is_local %}
             <li>
               <div><strong>Renvoyer l'invitation</strong><p>Cette personne n'a pas encore choisi son mot de passe. Un nouveau lien lui est envoyé par e-mail.</p></div>
               <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Renvoyer l'invitation</button></form>
+            </li>
+          {% elif can_invite %}
+            <li>
+              <div><strong>Renvoyer l'e-mail d'activation</strong><p>Cette personne n'a pas encore activé son compte. Un nouveau lien lui est envoyé par e-mail&nbsp;: elle y saisira le mot de passe de sa session, puis configurera sa double authentification.</p></div>
+              <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Renvoyer l'e-mail d'activation</button></form>
             </li>
           {% endif %}
           {% if can_password_link %}
@@ -81,8 +98,24 @@
           {% endif %}
           {% if can_unlock %}
             <li>
-              <div><strong>Débloquer le compte</strong><p>Le compte est verrouillé après plusieurs échecs de connexion. Cette action le rouvre aussitôt.</p></div>
+              <div><strong>Débloquer le compte</strong><p>Le compte est verrouillé après plusieurs échecs de connexion. Cette action le rouvre aussitôt.{% if not account.is_local %} Si l'accès par l'annuaire est suspendu après des mots de passe refusés, un seul nouvel essai est rendu, pour ne pas faire verrouiller le compte dans l'annuaire.{% endif %}</p></div>
               <form method="post" action="{% url 'administration:user_unlock' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Débloquer le compte</button></form>
+            </li>
+          {% endif %}
+          {% if can_ldap_link %}
+            <li>
+              {% if account.is_local %}
+                <div><strong>Relier à l'annuaire</strong><p>La personne se connectera avec le mot de passe de sa session, vérifié par l'annuaire de la collectivité. Une confirmation vous sera demandée.</p></div>
+              {% else %}
+                <div><strong>Relier de nouveau à l'annuaire</strong><p>Si l'entrée de l'annuaire a été recréée, ou si le compte a été relié à la mauvaise entrée. Une confirmation vous sera demandée.</p></div>
+              {% endif %}
+              <a class="button secondary" href="{% url 'administration:user_ldap_link' pk=account.pk %}">Relier&hellip;</a>
+            </li>
+          {% endif %}
+          {% if can_ldap_unlink %}
+            <li>
+              <div><strong>Repasser en compte local</strong><p>La personne choisira un mot de passe propre à cette application, grâce à une invitation envoyée par e-mail. Utile si le mot de passe de sa session a expiré. Une confirmation vous sera demandée.</p></div>
+              <a class="button secondary" href="{% url 'administration:user_ldap_unlink' pk=account.pk %}">Repasser en local&hellip;</a>
             </li>
           {% endif %}
           {% if can_reset_mfa %}

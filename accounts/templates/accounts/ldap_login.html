@@ -1,0 +1,32 @@
+{% extends "accounts/base.html" %}
+{% comment %}
+Page « Connexion avec l'annuaire » (docs/cadrage/05-connexion-annuaire.md, section 4.2) : adresse, mot de passe
+de session et code en un seul envoi. Elle n'existe (route) que si la connexion par l'annuaire est activée.
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Connexion avec l'annuaire{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Espace réservé aux agents</div>
+      <h1>Connexion avec l'annuaire</h1>
+      <p>Saisissez votre adresse e-mail professionnelle, le mot de passe de votre session et le code de votre application d'authentification. Le mot de passe est vérifié par l'annuaire de la collectivité et n'est jamais enregistré par cette application. <strong>Première connexion&nbsp;: utilisez le lien reçu par e-mail.</strong></p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <form class="panel" method="post" action="{% url 'accounts:ldap_login' %}" novalidate>
+      {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="suite" value="{{ next_url }}">{% endif %}
+      {% include "accounts/_field.html" with field=form.email %}
+      {% include "accounts/_field.html" with field=form.password %}
+      {% include "accounts/_field.html" with field=form.code %}
+      <button class="button full" type="submit">Se connecter {% icon "arrow" %}</button>
+      <p class="form-note">Le code change toutes les 30&nbsp;secondes. Après plusieurs essais infructueux, la connexion est suspendue un moment.</p>
+    </form>
+    <p class="login-footer">
+      Mot de passe de session oublié ou expiré&nbsp;? Adressez-vous à la DSI.<br>
+      Téléphone perdu&nbsp;? Contactez votre administrateur.<br>
+      <a class="link-action" href="{% url 'accounts:login' %}{% if next_url %}?suite={{ next_url|urlencode }}{% endif %}">Connexion avec un compte local</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

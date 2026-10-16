@@ -6,8 +6,11 @@ Usage :
 À quoi ça sert : un administrateur qui perd son téléphone ne peut plus se connecter, et personne
 d'autre n'est là pour réinitialiser son compte depuis l'espace d'administration. Cette commande,
 lancée sur le serveur par la personne qui l'exploite, règle ce cas. Elle lève aussi un éventuel
-verrouillage. À la connexion suivante, la personne active une nouvelle double authentification
-(code QR). Son mot de passe n'est pas modifié.
+verrouillage. Son mot de passe n'est pas modifié.
+
+Compte local : à la connexion suivante, la personne active une nouvelle double authentification
+(code QR). Compte de l'annuaire de la collectivité : un e-mail d'activation lui est envoyé aussitôt ;
+elle suit le lien, saisit le mot de passe de sa session puis active une nouvelle double authentification.
 """
 
 from django.core.management.base import BaseCommand, CommandError
@@ -27,7 +30,21 @@ class Command(BaseCommand):
         user = StaffUser.objects.filter(email__iexact=email).first()
         if user is None:
             raise CommandError("Aucun compte ne correspond à cette adresse e-mail.")
-        services.reset_mfa(user)
+        activation_sent = services.reset_mfa(user)
         services.unlock(user)
         self.stdout.write(self.style.SUCCESS(f"Double authentification réinitialisée pour {user.email}."))
-        self.stdout.write("La personne activera une nouvelle double authentification à sa prochaine connexion.")
+        if user.is_local:
+            self.stdout.write("La personne activera une nouvelle double authentification à sa prochaine connexion.")
+        elif activation_sent:
+            self.stdout.write(
+                f"Compte de l'annuaire : un e-mail d'activation a été envoyé à {user.email}. La personne y "
+                "saisira le mot de passe de sa session, puis activera une nouvelle double authentification."
+            )
+        else:
+            self.stdout.write(
+                self.style.WARNING(
+                    "Compte de l'annuaire, mais la connexion par l'annuaire est désactivée sur ce serveur : "
+                    "aucun e-mail d'activation n'a été envoyé. Repassez ce compte en local depuis "
+                    "l'administration, ou renvoyez l'e-mail d'activation une fois la fonction réactivée."
+                )
+            )

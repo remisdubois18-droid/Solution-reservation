@@ -24,7 +24,8 @@ Fichier JSON unique (UTF-8) :
   personnelles de mineurs, à protéger comme telles.
 
 NE SONT JAMAIS EXPORTÉS : mots de passe (même hachés), secrets de double authentification, jetons des
-liens personnels, file d'e-mails, journal de sécurité, sessions. Les champs exportés sont listés
+liens personnels, file d'e-mails, journal de sécurité, sessions, identifiant d'annuaire d'un compte
+(external_id) et compteurs d'annuaire (ldap_failures, ldap_locked_until). Les champs exportés sont listés
 explicitement ci-dessous (liste blanche) : un champ ajouté plus tard au modèle ne sort pas par erreur.
 
 Le CSV contient les mêmes données en plusieurs fichiers (un par type d'élément), séparateur
@@ -77,6 +78,9 @@ LIST_FIELDS = [
     ("position", "position", "Ordre"),
 ]
 # Comptes des agents : AUCUN mot de passe, AUCUN secret TOTP (ces champs ne sont jamais demandés à la base).
+# Annuaire : seul le mode de connexion (auth_source) est exporté. L'identifiant de l'entrée dans l'annuaire
+# (external_id) et les compteurs d'annuaire (ldap_failures, ldap_locked_until) ne le sont jamais
+# (docs/cadrage/05-connexion-annuaire.md, section 6.1).
 STAFF_FIELDS = [
     ("id", "id", "Identifiant"),
     ("email", "email", "E-mail"),
@@ -86,6 +90,7 @@ STAFF_FIELDS = [
     ("all_teachers", "all_teachers", "Périmètre\u00a0: tous les professeurs"),
     ("contacts_scope", "contacts_scope", "Accès aux coordonnées"),
     ("is_active", "is_active", "Actif"),
+    ("auth_source", "auth_source", "Mode de connexion (local = compte local, ldap = annuaire)"),
     ("mfa_confirmed_at", "totp_confirmed_at", "Double authentification activée le"),
     ("created_at", "created_at", "Créé le"),
 ]

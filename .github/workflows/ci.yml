@@ -5,6 +5,8 @@
 # identique à la production (Python 3.13 du système) avec une vraie base PostgreSQL :
 #   analyse statique, contrôle de la configuration de production, migrations à jour, tests,
 #   audit des dépendances, scripts d'exploitation, puis construction de l'archive de livraison.
+# Une seconde tâche, « banc LDAP », teste la connexion à l'annuaire contre un vrai serveur
+# OpenLDAP (scripts/banc-ldap/) : voir docs/cadrage/05-connexion-annuaire.md, section 15.2.
 #
 # Pour reproduire en local : voir docs/reprise-developpeur.md, section « Lancer les tests ».
 # =============================================================================
@@ -74,8 +76,9 @@ jobs:
       - name: Analyse statique (ruff)
         run: .venv/bin/ruff check .
 
-      - name: Scripts d'exploitation (shellcheck)
-        run: .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh
+      # Scripts du banc LDAP compris (leurs directives « source » se lisent depuis la racine du dépôt).
+      - name: Scripts d'exploitation et du banc LDAP (shellcheck)
+        run: .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh
 
       - name: Configuration de production (manage.py check --deploy, variables factices)
         run: scripts/check_deploy.sh .venv/bin/python
@@ -83,6 +86,8 @@ jobs:
       - name: Migrations à jour (échoue si un modèle a changé sans migration)
         run: .venv/bin/python manage.py makemigrations --check --dry-run
 
+      # Les tests du banc LDAP (accounts.tests.test_directory_banc) sont ignorés ici, faute de serveur :
+      # ils sont exécutés, et rendus obligatoires, par la tâche « banc-ldap » ci-dessous.
       - name: Tests
         run: .venv/bin/python manage.py test --parallel 1
 
@@ -101,3 +106,87 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
+
+  # Couche 2 des tests de la connexion annuaire (conception, section 15.2) : un vrai serveur OpenLDAP,
+  # lancé sans privilège par scripts/banc-ldap/start.sh (voir son README), dans le même conteneur
+  # Debian 13 que la production. Tâche séparée : elle seule installe slapd et les outils ldap*.
+  # Le conteneur est jeté à la fin : inutile d'arrêter le banc.
+  banc-ldap:
+    name: Banc LDAP réel (OpenLDAP, Debian 13)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: debian:trixie
+    services:
+      # Même base que la tâche « tests » : les tests de la commande ldap_check utilisent la base.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      RESCO_ENV: test
+      RESCO_DB_HOST: postgres
+      RESCO_DB_PORT: "5432"
+      RESCO_DB_USER: postgres
+      RESCO_DB_PASSWORD: postgres
+      RESCO_DB_NAME: resco
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Paquets système, dont le serveur OpenLDAP (slapd) et ses outils (ldap-utils)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv
+          # Préconfiguration debconf : le paquet slapd ne pose aucune question et ne crée pas
+          # d'annuaire système (le banc lance son propre serveur, dans son propre dossier).
+          # Le banc a aussi besoin d'openssl (certificats de test) et de setsid (paquet util-linux).
+          echo "slapd slapd/no_configuration boolean true" | debconf-set-selections
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends slapd ldap-utils openssl util-linux
+
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Environnement Python (dépendances épinglées avec empreintes)
+        run: |
+          python3 --version
+          python3 -m venv .venv
+          .venv/bin/pip install --require-hashes -r requirements.txt
+
+      # L'import de ldap3 tel que le fait l'application (accounts/directory.py), par le Python 3.13 de
+      # Debian 13, les avertissements d'obsolescence changés en erreurs (piège P14 de la conception).
+      # Le journal garde les versions de Python, d'OpenSSL, de ldap3 et de pyasn1.
+      - name: Import de ldap3 sous le Python 3.13 du système
+        run: >-
+          .venv/bin/python -W error::DeprecationWarning -c
+          "import sys, ssl;
+          assert sys.version_info[:2] == (3, 13), sys.version;
+          from accounts import directory; ldap3 = directory._ldap3(); import pyasn1;
+          print('Python', sys.version.split()[0], '-', ssl.OPENSSL_VERSION,
+          '- ldap3', ldap3.__version__, '- pyasn1', pyasn1.__version__)"
+
+      - name: Démarrage du banc OpenLDAP
+        id: banc
+        run: scripts/banc-ldap/start.sh
+
+      - name: Vérifications du banc lui-même (selftest.sh, avec les outils ldap*)
+        run: scripts/banc-ldap/selftest.sh
+
+      # RESCO_BANC_REQUIS=1 : un banc absent ou arrêté fait ÉCHOUER ces tests au lieu de les faire
+      # ignorer (un banc ignoré en silence ne prouve rien). Ils passent après selftest.sh, jamais en
+      # même temps (compteurs d'échecs de connexion partagés), et même si selftest.sh a échoué, tant
+      # que le banc a démarré : les deux diagnostics restent ainsi dans le même journal.
+      # --verbosity 2 : le journal liste chaque test, avec le motif de ceux qui sont ignorés.
+      - name: Tests du module annuaire contre le banc
+        if: ${{ !cancelled() && steps.banc.outcome == 'success' }}
+        env:
+          RESCO_BANC_REQUIS: "1"
+        run: .venv/bin/python manage.py test accounts.tests.test_directory_banc --parallel 1 --verbosity 2
+
+      - name: Journal du serveur du banc (seulement en cas d'échec)
+        if: failure()
+        run: tail -n 200 scripts/banc-ldap/.etat/slapd.log || true

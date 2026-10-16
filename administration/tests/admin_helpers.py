@@ -37,6 +37,7 @@ CONFIRM_ROUTES = [
     ("user_reset_mfa", {"pk": "user"}),
     ("teacher_delete", {"pk": "teacher"}),
     ("list_item_delete", {"kind": "instruments", "pk": "instrument"}),
+    ("user_ldap_link", {"pk": "user"}), ("user_ldap_unlink", {"pk": "user"}),  # annuaire (05-connexion-annuaire.md)
 ]
 # Actions qui n'acceptent que POST.
 ACTION_ROUTES = [

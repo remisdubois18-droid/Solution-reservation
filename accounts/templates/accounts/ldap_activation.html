@@ -1,0 +1,25 @@
+{% extends "accounts/base.html" %}
+{% comment %}
+Première connexion d'un compte de l'annuaire, par le lien reçu par e-mail (docs/cadrage/05-connexion-annuaire.md,
+section 4.3) : mot de passe de session, puis activation de la double authentification (page mfa_setup).
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Activer mon accès par l'annuaire{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Activation&nbsp;: étape 1 sur 2</div>
+      <h1>Activer votre accès</h1>
+      <p>Bonjour {{ link_user.full_name }}. Votre compte est relié à l'annuaire de la collectivité. Saisissez le mot de passe de votre session (celui de votre poste de travail)&nbsp;: il est vérifié par l'annuaire et n'est jamais enregistré par cette application. Vous activerez ensuite la double authentification avec votre téléphone.</p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <form class="panel" method="post" novalidate>
+      {% csrf_token %}
+      {% include "accounts/_field.html" with field=form.password %}
+      <button class="button full" type="submit">Continuer {% icon "arrow" %}</button>
+      <p class="form-note">Après plusieurs mots de passe refusés, l'accès par l'annuaire est suspendu un moment pour protéger votre compte.</p>
+    </form>
+    <p class="login-footer">Mot de passe de session oublié ou expiré&nbsp;? Adressez-vous à la DSI.</p>
+  </div>
+</div>
+{% endblock %}

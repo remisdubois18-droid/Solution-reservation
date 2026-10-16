@@ -10,6 +10,10 @@ from django.utils import timezone
 
 logger = logging.getLogger("resco.security")
 
+# Événements du journal qui signalent un incident de l'annuaire LDAP (facultatif). /sante en affiche le
+# nombre des 15 dernières minutes, sans changer son état ; le module accounts les enregistre.
+LDAP_INCIDENT_EVENTS = ("ldap_unavailable", "ldap_service_rejected", "ldap_config_error")
+
 
 def _parse_ip(value):
     try:

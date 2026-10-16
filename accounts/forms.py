@@ -5,12 +5,25 @@ son message d'erreur par `aria-describedby` (les lecteurs d'écran les annoncent
 avec le champ), et `error_list()` alimente le résumé d'erreurs placé en tête de page.
 """
 
+import datetime as dt
 import re
 
 from django import forms
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError
 from django.views.decorators.debug import sensitive_variables
+
+from accounts.authentication import (
+    LDAP_BAD_PASSWORD,
+    LDAP_IDENTITY_MISMATCH,
+    LDAP_LEASE_SECONDS,
+    LDAP_MISCONFIGURED,
+    LDAP_NOT_FOUND,
+    LDAP_REFUSED,
+    LDAP_SUSPENDED,
+    LDAP_UNAVAILABLE,
+)
+from core import timeutils
 
 NBSP = " "
 
@@ -23,6 +36,66 @@ PASSWORD_HELP = (
 # permettre de deviner si une adresse e-mail correspond à un compte.
 LOGIN_FAILED_MESSAGE = "Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez."
 TOO_MANY_ATTEMPTS_MESSAGE = "Trop de tentatives. Patientez quelques minutes avant de réessayer."
+
+# Page « Connexion avec l'annuaire » (docs/cadrage/05-connexion-annuaire.md, section 4.4).
+# Tant que le code n'est pas reconnu valable : message UNIQUE, quel que soit le motif (compte inconnu,
+# inactif, local, sans double authentification, code faux ou déjà utilisé…).
+LDAP_LOGIN_FAILED_MESSAGE = (
+    "Identifiants incorrects. Vérifiez votre adresse e-mail, votre mot de passe de session et le code "
+    "affiché par votre application d'authentification, puis réessayez."
+)
+# Après un code valable, la personne a prouvé son second facteur : un message précis ne renseigne plus
+# un attaquant anonyme. Aucun sous-code d'Active Directory, texte de la bibliothèque ou DN n'est affiché.
+LDAP_PASSWORD_REFUSED_MESSAGE = (
+    "L'annuaire de la collectivité a refusé ce mot de passe. Vérifiez le mot de passe de votre session. "
+    "S'il a expiré, changez-le sur votre poste ; si votre compte est verrouillé, adressez-vous à la DSI. "
+    "Après plusieurs refus, l'accès par l'annuaire est suspendu un moment pour protéger votre compte."
+)
+# {until} : « pour quelques secondes » ou « jusqu'à 14:35 » (voir ldap_suspended_message).
+LDAP_SUSPENDED_MESSAGE = (
+    "L'accès par l'annuaire est suspendu {until} après des mots de passe refusés. Cela évite de verrouiller "
+    "votre compte dans l'annuaire. Un administrateur peut lever la suspension."
+)
+LDAP_UNAVAILABLE_MESSAGE = (
+    "L'annuaire de la collectivité ne répond pas pour le moment. Réessayez dans quelques minutes ; "
+    "si cela dure, prévenez votre administrateur."
+)
+LDAP_OUT_OF_SERVICE_MESSAGE = (
+    "La connexion par l'annuaire est momentanément indisponible. Prévenez votre administrateur."
+)
+LDAP_NOT_RECOGNIZED_MESSAGE = (
+    "Votre compte n'est plus reconnu par l'annuaire de la collectivité (compte désactivé, retiré du groupe "
+    "d'accès ou recréé). Contactez votre administrateur."
+)
+
+# Message de chaque refus de accounts.authentication.check_ldap_password (sauf « suspended », qui
+# contient une heure : voir ldap_attempt_message).
+LDAP_ATTEMPT_MESSAGES = {
+    LDAP_REFUSED: LDAP_LOGIN_FAILED_MESSAGE,  # compte désactivé ou modifié entre-temps : message unique
+    LDAP_BAD_PASSWORD: LDAP_PASSWORD_REFUSED_MESSAGE,
+    LDAP_UNAVAILABLE: LDAP_UNAVAILABLE_MESSAGE,
+    LDAP_MISCONFIGURED: LDAP_OUT_OF_SERVICE_MESSAGE,
+    LDAP_NOT_FOUND: LDAP_NOT_RECOGNIZED_MESSAGE,
+    LDAP_IDENTITY_MISMATCH: LDAP_NOT_RECOGNIZED_MESSAGE,
+}
+
+
+def ldap_suspended_message(retry_at):
+    """Message « accès suspendu » : « pour quelques secondes » (une autre tentative est en cours) ou
+    « jusqu'à HH:MM », heure de Paris (suspension après plusieurs mots de passe refusés)."""
+    if retry_at - timeutils.now() <= dt.timedelta(seconds=LDAP_LEASE_SECONDS):
+        until = "pour quelques secondes"
+    else:
+        until = f"jusqu'à {timeutils.format_time(retry_at)}"
+    return LDAP_SUSPENDED_MESSAGE.format(until=until)
+
+
+def ldap_attempt_message(attempt):
+    """Message à afficher après un refus de check_ldap_password (attempt.outcome différent de « ok »)."""
+    if attempt.outcome == LDAP_SUSPENDED:
+        return ldap_suspended_message(attempt.retry_at)
+    # Issue imprévue : refus, avec le message qui conduit à prévenir l'administrateur.
+    return LDAP_ATTEMPT_MESSAGES.get(attempt.outcome, LDAP_OUT_OF_SERVICE_MESSAGE)
 
 
 class AccessibleForm(forms.Form):
@@ -116,6 +189,41 @@ class TotpCodeForm(AccessibleForm):
         if not re.fullmatch(r"[0-9]{6}", digits):
             raise ValidationError("Le code comporte exactement 6 chiffres. Vérifiez votre saisie.", code="invalid")
         return digits
+
+
+def session_password_field():
+    """Mot de passe de l'annuaire (celui de la session de l'agent sur son poste).
+
+    Gardé tel que saisi, espaces compris (strip=False) : accounts/directory.py le transmet sans aucune
+    normalisation. Il n'est jamais enregistré par l'application. Un mot de passe fait d'espaces passe ce
+    contrôle de forme : il est refusé APRÈS le code, sans réseau (message « refusé », section 4.2).
+    """
+    return forms.CharField(
+        label="Mot de passe de votre session",
+        max_length=200,
+        strip=False,
+        error_messages={"required": "Indiquez le mot de passe de votre session."},
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+
+
+class LdapLoginForm(LoginForm, TotpCodeForm):
+    """Page « Connexion avec l'annuaire » : adresse, mot de passe de session ET code, en un seul envoi.
+
+    L'adresse vient de LoginForm et le code de TotpCodeForm (mêmes contrôles, mêmes messages). Ce
+    formulaire ne contrôle que la forme : c'est la vue qui vérifie le code AVANT que le mot de passe
+    parte vers l'annuaire.
+    """
+
+    password = session_password_field()
+
+    field_order = ["email", "password", "code"]
+
+
+class LdapActivationForm(AccessibleForm):
+    """Première activation d'un compte de l'annuaire (lien reçu par e-mail) : le mot de passe de session seul."""
+
+    password = session_password_field()
 
 
 class PasswordResetRequestForm(AccessibleForm):

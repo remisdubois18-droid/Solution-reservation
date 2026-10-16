@@ -1,28 +1,65 @@
 """Opérations sur les comptes, utilisées par l'espace d'administration.
 
 Contrat d'interface (ne pas changer les signatures sans prévenir les autres modules) :
-- send_invitation(user, request=None)     : envoie le lien de création du mot de passe
-- send_password_reset(user, request=None) : envoie le lien de réinitialisation
+- send_invitation(user, request=None)     : compte local : lien de création du mot de passe ;
+                                            compte annuaire : e-mail d'activation (section 11.2)
+- send_password_reset(user, request=None) : envoie le lien de réinitialisation (comptes locaux seulement)
 - reset_mfa(user, by=None, request=None)  : supprime la double authentification (perte du téléphone)
 - unlock(user, by=None, request=None)     : lève un verrouillage après échecs de connexion
+- end_sessions(user, keep_session_key=None) : ferme les sessions ouvertes de l'agent
+
+Connexion par l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire.md, sections 8.4, 9.5,
+10.2 et 11.2) :
+- directory_enabled()               : la fonction est-elle activée (RESCO_LDAP_URI renseignée) ?
+- lookup_directory_entry(address)   : recherche de l'entrée d'un agent au rattachement (DirectoryResult)
+- switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=None, request=None) :
+                                      bascule local ↔ annuaire, ou nouveau rattachement d'un compte annuaire
+- short_external_id(external_id)    : début de l'identifiant d'entrée, seule forme affichée ou journalisée
+L'administration ne parle jamais à accounts.directory directement : elle passe par ce fichier.
 """
 
 import secrets
+import uuid
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.sessions.models import Session
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from accounts import directory
+from accounts.authentication import SESSION_USER
 from core import security
-from core.models import SiteSettings
+from core.models import SiteSettings, StaffUser
 from core.services import mail
+
+# Messages des refus (ValueError) : ils peuvent être affichés tels quels à l'administrateur.
+ADMIN_MUST_BE_LOCAL = (
+    "Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire tombe en panne."
+)
+DIRECTORY_DISABLED = "La connexion par l'annuaire de la collectivité n'est pas activée sur ce serveur."
+ENTRY_ALREADY_LINKED = "Cette entrée de l'annuaire est déjà reliée à un autre compte."
+BAD_EXTERNAL_ID = "Identifiant d'entrée de l'annuaire absent ou mal formé."
+ALREADY_LOCAL = "Ce compte est déjà un compte local."
+UNKNOWN_SOURCE = "Mode de connexion inconnu."
+NO_LOCAL_PASSWORD = (
+    "Le mot de passe d'un compte de l'annuaire est géré par l'annuaire de la collectivité : "
+    "aucun lien de réinitialisation n'est envoyé."
+)
+
+# Champs TOTP effacés par une réinitialisation de la double authentification.
+MFA_FIELDS = ["totp_secret", "totp_confirmed_at", "totp_last_step"]
 
 
 def _link(route, user):
+    """Lien signé envoyé par e-mail. `route` : invitation, password_reset_confirm ou ldap_activation.
+
+    Le jeton (default_token_generator, 3 jours) dépend du mot de passe, de la dernière connexion et de
+    l'adresse e-mail : il meurt dès que l'un d'eux change.
+    """
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
     return settings.RESCO_SITE_URL + reverse(f"accounts:{route}", kwargs={"uidb64": uid, "token": token})
@@ -36,17 +73,37 @@ def _send(kind, user, link):
 
 
 def send_invitation(user, request=None):
-    _send("staff_invitation", user, _link("invitation", user))
-    security.log_event("invitation_sent", request, user=user)
+    """Invitation d'un compte local, ou e-mail d'activation (« staff_ldap_welcome ») d'un compte annuaire.
+
+    Compte annuaire : AUCUN jeton de mot de passe. Si la double authentification n'est pas encore activée,
+    l'e-mail contient le lien d'activation (mot de passe de session puis code QR, section 4.3) ; sinon il
+    n'a pas de lien et indique la page « Connexion avec l'annuaire », où l'agent se connecte tout de suite.
+    Lève ValueError pour un compte annuaire si la fonction est désactivée (le lien mènerait à une page absente).
+    """
+    if user.is_local:
+        _send("staff_invitation", user, _link("invitation", user))
+        security.log_event("invitation_sent", request, user=user)
+        return
+    if not directory_enabled():
+        raise ValueError(DIRECTORY_DISABLED)
+    link = "" if user.has_mfa else _link("ldap_activation", user)
+    _send("staff_ldap_welcome", user, link)
+    security.log_event("invitation_sent", request, user=user, source=user.auth_source)
 
 
 def send_password_reset(user, request=None):
+    """Lien pour choisir un nouveau mot de passe. Lève ValueError pour un compte qui n'est pas local :
+    il n'a pas de mot de passe local (défense en profondeur : aucun appelant ne peut annoncer un lien
+    envoyé pour rien)."""
+    if not user.is_local:
+        raise ValueError(NO_LOCAL_PASSWORD)
     _send("staff_password_reset", user, _link("password_reset_confirm", user))
     security.log_event("password_reset_sent", request, user=user)
 
 
 def end_sessions(user, keep_session_key=None):
-    """Ferme toutes les sessions ouvertes de l'agent (téléphone perdu, compte compromis, départ)."""
+    """Ferme toutes les sessions ouvertes de l'agent (téléphone perdu, compte compromis, départ, changement de
+    mode de connexion), y compris l'étape intermédiaire « mot de passe accepté, code pas encore saisi »."""
     closed = 0
     for session in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
         if session.session_key == keep_session_key:
@@ -56,24 +113,181 @@ def end_sessions(user, keep_session_key=None):
         except Exception:  # noqa: BLE001 — une session illisible est simplement supprimée
             session.delete()
             continue
-        if str(data.get("_auth_user_id")) == str(user.pk):
+        # Agent connecté (_auth_user_id), ou étape intermédiaire ouverte pour lui (pre_mfa_user_id).
+        if str(user.pk) in (str(data.get("_auth_user_id")), str(data.get(SESSION_USER))):
             session.delete()
             closed += 1
     return closed
 
 
 def reset_mfa(user, by=None, request=None):
-    user.totp_secret = ""
-    user.totp_confirmed_at = None
-    user.totp_last_step = 0
-    user.save(update_fields=["totp_secret", "totp_confirmed_at", "totp_last_step"])
-    # Le téléphone est peut-être perdu ou volé : on déconnecte l'agent partout.
-    closed = end_sessions(user)
-    security.log_event("mfa_reset", request, user=user, by=getattr(by, "pk", None), sessions_closed=closed)
+    """Supprime la double authentification et ferme les sessions (étape intermédiaire comprise).
+
+    Compte annuaire : l'e-mail d'activation part aussitôt (section 10.2) ; la personne suit le lien, saisit
+    le mot de passe de sa session et enregistre son nouveau téléphone. Renvoie True si cet e-mail a été mis
+    en file (False pour un compte local, ou si la connexion par l'annuaire est désactivée).
+    """
+    with transaction.atomic():
+        user.totp_secret = ""
+        user.totp_confirmed_at = None
+        user.totp_last_step = 0
+        user.save(update_fields=MFA_FIELDS)
+        # Le téléphone est peut-être perdu ou volé : on déconnecte l'agent partout.
+        closed = end_sessions(user)
+        security.log_event("mfa_reset", request, user=user, by=getattr(by, "pk", None), sessions_closed=closed)
+        activation = not user.is_local and directory_enabled()
+        if activation:
+            send_invitation(user, request)
+    return activation
 
 
 def unlock(user, by=None, request=None):
-    user.failed_logins = 0
-    user.locked_until = None
-    user.save(update_fields=["failed_logins", "locked_until"])
+    """Lève le verrouillage dû aux codes faux. Compte annuaire : lève aussi la suspension de l'accès par
+    l'annuaire, en ne rendant qu'UN essai (ldap_failures = min(courant, N − 1), section 8.4) : le compteur
+    d'échecs de l'annuaire lui-même n'est pas remis à zéro, et N nouveaux essais pourraient y verrouiller
+    le compte."""
+    fields = ["failed_logins", "locked_until"]
+    with transaction.atomic():
+        # Relu sous verrou de ligne : le compteur d'annuaire a pu bouger depuis l'affichage de la page.
+        fresh = StaffUser.objects.select_for_update().get(pk=user.pk)
+        fresh.failed_logins = 0
+        fresh.locked_until = None
+        if not fresh.is_local:
+            max_failures, _minutes = directory.lock_policy()
+            fresh.ldap_failures = min(fresh.ldap_failures, max_failures - 1)
+            fresh.ldap_locked_until = None
+            fields += ["ldap_failures", "ldap_locked_until"]
+        fresh.save(update_fields=fields)
+    for name in fields:
+        setattr(user, name, getattr(fresh, name))
     security.log_event("account_unlocked", request, user=user, by=getattr(by, "pk", None))
+
+
+# ---------------------------------------------------------------------------
+# Connexion par l'annuaire de la collectivité (LDAP / Active Directory)
+# ---------------------------------------------------------------------------
+
+
+def directory_enabled():
+    """Vrai si la connexion par l'annuaire est activée (RESCO_LDAP_URI renseignée). Sinon elle n'existe pas."""
+    return directory.is_enabled()
+
+
+def lookup_directory_entry(address):
+    """Cherche l'entrée de l'annuaire d'un agent par son adresse (rattachement par l'administrateur).
+
+    Renvoie un DirectoryResult (accounts.directory) : `found` (avec `external_id` et `display_name`, à
+    afficher à l'administrateur mais à ne jamais enregistrer), `not_found`, `ambiguous`, ou un statut
+    d'erreur (`unavailable`, `service_rejected`, `misconfigured`). Ne lève jamais.
+    """
+    return directory.lookup(address)
+
+
+def short_external_id(external_id):
+    """« objectGUID:f31915d1… » : les 8 premiers caractères de l'identifiant d'entrée, seule forme affichée
+    dans la fiche du compte ou écrite dans le journal (jamais l'identifiant entier)."""
+    attribute, _, text = (external_id or "").partition(":")
+    return f"{attribute}:{text[:8]}…" if text else ""
+
+
+def _is_pinned_id(value):
+    """Vrai pour « objectGUID:<uuid> » ou « entryUUID:<uuid> » sous la forme écrite par accounts.directory
+    (UUID canonique, en minuscules)."""
+    if not isinstance(value, str):
+        return False
+    attribute, separator, text = value.partition(":")
+    if not separator or attribute not in directory.ID_ATTRIBUTES:
+        return False
+    try:
+        return str(uuid.UUID(text)) == text
+    except ValueError:
+        return False
+
+
+def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=None, request=None):
+    """Change le mode de connexion d'un compte (section 9.5). Réservé aux pages d'administration dédiées.
+
+    - local → annuaire (`external_id` = identifiant trouvé par lookup_directory_entry) : mot de passe local
+      rendu inutilisable (les liens d'invitation et de réinitialisation déjà envoyés meurent), double
+      authentification conservée, e-mail « staff_ldap_welcome » (avec le lien d'activation seulement si la
+      double authentification n'est pas activée) ;
+    - annuaire → local : identifiant effacé, mot de passe inutilisable jusqu'à l'invitation, invitation envoyée ;
+    - annuaire → annuaire (nouveau rattachement) : nouvel identifiant ; e-mail d'activation seulement si la
+      double authentification est absente (réinitialisée par `reset_mfa=True`, ou jamais activée).
+    Dans tous les cas : compteurs d'échecs remis à zéro, sessions fermées (étape intermédiaire comprise),
+    double authentification effacée si `reset_mfa`, journal (admin_auth_source_changed ou admin_ldap_relinked,
+    avec le seul début des identifiants). Aucun e-mail pour un compte désactivé.
+
+    Tout se fait dans une transaction, compte verrouillé, avec des update_fields explicites : les autres
+    champs du compte (nom, rôle, e-mail…) ne sont jamais réécrits. `account` est mis à jour en mémoire.
+    Lève ValueError (message affichable) : administrateur vers l'annuaire, fonction désactivée, identifiant
+    absent ou mal formé, identifiant déjà relié à un autre compte, compte déjà local. Une IntegrityError reste
+    possible si deux administrateurs relient la même entrée au même instant : à rattraper par l'appelant.
+    Renvoie True si un e-mail a été mis en file.
+    """
+    local, ldap = StaffUser.AuthSource.LOCAL, StaffUser.AuthSource.LDAP
+    if new_source not in (local, ldap):
+        raise ValueError(UNKNOWN_SOURCE)
+    if new_source == ldap:
+        if not directory_enabled():
+            raise ValueError(DIRECTORY_DISABLED)
+        if not _is_pinned_id(external_id):
+            raise ValueError(BAD_EXTERNAL_ID)
+    elif external_id:
+        raise ValueError(BAD_EXTERNAL_ID)  # un compte local n'a jamais d'identifiant d'annuaire
+    else:
+        external_id = ""
+
+    fields = ["password", "auth_source", "external_id", "failed_logins", "locked_until"]
+    fields += ["ldap_failures", "ldap_locked_until"]
+    if reset_mfa:
+        fields += MFA_FIELDS
+    with transaction.atomic():
+        # Relu sous verrou de ligne : le rôle ou la source ont pu changer depuis l'affichage de la page.
+        fresh = StaffUser.objects.select_for_update().get(pk=account.pk)
+        old_source, old_id = fresh.auth_source, fresh.external_id
+        if new_source == local and old_source == local:
+            raise ValueError(ALREADY_LOCAL)
+        if new_source == ldap:
+            if fresh.role == StaffUser.Role.ADMIN:
+                raise ValueError(ADMIN_MUST_BE_LOCAL)
+            taken = StaffUser.objects.filter(auth_source=ldap, external_id=external_id).exclude(pk=fresh.pk)
+            if taken.exists():
+                raise ValueError(ENTRY_ALREADY_LINKED)
+
+        # La base vérifie ses contraintes à chaque UPDATE : mot de passe inutilisable, source et
+        # identifiant doivent donc être écrits ensemble, dans le même save().
+        fresh.set_unusable_password()
+        fresh.auth_source = new_source
+        fresh.external_id = external_id
+        fresh.failed_logins = 0
+        fresh.locked_until = None
+        fresh.ldap_failures = 0
+        fresh.ldap_locked_until = None
+        if reset_mfa:
+            fresh.totp_secret = ""
+            fresh.totp_confirmed_at = None
+            fresh.totp_last_step = 0
+        fresh.save(update_fields=fields)
+
+        closed = end_sessions(fresh)
+        by_pk = getattr(by, "pk", None)
+        changes = {"external_id": {"old": short_external_id(old_id), "new": short_external_id(external_id)}}
+        if old_source == new_source:
+            kind = "admin_ldap_relinked"
+        else:
+            kind = "admin_auth_source_changed"
+            changes = {"auth_source": {"old": old_source, "new": new_source}, **changes}
+        security.log_event(kind, request, user=fresh, by=by_pk, changes=changes, sessions_closed=closed)
+        if reset_mfa:
+            security.log_event("mfa_reset", request, user=fresh, by=by_pk, sessions_closed=closed)
+
+        # Invitation (vers local), e-mail de bienvenue (local → annuaire), e-mail d'activation (nouveau
+        # rattachement sans double authentification : les anciens liens sont morts avec le mot de passe).
+        notify = fresh.is_active and (old_source != new_source or not fresh.has_mfa)
+        if notify:
+            send_invitation(fresh, request)
+
+    for name in fields:
+        setattr(account, name, getattr(fresh, name))
+    return notify

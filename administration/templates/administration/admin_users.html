@@ -55,9 +55,10 @@
                 <td class="cell-secondary">{{ row.account.get_contacts_scope_display }}</td>
                 <td>
                   {% if row.account.is_active %}<span class="status-badge active">Actif</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}
-                  {% if row.invited %}<span class="status-badge queued">Invitation en attente</span>{% endif %}
+                  {% if row.invited %}<span class="status-badge queued">{% if row.account.is_local %}Invitation en attente{% else %}Activation en attente{% endif %}</span>{% endif %}
                   {% if row.locked %}<span class="status-badge failed">Verrouillé</span>{% endif %}
                   <div class="cell-secondary">Double authentification&nbsp;: {% if row.account.has_mfa %}activée{% else %}à configurer{% endif %}</div>
+                  {% if not row.account.is_local %}<div class="cell-secondary">Connexion par l'annuaire</div>{% endif %}
                 </td>
                 <td class="table-actions">
                   <a class="button quiet small-button" href="{% url 'administration:user_edit' pk=row.account.pk %}">Modifier<span class="sr-only"> le compte de {{ row.account.full_name }}</span></a>

@@ -226,6 +226,25 @@ if RESCO_ENV == "dev" and not env("RESCO_SMTP_HOST"):
 else:
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
+# --- Annuaire LDAP (facultatif) ------------------------------------------
+# Connexion des agents avec le mot de passe de l'annuaire de la collectivité (Active Directory ou OpenLDAP).
+# RESCO_LDAP_URI vide (cas par défaut) = fonction ABSENTE : aucune page, aucun lien, rien dans /sante.
+# Les valeurs sont lues TELLES QUELLES (chaîne vide si la variable est absente) : aucune conversion ni
+# validation ici, pour qu'une faute de frappe dans cette option ne puisse jamais empêcher le site de démarrer.
+# C'est accounts/directory.py qui convertit, borne et signale les valeurs fautives (la fonction reste alors
+# fermée). Description : docs/cadrage/05-connexion-annuaire.md, section 5.
+RESCO_LDAP_URI = env("RESCO_LDAP_URI", "")
+RESCO_LDAP_CA_FILE = env("RESCO_LDAP_CA_FILE", "")
+RESCO_LDAP_BIND_DN = env("RESCO_LDAP_BIND_DN", "")
+# Le nom contient « PASS » : Django masque cette valeur dans ses rapports d'erreur.
+RESCO_LDAP_BIND_PASSWORD = env("RESCO_LDAP_BIND_PASSWORD", "")
+RESCO_LDAP_BASE_DN = env("RESCO_LDAP_BASE_DN", "")
+RESCO_LDAP_USER_FILTER = env("RESCO_LDAP_USER_FILTER", "")
+RESCO_LDAP_LOGIN_ATTRIBUTE = env("RESCO_LDAP_LOGIN_ATTRIBUTE", "")
+# Seuil et fenêtre de verrouillage de l'annuaire, fournis par la DSI (restent des chaînes ici).
+RESCO_LDAP_AD_LOCKOUT_THRESHOLD = env("RESCO_LDAP_AD_LOCKOUT_THRESHOLD", "")
+RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES = env("RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES", "")
+
 # --- Journalisation (vers journald en production) ------------------------
 LOGGING = {
     "version": 1,

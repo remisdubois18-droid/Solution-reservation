@@ -2,11 +2,15 @@
 {% comment %}
 Gabarit commun de l'espace agents. Les vues fournissent `nav_section`
 (agenda, bookings, availability, reports, admin) pour surligner la rubrique.
+Le lien « Modifier mon mot de passe » n'est affiché qu'aux comptes locaux : le mot de passe
+d'un compte de l'annuaire de la collectivité se change auprès de la DSI.
 {% endcomment %}
 {% block header_nav %}
   <a class="nav-reserve" href="{% url 'public:home' %}">Réserver</a>
   <span class="header-user">{{ request.user.full_name }}</span>
-  <a href="{% url 'accounts:password_change' %}" class="icon-button" aria-label="Modifier mon mot de passe" title="Modifier mon mot de passe">{% icon "lock" %}</a>
+  {% if request.user.is_local %}
+    <a href="{% url 'accounts:password_change' %}" class="icon-button" aria-label="Modifier mon mot de passe" title="Modifier mon mot de passe">{% icon "lock" %}</a>
+  {% endif %}
   <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
     {% csrf_token %}
     <button class="icon-button" type="submit" aria-label="Se déconnecter" title="Se déconnecter">{% icon "logout" %}</button>

@@ -1,7 +1,7 @@
 """Étapes de la connexion d'un agent : mot de passe, verrouillage, double authentification.
 
 Ce fichier regroupe la logique de sécurité pour que les vues (views.py) restent
-courtes. Le déroulé complet d'une connexion est :
+courtes. Le déroulé complet d'une connexion avec un compte LOCAL est :
 
 1. L'agent saisit son e-mail et son mot de passe. S'ils sont corrects, la session
    ne contient que `pre_mfa_user_id` et un horodatage (valables 5 minutes).
@@ -12,21 +12,33 @@ courtes. Le déroulé complet d'une connexion est :
    `session["mfa_verified"] = True`. C'est ce drapeau que contrôle
    core.middleware.StaffAreaMiddleware pour chaque page de /gestion/.
 
-Évolution possible (EF-10, connexion par l'annuaire de la collectivité) : un module SSO
-n'aurait qu'à identifier l'agent puis appeler `start_pre_mfa()` (ou `complete_login()` si
-l'annuaire impose déjà sa propre double authentification) ; rien d'autre ne change.
+Compte de l'ANNUAIRE de la collectivité (LDAP / Active Directory, voir
+docs/cadrage/05-connexion-annuaire.md, sections 4 et 8) : l'ordre des preuves est inversé.
+La page « Connexion avec l'annuaire » vérifie d'abord le code (aucun mot de passe ne part
+vers l'annuaire sans second facteur), puis appelle `check_ldap_password()`, qui tient le
+budget d'échecs du compte autour de l'appel à accounts/directory.py (le SEUL fichier qui
+parle à l'annuaire). Ensuite seulement : `consume_code()`, `start_pre_mfa()` et
+`complete_login()`, utilisés tels quels. `complete_login()` reste le seul appelant de `login()`.
+
+Ajouter un autre mode de connexion (OIDC par exemple) ne se résume pas à appeler
+`start_pre_mfa()` : source du compte et contraintes de la base, double authentification
+obligatoire, pages d'administration, journal, tests… Voir la section « Ajouter un autre
+mode de connexion » de docs/reprise-developpeur.md, et accounts/directory.py comme modèle
+de module confiné (un seul fichier connaît la bibliothèque et le protocole).
 """
 
 import datetime as dt
 import functools
 import hashlib
+from dataclasses import dataclass
 
 from django.contrib.auth import login
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.debug import sensitive_variables
 
-from accounts import totp
+from accounts import directory, totp
 from core import security, timeutils
 from core.models import StaffUser
 
@@ -45,6 +57,45 @@ FAILURES_PER_LEVEL = 5
 LOCK_MINUTES = (1, 5, 15, 60)
 
 BACKEND = "django.contrib.auth.backends.ModelBackend"
+
+# Mot de passe d'annuaire : pendant qu'il est en route vers l'annuaire, l'accès par l'annuaire du
+# compte est suspendu par un « bail » de quelques secondes (section 8.3). Une requête simultanée est
+# refusée sans réseau. Si le processus meurt pendant l'échange, le bail expire seul.
+LDAP_LEASE_SECONDS = 15
+
+# Issues d'une tentative de connexion par l'annuaire (LdapAttempt.outcome).
+LDAP_OK = "ok"  # mot de passe accepté, identité relue identique
+LDAP_REFUSED = "refused"  # compte désactivé ou modifié depuis la vérification du code : message unique
+LDAP_SUSPENDED = "suspended"  # bail d'une autre tentative en cours, ou suspension après N refus
+LDAP_BAD_PASSWORD = "bad_password"  # mot de passe refusé par l'annuaire (ou vide)
+LDAP_UNAVAILABLE = "unavailable"  # réseau, certificat, délai, disjoncteur, relecture impossible
+LDAP_NOT_FOUND = "not_found"  # entrée introuvable (désactivée, hors groupe, supprimée, recréée)
+LDAP_MISCONFIGURED = "misconfigured"  # compte de service refusé, configuration fautive
+LDAP_IDENTITY_MISMATCH = "identity_mismatch"  # identifiant relu différent de l'identifiant épinglé
+LDAP_OUTCOMES = (
+    LDAP_OK,
+    LDAP_REFUSED,
+    LDAP_SUSPENDED,
+    LDAP_BAD_PASSWORD,
+    LDAP_UNAVAILABLE,
+    LDAP_NOT_FOUND,
+    LDAP_MISCONFIGURED,
+    LDAP_IDENTITY_MISMATCH,
+)
+
+# Statut renvoyé par directory.authenticate → issue. Un statut imprévu est un refus (misconfigured).
+LDAP_OUTCOME_OF_STATUS = {
+    directory.OK: LDAP_OK,
+    directory.BAD_CREDENTIALS: LDAP_BAD_PASSWORD,
+    directory.NOT_FOUND: LDAP_NOT_FOUND,
+    directory.IDENTITY_MISMATCH: LDAP_IDENTITY_MISMATCH,
+    directory.UNAVAILABLE: LDAP_UNAVAILABLE,
+    directory.SERVICE_REJECTED: LDAP_MISCONFIGURED,
+    directory.MISCONFIGURED: LDAP_MISCONFIGURED,
+}
+
+# Champs du compte relus en base par check_ldap_password et recopiés dans l'objet de l'appelant.
+LDAP_STATE_FIELDS = ("is_active", "auth_source", "external_id", "ldap_failures", "ldap_locked_until")
 
 
 # ---------------------------------------------------------------------------
@@ -224,6 +275,149 @@ def enroll(user, secret, code):
     if updated:
         user.refresh_from_db(fields=["totp_secret", "totp_confirmed_at", "totp_last_step"])
     return bool(updated)
+
+
+# ---------------------------------------------------------------------------
+# Mot de passe d'annuaire : budget d'échecs du compte (section 8.3)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LdapAttempt:
+    """Résultat de `check_ldap_password`.
+
+    - `outcome` : une valeur de LDAP_OUTCOMES ;
+    - `result` : réponse de l'annuaire (accounts.directory.DirectoryResult), ou None si l'annuaire n'a pas
+      été appelé (compte refusé, ou accès suspendu) ;
+    - `retry_at` : fin de la suspension de l'accès par l'annuaire, quand il y en a une : celle qui a
+      refusé cette tentative (`suspended`), ou celle que CETTE tentative vient de poser (N-ième refus) ;
+      None sinon.
+    """
+
+    outcome: str
+    result: directory.DirectoryResult | None = None
+    retry_at: dt.datetime | None = None
+
+    @property
+    def locked_now(self):
+        """Vrai si cette tentative vient de suspendre l'accès : la vue écrit alors l'événement account_locked."""
+        return self.retry_at is not None and self.outcome != LDAP_SUSPENDED
+
+
+@dataclass(frozen=True)
+class _LdapLease:
+    """Ce que la transaction 1 a écrit : l'entrée visée, le compteur après l'échec compté d'avance, la fin du bail."""
+
+    external_id: str
+    failures: int
+    until: dt.datetime
+
+
+@sensitive_variables("password")
+def check_ldap_password(user, password):
+    """Vérifie le mot de passe d'annuaire d'un compte, dans la limite de son budget d'échecs. Renvoie un LdapAttempt.
+
+    À n'appeler qu'après un code de double authentification valable (page « Connexion avec l'annuaire »)
+    ou un lien d'activation valable, et HORS de toute transaction. Deux transactions courtes encadrent
+    l'appel à l'annuaire, pour qu'aucune requête n'attende un verrou pendant le réseau :
+
+    1. transaction 1 (compte verrouillé quelques millisecondes) : relit tout le compte. Refus (refused) s'il
+       n'est plus actif, plus rattaché à l'annuaire, ou si sa double authentification a changé depuis la
+       vérification du code. Refus (suspended) si un bail ou une suspension court encore. Sinon l'échec est
+       compté D'AVANCE (ldap_failures + 1) et un bail de LDAP_LEASE_SECONDS est posé ;
+    2. directory.authenticate(), hors transaction ;
+    3. transaction 2 : succès = compteur remis à 0 ; mot de passe parti sans être accepté
+       (counts_as_failure : refus, ou sort inconnu) = échec gardé, et suspension de lock_policy() minutes
+       au N-ième ; toute autre réponse (erreur certainement antérieure à l'envoi) = échec rendu. Le bail est levé.
+
+    Une exception de l'annuaire n'est PAS rattrapée ici : comme pour un processus arrêté en plein échange,
+    l'échec reste compté et le bail expire seul (comptage pessimiste). La vue entoure l'appel d'un try/except.
+    `user` est mis à jour en mémoire (champs LDAP_STATE_FIELDS). Rien n'est journalisé ici : la vue écrit
+    les événements, car elle connaît la requête (adresse IP).
+    """
+    refusal, lease = _take_ldap_lease(user)
+    if refusal is not None:
+        return refusal
+    result = directory.authenticate(lease.external_id, password)
+    return _record_ldap_result(user, lease, result)
+
+
+def _ldap_account_unchanged(fresh, user):
+    """Le compte relu peut-il encore se connecter par l'annuaire, tel qu'il était quand le code a été vérifié ?"""
+    return (
+        fresh.is_active
+        and fresh.auth_source == StaffUser.AuthSource.LDAP
+        and bool(fresh.external_id)
+        # Double authentification réinitialisée entre-temps (téléphone perdu ou volé) : le code accepté
+        # par la vue avait été vérifié avec l'ancien secret.
+        and fresh.totp_secret == user.totp_secret
+    )
+
+
+def _copy_ldap_state(fresh, user):
+    for name in LDAP_STATE_FIELDS:
+        setattr(user, name, getattr(fresh, name))
+
+
+def _take_ldap_lease(user):
+    """Transaction 1. Renvoie (refus, None), ou (None, bail) quand le mot de passe peut partir."""
+    refusal = None
+    with transaction.atomic():
+        fresh = StaffUser.objects.select_for_update().filter(pk=user.pk).first()
+        now = timeutils.now()
+        if fresh is None or not _ldap_account_unchanged(fresh, user):
+            refusal = LdapAttempt(LDAP_REFUSED)
+        elif fresh.ldap_locked_until and fresh.ldap_locked_until > now:
+            # Bail d'une autre tentative en cours, ou suspension après N refus : aucun réseau.
+            refusal = LdapAttempt(LDAP_SUSPENDED, retry_at=fresh.ldap_locked_until)
+        else:
+            fresh.ldap_failures += 1
+            fresh.ldap_locked_until = now + dt.timedelta(seconds=LDAP_LEASE_SECONDS)
+            fresh.save(update_fields=["ldap_failures", "ldap_locked_until"])
+    if fresh is not None:
+        _copy_ldap_state(fresh, user)
+    if refusal is not None:
+        return refusal, None
+    return None, _LdapLease(fresh.external_id, fresh.ldap_failures, fresh.ldap_locked_until)
+
+
+def _record_ldap_result(user, lease, result):
+    """Transaction 2 : enregistre le sort du mot de passe envoyé et lève le bail. Renvoie le LdapAttempt."""
+    max_failures, lock_minutes = directory.lock_policy()
+    retry_at = None
+    with transaction.atomic():
+        fresh = StaffUser.objects.select_for_update().filter(pk=user.pk).first()
+        now = timeutils.now()
+        # Compte basculé en local ou relié à une autre entrée pendant l'échange : switch_auth_source a déjà
+        # remis les compteurs à zéro, et ce mot de passe ne concerne plus ce compte. On n'y touche pas.
+        same_entry = (
+            fresh is not None
+            and fresh.auth_source == StaffUser.AuthSource.LDAP
+            and fresh.external_id == lease.external_id
+        )
+        if same_entry:
+            if result.status == directory.OK:
+                fresh.ldap_failures = 0
+            elif result.counts_as_failure:
+                # Échec gardé (compté d'avance). Suspension si CE mot de passe était le N-ième : on regarde la
+                # valeur écrite par la transaction 1, car le compteur a pu bouger depuis (déblocage, autre essai).
+                if lease.failures % max_failures == 0:
+                    retry_at = now + dt.timedelta(minutes=lock_minutes)
+            else:
+                # Erreur certainement antérieure à l'envoi du mot de passe : l'échec compté d'avance est rendu.
+                fresh.ldap_failures = max(fresh.ldap_failures - 1, 0)
+            if retry_at is not None:
+                fresh.ldap_locked_until = retry_at
+            elif fresh.ldap_locked_until is not None and fresh.ldap_locked_until <= lease.until:
+                # Bail levé : le nôtre seulement, jamais une suspension ni le bail d'une tentative plus récente.
+                fresh.ldap_locked_until = None
+            fresh.save(update_fields=["ldap_failures", "ldap_locked_until"])
+    if fresh is not None:
+        _copy_ldap_state(fresh, user)
+    if not same_entry or not _ldap_account_unchanged(fresh, user):
+        # Compte désactivé ou modifié pendant l'échange : refus, quelle que soit la réponse de l'annuaire.
+        return LdapAttempt(LDAP_REFUSED, result, retry_at)
+    return LdapAttempt(LDAP_OUTCOME_OF_STATUS.get(result.status, LDAP_MISCONFIGURED), result, retry_at)
 
 
 # ---------------------------------------------------------------------------

@@ -20,6 +20,9 @@ urlpatterns = [
     path("comptes/<int:pk>/mot-de-passe", views.user_password_link, name="user_password_link"),
     path("comptes/<int:pk>/double-authentification", views.user_reset_mfa, name="user_reset_mfa"),
     path("comptes/<int:pk>/debloquer", views.user_unlock, name="user_unlock"),
+    # Connexion par l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire.md, sections 9.3 et 9.4)
+    path("comptes/<int:pk>/relier-annuaire", views.user_ldap_link, name="user_ldap_link"),
+    path("comptes/<int:pk>/repasser-en-local", views.user_ldap_unlink, name="user_ldap_unlink"),
     # Professeurs
     path("professeurs", views.teachers, name="teachers"),
     path("professeurs/nouveau", views.teacher_create, name="teacher_create"),

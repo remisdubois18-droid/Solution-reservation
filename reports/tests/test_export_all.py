@@ -1,15 +1,19 @@
 """Export complet des données (EF-22) : droits, contenu, secrets absents, journalisation, formats."""
 
+import csv
 import io
 import json
+import tempfile
 import zipfile
+from pathlib import Path
 
+from django.core.management import call_command
 from django.test import Client
 
-from core.models import OutboundEmail, PersonalLink, SecurityEvent, SiteSettings
+from core.models import OutboundEmail, PersonalLink, SecurityEvent, SiteSettings, StaffUser
 from core.services import tokens
 from reports import fulldump
-from reports.tests.helpers import ReportsTestCase, Role, book, login, make_user, url
+from reports.tests.helpers import ReportsTestCase, Role, at, book, login, make_user, url
 
 SECRET_TOTP = "JBSWY3DPEHPK3PXPSECRETTOTP"
 
@@ -173,7 +177,7 @@ class JsonTests(ExportTestCase):
             self.assertEqual(
                 set(account),
                 {"id", "email", "full_name", "role", "teacher_id", "all_teachers", "contacts_scope", "is_active",
-                 "mfa_confirmed_at", "created_at", "perimeter_teacher_ids", "extra_managed_teacher_ids"},
+                 "auth_source", "mfa_confirmed_at", "created_at", "perimeter_teacher_ids", "extra_managed_teacher_ids"},
             )
 
     def test_jetons_et_file_d_e_mails_non_exportes(self):
@@ -281,3 +285,84 @@ class DumpUnitTests(ExportTestCase):
             fulldump.collect()
         self.assertEqual(len(small), len(large))
         self.assertLess(len(large), 20)
+
+
+# Identifiant d'entrée d'annuaire reconnaissable : ni lui, ni son préfixe ne doivent sortir.
+EXTERNAL_ID = "entryUUID:0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f0"
+LDAP_SECRETS = ("entryUUID", "0f1e2d3c", "4b5a-4978-8796", "a5b4c3d2e1f0", "external_id", "ldap_failures",
+                "ldap_locked_until")
+STAFF_CSV_LABEL = "Mode de connexion (local = compte local, ldap = annuaire)"
+
+
+class AnnuaireTests(ExportTestCase):
+    """Compte relié à l'annuaire (docs/cadrage/05-connexion-annuaire.md, section 6.1) : seul le mode de connexion
+    est exporté ; l'identifiant de l'entrée et les compteurs d'annuaire ne sortent jamais."""
+
+    def setUp(self):
+        super().setUp()
+        # Compte annuaire tel que le crée le rattachement : sans mot de passe local, rôle autre qu'administrateur.
+        self.ldap_agent = StaffUser.objects.create_user(
+            email="agent.annuaire@example.invalid",
+            full_name="Agent Annuaire",
+            role=Role.MANAGER,
+            auth_source=StaffUser.AuthSource.LDAP,
+            external_id=EXTERNAL_ID,
+        )
+        # Budget d'annuaire entamé et verrou posé (champs non modifiables : mise à jour directe).
+        self.locked_until = at("2026-03-05", "09:17")
+        StaffUser.objects.filter(pk=self.ldap_agent.pk).update(ldap_failures=2, ldap_locked_until=self.locked_until)
+
+    def assert_no_ldap_secret(self, text):
+        for secret in LDAP_SECRETS:
+            self.assertNotIn(secret, text)
+        self.assertNotIn("2026-03-05T09:17", text)  # verrou, format JSON
+        self.assertNotIn("05/03/2026 09:17", text)  # verrou, format CSV
+
+    def test_mode_de_connexion_exporte(self):
+        data, _ = self.json_export()
+        sources = {account["id"]: account["auth_source"] for account in data["staff_accounts"]}
+        self.assertEqual(sources[self.ldap_agent.id], "ldap")
+        self.assertEqual(sources[self.agent.id], "local")
+        self.assertEqual(sources[self.admin.id], "local")
+
+    def test_json_sans_identifiant_ni_compteurs_d_annuaire(self):
+        data, response = self.json_export()
+        self.assert_no_ldap_secret(response.content.decode())
+        account = next(a for a in data["staff_accounts"] if a["id"] == self.ldap_agent.id)
+        self.assertEqual(
+            set(account),
+            {"id", "email", "full_name", "role", "teacher_id", "all_teachers", "contacts_scope", "is_active",
+             "auth_source", "mfa_confirmed_at", "created_at", "perimeter_teacher_ids", "extra_managed_teacher_ids"},
+        )
+
+    def test_csv_comptes_agents_avec_mode_de_connexion(self):
+        archive, _ = self.zip_export()
+        text = archive.read("comptes-agents.csv").decode("utf-8-sig")
+        rows = list(csv.reader(io.StringIO(text), delimiter=";"))
+        header = rows[0]
+        self.assertIn(STAFF_CSV_LABEL, header)
+        column = header.index(STAFF_CSV_LABEL)
+        by_email = {row[header.index("E-mail")]: row for row in rows[1:]}
+        self.assertEqual(by_email[self.ldap_agent.email][column], "ldap")
+        self.assertEqual(by_email[self.admin.email][column], "local")
+
+    def test_csv_sans_identifiant_ni_compteurs_d_annuaire(self):
+        archive, _ = self.zip_export()
+        for name in archive.namelist():
+            self.assert_no_ldap_secret(archive.read(name).decode("utf-8-sig"))
+
+    def test_ligne_de_commande_sans_identifiant_ni_compteurs_d_annuaire(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for export_format in ("json", "csv"):
+                target = Path(folder) / export_format
+                call_command("export_data", "--format", export_format, "--output", str(target), stdout=io.StringIO())
+                for path in target.iterdir():
+                    self.assert_no_ldap_secret(path.read_bytes().decode("utf-8-sig"))
+
+    def test_liste_blanche_sans_champs_d_annuaire(self):
+        names = {lookup for _, lookup, _ in fulldump.STAFF_FIELDS}
+        self.assertIn("auth_source", names)
+        for fields in fulldump.LABELS.values():
+            lookups = {lookup for _, lookup, _ in fields}
+            for sensitive in ("external_id", "ldap_failures", "ldap_locked_until"):
+                self.assertNotIn(sensitive, lookups)

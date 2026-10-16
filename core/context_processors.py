@@ -12,4 +12,7 @@ def site(request):
         "site": request._resco_site,
         "resco_env": settings.RESCO_ENV,
         "is_embed": bool(match and match.namespace == "embed"),
+        # Connexion par l'annuaire LDAP activée (adresse de l'annuaire renseignée). Calculé depuis le
+        # réglage, comme accounts.directory.is_enabled() : core n'importe jamais un module fonctionnel.
+        "ldap_enabled": bool(settings.RESCO_LDAP_URI),
     }

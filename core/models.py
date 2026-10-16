@@ -7,6 +7,7 @@ de Paris. Les durées sont exprimées en minutes.
 import secrets
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
@@ -111,6 +112,16 @@ class StaffUserManager(BaseUserManager):
     def get_by_natural_key(self, username):
         return self.get(email__iexact=username)
 
+    def invited(self):
+        """Comptes en attente d'invitation (local) ou d'activation (annuaire) : même règle que `is_invited`.
+
+        Ne filtre pas les comptes désactivés : à l'appelant d'ajouter `.filter(is_active=True)` si besoin.
+        """
+        local = Q(auth_source=StaffUser.AuthSource.LOCAL, password__startswith=UNUSABLE_PASSWORD_PREFIX)
+        no_mfa = Q(totp_secret="") | Q(totp_confirmed_at__isnull=True)
+        ldap = Q(auth_source=StaffUser.AuthSource.LDAP) & no_mfa
+        return self.filter(local | ldap)
+
 
 class StaffUser(AbstractBaseUser):
     """Compte d'un agent (lecteur, professeur, gestionnaire, administrateur)."""
@@ -125,6 +136,12 @@ class StaffUser(AbstractBaseUser):
         NONE = "none", "Aucune coordonnée"
         OWN = "own", "Coordonnées des rendez-vous qu'il gère"
         ALL = "all", "Toutes les coordonnées de son périmètre"
+
+    class AuthSource(models.TextChoices):
+        """Qui vérifie le mot de passe de l'agent (docs/cadrage/05-connexion-annuaire.md, section 6)."""
+
+        LOCAL = "local", "Compte local"
+        LDAP = "ldap", "Annuaire de la collectivité"
 
     email = models.EmailField("e-mail", unique=True)
     full_name = models.CharField("nom complet", max_length=150)
@@ -166,6 +183,25 @@ class StaffUser(AbstractBaseUser):
     password_changed_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Connexion par l'annuaire de la collectivité (LDAP / Active Directory). Les défauts sont
+    # aussi posés en base (db_default) : un ancien code relancé sur une base migrée peut
+    # toujours créer un compte, qui est alors local.
+    auth_source = models.CharField(
+        "mode de connexion",
+        max_length=10,
+        choices=AuthSource.choices,
+        default=AuthSource.LOCAL,
+        db_default=AuthSource.LOCAL,
+    )
+    # Identifiant immuable de l'entrée d'annuaire, « objectGUID:<uuid> » ou « entryUUID:<uuid> »,
+    # posé par l'administrateur au rattachement. Jamais affiché en entier, exporté ni journalisé.
+    external_id = models.CharField(
+        "identifiant dans l'annuaire", max_length=128, blank=True, default="", db_default="", editable=False
+    )
+    # Budget de mots de passe d'annuaire, distinct de failed_logins / locked_until (codes TOTP).
+    ldap_failures = models.PositiveSmallIntegerField(default=0, db_default=0, editable=False)
+    ldap_locked_until = models.DateTimeField(null=True, blank=True, editable=False)
+
     objects = StaffUserManager()
 
     USERNAME_FIELD = "email"
@@ -175,6 +211,32 @@ class StaffUser(AbstractBaseUser):
     class Meta:
         ordering = ["full_name"]
         verbose_name = "compte agent"
+        # La base impose les règles des comptes annuaire, même en cas d'UPDATE direct, de
+        # restauration ou d'ancien code après un retour arrière : l'échec est fermé.
+        constraints = [
+            # Deux comptes ne peuvent pas être reliés à la même entrée de l'annuaire.
+            models.UniqueConstraint(
+                fields=["auth_source", "external_id"],
+                condition=~Q(external_id=""),
+                name="staffuser_external_id_unique",
+            ),
+            # Un compte annuaire a toujours un identifiant ; un compte local n'en a jamais.
+            models.CheckConstraint(
+                condition=(Q(auth_source="ldap") & ~Q(external_id="")) | (Q(auth_source="local") & Q(external_id="")),
+                name="staffuser_external_id_matches_source",
+            ),
+            # Un compte qui n'est pas local n'a jamais de mot de passe local utilisable
+            # (les mots de passe inutilisables de Django commencent par « ! »).
+            models.CheckConstraint(
+                condition=Q(auth_source="local") | Q(password__startswith=UNUSABLE_PASSWORD_PREFIX),
+                name="staffuser_ldap_no_password",
+            ),
+            # Un administrateur est toujours un compte local : c'est le compte de secours si l'annuaire tombe.
+            models.CheckConstraint(
+                condition=~(Q(role="admin") & ~Q(auth_source="local")),
+                name="staffuser_admin_is_local",
+            ),
+        ]
 
     def __str__(self):
         return self.full_name or self.email
@@ -189,7 +251,24 @@ class StaffUser(AbstractBaseUser):
     def has_mfa(self):
         return bool(self.totp_secret and self.totp_confirmed_at)
 
+    @property
+    def is_local(self):
+        """Le mot de passe est vérifié par l'application (le contraire se dit « n'est pas local »)."""
+        return self.auth_source == self.AuthSource.LOCAL
+
+    @property
+    def is_invited(self):
+        """Invitation en attente (compte local sans mot de passe utilisable) ou activation en attente
+        (compte annuaire sans double authentification). Même règle que `StaffUser.objects.invited()`."""
+        local = self.auth_source == self.AuthSource.LOCAL and not self.has_usable_password()
+        ldap = self.auth_source == self.AuthSource.LDAP and not self.has_mfa
+        return local or ldap
+
     def set_password(self, raw_password):
+        # Garde-fou en plus de la contrainte staffuser_ldap_no_password : un compte qui n'est pas
+        # local n'a jamais de mot de passe local. set_password(None) (mot de passe inutilisable) reste permis.
+        if raw_password is not None and not self.is_local:
+            raise ValueError("Un compte de l'annuaire n'a pas de mot de passe local.")
         super().set_password(raw_password)
         self.password_changed_at = timezone.now()
 

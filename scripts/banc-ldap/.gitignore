@@ -1,0 +1,4 @@
+# Dossiers d'état du banc OpenLDAP (config, base, certificats de test, journaux, PID) :
+# .etat/ par défaut, .etat-<nom>/ pour un second banc (LDAP_FIXTURE_ETAT, voir README).
+/.etat/
+/.etat-*/

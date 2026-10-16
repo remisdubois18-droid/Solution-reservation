@@ -19,13 +19,16 @@ Chaque exécution est inscrite dans le journal de sécurité (`export_all`, `via
 ## Ce qui est exporté, et ce qui ne l'est jamais
 
 Exporté : paramètres du service, professeurs, listes d'instruments et de classes, comptes des agents (nom, e-mail,
-rôle, habilitations, périmètre), horaires hebdomadaires, ouvertures et fermetures, **rendez-vous avec noms des
-élèves et coordonnées**, historique des rendez-vous, rapports enregistrés.
+rôle, habilitations, périmètre, mode de connexion), horaires hebdomadaires, ouvertures et fermetures, **rendez-vous
+avec noms des élèves et coordonnées**, historique des rendez-vous, rapports enregistrés.
 
 **Jamais exporté** : mots de passe (même hachés), secrets de double authentification, compteurs de verrouillage,
 jetons et empreintes des liens personnels des familles, clés d'idempotence, file d'e-mails (leur texte contient des
-liens personnels), journal de sécurité, sessions. Les champs exportés sont écrits **un par un** dans
-`reports/fulldump.py` (liste blanche) : un champ ajouté plus tard au modèle de données ne sort donc pas par erreur.
+liens personnels), journal de sécurité, sessions. Pour un compte relié à l'annuaire de la collectivité : ni
+l'identifiant de son entrée dans l'annuaire (`external_id`), ni les compteurs et le verrou de l'annuaire
+(`ldap_failures`, `ldap_locked_until`) ; seul le mode de connexion (`auth_source`) est exporté. Les champs exportés
+sont écrits **un par un** dans `reports/fulldump.py` (liste blanche) : un champ ajouté plus tard au modèle de données
+ne sort donc pas par erreur.
 
 ## Format JSON
 
@@ -46,7 +49,8 @@ se font par identifiant.
   "teachers": [{"id": 1, "display_name": "Alice Martin", "default_duration": 30, "active": true, "...": "..."}],
   "instruments": [{"id": 1, "name": "Violon", "active": true, "position": 0}],
   "classes": [{"id": 1, "name": "Cycle 1", "active": true, "position": 0}],
-  "staff_accounts": [{"id": 1, "email": "...", "role": "admin", "perimeter_teacher_ids": [], "...": "..."}],
+  "staff_accounts": [{"id": 1, "email": "...", "role": "admin", "auth_source": "local", "perimeter_teacher_ids": [],
+                      "...": "..."}],
   "weekly_availabilities": [{"id": 1, "teacher_id": 1, "weekday": 1, "start_time": "14:00:00", "...": "..."}],
   "availability_exceptions": [{"id": 1, "teacher_id": 1, "kind": "closed", "starts_at": "...", "...": "..."}],
   "bookings": [{"id": 1, "reference": "K7M2XQ4P", "teacher_id": 1, "starts_at": "...", "status": "attended",
@@ -68,9 +72,13 @@ se font par identifiant.
 | `weekly_availabilities[].weekday` | 0 = lundi … 6 = dimanche |
 | `staff_accounts[].role` | `reader`, `professor`, `manager`, `admin` |
 | `staff_accounts[].contacts_scope` | `none`, `own`, `all` |
+| `staff_accounts[].auth_source` | `local` (compte local : mot de passe propre à l'application), `ldap` (annuaire de la collectivité : le mot de passe est vérifié par l'annuaire, l'application n'en a aucun) |
 | `staff_accounts[].mfa_confirmed_at` | date d'activation de la double authentification, ou `null` (le secret n'est jamais exporté) |
 
 Un rendez-vous dont `anonymized_at` est renseigné a déjà perdu ses données personnelles (durée de conservation, EF-20).
+
+Un compte `ldap` n'a pas de mot de passe dans l'application, et le lien vers son entrée dans l'annuaire n'est pas
+exporté : après une reprise des données, il faut le relier de nouveau à l'annuaire (ou en faire un compte local).
 
 ## Format CSV
 
@@ -89,3 +97,5 @@ Une archive ZIP (page web) ou plusieurs fichiers (ligne de commande), un fichier
 
 `format_version` est augmenté à chaque changement **incompatible** (champ renommé ou supprimé, changement de sens).
 Ajouter un champ ou une nouvelle liste ne change pas la version : un lecteur doit ignorer les clés qu'il ne connaît pas.
+Une nouvelle valeur possible d'un champ (par exemple un futur mode de connexion dans `auth_source`) ne la change pas
+non plus : un lecteur doit accepter une valeur qu'il ne connaît pas.

@@ -4,7 +4,9 @@ Principes :
 - chaque formulaire valide TOUTES ses données côté serveur (le navigateur n'est jamais cru sur parole) ;
 - chaque champ est relié à son aide et à son message d'erreur par `aria-describedby` (accessibilité) ;
 - les règles de protection (« on ne retire pas le dernier administrateur ») sont écrites une seule fois,
-  dans `check_admin_guard`, et réutilisées par les formulaires et par les actions de désactivation.
+  dans `check_admin_guard`, et réutilisées par les formulaires et par les actions de désactivation ;
+- la connexion par l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire.md, section 9) passe
+  uniquement par accounts.services : ce fichier ne parle jamais à l'annuaire lui-même.
 """
 
 import hashlib
@@ -15,12 +17,27 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator
 from django.db.models import Max
 
+from accounts import services as account_services
 from core.models import OutboundEmail, SecurityEvent, SiteSettings, StaffUser, Teacher
 
 Role = StaffUser.Role
 Scope = StaffUser.ContactsScope
+Source = StaffUser.AuthSource
 
 NBSP = " "
+
+EMAIL_TAKEN = "Un compte existe déjà avec cette adresse e-mail."
+
+# Réponses à la recherche de l'entrée d'un agent dans l'annuaire (section 9.2).
+DIRECTORY_NOT_FOUND = (
+    "Aucune entrée de l'annuaire ne correspond à cette adresse (ou l'agent n'est pas dans le groupe d'accès)."
+)
+DIRECTORY_AMBIGUOUS = (
+    "Plusieurs entrées correspondent\u00a0: précisez l'adresse ou demandez à la DSI de corriger l'annuaire."
+)
+DIRECTORY_UNAVAILABLE = (
+    "L'annuaire ne répond pas pour le moment\u00a0: le rattachement ne peut pas être vérifié, réessayez plus tard."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -166,8 +183,46 @@ def snapshot_changes(before, after, fields):
     }
 
 
+def find_directory_entry(form, field, address, account_pk=None):
+    """Cherche dans l'annuaire l'entrée d'un agent, pour la relier à un compte (sections 9.2 et 9.3).
+
+    C'est une vraie recherche, faite avec le compte de service. Renvoie le résultat (statut « found » :
+    identifiant de l'entrée et nom affiché) si l'entrée peut être reliée. Sinon, ajoute au formulaire l'erreur
+    qui explique pourquoi et renvoie None. `account_pk` : le compte à relier ; il peut déjà être relié à cette
+    même entrée (nouveau rattachement), mais aucun AUTRE compte ne doit l'être.
+    """
+    result = account_services.lookup_directory_entry(address)
+    if result.status == "found":
+        others = StaffUser.objects.filter(auth_source=Source.LDAP, external_id=result.external_id)
+        if others.exclude(pk=account_pk).exists():
+            form.add_error(field, account_services.ENTRY_ALREADY_LINKED)
+            return None
+        return result
+    if result.status == "not_found":
+        form.add_error(field, DIRECTORY_NOT_FOUND)
+    elif result.status == "ambiguous":
+        form.add_error(field, DIRECTORY_AMBIGUOUS)
+    else:
+        # Annuaire injoignable, compte de service refusé, configuration fautive : la cause précise est pour
+        # l'exploitant (journal, commande ldap_check), pas pour ce formulaire.
+        form.add_error(None, DIRECTORY_UNAVAILABLE)
+    return None
+
+
 class AccountForm(AccessibleFormMixin, forms.ModelForm):
-    """Création et modification d'un compte d'agent (e-mail, nom, rôle, périmètre, coordonnées)."""
+    """Création et modification d'un compte d'agent (e-mail, nom, rôle, périmètre, coordonnées).
+
+    Connexion par l'annuaire (section 9.2) : à la création, et seulement si la fonction est activée, deux
+    champs HORS modèle s'ajoutent (« Mode de connexion », « Adresse dans l'annuaire »). La source et
+    l'identifiant d'annuaire ne sont JAMAIS dans Meta.fields, donc jamais dans les champs écrits par save() :
+    une modification ordinaire ne peut pas les réécrire à partir d'une copie périmée. Pour un compte de
+    l'annuaire, la vue les pose ensuite avec accounts.services.switch_auth_source.
+    """
+
+    AUTH_MODES = [
+        (Source.LOCAL, "Compte local\u00a0: la personne choisit son mot de passe grâce à une invitation par e-mail"),
+        (Source.LDAP, "Annuaire de la collectivité\u00a0: la personne se connecte avec le mot de passe de sa session"),
+    ]
 
     class Meta:
         model = StaffUser
@@ -247,6 +302,45 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         self.original = {"pk": self.instance.pk, "role": self.instance.role, "is_active": self.instance.is_active}
         self.before = account_snapshot(self.instance)
         self.fields["teacher"].empty_label = "Aucun"
+        # Entrée de l'annuaire trouvée par clean() à la création d'un compte de l'annuaire (sinon None).
+        self.directory_entry = None
+        if self.original["pk"] is None and account_services.directory_enabled():
+            self._add_directory_fields()
+        elif not self.instance.is_local:
+            self.fields["email"].help_text = (
+                "C'est l'identifiant de connexion, et l'adresse où part l'e-mail d'activation. La modifier ne change "
+                "pas l'entrée de l'annuaire reliée à ce compte."
+            )
+
+    def _add_directory_fields(self):
+        """Les deux champs hors modèle de la création d'un compte (section 9.2). Fonction désactivée : ils
+        n'existent pas, et une valeur postée pour eux est simplement ignorée."""
+        self.fields["email"].help_text = (
+            "C'est l'identifiant de connexion. L'invitation (compte local) ou l'e-mail d'activation (compte de "
+            "l'annuaire) est envoyé à cette adresse."
+        )
+        self.fields["auth_mode"] = forms.ChoiceField(
+            label="Mode de connexion",
+            choices=self.AUTH_MODES,
+            initial=Source.LOCAL,
+            widget=forms.RadioSelect,
+            help_text="Il se change ensuite depuis la fiche du compte. Un administrateur a toujours un compte local.",
+            error_messages={"required": "Choisissez le mode de connexion.", "invalid_choice": "Mode inconnu."},
+        )
+        self.fields["directory_address"] = forms.EmailField(
+            label="Adresse dans l'annuaire",
+            required=False,
+            max_length=254,
+            help_text="Pour un compte de l'annuaire seulement. Laissez vide si c'est l'adresse e-mail du compte.",
+            error_messages={"invalid": "Saisissez une adresse valide, par exemple prenom.nom@exemple.fr."},
+            widget=forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
+        )
+        self._link_fields()  # relie aussi ces deux champs à leur aide (accessibilité)
+
+    @property
+    def asks_auth_mode(self):
+        """Vrai si le formulaire propose le mode de connexion (création, fonction activée)."""
+        return "auth_mode" in self.fields
 
     # --- Validation ---------------------------------------------------------
 
@@ -254,7 +348,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         email = self.cleaned_data["email"].strip().lower()
         same = StaffUser.objects.filter(email__iexact=email).exclude(pk=self.instance.pk)
         if same.exists():
-            raise ValidationError("Un compte existe déjà avec cette adresse e-mail.")
+            raise ValidationError(EMAIL_TAKEN)
         return email
 
     def clean_full_name(self):
@@ -299,6 +393,12 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         elif teacher and cleaned.get("extra_managed") is not None:
             cleaned["extra_managed"] = cleaned["extra_managed"].exclude(pk=teacher.pk)
 
+        # Un compte de l'annuaire n'est jamais administrateur (la base l'impose aussi : contrainte
+        # staffuser_admin_is_local). Il faut le dire ici : la source n'étant pas un champ du formulaire, la
+        # validation automatique du modèle ne vérifie pas cette règle.
+        if role == Role.ADMIN and not self.instance.is_local:
+            self.add_error("role", account_services.ADMIN_MUST_BE_LOCAL)
+
         # Garde-fou : dernier administrateur, auto-rétrogradation (revérifié au moment d'enregistrer).
         if self.original["pk"]:
             try:
@@ -312,7 +412,44 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                 )
             except GuardError as error:
                 self.add_error("role", str(error))
+
+        if cleaned.get("auth_mode") == Source.LDAP:
+            self._clean_directory_entry(cleaned)
         return cleaned
+
+    def _clean_directory_entry(self, cleaned):
+        """Création d'un compte de l'annuaire (section 9.2) : refusée pour un administrateur ; sinon l'entrée est
+        cherchée dans l'annuaire avec l'adresse indiquée (ou l'adresse e-mail du compte), et doit pouvoir être
+        reliée. Une modification ordinaire, elle, n'interroge jamais l'annuaire."""
+        if cleaned["role"] == Role.ADMIN:
+            self.add_error("auth_mode", account_services.ADMIN_MUST_BE_LOCAL)
+            return
+        if self.errors:
+            return  # l'annuaire n'est interrogé que pour un formulaire par ailleurs correct
+        address = cleaned.get("directory_address") or cleaned["email"]
+        self.directory_entry = find_directory_entry(self, "directory_address", address)
+
+    def explain_conflict(self):
+        """À appeler après un refus de la base (IntegrityError) à l'enregistrement.
+
+        Entre la vérification et l'enregistrement, un autre administrateur a pu prendre la même adresse e-mail,
+        relier la même entrée de l'annuaire à un autre compte, ou relier ce compte à l'annuaire pendant qu'on lui
+        donnait le rôle d'administrateur. Ajoute l'erreur qui l'explique et renvoie True ; renvoie False si la
+        cause est inconnue (l'appelant laisse alors l'erreur remonter : elle signale un défaut à corriger).
+        """
+        others = StaffUser.objects.exclude(pk=self.original["pk"])
+        if others.filter(email__iexact=self.cleaned_data["email"]).exists():
+            self.add_error("email", EMAIL_TAKEN)
+            return True
+        entry = self.directory_entry
+        if entry is not None and others.filter(auth_source=Source.LDAP, external_id=entry.external_id).exists():
+            self.add_error("directory_address", account_services.ENTRY_ALREADY_LINKED)
+            return True
+        not_local = StaffUser.objects.filter(pk=self.original["pk"]).exclude(auth_source=Source.LOCAL)
+        if self.cleaned_data["role"] == Role.ADMIN and not_local.exists():
+            self.add_error("role", account_services.ADMIN_MUST_BE_LOCAL)
+            return True
+        return False
 
     # --- Enregistrement -----------------------------------------------------
 
@@ -366,6 +503,59 @@ class AccountFilterForm(forms.Form):
     )
     role = forms.ChoiceField(label="Rôle", choices=[("", "Tous les rôles")] + Role.choices, required=False)
     state = forms.ChoiceField(label="État", choices=STATES, required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if account_services.directory_enabled():
+            # Pour un compte de l'annuaire, l'invitation s'appelle « activation » (section 9.7).
+            self.fields["state"].choices = [
+                (value, "Invitation ou activation en attente" if value == "invited" else label)
+                for value, label in self.STATES
+            ]
+
+
+class DirectoryLinkForm(AccessibleFormMixin, forms.Form):
+    """Page « Relier à l'annuaire » (section 9.3) : passer un compte local à l'annuaire, ou relier de nouveau un
+    compte de l'annuaire (entrée recréée, migration de l'annuaire, mauvais rattachement).
+
+    L'entrée trouvée (identifiant et nom affiché) est gardée dans `self.entry` ; c'est la vue qui fait la bascule.
+    """
+
+    address = forms.EmailField(
+        label="Adresse dans l'annuaire",
+        max_length=254,
+        help_text=(
+            "L'adresse de l'agent telle qu'elle est enregistrée dans l'annuaire de la collectivité. "
+            "Préremplie avec l'adresse e-mail du compte."
+        ),
+        error_messages={
+            "required": "Indiquez l'adresse de l'agent dans l'annuaire.",
+            "invalid": "Saisissez une adresse valide, par exemple prenom.nom@exemple.fr.",
+        },
+        widget=forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
+    )
+    reset_mfa = forms.BooleanField(
+        label="Réinitialiser aussi la double authentification (recommandé si la personne derrière l'entrée a changé)",
+        required=False,
+        help_text=(
+            "La personne devra alors enregistrer de nouveau son téléphone, grâce au lien d'activation qu'elle "
+            "recevra par e-mail."
+        ),
+    )
+
+    def __init__(self, *args, account, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account = account
+        self.entry = None
+        self.initial.setdefault("address", account.email)
+        # Cochée par défaut pour un nouveau rattachement : la personne derrière l'entrée a peut-être changé.
+        self.initial.setdefault("reset_mfa", not account.is_local)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.errors:
+            self.entry = find_directory_entry(self, "address", cleaned["address"], account_pk=self.account.pk)
+        return cleaned
 
 
 # ---------------------------------------------------------------------------

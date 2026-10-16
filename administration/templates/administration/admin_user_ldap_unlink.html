@@ -1,0 +1,30 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Page « Repasser en local » (docs/cadrage/05-connexion-annuaire.md, section 9.4) : confirmation, puis POST avec
+jeton CSRF. `refusal` : le compte est déjà local, la page l'explique sans formulaire.
+{% endcomment %}
+{% block admin_content %}
+  <p><a class="back-link" href="{{ edit_url }}">&larr; Retour au compte</a></p>
+  {% if refusal %}
+    <section class="panel panel-padded" aria-labelledby="refusal-title">
+      <h2 id="refusal-title">Rien à faire</h2>
+      <p>{{ refusal }}</p>
+      <div class="button-row"><a class="button secondary" href="{{ edit_url }}">Retour au compte</a></div>
+    </section>
+  {% else %}
+    <section class="panel panel-padded confirm-panel" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Avant de confirmer</h2>
+      <p>{{ lead }}</p>
+      <ul class="plain-list">
+        {% for point in points %}<li>{{ point }}</li>{% endfor %}
+      </ul>
+      <form method="post">
+        {% csrf_token %}
+        <div class="button-row">
+          <button class="button" type="submit">Repasser en compte local</button>
+          <a class="button secondary" href="{{ edit_url }}">Annuler</a>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

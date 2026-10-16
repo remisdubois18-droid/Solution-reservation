@@ -5,7 +5,9 @@ Règles communes à toutes les vues de ce fichier :
 - une action qui modifie des données n'accepte QUE la méthode POST (jamais GET) et est protégée
   par le jeton CSRF de Django ; les actions graves passent d'abord par une page de confirmation ;
 - après une action, on redirige vers une page (modèle « POST puis redirection ») ;
-- tout changement important est écrit dans le journal de sécurité (`core.security.log_event`).
+- tout changement important est écrit dans le journal de sécurité (`core.security.log_event`) ;
+- la connexion par l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire.md, section 9) passe
+  uniquement par accounts.services, qui écrit lui-même son journal (bascule, nouveau rattachement).
 """
 
 import datetime as dt
@@ -13,9 +15,8 @@ import re
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, ProtectedError, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -31,6 +32,7 @@ from administration.forms_admin import (
     RIGHTS_FIELDS,
     AccountFilterForm,
     AccountForm,
+    DirectoryLinkForm,
     GuardError,
     ListItemForm,
     MailFilterForm,
@@ -58,6 +60,7 @@ from core.models import (
 
 Role = StaffUser.Role
 Scope = StaffUser.ContactsScope
+Source = StaffUser.AuthSource
 
 NBSP = " "
 PAGE_SIZE = 50
@@ -180,8 +183,9 @@ def home(request):
     mails = OutboundEmail.objects
     context = {
         "accounts_active": active_accounts.count(),
-        "accounts_invited": active_accounts.filter(password__startswith=UNUSABLE_PASSWORD_PREFIX).count(),
-        "accounts_locked": active_accounts.filter(locked_until__gt=now).count(),
+        # Invitation (compte local) ou activation (compte de l'annuaire) en attente : la règle du modèle.
+        "accounts_invited": StaffUser.objects.invited().filter(is_active=True).count(),
+        "accounts_locked": active_accounts.filter(locked_filter(now)).count(),
         "teachers_active": Teacher.objects.filter(active=True).count(),
         "teachers_total": Teacher.objects.count(),
         "mail_pending": mails.filter(status=OutboundEmail.Status.PENDING).count(),
@@ -206,20 +210,48 @@ def home(request):
 
 
 def is_locked(account, now):
+    """Compte verrouillé après des codes de double authentification faux (politique locale, toutes sources)."""
     return bool(account.locked_until and account.locked_until > now)
+
+
+def is_ldap_suspended(account, now):
+    """Accès par l'annuaire suspendu après des mots de passe d'annuaire refusés (section 8.3)."""
+    return bool(account.ldap_locked_until and account.ldap_locked_until > now)
+
+
+def locked_filter(now):
+    """Requête « verrouillé » : codes faux, ou accès par l'annuaire suspendu (filtre « Verrouillés »)."""
+    return Q(locked_until__gt=now) | Q(ldap_locked_until__gt=now)
+
+
+def ldap_link_refusal(account):
+    """Pourquoi ce compte ne peut pas être relié à l'annuaire (message affichable), ou "" s'il le peut."""
+    if not account_services.directory_enabled():
+        return account_services.DIRECTORY_DISABLED
+    if account.role == Role.ADMIN:
+        return account_services.ADMIN_MUST_BE_LOCAL
+    return ""
 
 
 def account_actions(account, acting_user, now):
     """Actions possibles sur un compte. La même règle sert à afficher les boutons ET à refuser côté serveur."""
     is_self = account.pk == acting_user.pk
-    usable_password = account.has_usable_password()
     return {
         "can_deactivate": account.is_active and not is_self,
         "can_reactivate": not account.is_active,
-        "can_invite": account.is_active and not usable_password,
-        "can_password_link": account.is_active and usable_password,
+        # Invitation (compte local) ou e-mail d'activation (compte de l'annuaire). Pour un compte de l'annuaire,
+        # seulement si la fonction est activée : sinon le lien mènerait à une page absente.
+        "can_invite": (
+            account.is_active and account.is_invited and (account.is_local or account_services.directory_enabled())
+        ),
+        # Un compte qui n'est pas local n'a pas de mot de passe dans l'application.
+        "can_password_link": account.is_active and account.is_local and account.has_usable_password(),
         "can_reset_mfa": account.is_active and account.has_mfa and not is_self,
-        "can_unlock": is_locked(account, now) or account.failed_logins > 0,
+        # Codes faux, ou accès par l'annuaire suspendu. Jamais à cause du seul compteur d'échecs d'annuaire :
+        # il reste à N - 1 après un déblocage (section 8.4), et le bouton ne disparaîtrait plus.
+        "can_unlock": is_locked(account, now) or is_ldap_suspended(account, now) or account.failed_logins > 0,
+        "can_ldap_link": not ldap_link_refusal(account),
+        "can_ldap_unlink": not account.is_local,
     }
 
 
@@ -257,9 +289,9 @@ def users(request):
     elif state == "inactive":
         accounts = accounts.filter(is_active=False)
     elif state == "invited":
-        accounts = accounts.filter(is_active=True, password__startswith=UNUSABLE_PASSWORD_PREFIX)
+        accounts = accounts.filter(is_active=True, pk__in=StaffUser.objects.invited().values("pk"))
     elif state == "locked":
-        accounts = accounts.filter(is_active=True, locked_until__gt=now)
+        accounts = accounts.filter(locked_filter(now), is_active=True)
     elif state == "no_mfa":
         accounts = accounts.filter(is_active=True).filter(Q(totp_secret="") | Q(totp_confirmed_at__isnull=True))
 
@@ -268,8 +300,8 @@ def users(request):
         {
             "account": account,
             "perimeter": perimeter_text(account),
-            "locked": is_locked(account, now),
-            "invited": account.is_active and not account.has_usable_password(),
+            "locked": is_locked(account, now) or is_ldap_suspended(account, now),
+            "invited": account.is_active and account.is_invited,
         }
         for account in page_obj
     ]
@@ -299,6 +331,14 @@ def record_account_changes(request, account, before, after):
     return bool(rights or identity)
 
 
+def entry_text(entry):
+    """« l'entrée « Nom » de l'annuaire ». Le nom affiché de l'entrée est le contrôle visuel de l'administrateur
+    contre un rattachement à la mauvaise entrée (section 9.2) : il est montré, jamais enregistré ni journalisé."""
+    if entry.display_name:
+        return f"l'entrée «\u00a0{entry.display_name}\u00a0» de l'annuaire"
+    return "une entrée de l'annuaire sans nom affiché (vérifiez ce rattachement avec la DSI)"
+
+
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def user_create(request):
@@ -307,25 +347,62 @@ def user_create(request):
         if not allow_mail_action(request):
             form.add_error(None, TOO_MANY_MAILS)
         else:
-            # Le compte et l'e-mail d'invitation sont enregistrés ensemble : l'un sans l'autre n'existe pas.
-            with transaction.atomic():
-                account = form.save()
-                account_services.send_invitation(account, request)
-            rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
-            log_about(request, "admin_user_created", account, **rights)
-            messages.success(
-                request,
-                f"Le compte de {account.full_name} est créé. Une invitation a été mise en file d'envoi à "
-                f"{account.email}\u00a0: la personne y choisira son mot de passe.",
-            )
-            return redirect("administration:users")
+            entry = form.directory_entry  # compte de l'annuaire : l'entrée trouvée par le formulaire ; sinon None
+            try:
+                # Le compte et son e-mail (invitation, ou activation pour un compte de l'annuaire) sont enregistrés
+                # ensemble : l'un sans l'autre n'existe pas.
+                with transaction.atomic():
+                    account = form.save()
+                    if entry is None:
+                        account_services.send_invitation(account, request)
+                    else:
+                        # Source, identifiant de l'entrée, mot de passe inutilisable, e-mail d'activation, journal.
+                        account_services.switch_auth_source(
+                            account, Source.LDAP, external_id=entry.external_id, by=request.user, request=request
+                        )
+            except IntegrityError:
+                # Un autre administrateur vient d'enregistrer la même adresse ou de relier la même entrée.
+                if not form.explain_conflict():
+                    raise
+            except ValueError as error:
+                if entry is None:
+                    raise
+                # Refus de switch_auth_source (message affichable), par exemple entrée reliée entre-temps.
+                form.add_error(None, str(error))
+            else:
+                rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
+                if entry is None:
+                    log_about(request, "admin_user_created", account, **rights)
+                    messages.success(
+                        request,
+                        f"Le compte de {account.full_name} est créé. Une invitation a été mise en file d'envoi à "
+                        f"{account.email}\u00a0: la personne y choisira son mot de passe.",
+                    )
+                else:
+                    log_about(request, "admin_user_created", account, source=account.auth_source, **rights)
+                    messages.success(
+                        request,
+                        f"Compte créé et relié à {entry_text(entry)}. Un e-mail d'activation a été mis en file "
+                        f"d'envoi à {account.email}\u00a0: la personne y saisira le mot de passe de sa session, "
+                        "puis configurera sa double authentification.",
+                    )
+                return redirect("administration:users")
+    intro = (
+        "La personne recevra un e-mail d'invitation pour choisir son mot de passe puis activer la "
+        "double authentification."
+    )
+    if form.asks_auth_mode:
+        intro = (
+            "La personne recevra un e-mail\u00a0: une invitation pour choisir son mot de passe (compte local), ou "
+            "un lien d'activation qui lui demandera le mot de passe de sa session (compte de l'annuaire). Elle "
+            "activera ensuite la double authentification."
+        )
     return page(
         request,
         "administration/admin_user_form.html",
         "users",
         "Créer un compte",
-        "La personne recevra un e-mail d'invitation pour choisir son mot de passe puis activer la "
-        "double authentification.",
+        intro,
         form=form,
         account=None,
     )
@@ -344,6 +421,10 @@ def user_edit(request, pk):
                 saved = form.save()
         except GuardError as error:
             form.add_error("role", str(error))
+        except IntegrityError:
+            # Un autre administrateur vient de prendre cette adresse, ou de relier ce compte à l'annuaire.
+            if not form.explain_conflict():
+                raise
         else:
             if record_account_changes(request, saved, form.before, account_snapshot(saved)):
                 messages.success(request, f"Les modifications du compte de {saved.full_name} sont enregistrées.")
@@ -359,6 +440,9 @@ def user_edit(request, pk):
         form=form,
         account=account,
         locked=is_locked(account, now),
+        ldap_suspended=is_ldap_suspended(account, now),
+        # L'identifiant de l'entrée d'annuaire n'est jamais affiché en entier (8 premiers caractères).
+        external_id_short=account_services.short_external_id(account.external_id),
         is_self=account.pk == request.user.pk,
         **account_actions(account, request.user, now),
     )
@@ -434,17 +518,26 @@ def user_reactivate(request, pk):
 @administrator_required
 @require_POST
 def user_invite(request, pk):
-    """Renvoie l'invitation à un compte qui n'a pas encore choisi son mot de passe."""
+    """Renvoie l'invitation à un compte qui n'a pas encore choisi son mot de passe, ou l'e-mail d'activation à un
+    compte de l'annuaire qui n'a pas encore activé sa double authentification."""
     account = get_object_or_404(StaffUser, pk=pk)
     back = reverse("administration:user_edit", kwargs={"pk": pk})
     if not account_actions(account, request.user, timeutils.now())["can_invite"]:
-        messages.error(request, "Ce compte a déjà choisi son mot de passe, ou il est désactivé.")
+        if account.is_local:
+            messages.error(request, "Ce compte a déjà choisi son mot de passe, ou il est désactivé.")
+        elif not account_services.directory_enabled():
+            messages.error(request, account_services.DIRECTORY_DISABLED)
+        else:
+            messages.error(request, "Ce compte a déjà activé sa double authentification, ou il est désactivé.")
     elif not allow_mail_action(request):
         messages.error(request, TOO_MANY_MAILS)
     else:
         account_services.send_invitation(account, request)
         log_about(request, "admin_invitation_resent", account)
-        messages.success(request, f"Une nouvelle invitation est mise en file d'envoi à {account.email}.")
+        if account.is_local:
+            messages.success(request, f"Une nouvelle invitation est mise en file d'envoi à {account.email}.")
+        else:
+            messages.success(request, f"Un nouvel e-mail d'activation est mis en file d'envoi à {account.email}.")
     return redirect(return_url(request, back))
 
 
@@ -454,7 +547,9 @@ def user_password_link(request, pk):
     """Envoie à l'agent un lien pour choisir un nouveau mot de passe (l'administrateur ne le voit jamais)."""
     account = get_object_or_404(StaffUser, pk=pk)
     back = reverse("administration:user_edit", kwargs={"pk": pk})
-    if not account_actions(account, request.user, timeutils.now())["can_password_link"]:
+    if not account.is_local:
+        messages.error(request, account_services.NO_LOCAL_PASSWORD)
+    elif not account_actions(account, request.user, timeutils.now())["can_password_link"]:
         messages.error(
             request,
             "Ce compte n'a pas encore de mot de passe (envoyez-lui plutôt l'invitation), ou il est désactivé.",
@@ -485,13 +580,29 @@ def user_reset_mfa(request, pk):
         )
         return redirect(edit_url)
     if request.method == "POST":
-        account_services.reset_mfa(account, by=request.user, request=request)
-        messages.success(
-            request,
-            f"La double authentification de {account.full_name} est réinitialisée. "
-            "Elle devra la configurer de nouveau à sa prochaine connexion.",
-        )
+        if account_services.reset_mfa(account, by=request.user, request=request):
+            # Compte de l'annuaire : l'e-mail d'activation est parti aussitôt (section 10.2).
+            messages.success(
+                request,
+                f"La double authentification de {account.full_name} est réinitialisée. Un e-mail d'activation a "
+                f"été mis en file d'envoi à {account.email}\u00a0: la personne y saisira le mot de passe de sa "
+                "session, puis enregistrera son nouveau téléphone.",
+            )
+        else:
+            messages.success(
+                request,
+                f"La double authentification de {account.full_name} est réinitialisée. "
+                "Elle devra la configurer de nouveau à sa prochaine connexion.",
+            )
         return redirect(edit_url)
+    first_point = (
+        "À sa prochaine connexion, la personne devra configurer de nouveau son application d'authentification."
+    )
+    if not account.is_local and account_services.directory_enabled():
+        first_point = (
+            "Un e-mail d'activation lui est envoyé aussitôt\u00a0: elle y saisira le mot de passe de sa session, "
+            "puis enregistrera son nouveau téléphone."
+        )
     return confirmation_page(
         request,
         f"Réinitialiser la double authentification de {account.full_name}\u00a0?",
@@ -499,7 +610,7 @@ def user_reset_mfa(request, pk):
         "Réinitialiser la double authentification",
         edit_url,
         points=[
-            "À sa prochaine connexion, la personne devra configurer de nouveau son application d'authentification.",
+            first_point,
             "Vérifiez son identité avant de confirmer (par exemple en l'appelant).",
             "L'opération est inscrite au journal de sécurité.",
         ],
@@ -513,10 +624,185 @@ def user_unlock(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
     if account_actions(account, request.user, timeutils.now())["can_unlock"]:
         account_services.unlock(account, by=request.user, request=request)
-        messages.success(request, f"Le compte de {account.full_name} est débloqué.")
+        text = f"Le compte de {account.full_name} est débloqué."
+        if not account.is_local:
+            # Le compteur d'échecs de l'annuaire, lui, n'est pas remis à zéro (section 8.4).
+            text += (
+                " Si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe lui est rendu\u00a0: "
+                "en cas d'erreur, la suspension reviendra."
+            )
+        messages.success(request, text)
     else:
         messages.info(request, "Ce compte n'est pas verrouillé.")
     return redirect(return_url(request, reverse("administration:user_edit", kwargs={"pk": pk})))
+
+
+# ---------------------------------------------------------------------------
+# Connexion par l'annuaire de la collectivité : relier un compte, ou le repasser en local (section 9)
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def user_ldap_link(request, pk):
+    """Passer un compte local à l'annuaire, ou relier de nouveau un compte de l'annuaire (section 9.3).
+
+    La page demande l'adresse de l'entrée ; l'enregistrement la cherche dans l'annuaire, puis la bascule est faite
+    par accounts.services.switch_auth_source (qui ferme les sessions, écrit le journal et envoie l'e-mail).
+    """
+    account = get_object_or_404(StaffUser, pk=pk)
+    edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
+    relink = not account.is_local
+    title = f"Relier {'de nouveau ' if relink else ''}le compte de {account.full_name} à l'annuaire"
+    refusal = ldap_link_refusal(account)
+    if refusal:
+        if request.method == "POST":
+            messages.error(request, refusal)
+            return redirect(edit_url)
+        # Page d'explication plutôt qu'une redirection : l'adresse a pu être ouverte directement.
+        return page(
+            request, "administration/admin_user_ldap_link.html", "users", title, refusal=refusal, edit_url=edit_url
+        )
+    form = DirectoryLinkForm(posted_data(request), account=account)
+    if request.method == "POST" and form.is_valid():
+        if not allow_mail_action(request):
+            form.add_error(None, TOO_MANY_MAILS)
+        else:
+            try:
+                sent = account_services.switch_auth_source(
+                    account,
+                    Source.LDAP,
+                    external_id=form.entry.external_id,
+                    reset_mfa=form.cleaned_data["reset_mfa"],
+                    by=request.user,
+                    request=request,
+                )
+            except ValueError as error:
+                form.add_error(None, str(error))  # message affichable (rôle relu en base, entrée reliée entre-temps…)
+            except IntegrityError:
+                # Deux administrateurs ont relié la même entrée au même instant : la base a refusé le second.
+                form.add_error("address", account_services.ENTRY_ALREADY_LINKED)
+            else:
+                text = f"Le compte de {account.full_name} est relié à {entry_text(form.entry)}."
+                if sent and account.has_mfa:
+                    text += (
+                        f" Un e-mail a été mis en file d'envoi à {account.email}\u00a0: il lui indique la page "
+                        "«\u00a0Connexion avec l'annuaire\u00a0»."
+                    )
+                elif sent:
+                    text += f" Un e-mail d'activation a été mis en file d'envoi à {account.email}."
+                elif not account.is_active:
+                    text += " Le compte est désactivé\u00a0: aucun e-mail n'a été envoyé."
+                else:
+                    text += " Sa double authentification est conservée\u00a0: aucun e-mail n'a été envoyé."
+                messages.success(request, text)
+                return redirect(edit_url)
+    points = [
+        "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro.",
+        "Après l'enregistrement, le nom de l'entrée trouvée s'affiche\u00a0: s'il ne correspond pas à la personne, "
+        "reliez de nouveau le compte.",
+    ]
+    if relink:
+        points[:0] = [
+            "Le compte est relié à l'entrée trouvée\u00a0: l'ancienne entrée ne permet plus de se connecter.",
+            "Si la case est cochée, la double authentification est réinitialisée et un e-mail d'activation est "
+            "envoyé\u00a0: la personne enregistrera de nouveau son téléphone.",
+        ]
+    else:
+        points[:0] = [
+            "Le mot de passe propre à cette application est désactivé\u00a0: les liens d'invitation ou de "
+            "réinitialisation déjà envoyés ne fonctionnent plus.",
+            "La personne se connectera sur la page «\u00a0Connexion avec l'annuaire\u00a0», avec le mot de passe de "
+            "sa session et le code de son application d'authentification.",
+            "Si sa double authentification est déjà activée (et que la case n'est pas cochée), elle la garde. "
+            "Sinon, un e-mail d'activation lui est envoyé.",
+        ]
+    return page(
+        request,
+        "administration/admin_user_ldap_link.html",
+        "users",
+        title,
+        "Le mot de passe de l'agent sera vérifié par l'annuaire de la collectivité\u00a0; l'application ne le "
+        "conserve jamais.",
+        form=form,
+        account=account,
+        relink=relink,
+        points=points,
+        edit_url=edit_url,
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def user_ldap_unlink(request, pk):
+    """Repasser un compte de l'annuaire en compte local, avec une invitation (section 9.4).
+
+    Possible même quand la connexion par l'annuaire est désactivée : c'est la sortie de secours (section 12.1).
+    """
+    account = get_object_or_404(StaffUser, pk=pk)
+    edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
+    title = f"Repasser le compte de {account.full_name} en compte local\u00a0?"
+    if account.is_local:
+        if request.method == "POST":
+            messages.info(request, account_services.ALREADY_LOCAL)
+            return redirect(edit_url)
+        return page(
+            request,
+            "administration/admin_user_ldap_unlink.html",
+            "users",
+            title,
+            refusal=account_services.ALREADY_LOCAL,
+            edit_url=edit_url,
+        )
+    if request.method == "POST":
+        if not allow_mail_action(request):
+            messages.error(request, TOO_MANY_MAILS)
+            return redirect(edit_url)
+        try:
+            sent = account_services.switch_auth_source(account, Source.LOCAL, by=request.user, request=request)
+        except ValueError as error:
+            messages.error(request, str(error))  # déjà repassé en local entre-temps
+            return redirect(edit_url)
+        text = (
+            f"Le compte de {account.full_name} n'est plus relié à l'annuaire\u00a0: c'est de nouveau un compte local."
+        )
+        if sent:
+            text += (
+                f" Une invitation a été mise en file d'envoi à {account.email}\u00a0: la personne y choisira son "
+                "mot de passe."
+            )
+        else:
+            text += " Le compte est désactivé\u00a0: aucune invitation n'a été envoyée."
+        messages.success(request, text)
+        return redirect(edit_url)
+    if account.is_active:
+        invitation = (
+            f"Une invitation est envoyée à {account.email}\u00a0: la personne y choisira son mot de passe. "
+            "D'ici là, elle ne peut plus se connecter."
+        )
+    else:
+        invitation = (
+            "Le compte est désactivé\u00a0: aucune invitation n'est envoyée. Vous pourrez la renvoyer après "
+            "l'avoir réactivé."
+        )
+    return page(
+        request,
+        "administration/admin_user_ldap_unlink.html",
+        "users",
+        title,
+        lead=(
+            "La personne se connectera de nouveau avec un mot de passe propre à cette application, et non plus avec "
+            "le mot de passe de sa session. C'est la solution quand ce mot de passe a expiré, ou quand elle n'ouvre "
+            "jamais de session sur un poste de la collectivité."
+        ),
+        points=[
+            "Le compte n'est plus relié à l'annuaire\u00a0: l'identifiant de son entrée est effacé.",
+            invitation,
+            "Sa double authentification est conservée.",
+            "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro.",
+        ],
+        edit_url=edit_url,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -976,6 +1262,7 @@ MAIL_KIND_LABELS = {
     "teacher_digest": "Récapitulatif quotidien d'un professeur",
     "staff_invitation": "Invitation d'un agent",
     "staff_password_reset": "Réinitialisation de mot de passe",
+    "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
 }
 
 
@@ -1133,6 +1420,14 @@ EVENT_LABELS = {
     "admin_settings_updated": "Paramètres modifiés",
     "admin_mail_requeued": "E-mail remis dans la file",
     "admin_mail_cancelled": "E-mail annulé",
+    # Connexion par l'annuaire de la collectivité (section 13.1)
+    "admin_auth_source_changed": "Mode de connexion modifié",
+    "admin_ldap_relinked": "Compte relié de nouveau à l'annuaire",
+    "ldap_unavailable": "Annuaire injoignable",
+    "ldap_service_rejected": "Compte de service refusé par l'annuaire",
+    "ldap_config_error": "Configuration de l'annuaire fautive",
+    "ldap_identity_mismatch": "Identité relue dans l'annuaire différente",
+    "ldap_check_bind": "Essai d'un mot de passe d'annuaire (diagnostic)",
 }
 
 DETAIL_LABELS = {
@@ -1155,6 +1450,13 @@ DETAIL_LABELS = {
     "perimeter": "Périmètre",
     "extra_managed": "Professeurs gérés en plus",
     "contacts_scope": "Accès aux coordonnées",
+    # Connexion par l'annuaire de la collectivité (section 13.1)
+    "source": "Mode de connexion",
+    "sessions_closed": "Sessions fermées",
+    "cause": "Cause",
+    "step": "Étape",
+    "problem": "Problème",
+    "detail": "Précision",
 }
 
 FIELD_LABELS = {
@@ -1189,7 +1491,12 @@ FIELD_LABELS = {
     "log_retention_months": "Conservation des journaux (mois)",
     "privacy_notice": "Mentions RGPD",
     "embed_allowed_origins": "Sites autorisés à intégrer",
+    "auth_source": "Mode de connexion",
+    "external_id": "Identifiant dans l'annuaire",
 }
+
+# Valeurs du mode de connexion (« local », « ldap »), écrites en clair dans le journal.
+SOURCE_LABELS = dict(Source.choices)
 
 MAX_VALUE_LENGTH = 200
 
@@ -1223,10 +1530,14 @@ def detail_lines(detail, agent_names):
             for field, change in value.items():
                 old = change.get("old") if isinstance(change, dict) else None
                 new = change.get("new") if isinstance(change, dict) else change
+                if field == "auth_source":
+                    old, new = SOURCE_LABELS.get(old, old), SOURCE_LABELS.get(new, new)
                 label = FIELD_LABELS.get(field, field)
                 lines.append(f"{label}{NBSP}: {format_value(old)} → {format_value(new)}")
         elif key == "by" and isinstance(value, int):
             lines.append(f"Par{NBSP}: {agent_names.get(value, f'agent n°{value}')}")
+        elif key == "source" and isinstance(value, str):
+            lines.append(f"{DETAIL_LABELS['source']}{NBSP}: {SOURCE_LABELS.get(value, value)}")
         else:
             lines.append(f"{DETAIL_LABELS.get(key, key)}{NBSP}: {format_value(value)}")
     return lines

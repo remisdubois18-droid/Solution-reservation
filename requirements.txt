@@ -2,7 +2,7 @@
 # PRJ-RESCO — dépendances d'EXÉCUTION, épinglées exactement, avec leurs empreintes.
 #
 # Fichier généré, ne le modifiez pas à la main. Pour changer une version :
-#   1. modifier requirements.in (les 5 bibliothèques directes et leurs bornes) ;
+#   1. modifier requirements.in (les bibliothèques directes et les bornes de version) ;
 #   2. régénérer ce fichier (il faut Internet et l'outil pip-tools de requirements-dev.txt) :
 #        pip-compile --generate-hashes --strip-extras --upgrade-package <nom> \
 #                    --output-file requirements.txt requirements.in
@@ -16,7 +16,7 @@
 # wheelhouse/ de l'archive :
 #   pip install --no-index --find-links wheelhouse --require-hashes -r requirements.txt
 #
-# Cible : Debian 13, Python 3.13, x86-64. Les 5 bibliothèques directes entraînent 7
+# Cible : Debian 13, Python 3.13, x86-64. Les 6 bibliothèques directes entraînent 8
 # dépendances indirectes, toutes épinglées ci-dessous.
 # =============================================================================
 
@@ -187,6 +187,11 @@ gunicorn==23.0.0 \
     --hash=sha256:ec400d38950de4dfd418cff8328b2c8faed0edb0d517d3394e457c317908ca4d \
     --hash=sha256:f014447a0101dc57e294f6c18ca6b40227a4c90e9bdb586042628030cba004ec
 
+# direct : connexion des agents par l'annuaire LDAP / Active Directory (facultative, pure Python)
+ldap3==2.9.1 \
+    --hash=sha256:5869596fc4948797020d3f03b7939da938778a0f9e2009f7a072ccf92b8e8d70 \
+    --hash=sha256:f3e7fc4718e3f09dda568b57100095e0ce58633bcabbed8667ce3f8fbaa4229f
+
 # indirect (gunicorn)
 packaging==26.3 \
     --hash=sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79 \
@@ -261,6 +266,11 @@ psycopg-binary==3.2.13 \
     --hash=sha256:fae933e4564386199fc54845d85413eedb49760e0bcd2b621fde2dd1825b99b3 \
     --hash=sha256:fbc7c46da9b0db8126f8ebcdcc966c0a14e87c187af7978b47f6971bfbb9cc2c \
     --hash=sha256:ff7df7bd8ec2c805f3a4896b8ade971139af0f9f8cf45d05014ac71fe54887be
+
+# indirect (ldap3) : codage ASN.1 des échanges LDAP, borné dans requirements.in (>=0.6.4,<0.7)
+pyasn1==0.6.4 \
+    --hash=sha256:9c447d8431c947fe4c8febc4ed9e760bc29011a5b01e5c74b67025bd9fb8ce81 \
+    --hash=sha256:deda9277cfd454080ec40b207fb6df82206a3a2688735233cdcd8d3d565f088b
 
 # indirect (cffi)
 pycparser==3.11 \
