@@ -34,7 +34,7 @@ from accounts.views import (
 from core import security
 
 BAD_RECOVERY_CODE_MESSAGE = (
-    "Ce code de secours n'est pas valable ou a déjà été utilisé. Vérifiez votre saisie ; chaque code ne sert "
+    "Ce code de secours n'est pas valable ou a déjà été utilisé. Vérifiez votre saisie\u00a0; chaque code ne sert "
     "qu'une fois."
 )
 CODES_GENERATED_MESSAGE = "Vos nouveaux codes de secours sont prêts. Les anciens ne fonctionnent plus."

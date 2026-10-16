@@ -8,6 +8,7 @@
 #
 # Déroulement :
 #   1. contrôles (archive intacte et, si une clé de confiance est installée, signée ; espace disque, application actuelle en bonne santé) ;
+#      clés manquantes de /etc/resco/resco.env générées (RESCO_TOTP_KEY) ;
 #   2. SAUVEGARDE préalable de la base (backup.sh --type avant-maj) : sans elle, rien ne continue ;
 #   3. installation de la nouvelle version À CÔTÉ de l'ancienne (qui continue de servir) ;
 #   4. arrêt des tâches planifiées ; si des migrations sont à appliquer, arrêt bref du site
@@ -110,6 +111,13 @@ log_info "Mise à jour de $OLD_VERSION vers $NEW_VERSION"
 if ! ask_yes_no "Lancer la mise à jour ?" o; then
     [[ -t 0 ]] || die "Aucun terminal : ajoutez --oui pour confirmer d'avance."
     die "Opération annulée : rien n'a été modifié."
+fi
+# Clé de la double authentification (version 0.4 et suivantes) : générée si elle manque, AVANT les migrations, qui
+# chiffrent avec elle les secrets existants (les agents n'ont pas à réactiver leur téléphone). Sans effet sur
+# l'ancienne version, qui ne la lit pas : un retour arrière reste possible (la migration sait déchiffrer).
+if ensure_generated_key RESCO_TOTP_KEY; then
+    log_warn "Clé RESCO_TOTP_KEY générée dans $RESCO_ENV_FILE : copiez ce fichier au coffre de la DSI (à part des sauvegardes)."
+    load_env_file "$RESCO_ENV_FILE"
 fi
 
 # =============================================================================

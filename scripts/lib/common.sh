@@ -101,6 +101,25 @@ load_env_file() {
 
 # Prépare les variables PG* de libpq à partir des réglages de l'application, pour que pg_dump,
 # pg_restore et psql se connectent exactement comme Django (socket Unix par défaut).
+# ensure_generated_key NOM : si NOM manque dans $RESCO_ENV_FILE ou y est vide, y inscrit NOM=<64 octets aléatoires>
+# (fichier réécrit puis remplacé d'un coup, propriétaire root:resco, droits 0640). Une valeur existante n'est JAMAIS
+# modifiée. Code de retour : 0 si une clé vient d'être générée, 1 si elle existait déjà.
+ensure_generated_key() {
+    local name="$1" line tmp value
+    line="$(grep -E "^${name}=" "$RESCO_ENV_FILE" | head -n 1 || true)"
+    if [[ -n "${line#"${name}"=}" ]]; then return 1; fi
+    value="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
+    tmp="$(mktemp "$(dirname "$RESCO_ENV_FILE")/.resco.env.XXXXXX")"
+    K="$name" V="$value" awk 'BEGIN { FS = "=" }
+        $1 == ENVIRON["K"] { print ENVIRON["K"] "=" ENVIRON["V"]; found = 1; next }
+        { print }
+        END { if (!found) print ENVIRON["K"] "=" ENVIRON["V"] }' "$RESCO_ENV_FILE" >"$tmp"
+    chown root:"$RESCO_USER" "$tmp"
+    chmod 0640 "$tmp"
+    mv -f -- "$tmp" "$RESCO_ENV_FILE"
+    return 0
+}
+
 export_pg_environment() {
     export PGDATABASE="${RESCO_DB_NAME:-resco}"
     export PGUSER="${RESCO_DB_USER:-resco}"

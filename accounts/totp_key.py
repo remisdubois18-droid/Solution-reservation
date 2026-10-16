@@ -66,13 +66,20 @@ MISSING_KEY_MESSAGE = (
 
 
 class UnreadableSecret(str):
-    """Secret présent en base mais illisible (clé perdue ou changée, valeur altérée).
+    """Secret présent en base mais illisible (clé perdue ou changée, valeur altérée, valeur en clair).
 
-    Le texte est la valeur brute de la base : il n'est jamais un secret base 32 valable, donc aucun code
-    n'est accepté (échec fermé), mais `has_mfa` reste vrai : l'activation d'un nouveau téléphone reste
-    fermée tant qu'un administrateur n'a pas réinitialisé la double authentification. Réenregistré tel quel
-    (voir EncryptedTotpSecretField.get_prep_value) : remettre la bonne clé suffit à tout retrouver.
+    Son texte, « !illisible », n'est pas du base 32 : aucun code n'est accepté (échec fermé), mais `has_mfa`
+    reste vrai : l'activation d'un nouveau téléphone reste fermée tant qu'un administrateur n'a pas réinitialisé
+    la double authentification. La valeur brute (`raw`) est réenregistrée telle quelle
+    (EncryptedTotpSecretField.get_prep_value) : remettre la bonne clé suffit à tout retrouver.
     """
+
+    TEXT = "!illisible"
+
+    def __new__(cls, raw):
+        obj = super().__new__(cls, cls.TEXT)
+        obj.raw = raw
+        return obj
 
 
 class KeyUnavailable(ImproperlyConfigured):
@@ -215,5 +222,5 @@ class EncryptedTotpSecretField(models.CharField):
         if not value:
             return value
         if isinstance(value, UnreadableSecret):
-            return str.__str__(value)
+            return value.raw
         return encrypt(str(value))
