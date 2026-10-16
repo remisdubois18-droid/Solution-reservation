@@ -477,12 +477,10 @@ class BulkSearchForm(ErrorSummaryMixin, forms.Form):
         for start, end in (("cree_du", "cree_au"), ("du", "au")):
             first, last = cleaned.get(start), cleaned.get(end)
             if first and last and last < first:
-                self.add_error(end, "La date de fin doit être postérieure à la date de début.")
+                self.add_error(end, "La date de fin ne peut pas précéder la date de début.")
         if not self.errors and not any(cleaned.get(name) for name in self.RESTRICTING):
-            self.add_error(
-                None,
-                "Indiquez au moins un critère (adresse, domaine, période, professeur) pour limiter la recherche.",
-            )
+            what = "adresse, domaine, période, professeur" if self.with_contacts else "période, professeur"
+            self.add_error(None, f"Indiquez au moins un critère ({what}) pour limiter la recherche.")
         return cleaned
 
     def hidden_values(self):
@@ -515,8 +513,8 @@ class BulkCancelForm(ErrorSummaryMixin, forms.Form):
         label="Précision sur le motif",
         required=False,
         max_length=250,
-        help_text="Obligatoire pour « Autre motif ». Le motif figure dans l'historique de chaque rendez-vous "
-        "et, si vous prévenez les familles, dans leur e-mail.",
+        help_text="Le motif figure dans l'historique de chaque rendez-vous et, si vous prévenez les familles, dans "
+        "leur e-mail (sauf pour des réservations frauduleuses).",
     )
     prevenir = forms.ChoiceField(
         label="Prévenir les familles",

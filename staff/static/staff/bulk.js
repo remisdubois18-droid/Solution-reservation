@@ -19,7 +19,7 @@
   }
 
   if (toggles && items.length) {
-    toggles.hidden = false;
+    toggles.classList.remove('hidden');
     toggles.addEventListener('click', function (event) {
       var button = event.target.closest('[data-bulk-check]');
       if (!button) {
@@ -33,7 +33,8 @@
     updateCount();
   }
 
-  var notifyTouched = false;
+  // Page réaffichée après une erreur : le choix « prévenir » vient de la personne, on n'y touche plus.
+  var notifyTouched = Boolean(document.querySelector('[data-bulk-bound]'));
   var notifyChoices = Array.prototype.slice.call(document.querySelectorAll('input[name="prevenir"]'));
   notifyChoices.forEach(function (choice) {
     choice.addEventListener('change', function () { notifyTouched = true; });

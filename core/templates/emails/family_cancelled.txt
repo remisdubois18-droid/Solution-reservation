@@ -3,7 +3,7 @@ Bonjour,
 Le rendez-vous d'accompagnement musical suivant est annulé.
 
 {% include "emails/_details.txt" %}
-{% if booking.cancellation_reason %}
+{% if booking.cancellation_reason and not hide_reason %}
 Motif : {{ booking.cancellation_reason }}
 {% endif %}
 Pour choisir un autre créneau : {{ site_url }}{% url 'public:home' %}

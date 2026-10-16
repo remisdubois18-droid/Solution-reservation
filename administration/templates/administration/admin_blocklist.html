@@ -26,7 +26,7 @@
                     <td>{{ row.entry.reason|default:"—" }}</td>
                     <td><div>{{ row.entry.created_at|local_day }}</div><div class="cell-secondary">{{ row.entry.created_by.full_name|default:"Compte supprimé" }}</div></td>
                     <td class="table-actions">
-                      <a class="button danger-quiet small-button" href="{% url 'administration:blocklist_delete' row.entry.pk %}">Retirer<span class="sr-only"> «&nbsp;{{ row.label }}&nbsp;» de la liste</span></a>
+                      <a class="button danger-quiet small-button" href="{% url 'administration:blocklist_delete' row.entry.pk %}">Retirer<span class="sr-only"> «&nbsp;{{ row.label }}&nbsp;» (entrée n°{{ row.entry.pk }}) de la liste</span></a>
                     </td>
                   </tr>
                 {% endfor %}

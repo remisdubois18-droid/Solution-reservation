@@ -181,8 +181,11 @@ async function shot(page, name, full = true) {
   // ------------------------------------------------------------------ ANNULATION EN MASSE
   note('\n=== 3 bis. Annulation en masse puis liste de blocage (administrateur) ===');
   // Trois réservations « parasites » loin dans le futur, la nuit (aucun créneau de démonstration ne les gêne).
+  // Les traces d'une exécution précédente sont d'abord neutralisées : le script peut être relancé sur la même base.
   py("import os,django,datetime as dt;os.environ['DJANGO_SETTINGS_MODULE']='resco.settings';django.setup();" +
-     "from django.utils import timezone;from core.models import Booking,Teacher;t=Teacher.objects.order_by('pk').first();" +
+     "from django.utils import timezone;from core.models import Booking,Teacher,BlockedEmail;t=Teacher.objects.order_by('pk').first();" +
+     "Booking.objects.filter(email__endswith='@spam.example').update(status='cancelled');" +
+     "BlockedEmail.objects.filter(value__endswith='spam.example').delete();" +
      "base=(timezone.now()+dt.timedelta(days=300)).replace(hour=2,minute=0,second=0,microsecond=0);" +
      "[Booking.objects.create(teacher=t,starts_at=base+dt.timedelta(minutes=30*i),ends_at=base+dt.timedelta(minutes=30*i+30)," +
      "student_last_name='Robot',student_first_name='N%d'%i,instrument='Piano',email='robot%d@spam.example'%i) for i in range(3)]");
@@ -203,9 +206,9 @@ async function shot(page, name, full = true) {
   await shot(a, '19-masse-recapitulatif');
   await axeCheck(a, 'annulation en masse (récapitulatif)');
   if (await a.locator('input[name="prevenir"][value="non"]').isChecked()) ok('par défaut : familles non prévenues (fraude)'); else bad('« ne pas prévenir » n\'est pas coché par défaut');
-  await a.getByLabel(/Autre motif/).check();
+  await a.getByRole('radio', { name: /Autre motif/ }).check();
   if (await a.locator('input[name="prevenir"][value="oui"]').isChecked()) ok('« Autre motif » propose de prévenir les familles'); else bad('le choix « prévenir » ne suit pas le motif');
-  await a.getByLabel(/Réservations frauduleuses/).check();
+  await a.getByRole('radio', { name: /Réservations frauduleuses/ }).check();
   await a.getByRole('button', { name: /Annuler ces 3 rendez-vous/ }).click(); await a.waitForLoadState('networkidle');
   await shot(a, '19b-masse-resultat');
   if (/Rendez-vous annulés\s*: 3/.test(await a.innerText('body'))) ok('3 rendez-vous annulés en une fois'); else bad('résultat de l\'annulation en masse inattendu');

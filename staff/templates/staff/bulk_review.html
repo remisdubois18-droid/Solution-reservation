@@ -10,7 +10,12 @@
     <ul class="help-list">{% for line in criteria %}<li>{{ line }}</li>{% endfor %}</ul>
   </section>
 
-  <form class="panel panel-padded mt20" method="post" action="{% url 'staff:bulk_confirm' %}">
+  <section class="panel table-panel mt20" aria-labelledby="bulk-list-title">
+    <h2 class="panel-padded" id="bulk-list-title">Rendez-vous sélectionnés</h2>
+    {% include "staff/_bulk_rows.html" with selectable=False caption="Rendez-vous qui seront annulés" %}
+  </section>
+
+  <form class="panel panel-padded mt20" method="post" action="{% url 'staff:bulk_confirm' %}"{% if cancel_form.is_bound %} data-bulk-bound{% endif %}>
     {% csrf_token %}
     {% for name, value in hidden_values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     {{ cancel_form.cle }}
@@ -18,18 +23,20 @@
     <h2>Motif et e-mails</h2>
     <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires.</p>
     {% include "staff/_radio_group.html" with field=cancel_form.categorie %}
-    {% include "staff/_field.html" with field=cancel_form.precision %}
+    {% with field=cancel_form.precision %}
+      <div class="field{% if field.errors %} has-error{% endif %}">
+        <label for="{{ field.id_for_label }}">{{ field.label }} <span class="optional">(obligatoire pour «&nbsp;Autre motif&nbsp;»)</span></label>
+        {{ field.errors }}
+        {{ field }}
+        <div class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>
+      </div>
+    {% endwith %}
     {% include "staff/_radio_group.html" with field=cancel_form.prevenir %}
-    <p class="field-help">Pour des réservations frauduleuses, ne prévenez pas les familles&nbsp;: les adresses sont souvent fausses ou appartiennent à des personnes qui n'ont rien demandé, et le conservatoire ne doit pas leur envoyer d'e-mails. Les e-mails encore en attente pour ces rendez-vous (confirmation, rappel) sont annulés dans tous les cas.</p>
+    <p class="field-help">Pour des réservations frauduleuses, ne prévenez pas les familles&nbsp;: les adresses sont souvent fausses ou appartiennent à des personnes qui n'ont rien demandé, et le conservatoire ne doit pas leur envoyer d'e-mails. Si vous les prévenez quand même, l'e-mail ne cite pas le motif. Les e-mails encore en attente pour ces rendez-vous (confirmation, rappel) sont annulés dans tous les cas.</p>
     <div class="inline-warning">L'annulation est définitive&nbsp;: les créneaux redeviennent libres et les liens personnels des familles ne fonctionnent plus.</div>
     <div class="button-row end mt20">
       <a class="button secondary" href="{{ back_url }}">Revenir à la recherche</a>
-      <button class="button danger" type="submit">Annuler ces {{ count }} rendez-vous</button>
+      <button class="button danger" type="submit">{% if count > 1 %}Annuler ces {{ count }} rendez-vous{% else %}Annuler ce rendez-vous{% endif %}</button>
     </div>
   </form>
-
-  <section class="panel table-panel mt20" aria-labelledby="bulk-list-title">
-    <h2 class="panel-padded" id="bulk-list-title">Rendez-vous sélectionnés</h2>
-    {% include "staff/_bulk_rows.html" with selectable=False caption="Rendez-vous qui seront annulés" %}
-  </section>
 {% endblock %}

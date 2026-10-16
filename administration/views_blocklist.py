@@ -46,8 +46,8 @@ class BlockedEmailForm(AccessibleFormMixin, forms.Form):
     value = forms.CharField(
         label="Adresse e-mail ou domaine",
         max_length=254,
-        help_text="Une adresse (nom@exemple.fr : ses variantes nom+1@exemple.fr sont bloquées aussi) "
-        "ou un domaine (exemple.fr : ses sous-domaines sont bloqués aussi).",
+        help_text="Une adresse (nom@exemple.fr\u00a0: ses variantes nom+1@exemple.fr sont bloquées aussi) "
+        "ou un domaine (exemple.fr\u00a0: ses sous-domaines sont bloqués aussi).",
         error_messages={"required": "Indiquez l'adresse ou le domaine à bloquer."},
         widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
     )
@@ -84,7 +84,8 @@ class FromOperationForm(AccessibleFormMixin, forms.Form):
         super().__init__(*args, **kwargs)
         self.address_values, self.domain_values = addresses, domains
         self.fields["addresses"].choices = [
-            (str(index), value if show_addresses else blocklist.mask_address(value))
+            # Adresses masquées : un numéro distingue deux adresses qui se masquent de la même façon.
+            (str(index), value if show_addresses else f"{blocklist.mask_address(value)} (adresse n°{index + 1})")
             for index, value in enumerate(addresses)
         ]
         self.fields["domains"].choices = [
@@ -97,7 +98,8 @@ class FromOperationForm(AccessibleFormMixin, forms.Form):
         cleaned["address_values"] = [self.address_values[int(i)] for i in cleaned.get("addresses", [])]
         cleaned["domain_values"] = [self.domain_values[int(i)] for i in cleaned.get("domains", [])]
         if not cleaned["address_values"] and not cleaned["domain_values"]:
-            self.add_error("addresses", "Cochez au moins une adresse ou un domaine.")
+            # Erreur générale : selon la page, la liste des adresses peut être absente.
+            self.add_error(None, "Cochez au moins une adresse ou un domaine.")
         public = [value for value in cleaned["domain_values"] if blocklist.is_public_provider(value)]
         if public and not cleaned.get("confirm_public"):
             self.add_error("confirm_public", PUBLIC_WARNING.format(nbsp=NBSP, domain=", ".join(public)))
@@ -158,7 +160,8 @@ def blocklist_page(request):
         "blocklist",
         "Liste de blocage",
         "Adresses e-mail et domaines interdits pour les nouvelles réservations en ligne. La famille voit "
-        "seulement « Réservation impossible en ligne, contactez le conservatoire ». Les rendez-vous "
+        "seulement «\u00a0Réservation impossible en ligne pour le moment\u00a0» et l'invitation à contacter le "
+        "conservatoire. Les rendez-vous "
         "déjà pris ne changent pas, et un agent peut toujours saisir un rendez-vous pour la famille.",
         form=form,
         rows=rows,
@@ -233,5 +236,6 @@ def blocklist_from_operation(request, pk):
         form=form,
         operation=operation,
         has_values=bool(addresses or domains),
+        has_public_domain=any(blocklist.is_public_provider(domain) for domain in domains),
         show_addresses=show,
     )

@@ -325,6 +325,7 @@ def bulk_confirm(request):
             actor=Actor.staff(request.user),
             reason=reason,
             notify_family=cancel_form.notify,
+            hide_reason=cancel_form.is_fraud,
             still_matching=criteria_filter(form.cleaned_data, contact_ids_of(snapshot)),
             operation_id=operation.pk,
             now=now,

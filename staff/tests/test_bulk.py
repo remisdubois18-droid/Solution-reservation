@@ -117,7 +117,7 @@ class SearchTests(BulkTestCase):
 
     def test_au_moins_un_critere(self):
         response = self.search(statut="a_venir", origine="")
-        self.assertContains(response, "Indiquez au moins un critère")
+        self.assertContains(response, "Indiquez au moins un critère (adresse, domaine, période, professeur)")
         self.assertNotContains(response, 'name="rdv"')
 
     def test_adresse_exacte(self):
@@ -151,9 +151,9 @@ class SearchTests(BulkTestCase):
 
     def test_periode_du_rendez_vous_et_dates_invalides(self):
         response = self.search(email=SPAM, du="2099-01-01")
-        self.assertContains(response, "0 rendez-vous trouvé")
+        self.assertContains(response, "Aucun rendez-vous trouvé")
         response = self.search(du="2030-02-01", au="2030-01-01")
-        self.assertContains(response, "La date de fin doit être postérieure")
+        self.assertContains(response, "La date de fin ne peut pas précéder")
 
     def test_seulement_les_rendez_vous_a_venir_annulables(self):
         past = self.past_booking(email=SPAM)
@@ -181,7 +181,7 @@ class SearchTests(BulkTestCase):
         html = self.html(self.search(email=SPAM))
         self.assertIn("<caption", html)
         self.assertIn('<th scope="col">', html)
-        self.assertIn("data-bulk-toggles hidden", html)  # sans script, les boutons ne s'affichent pas
+        self.assertIn('class="button-row panel-padded hidden" data-bulk-toggles', html)  # sans script, les boutons ne s'affichent pas
         self.assertNotIn("<script>", html)
         self.assertNotIn(" style=", html)
         self.assertIn('src="/static/staff/bulk.js"', html)
@@ -294,6 +294,23 @@ class ReviewAndConfirmTests(BulkTestCase):
         mails = OutboundEmail.objects.filter(kind="family_cancelled")
         self.assertEqual(mails.count(), 3)
         self.assertIn("Concert annulé", mails.first().body_text)
+
+    def test_fraude_avec_e_mail_le_motif_n_est_pas_ecrit_aux_familles(self):
+        """Une adresse usurpée ne doit pas recevoir « Réservation frauduleuse » : l'e-mail ne cite pas le motif."""
+        self.confirm(self.review(self.ids), prevenir="oui", precision="robot")
+        mails = OutboundEmail.objects.filter(kind="family_cancelled")
+        self.assertEqual(mails.count(), 3)
+        for mail in mails:
+            self.assertNotIn("frauduleuse", mail.body_text.lower())
+            self.assertNotIn("Motif", mail.body_text)
+        self.assertEqual(self.refresh(self.spam[0]).cancellation_reason, "Réservation frauduleuse (robot)")
+
+    def test_page_reaffichee_garde_le_choix_et_le_bouton_au_singulier(self):
+        review = self.review(self.ids[:1])
+        self.assertContains(review, "Annuler ce rendez-vous")
+        response = self.confirm(review, categorie="autre", precision="", prevenir="non")
+        self.assertContains(response, "data-bulk-bound", status_code=400)
+        self.assertRegex(self.html(response), r'name="prevenir" value="non"[^>]*checked')
 
     def test_precision_ajoutee_au_motif_de_fraude(self):
         self.confirm(self.review(self.ids), precision="Robot du 12/10")

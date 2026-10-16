@@ -7,7 +7,7 @@
   {% include "staff/_error_summary.html" %}
   <form class="panel panel-padded" method="get" action="{% url 'staff:bulk_search' %}" role="search" aria-labelledby="bulk-criteria-title">
     <h2 id="bulk-criteria-title">Critères de recherche</h2>
-    <p class="subtle small">Les critères se combinent&nbsp;: un rendez-vous doit les remplir tous. Indiquez-en au moins un parmi l'adresse, le domaine, les périodes ou le professeur. Seuls les professeurs dont vous gérez les rendez-vous sont pris en compte.</p>
+    <p class="subtle small">Les critères se combinent&nbsp;: un rendez-vous doit les remplir tous. Indiquez-en au moins un parmi {% if form.email %}l'adresse, le domaine, {% endif %}les périodes ou le professeur. Seuls les professeurs dont vous gérez les rendez-vous sont pris en compte.</p>
     <div class="form-grid">
       {% if form.email %}
         {% include "staff/_field.html" with field=form.email %}
@@ -31,7 +31,7 @@
   {% if searched %}
     <section class="panel table-panel mt20" aria-labelledby="bulk-results-title">
       <div class="panel-padded">
-        <h2 id="bulk-results-title">{{ count }} rendez-vous trouvé{{ count|pluralize }}</h2>
+        <h2 id="bulk-results-title">{% if count == 0 %}Aucun rendez-vous trouvé{% elif count == 1 %}1 rendez-vous trouvé{% else %}{{ count }} rendez-vous trouvés{% endif %}</h2>
         {% if criteria %}<ul class="help-list">{% for line in criteria %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
         {% if too_many %}
           <div class="inline-warning" role="alert">Plus de {{ max_results }} rendez-vous correspondent&nbsp;: affinez les critères (période de réservation, professeur…) pour en annuler au plus {{ max_results }} à la fois.</div>
@@ -45,7 +45,7 @@
         <form method="post" action="{% url 'staff:bulk_review' %}">
           {% csrf_token %}
           {% for name, value in hidden_values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-          <div class="button-row panel-padded" data-bulk-toggles hidden>
+          <div class="button-row panel-padded hidden" data-bulk-toggles>
             <button class="button quiet small-button" type="button" data-bulk-check="all">Tout cocher</button>
             <button class="button quiet small-button" type="button" data-bulk-check="none">Tout décocher</button>
             <span class="subtle small" data-bulk-count aria-live="polite"></span>

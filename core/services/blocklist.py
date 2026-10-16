@@ -99,7 +99,7 @@ def clean_value(kind, value):
     if kind == Kind.DOMAIN:
         domain = normalize_domain(value)
         if not DOMAIN_PATTERN.match(domain):
-            raise ValidationError("Saisissez un nom de domaine valide, par exemple exemple.fr (sans « @ »).")
+            raise ValidationError("Saisissez un nom de domaine valide, par exemple exemple.fr (sans «\u00a0@\u00a0»).")
         return domain
     raise ValidationError("Type d'entrée inconnu.")
 

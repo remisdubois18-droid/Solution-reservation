@@ -124,9 +124,9 @@ def _constraint_name(error):
     return getattr(diag, "constraint_name", "") or ""
 
 
-def _family_email(kind, booking, key_suffix):
+def _family_email(kind, booking, key_suffix, **extra):
     token = tokens.current_token(booking)
-    context = mail.booking_context(booking, link=tokens.link_url(token))
+    context = mail.booking_context(booking, link=tokens.link_url(token), **extra)
     return mail.enqueue(kind, booking.email, context, f"{kind}:{booking.pk}:{key_suffix}", booking=booking)
 
 
@@ -334,7 +334,9 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
         raise
 
 
-def _apply_cancel(booking, actor, reason, now, notify_family=True, notify_teacher=True, changes=None):
+def _apply_cancel(
+    booking, actor, reason, now, notify_family=True, notify_teacher=True, changes=None, hide_reason=False
+):
     """Annule un rendez-vous DÉJÀ verrouillé et vérifié (statut, version) : historique, rappels, e-mails."""
     booking.status = Booking.Status.CANCELLED
     booking.cancelled_at = now
@@ -346,7 +348,9 @@ def _apply_cancel(booking, actor, reason, now, notify_family=True, notify_teache
     )
     _cancel_pending_reminders(booking)
     if notify_family:
-        _family_email("family_cancelled", booking, f"v{booking.version}")
+        # hide_reason : l'e-mail ne cite pas le motif (« réservation frauduleuse » n'est pas à écrire à une
+        # personne dont l'adresse a peut-être été usurpée).
+        _family_email("family_cancelled", booking, f"v{booking.version}", hide_reason=hide_reason)
     if notify_teacher:
         mail.notify_teacher(booking, "cancelled", actor=actor.user)
     return booking
@@ -389,6 +393,7 @@ def cancel_many(
     actor,
     reason,
     notify_family,
+    hide_reason=False,
     still_matching=None,
     operation_id=None,
     now=None,
@@ -407,8 +412,8 @@ def cancel_many(
     - Idempotent : un rendez-vous déjà annulé est simplement ignoré.
     - Pour chaque rendez-vous : historique (avec le numéro de l'opération), liens personnels révoqués, e-mails
       encore en attente pour la famille annulés (confirmation, rappel…), e-mail d'annulation seulement si
-      `notify_family`. Les professeurs ne reçoivent pas un e-mail par rendez-vous : la vue leur envoie un
-      seul message récapitulatif (voir notify_teachers_of_bulk).
+      `notify_family` (sans citer le motif si `hide_reason`). Les professeurs ne reçoivent pas un e-mail par
+      rendez-vous : la vue leur envoie un seul message récapitulatif (voir notify_teachers_of_bulk).
     """
     now = now or timeutils.now()
     allowed = set(allowed_teacher_ids)
@@ -442,6 +447,7 @@ def cancel_many(
                     now,
                     notify_family=notify_family,
                     notify_teacher=False,
+                    hide_reason=hide_reason,
                     changes=changes,
                 )
                 if tokens.revoke_links(booking):

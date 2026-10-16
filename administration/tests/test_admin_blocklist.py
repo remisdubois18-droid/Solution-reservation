@@ -135,13 +135,14 @@ class FromOperationTests(AdminTestCase):
         self.assertEqual(response.status_code, 200)
         response = self.client.post(url("blocklist_from_operation", pk=self.operation.pk), {})
         self.assertIn("Cochez au moins une adresse ou un domaine", unescape(response.content.decode()))
+        self.assertNotContains(response, 'href="#id_addresses"')
         self.assertFalse(BlockedEmail.objects.exists())
 
     def test_adresses_masquees_sans_habilitation(self):
         login(self.client, self.make_agent(role="admin", contacts="none"))
         response = self.client.get(url("blocklist_from_operation", pk=self.operation.pk))
         self.assertNotContains(response, "autre@spam.example")
-        self.assertContains(response, "au…@spam.example")
+        self.assertContains(response, "au…@spam.example (adresse n°1)")
 
     def test_operation_inconnue(self):
         self.assertEqual(self.client.get(url("blocklist_from_operation", pk=999999)).status_code, 404)

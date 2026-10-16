@@ -4,7 +4,7 @@
 {% block staff_intro %}<p>Résultat de l'opération. Chaque rendez-vous annulé en garde la trace dans son historique.</p>{% endblock %}
 {% block staff_content %}
   <section class="panel panel-padded" aria-labelledby="bulk-result-title">
-    <h2 id="bulk-result-title">{% if finished %}Rendez-vous annulés&nbsp;: {{ count }}{% else %}Opération interrompue ou en cours&nbsp;: {{ count }} rendez-vous annulé{{ count|pluralize }}{% endif %}</h2>
+    <h2 id="bulk-result-title">{% if finished %}Rendez-vous annulés&nbsp;: {{ count }}{% else %}Opération interrompue ou en cours&nbsp;: {{ count }} rendez-vous annulé{% if count > 1 %}s{% endif %}{% endif %}</h2>
     <dl class="summary-list">
       <div><dt>Demandée par</dt><dd>{{ operation.created_by.full_name|default:"Compte supprimé" }}, le {{ operation.created_at|local_day }} à {{ operation.created_at|local_time }}</dd></div>
       <div><dt>Motif</dt><dd>{{ operation.reason }}</dd></div>
