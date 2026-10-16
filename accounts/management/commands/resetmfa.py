@@ -35,6 +35,20 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Double authentification réinitialisée pour {user.email}."))
         if user.is_local:
             self.stdout.write("La personne activera une nouvelle double authentification à sa prochaine connexion.")
+        elif user.auth_source == StaffUser.AuthSource.OIDC:
+            if activation_sent:
+                self.stdout.write(
+                    f"Compte Microsoft : un e-mail d'activation a été envoyé à {user.email}. La personne s'y "
+                    "connectera avec son compte Microsoft, puis activera une nouvelle double authentification."
+                )
+            else:
+                self.stdout.write(
+                    self.style.WARNING(
+                        "Compte Microsoft, mais la connexion par le compte Microsoft est désactivée sur ce serveur : "
+                        "aucun e-mail d'activation n'a été envoyé. Repassez ce compte en local depuis "
+                        "l'administration, ou renvoyez l'e-mail d'activation une fois la fonction réactivée."
+                    )
+                )
         elif activation_sent:
             self.stdout.write(
                 f"Compte de l'annuaire : un e-mail d'activation a été envoyé à {user.email}. La personne y "

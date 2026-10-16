@@ -164,7 +164,7 @@ class LinkTests(OidcAdminTestCase):
     def test_meme_identifiant_rien_ne_change(self):
         self.oidc_agent()
         response = self.client.post(url("user_oidc_link", pk=self.agent.pk), {"subject": OID}, follow=True)
-        self.assertContains(response, "rien n&#x27;a changé")
+        self.assertContains(response, "déjà relié à ce compte Microsoft")
         self.agent.refresh_from_db()
         self.assertTrue(self.agent.has_mfa)
         self.assertFalse(OutboundEmail.objects.exists())

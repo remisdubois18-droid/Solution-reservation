@@ -455,7 +455,11 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         # staffuser_admin_is_local). Il faut le dire ici : la source n'étant pas un champ du formulaire, la
         # validation automatique du modèle ne vérifie pas cette règle.
         if role == Role.ADMIN and not self.instance.is_local:
-            self.add_error("role", account_services.ADMIN_MUST_BE_LOCAL)
+            oidc_account = self.instance.auth_source == Source.OIDC
+            message = account_services.ADMIN_MUST_BE_LOCAL
+            if oidc_account:
+                message = account_services.ADMIN_MUST_BE_LOCAL_OIDC
+            self.add_error("role", message)
 
         # Garde-fou : dernier administrateur, auto-rétrogradation (revérifié au moment d'enregistrer).
         if self.original["pk"]:
@@ -476,7 +480,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         elif cleaned.get("auth_mode") == Source.OIDC:
             # Un administrateur a toujours un compte local ; sinon l'identifiant saisi doit être valable et libre.
             if cleaned["role"] == Role.ADMIN:
-                self.add_error("auth_mode", account_services.ADMIN_MUST_BE_LOCAL)
+                self.add_error("auth_mode", account_services.ADMIN_MUST_BE_LOCAL_OIDC)
             else:
                 self.oidc_external_id = find_oidc_id(self, "oidc_subject", cleaned.get("oidc_subject"))
         return cleaned
@@ -616,7 +620,7 @@ class DirectoryLinkForm(AccessibleFormMixin, forms.Form):
         self.entry = None
         self.initial.setdefault("address", account.email)
         # Cochée par défaut pour un nouveau rattachement : la personne derrière l'entrée a peut-être changé.
-        self.initial.setdefault("reset_mfa", account.auth_source == Source.LDAP)
+        self.initial.setdefault("reset_mfa", not account.is_local)
 
     def clean(self):
         cleaned = super().clean()

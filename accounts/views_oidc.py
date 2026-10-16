@@ -29,7 +29,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
-from accounts import oidc, services
+from accounts import oidc, oidc_session, services
 from accounts.authentication import (
     complete_login,
     is_fully_logged_in,
@@ -312,8 +312,16 @@ def _finish_login(request, result, next_url):
 
     # Session entièrement renouvelée (anti-fixation), puis la même étape intermédiaire que la page locale.
     start_pre_mfa(request, user, next_url)
+    oidc_session.mark(request, user, oidc_session.LOGIN)
     security.log_event("login_password_ok", request, user=user, source="oidc", mfa_trusted=result.mfa_trusted)
     if result.mfa_trusted:
+        # Relu juste avant la connexion : un administrateur a pu basculer le compte pendant l'échange avec Microsoft.
+        fresh = StaffUser.objects.filter(pk=user.pk, is_active=True).first()
+        if fresh is None or is_locked(fresh) or not oidc_session.still_valid(request, fresh):
+            oidc_session.forget(request)
+            return _refuse(request, "oidc_state", OIDC_EXPIRED_MESSAGE, user=user, next_url=next_url)
+        oidc_session.forget(request)
+        user = fresh
         # RESCO_OIDC_TRUST_MFA, et le jeton validé prouve un MFA de cette connexion : pas de code de l'application.
         next_url = complete_login(request, user)
         return redirect(next_url or "staff:home")
@@ -336,6 +344,7 @@ def _finish_activation(request, flow, result):
         )
         return _refuse(request, "oidc_identity_mismatch", OIDC_MISMATCH_MESSAGE, user=user, flow=flow)
     start_pre_mfa(request, user)
+    oidc_session.mark(request, user, oidc_session.ACTIVATION)
     security.log_event("login_password_ok", request, user=user, source="oidc", purpose="activation")
     messages.success(request, OIDC_ACTIVATION_OK_MESSAGE)
     return redirect("accounts:mfa_setup")

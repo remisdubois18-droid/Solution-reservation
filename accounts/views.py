@@ -47,7 +47,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from accounts import directory, services, totp
+from accounts import directory, oidc_session, services, totp
 from accounts.authentication import (
     LDAP_BAD_PASSWORD,
     LDAP_IDENTITY_MISMATCH,
@@ -143,6 +143,9 @@ PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE = (
 LDAP_ACTIVATION_OK_MESSAGE = (
     "Le mot de passe de votre session est reconnu. Il reste une étape\u00a0: la double authentification."
 )
+PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE = (
+    "Votre mot de passe est celui de votre compte Microsoft de la collectivité\u00a0: il se change auprès de la DSI."
+)
 OIDC_PRE_MFA_EXPIRED_MESSAGE = (
     "Votre tentative de connexion a expiré. Pour votre sécurité, reconnectez-vous avec votre compte Microsoft."
 )
@@ -228,6 +231,13 @@ def _pre_mfa_user(request):
         if expired:
             messages.error(request, PRE_MFA_EXPIRED_MESSAGE)
         return None, redirect("accounts:login")
+    if not oidc_session.still_valid(request, user):
+        # Étape ouverte par le retour de Microsoft, mais le compte a été basculé, relié à un autre compte Microsoft
+        # ou sa double authentification réinitialisée entre-temps (accounts/oidc_session.py) : elle ne vaut plus rien.
+        clear_pre_mfa(request)
+        oidc_session.forget(request)
+        messages.error(request, OIDC_PRE_MFA_EXPIRED_MESSAGE)
+        return None, redirect("accounts:oidc_login" if services.oidc_enabled() else "accounts:login")
     return user, None
 
 
@@ -429,8 +439,10 @@ def password_change(request):
     """Changement du mot de passe par un agent connecté (l'ancien mot de passe est exigé)."""
     user = request.user
     if not user.is_local:
-        # Compte de l'annuaire : il n'a pas de mot de passe local. Redirection AVANT toute lecture du formulaire.
-        messages.error(request, PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE)
+        # Compte de l'annuaire ou Microsoft : pas de mot de passe local. Redirection AVANT toute lecture du formulaire.
+        oidc_account = user.auth_source == StaffUser.AuthSource.OIDC
+        message = PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE if oidc_account else PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE
+        messages.error(request, message)
         return redirect("staff:home")
     if request.method != "POST":
         return render(request, "accounts/password_change.html", {"form": PasswordChangeForm(user)})

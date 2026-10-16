@@ -43,6 +43,10 @@ def user_oidc_link(request, pk):
         )
     form = OidcLinkForm(posted_data(request), account=account)
     if request.method == "POST" and form.is_valid():
+        if relink and form.external_id == account.external_id:
+            # Même identifiant : rien n'est touché (ni sessions, ni compteurs, ni lien d'activation en cours).
+            messages.info(request, f"Le compte de {account.full_name} est déjà relié à ce compte Microsoft.")
+            return redirect(edit_url)
         if not allow_mail_action(request):
             form.add_error(None, TOO_MANY_MAILS)
         else:
@@ -65,8 +69,6 @@ def user_oidc_link(request, pk):
                     )
                 elif not account.is_active:
                     text += " Le compte est désactivé : aucun e-mail n'a été envoyé."
-                else:
-                    text += " C'était déjà cet identifiant : rien n'a changé."
                 messages.success(request, text)
                 return redirect(edit_url)
     points = [

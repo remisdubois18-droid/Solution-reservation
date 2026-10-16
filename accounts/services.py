@@ -45,9 +45,12 @@ from core.services import mail
 
 # Messages des refus (ValueError) : ils peuvent être affichés tels quels à l'administrateur.
 ADMIN_MUST_BE_LOCAL = (
-    "Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire ou Microsoft est en panne."
+    "Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire tombe en panne."
 )
 DIRECTORY_DISABLED = "La connexion par l'annuaire de la collectivité n'est pas activée sur ce serveur."
+ADMIN_MUST_BE_LOCAL_OIDC = (
+    "Un administrateur doit avoir un compte local : c'est le compte de secours si Microsoft est injoignable."
+)
 OIDC_DISABLED = "La connexion par le compte Microsoft de la collectivité n'est pas activée sur ce serveur."
 OIDC_ID_ALREADY_LINKED = "Ce compte Microsoft est déjà relié à un autre compte de l'application."
 BAD_OIDC_ID = "Identifiant du compte Microsoft absent ou mal formé."
@@ -315,7 +318,7 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
             raise ValueError(ALREADY_LOCAL)
         if new_source != local:
             if fresh.role == StaffUser.Role.ADMIN:
-                raise ValueError(ADMIN_MUST_BE_LOCAL)
+                raise ValueError(ADMIN_MUST_BE_LOCAL_OIDC if new_source == oidc_source else ADMIN_MUST_BE_LOCAL)
             taken = StaffUser.objects.filter(auth_source=new_source, external_id=external_id).exclude(pk=fresh.pk)
             if taken.exists():
                 raise ValueError(OIDC_ID_ALREADY_LINKED if new_source == oidc_source else ENTRY_ALREADY_LINKED)

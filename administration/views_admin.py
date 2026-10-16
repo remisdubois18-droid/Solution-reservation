@@ -238,7 +238,7 @@ def oidc_link_refusal(account):
     if not account_services.oidc_enabled():
         return account_services.OIDC_DISABLED
     if account.role == Role.ADMIN:
-        return account_services.ADMIN_MUST_BE_LOCAL
+        return account_services.ADMIN_MUST_BE_LOCAL_OIDC
     return ""
 
 
@@ -764,7 +764,10 @@ def user_ldap_link(request, pk):
     else:
         points[:0] = [
             "Le mot de passe propre à cette application est désactivé\u00a0: les liens d'invitation ou de "
-            "réinitialisation déjà envoyés ne fonctionnent plus.",
+            "réinitialisation déjà envoyés ne fonctionnent plus."
+            if account.is_local
+            else "Le compte n'est plus relié à son compte Microsoft\u00a0: l'identifiant Microsoft est remplacé par "
+            "celui de l'entrée de l'annuaire.",
             "La personne se connectera sur la page «\u00a0Connexion avec l'annuaire\u00a0», avec le mot de passe de "
             "sa session et le code de son application d'authentification.",
             "Si sa double authentification est déjà activée (et que la case n'est pas cochée), elle la garde. "
@@ -795,16 +798,19 @@ def user_ldap_unlink(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     title = f"Repasser le compte de {account.full_name} en compte local\u00a0?"
-    if account.is_local:
+    if account.auth_source != Source.LDAP:
+        # Compte local, ou compte Microsoft (il a sa propre page : administration/views_oidc.py). Même règle que le
+        # bouton de la fiche (can_ldap_unlink).
+        refusal = account_services.ALREADY_LOCAL if account.is_local else "Ce compte n'est pas relié à l'annuaire."
         if request.method == "POST":
-            messages.info(request, account_services.ALREADY_LOCAL)
+            messages.info(request, refusal)
             return redirect(edit_url)
         return page(
             request,
             "administration/admin_user_ldap_unlink.html",
             "users",
             title,
-            refusal=account_services.ALREADY_LOCAL,
+            refusal=refusal,
             edit_url=edit_url,
         )
     if request.method == "POST":
