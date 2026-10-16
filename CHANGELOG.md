@@ -22,6 +22,25 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **Connexion des agents par le compte Microsoft de la collectivité (OpenID Connect, Microsoft Entra ID),
+  facultative** (EF-10, conception `docs/cadrage/06-connexion-oidc.md`, exploitation
+  `docs/exploitation/connexion-oidc.md`). Pour une collectivité qui n'a que Microsoft 365 / Entra ID : l'application ne
+  voit jamais le mot de passe. La fonction **n'existe pas** tant que `RESCO_OIDC_ISSUER` est vide (pages absentes,
+  aucun lien ni texte, rien dans `/sante`). Aucune dépendance ajoutée (bibliothèque standard de Python).
+  - Flux « code d'autorisation » avec PKCE, `state` et `nonce`, client confidentiel ; signature RS256 du jeton vérifiée
+    avec les clés publiées par Microsoft ; émetteur, audience, locataire, dates, comptes invités contrôlés.
+  - Nouveau mode de connexion `oidc`, compte retrouvé par `oid` + `tid` (jamais par l'adresse) ; pages
+    `/gestion/connexion-oidc` (bouton « Se connecter avec Microsoft »), retour, et activation par lien reçu par e-mail
+    (e-mail `staff_oidc_welcome`). Le **code de l'application d'authentification reste demandé** après Microsoft ;
+    dispense facultative `RESCO_OIDC_TRUST_MFA`, jamais par défaut.
+  - Administration : mode « Compte Microsoft de la collectivité » à la création, pages « Relier au compte
+    Microsoft » et « Repasser en local », libellés du journal. La page de connexion locale reçoit un lien quand la
+    fonction est activée. Peut coexister avec la connexion par l'annuaire.
+  - Commande `oidc_check` (`--comptes`, `--silencieux`), contrôle Django `resco.W102`, clés `/sante`
+    `checks.oidc_incidents_15min` et `checks.oidc_secret_days_left` (fonction activée seulement, sans changer
+    `status`). Proxy sortant facultatif (`RESCO_OIDC_PROXY`).
+  - Tests : faux fournisseur HTTPS local (`accounts/tests/oidc_provider.py`), test navigateur `e2e/oidc.cjs`.
+
 - **Licence et propriété du code** (ENF-02) : licence d'utilisation gratuite propriétaire (`LICENSE`,
   `LicenseRef-Resco-Usage-Collectivite`, ni libre ni cédée) et projet de convention avec la collectivité
   (`docs/juridique/`), à faire relire par le service juridique et à signer avant la mise en production ;
@@ -121,9 +140,20 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   l'annuaire, administrateur toujours local. Le jeton du lien d'activation n'est écrit en clair ni dans le journal de
   l'application ni dans le journal d'accès nginx.
 - `pyasn1` borné à `>=0.6.4` : les versions antérieures sont visées par des avis de sécurité de 2026.
+- Connexion par le compte Microsoft : aucun jeton conservé ; échanges HTTPS bornés en temps (l'échange entier, pas
+  seulement chaque lecture) et en taille, sans redirection, avec l'hôte de l'émetteur seulement ; un nouvel
+  identifiant relié réinitialise la double authentification (une faute de saisie de l'administrateur ne donne accès
+  à personne) ; jeton du lien d'activation et code d'autorisation masqués dans les journaux.
 
 ### Mise à jour
 
+- **Migration** `core.0005_staffuser_oidc` (connexion par le compte Microsoft) : aucune colonne ; valeur `oidc` et
+  contrainte `staffuser_external_id_matches_source` étendue. Réversible, mais le retour arrière échoue (fermé) tant
+  qu'un compte est en mode « Compte Microsoft » : les repasser en local d'abord. Elle dépend de `0003` dans cette
+  branche ; à raccorder à la `0004` lors de la fusion.
+- **nginx** : `deploy/nginx/resco-http.inc` masque aussi `/gestion/connexion-oidc/activation/…` (ligne `mdp_debut`) ;
+  `upgrade.sh` ne recopie pas ce fichier : le reporter avant d'activer la fonction (`docs/exploitation/mise-a-jour.md`,
+  §12).
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.
 - Aucune variable à ajouter : sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs. `resco.service`,

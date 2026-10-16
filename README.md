@@ -15,7 +15,7 @@ Version courante : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CH
 | | |
 |---|---|
 | Pour les familles | Choisir un professeur, un créneau, saisir les informations de l'élève, confirmer. Un lien personnel reçu par e-mail permet de consulter, déplacer ou annuler le rendez-vous. Page autonome ou intégrable dans n'importe quel site. |
-| Pour les agents | Agenda hebdomadaire, liste des réservations, plannings (horaires, ouvertures, fermetures), notifications, rapports et exports, administration (comptes, professeurs, listes, paramètres). Connexion facultative par l'annuaire de la collectivité (LDAP / Active Directory), choisie compte par compte, toujours avec double authentification : [guide d'exploitation](docs/exploitation/annuaire-ldap.md). |
+| Pour les agents | Agenda hebdomadaire, liste des réservations, plannings (horaires, ouvertures, fermetures), notifications, rapports et exports, administration (comptes, professeurs, listes, paramètres). Connexion facultative par l'annuaire de la collectivité (LDAP / Active Directory) ou par le compte Microsoft de la collectivité (OpenID Connect, Entra ID), choisie compte par compte, toujours avec double authentification par défaut : guides d'exploitation [annuaire](docs/exploitation/annuaire-ldap.md) et [compte Microsoft](docs/exploitation/connexion-oidc.md). |
 | Technique | Python 3.13 · Django 5.2 LTS · PostgreSQL · gunicorn · nginx · timers systemd. Cible : Debian 13. Sans outil de compilation JavaScript, sans service tiers. |
 | Exigences | [`docs/cadrage/01-exigences.md`](docs/cadrage/01-exigences.md) (identifiants EF-xx et ENF-xx repris dans les tests) |
 
@@ -116,7 +116,7 @@ statiques (`static/<application>/`).
 
 | Pour qui | Document |
 |---|---|
-| Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) · [Signature des livraisons](docs/exploitation/signature.md) · [Connexion par l'annuaire (facultative)](docs/exploitation/annuaire-ldap.md) |
+| Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) · [Signature des livraisons](docs/exploitation/signature.md) · [Connexion par l'annuaire (facultative)](docs/exploitation/annuaire-ldap.md) · [Connexion par le compte Microsoft (facultative)](docs/exploitation/connexion-oidc.md) |
 | Développeur qui reprend le projet | [Guide de reprise](docs/reprise-developpeur.md) |
 | Utilisateurs | [Familles](docs/utilisateur/guide-famille.md) · [Professeurs](docs/utilisateur/guide-professeur.md) · [Gestionnaires](docs/utilisateur/guide-gestionnaire.md) · [Administrateur](docs/utilisateur/guide-administrateur.md) |
 | RSSI, DPO | [Mesures de sécurité](docs/securite/mesures.md) · [Registre RGPD (modèle)](docs/securite/registre-rgpd.md) |

@@ -40,7 +40,7 @@ fonctionne sans JavaScript (amélioration progressive).
 | `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/mail.py`, `services/tokens.py`, `security.py`, `middleware.py`, `timeutils.py`, `templatetags/resco.py` |
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler | `views.py`, `display.py` |
-| `accounts/` | Connexion des agents (compte local, ou annuaire de la collectivité), double authentification TOTP, mots de passe, invitations, diagnostic `ldap_check` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py` |
+| `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, mots de passe, invitations, diagnostics `ldap_check` et `oidc_check` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `oidc.py`, `views_oidc.py` |
 | `staff/` | Espace agents (EF-12, EF-13, EF-17) : agenda, réservations, notifications | `views.py`, `actions.py`, `forms.py`, `display.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | `views_admin.py`, `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
@@ -329,9 +329,24 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 
 ## 6. Ajouter un autre mode de connexion
 
-Exemple : OIDC avec le fournisseur d'identité de la collectivité (Entra ID, ProConnect…). C'est l'évolution conseillée
-par la conception (section 18) : l'application ne verrait plus le mot de passe de domaine et n'ouvrirait plus de flux
-vers l'annuaire interne. SAML est déconseillé : il demande une bibliothèque de signature XML compilée (`xmlsec`), alors
+**La connexion OIDC (Microsoft Entra ID) existe désormais** (conception
+[`06-connexion-oidc.md`](cadrage/06-connexion-oidc.md), exploitation
+[`connexion-oidc.md`](exploitation/connexion-oidc.md)) ; elle a suivi la liste ci-dessous, qui reste le guide pour un
+mode de plus (par exemple ProConnect, déjà possible en grande partie avec la branche « autre fournisseur » de
+`accounts/oidc.py`, non recettée). Carte du code OIDC :
+
+| Fichier | Rôle |
+|---|---|
+| `accounts/oidc.py` | SEUL fichier qui parle au fournisseur, en bibliothèque standard : configuration (`config_problems`, `trust_mfa_problem`, `secret_warning`), découverte et clés en cache, `new_flow`, `authorization_url`, `redeem` (échange du code, vérification **RS256** maison `rsa_pkcs1_sha256_verify`, revendications), `external_id_from_input`, `diagnose`. Échanges HTTPS bornés (`_exchange_within` : fil attendu au plus le budget, connexion coupée à l'échéance), proxy `CONNECT` (`_open_tunnel`), disjoncteur. Ne lève jamais ; `detail` en liste blanche |
+| `accounts/views_oidc.py` | `oidc_login` (page et départ POST), `oidc_callback` (retour), `oidc_activation` ; tentatives dans `session["oidc_flows"]` (3 au plus, usage unique) ; CSP `form-action` élargie sur les pages du bouton (`_allow_provider_form_action`) ; puis `start_pre_mfa` → `mfa_verify` (inchangée), ou `complete_login` si dispense |
+| `accounts/services.py` | `oidc_enabled`, `oidc_external_id`, `activation_possible` ; `switch_auth_source` accepte `oidc` (nouvel identifiant ⇒ double authentification réinitialisée) ; `send_invitation` (e-mail `staff_oidc_welcome`), `reset_mfa`, `unlock` (règle de l'annuaire réservée aux comptes `ldap`) |
+| `administration/views_oidc.py`, `forms_admin.py` | « Relier au compte Microsoft » (`OidcLinkForm`), « Repasser en local » ; mode `oidc` dans `AccountForm` |
+| `core/migrations/0005_staffuser_oidc.py` | source `oidc`, contrainte `staffuser_external_id_matches_source` étendue |
+| `accounts/tests/oidc_provider.py`, `oidc_helpers.py` | **faux fournisseur HTTPS** (vrai serveur local, autorité et clés de test dans `oidc_data/`, valables 100 ans, sans valeur hors des tests), classe de base `OidcTestCase` |
+| `e2e/oidc.cjs`, `e2e/faux_fournisseur_oidc.py` | test navigateur (Chromium) contre le faux fournisseur |
+
+Rappel de l'origine (conception de l'annuaire, section 18) : avec OIDC l'application ne voit plus le mot de passe de
+domaine et n'ouvre plus de flux vers l'annuaire interne. SAML est déconseillé : il demande une bibliothèque de signature XML compilée (`xmlsec`), alors
 que la règle du projet est « rien n'est compilé ».
 
 **Ce qui sert tel quel** : la source du compte (`auth_source`, extensible) et l'identifiant externe générique
@@ -442,6 +457,8 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **File d'e-mails** | Un e-mail est une **ligne en base créée dans la même transaction** que l'action qui le provoque (jamais d'envoi synchrone dans une vue). Une clé unique empêche les doublons. L'envoi se fait **uniquement** par le minuteur `run_scheduled` (chaque minute), sous verrous consultatifs PostgreSQL. Après une restauration de sauvegarde, il faut lancer `neutralize_mail_queue --before <instant>` (le script `restore.sh` le fait) sinon les familles reçoivent des doublons. | `notifications/services.py`, `core/services/mail.py` |
 | **Adresse IP derrière le proxy** | `core.security.client_ip` croit `X-Forwarded-For` seulement si la connexion vient d'une adresse de `RESCO_TRUSTED_PROXIES`. gunicorn doit donc écouter en **TCP sur 127.0.0.1** : avec une socket Unix, `REMOTE_ADDR` est vide, `client_ip` renvoie `None` et toute la limitation de débit par adresse cesse de fonctionner. | `core/security.py`, `deploy/systemd/resco.service` |
 | **Jetons des liens personnels** | Le jeton est dérivé par HMAC de `SECRET_KEY` et d'un sel stocké en base. La clé utilisée est `RESCO_LINK_KEY` (par défaut `SECRET_KEY`) : la changer rend inutilisables TOUS les liens déjà envoyés. `install.sh` génère une clé dédiée, distincte de `SECRET_KEY`, pour pouvoir faire tourner `SECRET_KEY` sans casser les liens. `RESCO_LINK_KEY` fait partie des éléments à sauvegarder avec la configuration. | `core/services/tokens.py` |
+| **CSP et redirection vers un autre site après un formulaire** | Chrome applique la directive `form-action` de la page **qui contient le formulaire** à la redirection qui suit son envoi. Le bouton « Se connecter avec Microsoft » (POST puis 302 vers Microsoft) n'aboutit que parce que sa page élargit `form-action` à l'hôte du fournisseur ; poser l'en-tête sur la réponse de redirection ne sert à rien. Seul un test navigateur le voit (`e2e/oidc.cjs`). | `accounts/views_oidc.py` |
+| **Délais de `http.client`** | Le délai d'une socket borne chaque opération, pas l'échange : un serveur qui envoie un octet toutes les quatre secondes tient le processus indéfiniment. D'où `_exchange_within` dans `accounts/oidc.py` (fil attendu au plus le budget, connexion coupée). | `accounts/oidc.py` |
 | **Jeton dans les journaux** | Les adresses à jeton (`/rendez-vous/<jeton>/`, invitation, réinitialisation, activation d'un compte de l'annuaire) sont masquées dans le journal d'accès nginx (table `$resco_uri_masque`) et dans le journal de l'application (filtre `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). **Toute nouvelle route à jeton** doit être ajoutée aux deux listes : `core/tests/test_masquage_jetons.py` parcourt les routes qui ont un paramètre `token` et échoue sinon. Reste en clair : le journal d'**erreurs** nginx (gunicorn injoignable, refus 429 de la limite de débit), lisible par `root` et `adm` seulement. | `core/logging.py`, `deploy/nginx/resco-http.inc`, `resco/settings.py` |
 | **Secret TOTP en clair** | Le secret de double authentification d'un agent est stocké tel quel en base (`StaffUser.totp_secret`) : nécessaire pour vérifier les codes. Protection : accès à la base et sauvegardes restreints. Amélioration possible : chiffrement avec une clé dédiée. | `core/models.py`, `accounts/totp.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |
