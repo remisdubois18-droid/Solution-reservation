@@ -2,7 +2,7 @@
 Django>=5.2.18,<5.3
 psycopg[binary]>=3.2,<3.3
 argon2-cffi>=25.1,<26
-gunicorn>=23,<24
+gunicorn>=26.2.0,<27
 segno>=1.6,<2
 
 # Connexion des agents par l'annuaire LDAP / Active Directory (facultative) : pure Python, rien
