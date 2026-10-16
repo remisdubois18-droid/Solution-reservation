@@ -473,6 +473,63 @@ class BookingEvent(models.Model):
         ordering = ["at", "id"]
 
 
+class BulkCancellation(models.Model):
+    """Annulation en masse de rendez-vous par un agent (EF-23), par exemple après des réservations parasites.
+
+    Une ligne par opération. La clé unique `key`, tirée au hasard sur la page de récapitulatif, rend
+    l'opération idempotente : un double clic ou un rechargement retrouve la même opération au lieu d'en
+    lancer une seconde. Les critères peuvent contenir une adresse e-mail : la ligne est purgée avec les
+    journaux (durée de conservation des journaux).
+    """
+
+    # Début de la ligne de critère qui cite une adresse e-mail : masquée à l'affichage pour un agent sans accès
+    # aux coordonnées, effacée par le droit à l'effacement (notifications.services.erase_personal_data).
+    EMAIL_CRITERION = "Adresse e-mail\u00a0: "
+
+    key = models.CharField(max_length=64, unique=True, editable=False)
+    created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    criteria = models.JSONField("critères", default=list, blank=True)
+    reason = models.CharField("motif", max_length=300)
+    fraud = models.BooleanField("réservations frauduleuses", default=False)
+    notify_family = models.BooleanField("familles prévenues", default=False)
+    requested = models.PositiveIntegerField("rendez-vous sélectionnés", default=0)
+    cancelled_ids = models.JSONField("rendez-vous annulés", default=list, blank=True)
+    skipped = models.PositiveIntegerField("rendez-vous non annulés", default=0)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "annulation en masse"
+
+
+class BlockedEmail(models.Model):
+    """Adresse e-mail ou domaine interdit pour les NOUVELLES réservations en ligne (EF-24).
+
+    Géré par les administrateurs. Une adresse est enregistrée sous sa forme canonique (minuscules, sans
+    la partie « +… » : bloquer jean@exemple.fr bloque aussi jean+1@exemple.fr). Un domaine bloque aussi
+    ses sous-domaines (exemple.fr bloque mail.exemple.fr).
+    """
+
+    class Kind(models.TextChoices):
+        ADDRESS = "address", "Adresse e-mail"
+        DOMAIN = "domain", "Domaine"
+
+    kind = models.CharField("type", max_length=8, choices=Kind.choices)
+    value = models.CharField("valeur", max_length=254)
+    reason = models.CharField("motif", max_length=200, blank=True)
+    created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["kind", "value"]
+        constraints = [models.UniqueConstraint(fields=["kind", "value"], name="blockedemail_unique_value")]
+        verbose_name = "adresse ou domaine bloqué"
+
+    def __str__(self):
+        return self.value
+
+
 # ---------------------------------------------------------------------------
 # Messagerie (file d'attente persistante)
 # ---------------------------------------------------------------------------

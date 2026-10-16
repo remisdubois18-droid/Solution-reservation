@@ -30,6 +30,8 @@ PAGE_ROUTES = [
     ("mail", {}),
     ("mail_detail", {"pk": "mail"}),
     ("security", {}),
+    ("blocklist", {}),
+    ("blocklist_from_operation", {"pk": "operation"}),
 ]
 # Pages de confirmation (GET sans effet, POST = action).
 CONFIRM_ROUTES = [
@@ -38,6 +40,7 @@ CONFIRM_ROUTES = [
     ("teacher_delete", {"pk": "teacher"}),
     ("list_item_delete", {"kind": "instruments", "pk": "instrument"}),
     ("user_ldap_link", {"pk": "user"}), ("user_ldap_unlink", {"pk": "user"}),  # annuaire (05-connexion-annuaire.md)
+    ("blocklist_delete", {"pk": "blocked"}),
 ]
 # Actions qui n'acceptent que POST.
 ACTION_ROUTES = [
@@ -173,12 +176,20 @@ class AdminTestCase(TestCase):
 
     def routes(self):
         """Résout les identifiants symboliques (« user », « teacher »…) des tables de routes ci-dessus."""
+        from core.models import BlockedEmail, BulkCancellation
+
         mail = make_mail()
+        blocked, _ = BlockedEmail.objects.get_or_create(kind=BlockedEmail.Kind.DOMAIN, value="spam.example")
+        operation, _ = BulkCancellation.objects.get_or_create(
+            key="0" * 32, defaults={"created_by": self.admin, "reason": "Réservation frauduleuse"}
+        )
         values = {
             "user": self.agent.pk,
             "teacher": self.teacher.pk,
             "instrument": self.instrument.pk,
             "mail": mail.pk,
+            "blocked": blocked.pk,
+            "operation": operation.pk,
         }
 
         def resolve(table):

@@ -482,6 +482,34 @@ paramètres, puis effacé automatiquement.
 
 Événements propres à la connexion par l'annuaire : voir le §2.6, « Ce que vous voyez dans le journal de sécurité ».
 
+## 4 bis. Réservations parasites : annulation en masse et liste de blocage
+
+**Annulation en masse** (Réservations → « Annulation en masse ») : comme pour les gestionnaires, voir le
+[guide du gestionnaire](guide-gestionnaire.md#réservations-parasites--annuler-en-masse). L'opération est inscrite au
+journal de sécurité (« Annulation en masse ») avec son numéro et le nombre de rendez-vous annulés. Vous pouvez ouvrir
+le résultat de toutes les opérations, y compris celles des gestionnaires (le numéro figure dans le journal et dans
+l'historique des rendez-vous) : `/gestion/reservations/annulation-en-masse/<numéro>/`.
+
+**Liste de blocage** (Administration → **Liste de blocage**) : adresses e-mail et domaines qui ne peuvent plus servir
+à une **nouvelle** réservation en ligne, ni au **déplacement** d'un rendez-vous par le lien personnel.
+
+- **Ajouter** : choisissez « Adresse e-mail » ou « Domaine ». Une adresse bloque aussi ses variantes avec « + »
+  (`nom+1@exemple.fr`) ; un domaine bloque aussi ses sous-domaines (`mail.exemple.fr`). Bloquer une **messagerie grand
+  public** (gmail.com, orange.fr, laposte.net…) demande une confirmation : cela empêcherait de nombreuses familles de
+  réserver.
+- **Depuis une annulation en masse** : sur la page de résultat, **« Bloquer ces adresses ou ce domaine »** propose les
+  adresses (cochées) et les domaines (cochés, sauf messageries grand public) des rendez-vous annulés.
+- **Retirer** une entrée : bouton « Retirer », après confirmation.
+- Ce que voit la famille : seulement **« Réservation impossible en ligne pour le moment — contactez le
+  conservatoire »** (ou « Modification impossible en ligne » pour un déplacement). Rien n'indique que l'adresse est
+  bloquée. Un agent peut toujours **saisir le rendez-vous** pour cette famille, et une famille peut toujours **annuler**
+  son rendez-vous par son lien.
+- Chaque ajout, retrait et refus est inscrit au journal de sécurité (le numéro de la règle, jamais l'adresse saisie).
+- Les adresses ne sont affichées en clair qu'aux administrateurs qui ont accès à **toutes** les coordonnées ; pour les
+  autres, elles sont masquées (`je…@exemple.fr`).
+- Les entrées restent jusqu'à ce que vous les retiriez : revoyez la liste chaque trimestre (une adresse bloquée par
+  erreur empêche une famille de réserver en ligne).
+
 ## 5. Rapports et export complet
 
 Menu **Rapports** : rapports prêts à l'emploi, générateur (vous le partagez avec les gestionnaires), rapports
@@ -557,5 +585,5 @@ sudo resco-manage erase_personal_data --email famille@exemple.fr
 | Chaque semaine | Journal de sécurité ; page d'accueil de l'administration (e-mails en échec, comptes verrouillés). |
 | À chaque arrivée ou départ d'un agent | Créer ou désactiver son compte (compte de l'annuaire compris : §2.6). |
 | À chaque rentrée / changement de planning | Horaires, ouvertures, fermetures des professeurs ; instruments et classes. |
-| Chaque trimestre | Revue des comptes et des habilitations ; vérifier avec la DSI que l'exercice de restauration a été fait. Si des comptes sont reliés à l'annuaire : revue des départs (`ldap_check --comptes`) et exercice du compte de secours (§2.6). |
+| Chaque trimestre | Revue des comptes et des habilitations ; revue de la liste de blocage ; vérifier avec la DSI que l'exercice de restauration a été fait. Si des comptes sont reliés à l'annuaire : revue des départs (`ldap_check --comptes`) et exercice du compte de secours (§2.6). |
 | Chaque année | Relecture des mentions d'information, de la durée de conservation et du registre avec le DPO ; mise à jour de la liste des sites autorisés. |

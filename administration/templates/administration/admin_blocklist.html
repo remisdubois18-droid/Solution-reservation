@@ -1,0 +1,58 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  <div class="section-stack">
+    <section class="list-section" aria-labelledby="titre-blocage">
+      <h2 id="titre-blocage">Entrées de la liste ({{ rows|length }})</h2>
+      {% if not show_addresses %}<p class="field-help">Les adresses des familles sont masquées&nbsp;: elles ne sont affichées qu'aux administrateurs qui ont accès à toutes les coordonnées.</p>{% endif %}
+      {% if rows %}
+        <div class="panel table-panel">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau&nbsp;: liste de blocage">
+            <table>
+              <caption class="sr-only">Adresses e-mail et domaines bloqués, par type puis par ordre alphabétique</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Adresse ou domaine</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Motif</th>
+                  <th scope="col">Ajouté</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in rows %}
+                  <tr>
+                    <th scope="row"><span class="cell-primary break-anywhere">{{ row.label }}</span></th>
+                    <td>{{ row.entry.get_kind_display }}</td>
+                    <td>{{ row.entry.reason|default:"—" }}</td>
+                    <td><div>{{ row.entry.created_at|local_day }}</div><div class="cell-secondary">{{ row.entry.created_by.full_name|default:"Compte supprimé" }}</div></td>
+                    <td class="table-actions">
+                      <a class="button danger-quiet small-button" href="{% url 'administration:blocklist_delete' row.entry.pk %}">Retirer<span class="sr-only"> «&nbsp;{{ row.label }}&nbsp;» (entrée n°{{ row.entry.pk }}) de la liste</span></a>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% else %}
+        <div class="panel empty-state">
+          <h3>Aucune adresse ni aucun domaine bloqué</h3>
+          <p>Ajoutez une entrée ci-dessous, ou depuis le résultat d'une annulation en masse.</p>
+        </div>
+      {% endif %}
+    </section>
+
+    <form class="panel panel-padded add-form" method="post" action="{% url 'administration:blocklist' %}" novalidate>
+      {% csrf_token %}
+      {% include "administration/admin_errors.html" with form=form %}
+      <h2>Bloquer une adresse ou un domaine</h2>
+      {% include "administration/admin_field.html" with field=form.kind %}
+      {% include "administration/admin_field.html" with field=form.value %}
+      {% include "administration/admin_field.html" with field=form.reason %}
+      {% include "administration/admin_field.html" with field=form.confirm_public %}
+      <div class="button-row">
+        <button class="button" type="submit">{% icon "plus" %} Ajouter à la liste</button>
+      </div>
+    </form>
+  </div>
+{% endblock %}

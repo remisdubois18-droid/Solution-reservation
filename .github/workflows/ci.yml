@@ -57,7 +57,7 @@ jobs:
       - name: Paquets système
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv curl
+          apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv curl openssh-client
 
       - name: Récupération du code
         uses: actions/checkout@v4
@@ -79,6 +79,9 @@ jobs:
       # Scripts du banc LDAP compris (leurs directives « source » se lisent depuis la racine du dépôt).
       - name: Scripts d'exploitation et du banc LDAP (shellcheck)
         run: .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh
+
+      - name: Signature des archives livrées (signature, archive modifiée, mauvaise clé, absence de signature)
+        run: scripts/tests/test_signature.sh
 
       - name: Configuration de production (manage.py check --deploy, variables factices)
         run: scripts/check_deploy.sh .venv/bin/python

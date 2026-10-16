@@ -7,6 +7,7 @@ administrateurs. Les actions qui modifient des données n'acceptent que la méth
 from django.urls import path
 
 from administration import views_admin as views
+from administration import views_blocklist
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -44,6 +45,14 @@ urlpatterns = [
     path("courriels/<int:pk>", views.mail_detail, name="mail_detail"),
     path("courriels/<int:pk>/renvoyer", views.mail_retry, name="mail_retry"),
     path("courriels/<int:pk>/annuler", views.mail_cancel, name="mail_cancel"),
+    # Liste de blocage des adresses e-mail (EF-24)
+    path("liste-de-blocage", views_blocklist.blocklist_page, name="blocklist"),
+    path("liste-de-blocage/<int:pk>/supprimer", views_blocklist.blocklist_delete, name="blocklist_delete"),
+    path(
+        "liste-de-blocage/annulation/<int:pk>",
+        views_blocklist.blocklist_from_operation,
+        name="blocklist_from_operation",
+    ),
     # Journal de sécurité
     path("securite", views.security_log, name="security"),
 ]

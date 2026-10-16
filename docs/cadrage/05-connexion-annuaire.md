@@ -40,7 +40,7 @@
 | D18 | **Le rôle administrateur est réservé aux comptes locaux** | Un administrateur voit toutes les coordonnées de mineurs et doit pouvoir se connecter quand l'annuaire tombe. La règle remplace le garde-fou « administrateur local de secours » de la v1 (`check_fallback_admin`, interdiction de changer son propre mode, ordre de verrouillage) par une contrainte de base. `check_admin_guard` reste inchangé | brief D6 : renforcé ; v1 : simplifié | A5, C19, B18 |
 | D19 | **Pas de contrôle périodique automatique des départs** ; remplacé par `ldap_check --comptes` (liste les comptes annuaire dont l'entrée est introuvable), lancé à la main chaque trimestre | Une entrée désactivée, supprimée ou retirée du groupe ne peut plus se lier : le départ est détecté à la connexion suivante. Reste une session ouverte (8 h au plus). La commande manuelle couvre la revue trimestrielle sans minuteur ni cas d'échec supplémentaire | brief : confirmé ; v1 : commande ajoutée | C2 |
 | D20 | `/sante` **n'est pas dégradé** par l'annuaire (clé séparée `checks.ldap_incidents_15min`) ; **contrôle actif** par `ldap_check` et un **minuteur systemd facultatif** | Un incident LDAP ne doit pas déclencher l'alerte « site en panne » de `check_http`. Un certificat qui expire un vendredi soir doit être vu avant le lundi | v1 : `degraded` supprimé | B3 |
-| D21 | **Calendrier** : le code est écrit maintenant mais **livré dans la version qui suit l'ouverture** ; **portes de décision** G0 (RSSI, DSI) avant tout déploiement, G1 avant la recette, G2 avant l'ouverture aux agents ; **courrier DSI séparé** de la demande d'hébergement ; procédure de retrait documentée | La demande d'hébergement (ouverture début décembre 2026) ne doit pas être retardée par un flux « VM exposée vers l'annuaire interne ». Le code reste inactif tant que `RESCO_LDAP_URI` est vide | v1 : nouveau | B8, C1 |
+| D21 | **Calendrier** : le code est écrit maintenant et **livré inactif** avec le reste de l'application (mise à jour du 16/10/2026 : une seule version ; activation seulement après G0) ; **portes de décision** G0 (RSSI, DSI) avant tout déploiement, G1 avant la recette, G2 avant l'ouverture aux agents ; **courrier DSI séparé** de la demande d'hébergement ; procédure de retrait documentée | La demande d'hébergement (ouverture début décembre 2026) ne doit pas être retardée par un flux « VM exposée vers l'annuaire interne ». Le code reste inactif tant que `RESCO_LDAP_URI` est vide | v1 : nouveau | B8, C1 |
 | D22 | **Tests** : pas de `MOCK_SYNC` (vérifié peu fiable) ; espions de paramètres + faux annuaire écrit à la main + banc OpenLDAP **obligatoire en CI** ; analyse statique par `ast` | `MOCK_SYNC` compare sans tenir compte de la casse et refuse « ² » même en octets : un test pourrait réussir à tort. Un banc ignoré en silence ne prouve rien | v1 : couches revues | C11, C12, C13, C21 |
 
 ---
@@ -1003,9 +1003,9 @@ Routes de redirection et de retour (`/gestion/sso/...`) et leur ajout à `STAFF_
 
 La demande d'hébergement (`docs/cadrage/04-demande-dsi.md`, **non modifiée**) conditionne l'ouverture de début décembre 2026, recette vers le 20 novembre. Les comptes locaux avec double authentification couvrent déjà l'ouverture. En conséquence :
 
-- le code est écrit maintenant, **inactif tant que `RESCO_LDAP_URI` est vide** (aucune trace dans l'interface), mais **livré dans la version qui suit l'ouverture** (avec sa propre demande de changement : flux, RGPD, analyse de risque, revue de `directory.py`, registre) ;
+- le code est écrit maintenant, **inactif tant que `RESCO_LDAP_URI` est vide** (aucune trace dans l'interface), et **livré inactif** dans la version d'ouverture (mise à jour du 16/10/2026) ; son **activation** fait l'objet de sa propre demande de changement (flux, RGPD, analyse de risque, revue de `directory.py`, registre) ;
 - le **courrier à la DSI sur l'annuaire** est distinct et part **après l'accord d'hébergement** ; il porte la mention « facultatif, hors chemin critique de l'ouverture » et reprend la fiche de l'annexe D et les questions de la fin de ce document (le bloc A en tête) ;
-- la migration `core/0002` (quatre colonnes additives, réversibles) entre dans la version qui apporte l'annuaire, pas dans celle de l'ouverture.
+- la migration `core/0002` (quatre colonnes additives, réversibles) entre dans la version d'ouverture : sans `RESCO_LDAP_URI`, ces colonnes restent à leur valeur par défaut (tous les comptes sont locaux).
 
 ### 19.2 Portes de décision (écrites, avant l'étape qu'elles conditionnent)
 
@@ -1035,7 +1035,7 @@ La demande d'hébergement (`docs/cadrage/04-demande-dsi.md`, **non modifiée**) 
 
 ### 19.5 Décisions attendues du porteur (proposition par défaut entre parenthèses)
 
-1. **Calendrier** : livrer l'annuaire dans la version qui suit l'ouverture (oui), ou dans celle de l'ouverture ?
+1. **Calendrier** : livrer l'annuaire dans la version qui suit l'ouverture, ou dans celle de l'ouverture ? (tranché le 16/10/2026 : livré inactif dans la version d'ouverture, activé après G0)
 2. **Administrateur = compte local** : accepter que le rôle administrateur n'utilise jamais l'annuaire (oui).
 3. **Deux pages de connexion** : accepter que les agents de l'annuaire utilisent une page dédiée avec le code saisi en même temps que le mot de passe (oui ; l'alternative, une page unique avec un champ « code » facultatif, est moins claire pour les comptes locaux).
 4. **Lancer l'écriture du code avant les réponses de la DSI** (oui, code inactif, aucun déploiement avant G0).

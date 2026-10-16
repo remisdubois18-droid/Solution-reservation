@@ -27,7 +27,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 from core import antirobot, security, timeutils
 from core.models import Booking, SiteSettings, Teacher
 from core.services import availability as availability_service
-from core.services.booking import BookingError, LimitReached, SlotUnavailable, create_booking
+from core.services.booking import AddressBlocked, BookingError, LimitReached, SlotUnavailable, create_booking
 
 from . import planning, protection
 from .forms import BookingForm
@@ -81,6 +81,9 @@ NOTICE_LIMIT_REACHED = {
     "Contactez le conservatoire pour organiser votre rendez-vous.",
     "contact": True,
 }
+# Adresse ou domaine de la liste de blocage (EF-24) : exactement le même message que ci-dessus, pour que la
+# famille (ou le robot) ne puisse pas savoir que son adresse est bloquée.
+NOTICE_BLOCKED = NOTICE_LIMIT_REACHED
 NOTICE_GENERIC = {
     "title": "La réservation n'a pas pu être enregistrée",
     "text": "Aucun rendez-vous n'a été créé. Vos informations sont conservées\u00a0: "
@@ -480,6 +483,12 @@ def _submit_booking_form(request, teacher):
         return _render_form(request, teacher, form, site_settings, lost_start=starts_at, notice=NOTICE_SLOT_TAKEN)
     except LimitReached:
         return _render_form(request, teacher, form, site_settings, starts_at=starts_at, notice=NOTICE_LIMIT_REACHED)
+    except AddressBlocked as error:
+        # Journal : le numéro de la règle, pas l'adresse saisie (elle peut être celle d'un tiers).
+        protection.log_throttled(
+            request, "public_booking_blocked", teacher=teacher.pk, rule=error.rule.pk, rule_kind=error.rule.kind
+        )
+        return _render_form(request, teacher, form, site_settings, starts_at=starts_at, notice=NOTICE_BLOCKED)
     except BookingError:
         return _render_form(request, teacher, form, site_settings, starts_at=starts_at, notice=NOTICE_GENERIC)
 

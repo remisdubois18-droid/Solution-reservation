@@ -1,0 +1,63 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Annulation en masse{% endblock %}
+{% block page_scripts %}<script src="{% static 'staff/bulk.js' %}" defer></script>{% endblock %}
+{% block staff_title %}Annulation en masse{% endblock %}
+{% block staff_intro %}<p>Retrouvez des rendez-vous à venir (par exemple des réservations parasites faites avec de fausses adresses), puis annulez-les en une fois. Rien n'est annulé avant la page de récapitulatif. Heure de Paris.</p>{% endblock %}
+{% block staff_content %}
+  {% include "staff/_error_summary.html" %}
+  <form class="panel panel-padded" method="get" action="{% url 'staff:bulk_search' %}" role="search" aria-labelledby="bulk-criteria-title">
+    <h2 id="bulk-criteria-title">Critères de recherche</h2>
+    <p class="subtle small">Les critères se combinent&nbsp;: un rendez-vous doit les remplir tous. Indiquez-en au moins un parmi {% if form.email %}l'adresse, le domaine, {% endif %}les périodes ou le professeur. Seuls les professeurs dont vous gérez les rendez-vous sont pris en compte.</p>
+    <div class="form-grid">
+      {% if form.email %}
+        {% include "staff/_field.html" with field=form.email %}
+        {% include "staff/_field.html" with field=form.domaine %}
+      {% endif %}
+      {% include "staff/_field.html" with field=form.cree_du %}
+      {% include "staff/_field.html" with field=form.cree_au %}
+      {% include "staff/_field.html" with field=form.du %}
+      {% include "staff/_field.html" with field=form.au %}
+      {% include "staff/_field.html" with field=form.prof %}
+      {% include "staff/_field.html" with field=form.origine %}
+      {% include "staff/_field.html" with field=form.statut %}
+    </div>
+    {% if not form.email %}<p class="field-help">La recherche par adresse ou par domaine est réservée aux agents qui ont accès aux coordonnées.</p>{% endif %}
+    <div class="button-row end mt20">
+      <a class="button quiet" href="{% url 'staff:bookings' %}">Retour aux réservations</a>
+      <button class="button secondary" type="submit">Rechercher</button>
+    </div>
+  </form>
+
+  {% if searched %}
+    <section class="panel table-panel mt20" aria-labelledby="bulk-results-title">
+      <div class="panel-padded">
+        <h2 id="bulk-results-title">{% if count == 0 %}Aucun rendez-vous trouvé{% elif count == 1 %}1 rendez-vous trouvé{% else %}{{ count }} rendez-vous trouvés{% endif %}</h2>
+        {% if criteria %}<ul class="help-list">{% for line in criteria %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+        {% if too_many %}
+          <div class="inline-warning" role="alert">Plus de {{ max_results }} rendez-vous correspondent&nbsp;: affinez les critères (période de réservation, professeur…) pour en annuler au plus {{ max_results }} à la fois.</div>
+        {% elif not rows %}
+          <p>Aucun rendez-vous ne correspond à ces critères.</p>
+        {% elif not cancellable %}
+          <p class="subtle">Rendez-vous déjà annulés&nbsp;: consultation seulement.</p>
+        {% endif %}
+      </div>
+      {% if rows and cancellable %}
+        <form method="post" action="{% url 'staff:bulk_review' %}">
+          {% csrf_token %}
+          {% for name, value in hidden_values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+          <div class="button-row panel-padded hidden" data-bulk-toggles>
+            <button class="button quiet small-button" type="button" data-bulk-check="all">Tout cocher</button>
+            <button class="button quiet small-button" type="button" data-bulk-check="none">Tout décocher</button>
+            <span class="subtle small" data-bulk-count aria-live="polite"></span>
+          </div>
+          {% include "staff/_bulk_rows.html" with selectable=True caption="Rendez-vous trouvés, à cocher pour les annuler" %}
+          <div class="button-row end panel-padded">
+            <button class="button danger" type="submit">Vérifier la sélection avant d'annuler</button>
+          </div>
+        </form>
+      {% elif rows %}
+        {% include "staff/_bulk_rows.html" with selectable=False caption="Rendez-vous trouvés" %}
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

@@ -1272,6 +1272,7 @@ MAIL_KIND_LABELS = {
     "staff_invitation": "Invitation d'un agent",
     "staff_password_reset": "Réinitialisation de mot de passe",
     "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
+    "teacher_bulk_cancelled": "Annulation en masse (professeur)",
 }
 
 
@@ -1438,6 +1439,12 @@ EVENT_LABELS = {
     "ldap_config_error": "Configuration de l'annuaire fautive",
     "ldap_identity_mismatch": "Identité relue dans l'annuaire différente",
     "ldap_check_bind": "Essai d'un mot de passe d'annuaire (diagnostic)",
+    "admin_blocklist_added": "Adresse ou domaine bloqué",
+    "admin_blocklist_removed": "Adresse ou domaine débloqué",
+    "public_booking_blocked": "Réservation en ligne refusée (liste de blocage)",
+    "personal_move_blocked": "Déplacement par la famille refusé (liste de blocage)",
+    "staff_bulk_cancel": "Annulation en masse",
+    "staff_bulk_cancel_failed": "Annulation en masse interrompue",
 }
 
 DETAIL_LABELS = {
@@ -1469,6 +1476,16 @@ DETAIL_LABELS = {
     "step": "Étape",
     "problem": "Problème",
     "detail": "Précision",
+    # Liste de blocage et annulation en masse (EF-23, EF-24)
+    "entry": "Entrée de la liste de blocage n°",
+    "rule": "Règle de la liste de blocage n°",
+    "rule_kind": "Type de règle",
+    "domain": "Domaine",
+    "operation": "Annulation en masse n°",
+    "cancelled": "Rendez-vous annulés",
+    "skipped": "Rendez-vous non annulés",
+    "family_notified": "Familles prévenues",
+    "fraud": "Réservations frauduleuses",
 }
 
 FIELD_LABELS = {
@@ -1551,6 +1568,12 @@ def detail_lines(detail, agent_names):
         elif key == "source" and isinstance(value, str) and value in SOURCE_LABELS:
             # Mode de connexion (« local », « ldap ») : écrit en clair.
             lines.append(f"{DETAIL_LABELS['source']}{NBSP}: {SOURCE_LABELS[value]}")
+        elif key == "source" and value == "manual":
+            # Origine d'une entrée de la liste de blocage (EF-24) : saisie par un administrateur…
+            lines.append(f"Origine{NBSP}: saisie dans la liste de blocage")
+        elif key == "source" and isinstance(value, str) and value.startswith("operation:"):
+            # … ou proposée après une annulation en masse (EF-23).
+            lines.append(f"Origine{NBSP}: annulation en masse n°{value.removeprefix('operation:')}")
         elif key == "source":
             # Autre origine (« createadmin » : premier administrateur créé en ligne de commande) : ce n'est pas un
             # mode de connexion, la ligne reste affichée comme avant la connexion par l'annuaire.

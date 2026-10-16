@@ -116,7 +116,7 @@ statiques (`static/<application>/`).
 
 | Pour qui | Document |
 |---|---|
-| Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) · [Connexion par l'annuaire (facultative)](docs/exploitation/annuaire-ldap.md) |
+| Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) · [Signature des livraisons](docs/exploitation/signature.md) · [Connexion par l'annuaire (facultative)](docs/exploitation/annuaire-ldap.md) |
 | Développeur qui reprend le projet | [Guide de reprise](docs/reprise-developpeur.md) |
 | Utilisateurs | [Familles](docs/utilisateur/guide-famille.md) · [Professeurs](docs/utilisateur/guide-professeur.md) · [Gestionnaires](docs/utilisateur/guide-gestionnaire.md) · [Administrateur](docs/utilisateur/guide-administrateur.md) |
 | RSSI, DPO | [Mesures de sécurité](docs/securite/mesures.md) · [Registre RGPD (modèle)](docs/securite/registre-rgpd.md) |
@@ -127,10 +127,14 @@ statiques (`static/<application>/`).
 ```bash
 # 1. Mettre à jour VERSION et CHANGELOG.md (et THIRD-PARTY-NOTICES.md si une bibliothèque a été ajoutée,
 #    retirée ou mise à jour : le script refuse un paquet absent de son inventaire), valider (git commit), puis :
-scripts/build_release.sh
-# 2. dist/ contient resco-<version>.tar.gz (à installer), resco-<version>-source.tar.gz (code source complet)
-#    et SHA256SUMS. L'installation se fait sur le serveur avec deploy/install.sh ou deploy/upgrade.sh.
+scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison
+# 2. dist/ contient resco-<version>.tar.gz (à installer), resco-<version>-source.tar.gz (code source complet),
+#    SHA256SUMS et sa signature SHA256SUMS.sig. L'installation se fait sur le serveur avec deploy/install.sh
+#    ou deploy/upgrade.sh.
 ```
+
+La signature prouve à la DSI que l'archive vient de l'auteur : création de la clé, transmission de la clé
+publique par un second canal et vérification sont décrites dans [`docs/exploitation/signature.md`](docs/exploitation/signature.md).
 
 L'intégration continue ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) produit la même archive à chaque
 modification, dans un conteneur Debian 13.

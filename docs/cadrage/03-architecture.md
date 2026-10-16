@@ -187,7 +187,7 @@ Le développement est rapide : **de l'ordre d'une à deux semaines de travail** 
 | Décision d'homologation (provisoire 6 mois possible) | Autorité de la collectivité | Variable |
 | Relecture juridique et signature de la licence et de la convention | Collectivité (juridique) + porteur | Variable : à engager **tôt**, nécessaire avant l'ouverture |
 
-Une ouverture **début décembre 2026** est possible si la DSI fournit la VM vers le 20 novembre. La connexion par l'annuaire de la collectivité est la seule fonction repoussée, parce qu'elle dépend de la DSI : son code est écrit, **inactif tant que `RESCO_LDAP_URI` est vide**, et **livré dans la version qui suit l'ouverture**, après les portes de décision G0 (réponses écrites de la DSI et du RSSI), G1 (éléments techniques fournis) et G2 (recette sur l'annuaire de la DSI) : voir la section 19 de [`05-connexion-annuaire.md`](05-connexion-annuaire.md). La demande d'hébergement n'en dépend pas, et le courrier à la DSI sur l'annuaire part séparément, après l'accord d'hébergement.
+Une ouverture **début décembre 2026** est possible si la DSI fournit la VM vers le 20 novembre. La connexion par l'annuaire de la collectivité est la seule fonction repoussée, parce qu'elle dépend de la DSI : son code est écrit et livré **inactif tant que `RESCO_LDAP_URI` est vide** ; il n'est activé qu'après les portes de décision G0 (réponses écrites de la DSI et du RSSI), G1 (éléments techniques fournis) et G2 (recette sur l'annuaire de la DSI) : voir la section 19 de [`05-connexion-annuaire.md`](05-connexion-annuaire.md). La demande d'hébergement n'en dépend pas, et le courrier à la DSI sur l'annuaire part séparément, après l'accord d'hébergement.
 
 ## 7. Risques principaux
 

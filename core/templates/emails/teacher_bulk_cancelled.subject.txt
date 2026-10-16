@@ -1,0 +1,1 @@
+{{ count }} rendez-vous annulé{{ count|pluralize }} dans votre agenda

@@ -218,6 +218,8 @@ def describe_event(event, show_contacts):
         lines = _lines_attendance(changes)
     elif action == "cancelled":
         lines = [f"Motif{NBSP}: {changes['motif']}"] if changes.get("motif") else []
+        if isinstance(changes.get("operation"), int):
+            lines.append(f"Annulation en masse n°{changes['operation']}")
     else:
         lines = []
     return HistoryItem(at=event.at, who=event.actor_label or "Système", action=event.get_action_display(), lines=lines)

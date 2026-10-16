@@ -7,7 +7,7 @@
 #     sudo ./deploy/upgrade.sh
 #
 # Déroulement :
-#   1. contrôles (archive intacte, espace disque, application actuelle en bonne santé) ;
+#   1. contrôles (archive intacte et, si une clé de confiance est installée, signée ; espace disque, application actuelle en bonne santé) ;
 #   2. SAUVEGARDE préalable de la base (backup.sh --type avant-maj) : sans elle, rien ne continue ;
 #   3. installation de la nouvelle version À CÔTÉ de l'ancienne (qui continue de servir) ;
 #   4. arrêt des tâches planifiées ; si des migrations sont à appliquer, arrêt bref du site
@@ -31,6 +31,9 @@
 # Options :
 #   --restauration-auto   si le retour en arrière des migrations est impossible, restaurer
 #                         automatiquement la sauvegarde préalable (voir ci-dessus)
+#   --sans-signature      accepte une archive NON signée alors qu'une clé de confiance est installée
+#                         (/etc/resco/signataires-autorises) ; à n'utiliser qu'en connaissance de cause
+#                         (voir docs/exploitation/signature.md). Sans clé de confiance, rien ne change.
 #   --oui                 répond « oui » aux questions
 #   --aide                affiche cette aide
 #
@@ -55,6 +58,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --restauration-auto)
             AUTO_RESTORE=1
+            shift
+            ;;
+        --sans-signature)
+            RESCO_ALLOW_UNSIGNED=1
             shift
             ;;
         --oui)

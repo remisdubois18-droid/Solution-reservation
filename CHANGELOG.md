@@ -14,26 +14,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
-> **Deux lots à ne pas livrer ensemble.** La licence (ENF-02) est nécessaire à l'ouverture au public. La connexion
-> par l'annuaire est livrée dans la **version qui suit l'ouverture** (décision D21 de
-> `docs/cadrage/05-connexion-annuaire.md`) et rien ne doit être déployé, même inactif, avant la porte G0 (réponses
-> écrites de la DSI et du RSSI). La version d'ouverture se construit donc sans le lot « annuaire », sur une branche
-> qui part du commit `2c91775` (le dernier avant ce lot) **et à laquelle on ajoute les deux corrections de
-> documentation sans lien avec l'annuaire** marquées « (lot ouverture) » sous « Corrigé » : le démarrage rapide de
-> `README.md` (le commentaire « # 2. Mode développement… » et la ligne `export RESCO_ENV=dev …`, puis le paragraphe
-> « En mode développement (`RESCO_ENV=dev`)… Sans `RESCO_ENV`… » ; pas la phrase sur le banc `scripts/banc-ldap/`
-> ni les autres mentions de l'annuaire) et la seule ligne `RESCO_ENV` du tableau de
-> `docs/exploitation/configuration.md`. Ces corrections ne sont dans aucun commit séparé (elles sont mêlées au lot
-> « annuaire » dans `79b48cc`) : elles se reportent à la main, dans un commit propre à la branche d'ouverture, **avec
-> leurs deux entrées « (lot ouverture) »**, à recopier sous « Corrigé » dans le `CHANGELOG.md` de cette branche.
-> **Laissée volontairement au lot « annuaire »** : la correction de documentation sur le masquage des jetons dans le
-> journal de l'application (entrée « Corrigé » sans la mention « (lot ouverture) »). Elle est sans lien avec
-> l'annuaire, mais ses passages sont mêlés à ceux du lien d'activation, et l'erreur qu'elle corrige ne va que dans le
-> sens prudent : à `2c91775`, les documents annoncent encore ces jetons en clair dans le journal `django.request`, et
-> un filtre comme mesure à prendre, alors que le filtre `core/logging.py` les masque déjà. À l'ouverture, dites-le au RSSI : la
-> limite n° 6 de `docs/securite/mesures.md` est déjà traitée pour le journal de l'application ; seul le journal
-> d'**erreurs** de nginx peut encore citer un jeton. Ce lot « annuaire » reçoit ensuite sa propre version, avec sa
-> rubrique « Mise à jour » ci-dessous.
+> **Une seule version, connexion par l'annuaire inactive.** La connexion par l'annuaire est livrée **désactivée** :
+> tant que `RESCO_LDAP_URI` est vide, elle n'a aucune page de connexion, aucun texte et la bibliothèque `ldap3` n'est
+> même pas chargée (vérifié par des tests). Elle ne s'active qu'après l'accord écrit de la DSI et du RSSI (porte G0
+> de `docs/cadrage/05-connexion-annuaire.md`, guide `docs/exploitation/annuaire-ldap.md`). Les migrations s'appliquent
+> dans l'ordre `0002` (annuaire) puis `0003` (annulation en masse et liste de blocage).
 
 ### Ajouté
 
@@ -65,6 +50,28 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     valeurs, mise en service, recette, dépannage, retrait), configuration, installation, supervision, incidents,
     mise à jour, sauvegarde, guides de l'administrateur et du professeur, mesures de sécurité, registre RGPD,
     guide de reprise.
+- **Annulation en masse** (EF-23) : Réservations → « Annulation en masse », pour les gestionnaires et administrateurs,
+  dans leur périmètre. Recherche par adresse exacte, domaine, période de réservation, période du rendez-vous,
+  professeur, statut et origine ; sélection par cases à cocher ; récapitulatif ; motif obligatoire ; familles non
+  prévenues par défaut pour des réservations frauduleuses. Lots transactionnels (verrous professeurs puis
+  rendez-vous), critères revérifiés sous verrou, liens personnels révoqués, e-mails en attente annulés, historique de
+  chaque rendez-vous, journal de sécurité, un seul e-mail récapitulatif par professeur, opération idempotente.
+- **Liste de blocage** (EF-24) : Administration → « Liste de blocage » (adresses exactes, variantes « + » comprises,
+  et domaines, sous-domaines compris ; confirmation pour une messagerie grand public). Refus neutre des nouvelles
+  réservations en ligne et des déplacements par lien personnel, tracé au journal. Blocage proposé depuis le résultat
+  d'une annulation en masse.
+- **Page « À propos »** (`/a-propos`, liée depuis le pied de page) : nom et version du logiciel, mention de
+  titularité (« PRJ-RESCO est la propriété de son auteur ; la collectivité dispose d'un droit d'utilisation
+  gratuit »), contact du conservatoire, et page **Composants tiers** (`/a-propos/composants-tiers`) listant les
+  bibliothèques livrées et leurs licences. Un test vérifie que cette liste suit `requirements.txt` et
+  `THIRD-PARTY-NOTICES.md`.
+- **Signature des archives livrées** (ENF-08) : `scripts/build_release.sh --cle-signature <clé>` signe
+  `SHA256SUMS` avec `ssh-keygen -Y sign` (`dist/SHA256SUMS.sig`, et `SHA256SUMS.sig` à la racine de l'archive
+  d'installation). Sans clé, la construction se fait comme avant et le signale. Procédure de l'auteur et de la
+  DSI (création et transmission de la clé par un second canal, vérification, rotation, perte) :
+  `docs/exploitation/signature.md`. Vérificateur à lancer depuis la version installée, avant de décompresser
+  une nouvelle archive : `scripts/verify_release.sh` (raccourci `resco-verifier-livraison`). Test :
+  `scripts/tests/test_signature.sh` (intégration continue).
 
 ### Modifié
 
@@ -85,12 +92,17 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - `deploy/nginx/resco-http.inc` : le jeton du lien d'activation des comptes de l'annuaire
   (`/gestion/connexion-annuaire/activation/…`) est masqué dans le journal d'accès, comme ceux des invitations ;
   `resco-locations.inc` : commentaire seulement.
+- Les adresses e-mail des nouvelles réservations sont enregistrées sous forme normalisée (Unicode NFKC, minuscules,
+  domaine en ASCII) : le quota par adresse, la recherche et la liste de blocage ne peuvent plus être contournés par
+  des lettres « pleine chasse » ou un domaine accentué.
+- L'effacement à la demande (`erase_personal_data`) verrouille les professeurs puis les rendez-vous par identifiant
+  (même ordre que le reste de l'application) et retire l'adresse des critères des annulations en masse.
 
 ### Corrigé
 
-- (lot ouverture) `README.md` : le démarrage rapide définit `RESCO_ENV=dev` (sans cette variable, l'application démarre
+- `README.md` : le démarrage rapide définit `RESCO_ENV=dev` (sans cette variable, l'application démarre
   en mode production et exige une clé secrète).
-- (lot ouverture) `docs/exploitation/configuration.md` : `RESCO_ENV` absente vaut `production`, et une valeur inconnue
+- `docs/exploitation/configuration.md` : `RESCO_ENV` absente vaut `production`, et une valeur inconnue
   empêche le site de démarrer (le document disait encore `dev` par défaut, et une faute de frappe traitée comme un
   poste de développement).
 - Documentation du masquage des jetons (sans lien avec l'annuaire, mais laissée à ce lot : voir la note ci-dessus) :
@@ -134,6 +146,14 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     comme « invitation en attente ». **Ne lui renvoyez jamais d'invitation** : la contrainte
     `staffuser_ldap_no_password` refuse d'enregistrer le mot de passe choisi (échec fermé), et la personne verrait
     une erreur.
+- Migration `core/0003_blocage_annulation_masse` : création de deux tables (`BulkCancellation`, `BlockedEmail`),
+  **réversible**.
+- Nouveaux réglages facultatifs dans `/etc/resco/resco.env` : `RESCO_AUTHOR_NAME` et `RESCO_LICENSEE_NAME`
+  (noms affichés sur la page « À propos » ; vides par défaut).
+- `deploy/install.sh` et `deploy/upgrade.sh` vérifient la signature de l'archive **si** la DSI a installé
+  `/etc/resco/signataires-autorises` : une archive mal signée, non signée (sauf option `--sans-signature`) ou
+  complétée d'un fichier est alors refusée. Sans ce fichier, rien ne change. Ce contrôle détecte les erreurs
+  de manipulation ; l'authenticité se vérifie **avant** de décompresser (`docs/exploitation/signature.md`, §5).
 
 ## [0.3.0] - 2026-10-15 (première version complète, non encore livrée en production)
 

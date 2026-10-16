@@ -22,6 +22,7 @@ Les vues fournissent `page_title`, `page_intro` et `admin_section` (voir views_a
     <a href="{% url 'administration:settings' %}"{% if admin_section == 'settings' %} aria-current="page"{% endif %}>Paramètres</a>
     <a href="{% url 'administration:embed' %}"{% if admin_section == 'embed' %} aria-current="page"{% endif %}>Intégration</a>
     <a href="{% url 'administration:mail' %}"{% if admin_section == 'mail' %} aria-current="page"{% endif %}>E-mails</a>
+    <a href="{% url 'administration:blocklist' %}"{% if admin_section == 'blocklist' %} aria-current="page"{% endif %}>Liste de blocage</a>
     <a href="{% url 'administration:security' %}"{% if admin_section == 'security' %} aria-current="page"{% endif %}>Journal de sécurité</a>
   </nav>
   {% block admin_content %}{% endblock %}

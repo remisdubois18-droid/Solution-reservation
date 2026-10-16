@@ -77,6 +77,8 @@ Le consentement n'est pas la base de ce traitement.
 | Journaux de sécurité | Date, type d'événement, compte, **adresse IP**, détails. Pour la connexion par l'annuaire : motif du refus, cause technique prise dans une liste fermée (dont la catégorie d'un mot de passe refusé par l'annuaire : incorrect, expiré, à changer, compte verrouillé ou désactivé, hors des heures ou du poste autorisés), empreinte de l'adresse saisie (jamais l'adresse elle-même), 8 premiers caractères de l'identifiant d'entrée lors d'un rattachement (jamais l'identifiant entier ni le nom de l'entrée) | Générées |
 | Journaux techniques | Adresse IP, date, chemin visité (jetons masqués), navigateur, code de réponse (nginx) ; événements de l'application (journald) | Générées |
 | File d'e-mails | Destinataire, objet, statut d'envoi ; le contenu est effacé après envoi (il peut contenir un lien secret) | Générées |
+| Liste de blocage (EF-24) | Adresses e-mail (forme canonique) et domaines interdits pour les réservations en ligne, motif, auteur, date | Saisies par un administrateur |
+| Annulations en masse (EF-23) | Auteur, date, critères de recherche (peuvent contenir une adresse e-mail ou un domaine), motif, numéros des rendez-vous annulés | Générées |
 
 **Aucune donnée sensible** (article 9) ni donnée de paiement ni donnée d'opinion n'est collectée. Pas de
 décision automatisée ni de profilage. **Pas de cookie de suivi, pas de service tiers pour le fonctionnement de l'application, pas d'outil de
@@ -136,6 +138,8 @@ autre conception, et une nouvelle analyse.
 | Identité de l'élève, coordonnées, instrument, classe, historique nominatif, liens personnels, e-mails liés | **12 mois après le rendez-vous** [durée proposée, à valider par le DPO ; réglable de 1 à 120 mois dans l'application] | Anonymisation automatique chaque nuit. **Les statistiques anonymes** (date, professeur, statut ; instrument et classe **seulement s'ils figurent dans les listes officielles** : un texte saisi librement est remplacé par « Non précisé ») sont conservées. **Effacement individuel à la demande** : `manage.py erase_personal_data --reference REF` ou `--email ADRESSE` (voir guide administrateur). |
 | Rendez-vous annulés ou passés, sans données personnelles | Durée des statistiques [à fixer] | Conservés sous forme anonyme |
 | Journal de sécurité (adresses IP incluses) | **12 mois** [réglable de 1 à 60 mois ; à valider] | Purge automatique chaque nuit |
+| Annulations en masse (critères, numéros des rendez-vous) | Comme le journal de sécurité (**12 mois** par défaut) | Purge automatique chaque nuit |
+| Liste de blocage (adresses e-mail bloquées) | **Jusqu'au retrait par un administrateur** [durée maximale à fixer avec le DPO ; revue trimestrielle prévue au guide administrateur] | Manuel |
 | E-mails de la file d'attente (destinataire, objet ; le **contenu** est effacé dès l'envoi) | **90 jours** après leur création, une fois envoyés, annulés ou en échec | Purge automatique chaque nuit |
 | Sessions (identifiants de session) | Expirent après 8 h ; supprimées chaque nuit ; **non sauvegardées** | `clearsessions` dans la purge nocturne |
 | Compteurs de limitation de débit (adresses IP), défis anti-robot | 2 jours au plus ; défis expirés supprimés | Purge automatique chaque nuit |

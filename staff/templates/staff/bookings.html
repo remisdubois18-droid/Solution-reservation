@@ -9,9 +9,10 @@
       <h2>Les réservations</h2>
       <p>Un planning partagé, avec des droits adaptés à chaque agent.</p>
     </div>
-    {% if can_create %}
+    {% if can_create or can_bulk_cancel %}
       <div class="button-row">
-        <a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>
+        {% if can_bulk_cancel %}<a class="button secondary small-button" href="{% url 'staff:bulk_search' %}">Annulation en masse</a>{% endif %}
+        {% if can_create %}<a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>{% endif %}
       </div>
     {% endif %}
   </div>

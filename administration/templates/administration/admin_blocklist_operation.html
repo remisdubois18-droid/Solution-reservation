@@ -1,0 +1,29 @@
+{% extends "administration/admin_base.html" %}
+{% block admin_content %}
+  {% if has_values %}
+    <form class="panel panel-padded" method="post" novalidate>
+      {% csrf_token %}
+      {% include "administration/admin_errors.html" with form=form %}
+      <h2>Adresses et domaines de l'annulation n°{{ operation.pk }}</h2>
+      <p>Motif de l'annulation&nbsp;: {{ operation.reason }}.</p>
+      {% if not show_addresses %}<p class="field-help">Les adresses sont masquées&nbsp;: elles ne sont affichées qu'aux administrateurs qui ont accès à toutes les coordonnées.</p>{% endif %}
+      {% if form.addresses.field.choices %}{% include "administration/admin_field.html" with field=form.addresses %}{% endif %}
+      {% if form.domains.field.choices %}{% include "administration/admin_field.html" with field=form.domains %}{% endif %}
+      {% include "administration/admin_field.html" with field=form.reason %}
+      {% if has_public_domain %}{% include "administration/admin_field.html" with field=form.confirm_public %}{% endif %}
+      <div class="button-row">
+        <button class="button" type="submit">Bloquer la sélection</button>
+        <a class="button secondary" href="{% url 'staff:bulk_result' operation.pk %}">Retour à l'annulation</a>
+      </div>
+    </form>
+  {% else %}
+    <section class="panel panel-padded">
+      <h2>Rien à bloquer</h2>
+      <p>Les adresses et domaines de cette annulation sont déjà dans la liste de blocage (ou les données des rendez-vous ont été effacées).</p>
+      <div class="button-row">
+        <a class="button secondary" href="{% url 'administration:blocklist' %}">Voir la liste de blocage</a>
+        <a class="button secondary" href="{% url 'staff:bulk_result' operation.pk %}">Retour à l'annulation</a>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}
