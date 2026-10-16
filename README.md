@@ -19,13 +19,27 @@ Version courante : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CH
 | Technique | Python 3.13 · Django 5.2 LTS · PostgreSQL · gunicorn · nginx · timers systemd. Cible : Debian 13. Sans outil de compilation JavaScript, sans service tiers. |
 | Exigences | [`docs/cadrage/01-exigences.md`](docs/cadrage/01-exigences.md) (identifiants EF-xx et ENF-xx repris dans les tests) |
 
-## Licence et propriété du code — À DÉCIDER
+## Licence et propriété du code
 
-**Aucune licence n'est encore accordée sur ce code (licence : à définir).** Tant que ce point n'est pas réglé
-par écrit, aucun droit d'utilisation, de copie ou de modification n'est donné au-delà de ce que prévoira la
-convention entre le porteur du projet et la collectivité (exigence **ENF-02**, voir
-[`docs/cadrage/03-architecture.md`](docs/cadrage/03-architecture.md), section 5). Ne publiez pas ce dépôt et ne
-l'installez pas hors du cadre de cette convention. Un fichier `LICENSE` sera ajouté une fois la décision prise.
+**PRJ-RESCO appartient à son auteur ([NOM Prénom DE L'AUTEUR]). Ce n'est pas un logiciel libre** (ni MIT, ni GPL) et
+il n'est pas cédé : le code, la documentation, les textes et le schéma de données restent la propriété de
+l'auteur, **tous droits réservés** sauf la licence ci-dessous. La collectivité (Conservatoire de Montluçon) reçoit
+un **droit d'utilisation gratuit et durable** : l'héberger à la DSI, le faire modifier et maintenir par la DSI ou un
+prestataire (y compris si l'auteur n'est plus disponible), recevoir le code source à chaque version. Elle ne peut ni
+le vendre, ni le publier, ni le donner à un autre organisme sans l'accord écrit de l'auteur. Les **données**
+appartiennent à la collectivité et sont exportables en format ouvert. Les composants tiers (Django, psycopg…)
+gardent leur propre licence : voir [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+
+- Licence : [`LICENSE`](LICENSE) (identifiant `LicenseRef-Resco-Usage-Collectivite`).
+- Convention avec la collectivité (titularité, hébergement, données, continuité, déontologie) :
+  [`docs/juridique/convention-mise-a-disposition.md`](docs/juridique/convention-mise-a-disposition.md). Guide, ordre
+  des signatures et champs à remplir : [`docs/juridique/README.md`](docs/juridique/README.md).
+- **La convention et la licence doivent être signées avant toute mise en production** (exigence **ENF-02**). Avant
+  la signature, la licence ne concède aucun droit ; le code ne peut être remis à la DSI qu'à titre provisoire, pour la
+  recette, selon le protocole de l'annexe 7 de la convention. Ces textes sont des projets : ils doivent être relus
+  par le service juridique de la collectivité avant signature.
+
+Le dépôt est privé. Ne le publiez pas et n'installez pas ce logiciel hors du cadre de la convention.
 
 ## Démarrage rapide (développeur)
 

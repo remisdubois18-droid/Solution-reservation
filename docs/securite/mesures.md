@@ -175,8 +175,8 @@ Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détecten
 
 | Exigence | Mesures principales | État |
 |---|---|---|
-| ENF-01 Indépendance | Logiciels libres, 5 bibliothèques, formats d'export ouverts (CSV/JSON), SQL standard sauf la contrainte d'exclusion | F |
-| ENF-02 Propriété et droits d'usage | Archive source complète livrée à chaque version ; convention à signer ; licence **à décider** | À faire |
+| ENF-01 Indépendance | Composants tiers libres (5 bibliothèques, voir `THIRD-PARTY-NOTICES.md`), formats d'export ouverts (CSV/JSON), SQL standard sauf la contrainte d'exclusion | F |
+| ENF-02 Propriété et droits d'usage | Licence d'utilisation gratuite (`LICENSE`, code propriété de l'auteur) ; archive source complète livrée à chaque version ; convention à faire relire par le juridique puis signer avant la production (`docs/juridique/`) | À faire (signature) |
 | ENF-03 Reprise par un tiers | [Guide de reprise](../reprise-developpeur.md), tests, journal des versions, code commenté | F |
 | ENF-04 Sécurité | §3.1 à §3.9 ; ASVS 2 visé, non audité | P |
 | ENF-05 Intégrité des réservations | Contrainte d'exclusion PostgreSQL (§3.6) | F |

@@ -14,6 +14,13 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+### Ajouté
+
+- **Licence et propriété du code** (ENF-02) : licence d'utilisation gratuite propriétaire (`LICENSE`,
+  `LicenseRef-Resco-Usage-Collectivite`, ni libre ni cédée) et projet de convention avec la collectivité
+  (`docs/juridique/`), à faire relire par le service juridique et à signer avant la mise en production ;
+  `LICENSE`, `THIRD-PARTY-NOTICES.md` et `docs/juridique` sont inclus dans l'archive de livraison.
+
 ## [0.3.0] - 2026-10-15 (première version complète, non encore livrée en production)
 
 Première version avec un vrai serveur. Elle remplace l'aperçu interactif 0.2.1 (page unique avec API

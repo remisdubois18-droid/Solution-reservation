@@ -3,6 +3,7 @@
 > **Statut :** étude documentaire du 15/10/2026, avec contre-vérification indépendante de chaque axe de recherche.
 > La position retenue et ses écarts avec cette étude figurent dans [`03-architecture.md`](03-architecture.md).
 > **Écart principal :** l'étude recommandait Symfony par défaut. Le porteur a demandé une technologie alignée sur Debian et simple à modifier avec l'IA : la position retenue est Python/Django 5.2 LTS (voir 03, section 1).
+> **Écart sur la licence et la propriété (décision du 16/10/2026) :** les passages de cette étude qui parlent de publier le code sous licence libre ou d'un code appartenant à la collectivité sont **remplacés**. Le code reste la propriété de son auteur, qui l'a développé sur son temps personnel ; la collectivité reçoit un droit d'utilisation gratuit et durable (fichier [`LICENSE`](../../LICENSE), exigence ENF-02 et convention dans [`docs/juridique/`](../juridique/README.md)). La question de la publication des codes sources par une administration (point 8 de la section « Questions ») reste à faire trancher par le service juridique.
 > Dates de support vérifiées à nouveau le 15/10/2026 (source : endoflife.date, d'après les dépôts officiels) : Symfony 7.4 LTS, correctifs de sécurité jusqu'au 30/11/2029 ; Django 5.2 LTS, jusqu'au 30/04/2028.
 
 
@@ -162,11 +163,11 @@ Une précision du cadrage lève une ambiguïté relevée en vérification. Les �
   - Mais l'application elle-même dépend entièrement de l'existence d'une personne pour la maintenir [S].
 - **Coût indicatif [S, non sourcé].**
   - Licences : 0 €.
-  - Construction : temps interne du porteur et de la DSI, développement assisté par IA.
+  - Construction : temps personnel du porteur, hors de ses fonctions, développement assisté par IA ; hébergement et exploitation par la DSI (mise à jour du 16/10/2026).
   - Dépenses externes recommandées : un test de sécurité et un audit d'accessibilité RGAA, de l'ordre de quelques milliers d'euros chacun.
   - Fonctionnement : environ 10 à 20 jours par an (correctifs mensuels, montée de version LTS tous les 2 à 3 ans, passage au RGAA 5, renouvellement de l'homologation). Avec un prestataire à 500–700 € par jour, cela fait environ 5 000 à 14 000 € par an.
   - Sur 10 ans, la direction D **n'est pas moins chère** que Publik en SaaS. Son avantage est l'adéquation aux exigences et l'indépendance, pas le coût.
-- **Dépendance.** Aucune envers un éditeur. Le code appartient à la collectivité (ENF-02).
+- **Dépendance.** Aucune envers un éditeur. Le code reste la propriété de son auteur ; la collectivité reçoit un droit d'utilisation gratuit et durable, le code source de chaque version et le droit de le faire maintenir par un tiers (ENF-02, mise à jour du 16/10/2026).
 - **Risques.**
   1. Pas de personne identifiée pour la maintenance (critique).
   2. Code produit par IA sans relecture indépendante : il faut un test de sécurité, cohérent avec l'objectif OWASP ASVS niveau 2 (ENF-04).

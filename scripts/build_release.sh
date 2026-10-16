@@ -15,6 +15,11 @@
 #
 # La version vient du fichier VERSION à la racine du dépôt.
 #
+# Pièces juridiques (ENF-02) : les deux archives contiennent LICENSE (licence d'utilisation gratuite),
+# THIRD-PARTY-NOTICES.md (licences des composants tiers) et docs/juridique/ (convention avec la collectivité).
+# Ces fichiers viennent de « git ls-files » : ils doivent donc être validés dans git (le script refuse de
+# construire si ce n'est pas le cas) ; la construction échoue s'ils manquent dans l'une des deux archives.
+#
 # Utilisation :
 #     scripts/build_release.sh                 construction normale (dépôt git propre exigé)
 #     scripts/build_release.sh --allow-dirty   inclut aussi les fichiers non validés (essais)
@@ -114,8 +119,9 @@ log_info "$(tr -cd '\0' <"$RUNTIME_LIST" | wc -c) fichiers dans l'archive d'inst
 
 tar -C "$REPO_DIR" --null -T "$RUNTIME_LIST" -cf - | tar -C "$STAGE" -xf -
 for required in deploy/install.sh deploy/upgrade.sh deploy/rollback.sh scripts/backup.sh scripts/restore.sh \
-    manage.py requirements.txt VERSION; do
-    [[ -e "$STAGE/$required" ]] || die "Fichier indispensable absent de l'archive : $required"
+    manage.py requirements.txt VERSION \
+    LICENSE THIRD-PARTY-NOTICES.md docs/juridique/README.md docs/juridique/convention-mise-a-disposition.md; do
+    [[ -e "$STAGE/$required" ]] || die "Fichier indispensable absent de l'archive : $required (les pièces juridiques LICENSE, THIRD-PARTY-NOTICES.md et docs/juridique/ doivent être validées dans git)"
 done
 chmod 755 "$STAGE"/deploy/*.sh "$STAGE"/scripts/*.sh
 
@@ -246,6 +252,17 @@ pack "$WORK" "$SRC_NAME" "$OUTPUT_DIR/$SRC_NAME.tar.gz"
 if tar tzf "$OUTPUT_DIR/$NAME.tar.gz" | grep -E '/tests/|\.pyc$|/\.git/|\.env$|\.sqlite3$' >&2; then
     die "L'archive contient des fichiers qui n'ont rien à y faire (voir ci-dessus)."
 fi
+# Les pièces juridiques doivent figurer dans les DEUX archives (installation et code source).
+for archive in "$NAME.tar.gz:$NAME" "$SRC_NAME.tar.gz:$SRC_NAME"; do
+    archive_file="${archive%%:*}"
+    archive_dir="${archive##*:}"
+    tar tzf "$OUTPUT_DIR/$archive_file" >"$WORK/contenu.lst"
+    for required in LICENSE THIRD-PARTY-NOTICES.md docs/juridique/README.md docs/juridique/convention-mise-a-disposition.md; do
+        grep -qxF "$archive_dir/$required" "$WORK/contenu.lst" ||
+            die "L'archive $archive_file ne contient pas $required (licence, mentions des composants tiers ou convention)."
+    done
+done
+log_info "Pièces juridiques présentes dans les deux archives : LICENSE, THIRD-PARTY-NOTICES.md, docs/juridique/."
 log_info "Archive d'installation : $OUTPUT_DIR/$NAME.tar.gz ($(du -h "$OUTPUT_DIR/$NAME.tar.gz" | cut -f1))"
 log_info "Archive source         : $OUTPUT_DIR/$SRC_NAME.tar.gz ($(du -h "$OUTPUT_DIR/$SRC_NAME.tar.gz" | cut -f1))"
 log_info "Empreintes             : $OUTPUT_DIR/SHA256SUMS"

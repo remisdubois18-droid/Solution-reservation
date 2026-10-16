@@ -1,0 +1,348 @@
+# Licence d'utilisation gratuite du logiciel PRJ-RESCO
+
+`SPDX-License-Identifier: LicenseRef-Resco-Usage-Collectivite`
+
+Copyright © [ANNÉE] [NOM Prénom DE L'AUTEUR]. **Tous droits réservés**, sauf le droit d'utilisation concédé par le présent texte.
+
+Version 1.0 du 16 octobre 2026 (texte final proposé à la signature). Ce fichier est à la racine du dépôt et constitue l'annexe 1 de la Convention. **Il ne concède aucun droit tant que la Convention n'est pas signée et entrée en vigueur** (articles 15.1 de la présente licence et 38 de la Convention).
+
+> **TEXTE À FAIRE RELIRE AVANT SIGNATURE.** Ce texte a été rédigé avec l'aide d'un outil d'IA. Ce n'est **pas** un avis juridique. Il doit être relu et validé par le **service juridique de [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ]** et, idéalement, par un **conseil de l'auteur** [NOM Prénom DE L'AUTEUR] avant toute signature. Les « Notes à l'attention du service juridique » en fin de document signalent les points incertains et sont **à retirer du texte signé**. Les éléments entre crochets en majuscules sont des **champs à remplir** (liste en annexe B). Guide de signature : `docs/juridique/README.md`.
+
+---
+
+## Résumé en 8 lignes (langage simple, sans valeur juridique propre)
+
+1. PRJ-RESCO appartient à son auteur, [NOM Prénom DE L'AUTEUR] : il n'est ni cédé, ni « libre ».
+2. [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] a le droit de l'utiliser **gratuitement**, pour le Conservatoire de Montluçon, pendant toute la durée de protection des droits. L'auteur ne peut y mettre fin que pour un manquement grave non réparé (60 jours en principe) ; la licence s'éteint aussi si la Collectivité y met fin, à l'expiration des droits, ou si plus personne n'exploite le Conservatoire.
+3. La Collectivité peut l'installer chez sa DSI, faire des copies de sauvegarde, de test et de formation, régler sa configuration, et elle reçoit le **code source à chaque version**.
+4. Elle peut **modifier** le logiciel ou le faire modifier et maintenir par un autre développeur ou prestataire, y compris si l'auteur n'est plus disponible. Elle n'est pas obligée de renvoyer ses modifications à l'auteur.
+5. Elle ne peut pas le vendre, le donner, le prêter à une autre organisation, ni le publier. Le **partage avec d'autres organismes** exige l'accord écrit de l'auteur, qui est libre de l'accorder ou non.
+6. Les **données** (réservations, comptes, coordonnées) appartiennent à la Collectivité, qui peut toujours les **exporter dans un format ouvert**.
+7. Le logiciel est fourni gratuitement, **en l'état, sans garantie ni obligation de support**, dans les limites de la loi (ce que la loi interdit d'exclure n'est pas exclu).
+8. Les composants tiers (Django et autres) gardent **leur propre licence**, que ce texte ne touche pas. Ce texte ne remplace pas la Convention signée avec la Collectivité.
+
+---
+
+## Préambule
+
+[NOM Prénom DE L'AUTEUR] a conçu et développé, à titre personnel et avec l'assistance d'outils d'intelligence artificielle, le logiciel PRJ-RESCO, application de réservation de rendez-vous ponctuels d'accompagnement musical. La collectivité qui exploite le Conservatoire de Montluçon souhaite l'utiliser. L'Auteur consent à lui en permettre l'usage gratuit et durable, **sans lui transférer la propriété** du logiciel. La présente licence fixe ces droits et leurs limites ; la Convention fixe les règles d'hébergement, de données, de sécurité, de continuité et de déontologie.
+
+## Article 1 - Définitions
+
+- **Auteur** : [NOM Prénom DE L'AUTEUR], [ADRESSE DE L'AUTEUR], agissant à titre personnel.
+- **Collectivité** : [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], personne morale de droit public, [ADRESSE DE LA COLLECTIVITÉ], qui exploite le Conservatoire de Montluçon. Si l'employeur de l'Auteur est une autre personne publique, elle est partie à la Convention et à la présente licence, et le mot « Collectivité » les désigne ensemble.[^1] Il inclut la personne ou l'organisme qui succède à la Collectivité dans l'exploitation du Conservatoire, dans les conditions de l'article 16.
+- **Logiciel** : l'application PRJ-RESCO, identifiée par son nom, son dépôt de code et ses numéros de Version, et tout ce qui la compose lorsque cela a été écrit pour ce projet : code source et exécutable, gabarits HTML, feuilles de style, scripts (installation, mise à jour, sauvegarde, livraison), tests, schéma de données et migrations, textes et libellés de l'interface fournis avec l'application, ainsi que chaque **Version** remise à la Collectivité. Sont exclus : les Composants tiers, et les textes ou contenus saisis par la Collectivité dans l'application. Toute autre œuvre de l'Auteur est exclue.
+- **Documentation** : les guides, notes, schémas et textes que l'Auteur remet avec le Logiciel (exigences, architecture, sécurité, exploitation, utilisateurs, reprise par un développeur, journal des versions), à l'exclusion des documents propres de la Collectivité (article 2.7).
+- **Version** : état identifié du Logiciel (numéro de version, archive et empreintes) remis à la Collectivité conformément à l'article 5.1.
+- **Modification** : toute adaptation, correction, traduction, extension, portage ou dérivé du Logiciel, ou toute partie du Logiciel intégrée à un autre programme. Un simple réglage de configuration n'est pas une Modification.
+- **Bénéficiaires** : la Collectivité elle-même, ses agents dans l'exercice de leurs fonctions, le service informatique (DSI) qui héberge ou exploite le Logiciel pour son compte, y compris un service commun ou mutualisé lié à elle par convention, et ses prestataires (hébergeur, mainteneur, intégrateur, auditeur) qui agissent pour son compte, dans les conditions de l'article 4.2.
+- **Utilisateurs** : les personnes (familles, élèves, professeurs, gestionnaires, administrateurs) qui, en lien avec les activités du Conservatoire de Montluçon, se servent de l'application par un navigateur. Elles utilisent le **service** ; elles ne reçoivent aucun droit sur le Logiciel.
+- **Données** : toutes les informations saisies, reçues ou produites par l'usage de l'application en production ou en recette : réservations, coordonnées, comptes, paramètres, listes, journaux, rapports, exports.
+- **Composants tiers** : les logiciels, bibliothèques, polices, icônes et contenus qui ne sont pas du code original de l'Auteur et qui sont listés dans le fichier `THIRD-PARTY-NOTICES.md` (par exemple Django, psycopg, et tout composant ajouté plus tard, y compris une bibliothèque de connexion LDAP).
+- **Convention** : la convention de licence d'utilisation, d'hébergement et de reprise du logiciel PRJ-RESCO signée entre l'Auteur et la Collectivité, à laquelle la présente licence est annexée.
+
+## Article 2 - Propriété ; absence de cession
+
+2.1. **L'Auteur conserve tous les droits de propriété intellectuelle**, patrimoniaux et moraux, sur le Logiciel et la Documentation, y compris le code source, l'architecture, le schéma de données, les textes et les documents. Les droits d'un tiers sur un Composant tiers sont réservés à ce tiers.
+
+2.2. **Aucun droit n'est cédé.** La Collectivité reçoit uniquement les droits d'utilisation décrits ci-après. Tout droit qui n'est pas expressément concédé est réservé à l'Auteur.
+
+2.3. **Droit moral.** L'Auteur conserve le droit d'être identifié comme tel et au respect de son nom, de sa qualité et de son œuvre, sous réserve de l'article 6.4.[^2] La Collectivité s'engage à ne pas se présenter comme l'auteur ou le titulaire des droits sur le Logiciel.
+
+2.4. **Valeur contractuelle des restrictions.** Si, pour tout ou partie du Logiciel, aucun droit d'auteur n'était reconnu à l'Auteur (par exemple parce qu'une partie du code a été produite avec l'aide d'outils d'intelligence artificielle), les obligations et restrictions de la présente licence s'appliquent entre les parties comme **engagements contractuels**, pendant la durée prévue à l'article 3.4 ou, si elle n'existait pas, pendant 70 ans à compter de la signature.[^3]
+
+2.5. **Non-contestation.** La Collectivité reconnaît à l'Auteur la qualité de titulaire des droits sur le Logiciel et la Documentation, dans les conditions de l'article 4 de la Convention. Elle ne dépose, en son nom ou au nom d'un tiers, aucun droit de propriété intellectuelle (brevet, marque, dessin, enregistrement) portant sur le Logiciel et ne conteste pas cette titularité, sauf pour se défendre dans une procédure engagée par un tiers ou par l'Auteur, pour demander de bonne foi l'avis de son service juridique ou d'une autorité (notifié à l'Auteur), ou en réponse à une cession consentie en violation de l'article 16.2. Les conditions dans lesquelles le Logiciel a été créé sont décrites dans la Convention.
+
+2.6. **Mesure de la loi.** Les obligations de la Collectivité aux articles 5.3 et 7 s'appliquent dans la mesure permise par la loi, sans préjudice de l'article 11. La Collectivité ne garantit pas que le Logiciel soit protégé par le droit d'auteur.
+
+2.7. **Documents propres de la Collectivité.** Appartiennent à la Collectivité, même s'ils reprennent des éléments de la Documentation : le registre des traitements, l'analyse d'impact, les mentions d'information et la politique de confidentialité, la déclaration d'accessibilité, l'analyse de risques, la décision d'homologation, les rapports d'audit et de tests d'intrusion, les procédures d'exploitation et de sauvegarde, les supports de formation et les textes d'information saisis dans l'application. La Collectivité peut les communiquer, les publier et les réutiliser librement, y compris aux autorités (CNIL, ANSSI, juridictions), sans que les articles 5.3 et 7 leur soient applicables. Les éléments de la Documentation repris à l'identique restent soumis à l'article 2.1 dans la seule mesure nécessaire à leur reproduction.
+
+## Article 3 - Concession de licence
+
+3.1. **Nature.** L'Auteur concède à la Collectivité une licence d'utilisation **non exclusive, gratuite, personnelle et non transférable** (sauf article 16), **sans droit de sous-licence** (sauf l'accès des Bénéficiaires prévu à l'article 4.2), dans les limites des articles 4 à 8.
+
+3.2. **Mention distincte de chaque droit concédé.** Pour que le domaine d'exploitation soit délimité quant à l'étendue, la destination, le lieu et la durée de chaque droit,[^4] les droits concédés sont les suivants. La **destination** est : les besoins du Conservatoire de Montluçon en matière de réservation de rendez-vous d'accompagnement musical et de réservations de même nature (auditions, salles, autres rendez-vous du Conservatoire), à l'exclusion de tout autre usage (article 8).
+
+| Droit concédé (fondement) | Étendue | Destination | Lieu | Durée |
+|---|---|---|---|---|
+| **Reproduction nécessaire à l'utilisation** (art. L122-6, 1°, du code de la propriété intellectuelle) : installation, chargement, exécution, affichage, transmission, stockage, sauvegarde, reprise d'activité, recette, pré-production, formation, archivage | Autant d'instances et de copies que nécessaire à ces fins, sur des serveurs et supports contrôlés par les Bénéficiaires | Celle de l'article 3.2 | Monde entier | Durée légale de protection des droits patrimoniaux, prolongations légales comprises, sous réserve des articles 15.2 à 15.5 |
+| **Adaptation et transformation** (art. L122-6, 2°) : correction, mise à jour, évolution, portage, ajout de fonctions, connexion à l'annuaire | Toute Modification dans les conditions de l'article 6 | Idem | Monde entier | Idem |
+| **Mise à disposition interne** (art. L122-6, 3°, restreinte) : communication du Logiciel, de son code source et des archives de livraison, hébergement | Aux seuls Bénéficiaires (articles 4.2 et 7) | Idem | Monde entier | Idem |
+| **Représentation de l'interface, des textes et des libellés aux Utilisateurs** par un accès en ligne (art. L122-2) | Accès en ligne au service uniquement ; aucune copie du Logiciel n'est remise aux Utilisateurs | Idem | Monde entier | Idem |
+| **Documentation** : reproduction, adaptation et communication interne | Dans les mêmes limites que le Logiciel | Idem | Monde entier | Idem |
+
+Aucun droit de **commercialisation**, de **distribution** à des tiers, de **sous-licence** ni de **mise à disposition d'autres organismes** n'est concédé, sauf accord écrit de l'Auteur (articles 7 et 8).
+
+3.3. **Gratuité.** La licence est consentie **sans redevance, ni frais, ni contrepartie financière**, pour la Version actuelle et pour les Versions que l'Auteur remet ensuite à la Collectivité dans le cadre de la Convention, tant que la licence est en vigueur (article 3.6). Aucune obligation d'une partie n'est la contrepartie d'une obligation de l'autre : les conditions d'exercice de la licence (articles 4.2, 7 et 15.6) ne sont pas un prix. La gratuité n'emporte pas cession et ne crée aucune obligation de développer, maintenir ou améliorer le Logiciel.
+
+3.4. **Durée.** La licence est consentie pour **toute la durée légale de protection** des droits patrimoniaux de l'Auteur sur le Logiciel, y compris ses prolongations légales éventuelles, sous réserve de l'article 15. Elle est **irrévocable**, sauf manquement grave non réparé dans les conditions de l'article 15.3.[^5]
+
+3.5. **Territoire.** La licence est valable pour le **monde entier** : la limite qui protège les intérêts de l'Auteur est celle des **Bénéficiaires** et de la **destination** (articles 4, 7 et 8). Le lieu d'hébergement et de traitement des Données relève de la Convention et de la réglementation sur la protection des données.[^6]
+
+3.6. **Versions.** Les droits d'une Version déjà remise à la Collectivité ne peuvent pas lui être retirés. Les Versions ultérieures remises par l'Auteur dans le cadre de la Convention sont soumises à la présente licence. L'Auteur peut toutefois proposer, sous une licence distincte, une version majeure ou un module optionnel qu'il désigne expressément comme tel ; la Collectivité n'est pas tenue de l'accepter et peut toujours continuer à utiliser, modifier et maintenir la dernière Version qu'elle a reçue et acceptée par bordereau, dans les conditions de la présente licence.
+
+3.7. **Non-exclusivité.** La licence est non exclusive (article 9).
+
+## Article 4 - Usages permis
+
+4.1. Les Bénéficiaires peuvent, sans autre autorisation et sans frais :
+
+- a) **installer, exécuter et utiliser** le Logiciel pour les besoins du Conservatoire de Montluçon ;
+- b) **reproduire** le Logiciel pour les sauvegardes, la reprise d'activité, la recette, la pré-production, la formation et l'archivage ;
+- c) **héberger** le Logiciel dans l'infrastructure de la direction des systèmes d'information (DSI) de la Collectivité, ou chez un hébergeur agissant pour son compte ;
+- d) **adapter la configuration** : paramètres, textes d'information, listes, droits, identité visuelle prévue par les paramètres ;
+- e) **modifier** le Logiciel pour leurs besoins propres : corrections, mises à jour de sécurité, mise à niveau des composants (Django, Python, PostgreSQL), évolutions fonctionnelles, connexion à l'annuaire de la Collectivité (LDAP, OIDC ou autre), adaptation à un nouvel environnement ;
+- f) **faire modifier, maintenir, héberger et exploiter** le Logiciel par un tiers (service informatique, autre agent, prestataire), **y compris si l'Auteur n'est plus disponible**, sans avoir à justifier cette indisponibilité ni à demander son accord, dans les limites de l'article 4.2 ;
+- g) **accéder au code source** de chaque Version (article 5) ;
+- h) **étudier et tester** le fonctionnement du Logiciel, le faire **auditer** (sécurité, accessibilité, protection des données, conformité des licences) et mener des tests d'intrusion ; les rapports qui révèlent des vulnérabilités non corrigées sont confidentiels et communiqués à l'Auteur dans la limite de ce qui est utile à la correction et ne compromet pas la sécurité ;
+- i) **communiquer le code source** aux candidats consultés dans une procédure de mise en concurrence pour la maintenance ou l'hébergement, dans la mesure nécessaire à leur offre, **sous un engagement écrit de confidentialité** qui interdit la réutilisation, impose la restitution ou la destruction des copies et interdit l'envoi à un service d'IA externe ; la Collectivité répond du respect de cet engagement ;
+- j) permettre aux **Utilisateurs** d'utiliser l'application en ligne, et l'**intégrer** par un cadre (`iframe`) dans le site web de la Collectivité ou du Conservatoire de Montluçon, cet usage n'étant ni une distribution ni une mise à disposition du Logiciel ;
+- k) **reproduire, adapter et communiquer en interne la Documentation**, dans les mêmes limites que le Logiciel.
+
+4.2. **Prestataires et tiers.** Un prestataire ou un service n'est un Bénéficiaire que s'il agit **pour le compte de la Collectivité**, sous un **contrat ou une convention écrite** (y compris une convention de mutualisation ou de mise à disposition de service entre personnes publiques) qui lui impose : la confidentialité du code source ; l'usage limité à sa mission pour la Collectivité ; la reconnaissance des droits de l'Auteur et le respect des articles 6 et 7 ; la restitution ou la destruction des copies à la fin de la mission. La Collectivité répond du respect de ces règles par ses prestataires.[^7] Elle informe l'Auteur par écrit du nom de chaque prestataire de maintenance ou d'hébergement dans les 30 jours de sa désignation et lui remet, sur demande une fois par an, la liste des environnements (production, recette, autres) où le Logiciel est installé.
+
+4.3. **Droits légaux.** La licence ne limite pas les droits que la loi reconnaît à toute personne ayant le droit d'utiliser un logiciel, notamment la copie de sauvegarde, l'observation du fonctionnement et la décompilation nécessaire à l'interopérabilité.[^8] Elle n'interdit pas non plus d'étudier ni de déboguer le Logiciel : son code source est fourni.
+
+4.4. **Outils d'assistance, y compris d'intelligence artificielle.** Les Bénéficiaires peuvent utiliser des outils d'assistance à la programmation (dont des assistants d'IA) pour maintenir le Logiciel, à ces conditions : l'outil figure parmi ceux que la politique de la DSI ou le RSSI de la Collectivité autorise ; il est utilisé avec un compte professionnel ou un accès par interface de programmation dont les conditions ne permettent ni la réutilisation du code à d'autres fins que l'assistance ni son entraînement, et dont les Bénéficiaires conservent la preuve ; aucune donnée personnelle de production n'est jamais transmise à l'outil ; le résultat est soumis aux tests du Logiciel avant livraison.[^9]
+
+4.5. **Pas de communication interdite.** L'envoi de portions du code source à un outil d'assistance dans les conditions de l'article 4.4 n'est pas une communication interdite par les articles 5.3 et 7.1 c) et n'est pas un manquement au sens de l'article 15.3. Le fournisseur de l'outil n'acquiert aucun droit sur le code.
+
+## Article 5 - Code source, remise et confidentialité
+
+5.1. **Remise à chaque Version.** L'Auteur remet à la Collectivité, avec chaque Version installée ou destinée à l'être : l'archive de livraison, l'**archive du code source complet**, la Documentation à jour, le journal des versions (`CHANGELOG.md`), les empreintes de contrôle (`SHA256SUMS`) et le fichier `THIRD-PARTY-NOTICES.md`. La Convention précise le dépôt de la Collectivité où ces éléments sont déposés et les conditions d'installation.
+
+5.2. **Pas de verrou.** À la connaissance de l'Auteur, le Logiciel ne contient aucune clé d'activation, date d'expiration, télémétrie, télécommande ni mécanisme destiné à en empêcher ou en limiter l'usage ou à transmettre des Données à l'Auteur ou à un tiers (hors messages électroniques destinés aux personnes concernées). L'Auteur s'interdit d'en ajouter.[^10]
+
+5.3. **Confidentialité du code.** Le code source et la Documentation technique sont des informations confidentielles de l'Auteur, que les parties reconnaissent comme protégées au titre du secret des affaires (articles L151-1 et suivants du code de commerce). La Collectivité les protège avec le même soin que ses propres informations sensibles, et en réserve l'accès aux Bénéficiaires qui en ont besoin. Ne contreviennent pas à cette obligation : les communications prévues aux articles 4.1 i), 4.5, 7.2 et 11, et celles imposées par la loi ou une autorité compétente (audit, contrôle, juridiction).
+
+## Article 6 - Modifications
+
+6.1. **Titularité.** Les droits sur la contribution nouvelle d'une Modification appartiennent à celui qui l'a créée, dans les conditions de la loi et de son contrat (la Collectivité s'il s'agit de ses agents, le prestataire ou la Collectivité selon le contrat). Cette contribution ne donne **aucun droit** sur le Logiciel d'origine. La Modification est une œuvre dérivée : elle ne peut être utilisée qu'avec le Logiciel, dans les conditions de la présente licence, et ne peut être exploitée, distribuée ni mise à disposition hors de la Collectivité sans l'accord écrit de l'Auteur (article 7).
+
+6.2. **Aucune communication obligatoire.** Les Bénéficiaires ne sont tenus à **aucune communication** des Modifications à l'Auteur, et la Collectivité n'impose à aucun prestataire de concéder des droits à l'Auteur. Ils peuvent proposer à l'Auteur d'intégrer une Modification ; l'Auteur ne la reprend que si son titulaire y consent par un acte distinct, sans contrepartie de la Collectivité et sans qu'aucun droit ni obligation de la présente licence n'en dépende. L'Auteur n'est jamais obligé d'intégrer une Modification.[^11]
+
+6.3. **Versions modifiées.** Toute Version modifiée par un autre que l'Auteur est **identifiée comme telle** (mention dans le journal des versions et dans le numéro de version, par exemple `0.3.0+collectivite.1`, et mention « Dérivé de PRJ-RESCO, non validé par l'Auteur »). Elle ne peut pas être présentée comme une Version officielle de l'Auteur. L'Auteur n'est pas responsable des défauts qu'une Modification introduit, n'a aucune obligation de la maintenir et n'est pas tenu de fournir des Versions ultérieures compatibles avec elle. Si une Modification porte atteinte à son honneur ou à sa réputation, l'Auteur peut exiger le retrait de son nom de la Version modifiée ; la Collectivité y procède dans les 30 jours.
+
+6.4. **Consentement aux Modifications.** L'Auteur consent, pour lui-même et ses ayants droit, aux Modifications réalisées conformément à la présente licence par les Bénéficiaires, et s'interdit d'invoquer son droit au respect de l'œuvre pour s'y opposer, sauf atteinte caractérisée à son honneur ou à sa réputation. Il n'exerce ni droit de repentir ni droit de retrait à l'encontre de la Collectivité.
+
+## Article 7 - Interdits
+
+7.1. Sauf accord écrit préalable de l'Auteur, les Bénéficiaires s'interdisent de :
+
+- a) **vendre, louer, prêter ou donner** le Logiciel, la Documentation ou une Modification ;
+- b) **concéder une sous-licence** ou transférer la licence ;
+- c) **redistribuer, publier ou communiquer** le Logiciel ou le code source à toute personne autre que les Bénéficiaires (notamment sur une plateforme publique de partage de code) ;
+- d) **mettre le Logiciel à la disposition d'autres organismes**, par remise d'une copie, par hébergement pour leur compte, par accès à un service fondé sur le Logiciel, ou en leur attribuant un espace, un agenda, un compte administrateur, une identité visuelle, un jeu de données séparé ou un accès délégué, même sans copie du Logiciel ;
+- e) en faire une **exploitation commerciale** : offrir à des tiers un service payant fondé sur le Logiciel, facturer l'accès, l'inclure dans une offre commerciale. La perception par le Conservatoire de ses tarifs habituels pour ses propres prestations n'est pas une exploitation commerciale du Logiciel ;
+- f) **supprimer ou modifier les mentions** de titularité, de copyright, d'identifiant de licence (`SPDX-License-Identifier`), de version et de licences des Composants tiers qui figurent dans le fichier `LICENSE`, la Documentation, l'interface ou les fichiers qui en portent ;
+- g) utiliser le nom de l'Auteur pour promouvoir un autre produit ou service ;
+- h) communiquer le code source ou la Documentation technique à un prestataire chargé de développer un logiciel de remplacement, hors migration des Données prévue à l'article 10.2.
+
+7.2. Ne sont **pas** interdits : l'usage du service par les Utilisateurs ; l'intégration dans un site web (article 4.1 j) ; l'export et la communication des **Données** et des rapports (article 10) ; la communication du Logiciel aux autorités ou auditeurs qui en ont légalement la charge (RSSI, délégué à la protection des données, CNIL, juridictions, chambre régionale des comptes) ; l'utilisation du Logiciel par un prestataire dans le cadre de l'article 4.2 ; l'envoi de code à un outil d'assistance dans les conditions des articles 4.4 et 4.5.
+
+## Article 8 - Mutualisation avec d'autres organismes et extension de périmètre
+
+8.1. **Principe.** Relèvent de la destination, sans accord : les services du Conservatoire et les autres services de la Collectivité qui utilisent le Logiciel pour des réservations de même nature (rendez-vous, auditions, salles). Pour tout autre usage interne à la Collectivité, la Collectivité notifie l'Auteur, qui peut s'y opposer par écrit motivé dans les 30 jours ; à défaut, l'usage est réputé accepté. L'**accord exprès et écrit préalable** de l'Auteur est requis pour l'extension de l'usage à **un autre organisme** (autre collectivité, établissement public de coopération, établissement, association, groupement).
+
+8.2. **Procédure.** La Collectivité adresse une demande écrite précisant l'organisme, l'usage envisagé, l'hébergement, les volumes et les besoins de support. L'Auteur répond **par écrit dans les 60 jours**. Le silence ne vaut pas accord. Les parties peuvent convenir d'une médiation non contraignante.
+
+8.3. **Liberté de l'Auteur.** L'Auteur est libre d'accepter ou de refuser une demande de mutualisation ; son refus, motivé ou non, n'engage pas sa responsabilité, sauf intention de nuire. Il reste libre de proposer à l'organisme **sa propre licence**, gratuite ou non, aux conditions qu'il choisit. L'accord éventuel donne lieu à une licence ou à un avenant distinct entre l'Auteur et l'organisme concerné.[^12]
+
+8.4. **Effet.** Un refus ou une absence d'accord n'affecte en rien les droits de la Collectivité sur son propre usage.
+
+## Article 9 - Droits réservés de l'Auteur
+
+9.1. L'Auteur reste libre, à tout moment, d'utiliser, de modifier, de publier ou de **concéder à d'autres personnes** des licences sur le Logiciel, quelle que soit la forme de ces licences (libre, propriétaire, gratuite ou payante), et de réaliser d'autres logiciels. Il s'engage à ne pas, par ces actes : retirer ou restreindre les droits de la Collectivité sur les Versions qu'elle a reçues ; accorder une exclusivité qui empêcherait la Collectivité d'exercer ses droits ; utiliser des Données ou des informations confidentielles de la Collectivité. Son activité de licence à d'autres relève de sa seule responsabilité, notamment au regard de ses obligations d'agent public (voir la Convention, article 29).
+
+9.2. L'Auteur ne se prévaut ni du nom, ni du logo, ni de l'usage du Logiciel par la Collectivité, ni de sa qualité d'agent, comme référence commerciale, sans accord écrit préalable de la Collectivité.
+
+9.3. Aucune Modification financée par la Collectivité ou par un prestataire qu'elle a rémunéré n'est incluse dans une offre de l'Auteur à un tiers sans accord écrit de la Collectivité (et de son titulaire).
+
+## Article 10 - Données
+
+10.1. **La Collectivité détient seule tous les droits qui peuvent exister sur les Données** et sur les bases de données qu'elles constituent (notamment, le cas échéant, le droit du producteur de bases de données), et elle est **responsable de traitement** au sens du RGPD. L'Auteur n'acquiert aucun droit sur elles.
+
+10.2. **Schéma et formats.** Le schéma de données fait partie du Logiciel dans la mesure où il est protégeable ; les parties conviennent en tout état de cause (article 2.4) qu'il est soumis aux restrictions de la présente licence, sans que cela puisse être opposé à l'accès, à l'export et à la migration des Données par la Collectivité. La Collectivité peut l'utiliser, le documenter et le fournir à un successeur ou à un outil de remplacement dans la mesure nécessaire pour accéder à ses Données, les exporter, les convertir ou les migrer.
+
+10.3. **Export garanti.** La Collectivité peut à tout moment, et sans frais, **exporter l'ensemble de ses Données dans un format ouvert** (CSV et JSON documentés, sauvegarde PostgreSQL standard). L'Auteur s'engage à ce que **chaque Version** comporte cette fonction d'export complète et à s'efforcer de maintenir à jour la documentation des formats.
+
+10.4. **Aucune copie chez l'Auteur.** L'Auteur ne conserve aucune Donnée de production. Il n'en reçoit aucune, sauf avenant préalable à la Convention (article 14 de la Convention).
+
+## Article 11 - Documents administratifs
+
+11.1. La Collectivité est soumise au code des relations entre le public et l'administration (CRPA). Le code source qu'elle détient est un document administratif (article L300-2 du CRPA). Rien dans la présente licence ne l'empêche de respecter ses obligations légales de communication ou de publication.[^13]
+
+11.2. La Collectivité **informe l'Auteur par écrit dans les 5 jours ouvrés** de toute demande de communication, de publication ou de réutilisation portant sur le Logiciel ou la Documentation technique, avant d'y répondre, afin qu'il présente ses observations. Elle ne communique rien volontairement en dehors de ce que la loi impose. Elle **apprécie seule**, selon la loi et dans les délais légaux, la suite à donner. Dans la mesure permise par la loi, elle oppose les droits de propriété intellectuelle de l'Auteur, le secret des affaires et des procédés, et les exceptions relatives à la sécurité des systèmes d'information (par exemple pour la configuration, les secrets et les vulnérabilités connues), et propose en priorité la consultation sur place sans copie. **Aucune stipulation de la présente licence ne l'oblige** à refuser, retarder ou restreindre une communication ou une publication que la loi lui impose.
+
+11.3. Une communication ou une publication imposée par la loi n'est pas un manquement à la présente licence. Elle ne donne **aucun droit de réutilisation** au destinataire, et la Collectivité lui rappelle les droits de l'Auteur.
+
+## Article 12 - Garantie et limitation de responsabilité
+
+12.1. **Fourniture en l'état.** Le Logiciel est fourni gratuitement et **en l'état**, sans garantie, expresse ou implicite, de qualité, d'absence d'erreur ou de faille, de disponibilité, de continuité, d'aptitude à un usage particulier, de sécurité ou de conformité (RGPD, accessibilité, sécurité) au regard du contexte d'emploi de la Collectivité. La Collectivité connaît les limites décrites dans la Documentation (notamment `docs/securite/mesures.md`, section « Ce qui N'EST PAS fait ») et assume son choix de déploiement, d'hébergement, d'homologation et d'exploitation.
+
+12.2. **Limitation.** Dans les limites autorisées par la loi, l'Auteur n'est responsable que des **dommages directs et prévisibles** causés par sa **faute prouvée**. Sa responsabilité totale, toutes causes et tous dommages confondus, est plafonnée à **[PLAFOND DE RESPONSABILITÉ]**. Il ne répond d'aucun dommage indirect : perte d'exploitation, perte de Données non sauvegardées, atteinte à l'image, coûts de remplacement du Logiciel, retards ou dommages dus à l'hébergement, à la configuration ou à une Modification, et, dans la mesure permise par la loi, amendes et sanctions administratives. Les frais de migration des Données vers un autre outil sont des dommages directs. Les frais de notification et de remédiation d'une violation de données sont des dommages indirects, sauf lorsque la violation résulte d'un défaut du code original dont l'Auteur avait connaissance et qu'il n'a pas corrigé dans un délai raisonnable.[^14]
+
+12.3. **Limites de la limitation.** Le plafond et les exclusions de l'article 12.2 ne s'appliquent pas : en cas de **dol** ou de **faute lourde** ; en cas de **dommage corporel** ; en cas de violation de l'article 5.2 (verrou, télémétrie, code malveillant) ; en cas de violation de l'article 10.4 ou de la confidentialité des Données ; ni dans tout autre cas où la loi interdit l'exclusion ou la limitation.
+
+12.4. **Droits de tiers.**[^15] a) L'Auteur déclare, de bonne foi, être l'auteur du code original et en détenir les droits dans la limite de ce que le droit permet pour un code produit avec l'aide d'outils d'IA, et ne pas avoir connaissance d'une réclamation ou d'un droit d'un tiers qui ferait obstacle à la présente licence. Il ne garantit pas l'absence de ressemblance avec du code tiers produit par un outil d'IA. b) Dans la mesure de ses moyens, il vérifie pour chaque Version les licences des Composants tiers et fait, avant la première remise, une analyse de licences et de similitude du code original, dont il consigne l'outil, la date et le résultat au bordereau de remise (annexe 4 de la Convention). c) En cas de réclamation d'un tiers, les parties s'informent aussitôt et coopèrent ; l'Auteur corrige ou remplace la partie contestée dans un délai raisonnable visé à 30 jours ; la Collectivité peut suspendre l'usage de cette partie sans que cela constitue un manquement ; l'Auteur indemnise les condamnations et frais de défense raisonnables résultant d'une réclamation fondée sur le code original, dans la limite du plafond de l'article 12.2 et sans limite en cas de dol ou de faute lourde.
+
+12.5. **Responsabilité de la Collectivité.** La Collectivité reste seule responsable de ses traitements de Données, de leur conformité, de l'hébergement, des sauvegardes, des Modifications qu'elle fait réaliser et de l'usage du Logiciel par ses Utilisateurs.
+
+12.6. **Garantie de la Collectivité.** La Collectivité garantit l'Auteur contre toute réclamation, action ou condamnation émanant d'un tiers (famille, élève, agent, autorité de contrôle) liée à l'hébergement, à l'exploitation, à la configuration, aux Données, aux Modifications ou à l'usage du Logiciel, sauf dol ou faute lourde de l'Auteur ou mise en jeu de la garantie de l'article 12.4. Elle l'indemnise de ses frais de défense.
+
+12.7. **Prescription.** Toute action en responsabilité contre l'Auteur se prescrit par un an à compter du jour où la Collectivité a connu le dommage, dans la mesure permise par la loi.
+
+12.8. **Connaissance de cause.** La Collectivité reconnaît que l'Auteur n'est pas un professionnel du développement, que le code a été produit avec l'aide d'outils d'IA, qu'il n'a fait l'objet d'aucun audit indépendant à la date de la Convention (article 17 de la Convention) et qu'elle a choisi de l'utiliser en connaissance de cause. L'Auteur n'est tenu d'aucun devoir de conseil.
+
+## Article 13 - Support et maintenance
+
+La présente licence ne crée **aucune obligation de support, de maintenance, de correction, d'évolution, de formation ni de disponibilité**. Les engagements « au mieux » de la Convention (mises à jour, correction des vulnérabilités, documentation, passation) ne constituent pas un engagement de niveau de service, sont des engagements de moyens sans délai garanti, et n'ouvrent droit à aucune pénalité. L'article 13 prévaut sur toute stipulation de la Convention qui pourrait être lue comme une obligation de support. Toute prestation payante exigerait un contrat distinct, soumis aux règles applicables, notamment à la commande publique (voir la Convention, article 31).
+
+## Article 14 - Composants tiers
+
+14.1. **Clause de réserve.** Les composants tiers distribués avec le logiciel, listés dans `THIRD-PARTY-NOTICES.md`, ne sont pas couverts par la présente licence. Ils restent régis par leurs propres licences, y compris celles qui autorisent leur modification et la rétro-ingénierie nécessaire pour déboguer ces modifications. Aucune stipulation de la présente licence ne restreint les droits que ces licences confèrent.
+
+14.2. **Portée des interdits.** Toute restriction de la présente licence (modification, étude, copie) ne vise que le **code original** de l'Auteur. Elle ne s'applique pas aux Composants tiers.
+
+14.3. **Obligations de mention.** L'Auteur fournit `THIRD-PARTY-NOTICES.md` avec chaque Version, au mieux et sans garantie d'exhaustivité. La Collectivité le conserve avec chaque copie du Logiciel remise à ses prestataires, en répond, et ne retire pas les licences des Composants tiers. Les composants soumis à la licence LGPL (notamment `psycopg`) restent remplaçables par des versions modifiées, et leurs sources sont disponibles aux adresses indiquées dans `THIRD-PARTY-NOTICES.md` (par exemple <https://github.com/psycopg/psycopg>).
+
+14.4. **Composants ajoutés.** Tout composant ajouté à une Version, y compris une bibliothèque de connexion à l'annuaire (LDAP), est inventorié dans `THIRD-PARTY-NOTICES.md` avant la remise de cette Version.
+
+## Article 15 - Durée, résiliation, réversibilité
+
+15.1. **Entrée en vigueur.** La licence prend effet à la date de la dernière signature de la Convention, sous la condition suspensive de l'article 38 de la Convention. Elle s'applique à toutes les Versions remises ensuite, ainsi qu'à celles déjà remises avant sa signature, et survit à la fin de la Convention (article 34 de la Convention).
+
+15.2. **Fin à l'initiative de la Collectivité.** La Collectivité peut mettre fin à la licence à tout moment, par lettre, sans indemnité (par exemple si elle cesse d'utiliser le Logiciel). L'article 15.6 s'applique.
+
+15.3. **Résiliation par l'Auteur.** L'Auteur ne peut mettre fin à la licence **que pour un manquement grave**. Dans la mesure permise par la loi, sont des manquements graves, à l'exclusion de tout autre : a) la vente, la redistribution, la publication ou la mise à disposition d'un tiers du Logiciel en violation de l'article 7.1 a) à d) ; b) une exploitation commerciale en violation de l'article 7.1 e) ; c) la suppression volontaire des mentions de titularité en violation de l'article 7.1 f) ; d) une divulgation publique du code source qui est intentionnelle ou résulte d'une faute lourde de la Collectivité ; e) la contestation de la titularité de l'Auteur ou de la validité de l'article 4 de la Convention, hors les cas permis par l'article 2.5 ; f) l'extension de l'usage à un autre organisme ou à un autre usage en violation de l'article 8 ; g) la violation des articles 4.2, 5.3 ou 6.1. N'est pas un manquement une divulgation qui est le fait d'un tiers (attaque informatique malgré des mesures de sécurité raisonnables), d'un agent ou d'un prestataire agissant contre les instructions de la Collectivité, dès lors que celle-ci fait cesser la diffusion sans délai (mise en demeure, demande de retrait, plainte) et en informe l'Auteur.
+
+L'Auteur adresse une **mise en demeure écrite** décrivant le manquement, les mesures de réparation attendues, adaptées à sa nature, et **mentionnant expressément la présente clause résolutoire** (article 1225 du code civil). Si le manquement n'est pas réparé dans un délai de **60 jours** à compter de sa réception, la résiliation peut être notifiée par écrit. Pour un manquement qui ne peut pas être réparé par nature (publication, divulgation), la Collectivité doit, dans un délai de **15 jours**, prendre les mesures de retrait et de cessation raisonnablement possibles ; à défaut, la résiliation peut être notifiée. Si ces mesures sont exécutées, le manquement est réputé réparé.[^16]
+
+15.4. **Résiliation contestée.** Si la Collectivité conteste le manquement par écrit dans les 30 jours de la mise en demeure, la résiliation ne prend effet qu'à la date fixée par une décision de justice devenue exécutoire, et la licence reste en vigueur pendant la contestation. Les actes constitutifs du manquement allégué (copie, accès ou instance non autorisés, publication) sont suspendus sans attendre, sans préjudice des droits de chaque partie.
+
+15.5. **Terme.** La licence prend fin à l'expiration de la protection des droits patrimoniaux de l'Auteur sur le Logiciel, ou si plus personne n'exploite le Conservatoire (aucun successeur au sens de l'article 16).
+
+15.6. **Réversibilité.** Quelle que soit la cause de la fin de la licence, la Collectivité dispose d'une **période de transition de 6 mois** à compter de la fin effective, pendant laquelle elle peut continuer à utiliser le Logiciel pour assurer la continuité du service, **exporter ses Données** (article 10.3) et migrer. Les actes constitutifs d'un manquement grave (copie, instance ou accès non autorisés, publication) cessent immédiatement et ne bénéficient pas de cette période, qui ne couvre que l'usage interne autorisé. À l'issue, la Collectivité cesse d'utiliser le Logiciel, supprime les copies présentes en production et en recette, sous réserve de ses obligations légales de conservation, et le certifie par écrit à la demande de l'Auteur. Elle peut conserver **une seule copie scellée** du code source à des fins d'archivage légal et de preuve, soumise à l'article 5.3, pendant la durée légale d'archivage ou, à défaut, 10 ans. Les Données restent à la Collectivité.
+
+15.7. **Sauvegarde légale ou déontologique.** Si une décision définitive ou un avis écrit d'une autorité compétente (juridiction, préfet, référent déontologue, autorité de contrôle) établit que la présente licence, la Convention ou leur exécution est contraire à la loi ou aux obligations déontologiques de l'Auteur, chaque partie peut suspendre ses engagements. Les parties renégocient de bonne foi pendant 90 jours ; à défaut d'accord, l'Auteur peut mettre fin à la licence moyennant la période de transition de l'article 15.6, sans indemnité de part ni d'autre.
+
+15.8. **Survie.** Les articles 2, 5.3, 6.2, 10, 11, 12, 14, 15.6 et 18 survivent à la fin de la licence.
+
+## Article 16 - Succession, cession, ayants droit
+
+16.1. **Collectivité substituée.** Si une autre personne publique, ou un organisme chargé par elle d'exploiter le Conservatoire de Montluçon (transfert de compétence, fusion, création d'un établissement ou d'un syndicat, délégation du service), reprend cette exploitation, elle bénéficie de la licence **de plein droit**, à condition de la reprendre par écrit (acte d'adhésion) et d'en informer l'Auteur au moins 30 jours avant la date d'effet du transfert, ou, si c'est impossible, dans les 30 jours après. L'Auteur ne peut s'y opposer que par écrit motivé pour un motif légitime (finalité commerciale du successeur, extension au-delà du Conservatoire, violation de l'article 7). Cela n'autorise pas l'extension à d'autres conservatoires, sites ou services (article 8).[^17]
+
+16.2. **Auteur, ayants droit et cessionnaires.** La présente licence engage l'Auteur, ses héritiers et ayants cause universels. L'Auteur s'interdit de céder ou de concéder en exclusivité tout ou partie de ses droits sur le Logiciel sans stipuler que le bénéficiaire reprend les obligations de la présente licence, et il informe la Collectivité par écrit dans les 30 jours. À défaut, l'Auteur demeure tenu envers la Collectivité de la réparation du préjudice résultant de la perte de ses droits.[^18] Les droits de la Collectivité subsistent en cas de décès ou d'incapacité de l'Auteur, ou de fin de son contrat de travail avec la Collectivité.
+
+16.3. **Engagements personnels.** Les héritiers et ayants droit de l'Auteur respectent la licence concédée (droits d'utilisation) mais ne reprennent aucun des engagements de faire de l'Auteur (articles 9, 16, 20, 22, 23, 25, 26 et 36 de la Convention) ni ses responsabilités personnelles, qui s'éteignent avec lui.
+
+## Article 17 - Dispositions générales
+
+17.1. **Ensemble contractuel et hiérarchie.** La licence et la Convention forment un ensemble. En cas de contradiction : pour le traitement des données personnelles, l'annexe 3 de la Convention (si elle est activée) prévaut ; pour l'**étendue des droits d'utilisation**, la licence prévaut ; pour l'hébergement, l'exploitation, la sécurité et la déontologie, la Convention prévaut. L'article 13 de la licence prévaut sur toute stipulation qui pourrait être lue comme une obligation de support.
+
+17.2. **Modification.** Toute modification de la licence se fait par avenant écrit signé des deux parties. Un avenant ne s'applique pas aux Versions déjà remises sans l'accord de la Collectivité.
+
+17.3. **Divisibilité.** Si une stipulation est déclarée nulle ou inapplicable, les autres subsistent, et les parties la remplacent par une stipulation valide d'effet voisin.
+
+17.4. **Absence de renonciation.** Le fait de ne pas exercer un droit ne vaut pas renonciation.
+
+17.5. **Notifications.** Les notifications se font par lettre recommandée avec accusé de réception, ou par courrier électronique avec accusé de réception, aux adresses suivantes : Auteur : [ADRESSE ÉLECTRONIQUE DE L'AUTEUR] ; Collectivité : [ADRESSE DE NOTIFICATION DE LA COLLECTIVITÉ].
+
+17.6. **Langue.** Le texte de référence est en français.
+
+## Article 18 - Loi applicable ; règlement des différends
+
+18.1. **Amiable d'abord.** Les parties tentent de régler tout différend à l'amiable pendant 60 jours à compter de la notification écrite du différend (première réunion entre l'Auteur et la direction des services de la Collectivité, avec la DSI et le service juridique). Elles peuvent convenir d'une médiation. Cette phase ne fait obstacle ni aux référés ni aux mesures conservatoires.
+
+18.2. **Loi applicable.** La licence est régie par le **droit français**.
+
+18.3. **Juridiction.** Les parties ne dérogent pas aux règles de compétence d'ordre public. a) Toute contestation sur l'application de l'article L113-9 du code de la propriété intellectuelle est portée devant le tribunal judiciaire du siège de l'employeur de l'Auteur, conformément à cet article. b) Les actions civiles relatives à la propriété littéraire et artistique relèvent des tribunaux judiciaires désignés en application de l'article L331-1 du même code. c) Les autres différends relèvent de la juridiction compétente selon le droit commun et la nature du contrat, que le service juridique de la Collectivité détermine avant signature.[^19]
+
+18.4. **Pas de prérogative unilatérale.** Aucune stipulation ne confère à la Collectivité un pouvoir de modification ou de résiliation unilatérale, ni ne permet de se prévaloir de la continuité du service public pour exiger des prestations de l'Auteur, dans la mesure permise par la loi.
+
+## Article 19 - Mentions de titularité
+
+Le dépôt est couvert dans son ensemble par le présent fichier `LICENSE`, à la racine : les fichiers de code ne sont pas tenus de porter chacun un en-tête. La mention reproduite en annexe A est un modèle que les Bénéficiaires peuvent, sans obligation, ajouter aux fichiers qu'ils créent ou modifient. Les mentions de titularité existantes (fichier `LICENSE`, Documentation, interface, fichiers qui en portent) sont conservées (article 7.1 f).
+
+---
+
+## Signatures
+
+Vu la délibération n° [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE], exécutoire le [DATE].
+
+Fait à [LIEU DE SIGNATURE], le [DATE], en deux exemplaires originaux.
+
+| Pour l'Auteur | Pour la Collectivité |
+|---|---|
+| [NOM Prénom DE L'AUTEUR] | [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ] |
+| Signature précédée de « Lu et approuvé » : | Signature et cachet : |
+
+---
+
+## Annexe A - Mention type (facultative) à placer en tête des fichiers créés ou modifiés
+
+```
+# SPDX-FileCopyrightText: [ANNÉE] [NOM Prénom DE L'AUTEUR]
+# SPDX-License-Identifier: LicenseRef-Resco-Usage-Collectivite
+# Code original de PRJ-RESCO. Tous droits réservés, sauf licence d'utilisation
+# (voir le fichier LICENSE). Les composants tiers gardent leur propre licence
+# (voir THIRD-PARTY-NOTICES.md).
+```
+
+## Annexe B - Champs à remplir et valeurs par défaut
+
+**Champs à remplir** (repérables par les crochets en majuscules) :
+
+| Champ | À compléter par |
+|---|---|
+| [NOM Prénom DE L'AUTEUR], [ADRESSE DE L'AUTEUR], [ADRESSE ÉLECTRONIQUE DE L'AUTEUR] | L'Auteur |
+| [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], [ADRESSE DE LA COLLECTIVITÉ], [ADRESSE DE NOTIFICATION DE LA COLLECTIVITÉ] | La Collectivité (Ville ou Communauté : voir note 1) |
+| [NOM ET FONCTION DE L'AUTORITÉ SIGNATAIRE DE LA COLLECTIVITÉ], [IDENTIFIANT DE LA DÉLIBÉRATION OU DE LA DÉCISION AUTORISANT LA SIGNATURE] | La Collectivité |
+| [PLAFOND DE RESPONSABILITÉ] | Les deux parties, avec le service juridique |
+| [LIEU DE SIGNATURE], [DATE], [ANNÉE] | À la signature |
+
+**Valeurs par défaut retenues dans ce projet** (à confirmer ou à changer) : délai de réparation d'un manquement grave 60 jours (15 jours de mesures de retrait pour un manquement irréparable) ; contestation de la mise en demeure 30 jours ; délai de réponse de l'Auteur à une demande de mutualisation 60 jours ; opposition de l'Auteur à un usage interne autre 30 jours ; information sur un nouveau prestataire 30 jours ; information sur une demande CRPA 5 jours ouvrés ; période de transition à la fin 6 mois ; copie scellée conservée 10 ans à défaut de durée légale d'archivage ; phase amiable 60 jours ; renégociation de l'article 15.7 90 jours ; prescription 1 an ; territoire monde entier ; durée = durée légale de protection.
+
+---
+
+## Notes à l'attention du service juridique (à retirer du texte signé)
+
+Aucune citation d'article n'a pu être contrôlée sur Légifrance au moment de la rédaction (site injoignable depuis l'environnement de rédaction). **Chaque article cité est à vérifier sur la version en vigueur.**
+
+[^1]: Point à trancher avant signature : la collectivité qui exploite le Conservatoire est-elle la Ville de Montluçon ou Montluçon Communauté ? Le registre RGPD (`docs/securite/registre-rgpd.md`) laisse aussi ce point à préciser. L'**employeur de l'Auteur** (titulaire éventuel des droits au titre de l'article L113-9 du code de la propriété intellectuelle) peut être une autre personne publique que l'exploitant du Conservatoire, et la DSI hébergeuse peut être mutualisée : si c'est le cas, la renonciation et l'attestation doivent venir de l'employeur, et une convention entre personnes publiques doit encadrer l'hébergement (articles 4.2 et 1). Dénomination, forme juridique, représentant légal et compétence du signataire doivent être exacts. Une licence gratuite assortie de conditions et de charges ne relève probablement pas des dons que le maire peut accepter par délégation (article L2122-22, 9°, du code général des collectivités territoriales : dons « qui ne sont grevés ni de conditions ni de charges ») : une délibération est vraisemblablement nécessaire (règle équivalente à vérifier pour une communauté).
+
+[^2]: Article L121-7 du code de la propriété intellectuelle : pour un logiciel, sauf stipulation plus favorable, l'auteur ne peut s'opposer à la modification faite par le « cessionnaire » des droits d'adaptation, si elle ne porte atteinte ni à son honneur ni à sa réputation, ni exercer le droit de repentir ou de retrait. Ce texte vise le cessionnaire, pas le licencié : la Collectivité et ses prestataires, simples licenciés non exclusifs, ne peuvent pas s'y appuyer avec certitude. D'où l'article 6.4 (consentement exprès de l'Auteur et de ses ayants droit). Pour les éléments qui ne sont pas du logiciel (textes, documents), le droit de repentir et de retrait (article L121-4) subsiste sous ses conditions.
+
+[^3]: Le porteur n'est pas développeur et le code a été produit avec des outils d'IA. En droit français, le droit d'auteur suppose une création originale d'une personne physique ; la protection d'un code engendré par IA est incertaine et dépend de la part de choix créatifs humains (spécifications, architecture, sélection, arrangement, validation). L'article 2.4 est un filet de sécurité : il donne aux restrictions une valeur contractuelle (force obligatoire du contrat, article 1103 du code civil) même sans droit d'auteur, mais il lie seulement la Collectivité, pas les tiers. Alternative : fonder la protection sur le secret (confidentialité) et le contrat seulement, sans prétendre à un droit d'auteur complet. L'Auteur doit décrire sa contribution (Convention, article 3 e).
+
+[^4]: L'article L131-3 du code de la propriété intellectuelle impose, pour la transmission des droits, une mention distincte de chaque droit cédé et la délimitation de son étendue, de sa destination, de son lieu et de sa durée. Il vise les cessions ; la jurisprudence sur son application aux logiciels et aux licences est partagée. Le tableau suit le formalisme par précaution ; la liste des droits suit l'article L122-6. Les textes et écrans de l'interface relèvent plutôt du droit de représentation (article L122-2). Éviter une « cession globale d'œuvres futures » (article L131-1) : d'où l'identification du Logiciel à l'article 1 et l'article 3.3.
+
+[^5]: Choix entre une licence « perpétuelle » et une licence pour la durée de protection : une durée « perpétuelle » peut se heurter à l'exigence de durée délimitée ; la durée de protection légale (en principe la vie de l'auteur et soixante-dix ans après sa mort, à vérifier à l'article L123-1) est plus sûre. Alternative plus favorable à l'Auteur mais contraire à l'exigence de pérennité (ENF-02) : durée fixe renouvelable (par exemple 10 ans). Si la protection par le droit d'auteur n'était pas reconnue pour tout ou partie du code, la durée de protection serait nulle : d'où l'article 2.4.
+
+[^6]: Variante à discuter : limiter à la France ou à l'Union européenne. Le territoire de la licence porte sur le lieu des actes d'exploitation (installation, reproduction, hébergement), pas sur la localisation des Utilisateurs. L'hébergement et le traitement hors Union européenne relèvent du RGPD et de la Convention.
+
+[^7]: Les marchés de la Collectivité avec ses prestataires de maintenance, notamment ceux qui suivent le cahier des clauses administratives générales des prestations intellectuelles, prévoient en principe que le prestataire garde ses droits sur ses développements et accorde une licence ou cède ses droits selon l'option choisie. S'assurer que ces clauses sont compatibles avec les articles 4.2 et 6. Une DSI mutualisée relève d'une convention entre personnes publiques, pas d'un contrat de prestation : d'où la rédaction de l'article 4.2.
+
+[^8]: Article L122-6-1 du code de la propriété intellectuelle : sauf erreur, les II (copie de sauvegarde), III (observation, étude, test) et IV (interopérabilité) sont d'ordre public ; le I (actes nécessaires à l'utilisation conforme à la destination) peut être restreint par contrat, ce que la licence ne fait pas.
+
+[^9]: Choix par défaut. Le projet repose sur des outils d'IA ; en interdire l'usage à la maintenance serait irréaliste. Les conditions de l'article 4.4 supposent un compte professionnel ou une interface de programmation, que la Collectivité (budget nul) ou le prestataire doit détenir et prouver. Variante : interdire tout envoi du code à un service d'IA externe.
+
+[^10]: À vérifier par l'Auteur avant signature : une recherche rapide dans le code applicatif du dépôt (appels réseau sortants, télémétrie, clés d'activation) n'a rien trouvé de tel, mais l'Auteur prend l'engagement personnellement. L'engagement est limité à sa connaissance pour le passé et ferme pour l'avenir.
+
+[^11]: Choix par défaut, qui remplace une « licence de retour » des Modifications au profit de l'Auteur. Raison : une contrepartie réciproque (retour obligatoire des développements, licence irrévocable avec droit de sous-licence au profit de l'Auteur, clause imposée aux prestataires) expose la convention à une requalification en marché public à titre onéreux conclu avec un agent de la Collectivité (la Cour de justice de l'Union européenne a jugé, dans un arrêt rapporté comme C-796/18 du 28 mai 2020, à vérifier, qu'un accord de mise à disposition gratuite d'un logiciel adossé à un engagement sur les développements futurs pouvait être un marché public). Conséquence : l'Auteur ne reçoit pas automatiquement les améliorations de la Collectivité. Variante minimale si l'Auteur y tient : limiter un éventuel retour aux Modifications écrites par l'Auteur lui-même.
+
+[^12]: Compromis par défaut : l'Auteur est libre (maximum de contrôle sur la diffusion, cohérent avec la décision qu'il reste propriétaire), la Collectivité garde ses droits sur son propre usage. Alternative : n'autoriser le refus que pour un motif légitime exprimé par écrit (plus favorable à la mutualisation, source de litiges). Si l'Auteur est agent public, des licences payantes à d'autres organismes relèvent des règles de cumul d'activités (Convention, article 29).
+
+[^13]: **POINT BLOQUANT POSSIBLE, à trancher par le service juridique avant signature.** Le code source détenu par une collectivité est un document administratif (article L300-2 du code des relations entre le public et l'administration, CRPA). Il est communicable sous réserve des droits de propriété littéraire et artistique (article L311-4), du secret des affaires (L311-6) et de la sécurité des systèmes d'information (L311-5). Il faut vérifier si l'article L312-1-1 du CRPA (publication en ligne obligatoire, pour les administrations de plus de 50 agents, notamment des documents déjà communiqués) pourrait contraindre la Collectivité à **publier** le code après une seule demande de communication, ce qui détruirait la confidentialité voulue à l'article 5.3. Le cadrage (`docs/cadrage/02-etude-options.md`, question 8) évoque une possible obligation de publier sous licence libre. Si une obligation de publication s'applique à ce Logiciel, la licence propriétaire est incompatible avec elle : il faudra arbitrer (licence libre assortie de la seule protection du nom et des mentions) avant de signer. Obtenir un avis écrit du service juridique, si possible de la CADA. Les documents sur lesquels des tiers détiennent des droits de propriété intellectuelle sont exclus du droit de réutilisation (article L321-2, à vérifier).
+
+[^14]: Une clause limitative est réputée non écrite si elle prive de sa substance l'obligation essentielle du débiteur (article 1170 du code civil) ; elle est écartée en cas de dol ou de faute lourde (jurisprudence ; l'article 1231-3 limite les dommages aux dommages prévisibles sauf faute lourde ou dolosive) et pour les dommages corporels (ordre public). Le plafond est volontairement laissé à fixer : un plafond à zéro euro, au motif que le logiciel est gratuit, risque d'être écarté. Il doit être cohérent avec les assurances (Convention, article 32) et avec le coût estimé de migration vers une solution de remplacement. Arbitrage entre deux revues : les frais de notification et de remédiation sont exclus, sauf défaut connu et non corrigé du code original. Alternative : aucun plafond chiffré, avec seulement l'exclusion des dommages indirects.
+
+[^15]: Le code est produit par IA : il peut reproduire des extraits sous licence tierce ou protégés. Sans garantie, la Collectivité, qui l'héberge, répondrait civilement d'une contrefaçon sans pouvoir se retourner. D'où une garantie limitée (bonne foi, vérifications dans la mesure de ses moyens, correction, indemnisation plafonnée). Arbitrage : l'indemnisation est plafonnée par l'article 12.2 (protection de l'Auteur), sauf dol ou faute lourde.
+
+[^16]: Liste limitative pour protéger la continuité du service public (données de mineurs) ; la contestation de la titularité est un manquement car c'est la menace la plus probable pour l'Auteur, avec des exceptions pour que la Collectivité puisse se défendre et demander conseil. L'article 1225 du code civil exige, pour une clause résolutoire, que la mise en demeure la mentionne expressément. La rédaction « à l'exclusion de tout autre » est tempérée par « dans la mesure permise par la loi » (la résolution judiciaire de l'article 1224 pourrait rester ouverte).
+
+[^17]: Un transfert de compétence entre la Ville et la communauté, ou la création d'un établissement de coopération culturelle, est possible. La succession de plein droit évite qu'une réorganisation fasse perdre la licence ; elle est limitée au même Conservatoire. Une délégation à une association ou à une société publique locale est couverte si le délégataire adhère par écrit.
+
+[^18]: Un contrat ne crée d'obligations qu'entre les parties (effet relatif, article 1199 du code civil) : la licence ne peut pas « s'imposer » à un tiers cessionnaire des droits de l'Auteur ; elle engage seulement l'Auteur et ses successeurs universels (héritiers). D'où l'obligation de reprise imposée à l'Auteur et la responsabilité en cas de manquement. Option : une clause de substitution (cession de contrat, article 1216).
+
+[^19]: Les parties ne peuvent pas choisir entre juridictions administrative et judiciaire. Un tribunal judiciaire déterminé par l'article L113-9 (contestations sur l'application de cet article : tribunal judiciaire du siège de l'employeur) et par l'article L331-1 (actions civiles relatives à la propriété littéraire et artistique : tribunaux judiciaires spécialisés, y compris pour un litige contractuel avec une personne publique d'après une décision du Tribunal des conflits rapportée de 2014, à vérifier) peut donc être compétent pour la titularité, l'étendue de la licence ou la résiliation, alors que les autres différends (hébergement, données, exécution de la Convention) peuvent relever du juge administratif selon la qualification du contrat (personne publique et particulier, gratuité : à qualifier). Une clause attributive de compétence territoriale est réputée non écrite hors contrat entre commerçants (article 48 du code de procédure civile). Le champ « juridiction compétente » du projet précédent a donc été supprimé.

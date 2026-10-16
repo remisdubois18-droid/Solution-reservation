@@ -4,6 +4,16 @@
 # section [project] : le dépôt n'est pas un paquet à installer avec pip). Les dépendances
 # d'exécution sont dans requirements.in / requirements.txt, celles de développement dans
 # requirements-dev.txt.
+#
+# Licence du code : PROPRIÉTAIRE, avec droit d'utilisation gratuit concédé à la collectivité (ni libre, ni
+# cédé). Le texte est dans le fichier LICENSE ; la convention est dans docs/juridique/. Comme il n'y a pas de
+# section [project] (voir ci-dessus, et pour ne pas perturber Dependabot ni pip), l'identifiant SPDX est déclaré
+# dans la table libre [tool.resco.licence] ci-dessous : ruff et pip l'ignorent.
+
+[tool.resco.licence]
+spdx = "LicenseRef-Resco-Usage-Collectivite"
+fichier = "LICENSE"
+tiers = "THIRD-PARTY-NOTICES.md"
 
 [tool.ruff]
 # Même limite que la règle de relecture du projet : lignes de 120 caractères au plus.
