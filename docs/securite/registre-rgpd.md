@@ -9,7 +9,7 @@
 |---|---|
 | Version de la fiche | 0.2 (brouillon) |
 | Date de création | [à compléter] |
-| Dernière mise à jour | 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité (§14) |
+| Dernière mise à jour | 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité, puis par le compte Microsoft de la collectivité (Entra ID) (§14) |
 | Validée par le DPO le | [à compléter] |
 | Version de l'application décrite | 0.3.0 ; la connexion par l'annuaire arrive dans la version suivante, **inactive** tant que l'exploitant ne l'a pas configurée (`RESCO_LDAP_URI`) |
 
@@ -45,7 +45,8 @@ collectivité** (Active Directory), que l'application interroge si la connexion 
 5. Assurer la sécurité du service (authentification des agents, journal de sécurité, prévention des abus et des
    réservations parasites). Un agent se connecte avec un compte propre à l'application (« compte local ») ou, si la
    fonction est activée et que l'administrateur l'a décidé pour lui, avec le mot de passe de sa session de travail,
-   vérifié par l'annuaire de la collectivité (« compte de l'annuaire »).
+   vérifié par l'annuaire de la collectivité (« compte de l'annuaire »), ou avec son compte Microsoft de la
+   collectivité, vérifié par Microsoft Entra ID (« compte Microsoft » ; l'application ne voit pas le mot de passe).
 
 **Base légale** : [à confirmer par le DPO] — mission d'intérêt public confiée à la collectivité (article 6.1.e) pour
 le service public de l'enseignement artistique. Les envois d'e-mails relèvent de la gestion du rendez-vous demandé.
@@ -74,6 +75,7 @@ Le consentement n'est pas la base de ce traitement.
 | Lien personnel | Empreinte du jeton, dates de création, de dernier usage, de révocation (le jeton lui-même n'est pas stocké) | Générées |
 | Comptes d'agents | Nom, adresse e-mail, rôle, périmètre, habilitation « coordonnées », empreinte du mot de passe (Argon2), secret de double authentification, compteurs de connexion, préférences de notification, **mode de connexion** (compte local ou annuaire de la collectivité) | Générées / saisies |
 | Compte relié à l'annuaire (si la fonction est activée) | **Identifiant immuable de l'entrée** de l'agent dans l'annuaire (`objectGUID` ou `entryUUID` : donnée d'identification pseudonyme, jamais affichée en entier ni exportée) ; compteur de mots de passe d'annuaire refusés et date de fin de suspension de l'accès par l'annuaire. **Aucun mot de passe** : le mot de passe local est inutilisable (la base l'impose) et le mot de passe d'annuaire n'est jamais enregistré | Lue dans l'annuaire (identifiant) / générées |
+| Compte relié au compte Microsoft (si la fonction est activée) | **Identifiant immuable** de l'agent chez Microsoft : « ID d'objet » (`oid`) et ID du locataire (`tid`), sous la forme `oid:<oid>@<tid>` (donnée d'identification pseudonyme, jamais affichée en entier ni exportée). **Aucun mot de passe**, aucun jeton, aucun nom ni adresse reçus de Microsoft | Saisi par l'administrateur (fourni par la DSI), confirmé par Microsoft à l'activation |
 | Journaux de sécurité | Date, type d'événement, compte, **adresse IP**, détails. Pour la connexion par l'annuaire : motif du refus, cause technique prise dans une liste fermée (dont la catégorie d'un mot de passe refusé par l'annuaire : incorrect, expiré, à changer, compte verrouillé ou désactivé, hors des heures ou du poste autorisés), empreinte de l'adresse saisie (jamais l'adresse elle-même), 8 premiers caractères de l'identifiant d'entrée lors d'un rattachement (jamais l'identifiant entier ni le nom de l'entrée) | Générées |
 | Journaux techniques | Adresse IP, date, chemin visité (jetons masqués), navigateur, code de réponse (nginx) ; événements de l'application (journald) | Générées |
 | File d'e-mails | Destinataire, objet, statut d'envoi ; le contenu est effacé après envoi (il peut contenir un lien secret) | Générées |
@@ -95,13 +97,26 @@ le journal de sécurité (tronquée au bloc /64 pour l'IPv6) et dans les journau
 | DN de l'entrée (son « chemin » dans l'annuaire) | À chaque connexion | Renvoyé par la recherche et réutilisé aussitôt pour vérifier le mot de passe ; en mémoire le temps de la requête, jamais enregistré ni journalisé |
 | Groupes, état du compte, adresse e-mail de l'annuaire | — | Non lus : l'appartenance au groupe d'admission et, selon le filtre choisi par la DSI, l'état du compte sont évalués par l'annuaire lui-même (filtre de recherche). Seule exception : quand l'annuaire refuse un mot de passe, la catégorie de ce refus est inscrite au journal (voir ci-dessus). L'adresse e-mail n'est envoyée à l'annuaire qu'au rattachement (et par `ldap_check --email`), comme critère de recherche |
 
+**Connexion par le compte Microsoft : données reçues de Microsoft Entra ID, non conservées.** À chaque connexion,
+l'application reçoit de Microsoft, dans un échange direct chiffré et vérifié, un jeton d'identité signé contenant :
+`oid`, `tid`, `sub` (identifiants), `name` (nom affiché), `preferred_username` (nom d'utilisateur, souvent l'adresse
+professionnelle), les dates d'émission et d'expiration, l'identifiant de session Microsoft (`sid`) et, si la DSI les
+a ajoutées, `acct` (membre ou invité), `amr`, `acrs`, `auth_time` (méthodes et date de l'authentification). Seuls
+`oid` et `tid` servent (comparés à l'identifiant enregistré) ; le jeton et toutes les autres valeurs ne vivent que
+le temps de la requête : **ni en base, ni en session, ni dans un journal**. L'application ne demande aucune
+permission d'accès aux données Microsoft 365 (aucune API Microsoft Graph). Le journal ne garde que le motif d'un
+refus (liste fermée) et, pour un rattachement ou une activation refusée, 8 caractères de l'identifiant.
+**Export des ID d'objet** fourni par la DSI pour relier les comptes : fichier interne, à **détruire** après la saisie.
+
 ## 5. Origine des données
 
 Saisie directe par la famille (formulaire public) ; saisie par un agent (rendez-vous pris par téléphone ou au
 guichet) ; générées par l'application (références, historique, journaux). Comptes reliés à l'annuaire : l'identifiant
 de l'entrée est lu dans l'**annuaire de la collectivité** par le compte de service de l'application, quand
 l'administrateur relie le compte ; le nom affiché de l'entrée est lu au même moment, montré à l'administrateur et non
-conservé (§4). L'existence de l'entrée est ensuite vérifiée à chaque connexion.
+conservé (§4). L'existence de l'entrée est ensuite vérifiée à chaque connexion. Comptes Microsoft : l'« ID d'objet »
+de l'agent est fourni par la DSI (centre d'administration Entra ID) et saisi par l'administrateur ; il est confirmé
+par Microsoft lors de l'activation, puis à chaque connexion (§4).
 
 ## 6. Destinataires
 
@@ -112,6 +127,7 @@ conservé (§4). L'existence de l'entrée est ensuite vérifiée à chaque conne
 | Administrateur de l'application | Tous les agendas, les comptes, l'export complet, les journaux. Au rattachement d'un compte à l'annuaire : le nom affiché de l'entrée trouvée (non conservé) ; ensuite, seuls les 8 premiers caractères de l'identifiant d'entrée | Idem |
 | DSI (administrateurs système) | Accès technique aux serveurs, bases et sauvegardes ; la commande de diagnostic de l'annuaire affiche, dans le terminal, le nom de l'entrée cherchée | Tenue à la confidentialité ; accès journalisés [à confirmer] |
 | Annuaire de la collectivité (contrôleur Active Directory géré par la DSI), si la connexion par l'annuaire est activée | À chaque connexion d'un agent de l'annuaire : l'**identifiant de son entrée** (recherche par le compte de service) puis le **mot de passe saisi** (vérification). Au rattachement : l'adresse e-mail cherchée. Les journaux du contrôleur enregistrent les échecs, avec l'adresse de la VM (jamais celle de l'agent) | Service du responsable de traitement : **pas de transmission à un tiers**. Rien n'est transmis sans code de double authentification valable (ou lien d'activation) ; canal chiffré et vérifié. Flux à inscrire au dossier d'homologation [à confirmer par le DPO] |
+| Microsoft (Entra ID), si la connexion par le compte Microsoft est activée | L'application n'envoie à Microsoft que les paramètres techniques de la demande de connexion (identifiant de l'application, adresse de retour, valeurs aléatoires à usage unique) et le code reçu au retour. C'est le **navigateur de l'agent** qui s'authentifie chez Microsoft, qui reçoit son adresse IP, son navigateur et ses identifiants, comme pour sa messagerie professionnelle | Traitement de la collectivité dans le cadre de son contrat Microsoft 365 existant (Microsoft sous-traitant) [à confirmer par le DPO] ; aucune donnée d'élève ni de famille n'est transmise |
 | DSI (administrateurs de l'annuaire), sur demande | Horodatage (UTC) et **adresse IP du client** des tentatives de connexion par l'annuaire, pour rapprocher ses propres journaux (événements Windows 4625 et 4740), qui ne voient que l'adresse de la VM | Demande motivée (incident, verrouillage), limitée au nécessaire, par un canal sûr |
 | Relais d'envoi d'e-mails de la DSI | Adresse du destinataire et contenu du message, le temps de l'acheminement | Service de la collectivité [à confirmer] |
 | Développeur / mainteneur | Aucun accès aux données en fonctionnement normal ; accès éventuel à la production encadré par une clause de sous-traitance (article 28) | [à préciser] |
@@ -128,8 +144,10 @@ régler `log_min_error_statement = panic` ou en restreindre l'accès [à décide
 Aucun. Hébergement sur les serveurs de la DSI [localisation à confirmer]. Aucun service tiers, aucune bibliothèque
 de suivi, aucune police de caractères ou script chargé depuis l'extérieur. La connexion par l'annuaire ne s'adresse
 qu'à un contrôleur de l'annuaire de la collectivité (Active Directory installé chez elle) [localisation à confirmer] ;
-un fournisseur d'identité en nuage (Entra ID / Microsoft 365) ne peut pas être interrogé ainsi et demanderait une
-autre conception, et une nouvelle analyse.
+la connexion par le compte Microsoft (Entra ID, facultative) fait intervenir Microsoft, déjà fournisseur de la
+collectivité pour Microsoft 365 : les données d'authentification de l'agent (pas celles des élèves ni des familles)
+sont traitées par Microsoft selon le contrat de la collectivité (périmètre « EU Data Boundary » à vérifier)
+[à apprécier par le DPO].
 
 ## 8. Durées de conservation
 
@@ -178,6 +196,11 @@ Détail : [mesures.md](mesures.md). Résumé :
   budget d'échecs qui évite de faire verrouiller les comptes dans l'annuaire ; administrateurs toujours en compte
   local ; identifiant d'entrée exclu de l'export complet et des journaux (8 caractères au plus). Mise en service
   après décision du RSSI et recette avec la DSI ([mesures.md §3.1, §3.8, §6](mesures.md)) ;
+- **Connexion par le compte Microsoft** (facultative, désactivée par défaut) : l'application ne voit jamais le mot de
+  passe ; jeton d'identité dont la signature, l'émetteur, l'audience, le locataire et les dates sont vérifiés ; compte
+  retrouvé par un identifiant immuable (jamais par l'adresse) ; code de double authentification de l'application
+  toujours demandé par défaut ; activation par un lien reçu par e-mail ; aucun jeton conservé ; administrateurs
+  toujours en compte local ([connexion-oidc.md](../exploitation/connexion-oidc.md)) ;
 - **Limites reconnues** ([mesures.md §5](mesures.md)) : **pas de chiffrement des données au repos par
   l'application** (à assurer par le chiffrement du disque et des sauvegardes de la DSI), secret de double
   authentification stocké en clair en base, pas de pare-feu applicatif, pas de test d'intrusion ; si la connexion
@@ -211,6 +234,9 @@ systématique, pas de croisement de fichiers, pas de donnée sensible, pas de d�
 sécurité décrites ci-dessus. Si la connexion par l'annuaire est activée : nouveau flux entre une application
 exposée à Internet et l'annuaire interne de la collectivité, qui voit passer les mots de passe de domaine des agents
 concernés (valables aussi pour leur poste, leur messagerie, leur VPN), après un code de double authentification.
+Si la connexion par le compte Microsoft est activée : l'application ne voit pas les mots de passe ; elle reçoit
+l'identité de l'agent de Microsoft (§4) ; dépendance au service en nuage de Microsoft pour la connexion des agents
+concernés (les administrateurs restent en compte local).
 **Avis du DPO** : [AIPD nécessaire / non nécessaire — motivation].
 
 ## 13. Sous-traitance et conventions
@@ -220,6 +246,7 @@ concernés (valables aussi pour leur poste, leur messagerie, leur VPN), après u
 | DSI [Ville / Communauté] | Hébergement, sauvegardes, messagerie ; annuaire de la collectivité et compte de service en lecture seule (si la connexion par l'annuaire est activée) | [convention de service / charte, à joindre] |
 | Porteur du projet | Éditeur du logiciel, mainteneur ; éventuel accès à la production | Convention d'utilisation du code (ENF-02) ; clause de l'article 28 si accès aux données |
 | Fournisseur de messagerie (relais SMTP) | Acheminement des e-mails | [à préciser] |
+| Microsoft (Entra ID), si la connexion par le compte Microsoft est activée | Authentification des agents concernés | Contrat Microsoft 365 de la collectivité [à vérifier par le DPO] |
 
 ## 14. Historique de la fiche
 
@@ -227,4 +254,5 @@ concernés (valables aussi pour leur poste, leur messagerie, leur VPN), après u
 |---|---|---|
 | [date] | Création du brouillon à partir de la version 0.3.0 | |
 | 16/10/2026 | Connexion facultative des agents par l'annuaire de la collectivité (version suivante) : finalité 5, personnes, catégories de données (mode de connexion, identifiant d'entrée, compteurs ; nom affiché lu au rattachement et non conservé ; mot de passe jamais conservé), origine, destinataires (annuaire de la collectivité, DSI sur demande), transferts, durées, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié à l'annuaire** (porte G2) | |
+| 16/10/2026 | Connexion facultative des agents par le compte Microsoft de la collectivité (OIDC, Entra ID) : finalité 5, catégories de données (identifiant `oid@tid`, données reçues de Microsoft et non conservées, export des ID d'objet à détruire), origine, destinataires (Microsoft), transferts, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié** | |
 | | | |

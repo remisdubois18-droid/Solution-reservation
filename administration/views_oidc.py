@@ -71,10 +71,10 @@ def user_oidc_link(request, pk):
                 return redirect(edit_url)
     points = [
         "La personne se connectera sur la page « Connexion avec le compte Microsoft ».",
-        "L'application ne peut pas vérifier l'identifiant saisi : la double authentification est donc "
-        "réinitialisée, et un e-mail d'activation est envoyé. Pour activer son accès, la personne devra se connecter "
-        "avec CE compte Microsoft, puis enregistrer son téléphone. Une erreur de saisie ne donne donc accès à "
-        "personne.",
+        "L'application ne peut pas vérifier l'identifiant saisi : s'il change, la double authentification est "
+        "donc réinitialisée, et un e-mail d'activation est envoyé. Pour activer son accès, la personne devra se "
+        "connecter avec ce compte Microsoft précis, puis enregistrer son téléphone. Une erreur de saisie ne donne "
+        "donc accès à personne.",
         "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro.",
     ]
     if account.is_local:

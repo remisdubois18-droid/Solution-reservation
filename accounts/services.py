@@ -45,7 +45,7 @@ from core.services import mail
 
 # Messages des refus (ValueError) : ils peuvent être affichés tels quels à l'administrateur.
 ADMIN_MUST_BE_LOCAL = (
-    "Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire tombe en panne."
+    "Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire ou Microsoft est en panne."
 )
 DIRECTORY_DISABLED = "La connexion par l'annuaire de la collectivité n'est pas activée sur ce serveur."
 OIDC_DISABLED = "La connexion par le compte Microsoft de la collectivité n'est pas activée sur ce serveur."

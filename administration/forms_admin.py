@@ -380,7 +380,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         )
         if enabled[Source.OIDC]:
             self.fields["oidc_subject"] = oidc_subject_field(required=False)
-            self.fields["oidc_subject"].help_text = "Pour un compte Microsoft seulement. " + OIDC_ID_HELP
+            required_text = "Obligatoire pour un compte Microsoft, à laisser vide sinon. "
+            self.fields["oidc_subject"].help_text = required_text + OIDC_ID_HELP
         if not enabled[Source.LDAP]:
             self._link_fields()
             return

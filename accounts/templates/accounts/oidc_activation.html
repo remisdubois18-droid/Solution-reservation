@@ -13,7 +13,7 @@ section 1.2) : connexion Microsoft (qui doit être celle du compte prévu), puis
       <p>Bonjour {{ link_user.full_name }}. Votre compte est relié à votre compte Microsoft de la collectivité. Connectez-vous d'abord sur la page de Microsoft avec <strong>votre</strong> compte professionnel&nbsp;; vous activerez ensuite la double authentification avec votre téléphone.</p>
     </div>
     {% include "accounts/_error_summary.html" %}
-    <form class="panel" method="post">
+    <form class="panel" method="post" action="{% url 'accounts:oidc_activation' uidb64=uidb64 token=token %}">
       {% csrf_token %}
       <button class="button full" type="submit">Continuer avec Microsoft {% icon "arrow" %}</button>
       <p class="form-note">Si un autre compte Microsoft est ouvert dans ce navigateur, choisissez le vôtre dans la liste proposée par Microsoft.</p>

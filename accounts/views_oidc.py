@@ -55,11 +55,11 @@ OIDC_ACTIVATION_LIMIT = 10
 OIDC_ALERT_LIMIT = 3
 
 OIDC_FAILED_MESSAGE = (
-    "La connexion avec votre compte Microsoft n'a pas abouti. Recommencez depuis le bouton ci-dessous ; si cela "
+    "La connexion avec votre compte Microsoft n'a pas abouti. Recommencez avec le bouton ci-dessous ; si cela "
     "dure, prévenez votre administrateur."
 )
 OIDC_EXPIRED_MESSAGE = (
-    "Cette tentative de connexion a expiré ou a été remplacée par une autre. Recommencez depuis le bouton ci-dessous."
+    "Cette tentative de connexion a expiré ou a été remplacée par une autre. Recommencez avec le bouton ci-dessous."
 )
 OIDC_UNAVAILABLE_MESSAGE = (
     "Le service de connexion de Microsoft ne répond pas pour le moment. Réessayez dans quelques minutes ; si cela "
@@ -77,8 +77,9 @@ OIDC_NOT_ACTIVATED_MESSAGE = (
 )
 OIDC_MISMATCH_MESSAGE = (
     "Le compte Microsoft avec lequel vous venez de vous connecter n'est pas celui prévu pour cet accès. "
-    "Recommencez avec VOTRE compte professionnel (sur un poste partagé, déconnectez d'abord l'autre compte). Si "
-    "c'est bien le vôtre, contactez votre administrateur."
+    "Rouvrez le lien reçu par e-mail ou utilisez le bouton ci-dessous, puis connectez-vous avec votre propre compte "
+    "professionnel (sur un poste partagé, déconnectez d'abord l'autre compte). Si c'est bien le vôtre, contactez "
+    "votre administrateur."
 )
 OIDC_ACTIVATION_OK_MESSAGE = (
     "Votre compte Microsoft est reconnu. Il reste une étape : la double authentification."
@@ -145,18 +146,23 @@ def _page(request, errors=(), next_url=None, status=200):
     form = _form()
     for error in errors:
         form.add_error(None, error)
-    context = {"form": form, "next_url": next_url, "provider_is_entra": oidc.is_entra()}
+    context = {"form": form, "next_url": next_url}
     return _allow_provider_form_action(render(request, "accounts/oidc_login.html", context, status=status))
 
 
-def _start(request, flow_extra, error_next_url=None):
-    """Ouvre une tentative et envoie le navigateur chez le fournisseur (ou réaffiche la page avec un message)."""
+def _start(request, flow_extra, error_next_url=None, activation=None):
+    """Ouvre une tentative et envoie le navigateur chez le fournisseur (ou réaffiche la page avec un message).
+
+    `activation` : (compte, uidb64, jeton) pour une activation : c'est alors la page d'activation qui est réaffichée.
+    """
     flow = oidc.new_flow()
     result = oidc.authorization_url(flow)
     if result.status != oidc.OK:
         reason, alert, message = _REFUSALS.get(result.status, _REFUSALS[oidc.MISCONFIGURED])
         if alert:
             _log_alert(alert, request, detail=result.detail)
+        if activation is not None:
+            return _activation_page(request, *activation, errors=[message])
         return _page(request, [message], error_next_url)
     flows = request.session.get(SESSION_FLOWS)
     flows = dict(flows) if isinstance(flows, dict) else {}
@@ -182,7 +188,7 @@ def oidc_login(request):
     if request.method != "POST":
         return _page(request, next_url=next_url)
     if not security.allow(f"oidc-ip:{_ip(request)}", OIDC_IP_LIMIT, RATE_WINDOW_SECONDS):
-        context = {"form": _form(), "next_url": next_url, "provider_is_entra": oidc.is_entra()}
+        context = {"form": _form(), "next_url": next_url}
         return _allow_provider_form_action(_too_many(request, "accounts/oidc_login.html", context, "oidc"))
     return _start(request, {"purpose": "login", "next": next_url or ""}, next_url)
 
@@ -202,13 +208,23 @@ def oidc_activation(request, uidb64, token):
         return _invalid_link(request, "oidc_activation", invitation=True)
     template = "accounts/oidc_activation.html"
     if request.method != "POST":
-        return _allow_provider_form_action(render(request, template, {"form": _form(), "link_user": user}))
-    context = {"form": _form(), "link_user": user}
+        return _activation_page(request, user, uidb64, token)
+    context = {"form": _form(), "link_user": user, "uidb64": uidb64, "token": token}
     if not security.allow(f"oidc-ip:{_ip(request)}", OIDC_IP_LIMIT, RATE_WINDOW_SECONDS):
         return _allow_provider_form_action(_too_many(request, template, context, "oidc"))
     if not security.allow(f"oidc-activation:{user.pk}", OIDC_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
         return _allow_provider_form_action(_too_many(request, template, context, "oidc-activation"))
-    return _start(request, {"purpose": "activation", "uid": uidb64, "token": token})
+    return _start(request, {"purpose": "activation", "uid": uidb64, "token": token}, activation=(user, uidb64, token))
+
+
+def _activation_page(request, user, uidb64, token, errors=()):
+    """Page d'activation (bouton « Continuer avec Microsoft »), avec d'éventuels messages d'erreur. Le formulaire
+    vise explicitement l'adresse du lien : cette page s'affiche aussi au retour de Microsoft (adresse de retour)."""
+    form = _form()
+    for error in errors:
+        form.add_error(None, error)
+    context = {"form": form, "link_user": user, "uidb64": uidb64, "token": token}
+    return _allow_provider_form_action(render(request, "accounts/oidc_activation.html", context))
 
 
 def _pop_flow(request, state):
@@ -231,8 +247,17 @@ def _pop_flow(request, state):
     return found
 
 
-def _refuse(request, reason, message, user=None, next_url=None, **detail):
+def _refuse(request, reason, message, user=None, next_url=None, flow=None, **detail):
+    """Journalise le refus et réaffiche la page d'où venait la tentative : la page d'activation si le lien reçu par
+    e-mail est toujours valable (sinon l'agent tomberait sur la page de connexion, où son compte n'est pas encore
+    activé), la page de connexion sinon."""
     security.log_event("login_failed", request, user=user, reason=reason, source="oidc", **detail)
+    if flow is not None and flow.get("purpose") == "activation":
+        uidb64, token = flow.get("uid", ""), flow.get("token", "")
+        link_user = user_from_link(uidb64, token, source=StaffUser.AuthSource.OIDC)
+        if link_user is None or link_user.has_mfa:
+            return _invalid_link(request, "oidc_activation", invitation=True)
+        return _activation_page(request, link_user, uidb64, token, errors=[message])
     return _page(request, [message], next_url)
 
 
@@ -254,17 +279,17 @@ def oidc_callback(request):
     next_url = flow.get("next") or None
     # RFC 9207 : si le fournisseur indique son identité dans le retour, elle doit être la sienne (jamais exigé).
     if "iss" in params and params.get("iss") != oidc.configured_issuer():
-        return _refuse(request, "oidc_state", OIDC_FAILED_MESSAGE, next_url=next_url, detail="iss")
+        return _refuse(request, "oidc_state", OIDC_FAILED_MESSAGE, next_url=next_url, flow=flow, detail="iss")
     if "error" in params:
         error = oidc.provider_error(params.get("error"))
-        return _refuse(request, "oidc_provider_error", OIDC_FAILED_MESSAGE, next_url=next_url, detail=error)
+        return _refuse(request, "oidc_provider_error", OIDC_FAILED_MESSAGE, next_url=next_url, flow=flow, detail=error)
 
     result = oidc.redeem(params.get("code"), flow)
     if result.status != oidc.OK:
         reason, alert, message = _REFUSALS.get(result.status, _REFUSALS[oidc.MISCONFIGURED])
         if alert:
             _log_alert(alert, request, detail=result.detail)
-        return _refuse(request, reason, message, next_url=next_url, detail=result.detail)
+        return _refuse(request, reason, message, next_url=next_url, flow=flow, detail=result.detail)
 
     # Le jeton est valable : la personne est authentifiée par Microsoft. Messages précis désormais.
     if flow.get("purpose") == "activation":
@@ -309,7 +334,7 @@ def _finish_activation(request, flow, result):
             expected=services.short_external_id(user.external_id),
             received=services.short_external_id(result.external_id),
         )
-        return _refuse(request, "oidc_identity_mismatch", OIDC_MISMATCH_MESSAGE, user=user)
+        return _refuse(request, "oidc_identity_mismatch", OIDC_MISMATCH_MESSAGE, user=user, flow=flow)
     start_pre_mfa(request, user)
     security.log_event("login_password_ok", request, user=user, source="oidc", purpose="activation")
     messages.success(request, OIDC_ACTIVATION_OK_MESSAGE)

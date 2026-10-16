@@ -18,7 +18,7 @@ n'existe (route) que si la connexion par le fournisseur d'identité est activée
       {% csrf_token %}
       {% if next_url %}<input type="hidden" name="suite" value="{{ next_url }}">{% endif %}
       <button class="button full" type="submit">Se connecter avec Microsoft {% icon "arrow" %}</button>
-      <p class="form-note">Au retour, le code de votre application d'authentification peut vous être demandé. Sur un poste partagé, choisissez bien votre propre compte, puis déconnectez-vous aussi de Microsoft 365 en partant.</p>
+      <p class="form-note">Au retour, le code de votre application d'authentification peut vous être demandé. Sur un poste partagé, choisissez bien votre propre compte puis, avant de quitter le poste, déconnectez-vous aussi de votre compte Microsoft (messagerie, Teams).</p>
     </form>
     <p class="login-footer">
       Mot de passe Microsoft oublié ou expiré&nbsp;? Adressez-vous à la DSI.<br>
