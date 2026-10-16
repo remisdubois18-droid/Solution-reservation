@@ -22,7 +22,8 @@ class ProductionStaticTests(TestCase):
             with override_settings(STORAGES=storages, STATIC_ROOT=Path(root)):
                 call_command("collectstatic", interactive=False, verbosity=0)
                 self.assertTrue((Path(root) / "staticfiles.json").exists())
-                for url in ("/", "/confidentialite", "/accessibilite", "/gestion/connexion"):
+                pages = ("/", "/confidentialite", "/accessibilite", "/a-propos", "/a-propos/composants-tiers")
+                for url in (*pages, "/gestion/connexion"):
                     response = self.client.get(url, follow=True)
                     self.assertEqual(response.status_code, 200, url)
                     self.assertRegex(response.content.decode(), r"/static/resco/css/app\.[0-9a-f]{12}\.css")

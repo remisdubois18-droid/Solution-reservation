@@ -12,6 +12,8 @@
 #   resco-<version>-source.tar.gz   code source COMPLET (tests inclus), sans wheelhouse : c'est la
 #                                   « remise du code source à chaque version » de la convention.
 #   SHA256SUMS                      empreintes des deux archives (à transmettre avec elles).
+#   SHA256SUMS.sig                  signature de SHA256SUMS par l'auteur, si une clé de signature est
+#                                   fournie (voir « Signature » ci-dessous et docs/exploitation/signature.md).
 #
 # La version vient du fichier VERSION à la racine du dépôt.
 #
@@ -24,6 +26,14 @@
 #     scripts/build_release.sh                 construction normale (dépôt git propre exigé)
 #     scripts/build_release.sh --allow-dirty   inclut aussi les fichiers non validés (essais)
 #     scripts/build_release.sh --output /dossier
+#     scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison    construction signée
+#
+# Signature (facultative) : avec --cle-signature FICHIER (ou la variable RESCO_SIGNING_KEY), SHA256SUMS
+# est signé avec « ssh-keygen -Y sign » : celui de dist/ (dist/SHA256SUMS.sig, vérifié par la DSI avant
+# de décompresser) et celui de l'intérieur de l'archive d'installation (SHA256SUMS.sig à sa racine,
+# vérifié par deploy/install.sh et deploy/upgrade.sh). FICHIER est la clé privée, ou sa clé publique
+# (.pub) si la clé privée est chargée dans ssh-agent (la phrase de passe n'est alors demandée qu'une
+# fois). Sans clé, la construction se fait comme avant, sans signature, et le signale.
 #
 # Variables facultatives : RESCO_PYTHON (interpréteur utilisé pour pip, par défaut .venv/bin/python
 # s'il existe, sinon python3), SOURCE_DATE_EPOCH (date figée dans l'archive, pour qu'une même
@@ -46,6 +56,7 @@ usage() {
 
 ALLOW_DIRTY=0
 OUTPUT_DIR="$REPO_DIR/dist"
+SIGNING_KEY="${RESCO_SIGNING_KEY:-}"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-dirty)
@@ -54,6 +65,11 @@ while [[ $# -gt 0 ]]; do
             ;;
         --output)
             OUTPUT_DIR="${2:-}"
+            shift 2
+            ;;
+        --cle-signature)
+            [[ -n "${2:-}" ]] || die "L'option --cle-signature attend le chemin de la clé."
+            SIGNING_KEY="$2"
             shift 2
             ;;
         -h | --help | --aide)
@@ -68,6 +84,15 @@ require_command git tar gzip sha256sum python3 find sort
 [[ -f VERSION ]] || die "Fichier VERSION introuvable à la racine du dépôt."
 VERSION="$(tr -d '[:space:]' <VERSION)"
 validate_version "$VERSION"
+# Chemin relatif : relatif au dossier d'où le script a été lancé (« cd "$REPO_DIR" » plus haut l'a changé).
+if [[ -n "$SIGNING_KEY" && "$SIGNING_KEY" != /* ]]; then SIGNING_KEY="$OLDPWD/$SIGNING_KEY"; fi
+# shellcheck source=scripts/lib/signature.sh
+. "$REPO_DIR/scripts/lib/signature.sh"
+if [[ -n "$SIGNING_KEY" ]]; then
+    check_signing_key "$SIGNING_KEY"
+else
+    log_warn "Aucune clé de signature (--cle-signature ou RESCO_SIGNING_KEY) : les archives ne seront pas signées."
+fi
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Ce n'est pas un dépôt git : impossible de lister les fichiers."
 
 if [[ -x "$REPO_DIR/.venv/bin/python" ]]; then DEFAULT_PYTHON="$REPO_DIR/.venv/bin/python"; else DEFAULT_PYTHON="python3"; fi
@@ -229,6 +254,12 @@ step "Empreintes et informations de construction"
 # shellcheck disable=SC2094  # SHA256SUMS est exclu de la liste (! -name) : pas de lecture du fichier écrit
 (cd "$STAGE" && find . -type f ! -name SHA256SUMS -printf '%P\0' | sort -z | xargs -0 sha256sum >SHA256SUMS)
 log_info "$(wc -l <"$STAGE/SHA256SUMS") fichiers listés dans SHA256SUMS."
+if [[ -n "$SIGNING_KEY" ]]; then
+    # Signature de l'intérieur de l'archive : SHA256SUMS.sig n'est pas listé dans SHA256SUMS.
+    # (Affectation séparée : avec « set -e », un échec de signature arrête bien la construction.)
+    SIGNING_FINGERPRINT="$(sign_file "$SIGNING_KEY" "$STAGE/SHA256SUMS")"
+    log_info "Archive d'installation signée (clé $SIGNING_FINGERPRINT)."
+fi
 
 # --- 5. Archives -----------------------------------------------------------------------------------------
 pack() {
@@ -247,6 +278,11 @@ tar -C "$REPO_DIR" --null -T "$ALL_LIST" -cf - | tar -C "$WORK/$SRC_NAME" -xf -
 pack "$WORK" "$SRC_NAME" "$OUTPUT_DIR/$SRC_NAME.tar.gz"
 
 (cd "$OUTPUT_DIR" && sha256sum "$NAME.tar.gz" "$SRC_NAME.tar.gz" >SHA256SUMS)
+# Une signature laissée par une construction précédente ne correspondrait plus : on la retire toujours.
+rm -f -- "$OUTPUT_DIR/SHA256SUMS.sig"
+if [[ -n "$SIGNING_KEY" ]]; then
+    SIGNING_FINGERPRINT="$(sign_file "$SIGNING_KEY" "$OUTPUT_DIR/SHA256SUMS")"
+fi
 
 # --- 6. Dernier contrôle du contenu de l'archive d'installation -----------------------------------------------
 if tar tzf "$OUTPUT_DIR/$NAME.tar.gz" | grep -E '/tests/|\.pyc$|/\.git/|\.env$|\.sqlite3$' >&2; then
@@ -266,4 +302,9 @@ log_info "Pièces juridiques présentes dans les deux archives : LICENSE, THIRD-
 log_info "Archive d'installation : $OUTPUT_DIR/$NAME.tar.gz ($(du -h "$OUTPUT_DIR/$NAME.tar.gz" | cut -f1))"
 log_info "Archive source         : $OUTPUT_DIR/$SRC_NAME.tar.gz ($(du -h "$OUTPUT_DIR/$SRC_NAME.tar.gz" | cut -f1))"
 log_info "Empreintes             : $OUTPUT_DIR/SHA256SUMS"
+if [[ -n "$SIGNING_KEY" ]]; then
+    log_info "Signature              : $OUTPUT_DIR/SHA256SUMS.sig (clé $SIGNING_FINGERPRINT)"
+else
+    log_warn "Archives NON signées : fournissez --cle-signature pour une livraison (docs/exploitation/signature.md)."
+fi
 cat "$OUTPUT_DIR/SHA256SUMS"

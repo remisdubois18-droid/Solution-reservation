@@ -30,6 +30,18 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   et domaines, sous-domaines compris ; confirmation pour une messagerie grand public). Refus neutre des nouvelles
   réservations en ligne et des déplacements par lien personnel, tracé au journal. Blocage proposé depuis le résultat
   d'une annulation en masse.
+- **Page « À propos »** (`/a-propos`, liée depuis le pied de page) : nom et version du logiciel, mention de
+  titularité (« PRJ-RESCO est la propriété de son auteur ; la collectivité dispose d'un droit d'utilisation
+  gratuit »), contact du conservatoire, et page **Composants tiers** (`/a-propos/composants-tiers`) listant les
+  bibliothèques livrées et leurs licences. Un test vérifie que cette liste suit `requirements.txt` et
+  `THIRD-PARTY-NOTICES.md`.
+- **Signature des archives livrées** (ENF-08) : `scripts/build_release.sh --cle-signature <clé>` signe
+  `SHA256SUMS` avec `ssh-keygen -Y sign` (`dist/SHA256SUMS.sig`, et `SHA256SUMS.sig` à la racine de l'archive
+  d'installation). Sans clé, la construction se fait comme avant et le signale. Procédure de l'auteur et de la
+  DSI (création et transmission de la clé par un second canal, vérification, rotation, perte) :
+  `docs/exploitation/signature.md`. Vérificateur à lancer depuis la version installée, avant de décompresser
+  une nouvelle archive : `scripts/verify_release.sh` (raccourci `resco-verifier-livraison`). Test :
+  `scripts/tests/test_signature.sh` (intégration continue).
 
 ### Modifié
 
@@ -43,6 +55,12 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 - Migration `core/0003_blocage_annulation_masse` : création de deux tables (`BulkCancellation`, `BlockedEmail`),
   **réversible**.
+- Nouveaux réglages facultatifs dans `/etc/resco/resco.env` : `RESCO_AUTHOR_NAME` et `RESCO_LICENSEE_NAME`
+  (noms affichés sur la page « À propos » ; vides par défaut).
+- `deploy/install.sh` et `deploy/upgrade.sh` vérifient la signature de l'archive **si** la DSI a installé
+  `/etc/resco/signataires-autorises` : une archive mal signée, non signée (sauf option `--sans-signature`) ou
+  complétée d'un fichier est alors refusée. Sans ce fichier, rien ne change. Ce contrôle détecte les erreurs
+  de manipulation ; l'authenticité se vérifie **avant** de décompresser (`docs/exploitation/signature.md`, §5).
 
 ## [0.3.0] - 2026-10-15 (première version complète, non encore livrée en production)
 

@@ -244,6 +244,15 @@ async function shot(page, name, full = true) {
   const overflow3 = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   if (overflow3) bad('mobile : défilement horizontal dans l\'agenda'); else ok('mobile : pas de défilement horizontal (agenda)');
   await axeCheck(m, 'mobile agenda');
+  // Pages « À propos » et « Composants tiers » (pied de page) : accessibles et sans défilement horizontal.
+  for (const [path, name] of [['/a-propos', '23-mobile-a-propos'], ['/a-propos/composants-tiers', '24-mobile-composants-tiers']]) {
+    const r = await m.goto(BASE + path); await m.waitForLoadState('networkidle');
+    if (r.status() !== 200) bad(`${path} → HTTP ${r.status()}`); else ok(`${path} → 200`);
+    await shot(m, name);
+    const overflowPage = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    if (overflowPage) bad(`mobile : défilement horizontal sur ${path}`); else ok(`mobile : pas de défilement horizontal (${path})`);
+    await axeCheck(m, name);
+  }
 
   await browser.close();
   console.log('\n===== RÉSUMÉ : ' + problems.length + ' problème(s) =====');

@@ -1,0 +1,17 @@
+{% extends "resco/base.html" %}
+{% block title %}Composants tiers et licences{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-heading"><div><div class="eyebrow">À propos de <span class="text-nowrap">PRJ-RESCO</span></div><h1>Composants tiers et licences</h1></div></div>
+  <section class="panel panel-padded prose">
+    <p>PRJ-RESCO utilise les composants ci-dessous. Ils appartiennent à leurs auteurs respectifs et restent soumis <strong>uniquement à leur propre licence</strong>&nbsp;: la licence de PRJ-RESCO ne s'applique pas à eux.</p>
+    <p>Les textes complets des licences, les versions livrées et les mentions obligatoires figurent dans le fichier <code>THIRD-PARTY-NOTICES.md</code>, livré avec le logiciel (à la racine de l'archive de livraison et du dossier d'installation). Les liens ci-dessous mènent au texte de référence de chaque licence sur le site spdx.org.</p>
+    <p>Les bibliothèques psycopg et psycopg-binary sont distribuées sous licence LGPL-3.0&nbsp;: elles peuvent être remplacées par une version modifiée, et leur code source est disponible sur <a href="https://github.com/psycopg/psycopg">github.com/psycopg/psycopg</a>. La bibliothèque keyutils, incluse dans psycopg-binary, est distribuée sous licence LGPL-2.1 ou ultérieure&nbsp;: c'est une bibliothèque séparée, remplaçable, dont le code source est disponible auprès du projet keyutils.</p>
+  </section>
+
+  {% include "resco/_third_party_table.html" with components=packages heading="Bibliothèques Python" table_id="bibliotheques" caption="Bibliothèques Python installées avec le logiciel" %}
+  {% include "resco/_third_party_table.html" with components=embedded heading="Composants inclus dans ces bibliothèques ou dans le code" table_id="inclus" caption="Composants inclus dans les bibliothèques Python ou repris dans le code de l'interface" %}
+
+  <p class="third-party-back"><a href="{% url 'about' %}">Retour à la page «&nbsp;À propos&nbsp;»</a></p>
+</div>
+{% endblock %}

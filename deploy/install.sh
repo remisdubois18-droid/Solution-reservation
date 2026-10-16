@@ -10,7 +10,8 @@
 # installés, depuis le miroir habituel de la DSI) : les bibliothèques Python viennent de l'archive.
 #
 # Ce que fait le script (il peut être relancé sans danger : ce qui existe déjà est conservé) :
-#   1.  vérifie le système (Debian 13, Python 3.13, x86-64) et l'intégrité de l'archive ;
+#   1.  vérifie le système (Debian 13, Python 3.13, x86-64) et l'intégrité de l'archive (et sa
+#       signature, si la DSI a installé la clé de confiance de l'auteur : docs/exploitation/signature.md) ;
 #   2.  installe les paquets Debian : python3, python3-venv, postgresql, nginx, curl, openssl ;
 #   3.  crée l'utilisateur système « resco » (sans shell) et les dossiers ;
 #   4.  crée le rôle et la base PostgreSQL « resco » (connexion par socket Unix : AUCUN mot de
@@ -27,6 +28,9 @@
 #                        confiance à ces adresses pour connaître l'adresse réelle des visiteurs
 #   --sans-nginx         n'installe pas la configuration nginx (vous gérez le serveur web vous-même)
 #   --sans-admin         ne propose pas la création de l'administrateur
+#   --sans-signature     accepte une archive NON signée alors qu'une clé de confiance est installée
+#                        (/etc/resco/signataires-autorises) ; à n'utiliser qu'en connaissance de cause
+#                        (voir docs/exploitation/signature.md). Sans clé de confiance, rien ne change.
 #   --oui                répond « oui » aux questions
 #   --aide               affiche cette aide
 #
@@ -65,6 +69,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --sans-admin)
             WITH_ADMIN=0
+            shift
+            ;;
+        --sans-signature)
+            RESCO_ALLOW_UNSIGNED=1
             shift
             ;;
         --oui)
@@ -235,6 +243,7 @@ install -d -m 0755 "$BIN_DIR"
 ln -sfn "$RESCO_PREFIX/current/scripts/manage.sh" "$BIN_DIR/resco-manage"
 ln -sfn "$RESCO_PREFIX/current/scripts/backup.sh" "$BIN_DIR/resco-backup"
 ln -sfn "$RESCO_PREFIX/current/scripts/restore.sh" "$BIN_DIR/resco-restore"
+ln -sfn "$RESCO_PREFIX/current/scripts/verify_release.sh" "$BIN_DIR/resco-verifier-livraison"
 
 # =============================================================================
 step "7/9 Migrations de la base"

@@ -1583,8 +1583,14 @@ dialog::backdrop {
 }
 .footer-links {
   display:flex;
+  flex-wrap:wrap;
   gap:18px;
   align-items:center;
+}
+/* Liens du pied de page soulignés : voisins d'un texte simple, ils ne se distinguent pas que par la couleur. */
+.footer-links a {
+  text-decoration:underline;
+  text-underline-offset:2px;
 }
 .footer-links .text-button {
   font-size:10px;
@@ -2758,6 +2764,32 @@ dialog::backdrop {
   max-width:760px;
 }
 .prose h2 {
+  margin-top:1.6rem;
+}
+/* Page « Composants tiers » : tableaux des licences. */
+.third-party-section {
+  margin-top:1.6rem;
+}
+.third-party-section td a {
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
+.third-party-section tbody th {
+  color:inherit;
+  font-size:12px;
+  font-weight:600;
+  letter-spacing:0;
+  background:none;
+  white-space:normal;
+  border-bottom:1px solid #eeebef;
+}
+.third-party-section tbody tr:last-child th {
+  border-bottom:0;
+}
+.text-nowrap {
+  white-space:nowrap;
+}
+.third-party-back {
   margin-top:1.6rem;
 }
 .inline-form {
