@@ -267,6 +267,21 @@ RESCO_LDAP_LOGIN_ATTRIBUTE = env("RESCO_LDAP_LOGIN_ATTRIBUTE", "")
 RESCO_LDAP_AD_LOCKOUT_THRESHOLD = env("RESCO_LDAP_AD_LOCKOUT_THRESHOLD", "")
 RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES = env("RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES", "")
 
+# --- Fournisseur d'identité OpenID Connect (facultatif) --------------------
+# Connexion des agents avec leur compte Microsoft de la collectivité (Microsoft Entra ID).
+# RESCO_OIDC_ISSUER vide (cas par défaut) = fonction ABSENTE : pages en 404, aucun lien ni texte, rien dans /sante.
+# Valeurs lues TELLES QUELLES, comme pour l'annuaire : accounts/oidc.py les contrôle (une valeur fautive ferme la
+# fonction, elle n'empêche jamais le site de démarrer). Description : docs/cadrage/06-connexion-oidc.md, section 2.
+RESCO_OIDC_ISSUER = env("RESCO_OIDC_ISSUER", "")
+RESCO_OIDC_CLIENT_ID = env("RESCO_OIDC_CLIENT_ID", "")
+# Le nom contient « SECRET » : Django masque cette valeur dans ses rapports d'erreur.
+RESCO_OIDC_CLIENT_SECRET = env("RESCO_OIDC_CLIENT_SECRET", "")
+RESCO_OIDC_TENANT_ID = env("RESCO_OIDC_TENANT_ID", "")
+RESCO_OIDC_TRUST_MFA = env("RESCO_OIDC_TRUST_MFA", "")
+RESCO_OIDC_CA_FILE = env("RESCO_OIDC_CA_FILE", "")
+RESCO_OIDC_PROXY = env("RESCO_OIDC_PROXY", "")
+RESCO_OIDC_SECRET_EXPIRES = env("RESCO_OIDC_SECRET_EXPIRES", "")
+
 # --- Journalisation (vers journald en production) ------------------------
 LOGGING = {
     "version": 1,

@@ -72,6 +72,9 @@ from accounts.authentication import (
     is_fully_logged_in,
     is_locked,
     lock_minutes_for,
+    mark_pre_mfa_activation,
+    pre_mfa_proof,
+    pre_mfa_proof_holds,
     pre_mfa_state,
     safe_next_url,
     start_pre_mfa,
@@ -143,10 +146,21 @@ PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE = (
 LDAP_ACTIVATION_OK_MESSAGE = (
     "Le mot de passe de votre session est reconnu. Il reste une étape\u00a0: la double authentification."
 )
+PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE = (
+    "Votre mot de passe est celui de votre compte Microsoft de la collectivité\u00a0: il se change auprès de la DSI."
+)
+OIDC_PRE_MFA_EXPIRED_MESSAGE = (
+    "Votre tentative de connexion a expiré. Pour votre sécurité, reconnectez-vous avec votre compte Microsoft."
+)
 LDAP_ACTIVATION_EXPIRED_MESSAGE = (
     "Votre activation a expiré. Pour votre sécurité, rouvrez le lien reçu par e-mail et saisissez de nouveau le "
     "mot de passe de votre session. Si le lien n'est plus valable, demandez un nouvel e-mail à votre administrateur."
 )
+# Étape intermédiaire qui ne vaut plus rien (pre_mfa_proof_holds) : message de la page de connexion où l'on revient.
+PRE_MFA_EXPIRED_MESSAGES = {
+    "accounts:ldap_login": LDAP_ACTIVATION_EXPIRED_MESSAGE,
+    "accounts:oidc_login": OIDC_PRE_MFA_EXPIRED_MESSAGE,
+}
 
 # Motif du journal (login_failed.reason) pour chaque refus de check_ldap_password (section 4.5).
 # « refused » (compte désactivé ou modifié pendant la tentative) est traité à part.
@@ -214,10 +228,38 @@ def _pre_mfa_user(request):
         ):
             messages.error(request, LDAP_ACTIVATION_EXPIRED_MESSAGE)
             return None, redirect("accounts:ldap_login")
+        # Compte Microsoft (OIDC) : il n'a pas de mot de passe local ; on le renvoie vers sa propre page.
+        if (
+            expired
+            and services.oidc_enabled()
+            and StaffUser.objects.filter(pk=pending_pk, is_active=True, auth_source=StaffUser.AuthSource.OIDC).exists()
+        ):
+            messages.error(request, OIDC_PRE_MFA_EXPIRED_MESSAGE)
+            return None, redirect("accounts:oidc_login")
         if expired:
             messages.error(request, PRE_MFA_EXPIRED_MESSAGE)
         return None, redirect("accounts:login")
+    if not pre_mfa_proof_holds(request, user):
+        # Le compte a été basculé, relié à une autre entrée de l'annuaire ou à un autre compte Microsoft, ou sa double
+        # authentification réinitialisée depuis la première étape (accounts.authentication.pre_mfa_proof_holds) :
+        # l'étape ne vaut plus rien. Retour à la page où elle avait commencé.
+        proof = pre_mfa_proof(request) or {}
+        source = proof.get("source") if proof.get("pk") == user.pk else user.auth_source
+        clear_pre_mfa(request)
+        page = login_page_for(source)
+        messages.error(request, PRE_MFA_EXPIRED_MESSAGES.get(page, PRE_MFA_EXPIRED_MESSAGE))
+        return None, redirect(page)
     return user, None
+
+
+def login_page_for(source):
+    """Page de connexion d'un mode de connexion : celle de l'annuaire ou du compte Microsoft si la fonction est
+    activée, sinon la page locale."""
+    if source == StaffUser.AuthSource.LDAP and services.directory_enabled():
+        return "accounts:ldap_login"
+    if source == StaffUser.AuthSource.OIDC and services.oidc_enabled():
+        return "accounts:oidc_login"
+    return "accounts:login"
 
 
 # ---------------------------------------------------------------------------
@@ -292,11 +334,13 @@ def mfa_verify(request):
         return redirection
     if not user.has_mfa:
         return redirect("accounts:mfa_setup")
+    restart_url = login_page_for(user.auth_source)
     if request.method != "POST":
-        return render(request, "accounts/mfa_verify.html", {"form": TotpCodeForm(), "pending_user": user})
+        context = {"form": TotpCodeForm(), "pending_user": user, "restart_url": restart_url}
+        return render(request, "accounts/mfa_verify.html", context)
 
     form = TotpCodeForm(request.POST)
-    context = {"form": form, "pending_user": user}
+    context = {"form": form, "pending_user": user, "restart_url": restart_url}
     if (
         not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS)
         or not security.allow(f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS)
@@ -325,7 +369,7 @@ def mfa_verify(request):
         )
         clear_pre_mfa(request)
         messages.error(request, TOO_MANY_ATTEMPTS_MESSAGE)
-        return redirect("accounts:login")
+        return redirect(restart_url)
     # Même message pour un code faux, périmé ou déjà utilisé.
     form.add_error("code", BAD_CODE_MESSAGE)
     return render(request, "accounts/mfa_verify.html", context)
@@ -397,6 +441,7 @@ def render_setup(request, user, secret, form, too_many=False):
         "pending_user": user,
         "secret_text": totp.format_secret(secret),
         "qr_svg": qr_code_svg(uri),
+        "restart_url": login_page_for(user.auth_source),
     }
     if too_many:
         return _too_many(request, "accounts/mfa_setup.html", context, "mfa")
@@ -426,8 +471,10 @@ def password_change(request):
     """Changement du mot de passe par un agent connecté (l'ancien mot de passe est exigé)."""
     user = request.user
     if not user.is_local:
-        # Compte de l'annuaire : il n'a pas de mot de passe local. Redirection AVANT toute lecture du formulaire.
-        messages.error(request, PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE)
+        # Compte de l'annuaire ou Microsoft : pas de mot de passe local. Redirection AVANT toute lecture du formulaire.
+        oidc_account = user.auth_source == StaffUser.AuthSource.OIDC
+        message = PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE if oidc_account else PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE
+        messages.error(request, message)
         return redirect("staff:home")
     if request.method != "POST":
         return render(request, "accounts/password_change.html", {"form": PasswordChangeForm(user)})
@@ -440,9 +487,11 @@ def password_change(request):
         return render(request, "accounts/password_change.html", context)
 
     if not _save_local_password(form, user):
-        # Compte relié à l'annuaire pendant le changement : la base a refusé le mot de passe local (ses sessions,
-        # celle-ci comprise, ont été fermées par la bascule).
-        messages.error(request, PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE)
+        # Compte relié à l'annuaire ou à un compte Microsoft pendant le changement : la base a refusé le mot de passe
+        # local (ses sessions, celle-ci comprise, ont été fermées par la bascule). Message selon le mode relu en base.
+        oidc_now = StaffUser.objects.filter(pk=user.pk, auth_source=StaffUser.AuthSource.OIDC).exists()
+        message = PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE if oidc_now else PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE
+        messages.error(request, message)
         return redirect("staff:home")
     # Les autres sessions de cet agent sont invalidées (l'empreinte du mot de passe a changé),
     # mais celle-ci est conservée : l'agent n'a pas à se reconnecter.
@@ -526,14 +575,18 @@ def _invalid_link(request, purpose, invitation):
     if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, "accounts/too_many.html", {}, "link")
     security.log_event("link_invalid", request, purpose=purpose)
-    context = {"invitation": invitation, "ldap_activation": purpose == "ldap_activation"}
+    context = {
+        "invitation": invitation,
+        "ldap_activation": purpose == "ldap_activation",
+        "oidc_activation": purpose == "oidc_activation",
+    }
     return render(request, "accounts/link_invalid.html", context)
 
 
 def _save_local_password(form, user):
     """Enregistre le nouveau mot de passe local choisi dans `form`. Renvoie False si le compte a été relié à
-    l'annuaire pendant l'enregistrement (le calcul de l'empreinte prend un moment) : la base refuse alors tout
-    mot de passe local (contrainte staffuser_ldap_no_password), et la page répond sans erreur 500."""
+    l'annuaire ou à un compte Microsoft pendant l'enregistrement (le calcul de l'empreinte prend un moment) : la base
+    refuse alors tout mot de passe local (contrainte staffuser_ldap_no_password), et la page répond sans erreur 500."""
     try:
         # Point de sauvegarde : si la base refuse, la suite de la requête (journal, limitation) peut encore écrire.
         with transaction.atomic():
@@ -571,6 +624,7 @@ def _choose_password(request, uidb64, token, invitation):
     if invitation:
         security.log_event("invitation_accepted", request, user=user)
         start_pre_mfa(request, user)
+        mark_pre_mfa_activation(request)
         messages.success(
             request, "Votre mot de passe est enregistré. Il reste une étape\u00a0: la double authentification."
         )
@@ -911,6 +965,7 @@ def ldap_activation(request, uidb64, token):
         return render(request, template, context)
 
     start_pre_mfa(request, user)
+    mark_pre_mfa_activation(request)  # lien reçu par e-mail : seul chemin vers mfa_setup pour l'annuaire
     security.log_event("login_password_ok", request, user=user, source="ldap")
     messages.success(request, LDAP_ACTIVATION_OK_MESSAGE)
     return redirect("accounts:mfa_setup")

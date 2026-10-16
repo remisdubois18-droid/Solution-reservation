@@ -1,0 +1,39 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Page « Relier au compte Microsoft » (docs/cadrage/06-connexion-oidc.md, O8) : l'« ID d'objet » de l'agent, fourni
+par la DSI. Rien ne change tant que le formulaire n'est pas envoyé (POST avec jeton CSRF). `refusal` : l'action est
+impossible pour ce compte, la page l'explique sans formulaire.
+{% endcomment %}
+{% block admin_content %}
+  <p><a class="back-link" href="{{ edit_url }}">&larr; Retour au compte</a></p>
+  {% if refusal %}
+    <section class="panel panel-padded" aria-labelledby="refusal-title">
+      <h2 id="refusal-title">Action impossible</h2>
+      <p>{{ refusal }}</p>
+      <div class="button-row"><a class="button secondary" href="{{ edit_url }}">Retour au compte</a></div>
+    </section>
+  {% else %}
+    <form class="panel panel-padded admin-form" method="post" novalidate>
+      {% csrf_token %}
+      {% include "administration/admin_errors.html" %}
+
+      <section class="form-section" aria-labelledby="entry-title">
+        <h2 id="entry-title">Compte Microsoft</h2>
+        <p class="form-note">L'application ne peut pas vérifier cet identifiant&nbsp;: la personne le confirmera en se connectant avec ce compte lors de son activation. Seul cet identifiant est conservé.</p>
+        {% include "administration/admin_field.html" with field=form.subject %}
+      </section>
+
+      <section class="form-section" aria-labelledby="effects-title">
+        <h2 id="effects-title">Ce qui va se passer</h2>
+        <ul class="plain-list">
+          {% for point in points %}<li>{{ point }}</li>{% endfor %}
+        </ul>
+      </section>
+
+      <div class="button-row">
+        <button class="button" type="submit">{% if relink %}Relier à ce compte Microsoft{% else %}Relier au compte Microsoft{% endif %}</button>
+        <a class="button secondary" href="{{ edit_url }}">Annuler</a>
+      </div>
+    </form>
+  {% endif %}
+{% endblock %}

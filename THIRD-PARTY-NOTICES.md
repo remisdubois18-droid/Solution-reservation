@@ -172,7 +172,7 @@ Les textes figurent dans la roue : `django-5.2.18.dist-info/licenses/LICENSE`, `
 
 ## 8. Outils de développement et de test (non distribués)
 
-Ils ne figurent ni dans `requirements.txt` ni dans `wheelhouse/` ; l'archive d'installation ne contient que la liste de noms et de versions `e2e/package.json`, pas les outils eux-mêmes : aucune obligation de redistribution. Mentionnés par transparence.
+Ils ne figurent ni dans `requirements.txt` ni dans `wheelhouse/` ; l'archive d'installation ne contient que les listes de noms et de versions `e2e/package.json` et `e2e/package-lock.json` (versions exactes, ajoutée avec le test navigateur de la connexion par le compte Microsoft, `e2e/oidc.cjs`), pas les outils eux-mêmes : aucune obligation de redistribution. Mentionnés par transparence.
 
 | Outil | Version | Licence (SPDX) | Remarque |
 |---|---|---|---|
@@ -185,6 +185,7 @@ Ils ne figurent ni dans `requirements.txt` ni dans `wheelhouse/` ; l'archive d'i
 | axe-playwright-python | 0.1.8 | `MIT` | Embarque **axe-core 4.12.1 (`MPL-2.0`)**. |
 | axe-core (npm, `e2e/package.json`) | 4.10.2 | `MPL-2.0` | Injecté dans les pages testées, non modifié, non redistribué. Copyleft *par fichier* : n'affecterait que ce fichier s'il était modifié et distribué. |
 | playwright (npm, `e2e/package.json`) | 1.56.1 (et `playwright-core`) | `Apache-2.0` | Télécharge Chromium à part (non distribué). |
+| fsevents (npm, `e2e/package-lock.json`) | 2.3.2 | `MIT` | Dépendance facultative de Playwright, installée sous macOS seulement (jamais sous Debian). |
 | Navigateur Chromium (téléchargé par Playwright) | selon Playwright | BSD-3-Clause et nombreuses licences de composants | Non distribué ; licences non inventoriées. |
 | `requests` (utilisé par `loadtest/run.py`) | 2.34.2 dans l'environnement du dépôt | `Apache-2.0` | **Absent de `requirements-dev.txt`** (§11, point 11). |
 | Intégration continue GitHub | `actions/checkout@v4`, `actions/upload-artifact@v4`, images `debian:trixie` et `postgres:17` | Licences de ces projets (non réexaminées) | Utilisées uniquement par `.github/workflows/`, jamais livrées. |

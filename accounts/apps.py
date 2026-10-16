@@ -71,6 +71,22 @@ def check_totp_key_deploy(app_configs=None, **kwargs):
     return [checks.Error(problem, hint=TOTP_KEY_HINT, id="resco.E102")] if problem else []
 
 
+def check_oidc_configuration(app_configs=None, **kwargs):
+    """Contrôle Django : un avertissement resco.W104 par problème de configuration du fournisseur d'identité
+    (OIDC, docs/cadrage/06-connexion-oidc.md, O3). Avertissement, jamais une erreur, comme pour l'annuaire.
+    Fonction désactivée (RESCO_OIDC_ISSUER vide) : rien à signaler."""
+    from accounts import oidc
+
+    if not oidc.is_enabled():
+        return []
+    hint = (
+        "La connexion par le compte Microsoft reste fermée tant que ce point n'est pas corrigé (les comptes locaux "
+        "ne sont pas concernés). Voir docs/exploitation/connexion-oidc.md et « sudo resco-manage oidc_check »."
+    )
+    problems = oidc.config_problems() + [text for text in (oidc.trust_mfa_problem(), oidc.secret_warning()) if text]
+    return [checks.Warning(problem, hint=hint, id="resco.W104") for problem in problems]
+
+
 class AccountsConfig(AppConfig):
     name = "accounts"
     verbose_name = "Connexion des agents"
@@ -85,3 +101,4 @@ class AccountsConfig(AppConfig):
         checks.register(check_ldap_configuration)
         checks.register(check_totp_key, checks.Tags.security)
         checks.register(check_totp_key_deploy, checks.Tags.security, deploy=True)
+        checks.register(check_oidc_configuration)

@@ -1,8 +1,9 @@
 """Vues de la sécurité des comptes : codes de secours de la double authentification.
 
-- mfa_recovery    : connexion avec un compte LOCAL, étape 2 : un code de secours à la place du code TOTP
-                    (téléphone perdu, cassé ou oublié). Mêmes limites de débit, mêmes compteurs d'échecs et
-                    même verrouillage que le code TOTP (accounts.views.mfa_verify).
+- mfa_recovery    : étape 2 d'une connexion avec un compte LOCAL ou après le retour de Microsoft (compte OIDC) :
+                    un code de secours à la place du code TOTP (téléphone perdu, cassé ou oublié). Même étape
+                    intermédiaire revérifiée (accounts.views._pre_mfa_user), mêmes limites de débit, mêmes compteurs
+                    d'échecs et même verrouillage que le code TOTP (accounts.views.mfa_verify).
 - recovery_codes  : page « Codes de secours » de l'agent connecté : nombre de codes restants, nouveaux codes
                     après un code TOTP valable, et affichage UNIQUE des codes générés à l'activation.
 La page « Connexion avec l'annuaire et un code de secours » est dans accounts/views.py (ldap_recovery_login_view),
@@ -29,6 +30,7 @@ from accounts.views import (
     _pre_mfa_user,
     _too_many,
     agent_required,
+    login_page_for,
     recovery_login_message,
 )
 from core import security
@@ -64,18 +66,22 @@ def _log_lock(request, user, locked_now):
 @sensitive_post_parameters("recovery_code")
 @require_http_methods(PAGE_METHODS)
 def mfa_recovery(request):
-    """Étape 2 d'une connexion locale avec un code de secours (mot de passe déjà vérifié)."""
+    """Étape 2 avec un code de secours : après le mot de passe (compte local) ou le retour de Microsoft (compte OIDC).
+
+    Toujours par _pre_mfa_user : l'étape intermédiaire est revérifiée comme pour le code TOTP (un compte basculé ou
+    relié ailleurs entre-temps n'y entre pas)."""
     template = "accounts/mfa_recovery.html"
     user, redirection = _pre_mfa_user(request)
     if user is None:
         return redirection
     if not user.has_mfa:
         return redirect("accounts:mfa_setup")
+    restart_url = login_page_for(user.auth_source)
     if request.method != "POST":
-        return render(request, template, {"form": RecoveryCodeForm(), "pending_user": user})
+        return render(request, template, {"form": RecoveryCodeForm(), "pending_user": user, "restart_url": restart_url})
 
     form = RecoveryCodeForm(request.POST)
-    context = {"form": form, "pending_user": user}
+    context = {"form": form, "pending_user": user, "restart_url": restart_url}
     if _mfa_limits_reached(request, user):
         return _too_many(request, template, context, "mfa")
     if not form.is_valid():
@@ -96,7 +102,7 @@ def mfa_recovery(request):
     if locked_now:
         clear_pre_mfa(request)
         messages.error(request, TOO_MANY_ATTEMPTS_MESSAGE)
-        return redirect("accounts:login")
+        return redirect(restart_url)
     form.add_error("recovery_code", BAD_RECOVERY_CODE_MESSAGE)
     return render(request, template, context)
 

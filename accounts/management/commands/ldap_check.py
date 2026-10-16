@@ -289,6 +289,12 @@ class Command(BaseCommand):
             text += "Identifiant concordant."
         elif by_address.is_local:
             text += f"Le compte {by_address.email} est un compte local (identifiant d'annuaire absent)."
+        elif by_address.auth_source == StaffUser.AuthSource.OIDC:
+            # Compte Microsoft (OIDC) : son identifiant n'est pas celui d'une entrée de l'annuaire.
+            text += (
+                f"Le compte {by_address.email} est un compte Microsoft (identifiant d'annuaire absent)\u00a0: "
+                "«\u00a0Relier à l'annuaire\u00a0» le ferait passer du compte Microsoft à l'annuaire."
+            )
         else:
             level = directory.STEP_WARNING
             text += (

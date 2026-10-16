@@ -11,6 +11,9 @@
 # Ce test avait été écrit après qu'une revue a montré que restore.sh --remplacer pouvait détruire la
 # base de production (piège ERR exécuté deux fois à cause d'un sous-shell). Il doit rester vert.
 # =============================================================================
+# Les contrôles s'écrivent « condition && ok … || fail … » : ok ne fait qu'un echo (toujours vrai), donc fail
+# ne s'exécute que si la condition échoue. L'avertissement SC2015 de shellcheck ne s'applique pas ici.
+# shellcheck disable=SC2015
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

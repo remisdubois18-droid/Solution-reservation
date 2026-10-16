@@ -1,7 +1,7 @@
 {% extends "administration/admin_base.html" %}
 {% comment %}
 Page « Repasser en local » (docs/cadrage/05-connexion-annuaire.md, section 9.4) : confirmation, puis POST avec
-jeton CSRF. `refusal` : le compte est déjà local, la page l'explique sans formulaire.
+jeton CSRF. Sert aussi aux comptes Microsoft (administration/views_oidc.py) : son texte est neutre. `refusal` : le compte est déjà local, la page l'explique sans formulaire.
 {% endcomment %}
 {% block admin_content %}
   <p><a class="back-link" href="{{ edit_url }}">&larr; Retour au compte</a></p>

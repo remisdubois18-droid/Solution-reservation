@@ -121,8 +121,9 @@ class StaffUserManager(BaseUserManager):
         """
         local = Q(auth_source=StaffUser.AuthSource.LOCAL, password__startswith=UNUSABLE_PASSWORD_PREFIX)
         no_mfa = Q(totp_secret="") | Q(totp_confirmed_at__isnull=True)
-        ldap = Q(auth_source=StaffUser.AuthSource.LDAP) & no_mfa
-        return self.filter(local | ldap)
+        # Annuaire ou fournisseur d'identité : l'activation (lien reçu par e-mail) enregistre le téléphone.
+        external = Q(auth_source__in=[StaffUser.AuthSource.LDAP, StaffUser.AuthSource.OIDC]) & no_mfa
+        return self.filter(local | external)
 
 
 class StaffUser(AbstractBaseUser):
@@ -144,6 +145,8 @@ class StaffUser(AbstractBaseUser):
 
         LOCAL = "local", "Compte local"
         LDAP = "ldap", "Annuaire de la collectivité"
+        # Fournisseur d'identité OpenID Connect (Microsoft Entra ID) : docs/cadrage/06-connexion-oidc.md.
+        OIDC = "oidc", "Compte Microsoft de la collectivité"
 
     email = models.EmailField("e-mail", unique=True)
     full_name = models.CharField("nom complet", max_length=150)
@@ -196,7 +199,8 @@ class StaffUser(AbstractBaseUser):
         default=AuthSource.LOCAL,
         db_default=AuthSource.LOCAL,
     )
-    # Identifiant immuable de l'entrée d'annuaire, « objectGUID:<uuid> » ou « entryUUID:<uuid> »,
+    # Identifiant immuable de l'entrée d'annuaire, « objectGUID:<uuid> » ou « entryUUID:<uuid> », ou de
+    # l'agent chez le fournisseur d'identité, « oid:<oid>@<tid> » (Entra ID) ou « sub:<empreinte> »,
     # posé par l'administrateur au rattachement. Jamais affiché en entier, exporté ni journalisé.
     external_id = models.CharField(
         "identifiant dans l'annuaire", max_length=128, blank=True, default="", db_default="", editable=False
@@ -223,9 +227,10 @@ class StaffUser(AbstractBaseUser):
                 condition=~Q(external_id=""),
                 name="staffuser_external_id_unique",
             ),
-            # Un compte annuaire a toujours un identifiant ; un compte local n'en a jamais.
+            # Un compte annuaire ou du fournisseur d'identité a toujours un identifiant ; un compte local n'en a jamais.
             models.CheckConstraint(
-                condition=(Q(auth_source="ldap") & ~Q(external_id="")) | (Q(auth_source="local") & Q(external_id="")),
+                condition=(Q(auth_source__in=["ldap", "oidc"]) & ~Q(external_id=""))
+                | (Q(auth_source="local") & Q(external_id="")),
                 name="staffuser_external_id_matches_source",
             ),
             # Un compte qui n'est pas local n'a jamais de mot de passe local utilisable
@@ -269,8 +274,8 @@ class StaffUser(AbstractBaseUser):
         """Invitation en attente (compte local sans mot de passe utilisable) ou activation en attente
         (compte annuaire sans double authentification). Même règle que `StaffUser.objects.invited()`."""
         local = self.auth_source == self.AuthSource.LOCAL and not self.has_usable_password()
-        ldap = self.auth_source == self.AuthSource.LDAP and not self.has_mfa
-        return local or ldap
+        external = self.auth_source in (self.AuthSource.LDAP, self.AuthSource.OIDC) and not self.has_mfa
+        return local or external
 
     def set_password(self, raw_password):
         # Garde-fou en plus de la contrainte staffuser_ldap_no_password : un compte qui n'est pas

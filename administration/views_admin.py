@@ -233,6 +233,15 @@ def ldap_link_refusal(account):
     return ""
 
 
+def oidc_link_refusal(account):
+    """Pourquoi ce compte ne peut pas être relié à un compte Microsoft (message affichable), ou "" s'il le peut."""
+    if not account_services.oidc_enabled():
+        return account_services.OIDC_DISABLED
+    if account.role == Role.ADMIN:
+        return account_services.ADMIN_MUST_BE_LOCAL_OIDC
+    return ""
+
+
 def account_actions(account, acting_user, now):
     """Actions possibles sur un compte. La même règle sert à afficher les boutons ET à refuser côté serveur."""
     is_self = account.pk == acting_user.pk
@@ -242,7 +251,9 @@ def account_actions(account, acting_user, now):
         # Invitation (compte local) ou e-mail d'activation (compte de l'annuaire). Pour un compte de l'annuaire,
         # seulement si la fonction est activée : sinon le lien mènerait à une page absente.
         "can_invite": (
-            account.is_active and account.is_invited and (account.is_local or account_services.directory_enabled())
+            account.is_active
+            and account.is_invited
+            and (account.is_local or account_services.activation_possible(account))
         ),
         # Un compte qui n'est pas local n'a pas de mot de passe dans l'application.
         "can_password_link": account.is_active and account.is_local and account.has_usable_password(),
@@ -251,7 +262,10 @@ def account_actions(account, acting_user, now):
         # il reste à N - 1 après un déblocage (section 8.4), et le bouton ne disparaîtrait plus.
         "can_unlock": is_locked(account, now) or is_ldap_suspended(account, now) or account.failed_logins > 0,
         "can_ldap_link": not ldap_link_refusal(account),
-        "can_ldap_unlink": not account.is_local,
+        "can_ldap_unlink": account.auth_source == Source.LDAP,
+        # Compte Microsoft de la collectivité (OIDC) : administration/views_oidc.py.
+        "can_oidc_link": not oidc_link_refusal(account),
+        "can_oidc_unlink": account.auth_source == Source.OIDC,
     }
 
 
@@ -348,12 +362,19 @@ def user_create(request):
             form.add_error(None, TOO_MANY_MAILS)
         else:
             entry = form.directory_entry  # compte de l'annuaire : l'entrée trouvée par le formulaire ; sinon None
+            oidc_id = form.oidc_external_id  # compte Microsoft : l'identifiant épinglé ; sinon ""
+            external = entry is not None or bool(oidc_id)
             try:
                 # Le compte et son e-mail (invitation, ou activation pour un compte de l'annuaire) sont enregistrés
                 # ensemble : l'un sans l'autre n'existe pas.
                 with transaction.atomic():
                     account = form.save()
-                    if entry is None:
+                    if oidc_id:
+                        # Compte Microsoft : identifiant épinglé, mot de passe inutilisable, e-mail d'activation.
+                        account_services.switch_auth_source(
+                            account, Source.OIDC, external_id=oidc_id, by=request.user, request=request
+                        )
+                    elif entry is None:
                         account_services.send_invitation(account, request)
                     else:
                         # Source, identifiant de l'entrée, mot de passe inutilisable, e-mail d'activation, journal.
@@ -365,13 +386,22 @@ def user_create(request):
                 if not form.explain_conflict():
                     raise
             except ValueError as error:
-                if entry is None:
+                if not external:
                     raise
                 # Refus de switch_auth_source (message affichable), par exemple entrée reliée entre-temps.
                 form.add_error(None, str(error))
             else:
                 rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
-                if entry is None:
+                if oidc_id:
+                    log_about(request, "admin_user_created", account, source=account.auth_source, **rights)
+                    messages.success(
+                        request,
+                        f"Compte créé et relié au compte Microsoft d'identifiant "
+                        f"{account_services.short_external_id(oidc_id)}. Un e-mail d'activation a été mis en file "
+                        f"d'envoi à {account.email}\u00a0: la personne s'y connectera avec son compte Microsoft, puis "
+                        "configurera sa double authentification.",
+                    )
+                elif entry is None:
                     log_about(request, "admin_user_created", account, **rights)
                     messages.success(
                         request,
@@ -525,8 +555,9 @@ def user_invite(request, pk):
     if not account_actions(account, request.user, timeutils.now())["can_invite"]:
         if account.is_local:
             messages.error(request, "Ce compte a déjà choisi son mot de passe, ou il est désactivé.")
-        elif not account_services.directory_enabled():
-            messages.error(request, account_services.DIRECTORY_DISABLED)
+        elif not account_services.activation_possible(account):
+            disabled = account.auth_source == Source.OIDC
+            messages.error(request, account_services.OIDC_DISABLED if disabled else account_services.DIRECTORY_DISABLED)
         else:
             messages.error(request, "Ce compte a déjà activé sa double authentification, ou il est désactivé.")
     elif not allow_mail_action(request):
@@ -580,7 +611,15 @@ def user_reset_mfa(request, pk):
         )
         return redirect(edit_url)
     if request.method == "POST":
-        if account_services.reset_mfa(account, by=request.user, request=request):
+        sent = account_services.reset_mfa(account, by=request.user, request=request)
+        if sent and account.auth_source == Source.OIDC:
+            messages.success(
+                request,
+                f"La double authentification de {account.full_name} est réinitialisée. Un e-mail d'activation a "
+                f"été mis en file d'envoi à {account.email}\u00a0: la personne s'y connectera avec son compte "
+                "Microsoft, puis enregistrera son nouveau téléphone.",
+            )
+        elif sent:
             # Compte de l'annuaire : l'e-mail d'activation est parti aussitôt (section 10.2).
             messages.success(
                 request,
@@ -598,7 +637,12 @@ def user_reset_mfa(request, pk):
     first_point = (
         "À sa prochaine connexion, la personne devra configurer de nouveau son application d'authentification."
     )
-    if not account.is_local and account_services.directory_enabled():
+    if account.auth_source == Source.OIDC and account_services.oidc_enabled():
+        first_point = (
+            "Un e-mail d'activation lui est envoyé aussitôt\u00a0: elle s'y connectera avec son compte Microsoft, "
+            "puis enregistrera son nouveau téléphone."
+        )
+    elif account.auth_source == Source.LDAP and account_services.directory_enabled():
         first_point = (
             "Un e-mail d'activation lui est envoyé aussitôt\u00a0: elle y saisira le mot de passe de sa session, "
             "puis enregistrera son nouveau téléphone."
@@ -625,7 +669,7 @@ def user_unlock(request, pk):
     if account_actions(account, request.user, timeutils.now())["can_unlock"]:
         account_services.unlock(account, by=request.user, request=request)
         text = f"Le compte de {account.full_name} est débloqué."
-        if not account.is_local:
+        if account.auth_source == Source.LDAP:
             # Le compteur d'échecs de l'annuaire, lui, n'est pas remis à zéro (section 8.4).
             text += (
                 " Si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe lui est rendu\u00a0: "
@@ -652,7 +696,7 @@ def user_ldap_link(request, pk):
     """
     account = get_object_or_404(StaffUser, pk=pk)
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
-    relink = not account.is_local
+    relink = account.auth_source == Source.LDAP
     title = f"Relier {'de nouveau ' if relink else ''}le compte de {account.full_name} à l'annuaire"
     refusal = ldap_link_refusal(account)
     if refusal:
@@ -720,7 +764,10 @@ def user_ldap_link(request, pk):
     else:
         points[:0] = [
             "Le mot de passe propre à cette application est désactivé\u00a0: les liens d'invitation ou de "
-            "réinitialisation déjà envoyés ne fonctionnent plus.",
+            "réinitialisation déjà envoyés ne fonctionnent plus."
+            if account.is_local
+            else "Le compte n'est plus relié à son compte Microsoft\u00a0: l'identifiant Microsoft est remplacé par "
+            "celui de l'entrée de l'annuaire.",
             "La personne se connectera sur la page «\u00a0Connexion avec l'annuaire\u00a0», avec le mot de passe de "
             "sa session et le code de son application d'authentification.",
             "Si sa double authentification est déjà activée (et que la case n'est pas cochée), elle la garde. "
@@ -751,16 +798,19 @@ def user_ldap_unlink(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     title = f"Repasser le compte de {account.full_name} en compte local\u00a0?"
-    if account.is_local:
+    if account.auth_source != Source.LDAP:
+        # Compte local, ou compte Microsoft (il a sa propre page : administration/views_oidc.py). Même règle que le
+        # bouton de la fiche (can_ldap_unlink).
+        refusal = account_services.ALREADY_LOCAL if account.is_local else "Ce compte n'est pas relié à l'annuaire."
         if request.method == "POST":
-            messages.info(request, account_services.ALREADY_LOCAL)
+            messages.info(request, refusal)
             return redirect(edit_url)
         return page(
             request,
             "administration/admin_user_ldap_unlink.html",
             "users",
             title,
-            refusal=account_services.ALREADY_LOCAL,
+            refusal=refusal,
             edit_url=edit_url,
         )
     if request.method == "POST":
@@ -1273,6 +1323,7 @@ MAIL_KIND_LABELS = {
     "staff_password_reset": "Réinitialisation de mot de passe",
     "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
     "staff_recovery_code_used": "Code de secours utilisé (information de l'agent)",
+    "staff_oidc_welcome": "Activation d'un compte Microsoft",
     "teacher_bulk_cancelled": "Annulation en masse (professeur)",
 }
 
@@ -1440,6 +1491,12 @@ EVENT_LABELS = {
     "ldap_config_error": "Configuration de l'annuaire fautive",
     "ldap_identity_mismatch": "Identité relue dans l'annuaire différente",
     "ldap_check_bind": "Essai d'un mot de passe d'annuaire (diagnostic)",
+    # Connexion par le compte Microsoft de la collectivité (docs/cadrage/06-connexion-oidc.md, section 5)
+    "admin_oidc_relinked": "Compte relié à un autre compte Microsoft",
+    "oidc_unavailable": "Service de connexion Microsoft injoignable",
+    "oidc_config_error": "Configuration de la connexion Microsoft fautive",
+    "oidc_token_invalid": "Jeton de connexion Microsoft refusé",
+    "oidc_identity_mismatch": "Activation avec un autre compte Microsoft",
     "admin_blocklist_added": "Adresse ou domaine bloqué",
     "admin_blocklist_removed": "Adresse ou domaine débloqué",
     "public_booking_blocked": "Réservation en ligne refusée (liste de blocage)",
@@ -1579,6 +1636,8 @@ def detail_lines(detail, agent_names):
                 if field == "auth_source":
                     old, new = SOURCE_LABELS.get(old, old), SOURCE_LABELS.get(new, new)
                 label = FIELD_LABELS.get(field, field)
+                if field == "external_id" and any(str(value).startswith(("oid:", "sub:")) for value in (old, new)):
+                    label = "Identifiant du compte Microsoft"  # source « oidc » (docs/cadrage/06-connexion-oidc.md)
                 lines.append(f"{label}{NBSP}: {format_value(old)} → {format_value(new)}")
         elif key == "by" and isinstance(value, int):
             lines.append(f"Par{NBSP}: {agent_names.get(value, f'agent n°{value}')}")

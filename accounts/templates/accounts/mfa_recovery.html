@@ -22,7 +22,7 @@ Connexion avec un compte local, étape 2 : un code de secours à la place du cod
     <p class="login-footer">
       <a class="link-action" href="{% url 'accounts:mfa_verify' %}">Utiliser plutôt le code de l'application</a><br>
       Plus de code de secours&nbsp;? Contactez votre administrateur&nbsp;: il pourra réinitialiser votre double authentification.<br>
-      <a class="link-action" href="{% url 'accounts:login' %}">Recommencer la connexion</a>
+      <a class="link-action" href="{% url restart_url|default:'accounts:login' %}">Recommencer la connexion</a>
     </p>
   </div>
 </div>

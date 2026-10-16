@@ -32,3 +32,25 @@ secret TOTP de démonstration), `E2E_OUT` (dossier des captures).
 
 Les comptes et le secret TOTP de démonstration viennent de `manage.py seed_demo`
 (interdit en production). Ne jamais lancer ce test contre la production.
+
+## Connexion par le compte Microsoft (OIDC), contre le faux fournisseur
+
+`oidc.cjs` vérifie dans Chromium ce que les tests Django ne voient pas : la directive CSP `form-action` de la page
+du bouton laisse partir la redirection vers le fournisseur, le témoin de session (`SameSite=Lax`) revient avec le
+retour, et les pages ne présentent ni violation CSP ni violation d'accessibilité. Le fournisseur est le **faux**
+fournisseur des tests (`accounts/tests/oidc_provider.py`), lancé sur `https://localhost:8802` : le serveur ne
+contacte jamais Microsoft.
+
+```bash
+# depuis la racine du dépôt, base resco_e2e préparée comme ci-dessus
+.venv/bin/python e2e/faux_fournisseur_oidc.py 8802 &
+RESCO_ENV=dev RESCO_DB_NAME=resco_e2e RESCO_SITE_URL=http://127.0.0.1:8801 \
+  RESCO_OIDC_ISSUER=https://localhost:8802 RESCO_OIDC_CLIENT_ID=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee \
+  RESCO_OIDC_CLIENT_SECRET='SENTINELLE-SECRET-CLIENT-9Q~x' \
+  RESCO_OIDC_CA_FILE="$PWD/accounts/tests/oidc_data/ca.pem" \
+  .venv/bin/python manage.py runserver 127.0.0.1:8801 --noreload &
+cd e2e && node oidc.cjs
+```
+
+Le script crée puis supprime le compte `microsoft@demo.invalid`. Le navigateur accepte le certificat de test
+(`ignoreHTTPSErrors`) ; le serveur, lui, le vérifie avec l'autorité de test.
