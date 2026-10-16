@@ -7,6 +7,9 @@
 > **Lecteurs** : le porteur (non développeur), les agents qui écriront le code, la DSI et le RSSI de la collectivité.
 > **Ce document ne modifie aucun autre fichier du dépôt.** Les fichiers touchés par l'implémentation sont listés
 > à la section 20.
+> **Écarts d'implémentation** : le code final s'écarte de cette conception sur quelques points (budget au N-ième
+> essai, disjoncteur, résolution DNS, diagnostic, nginx…), relevés à l'**annexe E**. Là où ils divergent, le code fait
+> foi.
 
 ---
 
@@ -130,6 +133,8 @@
 | `deploy/install.sh`, `scripts/lib/release.sh` | `RESCO_TIMERS` énumère les minuteurs activés | le minuteur `ldap_check` est **facultatif**, activé à la main |
 | Fichiers de la tâche « licence » | `CHANGELOG.md`, `README.md`, `docs/cadrage/01-exigences.md`, `docs/cadrage/03-architecture.md`, `scripts/build_release.sh`, `THIRD-PARTY-NOTICES.md` sont **en cours de modification** (non validés) | toute écriture dans ces fichiers est reportée à la tâche T18, **après la fin** de la tâche licence |
 | Dépendances | 5 directes, 12 roues | 6 directes, 14 roues (+0,5 Mo) |
+
+> **Écart d'implémentation** : nginx a finalement été modifié (masquage du jeton du lien d'activation, annexe E, E9).
 
 ### 3.2 Pièges de `ldap3` 2.9.1 (tous neutralisés dans `accounts/directory.py`, tous couverts par un test)
 
@@ -313,6 +318,8 @@ La cause fine (catégorie AD, cause TLS) va **dans le journal** (liste blanche, 
 | Relecture de sa propre entrée impossible | I | oui | non | non (liaison acceptée) | `ldap_unavailable` (`reread_<code>`) | `ldap_unavailable` | « ne répond pas » |
 | Identifiant relu différent de l'identifiant épinglé | I | oui | non | non | `ldap_identity_mismatch` | `ldap_identity_mismatch` | « plus reconnu » |
 | Code consommé entre-temps par une autre requête | K | oui | non | non | `ldap_replay` | — | unique |
+
+> **Écarts d'implémentation** : disjoncteur d'une heure (message « indisponible », annexe E, E4), page « lien invalide » d'un lien d'activation (E10), expiration de l'étape d'activation (E11), refus du mot de passe rattaché au champ (E12).
 
 ---
 
@@ -573,6 +580,8 @@ d'observation d'AD). Illustration : S = 5, W = 30, N = 3, verrou 35 min : l'appl
 **Sous-codes d'AD** : en v1 **tout code 49 compte** (position pessimiste, simple). Si la recette confirme que certains sous-codes (532, 773, 533, 701, 530, 775) n'incrémentent pas le
 compteur d'AD, on les exemptera dans un tuple de la fonction de traduction (changement d'une ligne) : un agent au mot de passe expiré ne sera plus suspendu inutilement.
 
+> **Écart d'implémentation** : au N-ième mot de passe, la suspension complète est posée dès la transaction 1 (annexe E, E1).
+
 ### 8.4 Déblocage par un administrateur
 
 `services.unlock` : pour tout compte `failed_logins = 0`, `locked_until = NULL` (inchangé) ; pour un compte annuaire en plus `ldap_locked_until = NULL` et
@@ -580,6 +589,9 @@ compteur d'AD, on les exemptera dans un tuple de la fonction de traduction (chan
 L'agent a donc **un seul** essai après un déblocage ; s'il se trompe, la suspension revient (à documenter dans le guide administrateur).
 Le bouton « Débloquer » (`can_unlock`) s'affiche si un verrou de code **ou** `ldap_locked_until` est dans le futur, ou si `failed_logins > 0` ; **jamais** à cause de
 `ldap_failures` seul (sinon il resterait affiché après un déblocage à N − 1).
+
+> **Écart d'implémentation** : le déblocage ne lève pas le bail d'un échange en cours (annexe E, E2). Il lève en revanche la suspension posée d'avance
+> pendant l'échange du N-ième mot de passe : dans ce seul cas, deux liaisons peuvent être en vol pour un compte (N + 1 mots de passe, comme R11).
 
 ### 8.5 Ce que la conception ne fait volontairement PAS
 
@@ -639,6 +651,8 @@ Soumise à la limite d'envois d'e-mails (`allow_mail_action`). C'est la réponse
 
 `services.switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=None, request=None)` s'exécute dans `transaction.atomic()` avec `select_for_update` sur le compte, écrit des `update_fields`
 **explicites** (`password`, `auth_source`, `external_id`, `failed_logins`, `locked_until`, `ldap_failures`, `ldap_locked_until`, plus les champs TOTP si `reset_mfa`), puis `end_sessions`, puis l'e-mail ; il refuse (`ValueError`) un administrateur vers l'annuaire.
+
+> **Écart d'implémentation** : une re-liaison à la même entrée applique la règle du déblocage au lieu de remettre les compteurs à zéro (annexe E, E3).
 
 ### 9.6 Garde-fous
 
@@ -733,11 +747,15 @@ Les délais de `ldap3` ne bornent ni la boucle sur les adresses d'un nom ni la r
 5. Seul un détenteur du second facteur peut déclencher une tentative réseau : **un attaquant anonyme ne peut plus figer les trois processus** (qui servent aussi les familles). Un annuaire en panne et des agents qui réessaient restent un risque d'exploitation, d'où les mesures 1 à 4 et le disjoncteur.
 6. Recette obligatoire : « couper le DNS vers le contrôleur puis tenter 10 connexions avec un code valable : le site public reste réactif ».
 
+> **Écart d'implémentation** : la résolution DNS est bornée par l'application elle-même, `RES_OPTIONS` ne suffisant pas (annexe E, E6).
+
 ### 12.3 Disjoncteurs par processus (D15)
 
 Deux états en mémoire : `unavailable` (30 s) et `service_rejected` / `misconfigured` (1 h). Ils sont **remis à zéro** par un redémarrage, un `reload` et le recyclage des processus (`--max-requests 1000`) : jusqu'à trois tentatives de plus (une par processus) contre un compte de service refusé après une
 correction. C'est voulu après correction du mot de passe du compte de service (inutile de redémarrer deux fois) ; si le seuil de verrouillage du compte de service est ≤ 3, la DSI doit l'exempter (question 7).
 Une base de données comme mémoire commune a été écartée : sans attaquant anonyme capable de déclencher le réseau, elle n'apporte que du code.
+
+> **Écart d'implémentation** : un seul disjoncteur par processus, qui garde le statut de la panne qui l'a ouvert (annexe E, E4 et E5).
 
 ### 12.4 Visibilité pour l'administrateur et la supervision
 
@@ -811,11 +829,15 @@ Ne sont **jamais** journalisés : mot de passe, DN, URI, texte d'une exception, 
 **Minuteur facultatif** : `deploy/systemd/resco-ldap-check.service` (`oneshot`, même durcissement que `resco-scheduler.service`, `ExecStart=... manage.py ldap_check --silencieux`) et `resco-ldap-check.timer` (quotidien). Ils sont **installés mais non activés** ;
 l'activation fait partie de la mise en service (16.1). `RESCO_TIMERS` (`scripts/lib/release.sh`) n'est pas modifié.
 
+> **Écart d'implémentation** : la recherche d'essai (étape 6) échoue si le filtre ne retient aucune entrée (annexe E, E7).
+
 ---
 ## 15. Stratégie de tests
 
 Principe : **la logique se teste avec des simulations, le protocole et le TLS avec un vrai serveur, les particularités d'Active Directory avec un faux annuaire écrit à la main**, et la recette finale se fait sur l'annuaire réel de la DSI.
 Aucun test existant n'est modifié (sauf une ligne ajoutée à `administration/tests/admin_helpers.py`) ; tout est ajouté. La classe de base des tests LDAP appelle `directory.reset_state()` dans `setUp` et `tearDown` (le module garde des disjoncteurs en mémoire).
+
+> **Écart d'implémentation** : une seconde ligne existante est modifiée, comme le demande T10, dans `reports/tests/test_export_all.py` (annexe E, E16).
 
 ### 15.1 Couche 1 : simulations (CI normale, sans réseau)
 
@@ -1251,6 +1273,35 @@ Aucun constat n'a été jugé faux dans son principe ; deux précisions factuell
 | Dépendances | `ldap3` (pure Python, LGPL), `pyasn1` (BSD) ; confinées dans un seul fichier |
 | Hébergement | VM Debian 13 hébergée par la DSI, accessible depuis Internet |
 | Correspondants | à compléter : porteur, exploitant, DSI, RSSI, DPO |
+
+---
+
+## Annexe E : écarts entre la conception et l'implémentation
+
+Relevés lors de la revue du code final (16 octobre 2026). Les décisions de la conception ne sont pas réécrites : cette
+annexe dit seulement où le code s'en écarte, et pourquoi. **Là où ils divergent, c'est le code qui fait foi**, avec
+[annuaire-ldap.md](../exploitation/annuaire-ldap.md) (valeurs et procédures) et
+[reprise-developpeur.md](../reprise-developpeur.md) (pièges du code).
+
+| Id | Sections touchées | Ce que dit la conception | Ce que fait le code | Pourquoi |
+|---|---|---|---|---|
+| E1 | D5, 8.2 (ligne 10), 8.3 | Transaction 1 : bail de 15 s ; la suspension est posée en transaction 2, au multiple de N. Plantage : « l'incrément reste et le bail expire seul » | Si ce mot de passe est le **N-ième**, la transaction 1 pose **d'avance la suspension complète** (`lock_policy()`), à la place du bail (`_LdapLease.suspends`). Transaction 2 : refus ou sort inconnu (`counts_as_failure`) = suspension gardée, reposée si un administrateur l'a levée pendant l'échange, jamais raccourcie ; mot de passe accepté ou erreur antérieure à l'envoi = suspension levée (comme le bail). Plantage, erreur de base en transaction 2, échange plus long que le bail : l'incrément reste, et le bail expire seul ou la suspension posée d'avance reste | Avec la transaction 2 seule, un processus tué, une base coupée ou un échange de plus de 15 s pendant le N-ième essai laissaient partir jusqu'à 2N mots de passe. D5 tient désormais dans tous ces cas. Effet visible : pendant l'échange du N-ième mot de passe, une requête simultanée lit « suspendu jusqu'à HH:MM » (et non « pour quelques secondes »), et la fiche affiche la suspension et « Débloquer », même si ce mot de passe est finalement accepté (elle est alors levée). Si N = 1 (S = 3), c'est le cas de chaque tentative |
+| E2 | 8.4, R11 | `unlock` : `ldap_locked_until = NULL` | `ldap_locked_until = NULL`, **sauf le bail d'un échange en cours** (échéance dans les 15 s qui viennent) ; une date déjà passée est toujours effacée (`services._give_back_one_ldap_try`) | Lever le bail laissait partir une seconde liaison pendant la première (N + 1 refus). Risque résiduel, comme R11 : « Débloquer » ou « Relier de nouveau » (même entrée, E3) pendant l'échange du N-ième mot de passe (de **chaque** mot de passe si N = 1) lève la suspension posée d'avance (E1), qui ne se distingue pas d'une vraie suspension : une seconde liaison peut alors partir pendant la première, et l'invariant « une liaison en vol par compte » (8.3) n'est pas tenu dans ce cas. Cela fait N + 1 mots de passe, autant qu'un déblocage normal (chaque clic rend un essai, rien de plus) |
+| E3 | 9.3, 9.5 (re-liaison) | Re-liaison : « compteurs remis à zéro » | Re-liaison à la **même** entrée : règle du déblocage (`ldap_failures = min(f, N − 1)`, suspension levée sauf bail en cours, E2). Autre entrée : remise à zéro. La page « Relier de nouveau » le dit, avec la même condition que le message de « Débloquer » (« si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe est rendu ») | Relier de nouveau à la même entrée donnait N nouveaux essais alors que le compteur de l'annuaire n'avait pas bougé (contraire à 8.4). Risque résiduel, non traité : l'aller-retour « Repasser en local » puis « Relier » remet toujours le compteur à zéro (consigne : « Débloquer » ou attendre la fin de la suspension ; guide de l'administrateur, §2.6) |
+| E4 | 4.4, 4.5, 7.1 (statut `unavailable`), 7.2 étape 4, 12.1, 13.1, 16.4 | Disjoncteur ouvert : `unavailable`, `detail=breaker`, message « ne répond pas », `ldap_unavailable` | Le disjoncteur renvoie le **statut de la panne qui l'a ouvert ou prolongé**, avec `detail=breaker` : disjoncteur de 30 s = `unavailable` (« ne répond pas », `ldap_unavailable` cause `breaker`) ; disjoncteur d'une heure = `service_rejected` (`ldap_service_rejected` étape `breaker`, `login_failed` motif `ldap_service_rejected`) ou `misconfigured` (`ldap_config_error` problème `breaker`, motif `ldap_misconfigured`), message « momentanément indisponible. Prévenez votre administrateur. ». `counts_as_failure` reste faux ; `breaker` était déjà une valeur de la liste blanche de `detail` (il devient aussi une valeur de `step` et de `problem`) | Pendant l'heure qui suit un refus du compte de service ou une base fautive, l'agent lisait « réessayez dans quelques minutes » et le journal ne parlait que de `ldap_unavailable`, ce qui égarait le dépannage |
+| E5 | 12.3, 7.1 (`reset_state`) | « Deux états en mémoire » (30 s et 1 h) | **Un seul** disjoncteur par processus : l'échéance `_blocked_until`, portée par `_trip()` à la plus lointaine des deux, et le statut retenu `_blocked_status` (E4) ; `reset_state()` remet tout à zéro | Équivalent pour le comportement (ouvert si l'un des deux états l'est = ouvert jusqu'à la plus lointaine échéance), avec moins de code |
+| E6 | D15, 12.2 (points 3 et 4), 12.1 (« DNS muet »), R12, annexe C (C5) | Résolution DNS bornée par `/etc/hosts` (recommandé) et `RES_OPTIONS=timeout:1 attempts:2` ; pire cas d'environ 15 s | Mesuré avec un vrai DNS muet : `ldap3` appelle la résolution jusqu'à 4 fois par ouverture, `RES_OPTIONS` ne la borne pas (8 s avec un serveur DNS muet, 24 s avec trois, 48 s avec une ligne `search`). L'application résout donc **elle-même** le nom du contrôleur (`directory._resolve_within`), dans un fil abandonné au bout de `min(3 s, reste du budget)`, avant chaque connexion (compte de service, puis agent) ; un seul fil par processus (tant que le précédent est bloqué : refus immédiat). Échec : `unavailable`, cause `dns`, sans compter d'échec, disjoncteur de 30 s. `/etc/hosts` reste recommandé ; `RES_OPTIONS` ne fait que raccourcir la résolution abandonnée | Le budget de 10 s n'était pas tenu : un DNS muet figeait un processus gunicorn, qui sert aussi les familles. Résidu accepté : la bibliothèque refait la résolution sans borne ; si le DNS tombe dans les millisecondes qui séparent les deux, ce cas n'est pas borné (`/etc/hosts` le supprime) |
+| E7 | 14 (étape 6), 3.2 (P20), annexe C (B17) | Recherche d'essai : « base trouvée, filtre accepté » ; une erreur de syntaxe du filtre est détectée côté client | La recherche d'essai n'est réussie que si elle retient **au moins une entrée** (ou atteint la limite de taille). Code 0 sans entrée : **échec**, « le filtre ne retient AUCUNE entrée (groupe d'admission vide ou mal nommé, base, ou droits de lecture du compte de service à vérifier) : tous les agents seraient refusés », code de sortie 1. Un groupe encore vide à la mise en service donne donc aussi un échec (voulu) : il doit compter au moins un membre, le compte de test de la DSI, avant le premier `ldap_check` | Un groupe d'admission renommé ou mal écrit, une base vide ou un filtre mal formé que la bibliothèque laisse partir (par exemple `(=x)` : toutes les erreurs de syntaxe ne sont pas détectées côté client) faisaient refuser tous les agents (« plus reconnu ») sans aucun événement d'alerte, avec un diagnostic, un minuteur et un `/sante` au vert |
+| E8 | D15, 7.4 | Causes réseau et TLS en liste blanche | Nom à deux adresses : `ldap3` regroupe les échecs des adresses dans une seule exception ; chaque tentative est classée, et une cause TLS l'emporte quel que soit l'ordre des adresses (sinon, celle de la première) | Un certificat expiré ou une autre autorité étaient classés `network` (« port fermé, pare-feu ») dès que le nom avait deux adresses |
+| E9 | 3.1 (ligne nginx), D11 | « nginx : aucune modification » | `deploy/nginx/resco-http.inc` : la table `$resco_uri_masque` masque aussi `/gestion/connexion-annuaire/activation/<uid>/<jeton>/` ; `core/logging.py` de même ; `resco-locations.inc` : commentaire seulement | Le jeton du lien d'activation (qui, avec le mot de passe de domaine, permet d'enregistrer un téléphone) était écrit en clair dans les journaux. `upgrade.sh` ne recopie pas la configuration nginx : geste manuel à la mise à jour (`mise-a-jour.md`, §11). Risque résiduel accepté : le journal d'**erreurs** nginx garde le jeton sur un refus 429 (lisible par `root` et `adm` seulement) |
+| E10 | 4.3 (point 1) | Lien d'activation invalide : « la page « lien invalide » existante » | Pour un lien d'activation (`purpose = ldap_activation`, jamais selon l'état du compte), la page propose « Connexion avec l'annuaire » et de demander un nouvel e-mail d'activation à l'administrateur, au lieu de « Recevoir un nouveau lien » ; les liens locaux sont inchangés | « Recevoir un nouveau lien » mène à « Mot de passe oublié », qui n'envoie rien à un compte de l'annuaire |
+| E11 | 4.3 (point 3) | Après l'activation, `mfa_setup` « exactement comme après une invitation locale » | Si l'étape intermédiaire (5 min) expire pendant une activation par l'annuaire (fonction active, compte de l'annuaire actif), l'agent est renvoyé vers `accounts:ldap_login` avec `LDAP_ACTIVATION_EXPIRED_MESSAGE` (« Votre activation a expiré. […] rouvrez le lien reçu par e-mail […] ») ; autres cas inchangés | La page locale lui demandait un mot de passe qu'il n'a pas. Non fait (facultatif) : le lien « Annuler et revenir à la connexion » de `mfa_setup.html` mène toujours à la page locale |
+| E12 | 4.4, 4.5 | Messages précis après le code, sans précision sur leur place | Le refus du mot de passe par l'annuaire (après un code ou un lien valable) est rattaché au champ « Mot de passe de votre session » (erreur liée au champ, lien du résumé) ; les autres messages restent généraux | Accessibilité (erreurs liées aux champs, `mesures.md` §3.11) |
+| E13 | 11.2, 9.5 | Gardes des vues de mot de passe local pour un compte non local | Si le compte est relié à l'annuaire **pendant** l'enregistrement d'un mot de passe local, la base le refuse (contrainte) : invitation et réinitialisation affichent la page « lien non valable », `password_change` affiche « Votre mot de passe est géré par l'annuaire… » et renvoie à l'accueil | Cette course donnait une erreur 500 et un journal `django.request` qui citait la ligne refusée |
+| E14 | 9.7 (journal d'administration) | Libellés du détail `source` | « Mode de connexion : … » seulement pour les valeurs `local` et `ldap` ; toute autre valeur (`createadmin`) s'affiche « source : … », comme avant | L'événement « Premier administrateur créé » affichait « Mode de connexion : createadmin » |
+| E15 | D17, 12.4 | Avertissement `resco.W101` affiché par les contrôles de Django | Les unités `resco-scheduler.service` et `resco-purge.service` lancent leur commande avec `--skip-checks` : les tâches planifiées ne répètent pas `resco.W101` ; `install.sh`, `upgrade.sh`, `check --deploy` et `ldap_check` le montrent toujours | Sinon l'avertissement revenait chaque minute dans le journal |
+| E16 | O2, introduction du §15, 20.5 ; T10 | « Aucun test existant modifié (sauf une ligne de `admin_helpers.py`) » ; mais T10 demande d'« adapter le test qui compare l'ensemble exact des clés » | Deux tests existants touchés, d'une ligne chacun : `CONFIRM_ROUTES` de `admin_helpers.py`, et l'ensemble des clés d'un compte de `reports/tests/test_export_all.py` (ajout de `auth_source`) | Contradiction interne de la conception (T10 contre O2) : l'export contient désormais `auth_source`, le test ne peut pas passer sans cette ligne. À porter par le chef de projet dans O2, au §15 et en 20.5 |
+| E17 | D2, 12.1 | Fonction absente : « aucune route (404), aucun lien, texte » | Les pages d'administration « Relier à l'annuaire » (explication sans formulaire) et « Repasser en local » répondent même fonction désactivée ; la fiche d'un compte resté relié garde son mode et l'action « Repasser en local » | Sortie de secours voulue (12.1) ; les tests existants de `CONFIRM_ROUTES` ouvrent ces pages |
 
 ---
 

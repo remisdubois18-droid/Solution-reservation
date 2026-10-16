@@ -17,9 +17,23 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > **Deux lots à ne pas livrer ensemble.** La licence (ENF-02) est nécessaire à l'ouverture au public. La connexion
 > par l'annuaire est livrée dans la **version qui suit l'ouverture** (décision D21 de
 > `docs/cadrage/05-connexion-annuaire.md`) et rien ne doit être déployé, même inactif, avant la porte G0 (réponses
-> écrites de la DSI et du RSSI). La version d'ouverture se construit donc sans le lot « annuaire » (par exemple
-> depuis le commit `2c91775`, le dernier avant ce lot, ou sur une branche qui ne le contient pas), et ce lot reçoit
-> sa propre version, avec sa rubrique « Mise à jour » ci-dessous.
+> écrites de la DSI et du RSSI). La version d'ouverture se construit donc sans le lot « annuaire », sur une branche
+> qui part du commit `2c91775` (le dernier avant ce lot) **et à laquelle on ajoute les deux corrections de
+> documentation sans lien avec l'annuaire** marquées « (lot ouverture) » sous « Corrigé » : le démarrage rapide de
+> `README.md` (le commentaire « # 2. Mode développement… » et la ligne `export RESCO_ENV=dev …`, puis le paragraphe
+> « En mode développement (`RESCO_ENV=dev`)… Sans `RESCO_ENV`… » ; pas la phrase sur le banc `scripts/banc-ldap/`
+> ni les autres mentions de l'annuaire) et la seule ligne `RESCO_ENV` du tableau de
+> `docs/exploitation/configuration.md`. Ces corrections ne sont dans aucun commit séparé (elles sont mêlées au lot
+> « annuaire » dans `79b48cc`) : elles se reportent à la main, dans un commit propre à la branche d'ouverture, **avec
+> leurs deux entrées « (lot ouverture) »**, à recopier sous « Corrigé » dans le `CHANGELOG.md` de cette branche.
+> **Laissée volontairement au lot « annuaire »** : la correction de documentation sur le masquage des jetons dans le
+> journal de l'application (entrée « Corrigé » sans la mention « (lot ouverture) »). Elle est sans lien avec
+> l'annuaire, mais ses passages sont mêlés à ceux du lien d'activation, et l'erreur qu'elle corrige ne va que dans le
+> sens prudent : à `2c91775`, les documents annoncent encore ces jetons en clair dans le journal `django.request`, et
+> un filtre comme mesure à prendre, alors que le filtre `core/logging.py` les masque déjà. À l'ouverture, dites-le au RSSI : la
+> limite n° 6 de `docs/securite/mesures.md` est déjà traitée pour le journal de l'application ; seul le journal
+> d'**erreurs** de nginx peut encore citer un jeton. Ce lot « annuaire » reçoit ensuite sa propre version, avec sa
+> rubrique « Mise à jour » ci-dessous.
 
 ### Ajouté
 
@@ -29,7 +43,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `LICENSE`, `THIRD-PARTY-NOTICES.md` et `docs/juridique` sont inclus dans l'archive de livraison.
 - **Connexion des agents par l'annuaire de la collectivité (LDAP / Active Directory), facultative** (EF-10,
   conception `docs/cadrage/05-connexion-annuaire.md`). La fonction **n'existe pas** tant que `RESCO_LDAP_URI` est
-  vide : aucune page, aucun lien, aucun choix dans l'administration, rien dans `/sante`.
+  vide : pages de connexion par l'annuaire absentes (404), aucun lien ni texte sur les pages de connexion, aucun choix
+  de mode à la création d'un compte, rien dans `/sante`. Seule exception voulue : un compte resté relié à l'annuaire
+  garde son mode affiché et l'action « Repasser en local ».
   - Mode de connexion choisi compte par compte (`local` ou `ldap`). Page « Connexion avec l'annuaire »
     (`/gestion/connexion-annuaire`) : adresse, mot de passe de session et code de double authentification en un
     seul envoi. Première connexion par un lien d'activation reçu par e-mail. La page de connexion locale ne change
@@ -60,13 +76,28 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   exactement une roue par paquet épinglé, et chaque paquet doit figurer dans l'inventaire de
   `THIRD-PARTY-NOTICES.md` (sinon la construction échoue) ; le banc OpenLDAP de test n'entre plus dans l'archive
   d'installation (il reste dans l'archive source).
-- `deploy/systemd/resco.service` : `RES_OPTIONS=timeout:1 attempts:2`, pour borner la durée de la résolution DNS
-  (utile seulement à la connexion par l'annuaire).
+- `deploy/systemd/resco.service` : `RES_OPTIONS=timeout:1 attempts:2` (utile seulement à la connexion par
+  l'annuaire). C'est l'application qui borne la résolution du nom du contrôleur (3 secondes au plus) ; cette option
+  raccourcit seulement la résolution abandonnée, qui se termine en arrière-plan.
+- `deploy/systemd/resco-scheduler.service` et `resco-purge.service` : la commande est lancée avec `--skip-checks`. Les
+  avertissements `resco.W101` d'un réglage d'annuaire fautif ne sont plus répétés chaque minute (ou chaque nuit) dans
+  le journal ; ils restent affichés par `install.sh`, `upgrade.sh`, `resco-manage check --deploy` et `ldap_check`.
+- `deploy/nginx/resco-http.inc` : le jeton du lien d'activation des comptes de l'annuaire
+  (`/gestion/connexion-annuaire/activation/…`) est masqué dans le journal d'accès, comme ceux des invitations ;
+  `resco-locations.inc` : commentaire seulement.
 
 ### Corrigé
 
-- `README.md` : le démarrage rapide définit `RESCO_ENV=dev` (sans cette variable, l'application démarre en mode
-  production et exige une clé secrète).
+- (lot ouverture) `README.md` : le démarrage rapide définit `RESCO_ENV=dev` (sans cette variable, l'application démarre
+  en mode production et exige une clé secrète).
+- (lot ouverture) `docs/exploitation/configuration.md` : `RESCO_ENV` absente vaut `production`, et une valeur inconnue
+  empêche le site de démarrer (le document disait encore `dev` par défaut, et une faute de frappe traitée comme un
+  poste de développement).
+- Documentation du masquage des jetons (sans lien avec l'annuaire, mais laissée à ce lot : voir la note ci-dessus) :
+  le journal de l'application masque déjà les jetons des liens personnels, invitations et réinitialisations (filtre
+  `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). `docs/exploitation/supervision.md` (§8.1),
+  `docs/securite/mesures.md` (§2 et limite n° 6 du §5) et le piège « Jeton dans les journaux » de
+  `docs/reprise-developpeur.md` les disaient encore en clair dans le journal `django.request`, avec un filtre à écrire.
 
 ### Sécurité
 
@@ -75,15 +106,20 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   elle seule le verrouillage d'un compte dans l'annuaire ; mot de passe d'annuaire jamais conservé ; TLS vérifié
   par la seule autorité de la DSI (LDAPS, ou StartTLS imposé avant tout envoi), nom du contrôleur exigé dans le
   certificat ; deux contraintes de base de données : aucun mot de passe local utilisable pour un compte de
-  l'annuaire, administrateur toujours local.
+  l'annuaire, administrateur toujours local. Le jeton du lien d'activation n'est écrit en clair ni dans le journal de
+  l'application ni dans le journal d'accès nginx.
 - `pyasn1` borné à `>=0.6.4` : les versions antérieures sont visées par des avis de sécurité de 2026.
 
 ### Mise à jour
 
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.
-- Aucune variable à ajouter : sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs. `resco.service` est
-  réinstallé par `upgrade.sh` (nouvelle ligne `RES_OPTIONS`). Les unités `resco-ldap-check.*` ne sont **pas**
+- Aucune variable à ajouter : sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs. `resco.service`,
+  `resco-scheduler.service` et `resco-purge.service` sont réinstallés par `upgrade.sh` (nouvelle ligne `RES_OPTIONS`,
+  option `--skip-checks`). **Configuration nginx** : `upgrade.sh` signale le changement de `resco-http.inc` mais ne le
+  recopie pas ; reportez-le dans `/etc/nginx/snippets/` puis `nginx -t && systemctl reload nginx`, **avant** de
+  renseigner `RESCO_LDAP_URI` (`docs/exploitation/mise-a-jour.md`, §11 ; gardez votre `resco-locations.inc`, qui ne
+  change que par un commentaire). Les unités `resco-ldap-check.*` ne sont **pas**
   copiées par `install.sh` ni par `upgrade.sh` : elles se copient à la main à la mise en service de l'annuaire
   (`docs/exploitation/annuaire-ldap.md`, §8 et §11).
 - **Retour arrière** vers une version sans l'annuaire (détail : `docs/exploitation/mise-a-jour.md`, §11). Avant le

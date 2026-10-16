@@ -248,8 +248,9 @@ Si l'application refuse :
 
 #### Reconnaître un compte de l'annuaire
 
-- Dans la **liste des comptes**, la mention « Connexion par l'annuaire » s'affiche sous le nom. Le filtre « État »
-  propose « Invitation ou activation en attente » et « Verrouillés » (qui compte aussi les accès suspendus).
+- Dans la **liste des comptes**, la mention « Connexion par l'annuaire » s'affiche dans la colonne « État », sous la
+  ligne « Double authentification ». Le filtre « État » propose « Invitation ou activation en attente » et
+  « Verrouillés » (qui compte aussi les accès suspendus).
 - Sur la **fiche du compte**, rubrique « État du compte » :
   - **Mode de connexion** : « Annuaire de la collectivité (entrée objectGUID:1a2b3c4d…) ». Seul le début de
     l'identifiant de l'entrée s'affiche ; c'est normal ;
@@ -295,6 +296,12 @@ derrière l'entrée a peut-être changé. Laissez-la cochée en cas de doute ; e
 enregistrera de nouveau son téléphone. Décochez-la seulement si vous êtes sûr qu'il s'agit de la même personne (par
 exemple lors d'une migration annoncée par la DSI).
 
+Si l'entrée trouvée est **celle qui était déjà reliée**, le compteur d'essais de l'annuaire n'est pas remis à zéro :
+si l'accès par l'annuaire était suspendu, **un seul** nouvel essai de mot de passe est rendu, comme par « Débloquer le
+compte » (la page « Ce qui va se passer » le rappelle) ; sinon, l'agent ne gagne aucun essai.
+Relier de nouveau n'est donc pas un moyen de rendre plusieurs essais à un agent suspendu. Une autre entrée, elle,
+repart de zéro.
+
 > **Vérifiez l'identité** avant de relier un compte à une entrée recréée : une adresse peut avoir été donnée à une
 > autre personne. Appelez l'agent, ou demandez confirmation écrite à la DSI.
 
@@ -316,6 +323,11 @@ réactivé.
 
 Cette action reste possible même si la DSI a arrêté la connexion par l'annuaire : c'est la sortie de secours pour les
 comptes restés reliés.
+
+> N'utilisez pas « Repasser en compte local » puis « Relier à l'annuaire » pour lever une suspension : cet aller-retour
+> remet le compteur d'essais à zéro, alors que celui de l'annuaire, lui, ne l'est pas (risque de verrouiller le compte
+> de la personne dans toute la collectivité). Après une suspension, utilisez « Débloquer le compte », ou attendez la fin
+> de la suspension.
 
 #### Débloquer un compte de l'annuaire : un seul essai
 
@@ -340,7 +352,11 @@ Avant de débloquer :
 3. Sinon, débloquez, ou laissez la suspension se terminer seule à l'heure affichée.
 
 « L'accès par l'annuaire est suspendu pour quelques secondes » (vu par l'agent) n'est pas un blocage : une autre
-tentative est en cours. Il suffit de patienter.
+tentative est en cours. Il suffit de patienter. Le dernier essai autorisé est un cas à part : pendant les quelques
+secondes où l'annuaire le vérifie, la suspension est déjà posée (l'agent qui clique deux fois lit « suspendu jusqu'à
+HH:MM », et la fiche affiche la suspension et « Débloquer le compte »). Si ce mot de passe est accepté, la suspension
+est levée aussitôt : rechargez la fiche avant de débloquer. Si vous débloquez pendant ces quelques secondes, un second
+essai peut partir en même temps que le premier : c'est l'essai rendu par le déblocage, rien de plus.
 
 #### Téléphone perdu ou changé
 
@@ -353,8 +369,13 @@ nouveau téléphone. Vérifiez son identité avant de confirmer.
 Action **« Renvoyer l'e-mail d'activation »** sur la fiche (elle n'apparaît que tant que l'activation est en attente).
 Les anciens liens restent valables jusqu'à leur expiration.
 
-Si l'agent voit « Ce lien n'est plus valable », le bouton « Recevoir un nouveau lien » de cette page ne lui enverra
-rien (il sert aux comptes locaux) : renvoyez-lui vous-même l'e-mail d'activation.
+Si l'agent voit « Ce lien n'est plus valable » en ouvrant un lien d'activation, la page lui dit de vous demander un
+nouvel e-mail d'activation, et lui propose la page « Connexion avec l'annuaire » au cas où son accès serait déjà
+activé : renvoyez-lui l'e-mail d'activation.
+
+Si l'agent est resté plus de 5 minutes sur la page du code QR pendant son activation, il est renvoyé vers « Connexion
+avec l'annuaire » avec le message « Votre activation a expiré […] » : il lui suffit de rouvrir le lien de l'e-mail,
+encore valable tant que l'activation n'est pas terminée.
 
 #### Départ d'un agent
 
@@ -411,8 +432,12 @@ un compte local, le peuvent. Ce sont les comptes de secours.
 | « Échec de connexion », Raison `no_password_yet` | Un compte sans mot de passe propre à l'application (invitation non acceptée, ou compte de l'annuaire) a été saisi sur la page « Connexion au conservatoire ». |
 | « Compte verrouillé (trop d'échecs) », avec « Mode de connexion : Annuaire de la collectivité » | L'accès par l'annuaire vient d'être suspendu. Sans cette mention, ce sont des codes de double authentification faux qui ont verrouillé le compte. |
 | « Mode de connexion modifié », « Compte relié de nouveau à l'annuaire » | Vos actions (ou celles d'un autre administrateur) sur la fiche. |
-| « Annuaire injoignable », « Compte de service refusé par l'annuaire », « Configuration de l'annuaire fautive », « Identité relue dans l'annuaire différente » | Incident de l'annuaire : prévenez la DSI ([incident.md, §9](../exploitation/incident.md#9-la-connexion-par-lannuaire-ne-fonctionne-plus)). Le nombre de ces lignes est plafonné : il ne compte pas les tentatives. |
+| « Annuaire injoignable », « Compte de service refusé par l'annuaire », « Configuration de l'annuaire fautive », « Identité relue dans l'annuaire différente » | Incident de l'annuaire : prévenez la DSI ([incident.md, §9](../exploitation/incident.md#9-la-connexion-par-lannuaire-ne-fonctionne-plus)). Le nombre de ces lignes est plafonné : il ne compte pas les tentatives. La valeur `breaker` (disjoncteur) signale une tentative refusée sans contacter l'annuaire, juste après la panne : la cause est dans la première ligne de la série (30 secondes pour une panne réseau, une heure pour un compte de service refusé ou un réglage fautif). |
 | « Essai d'un mot de passe d'annuaire (diagnostic) » | La DSI a testé un mot de passe avec `ldap_check`. S'il n'était pas annoncé, demandez-lui pourquoi. |
+
+La ligne « Mode de connexion : … » n'apparaît que pour un vrai mode de connexion (« Compte local » ou « Annuaire de la
+collectivité »). L'événement « Premier administrateur créé » (commande `createadmin` sur le serveur) affiche
+« source : createadmin », comme avant la connexion par l'annuaire.
 
 Liste complète des motifs : [annuaire-ldap.md, §14](../exploitation/annuaire-ldap.md#14-journal).
 

@@ -704,10 +704,13 @@ def user_ldap_link(request, pk):
     ]
     if relink:
         # Re-liaison à la même entrée : services.switch_auth_source applique la règle du déblocage (section 8.4).
+        # Le compteur de l'annuaire n'est pas remis à zéro : un seul essai rendu SI l'accès était suspendu (sinon
+        # l'agent garde au plus ses essais restants), comme le dit le message de « Débloquer le compte ».
         points[0] = (
             "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro. Si l'entrée "
-            "trouvée est celle déjà reliée, l'accès par l'annuaire est rendu comme par «\u00a0Débloquer le "
-            "compte\u00a0»\u00a0: un seul nouvel essai de mot de passe."
+            "trouvée est celle déjà reliée, le compteur de l'annuaire n'est pas remis à zéro\u00a0: si l'accès par "
+            "l'annuaire était suspendu, un seul nouvel essai de mot de passe est rendu, comme par «\u00a0Débloquer "
+            "le compte\u00a0»."
         )
         points[:0] = [
             "Le compte est relié à l'entrée trouvée\u00a0: l'ancienne entrée ne permet plus de se connecter.",

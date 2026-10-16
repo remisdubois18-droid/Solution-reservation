@@ -139,12 +139,12 @@ autre conception, et une nouvelle analyse.
 | E-mails de la file d'attente (destinataire, objet ; le **contenu** est effacé dès l'envoi) | **90 jours** après leur création, une fois envoyés, annulés ou en échec | Purge automatique chaque nuit |
 | Sessions (identifiants de session) | Expirent après 8 h ; supprimées chaque nuit ; **non sauvegardées** | `clearsessions` dans la purge nocturne |
 | Compteurs de limitation de débit (adresses IP), défis anti-robot | 2 jours au plus ; défis expirés supprimés | Purge automatique chaque nuit |
-| Journaux nginx (adresses IP, pas de jeton) | **14 semaines** par défaut (rotation hebdomadaire) [à valider ; au plus 12 mois] | `logrotate` |
+| Journaux nginx (adresses IP ; jetons masqués dans le journal d'accès, le journal d'erreurs pouvant exceptionnellement en citer un : [mesures.md](mesures.md), §5, n° 6) | **14 semaines** par défaut (rotation hebdomadaire) [à valider ; au plus 12 mois] | `logrotate` |
 | Journal systemd | Par défaut jusqu'à 10 % du disque ; durée à borner (ex. 6 mois) [à valider] | `journald.conf` |
 | Sauvegardes de la base | **35 jours** (quotidiennes) en local ; 48 heures pour les horaires ; **35 jours au plus** pour les sauvegardes « manuelle » et « avant mise à jour » (borne d'âge de `backup.sh`) ; les sessions ne sont pas sauvegardées ; durée de la copie externe [à fixer par la DSI] | Rotation par `backup.sh` ; copie externe : outil de la DSI |
 | Comptes d'agents | Tant que l'agent exerce ; compte **désactivé** au départ ; suppression [à définir] | Action de l'administrateur |
 | Identifiant d'entrée d'annuaire d'un compte | Tant que le compte est relié à l'annuaire ; **effacé** quand il repasse en compte local ; un compte désactivé le garde [à décider avec le DPO : repasser en local un compte désactivé efface l'identifiant] | Action de l'administrateur (« Repasser en local ») ; sauvegardes : comme la base |
-| Compteur et suspension de l'accès par l'annuaire | Durée du compte ; compteur remis à zéro à chaque connexion réussie et à chaque changement de mode de connexion ou de rattachement ; suspension levée à son échéance ou par l'administrateur | Automatique |
+| Compteur et suspension de l'accès par l'annuaire | Durée du compte ; compteur remis à zéro à chaque connexion réussie, à chaque changement de mode de connexion et à chaque rattachement à une autre entrée (un nouveau rattachement à la même entrée, comme un déblocage, ne rend qu'un essai) ; suspension levée à son échéance ou par l'administrateur | Automatique |
 | Nom affiché de l'entrée d'annuaire | **Non conservé** : le temps d'afficher le message de confirmation à l'administrateur (§4) | — |
 | Mot de passe d'annuaire | **Jamais conservé** : le temps de la requête, en mémoire | — |
 

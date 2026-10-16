@@ -150,6 +150,12 @@ def _give_back_one_ldap_try(fresh):
     PAS le bail d'un échange en cours (mot de passe en route vers l'annuaire, section 8.3) : sinon une seconde
     liaison pourrait partir pendant la première. Ce bail tombe seul à la fin de l'échange (LDAP_LEASE_SECONDS au
     plus). Une date déjà échue est toujours effacée.
+
+    Limite connue, documentée (annuaire-ldap.md §6.1, annexe E2 de la conception) : pendant l'échange du N-ième mot
+    de passe (de chaque mot de passe si N = 1), c'est la suspension complète qui est posée d'avance, et non un bail.
+    Elle ne se distingue pas ici d'une vraie suspension : elle est levée, et une seconde liaison peut partir pendant
+    la première. Cela fait N + 1 mots de passe, autant qu'un déblocage normal ; si le N-ième est refusé, la
+    suspension revient (accounts.authentication, transaction 2).
     """
     max_failures, _minutes = directory.lock_policy()
     fresh.ldap_failures = min(fresh.ldap_failures, max_failures - 1)

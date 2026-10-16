@@ -8,6 +8,8 @@
 - ZeroEntryFilterTests : une recherche d'essai qui ne retient AUCUNE entrée (groupe d'admission renommé, faute dans
   son DN, base vide, filtre « (=x) » que la bibliothèque laisse partir) est un ÉCHEC de ldap_check (code 1, minuteur
   quotidien en échec), et non « base trouvée, filtre accepté » : sinon tous les agents seraient refusés sans alerte.
+  ZeroEntryBancTests le vérifie sur le vrai serveur ; CiBancListTests vérifie que la tâche CI « banc-ldap » lance bien
+  chaque classe du banc (sinon elle ne tournerait nulle part en intégration continue).
 - GroupedSocketErrorTests : nom à deux adresses IPv4 (D15) : ldap3 regroupe les échecs de chaque adresse dans un
   seul LDAPSocketOpenError ; la cause TLS (certificat expiré, autre autorité…) doit rester visible, quel que soit
   l'ordre des adresses, au lieu d'un « network » qui enverrait l'exploitant vers l'équipe réseau.
@@ -19,14 +21,20 @@
 La preuve avec un VRAI serveur DNS muet (résolveur du système, ldap3 réelle) est dans test_directory_dns.py.
 """
 
+import importlib
+import pkgutil
+import re
 import ssl
 import threading
 import time
+import unittest
 from io import StringIO
+from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils.html import escape
 
 from accounts import directory
@@ -136,6 +144,8 @@ class ZeroEntryFilterTests(FakeDirectoryTestCase):
         self.assertEqual((last.name, last.level), ("recherche", directory.STEP_ERROR))
         self.assertIn("AUCUNE entrée", last.message)
         self.assertIn("tous les agents", last.message)
+        # Cause la plus probable à la mise en service : un groupe tout juste créé par la DSI, encore sans membre.
+        self.assertIn("groupe d'admission vide", last.message)
         self.assertNotIn("recette", [step.name for step in steps])  # le diagnostic s'arrête là
 
     def test_une_entree_retenue_recherche_reussie(self):
@@ -177,6 +187,36 @@ class ZeroEntryBancTests(BancMixin, TestCase):
         with self.banc.settings(RESCO_LDAP_USER_FILTER="(&(objectClass=person)(=x))"):
             steps = directory.diagnose()
         self.assertEqual((steps[-1].name, steps[-1].level), ("recherche", directory.STEP_ERROR))
+
+
+class CiBancListTests(SimpleTestCase):
+    """Dans la tâche CI principale, faute de serveur, les classes du banc (BancMixin) sont ignorées : seule la tâche
+    « banc-ldap » les lance, par une liste écrite à la main dans .github/workflows/ci.yml. Une classe oubliée dans
+    cette liste ne tourne nulle part en intégration continue (c'était le cas de ZeroEntryBancTests)."""
+
+    CI_STEP = "- name: Tests du module annuaire et des pages de connexion contre le banc"
+
+    def test_chaque_classe_du_banc_est_lancee_par_la_tache_banc_ldap(self):
+        ci_file = Path(settings.BASE_DIR) / ".github" / "workflows" / "ci.yml"
+        if not ci_file.exists():
+            self.skipTest("pas de .github/workflows/ci.yml (archive de livraison)")
+        text = ci_file.read_text(encoding="utf-8")
+        self.assertIn(self.CI_STEP, text)
+        step = text.split(self.CI_STEP, 1)[1].split("- name:", 1)[0]
+        labels = set(re.findall(r"accounts\.tests\.[\w.]+", step))  # modules ou classes lancés par l'étape
+        package = importlib.import_module("accounts.tests")
+        missing = []
+        for module_info in pkgutil.iter_modules(package.__path__):
+            module_name = f"accounts.tests.{module_info.name}"
+            module = importlib.import_module(module_name)
+            for name, value in vars(module).items():
+                if not (isinstance(value, type) and issubclass(value, BancMixin) and value.__module__ == module_name):
+                    continue
+                if not unittest.TestLoader().getTestCaseNames(value):
+                    continue  # classe de base sans test (BancTestCase, PrivateBancTestCase)
+                if module_name not in labels and f"{module_name}.{name}" not in labels:
+                    missing.append(f"{module_name}.{name}")
+        self.assertEqual(missing, [], "classes du banc absentes de la tâche CI « banc-ldap »")
 
 
 class GroupedSocketErrorTests(FakeDirectoryTestCase):

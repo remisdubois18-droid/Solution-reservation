@@ -85,16 +85,17 @@ aucune clé dans `/sante`, `ldap3` jamais importée.
 | `core/models.py`, `core/migrations/0002_staffuser_auth_source.py` | `StaffUser.AuthSource` (`local`, `ldap`), `auth_source`, `external_id` (`objectGUID:<uuid>` ou `entryUUID:<uuid>`), `ldap_failures`, `ldap_locked_until` ; quatre contraintes (identifiant unique, identifiant présent si et seulement si source `ldap`, mot de passe local inutilisable hors source `local`, administrateur = compte local) ; `is_local`, `is_invited`, `StaffUser.objects.invited()` ; `set_password` refusé hors source `local`. |
 | `core/security.py`, `core/views.py`, `core/context_processors.py` | `LDAP_INCIDENT_EVENTS` ; clé `checks.ldap_incidents_15min` de `/sante` (sans changer `status`) ; variable de gabarit `ldap_enabled`. |
 | `accounts/apps.py` | Contrôle Django `resco.W101` (avertissement, jamais une erreur : il bloquerait `migrate`) par problème de configuration. |
-| `accounts/directory.py` | `is_enabled`, `config_problems`, `lock_policy` (seule définition du budget N et de la durée de suspension), `lookup`, `find_entry`, `authenticate`, `diagnose`, `reset_state` ; fabrique de connexion durcie ; listes blanches de `detail`. |
-| `accounts/authentication.py` | `check_ldap_password(user, password) -> LdapAttempt` (`outcome`, `result`, `retry_at`), `LDAP_LEASE_SECONDS` ; `register_failure`, `consume_code`, `start_pre_mfa`, `complete_login` **inchangés**. |
+| `accounts/directory.py` | `is_enabled`, `config_problems`, `lock_policy` (seule définition du budget N et de la durée de suspension), `lookup`, `find_entry`, `authenticate`, `diagnose`, `reset_state` ; fabrique de connexion durcie ; résolution bornée du nom du contrôleur (`_resolve_within`) ; disjoncteur (`_trip`, `_breaker_result`) ; listes blanches de `detail`. |
+| `accounts/authentication.py` | `check_ldap_password(user, password) -> LdapAttempt` (`outcome`, `result`, `retry_at`), `LDAP_LEASE_SECONDS` ; transaction 1 `_take_ldap_lease` (bail, ou suspension complète posée d'avance au N-ième mot de passe : `_LdapLease.suspends`), transaction 2 `_record_ldap_result` ; `register_failure`, `consume_code`, `start_pre_mfa`, `complete_login` **inchangés**. |
 | `accounts/forms.py` | `LdapLoginForm`, `LdapActivationForm` ; messages `LDAP_*_MESSAGE` (unique avant le code, précis après). |
-| `accounts/views.py`, `accounts/urls.py` | `ldap_login_view` (étapes A à L de la conception, 4.2), `ldap_activation` (4.3) ; gardes de `password_change`, `password_reset_request`, `_choose_password` pour les comptes non locaux. |
-| `accounts/services.py` | `directory_enabled`, `lookup_directory_entry`, `switch_auth_source`, `short_external_id` ; `send_invitation`, `reset_mfa`, `unlock`, `end_sessions` adaptés ; `send_password_reset` lève `ValueError` pour un compte non local. |
+| `accounts/views.py`, `accounts/urls.py` | `ldap_login_view` (étapes A à L de la conception, 4.2), `ldap_activation` (4.3) ; `_show_directory_errors` (le mot de passe refusé est rattaché au champ « password ») ; `_pre_mfa_user` (étape du code QR expirée pendant une activation par l'annuaire : retour vers `ldap_login` avec `LDAP_ACTIVATION_EXPIRED_MESSAGE`) ; `_invalid_link` (conseil propre au lien d'activation) ; gardes de `password_change`, `password_reset_request`, `_choose_password` pour les comptes non locaux, et `_save_local_password` (compte relié à l'annuaire pendant l'enregistrement d'un mot de passe local : page « lien non valable » ou message, jamais d'erreur 500). |
+| `accounts/services.py` | `directory_enabled`, `lookup_directory_entry`, `switch_auth_source`, `short_external_id` ; `send_invitation`, `reset_mfa`, `unlock`, `end_sessions` adaptés ; `_give_back_one_ldap_try` (règle du déblocage : un seul essai rendu, bail en cours jamais levé), partagée par `unlock` et la re-liaison à la même entrée ; `send_password_reset` lève `ValueError` pour un compte non local. |
 | `accounts/management/commands/ldap_check.py`, `resetmfa.py` | Diagnostic (`--email`, `--mot-de-passe`, `--comptes`, `--silencieux`) ; `resetmfa` envoie l'e-mail d'activation d'un compte de l'annuaire. |
 | `accounts/templates/` | `accounts/ldap_login.html`, `accounts/ldap_activation.html` ; e-mail `emails/staff_ldap_welcome.*` (lien d'activation seulement si la double authentification n'est pas activée). |
 | `administration/forms_admin.py`, `views_admin.py`, `templates/administration/` | `AccountForm` (champs hors modèle `auth_mode`, `directory_address`, à la création seulement), `DirectoryLinkForm`, `find_directory_entry` ; vues `user_ldap_link`, `user_ldap_unlink` ; `account_actions` ; libellés du journal (`EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `MAIL_KIND_LABELS`). |
 | `reports/fulldump.py` | Export complet : `auth_source` seulement ; `external_id` et `ldap_*` ne sont jamais exportés. |
-| `deploy/` | Bloc commenté de `deploy/env/resco.env.example` ; `RES_OPTIONS` (DNS borné) dans `systemd/resco.service` ; minuteur facultatif `systemd/resco-ldap-check.service` et `.timer`, installés mais non activés. |
+| `deploy/` | Bloc commenté de `deploy/env/resco.env.example` ; `RES_OPTIONS` dans `systemd/resco.service` (raccourcit la résolution DNS abandonnée ; la borne est tenue par `directory._resolve_within`) ; `--skip-checks` dans `systemd/resco-scheduler.service` et `resco-purge.service` (pas d'avertissement `resco.W101` chaque minute) ; minuteur facultatif `systemd/resco-ldap-check.service` et `.timer`, installés mais non activés ; masquage du lien d'activation dans `nginx/resco-http.inc`. |
+| `core/logging.py` | Filtre qui masque les jetons des adresses à jeton dans le journal de l'application, lien d'activation de l'annuaire compris. Sa liste et la table `$resco_uri_masque` de `deploy/nginx/resco-http.inc` vont ensemble : `core/tests/test_masquage_jetons.py` parcourt toutes les routes à jeton et vérifie les deux. |
 | `scripts/banc-ldap/` | Banc OpenLDAP réel (`start.sh`, `stop.sh`, `selftest.sh`, comptes dans `users.md`) ; tâche CI `banc-ldap` de `.github/workflows/ci.yml`. |
 
 **Règles propres à cette fonction** (chacune est vérifiée par un test) :
@@ -110,6 +111,9 @@ aucune clé dans `/sante`, `ldap3` jamais importée.
 - **Deux budgets distincts** : les codes faux suivent la politique locale existante (`register_failure`, toutes
   sources) ; les mots de passe d'annuaire, le budget `ldap_failures` / `ldap_locked_until` tenu par
   `check_ldap_password`, en deux transactions courtes autour du réseau (jamais un verrou de ligne pendant l'échange).
+  Au N-ième mot de passe, la suspension complète est posée **dès la transaction 1**, à la place du bail : un processus
+  tué, une erreur de base ou un échange plus long que le bail ne peuvent pas la faire perdre (jamais plus de N mots de
+  passe envoyés entre deux suspensions).
 - `complete_login` reste le **seul** appelant de `django.contrib.auth.login` ; `login_view` (page locale) n'a pas été
   modifiée.
 - La source d'un compte n'est **jamais** dans `AccountForm.Meta.fields` ni dans un `update_fields` ordinaire : seul
@@ -210,31 +214,50 @@ La suite complète contient les tests de la connexion par l'annuaire **sans rés
 scripts/banc-ldap/start.sh            # --reset après une mise à jour des scripts du banc
 scripts/banc-ldap/selftest.sh         # le banc vérifie son propre comportement
 RESCO_BANC_REQUIS=1 RESCO_ENV=test RESCO_DB_NAME=resco_test .venv/bin/python manage.py test \
-    accounts.tests.test_directory_banc accounts.tests.test_login_ldap accounts.tests.test_ldap_activation --parallel 1
+    accounts.tests.test_directory_banc accounts.tests.test_login_ldap accounts.tests.test_ldap_activation \
+    accounts.tests.test_directory_corrections --parallel 1
 scripts/banc-ldap/stop.sh
 ```
 
 - Banc absent : les tests « banc » sont **ignorés** (poste sans `slapd`), sauf avec `RESCO_BANC_REQUIS=1`, qui fait de
   l'absence un **échec** (un banc ignoré en silence ne prouve rien). La tâche CI `banc-ldap` l'utilise pour
-  `accounts.tests.test_directory_banc` et pour les classes de bout en bout `BancEndToEndTests` (`test_login_ldap`) et
-  `BancActivationTests` (`test_ldap_activation`) ; dans la tâche principale, faute de banc, elles sont ignorées.
+  `accounts.tests.test_directory_banc`, pour les classes de bout en bout `BancEndToEndTests` (`test_login_ldap`) et
+  `BancActivationTests` (`test_ldap_activation`), et pour `ZeroEntryBancTests` (`test_directory_corrections` :
+  recherche d'essai qui ne retient aucune entrée, sur le vrai serveur) ; dans la tâche principale, faute de banc,
+  elles sont ignorées. Une nouvelle classe « banc » s'ajoute à la liste de cette tâche, sinon elle ne tourne nulle
+  part en intégration continue.
 - Le banc est **partagé** : un test le rend dans son état initial (entrées temporaires effacées, compte verrouillé
   déverrouillé, jamais un agent laissé en échec). Ce qui dérangerait les autres (serveur suspendu, certificat sans
   SAN) se fait sur un second banc privé (`PrivateBancTestCase`).
-- Classes de base, dans `accounts/tests/ldap_helpers.py` : `LdapTestCase`, `LdapSimpleTestCase`
-  (et `LdapTestMixin`) appellent `directory.reset_state()` avant et après chaque test (les disjoncteurs sont gardés en
-  mémoire par le module) et posent des réglages LDAP valides (`ldap_settings()`) ; `FakeDirectoryTestCase` branche en
+- Classes de base, dans `accounts/tests/ldap_helpers.py` : `LdapTestCase`, `LdapSimpleTestCase` (et `LdapTestMixin`)
+  appellent `directory.reset_state()` avant et après chaque test (le module garde en mémoire le disjoncteur et le fil de
+  résolution DNS en cours) et posent des réglages LDAP valides (`ldap_settings()`) ; `FakeDirectoryTestCase` branche en
   plus un **faux annuaire écrit à la main** (`FakeDirectory` : espions sur `ldap3.Tls`, `Server`, `Connection`, codes de
   résultat et sous-codes d'Active Directory paramétrables, `objectGUID` binaire, latence simulée). Agent prêt à
-  l'emploi : `make_ldap_agent()`. Fuites : `SENTINEL_PASSWORD`, `capture_all_logs()`. **Jamais `MOCK_SYNC`** de
-  `ldap3` (il compare les mots de passe sans tenir compte de la casse ; un test l'interdit).
+  l'emploi : `make_ldap_agent()`. Fuites : `SENTINEL_PASSWORD`, `capture_all_logs()`. **Jamais `MOCK_SYNC`** de `ldap3`
+  (il compare les mots de passe sans tenir compte de la casse ; un test l'interdit).
 - « Fonction désactivée, bibliothèque jamais chargée » se teste **en sous-processus** (`python -I`) : dans la suite
   complète, la découverte des tests importe déjà `ldap3`.
 - **Régression locale** : `core/tests/test_ldap_local_regression.py` rejoue des classes de tests existantes de la
   connexion locale avec la fonction activée et `accounts.directory` piégée (toute utilisation échoue). Une nouvelle
   classe de tests de la connexion locale y a sa place.
-- Aucun test existant n'a été réécrit pour cette fonction (seule une ligne a été ajoutée à `CONFIRM_ROUTES` de
-  `administration/tests/admin_helpers.py`).
+- **Résolution DNS bornée** : `accounts/tests/test_directory_dns.py` (`MuteDnsTests`) la prouve avec un vrai serveur DNS
+  muet (trois sockets UDP locaux sur le port 53) et un sous-processus lancé sous `unshare --mount`, qui voit son propre
+  `/etc/resolv.conf`. Il exige d'être **root** sous Linux, avec `unshare` : sinon il est **ignoré**. La même règle est
+  vérifiée partout, sans réseau, par `BoundedResolutionTests` (`accounts/tests/test_directory_corrections.py`).
+- Les corrections de la revue du code ont leurs propres fichiers de tests :
+  `accounts/tests/test_directory_corrections.py` (résolution bornée, recherche d'essai sans entrée, erreurs groupées
+  d'un nom à deux adresses, cause gardée par le disjoncteur ; sa classe `ZeroEntryBancTests` utilise le banc),
+  `test_ldap_budget_corrections.py` (suspension posée d'avance, déblocage et re-liaison pendant un échange),
+  `test_ldap_pages_corrections.py`, `test_password_race.py`, `administration/tests/test_admin_journal_source.py`,
+  `core/tests/test_masquage_jetons.py` et `core/tests/test_taches_planifiees_controles.py`.
+- Aucun test existant n'a été réécrit pour cette fonction, à deux exceptions près, toutes deux d'une ligne : une ligne
+  ajoutée à `CONFIRM_ROUTES` de `administration/tests/admin_helpers.py`, et la clé `auth_source` ajoutée à l'ensemble
+  exact des clés attendues d'un compte dans `JsonTests.test_comptes_sans_mot_de_passe_ni_secret`
+  (`reports/tests/test_export_all.py`), comme le prévoit la tâche T10 de la conception (l'export complet contient
+  désormais le mode de connexion) ; les autres tests de l'export propres à l'annuaire sont ajoutés dans la classe
+  `AnnuaireTests` du même fichier (avec les imports qui leur servent). La conception (O2, introduction du §15, critère
+  20.5) ne cite que la première : écart noté en annexe E de la conception.
 
 ### Style des tests
 
@@ -349,7 +372,9 @@ que la règle du projet est « rien n'est compilé ».
    facteur (`start_pre_mfa`, puis `mfa_verify`). La première activation de la double authentification ne s'ouvre que
    par un lien signé envoyé par e-mail, comme `ldap_activation` : `mfa_setup` ne doit jamais être atteignable
    autrement pour un compte non local. Ne modifiez pas `login_view`. `complete_login` reste le seul appelant de
-   `login()` (test `ast`).
+   `login()` (test `ast`). Toute adresse qui porte un jeton s'ajoute au filtre `core/logging.py` **et** à la table
+   `$resco_uri_masque` de `deploy/nginx/resco-http.inc` (`core/tests/test_masquage_jetons.py` le vérifie) ; une
+   modification de ce fichier nginx doit être signalée dans le `CHANGELOG.md`, car `upgrade.sh` ne le recopie pas.
 6. **Relire chaque `not is_local`**. Certains signifient vraiment « pas de mot de passe local » et valent pour toute
    source : `password_change`, `password_reset_request`, `_choose_password` / `user_from_link` (`accounts/views.py`),
    `send_password_reset` (`accounts/services.py`), l'icône « Modifier mon mot de passe » de
@@ -417,7 +442,7 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **File d'e-mails** | Un e-mail est une **ligne en base créée dans la même transaction** que l'action qui le provoque (jamais d'envoi synchrone dans une vue). Une clé unique empêche les doublons. L'envoi se fait **uniquement** par le minuteur `run_scheduled` (chaque minute), sous verrous consultatifs PostgreSQL. Après une restauration de sauvegarde, il faut lancer `neutralize_mail_queue --before <instant>` (le script `restore.sh` le fait) sinon les familles reçoivent des doublons. | `notifications/services.py`, `core/services/mail.py` |
 | **Adresse IP derrière le proxy** | `core.security.client_ip` croit `X-Forwarded-For` seulement si la connexion vient d'une adresse de `RESCO_TRUSTED_PROXIES`. gunicorn doit donc écouter en **TCP sur 127.0.0.1** : avec une socket Unix, `REMOTE_ADDR` est vide, `client_ip` renvoie `None` et toute la limitation de débit par adresse cesse de fonctionner. | `core/security.py`, `deploy/systemd/resco.service` |
 | **Jetons des liens personnels** | Le jeton est dérivé par HMAC de `SECRET_KEY` et d'un sel stocké en base. La clé utilisée est `RESCO_LINK_KEY` (par défaut `SECRET_KEY`) : la changer rend inutilisables TOUS les liens déjà envoyés. `install.sh` génère une clé dédiée, distincte de `SECRET_KEY`, pour pouvoir faire tourner `SECRET_KEY` sans casser les liens. `RESCO_LINK_KEY` fait partie des éléments à sauvegarder avec la configuration. | `core/services/tokens.py` |
-| **Jeton dans les journaux** | Le chemin `/rendez-vous/<jeton>/` est masqué dans le journal d'accès nginx, mais pas dans le journal d'erreurs nginx ni dans les messages du logger `django.request` (erreurs 4xx/5xx) : un filtre de journalisation masquant les jetons serait une amélioration utile. | `deploy/nginx/resco-http.inc`, `resco/settings.py` |
+| **Jeton dans les journaux** | Les adresses à jeton (`/rendez-vous/<jeton>/`, invitation, réinitialisation, activation d'un compte de l'annuaire) sont masquées dans le journal d'accès nginx (table `$resco_uri_masque`) et dans le journal de l'application (filtre `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). **Toute nouvelle route à jeton** doit être ajoutée aux deux listes : `core/tests/test_masquage_jetons.py` parcourt les routes qui ont un paramètre `token` et échoue sinon. Reste en clair : le journal d'**erreurs** nginx (gunicorn injoignable, refus 429 de la limite de débit), lisible par `root` et `adm` seulement. | `core/logging.py`, `deploy/nginx/resco-http.inc`, `resco/settings.py` |
 | **Secret TOTP en clair** | Le secret de double authentification d'un agent est stocké tel quel en base (`StaffUser.totp_secret`) : nécessaire pour vérifier les codes. Protection : accès à la base et sauvegardes restreints. Amélioration possible : chiffrement avec une clé dédiée. | `core/models.py`, `accounts/totp.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |
 | **CSP et JavaScript** | Un script ou style en ligne est silencieusement bloqué par le navigateur. Après toute modification d'interface, ouvrez la console du navigateur : aucune violation CSP ne doit apparaître. | `core/middleware.py` |
@@ -426,11 +451,12 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Tests et parallélisme** | `--parallel 1` obligatoire (voir §3). Les bases de test portent le nom `test_<RESCO_DB_NAME>` : donnez à chaque développeur ou agent en parallèle son propre `RESCO_DB_NAME`. | |
 | **Environnement Python de production** | Un `venv` contient des chemins en dur : on ne le déplace pas, on le reconstruit (`install.sh` / `upgrade.sh` le font depuis `wheelhouse/`). Le wheelhouse est construit pour **CPython 3.13, Linux x86-64** (Debian 13) ; pour une autre architecture, adaptez `--platform` dans `scripts/build_release.sh`. | `scripts/build_release.sh` |
 | **Bibliothèque `ldap3`** | Vingt pièges relevés et neutralisés, chacun couvert par un test : tableau ci-dessous. Ne modifiez la fabrique de connexion qu'en les relisant. | `accounts/directory.py` |
-| **Disjoncteurs en mémoire** | `directory.py` garde deux disjoncteurs par processus (variables du module). Un test qui simule une panne en laisse un ouvert pour le test suivant : toute classe de test de l'annuaire hérite de `LdapTestMixin`, qui appelle `directory.reset_state()`. En production, un redémarrage, un `reload` ou le recyclage des processus les remet à zéro (voulu). | `accounts/directory.py`, `accounts/tests/ldap_helpers.py` |
+| **Disjoncteur en mémoire** | `directory.py` garde **un seul** disjoncteur par processus : la variable de module `_blocked_until` (échéance sur l'horloge monotone), ouverte 30 s (`BREAKER_NETWORK_SECONDS`) ou 1 h (`BREAKER_SERVICE_SECONDS`) selon la cause. `_trip()` garde la plus lointaine des échéances : une panne courte ne raccourcit jamais un disjoncteur d'une heure. `_blocked_status` retient le statut de la panne qui l'a ouvert ou prolongé : tant qu'il est ouvert, toute tentative rend ce statut (`unavailable`, `service_rejected` ou `misconfigured`) avec `detail` = `breaker`, sans réseau. Les « deux états » de la conception (12.3) se réduisent à cela sans changer le comportement. `reset_state()` le ferme en entier. Un test qui simule une panne le laisse ouvert pour le test suivant : toute classe de test de l'annuaire hérite de `LdapTestMixin`, qui appelle `directory.reset_state()`. En production, un redémarrage, un `reload` ou le recyclage des processus le remet à zéro (voulu ; il y en a un par processus gunicorn). | `accounts/directory.py`, `accounts/tests/ldap_helpers.py` |
+| **Résolution DNS du contrôleur** | `ldap3` ne la borne pas. `_resolve_within()` résout donc le nom dans un fil **daemon** abandonné au bout de `budget.connect_timeout()` (3 s au plus), avant la connexion du compte de service (`_service_connection`) et de nouveau avant celle de l'agent ; sans réponse, refus `unavailable` / `dns` (rien n'est parti : jamais compté comme un échec) et disjoncteur de 30 s. Un seul fil à la fois par processus (`_pending_resolution`) : tant que le précédent est bloqué, refus immédiat, sans nouveau fil. Le résultat n'est pas transmis à `ldap3`, qui résout de nouveau (résidu accepté : un DNS qui tombe entre les deux n'est pas borné ; passer l'adresse par l'attribut privé `Server._address_info` a été écarté). L'étape « résolution » de `ldap_check` utilise `_resolve()` sans fil (commande lancée à la main ou par le minuteur, plafond de 5 minutes). | `accounts/directory.py` |
 | **Ordre des preuves de la page de l'annuaire** | Une nouvelle étape de refus se place **avant** le code (message unique, empreinte factice, aucun réseau) ou **après** (message précis). Jamais d'appel à l'annuaire avant le code valable. Le code n'est consommé (`consume_code`) qu'**après** la liaison. | `accounts/views.py` |
 | **Mot de passe d'annuaire** | Transmis en **octets UTF-8, tel que saisi** : aucune normalisation (piège P1), aucun `strip()` (le formulaire garde les espaces). Jamais stocké, jamais journalisé, `@sensitive_variables` partout où il passe. | `accounts/directory.py`, `accounts/forms.py` |
 | **Retour arrière avec des comptes de l'annuaire** | `rollback.sh` inverse la migration 0002 : les rattachements sont perdus et tous les comptes redeviennent locaux, à relier de nouveau. Avec `--ignorer-migrations`, l'ancien code voit un compte de l'annuaire comme « invité » : ne jamais lui renvoyer d'invitation (la contrainte `staffuser_ldap_no_password` fait échouer l'enregistrement d'un mot de passe). | [mise-a-jour.md, §11](exploitation/mise-a-jour.md#11-mises-à-jour-et-connexion-par-lannuaire-facultative) |
-| **Page « lien invalide » et comptes de l'annuaire** | `accounts/link_invalid.html` propose « Recevoir un nouveau lien », qui mène à « mot de passe oublié » : rien n'est envoyé à un compte de l'annuaire. Pour un lien d'activation expiré, c'est l'administrateur qui renvoie l'e-mail (texte du gabarit à adapter un jour). | `accounts/templates/accounts/link_invalid.html` |
+| **Page « lien invalide » et comptes de l'annuaire** | Le conseil de `accounts/link_invalid.html` dépend seulement de l'adresse demandée (variable `ldap_activation`, posée par `_invalid_link` quand `purpose == "ldap_activation"`), jamais de l'état du compte : un lien d'activation propose « Connexion avec l'annuaire » et de demander un nouvel e-mail d'activation à l'administrateur ; les liens d'invitation et de réinitialisation gardent « Recevoir un nouveau lien » (« mot de passe oublié », qui n'envoie rien à un compte de l'annuaire). | `accounts/views.py`, `accounts/templates/accounts/link_invalid.html` |
 
 ### Pièges de la bibliothèque `ldap3` 2.9.1 (P1 à P20)
 
@@ -460,7 +486,7 @@ sont cités sous leur numéro (`grep -nE "\bP[0-9]{1,2}\b" accounts/directory.py
 | P17 | Un certificat **sans SAN** (CN seul) est accepté | Contrôle propre du SAN DNS après l'ouverture TLS | `SanTests` ; banc `CertificateWithoutSanTests` |
 | P18 | `set_library_log_detail_level` journalise les échanges, mots de passe compris | Jamais activé ; niveau `OFF` vérifié à chaque tentative, sinon refus sans envoi | `LibraryPitfallTests` ; confinement |
 | P19 | `MOCK_SYNC` compare les mots de passe sans tenir compte de la casse | Jamais utilisé, même dans les tests (faux annuaire écrit à la main) | `ConnectionFactoryTests` ; confinement |
-| P20 | Un filtre mal formé lève `LDAPInvalidFilterError` côté client ; un `entryUUID` invalide donne zéro entrée | Exception interceptée = `misconfigured` ; parenthèses vérifiées par `config_problems()` ; recherche d'essai par `ldap_check` | `ConfigProblemsTests`, `LookupFilterTests` |
+| P20 | Un filtre mal formé lève `LDAPInvalidFilterError` côté client ; un `entryUUID` invalide donne zéro entrée ; mais certains filtres mal formés (`(=x)`) partent sans erreur et ne retiennent aucune entrée | Exception interceptée = `misconfigured` ; parenthèses vérifiées par `config_problems()` ; recherche d'essai par `ldap_check`, en **échec** si le code est 0 sans aucune entrée | `ConfigProblemsTests`, `LookupFilterTests`, `ZeroEntryFilterTests` |
 
 En plus de `ldap3` : Python 3.13 et OpenSSL 3.5 refusent un certificat signé en SHA-1, une clé RSA de 1024 bits et une
 autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en conseils ; la correction est côté DSI. Si

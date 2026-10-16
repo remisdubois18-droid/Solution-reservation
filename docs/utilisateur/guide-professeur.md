@@ -57,13 +57,14 @@ route. Il convient aux personnes qui ouvrent souvent une session sur un ordinate
    - saisissez le **code à six chiffres**, puis cliquez sur **« Activer et me connecter »**.
 4. Vous arrivez sur votre agenda. Les fois suivantes, utilisez la page « Connexion avec l'annuaire » (§2.2).
 
-Faites les deux étapes à la suite. Si vous attendez trop longtemps entre les deux, le site vous renvoie vers la page
-« Connexion au conservatoire » : n'y saisissez rien. **Rouvrez simplement le lien de l'e-mail** et recommencez. Il
-reste valable (trois jours au plus) tant que l'activation n'est pas terminée.
+Faites les deux étapes à la suite. Si vous attendez trop longtemps entre les deux (plus de 5 minutes), le site vous
+renvoie vers la page « Connexion avec l'annuaire » avec le message « Votre activation a expiré. Pour votre sécurité,
+rouvrez le lien reçu par e-mail et saisissez de nouveau le mot de passe de votre session. […] ». **Rouvrez simplement
+le lien de l'e-mail** et recommencez : il reste valable (trois jours au plus) tant que l'activation n'est pas terminée.
 
-Le site affiche **« Ce lien n'est plus valable »** ? Le lien a expiré, ou il a déjà servi. **Demandez à l'administrateur
-de vous renvoyer l'e-mail d'activation.** N'utilisez pas le bouton « Recevoir un nouveau lien » de cette page : il sert
-aux comptes locaux et ne vous enverra rien.
+Le site affiche **« Ce lien n'est plus valable »** ? Le lien a expiré, ou il a déjà servi. Si vous avez déjà terminé
+votre activation, connectez-vous avec le bouton **« Connexion avec l'annuaire »** de cette page (§2.2). Sinon,
+**demandez à l'administrateur de vous renvoyer l'e-mail d'activation.**
 
 **Votre compte local vient d'être relié à l'annuaire ?** Vous recevez l'e-mail « Votre accès à l'espace agents par
 l'annuaire ». Votre application d'authentification reste la même : connectez-vous tout de suite sur la page
@@ -117,7 +118,7 @@ l'annuaire n'a pas de mot de passe propre à l'espace agents.
 |---|---|---|
 | « Identifiants incorrects. Vérifiez votre adresse e-mail, votre mot de passe de session et le code affiché par votre application d'authentification, puis réessayez. » | L'un des éléments est faux, ou votre compte ne peut pas encore se connecter sur cette page. Pour votre sécurité, le site ne dit pas lequel. | Attendez un nouveau code, puis réessayez. Vérifiez que l'heure de votre téléphone se règle automatiquement. Première connexion : utilisez le lien de l'e-mail (§1.2). Compte local : utilisez la page « Connexion au conservatoire ». Après plusieurs codes faux, la connexion est bloquée quelques minutes, comme pour un compte local (§2.1). |
 | « L'annuaire de la collectivité a refusé ce mot de passe. […] » | Le code était bon, mais pas le mot de passe de votre session : faute de frappe, mot de passe changé récemment, mot de passe expiré, ou compte verrouillé par la DSI. | Vérifiez votre saisie (touche majuscule, disposition du clavier). **Ne réessayez pas en boucle.** Mot de passe expiré ou oublié : §2.4. Compte verrouillé : la DSI. |
-| « L'accès par l'annuaire est suspendu pour quelques secondes […] » | Une autre tentative avec votre compte est en cours (double clic, deux onglets ouverts). | Patientez quelques secondes, puis réessayez avec un nouveau code. |
+| « L'accès par l'annuaire est suspendu pour quelques secondes […] » | Une autre tentative avec votre compte est en cours (double clic, deux onglets ouverts). | Patientez quelques secondes, puis réessayez avec un nouveau code. (Si cette autre tentative est votre dernier essai autorisé, le message indique une heure, comme ci-dessous ; si ce mot de passe était le bon, la suspension est levée dès la fin de sa vérification.) |
 | « L'accès par l'annuaire est suspendu jusqu'à 14:35 […] » (par exemple) | Plusieurs mots de passe ont été refusés. Le site s'arrête **avant** que l'annuaire ne verrouille votre compte de la collectivité, ce qui bloquerait aussi votre ordinateur et votre messagerie. | Attendez l'heure indiquée. Ou demandez à l'administrateur de lever la suspension : il ne peut vous rendre qu'**un seul** essai. Assurez-vous donc d'abord de connaître le bon mot de passe (par exemple, qu'il ouvre bien votre session sur votre ordinateur de travail). |
 | « L'annuaire de la collectivité ne répond pas pour le moment. […] » | L'annuaire ou le réseau de la collectivité est en panne. | Réessayez dans quelques minutes. Si cela dure, prévenez l'administrateur. |
 | « La connexion par l'annuaire est momentanément indisponible. […] » | Un problème de réglage entre l'espace agents et l'annuaire. | Prévenez l'administrateur. |

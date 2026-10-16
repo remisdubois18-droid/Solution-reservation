@@ -1363,12 +1363,13 @@ def _test_search_step(steps, ldap3, conn, config, budget):
         steps.append(Step("recherche", STEP_OK, message))
         return True
     if code == CODE_SUCCESS:
-        # Code 0 mais AUCUNE entrée : groupe d'admission renommé ou mal écrit, base vide, filtre mal formé que la
-        # bibliothèque laisse partir (« (=x) »), ou entrées illisibles pour le compte de service. Tous les agents
-        # seraient refusés (« plus reconnu »), sans aucun événement d'alerte : c'est un échec, pas un avertissement.
+        # Code 0 mais AUCUNE entrée : groupe d'admission encore vide (cas le plus probable à la mise en service : la
+        # DSI vient de le créer), renommé ou mal écrit, base vide, filtre mal formé que la bibliothèque laisse partir
+        # (« (=x) »), ou entrées illisibles pour le compte de service. Tous les agents seraient refusés (« plus
+        # reconnu »), sans aucun événement d'alerte : c'est un échec, pas un avertissement.
         message = (
-            "Recherche d'essai\u00a0: base trouvée, mais le filtre ne retient AUCUNE entrée (nom du groupe "
-            "d'admission, base, ou droits de lecture du compte de service à vérifier)\u00a0: tous les agents "
+            "Recherche d'essai\u00a0: base trouvée, mais le filtre ne retient AUCUNE entrée (groupe d'admission "
+            "vide ou mal nommé, base, ou droits de lecture du compte de service à vérifier)\u00a0: tous les agents "
             "seraient refusés."
         )
         steps.append(Step("recherche", STEP_ERROR, message))

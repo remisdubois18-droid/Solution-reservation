@@ -19,6 +19,7 @@ Les e-mails des comptes de l'annuaire contiennent l'adresse de la page « Connex
 routes ne sont pas encore dans accounts/urls.py, le plan d'adresses de accounts.tests.test_services_ldap les fournit.
 """
 
+import html
 import inspect as pyinspect
 import json
 import pathlib
@@ -822,6 +823,23 @@ class LinkPageTests(AdminLdapTestCase):
         self.link(agent)
         agent.refresh_from_db()
         self.assertEqual((agent.ldap_failures, agent.ldap_locked_until), (0, None))
+
+    def test_meme_entree_sans_suspension_le_texte_ne_promet_pas_un_seul_essai(self):
+        # Compte NON suspendu (1 refus, N = 3) : la re-liaison à la même entrée garde le compteur (2 essais restent),
+        # elle ne le ramène pas à « un seul essai ». La page doit donc soumettre l'essai rendu à la suspension, comme
+        # le message de « Débloquer le compte ».
+        agent = make_ldap_agent()
+        StaffUser.objects.filter(pk=agent.pk).update(ldap_failures=1)
+        page = self.client.get(url("user_ldap_link", pk=agent.pk))
+        text = html.unescape(page.content.decode())
+        self.assertIn("le compteur de l'annuaire n'est pas remis à zéro", text)
+        self.assertIn("si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe", text)
+        [point] = [item for item in page.context["points"] if "un seul nouvel essai" in item]
+        self.assertFrenchPunctuation(point)
+        self.lookup.return_value = found(external_id=agent.external_id)
+        self.assertRedirects(self.link(agent), url("user_edit", pk=agent.pk))
+        agent.refresh_from_db()
+        self.assertEqual((agent.ldap_failures, agent.ldap_locked_until), (1, None))
 
     def test_refus_selon_la_reponse_de_l_annuaire(self):
         for status, field, message in [

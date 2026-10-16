@@ -8,7 +8,9 @@
 - DatabaseErrorThroughPageTests : même garantie par la vraie page de connexion, base coupée pendant le N-ième échange.
 - KilledAtNthAttemptTests : un vrai processus arrêté net (SIGKILL) pendant le N-ième échange.
 - UnlockDuringExchangeTests : « Débloquer le compte » pendant un échange ne lève pas le bail (sinon deux liaisons
-  en vol pour un même compte).
+  en vol pour un même compte). Exception documentée : pendant l'échange du N-ième mot de passe, la suspension posée
+  d'avance est levée comme une vraie suspension ; deux liaisons peuvent alors être en vol, mais jamais plus de
+  N + 1 mots de passe (autant qu'un déblocage normal), et la suspension revient.
 - RelinkSameEntryTests : « Relier de nouveau » à la MÊME entrée applique la règle du déblocage (un seul essai
   rendu), et non une remise à zéro qui rendrait N essais à un compte dont le compteur d'annuaire n'a pas bougé.
 
@@ -31,7 +33,13 @@ from accounts import authentication, directory, services
 from accounts.authentication import LDAP_LEASE_SECONDS, check_ldap_password
 from accounts.directory import DirectoryResult
 from accounts.tests.helpers import make_agent
-from accounts.tests.ldap_helpers import AGENT_PASSWORD, LdapTestMixin, make_ldap_agent, new_external_id
+from accounts.tests.ldap_helpers import (
+    AGENT_PASSWORD,
+    LdapTestMixin,
+    ldap_settings,
+    make_ldap_agent,
+    new_external_id,
+)
 from accounts.tests.test_ldap_budget import (
     ACCEPTED,
     KILLED_PROCESS_SCRIPT,
@@ -264,6 +272,51 @@ class UnlockDuringExchangeTests(BudgetTestCase):
         self.assertEqual((second[0].outcome, second[0].result), ("suspended", None))
         self.assertEqual((len(fake.calls), fake.max_in_flight), (1, 1))  # une seule liaison en vol
         self.assertEqual(self.state(), (N - 1, None))
+
+    def test_pendant_le_n_ieme_echange_deux_liaisons_possibles_limite_documentee(self):
+        """Scénario d'origine du constat : le mot de passe en route est le N-ième (compteur à N − 1), donc la
+        suspension complète est posée d'avance, à la place du bail. « Débloquer » ou « Relier de nouveau » (même
+        entrée) ne la distingue pas d'une vraie suspension et la lève : une seconde liaison peut partir pendant la
+        première. C'est une limite DOCUMENTÉE (annuaire-ldap.md §6.1, mesures.md, annexe E2 de la conception) ; ce
+        test la borne : N + 1 mots de passe en tout, autant qu'un déblocage normal, puis la suspension revient. Si ce
+        comportement change, mettre ces documents à jour."""
+        admin = make_agent(role=StaffUser.Role.ADMIN)
+        actions = {
+            "débloquer": lambda: services.unlock(reload(self.agent), by=admin),
+            "relier de nouveau": lambda: services.switch_auth_source(
+                reload(self.agent), "ldap", external_id=self.agent.external_id
+            ),
+        }
+        # S = 5 (N = 3), puis S = 3 (N = 1 : chaque mot de passe est alors le N-ième).
+        for threshold, max_failures in (("5", N), ("3", 1)):
+            for label, action in actions.items():
+                with (
+                    self.subTest(action=label, n=max_failures),
+                    ldap_settings(RESCO_LDAP_AD_LOCKOUT_THRESHOLD=threshold),
+                ):
+                    self.set_state(failures=max_failures - 1)
+                    second = []
+
+                    def act_then_retry(action=action, second=second):
+                        # L'administrateur agit pendant l'échange, et l'agent réessaie aussitôt (une seule fois).
+                        if second:
+                            return
+                        second.append(None)
+                        action()
+                        second[0] = check_ldap_password(reload(self.agent), AGENT_PASSWORD)
+
+                    fake = FakeAuthenticate(REFUSED, during=act_then_retry)
+                    first = self.attempt(fake)
+                    self.assertEqual((first.outcome, second[0].outcome), ("bad_password", "bad_password"))
+                    # Deux liaisons en vol : N − 1 refus d'avant + ces 2 mots de passe = N + 1, comme un déblocage
+                    # normal (le clic rend un essai, rien de plus).
+                    self.assertEqual((len(fake.calls), fake.max_in_flight), (2, 2))
+                    # Les deux refus suspendent : plus rien ne part, même après la durée d'un bail.
+                    self.assertTrue(first.locked_now)
+                    self.assertTrue(second[0].locked_now)
+                    with clock_moved(seconds=LDAP_LEASE_SECONDS + 1):
+                        self.assertEqual(self.attempt(fake).outcome, "suspended")
+                    self.assertEqual(len(fake.calls), 2)
 
     def test_debloquer_leve_une_vraie_suspension_et_une_date_echue(self):
         admin = make_agent(role=StaffUser.Role.ADMIN)
