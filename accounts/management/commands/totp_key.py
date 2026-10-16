@@ -1,4 +1,4 @@
-"""Clé du serveur qui chiffre les secrets de double authentification (RESCO_TOTP_KEY, accounts/totp_key.py).
+"""Clé du serveur qui chiffre les secrets de double authentification (RESCO_TOTP_KEY, core/totp_key.py).
 
 Usage :
     python manage.py totp_key               état : clé en service, secrets lisibles, secrets d'une ancienne clé…
@@ -23,8 +23,8 @@ import secrets
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 
-from accounts import recovery, totp_key
-from core import security
+from accounts import recovery
+from core import security, totp_key
 
 
 def _raw_secrets():

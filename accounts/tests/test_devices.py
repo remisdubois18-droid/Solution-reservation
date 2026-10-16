@@ -9,19 +9,21 @@
 - LdapLockTests : page « Connexion avec l'annuaire » : même protection, sans affaiblir le budget de l'annuaire.
 """
 
+import datetime as dt
 from unittest import mock
 
 from django.core import signing
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
-from accounts import devices, directory, services
+from accounts import devices, directory, services, views
 from accounts.authentication import FAILURES_PER_LEVEL
 from accounts.directory import DirectoryResult
 from accounts.tests.helpers import FIXED_TIME, NEW_PASSWORD, PASSWORD, AccountsTestCase, clock_at, code_for, make_agent
 from accounts.tests.ldap_helpers import AGENT_PASSWORD, LdapTestCase, make_ldap_agent
 from accounts.views import LOGIN_EMAIL_LIMIT
-from core.models import SecurityEvent, StaffUser
+from core.models import RateLimitBucket, SecurityEvent, StaffUser
 
 ACCEPTED = DirectoryResult(directory.OK)
 
@@ -127,20 +129,45 @@ class LocalLockTests(DeviceTestCase):
 
     def test_echecs_de_l_appareil_reconnu_ne_verrouillent_pas_le_compte(self):
         client = self.trusted_client()
-        for _ in range(devices.DEVICE_FAILURES - 1):
+        for _ in range(devices.DEVICE_ATTEMPTS):
             self.post_password(client=client, password="faux")
         self.assertFalse(self.is_locked())
         self.assertEqual(StaffUser.objects.get(pk=self.user.pk).failed_logins, 0)
+        self.assertFalse(SecurityEvent.objects.filter(kind="device_locked").exists())
 
     def test_appareil_reconnu_limite_puis_traite_comme_un_inconnu(self):
         client = self.trusted_client()
-        for _ in range(devices.DEVICE_FAILURES):
+        for _ in range(devices.DEVICE_ATTEMPTS + FAILURES_PER_LEVEL):
             self.post_password(client=client, password="faux")
         self.assertEqual(SecurityEvent.objects.filter(kind="device_locked").count(), 1)
-        for _ in range(FAILURES_PER_LEVEL):
-            self.post_password(client=client, password="faux")
         self.assertTrue(self.is_locked())
         self.assertEqual(self.post_password(client=client).status_code, 200)
+
+    def test_plafond_quotidien_de_l_appareil(self):
+        """Fenêtre après fenêtre, un voleur du cookie ne cumule pas plus de DEVICE_DAILY_ATTEMPTS essais par jour."""
+        client = self.trusted_client()
+        lock_by_stranger(self.user)
+        # L'horloge avance de plusieurs quarts d'heure : verrouillage prolongé pour toute la durée de l'essai.
+        StaffUser.objects.filter(pk=self.user.pk).update(locked_until="2100-01-01T00:00:00Z")
+        start = timezone.now()
+        bypassed = 0
+        for window in range(6):
+            with mock.patch.object(timezone, "now", return_value=start + dt.timedelta(minutes=16 * window)):
+                for _ in range(devices.DEVICE_ATTEMPTS):
+                    # Bon mot de passe, compte verrouillé : seul un appareil reconnu (dans ses plafonds) passe.
+                    if self.post_password(client=client).status_code == 302:
+                        bypassed += 1
+        self.assertEqual(bypassed, devices.DEVICE_DAILY_ATTEMPTS)
+        self.assertTrue(self.is_locked())
+
+    def test_chaque_essai_est_compte_avant_la_verification(self):
+        """L'essai est compté d'avance (incrément atomique) : un mot de passe juste compte aussi."""
+        client = self.trusted_client()
+        nonce = signing.loads(client.cookies[devices.COOKIE_NAME].value, salt=devices.SIGNING_SALT)["n"]
+        with mock.patch.object(views, "check_password_safely", side_effect=AssertionError):
+            with self.assertRaises(AssertionError):
+                self.post_password(client=client)
+        self.assertEqual(RateLimitBucket.objects.get(key=f"device-try:{nonce}").count, 1)
 
     def test_code_faux_sur_un_appareil_reconnu_compteur_de_l_appareil(self):
         client = self.trusted_client()

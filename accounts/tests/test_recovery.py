@@ -20,7 +20,7 @@ from django.test import Client, TransactionTestCase
 from django.urls import reverse
 from django.utils.html import escape
 
-from accounts import recovery, services, totp_key
+from accounts import recovery, services
 from accounts.authentication import FAILURES_PER_LEVEL
 from accounts.context_processors import pending_recovery_codes
 from accounts.forms import TOO_MANY_ATTEMPTS_MESSAGE
@@ -36,6 +36,7 @@ from accounts.tests.helpers import (
 )
 from accounts.views import MFA_USER_LIMIT
 from accounts.views_security import BAD_RECOVERY_CODE_MESSAGE
+from core import totp_key
 from core.models import OutboundEmail, StaffRecoveryCode, StaffUser
 
 RECOVERY_URL = "/gestion/double-authentification/secours"
@@ -372,3 +373,17 @@ class ResetTests(AccountsTestCase):
         recovery.consume(self.user, codes[0])
         response = client.get(reverse("administration:user_edit", args=[self.user.pk]))
         self.assertContains(response, "<dt>Codes de secours</dt><dd>9&nbsp;utilisables</dd>", html=False)
+
+    def test_fiche_d_un_compte_sans_codes(self):
+        admin = make_agent(role=StaffUser.Role.ADMIN)
+        client = self.force_agent_session(Client(), admin)
+        response = client.get(reverse("administration:user_edit", args=[self.user.pk]))
+        self.assertContains(response, "<dt>Codes de secours</dt><dd>Aucun (jamais générés)</dd>", html=False)
+
+    def test_plus_aucun_code_message_clair(self):
+        codes = recovery.generate(self.user)
+        for code in codes:
+            recovery.consume(self.user, code)
+        self.force_agent_session(self.client)
+        self.assertContains(self.client.get(CODES_URL), "Vous n'avez plus aucun code de secours utilisable")
+

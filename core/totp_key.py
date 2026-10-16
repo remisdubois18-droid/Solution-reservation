@@ -178,18 +178,19 @@ def decrypt(value, context=TOTP_CONTEXT, keys=None):
         if not hmac.compare_digest(key_id(master), kid):
             continue
         if not hmac.compare_digest(_tag(master, context, kid, nonce, ciphertext), tag):
-            raise ValueError("Étiquette d'intégrité invalide.")
+            continue  # étiquette fausse (ou, très improbable, deux clés au même identifiant) : clé suivante
         plain = bytes(a ^ b for a, b in zip(ciphertext, _stream(master, nonce, len(ciphertext)), strict=True))
         try:
             return plain.decode("utf-8")
         except UnicodeDecodeError as error:
             raise ValueError("Texte déchiffré invalide.") from error
-    raise ValueError("Aucune clé connue ne correspond à cette valeur.")
+    raise ValueError("Aucune clé connue ne correspond à cette valeur, ou valeur altérée.")
 
 
 def hash_key(master, label):
-    """Sous-clé dérivée pour un autre usage (codes de secours : accounts/recovery.py)."""
-    return _derive(master, b"resco-" + label.encode("ascii") + b"-v1")
+    """Sous-clé dérivée pour un autre usage (codes de secours : accounts/recovery.py). Préfixe distinct de celui
+    des sous-clés internes : aucune étiquette ne peut redonner la clé de chiffrement ou d'intégrité."""
+    return _derive(master, b"resco-hash-" + label.encode("ascii") + b"-v1")
 
 
 class EncryptedTotpSecretField(models.CharField):

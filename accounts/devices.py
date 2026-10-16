@@ -10,9 +10,11 @@ La réponse retenue (OWASP, « Slow Down Online Guessing Attacks with Device Coo
   complete_login), le navigateur reçoit un cookie signé « resco_appareil » (90 jours, HttpOnly, SameSite=Strict,
   limité à /gestion/). Il désigne ce compte et cet appareil, sans contenir aucun secret de l'agent ;
 - un essai fait AVEC ce cookie, pour CE compte, n'est pas concerné par le verrouillage du compte ni par la limite
-  de débit par adresse e-mail : il a son propre compteur, par appareil (DEVICE_FAILURES échecs par fenêtre de
-  DEVICE_WINDOW_SECONDS). Au-delà, l'appareil redevient un inconnu pour le reste de la fenêtre : compteur du
-  compte et verrouillage s'appliquent alors normalement ;
+  de débit par adresse e-mail. En échange, chaque essai de l'appareil (réussi ou non) est compté D'AVANCE, par un
+  incrément atomique en base, avant toute vérification : au plus DEVICE_ATTEMPTS essais par quart d'heure et
+  DEVICE_DAILY_ATTEMPTS par jour. Au-delà, l'appareil redevient un inconnu : compteur du compte et verrouillage
+  s'appliquent alors normalement (des requêtes simultanées ne peuvent pas dépasser ces plafonds, et un voleur du
+  cookie n'obtient pas plus d'essais qu'un inconnu face au verrouillage progressif) ;
 - un essai fait SANS ce cookie (cas de tout attaquant, qui n'a jamais réussi de connexion complète) suit les
   règles inchangées : 5 échecs, compte verrouillé pour tous les appareils inconnus.
 
@@ -40,9 +42,12 @@ COOKIE_NAME = "resco_appareil"
 COOKIE_PATH = "/gestion/"
 COOKIE_MAX_AGE = 90 * 24 * 3600
 SIGNING_SALT = "resco.appareil"
-# Échecs autorisés pour un appareil reconnu, par fenêtre, avant qu'il redevienne un inconnu.
-DEVICE_FAILURES = 5
+# Essais (réussis ou non) autorisés à un appareil reconnu avant qu'il redevienne un inconnu : par quart d'heure, et
+# par jour (un inconnu face au verrouillage progressif obtient environ 120 essais par jour).
+DEVICE_ATTEMPTS = 10
 DEVICE_WINDOW_SECONDS = 15 * 60
+DEVICE_DAILY_ATTEMPTS = 30
+DEVICE_DAY_SECONDS = 24 * 3600
 
 # Attribut de la requête : cookie à poser sur la réponse (lu par accounts.middleware.AccountSecurityMiddleware).
 REQUEST_ATTRIBUTE = "resco_new_device_cookie"
@@ -53,10 +58,6 @@ def fingerprint(user):
     confirmed = user.totp_confirmed_at.isoformat() if user.totp_confirmed_at else ""
     state = "|".join([str(user.pk), user.password or "", confirmed, user.auth_source, user.external_id, user.email])
     return salted_hmac(SIGNING_SALT, state, algorithm="sha256").hexdigest()[:32]
-
-
-def _failure_key(nonce):
-    return f"device-fail:{nonce}"
 
 
 def remember(request, user):
@@ -89,19 +90,32 @@ def _payload(request):
 
 
 def trusted(request, user):
-    """Vrai si la requête vient d'un appareil reconnu pour CE compte, et que cet appareil n'a pas épuisé ses essais."""
+    """Vrai si la requête vient d'un appareil reconnu pour CE compte, et que cet appareil n'a pas épuisé ses essais.
+
+    Le premier appel d'une requête pour un appareil valable COMPTE un essai (incrément atomique, avant toute
+    vérification du mot de passe ou du code) ; la réponse est gardée pour le reste de la requête.
+    """
     if request is None or user is None or not user.pk or not user.is_active:
         return False
     cache = _cache(request)
     if user.pk not in cache:
         payload = _payload(request)
-        cache[user.pk] = bool(
+        valid = (
             payload is not None
             and payload["u"] == user.pk
             and constant_time_compare(payload["f"], fingerprint(user))
-            and security.count(_failure_key(payload["n"]), DEVICE_WINDOW_SECONDS) < DEVICE_FAILURES
         )
+        cache[user.pk] = valid and _reserve_attempt(request, user, payload["n"])
     return cache[user.pk]
+
+
+def _reserve_attempt(request, user, nonce):
+    """Compte un essai de l'appareil ; vrai s'il reste dans les deux plafonds. Journalise le dépassement une fois."""
+    in_window = security.hit(f"device-try:{nonce}", DEVICE_WINDOW_SECONDS)
+    in_day = security.hit(f"device-day:{nonce}", DEVICE_DAY_SECONDS)
+    if in_window == DEVICE_ATTEMPTS + 1 or in_day == DEVICE_DAILY_ATTEMPTS + 1:
+        security.log_event("device_locked", request, user=user, window=in_window, day=in_day)
+    return in_window <= DEVICE_ATTEMPTS and in_day <= DEVICE_DAILY_ATTEMPTS
 
 
 def is_locked(request, user):
@@ -135,15 +149,11 @@ def lock_as_seen_by(request, user):
 def register_failure(request, user):
     """Remplace accounts.authentication.register_failure dans les vues.
 
-    Appareil reconnu : l'échec est compté pour CET appareil seulement (le compte n'est pas verrouillé) ; renvoie
-    False. Sinon : compteur et verrouillage du compte, inchangés (renvoie True si cet échec vient de le verrouiller).
+    Appareil reconnu (dans ses plafonds) : l'essai est déjà compté pour CET appareil (trusted), le compte n'est pas
+    verrouillé ; renvoie False. Sinon : compteur et verrouillage du compte, inchangés (renvoie True si cet échec vient
+    de le verrouiller).
     """
     if trusted(request, user):
-        nonce = _payload(request)["n"]
-        failures = security.hit(_failure_key(nonce), DEVICE_WINDOW_SECONDS)
-        _cache(request).pop(user.pk, None)
-        if failures == DEVICE_FAILURES:
-            security.log_event("device_locked", request, user=user, minutes=DEVICE_WINDOW_SECONDS // 60)
         return False
     return authentication.register_failure(user)
 

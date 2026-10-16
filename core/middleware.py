@@ -122,8 +122,11 @@ class StaffIdleTimeoutMiddleware:
         request.session[SESSION_EXPIRED] = reason
         login_url = reverse("accounts:login")
         if request.method != "GET" or path.startswith(STAFF_PUBLIC_PREFIXES):
-            return redirect(login_url)
-        return redirect(f"{login_url}?suite={quote(path, safe='/')}")
+            response = redirect(login_url)
+        else:
+            response = redirect(f"{login_url}?suite={quote(path, safe='/')}")
+        response["Cache-Control"] = "no-store"  # comme toute réponse de /gestion/ (StaffAreaMiddleware)
+        return response
 
 
 class StaffAreaMiddleware:

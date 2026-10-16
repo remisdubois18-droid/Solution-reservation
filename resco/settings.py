@@ -194,7 +194,7 @@ if IS_PRODUCTION_LIKE:
 RESCO_LINK_KEY = env("RESCO_LINK_KEY", "")
 
 # Clé qui chiffre les secrets de double authentification (TOTP) et hache les codes de secours
-# (accounts/totp_key.py). Hors de la base : une copie de la base ou d'une sauvegarde ne suffit plus à
+# (core/totp_key.py). Hors de la base : une copie de la base ou d'une sauvegarde ne suffit plus à
 # fabriquer les codes des agents. Obligatoire en production et en recette (contrôle « check --deploy »,
 # générée par deploy/install.sh et deploy/upgrade.sh) ; en développement et en test, dérivée de SECRET_KEY
 # si elle est vide. RESCO_TOTP_OLD_KEYS : anciennes clés, séparées par des virgules, gardées le temps

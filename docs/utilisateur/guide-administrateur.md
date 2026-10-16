@@ -39,9 +39,12 @@ Avant d'ouvrir le service au public, faites ces huit étapes **dans cet ordre**.
 
 La DSI crée votre compte. Allez sur **[adresse du site]/gestion/**, saisissez votre e-mail et votre mot de passe,
 puis **activez la double authentification** : installez une application d'authentification sur votre téléphone
-(par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. Conservez votre
-téléphone : sans lui, vous ne pouvez plus vous connecter (un autre administrateur peut alors réinitialiser votre
-double authentification ; s'il n'y en a pas, la DSI peut le faire).
+(par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. La page suivante
+affiche **vos 10 codes de secours**, une seule fois : imprimez-les ou recopiez-les et rangez-les à part de votre
+téléphone (pour un administrateur, idéalement au coffre convenu avec la DSI). Chacun vous connecte une fois sans
+téléphone. Sans téléphone ni code de secours, vous ne pouvez plus vous connecter (un autre administrateur peut alors
+réinitialiser votre double authentification ; s'il n'y en a pas, la DSI peut le faire). Icône de la clé, en haut à
+droite : nombre de codes restants et génération de nouveaux codes (avec le code de votre application).
 
 Un compte administrateur est **toujours un compte local** (mot de passe propre à l'application), même si la
 connexion par l'annuaire de la collectivité est mise en service : c'est le compte de secours quand l'annuaire est en
@@ -67,6 +70,7 @@ Administration → **Paramètres**.
 | Conservation des journaux (mois) | 12 | À valider avec le DPO. |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard. Paragraphes séparés par une ligne vide. |
+| Déconnexion après inactivité (minutes), section « Sécurité de l'espace agents » | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
 
 Cliquez sur **« Enregistrer les paramètres »**. Les changements sont immédiats.
 
@@ -165,8 +169,8 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 | La personne n'a pas reçu son invitation | **Renvoyer l'invitation** |
 | Compte de l'annuaire : la personne n'a pas activé son accès, ou son lien a expiré | **Renvoyer l'e-mail d'activation** |
 | Mot de passe oublié | **Envoyer un lien de réinitialisation du mot de passe** (vous ne voyez jamais le mot de passe). Comptes locaux seulement : le mot de passe d'un compte de l'annuaire se règle avec la DSI |
-| Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée) |
-| Compte verrouillé après des échecs | **Débloquer le compte** (compte de l'annuaire : **un seul** nouvel essai de mot de passe, §2.6) |
+| Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée). Supprime aussi ses codes de secours ; de nouveaux sont générés quand elle réactive son téléphone. Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, sans vous. La fiche indique combien de codes de secours il lui reste |
+| Compte verrouillé après des échecs | **Débloquer le compte** (compte de l'annuaire : **un seul** nouvel essai de mot de passe, §2.6). Le verrouillage ne gêne pas la personne sur un navigateur où elle s'est déjà connectée (« appareil reconnu ») : il a pu être provoqué par quelqu'un d'autre ; regardez le journal (§4) |
 | Faire passer un compte local à l'annuaire, ou corriger un rattachement | **Relier à l'annuaire** ou **Relier de nouveau à l'annuaire** (§2.6) |
 | Compte de l'annuaire dont le mot de passe de session pose problème (expiré, pas d'ordinateur de la collectivité) | **Repasser en compte local** (§2.6) |
 | Départ, absence prolongée, soupçon d'usage frauduleux | **Désactiver le compte** (rien n'est supprimé ; vous pouvez le réactiver) |
@@ -481,6 +485,17 @@ que vous l'ayez demandé. Dans ce cas : désactivez le compte concerné et suive
 paramètres, puis effacé automatiquement.
 
 Événements propres à la connexion par l'annuaire : voir le §2.6, « Ce que vous voyez dans le journal de sécurité ».
+
+Événements de la sécurité des comptes :
+
+| Événement | Signification | À faire |
+|---|---|---|
+| Code de secours utilisé | Connexion avec un code de secours (détail : codes restants). L'agent reçoit un e-mail. | Rien, sauf si l'agent dit que ce n'est pas lui : compte compromis ([incident](../exploitation/incident.md), §6.3). |
+| Codes de secours générés / affichés à l'agent | Activation de la double authentification ou régénération par l'agent. | Rien. |
+| Session terminée automatiquement | Inactivité (ou durée maximale de 8 heures). | Rien. |
+| Connexion depuis un appareil reconnu malgré le verrouillage du compte | Le compte avait été verrouillé (par des essais faux, peut-être d'un tiers) ; l'agent s'est connecté depuis son navigateur habituel. | Regardez les échecs qui précèdent : adresses inconnues, répétition = tentative sur ce compte. |
+| Appareil reconnu suspendu (trop d'essais) | Plus de 10 essais en un quart d'heure (ou 30 en un jour) depuis un navigateur reconnu ; il est traité comme un inconnu jusqu'à la fin de la période. | Si l'agent n'y est pour rien : son poste a peut-être été utilisé par quelqu'un d'autre. |
+| Secrets de double authentification rechiffrés | Rotation de la clé par la DSI (`totp_key --rechiffrer`). | Rien. |
 
 ## 4 bis. Réservations parasites : annulation en masse et liste de blocage
 

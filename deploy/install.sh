@@ -198,7 +198,7 @@ if [[ -z "${LINK_LINE#RESCO_LINK_KEY=}" ]]; then
     set_env_value RESCO_LINK_KEY "$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
     log_info "Clé des liens personnels générée (stockée uniquement dans $RESCO_ENV_FILE)."
 fi
-# Clé qui chiffre les secrets de double authentification et hache les codes de secours (accounts/totp_key.py) :
+# Clé qui chiffre les secrets de double authentification et hache les codes de secours (core/totp_key.py) :
 # hors de la base, pour qu'une copie de la base ou d'une sauvegarde ne suffise pas à fabriquer les codes des agents.
 # À sauvegarder À PART des sauvegardes de la base (coffre de la DSI) : sans elle, chaque agent doit réactiver son
 # téléphone (docs/exploitation/sauvegarde-restauration.md).

@@ -99,27 +99,40 @@ load_env_file() {
     done <"$file"
 }
 
-# Prépare les variables PG* de libpq à partir des réglages de l'application, pour que pg_dump,
-# pg_restore et psql se connectent exactement comme Django (socket Unix par défaut).
-# ensure_generated_key NOM : si NOM manque dans $RESCO_ENV_FILE ou y est vide, y inscrit NOM=<64 octets aléatoires>
-# (fichier réécrit puis remplacé d'un coup, propriétaire root:resco, droits 0640). Une valeur existante n'est JAMAIS
-# modifiée. Code de retour : 0 si une clé vient d'être générée, 1 si elle existait déjà.
+# ensure_generated_key NOM : si NOM manque dans $RESCO_ENV_FILE ou y est vide (guillemets vides compris), y inscrit
+# NOM=<64 octets aléatoires> (fichier réécrit puis remplacé d'un coup, propriétaire root:resco, droits 0640). Une
+# valeur existante n'est JAMAIS modifiée. Code de retour : 0 si une clé vient d'être générée, 1 si elle existait déjà.
+# Toute autre erreur ARRÊTE le script (die) sans toucher au fichier : appelée dans un « if », la fonction ne profite
+# ni de « set -e » ni du piège ERR, d'où les contrôles explicites de chaque commande.
 ensure_generated_key() {
-    local name="$1" line tmp value
+    local name="$1" line value tmp key
     line="$(grep -E "^${name}=" "$RESCO_ENV_FILE" | head -n 1 || true)"
-    if [[ -n "${line#"${name}"=}" ]]; then return 1; fi
-    value="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
-    tmp="$(mktemp "$(dirname "$RESCO_ENV_FILE")/.resco.env.XXXXXX")"
-    K="$name" V="$value" awk 'BEGIN { FS = "=" }
+    value="${line#"${name}"=}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if [[ ${#value} -ge 2 && ( ( "$value" == \"*\" ) || ( "$value" == \'*\' ) ) ]]; then
+        value="${value:1:${#value}-2}"
+    fi
+    if [[ -n "$value" ]]; then return 1; fi
+    key="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')" && [[ ${#key} -ge 80 ]] ||
+        die "Impossible de générer la clé $name : $RESCO_ENV_FILE n'a pas été modifié."
+    tmp="$(mktemp "$(dirname "$RESCO_ENV_FILE")/.resco.env.XXXXXX")" ||
+        die "Impossible de créer un fichier temporaire à côté de $RESCO_ENV_FILE (disque plein ?) : rien n'a été modifié."
+    if ! K="$name" V="$key" awk 'BEGIN { FS = "=" }
         $1 == ENVIRON["K"] { print ENVIRON["K"] "=" ENVIRON["V"]; found = 1; next }
         { print }
-        END { if (!found) print ENVIRON["K"] "=" ENVIRON["V"] }' "$RESCO_ENV_FILE" >"$tmp"
-    chown root:"$RESCO_USER" "$tmp"
-    chmod 0640 "$tmp"
-    mv -f -- "$tmp" "$RESCO_ENV_FILE"
+        END { if (!found) print ENVIRON["K"] "=" ENVIRON["V"] }' "$RESCO_ENV_FILE" >"$tmp" ||
+        ! grep -qxF "${name}=${key}" "$tmp" ||
+        [[ "$(grep -cvE "^${name}=" "$tmp")" -ne "$(grep -cvE "^${name}=" "$RESCO_ENV_FILE")" ]] ||
+        ! chown root:"$RESCO_USER" "$tmp" || ! chmod 0640 "$tmp"; then
+        rm -f -- "$tmp"
+        die "Écriture de la clé $name impossible (disque plein ?) : $RESCO_ENV_FILE n'a pas été modifié."
+    fi
+    mv -f -- "$tmp" "$RESCO_ENV_FILE" || { rm -f -- "$tmp"; die "Remplacement de $RESCO_ENV_FILE impossible."; }
     return 0
 }
 
+# Prépare les variables PG* de libpq à partir des réglages de l'application, pour que pg_dump,
+# pg_restore et psql se connectent exactement comme Django (socket Unix par défaut).
 export_pg_environment() {
     export PGDATABASE="${RESCO_DB_NAME:-resco}"
     export PGUSER="${RESCO_DB_USER:-resco}"

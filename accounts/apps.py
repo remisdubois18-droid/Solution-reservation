@@ -23,10 +23,10 @@ def check_ldap_configuration(app_configs=None, **kwargs):
 
 
 def _totp_key_problem():
-    """Message si la clé RESCO_TOTP_KEY manque en production ou en recette (accounts/totp_key.py), sinon None."""
+    """Message si la clé RESCO_TOTP_KEY manque en production ou en recette (core/totp_key.py), sinon None."""
     from django.conf import settings
 
-    from accounts import totp_key
+    from core import totp_key
 
     if not settings.IS_PRODUCTION_LIKE:
         return None

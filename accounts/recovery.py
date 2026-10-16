@@ -7,7 +7,7 @@ Principe :
 - Format : 10 caractères tirés de 31 lettres et chiffres sans ambiguïté (pas de 0/O, 1/I/L), écrits en deux
   groupes « ABCDE-FGHJK » (environ 49 bits d'aléa par code). Saisie tolérante : minuscules, espaces, tirets.
 - Stockage : seule l'empreinte HMAC-SHA256 du code (liée au numéro du compte) est en base, avec une clé dérivée
-  de RESCO_TOTP_KEY (accounts/totp_key.py), qui n'est pas dans la base. Une copie de la base ne permet donc ni
+  de RESCO_TOTP_KEY (core/totp_key.py), qui n'est pas dans la base. Une copie de la base ne permet donc ni
   de lire les codes, ni de les retrouver par essais. Les codes sont assez aléatoires pour qu'une empreinte
   rapide suffise (inutile de les ralentir comme un mot de passe choisi par une personne).
 - Consommation ATOMIQUE : un UPDATE conditionnel (« used_at IS NULL ») ; si deux requêtes présentent le même
@@ -31,8 +31,7 @@ import secrets
 from django.db import transaction
 from django.db.models import Q
 
-from accounts import totp_key
-from core import security, timeutils
+from core import security, timeutils, totp_key
 from core.models import SiteSettings, StaffRecoveryCode
 from core.services import mail
 

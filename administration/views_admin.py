@@ -1452,7 +1452,7 @@ EVENT_LABELS = {
     "recovery_codes_shown": "Codes de secours affichés à l'agent",
     "session_expired": "Session terminée automatiquement",
     "trusted_device_bypass": "Connexion depuis un appareil reconnu malgré le verrouillage du compte",
-    "device_locked": "Appareil reconnu suspendu (trop d'échecs)",
+    "device_locked": "Appareil reconnu suspendu (trop d'essais)",
     "totp_key_rotated": "Secrets de double authentification rechiffrés (nouvelle clé)",
 }
 

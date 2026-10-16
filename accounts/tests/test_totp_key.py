@@ -1,4 +1,4 @@
-"""Secret TOTP illisible avec la seule base (limite n° 2) : accounts/totp_key.py, migration 0004, commande totp_key.
+"""Secret TOTP illisible avec la seule base (limite n° 2) : core/totp_key.py, migration 0004, commande totp_key.
 
 - CipherTests : chiffrement et déchiffrement, nonce aléatoire, intégrité vérifiée (toute altération refusée),
   mauvaise clé, anciennes clés de rotation, contexte lié ;
@@ -20,9 +20,10 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from accounts import apps as accounts_apps
-from accounts import totp, totp_key
+from accounts import totp
 from accounts.authentication import consume_code
 from accounts.tests.helpers import FIXED_TIME, clock_at, code_for, make_agent
+from core import totp_key
 from core.models import SecurityEvent, StaffUser
 
 KEY_A = "cle-de-test-A-" + "a" * 40

@@ -62,6 +62,7 @@ class IdleTimeoutTests(IdleTestCase):
         response = self.agenda()
         self.assertExpired(response)
         self.assertEqual(response["Location"], reverse("accounts:login") + "?suite=/gestion/agenda")
+        self.assertEqual(response["Cache-Control"], "no-store")
         event = SecurityEvent.objects.get(kind="session_expired")
         self.assertEqual((event.user, event.detail), (self.user, {"reason": "inactivite", "idle_minutes": 30}))
 

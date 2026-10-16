@@ -4,6 +4,6 @@ Un de vos codes de secours de double authentification vient d'être utilisé pou
 
 Il vous reste {{ remaining }} code{{ remaining|pluralize }} de secours utilisable{{ remaining|pluralize }}.{% if low %} Dès que vous retrouvez votre téléphone, générez-en de nouveaux depuis la page « Codes de secours » de l'espace agents. Si vous avez perdu votre téléphone, demandez à votre administrateur de réinitialiser votre double authentification.{% endif %}
 
-Si ce n'est pas vous, prévenez IMMÉDIATEMENT votre administrateur : quelqu'un connaît votre mot de passe et détient un de vos codes de secours.
+Si ce n'est pas vous, prévenez IMMÉDIATEMENT votre administrateur : quelqu'un connaît votre mot de passe et détient un de vos codes de secours.
 
 {% include "emails/_footer.txt" %}

@@ -33,6 +33,8 @@ de l'application.
         <h2 id="titre-etat">État de vos codes</h2>
         {% if not has_codes %}
           <p class="inline-warning">Vous n'avez pas encore de codes de secours. Générez-les maintenant&nbsp;: sans eux, la perte de votre téléphone vous empêche de vous connecter jusqu'à l'intervention d'un administrateur.</p>
+        {% elif remaining == 0 %}
+          <p class="inline-warning">Vous n'avez plus aucun code de secours utilisable. Générez-en de nouveaux.</p>
         {% elif remaining <= low_remaining %}
           <p class="inline-warning">Il ne vous reste que {{ remaining }}&nbsp;code{{ remaining|pluralize }} de secours utilisable{{ remaining|pluralize }}. Générez-en de nouveaux.</p>
         {% else %}

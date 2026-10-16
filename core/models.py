@@ -15,7 +15,7 @@ from django.db import models
 from django.db.models import F, Func, Q
 from django.utils import timezone
 
-from accounts.totp_key import EncryptedTotpSecretField
+from core.totp_key import EncryptedTotpSecretField
 
 
 class TsTzRange(Func):
@@ -177,7 +177,7 @@ class StaffUser(AbstractBaseUser):
     )
     is_active = models.BooleanField("actif", default=True)
 
-    # Chiffré en base avec la clé du serveur RESCO_TOTP_KEY (accounts/totp_key.py) : en clair en Python seulement.
+    # Chiffré en base avec la clé du serveur RESCO_TOTP_KEY (core/totp_key.py) : en clair en Python seulement.
     totp_secret = EncryptedTotpSecretField(max_length=200, blank=True, editable=False)
     totp_confirmed_at = models.DateTimeField(null=True, blank=True, editable=False)
     totp_last_step = models.BigIntegerField(default=0, editable=False)

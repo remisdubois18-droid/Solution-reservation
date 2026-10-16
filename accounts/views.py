@@ -672,9 +672,14 @@ def recovery_login_message(request, user):
     if left > recovery.LOW_REMAINING:
         messages.success(request, f"Code de secours accepté. Il vous reste {left}\u00a0codes de secours.")
     else:
+        remaining_text = (
+            "Vous n'avez plus aucun code de secours"
+            if left == 0
+            else f"Il ne vous reste que {left}\u00a0code{'s' if left > 1 else ''} de secours"
+        )
         messages.warning(
             request,
-            f"Code de secours accepté. Il ne vous reste que {left}\u00a0code(s) de secours\u00a0: dès que vous "
+            f"Code de secours accepté. {remaining_text}\u00a0: dès que vous "
             "retrouvez votre téléphone, générez-en de nouveaux (page «\u00a0Codes de secours\u00a0»). "
             "Téléphone perdu\u00a0: demandez à votre administrateur de réinitialiser votre double authentification.",
         )

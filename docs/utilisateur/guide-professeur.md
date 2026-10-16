@@ -39,7 +39,8 @@ route. Il convient aux personnes qui ouvrent souvent une session sur un ordinate
    - installez sur votre téléphone une application d'authentification (par exemple FreeOTP ou Aegis) ;
    - dans l'application, scannez le **code QR** affiché à l'écran ;
    - saisissez le **code à six chiffres** que l'application affiche, puis validez.
-4. Vous arrivez sur votre agenda.
+4. Vous arrivez sur votre agenda. En haut de la page s'affichent **vos 10 codes de secours** (voir §2.6) :
+   **notez-les tout de suite**, ils ne seront plus jamais affichés.
 
 ### 1.2 Compte de l'annuaire de la collectivité
 
@@ -76,8 +77,10 @@ même si votre mot de passe était découvert.
 
 ## 2. Se connecter ensuite
 
-Au bout de **8 heures** ou à la fermeture du navigateur, vous devez vous reconnecter. Cliquez sur l'icône de
-déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur partagé.
+Au bout de **8 heures**, à la fermeture du navigateur, ou après **30 minutes sans utiliser l'espace agents** (délai
+choisi par l'administrateur), vous devez vous reconnecter : la page de connexion affiche alors « Votre session a
+expiré par inactivité ». Cliquez sur l'icône de déconnexion en haut à droite quand vous terminez, surtout sur un
+ordinateur partagé.
 
 ### 2.1 Avec un compte local
 
@@ -89,9 +92,12 @@ déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur pa
 - **Mot de passe oublié** : utilisez le lien « Mot de passe oublié » sur la page de connexion. Vous recevez un lien
   valable trois jours.
 - **Compte verrouillé** après plusieurs échecs de connexion : patientez quelques minutes (1, puis 5, puis 15, puis
-  60 minutes si vous insistez) ou demandez à l'administrateur de vous débloquer.
-- **Téléphone perdu ou changé** : demandez à l'administrateur de réinitialiser votre double authentification. À la
-  connexion suivante, vous configurez la nouvelle application.
+  60 minutes si vous insistez) ou demandez à l'administrateur de vous débloquer. Sur l'ordinateur et le navigateur
+  que vous utilisez d'habitude, ce verrouillage ne vous gêne pas : il vise les inconnus (voir §11).
+- **Téléphone oublié ou en panne** : sur la page du code, cliquez sur « Utiliser un code de secours » (§2.6).
+- **Téléphone perdu ou changé** : connectez-vous si besoin avec un code de secours, puis demandez à l'administrateur
+  de réinitialiser votre double authentification. À la connexion suivante, vous configurez la nouvelle application
+  et recevez de nouveaux codes de secours.
 - **Changer votre mot de passe** : icône du cadenas en haut à droite.
 
 ### 2.2 Avec un compte de l'annuaire : la page « Connexion avec l'annuaire »
@@ -146,8 +152,27 @@ L'icône du cadenas (« Modifier mon mot de passe ») n'apparaît pas pour un co
 
 ### 2.5 Téléphone perdu ou changé (compte de l'annuaire)
 
+En attendant, vous pouvez vous connecter avec un code de secours : lien « Se connecter avec un code de secours » de la
+page « Connexion avec l'annuaire » (§2.6). **Attention** : sur cette page, le code de secours est utilisé même si le
+mot de passe de session est refusé ; vérifiez bien votre mot de passe avant de valider.
+
 Demandez à l'administrateur de réinitialiser votre double authentification. Vous recevez aussitôt un e-mail
 d'activation : suivez le §1.2 (mot de passe de votre session, puis nouveau code QR).
+
+### 2.6 Les codes de secours
+
+Les codes de secours vous permettent de vous connecter **sans votre téléphone** (oublié, en panne, perdu). Vous en
+recevez **10** quand vous activez la double authentification ; ils s'affichent **une seule fois**.
+
+- **Rangez-les en lieu sûr**, à part de votre téléphone : imprimés ou recopiés sur papier, ou dans un gestionnaire
+  de mots de passe. Pas dans un e-mail, pas en photo sur le téléphone.
+- **Chacun ne sert qu'une fois.** Saisissez-le à la place du code à six chiffres (minuscules et tirets acceptés).
+- À chaque utilisation, vous recevez un **e-mail d'information**. Si ce n'est pas vous, prévenez **immédiatement**
+  l'administrateur.
+- **Icône de la clé** en haut à droite (« Mes codes de secours ») : vous y voyez combien il vous en reste et vous
+  pouvez en **générer 10 nouveaux** en saisissant le code de votre application. Les anciens cessent alors de
+  fonctionner. Faites-le quand il vous en reste peu, et si vous craignez que votre feuille ait été vue.
+- Vous vous êtes connecté avant l'arrivée des codes de secours ? Ouvrez « Mes codes de secours » et générez-les.
 
 ## 3. L'agenda
 
@@ -270,7 +295,12 @@ Les chiffres sont limités à votre périmètre. **Aucun nom d'élève ni coordo
 - **Compte de l'annuaire** : le mot de passe de votre session ouvre aussi votre ordinateur de travail, et souvent votre
   messagerie. Ne le saisissez que sur la page « Connexion avec l'annuaire », à l'adresse habituelle de l'espace agents.
   L'espace agents ne l'enregistre jamais. Personne ne vous le demandera par e-mail ni par téléphone.
-- Verrouillez votre ordinateur et **déconnectez-vous** en partant.
+- Verrouillez votre ordinateur et **déconnectez-vous** en partant. Après une période sans activité, l'espace agents
+  vous déconnecte de lui-même.
+- Gardez vos **codes de secours** comme une clé : à part du téléphone, jamais dans un e-mail.
+- Après une connexion réussie, votre navigateur est « reconnu » pendant 90 jours : si quelqu'un tente des mots de
+  passe au hasard sur votre compte, vous pourrez toujours vous connecter depuis ce navigateur. Sur un ordinateur
+  partagé, utilisez une fenêtre de navigation privée.
 - Ne photographiez pas et n'imprimez pas les coordonnées des familles sans nécessité.
 - N'envoyez pas de copies d'écran de l'agenda par messagerie non sécurisée.
 - Un message vous demande votre mot de passe ou un code ? Ne répondez pas : prévenez l'administrateur.
