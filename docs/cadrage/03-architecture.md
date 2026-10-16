@@ -3,6 +3,7 @@
 > Statut : **proposition v0.2, à valider** par le porteur, puis par la DSI, le RSSI et le DPO.
 > S'appuie sur [`01-exigences.md`](01-exigences.md) et sur l'étude [`02-etude-options.md`](02-etude-options.md).
 > v0.2 (15/10/2026) : Symfony est remplacé par Python/Django, à la demande du porteur : la technologie doit aller avec Debian et rester simple à modifier avec l'IA. Le plan est resserré.
+> 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité (LDAP / Active Directory), conçue dans [`05-connexion-annuaire.md`](05-connexion-annuaire.md) : sections 1 et 2, « Comptes et droits », « Flux vers l'annuaire », réversibilité, plan et risques.
 
 ## 1. Décision proposée
 
@@ -15,7 +16,7 @@
 | Base de données | **PostgreSQL** | Paquet Debian | DSI |
 | Serveur web | nginx (ou le frontal de la DSI) | Paquet Debian | DSI |
 | Framework | **Django 5.2 LTS** | Site officiel Django, livré dans l'archive de l'application | Mainteneur désigné, avec l'IA (section 4) ; mise à jour proposée automatiquement |
-| Autres bibliothèques Python | Trois au plus : pilote PostgreSQL, hachage Argon2, serveur d'application (gunicorn) | Idem | Idem |
+| Autres bibliothèques Python | Le strict minimum, listé dans `requirements.in` : pilote PostgreSQL, hachage Argon2, serveur d'application (gunicorn), codes QR (segno) ; pour la connexion facultative par l'annuaire, un client LDAP pur Python (`ldap3`) | Idem | Idem |
 | Interface | Gabarits Django + CSS + un peu de JavaScript natif, **sans outil de compilation** | Code de l'application | — |
 | Tâches planifiées | Timers systemd | Debian | — |
 
@@ -49,7 +50,7 @@ On utilise donc **Django 5.2 LTS** du site officiel, maintenu jusqu'au **30/04/2
                           │
             Frontal DSI ou nginx (TLS, en-têtes de sécurité)
                           │
-        ┌─────────────────┴──────────────────────────────┐
+        ┌─────────────────┴───────────────────────────────┐
         │ VM Debian 13                                    │
         │  gunicorn ── application Django PRJ-RESCO       │
         │     ├─ parcours public + page intégrable        │
@@ -59,12 +60,16 @@ On utilise donc **Django 5.2 LTS** du site officiel, maintenu jusqu'au **30/04/2
         │  Timers systemd : file d'e-mails, rappels,      │
         │                   récapitulatifs, purge RGPD    │
         │  PostgreSQL (local)                             │
+        │  Connexion par l'annuaire (facultative) ────────┼──► Annuaire DSI (un contrôleur,
+        │                                                 │    LDAPS sortant, IPv4)
         └──────┬────────────────────────┬─────────────────┘
                │                        │
           Relais SMTP DSI        Sauvegarde DSI (copies pg_dump)
 ```
 
 La recette (tests avant chaque mise à jour) tourne sur la même VM, avec une base et une adresse distinctes, si la DSI ne fournit pas une VM séparée.
+
+Le flux vers l'annuaire n'existe que si la connexion par l'annuaire est configurée (voir « Flux vers l'annuaire » en section 3) ; sans elle, la VM n'a besoin que du relais SMTP et de la sauvegarde.
 
 ## 3. Points de conception qui répondent aux exigences
 
@@ -90,7 +95,16 @@ La recette (tests avant chaque mise à jour) tourne sur la même VM, avec une ba
 ### Comptes et droits (EF-10, EF-11)
 - Mots de passe hachés (Argon2id), double authentification obligatoire par application d'authentification (TOTP, standard ouvert), verrouillage progressif après plusieurs échecs, réinitialisation par e-mail.
 - Rôles Lecteur, Professeur, Gestionnaire, Administrateur ; périmètre par professeur ; habilitation « coordonnées » séparée (aucune / ses élèves / toutes). Les droits sont vérifiés côté serveur à chaque requête et couverts par des tests automatiques.
-- Connexion par l'annuaire de la collectivité (OIDC) ajoutable plus tard sans refonte.
+- **Connexion par l'annuaire de la collectivité (facultative).** Chaque compte a un mode de connexion, choisi par l'administrateur : **local** (ci-dessus) ou **annuaire** (LDAP / Active Directory). Un agent de l'annuaire se connecte sur une page dédiée avec le mot de passe de sa session Windows **et** le code de son application d'authentification ; le code est vérifié **avant** que le mot de passe parte vers l'annuaire. Pour un nouveau compte de l'annuaire, la première connexion passe par un lien reçu par e-mail. L'application ne conserve jamais ce mot de passe ; elle retient l'identifiant immuable de l'entrée d'annuaire (`objectGUID` ou `entryUUID`), qui la retrouve à chaque connexion.
+- Les rôles, périmètres et habilitations restent **décidés dans l'application**, jamais déduits des groupes de l'annuaire (un groupe ne sert qu'à autoriser la connexion). Un **administrateur est toujours un compte local** (la base de données l'impose) : c'est le compte de secours si l'annuaire tombe.
+- Sans `RESCO_LDAP_URI`, la fonction n'existe pas (aucune page, aucun lien). Un seul fichier connaît LDAP (`accounts/directory.py`) ; une connexion par un fournisseur d'identité (OIDC) reste ajoutable plus tard sans refonte.
+
+### Flux vers l'annuaire (facultatif)
+- **Sortant seulement** : la VM vers **un** contrôleur de l'annuaire désigné par son nom DNS, TCP 636 (LDAPS) ou 389 avec StartTLS imposé, en IPv4 ; aucun flux entrant. Le certificat du contrôleur est vérifié avec la seule autorité fournie par la DSI.
+- **Compte de service en lecture seule** (recherche d'une entrée par son identifiant) ; son mot de passe est dans le fichier de configuration du serveur, jamais en base.
+- **Protection de l'annuaire** : aucun mot de passe n'est envoyé sans code de double authentification valable ; après un nombre limité de mots de passe refusés, l'accès d'un compte par l'annuaire est suspendu, pour que l'application ne provoque pas à elle seule le verrouillage de ce compte dans l'annuaire (valeurs : `docs/exploitation/annuaire-ldap.md`, §6.1).
+- **Annuaire en panne** : les comptes de l'annuaire sont refusés avec un message clair, sans jamais basculer sur un mot de passe local ; les comptes locaux et le site des familles fonctionnent normalement ; le contrôle de santé (`/sante`) ne passe pas en erreur.
+- **Forme à privilégier** pour une machine exposée à Internet : un contrôleur en lecture seule ou un relais en zone intermédiaire. La variante est choisie par écrit avec la DSI et le RSSI avant tout déploiement (porte G0 de la conception, section 19).
 
 ### Anti-robot (EF-05)
 - Preuve de travail inspirée du protocole public ALTCHA, réécrite pour ce projet (`core/antirobot.py`) : un petit calcul fait automatiquement par le navigateur, vérifié par le serveur. Invisible pour la famille, sans service tiers, sans composant ALTCHA embarqué (voir `THIRD-PARTY-NOTICES.md`, §7.2).
@@ -116,7 +130,8 @@ La recette (tests avant chaque mise à jour) tourne sur la même VM, avec une ba
 | d'hébergement (autre VM, autre collectivité, cloud) | Composants standard Debian, procédure d'installation écrite, sauvegarde PostgreSQL portable. |
 | de base de données | SQL standard via l'ORM de Django ; seule la contrainte anti-chevauchement est propre à PostgreSQL et documentée. |
 | d'outil de réservation | Export complet CSV/JSON documenté (EF-22). |
-| de mode de connexion des agents | SSO OIDC (annuaire, ProConnect) ajoutable sans refonte. |
+| de mode de connexion des agents | Mode choisi compte par compte (local ou annuaire) ; « Repasser en local » en un geste ; fonction annuaire retirable (procédure : `docs/exploitation/annuaire-ldap.md`, §16) ; OIDC (ProConnect, Entra ID…) ajoutable sans refonte, sur le même modèle (conception, section 18). |
+| de bibliothèque LDAP | `ldap3` n'est utilisée que par `accounts/directory.py` : la remplacer (autre bibliothèque ou petit client écrit pour le projet) ne touche que ce fichier. |
 | de personne pour la maintenance | Code Django conventionnel, tests automatiques, guide de reprise, droit de faire modifier prévu par la convention. |
 | de site web hôte | Intégration par iframe, indépendante du CMS. |
 
@@ -124,7 +139,7 @@ La recette (tests avant chaque mise à jour) tourne sur la même VM, avec une ba
 
 Le code est écrit par l'IA. Pour qu'il reste fiable et reprenable :
 - **Tests automatiques** à chaque modification : règles métier, droits, concurrence (deux réservations simultanées), parcours complets dans un vrai navigateur, contrôles d'accessibilité automatisés.
-- **Intégration continue gratuite** (GitHub Actions) dans un conteneur **Debian 13 identique à la production** : tests, analyse statique, vérification des failles connues des bibliothèques, scan de sécurité automatisé (OWASP ZAP).
+- **Intégration continue gratuite** (GitHub Actions) dans un conteneur **Debian 13 identique à la production** : tests, analyse statique, vérification des failles connues des bibliothèques, scan de sécurité automatisé (OWASP ZAP) ; une tâche séparée teste la connexion par l'annuaire contre un vrai serveur OpenLDAP.
 - **Mises à jour assistées** : propositions automatiques de mise à jour (Dependabot), testées par l'intégration continue.
 - **Livraison en archive prête à installer** : une commande installe la nouvelle version, une autre revient à la précédente.
 - **Documentation** : guide d'installation, guide d'exploitation (sauvegarde, restauration, supervision), guide de reprise pour un développeur, guide utilisateur par rôle.
@@ -172,7 +187,7 @@ Le développement est rapide : **de l'ordre d'une à deux semaines de travail** 
 | Décision d'homologation (provisoire 6 mois possible) | Autorité de la collectivité | Variable |
 | Relecture juridique et signature de la licence et de la convention | Collectivité (juridique) + porteur | Variable : à engager **tôt**, nécessaire avant l'ouverture |
 
-Une ouverture **début décembre 2026** est possible si la DSI fournit la VM vers le 20 novembre. La connexion par l'annuaire de la collectivité (SSO) est la seule fonction repoussée, parce qu'elle dépend de la DSI ; elle s'ajoute plus tard sans refonte.
+Une ouverture **début décembre 2026** est possible si la DSI fournit la VM vers le 20 novembre. La connexion par l'annuaire de la collectivité est la seule fonction repoussée, parce qu'elle dépend de la DSI : son code est écrit, **inactif tant que `RESCO_LDAP_URI` est vide**, et **livré dans la version qui suit l'ouverture**, après les portes de décision G0 (réponses écrites de la DSI et du RSSI), G1 (éléments techniques fournis) et G2 (recette sur l'annuaire de la DSI) : voir la section 19 de [`05-connexion-annuaire.md`](05-connexion-annuaire.md). La demande d'hébergement n'en dépend pas, et le courrier à la DSI sur l'annuaire part séparément, après l'accord d'hébergement.
 
 ## 7. Risques principaux
 
@@ -184,3 +199,4 @@ Une ouverture **début décembre 2026** est possible si la DSI fournit la VM ver
 | VM livrée trop tard | Ouverture repoussée | Demande DSI immédiate. |
 | Formulaire ouvert à tous sans quota | Agenda rempli de fausses réservations | Anti-robot (un ralentisseur, pas une barrière), limitation de débit par IP (adresses IPv6 regroupées par /64), annulation individuelle par un agent ; l'annulation en lot par adresse e-mail reste à construire. Quota par e-mail activable plus tard en paramètre, désactivé par défaut. |
 | Réputation de l'adresse d'envoi | E-mails classés en indésirables | Sous-domaine d'envoi avec SPF, DKIM et DMARC. |
+| Connexion par l'annuaire (facultative) : une application exposée à Internet reçoit des mots de passe de domaine et ouvre un flux vers l'annuaire interne | Mots de passe captés si l'application était compromise ; point d'appui vers le réseau interne | Fonction désactivée par défaut ; code de double authentification vérifié avant tout envoi ; mot de passe jamais conservé ; flux sortant limité à un contrôleur ; interrupteurs d'arrêt pour l'exploitant et la DSI ; décision écrite du RSSI avant tout déploiement (porte G0) ; OIDC recommandé à terme (l'application ne verrait plus le mot de passe). |

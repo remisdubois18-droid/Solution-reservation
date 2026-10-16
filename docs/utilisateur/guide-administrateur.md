@@ -4,6 +4,8 @@
 > le service en route, puis le faire vivre. Aucune compétence technique n'est nécessaire ; les opérations sur le
 > serveur sont l'affaire de la DSI ([guides d'exploitation](../exploitation/installation.md)). Exigences : EF-10 à
 > EF-22.
+> La connexion des agents par l'**annuaire de la collectivité** (facultative, mise en service par la DSI) est
+> expliquée au [§2.6](#26-les-comptes-reliés-à-lannuaire-de-la-collectivité-facultatif).
 
 ## Votre rôle
 
@@ -13,7 +15,8 @@ car l'application contient des données de mineurs. Les règles à retenir :
 
 - Ne partagez jamais votre compte. Chaque personne a le sien.
 - Accordez le **strict nécessaire** : mieux vaut un droit de moins qu'un droit de trop.
-- Désactivez sans attendre le compte d'une personne qui quitte le service.
+- Désactivez sans attendre le compte d'une personne qui quitte le service, même si son compte est relié à
+  l'annuaire de la collectivité (§2.6).
 - Prévenez la DSI, le RSSI et le délégué à la protection des données (DPO) au moindre doute
   ([incident.md](../exploitation/incident.md)).
 
@@ -39,6 +42,10 @@ puis **activez la double authentification** : installez une application d'authen
 (par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. Conservez votre
 téléphone : sans lui, vous ne pouvez plus vous connecter (un autre administrateur peut alors réinitialiser votre
 double authentification ; s'il n'y en a pas, la DSI peut le faire).
+
+Un compte administrateur est **toujours un compte local** (mot de passe propre à l'application), même si la
+connexion par l'annuaire de la collectivité est mise en service : c'est le compte de secours quand l'annuaire est en
+panne (§2.6).
 
 > **Conseil** : créez dès le départ **un second compte administrateur** (par exemple pour un suppléant désigné par
 > la direction). Le projet est exposé au risque d'un seul administrateur, sans suppléant : un second compte évite une
@@ -147,14 +154,21 @@ Administration → **Comptes**.
 
 Tant qu'elle n'a pas répondu, le compte affiche **« Invitation en attente »**.
 
+Si la DSI a mis en service la connexion par l'annuaire, le formulaire montre en plus une rubrique **« Connexion »**
+(« Mode de connexion », « Adresse dans l'annuaire ») et le bouton devient **« Créer le compte et envoyer
+l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un compte de l'annuaire, suivez le §2.6.
+
 ### 2.4 Les opérations sur un compte (fiche du compte)
 
 | Besoin | Bouton |
 |---|---|
 | La personne n'a pas reçu son invitation | **Renvoyer l'invitation** |
-| Mot de passe oublié | **Envoyer un lien de réinitialisation du mot de passe** (vous ne voyez jamais le mot de passe) |
+| Compte de l'annuaire : la personne n'a pas activé son accès, ou son lien a expiré | **Renvoyer l'e-mail d'activation** |
+| Mot de passe oublié | **Envoyer un lien de réinitialisation du mot de passe** (vous ne voyez jamais le mot de passe). Comptes locaux seulement : le mot de passe d'un compte de l'annuaire se règle avec la DSI |
 | Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée) |
-| Compte verrouillé après des échecs | **Débloquer le compte** |
+| Compte verrouillé après des échecs | **Débloquer le compte** (compte de l'annuaire : **un seul** nouvel essai de mot de passe, §2.6) |
+| Faire passer un compte local à l'annuaire, ou corriger un rattachement | **Relier à l'annuaire** ou **Relier de nouveau à l'annuaire** (§2.6) |
+| Compte de l'annuaire dont le mot de passe de session pose problème (expiré, pas d'ordinateur de la collectivité) | **Repasser en compte local** (§2.6) |
 | Départ, absence prolongée, soupçon d'usage frauduleux | **Désactiver le compte** (rien n'est supprimé ; vous pouvez le réactiver) |
 | Modifier le rôle ou les droits | Modifier la fiche puis **« Enregistrer les modifications »** |
 
@@ -169,6 +183,253 @@ vous retirer le rôle d'administrateur : cela évite de vous enfermer dehors.
 Tous les trimestres, parcourez la liste : personnes parties, rôles trop larges, coordonnées accordées sans besoin,
 comptes jamais activés (« Invitation en attente » depuis longtemps). Désactivez ou corrigez. Notez la date de la
 revue.
+
+Si des comptes sont reliés à l'annuaire de la collectivité, ajoutez à cette revue la **revue des départs** et
+l'**exercice du compte de secours** (§2.6).
+
+### 2.6 Les comptes reliés à l'annuaire de la collectivité (facultatif)
+
+Cette partie ne vous concerne que si la DSI a mis en service la connexion par l'annuaire (LDAP / Active Directory).
+Sinon, aucun de ces écrans n'apparaît, et vous pouvez l'ignorer.
+
+**Le principe.** Un agent dont le compte est relié à l'annuaire se connecte avec le **mot de passe de sa session**
+(celui de son ordinateur de travail de la collectivité), plus le code de son téléphone, sur une page à part :
+**« Connexion avec l'annuaire »**. L'application ne connaît pas ce mot de passe : elle le fait vérifier par
+l'annuaire, et ne le garde jamais. Vous ne pouvez donc ni le voir, ni le changer : c'est l'affaire de la DSI.
+
+Vous continuez à tout décider dans l'application : rôle, périmètre, professeur associé, habilitations. **Rien de cela
+ne vient de l'annuaire.** L'annuaire dit seulement « cette personne existe et peut se connecter » (groupe d'accès géré
+par la DSI).
+
+> **Avant l'ouverture** : ne reliez aucun vrai compte avant que la DSI et le chef de projet vous confirment la fin de
+> la recette (porte G2, [annuaire-ldap.md, §3.1](../exploitation/annuaire-ldap.md#31-portes-de-décision)).
+
+#### Qui relier à l'annuaire ?
+
+- **Oui** : les agents qui ouvrent souvent une session sur un ordinateur de la collectivité. Ils connaissent leur mot
+  de passe et peuvent le changer quand il expire.
+- **Non** : les personnes qui n'ouvrent jamais ou rarement de session sur un ordinateur de la collectivité (beaucoup de
+  professeurs). Un mot de passe expiré les bloquerait. Gardez-les en compte local.
+- **Jamais** : un administrateur. Un administrateur a toujours un compte local ; l'application refuse le contraire
+  avec le message « Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire tombe en
+  panne. »
+
+#### Créer un compte de l'annuaire
+
+1. Administration → **Comptes** → **Créer un compte**.
+2. Saisissez l'**e-mail** et le **nom complet**. L'e-mail est l'identifiant de connexion, et l'adresse où part
+   l'e-mail d'activation.
+3. Rubrique **« Connexion »** :
+   - **Mode de connexion** : choisissez « Annuaire de la collectivité : la personne se connecte avec le mot de passe de
+     sa session » ;
+   - **Adresse dans l'annuaire** : laissez vide si c'est la même que l'e-mail du compte. Sinon, saisissez l'adresse de
+     la personne telle que la DSI l'a enregistrée dans l'annuaire.
+4. Choisissez le **rôle** (pas Administrateur), le professeur associé, le **périmètre** et les habilitations, comme
+   pour tout compte.
+5. Cliquez sur **« Créer le compte et envoyer l'e-mail »**. L'application cherche la personne dans l'annuaire.
+6. **Lisez le message de confirmation** : « Compte créé et relié à l'entrée « Prénom Nom » de l'annuaire. […] ». Le
+   nom entre guillemets est celui que l'annuaire connaît. **Il doit être celui de la personne.** Sinon, reliez tout de
+   suite le compte à la bonne entrée (« Relier de nouveau à l'annuaire », plus bas). Si le message parle d'une entrée
+   « sans nom affiché », vérifiez ce rattachement avec la DSI. Ce nom n'est montré qu'une fois : l'application ne le
+   conserve pas.
+7. La personne reçoit l'e-mail **« Activez votre accès à l'espace agents »**. Elle y suit un lien (valable trois
+   jours), saisit le mot de passe de sa session, puis active sa double authentification. Jusque-là, le compte affiche
+   **« Activation en attente »**.
+
+Si l'application refuse :
+
+| Message | Que faire |
+|---|---|
+| « Aucune entrée de l'annuaire ne correspond à cette adresse (ou l'agent n'est pas dans le groupe d'accès). » | Vérifiez l'adresse. Sinon, demandez à la DSI d'ajouter la personne au groupe d'accès de l'application. |
+| « Plusieurs entrées correspondent : précisez l'adresse ou demandez à la DSI de corriger l'annuaire. » | Saisissez une adresse plus précise dans « Adresse dans l'annuaire », ou voyez avec la DSI. |
+| « L'annuaire ne répond pas pour le moment : le rattachement ne peut pas être vérifié, réessayez plus tard. » | Réessayez plus tard. Si cela dure, prévenez la DSI. |
+| « Cette entrée de l'annuaire est déjà reliée à un autre compte. » | La personne a déjà un compte : cherchez-le dans la liste. |
+| « Un administrateur doit avoir un compte local […] » | Choisissez « Compte local », ou un autre rôle. |
+
+#### Reconnaître un compte de l'annuaire
+
+- Dans la **liste des comptes**, la mention « Connexion par l'annuaire » s'affiche sous le nom. Le filtre « État »
+  propose « Invitation ou activation en attente » et « Verrouillés » (qui compte aussi les accès suspendus).
+- Sur la **fiche du compte**, rubrique « État du compte » :
+  - **Mode de connexion** : « Annuaire de la collectivité (entrée objectGUID:1a2b3c4d…) ». Seul le début de
+    l'identifiant de l'entrée s'affiche ; c'est normal ;
+  - badges possibles : **« Activation en attente »**, **« Verrouillé jusqu'à HH:MM »** (trop de codes faux),
+    **« Accès par l'annuaire suspendu jusqu'à HH:MM »** (trop de mots de passe refusés par l'annuaire).
+- Vous modifiez la fiche (nom, rôle, périmètre…) comme d'habitude. Cela n'interroge pas l'annuaire.
+- **Changer l'e-mail** d'un compte de l'annuaire ne change pas l'entrée reliée : l'identifiant de l'entrée fait foi.
+  Le prochain e-mail d'activation part à la nouvelle adresse.
+- Le **mode de connexion ne se change pas dans le formulaire** : utilisez les actions « Relier… » et « Repasser en
+  local… » de la fiche.
+
+#### Relier un compte local à l'annuaire
+
+1. Ouvrez la fiche du compte. Dans « Actions sur ce compte », action **« Relier à l'annuaire »** : cliquez sur
+   **« Relier… »**.
+2. **Adresse dans l'annuaire** : elle est préremplie avec l'e-mail du compte. Corrigez-la si besoin.
+3. La case **« Réinitialiser aussi la double authentification »** est décochée : laissez-la ainsi, sauf si la personne
+   doit enregistrer de nouveau son téléphone.
+4. Lisez « Ce qui va se passer », puis cliquez sur **« Relier à l'annuaire »**.
+5. Lisez le message : « Le compte de … est relié à l'entrée « Prénom Nom » de l'annuaire. » **Vérifiez le nom.**
+
+Ce qui change pour la personne :
+
+- son mot de passe propre à l'application ne fonctionne plus (les liens d'invitation ou de réinitialisation déjà
+  envoyés non plus) ;
+- ses sessions ouvertes sont fermées ;
+- sa double authentification est conservée. Elle reçoit un e-mail qui lui indique la page « Connexion avec
+  l'annuaire ». Si elle n'avait pas encore activé sa double authentification, elle reçoit à la place l'e-mail
+  d'activation ;
+- un compte désactivé est relié sans qu'aucun e-mail ne parte.
+
+#### Relier de nouveau à l'annuaire (entrée recréée, mauvaise entrée, migration)
+
+Sur la fiche d'un compte de l'annuaire, l'action s'appelle **« Relier de nouveau à l'annuaire »**. Elle sert quand :
+
+- le nom affiché après un rattachement n'est pas celui de la personne ;
+- l'agent voit « Votre compte n'est plus reconnu par l'annuaire de la collectivité » parce que la DSI a **recréé** son
+  entrée ;
+- la DSI migre son annuaire : elle vous prévient, et chaque compte est relié de nouveau.
+
+Même page, mêmes étapes. Ici, la case « Réinitialiser aussi la double authentification » est **cochée** : la personne
+derrière l'entrée a peut-être changé. Laissez-la cochée en cas de doute ; elle recevra un e-mail d'activation et
+enregistrera de nouveau son téléphone. Décochez-la seulement si vous êtes sûr qu'il s'agit de la même personne (par
+exemple lors d'une migration annoncée par la DSI).
+
+> **Vérifiez l'identité** avant de relier un compte à une entrée recréée : une adresse peut avoir été donnée à une
+> autre personne. Appelez l'agent, ou demandez confirmation écrite à la DSI.
+
+#### Repasser en compte local
+
+C'est la solution, **en un seul geste**, quand le mot de passe de session pose problème : il a expiré et la personne
+n'ouvre jamais de session sur un ordinateur de la collectivité, elle n'a pas d'ordinateur de la collectivité, ou
+l'annuaire reste en panne longtemps.
+
+1. Ouvrez la fiche du compte. Action **« Repasser en compte local »** : cliquez sur **« Repasser en local… »**.
+2. Lisez « Avant de confirmer », puis cliquez sur **« Repasser en compte local »**.
+3. Message : « Le compte de … n'est plus relié à l'annuaire : c'est de nouveau un compte local. Une invitation a été
+   mise en file d'envoi […] ».
+
+Ce qui change : le lien avec l'entrée de l'annuaire est effacé ; la personne reçoit une **invitation** pour choisir un
+mot de passe propre à l'application ; d'ici là, elle ne peut pas se connecter. Sa double authentification est
+conservée et ses sessions sont fermées. Pour un compte désactivé, aucune invitation ne part : renvoyez-la après l'avoir
+réactivé.
+
+Cette action reste possible même si la DSI a arrêté la connexion par l'annuaire : c'est la sortie de secours pour les
+comptes restés reliés.
+
+#### Débloquer un compte de l'annuaire : un seul essai
+
+Un compte de l'annuaire peut être bloqué de deux façons :
+
+| Badge sur la fiche | Cause | Règle |
+|---|---|---|
+| « Verrouillé jusqu'à HH:MM » | Trop de **codes** de double authentification faux | Comme pour un compte local. |
+| « Accès par l'annuaire suspendu jusqu'à HH:MM » | Trop de **mots de passe** refusés par l'annuaire | L'application s'arrête **avant** que l'annuaire ne verrouille le compte de la personne dans toute la collectivité (ordinateur, messagerie…). Le nombre d'essais et la durée de la suspension se déduisent des règles de verrouillage de l'annuaire, fournies par la DSI : voir [annuaire-ldap.md, §6.1](../exploitation/annuaire-ldap.md#61-budget-de-mots-de-passe-dannuaire--n-et-durée-de-la-suspension). |
+
+**« Débloquer le compte »** lève les deux. Mais, pour l'annuaire, l'agent ne retrouve **qu'un seul essai** : le
+compteur de l'annuaire, lui, n'est pas remis à zéro. S'il se trompe encore, la suspension revient aussitôt. Le message
+le rappelle : « Si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe lui est rendu : en cas
+d'erreur, la suspension reviendra. »
+
+Avant de débloquer :
+
+1. Appelez la personne. Assurez-vous qu'elle connaît son bon mot de passe (par exemple, qu'elle vient d'ouvrir sa
+   session sur son ordinateur de travail).
+2. Si son compte est verrouillé dans l'annuaire lui-même (elle ne peut plus ouvrir de session nulle part), c'est la
+   DSI qui le déverrouille.
+3. Sinon, débloquez, ou laissez la suspension se terminer seule à l'heure affichée.
+
+« L'accès par l'annuaire est suspendu pour quelques secondes » (vu par l'agent) n'est pas un blocage : une autre
+tentative est en cours. Il suffit de patienter.
+
+#### Téléphone perdu ou changé
+
+**« Réinitialiser la double authentification »**, comme pour un compte local. Pour un compte de l'annuaire, l'e-mail
+d'activation part **aussitôt** : la personne suit le lien, saisit le mot de passe de sa session, puis enregistre son
+nouveau téléphone. Vérifiez son identité avant de confirmer.
+
+#### Lien d'activation expiré ou perdu
+
+Action **« Renvoyer l'e-mail d'activation »** sur la fiche (elle n'apparaît que tant que l'activation est en attente).
+Les anciens liens restent valables jusqu'à leur expiration.
+
+Si l'agent voit « Ce lien n'est plus valable », le bouton « Recevoir un nouveau lien » de cette page ne lui enverra
+rien (il sert aux comptes locaux) : renvoyez-lui vous-même l'e-mail d'activation.
+
+#### Départ d'un agent
+
+1. **Désactivez son compte dans l'application** (« Désactiver le compte »). Cela ferme aussitôt ses sessions ouvertes.
+   La désactivation de son entrée par la DSI ne suffit pas : elle empêche les nouvelles connexions, mais une session
+   déjà ouverte reste valable jusqu'à 8 heures.
+2. Prévenez la DSI, si ce n'est pas déjà fait, pour qu'elle désactive son entrée ou la retire du groupe d'accès.
+
+Un agent change de nom ou d'adresse dans l'annuaire ? Rien à faire : sa connexion continue de fonctionner.
+
+#### Revue trimestrielle des départs
+
+Il n'y a pas de contrôle automatique. Chaque trimestre, demandez à l'exploitant (DSI) de lancer sur le serveur :
+
+```
+sudo resco-manage ldap_check --comptes
+```
+
+La commande vérifie que l'entrée de chaque compte de l'annuaire existe encore. Pour chaque compte en cause, une ligne
+`[ATTENTION]` donne son adresse e-mail, suivie de « Entrée introuvable : départ, retrait du groupe d'accès ou entrée
+recréée ? ». Une ligne de bilan termine la liste. Pour chacun de ces comptes :
+
+- l'agent est parti : **désactivez son compte** dans l'application ;
+- sinon, voyez avec la DSI : retrait du groupe d'accès voulu ou non, entrée recréée (alors « Relier de nouveau à
+  l'annuaire », après avoir vérifié l'identité).
+
+Détails pour l'exploitant :
+[annuaire-ldap.md, §10.5](../exploitation/annuaire-ldap.md#105-revue-trimestrielle-des-départs---comptes).
+
+#### Les comptes de secours
+
+Si l'annuaire tombe en panne, aucun agent de l'annuaire ne peut se connecter. Les **administrateurs**, qui ont toujours
+un compte local, le peuvent. Ce sont les comptes de secours.
+
+- Gardez **au moins deux administrateurs** actifs, avec leur mot de passe choisi et leur double authentification
+  activée. La commande `ldap_check` de la DSI avertit s'il y en a moins de deux.
+- **Exercice trimestriel**, avec la DSI : pendant que la DSI coupe l'accès de l'application à l'annuaire, connectez-vous
+  avec un compte administrateur. Vous vérifiez ainsi que le secours fonctionne.
+- Conservez les éléments d'accès d'un compte de secours selon ce qui est convenu avec la DSI (coffre de la DSI, voir
+  [annuaire-ldap.md, §13.7](../exploitation/annuaire-ldap.md#137-exercice-trimestriel-du-compte-de-secours)).
+- Si la DSI arrête la connexion par l'annuaire, les agents de l'annuaire ne peuvent plus se connecter : repassez en
+  local, un par un, ceux qui doivent continuer à travailler.
+
+#### Ce que vous voyez dans le journal de sécurité
+
+| Événement (et détail) | Signification |
+|---|---|
+| « Échec de connexion », Raison `ldap_bad_password` | L'annuaire a refusé le mot de passe (après un code valable). |
+| « Échec de connexion », Raison `ldap_locked` | Tentative pendant une suspension. |
+| « Échec de connexion », Raison `ldap_not_found` | Entrée introuvable : agent parti, retiré du groupe, entrée recréée. |
+| « Échec de connexion », Raison `ldap_unavailable` | L'annuaire ne répondait pas. |
+| « Échec de connexion », Raison `ldap_not_activated` | L'agent n'a pas encore activé son accès : il doit utiliser le lien de l'e-mail. |
+| « Échec de connexion », Raison `not_ldap_account` | Un compte local a été saisi sur la page « Connexion avec l'annuaire ». |
+| « Échec de connexion », Raison `no_password_yet` | Un compte sans mot de passe propre à l'application (invitation non acceptée, ou compte de l'annuaire) a été saisi sur la page « Connexion au conservatoire ». |
+| « Compte verrouillé (trop d'échecs) », avec « Mode de connexion : Annuaire de la collectivité » | L'accès par l'annuaire vient d'être suspendu. Sans cette mention, ce sont des codes de double authentification faux qui ont verrouillé le compte. |
+| « Mode de connexion modifié », « Compte relié de nouveau à l'annuaire » | Vos actions (ou celles d'un autre administrateur) sur la fiche. |
+| « Annuaire injoignable », « Compte de service refusé par l'annuaire », « Configuration de l'annuaire fautive », « Identité relue dans l'annuaire différente » | Incident de l'annuaire : prévenez la DSI ([incident.md, §9](../exploitation/incident.md#9-la-connexion-par-lannuaire-ne-fonctionne-plus)). Le nombre de ces lignes est plafonné : il ne compte pas les tentatives. |
+| « Essai d'un mot de passe d'annuaire (diagnostic) » | La DSI a testé un mot de passe avec `ldap_check`. S'il n'était pas annoncé, demandez-lui pourquoi. |
+
+Liste complète des motifs : [annuaire-ldap.md, §14](../exploitation/annuaire-ldap.md#14-journal).
+
+#### Dépannage : un agent de l'annuaire ne peut pas se connecter
+
+| L'agent voit… | Cause probable | Que faire |
+|---|---|---|
+| « Identifiants incorrects. Vérifiez votre adresse e-mail, votre mot de passe de session et le code […] » | Compte local sur la mauvaise page, activation pas faite, heure du téléphone déréglée, trop de codes faux, compte désactivé | Ouvrez sa fiche : mode de connexion, badges « Activation en attente » ou « Verrouillé ». Renvoyez l'e-mail d'activation, ou débloquez. |
+| « Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez. » sur la page « Connexion au conservatoire » | Compte de l'annuaire sur la page des comptes locaux | Indiquez-lui la page « Connexion avec l'annuaire » ([adresse du site]/gestion/connexion-annuaire). |
+| « L'annuaire de la collectivité a refusé ce mot de passe. […] » | Mot de passe faux, expiré, à changer ; compte verrouillé dans l'annuaire | La DSI. S'il n'a pas d'ordinateur de la collectivité : « Repasser en compte local ». |
+| « L'accès par l'annuaire est suspendu jusqu'à HH:MM […] » | Plusieurs mots de passe refusés | Attendre l'heure, ou débloquer : **un seul** essai. |
+| « L'annuaire de la collectivité ne répond pas pour le moment. […] » | Panne de l'annuaire ou du réseau | Si cela dure ou touche plusieurs agents : la DSI. Les comptes locaux, eux, fonctionnent. |
+| « La connexion par l'annuaire est momentanément indisponible. […] » | Compte de service de l'application refusé, ou réglage fautif | La DSI, tout de suite. |
+| « Votre compte n'est plus reconnu par l'annuaire de la collectivité […] » | Entrée désactivée, retirée du groupe, supprimée ou recréée | La DSI. Agent parti : désactivez. Entrée recréée, identité vérifiée : « Relier de nouveau à l'annuaire ». |
+| « Ce lien n'est plus valable » | Lien d'activation expiré ou déjà utilisé | « Renvoyer l'e-mail d'activation ». |
+
+Autres cas, côté serveur : [annuaire-ldap.md, §15](../exploitation/annuaire-ldap.md#15-dépannage).
 
 ## 3. Suivre les e-mails
 
@@ -193,6 +454,8 @@ sur un compte ou depuis une même adresse, connexion à une heure inhabituelle, 
 que vous l'ayez demandé. Dans ce cas : désactivez le compte concerné et suivez la
 [procédure d'incident](../exploitation/incident.md). Le journal est conservé selon la durée réglée dans les
 paramètres, puis effacé automatiquement.
+
+Événements propres à la connexion par l'annuaire : voir le §2.6, « Ce que vous voyez dans le journal de sécurité ».
 
 ## 5. Rapports et export complet
 
@@ -267,7 +530,7 @@ sudo resco-manage erase_personal_data --email famille@exemple.fr
 | Quand | Quoi |
 |---|---|
 | Chaque semaine | Journal de sécurité ; page d'accueil de l'administration (e-mails en échec, comptes verrouillés). |
-| À chaque arrivée ou départ d'un agent | Créer ou désactiver son compte. |
+| À chaque arrivée ou départ d'un agent | Créer ou désactiver son compte (compte de l'annuaire compris : §2.6). |
 | À chaque rentrée / changement de planning | Horaires, ouvertures, fermetures des professeurs ; instruments et classes. |
-| Chaque trimestre | Revue des comptes et des habilitations ; vérifier avec la DSI que l'exercice de restauration a été fait. |
+| Chaque trimestre | Revue des comptes et des habilitations ; vérifier avec la DSI que l'exercice de restauration a été fait. Si des comptes sont reliés à l'annuaire : revue des départs (`ldap_check --comptes`) et exercice du compte de secours (§2.6). |
 | Chaque année | Relecture des mentions d'information, de la durée de conservation et du registre avec le DPO ; mise à jour de la liste des sites autorisés. |

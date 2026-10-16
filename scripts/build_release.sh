@@ -30,7 +30,10 @@
 # version reconstruite donne exactement le même fichier).
 #
 # Les roues sont téléchargées avec --only-binary=:all: : rien n'est compilé, ni ici, ni sur le
-# serveur. Les empreintes de requirements.txt sont vérifiées au téléchargement.
+# serveur. Les empreintes de requirements.txt sont vérifiées au téléchargement. Le wheelhouse doit
+# contenir exactement une roue par paquet épinglé, et chaque paquet doit figurer dans l'inventaire
+# des composants tiers (tableau du §3 de THIRD-PARTY-NOTICES.md) : une bibliothèque ajoutée sans y
+# être inscrite (licence à vérifier) bloque la construction.
 # =============================================================================
 set -Eeuo pipefail
 umask 022
@@ -110,8 +113,9 @@ fi | while IFS= read -r -d '' path; do
 done >"$ALL_LIST"
 
 # Exclus de l'archive d'installation : tests, outils de développement, intégration continue,
+# banc OpenLDAP de test (scripts/banc-ldap/ : faux annuaire et comptes d'essai, jamais en production),
 # ancienne maquette, éventuels résultats de construction.
-EXCLUDE='(^|/)tests/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^docs/maquette/|^dist/|^var/'
+EXCLUDE='(^|/)tests/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"
@@ -141,13 +145,14 @@ mkdir -p "$WHEELHOUSE"
     --platform manylinux2014_x86_64 --platform manylinux_2_5_x86_64 --platform manylinux1_x86_64 \
     -r requirements.txt -d "$WHEELHOUSE"
 
-step "Contrôle du wheelhouse : aucune source, bonne plateforme, tout ce qui est épinglé"
-"$PYTHON" -I - "$WHEELHOUSE" requirements.txt <<'PYEOF'
+step "Contrôle du wheelhouse : aucune source, bonne plateforme, une roue par paquet épinglé, tout est inventorié"
+# L'inventaire lu est celui qui part dans l'archive ($STAGE), pas une copie de travail.
+"$PYTHON" -I - "$WHEELHOUSE" requirements.txt "$STAGE/THIRD-PARTY-NOTICES.md" <<'PYEOF'
 import os
 import re
 import sys
 
-wheelhouse, requirements = sys.argv[1], sys.argv[2]
+wheelhouse, requirements, notices = sys.argv[1], sys.argv[2], sys.argv[3]
 pattern = re.compile(
     r"^(?P<name>[^-]+)-(?P<version>[^-]+)(?:-(?P<build>\d[^-]*))?-(?P<py>[^-]+)-(?P<abi>[^-]+)-(?P<plat>[^-]+)\.whl$"
 )
@@ -195,14 +200,58 @@ for name, version in pins.items():
     versions = found.get(name, [])
     if not any(v == version for v, _ in versions):
         problems.append(f"{name}=={version} : aucune roue dans le wheelhouse")
-for name in found:
+for name, versions in found.items():
     if name not in pins:
         problems.append(f"{name} : roue inattendue (absente de requirements.txt)")
+    elif len(versions) > 1:
+        # Deux roues pour un même paquet (deux versions ou deux plateformes) : on ne saurait pas
+        # laquelle pip installerait sur le serveur. Il en faut exactement une.
+        files = ", ".join(filename for _, filename in versions)
+        problems.append(f"{name} : {len(versions)} roues au lieu d'une ({files})")
+
+# Inventaire des composants tiers : tableau « | Paquet | Version | ... » du §3 de THIRD-PARTY-NOTICES.md.
+# Toute roue livrée doit y figurer (licence vérifiée avant la remise d'une version, article 14.4 de
+# LICENSE), et tout paquet inventorié doit être livré. Une version différente n'est qu'un avertissement :
+# une mise à jour de sécurité ne doit pas être bloquée par la documentation, qui est à rattraper.
+inventory = {}
+in_section = False
+for line in open(notices, encoding="utf-8"):
+    if line.startswith("## "):
+        in_section = line.startswith("## 3.")
+    elif in_section and line.startswith("|"):
+        # Ligne du tableau : 1re colonne le paquet, 2e sa version (l'en-tête et la ligne « |---| » sont
+        # écartés parce que leur 2e colonne ne commence pas par un chiffre).
+        cells = [cell.strip().strip("`*").strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) >= 2 and re.match(r"^\d", cells[1]):
+            inventory[normalize(cells[0])] = cells[1]
+if not inventory:
+    problems.append(f"{notices} : tableau des bibliothèques Python (§3) introuvable")
+else:
+    for name in found:
+        if name not in inventory:
+            problems.append(
+                f"{name} : absent de l'inventaire THIRD-PARTY-NOTICES.md (§3) : vérifiez sa licence et inscrivez-le"
+            )
+    for name in inventory:
+        if name not in found:
+            problems.append(
+                f"{name} : inventorié dans THIRD-PARTY-NOTICES.md (§3) mais absent du wheelhouse : retirez-le"
+            )
+    for name, version in pins.items():
+        if name in inventory and inventory[name] != version:
+            print(
+                f"AVERTISSEMENT : {name} est épinglé en {version} mais inventorié en {inventory[name]} : "
+                "mettez à jour THIRD-PARTY-NOTICES.md (§3).",
+                file=sys.stderr,
+            )
 
 if problems:
     print("\n".join("ERREUR : " + p for p in problems), file=sys.stderr)
     sys.exit(1)
-print(f"{sum(len(v) for v in found.values())} roues binaires, {len(pins)} paquets épinglés : conforme.")
+print(
+    f"{sum(len(v) for v in found.values())} roues binaires, {len(pins)} paquets épinglés, "
+    f"{len(inventory)} inventoriés dans THIRD-PARTY-NOTICES.md : conforme."
+)
 PYEOF
 
 # --- 3. Essai d'installation hors ligne, comme sur le serveur -----------------------------------
@@ -211,8 +260,11 @@ if "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 
     "$PYTHON" -m venv "$WORK/essai-venv"
     "$WORK/essai-venv/bin/pip" install --disable-pip-version-check --quiet --no-index \
         --find-links "$WHEELHOUSE" --require-hashes -r requirements.txt
+    # ldap3 (et pyasn1) servent à la connexion facultative par l'annuaire : l'application ne les charge
+    # que si RESCO_LDAP_URI est renseignée, mais on vérifie ici qu'ils s'importent. Ne pas ajouter
+    # « -W error » : ldap3 2.9.1 provoque à l'import un avertissement d'obsolescence de pyasn1, sans gravité.
     "$WORK/essai-venv/bin/python" -I -c \
-        'import django, psycopg, argon2, gunicorn, segno; print("Django", django.get_version(), "- psycopg", psycopg.__version__)'
+        'import django, psycopg, argon2, gunicorn, segno, ldap3, pyasn1; print("Django", django.get_version(), "- psycopg", psycopg.__version__, "- ldap3", ldap3.__version__)'
 else
     log_warn "L'interpréteur $PYTHON n'est pas en version 3.13 : essai d'installation sauté (il aura lieu à l'installation)."
 fi
@@ -249,7 +301,7 @@ pack "$WORK" "$SRC_NAME" "$OUTPUT_DIR/$SRC_NAME.tar.gz"
 (cd "$OUTPUT_DIR" && sha256sum "$NAME.tar.gz" "$SRC_NAME.tar.gz" >SHA256SUMS)
 
 # --- 6. Dernier contrôle du contenu de l'archive d'installation -----------------------------------------------
-if tar tzf "$OUTPUT_DIR/$NAME.tar.gz" | grep -E '/tests/|\.pyc$|/\.git/|\.env$|\.sqlite3$' >&2; then
+if tar tzf "$OUTPUT_DIR/$NAME.tar.gz" | grep -E '/tests/|/banc-ldap/|\.pyc$|/\.git/|\.env$|\.sqlite3$' >&2; then
     die "L'archive contient des fichiers qui n'ont rien à y faire (voir ci-dessus)."
 fi
 # Les pièces juridiques doivent figurer dans les DEUX archives (installation et code source).

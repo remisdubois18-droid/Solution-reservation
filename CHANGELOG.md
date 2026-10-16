@@ -14,12 +14,90 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+> **Deux lots à ne pas livrer ensemble.** La licence (ENF-02) est nécessaire à l'ouverture au public. La connexion
+> par l'annuaire est livrée dans la **version qui suit l'ouverture** (décision D21 de
+> `docs/cadrage/05-connexion-annuaire.md`) et rien ne doit être déployé, même inactif, avant la porte G0 (réponses
+> écrites de la DSI et du RSSI). La version d'ouverture se construit donc sans le lot « annuaire » (par exemple
+> depuis le commit `2c91775`, le dernier avant ce lot, ou sur une branche qui ne le contient pas), et ce lot reçoit
+> sa propre version, avec sa rubrique « Mise à jour » ci-dessous.
+
 ### Ajouté
 
 - **Licence et propriété du code** (ENF-02) : licence d'utilisation gratuite propriétaire (`LICENSE`,
   `LicenseRef-Resco-Usage-Collectivite`, ni libre ni cédée) et projet de convention avec la collectivité
   (`docs/juridique/`), à faire relire par le service juridique et à signer avant la mise en production ;
   `LICENSE`, `THIRD-PARTY-NOTICES.md` et `docs/juridique` sont inclus dans l'archive de livraison.
+- **Connexion des agents par l'annuaire de la collectivité (LDAP / Active Directory), facultative** (EF-10,
+  conception `docs/cadrage/05-connexion-annuaire.md`). La fonction **n'existe pas** tant que `RESCO_LDAP_URI` est
+  vide : aucune page, aucun lien, aucun choix dans l'administration, rien dans `/sante`.
+  - Mode de connexion choisi compte par compte (`local` ou `ldap`). Page « Connexion avec l'annuaire »
+    (`/gestion/connexion-annuaire`) : adresse, mot de passe de session et code de double authentification en un
+    seul envoi. Première connexion par un lien d'activation reçu par e-mail. La page de connexion locale ne change
+    pas (un lien vers la nouvelle page s'y ajoute seulement quand la fonction est activée).
+  - Administration : création d'un compte de l'annuaire (le nom de l'entrée trouvée est affiché pour contrôle),
+    pages « Relier à l'annuaire » et « Repasser en local », badge « Activation en attente », bouton « Renvoyer
+    l'e-mail d'activation », déblocage, nouveaux libellés du journal de sécurité.
+  - Commande de diagnostic `ldap_check` (`--email`, `--mot-de-passe`, `--comptes`, `--silencieux`) et unités
+    systemd facultatives `resco-ldap-check.service` et `resco-ldap-check.timer` (contrôle quotidien, non activé
+    par défaut).
+  - `/sante` : clé `checks.ldap_incidents_15min`, présente seulement si la fonction est activée, sans changer
+    `status`. Contrôle Django `resco.W101` (avertissement, jamais une erreur) pour une configuration fautive.
+  - Neuf variables `RESCO_LDAP_*` (bloc commenté dans `deploy/env/resco.env.example`) ; une valeur fautive ferme
+    la fonction sans jamais empêcher le site de démarrer.
+  - Banc OpenLDAP de test (`scripts/banc-ldap/`) et tâche d'intégration continue « banc LDAP ».
+  - Documentation : `docs/exploitation/annuaire-ldap.md` (document de référence pour la DSI et l'exploitant :
+    valeurs, mise en service, recette, dépannage, retrait), configuration, installation, supervision, incidents,
+    mise à jour, sauvegarde, guides de l'administrateur et du professeur, mesures de sécurité, registre RGPD,
+    guide de reprise.
+
+### Modifié
+
+- Dépendances d'exécution : ajout de `ldap3` 2.9.1 (`LGPL-3.0-or-later`, pur Python, utilisée par le seul fichier
+  `accounts/directory.py`) et de sa dépendance `pyasn1` 0.6.4 (`BSD-2-Clause`) : 6 bibliothèques directes et 8
+  indirectes, soit 14 roues dans le wheelhouse (environ 0,5 Mo de plus). Inventaire et conditions de la LGPL :
+  `THIRD-PARTY-NOTICES.md` (§3, §5 et §10).
+- `scripts/build_release.sh` : l'essai d'installation importe aussi `ldap3` ; le wheelhouse doit contenir
+  exactement une roue par paquet épinglé, et chaque paquet doit figurer dans l'inventaire de
+  `THIRD-PARTY-NOTICES.md` (sinon la construction échoue) ; le banc OpenLDAP de test n'entre plus dans l'archive
+  d'installation (il reste dans l'archive source).
+- `deploy/systemd/resco.service` : `RES_OPTIONS=timeout:1 attempts:2`, pour borner la durée de la résolution DNS
+  (utile seulement à la connexion par l'annuaire).
+
+### Corrigé
+
+- `README.md` : le démarrage rapide définit `RESCO_ENV=dev` (sans cette variable, l'application démarre en mode
+  production et exige une clé secrète).
+
+### Sécurité
+
+- Connexion par l'annuaire : aucun mot de passe n'est envoyé à l'annuaire sans code de double authentification
+  valable ; budget de mots de passe refusés par compte, puis suspension, pour que l'application ne provoque pas à
+  elle seule le verrouillage d'un compte dans l'annuaire ; mot de passe d'annuaire jamais conservé ; TLS vérifié
+  par la seule autorité de la DSI (LDAPS, ou StartTLS imposé avant tout envoi), nom du contrôleur exigé dans le
+  certificat ; deux contraintes de base de données : aucun mot de passe local utilisable pour un compte de
+  l'annuaire, administrateur toujours local.
+- `pyasn1` borné à `>=0.6.4` : les versions antérieures sont visées par des avis de sécurité de 2026.
+
+### Mise à jour
+
+- **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
+  sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.
+- Aucune variable à ajouter : sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs. `resco.service` est
+  réinstallé par `upgrade.sh` (nouvelle ligne `RES_OPTIONS`). Les unités `resco-ldap-check.*` ne sont **pas**
+  copiées par `install.sh` ni par `upgrade.sh` : elles se copient à la main à la mise en service de l'annuaire
+  (`docs/exploitation/annuaire-ldap.md`, §8 et §11).
+- **Retour arrière** vers une version sans l'annuaire (détail : `docs/exploitation/mise-a-jour.md`, §11). Avant le
+  retour, si la fonction est activée : noter les comptes reliés à l'annuaire et désactiver
+  `resco-ldap-check.timer` (l'ancienne version n'a pas la commande `ldap_check`).
+  - `deploy/rollback.sh` normal : la migration est annulée et les colonnes supprimées. **Les rattachements à
+    l'annuaire sont perdus** : les comptes de l'annuaire redeviennent des comptes locaux sans mot de passe
+    utilisable (« Invitation en attente » : leur envoyer une invitation pour qu'ils choisissent un mot de passe
+    local). Après une nouvelle mise à jour vers une version avec l'annuaire, **chaque compte est à relier de
+    nouveau** (« Relier à l'annuaire »).
+  - `deploy/rollback.sh --ignorer-migrations` : les colonnes restent et l'ancien code voit un compte de l'annuaire
+    comme « invitation en attente ». **Ne lui renvoyez jamais d'invitation** : la contrainte
+    `staffuser_ldap_no_password` refuse d'enregistrer le mot de passe choisi (échec fermé), et la personne verrait
+    une erreur.
 
 ## [0.3.0] - 2026-10-15 (première version complète, non encore livrée en production)
 

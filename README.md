@@ -15,7 +15,7 @@ Version courante : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CH
 | | |
 |---|---|
 | Pour les familles | Choisir un professeur, un créneau, saisir les informations de l'élève, confirmer. Un lien personnel reçu par e-mail permet de consulter, déplacer ou annuler le rendez-vous. Page autonome ou intégrable dans n'importe quel site. |
-| Pour les agents | Agenda hebdomadaire, liste des réservations, plannings (horaires, ouvertures, fermetures), notifications, rapports et exports, administration (comptes, professeurs, listes, paramètres). |
+| Pour les agents | Agenda hebdomadaire, liste des réservations, plannings (horaires, ouvertures, fermetures), notifications, rapports et exports, administration (comptes, professeurs, listes, paramètres). Connexion facultative par l'annuaire de la collectivité (LDAP / Active Directory), choisie compte par compte, toujours avec double authentification : [guide d'exploitation](docs/exploitation/annuaire-ldap.md). |
 | Technique | Python 3.13 · Django 5.2 LTS · PostgreSQL · gunicorn · nginx · timers systemd. Cible : Debian 13. Sans outil de compilation JavaScript, sans service tiers. |
 | Exigences | [`docs/cadrage/01-exigences.md`](docs/cadrage/01-exigences.md) (identifiants EF-xx et ENF-xx repris dans les tests) |
 
@@ -27,8 +27,9 @@ l'auteur, **tous droits réservés** sauf la licence ci-dessous. La collectivit�
 un **droit d'utilisation gratuit et durable** : l'héberger à la DSI, le faire modifier et maintenir par la DSI ou un
 prestataire (y compris si l'auteur n'est plus disponible), recevoir le code source à chaque version. Elle ne peut ni
 le vendre, ni le publier, ni le donner à un autre organisme sans l'accord écrit de l'auteur. Les **données**
-appartiennent à la collectivité et sont exportables en format ouvert. Les composants tiers (Django, psycopg…)
-gardent leur propre licence : voir [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+appartiennent à la collectivité et sont exportables en format ouvert. Les composants tiers (Django, psycopg, ldap3…)
+gardent leur propre licence, dont la LGPL pour psycopg et ldap3 (bibliothèques séparées, remplaçables) : voir
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 - Licence : [`LICENSE`](LICENSE) (identifiant `LicenseRef-Resco-Usage-Collectivite`).
 - Convention avec la collectivité (propriété, gratuité, hébergement, code source, données, continuité) :
@@ -53,8 +54,8 @@ python3 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.txt
 .venv/bin/pip install -r requirements-dev.txt
 
-# 2. Base PostgreSQL de développement (adaptez l'hôte, le port et l'utilisateur à votre installation)
-export RESCO_DB_HOST=localhost RESCO_DB_PORT=5432 RESCO_DB_USER=postgres RESCO_DB_NAME=resco
+# 2. Mode développement et base PostgreSQL (adaptez l'hôte, le port et l'utilisateur à votre installation)
+export RESCO_ENV=dev RESCO_DB_HOST=localhost RESCO_DB_PORT=5432 RESCO_DB_USER=postgres RESCO_DB_NAME=resco
 createdb -h localhost -U postgres resco
 
 # 3. Tables, premier compte administrateur, serveur de développement
@@ -63,8 +64,9 @@ createdb -h localhost -U postgres resco
 .venv/bin/python manage.py runserver        # http://localhost:8000
 ```
 
-En mode développement (`RESCO_ENV=dev`, valeur par défaut), les e-mails ne partent pas : ils sont écrits dans
-`var/mail/`. La double authentification se configure à la première connexion (code QR).
+En mode développement (`RESCO_ENV=dev`), les e-mails ne partent pas : ils sont écrits dans `var/mail/`. Sans
+`RESCO_ENV`, l'application se croit en production (choix volontaire, du côté sûr) et refuse de démarrer sans clé
+secrète. La double authentification se configure à la première connexion (code QR).
 
 **Tests** (une base de test est créée et détruite automatiquement) :
 
@@ -74,8 +76,9 @@ RESCO_ENV=test RESCO_DB_NAME=resco_test .venv/bin/python manage.py test --parall
 scripts/check_deploy.sh                  # configuration de production de Django
 ```
 
-Le détail (conventions, comment ajouter un champ, passer à la prochaine version LTS de Django, pièges connus)
-est dans [`docs/reprise-developpeur.md`](docs/reprise-developpeur.md).
+Le détail (conventions, comment ajouter un champ, passer à la prochaine version LTS de Django, pièges connus,
+tests de la connexion par l'annuaire contre le banc OpenLDAP de `scripts/banc-ldap/`) est dans
+[`docs/reprise-developpeur.md`](docs/reprise-developpeur.md).
 
 ## Structure du dépôt
 
@@ -86,18 +89,20 @@ core/                SOCLE : modèles, droits (permissions.py), services métier
                      e-mails, jetons), sécurité, anti-robot, gabarits et styles communs
 public/              parcours public de réservation (page autonome et version intégrable /integre/)
 personal/            lien personnel des familles (consulter, déplacer, annuler)
-accounts/            connexion des agents, double authentification, mots de passe
+accounts/            connexion des agents, double authentification, mots de passe ; connexion facultative
+                     par l'annuaire (directory.py, seul fichier qui connaît LDAP ; commande ldap_check)
 staff/               espace agents : agenda, réservations, notifications
 administration/      comptes, professeurs, listes, paramètres, plannings, intégration, journal de sécurité
 notifications/       file d'e-mails, rappels, récapitulatifs, purge RGPD (commandes planifiées)
 reports/             rapports standard, générateur de rapports, exports
 deploy/              installation et exploitation : install.sh, upgrade.sh, rollback.sh,
                      systemd/ (services et minuteurs), nginx/ (configuration), env/ (modèle de configuration)
-scripts/             backup.sh, restore.sh, build_release.sh, check_deploy.sh, manage.sh, lib/
+scripts/             backup.sh, restore.sh, build_release.sh, check_deploy.sh, manage.sh, lib/,
+                     banc-ldap/ (banc OpenLDAP de test, jamais en production ni dans l'archive d'installation)
 docs/                cadrage/ (exigences, architecture), exploitation/, utilisateur/, securite/,
                      reprise-developpeur.md, maquette/ (ancien aperçu 0.2.1)
 .github/             intégration continue, audit hebdomadaire, Dependabot
-requirements.in      les 5 bibliothèques d'exécution (bornes de versions)
+requirements.in      les bibliothèques d'exécution (bornes de versions)
 requirements.txt     idem, toutes épinglées avec empreintes SHA-256 (généré)
 requirements-dev.txt outils de développement (ruff, pip-audit, coverage…)
 pyproject.toml       configuration de ruff et de coverage
@@ -111,16 +116,17 @@ statiques (`static/<application>/`).
 
 | Pour qui | Document |
 |---|---|
-| Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) |
+| Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) · [Connexion par l'annuaire (facultative)](docs/exploitation/annuaire-ldap.md) |
 | Développeur qui reprend le projet | [Guide de reprise](docs/reprise-developpeur.md) |
 | Utilisateurs | [Familles](docs/utilisateur/guide-famille.md) · [Professeurs](docs/utilisateur/guide-professeur.md) · [Gestionnaires](docs/utilisateur/guide-gestionnaire.md) · [Administrateur](docs/utilisateur/guide-administrateur.md) |
 | RSSI, DPO | [Mesures de sécurité](docs/securite/mesures.md) · [Registre RGPD (modèle)](docs/securite/registre-rgpd.md) |
-| Cadrage | [Exigences](docs/cadrage/01-exigences.md) · [Étude des options](docs/cadrage/02-etude-options.md) · [Architecture](docs/cadrage/03-architecture.md) · [Demande à la DSI](docs/cadrage/04-demande-dsi.md) |
+| Cadrage | [Exigences](docs/cadrage/01-exigences.md) · [Étude des options](docs/cadrage/02-etude-options.md) · [Architecture](docs/cadrage/03-architecture.md) · [Demande à la DSI](docs/cadrage/04-demande-dsi.md) · [Connexion par l'annuaire (conception)](docs/cadrage/05-connexion-annuaire.md) |
 
 ## Livrer une version
 
 ```bash
-# 1. Mettre à jour VERSION et CHANGELOG.md, valider (git commit), puis :
+# 1. Mettre à jour VERSION et CHANGELOG.md (et THIRD-PARTY-NOTICES.md si une bibliothèque a été ajoutée,
+#    retirée ou mise à jour : le script refuse un paquet absent de son inventaire), valider (git commit), puis :
 scripts/build_release.sh
 # 2. dist/ contient resco-<version>.tar.gz (à installer), resco-<version>-source.tar.gz (code source complet)
 #    et SHA256SUMS. L'installation se fait sur le serveur avec deploy/install.sh ou deploy/upgrade.sh.

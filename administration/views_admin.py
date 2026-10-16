@@ -1390,6 +1390,7 @@ EVENT_LABELS = {
     "invitation_sent": "Invitation envoyée",
     "invitation_accepted": "Invitation acceptée",
     "link_invalid": "Lien de compte invalide ou expiré",
+    "account_locked": "Compte verrouillé (trop d'échecs)",
     "account_unlocked": "Compte débloqué",
     "rate_limited": "Limite de débit atteinte",
     "admin_created": "Premier administrateur créé",
@@ -1450,6 +1451,8 @@ DETAIL_LABELS = {
     "perimeter": "Périmètre",
     "extra_managed": "Professeurs gérés en plus",
     "contacts_scope": "Accès aux coordonnées",
+    "minutes": "Durée (minutes)",
+    "failures": "Échecs",
     # Connexion par l'annuaire de la collectivité (section 13.1)
     "source": "Mode de connexion",
     "sessions_closed": "Sessions fermées",

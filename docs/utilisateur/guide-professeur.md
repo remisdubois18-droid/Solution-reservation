@@ -19,6 +19,19 @@ vous ne voyez pas de coordonnées, c'est normal : « Accès restreint » s'affic
 
 ## 1. Votre première connexion
 
+Il existe deux façons de se connecter à l'espace agents. L'administrateur choisit la vôtre. Le premier e-mail que vous
+recevez vous dit laquelle :
+
+| Vous recevez l'e-mail… | Vous avez… | Lisez |
+|---|---|---|
+| « Votre accès à l'espace agents », qui commence par « Un compte a été créé pour vous » | un **compte local** : vous choisissez un mot de passe propre à l'espace agents | §1.1 |
+| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à l'annuaire de la collectivité » | un **compte de l'annuaire** : vous utilisez le **mot de passe de votre session**, celui qui ouvre votre ordinateur de travail de la collectivité | §1.2 |
+
+La plupart des professeurs ont un compte local. Le compte de l'annuaire n'existe que si la DSI a mis ce service en
+route. Il convient aux personnes qui ouvrent souvent une session sur un ordinateur de la collectivité.
+
+### 1.1 Compte local
+
 1. Vous recevez un **e-mail d'invitation**. Cliquez sur le lien.
 2. **Choisissez votre mot de passe** : 12 caractères au moins, avec plusieurs types de caractères (majuscules,
    minuscules, chiffres, symboles). Évitez les mots courants et votre nom. Un gestionnaire de mots de passe vous aide.
@@ -28,17 +41,49 @@ vous ne voyez pas de coordonnées, c'est normal : « Accès restreint » s'affic
    - saisissez le **code à six chiffres** que l'application affiche, puis validez.
 4. Vous arrivez sur votre agenda.
 
-La double authentification est **obligatoire** : sans elle, aucun accès. Elle protège les données des élèves, même
-si votre mot de passe était découvert.
+### 1.2 Compte de l'annuaire de la collectivité
+
+1. Vous recevez l'e-mail **« Activez votre accès à l'espace agents »**. Ouvrez le lien qu'il contient. Il est valable
+   trois jours.
+2. La page **« Activer votre accès »** s'affiche (étape 1 sur 2). Saisissez le **mot de passe de votre session**, puis
+   cliquez sur **« Continuer »**.
+   - L'espace agents ne garde jamais ce mot de passe : il le fait vérifier par l'annuaire de la collectivité.
+   - Tapez-le au clavier plutôt que de le coller : un mot de passe accentué copié depuis certains logiciels (sur Mac,
+     notamment) peut être refusé.
+3. Le message « Le mot de passe de votre session est reconnu. Il reste une étape : la double authentification. »
+   s'affiche. **Activez la double authentification** (étape 2 sur 2) :
+   - installez sur votre téléphone une application d'authentification (par exemple FreeOTP ou Aegis) ;
+   - dans l'application, scannez le **code QR** affiché à l'écran ;
+   - saisissez le **code à six chiffres**, puis cliquez sur **« Activer et me connecter »**.
+4. Vous arrivez sur votre agenda. Les fois suivantes, utilisez la page « Connexion avec l'annuaire » (§2.2).
+
+Faites les deux étapes à la suite. Si vous attendez trop longtemps entre les deux, le site vous renvoie vers la page
+« Connexion au conservatoire » : n'y saisissez rien. **Rouvrez simplement le lien de l'e-mail** et recommencez. Il
+reste valable (trois jours au plus) tant que l'activation n'est pas terminée.
+
+Le site affiche **« Ce lien n'est plus valable »** ? Le lien a expiré, ou il a déjà servi. **Demandez à l'administrateur
+de vous renvoyer l'e-mail d'activation.** N'utilisez pas le bouton « Recevoir un nouveau lien » de cette page : il sert
+aux comptes locaux et ne vous enverra rien.
+
+**Votre compte local vient d'être relié à l'annuaire ?** Vous recevez l'e-mail « Votre accès à l'espace agents par
+l'annuaire ». Votre application d'authentification reste la même : connectez-vous tout de suite sur la page
+« Connexion avec l'annuaire » (§2.2). Si votre double authentification n'était pas encore activée, vous recevez à la
+place l'e-mail d'activation : suivez le §1.2.
+
+La double authentification est **obligatoire** pour tous : sans elle, aucun accès. Elle protège les données des élèves,
+même si votre mot de passe était découvert.
 
 ## 2. Se connecter ensuite
 
-1. Ouvrez l'adresse de l'espace agents : **[adresse du site]/gestion/**.
-2. Saisissez votre **e-mail** et votre **mot de passe**.
-3. Saisissez le **code à six chiffres** de votre application (il change toutes les 30 secondes).
-
 Au bout de **8 heures** ou à la fermeture du navigateur, vous devez vous reconnecter. Cliquez sur l'icône de
 déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur partagé.
+
+### 2.1 Avec un compte local
+
+1. Ouvrez l'adresse de l'espace agents : **[adresse du site]/gestion/**. La page « Connexion au conservatoire »
+   s'affiche.
+2. Saisissez votre **e-mail** et votre **mot de passe**.
+3. Saisissez le **code à six chiffres** de votre application (il change toutes les 30 secondes).
 
 - **Mot de passe oublié** : utilisez le lien « Mot de passe oublié » sur la page de connexion. Vous recevez un lien
   valable trois jours.
@@ -47,6 +92,61 @@ déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur pa
 - **Téléphone perdu ou changé** : demandez à l'administrateur de réinitialiser votre double authentification. À la
   connexion suivante, vous configurez la nouvelle application.
 - **Changer votre mot de passe** : icône du cadenas en haut à droite.
+
+### 2.2 Avec un compte de l'annuaire : la page « Connexion avec l'annuaire »
+
+1. Ouvrez **[adresse du site]/gestion/connexion-annuaire**. Ajoutez cette page à vos favoris.
+   (Si vous ouvrez [adresse du site]/gestion/, vous arrivez sur la page « Connexion au conservatoire » : cliquez sur le
+   lien **« Connexion avec l'annuaire »**, sous le formulaire.)
+2. Remplissez les **trois** champs en une seule fois :
+   - **Adresse e-mail professionnelle** ;
+   - **Mot de passe de votre session** ;
+   - **Code à 6 chiffres** affiché par votre application d'authentification (il change toutes les 30 secondes).
+3. Cliquez sur **« Se connecter »**. Vous arrivez sur votre agenda.
+
+**Pourquoi le code est-il demandé en même temps que le mot de passe ?** Le site vérifie d'abord le code. Le mot de
+passe de votre session n'est envoyé à l'annuaire de la collectivité que si le code est bon. Ainsi, quelqu'un qui n'a pas
+votre téléphone ne peut ni essayer de deviner votre mot de passe, ni faire verrouiller votre compte de la collectivité.
+
+Sur la page « Connexion au conservatoire », le mot de passe de votre session ne fonctionne pas : un compte de
+l'annuaire n'a pas de mot de passe propre à l'espace agents.
+
+### 2.3 Les messages de la page « Connexion avec l'annuaire »
+
+| Le site affiche… | Ce que cela veut dire | Que faire |
+|---|---|---|
+| « Identifiants incorrects. Vérifiez votre adresse e-mail, votre mot de passe de session et le code affiché par votre application d'authentification, puis réessayez. » | L'un des éléments est faux, ou votre compte ne peut pas encore se connecter sur cette page. Pour votre sécurité, le site ne dit pas lequel. | Attendez un nouveau code, puis réessayez. Vérifiez que l'heure de votre téléphone se règle automatiquement. Première connexion : utilisez le lien de l'e-mail (§1.2). Compte local : utilisez la page « Connexion au conservatoire ». Après plusieurs codes faux, la connexion est bloquée quelques minutes, comme pour un compte local (§2.1). |
+| « L'annuaire de la collectivité a refusé ce mot de passe. […] » | Le code était bon, mais pas le mot de passe de votre session : faute de frappe, mot de passe changé récemment, mot de passe expiré, ou compte verrouillé par la DSI. | Vérifiez votre saisie (touche majuscule, disposition du clavier). **Ne réessayez pas en boucle.** Mot de passe expiré ou oublié : §2.4. Compte verrouillé : la DSI. |
+| « L'accès par l'annuaire est suspendu pour quelques secondes […] » | Une autre tentative avec votre compte est en cours (double clic, deux onglets ouverts). | Patientez quelques secondes, puis réessayez avec un nouveau code. |
+| « L'accès par l'annuaire est suspendu jusqu'à 14:35 […] » (par exemple) | Plusieurs mots de passe ont été refusés. Le site s'arrête **avant** que l'annuaire ne verrouille votre compte de la collectivité, ce qui bloquerait aussi votre ordinateur et votre messagerie. | Attendez l'heure indiquée. Ou demandez à l'administrateur de lever la suspension : il ne peut vous rendre qu'**un seul** essai. Assurez-vous donc d'abord de connaître le bon mot de passe (par exemple, qu'il ouvre bien votre session sur votre ordinateur de travail). |
+| « L'annuaire de la collectivité ne répond pas pour le moment. […] » | L'annuaire ou le réseau de la collectivité est en panne. | Réessayez dans quelques minutes. Si cela dure, prévenez l'administrateur. |
+| « La connexion par l'annuaire est momentanément indisponible. […] » | Un problème de réglage entre l'espace agents et l'annuaire. | Prévenez l'administrateur. |
+| « Votre compte n'est plus reconnu par l'annuaire de la collectivité […] » | Votre compte de la collectivité a été désactivé, retiré du groupe d'accès, ou recréé. | Contactez l'administrateur. |
+| « Trop de tentatives. Patientez quelques minutes avant de réessayer. » | Trop d'essais en peu de temps. | Patientez quelques minutes. |
+
+### 2.4 Mot de passe de session expiré, oublié ou changé
+
+Ce mot de passe appartient à la collectivité : c'est celui de votre ordinateur de travail (et souvent de votre
+messagerie). **L'espace agents ne le change pas.**
+
+- **Il a expiré** : changez-le sur un ordinateur de la collectivité. En général, Windows vous le propose à l'ouverture
+  de la session ; sinon, faites Ctrl + Alt + Suppr, puis « Modifier un mot de passe ». Reconnectez-vous ensuite à
+  l'espace agents avec le nouveau mot de passe.
+- **Vous l'avez oublié**, ou **votre compte est verrouillé** : adressez-vous à la DSI. Le lien « Mot de passe oublié »
+  de la page « Connexion au conservatoire » ne le modifie pas (la page le rappelle).
+- **Vous venez de le changer** : mettez-le aussi à jour partout où il est enregistré (par exemple la messagerie de votre
+  téléphone). Un ancien mot de passe resté enregistré compte comme une erreur dans l'annuaire et peut faire verrouiller
+  votre compte.
+- **Vous n'ouvrez jamais de session sur un ordinateur de la collectivité** (vous ne pouvez donc pas changer un mot de
+  passe expiré) : demandez à l'administrateur de vous **repasser en compte local**. Vous recevrez une invitation pour
+  choisir un mot de passe propre à l'espace agents (§1.1). Votre application d'authentification reste la même.
+
+L'icône du cadenas (« Modifier mon mot de passe ») n'apparaît pas pour un compte de l'annuaire.
+
+### 2.5 Téléphone perdu ou changé (compte de l'annuaire)
+
+Demandez à l'administrateur de réinitialiser votre double authentification. Vous recevez aussitôt un e-mail
+d'activation : suivez le §1.2 (mot de passe de votre session, puis nouveau code QR).
 
 ## 3. L'agenda
 
@@ -166,6 +266,9 @@ Les chiffres sont limités à votre périmètre. **Aucun nom d'élève ni coordo
 ## 11. Bonnes pratiques de sécurité
 
 - Ne partagez jamais votre mot de passe ni vos codes à six chiffres. L'administrateur ne vous les demandera pas.
+- **Compte de l'annuaire** : le mot de passe de votre session ouvre aussi votre ordinateur de travail, et souvent votre
+  messagerie. Ne le saisissez que sur la page « Connexion avec l'annuaire », à l'adresse habituelle de l'espace agents.
+  L'espace agents ne l'enregistre jamais. Personne ne vous le demandera par e-mail ni par téléphone.
 - Verrouillez votre ordinateur et **déconnectez-vous** en partant.
 - Ne photographiez pas et n'imprimez pas les coordonnées des familles sans nécessité.
 - N'envoyez pas de copies d'écran de l'agenda par messagerie non sécurisée.

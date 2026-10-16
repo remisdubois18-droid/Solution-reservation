@@ -9,13 +9,16 @@
 PRJ-RESCO permet aux familles de réserver un rendez-vous d'accompagnement musical avec un professeur du
 Conservatoire de Montluçon, **sans compte** : elles reçoivent un lien personnel par e-mail pour consulter, déplacer
 ou annuler. Les agents (lecteur, professeur, gestionnaire, administrateur) se connectent avec mot de passe **et**
-double authentification pour gérer agendas, plannings, notifications, rapports et paramètres. Ce sont des
-**données de mineurs** sur Internet : la sécurité et le RGPD priment sur le reste.
+double authentification pour gérer agendas, plannings, notifications, rapports et paramètres. Le mot de passe est
+propre à l'application (compte local) ou, si la collectivité l'a mis en service, celui de la session de l'agent,
+vérifié par l'annuaire LDAP / Active Directory (§2, « Connexion par l'annuaire »). Ce sont des **données de mineurs**
+sur Internet : la sécurité et le RGPD priment sur le reste.
 
-Pile : **Python 3.13 · Django 5.2 LTS · PostgreSQL · gunicorn · nginx · timers systemd**, cible Debian 13. Cinq
-bibliothèques seulement (Django, psycopg, argon2-cffi, gunicorn, segno). Gabarits Django rendus côté serveur,
-CSS maison et un peu de JavaScript natif (aucun outil de compilation, aucune bibliothèque JS). Le site fonctionne
-sans JavaScript (amélioration progressive).
+Pile : **Python 3.13 · Django 5.2 LTS · PostgreSQL · gunicorn · nginx · timers systemd**, cible Debian 13. Peu de
+bibliothèques : celles de `requirements.in`, chacune commentée (Django, psycopg, argon2-cffi, gunicorn, segno ; `ldap3`
+et sa dépendance `pyasn1` pour la connexion facultative par l'annuaire), toutes sans compilation. Gabarits Django rendus
+côté serveur, CSS maison et un peu de JavaScript natif (aucun outil de compilation, aucune bibliothèque JS). Le site
+fonctionne sans JavaScript (amélioration progressive).
 
 ## 2. Carte des modules
 
@@ -37,12 +40,12 @@ sans JavaScript (amélioration progressive).
 | `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/mail.py`, `services/tokens.py`, `security.py`, `middleware.py`, `timeutils.py`, `templatetags/resco.py` |
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler | `views.py`, `display.py` |
-| `accounts/` | Connexion des agents, double authentification TOTP, mots de passe, invitations (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py` |
+| `accounts/` | Connexion des agents (compte local, ou annuaire de la collectivité), double authentification TOTP, mots de passe, invitations, diagnostic `ldap_check` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py` |
 | `staff/` | Espace agents (EF-12, EF-13, EF-17) : agenda, réservations, notifications | `views.py`, `actions.py`, `forms.py`, `display.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | `views_admin.py`, `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
-| `deploy/`, `scripts/` | Installation, mise à jour, sauvegarde, restauration, livraison (ENF-08) | voir [exploitation](exploitation/installation.md) |
+| `deploy/`, `scripts/` | Installation, mise à jour, sauvegarde, restauration, livraison (ENF-08) ; banc OpenLDAP de test (`scripts/banc-ldap/`) | voir [exploitation](exploitation/installation.md) |
 
 **Règle de dépendance** : tous les modules dépendent de `core` ; `core` ne dépend d'aucun autre. Les modules
 fonctionnels ne s'appellent pas entre eux, sauf pour les besoins de gabarits partagés. Toute écriture de rendez-vous
@@ -54,6 +57,78 @@ passe par **`core.services.booking`** (jamais directement par le modèle).
 sessions, CSRF, authentification, `SecurityHeadersMiddleware` : CSP, `StaffAreaMiddleware` : tout `/gestion/` exige
 un agent connecté **et** ayant passé la double authentification) → vue → services → modèles.
 
+### Connexion par l'annuaire (LDAP / Active Directory, facultative)
+
+Références : [conception](cadrage/05-connexion-annuaire.md) (décisions D1 à D22, contrats entre fichiers en 20.1) et
+[document d'exploitation](exploitation/annuaire-ldap.md), **seul document qui porte les valeurs** (délais, limites,
+durées) avec le nom de la constante du code : si vous changez une valeur, mettez à jour son tableau. Tant que
+`RESCO_LDAP_URI` est vide, la fonction n'existe pas : pages de connexion par l'annuaire en 404, aucun lien ni texte,
+aucune clé dans `/sante`, `ldap3` jamais importée.
+
+```text
+ resco/settings.py ............ RESCO_LDAP_* : neuf env() bruts, aucune conversion ni validation
+ core/ ........................ modèle (source, identifiant, compteurs, 4 contraintes), ldap_enabled, /sante
+        (core lit seulement les réglages : il n'importe jamais accounts)
+ accounts/directory.py ........ SEUL fichier qui connaît LDAP et ldap3 (import paresseux) ;
+        ^                      reçoit des chaînes, renvoie un DirectoryResult ;
+        |                      aucune base, aucun journal ; ne lève jamais
+ accounts/authentication.py ... check_ldap_password : budget d'échecs du compte (bail, deux transactions courtes)
+ accounts/forms.py, views.py .. pages « Connexion avec l'annuaire » et « Activer votre accès », gardes des mots de passe
+ accounts/services.py ......... seule porte d'entrée pour l'administration : lookup_directory_entry, switch_auth_source…
+ accounts/management/commands/ldap_check.py ... diagnostic, couche d'affichage sur directory.diagnose()
+ administration/ .............. création, « Relier à l'annuaire », « Repasser en local » (via accounts.services)
+```
+
+| Où | Quoi |
+|---|---|
+| `resco/settings.py` | Bloc « Annuaire LDAP (facultatif) » : les neuf réglages `RESCO_LDAP_*`, en chaînes brutes (valeur absente = chaîne vide). C'est `directory.py` qui convertit, borne et rapporte. |
+| `core/models.py`, `core/migrations/0002_staffuser_auth_source.py` | `StaffUser.AuthSource` (`local`, `ldap`), `auth_source`, `external_id` (`objectGUID:<uuid>` ou `entryUUID:<uuid>`), `ldap_failures`, `ldap_locked_until` ; quatre contraintes (identifiant unique, identifiant présent si et seulement si source `ldap`, mot de passe local inutilisable hors source `local`, administrateur = compte local) ; `is_local`, `is_invited`, `StaffUser.objects.invited()` ; `set_password` refusé hors source `local`. |
+| `core/security.py`, `core/views.py`, `core/context_processors.py` | `LDAP_INCIDENT_EVENTS` ; clé `checks.ldap_incidents_15min` de `/sante` (sans changer `status`) ; variable de gabarit `ldap_enabled`. |
+| `accounts/apps.py` | Contrôle Django `resco.W101` (avertissement, jamais une erreur : il bloquerait `migrate`) par problème de configuration. |
+| `accounts/directory.py` | `is_enabled`, `config_problems`, `lock_policy` (seule définition du budget N et de la durée de suspension), `lookup`, `find_entry`, `authenticate`, `diagnose`, `reset_state` ; fabrique de connexion durcie ; listes blanches de `detail`. |
+| `accounts/authentication.py` | `check_ldap_password(user, password) -> LdapAttempt` (`outcome`, `result`, `retry_at`), `LDAP_LEASE_SECONDS` ; `register_failure`, `consume_code`, `start_pre_mfa`, `complete_login` **inchangés**. |
+| `accounts/forms.py` | `LdapLoginForm`, `LdapActivationForm` ; messages `LDAP_*_MESSAGE` (unique avant le code, précis après). |
+| `accounts/views.py`, `accounts/urls.py` | `ldap_login_view` (étapes A à L de la conception, 4.2), `ldap_activation` (4.3) ; gardes de `password_change`, `password_reset_request`, `_choose_password` pour les comptes non locaux. |
+| `accounts/services.py` | `directory_enabled`, `lookup_directory_entry`, `switch_auth_source`, `short_external_id` ; `send_invitation`, `reset_mfa`, `unlock`, `end_sessions` adaptés ; `send_password_reset` lève `ValueError` pour un compte non local. |
+| `accounts/management/commands/ldap_check.py`, `resetmfa.py` | Diagnostic (`--email`, `--mot-de-passe`, `--comptes`, `--silencieux`) ; `resetmfa` envoie l'e-mail d'activation d'un compte de l'annuaire. |
+| `accounts/templates/` | `accounts/ldap_login.html`, `accounts/ldap_activation.html` ; e-mail `emails/staff_ldap_welcome.*` (lien d'activation seulement si la double authentification n'est pas activée). |
+| `administration/forms_admin.py`, `views_admin.py`, `templates/administration/` | `AccountForm` (champs hors modèle `auth_mode`, `directory_address`, à la création seulement), `DirectoryLinkForm`, `find_directory_entry` ; vues `user_ldap_link`, `user_ldap_unlink` ; `account_actions` ; libellés du journal (`EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `MAIL_KIND_LABELS`). |
+| `reports/fulldump.py` | Export complet : `auth_source` seulement ; `external_id` et `ldap_*` ne sont jamais exportés. |
+| `deploy/` | Bloc commenté de `deploy/env/resco.env.example` ; `RES_OPTIONS` (DNS borné) dans `systemd/resco.service` ; minuteur facultatif `systemd/resco-ldap-check.service` et `.timer`, installés mais non activés. |
+| `scripts/banc-ldap/` | Banc OpenLDAP réel (`start.sh`, `stop.sh`, `selftest.sh`, comptes dans `users.md`) ; tâche CI `banc-ldap` de `.github/workflows/ci.yml`. |
+
+**Règles propres à cette fonction** (chacune est vérifiée par un test) :
+
+- **Confinement** : seul `accounts/directory.py` importe `ldap3` et `pyasn1`, et seulement dans ses fonctions (import
+  paresseux) ; seul le module `accounts` appelle `accounts.directory` ; l'administration passe par
+  `accounts.services`. Vérifié par analyse `ast` (`core/tests/test_ldap_confinement.py`) et, pour l'import, en
+  sous-processus (`core/tests/test_ldap_disabled.py`).
+- **Règle d'or** : `directory.authenticate` n'est jamais appelée sans un code TOTP valable (page de connexion) ou un
+  lien d'activation valable (première connexion). Avant ce point : message **unique**, empreinte de mot de passe
+  factice, aucun réseau (`GoldenRuleTests` de `accounts/tests/test_login_ldap.py`). Après : messages précis, sans
+  jamais un sous-code d'Active Directory, un texte de la bibliothèque ni un DN.
+- **Deux budgets distincts** : les codes faux suivent la politique locale existante (`register_failure`, toutes
+  sources) ; les mots de passe d'annuaire, le budget `ldap_failures` / `ldap_locked_until` tenu par
+  `check_ldap_password`, en deux transactions courtes autour du réseau (jamais un verrou de ligne pendant l'échange).
+- `complete_login` reste le **seul** appelant de `django.contrib.auth.login` ; `login_view` (page locale) n'a pas été
+  modifiée.
+- La source d'un compte n'est **jamais** dans `AccountForm.Meta.fields` ni dans un `update_fields` ordinaire : seul
+  `accounts.services.switch_auth_source` l'écrit (compte verrouillé, mot de passe rendu inutilisable dans le **même**
+  `save()`, sans quoi la contrainte de base refuse l'écriture).
+- **Écart connu à D2** : les deux pages d'administration `user_ldap_link` et `user_ldap_unlink` existent même fonction
+  désactivée (les tests existants de `CONFIRM_ROUTES` les ouvrent et attendent 200 ; « Repasser en local » doit rester
+  possible). Fonction désactivée, la page de liaison n'affiche qu'une explication et refuse tout envoi.
+
+**Règle de nommage** (une seule, pour éviter deux vocabulaires) :
+
+| Ce qui est visible de l'exploitant s'appelle `ldap` | Le concept, dans le code, s'appelle `directory` |
+|---|---|
+| réglages `RESCO_LDAP_*`, valeur de source `ldap`, colonnes `ldap_failures` et `ldap_locked_until`, événements `ldap_*`, motifs `ldap_*` du journal, commande `ldap_check`, routes `ldap_login`, `ldap_activation`, `user_ldap_link`, `user_ldap_unlink`, gabarits `ldap_*.html`, variable de gabarit `ldap_enabled`, constantes `LDAP_*` | module `accounts/directory.py`, `DirectoryResult`, `directory_enabled()`, `lookup_directory_entry()`, `DirectoryLinkForm`, `find_directory_entry()`, champ `directory_address` |
+
+Le contraire de « local » se dit « n'est pas local » (`not user.is_local`) : il n'existe volontairement pas de
+propriété `is_directory`, qui mentirait le jour où une autre source (OIDC) existera (§6). Dans l'interface :
+« annuaire de la collectivité », « mot de passe de votre session », « compte local », « Activation en attente ».
+
 ### Les noms d'adresses à ne pas renommer
 
 Les gabarits communs et les autres modules s'appuient sur : `public:home`, `personal:open`, `accounts:login`,
@@ -62,12 +137,19 @@ Les gabarits communs et les autres modules s'appuient sur : `public:home`, `pers
 `antirobot_challenge`. Les espaces de noms `public` et `embed` pointent vers les **mêmes** `urls` (`public/urls.py`) :
 écrivez des vues et gabarits qui fonctionnent dans les deux, avec `{% url %}` (jamais de chemin en dur).
 
+Connexion par l'annuaire : `accounts:ldap_login` (page de connexion, e-mail `staff_ldap_welcome`, lien d'aide de
+`login.html`) et `accounts:ldap_activation` (lien construit par `accounts.services._link`) ; leurs chemins commencent
+par `/gestion/connexion`, ce qui les rend publics (`core.middleware.STAFF_PUBLIC_PREFIXES`) et soumis à la limite nginx
+sans autre réglage. `administration:user_ldap_link` et `administration:user_ldap_unlink` figurent dans
+`CONFIRM_ROUTES` de `administration/tests/admin_helpers.py`. Les noms d'événements de
+`core.security.LDAP_INCIDENT_EVENTS` sont lus par `/sante` et la supervision.
+
 ### Où est chaque exigence
 
 | Exigence | Où |
 |---|---|
 | EF-01 à EF-09 | `public/`, `personal/`, `core/antirobot.py`, `core/services/` |
-| EF-10, EF-11 | `accounts/`, `core/permissions.py` |
+| EF-10, EF-11 | `accounts/` (connexion par l'annuaire : `accounts/directory.py` et §2), `core/permissions.py` |
 | EF-12, EF-13 | `staff/`, `core/services/booking.py` |
 | EF-14, EF-15 | `administration/views_availability.py`, `core/services/availability.py` |
 | EF-16, EF-17 | `notifications/`, `core/services/mail.py` |
@@ -103,7 +185,7 @@ RESCO_ENV=test RESCO_DB_NAME=resco_test .venv/bin/python manage.py test staff --
 .venv/bin/ruff check .                         # analyse statique (règles dans pyproject.toml)
 .venv/bin/python manage.py makemigrations --check --dry-run   # échoue si une migration manque
 scripts/check_deploy.sh                        # configuration de production
-.venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh
+.venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh
 .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
 .venv/bin/coverage run manage.py test --parallel 1 && .venv/bin/coverage report
 ```
@@ -116,6 +198,43 @@ scripts/check_deploy.sh                        # configuration de production
   avec `grep -rn "EF-13" */tests`.
 - Pour reproduire l'intégration continue dans l'environnement exact de production :
   `docker run --rm -it -v "$PWD":/src -w /src debian:trixie bash`, puis les commandes de `.github/workflows/ci.yml`.
+
+### Tests de la connexion par l'annuaire et banc OpenLDAP
+
+La suite complète contient les tests de la connexion par l'annuaire **sans réseau** (simulations). Seuls les tests
+« banc » demandent un vrai serveur OpenLDAP, lancé à la demande sur `127.0.0.1` (ports 3389 et 3636) par les scripts de
+`scripts/banc-ldap/` ([mode d'emploi](../scripts/banc-ldap/README.md), comptes et mots de passe publics dans
+`users.md`) :
+
+```bash
+scripts/banc-ldap/start.sh            # --reset après une mise à jour des scripts du banc
+scripts/banc-ldap/selftest.sh         # le banc vérifie son propre comportement
+RESCO_BANC_REQUIS=1 RESCO_ENV=test RESCO_DB_NAME=resco_test .venv/bin/python manage.py test \
+    accounts.tests.test_directory_banc accounts.tests.test_login_ldap accounts.tests.test_ldap_activation --parallel 1
+scripts/banc-ldap/stop.sh
+```
+
+- Banc absent : les tests « banc » sont **ignorés** (poste sans `slapd`), sauf avec `RESCO_BANC_REQUIS=1`, qui fait de
+  l'absence un **échec** (un banc ignoré en silence ne prouve rien). La tâche CI `banc-ldap` l'utilise pour
+  `accounts.tests.test_directory_banc` et pour les classes de bout en bout `BancEndToEndTests` (`test_login_ldap`) et
+  `BancActivationTests` (`test_ldap_activation`) ; dans la tâche principale, faute de banc, elles sont ignorées.
+- Le banc est **partagé** : un test le rend dans son état initial (entrées temporaires effacées, compte verrouillé
+  déverrouillé, jamais un agent laissé en échec). Ce qui dérangerait les autres (serveur suspendu, certificat sans
+  SAN) se fait sur un second banc privé (`PrivateBancTestCase`).
+- Classes de base, dans `accounts/tests/ldap_helpers.py` : `LdapTestCase`, `LdapSimpleTestCase`
+  (et `LdapTestMixin`) appellent `directory.reset_state()` avant et après chaque test (les disjoncteurs sont gardés en
+  mémoire par le module) et posent des réglages LDAP valides (`ldap_settings()`) ; `FakeDirectoryTestCase` branche en
+  plus un **faux annuaire écrit à la main** (`FakeDirectory` : espions sur `ldap3.Tls`, `Server`, `Connection`, codes de
+  résultat et sous-codes d'Active Directory paramétrables, `objectGUID` binaire, latence simulée). Agent prêt à
+  l'emploi : `make_ldap_agent()`. Fuites : `SENTINEL_PASSWORD`, `capture_all_logs()`. **Jamais `MOCK_SYNC`** de
+  `ldap3` (il compare les mots de passe sans tenir compte de la casse ; un test l'interdit).
+- « Fonction désactivée, bibliothèque jamais chargée » se teste **en sous-processus** (`python -I`) : dans la suite
+  complète, la découverte des tests importe déjà `ldap3`.
+- **Régression locale** : `core/tests/test_ldap_local_regression.py` rejoue des classes de tests existantes de la
+  connexion locale avec la fonction activée et `accounts.directory` piégée (toute utilisation échoue). Une nouvelle
+  classe de tests de la connexion locale y a sa place.
+- Aucun test existant n'a été réécrit pour cette fonction (seule une ligne a été ajoutée à `CONFIRM_ROUTES` de
+  `administration/tests/admin_helpers.py`).
 
 ### Style des tests
 
@@ -161,7 +280,7 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 1. **Modèle** (`core/models.py`) : ajoutez le champ avec une valeur par défaut ou `blank=True` — un ajout facultatif
    ne casse ni les données existantes ni l'ancienne version du code. Puis
    `python manage.py makemigrations core -n ajout_niveau`. Vérifiez qu'elle est **réversible** :
-   `python manage.py sqlmigrate --backwards core 0002_ajout_niveau`
+   `python manage.py sqlmigrate --backwards core 0003_ajout_niveau`
    ([mise-a-jour.md, §6](exploitation/mise-a-jour.md)). Pour une suppression ou un renommage, faites-le en deux
    versions (ajouter puis supprimer).
 2. **Service** (`core/services/booking.py`) : si agents ou familles peuvent le modifier, ajoutez-le à
@@ -185,7 +304,85 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
     l'interface change.
 11. `makemigrations --check --dry-run`, `ruff check .`, la suite de tests ; l'intégration continue refait les trois.
 
-## 6. Passer à la prochaine version LTS de Django
+## 6. Ajouter un autre mode de connexion
+
+Exemple : OIDC avec le fournisseur d'identité de la collectivité (Entra ID, ProConnect…). C'est l'évolution conseillée
+par la conception (section 18) : l'application ne verrait plus le mot de passe de domaine et n'ouvrirait plus de flux
+vers l'annuaire interne. SAML est déconseillé : il demande une bibliothèque de signature XML compilée (`xmlsec`), alors
+que la règle du projet est « rien n'est compilé ».
+
+**Ce qui sert tel quel** : la source du compte (`auth_source`, extensible) et l'identifiant externe générique
+(`external_id`, 128 caractères, unique par source) ; « administrateur = compte local » ; les gardes fondées sur
+`is_local` ; la double authentification obligatoire et ses fonctions (`start_pre_mfa`, `mfa_verify`,
+`complete_login`) ; `end_sessions` ; l'export complet, qui ne sort que `auth_source`.
+
+**Ce n'est pas « appeler `start_pre_mfa()` »**. Liste de contrôle, dans l'ordre :
+
+1. **Décider par écrit** (RSSI, DPO, porteur) : flux, données reçues, registre RGPD. La double authentification de
+   l'application reste obligatoire ; une dispense fondée sur la revendication `amr` du fournisseur serait une décision
+   écrite, fournisseur par fournisseur (conception, D4 et 18.2).
+2. **Modèle** (`core/models.py`, nouvelle migration additive et réversible, avec `db_default` comme la 0002) :
+   - ajoutez la valeur à `StaffUser.AuthSource` (par exemple `OIDC = "oidc", "Fournisseur d'identité de la
+     collectivité"`) ;
+   - **étendez la contrainte `staffuser_external_id_matches_source`** : elle n'énumère que `local` et `ldap`, et la
+     base refuse tout compte d'une autre source tant qu'elle n'est pas modifiée ;
+   - `staffuser_ldap_no_password`, `staffuser_admin_is_local` et `set_password` traitent déjà toute source différente
+     de `local` ; l'unicité `(auth_source, external_id)` aussi ;
+   - définissez « en attente » pour la nouvelle source **à deux endroits identiques** : `is_invited` (Python) et
+     `StaffUserManager.invited()` (requête). Un test compare les deux.
+3. **Un module confiné**, sur le modèle de `accounts/directory.py` : seul fichier qui importe la bibliothèque, import
+   paresseux, aucun accès base ni journal, statuts de résultat en liste fermée, ne lève jamais, tout cas imprévu =
+   refus, `detail` en liste blanche. Ajoutez la bibliothèque aux règles de `core/tests/test_ldap_confinement.py`
+   (`LDAP_LIBRARIES`) et au test en sous-processus de `core/tests/test_ldap_disabled.py`. Dépendance pure Python dans
+   `requirements.in`, puis `pip-compile --generate-hashes`, `THIRD-PARTY-NOTICES.md` et la ligne d'essai d'import de
+   `scripts/build_release.sh`.
+4. **Réglages** `RESCO_OIDC_*` : de simples `env()` bruts dans `settings.py` ; réglage principal vide = fonction
+   **absente** (404, aucun lien, aucun texte, bibliothèque non importée). Variable de gabarit calculée depuis le réglage
+   dans `core/context_processors.py` (`core` n'importe jamais `accounts`). Contrôle Django de niveau avertissement,
+   comme `resco.W101` dans `accounts/apps.py` : jamais une erreur.
+5. **Routes et vues** : redirection vers le fournisseur et retour. Un chemin qui commence par `/gestion/connexion`
+   (comme `connexion-annuaire`) est déjà public pour `core/middleware.py` (`STAFF_PUBLIC_PREFIXES`) et limité par
+   nginx ; sinon (par exemple `/gestion/sso/…`, conception 18.3), ajoutez-le à `STAFF_PUBLIC_PREFIXES` **et** à la
+   limite `limit_req` de `deploy/nginx/resco-locations.inc`. Au retour : `state`, `nonce`, PKCE, signature, `iss`,
+   `aud`, expiration ; compte retrouvé par `(auth_source, external_id)`, **jamais par l'adresse e-mail** ; mêmes refus
+   que l'étape E de la page de l'annuaire (inactif, verrouillé, autre source), avec un message unique ; puis le second
+   facteur (`start_pre_mfa`, puis `mfa_verify`). La première activation de la double authentification ne s'ouvre que
+   par un lien signé envoyé par e-mail, comme `ldap_activation` : `mfa_setup` ne doit jamais être atteignable
+   autrement pour un compte non local. Ne modifiez pas `login_view`. `complete_login` reste le seul appelant de
+   `login()` (test `ast`).
+6. **Relire chaque `not is_local`**. Certains signifient vraiment « pas de mot de passe local » et valent pour toute
+   source : `password_change`, `password_reset_request`, `_choose_password` / `user_from_link` (`accounts/views.py`),
+   `send_password_reset` (`accounts/services.py`), l'icône « Modifier mon mot de passe » de
+   `core/templates/resco/staff_base.html`, `can_password_link` et `user_password_link`
+   (`administration/views_admin.py`), le refus « administrateur » de `AccountForm.clean`. **D'autres supposent
+   « non local = annuaire » et doivent tester la source** :
+   - `accounts/services.py` : `send_invitation` (e-mail `staff_ldap_welcome`), `reset_mfa` (lien d'activation de
+     l'annuaire), `unlock` (applique `directory.lock_policy()`), `switch_auth_source` (n'accepte que `local` et
+     `ldap`) ;
+   - `accounts/management/commands/resetmfa.py` (message) ;
+   - `administration/views_admin.py` : `account_actions` (`can_invite`, `can_ldap_unlink`), `user_invite`,
+     `user_reset_mfa`, `user_unlock`, `user_ldap_link` (`relink`), `user_ldap_unlink` ;
+   - `administration/forms_admin.py` : aide du champ e-mail, `AUTH_MODES`, case cochée par défaut de
+     `DirectoryLinkForm` ;
+   - gabarits `admin_users.html` (« Connexion par l'annuaire », « Activation en attente ») et `admin_user_form.html`
+     (badges, actions).
+   Les tests directs `== AuthSource.LDAP` (`accounts/authentication.py`, `accounts/views.py`, `ldap_check.py`,
+   `forms_admin.py`) restent justes : ils ne concernent que l'annuaire.
+7. **Administration** : un mode de plus dans `AccountForm.AUTH_MODES` ; une page « Relier à … » (généralisez
+   `user_ldap_link` ou écrivez la sienne, confirmation POST + CSRF, ajoutée à `CONFIRM_ROUTES`) ; « Repasser en local »
+   fonctionne déjà pour toute source si `switch_auth_source` l'accepte. Libellés : `EVENT_LABELS`, `DETAIL_LABELS`,
+   `MAIL_KIND_LABELS` ; `SOURCE_LABELS` se déduit des `choices`.
+8. **Journal** : noms d'événements de 40 caractères au plus ; détails en liste blanche ; jamais un jeton, un secret ni
+   un identifiant externe entier (`short_external_id`) ; événements d'alerte plafonnés par `security.allow` (comme
+   `LDAP_ALERT_LIMIT`) ; si `/sante` doit les compter, une liste dans `core/security.py` comme
+   `LDAP_INCIDENT_EVENTS`, sans changer `status`.
+9. **Tests**, par couches comme pour l'annuaire : simulations du protocole, serveur réel si possible (avec une
+   variable du type `RESCO_BANC_REQUIS` en CI), règle d'or (aucune connexion sans second facteur), fonction désactivée
+   en sous-processus, confinement `ast`, sous-classes de régression locale.
+10. **Documentation** : un document d'exploitation de référence comme `docs/exploitation/annuaire-ldap.md`, registre
+    RGPD, mesures de sécurité, guides utilisateur, `CHANGELOG.md` avec la note de retour arrière.
+
+## 7. Passer à la prochaine version LTS de Django
 
 Django 5.2 LTS est maintenu jusqu'au **30/04/2028**. La LTS suivante (6.2) est prévue en **avril 2027** : la
 migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux journées).
@@ -193,6 +390,8 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 1. **Se mettre à jour au dernier 5.2.x** (Dependabot propose les correctifs) et corriger tous les avertissements :
    `RESCO_ENV=test .venv/bin/python -W error::DeprecationWarning manage.py test --parallel 1` (et
    `-W error::PendingDeprecationWarning`). Le code est écrit sans fonction obsolète pour que cette étape reste légère.
+   Exception connue : `pyasn1` signale deux alias dépréciés à l'import de `ldap3` (piège P14, §8) ; `directory._ldap3()`
+   ignore précisément ces deux avertissements. N'élargissez pas ce filtre.
 2. **Lire les notes de version** de chaque version intermédiaire (6.0, 6.1, 6.2) : rubriques « Backwards
    incompatible changes » et « Features removed ». Passer par chaque version feature (5.2 → 6.0 → 6.1 → 6.2) dans une
    branche, tests à chaque fois, est la méthode la plus sûre : les avertissements d'obsolescence de 5.2 deviennent des
@@ -201,14 +400,15 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 4. **Modifier `requirements.in`** (`Django>=6.2,<6.3`), puis régénérer `requirements.txt` avec les empreintes :
    `pip-compile --generate-hashes --strip-extras --output-file requirements.txt requirements.in`.
    Dans `.github/dependabot.yml`, **retirer la règle `ignore` de Django** (elle gèle le saut de version majeure).
+   Ne relevez pas les bornes de `ldap3` et `pyasn1` sans relire leurs commentaires dans `requirements.in`.
 5. `makemigrations --check --dry-run` (Django peut modifier des migrations d'applications intégrées), `ruff`,
-   tests, `scripts/check_deploy.sh`, `pip-audit`.
+   tests (banc LDAP compris, §3), `scripts/check_deploy.sh`, `pip-audit`.
 6. **Vérifier à la main** : un parcours complet de réservation, la connexion avec double authentification, un envoi
    d'e-mail, une purge, le rendu des gabarits (changements possibles du moteur de gabarits), les en-têtes de sécurité.
 7. `CHANGELOG.md`, `VERSION` (version mineure), `scripts/build_release.sh`, **essai en recette** avec une copie de
    la base de production (`upgrade.sh` rejoue les migrations), puis production.
 
-## 7. Pièges connus
+## 8. Pièges connus
 
 | Piège | Explication | Où |
 |---|---|---|
@@ -225,8 +425,49 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Migrations** | Une migration non réversible empêche le retour automatique de `upgrade.sh`. Procédez en deux temps (ajouter puis supprimer) et signalez-la dans le `CHANGELOG.md`. | [mise-a-jour.md](exploitation/mise-a-jour.md) |
 | **Tests et parallélisme** | `--parallel 1` obligatoire (voir §3). Les bases de test portent le nom `test_<RESCO_DB_NAME>` : donnez à chaque développeur ou agent en parallèle son propre `RESCO_DB_NAME`. | |
 | **Environnement Python de production** | Un `venv` contient des chemins en dur : on ne le déplace pas, on le reconstruit (`install.sh` / `upgrade.sh` le font depuis `wheelhouse/`). Le wheelhouse est construit pour **CPython 3.13, Linux x86-64** (Debian 13) ; pour une autre architecture, adaptez `--platform` dans `scripts/build_release.sh`. | `scripts/build_release.sh` |
+| **Bibliothèque `ldap3`** | Vingt pièges relevés et neutralisés, chacun couvert par un test : tableau ci-dessous. Ne modifiez la fabrique de connexion qu'en les relisant. | `accounts/directory.py` |
+| **Disjoncteurs en mémoire** | `directory.py` garde deux disjoncteurs par processus (variables du module). Un test qui simule une panne en laisse un ouvert pour le test suivant : toute classe de test de l'annuaire hérite de `LdapTestMixin`, qui appelle `directory.reset_state()`. En production, un redémarrage, un `reload` ou le recyclage des processus les remet à zéro (voulu). | `accounts/directory.py`, `accounts/tests/ldap_helpers.py` |
+| **Ordre des preuves de la page de l'annuaire** | Une nouvelle étape de refus se place **avant** le code (message unique, empreinte factice, aucun réseau) ou **après** (message précis). Jamais d'appel à l'annuaire avant le code valable. Le code n'est consommé (`consume_code`) qu'**après** la liaison. | `accounts/views.py` |
+| **Mot de passe d'annuaire** | Transmis en **octets UTF-8, tel que saisi** : aucune normalisation (piège P1), aucun `strip()` (le formulaire garde les espaces). Jamais stocké, jamais journalisé, `@sensitive_variables` partout où il passe. | `accounts/directory.py`, `accounts/forms.py` |
+| **Retour arrière avec des comptes de l'annuaire** | `rollback.sh` inverse la migration 0002 : les rattachements sont perdus et tous les comptes redeviennent locaux, à relier de nouveau. Avec `--ignorer-migrations`, l'ancien code voit un compte de l'annuaire comme « invité » : ne jamais lui renvoyer d'invitation (la contrainte `staffuser_ldap_no_password` fait échouer l'enregistrement d'un mot de passe). | [mise-a-jour.md, §11](exploitation/mise-a-jour.md#11-mises-à-jour-et-connexion-par-lannuaire-facultative) |
+| **Page « lien invalide » et comptes de l'annuaire** | `accounts/link_invalid.html` propose « Recevoir un nouveau lien », qui mène à « mot de passe oublié » : rien n'est envoyé à un compte de l'annuaire. Pour un lien d'activation expiré, c'est l'administrateur qui renvoie l'e-mail (texte du gabarit à adapter un jour). | `accounts/templates/accounts/link_invalid.html` |
 
-## 8. Livrer une version
+### Pièges de la bibliothèque `ldap3` 2.9.1 (P1 à P20)
+
+Constatés par des essais (conception, section 3.2). Tous sont neutralisés dans `accounts/directory.py` ; la plupart y
+sont cités sous leur numéro (`grep -nE "\bP[0-9]{1,2}\b" accounts/directory.py`). Tests :
+`accounts/tests/test_directory.py` (simulations), `test_directory_ad.py` (particularités d'Active Directory), `test_directory_banc.py` (banc réel),
+`core/tests/test_ldap_confinement.py` (analyse `ast` du reste du code).
+
+| Réf. | Ce que fait `ldap3` 2.9.1 | Neutralisation | Test principal |
+|---|---|---|---|
+| P1 | Un mot de passe `str` passe par SASLprep : « Mot2²passe » part « Mot22passe » | Mot de passe en **octets UTF-8**, aucune normalisation | `PasswordTests`, `LibraryPitfallTests` (sentinelle) ; banc : compte `pspecial` |
+| P2 | `Tls()` ne vérifie pas le certificat par défaut | `validate=CERT_REQUIRED`, seule l'autorité de `RESCO_LDAP_CA_FILE` | `ConnectionFactoryTests` ; confinement ; banc `TransportTests` |
+| P3 | Suit les références vers n'importe quel hôte, **en y envoyant le mot de passe** | `auto_referrals=False`, `allowed_referral_hosts=[]`, références ignorées, code 10 = refus | `ConnectionFactoryTests`, `ReferenceTests` (AD) ; banc `test_referral_is_never_followed` |
+| P4 | DN vide sans `authentication=SIMPLE` = liaison anonyme qui **réussit** | `authentication=SIMPLE` ; DN ou mot de passe vide refusés avant tout appel | `ConnectionFactoryTests`, `PasswordTests` ; banc `PermissiveServerTests` |
+| P5 | Aucun délai par défaut | Délais de connexion et de réponse ; budget total vérifié avant chaque échange | `BudgetTests`, `LatencyTests` (AD) ; banc (serveur suspendu) |
+| P6 | Télécharge tout le schéma d'AD | `get_info=NONE` | `ConnectionFactoryTests` |
+| P7 | `auto_bind=True` = liaison **en clair** | `auto_bind=False`, `open()`, `start_tls()`, `bind()` explicites | `ConnectionFactoryTests` ; confinement |
+| P8 | `repr(Connection)` contient le mot de passe | Jamais de `repr`, `%r`, `!r` d'une connexion ; `@sensitive_variables` | confinement ; `LeakTests` |
+| P9 | Contrôle de nom ignorant les SAN de type IP ; `valid_names=['*']` le désactive | URI par **nom DNS** ; jamais `valid_names` ni `version=` | `ConfigProblemsTests` ; confinement ; banc `TransportTests` |
+| P10 | `escape_rdn` laisse passer NUL | Jamais de DN construit à partir d'une saisie : la liaison utilise le DN renvoyé par la recherche | `AuthenticateTests`, `DistinguishedNameTests` (AD) |
+| P11 | `start_tls()` lit les informations du serveur par défaut | `start_tls(read_server_info=False)`, résultat « vrai » exigé avant toute liaison | `ConnectionFactoryTests` ; banc `TransportTests` |
+| P12 | Les formateurs d'attributs lèvent `ValueError` sur une valeur mal formée | Lecture de `raw_attributes` seulement | `AuthenticateTests` |
+| P13 | Les références consomment la limite de taille | `size_limit` explicite, références ignorées, code 4 = ambigu | `ReferenceTests` (AD) |
+| P14 | `pyasn1` 0.6 émet un `DeprecationWarning` à l'import | `pyasn1>=0.6.4,<0.7` ; filtre précis de ces deux avertissements à l'import | `LibraryPitfallTests` |
+| P15 | `Server()` préfère IPv6 et essaie **toutes** les adresses d'un nom, chacune avec son délai | `mode=IP_V4_ONLY` ; délai de connexion borné par le reste du budget ; une seule adresse de contrôleur | `ConnectionFactoryTests`, `LatencyTests` (AD) |
+| P16 | Aucun SNI | `Tls(sni=<hôte de l'URI>)` | `ConnectionFactoryTests` |
+| P17 | Un certificat **sans SAN** (CN seul) est accepté | Contrôle propre du SAN DNS après l'ouverture TLS | `SanTests` ; banc `CertificateWithoutSanTests` |
+| P18 | `set_library_log_detail_level` journalise les échanges, mots de passe compris | Jamais activé ; niveau `OFF` vérifié à chaque tentative, sinon refus sans envoi | `LibraryPitfallTests` ; confinement |
+| P19 | `MOCK_SYNC` compare les mots de passe sans tenir compte de la casse | Jamais utilisé, même dans les tests (faux annuaire écrit à la main) | `ConnectionFactoryTests` ; confinement |
+| P20 | Un filtre mal formé lève `LDAPInvalidFilterError` côté client ; un `entryUUID` invalide donne zéro entrée | Exception interceptée = `misconfigured` ; parenthèses vérifiées par `config_problems()` ; recherche d'essai par `ldap_check` | `ConfigProblemsTests`, `LookupFilterTests` |
+
+En plus de `ldap3` : Python 3.13 et OpenSSL 3.5 refusent un certificat signé en SHA-1, une clé RSA de 1024 bits et une
+autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en conseils ; la correction est côté DSI. Si
+`ldap3` devait être remplacée (bibliothèque peu entretenue), seul `accounts/directory.py` change : garder son contrat
+(conception, 7.1) et rejouer tous ces tests.
+
+## 9. Livrer une version
 
 1. Mettre à jour `CHANGELOG.md` (section de la version, rubrique « Mise à jour » !) et `VERSION`.
 2. Valider (`git commit`) : `scripts/build_release.sh` refuse de construire depuis un dépôt modifié.
@@ -234,9 +475,11 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
    source complet remis à la collectivité, ENF-02) et `SHA256SUMS`. L'intégration continue produit la même archive.
 4. Transmettre à la DSI avec les empreintes ; essai en recette ; production avec `deploy/upgrade.sh`.
 
-## 9. Où demander de l'aide
+## 10. Où demander de l'aide
 
 - Documentation Django 5.2 : <https://docs.djangoproject.com/en/5.2/>
 - Notes de sécurité de Django : <https://www.djangoproject.com/weblog/>
 - Les décisions de conception sont expliquées dans les commentaires et docstrings des fichiers `core/` ;
   l'historique git (`git log --stat`) donne le « pourquoi » de chaque ajout.
+- Connexion par l'annuaire : [conception](cadrage/05-connexion-annuaire.md) (décisions et revues, annexe C) et
+  [exploitation](exploitation/annuaire-ldap.md).

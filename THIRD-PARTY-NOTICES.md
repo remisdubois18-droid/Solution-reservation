@@ -2,6 +2,7 @@
 
 **Projet PRJ-RESCO** : application de réservation de rendez-vous ponctuels d'accompagnement musical du Conservatoire de Montluçon.
 Inventaire établi le 16 octobre 2026 pour la version 0.3.0 du code (dépôt au commit `3577e69`, archive de livraison `dist/resco-0.3.0.tar.gz` construite au commit `b4eaa5d`).
+**Mis à jour le 16 octobre 2026** pour la connexion facultative des agents par l'annuaire (LDAP / Active Directory) : ajout de `ldap3` 2.9.1 et de sa dépendance `pyasn1` 0.6.4, soit **14 roues** (`requirements.txt` du commit `f1eb2b1`) ; les deux nouvelles roues ont été téléchargées depuis PyPI, contrôlées par leurs empreintes SHA-256 et examinées fichier par fichier (§10).
 
 > **À RELIRE AVANT SIGNATURE OU DIFFUSION.** Ce document doit être relu par le service juridique de [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] et, idéalement, par un conseil de l'auteur [NOM Prénom DE L'AUTEUR] avant toute signature de la licence ou de la convention, et avant toute diffusion de l'archive. Il a été établi avec l'aide d'un outil d'IA à partir des métadonnées et des fichiers de licence **réellement présents dans les paquets** ; ce n'est pas un avis juridique. Les points incertains sont signalés au §11.
 
@@ -22,9 +23,10 @@ Seul élément tiers contenu **dans les fichiers du dépôt lui-même** : les tr
 
 | Question | Réponse |
 |---|---|
-| Combien de paquets Python sont livrés dans l'archive ? | **12** roues (5 directes, 7 indirectes), toutes **identiques aux fichiers officiels de PyPI** (leurs empreintes SHA-256 sont celles de `requirements.txt`). |
+| Combien de paquets Python sont livrés dans l'archive ? | **14** roues (6 directes, 8 indirectes), toutes **identiques aux fichiers officiels de PyPI** (leurs empreintes SHA-256 sont celles de `requirements.txt`). |
 | Une licence interdit-elle de les redistribuer dans l'archive ? | **Non.** Aucune licence « non commerciale », « sans redistribution » ou « copyleft fort » (GPL, AGPL) parmi les composants livrés. |
-| Quelles licences ? | MIT, MIT-0, BSD à 2 et 3 clauses, Apache-2.0 (au choix pour `packaging`), et **LGPL-3.0 pour `psycopg` et `psycopg-binary`**. |
+| Quelles licences ? | MIT, MIT-0, BSD à 2 et 3 clauses, Apache-2.0 (au choix pour `packaging`), **LGPL-3.0 pour `psycopg` et `psycopg-binary`**, **LGPL-3.0 ou toute version ultérieure pour `ldap3`**. |
+| Connexion par l'annuaire ? | `ldap3` (LGPL, **remplaçable comme `psycopg`**, §5) et `pyasn1` (`BSD-2-Clause`), pur Python. Livrés dans toutes les archives, mais chargés seulement si la fonction est configurée (§10). |
 | Point d'attention principal | La roue `psycopg-binary` embarque **14 bibliothèques natives** (libpq, OpenSSL, OpenLDAP, Kerberos, SASL, PCRE…) dont **les textes de licence ne sont pas fournis dans la roue** : ils sont reproduits en annexe (§6.1 et §12), et un remplacement plus simple est proposé (§11, point 1). |
 | Polices, images, JavaScript ou CSS tiers dans le dépôt ? | **Aucun.** Aucune police ni image : seules des icônes SVG dessinées dans le code, dont certaines reprennent des tracés de **Lucide** (ISC) et **Feather** (MIT) : mention en §7.3 et en annexe. |
 | Code ALTCHA copié ? | **Non.** Le contrôle anti-robot est une réécriture indépendante d'un protocole public (§7.2). |
@@ -32,7 +34,9 @@ Seul élément tiers contenu **dans les fichiers du dépôt lui-même** : les tr
 
 ## 3. Bibliothèques Python livrées dans l'archive (dossier `wheelhouse/`)
 
-Source : `requirements.txt` (`requirements.in` pour les 5 bibliothèques directes). Les licences ci-dessous sont celles déclarées dans les métadonnées (`METADATA`) **et** contrôlées sur les fichiers de licence présents dans chaque roue.
+Source : `requirements.txt` (`requirements.in` pour les bibliothèques directes). Les licences ci-dessous sont celles déclarées dans les métadonnées (`METADATA`) **et** contrôlées sur les fichiers de licence présents dans chaque roue.
+
+**Ce tableau est contrôlé à chaque construction** : `scripts/build_release.sh` refuse de construire l'archive si une roue du wheelhouse n'y figure pas (ou si un paquet inscrit n'est plus livré), et avertit si une version diffère de celle de `requirements.txt`. Gardez donc dans la 1re colonne le seul nom du paquet et dans la 2e sa version exacte.
 
 | Paquet | Version | Rôle | Licence (SPDX) | Titulaire du droit d'auteur | Livrable dans l'archive ? | Mention ou obligation |
 |---|---|---|---|---|---|---|
@@ -48,8 +52,10 @@ Source : `requirements.txt` (`requirements.in` pour les 5 bibliothèques directe
 | gunicorn | 23.0.0 | direct : serveur d'application | `MIT` | Benoît Chesneau, Paul J. Davis | Oui | Annexe A4. |
 | packaging | 26.3 | indirect (gunicorn) | `Apache-2.0 OR BSD-2-Clause` (au choix du destinataire) | Donald Stufft et contributeurs | Oui | Option `BSD-2-Clause` retenue (annexe A10). Le texte Apache-2.0 reste dans la roue (`licenses/LICENSE.APACHE`). |
 | segno | 1.6.6 | direct : codes QR de la double authentification | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Lars Heuer | Oui | Annexe A8. |
+| ldap3 | 2.9.1 | direct : connexion facultative des agents par l'annuaire LDAP / Active Directory ; importé par le seul fichier `accounts/directory.py`, et seulement si `RESCO_LDAP_URI` est renseignée | `LGPL-3.0-or-later` (en-tête de chaque fichier : « version 3 of the License, or (at your option) any later version » ; la métadonnée ne donne que « LGPL v3 ») ; quelques extraits tiers, §10.2 | Giovanni Cannata et contributeurs (dont Azaria Zornberg) | Oui, **avec conditions** | Voir §5 (texte LGPL, GPL, remplacement, sources) ; notices en annexe A27. |
+| pyasn1 | 0.6.4 | indirect (ldap3) : codage ASN.1 des échanges LDAP ; borné dans `requirements.in` (§10.3) | `BSD-2-Clause` | Ilya Etingof ; maintenu par l'organisation « pyasn1 » | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A26). |
 
-Autres vérifications : aucune roue ne contient de fichier `NOTICE` (Apache-2.0) ; `psycopg` ne tire ni `typing-extensions` (Python antérieur à 3.13) ni `tzdata` (Windows seulement) ; aucune dépendance « optionnelle » (`extra`) n'est installée ; l'installation hors ligne avec `--no-index --find-links wheelhouse --require-hashes -r requirements.txt` dans un environnement vierge a réussi et n'a installé que ces 12 paquets (plus `pip`).
+Autres vérifications : aucune roue ne contient de fichier `NOTICE` (Apache-2.0) ; `psycopg` ne tire ni `typing-extensions` (Python antérieur à 3.13) ni `tzdata` (Windows seulement) ; `ldap3` ne déclare qu'une dépendance (`pyasn1`) ; aucune dépendance « optionnelle » (`extra`) n'est installée ; l'installation hors ligne avec `--no-index --find-links wheelhouse --require-hashes -r requirements.txt` dans un environnement vierge a réussi et n'a installé que ces 14 paquets (plus `pip`) : constaté le 16 octobre 2026 pour les 14 roues.
 
 ## 4. Ce que l'archive de livraison doit porter
 
@@ -58,17 +64,17 @@ Autres vérifications : aucune roue ne contient de fichier `NOTICE` (Apache-2.0)
 3. **Pas d'usage du nom des auteurs** (Django, auteurs de BSD-3-Clause) pour promouvoir l'application.
 4. **Les composants sont reçus directement de leurs auteurs.** La collectivité les utilise sous leurs licences, indépendamment de la licence du code original : elle n'a pas besoin de l'accord de l'auteur du code original pour cela, et réciproquement.
 
-## 5. Cas particulier : LGPL-3.0 (psycopg, psycopg-binary)
+## 5. Cas particulier : LGPL-3.0 (psycopg, psycopg-binary, ldap3)
 
-La LGPL-3.0 autorise l'emploi de la bibliothèque dans une application dont le code original est sous une licence propriétaire, **à condition de respecter ce qui suit** :
+La LGPL-3.0 autorise l'emploi de la bibliothèque dans une application dont le code original est sous une licence propriétaire, **à condition de respecter ce qui suit**. `ldap3` est publiée sous « la LGPL version 3 ou, au choix, toute version ultérieure » : les mêmes conditions s'appliquent (version 3).
 
 | Exigence (LGPL-3.0, article 4) | Comment elle est satisfaite |
 |---|---|
-| Signaler que la bibliothèque est utilisée et qu'elle est sous LGPL | Ce fichier, et un renvoi à ajouter dans le `README.md`. |
-| Joindre le texte de la LGPL-3.0 **et** celui de la GPL-3.0 | LGPL-3.0 : présent dans la roue et en annexe A11. GPL-3.0 : **absent des roues**, reproduit en annexe A12. |
-| Permettre à l'utilisateur de remplacer la bibliothèque par une version modifiée | `psycopg` est un paquet Python **séparé**, importé à l'exécution et installé dans `venv/` : on le remplace par `pip install` d'une autre version compatible. Le code de l'application est livré en clair à la collectivité (remise du code source à chaque version). |
-| **Ne pas interdire**, dans les conditions de l'application, la modification de la bibliothèque pour l'usage de l'utilisateur ni la rétro-ingénierie nécessaire pour déboguer ces modifications | **Contrainte sur la rédaction de la licence du code original et de la convention** : elles doivent réserver expressément les licences des composants tiers (modèle de réserve en §11, point 3). |
-| Donner accès aux sources de la bibliothèque | `psycopg` : https://github.com/psycopg/psycopg (version 3.2.13) et archive source sur https://pypi.org/project/psycopg/3.2.13/. L'archive `*-source.tar.gz` de PRJ-RESCO **ne contient pas** ces sources : voir §11, point 4. |
+| Signaler que la bibliothèque est utilisée et qu'elle est sous LGPL | Ce fichier, et le renvoi du `README.md` (section « Licence et propriété du code »), qui cite `psycopg` et `ldap3` comme bibliothèques sous LGPL. |
+| Joindre le texte de la LGPL-3.0 **et** celui de la GPL-3.0 | LGPL-3.0 : présent dans les roues (`psycopg` : `LICENSE.txt` ; `ldap3` : `COPYING.LESSER.txt`) et en annexe A11. GPL-3.0 : **absent des roues de psycopg**, présent dans celle de `ldap3` (`COPYING.txt`), reproduit en annexe A12. |
+| Permettre à l'utilisateur de remplacer la bibliothèque par une version modifiée | `psycopg` est un paquet Python **séparé**, importé à l'exécution et installé dans `venv/` : on le remplace par `pip install` d'une autre version compatible. Le code de l'application est livré en clair à la collectivité (remise du code source à chaque version). **`ldap3` de même** : paquet pur Python séparé, installé dans `venv/`, remplaçable de la même façon ; il n'est importé que par `accounts/directory.py`, dont le contrat (conception, section 7.1) permet aussi de le remplacer par une autre bibliothèque sans toucher au reste du code (§10.1). |
+| **Ne pas interdire**, dans les conditions de l'application, la modification de la bibliothèque pour l'usage de l'utilisateur ni la rétro-ingénierie nécessaire pour déboguer ces modifications | **Contrainte sur la rédaction de la licence du code original et de la convention** : elles doivent réserver expressément les licences des composants tiers (modèle de réserve en §11, point 3). La clause figure dans `LICENSE` (article 14, qui vise expressément une bibliothèque de connexion LDAP ajoutée plus tard) : elle couvre `ldap3`. |
+| Donner accès aux sources de la bibliothèque | `psycopg` : https://github.com/psycopg/psycopg (version 3.2.13) et archive source sur https://pypi.org/project/psycopg/3.2.13/. `ldap3` : https://github.com/cannatag/ldap3 (étiquette `v2.9.1`) et archive source sur https://pypi.org/project/ldap3/2.9.1/. L'archive `*-source.tar.gz` de PRJ-RESCO **ne contient pas** ces sources : voir §11, point 4. |
 
 ## 6. Bibliothèques natives embarquées dans des roues binaires
 
@@ -91,7 +97,7 @@ La roue `psycopg_binary-3.2.13-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x
 Remarques :
 
 - Les bibliothèques de base du système (`libc`, `libresolv`, `libm`, `libpthread`, `libdl`, `libz`) ne sont **pas** embarquées : elles viennent de Debian.
-- Ces bibliothèques sont chargées dans le processus de l'application, mais PRJ-RESCO se connecte, dans sa configuration standard, à PostgreSQL **par socket Unix, sans mot de passe, sans TLS, sans Kerberos ni LDAP** (`docs/exploitation/installation.md`) : les parties LDAP, Kerberos et TLS de libpq ne sont pas sollicitées. Cela ne dispense pas des obligations de licence ci-dessus tant que les bibliothèques sont redistribuées.
+- Ces bibliothèques sont chargées dans le processus de l'application, mais PRJ-RESCO se connecte, dans sa configuration standard, à PostgreSQL **par socket Unix, sans mot de passe, sans TLS, sans Kerberos ni LDAP** (`docs/exploitation/installation.md`) : les parties LDAP, Kerberos et TLS de libpq ne sont pas sollicitées. Cela ne dispense pas des obligations de licence ci-dessus tant que les bibliothèques sont redistribuées. La connexion des agents par l'annuaire n'utilise pas non plus `libldap` : elle passe par `ldap3`, pur Python, et le module `ssl` de Python (§10).
 - Les textes d'annexe sont ceux des projets d'origine ; ceux d'OpenSSL 3.5.4 et de Kerberos 1.15.1 sont ceux **de la version embarquée**, les autres ceux de la version courante du projet : voir §11, point 14.
 
 ### 6.2 `cffi` 2.1.1 : libffi liée statiquement
@@ -198,18 +204,39 @@ Ils ne figurent ni dans `requirements.txt` ni dans `wheelhouse/` ; l'archive d'i
 | Outils de base appelés par les scripts (`bash`, `coreutils`, `util-linux` : `runuser`, `flock`, `tar`, `gzip`, `findutils`, `awk`, `systemd`) | GPL ou LGPL selon le paquet | Programmes **exécutés** par les scripts, jamais liés au code : l'emploi d'un programme GPL ne rend pas un script « dérivé ». |
 | Facultatifs cités dans la documentation : `certbot` (`Apache-2.0`), `unattended-upgrades` (`GPL-2.0-or-later`), `nftables` (`GPL-2.0-only`) | — | Au choix de la DSI. |
 
-## 10. Composants envisagés pour la connexion LDAP (pas encore dans le code)
+## 10. Connexion par l'annuaire (LDAP) : `ldap3` et `pyasn1`
 
-Le porteur souhaite une connexion à l'annuaire (LDAP). Le choix d'une bibliothèque change cet inventaire. Constats de l'index PyPI au 16 octobre 2026 :
+Choix retenu (décision D1 de `docs/cadrage/05-connexion-annuaire.md`) : `ldap3` 2.9.1 et sa dépendance `pyasn1`, bornée à `>=0.6.4,<0.7`. Constats de l'index PyPI et des deux roues au 16 octobre 2026.
 
-| Option | Licence | Forme de livraison | Points d'attention |
+### 10.1 Choix de la bibliothèque
+
+| Option | Licence | Forme de livraison | Décision |
 |---|---|---|---|
-| Écrire un petit client LDAP maison (bibliothèque standard seulement) | Code original | — | Aucune dépendance nouvelle, rien à ajouter ici ; plus de code à tester. |
-| `ldap3` 2.9.1 | `LGPL-3.0` | Roue pure Python | Mêmes conditions que `psycopg` (§5) ; dépend de `pyasn1` (`BSD-2-Clause`) ; **dernière publication : juillet 2021**, risque de maintenance. |
-| `python-ldap` 3.4.8 | Licence « python-ldap » (de type PSF, permissive) | **Archive source seule, sans roue** | Exige un compilateur et les en-têtes OpenLDAP sur la machine de construction : contraire à la règle « roues binaires, rien n'est compilé » de `build_release.sh`. |
-| `django-auth-ldap` 5.3.0 | `BSD` | Roue pure Python | Dépend de `python-ldap`, donc du même problème. |
+| `ldap3` 2.9.1 | `LGPL-3.0-or-later` | Roue pure Python (`py2.py3-none-any`) : 118 fichiers, uniquement du Python et des textes | **Retenue** : seule bibliothèque compatible avec la règle « roues binaires, rien n'est compilé » de `build_release.sh` qui n'impose pas son propre parcours de connexion. Mêmes conditions que `psycopg` (§5). |
+| `python-ldap` 3.4.8 | Licence « python-ldap » (de type PSF, permissive) | **Archive source seule, sans roue** | Écartée : exige un compilateur et les en-têtes OpenLDAP sur la machine de construction. |
+| `django-auth-ldap` 5.3.0 | `BSD` | Roue pure Python | Écartée : dépend de `python-ldap` (même problème) et impose son parcours de connexion. |
+| Petit client LDAP maison (bibliothèque standard seulement) | Code original | — | Écarté pour la première version. C'est, avec `python-ldap`, le **plan de sortie** si `ldap3` devait être abandonnée : seul `accounts/directory.py` serait à réécrire. |
 
-Toutes ces options sont compatibles avec une licence propriétaire du code original ; la seule qui ajoute une obligation de licence particulière est `ldap3` (LGPL). À mettre à jour ici dès qu'un choix est fait.
+- **Livrées partout, chargées à la demande.** L'archive n'a qu'un wheelhouse : `ldap3` et `pyasn1` sont installés sur tout serveur, même quand la fonction est désactivée. L'application ne les importe que si `RESCO_LDAP_URI` est renseignée (un test le vérifie). Leurs licences s'appliquent dans tous les cas, comme pour les autres roues livrées.
+- **Taille** : 432 Ko et 84 Ko, soit environ 0,5 Mo de plus dans l'archive.
+- **Retrait de la fonction** : retirer les deux bibliothèques de `requirements.in`, régénérer `requirements.txt`, puis retirer leurs lignes du §3 et mettre à jour cette section (sinon `build_release.sh` refuse de construire). Procédure complète : `docs/exploitation/annuaire-ldap.md`, §16.
+
+### 10.2 Contenu de la roue `ldap3` : extraits tiers
+
+Les 118 fichiers ont été examinés. Les fichiers Python portent l'en-tête LGPL de Giovanni Cannata (années « 2013 - 2020 » à « 2016 - 2020 » selon les fichiers ; `core/rdns.py` ajoute Azaria Zornberg, 2020), sauf onze fichiers `__init__.py` vides, `version.py` (fichier généré) et `utils/port_validators.py` (sans en-tête, couvert par la licence du paquet). Trois fichiers contiennent un contenu tiers :
+
+| Fichier | Contenu tiers | Licence | Chargé sous Python 3.13 ? |
+|---|---|---|---|
+| `ldap3/utils/ordDict.py` | Classe `OrderedDict` de Raymond Hettinger (2009) | `MIT` (mention dans le fichier, reproduite en annexe A27) | Non (Python 2.6 seulement). |
+| `ldap3/utils/tls_backport.py` | Contrôle du nom d'hôte d'un certificat, « rétroporté de la bibliothèque standard de Python 3.4.3 » | Code d'origine sous `PSF-2.0` (texte dans la roue Django, fichier `LICENSE.python`), placé par l'auteur de `ldap3` dans un fichier sous LGPL | **Oui** : Python 3.12 a retiré `ssl.match_hostname` et `ldap3` se rabat sur cette copie. L'application ajoute son propre contrôle du nom (conception, piège P17). |
+| `ldap3/protocol/rfc4511.py` | Module ASN.1 de la RFC 4511, « Copyright (C) The Internet Society (2006) », avec renvoi à la RFC pour les mentions légales | Règles de l'IETF pour les RFC (§11, point 16) | Oui. |
+
+Fichiers de licence de la roue : `LICENSE.txt` (avis LGPL de l'auteur, annexe A27), `COPYING.LESSER.txt` (LGPL-3.0, annexe A11), `COPYING.txt` (GPL-3.0, annexe A12). La roue `pyasn1` ne contient que son code (en-têtes « Copyright (c) 2005-2020, Ilya Etingof ») et `licenses/LICENSE.rst` (annexe A26).
+
+### 10.3 Maintenance et sécurité
+
+- **`ldap3`** : dernière version stable 2.9.1, de juillet 2021 (fichier `version.py` daté du 18 juillet 2021) ; un seul mainteneur. Risque de maintenance accepté (conception, risque R7) et compensé par l'épinglage avec empreintes, `pip-audit`, Dependabot et le confinement dans un seul fichier. Aucun avis de sécurité connu pour 2.9.1 (`pip-audit`, 16 octobre 2026).
+- **`pyasn1`** : projet maintenu. Les versions antérieures à 0.6.4 sont visées par des avis de sécurité de 2026 (pour 0.6.3, `pip-audit` signale `PYSEC-2026-3455` à `PYSEC-2026-3457`, corrigés en 0.6.4) : d'où le plancher `>=0.6.4` de `requirements.in`. Plafond `<0.7` : `ldap3` 2.9.1 utilise encore des alias que la série 0.6 déclare obsolètes (avertissement `DeprecationWarning` à l'import, sans conséquence) et qu'une version suivante pourrait retirer.
 
 ## 11. Conflits et points douteux
 
@@ -217,22 +244,24 @@ Priorités : **[A]** à traiter avant la prochaine livraison ; **[B]** à décid
 
 1. **[A] Bibliothèques natives sans texte de licence dans `psycopg-binary` (§6.1).** Redistribuer cette roue sans les mentions de OpenLDAP, Kerberos, Cyrus SASL, PCRE, PostgreSQL, OpenSSL… ne serait vraisemblablement pas conforme à leurs licences (reproduction exigée en distribution binaire). Ce fichier, une fois présent dans l'archive, répare le défaut. **Option plus simple et recommandée** : remplacer `psycopg[binary]` par `psycopg` seul (version pure Python) et utiliser la `libpq5` de Debian, normalement déjà installée avec `postgresql` (à vérifier sur le serveur) : les 14 bibliothèques embarquées disparaissent de l'archive, avec leurs obligations, et leurs mises à jour de sécurité passent par Debian. Coût : une dépendance au système (déjà acceptée par ENF-08) et des performances légèrement moindres, sans effet visible à environ 2 000 réservations par an. **Rien n'a été modifié** : c'est une décision du porteur.
 2. **[A] Bibliothèques embarquées anciennes et invisibles pour `pip-audit` (§6.1).** Kerberos 1.15.1 (2017), PCRE 8.32 (2012) et keyutils 1.5.8 viennent d'un système de type CentOS 7 (norme « manylinux2014 »), qui n'est plus maintenu depuis juin 2024. `pip-audit` ne contrôle que les paquets Python, pas ces bibliothèques. Le risque est faible ici (connexion PostgreSQL par socket Unix, sans Kerberos ni LDAP), mais c'est de la dette de sécurité silencieuse ; même remède que le point 1.
-3. **[A] Licence propriétaire et LGPL : la rédaction compte (§5).** La licence du code original et la convention ne doivent **pas** interdire la modification des composants LGPL ni la rétro-ingénierie de débogage. Clause de réserve à intégrer (à faire valider par le juridique) : « *Les composants tiers distribués avec le logiciel, listés dans THIRD-PARTY-NOTICES.md, ne sont pas couverts par la présente licence. Ils restent régis par leurs propres licences, y compris celles qui autorisent leur modification et la rétro-ingénierie nécessaire pour déboguer ces modifications. Aucune stipulation de la présente licence ne restreint les droits que ces licences confèrent.* » Toute clause interdisant la décompilation ou la modification du « logiciel » doit viser le seul code original.
-4. **[A] Sources des composants LGPL.** L'archive source de PRJ-RESCO ne contient pas les sources de `psycopg` ni de `libkeyutils`. Une offre écrite ou un lien suffisent en pratique (https://github.com/psycopg/psycopg, https://pypi.org/project/psycopg/3.2.13/) : à intégrer au `README.md` ou à la convention, ou à supprimer par le remplacement du point 1 (il resterait alors `psycopg` seul).
+3. **[A] Licence propriétaire et LGPL : la rédaction compte (§5).** La licence du code original et la convention ne doivent **pas** interdire la modification des composants LGPL ni la rétro-ingénierie de débogage. Clause de réserve à intégrer (à faire valider par le juridique) : « *Les composants tiers distribués avec le logiciel, listés dans THIRD-PARTY-NOTICES.md, ne sont pas couverts par la présente licence. Ils restent régis par leurs propres licences, y compris celles qui autorisent leur modification et la rétro-ingénierie nécessaire pour déboguer ces modifications. Aucune stipulation de la présente licence ne restreint les droits que ces licences confèrent.* » Toute clause interdisant la décompilation ou la modification du « logiciel » doit viser le seul code original. **État au 16 octobre 2026** : la clause figure dans `LICENSE` (article 14) ; elle vaut aussi pour `ldap3` (article 14.4).
+4. **[A] Sources des composants LGPL.** L'archive source de PRJ-RESCO ne contient pas les sources de `psycopg`, de `ldap3` ni de `libkeyutils`. Une offre écrite ou un lien suffisent en pratique (https://github.com/psycopg/psycopg, https://pypi.org/project/psycopg/3.2.13/, https://github.com/cannatag/ldap3, https://pypi.org/project/ldap3/2.9.1/) : à intégrer au `README.md` ou à la convention, ou à supprimer par le remplacement du point 1 (il resterait alors `psycopg` et `ldap3`). **État au 16 octobre 2026** : `LICENSE` (article 14.3) renvoie aux adresses de ce fichier.
 5. **[B] Icônes dérivées de Lucide/Feather (§7.3).** La mention est donnée ici par prudence. Décision à prendre : la conserver, ou redessiner `users` et `list` (opération simple), puis supprimer cette partie.
-6. **[B] Documentation à corriger :** `docs/cadrage/03-architecture.md` ligne 96 (« ALTCHA (licence MIT) ») laisse croire qu'ALTCHA est livré ; écrire « preuve de travail au format compatible ALTCHA, implémentation propre ». Les mentions de `docs/cadrage/02-etude-options.md` (lignes 195 et 329) sont de l'étude d'options et restent valables comme historique.
-7. **[B] Contradiction de principe avec ENF-01.** `docs/cadrage/01-exigences.md` (ENF-01 : « Uniquement des logiciels libres ») et `docs/securite/mesures.md` ligne 178 (« Logiciels libres ») ne sont plus exacts pour le code original, désormais sous licence d'utilisation propriétaire. À reformuler : « composants tiers sous licences libres ; code original sous licence d'utilisation gratuite et durable (ENF-02) ». Le `README.md` (section « Licence et propriété du code : À DÉCIDER ») est à mettre à jour de la même façon.
-8. **[A] Archive à reconstruire.** `dist/resco-0.3.0.tar.gz` (construite au commit `b4eaa5d`) ne contient ni `LICENSE` ni ce fichier. Après leur validation dans git, relancer `scripts/build_release.sh` (ils seront inclus : le filtre `EXCLUDE` ne les écarte pas). Suggestion : ajouter `LICENSE` et `THIRD-PARTY-NOTICES.md` à la liste `required` du script, pour qu'il refuse de construire sans eux.
+6. **[B] Documentation à corriger :** `docs/cadrage/03-architecture.md` ligne 96 (« ALTCHA (licence MIT) ») laisse croire qu'ALTCHA est livré ; écrire « preuve de travail au format compatible ALTCHA, implémentation propre ». Les mentions de `docs/cadrage/02-etude-options.md` (lignes 195 et 329) sont de l'étude d'options et restent valables comme historique. **État au 16 octobre 2026** : corrigé (`03-architecture.md` : « preuve de travail inspirée du protocole public ALTCHA, réécrite pour ce projet »).
+7. **[B] Contradiction de principe avec ENF-01.** `docs/cadrage/01-exigences.md` (ENF-01 : « Uniquement des logiciels libres ») et `docs/securite/mesures.md` ligne 178 (« Logiciels libres ») ne sont plus exacts pour le code original, désormais sous licence d'utilisation propriétaire. À reformuler : « composants tiers sous licences libres ; code original sous licence d'utilisation gratuite et durable (ENF-02) ». Le `README.md` (section « Licence et propriété du code : À DÉCIDER ») est à mettre à jour de la même façon. **État au 16 octobre 2026** : reformulé dans ces trois documents.
+8. **[A] Archive à reconstruire.** `dist/resco-0.3.0.tar.gz` (construite au commit `b4eaa5d`) ne contient ni `LICENSE` ni ce fichier. Après leur validation dans git, relancer `scripts/build_release.sh` (ils seront inclus : le filtre `EXCLUDE` ne les écarte pas). Suggestion : ajouter `LICENSE` et `THIRD-PARTY-NOTICES.md` à la liste `required` du script, pour qu'il refuse de construire sans eux. **État au 16 octobre 2026** : suggestion appliquée (le script exige `LICENSE`, ce fichier et `docs/juridique/` dans les deux archives, et contrôle le tableau du §3) ; l'archive reste à reconstruire à la prochaine livraison.
 9. **[C] Contenus de l'administration Django dans la roue (§7.4).** jQuery, Select2, XRegExp et les icônes dérivées de Font Awesome voyagent avec la roue sans être servis. Si `django.contrib.admin` était un jour activé, vérifier la mention exigée pour les icônes de Font Awesome (les icônes de Font Awesome Free sont publiées sous CC BY 4.0, qui demande une attribution : à vérifier) ; Django indique la licence de la police (SIL OFL 1.1) et celle de la conversion en SVG (MIT).
 10. **[C] Outils de développement (§8).** `shellcheck-py` contient un binaire GPL-3.0-or-later et deux copies d'`axe-core` (MPL-2.0, versions 4.10.2 et 4.12.1) sont employées : sans effet tant qu'ils ne sont pas distribués. Ne jamais valider `axe.min.js` dans le dépôt sans en reprendre l'en-tête MPL et indiquer où trouver ses sources.
-11. **[C] Archive d'installation et outils.** `loadtest/` (suivi par git depuis `3577e69`) et `e2e/` ne sont pas écartés de l'archive d'installation par `scripts/build_release.sh` (`e2e/` y figure déjà) ; `loadtest/run.py` utilise `requests`, absent de `requirements-dev.txt`. Sans conséquence de licence (aucun de ces outils n'est redistribué), mais à décider : les garder dans l'archive d'installation ou les exclure.
-12. **[C] Noms et marques.** « Django », « PostgreSQL », « Debian », « nginx », « Python », « OpenLDAP », « ALTCHA » et « QR Code » (marque déposée de DENSO WAVE INCORPORATED) sont cités à titre descriptif ; aucun logo ni nom ne doit suggérer que ces projets cautionnent l'application.
+11. **[C] Archive d'installation et outils.** `loadtest/` (suivi par git depuis `3577e69`) et `e2e/` ne sont pas écartés de l'archive d'installation par `scripts/build_release.sh` (`e2e/` y figure déjà) ; `loadtest/run.py` utilise `requests`, absent de `requirements-dev.txt`. Sans conséquence de licence (aucun de ces outils n'est redistribué), mais à décider : les garder dans l'archive d'installation ou les exclure. Le banc OpenLDAP de test (`scripts/banc-ldap/`, comptes d'essai) est, lui, exclu de l'archive d'installation (il reste dans l'archive source).
+12. **[C] Noms et marques.** « Django », « PostgreSQL », « Debian », « nginx », « Python », « OpenLDAP », « ALTCHA », « QR Code » (marque déposée de DENSO WAVE INCORPORATED), « Active Directory » et « Windows » (marques de Microsoft) sont cités à titre descriptif ; aucun logo ni nom ne doit suggérer que ces projets cautionnent l'application.
 13. **[C] Droit d'auteur de l'employeur (article L113-9 du CPI).** Il ne concerne que le code original ; il est sans effet sur les licences des composants tiers ci-dessus.
-14. **[C] Limites de cet inventaire.** (a) Les textes de licence des bibliothèques natives du §6.1 ne sont pas dans les roues : ils ont été repris des dépôts amont. Ceux d'OpenSSL 3.5.4 et de Kerberos 1.15.1 sont ceux de la version embarquée, celui d'e2fsprogs est celui de la version 1.42.9 (version vraisemblable de `libcom_err`, non confirmée) ; ceux de PostgreSQL, OpenLDAP, Cyrus SASL, libffi, PCRE 8.x (dernière version 8, années de copyright à lire « 1997-2012 » pour la 8.32), libselinux et LGPL-2.1 sont ceux de la version courante. (b) La version exacte d'OpenLDAP et le titulaire exact de `libkeyutils` n'ont pas pu être confirmés dans les fichiers. (c) Les dépendances des outils de développement n'ont pas toutes été inventoriées. (d) Les licences des paquets Debian sont données à titre indicatif. (e) La comparaison d'icônes est une mesure de similitude, pas une preuve de copie.
+14. **[C] Limites de cet inventaire.** (a) Les textes de licence des bibliothèques natives du §6.1 ne sont pas dans les roues : ils ont été repris des dépôts amont. Ceux d'OpenSSL 3.5.4 et de Kerberos 1.15.1 sont ceux de la version embarquée, celui d'e2fsprogs est celui de la version 1.42.9 (version vraisemblable de `libcom_err`, non confirmée) ; ceux de PostgreSQL, OpenLDAP, Cyrus SASL, libffi, PCRE 8.x (dernière version 8, années de copyright à lire « 1997-2012 » pour la 8.32), libselinux et LGPL-2.1 sont ceux de la version courante. (b) La version exacte d'OpenLDAP et le titulaire exact de `libkeyutils` n'ont pas pu être confirmés dans les fichiers. (c) Les dépendances des outils de développement n'ont pas toutes été inventoriées. (d) Les licences des paquets Debian sont données à titre indicatif. (e) La comparaison d'icônes est une mesure de similitude, pas une preuve de copie. (f) Pour `ldap3` et `pyasn1`, les textes sont ceux des roues (copie exacte) ; le relevé des extraits tiers de `ldap3` (§10.2) repose sur les en-têtes et commentaires des fichiers, pas sur une comparaison avec d'autres codes.
+15. **[B] `ldap3` sous LGPL et licence propriétaire (risque R14 de la conception).** La clause de réserve de `LICENSE` (article 14) et le caractère remplaçable de la bibliothèque (§5) répondent aux conditions de la LGPL-3.0, qui sont celles déjà acceptées pour `psycopg`. **Aucun juriste n'a relu ce point** : le faire confirmer par le service juridique de la collectivité en même temps que la licence (décision 5 du §19.5 de la conception), avant de livrer la version qui contient la connexion par l'annuaire.
+16. **[C] Extraits tiers dans `ldap3` (§10.2).** Du code de la bibliothèque standard Python (`PSF-2.0`) et le module ASN.1 de la RFC 4511 (« Copyright (C) The Internet Society (2006) ») ont été placés par l'auteur de `ldap3` dans des fichiers sous LGPL, avec leurs mentions. La reprise des modules ASN.1 des RFC pour les implémenter est d'usage courant ; ce point n'a pas été examiné par un juriste. La roue est redistribuée sans modification : aucune action, sauf si du code de `ldap3` était un jour modifié ou copié dans le dépôt (reprendre alors ces mentions).
 
 ## 12. Annexe : textes des licences et mentions
 
-Les textes des annexes A1 à A10 sont ceux **des fichiers de licence des roues** (copie exacte). Les autres proviennent des projets d'origine (§11, point 14). Les annexes longues sont repliées.
+Les textes des annexes A1 à A10, A26 et A27 sont ceux **des fichiers de licence des roues** (copie exacte). Les autres proviennent des projets d'origine (§11, point 14). Les annexes longues sont repliées.
 
 ### A1. MIT : argon2-cffi 25.1.0
 
@@ -552,9 +581,9 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### A11. LGPL-3.0-only : psycopg 3.2.13 et psycopg-binary 3.2.13
+### A11. LGPL-3.0 : psycopg 3.2.13 et psycopg-binary 3.2.13 (`LGPL-3.0-only`), ldap3 2.9.1 (`LGPL-3.0-or-later`)
 
-Source du texte : roue psycopg-3.2.13, dist-info/licenses/LICENSE.txt (identique dans psycopg-binary).
+Source du texte : roue psycopg-3.2.13, dist-info/licenses/LICENSE.txt (identique dans psycopg-binary). Même texte dans la roue ldap3-2.9.1, dist-info/COPYING.LESSER.txt, à une adresse près (`http://fsf.org/` au lieu de `https://fsf.org/`).
 
 <details>
 <summary>Afficher le texte (A11)</summary>
@@ -731,7 +760,7 @@ Library.
 
 ### A12. GPL-3.0-only : texte à joindre à la LGPL-3.0 (article 4 de la LGPL)
 
-Source du texte : liste des licences SPDX (texte standard de la FSF), absent des roues.
+Source du texte : liste des licences SPDX (texte standard de la FSF), absent des roues de psycopg. La roue ldap3-2.9.1 en contient une copie (dist-info/COPYING.txt), identique à la typographie près (guillemets droits, adresses en `http://`).
 
 <details>
 <summary>Afficher le texte (A12)</summary>
@@ -3258,3 +3287,77 @@ Source du texte : dépôt amont e2fsprogs, étiquette v1.42.9, lib/et/com_err.c 
  */
 ```
 
+### A26. BSD-2-Clause : pyasn1 0.6.4
+
+Source du texte : roue pyasn1-0.6.4, dist-info/licenses/LICENSE.rst.
+
+```text
+Copyright (c) 2005-2020, Ilya Etingof <etingof@gmail.com>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright notice, 
+    this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE 
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE 
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE. 
+```
+
+### A27. ldap3 2.9.1 : avis de licence de l'auteur et mention MIT de `ldap3/utils/ordDict.py`
+
+Source du texte : roue ldap3-2.9.1, dist-info/LICENSE.txt (avis de Giovanni Cannata ; les textes de la LGPL-3.0 et de la GPL-3.0 auxquels il renvoie sont en annexes A11 et A12), puis l'en-tête du fichier ldap3/utils/ordDict.py (lignes de commentaire, telles quelles).
+
+```text
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Lesser General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public License
+along with this program in the COPYING and COPYING.LESSER files.
+If not, see <http://www.gnu.org/licenses/>.
+```
+
+```text
+# Copyright (c) 2009 Raymond Hettinger
+#
+# Permission is hereby granted, free of charge, to any person
+# obtaining a copy of this software and associated documentation files
+# (the "Software"), to deal in the Software without restriction,
+# including without limitation the rights to use, copy, modify, merge,
+# publish, distribute, sublicense, and/or sell copies of the Software,
+# and to permit persons to whom the Software is furnished to do so,
+# subject to the following conditions:
+#
+#     The above copyright notice and this permission notice shall be
+#     included in all copies or substantial portions of the Software.
+#
+#     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+#     EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+#     OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+#     NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+#     HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+#     WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+#     FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+#     OTHER DEALINGS IN THE SOFTWARE.
+```

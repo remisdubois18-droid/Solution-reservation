@@ -1028,6 +1028,16 @@ class LabelsTests(AdminLdapTestCase):
         html = self.client.get(url("security")).content.decode()
         self.assertIn(f"Mode de connexion{NBSP}: Annuaire de la collectivité", html)
 
+    def test_le_journal_nomme_la_suspension_par_l_annuaire(self):
+        # account_locked (codes faux ou budget de l'annuaire) s'affichait sous son nom brut.
+        security.log_event("account_locked", None, user=self.agent, minutes=35, failures=3, source="ldap")
+        html = self.client.get(url("security")).content.decode()
+        self.assertIn("Compte verrouillé (trop d&#x27;échecs)", html)
+        self.assertIn(f"Durée (minutes){NBSP}: 35", html)
+        self.assertIn(f"Échecs{NBSP}: 3", html)
+        self.assertIn(f"Mode de connexion{NBSP}: Annuaire de la collectivité", html)
+        self.assertFrenchPunctuation(views_admin.EVENT_LABELS["account_locked"])
+
     def test_la_file_d_e_mails_nomme_l_e_mail_d_activation(self):
         make_mail(kind="staff_ldap_welcome", to="agent@example.fr")
         response = self.client.get(url("mail"))

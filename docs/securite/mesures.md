@@ -3,6 +3,12 @@
 > **Statut : document de travail à valider par le RSSI et le DPO de la collectivité.** Il décrit ce qui est
 > réellement mis en œuvre dans la version 0.3.0, y compris ce qui **ne l'est pas** (§5). Référentiel visé :
 > OWASP ASVS niveau 2 (ENF-04). Aucune certification ni test d'intrusion n'a été réalisé à ce jour.
+> **Connexion des agents par l'annuaire de la collectivité (LDAP / Active Directory)** : fonction facultative, écrite
+> et testée, livrée dans la version qui suit l'ouverture ; elle **n'existe pas** tant que `RESCO_LDAP_URI` est vide
+> (cas par défaut). Les lignes qui la concernent sont marquées « Annuaire ». Les valeurs (délais, limites, durées de
+> suspension) ne sont pas recopiées ici : elles sont dans [annuaire-ldap.md](../exploitation/annuaire-ldap.md), avec
+> le nom de la constante du code qui les porte. Conception et justification :
+> [05-connexion-annuaire.md](../cadrage/05-connexion-annuaire.md).
 > Documents liés : [registre RGPD](registre-rgpd.md), [incident](../exploitation/incident.md),
 > [supervision](../exploitation/supervision.md), [exigences](../cadrage/01-exigences.md).
 
@@ -20,6 +26,7 @@
 | Domaine | État |
 |---|---|
 | Authentification des agents (mot de passe + double authentification obligatoire) | Fait |
+| Annuaire : connexion des agents avec le mot de passe de leur session (facultative, inactive par défaut) ; aucun mot de passe envoyé à l'annuaire sans code de double authentification valable | Fait et testé sur un banc OpenLDAP ; **recette sur l'annuaire de la DSI non faite** ; mise en service soumise aux décisions du §6 |
 | Contrôle d'accès côté serveur, par rôle, périmètre et habilitation « coordonnées » | Fait |
 | Protection contre les attaques web courantes (CSRF, XSS par CSP, injection, redirections) | Fait |
 | Limitation de débit, anti-robot invisible | Fait (voir limites §5) |
@@ -45,13 +52,21 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 | Vol ou devinette de mot de passe | Mots de passe hachés **Argon2** ; au moins **12 caractères**, plusieurs types de caractères, refus des mots de passe courants, numériques ou proches de l'identité | F | `resco/settings.py`, `accounts/validators.py` |
 | Usage d'un mot de passe volé | **Double authentification obligatoire** (TOTP, code à 6 chiffres, pas de 30 s, tolérance d'un pas) ; sans elle aucune page de l'espace agents n'est accessible | F | `accounts/totp.py`, `core/middleware.py` (`StaffAreaMiddleware`) |
 | Rejeu d'un code intercepté | Un code déjà utilisé est refusé (événement `mfa_replay`) | F | `accounts/` |
-| Force brute sur la connexion | **Verrouillage progressif** : tous les 5 échecs consécutifs, 1, 5, 15 puis 60 minutes ; limitation par adresse (40 essais / 10 min) et par compte (10 / 10 min) ; limitation nginx (10 envois / min / adresse) | F | `accounts/authentication.py`, `accounts/views.py`, `deploy/nginx/` |
+| Force brute sur la connexion | **Verrouillage progressif** : tous les 5 échecs consécutifs, 1, 5, 15 puis 60 minutes ; limitation par adresse (40 essais / 10 min) et par compte (10 / 10 min) ; limitation nginx (10 envois / min / adresse). Annuaire : la page « Connexion avec l'annuaire » partage ces compteurs, et ses codes faux suivent le même verrouillage | F | `accounts/authentication.py`, `accounts/views.py`, `deploy/nginx/` |
 | Force brute sur le code de double authentification | 60 essais / 10 min par adresse, 10 / 10 min par compte ; l'étape « mot de passe validé » expire en 5 minutes | F | `accounts/authentication.py` |
 | Réinitialisation de mot de passe détournée | Lien signé, usage unique, valable 3 jours ; limitation (10 demandes / h / adresse, 3 / h / e-mail) | F | `accounts/views.py` |
 | Fixation ou vol de session | Cookie `resco_session` **HttpOnly, Secure, SameSite=Lax** ; clé de session renouvelée à la connexion complète ; durée **8 h** et fin à la fermeture du navigateur ; session invalide tant que la double authentification n'est pas passée ; **déconnexion par POST** | F | `resco/settings.py`, `accounts/authentication.py` |
 | Perte du téléphone / accès administrateur perdu | Réinitialisation par un autre administrateur ou par commande sur le serveur (`resetmfa`), tracée | F | `accounts/management/commands/` |
 | Compte d'un ancien agent resté actif | Désactivation (rien n'est supprimé), revue trimestrielle recommandée | P (procédure) | [guide administrateur](../utilisateur/guide-administrateur.md) |
 | Pas d'expiration par inactivité | La session dure 8 h au plus mais n'expire pas après une inactivité courte | **Non fait** | §5 |
+| Annuaire : un attaquant se sert de l'application pour deviner ou « pulvériser » des mots de passe de domaine, ou pour faire verrouiller des comptes dans l'annuaire | Page dédiée « Connexion avec l'annuaire » : adresse, mot de passe de session **et code** en un seul envoi. **Le code est vérifié d'abord : sans code valable (ou, à la première connexion, sans le lien d'activation reçu par e-mail), aucun mot de passe ne part vers l'annuaire.** Avant ce code, tout refus (compte inconnu, désactivé, verrouillé, local, pas encore activé, code faux ou déjà utilisé) donne le même message, avec une empreinte factice et sans aucun échange réseau. La page de connexion locale est inchangée | F | `accounts/views.py` (`ldap_login_view`, `ldap_activation`) |
+| Annuaire : l'application fait verrouiller le compte d'un agent dans l'annuaire (donc aussi son poste, sa messagerie, son VPN) | **Budget d'échecs par compte**, distinct de celui des codes : au plus N mots de passe d'annuaire refusés, avec N ≤ seuil de l'annuaire − 2, puis l'accès par l'annuaire est **suspendu** au moins le temps de la fenêtre de l'annuaire + 5 minutes (`directory.lock_policy()`, seule définition de la règle, à partir du seuil et de la fenêtre fournis par la DSI). L'échec est compté **avant** l'envoi, sous un bail (`LDAP_LEASE_SECONDS`) : une seule liaison à la fois par compte, et un mot de passe parti sans réponse (délai, coupure, processus arrêté) reste compté. Déblocage par un administrateur : **un seul** essai est rendu. Valeurs : [annuaire-ldap.md, §6.1](../exploitation/annuaire-ldap.md#61-budget-de-mots-de-passe-dannuaire--n-et-durée-de-la-suspension) | F | `accounts/authentication.py` (`check_ldap_password`), `accounts/directory.py` |
+| Annuaire : le mot de passe de domaine est conservé ou divulgué | Jamais enregistré (ni en clair, ni haché, ni en cache, ni en session, ni dans un journal) ; transmis en octets tels que saisis, dans un canal TLS vérifié (§3.8) ; masqué dans les rapports d'erreur (`sensitive_post_parameters`, `sensitive_variables`) ; journal interne de la bibliothèque `ldap3` interdit (s'il est activé, rien n'est envoyé) ; aucun message de l'annuaire, DN ni sous-code d'Active Directory n'est affiché | F | `accounts/directory.py`, `accounts/views.py` |
+| Annuaire : un compte de l'annuaire retombe sur un mot de passe local (ancien code, restauration, modification directe de la base) | La **base de données** impose : pas de mot de passe local utilisable pour un compte de l'annuaire ; identifiant d'entrée présent si et seulement si le compte est relié à l'annuaire ; une entrée pour un seul compte ; **administrateur = compte local**. Changement de mot de passe, « mot de passe oublié » (même réponse et même journal que pour une adresse inconnue), invitation et réinitialisation refusent un compte de l'annuaire | F | `core/models.py` (contraintes), `accounts/views.py`, `accounts/services.py` |
+| Annuaire : reprise d'un compte par une entrée recréée ou une adresse e-mail réattribuée | L'entrée est retrouvée à chaque connexion par son **identifiant immuable** (`objectGUID` ou `entryUUID`), épinglé par l'administrateur au rattachement, jamais par l'adresse e-mail ; le nom de l'entrée est montré à l'administrateur (contrôle visuel, jamais conservé) ; après la liaison, l'identifiant est relu (différent : refus). Le mode de connexion se choisit à la création du compte ; ensuite, il ne change que par deux pages d'administration dédiées (« Relier à l'annuaire », « Repasser en local »), jamais par la modification du compte | F | `accounts/directory.py`, `accounts/services.py` (`switch_auth_source`), `administration/` |
+| Annuaire : un tiers enregistre son téléphone sur le compte d'un agent | La double authentification d'un compte de l'annuaire ne s'active que par le **lien signé reçu par e-mail** (même jeton qu'une invitation) **et** le mot de passe d'annuaire ; une réinitialisation de la double authentification renvoie ce lien ; les sessions, étape intermédiaire comprise, sont fermées à chaque changement de mode de connexion, de rattachement ou de double authentification | F | `accounts/views.py`, `accounts/services.py` |
+| Annuaire : annuaire en panne, plus aucun administrateur ne peut se connecter | Refus fermé avec un message clair (après le code), jamais d'erreur 500 ; comptes locaux et site des familles inchangés ; délais bornés et disjoncteurs ([annuaire-ldap.md, §6.2](../exploitation/annuaire-ldap.md#62-délais-limites-et-disjoncteurs) ; limites : §5, point 28) ; **le rôle administrateur est réservé aux comptes locaux** (comptes de secours) ; `ldap_check` avertit s'il y a moins de deux administrateurs locaux opérationnels | F | `accounts/`, `core/models.py` |
+| Annuaire : départ d'un agent | Entrée désactivée, retirée du groupe d'admission ou supprimée : refus dès la connexion suivante. Pas de contrôle automatique : revue trimestrielle par `ldap_check --comptes` ; une session déjà ouverte dure jusqu'à 8 h, d'où la désactivation du compte dans l'application au départ | P (procédure) | [annuaire-ldap.md, §10.5](../exploitation/annuaire-ldap.md#105-revue-trimestrielle-des-départs---comptes) |
 
 ### 3.2 Contrôle d'accès (EF-11, EF-07)
 
@@ -90,11 +105,17 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 | Application, ouverture de lien personnel | 60 / 10 min / adresse ; liens invalides : 8 / 10 min / adresse ; modifications par lien : 20 / heure | message, journal |
 | Application, défi anti-robot | 120 / 10 min / adresse (les adresses IPv6 sont regroupées par bloc /64, aussi dans nginx) | 429 |
 | Application, agents | 120 écritures et 30 créations / 10 min / compte ; 30 actions de messagerie / heure (administration) | message, journal |
+| Annuaire : nginx, pages de connexion | la limite « connexion (POST) » ci-dessus s'applique aussi à `/gestion/connexion-annuaire` et à sa page d'activation (même préfixe, configuration inchangée) | 429 |
+| Annuaire : application, page « Connexion avec l'annuaire » | **mêmes compteurs** par adresse et par compte que la page locale (§3.1), partagés avec elle | 429, journal |
+| Annuaire : application, page d'activation (lien reçu par e-mail) | le même compteur par adresse que les pages de connexion, plus un compteur de mots de passe essayés **par compte** (`LDAP_ACTIVATION_LIMIT`) ; liens invalides : compteur existant | 429, journal |
+| Annuaire : mots de passe envoyés à l'annuaire | budget d'échecs par compte (§3.1) : au plus N refus, puis suspension de l'accès par l'annuaire | message, journal |
+| Annuaire : événements d'alerte du journal (`ldap_*`) | plafonnés **par type d'événement**, tous comptes et toutes adresses confondus (`LDAP_ALERT_LIMIT`) : une panne ou une attaque ne remplit pas le journal | — |
 
 Les adresses sont les **adresses réelles** des visiteurs (en-tête `X-Forwarded-For` reçu d'un proxy de confiance
 seulement, `RESCO_TRUSTED_PROXIES`). **Anti-robot invisible** (preuve de travail au format ALTCHA, sans service
 tiers) : le serveur propose un défi signé (valable 20 minutes, **usage unique**), le navigateur le résout en
 arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de délai minimal (décisions du 15/10/2026).
+Valeurs des limites propres à l'annuaire : [annuaire-ldap.md, §6.3](../exploitation/annuaire-ldap.md#63-limites-de-débit-et-verrouillages-communs-avec-la-page-locale).
 
 ### 3.5 Lien personnel des familles (EF-06)
 
@@ -124,6 +145,22 @@ arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de déla
   d'e-mail, téléchargements d'export, purge. Chaque ligne : date, type, compte, adresse IP, détails. Durée de
   conservation réglable (12 mois par défaut), purgée automatiquement. Les lignes répétitives sont plafonnées (3 par
   adresse, par type et par 10 minutes) pour qu'une attaque n'inonde pas le journal.
+- **Annuaire** : chaque refus sur les deux pages de l'annuaire est un `login_failed` avec un motif (`reason`), la
+  source `ldap`, l'empreinte de l'adresse saisie (jamais l'adresse) et, s'il y a lieu, une cause technique prise
+  dans une **liste fermée** (`detail`). Événements propres : `ldap_unavailable` (cause), `ldap_service_rejected`
+  (étape), `ldap_config_error` (problème, ou nom de la classe d'une erreur imprévue), `ldap_identity_mismatch`,
+  `admin_auth_source_changed` et `admin_ldap_relinked` (bascule et nouveau rattachement, avec le seul début de
+  l'identifiant d'entrée), `ldap_check_bind` (essai d'un vrai mot de passe par la commande de diagnostic) ;
+  `account_locked` porte la source `ldap` quand c'est le budget de l'annuaire qui suspend l'accès. Les événements
+  d'alerte `ldap_*` sont plafonnés par type, tous comptes confondus (§3.4). **Ne sont jamais journalisés** : mot de
+  passe, DN, adresse de l'annuaire, texte d'une exception, identifiant d'entrée complet, nom affiché de l'entrée,
+  sous-code brut d'Active Directory. L'horodatage et l'adresse du client permettent à la DSI, sur demande, de
+  rapprocher ses propres événements (Windows 4625 et 4740), car l'annuaire ne voit que l'adresse de la VM. Liste
+  complète : [annuaire-ldap.md, §14](../exploitation/annuaire-ldap.md#14-journal).
+- **Annuaire, supervision** : `/sante` ajoute le nombre d'incidents d'annuaire récents (`checks.ldap_incidents_15min`)
+  **sans changer son état** (une panne de l'annuaire n'est pas une panne du site) ; un contrôle quotidien facultatif
+  (`resco-ldap-check.timer`) signale une panne, une erreur de configuration ou un certificat proche de l'expiration
+  ([supervision.md, §2.1 et §4.1](../exploitation/supervision.md#21-connexion-par-lannuaire--checksldap_incidents_15min)).
 - **Historique des rendez-vous** : qui a fait quoi et quand (agent, famille par lien, système).
 - **Journal systemd** (application, tâches planifiées) et **journal d'accès nginx**, sans corps de requête, sans
   `Referer`, **jetons masqués**.
@@ -137,6 +174,7 @@ arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de déla
 | Application → relais d'envoi | STARTTLS (port 587) ou TLS (port 465), identifiants dans le fichier de configuration |
 | Application → PostgreSQL | Socket Unix locale : aucun réseau, aucun mot de passe (authentification par identité du processus) |
 | nginx → gunicorn | HTTP en clair sur `127.0.0.1` (même machine) |
+| Annuaire : application → contrôleur de l'annuaire (facultatif) | LDAPS (port 636), ou StartTLS **imposé** avant toute liaison (port 389) ; certificat vérifié par la **seule** autorité fournie par la DSI (`RESCO_LDAP_CA_FILE`, jamais le magasin du système), avec le nom du contrôleur envoyé (SNI) ; le nom doit figurer dans le **SAN** du certificat, contrôle fait par l'application elle-même (un certificat sans SAN est refusé) ; IPv4, un seul contrôleur désigné par son nom ; références jamais suivies ; liaison simple uniquement, dans ce canal vérifié. **Aucune variable ne permet** le texte clair, l'absence de vérification du certificat ou du nom. Pas de connexion gardée ouverte |
 | Sauvegardes → copie externe | À la charge de la DSI (transfert chiffré exigé : [sauvegarde](../exploitation/sauvegarde-restauration.md)) |
 
 ### 3.9 Serveur, déploiement et chaîne d'approvisionnement (ENF-08)
@@ -145,10 +183,12 @@ arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de déla
 |---|---|---|
 | Compromission de l'application → système | Utilisateur système `resco` **sans shell** ; services systemd avec **bac à sable** (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, filtrage des appels système, aucune capacité, familles de sockets restreintes, limites mémoire) : indice d'exposition systemd ≈ 1,3 sur 10 ; **aucun chemin persistant accessible en écriture** pour l'application web (seul un `/tmp` privé et temporaire) | F |
 | Altération du code par l'application | Code installé en **lecture seule**, propriétaire `root` | F |
-| Secrets | Fichier de configuration `0640 root:resco` ; clé secrète aléatoire de 64 octets générée à l'installation ; pas de secret dans le dépôt | F |
+| Secrets | Fichier de configuration `0640 root:resco` ; clé secrète aléatoire de 64 octets générée à l'installation ; pas de secret dans le dépôt. Annuaire : le mot de passe du compte de service est dans ce même fichier, jamais en base ; le fichier de l'autorité de la DSI est à côté (`0640 root:resco`) | F |
 | Base accessible depuis le réseau | PostgreSQL n'écoute que localement ; accès par socket et identité ; connexion à la base interdite à tout autre rôle | F |
-| Bibliothèque piégée ou altérée | **5 bibliothèques** d'exécution, toutes versions **épinglées avec empreintes** (`--require-hashes`) ; installation depuis l'archive, sans Internet ; roues binaires uniquement (rien n'est compilé sur le serveur) ; empreintes de l'archive vérifiées | F |
-| Faille connue dans une bibliothèque | `pip-audit` à chaque modification et chaque semaine, Dependabot, délais de mise à jour proposés ([mise à jour](../exploitation/mise-a-jour.md)) | F |
+| Bibliothèque piégée ou altérée | Les bibliothèques d'exécution de `requirements.in`, toutes versions **épinglées avec empreintes** (`--require-hashes`) ; installation depuis l'archive, sans Internet ; roues binaires uniquement (rien n'est compilé sur le serveur) ; empreintes de l'archive vérifiées. Annuaire : `ldap3` (et sa dépendance `pyasn1`) n'est utilisée que par **un seul fichier**, `accounts/directory.py`, et n'est même pas chargée quand la fonction est désactivée (vérifié par une analyse statique du code et un test en sous-processus) | F |
+| Faille connue dans une bibliothèque | `pip-audit` à chaque modification et chaque semaine, Dependabot, délais de mise à jour proposés ([mise à jour](../exploitation/mise-a-jour.md)). Annuaire : `ldap3` est peu entretenue (§5) | F |
+| Annuaire : compromission de l'application → annuaire interne de la collectivité | Flux **sortant** vers un seul contrôleur, sur le seul port LDAPS (ou 389 avec StartTLS) ; compte de service **en lecture seule** (aucune écriture dans l'annuaire, ni mot de passe, ni déverrouillage) ; bac à sable systemd inchangé ; résolution des noms bornée (`RES_OPTIONS` dans `resco.service`, contrôleur inscrit dans `/etc/hosts`). La vraie limite du compte de service est le **pare-feu de la DSI** et l'interdiction d'ouverture de session : dans Active Directory, tout compte authentifié lit presque tout l'annuaire (§5, §6) | P (dépend de la DSI) |
+| Annuaire : configuration fautive ou fonction inutilisée | Une valeur fautive **ferme** la fonction (refus sans réseau) et produit un avertissement (`resco.W101`, `ldap_check`), jamais une erreur de démarrage ; aucun moyen de configurer le texte clair ou de désactiver la double authentification. Sans `RESCO_LDAP_URI` : pages de connexion par l'annuaire absentes (404), aucun lien ni texte, rien dans `/sante`. Seules les deux pages d'administration « Relier à l'annuaire » (page d'explication, sans formulaire) et « Repasser en local » restent accessibles à l'administrateur, sans lien affiché : la seconde permet de sortir un compte de l'annuaire après la désactivation de la fonction | F |
 | Mise à jour qui casse le service | Sauvegarde préalable, installation à côté, bascule atomique, contrôle de santé, retour automatique | F |
 
 ### 3.10 Protection des données personnelles (ENF-06, EF-08, EF-20, EF-22)
@@ -175,7 +215,7 @@ Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détecten
 
 | Exigence | Mesures principales | État |
 |---|---|---|
-| ENF-01 Indépendance | Composants tiers libres (5 bibliothèques, voir `THIRD-PARTY-NOTICES.md`), formats d'export ouverts (CSV/JSON), SQL standard sauf la contrainte d'exclusion | F |
+| ENF-01 Indépendance | Composants tiers libres (les bibliothèques d'exécution de `requirements.in`, voir `THIRD-PARTY-NOTICES.md`), formats d'export ouverts (CSV/JSON), SQL standard sauf la contrainte d'exclusion | F |
 | ENF-02 Propriété et droits d'usage | Licence d'utilisation gratuite (`LICENSE`, code propriété de l'auteur) ; archive source complète livrée à chaque version ; convention à faire relire par le juridique puis signer avant la production (`docs/juridique/`) | À faire (signature) |
 | ENF-03 Reprise par un tiers | [Guide de reprise](../reprise-developpeur.md), tests, journal des versions, code commenté | F |
 | ENF-04 Sécurité | §3.1 à §3.9 ; ASVS 2 visé, non audité | P |
@@ -206,13 +246,20 @@ Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détecten
 | 15 | **Test de charge fait en bac à sable seulement** (voir [performance](../exploitation/performance.md)) : 100 utilisateurs simultanés, 0 erreur, 0 double réservation. | Pas mesuré sur Debian 13, sur la VM réelle, ni avec nginx et le vrai relais de messagerie. | Rejouer `loadtest/run.py` sur la recette de la DSI. |
 | 16 | **Une seule personne, non développeuse, sans suppléant, porte l'application.** | Risque de maintenance (ENF-03). | Convention (droit de faire maintenir par un tiers), documentation de reprise, mises à jour automatisées. |
 | 17 | **Recette éventuellement sur la même machine que la production.** | Séparation incomplète des environnements. | Machine de recette distincte. |
-| 19 | **Verrouillage de compte exploitable pour gêner un agent** : 5 mots de passe faux envoyés par n'importe qui verrouillent le compte 1 minute (puis 5, 15, 60 minutes en cas de répétition). | Déni de service ciblé sur la connexion d'un agent, y compris l'administrateur (un lien de réinitialisation ou l'administrateur lève le verrou). | Comportement voulu contre la force brute ; à atténuer par un filtrage d'adresses côté DSI (accès agents depuis le réseau interne ou un VPN). |
+| 19 | **Verrouillage de compte exploitable pour gêner un agent** : 5 mots de passe faux (compte local) ou 5 codes faux (page « Connexion avec l'annuaire »), envoyés par n'importe qui connaissant l'adresse, verrouillent le compte 1 minute (puis 5, 15, 60 minutes en cas de répétition). Annuaire : ce verrou reste **dans l'application** et n'atteint jamais l'annuaire, puisqu'aucun mot de passe n'y part sans code valable ; seul un détenteur du téléphone de l'agent peut, en plus, faire suspendre l'accès par l'annuaire (N mots de passe refusés, §3.1). | Déni de service ciblé sur la connexion d'un agent, y compris l'administrateur (un lien de réinitialisation ou l'administrateur lève le verrou ; un compte de l'annuaire n'a pas de lien de réinitialisation : un administrateur, ou l'attente). Le poste, la messagerie et le VPN de l'agent ne sont pas touchés. | Comportement voulu contre la force brute ; à atténuer par un filtrage d'adresses côté DSI (accès agents depuis le réseau interne ou un VPN). Un filtrage par réseau propre à l'annuaire a été écarté : les professeurs se connectent aussi de chez eux, et le second facteur vérifié avant tout envoi joue ce rôle. |
 | 20 | **Le quota de rendez-vous par e-mail (désactivé par défaut) est un oracle d'existence d'adresse** : s'il est activé, le refus ou l'acceptation révèle qu'une adresse a des rendez-vous à venir. | Fuite d'un bit d'information sur une adresse déjà connue de l'attaquant. | Ne pas l'activer ; la limitation de débit et l'anti-robot sont les protections retenues. |
 | 21 | **L'anti-robot est un ralentisseur, pas une barrière** (preuve de travail de l'ordre de la seconde). | Un attaquant déterminé peut remplir des créneaux avec de fausses réservations. | Surveillance, annulation par un agent, quota/confirmation par e-mail à construire si le problème se pose. |
 | 22 | **L'annulation en lot de réservations parasites** (par adresse e-mail) n'existe pas. | Nettoyer une attaque demande d'annuler les rendez-vous un par un. | À construire si besoin. |
 | 18 | Adresses IP dans les journaux nginx et systemd : **données personnelles**. | À inscrire au registre ; durée à valider. | Voir [registre](registre-rgpd.md). |
+| 23 | **Annuaire : l'application voit les mots de passe de domaine.** Après un code valable, le mot de passe de session saisi traverse la mémoire de l'application pour être transmis à l'annuaire ; ce mot de passe ouvre aussi le poste, la messagerie et le VPN de l'agent. | Une compromission de l'application (code produit avec l'IA, sans test d'intrusion : point 4) permettrait de capter les mots de passe de domaine saisis par les agents. | Décision du RSSI avant tout déploiement (§6) ; fonction désactivée par défaut ; ne rattacher que les agents qui en ont besoin ; interrupteurs d'arrêt ([annuaire-ldap.md, §12](../exploitation/annuaire-ldap.md#12-interrupteurs-darrêt)) ; à terme, connexion OIDC, où l'application ne voit plus le mot de passe. |
+| 24 | **Annuaire : ce que le second facteur vérifié avant la liaison ne couvre pas.** (a) Le détenteur du téléphone de l'agent, ou d'un code intercepté, peut faire vérifier des mots de passe d'annuaire : un code valable n'est consommé qu'après une liaison réussie, il sert donc à plusieurs essais pendant sa durée de validité. (b) À la première activation, le lien reçu par e-mail tient lieu de second facteur. (c) Le code ne résiste pas à l'hameçonnage en temps réel (faux site qui relaie mot de passe et code à la volée). | (a) Au plus N mots de passe essayés, puis l'accès par l'annuaire est suspendu. (b) Qui contrôle la boîte e-mail de l'agent peut essayer N mots de passe et, s'il connaît déjà le mot de passe de domaine, enregistrer son propre téléphone. (c) Pour un compte de l'annuaire, l'hameçonnage livre un mot de passe valable bien au-delà de l'application. | Budget d'échecs et journal (§3.1, §3.7) ; protéger les boîtes e-mail des agents ; WebAuthn ou OIDC en évolution. Consommer le code dès sa vérification (un seul essai de mot de passe par code) est une amélioration possible, à décider. |
+| 25 | **Annuaire : compte de service et flux vers l'annuaire interne.** Dans Active Directory, tout compte authentifié lit presque tout l'annuaire ; le mot de passe du compte de service est lisible par le processus de l'application. | Une machine exposée à Internet, si elle est compromise, devient un point d'appui pour explorer l'annuaire de la collectivité. | Pare-feu de la DSI (seul le port LDAPS vers le contrôleur désigné), interdiction d'ouverture de session du compte de service, aucun droit sur les attributs sensibles ; **forme à privilégier : contrôleur en lecture seule ou relais LDAP en zone intermédiaire** (variante B, §6). |
+| 26 | **Annuaire : pas de contrôle automatique des départs.** | Un agent dont l'entrée est désactivée est refusé à la connexion suivante, mais une session déjà ouverte reste valable jusqu'à 8 h. | Désactiver aussi le compte dans l'application au départ (ferme les sessions) ; revue trimestrielle `ldap_check --comptes`. |
+| 27 | **Annuaire : comportements d'Active Directory non vérifiés à ce jour** (les essais ont été faits sur un banc OpenLDAP) : sous-codes de refus, signature LDAP et liaison de canal, stratégies de mots de passe affinées, comptes « Protected Users » ou à carte à puce, présence de l'adresse de la VM dans les événements 4625 et 4740, réaction d'un SIEM ou d'un SOC de la DSI à des échecs de liaison venant de la VM. | Surprises possibles à la mise en service ; au pire, un SIEM qui isole automatiquement la VM rend **tout le site** indisponible. | **Recette obligatoire** sur l'annuaire de la DSI avant l'ouverture aux agents ([annuaire-ldap.md, §9](../exploitation/annuaire-ldap.md#9-recette-avec-la-dsi-obligatoire-avant-louverture-aux-agents)) ; déclarer la VM à la supervision de la DSI. |
+| 28 | **Annuaire : délais et disjoncteurs imparfaits.** La bibliothèque ne borne ni la résolution des noms ni la boucle sur les adresses d'un nom ; les disjoncteurs sont tenus en mémoire, par processus, et remis à zéro à chaque redémarrage. | Un annuaire ou un DNS en panne peut ralentir, le temps de quelques tentatives, les processus qui servent aussi les familles ; un redémarrage permet quelques essais de plus contre un compte de service refusé. | Un seul contrôleur, en IPv4 ; budget de temps par tentative ; contrôleur inscrit dans `/etc/hosts` et `RES_OPTIONS` ; seul un détenteur du second facteur déclenche un échange ; recette « DNS coupé » ; compte de service exempté du verrouillage par la DSI. |
+| 29 | **Annuaire : `ldap3` est peu entretenue** (dernière version stable en 2021, un seul mainteneur) ; sa dépendance `pyasn1` a connu plusieurs correctifs de sécurité. | Une faille pourrait tarder à être corrigée. | Versions épinglées avec empreintes, `pip-audit`, Dependabot ; bibliothèque confinée dans un seul fichier, donc remplaçable sans toucher au reste. |
 
-## 6. Décisions à prendre par le RSSI et le DPO
+## 6. Décisions à prendre par le RSSI, le DPO et la DSI
 
 1. Exiger le chiffrement du disque et des sauvegardes (point 1) ; décider du chiffrement du secret TOTP (point 2).
 2. Valider les durées de conservation : données personnelles (12 mois), journaux (12 mois), sauvegardes (35 jours en
@@ -223,3 +270,25 @@ Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détecten
 5. Inscrire à l'homologation le risque « porteur unique sans suppléant » (point 16).
 6. Valider la procédure de notification d'une violation ([incident.md §6](../exploitation/incident.md)) et le circuit
    de décision (qui informe la CNIL, qui informe les familles).
+
+**Connexion par l'annuaire** (facultative). Rien n'est déployé, même inactif, avant la porte G0 ; détail des portes
+et des pièces à fournir : [annuaire-ldap.md, §3](../exploitation/annuaire-ldap.md#3-avant-de-commencer).
+
+7. **RSSI, porte G0** : accepter ou refuser, par écrit, qu'une application exposée à Internet reçoive les mots de
+   passe de domaine des agents après un code de double authentification valable (points 23 et 24). Alternative à
+   lui proposer : une connexion OIDC avec le fournisseur d'identité de la DSI, où l'application ne voit jamais le
+   mot de passe (à développer).
+8. **DSI et RSSI, porte G0** : confirmer qu'un annuaire LDAP interrogeable existe (Active Directory local, pas
+   seulement Entra ID / Microsoft 365) et choisir la variante de flux : A, LDAPS direct vers un contrôleur en
+   lecture-écriture (refus probable pour une machine exposée) ; **B, contrôleur en lecture seule ou relais LDAP en
+   zone intermédiaire (à privilégier)** ; C, OIDC à la place de LDAP (point 25).
+9. **DSI, porte G1** : créer un compte de service en lecture seule (ouverture de session refusée, mot de passe de
+   32 caractères parmi les lettres, chiffres, `-` et `_`, sans expiration, compte exempté du verrouillage ou à seuil
+   d'au moins 5) ; n'ouvrir que le port LDAPS vers le contrôleur désigné ; fournir l'autorité de certification,
+   l'unité d'organisation, le groupe d'admission, ainsi que le **seuil et la fenêtre de verrouillage** de l'annuaire
+   (sans eux la fonction reste fermée) ; déclarer la VM à son SIEM ou SOC (point 27).
+10. **RSSI et DPO, porte G2** (avant le premier agent rattaché pour de vrai) : recette sur l'annuaire de la DSI
+    terminée sans point bloquant (point 27) ; flux inscrit au dossier d'homologation, au [registre](registre-rgpd.md)
+    et, si le DPO le juge utile, à l'analyse d'impact ; au moins deux administrateurs locaux opérationnels, dont les
+    mots de passe et secrets de double authentification sont gardés dans le coffre de la DSI ; exercice trimestriel
+    du compte de secours planifié.

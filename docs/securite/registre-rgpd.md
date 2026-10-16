@@ -7,11 +7,11 @@
 
 | | |
 |---|---|
-| Version de la fiche | 0.1 (brouillon) |
+| Version de la fiche | 0.2 (brouillon) |
 | Date de création | [à compléter] |
-| Dernière mise à jour | [à compléter] |
+| Dernière mise à jour | 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité (§14) |
 | Validée par le DPO le | [à compléter] |
-| Version de l'application décrite | 0.3.0 |
+| Version de l'application décrite | 0.3.0 ; la connexion par l'annuaire arrive dans la version suivante, **inactive** tant que l'exploitant ne l'a pas configurée (`RESCO_LDAP_URI`) |
 
 ## 1. Responsable de traitement
 
@@ -27,7 +27,8 @@
 Le **porteur du projet** a développé l'application sur son temps personnel (voir ENF-02). S'il intervient sur la
 production, il est **sous-traitant** au sens de l'article 28 du RGPD et une clause doit encadrer cet accès
 ([architecture §5](../cadrage/03-architecture.md)). La **DSI** [Ville / Communauté : à préciser] héberge le service
-(sous-traitant ou service du responsable de traitement, selon l'organisation).
+(sous-traitant ou service du responsable de traitement, selon l'organisation). Elle gère aussi l'**annuaire de la
+collectivité** (Active Directory), que l'application interroge si la connexion par l'annuaire est activée (§6).
 
 ## 2. Nom et finalités du traitement
 
@@ -41,7 +42,10 @@ production, il est **sous-traitant** au sens de l'article 28 du RGPD et une clau
    d'un professeur).
 3. Informer les familles par e-mail (confirmation, modification, annulation, rappel).
 4. Suivre la fréquentation et la présence de manière **statistique et anonyme** (rapports).
-5. Assurer la sécurité du service (journal de sécurité, prévention des abus et des réservations parasites).
+5. Assurer la sécurité du service (authentification des agents, journal de sécurité, prévention des abus et des
+   réservations parasites). Un agent se connecte avec un compte propre à l'application (« compte local ») ou, si la
+   fonction est activée et que l'administrateur l'a décidé pour lui, avec le mot de passe de sa session de travail,
+   vérifié par l'annuaire de la collectivité (« compte de l'annuaire »).
 
 **Base légale** : [à confirmer par le DPO] — mission d'intérêt public confiée à la collectivité (article 6.1.e) pour
 le service public de l'enseignement artistique. Les envois d'e-mails relèvent de la gestion du rendez-vous demandé.
@@ -53,7 +57,7 @@ Le consentement n'est pas la base de ce traitement.
 |---|---|
 | **Élèves**, dont des **mineurs** | Personnes pour lesquelles un rendez-vous est pris |
 | **Responsables légaux / familles** | Personnes qui réservent et reçoivent les e-mails (la réservation est ouverte à tous, pas seulement aux élèves inscrits) |
-| **Agents de la collectivité et professeurs** | Utilisateurs de l'espace de gestion (professeurs, gestionnaires, administrateur, lecteurs) |
+| **Agents de la collectivité et professeurs** | Utilisateurs de l'espace de gestion (professeurs, gestionnaires, administrateur, lecteurs), dont ceux dont le compte est relié à l'annuaire de la collectivité (jamais un administrateur) |
 | **Visiteurs du site** | Adresse IP dans les journaux de sécurité et d'accès |
 
 ## 4. Catégories de données
@@ -68,8 +72,9 @@ Le consentement n'est pas la base de ce traitement.
 | Rendez-vous | Professeur, date, heure, durée, statut (confirmé, annulé, honoré, absent), motif d'annulation, origine (public / agent), référence | Générées |
 | Historique | Qui (agent, famille par lien, système), quand, quelles modifications | Générées |
 | Lien personnel | Empreinte du jeton, dates de création, de dernier usage, de révocation (le jeton lui-même n'est pas stocké) | Générées |
-| Comptes d'agents | Nom, adresse e-mail, rôle, périmètre, habilitation « coordonnées », empreinte du mot de passe (Argon2), secret de double authentification, compteurs de connexion, préférences de notification | Générées / saisies |
-| Journaux de sécurité | Date, type d'événement, compte, **adresse IP**, détails | Générées |
+| Comptes d'agents | Nom, adresse e-mail, rôle, périmètre, habilitation « coordonnées », empreinte du mot de passe (Argon2), secret de double authentification, compteurs de connexion, préférences de notification, **mode de connexion** (compte local ou annuaire de la collectivité) | Générées / saisies |
+| Compte relié à l'annuaire (si la fonction est activée) | **Identifiant immuable de l'entrée** de l'agent dans l'annuaire (`objectGUID` ou `entryUUID` : donnée d'identification pseudonyme, jamais affichée en entier ni exportée) ; compteur de mots de passe d'annuaire refusés et date de fin de suspension de l'accès par l'annuaire. **Aucun mot de passe** : le mot de passe local est inutilisable (la base l'impose) et le mot de passe d'annuaire n'est jamais enregistré | Lue dans l'annuaire (identifiant) / générées |
+| Journaux de sécurité | Date, type d'événement, compte, **adresse IP**, détails. Pour la connexion par l'annuaire : motif du refus, cause technique prise dans une liste fermée (dont la catégorie d'un mot de passe refusé par l'annuaire : incorrect, expiré, à changer, compte verrouillé ou désactivé, hors des heures ou du poste autorisés), empreinte de l'adresse saisie (jamais l'adresse elle-même), 8 premiers caractères de l'identifiant d'entrée lors d'un rattachement (jamais l'identifiant entier ni le nom de l'entrée) | Générées |
 | Journaux techniques | Adresse IP, date, chemin visité (jetons masqués), navigateur, code de réponse (nginx) ; événements de l'application (journald) | Générées |
 | File d'e-mails | Destinataire, objet, statut d'envoi ; le contenu est effacé après envoi (il peut contenir un lien secret) | Générées |
 
@@ -79,10 +84,22 @@ mesure d'audience.** Cookies strictement nécessaires : protection contre les en
 la page autonome), session (agents, et famille qui ouvre son lien ou vient de réserver). L'**adresse IP** est inscrite dans
 le journal de sécurité (tronquée au bloc /64 pour l'IPv6) et dans les journaux du serveur web.
 
+**Connexion par l'annuaire : données lues ou transmises, mais non conservées.**
+
+| Donnée | Quand | Ce qu'en fait l'application |
+|---|---|---|
+| **Nom affiché de l'entrée** (`displayName`, sinon `cn`) | Au **rattachement** seulement : création d'un compte de l'annuaire, page « Relier à l'annuaire » | Montré une fois à l'administrateur, dans le message de confirmation, pour qu'il vérifie qu'il a relié la bonne personne. **Jamais enregistré** en base ni écrit au journal. Le message transite par le cookie de messages de Django (signé mais non chiffré, `HttpOnly`, `Secure`) dans le navigateur de l'administrateur, et disparaît dès l'affichage de la page suivante ; exceptionnellement, si ce cookie déborde, par la session (supprimée chaque nuit, jamais sauvegardée). La commande de diagnostic `ldap_check --email` l'affiche aussi, dans le terminal de l'exploitant seulement |
+| **Mot de passe de session** de l'agent | À chaque connexion par l'annuaire, et à la première activation | Transmis à l'annuaire dans un canal chiffré et vérifié, **seulement après un code de double authentification valable** (ou un lien d'activation valable). Il ne reste que dans la mémoire du processus, le temps de la requête : ni en base, ni en cache, ni en session, ni dans un journal, ni dans un rapport d'erreur |
+| DN de l'entrée (son « chemin » dans l'annuaire) | À chaque connexion | Renvoyé par la recherche et réutilisé aussitôt pour vérifier le mot de passe ; en mémoire le temps de la requête, jamais enregistré ni journalisé |
+| Groupes, état du compte, adresse e-mail de l'annuaire | — | Non lus : l'appartenance au groupe d'admission et, selon le filtre choisi par la DSI, l'état du compte sont évalués par l'annuaire lui-même (filtre de recherche). Seule exception : quand l'annuaire refuse un mot de passe, la catégorie de ce refus est inscrite au journal (voir ci-dessus). L'adresse e-mail n'est envoyée à l'annuaire qu'au rattachement (et par `ldap_check --email`), comme critère de recherche |
+
 ## 5. Origine des données
 
 Saisie directe par la famille (formulaire public) ; saisie par un agent (rendez-vous pris par téléphone ou au
-guichet) ; générées par l'application (références, historique, journaux).
+guichet) ; générées par l'application (références, historique, journaux). Comptes reliés à l'annuaire : l'identifiant
+de l'entrée est lu dans l'**annuaire de la collectivité** par le compte de service de l'application, quand
+l'administrateur relie le compte ; le nom affiché de l'entrée est lu au même moment, montré à l'administrateur et non
+conservé (§4). L'existence de l'entrée est ensuite vérifiée à chaque connexion.
 
 ## 6. Destinataires
 
@@ -90,20 +107,27 @@ guichet) ; générées par l'application (références, historique, journaux).
 |---|---|---|
 | Agents habilités du conservatoire | Selon rôle et périmètre. **Coordonnées** (e-mail, téléphone) : habilitation distincte (aucune / de ses rendez-vous / toutes) | Compte nominatif, double authentification obligatoire |
 | Professeur concerné | Ses propres rendez-vous. **Par e-mail** (si activé) : nom, prénom, instrument, classe et référence de l'élève, à l'adresse de notification renseignée pour ce professeur | Idem. **Attention** : l'adresse de notification est saisie librement ; si elle n'appartient pas à la collectivité (messagerie personnelle), il s'agit d'une transmission à un tiers, voire hors UE : **à trancher par le DPO** (liste blanche de domaines possible) |
-| Administrateur de l'application | Tous les agendas, les comptes, l'export complet, les journaux | Idem |
-| DSI (administrateurs système) | Accès technique aux serveurs, bases et sauvegardes | Tenue à la confidentialité ; accès journalisés [à confirmer] |
+| Administrateur de l'application | Tous les agendas, les comptes, l'export complet, les journaux. Au rattachement d'un compte à l'annuaire : le nom affiché de l'entrée trouvée (non conservé) ; ensuite, seuls les 8 premiers caractères de l'identifiant d'entrée | Idem |
+| DSI (administrateurs système) | Accès technique aux serveurs, bases et sauvegardes ; la commande de diagnostic de l'annuaire affiche, dans le terminal, le nom de l'entrée cherchée | Tenue à la confidentialité ; accès journalisés [à confirmer] |
+| Annuaire de la collectivité (contrôleur Active Directory géré par la DSI), si la connexion par l'annuaire est activée | À chaque connexion d'un agent de l'annuaire : l'**identifiant de son entrée** (recherche par le compte de service) puis le **mot de passe saisi** (vérification). Au rattachement : l'adresse e-mail cherchée. Les journaux du contrôleur enregistrent les échecs, avec l'adresse de la VM (jamais celle de l'agent) | Service du responsable de traitement : **pas de transmission à un tiers**. Rien n'est transmis sans code de double authentification valable (ou lien d'activation) ; canal chiffré et vérifié. Flux à inscrire au dossier d'homologation [à confirmer par le DPO] |
+| DSI (administrateurs de l'annuaire), sur demande | Horodatage (UTC) et **adresse IP du client** des tentatives de connexion par l'annuaire, pour rapprocher ses propres journaux (événements Windows 4625 et 4740), qui ne voient que l'adresse de la VM | Demande motivée (incident, verrouillage), limitée au nécessaire, par un canal sûr |
 | Relais d'envoi d'e-mails de la DSI | Adresse du destinataire et contenu du message, le temps de l'acheminement | Service de la collectivité [à confirmer] |
 | Développeur / mainteneur | Aucun accès aux données en fonctionnement normal ; accès éventuel à la production encadré par une clause de sous-traitance (article 28) | [à préciser] |
 
 Aucune donnée n'est vendue ni partagée à des fins commerciales. Hors les cas ci-dessus (relais de messagerie, boîtes
-des professeurs), aucune donnée n'est transmise à des tiers. Les **rapports** et statistiques ne contiennent ni nom
-d'élève ni coordonnée. Les journaux de PostgreSQL peuvent contenir, en cas d'erreur SQL, des valeurs de requête :
+des professeurs), aucune donnée n'est transmise à des tiers (l'annuaire de la collectivité n'est pas un tiers).
+L'identifiant d'entrée et les compteurs d'annuaire ne figurent jamais dans l'export complet ; seul le mode de
+connexion y figure. Les **rapports** et statistiques ne contiennent ni nom d'élève ni coordonnée. Les journaux de
+PostgreSQL peuvent contenir, en cas d'erreur SQL, des valeurs de requête :
 régler `log_min_error_statement = panic` ou en restreindre l'accès [à décider avec la DSI].
 
 ## 7. Transferts hors de l'Union européenne
 
 Aucun. Hébergement sur les serveurs de la DSI [localisation à confirmer]. Aucun service tiers, aucune bibliothèque
-de suivi, aucune police de caractères ou script chargé depuis l'extérieur.
+de suivi, aucune police de caractères ou script chargé depuis l'extérieur. La connexion par l'annuaire ne s'adresse
+qu'à un contrôleur de l'annuaire de la collectivité (Active Directory installé chez elle) [localisation à confirmer] ;
+un fournisseur d'identité en nuage (Entra ID / Microsoft 365) ne peut pas être interrogé ainsi et demanderait une
+autre conception, et une nouvelle analyse.
 
 ## 8. Durées de conservation
 
@@ -119,6 +143,10 @@ de suivi, aucune police de caractères ou script chargé depuis l'extérieur.
 | Journal systemd | Par défaut jusqu'à 10 % du disque ; durée à borner (ex. 6 mois) [à valider] | `journald.conf` |
 | Sauvegardes de la base | **35 jours** (quotidiennes) en local ; 48 heures pour les horaires ; **35 jours au plus** pour les sauvegardes « manuelle » et « avant mise à jour » (borne d'âge de `backup.sh`) ; les sessions ne sont pas sauvegardées ; durée de la copie externe [à fixer par la DSI] | Rotation par `backup.sh` ; copie externe : outil de la DSI |
 | Comptes d'agents | Tant que l'agent exerce ; compte **désactivé** au départ ; suppression [à définir] | Action de l'administrateur |
+| Identifiant d'entrée d'annuaire d'un compte | Tant que le compte est relié à l'annuaire ; **effacé** quand il repasse en compte local ; un compte désactivé le garde [à décider avec le DPO : repasser en local un compte désactivé efface l'identifiant] | Action de l'administrateur (« Repasser en local ») ; sauvegardes : comme la base |
+| Compteur et suspension de l'accès par l'annuaire | Durée du compte ; compteur remis à zéro à chaque connexion réussie et à chaque changement de mode de connexion ou de rattachement ; suspension levée à son échéance ou par l'administrateur | Automatique |
+| Nom affiché de l'entrée d'annuaire | **Non conservé** : le temps d'afficher le message de confirmation à l'administrateur (§4) | — |
+| Mot de passe d'annuaire | **Jamais conservé** : le temps de la requête, en mémoire | — |
 
 Remarque : une donnée supprimée de l'application subsiste dans les sauvegardes jusqu'à leur expiration (§9) ; après
 une restauration, les suppressions faites depuis la sauvegarde doivent être rejouées.
@@ -139,9 +167,17 @@ Détail : [mesures.md](mesures.md). Résumé :
   réseau, dépendances limitées et épinglées avec empreintes, audit hebdomadaire des failles ;
 - **Sauvegardes** : horaires, vérifiées, accès restreint (0600), copie externe par la DSI, restauration testée chaque
   trimestre ;
+- **Connexion par l'annuaire** (facultative, désactivée par défaut) : aucun mot de passe transmis à l'annuaire sans
+  code de double authentification valable ; mot de passe d'annuaire jamais conservé ; échanges chiffrés et
+  certificat vérifié par l'autorité de la DSI ; compte de service en lecture seule ; entrée retrouvée par un
+  identifiant immuable (une adresse réattribuée ne donne accès à aucun compte) ; nom affiché non conservé ;
+  budget d'échecs qui évite de faire verrouiller les comptes dans l'annuaire ; administrateurs toujours en compte
+  local ; identifiant d'entrée exclu de l'export complet et des journaux (8 caractères au plus). Mise en service
+  après décision du RSSI et recette avec la DSI ([mesures.md §3.1, §3.8, §6](mesures.md)) ;
 - **Limites reconnues** ([mesures.md §5](mesures.md)) : **pas de chiffrement des données au repos par
   l'application** (à assurer par le chiffrement du disque et des sauvegardes de la DSI), secret de double
-  authentification stocké en clair en base, pas de pare-feu applicatif, pas de test d'intrusion.
+  authentification stocké en clair en base, pas de pare-feu applicatif, pas de test d'intrusion ; si la connexion
+  par l'annuaire est activée, l'application voit passer les mots de passe de domaine saisis par les agents.
 
 ## 10. Droits des personnes et modalités d'exercice
 
@@ -168,13 +204,16 @@ registre interne des violations. Contacts d'urgence à renseigner dans ce docume
 Éléments pour décider : données de **mineurs** (personnes vulnérables) ; service **exposé sur Internet** ; échelle
 limitée (environ 2 000 réservations par an, une vingtaine d'agents) ; pas de profilage, pas de surveillance
 systématique, pas de croisement de fichiers, pas de donnée sensible, pas de décision automatisée ; mesures de
-sécurité décrites ci-dessus. **Avis du DPO** : [AIPD nécessaire / non nécessaire — motivation].
+sécurité décrites ci-dessus. Si la connexion par l'annuaire est activée : nouveau flux entre une application
+exposée à Internet et l'annuaire interne de la collectivité, qui voit passer les mots de passe de domaine des agents
+concernés (valables aussi pour leur poste, leur messagerie, leur VPN), après un code de double authentification.
+**Avis du DPO** : [AIPD nécessaire / non nécessaire — motivation].
 
 ## 13. Sous-traitance et conventions
 
 | Partie | Rôle | Document |
 |---|---|---|
-| DSI [Ville / Communauté] | Hébergement, sauvegardes, messagerie | [convention de service / charte, à joindre] |
+| DSI [Ville / Communauté] | Hébergement, sauvegardes, messagerie ; annuaire de la collectivité et compte de service en lecture seule (si la connexion par l'annuaire est activée) | [convention de service / charte, à joindre] |
 | Porteur du projet | Éditeur du logiciel, mainteneur ; éventuel accès à la production | Convention d'utilisation du code (ENF-02) ; clause de l'article 28 si accès aux données |
 | Fournisseur de messagerie (relais SMTP) | Acheminement des e-mails | [à préciser] |
 
@@ -183,4 +222,5 @@ sécurité décrites ci-dessus. **Avis du DPO** : [AIPD nécessaire / non néces
 | Date | Modification | Par |
 |---|---|---|
 | [date] | Création du brouillon à partir de la version 0.3.0 | |
+| 16/10/2026 | Connexion facultative des agents par l'annuaire de la collectivité (version suivante) : finalité 5, personnes, catégories de données (mode de connexion, identifiant d'entrée, compteurs ; nom affiché lu au rattachement et non conservé ; mot de passe jamais conservé), origine, destinataires (annuaire de la collectivité, DSI sur demande), transferts, durées, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié à l'annuaire** (porte G2) | |
 | | | |

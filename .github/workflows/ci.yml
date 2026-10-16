@@ -86,8 +86,9 @@ jobs:
       - name: Migrations à jour (échoue si un modèle a changé sans migration)
         run: .venv/bin/python manage.py makemigrations --check --dry-run
 
-      # Les tests du banc LDAP (accounts.tests.test_directory_banc) sont ignorés ici, faute de serveur :
-      # ils sont exécutés, et rendus obligatoires, par la tâche « banc-ldap » ci-dessous.
+      # Les tests du banc LDAP (accounts.tests.test_directory_banc, et les classes BancEndToEndTests et
+      # BancActivationTests des pages de connexion) sont ignorés ici, faute de serveur : ils sont
+      # exécutés, et rendus obligatoires, par la tâche « banc-ldap » ci-dessous.
       - name: Tests
         run: .venv/bin/python manage.py test --parallel 1
 
@@ -181,11 +182,17 @@ jobs:
       # même temps (compteurs d'échecs de connexion partagés), et même si selftest.sh a échoué, tant
       # que le banc a démarré : les deux diagnostics restent ainsi dans le même journal.
       # --verbosity 2 : le journal liste chaque test, avec le motif de ceux qui sont ignorés.
-      - name: Tests du module annuaire contre le banc
+      # En plus du module annuaire : les parcours complets des deux pages (connexion par l'annuaire,
+      # activation par lien), qui passent par les vraies vues et le vrai serveur.
+      - name: Tests du module annuaire et des pages de connexion contre le banc
         if: ${{ !cancelled() && steps.banc.outcome == 'success' }}
         env:
           RESCO_BANC_REQUIS: "1"
-        run: .venv/bin/python manage.py test accounts.tests.test_directory_banc --parallel 1 --verbosity 2
+        run: >-
+          .venv/bin/python manage.py test --parallel 1 --verbosity 2
+          accounts.tests.test_directory_banc
+          accounts.tests.test_login_ldap.BancEndToEndTests
+          accounts.tests.test_ldap_activation.BancActivationTests
 
       - name: Journal du serveur du banc (seulement en cas d'échec)
         if: failure()
