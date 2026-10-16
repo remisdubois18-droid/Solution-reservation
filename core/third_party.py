@@ -43,7 +43,7 @@ PYTHON_PACKAGES = (
         "Daniele Varrazzo et l'équipe Psycopg",
     ),
     Component(
-        "argon2-cffi", "25.1.0", "chiffrement des mots de passe (Argon2id)", "MIT",
+        "argon2-cffi", "25.1.0", "hachage des mots de passe (Argon2id)", "MIT",
         "Hynek Schlawack et contributeurs",
     ),
     Component(
@@ -60,16 +60,25 @@ PYTHON_PACKAGES = (
     Component("segno", "1.6.6", "codes QR de la double authentification", "BSD-3-Clause", "Lars Heuer"),
 )
 
-# Composants inclus à l'intérieur des roues ci-dessus ou repris dans le code (THIRD-PARTY-NOTICES.md §6 et §7.3).
+# Composants inclus à l'intérieur des roues ci-dessus ou repris dans le code (THIRD-PARTY-NOTICES.md §3, §6, §7.3
+# et §7.4 ; les éléments de la roue Django qui ne sont pas utilisés, listés au §7.4, ne sont pas repris ici).
 EMBEDDED = (
     Component(
-        "libpq (client PostgreSQL 17)", "", "dans psycopg-binary", "PostgreSQL", "PostgreSQL Global Development Group"
+        "Code repris de la bibliothèque standard de Python", "", "dans Django", "PSF-2.0",
+        "Python Software Foundation",
+    ),
+    Component(
+        "libpq (client PostgreSQL)", "17", "dans psycopg-binary", "PostgreSQL",
+        "PostgreSQL Global Development Group ; Regents of the University of California",
     ),
     Component("OpenSSL", "3.5.4", "dans psycopg-binary", "Apache-2.0", "The OpenSSL Project Authors"),
-    Component("OpenLDAP (libldap, liblber)", "", "dans psycopg-binary", "OLDAP-2.8", "The OpenLDAP Foundation"),
+    Component(
+        "OpenLDAP (libldap, liblber)", "", "dans psycopg-binary", "OLDAP-2.8",
+        "The OpenLDAP Foundation et contributeurs",
+    ),
     Component(
         "MIT Kerberos 5", "1.15.1", "dans psycopg-binary", "licences permissives du MIT et de contributeurs",
-        "Massachusetts Institute of Technology et contributeurs",
+        "Massachusetts Institute of Technology et autres",
     ),
     Component(
         "com_err", "", "dans psycopg-binary", "licence permissive du MIT Student Information Processing Board",
@@ -79,12 +88,15 @@ EMBEDDED = (
         "Cyrus SASL", "2.1.28", "dans psycopg-binary", "licence BSD de Carnegie Mellon University",
         "Carnegie Mellon University",
     ),
-    Component("PCRE", "8.32", "dans psycopg-binary", "BSD-3-Clause", "Philip Hazel, University of Cambridge"),
+    Component(
+        "PCRE", "8.32", "dans psycopg-binary", "BSD-3-Clause",
+        "Philip Hazel, University of Cambridge ; Zoltan Herczeg ; Google",
+    ),
     Component("keyutils (libkeyutils)", "1.5.8", "dans psycopg-binary", "LGPL-2.1-or-later", "Red Hat, Inc."),
     Component("libselinux", "", "dans psycopg-binary", "domaine public", "NSA, projet SELinux"),
     Component("libffi", "", "dans cffi", "MIT", "Anthony Green, Red Hat et autres"),
     Component(
-        "Argon2 (implémentation de référence)", "", "dans argon2-cffi-bindings", "CC0-1.0",
+        "Argon2 (implémentation de référence)", "", "dans argon2-cffi-bindings", "CC0-1.0 OR Apache-2.0",
         "D. Dinu, D. Khovratovich, J.-P. Aumasson, S. Neves",
     ),
     Component("Lucide (tracés de quelques icônes)", "", "dans le code de l'interface", "ISC", "Lucide Contributors"),

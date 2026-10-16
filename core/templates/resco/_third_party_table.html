@@ -7,7 +7,6 @@
         <thead>
           <tr>
             <th scope="col">Composant</th>
-            <th scope="col">Version</th>
             <th scope="col">Rôle</th>
             <th scope="col">Licence</th>
             <th scope="col">Titulaire des droits</th>
@@ -17,7 +16,6 @@
           {% for component in components %}
             <tr>
               <th scope="row">{{ component.name }}</th>
-              <td class="cell-nowrap">{{ component.version|default:"non précisée" }}</td>
               <td>{{ component.role }}</td>
               <td>{% for spdx_id in component.spdx_ids %}{% if not forloop.first %} ou {% endif %}<a href="https://spdx.org/licenses/{{ spdx_id }}.html">{{ spdx_id }}</a>{% empty %}{{ component.license }}{% endfor %}{% if component.spdx_ids|length > 1 %} (au choix){% endif %}</td>
               <td>{{ component.holder }}</td>

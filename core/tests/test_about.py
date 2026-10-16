@@ -42,8 +42,8 @@ class AboutPageTests(TestCase):
     def test_mention_de_titularite_sans_nom_reste_correcte(self):
         _, html = self.get()
         self.assertIn(
-            "PRJ-RESCO est la propriété de son auteur&nbsp;; la collectivité qui exploite ce service "
-            "dispose d'un droit d'utilisation gratuit.",
+            '<span class="text-nowrap">PRJ-RESCO</span> est la propriété de son auteur&nbsp;; la collectivité qui '
+            "exploite ce service dispose d'un droit d'utilisation gratuit.",
             html,
         )
         # Aucun nom inventé ni champ à remplir laissé visible.
@@ -53,7 +53,11 @@ class AboutPageTests(TestCase):
     @override_settings(RESCO_AUTHOR_NAME="Camille <Exemple>", RESCO_LICENSEE_NAME="Ville d'Exemple")
     def test_mention_de_titularite_avec_noms_echappes(self):
         _, html = self.get()
-        self.assertIn("propriété de son auteur, Camille &lt;Exemple&gt;&nbsp;; Ville d&#x27;Exemple dispose", html)
+        self.assertIn(
+            "propriété de son auteur, Camille &lt;Exemple&gt;&nbsp;; la collectivité qui exploite ce service, "
+            "Ville d&#x27;Exemple, dispose d'un droit",
+            html,
+        )
         self.assertNotIn("<Exemple>", html)
 
     def test_contact_du_conservatoire_si_parametre(self):
@@ -64,7 +68,9 @@ class AboutPageTests(TestCase):
         site.contact_phone = "04 70 00 00 00"
         site.save()
         _, html = self.get()
-        self.assertIn("conservatoire&nbsp;: conservatoire@exemple.invalid ou par téléphone au 04 70 00 00 00.", html)
+        self.assertIn(
+            "conservatoire par courriel à conservatoire@exemple.invalid ou par téléphone au 04 70 00 00 00.", html
+        )
 
     def test_lien_vers_les_composants_tiers(self):
         _, html = self.get()
@@ -99,6 +105,14 @@ class ThirdPartyPageTests(TestCase):
         self.assertIn(">Apache-2.0</a> ou <a", html)
         self.assertIn("(au choix)", html)
         self.assertIn("domaine public", html)
+
+    def test_pas_de_versions_des_composants_sur_la_page_publique(self):
+        """Les versions exactes de la pile logicielle aideraient un attaquant (comme server_tokens off)."""
+        html = self.client.get("/a-propos/composants-tiers").content.decode()
+        self.assertNotIn(">Version<", html)
+        for component in (*third_party.PYTHON_PACKAGES, *third_party.EMBEDDED):
+            if component.version:
+                self.assertNotIn(f">{component.version}<", html, component.name)
 
     def test_tableaux_accessibles(self):
         html = self.client.get("/a-propos/composants-tiers").content.decode()
@@ -137,7 +151,28 @@ class ThirdPartyListConsistencyTests(SimpleTestCase):
             row = rows.get(normalize(component.name))
             self.assertIsNotNone(row, f"{component.name} absent du tableau de THIRD-PARTY-NOTICES.md")
             self.assertEqual(row[1], component.version, component.name)
-            self.assertIn(f"`{component.license}`", row[3], component.name)
+            # La licence principale est la première expression entre accents graves de la cellule.
+            main_license = re.match(r"`([^`]+)`", row[3])
+            self.assertIsNotNone(main_license, component.name)
+            self.assertEqual(main_license.group(1), component.license, component.name)
+
+    def test_composants_inclus_identiques_a_third_party_notices(self):
+        notices = (REPO / "THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8")
+        pins = pinned_requirements()
+        # Les sections §6 sont écrites pour une version précise de la roue qui contient ces composants :
+        # changer la version épinglée oblige à refaire l'inventaire (et donc la liste EMBEDDED).
+        for package in ("psycopg-binary", "cffi", "argon2-cffi-bindings"):
+            self.assertRegex(
+                notices,
+                rf"(?m)^### 6\.\d `{re.escape(package)}` {re.escape(pins[package])} ",
+                f"THIRD-PARTY-NOTICES.md §6 ne correspond plus à {package}=={pins[package]}",
+            )
+        for component in third_party.EMBEDDED:
+            if component.version:
+                self.assertIn(component.version, notices, component.name)
+            for spdx_id in component.spdx_ids:
+                self.assertIn(spdx_id, notices, component.name)
+            self.assertIn(component.holder.split(" ; ")[0].split(",")[0], notices, component.name)
 
     def test_identifiants_spdx(self):
         by_name = {c.name: c for c in (*third_party.PYTHON_PACKAGES, *third_party.EMBEDDED)}

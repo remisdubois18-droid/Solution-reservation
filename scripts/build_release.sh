@@ -84,6 +84,8 @@ require_command git tar gzip sha256sum python3 find sort
 [[ -f VERSION ]] || die "Fichier VERSION introuvable à la racine du dépôt."
 VERSION="$(tr -d '[:space:]' <VERSION)"
 validate_version "$VERSION"
+# Chemin relatif : relatif au dossier d'où le script a été lancé (« cd "$REPO_DIR" » plus haut l'a changé).
+if [[ -n "$SIGNING_KEY" && "$SIGNING_KEY" != /* ]]; then SIGNING_KEY="$OLDPWD/$SIGNING_KEY"; fi
 # shellcheck source=scripts/lib/signature.sh
 . "$REPO_DIR/scripts/lib/signature.sh"
 if [[ -n "$SIGNING_KEY" ]]; then

@@ -92,7 +92,8 @@ check_trusted_signers_file() {
         die "$trusted doit appartenir à root (propriétaire actuel : uid $owner)."
     (((8#$mode & 8#022) == 0)) ||
         die "$trusted ne doit être modifiable que par son propriétaire (droits actuels : $mode ; corrigez avec chmod 644)."
-    grep -qw -- "$RESCO_SIGNATURE_PRINCIPAL" "$trusted" ||
+    # Premier champ d'une ligne (liste de noms séparés par des virgules), hors commentaires.
+    grep -qE "^[[:space:]]*([^#[:space:]]*,)?$RESCO_SIGNATURE_PRINCIPAL(,[^[:space:]]*)?[[:space:]]" "$trusted" ||
         die "$trusted ne contient aucune ligne pour « $RESCO_SIGNATURE_PRINCIPAL » (voir docs/exploitation/signature.md)."
 }
 
@@ -116,7 +117,8 @@ list_unlisted_files() {
 #     demande explicite (--sans-signature). Une signature invalide n'est jamais acceptée.
 verify_archive_signature() {
     local src="$1" trusted="$RESCO_TRUSTED_SIGNERS" sig="$1/SHA256SUMS.sig" fingerprint unlisted
-    if [[ ! -e "$trusted" ]]; then
+    # Un lien symbolique cassé n'est pas « aucun fichier » : il est refusé plus bas (pas de -f).
+    if [[ ! -e "$trusted" && ! -L "$trusted" ]]; then
         if [[ -f "$sig" ]]; then
             log_warn "L'archive est signée, mais aucune clé de confiance n'est installée ($trusted) : signature NON vérifiée. Pour vérifier l'authenticité des archives, voir docs/exploitation/signature.md."
         else
@@ -138,9 +140,18 @@ verify_archive_signature() {
         die "La commande ssh-keygen est introuvable : installez le paquet openssh-client pour vérifier la signature."
     fingerprint="$(verify_signature "$src/SHA256SUMS" "$sig" "$trusted")" ||
         die "SIGNATURE INVALIDE : l'archive n'a pas été signée par une clé de confiance de $trusted, ou SHA256SUMS a été modifié. NE L'INSTALLEZ PAS : signalez-le à l'auteur et retéléchargez l'archive."
+    # Aucun lien symbolique : un lien portant le nom d'un fichier listé passerait le contrôle des
+    # empreintes tout en désignant un fichier hors de l'archive (l'archive n'en contient jamais).
+    unlisted="$(cd "$src" && find . -mindepth 1 -type l -printf '%P\n')"
+    if [[ -n "$unlisted" ]]; then
+        head -n 20 <<<"$unlisted" >&2
+        die "L'archive contient des liens symboliques (voir ci-dessus), ce que n'en contient jamais une archive authentique. Repartez d'une archive fraîchement décompressée."
+    fi
     unlisted="$(list_unlisted_files "$src")"
     if [[ -n "$unlisted" ]]; then
-        printf '%s\n' "$unlisted" | head -n 20 >&2
+        # Pas de tube vers head : avec une très longue liste, « set -o pipefail » arrêterait le script
+        # (SIGPIPE) avant le message d'erreur.
+        head -n 20 <<<"$unlisted" >&2
         die "L'archive contient des fichiers qui ne figurent pas dans SHA256SUMS signé (voir ci-dessus) : elle a été modifiée après sa signature. Repartez d'une archive fraîchement décompressée."
     fi
     log_info "Signature de l'archive conforme (clé de confiance ${fingerprint:-inconnue})."

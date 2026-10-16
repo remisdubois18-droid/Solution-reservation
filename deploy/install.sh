@@ -243,6 +243,7 @@ install -d -m 0755 "$BIN_DIR"
 ln -sfn "$RESCO_PREFIX/current/scripts/manage.sh" "$BIN_DIR/resco-manage"
 ln -sfn "$RESCO_PREFIX/current/scripts/backup.sh" "$BIN_DIR/resco-backup"
 ln -sfn "$RESCO_PREFIX/current/scripts/restore.sh" "$BIN_DIR/resco-restore"
+ln -sfn "$RESCO_PREFIX/current/scripts/verify_release.sh" "$BIN_DIR/resco-verifier-livraison"
 
 # =============================================================================
 step "7/9 Migrations de la base"

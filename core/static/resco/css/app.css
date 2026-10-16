@@ -1587,6 +1587,11 @@ dialog::backdrop {
   gap:18px;
   align-items:center;
 }
+/* Liens du pied de page soulignés : voisins d'un texte simple, ils ne se distinguent pas que par la couleur. */
+.footer-links a {
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
 .footer-links .text-button {
   font-size:10px;
   color:var(--muted);
@@ -2780,6 +2785,9 @@ dialog::backdrop {
 }
 .third-party-section tbody tr:last-child th {
   border-bottom:0;
+}
+.text-nowrap {
+  white-space:nowrap;
 }
 .third-party-back {
   margin-top:1.6rem;

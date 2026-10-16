@@ -199,5 +199,56 @@ for script in install upgrade; do
     fi
 done
 
+echo "== 12. Vérificateur de la version installée (scripts/verify_release.sh), avant décompression"
+VR="$REPO/scripts/verify_release.sh"
+vr() {  # vr <arguments…> : lance le vérificateur avec le fichier de confiance d'essai
+    RESCO_ETC="$WORK/etc" RESCO_PREFIX="$WORK/opt" "$VR" "$@" >"$WORK/last.log" 2>&1
+}
+echo "archive" >"$DIST/resco-0.9.0.tar.gz"; echo "source" >"$DIST/resco-0.9.0-source.tar.gz"
+(cd "$DIST" && sha256sum resco-0.9.0.tar.gz resco-0.9.0-source.tar.gz >SHA256SUMS)
+sign "$WORK/auteur" "$DIST/SHA256SUMS" >/dev/null
+mkdir -p "$WORK/opt/current" && echo "0.8.0" >"$WORK/opt/current/VERSION"
+if vr "$DIST"; then ok "livraison authentique acceptée"; else fail "livraison authentique refusée"; cat "$WORK/last.log"; fi
+log_has "version 0.9.0 ; version en service : 0.8.0" && ok "versions reçue et en service affichées" || fail "versions non affichées"
+cp "$DIST/resco-0.9.0.tar.gz" "$WORK/archive.bak"; echo "piégée" >"$DIST/resco-0.9.0.tar.gz"
+if vr "$DIST"; then fail "archive remplacée acceptée"; else ok "archive remplacée refusée"; fi
+mv "$WORK/archive.bak" "$DIST/resco-0.9.0.tar.gz"
+mv "$DIST/resco-0.9.0.tar.gz" "$WORK/archive.bak"
+if vr "$DIST"; then fail "seule l'archive source présente : accepté"; else ok "aucune archive d'installation : refusé"; fi
+mv "$WORK/archive.bak" "$DIST/resco-0.9.0.tar.gz"
+sign "$WORK/intrus" "$DIST/SHA256SUMS" >/dev/null
+if vr "$DIST"; then fail "autre clé acceptée"; else ok "signature d'une autre clé refusée"; fi
+rm "$DIST/SHA256SUMS.sig"
+if vr "$DIST"; then fail "livraison non signée acceptée"; else ok "livraison non signée refusée"; fi
+sign "$WORK/auteur" "$DIST/SHA256SUMS" >/dev/null
+if vr --confiance "$WORK/absent" "$DIST"; then fail "accepté sans fichier de confiance"; else ok "refusé sans fichier de confiance"; fi
+if vr --confiance "$WORK/etc/signataires-autorises" "$DIST"; then ok "option --confiance"; else fail "option --confiance refusée"; fi
+
+echo "== 13. Fichier de confiance : cas limites"
+make_release "$REL"
+mv "$WORK/etc/signataires-autorises" "$WORK/confiance-de-cote"
+ln -s "$WORK/inexistant" "$WORK/etc/signataires-autorises"
+if verify "$REL"; then fail "lien cassé vers le fichier de confiance : vérification désactivée"; else ok "lien cassé vers le fichier de confiance refusé"; fi
+rm "$WORK/etc/signataires-autorises"
+printf '# %s namespaces="%s" %s\n' "$PRINCIPAL" "$NS" "$(cat "$WORK/auteur.pub")" >"$WORK/etc/signataires-autorises"
+sign "$WORK/auteur" "$REL/SHA256SUMS" >/dev/null
+if verify "$REL"; then fail "ligne en commentaire acceptée"; else ok "ligne en commentaire ignorée"; fi
+log_has "aucune ligne pour" && ok "message « aucune ligne pour prj-resco »" || fail "message inattendu"
+mv "$WORK/confiance-de-cote" "$WORK/etc/signataires-autorises"
+
+echo "== 14. Archive décompressée : liens et très nombreux fichiers ajoutés"
+make_release "$REL"; sign "$WORK/auteur" "$REL/SHA256SUMS" >/dev/null
+cp "$REL/core/views.py" "$WORK/views.py" && rm "$REL/core/views.py" && ln -s "$WORK/views.py" "$REL/core/views.py"
+if verify "$REL"; then fail "lien symbolique à la place d'un fichier listé accepté"; else ok "lien symbolique à la place d'un fichier listé refusé"; fi
+make_release "$REL"; sign "$WORK/auteur" "$REL/SHA256SUMS" >/dev/null
+mkdir -p "$REL/venv"
+(cd "$REL/venv" && seq -f "fichier-ajoute-avec-un-nom-assez-long-%05g.py" 1 4000 | xargs touch)
+verify "$REL"; rc=$?
+[[ "$rc" == "1" ]] && log_has "ne figurent pas dans SHA256SUMS signé" && ok "4 000 fichiers ajoutés : refus avec message (code $rc)" || fail "refus sans message (code $rc)"
+
+echo "== 15. build_release.sh : chemin de clé relatif au dossier courant"
+out="$(cd "$WORK" && RESCO_PYTHON=/bin/false "$REPO/scripts/build_release.sh" --allow-dirty --output "$WORK/out2" --cle-signature auteur 2>&1)"
+if grep -q "Clé de signature introuvable" <<<"$out"; then fail "clé relative cherchée dans le dépôt"; else ok "clé relative trouvée depuis le dossier courant"; fi
+
 echo
 if [[ "$FAILURES" -eq 0 ]]; then echo "TOUS LES CONTRÔLES PASSENT"; exit 0; else echo "$FAILURES CONTRÔLE(S) EN ÉCHEC"; exit 1; fi
