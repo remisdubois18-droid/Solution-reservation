@@ -122,6 +122,7 @@ TOKEN_CHECKS = (
     "sub",
     "guest",
     "ver",
+    "acct",
 )
 # Erreurs normalisées d'OAuth 2.0 (RFC 6749, sections 4.1.2.1 et 5.2) et d'OpenID Connect Core (section 3.1.2.6).
 PROVIDER_ERRORS = (
@@ -659,10 +660,15 @@ def _proves_mfa(claims):
     auth_time = claims.get("auth_time")
     if not _is_number(auth_time) or auth_time + MAX_TOKEN_AGE_SECONDS < _now():
         return False
-    values = claims.get(kind)
-    if not isinstance(values, list):
-        return False
-    return ("mfa" if kind == "amr" else expected) in [value for value in values if isinstance(value, str)]
+    def has(name, value):
+        values = claims.get(name)
+        return isinstance(values, list) and value in [item for item in values if isinstance(item, str)]
+
+    # « acrs » seul ne suffit pas : Entra ID peut l'émettre même si la stratégie d'accès conditionnel qui devait
+    # exiger un MFA pour ce contexte est désactivée ou en « rapport seulement ». « amr » doit aussi contenir « mfa ».
+    if kind == "acrs":
+        return has("acrs", expected) and has("amr", "mfa")
+    return has("amr", "mfa")
 
 
 def _verify_id_token(config, document, budget, token, nonce):
@@ -722,7 +728,13 @@ def _check_claims(config, claims, nonce):
         # revendication facultative « acct » vaut 0 pour un membre et 1 pour un invité.
         idp = claims.get("idp")
         own = (config.issuer, f"https://sts.windows.net/{config.tenant_id}/")
-        if (idp is not None and idp not in own) or claims.get("acct", 0) != 0:
+        if idp is not None and idp not in own:
+            raise _Refusal(INVALID_TOKEN, "guest")
+        # « acct » est exigée (revendication facultative à ajouter dans l'inscription) : sans elle, rien ne
+        # prouve qu'un compte n'est pas invité, « idp » n'étant pas garanti dans un jeton v2. Refus fermé.
+        if "acct" not in claims:
+            raise _Refusal(INVALID_TOKEN, "acct")
+        if claims.get("acct") != 0:
             raise _Refusal(INVALID_TOKEN, "guest")
 
 
@@ -885,6 +897,16 @@ class _Connection(http.client.HTTPSConnection):
         self._resco_context = context
         self._resco_budget = budget
         self._resco_tunnel = tunnel
+        self._resco_socket = None  # socket brute en cours d'ouverture : abort() peut la fermer depuis un autre fil
+
+    def abort(self):
+        """Coupe la connexion depuis un autre fil (budget dépassé) : toute lecture en cours échoue aussitôt."""
+        for sock in (self.sock, self._resco_socket):
+            if sock is not None:
+                with contextlib.suppress(OSError):
+                    sock.shutdown(socket.SHUT_RDWR)
+                with contextlib.suppress(OSError):
+                    sock.close()
 
     def connect(self):
         # Chaque adresse du nom est essayée à son tour (IPv6 puis IPv4, par exemple, si la VM n'a pas de route IPv6),
@@ -893,6 +915,7 @@ class _Connection(http.client.HTTPSConnection):
         for address in self._resco_addresses:
             try:
                 sock = socket.create_connection(address, self._resco_budget.timeout())
+                self._resco_socket = sock
                 break
             except OSError as exc:
                 error = exc
@@ -952,6 +975,45 @@ def _resolve_within(host, port, budget):
 
 
 @sensitive_variables("body")
+def _exchange(connection, budget, method, target, body, headers):
+    """Connexion, poignée de main TLS, requête et lecture de la réponse (1 Mo au plus). Renvoie (statut, octets)."""
+    connection.request(method, target, body=body, headers=headers)
+    response = connection.getresponse()
+    raw = b""
+    while len(raw) <= MAX_DOCUMENT_BYTES:
+        chunk = response.read(65536)
+        if not chunk:
+            break
+        raw += chunk
+    return response.status, raw
+
+
+@sensitive_variables("body")
+def _exchange_within(connection, budget, method, target, body, headers):
+    """Fait l'échange dans un fil attendu au plus le reste du budget : le délai de chaque opération du réseau ne
+    borne pas l'échange entier (un serveur, un proxy ou un réseau qui envoie au compte-gouttes, un octet toutes les
+    quatre secondes, tiendrait sinon le processus bien au-delà, jusqu'à ce que gunicorn le tue avant que le
+    disjoncteur ne s'ouvre). Budget dépassé : la connexion est coupée (le fil s'arrête aussitôt), refus « timeout »."""
+    outcome = {}
+
+    def run():
+        try:
+            outcome["value"] = _exchange(connection, budget, method, target, body, headers)
+        except BaseException as error:  # noqa: BLE001 — remonté au fil principal ci-dessous
+            outcome["error"] = error
+
+    worker = threading.Thread(target=run, name="resco-oidc-echange", daemon=True)
+    worker.start()
+    worker.join(max(budget.deadline - _clock(), 0))
+    if worker.is_alive():
+        connection.abort()
+        raise _Refusal(UNAVAILABLE, "timeout", breaker=True)
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["value"]
+
+
+@sensitive_variables("body")
 def _request(config, url, budget, body=None):
     """GET (ou POST de `body` en formulaire) vers l'hôte de l'émetteur ; renvoie (statut HTTP, objet JSON).
 
@@ -977,18 +1039,7 @@ def _request(config, url, budget, body=None):
     if body is not None:
         headers["Content-Type"] = "application/x-www-form-urlencoded"
     try:
-        connection.request("POST" if body is not None else "GET", target, body=body, headers=headers)
-        response = connection.getresponse()
-        status = response.status
-        # Lecture par morceaux : le budget de temps est revérifié entre deux morceaux (un serveur qui envoie au
-        # compte-gouttes ne bloque pas le processus au-delà du budget), et la taille est bornée.
-        raw = b""
-        while len(raw) <= MAX_DOCUMENT_BYTES:
-            budget.timeout()
-            chunk = response.read(65536)
-            if not chunk:
-                break
-            raw += chunk
+        status, raw = _exchange_within(connection, budget, "POST" if body is not None else "GET", target, body, headers)
     except ssl.SSLError as error:
         raise _Refusal(UNAVAILABLE, "tls", breaker=True) from error
     except TimeoutError as error:
@@ -1054,7 +1105,16 @@ def diagnose():
     elif policy[0] == "amr":
         mfa_text = "dispense du code si le jeton contient amr = mfa (revendication facultative à ajouter)"
     else:
-        mfa_text = f"dispense du code si le jeton contient acrs = {policy[1]}"
+        mfa_text = f"dispense du code si le jeton contient acrs = {policy[1]} et amr = mfa"
+    if policy is not None:
+        steps.append(
+            DiagnosticStep(
+                "configuration",
+                STEP_WARNING,
+                "Dispense du code de l'application ACTIVE (RESCO_OIDC_TRUST_MFA) : à n'utiliser que sur décision "
+                "écrite du RSSI ; vérifier en recette qu'un compte sans MFA Microsoft se voit bien demander le code.",
+            )
+        )
     text = f"Configuration lisible. Double authentification : {mfa_text}."
     steps.append(DiagnosticStep("configuration", STEP_OK, text))
     steps.append(DiagnosticStep("retour", STEP_INFO, f"Adresse de retour à déclarer : {redirect_uri()}"))

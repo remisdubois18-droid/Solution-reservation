@@ -522,6 +522,12 @@ class TokenValidationTests(OidcTestCase):
         self.provider.claims_override = {"acct": 1}
         self.assert_token_refused("guest")
 
+    def test_acct_absent(self):
+        # Revendication facultative « acct » non configurée dans l'inscription : refus fermé (rien ne prouve que le
+        # compte n'est pas invité), avec un motif qui oriente le diagnostic.
+        self.provider.claims_override = {"acct": None}
+        self.assert_token_refused("acct")
+
     def test_idp_du_locataire_accepte(self):
         for idp in (self.provider.issuer, f"https://sts.windows.net/{TENANT_ID}/"):
             with self.subTest(idp=idp):
@@ -646,6 +652,21 @@ class ProviderFailureTests(OidcTestCase):
         self.provider.delay = 1.0
         with mock.patch.object(oidc, "TIMEOUT", 0.3):
             self.assert_start_refused(OIDC_UNAVAILABLE_MESSAGE, "oidc_unavailable", "cause", "timeout")
+
+    def test_serveur_au_compte_gouttes(self):
+        # Chaque octet arrive avant le délai d'une lecture, mais l'échange entier dépasse le budget : il est coupé à
+        # l'échéance (sinon le processus, qui sert aussi les familles, resterait bloqué jusqu'à ce que gunicorn le tue).
+        import time
+
+        self.provider.drip = 0.2
+        with mock.patch.object(oidc, "ATTEMPT_BUDGET_SECONDS", 1.0):
+            began = time.monotonic()
+            self.assert_start_refused(OIDC_UNAVAILABLE_MESSAGE, "oidc_unavailable", "cause", "timeout")
+            self.assertLess(time.monotonic() - began, 2.5)
+        # Le disjoncteur est ouvert : la tentative suivante est refusée sans échange.
+        count = len(self.provider.requests)
+        self.start_login()
+        self.assertEqual(len(self.provider.requests), count)
 
     def test_nom_introuvable(self):
         with mock.patch.object(oidc, "_resolve", side_effect=OSError("dns")):
@@ -888,9 +909,15 @@ class TrustMfaTests(OidcTestCase):
         start = self.start_login()
         claims = json.loads(query_of(start["Location"])["claims"])
         self.assertEqual(claims, {"id_token": {"acrs": {"essential": True, "value": "c1"}}})
-        self.provider.claims_override = {"acrs": ["c1"], "auth_time": self.now}
+        self.provider.claims_override = {"acrs": ["c1"], "amr": ["pwd", "mfa"], "auth_time": self.now}
         response = self.come_back(start)
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+
+    @override_settings(RESCO_OIDC_TRUST_MFA="acrs:c1")
+    def test_acrs_sans_amr_mfa(self):
+        # Stratégie d'accès conditionnel désactivée ou en « rapport seulement » : « acrs » peut être émise sans MFA.
+        self.provider.claims_override = {"acrs": ["c1"], "amr": ["pwd"], "auth_time": self.now}
+        self.assertRedirects(self.full_login(), reverse("accounts:mfa_verify"), fetch_redirect_response=False)
 
     @override_settings(RESCO_OIDC_TRUST_MFA="acrs:c1")
     def test_acrs_autre_contexte(self):

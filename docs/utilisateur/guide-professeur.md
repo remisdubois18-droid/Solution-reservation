@@ -26,6 +26,7 @@ recevez vous dit laquelle :
 |---|---|---|
 | « Votre accès à l'espace agents », qui commence par « Un compte a été créé pour vous » | un **compte local** : vous choisissez un mot de passe propre à l'espace agents | §1.1 |
 | « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à l'annuaire de la collectivité » | un **compte de l'annuaire** : vous utilisez le **mot de passe de votre session**, celui qui ouvre votre ordinateur de travail de la collectivité | §1.2 |
+| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à votre compte Microsoft de la collectivité » | un **compte Microsoft** : vous vous connectez sur la page de Microsoft, comme pour votre messagerie professionnelle | §1.3 |
 
 La plupart des professeurs ont un compte local. Le compte de l'annuaire n'existe que si la DSI a mis ce service en
 route. Il convient aux personnes qui ouvrent souvent une session sur un ordinateur de la collectivité.
@@ -70,6 +71,23 @@ votre activation, connectez-vous avec le bouton **« Connexion avec l'annuaire �
 l'annuaire ». Votre application d'authentification reste la même : connectez-vous tout de suite sur la page
 « Connexion avec l'annuaire » (§2.2). Si votre double authentification n'était pas encore activée, vous recevez à la
 place l'e-mail d'activation : suivez le §1.2.
+
+### 1.3 Compte Microsoft de la collectivité
+
+1. Vous recevez l'e-mail **« Activez votre accès à l'espace agents »**. Ouvrez le lien qu'il contient (valable trois
+   jours).
+2. La page **« Activer votre accès »** s'affiche (étape 1 sur 2). Cliquez sur **« Continuer avec Microsoft »**.
+3. La page de connexion de **Microsoft** s'ouvre. Connectez-vous avec **votre** compte professionnel (celui de votre
+   messagerie). Si Microsoft vous propose plusieurs comptes, choisissez le vôtre. L'espace agents ne voit jamais ce mot
+   de passe.
+4. De retour sur l'espace agents, **activez la double authentification** (étape 2 sur 2) : application
+   d'authentification sur le téléphone, code QR, puis le code à six chiffres (comme au §1.1, étape 3).
+5. Vous arrivez sur votre agenda. Les fois suivantes, utilisez la page « Connexion avec le compte Microsoft » (§2.6).
+
+Le message « Le compte Microsoft avec lequel vous venez de vous connecter n'est pas celui prévu pour cet accès »
+s'affiche ? Vous vous êtes connecté(e) avec un autre compte (celui d'un collègue sur un poste partagé, ou un compte
+personnel). Cliquez de nouveau sur « Continuer avec Microsoft » et choisissez votre propre compte ; si cela continue,
+prévenez l'administrateur.
 
 La double authentification est **obligatoire** pour tous : sans elle, aucun accès. Elle protège les données des élèves,
 même si votre mot de passe était découvert.
@@ -148,6 +166,29 @@ L'icône du cadenas (« Modifier mon mot de passe ») n'apparaît pas pour un co
 
 Demandez à l'administrateur de réinitialiser votre double authentification. Vous recevez aussitôt un e-mail
 d'activation : suivez le §1.2 (mot de passe de votre session, puis nouveau code QR).
+
+### 2.6 Avec un compte Microsoft : la page « Connexion avec le compte Microsoft »
+
+1. Sur la page de connexion, cliquez sur le lien **« Connexion avec le compte Microsoft »**.
+2. Cliquez sur **« Se connecter avec Microsoft »**, puis connectez-vous sur la page de Microsoft (souvent, Microsoft
+   vous reconnaît déjà et vous demande seulement de choisir votre compte).
+3. De retour sur l'espace agents, saisissez le **code à six chiffres** de votre application d'authentification. (Si
+   la collectivité l'a décidé, ce code n'est pas demandé quand Microsoft a déjà vérifié votre identité par son propre
+   second facteur.)
+
+Les messages possibles :
+
+| Message | Que faire |
+|---|---|
+| « Votre compte Microsoft n'est relié à aucun compte actif de cet espace. » | Vous vous êtes peut-être connecté(e) avec un autre compte Microsoft : recommencez en choisissant le vôtre. Sinon, prévenez l'administrateur. |
+| « Votre accès n'est pas encore activé. » | Utilisez le lien de l'e-mail d'activation (§1.3). |
+| « Le service de connexion de Microsoft ne répond pas pour le moment. » | Réessayez dans quelques minutes ; si cela dure, prévenez l'administrateur. |
+| « Cette tentative de connexion a expiré ou a été remplacée par une autre. » | Recommencez avec le bouton. Cela arrive si vous avez attendu plus de 10 minutes chez Microsoft, ou ouvert la connexion dans plusieurs onglets. |
+
+Mot de passe Microsoft oublié ou expiré : adressez-vous à la DSI (l'espace agents ne le modifie pas). Téléphone perdu :
+prévenez l'administrateur, qui réinitialise votre double authentification ; vous recevez alors un nouvel e-mail
+d'activation (§1.3). **Sur un poste partagé**, déconnectez-vous de l'espace agents **et** de votre compte Microsoft
+(messagerie, Teams) avant de partir.
 
 ## 3. L'agenda
 

@@ -101,6 +101,7 @@ class FakeProvider:
         self.headers_override = {}  # suffixe de chemin → en-têtes supplémentaires
         self.discovery_override = {}
         self.delay = 0.0
+        self.drip = 0.0  # > 0 : chaque réponse est envoyée octet par octet, avec ce délai entre deux octets
         self.oid = "99999999-8888-4777-8666-555555555555"
         self.sub = "sujet-par-paire-0001"
         self.now_offset = 0
@@ -179,7 +180,8 @@ class FakeProvider:
             "preferred_username": "agent@ville.example",
         }
         if self.tenant_id:
-            claims.update({"tid": self.tenant_id, "oid": self.oid, "ver": "2.0"})
+            # « acct » : revendication facultative exigée par l'application (0 = membre du locataire).
+            claims.update({"tid": self.tenant_id, "oid": self.oid, "ver": "2.0", "acct": 0})
         for name, value in self.claims_override.items():
             if value is None:
                 claims.pop(name, None)
@@ -226,6 +228,16 @@ class FakeProvider:
 
             def _send(self, status, payload, extra_headers=None):
                 body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+                if provider.drip:
+                    # Serveur « au compte-gouttes » : chaque octet arrive bien avant le délai d'une lecture.
+                    for byte in b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body:
+                        try:
+                            self.wfile.write(bytes([byte]))
+                            self.wfile.flush()
+                        except OSError:
+                            return
+                        time.sleep(provider.drip)
+                    return
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))

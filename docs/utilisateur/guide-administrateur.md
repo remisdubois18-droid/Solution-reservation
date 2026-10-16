@@ -456,6 +456,76 @@ Liste complète des motifs : [annuaire-ldap.md, §14](../exploitation/annuaire-l
 
 Autres cas, côté serveur : [annuaire-ldap.md, §15](../exploitation/annuaire-ldap.md#15-dépannage).
 
+### 2.7 Les comptes reliés au compte Microsoft de la collectivité (facultatif)
+
+Cette partie ne vous concerne que si la DSI a mis en service la connexion par le compte Microsoft (Microsoft
+Entra ID / Microsoft 365). Sinon, aucun de ces écrans n'apparaît. Référence technique :
+[connexion-oidc.md](../exploitation/connexion-oidc.md).
+
+**Le principe.** L'agent se connecte sur la page de Microsoft, comme pour sa messagerie professionnelle ; l'espace
+agents ne voit jamais son mot de passe. Au retour, il saisit **le code de son application d'authentification** (sauf
+si la collectivité a décidé de s'en remettre au second facteur de Microsoft). Vous décidez, compte par compte, qui se
+connecte ainsi. **Un administrateur garde toujours un compte local** : c'est le compte de secours si Microsoft est
+injoignable.
+
+#### Ce qu'il vous faut : l'« ID d'objet » de l'agent
+
+L'application retrouve l'agent par l'**identifiant de son compte Microsoft** (« ID d'objet », de la forme
+`9a8b7c6d-1234-4f56-89ab-0123456789ab`), jamais par son adresse e-mail. Demandez-le à la DSI (elle le lit dans le
+centre d'administration Microsoft Entra, ou vous fournit un export de tous les agents). Une fois les comptes saisis,
+**supprimez ce fichier** (registre RGPD).
+
+#### Créer un compte Microsoft
+
+1. Administration → **Comptes** → **Créer un compte**, comme pour tout compte (e-mail, nom, rôle — pas
+   Administrateur —, professeur associé, périmètre, habilitations).
+2. Rubrique **« Connexion »** : mode **« Compte Microsoft de la collectivité »**, et l'**ID d'objet** fourni par la DSI.
+3. **« Créer le compte et envoyer l'e-mail »**. La personne reçoit **« Activez votre accès à l'espace agents »** : elle
+   suit le lien (trois jours), se connecte chez Microsoft **avec ce compte précis**, puis enregistre son téléphone.
+   Jusque-là, le compte affiche **« Activation en attente »**.
+
+L'application ne peut pas vérifier l'ID d'objet que vous saisissez. C'est voulu sans risque : si vous vous trompez
+(l'identifiant d'un collègue, par exemple), l'activation échoue (« pas celui prévu ») et personne n'entre, car il faut
+à la fois la boîte e-mail de la personne et le bon compte Microsoft. Corrigez alors avec « Relier à un autre compte
+Microsoft ».
+
+#### Relier un compte existant, ou le relier à un autre compte Microsoft
+
+Fiche du compte → **« Relier au compte Microsoft… »** (ou **« Relier à un autre compte Microsoft… »**) → saisir l'ID
+d'objet → confirmer. Effets : le mot de passe propre à l'application est désactivé (compte local), les sessions sont
+fermées, **la double authentification est réinitialisée** et un e-mail d'activation est envoyé. Si vous ressaisissez
+l'identifiant déjà relié, rien ne change.
+
+#### Repasser en compte local
+
+Fiche du compte → **« Repasser en local… »** : l'identifiant Microsoft est effacé, une invitation est envoyée (la
+personne choisit un mot de passe), la double authentification est conservée. C'est la solution si Microsoft est
+indisponible pour cette personne. Possible même si la fonction a été désactivée.
+
+#### Téléphone perdu, lien expiré, compte verrouillé
+
+- **Téléphone perdu ou changé** : « Réinitialiser la double authentification » ; un e-mail d'activation part aussitôt
+  (connexion Microsoft puis nouveau téléphone).
+- **Lien d'activation expiré** : « Renvoyer l'e-mail d'activation ».
+- **Compte verrouillé** après des codes faux : « Débloquer le compte », comme pour tout compte.
+- **Mot de passe Microsoft oublié ou expiré** : c'est la DSI (l'espace agents ne le gère pas).
+
+#### Départ d'un agent
+
+Désactiver son compte Microsoft (DSI) empêche toute nouvelle connexion, mais une session déjà ouverte dure jusqu'à
+8 h : **désactivez aussi le compte dans l'espace agents** (cela ferme ses sessions). Chaque trimestre, l'exploitant
+lance `sudo resco-manage oidc_check --comptes`, qui liste les comptes Microsoft sans connexion depuis 90 jours.
+
+#### Ce que vous voyez dans le journal de sécurité
+
+| Ligne | Signification |
+|---|---|
+| « Échec de connexion », mode « Compte Microsoft de la collectivité » | Motif dans le détail : tentative expirée, compte non relié, activation en attente, jeton refusé… |
+| « Service de connexion Microsoft injoignable », « Configuration de la connexion Microsoft fautive » | Panne ou réglage : prévenez l'exploitant ([incident.md, §9 bis](../exploitation/incident.md#9-bis-la-connexion-par-le-compte-microsoft-ne-fonctionne-plus)). Lignes plafonnées. |
+| « Jeton de connexion Microsoft refusé » | Une vérification du jeton a échoué ; en série, possible attaque : prévenez l'exploitant et le RSSI. |
+| « Activation avec un autre compte Microsoft » | La personne s'est connectée avec un compte qui n'est pas celui relié (poste partagé, erreur d'ID d'objet). |
+| « Compte relié à un autre compte Microsoft » | Un administrateur a changé l'identifiant relié. |
+
 ## 3. Suivre les e-mails
 
 Administration → **E-mails**. Les e-mails passent par une file d'attente : une panne du relais d'envoi **ne fait jamais
