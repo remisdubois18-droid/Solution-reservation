@@ -505,7 +505,8 @@ class PreciseMessagesTests(LdapLoginTestCase):
                 summary = re.search(r'<ul class="errorlist">(.*?)</ul>', response.content.decode(), re.S).group(1)
                 self.assertEqual(re.findall(r"<li>", summary), ["<li>"])  # un seul message
                 if result.detail:
-                    self.assertNotIn(result.detail, summary)
+                    # (sans les liens du résumé : « #id_password » est l'identifiant du champ, pas la catégorie)
+                    self.assertNotIn(result.detail, re.sub(r'href="[^"]*"', "", summary))
         self.assertNotLoggedIn()
 
     def test_mot_de_passe_vide_ou_fait_d_espaces(self):
