@@ -20,6 +20,8 @@ urlpatterns = [
     path("anti-robot/defi", core_views.antirobot_challenge, name="antirobot_challenge"),
     path("confidentialite", core_views.privacy, name="privacy"),
     path("accessibilite", core_views.accessibility, name="accessibility"),
+    path("a-propos", core_views.about, name="about"),
+    path("a-propos/composants-tiers", core_views.third_party, name="third_party"),
 ]
 
 handler404 = "core.views.page_not_found"

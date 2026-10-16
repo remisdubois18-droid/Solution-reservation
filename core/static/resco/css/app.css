@@ -1583,6 +1583,7 @@ dialog::backdrop {
 }
 .footer-links {
   display:flex;
+  flex-wrap:wrap;
   gap:18px;
   align-items:center;
 }
@@ -2759,6 +2760,14 @@ dialog::backdrop {
 }
 .prose h2 {
   margin-top:1.6rem;
+}
+/* Page « Composants tiers » : tableaux des licences. */
+.third-party-section {
+  margin-top:1.6rem;
+}
+.third-party-section td a {
+  text-decoration:underline;
+  text-underline-offset:2px;
 }
 .inline-form {
   display:inline;

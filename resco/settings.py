@@ -53,6 +53,15 @@ ALLOWED_HOSTS = env_list("RESCO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1],tests
 # Adresse publique du site, utilisée dans les e-mails (sans barre finale).
 RESCO_SITE_URL = env("RESCO_SITE_URL", "http://localhost:8000").rstrip("/")
 
+# Page « À propos » : numéro de version (fichier VERSION livré avec le code) et mention de titularité.
+# Les noms ne sont jamais devinés : vides par défaut, la page reste correcte sans eux.
+try:
+    RESCO_VERSION = (BASE_DIR / "VERSION").read_text(encoding="utf-8").strip() or "inconnue"
+except OSError:
+    RESCO_VERSION = "inconnue"
+RESCO_AUTHOR_NAME = env("RESCO_AUTHOR_NAME", "").strip()  # titulaire des droits sur le code original
+RESCO_LICENSEE_NAME = env("RESCO_LICENSEE_NAME", "").strip()  # collectivité bénéficiaire de la licence
+
 # Adresses IP des frontaux/reverse proxies dont on accepte l'en-tête
 # X-Forwarded-For pour connaître l'adresse réelle du visiteur.
 # Difficulté de l'anti-robot (nombre maximal d'essais demandés au navigateur), voir core/antirobot.py.

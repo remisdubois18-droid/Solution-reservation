@@ -1,7 +1,8 @@
-"""Pages transverses : santé, confidentialité, accessibilité, anti-robot, erreurs."""
+"""Pages transverses : santé, confidentialité, accessibilité, à propos, anti-robot, erreurs."""
 
 import datetime as dt
 
+from django.conf import settings
 from django.db import connection
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
@@ -10,6 +11,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from core import antirobot, security
+from core import third_party as third_party_list
 from core.models import OutboundEmail
 
 
@@ -55,6 +57,26 @@ def privacy(request):
 
 def accessibility(request):
     return render(request, "resco/accessibility.html")
+
+
+def about(request):
+    return render(
+        request,
+        "resco/about.html",
+        {
+            "version": settings.RESCO_VERSION,
+            "author_name": settings.RESCO_AUTHOR_NAME,
+            "licensee_name": settings.RESCO_LICENSEE_NAME,
+        },
+    )
+
+
+def third_party(request):
+    return render(
+        request,
+        "resco/third_party.html",
+        {"packages": third_party_list.PYTHON_PACKAGES, "embedded": third_party_list.EMBEDDED},
+    )
 
 
 def csrf_failure(request, reason=""):
