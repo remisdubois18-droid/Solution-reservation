@@ -449,7 +449,7 @@ class BulkSearchForm(ErrorSummaryMixin, forms.Form):
             del self.fields["domaine"]
 
     def clean_email(self):
-        return (self.cleaned_data.get("email") or "").strip().lower()
+        return blocklist.normalize_email(self.cleaned_data.get("email"))
 
     def clean_domaine(self):
         value = blocklist.normalize_domain(self.cleaned_data.get("domaine"))
@@ -535,11 +535,9 @@ class BulkCancelForm(ErrorSummaryMixin, forms.Form):
         return value
 
     def clean_rdv(self):
-        ids = []
-        for part in (self.cleaned_data.get("rdv") or "").split(","):
-            if part.strip().isdigit():
-                ids.append(int(part))
-        return sorted(set(ids))
+        # « ² ».isdigit() est vrai mais int(« ² ») échoue : on n'accepte que des chiffres ordinaires.
+        parts = (part.strip() for part in (self.cleaned_data.get("rdv") or "").split(","))
+        return sorted({int(part) for part in parts if re.fullmatch(r"[0-9]{1,18}", part)})
 
     def clean(self):
         cleaned = super().clean()

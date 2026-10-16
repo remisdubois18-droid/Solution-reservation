@@ -217,7 +217,7 @@ async function shot(page, name, full = true) {
   await axeCheck(a, 'blocage depuis une annulation');
   await a.getByRole('button', { name: /Bloquer la sélection/ }).click(); await a.waitForLoadState('networkidle');
   await shot(a, '19c-liste-de-blocage');
-  if (/spam\.example/.test(await a.innerText('body'))) ok('adresses et domaine ajoutés à la liste de blocage'); else bad('liste de blocage vide après blocage');
+  if (/spam\.example/.test(await a.innerText('body'))) ok('adresses ajoutées à la liste de blocage (domaines jamais cochés d\'office)'); else bad('liste de blocage vide après blocage');
   await axeCheck(a, 'liste de blocage');
 
   // ------------------------------------------------------------------ MOBILE

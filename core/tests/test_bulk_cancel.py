@@ -184,7 +184,7 @@ class VolumeTests(TestCase):
         self.assertEqual(Booking.objects.filter(status=Booking.Status.CANCELLED).count(), 600)
         self.assertEqual(OutboundEmail.objects.filter(kind="family_cancelled").count(), 600)
         self.assertLess(len(queries) / 600, 20, "trop de requêtes par rendez-vous")
-        self.assertLess(elapsed, 60)
+        self.assertLess(elapsed, 25)  # sous le délai de gunicorn (30 s)
         # 6 lots de 100 : 6 verrouillages de rendez-vous.
         booking_locks = [q for q in queries if "FOR UPDATE" in q["sql"] and 'FROM "core_booking"' in q["sql"]]
         self.assertEqual(len(booking_locks), 6)
@@ -334,3 +334,22 @@ class PurgeTests(TestCase):
         recent = BulkCancellation.objects.create(key="b" * 32, reason="x")
         _delete_old_logs(PurgeReport(), timeutils.now(), SiteSettings.load())
         self.assertEqual(list(BulkCancellation.objects.values_list("pk", flat=True)), [recent.pk])
+
+
+class ErasureLockOrderTests(TestCase):
+    def test_effacement_verrouille_professeurs_puis_rendez_vous_par_identifiant(self):
+        """Même ordre que l'annulation en masse : pas d'interblocage entre les deux."""
+        from notifications.services import erase_personal_data
+
+        teacher = make_teacher(windows=((1, "09:00", "18:00"),))
+        slot = next_weekday(1, hour=10)
+        later = make_booking(teacher, slot.replace(hour=15), email="famille@example.fr")  # id plus petit
+        make_booking(teacher, slot, email="famille@example.fr")
+        with CaptureQueriesContext(connection) as queries:
+            erase_personal_data(email="famille@example.fr", cancel_future=True)
+        locks = [query["sql"] for query in queries if "FOR UPDATE" in query["sql"]]
+        self.assertIn('FROM "core_teacher"', locks[0])
+        self.assertIn('FROM "core_booking"', locks[1])
+        self.assertIn('ORDER BY "core_booking"."id" ASC', locks[1])
+        later.refresh_from_db()
+        self.assertIsNotNone(later.anonymized_at)

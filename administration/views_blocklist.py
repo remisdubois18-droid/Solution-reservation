@@ -5,10 +5,15 @@ cette adresse ou ce domaine ; la famille ne voit qu'un message neutre. Les entr�
 ou depuis le résultat d'une annulation en masse (« Bloquer ces adresses ou ce domaine »).
 
 Les adresses des familles ne sont affichées en clair qu'à l'administrateur qui a l'habilitation
-« toutes les coordonnées » (même règle que la file des e-mails) ; sinon elles sont masquées.
+« toutes les coordonnées » (comme dans la file des e-mails) ; sinon seuls les deux premiers caractères et le
+domaine sont affichés.
 """
 
+import hashlib
+import hmac
+
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -72,31 +77,47 @@ class BlockedEmailForm(AccessibleFormMixin, forms.Form):
         return cleaned
 
 
+def choice_key(kind, value):
+    """Clé stable d'une adresse ou d'un domaine proposé (jamais sa position dans la liste, qui peut changer
+    entre l'affichage et l'envoi, ni la valeur en clair, qui ne doit pas figurer dans la page si elle est masquée)."""
+    digest = hmac.new(settings.SECRET_KEY.encode(), f"blocklist:{kind}:{value}".encode(), hashlib.sha256)
+    return digest.hexdigest()[:24]
+
+
 class FromOperationForm(AccessibleFormMixin, forms.Form):
-    """Choix des adresses et domaines d'une annulation en masse à bloquer (valeurs : numéros de ligne)."""
+    """Choix des adresses et domaines d'une annulation en masse à bloquer (valeurs : clés stables, voir choice_key)."""
 
     addresses = forms.MultipleChoiceField(label="Adresses e-mail", required=False, widget=forms.CheckboxSelectMultiple)
     domains = forms.MultipleChoiceField(label="Domaines", required=False, widget=forms.CheckboxSelectMultiple)
     reason = forms.CharField(label="Motif", max_length=200, required=False)
     confirm_public = BlockedEmailForm.base_fields["confirm_public"]
 
-    def __init__(self, *args, addresses, domains, show_addresses, **kwargs):
+    def __init__(self, *args, addresses, domains, blocked, show_addresses, **kwargs):
         super().__init__(*args, **kwargs)
-        self.address_values, self.domain_values = addresses, domains
-        self.fields["addresses"].choices = [
+        self.values = {}
+        address_choices, domain_choices = [], []
+        for number, value in enumerate(addresses, start=1):
+            key = choice_key(Kind.ADDRESS, value)
+            self.values[("addresses", key)] = value
             # Adresses masquées : un numéro distingue deux adresses qui se masquent de la même façon.
-            (str(index), value if show_addresses else f"{blocklist.mask_address(value)} (adresse n°{index + 1})")
-            for index, value in enumerate(addresses)
-        ]
-        self.fields["domains"].choices = [
-            (str(index), f"{value} (messagerie grand public)" if blocklist.is_public_provider(value) else value)
-            for index, value in enumerate(domains)
-        ]
+            label = value if show_addresses else f"{blocklist.mask_address(value)} (adresse n°{number})"
+            if (Kind.ADDRESS, value) in blocked:
+                label += " (déjà bloquée)"
+            address_choices.append((key, label))
+        for value in domains:
+            key = choice_key(Kind.DOMAIN, value)
+            self.values[("domains", key)] = value
+            label = f"{value} (messagerie grand public)" if blocklist.is_public_provider(value) else value
+            if (Kind.DOMAIN, value) in blocked:
+                label += " (déjà bloqué)"
+            domain_choices.append((key, label))
+        self.fields["addresses"].choices = address_choices
+        self.fields["domains"].choices = domain_choices
 
     def clean(self):
         cleaned = super().clean()
-        cleaned["address_values"] = [self.address_values[int(i)] for i in cleaned.get("addresses", [])]
-        cleaned["domain_values"] = [self.domain_values[int(i)] for i in cleaned.get("domains", [])]
+        cleaned["address_values"] = [self.values[("addresses", key)] for key in cleaned.get("addresses", [])]
+        cleaned["domain_values"] = [self.values[("domains", key)] for key in cleaned.get("domains", [])]
         if not cleaned["address_values"] and not cleaned["domain_values"]:
             # Erreur générale : selon la page, la liste des adresses peut être absente.
             self.add_error(None, "Cochez au moins une adresse ou un domaine.")
@@ -190,7 +211,7 @@ def blocklist_delete(request, pk):
 
 
 def operation_values(operation):
-    """Adresses (forme canonique) et domaines des rendez-vous annulés par l'opération, pas encore bloqués."""
+    """Adresses (forme canonique) et domaines des rendez-vous annulés par l'opération, et entrées déjà bloquées."""
     emails = Booking.objects.filter(pk__in=operation.cancelled_ids, anonymized_at__isnull=True).values_list(
         "email", flat=True
     )
@@ -198,24 +219,33 @@ def operation_values(operation):
     domains = sorted({blocklist.domain_of(address) for address in addresses})
     domains = [domain for domain in domains if blocklist.DOMAIN_PATTERN.match(domain)]
     blocked = set(BlockedEmail.objects.values_list("kind", "value"))
-    addresses = [value for value in addresses if (Kind.ADDRESS, value) not in blocked]
-    domains = [value for value in domains if (Kind.DOMAIN, value) not in blocked]
-    return addresses, domains
+    return addresses, domains, blocked
 
 
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def blocklist_from_operation(request, pk):
     operation = get_object_or_404(BulkCancellation, pk=pk)
-    addresses, domains = operation_values(operation)
+    addresses, domains, blocked = operation_values(operation)
+    if request.method == "GET":
+        # À l'affichage, on ne propose que ce qui n'est pas déjà bloqué. À l'envoi, toutes les valeurs de
+        # l'opération restent acceptées (double clic, autre administrateur) : add_entry ignore les doublons.
+        addresses = [value for value in addresses if (Kind.ADDRESS, value) not in blocked]
+        domains = [value for value in domains if (Kind.DOMAIN, value) not in blocked]
     show = shows_addresses(request.user)
+    # Adresses cochées d'office ; domaines jamais : un lot frauduleux réutilise souvent les adresses de vraies
+    # familles, et bloquer leur fournisseur les empêcherait toutes de réserver.
     initial = {
-        "addresses": [str(index) for index in range(len(addresses))],
-        "domains": [str(index) for index, value in enumerate(domains) if not blocklist.is_public_provider(value)],
+        "addresses": [choice_key(Kind.ADDRESS, value) for value in addresses],
         "reason": f"Annulation en masse n°{operation.pk}",
     }
     form = FromOperationForm(
-        posted_data(request), initial=initial, addresses=addresses, domains=domains, show_addresses=show
+        posted_data(request),
+        initial=initial,
+        addresses=addresses,
+        domains=domains,
+        blocked=blocked,
+        show_addresses=show,
     )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
@@ -231,8 +261,9 @@ def blocklist_from_operation(request, pk):
         "administration/admin_blocklist_operation.html",
         "blocklist",
         f"Bloquer les adresses de l'annulation n°{operation.pk}",
-        "Les adresses et domaines cochés ne pourront plus servir à réserver en ligne. Les domaines de "
-        "messagerie grand public ne sont pas cochés d'office.",
+        "Les adresses et domaines cochés ne pourront plus servir à réserver en ligne. Les domaines ne sont "
+        "jamais cochés d'office\u00a0: vérifiez qu'ils n'appartiennent pas à un fournisseur utilisé par de "
+        "vraies familles.",
         form=form,
         operation=operation,
         has_values=bool(addresses or domains),

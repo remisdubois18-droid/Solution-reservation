@@ -425,3 +425,98 @@ class ResultPageTests(BulkTestCase):
         self.login(self.manager_alice)
         self.assertEqual(self.client.get(self.url("staff:bulk_result", self.operation.pk)).status_code, 404)
         self.assertEqual(self.client.get(self.url("staff:bulk_result", 999999)).status_code, 404)
+
+
+class HardeningTests(BulkTestCase):
+    """Relecture de sécurité : identifiants forgés, plafonds horaires, opération interrompue, coordonnées."""
+
+    def setUp(self):
+        super().setUp()
+        self.login(self.manager)
+        self.ids = [booking.pk for booking in self.spam]
+
+    def test_identifiants_forges_sans_erreur_serveur(self):
+        response = self.review(["²", "9" * 5000, "-1", " 12 ", str(self.ids[0])])
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("1 rendez-vous sera annulé", self.text(response))
+        response = self.confirm(response, rdv=f"²,{'9' * 5000},{self.ids[0]}")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.refresh(self.spam[0]).status, Booking.Status.CANCELLED)
+
+    def test_plafond_horaire_des_e_mails_aux_familles(self):
+        from staff import bulk
+
+        original = bulk.HOURLY_FAMILY_EMAILS
+        bulk.HOURLY_FAMILY_EMAILS = 2
+        try:
+            response = self.confirm(self.review(self.ids), categorie="autre", precision="Concert", prevenir="oui")
+            self.assertEqual(response.status_code, 429)
+            self.assertIn("ne peuvent prévenir que 2 familles par heure", self.text(response))
+            self.assertFalse(Booking.objects.filter(status=Booking.Status.CANCELLED).exists())
+            # Sans prévenir les familles, l'annulation reste possible.
+            response = self.confirm(self.review(self.ids))
+            self.assertEqual(response.status_code, 302)
+        finally:
+            bulk.HOURLY_FAMILY_EMAILS = original
+
+    def test_plafond_horaire_des_annulations(self):
+        from staff import bulk
+
+        original = bulk.HOURLY_CANCELLATIONS
+        bulk.HOURLY_CANCELLATIONS = 2
+        try:
+            self.confirm(self.review(self.ids[:2]))
+            response = self.confirm(self.review(self.ids[2:]))
+        finally:
+            bulk.HOURLY_CANCELLATIONS = original
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(self.refresh(self.spam[2]).status, Booking.Status.CONFIRMED)
+
+    def test_avancement_enregistre_apres_chaque_lot(self):
+        """Requête coupée après le premier lot (délai de gunicorn dépassé) : ce qui est fait reste visible."""
+        from unittest import mock
+
+        from core.services.booking import cancel_many
+
+        def interrupted(**kwargs):
+            save_progress = kwargs.pop("on_batch")
+
+            def stop_after_first_batch(ids):
+                save_progress(ids)
+                raise SystemExit("délai dépassé")
+
+            return cancel_many(**kwargs, on_batch=stop_after_first_batch, batch_size=1)
+
+        review = self.review(self.ids)
+        with mock.patch("staff.bulk.cancel_many", side_effect=interrupted), self.assertRaises(SystemExit):
+            self.confirm(review)
+        operation = BulkCancellation.objects.get()
+        self.assertIsNone(operation.finished_at)
+        self.assertEqual(operation.cancelled_ids, [self.ids[0]])
+        # Rechargement : l'opération n'est pas relancée, la page dit où elle en est.
+        again = self.confirm(review)
+        self.assertTrue(any("déjà en cours" in text for text in self.messages_of(again)))
+        result = self.client.get(self.url("staff:bulk_result", operation.pk))
+        self.assertIn("Opération interrompue ou en cours : 1 rendez-vous annulé", self.text(result))
+        self.assertEqual(Booking.objects.filter(status=Booking.Status.CANCELLED).count(), 1)
+
+    def test_critere_e_mail_masque_pour_un_administrateur_sans_acces_aux_coordonnees(self):
+        from core.tests.factories import make_user
+
+        self.confirm(self.review(self.ids))
+        operation = BulkCancellation.objects.get()
+        admin = make_user("admin", contacts="none")
+        self.login(admin)
+        response = self.client.get(self.url("staff:bulk_result", operation.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, SPAM)
+        self.assertIn("Adresse e-mail : ro…@spam.example", self.text(response))
+
+    def test_effacement_a_la_demande_retire_l_adresse_des_criteres(self):
+        from notifications.services import erase_personal_data
+
+        self.confirm(self.review(self.ids))
+        erase_personal_data(email=SPAM, cancel_future=True)
+        operation = BulkCancellation.objects.get()
+        self.assertNotIn(SPAM, str(operation.criteria))
+        self.assertIn("Adresse e-mail : [effacée]", operation.criteria)

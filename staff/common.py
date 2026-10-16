@@ -29,7 +29,8 @@ from staff.links import safe_next_url, url_with_query
 # Limitation de débit des actions, par agent et par fenêtre de 10 minutes : un compte détourné
 # ne peut ni annuler en masse ni utiliser l'application pour envoyer des milliers d'e-mails.
 RATE_WINDOW_SECONDS = 600
-# « bulk » : annulations en masse (chacune peut porter sur des centaines de rendez-vous).
+# « bulk » : annulations en masse (chacune peut porter sur des centaines de rendez-vous ; plafonds horaires de
+# rendez-vous annulés et d'e-mails aux familles en plus, voir staff/bulk.py).
 LIMITS = {"write": 120, "create": 30, "bulk": 10}
 
 VERSION_MESSAGE = (

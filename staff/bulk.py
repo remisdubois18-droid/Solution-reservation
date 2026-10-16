@@ -17,6 +17,8 @@ Garanties :
   les coordonnées (sinon ils permettraient de deviner des adresses) ; l'affichage suit l'habilitation.
 """
 
+import datetime as dt
+import re
 import secrets
 from urllib.parse import urlencode
 
@@ -30,6 +32,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from core import permissions, security, timeutils
 from core.models import Booking, BookingEvent, BulkCancellation, StaffUser
+from core.services import blocklist
 from core.services.booking import Actor, cancel_many, notify_teachers_of_bulk
 from staff.common import managed_teachers, message_page, permissions_of, too_many_actions
 from staff.display import make_row
@@ -40,6 +43,10 @@ Scope = StaffUser.ContactsScope
 
 # Au-delà, on demande d'affiner les critères : la page reste lisible et la requête raisonnable.
 MAX_RESULTS = 500
+# Plafonds par agent et par heure glissante : un compte détourné ne peut ni vider tous les agendas, ni faire
+# envoyer des milliers d'e-mails aux familles (s'ajoute à la limite de 10 opérations par 10 minutes).
+HOURLY_CANCELLATIONS = 1000
+HOURLY_FAMILY_EMAILS = 300
 
 
 # ---------------------------------------------------------------------------
@@ -124,7 +131,7 @@ def criteria_lines(form):
     cleaned = form.cleaned_data
     lines = []
     if cleaned.get("email"):
-        lines.append(f"Adresse e-mail : {cleaned['email']}")
+        lines.append(f"{BulkCancellation.EMAIL_CRITERION}{cleaned['email']}")
     if cleaned.get("domaine"):
         lines.append(f"Domaine : {cleaned['domaine']} (et ses sous-domaines)")
     for start, end, label in (("cree_du", "cree_au", "Réservé"), ("du", "au", "Rendez-vous")):
@@ -146,8 +153,12 @@ def search_url(form):
     return f"{reverse('staff:bulk_search')}?{urlencode(form.hidden_values())}"
 
 
+ID_PATTERN = re.compile(r"[0-9]{1,18}")
+
+
 def selected_ids(values):
-    return sorted({int(value) for value in values if str(value).isdigit()})
+    """Identifiants envoyés par le navigateur ; tout ce qui n'est pas un entier ordinaire est ignoré."""
+    return sorted({int(value) for value in values if ID_PATTERN.fullmatch(str(value).strip())})
 
 
 # ---------------------------------------------------------------------------
@@ -252,7 +263,11 @@ def already_done(request, operation):
     """Double clic, rechargement : on montre l'opération déjà faite (ou en cours), sans rien relancer."""
     if operation.created_by_id != request.user.pk:
         raise Http404("Opération introuvable.")
-    messages.info(request, "Cette annulation a déjà été demandée : voici son résultat. Rien n'a été refait.")
+    if operation.finished_at is None:
+        text = "Cette annulation est déjà en cours : voici où elle en est. Rien n'a été relancé."
+    else:
+        text = "Cette annulation a déjà été demandée : voici son résultat. Rien n'a été refait."
+    messages.info(request, text)
     return redirect(operation_url(operation))
 
 
@@ -263,6 +278,41 @@ def cancelled_by_events(operation):
             "booking_id", flat=True
         )
     )
+
+
+def hourly_usage(user, now):
+    """(rendez-vous annulés, e-mails aux familles) par les annulations en masse de l'agent depuis une heure."""
+    cancelled = notified = 0
+    since = now - dt.timedelta(hours=1)
+    for ids, notify in BulkCancellation.objects.filter(created_by=user, created_at__gte=since).values_list(
+        "cancelled_ids", "notify_family"
+    ):
+        count = len(ids) if isinstance(ids, list) else 0
+        cancelled += count
+        notified += count if notify else 0
+    return cancelled, notified
+
+
+def over_budget(request, count, notify, now):
+    """Page 429 si l'opération dépasserait les plafonds horaires de l'agent ; sinon None."""
+    cancelled, notified = hourly_usage(request.user, now)
+    if cancelled + count <= HOURLY_CANCELLATIONS and (not notify or notified + count <= HOURLY_FAMILY_EMAILS):
+        return None
+    security.log_event("staff_rate_limited", request, user=request.user, scope="bulk_hourly", requested=count)
+    if notify and notified + count > HOURLY_FAMILY_EMAILS:
+        text = (
+            f"Par sécurité, les annulations en masse ne peuvent prévenir que {HOURLY_FAMILY_EMAILS} familles par "
+            f"heure (déjà {notified} cette heure-ci). Annulez sans prévenir, réduisez la sélection ou réessayez "
+            "plus tard."
+        )
+    else:
+        text = (
+            f"Par sécurité, au plus {HOURLY_CANCELLATIONS} rendez-vous peuvent être annulés en masse par heure "
+            f"(déjà {cancelled} cette heure-ci). Réduisez la sélection ou réessayez plus tard."
+        )
+    response = message_page(request, 429, "Trop d'annulations en peu de temps", text, nav_section="bookings")
+    response["Retry-After"] = "3600"
+    return response
 
 
 def result_message(count, skipped):
@@ -303,6 +353,9 @@ def bulk_confirm(request):
     if not ids:
         messages.error(request, "Ces rendez-vous ne sont plus annulables (déjà annulés ou commencés). Rien n'a changé.")
         return redirect(search_url(form))
+    refused = over_budget(request, len(ids), cancel_form.notify, now)
+    if refused:
+        return refused
 
     reason = cancel_form.reason()
     try:
@@ -318,6 +371,12 @@ def bulk_confirm(request):
     except IntegrityError:  # deux envois simultanés du même formulaire : l'autre a gagné
         return already_done(request, BulkCancellation.objects.get(key=cancel_form.cleaned_data["cle"]))
 
+    def save_progress(batch_ids):
+        # Après chaque lot validé : la page de résultat reste juste même si la requête est interrompue ensuite
+        # (délai dépassé, arrêt du serveur) ou consultée pendant le traitement (double clic).
+        operation.cancelled_ids = [*operation.cancelled_ids, *batch_ids]
+        operation.save(update_fields=["cancelled_ids"])
+
     try:
         result = cancel_many(
             booking_ids=ids,
@@ -329,6 +388,7 @@ def bulk_confirm(request):
             still_matching=criteria_filter(form.cleaned_data, contact_ids_of(snapshot)),
             operation_id=operation.pk,
             now=now,
+            on_batch=save_progress,
         )
         cancelled = result.cancelled
     except Exception:
@@ -370,6 +430,18 @@ def bulk_confirm(request):
 # ---------------------------------------------------------------------------
 
 
+def visible_criteria(criteria, snapshot):
+    """Critères de l'opération ; l'adresse e-mail est masquée pour un agent sans accès aux coordonnées."""
+    prefix = BulkCancellation.EMAIL_CRITERION
+    lines = []
+    for line in criteria if isinstance(criteria, list) else []:
+        text = str(line)
+        if text.startswith(prefix) and snapshot.scope == Scope.NONE:
+            text = prefix + blocklist.mask_address(text[len(prefix) :])
+        lines.append(text)
+    return lines
+
+
 @require_safe
 def bulk_result(request, pk):
     refused = refuse_unless_allowed(request)
@@ -381,18 +453,21 @@ def bulk_result(request, pk):
         raise Http404("Opération introuvable.")
     snapshot = permissions_of(request)
     now = timeutils.now()
+    # Opération interrompue ou encore en cours : l'historique des rendez-vous fait foi.
+    cancelled_ids = operation.cancelled_ids if operation.finished_at else cancelled_by_events(operation)
     bookings = (
-        Booking.objects.filter(pk__in=operation.cancelled_ids, teacher_id__in=snapshot.visible)
+        Booking.objects.filter(pk__in=cancelled_ids, teacher_id__in=snapshot.visible)
         .select_related("teacher")
         .order_by("starts_at", "pk")
     )
     context = {
         "nav_section": "bookings",
         "operation": operation,
-        "count": len(operation.cancelled_ids),
+        "criteria": visible_criteria(operation.criteria, snapshot),
+        "count": len(cancelled_ids),
         "rows": [make_row(booking, snapshot, now, with_contacts=True) for booking in bookings],
         "show_contacts_column": bool(contact_ids_of(snapshot)),
-        "can_block": is_admin and bool(operation.cancelled_ids),
+        "can_block": is_admin and bool(cancelled_ids),
         "finished": operation.finished_at is not None,
     }
     return render(request, "staff/bulk_result.html", context)

@@ -9,6 +9,7 @@ que son adresse est bloquée. Le refus est inscrit au journal de sécurité par 
 """
 
 import re
+import unicodedata
 
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
@@ -50,19 +51,58 @@ PUBLIC_PROVIDERS = frozenset(
         "aol.com",
         "proton.me",
         "protonmail.com",
+        "pm.me",
+        "aliceadsl.fr",
+        "numericable.fr",
+        "club-internet.fr",
+        "voila.fr",
+        "ymail.com",
+        "mac.com",
+        "outlook.be",
+        "hotmail.be",
+        "skynet.be",
+        "bluewin.ch",
+        "web.de",
+        "mail.com",
     }
 )
 
 
+def _ascii_domain(domain):
+    """Domaine en ASCII (« café.fr » → « xn--caf-dma.fr ») : c'est la forme sous laquelle l'e-mail part."""
+    domain = domain.strip().rstrip(".")
+    try:
+        return domain.encode("idna").decode("ascii")
+    except UnicodeError:  # étiquette vide ou trop longue : on garde le texte tel quel
+        return domain
+
+
+def normalize_email(value):
+    """Forme ENREGISTRÉE d'une adresse : Unicode normalisé (NFKC), minuscules, domaine en ASCII.
+
+    Sans cela, « x@ｅｘｅｍｐｌｅ.fr » (lettres pleine chasse) ou « x@EXEMPLE.fr. » échapperaient à la liste de
+    blocage, à la recherche par domaine et au quota par adresse, alors que l'e-mail part bien vers exemple.fr.
+    """
+    text = unicodedata.normalize("NFKC", value or "").strip().lower()
+    local, at, domain = text.rpartition("@")
+    if not at:
+        return text
+    return f"{local}@{_ascii_domain(domain)}"
+
+
 def split(email):
     """« Jean+1@Exemple.FR » → (« jean+1 », « exemple.fr »). Partie vide si l'adresse est mal formée."""
-    local, _, domain = (email or "").strip().lower().rpartition("@")
-    return local, domain.rstrip(".")
+    local, _, domain = normalize_email(email).rpartition("@")
+    return local, domain
 
 
 def canonical_address(email):
-    """Forme comparée d'une adresse : minuscules, sans la partie « +… » (jean+1@x.fr → jean@x.fr)."""
+    """Forme COMPARÉE d'une adresse : normalisée, sans guillemets ni partie « +… » (jean+1@x.fr → jean@x.fr).
+
+    « "jean"@x.fr » est délivré à jean@x.fr : les guillemets sont donc retirés avant la comparaison.
+    """
     local, domain = split(email)
+    local = local.replace('"', "").replace("\\", "")
     if not local or not domain:
         return ""
     return f"{local.split('+', 1)[0]}@{domain}"
@@ -73,8 +113,8 @@ def domain_of(email):
 
 
 def normalize_domain(value):
-    """« @Exemple.FR. » → « exemple.fr » (sans vérification : voir clean_value)."""
-    return (value or "").strip().lower().lstrip("@").rstrip(".")
+    """« @Exemple.FR. » → « exemple.fr », en ASCII (sans vérification : voir clean_value)."""
+    return _ascii_domain(unicodedata.normalize("NFKC", value or "").strip().lower().lstrip("@"))
 
 
 def domain_suffixes(domain):

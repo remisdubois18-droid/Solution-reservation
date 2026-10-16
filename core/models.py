@@ -403,6 +403,10 @@ class BulkCancellation(models.Model):
     journaux (durée de conservation des journaux).
     """
 
+    # Début de la ligne de critère qui cite une adresse e-mail : masquée à l'affichage pour un agent sans accès
+    # aux coordonnées, effacée par le droit à l'effacement (notifications.services.erase_personal_data).
+    EMAIL_CRITERION = "Adresse e-mail\u00a0: "
+
     key = models.CharField(max_length=64, unique=True, editable=False)
     created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_index=True)

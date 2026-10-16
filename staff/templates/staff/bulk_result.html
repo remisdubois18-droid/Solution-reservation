@@ -11,7 +11,7 @@
       <div><dt>Familles prévenues</dt><dd>{% if operation.notify_family %}Oui, par e-mail{% else %}Non{% endif %}</dd></div>
       <div><dt>Rendez-vous sélectionnés</dt><dd>{{ operation.requested }}</dd></div>
       <div><dt>Non annulés</dt><dd>{{ operation.skipped }}{% if operation.skipped %} (déjà annulés, commencés ou modifiés entre-temps){% endif %}</dd></div>
-      <div><dt>Critères</dt><dd>{% for line in operation.criteria %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% empty %}aucun{% endfor %}</dd></div>
+      <div><dt>Critères</dt><dd>{% for line in criteria %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% empty %}aucun{% endfor %}</dd></div>
     </dl>
     {% if not finished %}<div class="inline-warning">Lancez une nouvelle recherche avec les mêmes critères pour annuler les rendez-vous restants.</div>{% endif %}
     <div class="button-row end mt20">

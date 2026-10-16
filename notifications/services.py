@@ -855,6 +855,11 @@ def erase_personal_data(*, reference=None, email=None, cancel_future=False, now=
         )
     report = PurgeReport()
     with transaction.atomic():
+        # Ordre des verrous de l'application : PROFESSEURS (par identifiant) puis RENDEZ-VOUS (par identifiant).
+        # Verrouiller les rendez-vous un à un par date pourrait interbloquer avec une annulation en masse.
+        teacher_ids = Booking.objects.filter(pk__in=ids).values_list("teacher_id", flat=True).distinct()
+        list(Teacher.objects.select_for_update().filter(pk__in=list(teacher_ids)).order_by("pk"))
+        list(Booking.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("pk"))
         for booking_id in ids:
             booking = Booking.objects.select_for_update().get(pk=booking_id)
             if booking.status == Booking.Status.CONFIRMED and booking.ends_at > now:
@@ -869,8 +874,20 @@ def erase_personal_data(*, reference=None, email=None, cancel_future=False, now=
                     {"motif": "[effacé]"},
                 )
             _anonymize_booking(booking, report, now, site.retention_months)
+        if email:
+            _erase_bulk_criteria(email)
         log_event("erase_personal_data", bookings=report.bookings, cancelled_future=len(upcoming))
     return report
+
+
+def _erase_bulk_criteria(email):
+    """Retire l'adresse des critères des annulations en masse (EF-23) qui la citent."""
+    line = BulkCancellation.EMAIL_CRITERION + email.strip().lower()
+    for operation in BulkCancellation.objects.filter(criteria__contains=[line]):
+        operation.criteria = [
+            BulkCancellation.EMAIL_CRITERION + "[effacée]" if item == line else item for item in operation.criteria
+        ]
+        operation.save(update_fields=["criteria"])
 
 
 def _delete_old_logs(report, now, site):

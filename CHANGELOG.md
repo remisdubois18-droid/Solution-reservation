@@ -31,6 +31,14 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   réservations en ligne et des déplacements par lien personnel, tracé au journal. Blocage proposé depuis le résultat
   d'une annulation en masse.
 
+### Modifié
+
+- Les adresses e-mail des nouvelles réservations sont enregistrées sous forme normalisée (Unicode NFKC, minuscules,
+  domaine en ASCII) : le quota par adresse, la recherche et la liste de blocage ne peuvent plus être contournés par
+  des lettres « pleine chasse » ou un domaine accentué.
+- L'effacement à la demande (`erase_personal_data`) verrouille les professeurs puis les rendez-vous par identifiant
+  (même ordre que le reste de l'application) et retire l'adresse des critères des annulations en masse.
+
 ### Mise à jour
 
 - Migration `core/0003_blocage_annulation_masse` : création de deux tables (`BulkCancellation`, `BlockedEmail`),

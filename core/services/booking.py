@@ -221,7 +221,7 @@ def create_booking(*, teacher_id, starts_at, student, idempotency_key=None, acto
             slot = availability.find_slot(teacher, starts_at, now=now, settings=settings)
             if slot is None:
                 raise SlotUnavailable()
-            email = student.email.strip().lower()
+            email = blocklist.normalize_email(student.email)
             if settings.max_active_bookings_per_email:
                 active = Booking.objects.filter(
                     email=email, status=Booking.Status.CONFIRMED, starts_at__gt=now
@@ -398,6 +398,7 @@ def cancel_many(
     operation_id=None,
     now=None,
     batch_size=BULK_BATCH_SIZE,
+    on_batch=None,
 ):
     """Annule une liste de rendez-vous en une opération (réservations parasites, par exemple).
 
@@ -410,6 +411,7 @@ def cancel_many(
       conformes aux critères de recherche (`still_matching`, un objet Q) : un rendez-vous déplacé ou modifié
       entre-temps hors des critères n'est pas annulé, il est compté dans `skipped`.
     - Idempotent : un rendez-vous déjà annulé est simplement ignoré.
+    - `on_batch(ids)` est appelé après chaque lot validé (suivi de l'avancement par la vue).
     - Pour chaque rendez-vous : historique (avec le numéro de l'opération), liens personnels révoqués, e-mails
       encore en attente pour la famille annulés (confirmation, rappel…), e-mail d'annulation seulement si
       `notify_family` (sans citer le motif si `hide_reason`). Les professeurs ne reçoivent pas un e-mail par
@@ -452,7 +454,9 @@ def cancel_many(
                 )
                 if tokens.revoke_links(booking):
                     record_event(booking, actor, BookingEvent.Action.LINK_REVOKED, changes)
-            cancelled.extend(ids)
+        cancelled.extend(ids)
+        if on_batch is not None:
+            on_batch(ids)
     done = set(cancelled)
     return BulkResult(cancelled=cancelled, skipped=[pk for pk in wanted if pk not in done])
 

@@ -39,6 +39,19 @@ class RuleTests(TestCase):
         self.assertIsNone(blocklist.find_rule("x@nospam.example"))
         self.assertIsNone(blocklist.find_rule("spam.example@autre.fr"))
 
+    def test_contournements_unicode_et_guillemets(self):
+        """Lettres pleine chasse, domaine Unicode, guillemets : l'e-mail partirait vers l'adresse bloquée."""
+        domain_rule = block(Kind.DOMAIN, "exemple.fr")
+        address_rule = block(Kind.ADDRESS, "jean@autre.fr")
+        unicode_rule = block(Kind.DOMAIN, "Café.fr")
+        self.assertEqual(unicode_rule.value, "xn--caf-dma.fr")
+        self.assertEqual(blocklist.find_rule("x@ｅｘｅｍｐｌｅ.fr"), domain_rule)
+        self.assertEqual(blocklist.find_rule("x@exemple.ｆｒ"), domain_rule)
+        self.assertEqual(blocklist.find_rule('"jean"@autre.fr'), address_rule)
+        self.assertEqual(blocklist.find_rule('"jean+x"@AUTRE.fr'), address_rule)
+        self.assertEqual(blocklist.find_rule("x@CAFÉ.fr"), unicode_rule)
+        self.assertEqual(blocklist.normalize_email(" X@ｅｘｅｍｐｌｅ.FR "), "x@exemple.fr")
+
     def test_valeurs_invalides(self):
         for kind, value in [
             (Kind.ADDRESS, "pas une adresse"),
@@ -72,6 +85,17 @@ class BookingServiceTests(TestCase):
         self.assertEqual(caught.exception.message, "Réservation impossible en ligne. Contactez le conservatoire.")
         self.assertNotIn("bloqu", caught.exception.message)
         self.assertEqual(Booking.objects.count(), 0)
+
+    def test_adresse_enregistree_sous_forme_normalisee(self):
+        booking, _ = create_booking(
+            teacher_id=self.teacher.pk, starts_at=self.slot, student=self.student("Léa@Ｅｘａｍｐｌｅ.Fr")
+        )
+        self.assertEqual(booking.email, "léa@example.fr")
+        with self.assertRaises(AddressBlocked):
+            block(Kind.DOMAIN, "spam.example")
+            create_booking(
+                teacher_id=self.teacher.pk, starts_at=self.slot.replace(hour=15), student=self.student("a@ｓｐａｍ.example")
+            )
 
     def test_un_agent_peut_saisir_le_rendez_vous(self):
         block(Kind.ADDRESS, "famille@spam.example")

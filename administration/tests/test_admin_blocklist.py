@@ -1,6 +1,7 @@
 """Liste de blocage (EF-24) : administration des adresses et des domaines, blocage depuis une annulation."""
 
 import datetime as dt
+import re
 from html import unescape
 
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
@@ -101,14 +102,22 @@ class FromOperationTests(AdminTestCase):
         self.assertIn("robot@spam.example", html)
         self.assertNotIn("robot+1@", html)
         self.assertIn("gmail.com (messagerie grand public)", html)
-        self.assertRegex(html, r'name="domains" value="1"[^>]*checked')  # spam.example
-        self.assertNotRegex(html, r'name="domains" value="0"[^>]*checked')  # gmail.com
+        # Aucun domaine n'est coché d'office (un lot frauduleux réutilise souvent de vraies adresses).
+        self.assertNotRegex(html, r'name="domains" value="[0-9a-f]+"[^>]*checked')
+        self.assertEqual(len(re.findall(r'name="addresses" value="[0-9a-f]{24}"[^>]*checked', html)), 3)
+        # Les valeurs des cases ne sont ni des positions ni des adresses en clair.
+        self.assertNotIn('value="robot@spam.example"', html)
         self.assertIn("Annulation en masse n°", html)
 
+    def keys(self, response, name):
+        return re.findall(rf'name="{name}" value="([0-9a-f]{{24}})"', response.content.decode())
+
     def test_blocage_de_la_selection(self):
+        page = self.client.get(url("blocklist_from_operation", pk=self.operation.pk))
+        addresses, domains = self.keys(page, "addresses"), self.keys(page, "domains")  # domaines : gmail, spam
         response = self.client.post(
             url("blocklist_from_operation", pk=self.operation.pk),
-            {"addresses": ["0", "1", "2"], "domains": ["1"], "reason": "Annulation 1"},
+            {"addresses": addresses, "domains": [domains[1]], "reason": "Annulation 1"},
         )
         self.assertRedirects(response, url("blocklist"), fetch_redirect_response=False)
         self.assertEqual(
@@ -122,14 +131,24 @@ class FromOperationTests(AdminTestCase):
         response = self.client.get(url("blocklist_from_operation", pk=self.operation.pk))
         self.assertNotContains(response, 'name="addresses"')
         self.assertContains(response, "gmail.com (messagerie grand public)")
+        gmail = self.keys(response, "domains")[0]
         self.client.post(
-            url("blocklist_from_operation", pk=self.operation.pk), {"domains": ["0"], "confirm_public": "on"}
+            url("blocklist_from_operation", pk=self.operation.pk), {"domains": [gmail], "confirm_public": "on"}
         )
         response = self.client.get(url("blocklist_from_operation", pk=self.operation.pk))
         self.assertContains(response, "Rien à bloquer")
 
+    def test_double_envoi_ne_bloque_pas_ce_qui_n_a_pas_ete_coche(self):
+        page = self.client.get(url("blocklist_from_operation", pk=self.operation.pk))
+        first_address = self.keys(page, "addresses")[0]  # autre@spam.example
+        for _ in range(2):
+            self.client.post(url("blocklist_from_operation", pk=self.operation.pk), {"addresses": [first_address]})
+        self.assertEqual(list(BlockedEmail.objects.values_list("value", flat=True)), ["autre@spam.example"])
+
     def test_domaine_grand_public_et_choix_invalides(self):
-        response = self.client.post(url("blocklist_from_operation", pk=self.operation.pk), {"domains": ["0"]})
+        page = self.client.get(url("blocklist_from_operation", pk=self.operation.pk))
+        gmail = self.keys(page, "domains")[0]
+        response = self.client.post(url("blocklist_from_operation", pk=self.operation.pk), {"domains": [gmail]})
         self.assertIn("messagerie grand public", unescape(response.content.decode()))
         response = self.client.post(url("blocklist_from_operation", pk=self.operation.pk), {"addresses": ["99"]})
         self.assertEqual(response.status_code, 200)

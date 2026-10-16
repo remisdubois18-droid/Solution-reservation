@@ -89,7 +89,7 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 | Application, tentatives de réservation | 20 / heure / adresse | message, journal |
 | Application, ouverture de lien personnel | 60 / 10 min / adresse ; liens invalides : 8 / 10 min / adresse ; modifications par lien : 20 / heure | message, journal |
 | Application, défi anti-robot | 120 / 10 min / adresse (les adresses IPv6 sont regroupées par bloc /64, aussi dans nginx) | 429 |
-| Application, agents | 120 écritures et 30 créations / 10 min / compte ; 10 annulations en masse / 10 min / compte (500 rendez-vous au plus chacune) ; 30 actions de messagerie / heure (administration) | message, journal |
+| Application, agents | 120 écritures et 30 créations / 10 min / compte ; 10 annulations en masse / 10 min / compte (500 rendez-vous au plus chacune), au plus 1 000 rendez-vous annulés et 300 familles prévenues par heure et par compte ; 30 actions de messagerie / heure (administration) | message, journal |
 
 Les adresses sont les **adresses réelles** des visiteurs (en-tête `X-Forwarded-For` reçu d'un proxy de confiance
 seulement, `RESCO_TRUSTED_PROXIES`). **Anti-robot invisible** (preuve de travail au format ALTCHA, sans service
@@ -108,9 +108,12 @@ qu'une adresse est bloquée) et tracé au journal (numéro de la règle, jamais 
 | Un gestionnaire annule hors de son périmètre | Recherche, récapitulatif et confirmation limités aux professeurs **gérés** ; sélection du navigateur jamais crue : revérifiée sous verrou (périmètre, statut, critères) |
 | Deviner une adresse par la recherche | Critères e-mail et domaine réservés aux agents habilités aux coordonnées ; affichage selon l'habilitation |
 | Double clic, rechargement, envois simultanés | Clé d'opération unique (contrainte en base) : la même opération n'est jamais lancée deux fois |
-| Interblocage avec un déplacement ou une réservation | Même ordre de verrous que le reste de l'application (professeurs puis rendez-vous), lots de 100 transactions courtes |
+| Interblocage avec un déplacement, une réservation ou un effacement à la demande | Même ordre de verrous partout (professeurs puis rendez-vous, par identifiant ; l'effacement à la demande suit désormais cet ordre), lots de 100 en transactions courtes |
 | Compte d'agent détourné qui vide l'agenda | Réservé aux gestionnaires et administrateurs, double authentification, limite de débit, journal de sécurité, historique de chaque rendez-vous ; une annulation reste définitive (pas de restauration automatique) |
-| Bloquer par erreur une messagerie grand public | Confirmation explicite demandée ; jamais cochée d'office depuis une annulation |
+| Bloquer par erreur une messagerie grand public | Confirmation explicite demandée ; aucun domaine coché d'office depuis une annulation (un lot frauduleux réutilise souvent de vraies adresses) |
+| Contourner la liste par l'écriture de l'adresse | Adresses normalisées avant enregistrement et comparaison : Unicode (NFKC, lettres pleine chasse), minuscules, domaine en ASCII (IDNA), guillemets et partie « +… » retirés pour la comparaison |
+| Écrire « réservation frauduleuse » à une personne dont l'adresse a été usurpée | Si les familles sont prévenues malgré tout, l'e-mail ne cite pas ce motif |
+| Opération coupée en cours (délai du serveur) | Chaque lot est validé séparément et l'avancement enregistré : la page de résultat montre ce qui a été annulé ; une nouvelle recherche retrouve le reste |
 
 ### 3.5 Lien personnel des familles (EF-06)
 
