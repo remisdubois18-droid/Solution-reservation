@@ -60,7 +60,8 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv curl openssh-client
           # nginx : core.tests.test_nginx_journal_erreurs lance un vrai nginx avec les fichiers de deploy/nginx/
           # (aucun jeton dans le journal d'erreurs). Le paquet ne démarre aucun service dans le conteneur.
-          apt-get install -y --no-install-recommends nginx
+          # nftables et openssl : scripts/tests/test_assistant.sh fait valider par eux le pare-feu et les certificats.
+          apt-get install -y --no-install-recommends nginx nftables openssl
 
       - name: Récupération du code
         uses: actions/checkout@v4
@@ -92,6 +93,10 @@ jobs:
 
       - name: Retour arrière et mise à jour (refus des données avant l'arrêt du site, clé après la sauvegarde)
         run: scripts/tests/test_retour_et_mise_a_jour.sh
+
+      # Fonctions de l'assistant seulement : rien n'est installé (nginx et nft valident les fichiers produits s'ils sont là).
+      - name: Assistant d'installation (fichier de réponses, mot de passe du relais, pare-feu, supervision, certificats)
+        run: scripts/tests/test_assistant.sh
 
       - name: Configuration de production (manage.py check --deploy, variables factices)
         run: scripts/check_deploy.sh .venv/bin/python

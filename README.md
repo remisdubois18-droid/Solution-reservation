@@ -95,7 +95,8 @@ staff/               espace agents : agenda, réservations, notifications
 administration/      comptes, professeurs, listes, paramètres, plannings, intégration, journal de sécurité
 notifications/       file d'e-mails, rappels, récapitulatifs, purge RGPD (commandes planifiées)
 reports/             rapports standard, générateur de rapports, exports
-deploy/              installation et exploitation : install.sh, upgrade.sh, rollback.sh,
+deploy/              installation et exploitation : assistant.sh (installe tout, en posant les questions),
+                     install.sh, upgrade.sh, rollback.sh,
                      systemd/ (services et minuteurs), nginx/ (configuration), env/ (modèle de configuration)
 scripts/             backup.sh, restore.sh, build_release.sh, check_deploy.sh, manage.sh, lib/,
                      banc-ldap/ (banc OpenLDAP de test, jamais en production ni dans l'archive d'installation)
@@ -116,6 +117,7 @@ statiques (`static/<application>/`).
 
 | Pour qui | Document |
 |---|---|
+| Mise en service, sans être développeur | [**Installation pas à pas**](docs/exploitation/installation-pas-a-pas.md) : une commande, `sudo ./deploy/assistant.sh`, installe tout |
 | Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) · [Signature des livraisons](docs/exploitation/signature.md) · [Connexion par l'annuaire (facultative)](docs/exploitation/annuaire-ldap.md) · [Connexion par le compte Microsoft (facultative)](docs/exploitation/connexion-oidc.md) |
 | Développeur qui reprend le projet | [Guide de reprise](docs/reprise-developpeur.md) |
 | Utilisateurs | [Familles](docs/utilisateur/guide-famille.md) · [Professeurs](docs/utilisateur/guide-professeur.md) · [Gestionnaires](docs/utilisateur/guide-gestionnaire.md) · [Administrateur](docs/utilisateur/guide-administrateur.md) |

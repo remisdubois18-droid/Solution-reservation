@@ -25,6 +25,18 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **Assistant d'installation** (`deploy/assistant.sh`) et procédure pas à pas pour non-développeurs
+  (`docs/exploitation/installation-pas-a-pas.md`) : une seule commande installe tout sur un Debian 13 neuf. Questions
+  à l'écran, ou fichier de réponses pour une installation sans question (`--modele`, `--reponses`) ; récapitulatif à
+  confirmer avant toute modification. Il prépare le système (heure synchronisée, mises à jour de sécurité
+  automatiques, pare-feu nftables limité à SSH depuis le réseau d'administration, 80 et 443), met en place le
+  certificat de la DSI (contrôlé : nom, clé, expiration) ou Let's Encrypt, lance `deploy/install.sh`, renseigne le
+  relais d'envoi, autorise la supervision sur `/sante`, crée le premier administrateur, puis vérifie
+  automatiquement le résultat. Garde-fous : pare-feu refusé si l'opérateur est connecté hors du réseau
+  d'administration, puis retiré sans confirmation d'une seconde connexion SSH dans les 3 minutes ; pare-feu existant
+  de la DSI jamais remplacé ; fichier de réponses refusé s'il contient un mot de passe lisible par d'autres comptes ;
+  mot de passe du relais écrit pour être relu à l'identique par systemd. Journal sans mot de passe dans
+  `/root/resco-assistant-<date>.log`. Test : `scripts/tests/test_assistant.sh` (ajouté à la CI).
 - **Données personnelles (RGPD) dans l'administration** (EF-25, limite n° 8 de `docs/securite/mesures.md`) : page
   « Données personnelles (RGPD) », réservée aux administrateurs ayant l'habilitation « toutes les coordonnées ».
   Recherche par référence de rendez-vous ou adresse e-mail exacte (en POST, limitée à 30 par heure), aperçu sans effet
@@ -156,6 +168,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Modifié
 
+- `set_env_value` (écriture d'une ligne de `/etc/resco/resco.env`) passe de `deploy/install.sh` à
+  `scripts/lib/common.sh`, pour servir aussi à l'assistant d'installation. Comportement inchangé.
 - **Effacement à la demande** (`erase_personal_data`, commande et page) : la sélection est relue sous verrou (une
   réservation faite pendant l'effacement le fait refuser, rien n'est modifié) ; l'adresse IP des événements de la
   famille liés aux rendez-vous effacés est retirée du journal de sécurité ; le texte des récapitulatifs de professeur

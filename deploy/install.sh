@@ -156,19 +156,6 @@ install -d -m 0700 -o "$RESCO_USER" -g "$RESCO_USER" "$RESCO_BACKUP_DIR"
 # =============================================================================
 step "4/9 Configuration (/etc/resco/resco.env)"
 # =============================================================================
-# set_env_value CLE VALEUR : remplace la ligne CLE=… (ou l'ajoute) sans interpréter la valeur.
-set_env_value() {
-    local tmp
-    tmp="$(mktemp "$RESCO_ETC/.resco.env.XXXXXX")"
-    K="$1" V="$2" awk 'BEGIN { FS = "=" }
-        $1 == ENVIRON["K"] { print ENVIRON["K"] "=" ENVIRON["V"]; found = 1; next }
-        { print }
-        END { if (!found) print ENVIRON["K"] "=" ENVIRON["V"] }' "$RESCO_ENV_FILE" >"$tmp"
-    chown root:"$RESCO_USER" "$tmp"
-    chmod 0640 "$tmp"
-    mv -f -- "$tmp" "$RESCO_ENV_FILE"
-}
-
 ENV_CREATED=0
 if [[ ! -f "$RESCO_ENV_FILE" ]]; then
     ENV_CREATED=1

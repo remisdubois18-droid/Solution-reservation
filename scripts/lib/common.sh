@@ -136,6 +136,20 @@ ensure_generated_key() {
     return 0
 }
 
+# set_env_value CLE VALEUR : remplace la ligne CLE=… de /etc/resco/resco.env (ou l'ajoute) sans interpréter la
+# valeur, en gardant le propriétaire root:resco et les droits 0640. Utilisée par deploy/install.sh et deploy/assistant.sh.
+set_env_value() {
+    local tmp
+    tmp="$(mktemp "$(dirname "$RESCO_ENV_FILE")/.resco.env.XXXXXX")"
+    K="$1" V="$2" awk 'BEGIN { FS = "=" }
+        $1 == ENVIRON["K"] { print ENVIRON["K"] "=" ENVIRON["V"]; found = 1; next }
+        { print }
+        END { if (!found) print ENVIRON["K"] "=" ENVIRON["V"] }' "$RESCO_ENV_FILE" >"$tmp"
+    chown root:"$RESCO_USER" "$tmp"
+    chmod 0640 "$tmp"
+    mv -f -- "$tmp" "$RESCO_ENV_FILE"
+}
+
 # Prépare les variables PG* de libpq à partir des réglages de l'application, pour que pg_dump,
 # pg_restore et psql se connectent exactement comme Django (socket Unix par défaut).
 export_pg_environment() {
