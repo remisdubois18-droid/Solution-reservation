@@ -1551,6 +1551,7 @@ EVENT_LABELS = {
     "personal_confirm": "Réservation confirmée par la famille",
     "public_confirmation_resent": "Demande de confirmation renvoyée",
     "booking_confirmation_expired": "Réservations non confirmées annulées",
+    "booking_confirmation_extended": "Réservations en attente : nouvelle échéance après une restauration",
 }
 
 DETAIL_LABELS = {

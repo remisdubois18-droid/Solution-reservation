@@ -13,8 +13,9 @@
 #       Remplace la base de l'application par la sauvegarde (après un incident). L'application
 #       est arrêtée, l'ancienne base est CONSERVÉE sous un autre nom (jamais supprimée par ce
 #       script), la sauvegarde est restaurée, les migrations sont appliquées, la file d'e-mails
-#       est neutralisée, la clé de la double authentification est contrôlée (avertissement si elle
-#       n'ouvre pas les secrets de la sauvegarde), l'application est redémarrée et /sante est contrôlé.
+#       est neutralisée, les réservations en attente de confirmation reçoivent une nouvelle échéance,
+#       la clé de la double authentification est contrôlée (avertissement si elle n'ouvre pas les
+#       secrets de la sauvegarde), l'application est redémarrée et /sante est contrôlé.
 #
 # Options :
 #   --incident-a "2026-10-15 08:30"  instant de l'incident, si vous le connaissez. Par défaut : MAINTENANT
@@ -27,6 +28,11 @@
 # peut-être déjà envoyé des messages (confirmations, rappels) encore « en attente » dans la
 # sauvegarde. Sans précaution, la base restaurée les enverrait une seconde fois aux familles.
 # La commande neutralize_mail_queue annule ces messages (EF-16).
+#
+# Pourquoi une nouvelle échéance (confirmation par e-mail, EF-27) : une réservation confirmée
+# après la sauvegarde est de nouveau « en attente » dans la base restaurée, échéance souvent
+# passée. La commande extend_unconfirmed lui donne 24 heures AVANT que les minuteurs repartent ;
+# sinon leur premier passage l'annulerait sans prévenir la famille, qui a reçu la confirmation.
 #
 # Doit être lancé en root sur le serveur. Prévoyez quelques minutes d'indisponibilité en
 # mode --remplacer.
@@ -160,6 +166,10 @@ post_restore() {
     RESCO_DB_NAME="$db" manage_in "$CURRENT" migrate --noinput
     step "Neutralisation de la file d'e-mails avant $BEFORE_ISO"
     RESCO_DB_NAME="$db" manage_in "$CURRENT" neutralize_mail_queue --before "$BEFORE_ISO" --yes
+    # Ici, avant le redémarrage des minuteurs (en fin de script) : voir l'en-tête. Un échec arrête la restauration
+    # (et, avec --remplacer, remet l'ancienne base), comme celui de la neutralisation.
+    step "Nouvelle échéance des réservations en attente de confirmation (24 heures)"
+    RESCO_DB_NAME="$db" manage_in "$CURRENT" extend_unconfirmed --yes
     # La clé RESCO_TOTP_KEY n'est PAS dans la sauvegarde (elle est dans /etc/resco/resco.env) : avec une autre clé,
     # la restauration « réussit » et /sante répond, mais aucun agent ne peut plus entrer son code. On avertit sans
     # bloquer (la base restaurée reste utilisable : la bonne clé peut être remise ensuite). Dans un « if » : un échec

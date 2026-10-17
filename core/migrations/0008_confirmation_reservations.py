@@ -13,12 +13,32 @@ from django.utils import timezone
 # Réversible. Au retour arrière, une ancienne version ne connaît pas le statut « pending » : les réservations
 # encore en attente sont d'abord annulées (elles libèrent leur créneau, rien n'est envoyé), puis les colonnes
 # sont retirées.
+# Nouvelle mise à jour après un retour arrière : les réservations jamais confirmées sont reconnues à leur motif
+# d'annulation et retrouvent leur marque (voir forwards).
 
 EXPIRED_REASON = "Réservation non confirmée (retour à une version sans confirmation par e-mail)"
+# Motif posé par l'expiration (core.services.confirmation.EXPIRED_REASON, recopié : une migration ne dépend pas du
+# code de l'application, qui peut changer).
+SERVICE_EXPIRED_REASON = "Réservation non confirmée dans le délai"
 
 
 def forwards(apps, schema_editor):
-    """Rien à faire à l'aller : aucune réservation existante n'est soumise à la confirmation."""
+    """Remet la marque « jamais confirmée » (confirm_by renseigné, confirmed_at vide) perdue au retour arrière.
+
+    À la première mise à jour, aucune réservation n'a ces motifs : rien ne change. Après un retour arrière puis une
+    nouvelle mise à jour, les colonnes recréées sont vides : sans cela, les réservations expirées (ou annulées par
+    le retour arrière) redeviendraient des annulations ordinaires, gardées 12 mois au lieu de 30 jours (purge
+    _anonymize_unconfirmed_bookings) et comptées de nouveau dans les rapports. confirm_by = cancelled_at : l'échéance
+    exacte est perdue, l'instant de l'annulation en est la meilleure approximation. Les réservations jamais
+    confirmées annulées par un agent (motif libre) ne sont pas reconnaissables : voir mise-a-jour.md, §14.
+    """
+    Booking = apps.get_model("core", "Booking")
+    Booking.objects.filter(
+        status="cancelled",
+        cancellation_reason__in=[SERVICE_EXPIRED_REASON, EXPIRED_REASON],
+        cancelled_at__isnull=False,
+        confirm_by__isnull=True,
+    ).update(confirm_by=models.F("cancelled_at"), confirmed_at=None)
 
 
 def cancel_pending(apps, schema_editor):

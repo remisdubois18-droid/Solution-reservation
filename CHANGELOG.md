@@ -145,11 +145,14 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   habituel à la famille et notification au professeur. Avant : ni notification, ni rappel, ni récapitulatif. Sans
   confirmation à temps, la réservation est annulée par le minuteur `run_scheduled` (étape 0) et l'historique le note ;
   la famille qui clique trop tard peut réserver de nouveau le même créneau s'il est libre. Page « Vérifiez votre boîte
-  e-mail » avec nouvel envoi limité (une fois toutes les 2 minutes, 3 au plus). Les rendez-vous saisis par un agent ne
+  e-mail » avec nouvel envoi limité (une fois toutes les 2 minutes, 3 au plus par réservation, 10 demandes par heure et
+  par adresse IP, 5 envois réels par 24 heures vers une même adresse e-mail). Les rendez-vous saisis par un agent ne
   sont jamais soumis. Agents : statut et filtre « En attente de confirmation », déplacement et annulation sans e-mail
   (annulation en masse et fermetures comprises), présence refusée avant confirmation. Rapport « Confirmation par
   e-mail » (taux de confirmation) ; les réservations jamais confirmées sont exclues des autres rapports et anonymisées
-  30 jours après leur annulation. Commande `expire_unconfirmed` (diagnostic, `--dry-run`).
+  30 jours après leur annulation. Commande `expire_unconfirmed` (diagnostic, `--dry-run`). Après une restauration,
+  `restore.sh` donne 24 heures aux réservations en attente (commande `extend_unconfirmed`) avant de relancer les
+  minuteurs.
 
 ### Modifié
 
@@ -220,6 +223,19 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     bloquer, si elle n'ouvre pas les secrets de la sauvegarde (avant : restauration « réussie », agents bloqués) ;
   - le faux fournisseur OpenID Connect des tests (`e2e/faux_fournisseur_oidc.py`) n'est plus livré dans l'archive
     d'installation (il reste dans l'archive source) ; la construction refuse tout fichier livré qui importe des tests.
+- Revue de la fusion des chantiers E, F et G (confirmation par e-mail) :
+  - nouvel envoi de la demande de confirmation : le plafond de 5 envois par 24 heures vers une même adresse n'est plus
+    entamé par les demandes refusées (« patientez », plus aucun envoi possible). Des clics répétés sur une réservation
+    faite avec l'adresse d'une famille ne lui refusent plus le renvoi pour sa vraie réservation ;
+  - une famille qui renvoie « Confirmer ma réservation » après l'annulation d'une réservation déjà confirmée (second
+    onglet) ne lit plus « Votre réservation est déjà confirmée » au-dessus d'une page qui annonce l'annulation ;
+  - restauration avec la confirmation activée : `restore.sh` (les deux modes) donne une nouvelle échéance de 24 heures
+    aux réservations en attente **avant** de relancer les minuteurs (commande `extend_unconfirmed`). Avant, une
+    réservation confirmée après la sauvegarde était annulée sans prévenir personne au premier passage du minuteur, et
+    la consigne manuelle de la documentation arrivait trop tard (`docs/exploitation/sauvegarde-restauration.md`, §6) ;
+  - nouvelle mise à jour après un retour arrière de la migration 0008 : les réservations expirées (ou annulées par le
+    retour arrière) retrouvent leur marque « jamais confirmée » (anonymisation 30 jours après l'annulation, hors des
+    rapports existants) au lieu d'être gardées 12 mois.
 
 ### Sécurité
 
@@ -291,6 +307,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   colonnes facultatives sur les rendez-vous, deux paramètres avec valeurs par défaut en base, un index partiel). Au
   retour arrière, les réservations encore en attente de confirmation sont annulées (sans e-mail) : désactiver le
   paramètre le temps du délai avant un retour arrière (`docs/exploitation/mise-a-jour.md`, §14). Rien à configurer.
+  Nouvelle mise à jour après un retour arrière : les réservations expirées ou annulées par le retour arrière
+  retrouvent leur marque « jamais confirmée » ; celles qu'un agent a annulées avant confirmation (motif libre) ne sont
+  pas reconnaissables et suivent la conservation ordinaire (12 mois), sauf effacement à la main
+  (`erase_personal_data --reference`).
   Export complet : colonnes `confirm_by` et `confirmed_at` ajoutées en fin de `rendez-vous.csv` (format inchangé).
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.

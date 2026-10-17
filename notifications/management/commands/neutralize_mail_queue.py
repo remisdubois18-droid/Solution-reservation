@@ -4,8 +4,9 @@ Usage :
     python manage.py neutralize_mail_queue --before 2026-10-15T08:30:00+02:00 [--yes]
 
 Procédure de restauration : 1) arrêter les minuteurs ; 2) restaurer la base ;
-3) lancer cette commande avec l'instant de l'incident ; 4) redémarrer les
-minuteurs. Les messages « en attente » créés avant cet instant ont peut-être
+3) lancer cette commande avec l'instant de l'incident ; 4) lancer
+extend_unconfirmed (confirmation par e-mail) ; 5) redémarrer les minuteurs.
+scripts/restore.sh fait tout cela. Les messages « en attente » créés avant cet instant ont peut-être
 déjà été expédiés par l'ancien serveur : ils sont annulés pour ne pas être
 envoyés une seconde fois. Il en va de même des rappels et récapitulatifs qui ont
 pu partir avant l'incident (voir services.neutralize_queue).
@@ -61,7 +62,10 @@ class Command(BaseCommand):
             f"{report.reminders} rappel(s) et {report.digests} récapitulatif(s) peut-être déjà envoyés "
             "ne seront pas recréés."
         )
-        self.stdout.write("Vous pouvez redémarrer les minuteurs.")
+        self.stdout.write(
+            "Lancez ensuite extend_unconfirmed (réservations en attente de confirmation), "
+            "puis redémarrez les minuteurs."
+        )
 
     @staticmethod
     def confirmed():

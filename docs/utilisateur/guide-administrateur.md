@@ -617,8 +617,14 @@ seul au bout du délai (30 minutes par défaut).
   nouvelle demande de confirmation part à la nouvelle adresse), ou « Envoyer un nouveau lien ». Si l'échéance est trop
   proche, annulez la réservation en attente et saisissez le rendez-vous vous-même (une saisie par un agent n'est
   jamais soumise à la confirmation).
+- Renvoi par la famille (bouton « Renvoyer l'e-mail » de la page « Vérifiez votre boîte e-mail ») : une fois toutes
+  les 2 minutes, 3 fois au plus par réservation, et **5 envois par 24 heures vers une même adresse e-mail**, toutes
+  réservations confondues (pour ne pas inonder la boîte d'un tiers dont l'adresse aurait été saisie plusieurs fois).
+  Au-delà, la famille lit « Vous ne pouvez plus demander de nouvel envoi pour le moment » : c'est la limite, pas une
+  panne. Vérifiez l'adresse, puis utilisez « Envoyer un nouveau lien » depuis la fiche (non concerné par ces limites).
 - Journal de sécurité : « Réservation confirmée par la famille », « Demande de confirmation renvoyée »,
-  « Réservations non confirmées annulées » (une ligne par passage du minuteur, avec le nombre).
+  « Réservations non confirmées annulées » (une ligne par passage du minuteur, avec le nombre), « Réservations en
+  attente : nouvelle échéance après une restauration » (voir sauvegarde-restauration.md, §6).
 - Rapport **« Confirmation par e-mail »** : confirmées, délai dépassé, annulées avant confirmation, en attente, taux de
   confirmation. Les réservations jamais confirmées ne sont comptées dans aucun autre rapport.
 - Données : une réservation jamais confirmée puis annulée est **anonymisée 30 jours après** (au lieu de la durée de

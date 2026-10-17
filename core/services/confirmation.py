@@ -34,7 +34,8 @@ Règles
 import datetime as dt
 import logging
 
-from django.db import transaction
+from django.db import models, transaction
+from django.db.models.functions import Least
 
 from core import security, timeutils
 from core.models import Booking, BookingEvent, OutboundEmail
@@ -48,12 +49,14 @@ EXPIRED_REASON = "Réservation non confirmée dans le délai"
 MAX_RESENDS = 3
 # Réservations traitées par transaction lors de l'expiration (les verrous ne sont jamais gardés longtemps).
 EXPIRE_BATCH_SIZE = 100
+# Délai donné aux réservations en attente après une restauration de sauvegarde (voir extend_after_restore).
+RESTORE_GRACE_HOURS = 24
 
 # Résultat d'une tentative de confirmation (voir confirm).
 CONFIRMED = "confirmed"  # confirmée à l'instant
-ALREADY_CONFIRMED = "already"  # déjà confirmée (double clic, deuxième onglet)
+ALREADY_CONFIRMED = "already"  # déjà confirmée et toujours active (double clic, deuxième onglet)
 EXPIRED = "expired"  # délai dépassé : le créneau est libéré
-CANCELLED = "cancelled"  # annulée par le conservatoire avant d'avoir été confirmée
+CANCELLED = "cancelled"  # annulée (par le conservatoire ou par la famille), avant OU après sa confirmation
 NOT_APPLICABLE = "not_applicable"  # réservation qui n'a jamais demandé de confirmation
 
 
@@ -94,14 +97,19 @@ def is_overdue(booking, now):
 
 
 def outcome_of(booking):
-    """État, vu de la famille, d'une réservation soumise à la confirmation (sans rien modifier)."""
+    """État, vu de la famille, d'une réservation soumise à la confirmation (sans rien modifier).
+
+    L'annulation est testée AVANT la confirmation : une réservation confirmée puis annulée n'est pas « déjà
+    confirmée » (la famille qui renvoie le formulaire resté ouvert dans un autre onglet lirait sinon « Votre
+    réservation est déjà confirmée » au-dessus d'une page qui annonce l'annulation).
+    """
     if booking.confirm_by is None:
         return NOT_APPLICABLE
-    if booking.confirmed_at is not None:
-        return ALREADY_CONFIRMED
     if booking.status == Booking.Status.CANCELLED:
         expired = BookingEvent.objects.filter(booking=booking, action=BookingEvent.Action.EXPIRED).exists()
         return EXPIRED if expired else CANCELLED
+    if booking.confirmed_at is not None:
+        return ALREADY_CONFIRMED
     return Booking.Status.PENDING
 
 
@@ -129,7 +137,8 @@ def confirm(*, booking_id, now=None):
     - Réservation en attente et dans les temps : elle devient confirmée ; la famille reçoit l'e-mail de confirmation
       habituel (avec le même lien personnel) et le professeur est prévenu comme pour une réservation ordinaire.
     - Échéance atteinte mais minuteur pas encore passé : on annule tout de suite (même résultat que l'expiration).
-    - Déjà confirmée (double clic) : rien ne change, résultat ALREADY_CONFIRMED.
+    - Déjà confirmée (double clic) : rien ne change, résultat ALREADY_CONFIRMED ; confirmée puis annulée : CANCELLED
+      (aucun message de réussite, la page du rendez-vous explique l'annulation).
     """
     from core.services.booking import Actor, _family_email, _lock, record_event
 
@@ -231,3 +240,22 @@ def expire_overdue(*, now=None, dry_run=False):
         logger.info("expire_unconfirmed : %s réservation(s) non confirmée(s) annulée(s)", expired)
         security.log_event("booking_confirmation_expired", count=expired)
     return expired
+
+
+def extend_after_restore(*, now=None):
+    """Après une restauration de sauvegarde : nouvelle échéance pour TOUTES les réservations en attente.
+
+    Lancée par scripts/restore.sh (commande extend_unconfirmed) AVANT le redémarrage des minuteurs. Une réservation
+    confirmée par la famille APRÈS la sauvegarde est de nouveau « en attente » dans la base restaurée, avec une
+    échéance souvent passée : le premier passage de run_scheduled l'annulerait sans prévenir personne, alors que la
+    famille et le professeur ont reçu la confirmation, et le créneau pourrait être repris par une autre famille.
+    Chacune reçoit donc RESTORE_GRACE_HOURS heures, jamais au-delà du début du rendez-vous (comme deadline_for) ;
+    les agents la vérifient ensuite avec la famille (filtre « En attente de confirmation »). Renvoie leur nombre.
+    """
+    now = now or timeutils.now()
+    deadline = models.Value(now + dt.timedelta(hours=RESTORE_GRACE_HOURS), output_field=models.DateTimeField())
+    count = Booking.objects.filter(status=Booking.Status.PENDING).update(confirm_by=Least(deadline, "starts_at"))
+    if count:
+        logger.info("extend_unconfirmed : %s réservation(s) en attente avec une nouvelle échéance", count)
+        security.log_event("booking_confirmation_extended", count=count)
+    return count

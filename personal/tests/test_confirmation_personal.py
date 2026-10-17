@@ -145,3 +145,18 @@ class ExpiredPageTests(UnconfirmedTestCase):
         response = self.open_link()
         self.assertContains(response, "annulée par le conservatoire avant d'avoir été confirmée")
         self.assertNotContains(response, "Confirmer ma réservation</button>")
+
+    def test_confirmee_puis_annulee_le_second_onglet_ne_dit_pas_deja_confirmee(self):
+        # Revue E×F×G : la famille confirme, le conservatoire annule, puis la famille renvoie le formulaire resté
+        # ouvert dans un second onglet. Elle lisait « Votre réservation est déjà confirmée. » au-dessus d'une page
+        # qui annonce l'annulation.
+        self.login_as_family()
+        self.client.post(reverse("personal:confirm"), follow=True)  # message de réussite affiché (et consommé)
+        cancel_booking(booking_id=self.booking.pk, expected_version=None, actor=Actor.staff(make_user("manager")))
+        response = self.client.post(reverse("personal:confirm"), follow=True)
+        self.assertRedirects(response, reverse("personal:home"))
+        self.assertEqual(messages_of(response), [])
+        self.assertContains(response, "Ce rendez-vous est annulé.")
+        self.assertEqual(self.booking_now().status, Booking.Status.CANCELLED)
+        self.assertEqual(confirmation.outcome_of(self.booking_now()), confirmation.CANCELLED)
+        self.assertEqual(OutboundEmail.objects.filter(kind="family_confirmation").count(), 1)

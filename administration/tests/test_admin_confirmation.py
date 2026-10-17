@@ -40,7 +40,12 @@ class ConfirmationSettingTests(AdminTestCase):
                 self.assertEqual(SiteSettings.load().confirmation_minutes, expected)
 
     def test_libelles_en_francais(self):
-        for kind in ("personal_confirm", "public_confirmation_resent", "booking_confirmation_expired"):
+        for kind in (
+            "personal_confirm",
+            "public_confirmation_resent",
+            "booking_confirmation_expired",
+            "booking_confirmation_extended",  # nouvelle échéance après une restauration (revue E×F×G)
+        ):
             self.assertIn(kind, views_admin.EVENT_LABELS)
         self.assertIn("family_confirm_request", views_admin.MAIL_KIND_LABELS)
         self.assertIn("require_email_confirmation", views_admin.FIELD_LABELS)

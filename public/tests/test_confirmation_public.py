@@ -4,12 +4,13 @@ Page autonome (session, contrôle CSRF) et version intégrable (jeton signé, co
 """
 
 import datetime as dt
+import hashlib
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from django.test import Client
 
-from core import timeutils
+from core import security, timeutils
 from core.models import Booking, BookingEvent, OutboundEmail, SecurityEvent
 from core.services import confirmation
 from public import views_confirmation
@@ -136,6 +137,40 @@ class ResendTests(ConfirmationPublicMixin, PublicTestCase):
             answer = self.resend(page)
         self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["limite"])
         self.assertNotShows(self.check_page(response), "Renvoyer l'e-mail")
+
+    def test_les_refus_n_entament_pas_le_budget_de_l_adresse(self):
+        # Revue E×F×G : chaque clic refusé (« attendre ») comptait comme un envoi vers l'adresse destinataire. Cinq
+        # clics trop tôt sur une réservation faite avec l'adresse d'une famille (aucun nouvel envoi) lui refusaient
+        # ensuite tout renvoi pour sa vraie réservation, pendant 24 heures.
+        first, response = self.book()
+        page = self.check_page(response)
+        for _ in range(views_confirmation.RESEND_RECIPIENT_LIMIT):
+            answer = self.resend(page)
+            self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["attendre"])
+        # La vraie réservation de la famille (même adresse), faite peu après.
+        response = self.post_booking(self.slot(hour=15))
+        self.assertEqual(response.status_code, 302)
+        second = Booking.objects.exclude(pk=first.pk).get()
+        self.assertEqual(second.email, first.email)
+        page = self.check_page(response)
+        with self.later():
+            answer = self.resend(page)
+        self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["ok"])
+        self.assertTrue(second.events.filter(action=BookingEvent.Action.CONFIRMATION_SENT).exists())
+
+    def test_plus_d_envoi_possible_sans_entamer_le_budget_de_l_adresse(self):
+        # Même constat : le refus « limite » d'une réservation qui a épuisé ses envois ne compte pas pour l'adresse.
+        booking, response = self.book()
+        page = self.check_page(response)
+        for _ in range(confirmation.MAX_RESENDS):
+            confirmation.resend_request(booking_id=booking.pk)
+        with mock.patch.object(views_confirmation, "RESEND_IP_LIMIT", 100), self.later():
+            for _ in range(views_confirmation.RESEND_RECIPIENT_LIMIT + 1):
+                answer = self.resend(page)
+                self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["limite"])
+        recipient = hashlib.sha256(booking.email.encode("utf-8")).hexdigest()[:32]
+        key = f"public:resend:to:{recipient}"
+        self.assertEqual(security.count(key, views_confirmation.RESEND_RECIPIENT_WINDOW), 0)
 
     def test_limite_par_adresse_ip(self):
         _, response = self.book()

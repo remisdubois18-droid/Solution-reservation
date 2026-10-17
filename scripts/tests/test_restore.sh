@@ -133,5 +133,46 @@ for mode in nouvelle remplacer; do
     sql postgres "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" >/dev/null 2>&1
 done
 
+# Ajouté par la revue E×F×G (confirmation par e-mail) : une réservation confirmée après la sauvegarde est de nouveau
+# « en attente » dans la base restaurée, échéance passée. extend_unconfirmed doit lui donner une nouvelle échéance
+# AVANT que les minuteurs repartent : sinon le premier passage de run_scheduled l'annule sans prévenir personne.
+# Le faux « python » et le faux systemctl notent désormais leurs appels, dans l'ordre, dans un même fichier.
+CALLS="$WORK/appels.log"
+cat >"$PREFIX/releases/1.0.0/venv/bin/python" <<PY
+#!/usr/bin/env bash
+# \$1 = manage.py, \$2 = commande ; on note aussi la base visée.
+echo "manage \$2 \${RESCO_DB_NAME:-}" >>"$CALLS"
+[[ "\${FAIL_STEP:-}" == "\$2" ]] && { echo "échec simulé de \$2" >&2; exit 1; }
+exit 0
+PY
+printf '#!/usr/bin/env bash\necho "systemctl $*" >>"%s"\nexit 0\n' "$CALLS" >"$WORK/bin/systemctl"
+line_of() { grep -n -m 1 -- "$1" "$CALLS" | cut -d: -f1; }  # numéro de la première ligne d'appels qui correspond
+drop_leftovers() {
+    for d in $(sql postgres "SELECT datname FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'"); do sql postgres "DROP DATABASE \"$d\"" >/dev/null; done
+    sql postgres "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" >/dev/null 2>&1
+}
+
+echo "== 7. --nouvelle-base : nouvelle échéance des réservations en attente, dans la base d'essai"
+drop_leftovers; fresh_production_db; make_backup; : >"$CALLS"
+if FAIL_STEP="" run_restore --nouvelle-base "${DB}_nouvelle" "$DUMP"; then ok "restauration dans une base nouvelle"; else fail "échec inattendu (voir $WORK/last.log)"; tail -20 "$WORK/last.log"; fi
+grep -qx "manage extend_unconfirmed ${DB}_nouvelle" "$CALLS" && ok "extend_unconfirmed lancée sur la base d'essai" || fail "extend_unconfirmed non lancée sur la base d'essai"
+
+echo "== 8. --remplacer : nouvelle échéance AVANT le redémarrage des minuteurs"
+drop_leftovers; fresh_production_db; make_backup; : >"$CALLS"
+if FAIL_STEP="" run_restore --remplacer "$DUMP"; then ok "restore.sh --remplacer réussi"; else fail "échec inattendu (voir $WORK/last.log)"; tail -20 "$WORK/last.log"; fi
+extend_at="$(line_of "^manage extend_unconfirmed $DB\$")"
+neutralize_at="$(line_of "^manage neutralize_mail_queue $DB\$")"
+timers_at="$(line_of '^systemctl start .*resco-scheduler.timer')"
+[[ -n "$extend_at" ]] && ok "extend_unconfirmed lancée sur la base restaurée" || fail "extend_unconfirmed non lancée"
+[[ -n "$extend_at" && -n "$neutralize_at" && "$extend_at" -gt "$neutralize_at" ]] && ok "après la neutralisation de la file" || fail "ordre inattendu avec neutralize_mail_queue"
+[[ -n "$extend_at" && -n "$timers_at" && "$extend_at" -lt "$timers_at" ]] && ok "AVANT le redémarrage des minuteurs" || fail "minuteurs redémarrés avant la nouvelle échéance"
+
+echo "== 9. --remplacer : échec simulé de « extend_unconfirmed » (l'ancienne base est remise en place)"
+drop_leftovers; fresh_production_db; make_backup; : >"$CALLS"
+if FAIL_STEP=extend_unconfirmed run_restore --remplacer "$DUMP"; then fail "le script aurait dû échouer"; else ok "le script échoue comme prévu"; fi
+witness_survives && ok "LA BASE D'ORIGINE EST INTACTE" || { fail "BASE D'ORIGINE PERDUE après échec de extend_unconfirmed"; tail -20 "$WORK/last.log"; }
+n="$(sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'")"
+[[ "$n" == "0" ]] && ok "pas de base résiduelle" || fail "$n base(s) « avant_restauration » résiduelle(s)"
+
 echo
 if [[ "$FAILURES" -eq 0 ]]; then echo "TOUS LES CONTRÔLES PASSENT"; exit 0; else echo "$FAILURES CONTRÔLE(S) EN ÉCHEC"; exit 1; fi

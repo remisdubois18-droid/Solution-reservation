@@ -5,9 +5,16 @@ réservation encore en attente devient « Vérifiez votre boîte e-mail » : ell
 renvoyer l'e-mail.
 
 Le nouvel envoi est un POST (jamais un lien) et retrouve la réservation comme la page « merci » : par la session
-(page autonome) ou par le jeton signé et court de l'adresse (version intégrable, sans cookie). Limites : un envoi
-toutes les RESEND_INTERVAL secondes par réservation, RESEND_IP_LIMIT par heure et par adresse IP, et
-confirmation.MAX_RESENDS au total par réservation (dans le service).
+(page autonome) ou par le jeton signé et court de l'adresse (version intégrable, sans cookie). Limites
+(docs/securite/mesures.md, §3.4) : un envoi toutes les RESEND_INTERVAL secondes par réservation (2 minutes),
+RESEND_IP_LIMIT par heure et par adresse IP (10), RESEND_RECIPIENT_LIMIT nouveaux envois par 24 heures vers une même
+adresse e-mail, toutes réservations confondues (5), et confirmation.MAX_RESENDS au total par réservation (3, dans le
+service).
+
+Ordre des contrôles : le compteur par adresse IP d'abord (il freine les clics répétés) ; puis les refus propres à
+la réservation (plus aucun envoi possible, trop tôt) ; le compteur de l'adresse destinataire n'est entamé qu'au
+moment d'un VRAI envoi. Sinon, des clics refusés (« attendre ») sur une réservation faite avec l'adresse d'une
+famille épuiseraient son budget et lui refuseraient tout renvoi pour sa vraie réservation.
 """
 
 import hashlib
@@ -108,16 +115,21 @@ def _resend(request):
     if not security.allow(f"public:resend:ip:{protection._ip(request)}", RESEND_IP_LIMIT, RESEND_IP_WINDOW):
         protection.log_throttled(request, "public_rate_limited", scope="nouvel_envoi")
         return _back_to_page(request, "limite")
+    now = timeutils.now()
+    # Plus aucun envoi possible pour cette réservation (maximum atteint ou échéance passée) : refus sans rien compter.
+    if confirmation.resends_left(booking) == 0 or confirmation.is_overdue(booking, now):
+        return _back_to_page(request, "limite")
+    # Le premier e-mail vient de partir à la réservation : même délai avant le premier nouvel envoi.
+    too_soon = (now - booking.created_at).total_seconds() < RESEND_INTERVAL
+    if too_soon or not security.allow(f"public:resend:booking:{booking.pk}", 1, RESEND_INTERVAL):
+        return _back_to_page(request, "attendre")
     # Par adresse destinataire, toutes réservations confondues : on n'inonde pas la boîte d'un tiers dont l'adresse
-    # aurait été saisie plusieurs fois (l'empreinte seule sert de clé, jamais l'adresse).
+    # aurait été saisie plusieurs fois (l'empreinte seule sert de clé, jamais l'adresse). En dernier : seuls les
+    # envois réels entament ce compteur (voir l'ordre des contrôles en tête du module).
     recipient = hashlib.sha256(booking.email.encode("utf-8")).hexdigest()[:32]
     if not security.allow(f"public:resend:to:{recipient}", RESEND_RECIPIENT_LIMIT, RESEND_RECIPIENT_WINDOW):
         return _back_to_page(request, "limite")
-    # Le premier e-mail vient de partir à la réservation : même délai avant le premier nouvel envoi.
-    too_soon = (timeutils.now() - booking.created_at).total_seconds() < RESEND_INTERVAL
-    if too_soon or not security.allow(f"public:resend:booking:{booking.pk}", 1, RESEND_INTERVAL):
-        return _back_to_page(request, "attendre")
-    if not confirmation.resend_request(booking_id=booking.pk):
+    if not confirmation.resend_request(booking_id=booking.pk, now=now):
         return _back_to_page(request, "limite")
     security.log_event("public_confirmation_resent", request, booking=booking.pk)
     return _back_to_page(request, "ok")

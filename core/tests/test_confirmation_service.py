@@ -353,6 +353,71 @@ class ResendTests(ConfirmationTestCase):
         self.assertFalse(confirmation.resend_request(booking_id=self.booking.pk, now=self.now))
 
 
+class RestoreTests(ConfirmationTestCase):
+    """Revue E×F×G : après une restauration (scripts/restore.sh), une réservation confirmée APRÈS la sauvegarde est de
+    nouveau « en attente », échéance passée. extend_unconfirmed, lancée avant le redémarrage des minuteurs, lui donne
+    une nouvelle échéance : le premier passage de run_scheduled ne l'annule plus sans prévenir personne."""
+
+    def setUp(self):
+        super().setUp()
+        self.enable()
+        self.booking = self.book()  # en attente dans la sauvegarde ; confirmée ensuite sur l'ancien serveur
+        self.restored_at = self.booking.confirm_by + dt.timedelta(hours=1)  # échéance passée à la restauration
+
+    def restore_now(self):
+        return mock.patch.object(timeutils, "now", return_value=self.restored_at)
+
+    def test_le_premier_passage_du_minuteur_n_annule_plus_la_reservation(self):
+        out = StringIO()
+        with self.restore_now():
+            call_command("extend_unconfirmed", "--yes", stdout=out)
+            call_command("run_scheduled", verbosity=0)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+        expected = min(self.restored_at + dt.timedelta(hours=confirmation.RESTORE_GRACE_HOURS), self.booking.starts_at)
+        self.assertEqual(self.booking.confirm_by, expected)
+        self.assertFalse(self.booking.events.filter(action=BookingEvent.Action.EXPIRED).exists())
+        self.assertIn("1 réservation(s) en attente reçoivent une nouvelle échéance", out.getvalue())
+        self.assertIn("filtre « En attente de confirmation »", out.getvalue())
+        event = SecurityEvent.objects.get(kind="booking_confirmation_extended")
+        self.assertEqual(event.detail, {"count": 1})
+        # La famille peut encore confirmer (elle croit l'avoir déjà fait : un agent la rappelle).
+        _, outcome = confirmation.confirm(booking_id=self.booking.pk, now=self.restored_at)
+        self.assertEqual(outcome, confirmation.CONFIRMED)
+
+    def test_jamais_au_dela_du_debut_du_rendez_vous_et_seulement_les_reservations_en_attente(self):
+        other = make_teacher("Bruno Petit")
+        soon = make_booking(
+            other, self.restored_at + dt.timedelta(hours=2), status=Booking.Status.PENDING,
+            confirm_by=self.now, source=Booking.Source.PUBLIC, email="b@example.invalid",
+        )
+        confirmed = make_booking(other, self.slot, email="c@example.invalid")
+        with self.restore_now():
+            self.assertEqual(confirmation.extend_after_restore(), 2)
+        soon.refresh_from_db()
+        confirmed.refresh_from_db()
+        self.assertEqual(soon.confirm_by, soon.starts_at)
+        self.assertIsNone(confirmed.confirm_by)
+
+    def test_sans_reservation_en_attente_rien_n_est_modifie(self):
+        confirmation.confirm(booking_id=self.booking.pk, now=self.now)
+        out = StringIO()
+        call_command("extend_unconfirmed", stdout=out)  # pas de question : rien à faire
+        self.assertIn("0 réservation(s) en attente de confirmation.", out.getvalue())
+        self.assertFalse(SecurityEvent.objects.filter(kind="booking_confirmation_extended").exists())
+
+    def test_confirmation_demandee_sans_yes(self):
+        from django.core.management import CommandError
+
+        before = self.booking.confirm_by
+        with mock.patch("builtins.input", return_value="non"), self.assertRaises(CommandError):
+            call_command("extend_unconfirmed", stdout=StringIO())
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.confirm_by, before)
+        with mock.patch("builtins.input", side_effect=EOFError), self.assertRaises(CommandError):
+            call_command("extend_unconfirmed", stdout=StringIO())
+
+
 class StaffOperationsTests(ConfirmationTestCase):
     """Les agents gèrent une réservation en attente (déplacer, annuler, fermeture, annulation en masse)."""
 
