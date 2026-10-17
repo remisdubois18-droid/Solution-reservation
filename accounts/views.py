@@ -152,6 +152,12 @@ PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE = (
 OIDC_PRE_MFA_EXPIRED_MESSAGE = (
     "Votre tentative de connexion a expiré. Pour votre sécurité, reconnectez-vous avec votre compte Microsoft."
 )
+# Compte Microsoft pas encore activé (étape ouverte par le lien reçu par e-mail) : la page de connexion le refuserait
+# (« pas encore activé »), seul le lien rouvre l'étape.
+OIDC_ACTIVATION_EXPIRED_MESSAGE = (
+    "Votre activation a expiré. Pour votre sécurité, rouvrez le lien reçu par e-mail et connectez-vous de nouveau "
+    "avec votre compte Microsoft. Si le lien n'est plus valable, demandez un nouvel e-mail à votre administrateur."
+)
 LDAP_ACTIVATION_EXPIRED_MESSAGE = (
     "Votre activation a expiré. Pour votre sécurité, rouvrez le lien reçu par e-mail et saisissez de nouveau le "
     "mot de passe de votre session. Si le lien n'est plus valable, demandez un nouvel e-mail à votre administrateur."
@@ -228,14 +234,18 @@ def _pre_mfa_user(request):
         ):
             messages.error(request, LDAP_ACTIVATION_EXPIRED_MESSAGE)
             return None, redirect("accounts:ldap_login")
-        # Compte Microsoft (OIDC) : il n'a pas de mot de passe local ; on le renvoie vers sa propre page.
-        if (
-            expired
-            and services.oidc_enabled()
-            and StaffUser.objects.filter(pk=pending_pk, is_active=True, auth_source=StaffUser.AuthSource.OIDC).exists()
-        ):
-            messages.error(request, OIDC_PRE_MFA_EXPIRED_MESSAGE)
-            return None, redirect("accounts:oidc_login")
+        # Compte Microsoft (OIDC) : il n'a pas de mot de passe local ; on le renvoie vers sa propre page. Pas encore
+        # activé (étape ouverte par le lien reçu par e-mail) : seul le lien rouvre l'étape, la page de connexion le
+        # refuserait (accounts.views_oidc._finish_login) ; le message le dit.
+        if expired and services.oidc_enabled():
+            account = StaffUser.objects.filter(
+                pk=pending_pk, is_active=True, auth_source=StaffUser.AuthSource.OIDC
+            ).first()
+            if account is not None:
+                messages.error(
+                    request, OIDC_PRE_MFA_EXPIRED_MESSAGE if account.has_mfa else OIDC_ACTIVATION_EXPIRED_MESSAGE
+                )
+                return None, redirect("accounts:oidc_login")
         if expired:
             messages.error(request, PRE_MFA_EXPIRED_MESSAGE)
         return None, redirect("accounts:login")
@@ -243,13 +253,25 @@ def _pre_mfa_user(request):
         # Le compte a été basculé, relié à une autre entrée de l'annuaire ou à un autre compte Microsoft, ou sa double
         # authentification réinitialisée depuis la première étape (accounts.authentication.pre_mfa_proof_holds) :
         # l'étape ne vaut plus rien. Retour à la page où elle avait commencé.
-        proof = pre_mfa_proof(request) or {}
-        source = proof.get("source") if proof.get("pk") == user.pk else user.auth_source
-        clear_pre_mfa(request)
-        page = login_page_for(source)
-        messages.error(request, PRE_MFA_EXPIRED_MESSAGES.get(page, PRE_MFA_EXPIRED_MESSAGE))
-        return None, redirect(page)
+        return None, _step_lost(request, user)
     return user, None
+
+
+def _step_lost(request, user, flush=False):
+    """Étape intermédiaire qui ne vaut plus rien : elle est fermée, avec un message, et la personne revient à la page
+    de connexion où elle avait commencé. `flush` : la session entière est vidée (voir mfa_setup)."""
+    proof = pre_mfa_proof(request) or {}
+    source = proof.get("source") if proof.get("pk") == user.pk else user.auth_source
+    page = login_page_for(source)
+    message = PRE_MFA_EXPIRED_MESSAGES.get(page, PRE_MFA_EXPIRED_MESSAGE)
+    if page == "accounts:oidc_login" and not user.has_mfa:
+        message = OIDC_ACTIVATION_EXPIRED_MESSAGE  # compte Microsoft pas encore activé : seul le lien rouvre l'étape
+    if flush:
+        request.session.flush()
+    else:
+        clear_pre_mfa(request)
+    messages.error(request, message)
+    return redirect(page)
 
 
 def login_page_for(source):
@@ -427,6 +449,11 @@ def mfa_setup(request):
             user.refresh_from_db()
             if user.has_mfa:  # activée entre-temps depuis un autre onglet
                 return redirect("accounts:mfa_verify")
+            if not pre_mfa_proof_holds(request, user):
+                # Compte basculé ou relié ailleurs PENDANT cet envoi (enroll a refusé l'écriture) : l'étape ne vaut
+                # plus rien. switch_auth_source a déjà supprimé cette session en base (end_sessions) : on la vide
+                # entièrement, car l'enregistrer modifiée ferait répondre « 400 » à Django (session interrompue).
+                return _step_lost(request, user, flush=True)
             security.log_event("mfa_setup_failed", request, user=user)
             form.add_error("code", BAD_SETUP_CODE_MESSAGE)
     return render_setup(request, user, secret, form)

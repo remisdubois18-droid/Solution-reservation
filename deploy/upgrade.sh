@@ -8,8 +8,8 @@
 #
 # Déroulement :
 #   1. contrôles (archive intacte et, si une clé de confiance est installée, signée ; espace disque, application actuelle en bonne santé) ;
-#      clés manquantes de /etc/resco/resco.env générées (RESCO_TOTP_KEY) ;
-#   2. SAUVEGARDE préalable de la base (backup.sh --type avant-maj) : sans elle, rien ne continue ;
+#   2. SAUVEGARDE préalable de la base (backup.sh --type avant-maj) : sans elle, rien ne continue ; puis
+#      clés manquantes de /etc/resco/resco.env générées (RESCO_TOTP_KEY), rappel « coffre » répété à la fin ;
 #   3. installation de la nouvelle version À CÔTÉ de l'ancienne (qui continue de servir) ;
 #   4. arrêt des tâches planifiées ; si des migrations sont à appliquer, arrêt bref du site
 #      (nginx affiche alors la page de maintenance) puis « migrate » ;
@@ -112,13 +112,6 @@ if ! ask_yes_no "Lancer la mise à jour ?" o; then
     [[ -t 0 ]] || die "Aucun terminal : ajoutez --oui pour confirmer d'avance."
     die "Opération annulée : rien n'a été modifié."
 fi
-# Clé de la double authentification (version 0.4 et suivantes) : générée si elle manque, AVANT les migrations, qui
-# chiffrent avec elle les secrets existants (les agents n'ont pas à réactiver leur téléphone). Sans effet sur
-# l'ancienne version, qui ne la lit pas : un retour arrière reste possible (la migration sait déchiffrer).
-if ensure_generated_key RESCO_TOTP_KEY; then
-    log_warn "Clé RESCO_TOTP_KEY générée dans $RESCO_ENV_FILE : copiez ce fichier au coffre de la DSI (à part des sauvegardes)."
-    load_env_file "$RESCO_ENV_FILE"
-fi
 
 # =============================================================================
 step "2/6 Sauvegarde préalable"
@@ -127,9 +120,25 @@ BACKUP_FILE="$(run_as_resco "$OLD/scripts/backup.sh" --type avant-maj | tail -n 
     die "La sauvegarde préalable a échoué : la mise à jour est abandonnée, rien n'a été modifié."
 [[ -f "$BACKUP_FILE" ]] || die "Sauvegarde préalable introuvable : la mise à jour est abandonnée."
 log_info "Sauvegarde préalable : $BACKUP_FILE"
+# Clé de la double authentification (version 0.4 et suivantes) : générée si elle manque, APRÈS la sauvegarde (un
+# échec avant ne touche ainsi à rien : « rien n'a été modifié » reste vrai) et AVANT les migrations, qui chiffrent avec
+# elle les secrets existants (les agents n'ont pas à réactiver leur téléphone). Sans effet sur l'ancienne version, qui
+# ne la lit pas : un retour arrière reste possible (la migration sait déchiffrer). Le rappel « coffre » est répété à la
+# sortie du script, réussite ou échec : à une relance, la clé existe déjà et plus rien ne le dirait.
+KEY_GENERATED=0
+REMINDER="RESCO_TOTP_KEY a été ajoutée à $RESCO_ENV_FILE : copiez ce fichier au coffre de la DSI (à part des sauvegardes), sinon une reconstruction du serveur obligera chaque agent à réactiver son téléphone."
+if ensure_generated_key RESCO_TOTP_KEY; then
+    KEY_GENERATED=1
+    log_warn "Clé RESCO_TOTP_KEY générée dans $RESCO_ENV_FILE : copiez ce fichier au coffre de la DSI (à part des sauvegardes)."
+    load_env_file "$RESCO_ENV_FILE"
+fi
 LEAVES_BEFORE="$(mktemp)"
 chmod 0644 "$LEAVES_BEFORE"
-trap 'rm -f "$LEAVES_BEFORE"' EXIT
+end_of_script() {
+    rm -f "$LEAVES_BEFORE"
+    if [[ "$KEY_GENERATED" == "1" ]]; then log_warn "$REMINDER"; fi
+}
+trap end_of_script EXIT
 migration_leaves "$OLD" >"$LEAVES_BEFORE"
 
 # =============================================================================
@@ -251,6 +260,9 @@ fi
 trap - ERR
 prune_releases
 log_info "Mise à jour terminée : la version $NEW_VERSION est en service (précédente : $OLD_VERSION)."
+# Première version qui lit RESCO_TOTP_KEY (la clé a pu être générée par une tentative précédente, en échec) : rappel,
+# en plus de celui de la sortie du script si la clé vient d'être générée.
+if [[ "$KEY_GENERATED" != "1" && ! -e "$OLD/core/totp_key.py" ]]; then log_warn "$REMINDER"; fi
 log_info "Pour revenir en arrière : sudo $NEW/deploy/rollback.sh"
 log_info "Sauvegarde préalable conservée : $BACKUP_FILE"
 NGINX_SNIPPETS="${RESCO_NGINX_DIR:-/etc/nginx}/snippets"

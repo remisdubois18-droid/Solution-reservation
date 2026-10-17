@@ -169,7 +169,9 @@ set_env_value() {
     mv -f -- "$tmp" "$RESCO_ENV_FILE"
 }
 
+ENV_CREATED=0
 if [[ ! -f "$RESCO_ENV_FILE" ]]; then
+    ENV_CREATED=1
     install -m 0640 -o root -g "$RESCO_USER" "$SRC_DIR/deploy/env/resco.env.example" "$RESCO_ENV_FILE"
     set_env_value RESCO_ENV production
     set_env_value RESCO_SITE_URL "https://$SERVER_NAME"
@@ -203,7 +205,13 @@ fi
 # À sauvegarder À PART des sauvegardes de la base (coffre de la DSI) : sans elle, chaque agent doit réactiver son
 # téléphone (docs/exploitation/sauvegarde-restauration.md).
 if ensure_generated_key RESCO_TOTP_KEY; then
-    log_info "Clé de la double authentification générée (stockée uniquement dans $RESCO_ENV_FILE)."
+    if [[ "$ENV_CREATED" == "1" ]]; then
+        log_info "Clé de la double authentification générée (stockée uniquement dans $RESCO_ENV_FILE)."
+    else
+        # Fichier existant sans la clé (reconstruction avec une copie du coffre prise avant la version 0.4, ou
+        # mauvaise copie) : les secrets d'une sauvegarde faite avec une autre clé seront illisibles.
+        log_warn "RESCO_TOTP_KEY manquait dans $RESCO_ENV_FILE : une NOUVELLE clé a été générée. Une sauvegarde faite avec une autre clé sera illisible (chaque agent devrait réactiver son téléphone) : remettez la clé d'origine, ou mettez-la dans RESCO_TOTP_OLD_KEYS (configuration.md, §7). Copiez ensuite ce fichier au coffre de la DSI."
+    fi
 fi
 chown root:"$RESCO_USER" "$RESCO_ENV_FILE"
 chmod 0640 "$RESCO_ENV_FILE"

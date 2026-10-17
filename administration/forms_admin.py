@@ -361,15 +361,28 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
     def _add_directory_fields(self):
         """Les deux champs hors modèle de la création d'un compte (section 9.2). Fonction désactivée : ils
         n'existent pas, et une valeur postée pour eux est simplement ignorée."""
-        self.fields["email"].help_text = (
-            "C'est l'identifiant de connexion. L'invitation (compte local) ou l'e-mail d'activation (compte de "
-            "l'annuaire) est envoyé à cette adresse."
-        )
         enabled = {
             Source.LOCAL: True,
             Source.LDAP: account_services.directory_enabled(),
             Source.OIDC: account_services.oidc_enabled(),
         }
+        # L'aide ne cite que les modes activés. Pour un compte Microsoft, l'adresse n'est pas l'identifiant de
+        # connexion (il se connecte chez Microsoft) : elle ne sert qu'à l'e-mail d'activation.
+        if not enabled[Source.OIDC]:
+            self.fields["email"].help_text = (
+                "C'est l'identifiant de connexion. L'invitation (compte local) ou l'e-mail d'activation (compte de "
+                "l'annuaire) est envoyé à cette adresse."
+            )
+        elif not enabled[Source.LDAP]:
+            self.fields["email"].help_text = (
+                "C'est l'identifiant de connexion d'un compte local. L'invitation (compte local) ou l'e-mail "
+                "d'activation (compte Microsoft) est envoyé à cette adresse."
+            )
+        else:
+            self.fields["email"].help_text = (
+                "C'est l'identifiant de connexion d'un compte local ou de l'annuaire. L'invitation (compte local) ou "
+                "l'e-mail d'activation (compte de l'annuaire ou Microsoft) est envoyé à cette adresse."
+            )
         self.fields["auth_mode"] = forms.ChoiceField(
             label="Mode de connexion",
             choices=[(value, label) for value, label in self.AUTH_MODES if enabled[value]],

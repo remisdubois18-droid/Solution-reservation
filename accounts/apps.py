@@ -79,12 +79,25 @@ def check_oidc_configuration(app_configs=None, **kwargs):
 
     if not oidc.is_enabled():
         return []
-    hint = (
+    # Seuls les problèmes de config_problems() FERMENT la fonction. Les deux autres textes sont de simples
+    # avertissements : valeur ignorée de RESCO_OIDC_TRUST_MFA (le code reste demandé), secret client à renouveler.
+    # L'indication ne dit pas « ouverte » : avec un secret expiré, Microsoft refuse lui-même toute connexion.
+    closed_hint = (
         "La connexion par le compte Microsoft reste fermée tant que ce point n'est pas corrigé (les comptes locaux "
         "ne sont pas concernés). Voir docs/exploitation/connexion-oidc.md et « sudo resco-manage oidc_check »."
     )
-    problems = oidc.config_problems() + [text for text in (oidc.trust_mfa_problem(), oidc.secret_warning()) if text]
-    return [checks.Warning(problem, hint=hint, id="resco.W104") for problem in problems]
+    warning_hint = (
+        "Avertissement seulement : l'application ne ferme pas la connexion par le compte Microsoft pour ce point. "
+        "Voir docs/exploitation/connexion-oidc.md (§8.1 pour le secret, §6.3 pour RESCO_OIDC_TRUST_MFA) et "
+        "« sudo resco-manage oidc_check »."
+    )
+    warnings = [checks.Warning(problem, hint=closed_hint, id="resco.W104") for problem in oidc.config_problems()]
+    warnings += [
+        checks.Warning(text, hint=warning_hint, id="resco.W104")
+        for text in (oidc.trust_mfa_problem(), oidc.secret_warning())
+        if text
+    ]
+    return warnings
 
 
 class AccountsConfig(AppConfig):

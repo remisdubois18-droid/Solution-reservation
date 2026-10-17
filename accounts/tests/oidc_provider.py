@@ -175,6 +175,10 @@ class FakeProvider:
             "nbf": now,
             "exp": now + 3600,
             "nonce": request.get("nonce"),
+            # Heure de l'authentification chez Microsoft (revendication facultative exigée pour une activation :
+            # accounts.oidc._check_fresh_authentication) : la page d'autorisation de ce faux fournisseur
+            # « authentifie » à chaque demande, comme Entra ID avec prompt=login.
+            "auth_time": now,
             "sub": self.sub,
             "name": "Agent de test",
             "preferred_username": "agent@ville.example",

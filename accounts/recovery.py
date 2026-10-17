@@ -32,7 +32,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from core import security, timeutils, totp_key
-from core.models import SiteSettings, StaffRecoveryCode
+from core.models import SiteSettings, StaffRecoveryCode, StaffUser
 from core.services import mail
 
 CODE_COUNT = 10
@@ -90,6 +90,10 @@ def generate(user):
             raw_codes.append(raw)
     now = timeutils.now()
     with transaction.atomic():
+        # Verrou de ligne du compte : deux générations simultanées (deux onglets, activation) se suivent au lieu de
+        # se croiser ; sinon chacune efface les anciens codes puis ajoute les siens, et les deux jeux restent valables.
+        # reset_mfa et switch_auth_source, qui écrivent cette ligne, attendent aussi la fin d'une génération en cours.
+        StaffUser.objects.select_for_update().only("pk").get(pk=user.pk)
         StaffRecoveryCode.objects.filter(user=user).delete()
         StaffRecoveryCode.objects.bulk_create(
             StaffRecoveryCode(user=user, code_hash=_digest(master, user.pk, raw), key_id=kid, created_at=now)

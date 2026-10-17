@@ -39,7 +39,8 @@ Les comptes et le secret TOTP de démonstration viennent de `manage.py seed_demo
 du bouton laisse partir la redirection vers le fournisseur, le témoin de session (`SameSite=Lax`) revient avec le
 retour, et les pages ne présentent ni violation CSP ni violation d'accessibilité. Le fournisseur est le **faux**
 fournisseur des tests (`accounts/tests/oidc_provider.py`), lancé sur `https://localhost:8802` : le serveur ne
-contacte jamais Microsoft.
+contacte jamais Microsoft. Son lanceur `e2e/faux_fournisseur_oidc.py` n'est que dans le dépôt et l'archive source
+(comme les tests qu'il importe), jamais dans l'archive d'installation.
 
 ```bash
 # depuis la racine du dépôt, base resco_e2e préparée comme ci-dessus

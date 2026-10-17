@@ -99,20 +99,25 @@ load_env_file() {
     done <"$file"
 }
 
-# ensure_generated_key NOM : si NOM manque dans $RESCO_ENV_FILE ou y est vide (guillemets vides compris), y inscrit
-# NOM=<64 octets aléatoires> (fichier réécrit puis remplacé d'un coup, propriétaire root:resco, droits 0640). Une
-# valeur existante n'est JAMAIS modifiée. Code de retour : 0 si une clé vient d'être générée, 1 si elle existait déjà.
+# ensure_generated_key NOM : si la valeur de NOM QUE VOIENT systemd et l'application (load_env_file : espaces en tête
+# admis, DERNIÈRE ligne retenue) est absente ou vide (guillemets vides compris), inscrit NOM=<64 octets aléatoires>
+# dans $RESCO_ENV_FILE (fichier réécrit puis remplacé d'un coup, propriétaire root:resco, droits 0640). Une valeur
+# existante n'est JAMAIS modifiée. Ligne NOM en double ou mal formée (indentée, espace avant « = ») : arrêt (die),
+# fichier intact, car on ne devine pas laquelle compte (sinon la clé en service pouvait être remplacée ou masquée).
+# Code de retour : 0 si une clé vient d'être générée, 1 si elle existait déjà.
 # Toute autre erreur ARRÊTE le script (die) sans toucher au fichier : appelée dans un « if », la fonction ne profite
 # ni de « set -e » ni du piège ERR, d'où les contrôles explicites de chaque commande.
 ensure_generated_key() {
-    local name="$1" line value tmp key
-    line="$(grep -E "^${name}=" "$RESCO_ENV_FILE" | head -n 1 || true)"
-    value="${line#"${name}"=}"
-    value="${value%"${value##*[![:space:]]}"}"
-    if [[ ${#value} -ge 2 && ( ( "$value" == \"*\" ) || ( "$value" == \'*\' ) ) ]]; then
-        value="${value:1:${#value}-2}"
-    fi
+    local name="$1" value tmp key count
+    # Valeur EFFECTIVE, lue dans un sous-shell (rien ne change dans l'environnement du script ; « unset » : une valeur
+    # déjà exportée par l'appelant ne doit pas compter).
+    value="$(unset "$name"; load_env_file "$RESCO_ENV_FILE" >/dev/null 2>&1; printf '%s' "${!name:-}")"
     if [[ -n "$value" ]]; then return 1; fi
+    # Avant d'écrire : au plus une ligne « NOM=… », écrite en tête de ligne. Sinon, on ne touche à rien.
+    count="$(grep -cE "^[[:space:]]*${name}[[:space:]]*=" "$RESCO_ENV_FILE" || true)"
+    if [[ "${count:-0}" -gt 1 ]] || { [[ "${count:-0}" -eq 1 ]] && ! grep -qE "^${name}=" "$RESCO_ENV_FILE"; }; then
+        die "Ligne $name en double ou mal formée dans $RESCO_ENV_FILE : gardez-en une seule, écrite « $name=… » en début de ligne, puis relancez. Rien n'a été modifié."
+    fi
     key="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')" && [[ ${#key} -ge 80 ]] ||
         die "Impossible de générer la clé $name : $RESCO_ENV_FILE n'a pas été modifié."
     tmp="$(mktemp "$(dirname "$RESCO_ENV_FILE")/.resco.env.XXXXXX")" ||
@@ -282,9 +287,45 @@ migrations_to_undo() {
             END { for (i = n; i >= 1; i--) print undo[i] }'
 }
 
+# rollback_targets <version> <fichier_des_feuilles_d_origine> : une ligne « application=cible » par application à
+# ramener en arrière, dans l'ordre où reverse_migrations les traite (cible « zero » : application à retirer).
+rollback_targets() {
+    local release="$1" before_file="$2" after app leaf wanted
+    after="$(migration_leaves "$release" | tac)" || return 1
+    while read -r app leaf; do
+        [[ -n "$app" ]] || continue
+        wanted="$(awk -v a="$app" '$1 == a { print $2 }' "$before_file")"
+        if [[ "$wanted" == "$leaf" ]]; then continue; fi
+        if [[ -z "$wanted" ]]; then wanted="zero"; fi
+        printf '%s=%s\n' "$app" "$wanted"
+    done <<<"$after"
+    return 0
+}
+
+# try_rollback_data <version> <fichier_des_feuilles_d_origine> : essai à blanc, SANS RIEN MODIFIER, de tout le retour
+# arrière (commande essai_retour_arriere : migrations annulées dans UNE transaction, puis tout est défait). Repère les
+# refus dus aux DONNÉES, que sqlmigrate ne voit pas : core 0005 tant qu'un compte est en mode « Compte Microsoft »,
+# core 0004 si un secret de double authentification est illisible. Renvoie 1 en cas de refus (message de la commande
+# affiché au-dessus), ou si la liste des migrations est illisible (on ne devine pas).
+try_rollback_data() {
+    local release="$1" before_file="$2" targets pair
+    local -a pairs=()
+    targets="$(rollback_targets "$release" "$before_file")" || return 1
+    while IFS= read -r pair; do
+        if [[ -n "$pair" ]]; then pairs+=("$pair"); fi
+    done <<<"$targets"
+    if [[ ${#pairs[@]} -eq 0 ]]; then return 0; fi
+    if ! manage_in "$release" essai_retour_arriere "${pairs[@]}" </dev/null; then
+        log_error "Le retour arrière des migrations serait refusé à cause des DONNÉES de la base (message ci-dessus)."
+        return 1
+    fi
+    return 0
+}
+
 # check_reversible <version> <fichier_des_feuilles_d_origine> : vérifie, SANS RIEN MODIFIER, que chaque
-# migration à défaire sait être défaite (sqlmigrate --backwards échoue pour une migration non réversible).
-# Renvoie 1 et nomme la migration fautive dans le cas contraire.
+# migration à défaire sait être défaite (sqlmigrate --backwards échoue pour une migration non réversible),
+# puis que les données de la base le permettent (try_rollback_data, essai à blanc).
+# Renvoie 1 et nomme la migration fautive ou le refus dans le cas contraire.
 check_reversible() {
     local release="$1" before_file="$2" list app name
     list="$(migrations_to_undo "$release" "$before_file")" || return 1
@@ -295,6 +336,7 @@ check_reversible() {
             return 1
         fi
     done <<<"$list"
+    try_rollback_data "$release" "$before_file" || return 1
     return 0
 }
 
@@ -303,21 +345,19 @@ check_reversible() {
 # ajoutées depuis l'état décrit par le fichier. Renvoie 1 en cas d'échec : l'appelant doit alors décider
 # (restauration de la sauvegarde). À faire précéder de check_reversible, qui évite tout changement partiel.
 reverse_migrations() {
-    local release="$1" before_file="$2" app leaf wanted status=0 after
-    after="$(migration_leaves "$release" | tac)" || return 1
-    while read -r app leaf; do
-        [[ -n "$app" ]] || continue
-        wanted="$(awk -v a="$app" '$1 == a { print $2 }' "$before_file")"
-        if [[ "$wanted" == "$leaf" ]]; then continue; fi
-        if [[ -z "$wanted" ]]; then wanted="zero"; fi
+    local release="$1" before_file="$2" targets pair app wanted
+    targets="$(rollback_targets "$release" "$before_file")" || return 1
+    while IFS= read -r pair; do
+        [[ -n "$pair" ]] || continue
+        app="${pair%%=*}"
+        wanted="${pair#*=}"
         log_info "Retour en arrière de l'application « $app » jusqu'à « $wanted »"
         if ! manage_in "$release" migrate --noinput "$app" "$wanted" </dev/null; then
             log_error "Migration non réversible ou en échec pour « $app » (cible « $wanted »)."
-            status=1
-            break
+            return 1
         fi
-    done <<<"$after"
-    return "$status"
+    done <<<"$targets"
+    return 0
 }
 
 # --- Espace disque -----------------------------------------------------------------

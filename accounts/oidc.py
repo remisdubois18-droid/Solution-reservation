@@ -3,9 +3,11 @@
 Référence : docs/cadrage/06-connexion-oidc.md.
 
 Ce que fait ce fichier :
-- `new_flow()` et `authorization_url(flow)` : départ vers la page de connexion du fournisseur ;
-- `redeem(code, flow)` : au retour, échange du code contre le jeton d'identité, puis validation complète du jeton
-  (signature RS256, émetteur, audience, dates, nonce, locataire) ; renvoie l'identifiant épinglé de l'agent ;
+- `new_flow()` et `authorization_url(flow, reauthenticate)` : départ vers la page de connexion du fournisseur ;
+- `redeem(code, flow, reauthenticate)` : au retour, échange du code contre le jeton d'identité, puis validation
+  complète du jeton (signature RS256, émetteur, audience, dates, nonce, locataire) ; renvoie l'identifiant épinglé de
+  l'agent. `reauthenticate` (activation par le lien reçu par e-mail) : authentification Microsoft faite pendant CETTE
+  tentative, exigée et vérifiée (`auth_time`) ;
 - `external_id_from_input(texte)` : identifiant épinglé à partir de l'« ID d'objet » saisi par l'administrateur ;
 - `diagnose()` : contrôles pas à pas pour la commande `oidc_check` ;
 - `is_enabled()`, `config_problems()`, `trust_mfa_problem()`, `redirect_uri()`, `reset_state()`.
@@ -123,6 +125,7 @@ TOKEN_CHECKS = (
     "guest",
     "ver",
     "acct",
+    "auth_time",
 )
 # Erreurs normalisées d'OAuth 2.0 (RFC 6749, sections 4.1.2.1 et 5.2) et d'OpenID Connect Core (section 3.1.2.6).
 PROVIDER_ERRORS = (
@@ -370,14 +373,23 @@ def _proxy_parts(text):
 
 
 def secret_days_left():
-    """Jours avant l'expiration du secret client (RESCO_OIDC_SECRET_EXPIRES), ou None si la date n'est pas donnée.
+    """Jours calendaires avant l'expiration du secret client (RESCO_OIDC_SECRET_EXPIRES), ou None si la date n'est pas
+    donnée. 0 : il expire aujourd'hui ; négatif : il a expiré. Même calcul que /sante (core/views.py, au fuseau du
+    site) : oidc_check, le contrôle Django et la supervision donnent le même nombre.
 
     Entra ID impose une durée de validité (24 mois au plus) : à l'échéance, plus aucune connexion n'aboutit."""
     text = _setting("RESCO_OIDC_SECRET_EXPIRES").strip()
     if not text or _secret_expiry_problem():
         return None
-    expires = time.mktime(time.strptime(text, "%Y-%m-%d"))
-    return int((expires - _now()) // 86400)
+    expires = time.strptime(text, "%Y-%m-%d")  # même analyseur que _secret_expiry_problem : ne lève jamais ici
+    today = time.localtime(_now())  # fuseau du site : Django règle TZ sur TIME_ZONE au démarrage
+    return round((_local_noon(expires) - _local_noon(today)) / 86400)
+
+
+def _local_noon(moment):
+    """Heure Unix de midi, heure locale, le jour de `moment` : l'écart entre deux midis, divisé par 86 400 et arrondi,
+    donne des jours calendaires (un changement d'heure, d'une heure, ne fait pas changer de jour)."""
+    return time.mktime((moment.tm_year, moment.tm_mon, moment.tm_mday, 12, 0, 0, 0, 0, -1))
 
 
 def _secret_expiry_problem():
@@ -392,12 +404,17 @@ def _secret_expiry_problem():
 
 
 def secret_warning():
-    """Avertissement si le secret client expire dans moins de SECRET_WARNING_DAYS jours (ou a expiré)."""
+    """Avertissement si le secret client expire dans SECRET_WARNING_DAYS jours ou moins (ou a expiré)."""
     days = secret_days_left() if is_enabled() else None
     if days is None or days > SECRET_WARNING_DAYS:
         return ""
     if days < 0:
         return "Le secret client (RESCO_OIDC_SECRET_EXPIRES) a expiré : plus aucune connexion par Microsoft n'aboutit."
+    if days == 0:
+        return (
+            "Le secret client expire aujourd'hui : créez-en un nouveau sans attendre "
+            "(docs/exploitation/connexion-oidc.md)."
+        )
     return f"Le secret client expire dans {days} jour(s) : créez-en un nouveau (docs/exploitation/connexion-oidc.md)."
 
 def _ca_file_problem(path):
@@ -523,8 +540,13 @@ def _code_challenge(verifier):
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
-def authorization_url(flow):
-    """Adresse de la page de connexion du fournisseur pour cette tentative. Renvoie un OidcResult (ne lève jamais)."""
+def authorization_url(flow, reauthenticate=False):
+    """Adresse de la page de connexion du fournisseur pour cette tentative. Renvoie un OidcResult (ne lève jamais).
+
+    `reauthenticate` : activation par le lien reçu par e-mail (seul chemin vers l'enregistrement d'un téléphone).
+    Microsoft doit redemander le mot de passe et sa double authentification au lieu de reprendre une session déjà
+    ouverte (prompt=login, max_age) ; redeem le vérifie ensuite dans le jeton (même valeur de `reauthenticate`).
+    """
     try:
         config = _usable_config()
         document = _discover(config, _Budget())
@@ -539,11 +561,12 @@ def authorization_url(flow):
             "code_challenge": _code_challenge(flow["verifier"]),
             "code_challenge_method": "S256",
             # Poste partagé : Microsoft demande quel compte utiliser au lieu de reprendre en silence la session du
-            # précédent agent. Avec la dispense de code, une authentification complète est exigée à chaque fois.
+            # précédent agent. Avec la dispense de code, et pour une activation, une authentification complète est
+            # exigée (prompt=login, max_age, ci-dessous).
             "prompt": "select_account",
         }
         policy = _trust_mfa()
-        if policy is not None:
+        if policy is not None or reauthenticate:
             params["prompt"] = "login"
             params["max_age"] = str(MAX_TOKEN_AGE_SECONDS)
         if policy is not None and policy[0] == "acrs":
@@ -587,11 +610,13 @@ def _refusal_result(refusal):
 
 
 @sensitive_variables("code", "secret", "body")
-def redeem(code, flow):
+def redeem(code, flow, reauthenticate=False):
     """Échange le code contre un jeton d'identité et le valide. Renvoie un OidcResult (ne lève jamais).
 
-    `flow` : la tentative gardée dans la session (new_flow). Statut « ok » : `external_id` est l'identifiant épinglé de
-    l'agent, à chercher en base tel quel ; `mfa_trusted` dit si le code de l'application peut être dispensé.
+    `flow` : la tentative gardée dans la session (new_flow, plus « at » : heure du départ en secondes). Statut « ok » :
+    `external_id` est l'identifiant épinglé de l'agent, à chercher en base tel quel ; `mfa_trusted` dit si le code de
+    l'application peut être dispensé. `reauthenticate` : comme pour authorization_url (activation) ; le jeton doit
+    alors prouver une authentification faite pendant cette tentative (_check_fresh_authentication).
     """
     try:
         if not isinstance(code, str) or not 0 < len(code) <= MAX_CODE_CHARS or _has_control_characters(code):
@@ -617,6 +642,8 @@ def redeem(code, flow):
         if not isinstance(id_token, str):
             raise _Refusal(INVALID_TOKEN, "format")
         claims = _verify_id_token(config, document, budget, id_token, flow["nonce"])
+        if reauthenticate:
+            _check_fresh_authentication(claims, flow)
         return OidcResult(OK, external_id=_identity(config, claims), mfa_trusted=_proves_mfa(claims))
     except _Refusal as refusal:
         return _refusal_result(refusal)
@@ -645,6 +672,29 @@ def _identity(config, claims):
     if not isinstance(subject, str) or not 0 < len(subject) <= 255:
         raise _Refusal(INVALID_TOKEN, "sub")
     return _sub_external_id(config.issuer, subject)
+
+
+def _check_fresh_authentication(claims, flow):
+    """Activation : l'authentification Microsoft doit dater de CETTE tentative, une session déjà ouverte ne suffit pas.
+
+    Sinon, qui détient une session Microsoft de l'agent (téléphone volé déverrouillé, session dérobée par
+    hameçonnage) et sa boîte e-mail Microsoft 365 (où arrive le lien) enregistrerait SON téléphone : c'est justement
+    après « Réinitialiser la double authentification » que le lien est envoyé. « auth_time » (heure de
+    l'authentification chez Microsoft, revendication facultative à ajouter dans l'inscription, comme « acct ») doit
+    être postérieur au départ de la tentative (flow["at"]) : c'est cette borne qui prouve que prompt=login a été
+    suivi, Microsoft ne s'engageant pas sur max_age. Absent, ancien ou dans le futur : refus (« auth_time »).
+    """
+    auth_time = claims.get("auth_time")
+    started = flow.get("at")
+    now = _now()
+    if (
+        not _is_number(auth_time)
+        or not _is_number(started)
+        or auth_time < started - CLOCK_SKEW_SECONDS
+        or auth_time - CLOCK_SKEW_SECONDS > now
+        or auth_time + MAX_TOKEN_AGE_SECONDS < now
+    ):
+        raise _Refusal(INVALID_TOKEN, "auth_time")
 
 
 def _proves_mfa(claims):

@@ -2824,3 +2824,5 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 @media (max-width: 480px) {
   .recovery-code-list { grid-template-columns:1fr; }
 }
+/* Codes de secours montrés une fois en tête de la première page de l'espace agents (accounts/_pending_recovery_codes.html, inclus par resco/staff_base.html) : séparés du contenu de la page qui suit. */
+.recovery-codes-once { margin-bottom:24px; }

@@ -42,7 +42,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from accounts import directory, totp
 from core import security, timeutils
-from core.middleware import SESSION_ACTIVITY, SESSION_LOGIN_AT
+from core.middleware import SESSION_ACTIVITY, SESSION_LOGIN_AT, auth_source_disabled
 from core.models import StaffUser
 
 # Clés de la session pendant l'étape intermédiaire (mot de passe correct, code pas encore saisi).
@@ -280,7 +280,11 @@ def pre_mfa_proof_holds(request, user):
       d'activation (preuve de la boîte e-mail) ; un compte local le peut aussi après son mot de passe (comme avant).
     Étape sans trace pour ce compte (ouverte avant la mise à jour qui a ajouté cette trace) : un compte local est
     accepté comme avant ; un compte de l'annuaire ou Microsoft est refusé (il refait la première étape).
+    Compte Microsoft alors que la fonction a été désactivée (arrêt immédiat, core.middleware.auth_source_disabled) :
+    refusé, même si l'étape a été ouverte par un retour de Microsoft juste avant l'arrêt.
     """
+    if auth_source_disabled(user):
+        return False
     proof = pre_mfa_proof(request)
     if proof is None or proof.get("pk") != user.pk:
         return user.is_local
@@ -331,13 +335,26 @@ def consume_code(user, code):
 
 
 def enroll(user, secret, code):
-    """Premier code de l'inscription : si juste, le secret est enregistré et confirmé. Renvoie True si accepté."""
+    """Premier code de l'inscription : si juste, le secret est enregistré et confirmé. Renvoie True si accepté.
+
+    `user` est l'objet que l'étape intermédiaire vient de revérifier (accounts.views._pre_mfa_user,
+    pre_mfa_proof_holds) : l'écriture n'a lieu que si le compte est TOUJOURS dans cet état. Sinon, un administrateur
+    qui relie le compte à une autre entrée de l'annuaire ou à un autre compte Microsoft (ou le bascule) entre cette
+    revérification et l'écriture ferait enregistrer le téléphone de l'ancien titulaire sur le compte relié ailleurs.
+    """
     step = totp.verify(secret, code)
     if step is None:
         return False
-    updated = StaffUser.objects.filter(pk=user.pk, totp_confirmed_at__isnull=True).update(
-        totp_secret=secret, totp_confirmed_at=timeutils.now(), totp_last_step=step
-    )
+    updated = StaffUser.objects.filter(
+        pk=user.pk,
+        totp_confirmed_at__isnull=True,
+        # Compte encore tel que pre_mfa_proof_holds l'a revérifié : une bascule ou une re-liaison faite entre-temps
+        # change le mot de passe (switch_auth_source le rend inutilisable, avec une nouvelle valeur) et/ou
+        # l'identifiant épinglé.
+        password=user.password,
+        auth_source=user.auth_source,
+        external_id=user.external_id,
+    ).update(totp_secret=secret, totp_confirmed_at=timeutils.now(), totp_last_step=step)
     if updated:
         user.refresh_from_db(fields=["totp_secret", "totp_confirmed_at", "totp_last_step"])
     return bool(updated)
@@ -529,5 +546,12 @@ def complete_login(request, user):
 
 
 def is_fully_logged_in(request):
+    """Agent vraiment connecté : même règle que core.middleware.StaffAreaMiddleware (compte Microsoft refusé quand la
+    fonction est désactivée)."""
     user = request.user
-    return bool(user.is_authenticated and user.is_active and request.session.get("mfa_verified") is True)
+    return bool(
+        user.is_authenticated
+        and user.is_active
+        and request.session.get("mfa_verified") is True
+        and not auth_source_disabled(user)
+    )

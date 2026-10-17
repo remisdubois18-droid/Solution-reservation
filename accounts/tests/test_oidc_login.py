@@ -901,7 +901,7 @@ class TrustMfaTests(OidcTestCase):
 
     @override_settings(RESCO_OIDC_TRUST_MFA="amr")
     def test_auth_time_absent(self):
-        self.provider.claims_override = {"amr": ["pwd", "mfa"]}
+        self.provider.claims_override = {"amr": ["pwd", "mfa"], "auth_time": None}
         self.assertRedirects(self.full_login(), reverse("accounts:mfa_verify"), fetch_redirect_response=False)
 
     @override_settings(RESCO_OIDC_TRUST_MFA="acrs:c1")

@@ -147,6 +147,31 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). `docs/exploitation/supervision.md` (§8.1),
   `docs/securite/mesures.md` (§2 et limite n° 6 du §5) et le piège « Jeton dans les journaux » de
   `docs/reprise-developpeur.md` les disaient encore en clair dans le journal `django.request`, avec un filtre à écrire.
+- Relecture de la réunion « sécurité des comptes » et « connexion Microsoft » :
+  - déconnexion après inactivité : un agent de l'annuaire ou Microsoft est renvoyé vers la page de connexion de SON
+    mode (et non plus vers la page locale, où un agent Microsoft était invité à taper son mot de passe Microsoft), avec
+    le message « session expirée », aussi au rechargement qui suit l'ouverture d'un rendez-vous dans l'agenda ;
+  - « Créer un compte » : l'introduction et l'aide de l'adresse e-mail ne citent que les modes activés (plus rien de
+    l'annuaire quand seule la connexion Microsoft est activée ; le compte Microsoft est cité quand les deux le sont) ;
+  - activation d'un compte Microsoft expirée (plus de 5 minutes sur le code QR) : le message dit de rouvrir le lien
+    reçu par e-mail (la page de connexion aurait répondu « pas encore activé ») ;
+  - journal de sécurité : libellés en français pour les détails des nouveaux événements (essais de l'appareil, objet,
+    compte Microsoft attendu ou reçu, contrôle du jeton refusé, identifiant de la clé, dispense du code) ;
+  - codes de secours montrés après l'activation : le panneau ne colle plus au titre de la page ;
+  - avertissement `resco.W104` : « la connexion reste fermée » n'est plus dit pour un secret client bientôt expiré
+    ni pour une valeur inconnue de `RESCO_OIDC_TRUST_MFA` (simples avertissements) ;
+  - jours restants du secret client : `oidc_check`, `resco.W104` et `/sante` comptent les mêmes jours calendaires
+    (un jour d'écart auparavant, et « a expiré » annoncé à tort le jour de l'échéance, désormais « expire aujourd'hui ») ;
+  - `install.sh` et `upgrade.sh` lisent `RESCO_TOTP_KEY` comme systemd (dernière ligne, espaces en tête admis) : une
+    ligne en double ou indentée ne fait plus remplacer ni masquer la clé en service ; une ligne ambiguë qui laisserait le
+    service sans clé arrête le script sans toucher au fichier ;
+  - `upgrade.sh` : la clé est générée APRÈS la sauvegarde préalable (un échec de la sauvegarde ne modifie plus
+    `resco.env`, comme le dit le message), et le rappel « copiez ce fichier au coffre » est répété à la fin ;
+    `install.sh` avertit quand la clé manquait dans un `resco.env` existant ;
+  - `restore.sh` contrôle la clé de la double authentification après la restauration (`totp_key`) et avertit, sans
+    bloquer, si elle n'ouvre pas les secrets de la sauvegarde (avant : restauration « réussie », agents bloqués) ;
+  - le faux fournisseur OpenID Connect des tests (`e2e/faux_fournisseur_oidc.py`) n'est plus livré dans l'archive
+    d'installation (il reste dans l'archive source) ; la construction refuse tout fichier livré qui importe des tests.
 
 ### Sécurité
 
@@ -164,14 +189,26 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   à personne) ; jeton du lien d'activation et code d'autorisation masqués dans les journaux.
 - **Secret de double authentification chiffré** (limite n° 2) avec la clé `RESCO_TOTP_KEY`, hors de la base
   (`core/totp_key.py`, bibliothèque standard seulement : HMAC-SHA256 en mode compteur, étiquette d'intégrité, nonce
-  aléatoire) : une copie de la base ou d'une sauvegarde ne permet plus de fabriquer les codes des agents.
+  aléatoire) : une copie de la base ou une sauvegarde faite après la migration `0004` ne permet plus de fabriquer
+  les codes des agents (les sauvegardes antérieures, elles, contiennent les secrets en clair : voir « Mise à jour »).
 - **Étape intermédiaire de la connexion revérifiée à chaque page** de la double authentification (code, code de
   secours, enregistrement du téléphone), pour tous les modes de connexion : un administrateur qui bascule un compte,
   le relie à une autre entrée de l'annuaire ou à un autre compte Microsoft, ou réinitialise sa double
   authentification pendant une connexion en cours, rend cette connexion caduque. Sans cela, la page d'activation de
   l'annuaire, la page de connexion locale et l'invitation laissaient l'ancienne preuve aboutir (enregistrement de son
   propre téléphone sur le compte relié ailleurs) ; la course avait été trouvée et corrigée d'abord pour le compte
-  Microsoft.
+  Microsoft. L'enregistrement du téléphone n'a lieu que si le compte est encore tel qu'il vient d'être revérifié
+  (une re-liaison faite pendant l'envoi du premier code inscrivait le téléphone de l'ancien titulaire).
+- **Activation d'un compte Microsoft : authentification Microsoft de la tentative exigée.** Le lien d'activation
+  arrive dans la boîte Microsoft 365, souvent ouverte sur le même téléphone que la session Microsoft : après
+  « Réinitialiser la double authentification » (téléphone volé), le voleur pouvait ouvrir le lien, Microsoft
+  reprenait la session déjà ouverte, et il enregistrait SON téléphone. Désormais l'activation demande `prompt=login`
+  et `max_age`, et le jeton doit porter une revendication `auth_time` postérieure au départ de la tentative
+  (revendication facultative **à ajouter** dans l'inscription Entra ID, voir « Mise à jour »).
+- **Arrêt immédiat de la connexion Microsoft** (`RESCO_OIDC_ISSUER` vidé) : les sessions et les étapes intermédiaires
+  déjà ouvertes par Microsoft sont aussi fermées (à la requête suivante), plus seulement les nouveaux départs.
+- Secret TOTP en cours d'activation : chiffré aussi dans la table des sessions (`core/session_serializer.py`).
+- Deux régénérations simultanées des codes de secours ne laissent plus 20 codes valables (verrou sur le compte).
 
 ### Mise à jour
 
@@ -201,18 +238,40 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   **réversible**.
 - **Migration** `core.0004_securite_comptes` : **réversible**. Ajoute le réglage d'inactivité et la table des codes
   de secours, élargit la colonne du secret TOTP et **chiffre les secrets existants** (les agents n'ont pas à réactiver
-  leur téléphone). Son annulation les déchiffre : elle exige la même clé. **Ne jamais** revenir à 0.3.0 avec
-  `rollback.sh --ignorer-migrations` (secrets chiffrés illisibles par l'ancien code).
-- **Nouvelle variable obligatoire `RESCO_TOTP_KEY`** dans `/etc/resco/resco.env` : générée par `upgrade.sh` (avant
-  les migrations) si elle manque. **Copiez ensuite `/etc/resco/resco.env` au coffre de la DSI, à part des
+  leur téléphone). Son annulation les déchiffre : elle exige la même clé. Elle supprime aussi tous les codes de
+  secours des agents et le réglage d'inactivité (retour à 30 minutes) : après un retour par `rollback.sh` puis une
+  nouvelle mise à jour, rappeler aux agents de régénérer leurs codes (page « Codes de secours »). **Ne jamais**
+  revenir à 0.3.0 avec `rollback.sh --ignorer-migrations` (secrets chiffrés illisibles par l'ancien code).
+  **Sauvegardes antérieures** : si une version 0.3.0 a été en service avec des agents inscrits, les sauvegardes
+  faites avant cette migration (dont la sauvegarde `avant-maj` de la mise à jour, les sauvegardes horaires et
+  quotidiennes antérieures et leurs copies externes) contiennent les secrets **en clair**, toujours valables tant que
+  l'agent n'a pas réactivé son téléphone. Fuite d'une telle sauvegarde : réinitialiser la double authentification des
+  comptes activés avant la migration (`docs/exploitation/incident.md`, §6.3). Mieux : faire réactiver au moins les
+  téléphones des administrateurs après la mise à jour, et détruire les copies externes antérieures dès qu'elles ne
+  servent plus (`docs/exploitation/mise-a-jour.md`, §1).
+- **Nouvelle variable obligatoire `RESCO_TOTP_KEY`** dans `/etc/resco/resco.env` : générée par `upgrade.sh` (après
+  la sauvegarde préalable, avant les migrations) si elle manque. **Copiez ensuite `/etc/resco/resco.env` au coffre de la DSI, à part des
   sauvegardes** : sans cette clé, chaque agent devrait réactiver son téléphone. `check --deploy` échoue sans elle
   (`resco.E102`). Rotation : `docs/exploitation/configuration.md`, §7.
 - Les agents connectés pendant la mise à jour gardent leur session (sans délai d'inactivité jusqu'à leur
   reconnexion). Les agents déjà inscrits n'ont pas de codes de secours : ils les génèrent depuis la page « Codes de
   secours » (à leur rappeler).
 - **Migration** `core.0005_staffuser_oidc` (connexion par le compte Microsoft) : aucune colonne ; valeur `oidc` et
-  contrainte `staffuser_external_id_matches_source` étendue. Réversible, mais le retour arrière échoue (fermé) tant
-  qu'un compte est en mode « Compte Microsoft » : les repasser en local d'abord. Elle suit la `0004`.
+  contrainte `staffuser_external_id_matches_source` étendue. Réversible, mais le retour arrière est refusé (fermé)
+  tant qu'un compte est en mode « Compte Microsoft » : les repasser en local d'abord. Elle suit la `0004`.
+- **Retour arrière refusé AVANT l'arrêt du site** : `rollback.sh` (et le retour automatique d'`upgrade.sh`) fait un
+  essai à blanc de l'annulation des migrations (commande `essai_retour_arriere` : tout est annulé dans une transaction,
+  puis défait). Un refus dû aux données (compte Microsoft pour la `0005`, secret illisible pour la `0004`) arrête
+  `rollback.sh` avant la sauvegarde, le site restant en service ; l'essai est refait site arrêté, et un refus à ce
+  moment remet le site en service. Avant, l'annulation échouait après l'arrêt, laissant le site arrêté (et parfois la
+  `0005` annulée sans la `0004`).
+- **Connexion Microsoft déjà inscrite chez Entra ID** : ajouter la revendication facultative **`auth_time`** (jeton
+  d'ID) à l'inscription de l'application, comme `acct` (`docs/exploitation/connexion-oidc.md`, §4, étape 6). Sans
+  elle, toute **activation** (première connexion, après une réinitialisation de la double authentification ou un
+  nouveau compte Microsoft) est refusée (journal : `oidc_token_invalid`, `check : auth_time`) ; les connexions
+  ordinaires ne changent pas.
+- Une activation de téléphone commencée avant la mise à jour (code QR affiché) doit être reprise : le secret gardé en
+  session est désormais chiffré, l'ancien est oublié et un nouveau code QR s'affiche.
 - **nginx** : `deploy/nginx/resco-http.inc` masque aussi `/gestion/connexion-oidc/activation/…` (ligne `mdp_debut`) ;
   `upgrade.sh` ne recopie pas ce fichier : le reporter avant d'activer la fonction (`docs/exploitation/mise-a-jour.md`,
   §12).

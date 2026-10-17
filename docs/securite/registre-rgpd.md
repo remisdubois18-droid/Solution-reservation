@@ -89,7 +89,7 @@ la page autonome), session (agents, et famille qui ouvre son lien ou vient de r�
 (agents seulement, `resco_appareil`, limité à l'espace agents, 90 jours : numéro du compte, identifiant aléatoire
 de l'appareil et empreinte de l'état du compte, signés ; sert uniquement à ne pas bloquer l'agent quand un tiers
 fait verrouiller son compte, sécurité : cookie strictement nécessaire, sans consentement). Les essais d'un appareil
-reconnu sont comptés en base (compteurs de limitation de débit, 24 heures au plus). L'**adresse IP** est inscrite dans
+reconnu sont comptés en base (compteurs de limitation de débit, supprimés par la purge de nuit : 3 jours au plus, voir les durées de conservation). L'**adresse IP** est inscrite dans
 le journal de sécurité (tronquée au bloc /64 pour l'IPv6) et dans les journaux du serveur web.
 
 **Connexion par l'annuaire : données lues ou transmises, mais non conservées.**
@@ -166,7 +166,7 @@ sont traitées par Microsoft selon le contrat de la collectivité (périmètre �
 | Sessions (identifiants de session) | Expirent après 8 h, ou après l'inactivité réglée (30 minutes par défaut) pour l'espace agents ; supprimées chaque nuit ; **non sauvegardées** | `clearsessions` dans la purge nocturne |
 | Empreintes des codes de secours | Jusqu'à la génération de nouveaux codes par l'agent ou la réinitialisation de sa double authentification (les codes utilisés gardent leur date d'utilisation jusque-là) ; supprimées avec le compte | Automatique |
 | Cookie « appareil reconnu » (navigateur de l'agent) | 90 jours, renouvelé à chaque connexion ; sans effet dès que le mot de passe, la double authentification ou l'adresse du compte change | Navigateur |
-| Compteurs de limitation de débit (adresses IP), défis anti-robot | 2 jours au plus ; défis expirés supprimés | Purge automatique chaque nuit |
+| Compteurs de limitation de débit (adresses IP, identifiant aléatoire d'un appareil reconnu), défis anti-robot | 3 jours au plus (supprimés par la première purge de nuit qui suit leurs 2 jours) ; défis expirés supprimés | Purge automatique chaque nuit |
 | Journaux nginx (adresses IP ; jetons masqués dans le journal d'accès, le journal d'erreurs pouvant exceptionnellement en citer un : [mesures.md](mesures.md), §5, n° 6) | **14 semaines** par défaut (rotation hebdomadaire) [à valider ; au plus 12 mois] | `logrotate` |
 | Journal systemd | Par défaut jusqu'à 10 % du disque ; durée à borner (ex. 6 mois) [à valider] | `journald.conf` |
 | Sauvegardes de la base | **35 jours** (quotidiennes) en local ; 48 heures pour les horaires ; **35 jours au plus** pour les sauvegardes « manuelle » et « avant mise à jour » (borne d'âge de `backup.sh`) ; les sessions ne sont pas sauvegardées ; durée de la copie externe [à fixer par la DSI] | Rotation par `backup.sh` ; copie externe : outil de la DSI |
@@ -194,7 +194,8 @@ Détail : [mesures.md](mesures.md). Résumé :
 - **Serveur** : utilisateur dédié sans shell, services en bac à sable, code en lecture seule, base non exposée au
   réseau, dépendances limitées et épinglées avec empreintes, audit hebdomadaire des failles ;
 - **Comptes des agents** : secret de double authentification chiffré avec une clé gardée hors de la base et des
-  sauvegardes ; codes de secours à usage unique (empreintes seules), e-mail d'information à chaque utilisation ;
+  sauvegardes (les sauvegardes faites avant la migration `0004`, si une version 0.3.0 a été en service avec des agents
+  inscrits, contiennent les secrets en clair : `docs/securite/mesures.md`, limite n° 2) ; codes de secours à usage unique (empreintes seules), e-mail d'information à chaque utilisation ;
   déconnexion après inactivité ; « appareil reconnu » contre le verrouillage provoqué par un tiers ;
 - **Sauvegardes** : horaires, vérifiées, accès restreint (0600), copie externe par la DSI, restauration testée chaque
   trimestre ;

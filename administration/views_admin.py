@@ -422,10 +422,17 @@ def user_create(request):
         "double authentification."
     )
     if form.asks_auth_mode:
+        # Seuls les modes activés sont cités : rien de l'annuaire, ni de Microsoft, quand la fonction est désactivée.
+        # (asks_auth_mode n'est vrai que si l'une des deux est activée : la liste n'est jamais vide.)
+        links = []
+        if account_services.directory_enabled():
+            links.append("un lien d'activation qui lui demandera le mot de passe de sa session (compte de l'annuaire)")
+        if account_services.oidc_enabled():
+            links.append("un lien d'activation où elle se connectera avec son compte Microsoft de la collectivité")
         intro = (
             "La personne recevra un e-mail\u00a0: une invitation pour choisir son mot de passe (compte local), ou "
-            "un lien d'activation qui lui demandera le mot de passe de sa session (compte de l'annuaire). Elle "
-            "activera ensuite la double authentification."
+            + ", ou ".join(links)
+            + ". Elle activera ensuite la double authentification."
         )
     return page(
         request,
@@ -1559,6 +1566,16 @@ DETAIL_LABELS = {
     "idle_minutes": "Délai d'inactivité (minutes)",
     "recovery_codes_deleted": "Codes de secours supprimés",
     "accounts": "Comptes",
+    # Appareil reconnu (accounts/devices.py), clé de la double authentification (commande totp_key), connexion par le
+    # compte Microsoft (accounts/views_oidc.py). Les valeurs restent des codes courts (« activation », « aud »…).
+    "window": "Essais de l'appareil (quart d'heure)",
+    "day": "Essais de l'appareil (jour)",
+    "key": "Identifiant de la clé",
+    "mfa_trusted": "Code de l'application dispensé (double authentification de Microsoft)",
+    "purpose": "Objet",
+    "expected": "Compte Microsoft attendu",
+    "received": "Compte Microsoft reçu",
+    "check": "Contrôle du jeton refusé",
 }
 
 FIELD_LABELS = {

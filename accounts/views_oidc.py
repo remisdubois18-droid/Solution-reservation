@@ -11,7 +11,9 @@ répondent 404 tant que RESCO_OIDC_ISSUER est vide.
                     authentification de l'application (mfa_verify, ou un code de secours sur mfa_recovery :
                     mêmes pages que pour un compte local, étape intermédiaire revérifiée à chaque page) ;
 - oidc_activation : première connexion par le lien reçu par e-mail : connexion Microsoft, qui doit donner
-                    l'identifiant épinglé du compte, puis enregistrement du téléphone (mfa_setup), comme une invitation.
+                    l'identifiant épinglé du compte et avoir eu lieu pendant cette tentative (Microsoft redemande le
+                    mot de passe : une session Microsoft déjà ouverte ne suffit pas), puis enregistrement du téléphone
+                    (mfa_setup), comme une invitation.
 
 Règles de ce fichier :
 - aucun compte n'est connecté ici sans second facteur : soit le code de l'application (mfa_verify), soit, avec
@@ -156,10 +158,11 @@ def _page(request, errors=(), next_url=None, status=200):
 def _start(request, flow_extra, error_next_url=None, activation=None):
     """Ouvre une tentative et envoie le navigateur chez le fournisseur (ou réaffiche la page avec un message).
 
-    `activation` : (compte, uidb64, jeton) pour une activation : c'est alors la page d'activation qui est réaffichée.
+    `activation` : (compte, uidb64, jeton) pour une activation : c'est alors la page d'activation qui est réaffichée,
+    et Microsoft doit redemander le mot de passe (accounts.oidc._check_fresh_authentication).
     """
     flow = oidc.new_flow()
-    result = oidc.authorization_url(flow)
+    result = oidc.authorization_url(flow, reauthenticate=activation is not None)
     if result.status != oidc.OK:
         reason, alert, message = _REFUSALS.get(result.status, _REFUSALS[oidc.MISCONFIGURED])
         if alert:
@@ -202,9 +205,10 @@ def oidc_login(request):
 def oidc_activation(request, uidb64, token):
     """Première connexion d'un compte Microsoft, par le lien reçu par e-mail (conception, section 1.2).
 
-    Le lien prouve la boîte e-mail ; la connexion Microsoft qui suit doit donner l'identifiant épinglé du compte ;
-    l'agent enregistre ensuite son téléphone (mfa_setup). C'est le SEUL chemin qui ouvre mfa_setup à un compte
-    Microsoft.
+    Le lien prouve la boîte e-mail ; la connexion Microsoft qui suit doit donner l'identifiant épinglé du compte, et
+    dater de cette tentative (mot de passe redemandé : la boîte Microsoft 365 et une session Microsoft déjà ouverte
+    viennent souvent du même vol) ; l'agent enregistre ensuite son téléphone (mfa_setup). C'est le SEUL chemin qui
+    ouvre mfa_setup à un compte Microsoft.
     """
     user = user_from_link(uidb64, token, source=StaffUser.AuthSource.OIDC)
     if user is None or user.has_mfa:
@@ -287,7 +291,8 @@ def oidc_callback(request):
         error = oidc.provider_error(params.get("error"))
         return _refuse(request, "oidc_provider_error", OIDC_FAILED_MESSAGE, next_url=next_url, flow=flow, detail=error)
 
-    result = oidc.redeem(params.get("code"), flow)
+    # Activation (seul chemin vers l'enregistrement d'un téléphone) : authentification Microsoft de CETTE tentative.
+    result = oidc.redeem(params.get("code"), flow, reauthenticate=flow.get("purpose") == "activation")
     if result.status != oidc.OK:
         reason, alert, message = _REFUSALS.get(result.status, _REFUSALS[oidc.MISCONFIGURED])
         if alert:

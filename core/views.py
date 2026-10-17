@@ -1,6 +1,7 @@
 """Pages transverses : santé, confidentialité, accessibilité, à propos, anti-robot, erreurs."""
 
 import datetime as dt
+import time
 
 from django.conf import settings
 from django.db import connection
@@ -64,10 +65,11 @@ def health(request):
 
 
 def _oidc_secret_days_left(text):
-    """Jours avant l'expiration du secret client OIDC (date AAAA-MM-JJ), ou None. Calculé ici sans importer
-    accounts : core n'importe jamais un module fonctionnel."""
+    """Jours calendaires avant l'expiration du secret client OIDC (date AAAA-MM-JJ), ou None. Calculé ici sans
+    importer accounts (core n'importe jamais un module fonctionnel), mais avec le même analyseur et le même jour
+    (fuseau du site) que accounts.oidc.secret_days_left : oidc_check et /sante donnent le même nombre."""
     try:
-        expires = dt.date.fromisoformat(text.strip())
+        expires = dt.date(*time.strptime(text.strip(), "%Y-%m-%d")[:3])
     except (AttributeError, ValueError):
         return None
     return (expires - timezone.localdate()).days

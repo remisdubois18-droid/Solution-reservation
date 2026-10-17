@@ -4,6 +4,7 @@
 > S'appuie sur [`01-exigences.md`](01-exigences.md) et sur l'étude [`02-etude-options.md`](02-etude-options.md).
 > v0.2 (15/10/2026) : Symfony est remplacé par Python/Django, à la demande du porteur : la technologie doit aller avec Debian et rester simple à modifier avec l'IA. Le plan est resserré.
 > 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité (LDAP / Active Directory), conçue dans [`05-connexion-annuaire.md`](05-connexion-annuaire.md) : sections 1 et 2, « Comptes et droits », « Flux vers l'annuaire », réversibilité, plan et risques.
+> 16/10/2026 : connexion facultative des agents par le compte Microsoft de la collectivité (OpenID Connect, Entra ID), conçue dans [`06-connexion-oidc.md`](06-connexion-oidc.md) : schéma, « Comptes et droits », « Flux vers Microsoft », réversibilité, plan.
 
 ## 1. Décision proposée
 
@@ -62,6 +63,8 @@ On utilise donc **Django 5.2 LTS** du site officiel, maintenu jusqu'au **30/04/2
         │  PostgreSQL (local)                             │
         │  Connexion par l'annuaire (facultative) ────────┼──► Annuaire DSI (un contrôleur,
         │                                                 │    LDAPS sortant, IPv4)
+        │  Connexion Microsoft (facultative) ─────────────┼──► login.microsoftonline.com:443
+        │                                                 │    (HTTPS sortant, direct ou par le proxy DSI)
         └──────┬────────────────────────┬─────────────────┘
                │                        │
           Relais SMTP DSI        Sauvegarde DSI (copies pg_dump)
@@ -69,7 +72,7 @@ On utilise donc **Django 5.2 LTS** du site officiel, maintenu jusqu'au **30/04/2
 
 La recette (tests avant chaque mise à jour) tourne sur la même VM, avec une base et une adresse distinctes, si la DSI ne fournit pas une VM séparée.
 
-Le flux vers l'annuaire n'existe que si la connexion par l'annuaire est configurée (voir « Flux vers l'annuaire » en section 3) ; sans elle, la VM n'a besoin que du relais SMTP et de la sauvegarde.
+Les flux vers l'annuaire et vers Microsoft n'existent que si la fonction correspondante est configurée (`RESCO_LDAP_URI`, `RESCO_OIDC_ISSUER` ; voir « Flux vers l'annuaire » et « Flux vers Microsoft » en section 3) ; sans ces fonctions facultatives, la VM n'a besoin que du relais SMTP et de la sauvegarde. Chacune fait l'objet d'un courrier à la DSI distinct de la demande d'hébergement ([`05-connexion-annuaire.md`](05-connexion-annuaire.md), §19.1 ; [`06-connexion-oidc.md`](06-connexion-oidc.md), §7).
 
 ## 3. Points de conception qui répondent aux exigences
 
@@ -97,7 +100,8 @@ Le flux vers l'annuaire n'existe que si la connexion par l'annuaire est configur
 - Rôles Lecteur, Professeur, Gestionnaire, Administrateur ; périmètre par professeur ; habilitation « coordonnées » séparée (aucune / ses élèves / toutes). Les droits sont vérifiés côté serveur à chaque requête et couverts par des tests automatiques.
 - **Connexion par l'annuaire de la collectivité (facultative).** Chaque compte a un mode de connexion, choisi par l'administrateur : **local** (ci-dessus) ou **annuaire** (LDAP / Active Directory). Un agent de l'annuaire se connecte sur une page dédiée avec le mot de passe de sa session Windows **et** le code de son application d'authentification ; le code est vérifié **avant** que le mot de passe parte vers l'annuaire. Pour un nouveau compte de l'annuaire, la première connexion passe par un lien reçu par e-mail. L'application ne conserve jamais ce mot de passe ; elle retient l'identifiant immuable de l'entrée d'annuaire (`objectGUID` ou `entryUUID`), qui la retrouve à chaque connexion.
 - Les rôles, périmètres et habilitations restent **décidés dans l'application**, jamais déduits des groupes de l'annuaire (un groupe ne sert qu'à autoriser la connexion). Un **administrateur est toujours un compte local** (la base de données l'impose) : c'est le compte de secours si l'annuaire tombe.
-- Sans `RESCO_LDAP_URI`, la fonction n'existe pas (aucune page de connexion par l'annuaire, aucun lien ni texte, aucun choix de mode ; seule exception : un compte resté relié garde son mode affiché sur sa fiche, et l'administrateur peut toujours le repasser en local). Un seul fichier connaît LDAP (`accounts/directory.py`) ; une connexion par un fournisseur d'identité (OIDC) reste ajoutable plus tard sans refonte.
+- Sans `RESCO_LDAP_URI`, la fonction n'existe pas (aucune page de connexion par l'annuaire, aucun lien ni texte, aucun choix de mode ; seule exception : un compte resté relié garde son mode affiché sur sa fiche, et l'administrateur peut toujours le repasser en local). Un seul fichier connaît LDAP (`accounts/directory.py`).
+- **Connexion par le compte Microsoft de la collectivité (facultative)**, sur le même modèle : troisième mode de connexion, **compte Microsoft** (OpenID Connect, Microsoft Entra ID). L'agent saisit son mot de passe sur la page de Microsoft : l'application ne le voit jamais. Le code de l'application d'authentification reste demandé par défaut. Le compte est retrouvé par l'ID d'objet et l'ID du locataire, jamais par l'adresse e-mail ; la première connexion passe par un lien reçu par e-mail, avec une authentification Microsoft faite pendant la tentative. Sans `RESCO_OIDC_ISSUER`, la fonction n'existe pas. Un seul fichier parle au fournisseur (`accounts/oidc.py`). Conception : [`06-connexion-oidc.md`](06-connexion-oidc.md) ; exploitation : `docs/exploitation/connexion-oidc.md`.
 
 ### Flux vers l'annuaire (facultatif)
 - **Sortant seulement** : la VM vers **un** contrôleur de l'annuaire désigné par son nom DNS, TCP 636 (LDAPS) ou 389 avec StartTLS imposé, en IPv4 ; aucun flux entrant. Le certificat du contrôleur est vérifié avec la seule autorité fournie par la DSI.
@@ -105,6 +109,11 @@ Le flux vers l'annuaire n'existe que si la connexion par l'annuaire est configur
 - **Protection de l'annuaire** : aucun mot de passe n'est envoyé sans code de double authentification valable ; après un nombre limité de mots de passe refusés, l'accès d'un compte par l'annuaire est suspendu, pour que l'application ne provoque pas à elle seule le verrouillage de ce compte dans l'annuaire (valeurs : `docs/exploitation/annuaire-ldap.md`, §6.1).
 - **Annuaire en panne** : les comptes de l'annuaire sont refusés avec un message clair, sans jamais basculer sur un mot de passe local ; les comptes locaux et le site des familles fonctionnent normalement ; le contrôle de santé (`/sante`) ne passe pas en erreur.
 - **Forme à privilégier** pour une machine exposée à Internet : un contrôleur en lecture seule ou un relais en zone intermédiaire. La variante est choisie par écrit avec la DSI et le RSSI avant tout déploiement (porte G0 de la conception, section 19).
+
+### Flux vers Microsoft (facultatif)
+- **Sortant seulement** : la VM vers `login.microsoftonline.com`, TCP 443 (HTTPS), directement ou par le proxy de la DSI (`RESCO_OIDC_PROXY`, tunnel `CONNECT`, TLS de bout en bout) ; aucun flux entrant. Certificat vérifié avec le magasin du système (ou l'autorité d'inspection de la DSI).
+- Aucune permission Microsoft Graph, aucune API Microsoft appelée : seulement la découverte, les clés de signature et l'échange du code. Secret client dans le fichier de configuration du serveur, jamais en base.
+- **Microsoft injoignable** : les comptes Microsoft sont refusés avec un message clair ; les comptes locaux (dont tous les administrateurs) et le site des familles fonctionnent normalement ; `/sante` ne passe pas en erreur. Détail : `docs/exploitation/connexion-oidc.md`, §2.
 
 ### Anti-robot (EF-05)
 - Preuve de travail inspirée du protocole public ALTCHA, réécrite pour ce projet (`core/antirobot.py`) : un petit calcul fait automatiquement par le navigateur, vérifié par le serveur. Invisible pour la famille, sans service tiers, sans composant ALTCHA embarqué (voir `THIRD-PARTY-NOTICES.md`, §7.2).
@@ -130,7 +139,7 @@ Le flux vers l'annuaire n'existe que si la connexion par l'annuaire est configur
 | d'hébergement (autre VM, autre collectivité, cloud) | Composants standard Debian, procédure d'installation écrite, sauvegarde PostgreSQL portable. |
 | de base de données | SQL standard via l'ORM de Django ; seule la contrainte anti-chevauchement est propre à PostgreSQL et documentée. |
 | d'outil de réservation | Export complet CSV/JSON documenté (EF-22). |
-| de mode de connexion des agents | Mode choisi compte par compte (local ou annuaire) ; « Repasser en local » en un geste ; fonction annuaire retirable (procédure : `docs/exploitation/annuaire-ldap.md`, §16) ; OIDC (ProConnect, Entra ID…) ajoutable sans refonte, sur le même modèle (conception, section 18). |
+| de mode de connexion des agents | Mode choisi compte par compte (local, annuaire ou compte Microsoft) ; « Repasser en local » en un geste ; fonctions annuaire et Microsoft retirables (procédures : `docs/exploitation/annuaire-ldap.md`, §16, et `docs/exploitation/connexion-oidc.md`, §11) ; un autre fournisseur OpenID Connect (ProConnect…) s'ajoute dans le seul fichier `accounts/oidc.py` (jamais essayé). |
 | de bibliothèque LDAP | `ldap3` n'est utilisée que par `accounts/directory.py` : la remplacer (autre bibliothèque ou petit client écrit pour le projet) ne touche que ce fichier. |
 | de personne pour la maintenance | Code Django conventionnel, tests automatiques, guide de reprise, droit de faire modifier prévu par la convention. |
 | de site web hôte | Intégration par iframe, indépendante du CMS. |
@@ -187,7 +196,7 @@ Le développement est rapide : **de l'ordre d'une à deux semaines de travail** 
 | Décision d'homologation (provisoire 6 mois possible) | Autorité de la collectivité | Variable |
 | Relecture juridique et signature de la licence et de la convention | Collectivité (juridique) + porteur | Variable : à engager **tôt**, nécessaire avant l'ouverture |
 
-Une ouverture **début décembre 2026** est possible si la DSI fournit la VM vers le 20 novembre. La connexion par l'annuaire de la collectivité est la seule fonction repoussée, parce qu'elle dépend de la DSI : son code est écrit et livré **inactif tant que `RESCO_LDAP_URI` est vide** ; il n'est activé qu'après les portes de décision G0 (réponses écrites de la DSI et du RSSI), G1 (éléments techniques fournis) et G2 (recette sur l'annuaire de la DSI) : voir la section 19 de [`05-connexion-annuaire.md`](05-connexion-annuaire.md). La demande d'hébergement n'en dépend pas, et le courrier à la DSI sur l'annuaire part séparément, après l'accord d'hébergement.
+Une ouverture **début décembre 2026** est possible si la DSI fournit la VM vers le 20 novembre. La connexion par l'annuaire de la collectivité et la connexion par le compte Microsoft sont les seules fonctions repoussées, parce qu'elles dépendent de la DSI (la seconde est livrée elle aussi inactive tant que `RESCO_OIDC_ISSUER` est vide, et s'active d'après `docs/exploitation/connexion-oidc.md`, §3 et §7). Pour l'annuaire : son code est écrit et livré **inactif tant que `RESCO_LDAP_URI` est vide** ; il n'est activé qu'après les portes de décision G0 (réponses écrites de la DSI et du RSSI), G1 (éléments techniques fournis) et G2 (recette sur l'annuaire de la DSI) : voir la section 19 de [`05-connexion-annuaire.md`](05-connexion-annuaire.md). La demande d'hébergement n'en dépend pas, et le courrier à la DSI sur l'annuaire part séparément, après l'accord d'hébergement.
 
 ## 7. Risques principaux
 

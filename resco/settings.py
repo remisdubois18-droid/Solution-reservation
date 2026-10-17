@@ -194,8 +194,10 @@ if IS_PRODUCTION_LIKE:
 RESCO_LINK_KEY = env("RESCO_LINK_KEY", "")
 
 # Clé qui chiffre les secrets de double authentification (TOTP) et hache les codes de secours
-# (core/totp_key.py). Hors de la base : une copie de la base ou d'une sauvegarde ne suffit plus à
-# fabriquer les codes des agents. Obligatoire en production et en recette (contrôle « check --deploy »,
+# (core/totp_key.py), y compris le secret en cours d'activation gardé en session (core/session_serializer.py).
+# Hors de la base : une copie de la base ou une sauvegarde faite après la migration core 0004 ne suffit plus à
+# fabriquer les codes des agents (les sauvegardes antérieures, elles, contiennent les secrets en clair :
+# docs/securite/mesures.md, limite 2). Obligatoire en production et en recette (contrôle « check --deploy »,
 # générée par deploy/install.sh et deploy/upgrade.sh) ; en développement et en test, dérivée de SECRET_KEY
 # si elle est vide. RESCO_TOTP_OLD_KEYS : anciennes clés, séparées par des virgules, gardées le temps
 # d'une rotation (commande totp_key --rechiffrer).
@@ -208,6 +210,9 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 8 * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+# Format des sessions (en base) : JSON de Django, avec le secret TOTP en cours d'activation chiffré par RESCO_TOTP_KEY
+# (core/session_serializer.py).
+SESSION_SERIALIZER = "core.session_serializer.SessionSerializer"
 CSRF_COOKIE_NAME = "resco_csrf"
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = "Lax"

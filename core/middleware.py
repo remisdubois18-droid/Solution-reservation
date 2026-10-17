@@ -8,7 +8,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 
 from core import security, timeutils
-from core.models import SiteSettings
+from core.models import SiteSettings, StaffUser
 from core.security import client_ip
 
 # Pages de l'espace agents accessibles sans être connecté.
@@ -40,6 +40,12 @@ SESSION_LOGIN_AT = "staff_login_at"
 SESSION_ACTIVITY = "staff_last_activity"
 # Motif d'une fin de session automatique (« inactivite » ou « duree »), montré une fois sur la page de connexion.
 SESSION_EXPIRED = "staff_session_expired"
+# Mode de connexion (« ldap », « oidc ») de l'agent déconnecté automatiquement : il est renvoyé vers SA page de
+# connexion, aussi quand la page est rechargée après l'ouverture d'un rendez-vous par script (StaffAreaMiddleware).
+SESSION_EXPIRED_SOURCE = "staff_session_expired_source"
+# Réglage qui active chaque mode de connexion, et sa page. Même règle que accounts.views.login_page_for, calculée
+# ici depuis les réglages (core n'importe pas accounts ; même expression que core.context_processors).
+LOGIN_PAGES = {"ldap": ("RESCO_LDAP_URI", "accounts:ldap_login"), "oidc": ("RESCO_OIDC_ISSUER", "accounts:oidc_login")}
 # L'heure de la dernière activité n'est réécrite qu'au plus une fois par minute (une écriture en base par
 # requête serait inutile) : la déconnexion intervient donc entre N et N + 1 minutes d'inactivité.
 ACTIVITY_WRITE_SECONDS = 60
@@ -60,6 +66,20 @@ def is_background_request(request):
         return True
     purpose = (request.headers.get("Sec-Purpose", "") + " " + request.headers.get("Purpose", "")).lower()
     return "prefetch" in purpose or bool(request.headers.get("X-Resco-Automatique"))
+
+
+def login_url_for(source):
+    """Adresse de la page de connexion d'un mode de connexion : celle de l'annuaire ou du compte Microsoft si la
+    fonction est activée, sinon la page locale (formulaire e-mail et mot de passe)."""
+    setting, name = LOGIN_PAGES.get(source if isinstance(source, str) else "", ("", "accounts:login"))
+    return reverse(name if setting and getattr(settings, setting, "") else "accounts:login")
+
+
+def auth_source_disabled(user):
+    """Vrai pour un compte Microsoft quand la fonction est désactivée (RESCO_OIDC_ISSUER vide : « arrêt immédiat »,
+    docs/exploitation/connexion-oidc.md, §11). Un tel compte ne garde ni session (StaffAreaMiddleware) ni étape
+    intermédiaire (accounts.authentication.pre_mfa_proof_holds) : l'interrupteur ferme aussi les accès déjà obtenus."""
+    return getattr(user, "auth_source", "") == StaffUser.AuthSource.OIDC and not settings.RESCO_OIDC_ISSUER
 
 
 def idle_limit_seconds():
@@ -91,6 +111,7 @@ class StaffIdleTimeoutMiddleware:
                 # connexion, il recharge la page entière, qui doit encore montrer le message.
                 if request.headers.get("X-Requested-With") != "fetch":
                     request.resco_session_expired = request.session.pop(SESSION_EXPIRED, None)
+                    request.session.pop(SESSION_EXPIRED_SOURCE, None)
         return self.get_response(request)
 
     def _expired(self, request):
@@ -115,12 +136,14 @@ class StaffIdleTimeoutMiddleware:
 
     def _expire(self, request, reason, path):
         user = request.user
+        source = user.auth_source  # lu AVANT logout : l'agent est renvoyé vers la page de connexion de son mode
         security.log_event(
             "session_expired", request, user=user, reason=reason, idle_minutes=idle_limit_seconds() // 60
         )
         logout(request)  # vide entièrement la session
         request.session[SESSION_EXPIRED] = reason
-        login_url = reverse("accounts:login")
+        request.session[SESSION_EXPIRED_SOURCE] = source
+        login_url = login_url_for(source)
         if request.method != "GET" or path.startswith(STAFF_PUBLIC_PREFIXES):
             response = redirect(login_url)
         else:
@@ -141,10 +164,15 @@ class StaffAreaMiddleware:
             if not path.startswith(STAFF_PUBLIC_PREFIXES):
                 user = request.user
                 ok = user.is_authenticated and user.is_active and request.session.get("mfa_verified") is True
+                # Compte Microsoft alors que la fonction a été désactivée (arrêt immédiat) : session fermée.
+                ok = ok and not auth_source_disabled(user)
                 if not ok:
+                    # Page de connexion du mode de l'agent : celui du compte connecté, ou celui de l'agent déconnecté
+                    # par inactivité (rechargement de la page après l'ouverture d'un rendez-vous par script).
+                    source = getattr(user, "auth_source", "") or request.session.get(SESSION_EXPIRED_SOURCE)
                     if user.is_authenticated:
                         logout(request)
-                    login_url = reverse("accounts:login")
+                    login_url = login_url_for(source)
                     if request.method != "GET":
                         return redirect(login_url)
                     return redirect(f"{login_url}?suite={quote(path, safe='/')}")

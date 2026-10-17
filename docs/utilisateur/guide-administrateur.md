@@ -509,8 +509,11 @@ indisponible pour cette personne. Possible même si la fonction a été désacti
 #### Téléphone perdu, lien expiré, compte verrouillé
 
 - **Téléphone perdu ou changé** : « Réinitialiser la double authentification » ; un e-mail d'activation part aussitôt
-  (connexion Microsoft puis nouveau téléphone). Téléphone seulement oublié ou en panne : la personne peut se connecter
-  avec un code de secours, après la page de Microsoft, sans vous.
+  (connexion Microsoft, mot de passe redemandé, puis nouveau téléphone). **Téléphone perdu ou volé** (la messagerie
+  Microsoft 365 y est souvent ouverte) : demandez **d'abord** à la DSI de révoquer les sessions de la personne dans
+  Entra ID, de changer son mot de passe et de retirer la méthode d'authentification du téléphone, **puis**
+  réinitialisez. Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, après
+  la page de Microsoft, sans vous.
 - **Lien d'activation expiré** : « Renvoyer l'e-mail d'activation ».
 - **Compte verrouillé** après des codes faux : « Débloquer le compte », comme pour tout compte.
 - **Mot de passe Microsoft oublié ou expiré** : c'est la DSI (l'espace agents ne le gère pas).

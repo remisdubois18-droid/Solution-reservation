@@ -149,7 +149,9 @@ class LocalLockTests(DeviceTestCase):
         lock_by_stranger(self.user)
         # L'horloge avance de plusieurs quarts d'heure : verrouillage prolongé pour toute la durée de l'essai.
         StaffUser.objects.filter(pk=self.user.pk).update(locked_until="2100-01-01T00:00:00Z")
-        start = timezone.now()
+        # Les 6 fenêtres (96 minutes) doivent rester dans le même jour UTC que le compteur quotidien : on part de 1 h
+        # du jour courant, sinon le test échoue s'il est lancé en fin de journée (le compteur repart à minuit).
+        start = timezone.now().replace(hour=1, minute=0, second=0, microsecond=0)
         bypassed = 0
         for window in range(6):
             with mock.patch.object(timezone, "now", return_value=start + dt.timedelta(minutes=16 * window)):
