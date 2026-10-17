@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# =============================================================================
+# PRJ-RESCO — cible du scan OWASP ZAP : l'application en mode RECETTE (comme la production : cookies « Secure »,
+# HSTS, configuration de production de Django), servie par gunicorn DERRIÈRE LE VRAI nginx du projet
+# (deploy/nginx/resco-http.inc et resco-locations.inc : en-têtes, limites, fichiers statiques), avec les données de
+# démonstration (seed_demo). nginx écoute en HTTP sur la boucle locale et annonce « https » à l'application,
+# comme un frontal qui termine TLS (resco-frontal.conf).
+#
+# Usage (depuis la racine du dépôt, après « python3 -m venv .venv » et l'installation des dépendances) :
+#     scripts/zap/demarrer_cible.sh            # démarre, affiche l'adresse, rend la main
+#     scripts/zap/demarrer_cible.sh --arreter  # arrête gunicorn et nginx
+# Variables : RESCO_DB_* (base PostgreSQL VIDE ou de démonstration, jamais une base réelle), ZAP_PORT (8080).
+# Dossier de travail : var/zap/ (journaux, fichiers statiques, configuration nginx générée).
+# Ne jamais lancer contre une base de production : seed_demo y ajoute des données fictives.
+# =============================================================================
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WORK="$REPO/var/zap"
+PORT="${ZAP_PORT:-8080}"
+APP_PORT="${ZAP_APP_PORT:-8000}"
+PYTHON="$REPO/.venv/bin/python"
+NGINX="$(command -v nginx || echo /usr/sbin/nginx)"
+
+stop() {
+    [[ -f "$WORK/gunicorn.pid" ]] && kill "$(cat "$WORK/gunicorn.pid")" 2>/dev/null || true
+    [[ -f "$WORK/nginx.pid" ]] && "$NGINX" -p "$WORK" -c "$WORK/nginx.conf" -s stop 2>/dev/null || true
+    rm -f "$WORK/gunicorn.pid"
+}
+if [[ "${1:-}" == "--arreter" ]]; then
+    stop
+    exit 0
+fi
+
+mkdir -p "$WORK/logs" "$WORK/maintenance" "$WORK/tmp"
+chmod 755 "$WORK" "$WORK/maintenance"
+
+# Clés propres à ce banc (jamais celles d'un serveur), tirées au premier lancement puis gardées dans var/zap/cles :
+# les secrets de démonstration déjà en base restent lisibles d'un lancement à l'autre.
+if [[ ! -f "$WORK/cles" ]]; then
+    (umask 077; "$PYTHON" -c 'import secrets
+for name in ("RESCO_SECRET_KEY", "RESCO_LINK_KEY", "RESCO_TOTP_KEY"):
+    print(f"{name}={secrets.token_urlsafe(64)}")' > "$WORK/cles")
+fi
+set -a
+# shellcheck source=/dev/null
+source "$WORK/cles"
+set +a
+export RESCO_ENV=recette
+export RESCO_SITE_URL="https://127.0.0.1:$PORT"
+export RESCO_ALLOWED_HOSTS="127.0.0.1,localhost"
+export RESCO_STATIC_ROOT="$WORK/static"
+export RESCO_TRUSTED_PROXIES="127.0.0.1"
+
+cd "$REPO"
+"$PYTHON" manage.py migrate --noinput -v0
+"$PYTHON" manage.py seed_demo >/dev/null
+"$PYTHON" manage.py collectstatic --noinput -v0
+
+# Configuration nginx : les fichiers livrés, chemins ramenés dans var/zap/.
+for name in resco-http.inc resco-locations.inc; do
+    sed -e "s#/var/log/nginx/#$WORK/logs/#g" \
+        -e "s#/opt/resco/current/static/#$WORK/static/#g" \
+        -e "s#/usr/share/nginx/resco#$WORK/maintenance#g" \
+        -e "s#127.0.0.1:8000#127.0.0.1:$APP_PORT#g" \
+        "deploy/nginx/$name" > "$WORK/$name"
+done
+cp deploy/nginx/maintenance.html "$WORK/maintenance/"
+cat > "$WORK/nginx.conf" <<EOF
+pid $WORK/nginx.pid;
+error_log $WORK/logs/global-error.log warn;
+events { worker_connections 256; }
+http {
+    include /etc/nginx/mime.types;
+    include $WORK/resco-http.inc;
+    # Dossiers temporaires dans var/zap/ : nginx peut ainsi tourner sans être root.
+    client_body_temp_path $WORK/tmp/body;
+    proxy_temp_path $WORK/tmp/proxy;
+    fastcgi_temp_path $WORK/tmp/fastcgi;
+    uwsgi_temp_path $WORK/tmp/uwsgi;
+    scgi_temp_path $WORK/tmp/scgi;
+    server {
+        listen 127.0.0.1:$PORT;
+        server_name 127.0.0.1;
+        set \$resco_proto https;
+        include $WORK/resco-locations.inc;
+    }
+}
+EOF
+chmod -R a+rX "$WORK/static" "$WORK/maintenance"
+
+stop
+"$NGINX" -t -q -p "$WORK" -c "$WORK/nginx.conf"
+"$REPO/.venv/bin/gunicorn" resco.wsgi:application --bind "127.0.0.1:$APP_PORT" --workers 2 --timeout 30 \
+    --daemon --pid "$WORK/gunicorn.pid" --error-logfile "$WORK/logs/gunicorn.log"
+"$NGINX" -p "$WORK" -c "$WORK/nginx.conf"
+
+for _ in $(seq 1 30); do
+    if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/a-propos"; then
+        echo "Cible prête : http://127.0.0.1:$PORT/ (arrêt : $0 --arreter)"
+        exit 0
+    fi
+    sleep 1
+done
+echo "La cible ne répond pas : voir $WORK/logs/." >&2
+exit 1

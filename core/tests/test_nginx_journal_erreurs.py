@@ -11,6 +11,8 @@ Deux niveaux de tests : lecture de la configuration (toujours), puis un VRAI ngi
 avec les fichiers livrés (si nginx est installé, sinon ignorés) : application arrêtée, puis rafale de requêtes.
 """
 
+import base64
+import hashlib
 import re
 import shutil
 import socket
@@ -29,6 +31,8 @@ from django.urls import reverse
 from core.tests.test_masquage_jetons import AUTH_TOKEN, token_paths
 
 NGINX_DIR = Path(settings.BASE_DIR) / "deploy" / "nginx"
+# Dossiers temporaires de nginx ramenés dans le dossier du test : il tourne ainsi aussi sans être root.
+TEMP_DIRS = ("client_body", "proxy", "fastcgi", "uwsgi", "scgi")
 NGINX = shutil.which("nginx") or ("/usr/sbin/nginx" if Path("/usr/sbin/nginx").exists() else None)
 
 
@@ -77,6 +81,12 @@ class ConfigurationTests(SimpleTestCase):
             self.assertIn("limit_req zone=resco_connexion", first_regex_location(path))
         self.assertIn("limit_req zone=resco_connexion", first_regex_location(reverse("accounts:oidc_callback")))
 
+    def test_empreinte_du_style_de_la_page_de_maintenance(self):
+        html = (NGINX_DIR / "maintenance.html").read_text(encoding="utf-8")
+        style = re.search(r"<style>(.*?)</style>", html, re.S).group(1)
+        digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+        self.assertIn(f"style-src 'sha256-{digest}'", (NGINX_DIR / "resco-locations.inc").read_text(encoding="utf-8"))
+
     def test_les_autres_pages_gardent_leur_journal(self):
         for path in ("/gestion/connexion", "/gestion/agenda", "/professeur/1/reserver/2026-01-01T10:00/"):
             body = first_regex_location(path)
@@ -112,8 +122,9 @@ class VraiNginxTests(SimpleTestCase):
             f"pid {cls.dir}/nginx.pid;\nerror_log {cls.dir}/logs/global-error.log warn;\n"
             "events { worker_connections 64; }\n"
             f"http {{\n  access_log off;\n  include {cls.dir}/resco-http.inc;\n"
-            f"  server {{\n    listen 127.0.0.1:{cls.port};\n    set $resco_proto https;\n"
-            f"    include {cls.dir}/resco-locations.inc;\n  }}\n}}\n",
+            + "".join(f"  {kind}_temp_path {cls.dir}/{kind};\n" for kind in TEMP_DIRS)
+            + f"  server {{\n    listen 127.0.0.1:{cls.port};\n    set $resco_proto https;\n"
+            + f"    include {cls.dir}/resco-locations.inc;\n  }}\n}}\n",
             encoding="utf-8",
         )
         command = [NGINX, "-p", str(cls.dir), "-c", str(cls.dir / "nginx.conf")]
@@ -125,6 +136,30 @@ class VraiNginxTests(SimpleTestCase):
             if (cls.dir / "nginx.pid").exists():
                 break
             time.sleep(0.1)
+
+    def response(self, path, method="GET"):
+        """(statut, en-têtes, corps) de la réponse de nginx."""
+        data = b"x=1" if method == "POST" else None
+        request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310 (nginx de test local)
+                return response.status, response.headers, response.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read().decode()
+
+    def test_reponses_de_nginx_avec_politique_de_securite(self):
+        # Page de maintenance (application arrêtée) et refus de débit : produites par nginx, pas par l'application.
+        status, headers, body = self.response("/a-propos")
+        self.assertEqual(status, 503)
+        self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+        self.assertIn("Maintenance en cours", body)
+        statuses = [self.response("/gestion/connexion", method="POST") for _ in range(12)]
+        refused = [entry for entry in statuses if entry[0] == 429]
+        self.assertTrue(refused)
+        _status, headers, body = refused[0]
+        self.assertEqual(headers["Content-Security-Policy"].split(";")[0], "default-src 'none'")
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertIn("Trop de requêtes", body)
 
     def request(self, path, method="GET", referer=None):
         headers = {"Referer": referer} if referer else {}

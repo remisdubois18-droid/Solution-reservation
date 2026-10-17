@@ -81,7 +81,7 @@ jobs:
 
       # Scripts du banc LDAP compris (leurs directives « source » se lisent depuis la racine du dépôt).
       - name: Scripts d'exploitation et du banc LDAP (shellcheck)
-        run: .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh
+        run: .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh
 
       - name: Signature des archives livrées (signature, archive modifiée, mauvaise clé, absence de signature)
         run: scripts/tests/test_signature.sh
@@ -213,3 +213,72 @@ jobs:
       - name: Journal du serveur du banc (seulement en cas d'échec)
         if: failure()
         run: tail -n 200 scripts/banc-ldap/.etat/slapd.log || true
+
+  # Scan de sécurité automatique OWASP ZAP, mode « baseline » (passif), contre l'application en mode recette derrière
+  # le vrai nginx du projet, avec les données de démonstration (scripts/zap/demarrer_cible.sh) : pages publiques,
+  # version intégrable, page de connexion des agents. Règles versionnées dans scripts/zap/regles.conf : une alerte
+  # non acceptée fait échouer la tâche. Mode d'emploi, et relance contre la recette de la DSI :
+  # docs/exploitation/scan-securite.md. Tâche sur la machine du service (et non dans un conteneur Debian) : ZAP est
+  # lancé par Docker, avec son image officielle épinglée par empreinte (scripts/zap/scan.sh).
+  scan-zap:
+    name: Scan de sécurité OWASP ZAP (baseline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      RESCO_DB_HOST: 127.0.0.1
+      RESCO_DB_PORT: "5432"
+      RESCO_DB_USER: postgres
+      RESCO_DB_PASSWORD: postgres
+      RESCO_DB_NAME: resco_zap
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Python 3.13 (celui de Debian 13)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: nginx et environnement Python (dépendances épinglées avec empreintes)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx
+          python3 -m venv .venv
+          .venv/bin/pip install --require-hashes -r requirements.txt
+
+      - name: Image officielle de ZAP (empreinte de scripts/zap/scan.sh)
+        run: docker pull "$(sed -n 's/^IMAGE="\${ZAP_IMAGE:-\(.*\)}"$/\1/p' scripts/zap/scan.sh)"
+
+      - name: Cible (recette, données de démonstration, derrière nginx)
+        run: |
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE resco_zap"
+          scripts/zap/demarrer_cible.sh
+
+      - name: Scan ZAP baseline (échoue sur toute alerte non acceptée)
+        run: scripts/zap/scan.sh http://127.0.0.1:8080
+
+      - name: Rapports du scan (artefact téléchargeable)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-zap-${{ github.sha }}
+          path: var/zap/rapports/
+          retention-days: 30
+
+      - name: Journaux de la cible (seulement en cas d'échec)
+        if: failure()
+        run: tail -n 100 var/zap/logs/* || true

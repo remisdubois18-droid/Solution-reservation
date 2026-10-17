@@ -64,6 +64,25 @@ location = /maintenance.html {
     error_log /var/log/nginx/resco-error.log crit;
     add_header Retry-After "60" always;
     add_header Cache-Control "no-store" always;
+    # Politique de sécurité du contenu de cette page statique : rien d'autre que son style intégré, désigné par son
+    # empreinte (à recalculer si le style de maintenance.html change ; core/tests/test_nginx_journal_erreurs.py le
+    # vérifie).
+    add_header Content-Security-Policy "default-src 'none'; style-src 'sha256-CP9JDYt48FOLTJ0YQ9z41R+oraXttojaS5qQUPERH/I='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+}
+
+# --- Trop de requêtes (limitation de débit, 429) : réponse courte en texte, avec les en-têtes de sécurité ---------
+# Sans cela, nginx renvoie sa page d'erreur par défaut, sans politique de sécurité du contenu (relevé par le scan
+# OWASP ZAP, scripts/zap/). Le refus lui-même n'est pas écrit au journal d'erreurs (resco-http.inc).
+error_page 429 @trop_de_requetes;
+location @trop_de_requetes {
+    default_type "text/plain; charset=utf-8";
+    add_header Retry-After "60" always;
+    add_header Cache-Control "no-store" always;
+    add_header Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    error_log /var/log/nginx/resco-error.log crit;
+    return 429 "Trop de requêtes en peu de temps. Merci de patienter une minute avant de réessayer.\n";
 }
 
 # --- Fichiers statiques : servis directement par nginx, sans passer par l'application ---------------------------
