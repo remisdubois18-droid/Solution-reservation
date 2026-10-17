@@ -23,8 +23,13 @@ def forwards(apps, schema_editor):
 
 def cancel_pending(apps, schema_editor):
     Booking = apps.get_model("core", "Booking")
+    OutboundEmail = apps.get_model("core", "OutboundEmail")
     Booking.objects.filter(status="pending").update(
         status="cancelled", cancelled_at=timezone.now(), cancellation_reason=EXPIRED_REASON
+    )
+    # L'ancienne version enverrait les demandes de confirmation encore en file (elle ne sait pas les écarter).
+    OutboundEmail.objects.filter(kind="family_confirm_request", status="pending").update(
+        status="cancelled", last_error=EXPIRED_REASON
     )
 
 

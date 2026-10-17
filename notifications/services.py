@@ -33,7 +33,7 @@ from django.core.mail import EmailMessage, get_connection
 from django.core.management import call_command
 from django.db import Error as DatabaseLayerError
 from django.db import connection, transaction
-from django.db.models import Max, Q
+from django.db.models import F, Max, Q
 
 from core import timeutils
 from core.models import (
@@ -617,6 +617,7 @@ def _recent_changes(teacher, now):
         # « nouvelle réservation » est sa confirmation, pas sa création.
         .exclude(booking__confirm_by__isnull=False, booking__confirmed_at__isnull=True)
         .exclude(action=BookingEvent.Action.CREATED, booking__confirm_by__isnull=False)
+        .exclude(action=BookingEvent.Action.MOVED, booking__confirmed_at__gt=F("at"))
         # Un déplacement vers un AUTRE professeur concerne aussi celui qui perd le rendez-vous.
         .filter(
             Q(booking__teacher=teacher)

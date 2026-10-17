@@ -188,8 +188,45 @@ class StandaloneResendSecurityTests(ConfirmationPublicMixin, PublicTestCase):
         self.assertEqual(parse_qs(urlsplit(ok["Location"]).query)["renvoi"], ["ok"])
 
 
+class PageStatesTests(ConfirmationPublicMixin, PublicTestCase):
+    def test_delai_depasse(self):
+        booking, response = self.book()
+        with mock.patch.object(timeutils, "now", return_value=booking.confirm_by):
+            page = self.check_page(response)
+        self.assertShows(page, "Le délai pour confirmer cette réservation est dépassé")
+        self.assertNotShows(page, "Renvoyer l'e-mail")
+
+    def test_plus_d_envoi_possible_explique(self):
+        booking, response = self.book()
+        for _ in range(confirmation.MAX_RESENDS):
+            confirmation.resend_request(booking_id=booking.pk)
+        self.assertShows(self.check_page(response), "Le nombre maximal d'envois est atteint")
+
+    def test_limite_par_adresse_destinataire(self):
+        _, response = self.book()
+        page = self.check_page(response)
+        with mock.patch.object(views_confirmation, "RESEND_RECIPIENT_LIMIT", 0), self.later():
+            answer = self.resend(page)
+        self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["limite"])
+        self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST).count(), 1)
+
+
 class EmbedResendTests(ConfirmationPublicMixin, PublicTestCase):
     base = "/integre"
+
+    def test_le_jeton_de_la_page_n_est_jamais_prolonge(self):
+        _, response = self.book()
+        token = parse_qs(urlsplit(response["Location"]).query)["r"][0]
+        page = self.check_page(response)
+        self.assertEqual(hidden_fields(page)["r"], token)
+        with self.later():
+            answer = Client().post("/integre/merci/renvoyer/", {"r": token})
+        self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["r"], [token])
+        # Passé 10 minutes, la page n'est plus accessible, malgré les visites et les renvois.
+        import time
+
+        with mock.patch("django.core.signing.time.time", return_value=time.time() + 11 * 60):
+            self.assertEqual(Client().get(f"/integre/merci/?r={token}").status_code, 302)
 
     def test_page_et_nouvel_envoi_sans_cookie(self):
         _, response = self.book()

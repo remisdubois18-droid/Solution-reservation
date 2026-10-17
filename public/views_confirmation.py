@@ -10,6 +10,8 @@ toutes les RESEND_INTERVAL secondes par réservation, RESEND_IP_LIMIT par heure 
 confirmation.MAX_RESENDS au total par réservation (dans le service).
 """
 
+import hashlib
+
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -26,6 +28,8 @@ from .views import STEP_DONE, base_context, has_several_teachers, is_embed, show
 RESEND_INTERVAL = 2 * 60  # au plus un nouvel envoi toutes les 2 minutes pour une même réservation
 RESEND_IP_LIMIT = 10  # nouveaux envois par heure et par adresse IP
 RESEND_IP_WINDOW = 60 * 60
+RESEND_RECIPIENT_LIMIT = 5  # nouveaux envois par 24 heures vers une même adresse, toutes réservations confondues
+RESEND_RECIPIENT_WINDOW = 24 * 60 * 60
 
 # Résultat du nouvel envoi, passé dans l'adresse de la page (paramètre « renvoi ») : pas de message en session,
 # la version intégrable n'a pas de cookie.
@@ -58,8 +62,13 @@ def pending_booking(booking_id):
 
 
 def check_email_page(request, booking):
-    """Page « Vérifiez votre boîte e-mail » (appelée par public.views.success pour une réservation en attente)."""
-    embed_token = protection.new_success_token(booking.pk) if is_embed(request) else ""
+    """Page « Vérifiez votre boîte e-mail » (appelée par public.views.success pour une réservation en attente).
+
+    Version intégrée : on reprend le jeton reçu, sans jamais en fabriquer un nouveau ; la page reste donc consultable
+    10 minutes après la réservation, pas davantage (une adresse /integre/merci/?r=… recopiée ailleurs ne peut pas être
+    prolongée par des visites ou des renvois successifs).
+    """
+    embed_token = request.GET.get("r", "") if is_embed(request) else ""
     notice = RESEND_NOTICES.get(request.GET.get("renvoi", ""))
     context = base_context(
         STEP_DONE,
@@ -77,10 +86,10 @@ def check_email_page(request, booking):
     return render(request, "public/check_email.html", context)
 
 
-def _back_to_page(request, booking_id, result):
+def _back_to_page(request, result):
     query = {"renvoi": result}
     if is_embed(request):
-        query["r"] = protection.new_success_token(booking_id)
+        query["r"] = request.POST.get("r", "")  # le même jeton (voir check_email_page)
     return HttpResponseRedirect(url_for(request, "success", query))
 
 
@@ -98,15 +107,20 @@ def _resend(request):
         return redirect(url_for(request, "home"))
     if not security.allow(f"public:resend:ip:{protection._ip(request)}", RESEND_IP_LIMIT, RESEND_IP_WINDOW):
         protection.log_throttled(request, "public_rate_limited", scope="nouvel_envoi")
-        return _back_to_page(request, booking.pk, "limite")
+        return _back_to_page(request, "limite")
+    # Par adresse destinataire, toutes réservations confondues : on n'inonde pas la boîte d'un tiers dont l'adresse
+    # aurait été saisie plusieurs fois (l'empreinte seule sert de clé, jamais l'adresse).
+    recipient = hashlib.sha256(booking.email.encode("utf-8")).hexdigest()[:32]
+    if not security.allow(f"public:resend:to:{recipient}", RESEND_RECIPIENT_LIMIT, RESEND_RECIPIENT_WINDOW):
+        return _back_to_page(request, "limite")
     # Le premier e-mail vient de partir à la réservation : même délai avant le premier nouvel envoi.
     too_soon = (timeutils.now() - booking.created_at).total_seconds() < RESEND_INTERVAL
     if too_soon or not security.allow(f"public:resend:booking:{booking.pk}", 1, RESEND_INTERVAL):
-        return _back_to_page(request, booking.pk, "attendre")
+        return _back_to_page(request, "attendre")
     if not confirmation.resend_request(booking_id=booking.pk):
-        return _back_to_page(request, booking.pk, "limite")
+        return _back_to_page(request, "limite")
     security.log_event("public_confirmation_resent", request, booking=booking.pk)
-    return _back_to_page(request, booking.pk, "ok")
+    return _back_to_page(request, "ok")
 
 
 _resend_with_csrf = csrf_protect(_resend)

@@ -353,8 +353,10 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
             )
             _cancel_pending_reminders(booking)
             if pending:
-                # Adresse non vérifiée : ni e-mail à la famille (sa demande de confirmation reste valable, la page
-                # de confirmation montre le nouvel horaire), ni au professeur (il n'a jamais été prévenu).
+                # Adresse non vérifiée : pas d'e-mail de déplacement, et rien au professeur (jamais prévenu).
+                # La demande de confirmation est refaite avec le nouvel horaire (celle pas encore partie est retirée).
+                confirmation.cancel_queued_requests(booking)
+                confirmation.queue_request(booking, f"v{booking.version}")
                 return booking
             _family_email("family_moved", booking, f"v{booking.version}")
             mail.notify_teacher(booking, "moved", actor=actor.user)
@@ -504,7 +506,9 @@ def cancel_many(
 def notify_teachers_of_bulk(*, operation_id, booking_ids, reason, actor=None):
     """Un seul e-mail par professeur concerné (s'il le souhaite) au lieu d'un par rendez-vous annulé."""
     counts = {}
-    for teacher_id in Booking.objects.filter(pk__in=booking_ids).values_list("teacher_id", flat=True):
+    # Réservation jamais confirmée par e-mail : jamais annoncée au professeur, elle n'entre pas dans le compte.
+    announced = Booking.objects.filter(pk__in=booking_ids).exclude(confirm_by__isnull=False, confirmed_at__isnull=True)
+    for teacher_id in announced.values_list("teacher_id", flat=True):
         counts[teacher_id] = counts.get(teacher_id, 0) + 1
     site = SiteSettings.load()
     for teacher in Teacher.objects.filter(pk__in=counts).order_by("pk"):
@@ -553,8 +557,10 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
             # Un rappel déjà en attente partirait à l'ANCIENNE adresse avec un lien désormais révoqué.
             _cancel_pending_reminders(booking)
             if booking.status == Booking.Status.PENDING:
-                # Idem pour une demande de confirmation pas encore partie.
+                # Idem pour une demande de confirmation pas encore partie ; la nouvelle adresse a droit au délai entier.
                 confirmation.cancel_queued_requests(booking)
+                booking.confirm_by = confirmation.deadline_for(timeutils.now(), booking.starts_at, SiteSettings.load())
+                booking.save(update_fields=["confirm_by", "updated_at"])
             # Nouvelle adresse : on lui envoie la confirmation (ou la demande de confirmation) et un nouveau lien.
             tokens.issue_link(booking)
             _family_email_or_confirmation_request("family_confirmation", booking, f"v{booking.version}")
@@ -636,13 +642,20 @@ def create_closure(*, teacher_id, starts_at, ends_at, reason, actor, cancel_book
             for booking in bookings_in_period(teacher_id, starts_at, ends_at):
                 if booking.starts_at <= now:
                     continue
-                cancelled.append(
-                    cancel_booking(
-                        booking_id=booking.pk,
-                        expected_version=None,
-                        actor=actor,
-                        reason=reason or "Absence du professeur",
-                        now=now,
+                try:
+                    cancelled.append(
+                        cancel_booking(
+                            booking_id=booking.pk,
+                            expected_version=None,
+                            actor=actor,
+                            reason=reason or "Absence du professeur",
+                            now=now,
+                        )
                     )
-                )
+                except InvalidStatus:
+                    # Annulé entre la lecture et le verrou (par exemple une réservation non confirmée que le
+                    # minuteur vient d'annuler) : rien à faire. Tout autre refus fait échouer la fermeture, comme avant.
+                    if Booking.objects.filter(pk=booking.pk, status=Booking.Status.CANCELLED).exists():
+                        continue
+                    raise
         return closure, cancelled

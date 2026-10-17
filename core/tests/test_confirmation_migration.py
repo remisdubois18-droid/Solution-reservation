@@ -47,3 +47,20 @@ class ConfirmationMigrationTests(TransactionTestCase):
         self.migrate(None)
         self.assertTrue(self.column_exists("core_booking", "confirm_by"))
         self.assertEqual(Booking.objects.get(pk=pending.pk).status, Booking.Status.CANCELLED)
+
+
+class ConfirmationMigrationQueueTests(ConfirmationMigrationTests):
+    def test_retour_arriere_retire_les_demandes_en_file(self):
+        from core.models import OutboundEmail
+
+        teacher = make_teacher()
+        pending = make_booking(
+            teacher, next_weekday(1, hour=10), status=Booking.Status.PENDING,
+            confirm_by=timeutils.now() + dt.timedelta(minutes=30),
+        )
+        OutboundEmail.objects.create(kind="family_confirm_request", dedupe_key="x", to_address="a@example.invalid",
+                                     subject="s", body_text="b", booking=pending)
+        self.migrate(BEFORE)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT status FROM core_outboundemail WHERE dedupe_key = 'x'")
+            self.assertEqual(cursor.fetchone()[0], "cancelled")
