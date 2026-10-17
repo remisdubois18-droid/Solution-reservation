@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from core import antirobot, security
+from core import antirobot, security, teacher_colors
 from core import third_party as third_party_list
 from core.models import OutboundEmail, SecurityEvent
 
@@ -81,6 +81,23 @@ def antirobot_challenge(request):
     if not security.allow(f"antirobot:{request.client_ip}", limit=120, window_seconds=600):
         return JsonResponse({"error": "Trop de demandes. Réessayez dans quelques minutes."}, status=429)
     return JsonResponse(antirobot.create_challenge())
+
+
+@require_GET
+def teacher_colors_css(request):
+    """Feuille de style des couleurs des professeurs (core/teacher_colors.py).
+
+    Demandée avec la version courante (« ?v=… », posée par la balise teacher_colors_stylesheet) : gardée un an par le
+    navigateur, puisqu'une autre couleur donne une autre adresse. Sans version ou avec une ancienne version : à
+    revérifier à chaque fois (une page ancienne restée ouverte reçoit quand même les couleurs à jour).
+    """
+    text = teacher_colors.stylesheet()
+    response = HttpResponse(text, content_type="text/css; charset=utf-8")
+    if request.GET.get("v") == teacher_colors.version(text):
+        response["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        response["Cache-Control"] = "no-cache"
+    return response
 
 
 def privacy(request):

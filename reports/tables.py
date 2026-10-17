@@ -64,8 +64,16 @@ class Cell:
     numeric: bool = False
     # Valeur non calculable (ex. taux sans aucun rendez-vous) : affichée « — » avec un texte pour les lecteurs d'écran.
     empty: bool = False
-    # Largeur de la barre en pourcentage (texte avec un point décimal, utilisable dans un attribut style) ou None.
+    # Largeur de la barre en pourcentage (texte avec un point décimal) ou None.
     bar_width: str | None = None
+
+    @property
+    def bar_class(self):
+        """Classe de largeur de la barre, arrondie au pour cent (« bar-w42 », feuille reports.css) : la politique de
+        sécurité du contenu refuse les attributs « style » (core.middleware)."""
+        if self.bar_width is None:
+            return ""
+        return f"bar-w{min(100, max(0, round(float(self.bar_width))))}"
 
 
 @dataclass

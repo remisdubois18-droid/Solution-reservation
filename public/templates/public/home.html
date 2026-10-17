@@ -1,6 +1,7 @@
 {% extends "public/base_public.html" %}
 {% load public_extras %}
 {% block title %}Choisir un professeur{% endblock %}
+{% block public_head %}{% teacher_colors_stylesheet %}{% endblock %}
 {% block content %}
 <div class="page">
   <div class="page-heading">
@@ -21,7 +22,7 @@
           {% for teacher in teachers %}
             <li>
               <a class="teacher-choice" href="{% url 'public:availability' teacher_id=teacher.pk %}">
-                <span class="avatar avatar-teacher" style="{{ teacher|teacher_style }}" aria-hidden="true">{{ teacher.initials }}</span>
+                <span class="avatar avatar-teacher {{ teacher.pk|teacher_color_class }}" aria-hidden="true">{{ teacher.initials }}</span>
                 <span>
                   <strong>{{ teacher.display_name }}</strong>
                   <span class="teacher-discipline">{{ teacher.discipline|default:"Accompagnement musical" }}</span>

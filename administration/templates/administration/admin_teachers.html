@@ -1,4 +1,5 @@
 {% extends "administration/admin_base.html" %}
+{% block extra_head %}{{ block.super }}{% teacher_colors_stylesheet %}{% endblock %}
 {% block admin_content %}
   <div class="view-title">
     <div>
@@ -30,7 +31,7 @@
               {% with teacher=row.teacher %}
                 <tr>
                   <th scope="row">
-                    <span class="cell-primary"><span class="swatch" style="background:{{ row.color }}" aria-hidden="true"></span>{{ teacher.display_name }}</span>
+                    <span class="cell-primary"><span class="swatch {{ teacher.pk|teacher_color_class }}" aria-hidden="true"></span>{{ teacher.display_name }}</span>
                     <span class="cell-secondary">{% if teacher.discipline %}{{ teacher.discipline }}{% else %}Discipline non précisée{% endif %}</span>
                     <span class="cell-secondary">{% if teacher.notification_email %}{{ teacher.notification_email }}{% else %}Pas d'e-mail de notification{% endif %}</span>
                   </th>

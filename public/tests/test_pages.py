@@ -36,7 +36,9 @@ class PageChecks:
         self.assertContains(response, ">AM<")
         self.assertContains(response, ">BD<")
         self.assertContains(response, "Violon")
-        self.assertContains(response, "--teacher-color:#2c6e49")
+        # Chantier F (CSP sans attribut style) : la couleur est dans la feuille des couleurs, la page pose la classe.
+        self.assertContains(response, f"teacher-color-{other.pk}")
+        self.assertContains(self.client.get("/couleurs-professeurs.css"), "--teacher-color:#2c6e49")
         # Aucune coordonnée à cette étape.
         self.assertNotContains(response, "@example.invalid")
 

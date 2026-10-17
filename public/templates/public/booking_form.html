@@ -1,7 +1,7 @@
 {% extends "public/base_public.html" %}
 {% load public_extras %}
 {% block title %}{% if notice or error_list %}Erreur&nbsp;: {% endif %}Informations de l'élève{% endblock %}
-{% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block public_head %}<meta name="robots" content="noindex, nofollow">{% teacher_colors_stylesheet %}{% endblock %}
 {% block public_scripts %}
   {% if slot %}<script src="{% static 'resco/js/antirobot.js' %}" defer></script>{% endif %}
 {% endblock %}

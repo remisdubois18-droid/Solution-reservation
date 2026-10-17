@@ -1,9 +1,10 @@
 """Balises de gabarits communes (chargées automatiquement dans tous les gabarits)."""
 
 from django import template
+from django.urls import reverse
 from django.utils.html import format_html
 
-from core import timeutils
+from core import teacher_colors, timeutils
 
 register = template.Library()
 
@@ -79,3 +80,18 @@ def weekday_name(value):
 @register.filter
 def month_name(value):
     return timeutils.MONTH_NAMES[value.month - 1]
+
+
+@register.simple_tag
+def teacher_colors_stylesheet():
+    """Lien vers la feuille des couleurs des professeurs (core/teacher_colors.py), à placer dans l'en-tête des pages
+    qui affichent ces couleurs. L'adresse porte la version du contenu : le navigateur peut la garder en cache."""
+    return format_html(
+        '<link rel="stylesheet" href="{}?v={}">', reverse("teacher_colors"), teacher_colors.version()
+    )
+
+
+@register.filter
+def teacher_color_class(teacher_id):
+    """Classe de la couleur d'un professeur : {{ teacher.pk|teacher_color_class }} → « teacher-color-12 »."""
+    return teacher_colors.class_name(teacher_id)
