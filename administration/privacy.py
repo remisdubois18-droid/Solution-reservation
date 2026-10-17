@@ -76,8 +76,9 @@ class Preview:
 
 
 def _upcoming(bookings, now):
-    # Même règle que erase_personal_data : confirmé et pas encore terminé.
-    return [b for b in bookings if b.status == Booking.Status.CONFIRMED and b.ends_at > now]
+    # Même règle que erase_personal_data : confirmé, ou en attente de confirmation par e-mail (EF-27), et pas encore
+    # terminé. Une réservation en attente oubliée ici ferait refuser l'effacement à chaque essai.
+    return [b for b in bookings if b.status in Booking.UPCOMING_STATUSES and b.ends_at > now]
 
 
 def preview(criterion, now=None):
@@ -271,6 +272,9 @@ def extract(criterion, request_number, now=None):
                 "modifie_le": _iso(booking.updated_at),
                 "annule_le": _iso(booking.cancelled_at),
                 "motif_annulation": booking.cancellation_reason,
+                # Confirmation par e-mail (EF-27) : échéance et date du clic de la famille (vides sinon).
+                "a_confirmer_avant": _iso(booking.confirm_by),
+                "confirme_le": _iso(booking.confirmed_at),
                 "historique": events.get(booking.pk, []),
             }
             for booking in bookings

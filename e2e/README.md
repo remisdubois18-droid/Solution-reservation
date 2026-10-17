@@ -64,6 +64,9 @@ couleurs des professeurs (accueil, disponibilités, **version intégrée dans un
 servi par le script sur `http://localhost:8899`), agenda (colonnes alignées sur les en-têtes, rendez-vous à la bonne
 hauteur, légende), pastilles et aperçu de couleur de l'administration, barres des rapports, page « Mes sessions »
 (avec axe-core). Le script autorise un instant l'origine du site hôte dans les paramètres, puis la retire.
+Depuis la fusion des chantiers E, F et G, il ouvre aussi les pages de la **confirmation par e-mail** (« Vérifiez
+votre boîte e-mail » de la version intégrable, « Confirmer ma réservation » du lien personnel, puis le clic sur le
+bouton), avec axe-core, pour une réservation en attente qu'il crée puis supprime.
 
 ```bash
 cd e2e && node csp.cjs

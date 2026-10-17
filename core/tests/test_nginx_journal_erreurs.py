@@ -28,7 +28,7 @@ from django.conf import settings
 from django.test import SimpleTestCase
 from django.urls import reverse
 
-from core.tests.test_masquage_jetons import AUTH_TOKEN, token_paths
+from core.tests.test_masquage_jetons import AUTH_TOKEN, embed_success_address, token_paths
 
 NGINX_DIR = Path(settings.BASE_DIR) / "deploy" / "nginx"
 # Dossiers temporaires de nginx ramenés dans le dossier du test : il tourne ainsi aussi sans être root.
@@ -55,6 +55,9 @@ def token_addresses():
     paths = [(name, path, token) for name, path, token in token_paths()]
     code = "SENTINELLE-CODE-AUTORISATION"
     paths.append(("accounts:oidc_callback", f"{reverse('accounts:oidc_callback')}?code={code}&state=x", code))
+    # Fusion E×F×G : page « merci » de la version intégrable (jeton signé dans les paramètres), qui devient « Vérifiez
+    # votre boîte e-mail » quand la confirmation par e-mail est exigée.
+    paths.append(("embed:success", *embed_success_address()))
     return paths
 
 

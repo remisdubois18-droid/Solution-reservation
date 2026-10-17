@@ -13,8 +13,9 @@
 # réinitialisation de mot de passe et d'invitation des agents, et d'activation des comptes de l'annuaire
 # (/gestion/connexion-annuaire/activation/…) et des comptes Microsoft (/gestion/connexion-oidc/activation/…) ; le
 # code d'autorisation du retour de Microsoft (/gestion/connexion-oidc/retour?code=…) est masqué avec les autres
-# paramètres de l'espace agents. Le jeton est remplacé par ***. Toute nouvelle adresse à jeton
-# doit être ajoutée ici ET dans core/logging.py (core/tests/test_masquage_jetons.py le vérifie).
+# paramètres de l'espace agents ; le jeton signé de la page « merci » de la version intégrable
+# (/integre/merci/?r=…) est masqué avec tous ses paramètres. Le jeton est remplacé par ***. Toute nouvelle
+# adresse à jeton doit être ajoutée ici ET dans core/logging.py (core/tests/test_masquage_jetons.py le vérifie).
 # Les pages fixes (/rendez-vous/deplacer/, /rendez-vous/annuler/…) ne sont pas touchées : un jeton fait
 # 43 caractères, on ne masque que les segments d'au moins 20 caractères.
 map $request_uri $resco_uri_masque {
@@ -28,6 +29,9 @@ map $request_uri $resco_uri_masque {
     # les deux précédentes, qui masquent aussi les jetons.)
     "~^(?<g_debut>/gestion/[^?]*)\?.*$"
         "${g_debut}?***";
+    # Page « merci » de la version intégrable : jeton signé de la réservation dans les paramètres (?r=…).
+    "~^(?<m_debut>/integre/merci/[^?]*)\?.*$"
+        "${m_debut}?***";
     default $request_uri;
 }
 

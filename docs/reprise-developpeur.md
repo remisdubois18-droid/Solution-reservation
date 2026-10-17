@@ -90,7 +90,10 @@ une connexion complète) → vue → services → modèles.
   `django_session` (`sessions._close`).
 - **Journal d'erreurs nginx** : une nouvelle adresse à jeton doit aussi être servie par un emplacement « crit » de
   `deploy/nginx/resco-locations.inc` (`core/tests/test_nginx_journal_erreurs.py`, avec un vrai nginx s'il est
-  installé).
+  installé). Un jeton passé en **paramètre** (et non dans le chemin) échappe à la recherche automatique des routes
+  à `token` : il s'ajoute à la main dans `token_addresses()` de ce test, comme le retour de Microsoft et la page
+  « merci » de la version intégrable (`/integre/merci/?r=…`, `embed_success_address()` de
+  `core/tests/test_masquage_jetons.py`).
 - **Scan ZAP** : `scripts/zap/` et [scan-securite.md](exploitation/scan-securite.md). Une nouvelle alerte se corrige,
   ou se justifie dans `scripts/zap/regles.conf` avec l'accord du RSSI.
 

@@ -105,7 +105,7 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 | Messages d'erreur trop bavards | Pas d'information sensible dans les erreurs (pages 403/404/500 sobres, `DEBUG` désactivé hors développement, messages génériques sur les liens et codes invalides) | F | `core/views.py`, `resco/settings.py` |
 | Téléversement de fichiers | Non applicable : l'application n'accepte aucun fichier | — | — |
 
-### 3.4 Limitation de débit et anti-robot (EF-05)
+### 3.4 Limitation de débit et anti-robot (EF-05, EF-27)
 
 | Où | Limite | Réaction |
 |---|---|---|
@@ -158,7 +158,7 @@ d'exclusion comprise).
 | Risque propre à cette fonction | Mesure |
 |---|---|
 | Confirmation déclenchée par un antivirus de messagerie qui ouvre le lien | Le lien est le lien personnel habituel : l'ouvrir ne confirme rien ; « Confirmer ma réservation » est un POST protégé par le jeton CSRF |
-| Un second jeton à protéger | Aucun : la demande contient le **lien personnel** (jeton de 256 bits, empreinte seule en base, masqué dans les journaux, révocable, §3.5) ; la confirmation n'agit qu'une fois (statut) et seulement avant l'échéance, revérifiée sous verrou |
+| Un second jeton à protéger | Aucun : la demande contient le **lien personnel** (jeton de 256 bits, empreinte seule en base, masqué dans les journaux, révocable, §3.5) ; le jeton signé de 10 minutes de la page « Vérifiez votre boîte e-mail » de la version intégrée (`/integre/merci/?r=…`) est masqué dans les deux journaux et servi comme les autres adresses à jeton (journal d'erreurs « crit », `Referrer-Policy: strict-origin`, §3.7) ; la confirmation n'agit qu'une fois (statut) et seulement avant l'échéance, revérifiée sous verrou |
 | Le service sert de relais pour écrire à une adresse choisie par un robot | La demande ne reprend **aucun texte saisi** (ni nom, ni instrument, ni classe) : seulement professeur, date, horaire, référence, lien ; nouvel envoi limité (§3.4), sur POST, avec le contrôle CSRF (page autonome) ou le contrôle de l'origine et un jeton signé de 10 minutes (version intégrée) |
 | Contourner la confirmation | Présence, déplacement par la famille et annulation par la famille refusés tant que la réservation est en attente ; un agent peut la déplacer ou l'annuler (sans e-mail) mais pas la confirmer ; les réservations d'agents ne sont jamais soumises |
 | Professeur dérangé par de fausses réservations | Aucune notification, aucun rappel, rien dans le récapitulatif quotidien avant la confirmation |
@@ -226,7 +226,8 @@ d'exclusion comprise).
 - **Journal d'erreurs nginx** (`resco-error.log`) : nginx y cite la requête complète et le `Referer`, sans masquage
   possible ; aucun jeton n'y arrive plus (limite n° 6, levée par le chantier F) : refus de débit (429) écrits au
   niveau `notice`, sous le niveau du journal (ils restent comptés, masqués, dans le journal d'accès) ; adresses à
-  jeton, fichiers statiques et page de maintenance dans des emplacements qui n'écrivent que le niveau `crit`.
+  jeton (y compris la page « merci » de la version intégrée, `/integre/merci/?r=…`), fichiers statiques et page de
+  maintenance dans des emplacements qui n'écrivent que le niveau `crit`.
   Vérifié avec un vrai nginx (`core/tests/test_nginx_journal_erreurs.py` : application arrêtée, page de maintenance
   illisible, rafale de 429).
 - Voir [supervision.md](../exploitation/supervision.md) pour l'exploitation de ces journaux.
@@ -290,6 +291,7 @@ Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détecten
 | ENF-05 Intégrité des réservations | Contrainte d'exclusion PostgreSQL (§3.6) | F |
 | ENF-06 RGPD | §3.10 ; registre à valider par le DPO ; AIPD à décider | P |
 | EF-25 Exercice des droits, EF-26 Journal des consultations | §3.7, §3.10 ; durées du journal des consultations et des reçus à valider par le DPO (§6, point 2) | F |
+| EF-27 Confirmation par e-mail des réservations en ligne | §3.4 ; facultative, désactivée par défaut, activation à décider (§6, point 6 bis ; limite n° 35) | F |
 | ENF-07 Accessibilité | §3.11 ; audit manuel à faire | P |
 | ENF-08 Exploitation | Scripts d'installation, mise à jour, sauvegarde, restauration, supervision ; recette sur machine séparée recommandée | F |
 | ENF-09 Performance | Dimensionnement prévu pour ~100 utilisateurs simultanés ; **pas de test de charge réalisé** | P |

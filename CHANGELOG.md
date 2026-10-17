@@ -19,7 +19,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > même pas chargée (vérifié par des tests). Elle ne s'active qu'après l'accord écrit de la DSI et du RSSI (porte G0
 > de `docs/cadrage/05-connexion-annuaire.md`, guide `docs/exploitation/annuaire-ldap.md`). Les migrations s'appliquent
 > dans l'ordre `0002` (annuaire), `0003` (annulation en masse et liste de blocage), `0004` (sécurité des comptes des
-> agents) puis `0005` (connexion par le compte Microsoft, inactive tant que `RESCO_OIDC_ISSUER` est vide), puis `0006` (journal des consultations et reçus des demandes RGPD).
+> agents), `0005` (connexion par le compte Microsoft, inactive tant que `RESCO_OIDC_ISSUER` est vide), `0006`
+> (journal des consultations et reçus des demandes RGPD), `0007` (sessions simultanées des agents) puis `0008`
+> (confirmation par e-mail des réservations, désactivée par défaut).
 
 ### Ajouté
 
@@ -228,6 +230,17 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   fichiers statiques et page de maintenance dans des emplacements « crit » ; testé avec un vrai nginx.
 - Les refus 429 de nginx ont une politique de sécurité du contenu et un texte en français (constat du premier scan
   ZAP) ; la page de maintenance a la sienne (style autorisé par son empreinte).
+- **Fusion des chantiers E, F et G** : la page « merci » de la version intégrable (`/integre/merci/?r=…`, jeton signé
+  de 10 minutes), qui devient « Vérifiez votre boîte e-mail » avec l'adresse de la famille quand la confirmation par
+  e-mail est exigée, est traitée comme les autres adresses à jeton : jeton masqué dans le journal d'accès nginx et
+  celui de l'application, journal d'erreurs « crit », `Referrer-Policy: strict-origin` (`resco-http.inc` et
+  `resco-locations.inc`, à reporter avec ceux du chantier F, `docs/exploitation/mise-a-jour.md`, §13).
+- **Fusion des chantiers E et G** : l'effacement RGPD depuis l'administration traite une réservation **en attente de
+  confirmation** comme un rendez-vous à venir (elle était comptée « passée » à l'aperçu et l'effacement était refusé
+  à chaque essai) ; l'e-mail facultatif d'effacement ne cite jamais une réservation en attente (adresse non
+  vérifiée) ; l'extrait du droit d'accès donne l'échéance de confirmation et la date de confirmation.
+- Export complet : les réglages du journal des consultations et de l'espace agents (inactivité, sessions
+  simultanées) sont ajoutés en fin de `parametres.csv` et du JSON (format inchangé).
 - La trace des sessions ouvertes n'est jamais sauvegardée (`backup.sh`), comme les sessions.
 - Connexion par l'annuaire : aucun mot de passe n'est envoyé à l'annuaire sans code de double authentification
   valable ; budget de mots de passe refusés par compte, puis suspension, pour que l'application ne provoque pas à
@@ -273,7 +286,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - **Migration** `core.0007_sessions_simultanees` (chantier F) : une table et un réglage, **réversible**. **nginx** :
   `resco-http.inc` et `resco-locations.inc` à reporter dans `/etc/nginx/snippets/` en gardant les adresses de
   `/sante` (`docs/exploitation/mise-a-jour.md`, §13). Les sessions ouvertes avant la mise à jour ne comptent pas dans
-  la limite. Numérotée 0007 : les chantiers E (0006) et G (0008) sont menés en parallèle et chaînés à la fusion.
+  la limite. Chaîne des migrations après la fusion des chantiers E, F et G : 0006 → 0007 → 0008.
 - **Migration** `core.0008_confirmation_reservations` (confirmation par e-mail) : **additive et réversible** (deux
   colonnes facultatives sur les rendez-vous, deux paramètres avec valeurs par défaut en base, un index partiel). Au
   retour arrière, les réservations encore en attente de confirmation sont annulées (sans e-mail) : désactiver le

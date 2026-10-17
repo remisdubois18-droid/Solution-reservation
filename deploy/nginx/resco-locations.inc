@@ -151,6 +151,18 @@ location ~ "^/(rendez-vous/[^/?]{20,}|gestion/(reinitialisation|invitation)/)" {
     add_header X-Permitted-Cross-Domain-Policies "none" always;  # add_header ici annule ceux du bloc parent
     proxy_pass http://resco_app;
 }
+# Page « merci » de la version intégrable : la réservation y est retrouvée par un jeton signé valable 10 minutes,
+# dans l'adresse (/integre/merci/?r=…). Quand la confirmation par e-mail est exigée (EF-27), cette page « Vérifiez
+# votre boîte e-mail » montre l'adresse de la famille et propose un nouvel envoi : même traitement que les autres
+# adresses à jeton (journal d'erreurs « crit », « referrer » réduit à l'origine).
+location ~ ^/integre/merci/ {
+    limit_req zone=resco_global burst=60 nodelay;
+    error_log /var/log/nginx/resco-error.log crit;
+    proxy_hide_header Referrer-Policy;
+    add_header Referrer-Policy "strict-origin" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;  # add_header ici annule ceux du bloc parent
+    proxy_pass http://resco_app;
+}
 
 # --- Pages sensibles : limitation de débit renforcée sur les envois de formulaires (POST) ---------------
 # Connexion des agents, double authentification, mot de passe oublié : 10 envois par minute et par adresse

@@ -35,6 +35,8 @@ imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (
         <div><dt>Modifié le</dt><dd>{{ item.modifie_le }}</dd></div>
         {% if item.annule_le %}<div><dt>Annulé le</dt><dd>{{ item.annule_le }}</dd></div>{% endif %}
         {% if item.motif_annulation %}<div><dt>Motif d'annulation</dt><dd>{{ item.motif_annulation }}</dd></div>{% endif %}
+        {% if item.a_confirmer_avant %}<div><dt>À confirmer par e-mail avant le</dt><dd>{{ item.a_confirmer_avant }}</dd></div>{% endif %}
+        {% if item.a_confirmer_avant %}<div><dt>Confirmé par la famille le</dt><dd>{{ item.confirme_le|default:"jamais confirmé" }}</dd></div>{% endif %}
       </dl>
       {% if item.historique %}
         <div class="table-scroll" tabindex="0" role="region" aria-label="Historique du rendez-vous {{ item.reference }}">

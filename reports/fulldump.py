@@ -175,6 +175,11 @@ SETTINGS_FIELDS = [
     "privacy_notice",
     "require_email_confirmation",
     "confirmation_minutes",
+    # Réglages ajoutés en fin de liste (format inchangé) : conservation du journal des consultations, sécurité de
+    # l'espace agents. Tout champ de la page « Paramètres » doit figurer ici (reports/tests/test_export_all.py).
+    "access_log_retention_months",
+    "staff_idle_minutes",
+    "staff_max_sessions",
     "updated_at",
 ]
 

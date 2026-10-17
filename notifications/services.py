@@ -973,6 +973,9 @@ def erase_personal_data(
                 continue
             # Rendez-vous à venir : confirmé, ou en attente de confirmation par e-mail (EF-27) ; tous deux annulés.
             if booking.status in Booking.UPCOMING_STATUSES and booking.ends_at > now:
+                # Réservation en attente de confirmation : adresse jamais vérifiée, aucun e-mail (comme une annulation
+                # par un agent, core.services.booking).
+                unverified = booking.status == Booking.Status.PENDING
                 booking.status = Booking.Status.CANCELLED
                 booking.cancelled_at = now
                 booking.version += 1
@@ -984,7 +987,7 @@ def erase_personal_data(
                     {"motif": "[effacé]"},
                 )
                 report.cancelled += 1
-                if notify_family and booking.email:
+                if notify_family and booking.email and not unverified:
                     notices.setdefault(booking.email, []).append(_notice_line(booking))
             _anonymize_booking(booking, report, now, site.retention_months)
         if not report.bookings:

@@ -10,14 +10,14 @@ from django.db import migrations, models
 # Nouvelle table core_staffsession (une ligne par session d'agent ouverte, effacée avec elle) et réglage
 # SiteSettings.staff_max_sessions (3 par défaut, de 1 à 10). Réversible : le retour arrière supprime la table et le
 # réglage ; les sessions elles-mêmes (table django_session) ne sont pas touchées.
-# Numérotée 0007 : 0006 et 0008 sont réservées aux chantiers menés en parallèle (E et G), qui partent tous de 0005 ;
-# la fusion chaînera 0006 → 0007 → 0008.
+# Numérotée 0007 : chantiers E (0006), F (0007) et G (0008) menés en parallèle depuis 0005, chaînés à la fusion
+# 0006 → 0007 → 0008.
 
 
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0005_staffuser_oidc"),
+        ("core", "0006_donnees_personnelles"),
     ]
 
     operations = [

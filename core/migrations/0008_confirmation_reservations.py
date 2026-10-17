@@ -8,8 +8,8 @@ from django.utils import timezone
 # - Booking : statut « pending » (en attente de confirmation), échéance `confirm_by` et instant `confirmed_at` ;
 # - BookingEvent : actions « confirmed », « expired », « confirm_sent » ;
 # - SiteSettings : interrupteur (désactivé par défaut) et délai de confirmation (30 minutes par défaut).
-# Développée en parallèle des chantiers E (0006) et F (0007) à partir de la 0005 : la fusion la raccorde à la
-# dernière migration des autres chantiers.
+# Développée en parallèle des chantiers E (0006) et F (0007) à partir de la 0005 ; la fusion la raccorde à la
+# 0007 (chaîne 0006 → 0007 → 0008).
 # Réversible. Au retour arrière, une ancienne version ne connaît pas le statut « pending » : les réservations
 # encore en attente sont d'abord annulées (elles libèrent leur créneau, rien n'est envoyé), puis les colonnes
 # sont retirées.
@@ -36,7 +36,7 @@ def cancel_pending(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0005_staffuser_oidc"),
+        ("core", "0007_sessions_simultanees"),
     ]
 
     operations = [

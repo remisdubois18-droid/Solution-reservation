@@ -158,6 +158,40 @@ const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice
   }
   if (bars) ok(`rapports : ${bars} barres à la bonne largeur (${reportLinks.length} rapports ouverts)`); else bad('rapports : aucune barre vérifiée');
 
+  // Fusion E×F×G : pages de la confirmation par e-mail (chantier G), sans violation de CSP ni d'accessibilité.
+  // Réservation en attente créée directement, loin dans l'avenir (le parcours complet de réservation est dans
+  // run.cjs), puis supprimée.
+  console.log('\n=== 4. Confirmation par e-mail (chantier G) : pages de la famille ===');
+  const created = JSON.parse(py(DJANGO + "import json,datetime as dt;from core import timeutils;from core.models import Booking,Teacher;" +
+    "from core.services import tokens;from public import protection;t=Teacher.objects.filter(active=True).order_by('pk').first();" +
+    "s=timeutils.aware(timeutils.local_today()+dt.timedelta(days=300),dt.time(6,0));" +
+    "b=Booking.objects.create(teacher=t,starts_at=s,ends_at=s+dt.timedelta(minutes=30),student_last_name='Essai',student_first_name='Csp'," +
+    "instrument='Violon',email='csp.attente@example.invalid',source=Booking.Source.PUBLIC,status=Booking.Status.PENDING," +
+    "confirm_by=timeutils.now()+dt.timedelta(minutes=30));" +
+    "print(json.dumps({'pk':b.pk,'token':tokens.issue_link(b),'merci':protection.new_success_token(b.pk)}))"));
+  const axeCheck = async (page, label) => {
+    await page.evaluate(AXE);
+    const ids = await page.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })).violations.map((v) => v.id));
+    if (ids.length === 0) ok(`axe ${label} : aucune violation`); else bad(`axe ${label} : ` + ids.join(', '));
+  };
+  try {
+    const f = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', timezoneId: 'Europe/Paris' })).newPage();
+    await watch(f, 'famille');
+    await f.goto(BASE + `/integre/merci/?r=${encodeURIComponent(created.merci)}`); await f.waitForLoadState('networkidle');
+    if (await f.locator('h1', { hasText: 'Vérifiez votre boîte e-mail' }).count()) ok('« Vérifiez votre boîte e-mail » (version intégrable, jeton signé) affichée');
+    else bad('« Vérifiez votre boîte e-mail » absente');
+    await axeCheck(f, '« Vérifiez votre boîte e-mail »');
+    await f.goto(BASE + `/rendez-vous/${created.token}/`); await f.waitForLoadState('networkidle');
+    if (await f.locator('h1', { hasText: 'Confirmer ma réservation' }).count()) ok('lien personnel : page « Confirmer ma réservation »'); else bad('lien personnel : page de confirmation absente');
+    await axeCheck(f, '« Confirmer ma réservation »');
+    await f.locator('button', { hasText: 'Confirmer ma réservation' }).click(); await f.waitForLoadState('networkidle');
+    const status = py(DJANGO + `from core.models import Booking;print(Booking.objects.get(pk=${created.pk}).status)`);
+    if (status === 'confirmed') ok('bouton « Confirmer ma réservation » : réservation confirmée (CSRF accepté)'); else bad(`confirmation : statut ${status}`);
+    await axeCheck(f, 'page du rendez-vous confirmé');
+  } finally {
+    py(DJANGO + `from core.models import Booking,OutboundEmail;OutboundEmail.objects.filter(booking_id=${created.pk}).delete();Booking.objects.filter(pk=${created.pk}).delete()`);
+  }
+
   await browser.close();
   console.log('\n===== RÉSUMÉ : ' + problems.length + ' problème(s) =====');
   problems.forEach((m, i) => console.log(`${i + 1}. ${m}`));

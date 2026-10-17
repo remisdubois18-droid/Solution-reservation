@@ -11,7 +11,8 @@ from core import timeutils
 from core.models import Booking
 from core.tests.factories import make_booking, make_teacher, next_weekday
 
-BEFORE = [("core", "0005_staffuser_oidc")]
+# Migration précédente dans la chaîne fusionnée 0006 → 0007 → 0008.
+BEFORE = [("core", "0007_sessions_simultanees")]
 
 
 class ConfirmationMigrationTests(TransactionTestCase):

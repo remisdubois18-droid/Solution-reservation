@@ -690,7 +690,9 @@ l'habilitation « Toutes les coordonnées » (rubrique **Données personnelles (
    seront **pas** effacés : recherchez alors par adresse.
 3. **Confirmer** : numéro du dossier (sans nom ni adresse : il figure sur le reçu et dans le journal de sécurité),
    choix pour les rendez-vous **à venir** (annulés **sans** prévenir, ou annulés **avec** un e-mail récapitulatif qui
-   cite la date, l'heure et le professeur, jamais le nom de l'élève), case de confirmation. Si l'adresse est dans la
+   cite la date, l'heure et le professeur, jamais le nom de l'élève ; une réservation encore **en attente de
+   confirmation par e-mail** est comptée parmi les rendez-vous à venir mais n'est jamais citée dans cet e-mail, son
+   adresse n'ayant pas été vérifiée), case de confirmation. Si l'adresse est dans la
    **liste de blocage**, elle y reste, sauf si vous cochez « Retirer aussi cette adresse » (à décider avec le DPO :
    une adresse bloquée pour un abus peut être gardée).
 4. **Code** : si votre dernière double authentification date de plus de 5 minutes, l'application redemande un code de
