@@ -140,8 +140,10 @@ done >"$ALL_LIST"
 # Exclus de l'archive d'installation : tests, outils de développement, intégration continue,
 # banc OpenLDAP de test (scripts/banc-ldap/ : faux annuaire et comptes d'essai, jamais en production),
 # faux fournisseur OpenID Connect des tests (e2e/faux_fournisseur_oidc.py : il importe accounts/tests/, exclu ;
-# il reste dans l'archive source), ancienne maquette, éventuels résultats de construction.
-EXCLUDE='(^|/)tests/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^docs/maquette/|^dist/|^var/'
+# il reste dans l'archive source), lanceur de la cible du scan ZAP (scripts/zap/demarrer_cible.sh : il crée des
+# données de démonstration ; scan.sh et regles.conf restent livrés, pour un scan de la recette), ancienne maquette,
+# éventuels résultats de construction.
+EXCLUDE='(^|/)tests/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"

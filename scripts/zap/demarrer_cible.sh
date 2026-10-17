@@ -11,7 +11,8 @@
 #     scripts/zap/demarrer_cible.sh --arreter  # arrête gunicorn et nginx
 # Variables : RESCO_DB_* (base PostgreSQL VIDE ou de démonstration, jamais une base réelle), ZAP_PORT (8080).
 # Dossier de travail : var/zap/ (journaux, fichiers statiques, configuration nginx générée).
-# Ne jamais lancer contre une base de production : seed_demo y ajoute des données fictives.
+# Ne jamais lancer contre une base réelle : seed_demo y ajouterait des données fictives (le script refuse une base qui
+# contient un compte autre que ceux de la démonstration). Script de développement et de CI : absent de l'archive.
 # =============================================================================
 set -euo pipefail
 
@@ -53,6 +54,18 @@ export RESCO_STATIC_ROOT="$WORK/static"
 export RESCO_TRUSTED_PROXIES="127.0.0.1"
 
 cd "$REPO"
+# Garde-fou : seed_demo ajoute des données fictives. On refuse une base qui contient déjà un compte d'agent autre que
+# ceux de la démonstration (@demo.invalid) : ce serait une base réelle.
+if ! "$PYTHON" manage.py shell -v0 -c '
+import sys
+from django.db import connection
+if "core_staffuser" in connection.introspection.table_names():
+    from core.models import StaffUser
+    sys.exit(1 if StaffUser.objects.exclude(email__endswith="@demo.invalid").exists() else 0)
+'; then
+    echo "Cette base contient des comptes réels : refus (utilisez une base vide, réservée au scan)." >&2
+    exit 1
+fi
 "$PYTHON" manage.py migrate --noinput -v0
 "$PYTHON" manage.py seed_demo >/dev/null
 "$PYTHON" manage.py collectstatic --noinput -v0
