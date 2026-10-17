@@ -64,7 +64,7 @@ jobs:
           apt-get install -y --no-install-recommends nginx nftables openssl
 
       - name: Récupération du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Le dossier est monté par le runner avec un autre propriétaire : sans cette ligne, git refuse de l'ouvrir.
       - name: Autoriser git sur le dossier de travail
@@ -169,7 +169,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends slapd ldap-utils openssl util-linux
 
       - name: Récupération du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Environnement Python (dépendances épinglées avec empreintes)
         run: |
@@ -251,7 +251,7 @@ jobs:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - name: Récupération du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Python 3.13 (celui de Debian 13)
         uses: actions/setup-python@v5
