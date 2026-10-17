@@ -179,7 +179,7 @@ def booking_move(request, pk):
     if booking.anonymized_at is not None:
         messages.error(request, ANONYMIZED_MESSAGE)
         return redirect(detail_url(booking.pk, next_url))
-    if booking.status != Booking.Status.CONFIRMED or booking.starts_at <= now:
+    if booking.status not in Booking.UPCOMING_STATUSES or booking.starts_at <= now:
         messages.error(request, "Ce rendez-vous ne peut plus être déplacé : il est annulé, terminé ou déjà commencé.")
         return redirect(detail_url(booking.pk, next_url))
 
@@ -296,11 +296,14 @@ def booking_cancel(request, pk):
     if booking.anonymized_at is not None:
         messages.error(request, ANONYMIZED_MESSAGE)
         return redirect(detail_url(booking.pk, next_url))
-    if booking.status != Booking.Status.CONFIRMED:
+    if booking.status not in Booking.UPCOMING_STATUSES:
         messages.error(
             request, "Ce rendez-vous ne peut pas être annulé : il est déjà annulé ou sa présence est renseignée."
         )
         return redirect(detail_url(booking.pk, next_url))
+    # Réservation en attente de confirmation par e-mail : l'adresse n'est pas vérifiée, personne n'est prévenu
+    # (core.services.booking._apply_cancel), la case « prévenir la famille » n'est donc pas proposée.
+    pending = booking.status == Booking.Status.PENDING
 
     if request.method == "POST":
         limited = too_many_actions(request)
@@ -311,7 +314,7 @@ def booking_cancel(request, pk):
             messages.error(request, STALE_PAGE_MESSAGE)
             return redirect(detail_url(booking.pk, next_url))
         if form.is_valid():
-            notify = form.cleaned_data["prevenir"]
+            notify = form.cleaned_data["prevenir"] and not pending
             try:
                 cancel_booking(
                     booking_id=booking.pk,
@@ -341,6 +344,7 @@ def booking_cancel(request, pk):
         "error_list": form.error_list() if form.is_bound else [],
         "next_url": next_url,
         "detail_url": detail_url(booking.pk, next_url),
+        "pending": pending,
     }
     return render(request, "staff/booking_cancel.html", context)
 

@@ -1,0 +1,57 @@
+{% extends "public/base_public.html" %}
+{% load public_extras %}
+{% block title %}Vérifiez votre boîte e-mail{% endblock %}
+{% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+{% comment %}
+Réservation en ligne en attente de confirmation par e-mail (core/services/confirmation.py). Le créneau est déjà
+bloqué ; la famille doit cliquer sur le lien reçu avant l'échéance. Aucun style ni script en ligne (CSP).
+{% endcomment %}
+<div class="page">
+  {% include "public/_steps.html" %}
+  <section class="panel success-layout" aria-labelledby="check-title">
+    <div class="success-banner pending-banner">
+      <div class="success-icon" aria-hidden="true">{% icon "mail" %}</div>
+      <h1 id="check-title">Vérifiez votre boîte e-mail</h1>
+      <p>Votre réservation n'est pas encore terminée. Nous venons d'envoyer un e-mail à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
+    </div>
+    <div class="success-body">
+      {% if notice_text %}
+        <div class="{% if notice_role == 'status' %}inline-notice{% else %}inline-warning{% endif %}" role="{{ notice_role }}" tabindex="-1" data-focus-on-load>{{ notice_text }}</div>
+      {% endif %}
+      <h2>Pour confirmer votre réservation</h2>
+      <ol class="check-steps">
+        <li>Ouvrez l'e-mail «&nbsp;À confirmer&nbsp;: votre réservation…&nbsp;».</li>
+        <li>Cliquez sur le lien qu'il contient.</li>
+        <li>Sur la page qui s'ouvre, cliquez sur «&nbsp;Confirmer ma réservation&nbsp;».</li>
+      </ol>
+      <div class="inline-warning" role="note">
+        Ce créneau vous est réservé jusqu'au <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>.
+        Sans confirmation avant cette heure, la réservation est annulée et le créneau est proposé à d'autres familles.
+      </div>
+      <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
+      <h2 class="sr-only">Récapitulatif de la réservation</h2>
+      <dl class="summary-list">
+        <div><dt>Élève</dt><dd>{{ booking.student_name }}</dd></div>
+        <div><dt>Professeur</dt><dd>{{ teacher.display_name }}</dd></div>
+        <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
+        <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
+      </dl>
+      <hr class="summary-divider">
+      <h2>Vous n'avez rien reçu&nbsp;?</h2>
+      <p class="subtle">L'e-mail peut mettre quelques minutes à arriver. Regardez aussi dans vos courriers indésirables. Si l'adresse ci-dessus est incorrecte, contactez le conservatoire.</p>
+      {% if resends_left and not overdue %}
+        <form method="post" action="{% url 'public:resend_confirmation' %}" class="button-row">
+          {% if is_embed %}<input type="hidden" name="r" value="{{ embed_token }}">{% else %}{% csrf_token %}{% endif %}
+          <button class="button secondary" type="submit">{% icon "refresh" %} Renvoyer l'e-mail</button>
+        </form>
+      {% endif %}
+      {% include "public/_contact.html" %}
+      <div class="button-row">
+        <a class="button secondary" href="{{ new_booking_url }}">Réserver pour un autre élève</a>
+        {% if multiple_teachers %}<a class="text-button" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

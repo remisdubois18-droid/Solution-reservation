@@ -64,10 +64,11 @@ se font par identifiant.
 
 | Champ | Valeurs |
 |---|---|
-| `bookings[].status` | `confirmed` (à venir, ou passé sans présence saisie : « à renseigner »), `attended` (honoré), `absent`, `cancelled` |
+| `bookings[].status` | `confirmed` (à venir, ou passé sans présence saisie : « à renseigner »), `attended` (honoré), `absent`, `cancelled`, `pending` (réservation en ligne en attente de confirmation par e-mail) |
+| `bookings[].confirm_by`, `bookings[].confirmed_at` | confirmation par e-mail : échéance, et instant de la confirmation par la famille. `confirm_by` renseigné et `confirmed_at` vide = réservation jamais confirmée (en attente, ou annulée : délai dépassé ou annulation avant confirmation) ; vides tous les deux = réservation non soumise à la confirmation |
 | `bookings[].source` | `public` (réservation en ligne), `staff` (saisie par un agent) |
 | `booking_events[].actor_type` | `family`, `staff`, `system` |
-| `booking_events[].action` | `created`, `updated`, `moved`, `cancelled`, `attendance`, `link_revoked`, `link_sent`, `anonymized` |
+| `booking_events[].action` | `created`, `updated`, `moved`, `cancelled`, `attendance`, `link_revoked`, `link_sent`, `anonymized`, `confirmed` (confirmation par la famille), `expired` (annulation faute de confirmation), `confirm_sent` (nouvel envoi de la demande de confirmation) |
 | `availability_exceptions[].kind` | `open` (ouverture ponctuelle), `closed` (fermeture) |
 | `weekly_availabilities[].weekday` | 0 = lundi … 6 = dimanche |
 | `staff_accounts[].role` | `reader`, `professor`, `manager`, `admin` |

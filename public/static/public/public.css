@@ -410,3 +410,24 @@ body.embedded {
     font-size:17px;
   }
 }
+
+/* Page « Vérifiez votre boîte e-mail » (confirmation par e-mail des réservations) : bandeau d'attente, pas de
+   succès. */
+.success-banner.pending-banner {
+  background:var(--amber-wash);
+  border-bottom-color:#e6d3b3;
+}
+.pending-banner .success-icon {
+  background:#8a5a14;
+}
+.pending-banner h1 {
+  color:#5f3f10;
+}
+.pending-banner p {
+  color:#6b4a1a;
+}
+.check-steps {
+  margin:0 0 18px;
+  padding-left:22px;
+  line-height:1.7;
+}

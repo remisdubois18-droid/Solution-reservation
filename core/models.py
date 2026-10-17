@@ -362,6 +362,14 @@ class Booking(models.Model):
         ATTENDED = "attended", "Honoré"
         ABSENT = "absent", "Absent"
         CANCELLED = "cancelled", "Annulé"
+        # Réservation en ligne qui attend que la famille clique sur le lien reçu par e-mail
+        # (SiteSettings.require_email_confirmation, core/services/confirmation.py). Le créneau est bloqué
+        # (la contrainte booking_no_overlap ne laisse de côté que les annulés), mais le professeur n'est
+        # pas prévenu et aucun rappel ne part. Sans confirmation à temps, le rendez-vous est annulé.
+        PENDING = "pending", "En attente de confirmation"
+
+    # Statuts d'un rendez-vous à venir qui occupe son créneau (annulable par un agent, une fermeture…).
+    UPCOMING_STATUSES = (Status.CONFIRMED, Status.PENDING)
 
     class Source(models.TextChoices):
         PUBLIC = "public", "Réservation en ligne"
@@ -388,6 +396,12 @@ class Booking(models.Model):
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancellation_reason = models.CharField("motif d'annulation", max_length=300, blank=True)
     anonymized_at = models.DateTimeField(null=True, blank=True)
+    # Confirmation par e-mail (core/services/confirmation.py). `confirm_by` n'est renseigné que pour une
+    # réservation en ligne soumise à la confirmation : c'est l'échéance après laquelle le créneau est libéré.
+    # `confirmed_at` : instant où la famille a confirmé. confirm_by renseigné ET confirmed_at vide = réservation
+    # jamais confirmée (en attente, ou annulée avant confirmation) : elle est comptée à part dans les rapports.
+    confirm_by = models.DateTimeField("à confirmer avant", null=True, blank=True, editable=False)
+    confirmed_at = models.DateTimeField("confirmé par la famille le", null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["starts_at"]
@@ -395,6 +409,8 @@ class Booking(models.Model):
             models.Index(fields=["teacher", "starts_at"]),
             models.Index(fields=["starts_at"]),
             models.Index(fields=["email"]),
+            # Recherche, chaque minute, des réservations en attente dont l'échéance est passée.
+            models.Index(fields=["confirm_by"], condition=Q(status="pending"), name="booking_pending_confirm_by"),
         ]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="booking_end_after_start"),
@@ -421,6 +437,11 @@ class Booking(models.Model):
     @property
     def is_active(self):
         return self.status != self.Status.CANCELLED
+
+    @property
+    def never_confirmed(self):
+        """Réservation soumise à la confirmation par e-mail et jamais confirmée (en attente ou annulée avant)."""
+        return self.confirm_by is not None and self.confirmed_at is None
 
     @property
     def student_name(self):
@@ -473,6 +494,10 @@ class BookingEvent(models.Model):
         LINK_REVOKED = "link_revoked", "Révocation du lien personnel"
         LINK_SENT = "link_sent", "Envoi d'un nouveau lien personnel"
         ANONYMIZED = "anonymized", "Anonymisation (durée de conservation)"
+        # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py).
+        CONFIRMED = "confirmed", "Confirmation par la famille"
+        EXPIRED = "expired", "Annulation faute de confirmation"
+        CONFIRMATION_SENT = "confirm_sent", "Nouvel envoi de l'e-mail de confirmation"
 
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="events")
     at = models.DateTimeField(default=timezone.now)
@@ -635,6 +660,18 @@ class SiteSettings(models.Model):
         help_text="Une adresse par ligne, par exemple https://www.exemple.fr",
     )
     privacy_notice = models.TextField("mentions d'information (RGPD)", blank=True)
+    # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py). Désactivée par défaut :
+    # le parcours habituel ne change pas tant que l'administrateur ne l'active pas. Valeurs aussi posées en base
+    # (db_default) : un ancien code relancé sur une base migrée peut toujours créer la ligne des paramètres.
+    require_email_confirmation = models.BooleanField(
+        "exiger la confirmation par e-mail des réservations en ligne", default=False, db_default=False
+    )
+    confirmation_minutes = models.PositiveSmallIntegerField(
+        "délai de confirmation (minutes)",
+        default=30,
+        db_default=30,
+        validators=[MinValueValidator(10), MaxValueValidator(1440)],
+    )
     # Déconnexion automatique de l'espace agents après une période sans activité (core.middleware).
     staff_idle_minutes = models.PositiveSmallIntegerField(
         "déconnexion après inactivité (minutes)",

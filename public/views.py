@@ -553,6 +553,11 @@ def success(request):
         )
     if booking is None:
         return redirect(url_for(request, "home"))
+    if booking.status == Booking.Status.PENDING:
+        # Confirmation par e-mail exigée : « Vérifiez votre boîte e-mail » (import ici : ce module importe celui-ci).
+        from .views_confirmation import check_email_page
+
+        return check_email_page(request, booking)
     context = base_context(
         STEP_DONE,
         booking=booking,

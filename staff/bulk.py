@@ -110,7 +110,8 @@ def status_condition(statut, now):
     """« À venir » : annulables (confirmés, pas commencés, non anonymisés) ; « Déjà annulés » : à venir, annulés."""
     if statut == "annule":
         return Q(status=Booking.Status.CANCELLED, starts_at__gt=now)
-    return Q(status=Booking.Status.CONFIRMED, starts_at__gt=now, anonymized_at__isnull=True)
+    # Les réservations en attente de confirmation par e-mail sont annulables aussi (réservations parasites typiques).
+    return Q(status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now, anonymized_at__isnull=True)
 
 
 def matching(request, cleaned, now, statut=None):

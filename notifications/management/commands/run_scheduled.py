@@ -15,8 +15,9 @@ qui s'est réellement passé (messages envoyés, pannes). Sans cette option, le 
 L'option `--skip-checks` évite de répéter chaque minute les contrôles de Django (par exemple les avertissements
 resco.W101 d'un réglage d'annuaire fautif), déjà faits à l'installation et à chaque mise à jour.
 
-Enchaîne : envoi de la file → mise en file des rappels → mise en file des
-récapitulatifs → nouvel envoi (pour que les messages créés à l'instant partent
+Enchaîne : annulation des réservations non confirmées à temps (étape 0,
+confirmation par e-mail) → envoi de la file → mise en file des rappels → mise en
+file des récapitulatifs → nouvel envoi (pour que les messages créés à l'instant partent
 sans attendre la minute suivante). Chaque étape est isolée : si l'une échoue,
 l'erreur est journalisée et les suivantes sont quand même exécutées. Le code de
 sortie est alors différent de 0, ce qui signale l'incident à la supervision.
@@ -29,6 +30,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
 
+from core.services import confirmation
 from notifications import services
 from notifications.management.base import NotificationCommand
 
@@ -54,6 +56,7 @@ class Command(NotificationCommand):
                 self.say("Une exécution précédente est encore en cours : rien à faire cette fois-ci.")
                 return
             failures = []
+            self.expire_unconfirmed(failures)
             for position, (name, label) in enumerate(STEPS, start=1):
                 try:
                     call_command(name, verbosity=self.verbosity, stdout=self.stdout, stderr=self.stderr)
@@ -66,6 +69,26 @@ class Command(NotificationCommand):
         if failures:
             raise CommandError(f"{len(failures)} étape(s) en échec : {', '.join(failures)}.")
         self.say(f"Exécution terminée en {duration:.1f} s.")
+
+    def expire_unconfirmed(self, failures):
+        """Étape 0 : annule les réservations en ligne non confirmées à temps (core/services/confirmation.py).
+
+        Appelée directement (pas par call_command) et AVANT l'envoi : une demande de confirmation devenue inutile
+        est retirée de la file avant de partir. Sans réservation en attente, une seule requête, rien d'autre.
+        Isolée comme les autres étapes : une panne ici n'empêche pas l'envoi des e-mails.
+        """
+        try:
+            count = confirmation.expire_overdue()
+        except Exception as exc:  # même règle que les étapes suivantes
+            failures.append("0. expire_unconfirmed")
+            logger.exception("Étape « expire_unconfirmed » (réservations non confirmées) en échec.")
+            self.stderr.write(
+                f"Échec de l'étape « expire_unconfirmed » (réservations non confirmées) : {type(exc).__name__}"
+            )
+            self.reset_connection_if_broken()
+            return
+        if count:
+            self.say(f"Réservations non confirmées annulées : {count}.")
 
     @staticmethod
     def reset_connection_if_broken():

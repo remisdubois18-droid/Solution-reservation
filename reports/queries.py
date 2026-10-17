@@ -4,6 +4,8 @@ Définitions communes à TOUS les rapports (elles sont rappelées en tête de ch
 - un rendez-vous est rattaché au JOUR DE PARIS de son début ;
 - un « rendez-vous compté » est un rendez-vous non annulé (les annulés ne sont comptés que dans le
   rapport « Annulations » et dans le générateur lorsqu'on choisit le statut « Annulé ») ;
+- une réservation en ligne jamais confirmée par e-mail (en attente, délai dépassé ou annulée avant confirmation)
+  n'est pas un rendez-vous : aucun rapport ne la compte, sauf « Confirmation par e-mail » (reports/confirmations.py) ;
 - « À renseigner » : rendez-vous commencé dont la présence n'a pas été saisie ;
 - taux de présence = honorés / (honorés + absents), les rendez-vous à venir et à renseigner n'y entrent pas ;
 - un rendez-vous déplacé reste UN rendez-vous, à sa date actuelle.
@@ -70,6 +72,8 @@ def filtered_bookings(filters, now, *, all_statuses=False):
     queryset = Booking.objects.filter(
         teacher_id__in=filters.teacher_ids, starts_at__gte=start, starts_at__lt=end
     )
+    # Confirmation par e-mail : une réservation jamais confirmée n'est pas un rendez-vous (comptée à part).
+    queryset = queryset.exclude(confirm_by__isnull=False, confirmed_at__isnull=True)
     if filters.instruments:
         queryset = queryset.filter(instrument__in=filters.instruments)
     if filters.classes:

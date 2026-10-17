@@ -1,0 +1,71 @@
+{% extends "personal/base.html" %}
+{% block title %}{% if state == "pending" %}Confirmer ma réservation{% else %}Réservation non confirmée{% endif %}{% endblock %}
+{% block content %}
+{% comment %}
+Réservation en ligne soumise à la confirmation par e-mail et pas (ou plus) confirmable
+(personal/views_confirmation.py). `state` : « pending » (en attente), « expired » (délai dépassé) ou
+« cancelled » (annulée par le conservatoire avant confirmation).
+{% endcomment %}
+<div class="page personal-layout">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
+      {% if state == "pending" %}
+        <h1>Confirmer ma réservation</h1>
+        <p>Dernière étape&nbsp;: confirmez la réservation pour qu'elle soit définitive.</p>
+      {% else %}
+        <h1>Réservation non confirmée</h1>
+      {% endif %}
+    </div>
+  </div>
+
+  <section class="panel personal-card" aria-labelledby="student-title">
+    <div class="panel-head">
+      <div>
+        <div class="overline">Référence {{ summary.reference }}</div>
+        <h2 id="student-title">{{ summary.student_name }}</h2>
+      </div>
+      <span class="status-badge {% if state == 'pending' %}pending{% else %}cancelled{% endif %}"><span class="sr-only">Statut&nbsp;: </span>{% if state == "pending" %}À confirmer{% else %}Annulée{% endif %}</span>
+    </div>
+    <div class="personal-content">
+      {% if state == "pending" %}
+        <div class="inline-warning" role="note">
+          Ce créneau vous est réservé jusqu'au <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>.
+          Sans confirmation avant cette heure, la réservation sera annulée et le créneau proposé à d'autres familles.
+        </div>
+      {% elif state == "expired" %}
+        <div class="inline-warning" role="note">
+          Le délai pour confirmer cette réservation est dépassé (il fallait la confirmer avant le {{ deadline|local_day }} à {{ deadline|local_time }}). Elle a été annulée et son créneau a été libéré.
+        </div>
+        {% if rebook_url %}
+          <p class="subtle">Bonne nouvelle&nbsp;: ce créneau est encore libre. Vous pouvez le réserver de nouveau&nbsp;; il faudra saisir à nouveau les informations de l'élève, puis confirmer la réservation depuis l'e-mail que vous recevrez.</p>
+        {% else %}
+          <p class="subtle">Ce créneau n'est plus disponible. Vous pouvez choisir un autre créneau.</p>
+        {% endif %}
+      {% else %}
+        <div class="inline-warning" role="note">Cette réservation a été annulée par le conservatoire avant d'avoir été confirmée.</div>
+        {% include "personal/_contact.html" %}
+      {% endif %}
+      {% include "personal/_summary.html" %}
+    </div>
+    {% if state == "pending" %}
+      <form class="personal-actions" method="post" action="{% url 'personal:confirm' %}">
+        {% csrf_token %}
+        <button type="submit" class="button">{% icon "check" %} Confirmer ma réservation</button>
+      </form>
+      <div class="personal-content">
+        <p class="subtle mb0">Vous n'êtes pas à l'origine de cette réservation&nbsp;? Ne confirmez pas&nbsp;: elle sera annulée automatiquement à l'échéance.</p>
+      </div>
+    {% else %}
+      <div class="personal-actions">
+        {% if rebook_url %}
+          <a class="button" href="{{ rebook_url }}">Réserver de nouveau ce créneau</a>
+          <a class="button secondary" href="{{ availability_url }}">Choisir un autre créneau</a>
+        {% else %}
+          <a class="button" href="{{ availability_url }}">Choisir un créneau</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

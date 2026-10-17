@@ -923,6 +923,28 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         help_text="Durée de conservation du journal de sécurité et des journaux techniques (de 1 à 60).",
     )
 
+    # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py).
+    require_email_confirmation = forms.BooleanField(
+        label="Exiger la confirmation par e-mail des réservations en ligne",
+        required=False,
+        help_text=(
+            "La réservation n'est définitive qu'après un clic de la famille sur le lien reçu par e-mail. "
+            "Le créneau est bloqué dès la réservation\u00a0; sans confirmation dans le délai ci-dessous, il est "
+            "libéré automatiquement. Freine les robots et les fausses adresses. Sans effet sur les rendez-vous "
+            "saisis par un agent."
+        ),
+    )
+    confirmation_minutes = forms.IntegerField(
+        label="Délai de confirmation (minutes)",
+        min_value=10,
+        max_value=1440,
+        required=False,
+        help_text=(
+            "Temps laissé à la famille pour confirmer (de 10 à 1440\u00a0minutes, soit 24\u00a0heures\u00a0; "
+            "laissé vide\u00a0: 30, la valeur conseillée). Jamais au-delà du début du rendez-vous."
+        ),
+    )
+
     staff_idle_minutes = forms.IntegerField(
         label="Déconnexion après inactivité (minutes)",
         min_value=5,
@@ -946,7 +968,14 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "reservation",
             "Réservation par les familles",
             "",
-            ["booking_horizon_days", "max_active_bookings_per_email", "family_cutoff_hours"],
+            [
+                "booking_horizon_days",
+                "max_active_bookings_per_email",
+                "family_cutoff_hours",
+                # Confirmation par e-mail (désactivée par défaut) : le professeur n'est prévenu qu'à la confirmation.
+                "require_email_confirmation",
+                "confirmation_minutes",
+            ],
         ),
         ("rappels", "Rappels", "", ["reminder_hours"]),
         (
@@ -986,6 +1015,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "privacy_notice",
             "embed_allowed_origins",
             "staff_idle_minutes",
+            "require_email_confirmation",
+            "confirmation_minutes",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1053,6 +1084,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
     def clean_staff_idle_minutes(self):
         """Champ laissé vide : la valeur conseillée (30 minutes), et non une absence de délai."""
         value = self.cleaned_data.get("staff_idle_minutes")
+        return 30 if value is None else value
+
+    def clean_confirmation_minutes(self):
+        """Champ laissé vide : la valeur conseillée (30 minutes)."""
+        value = self.cleaned_data.get("confirmation_minutes")
         return 30 if value is None else value
 
     def clean_contact_phone(self):

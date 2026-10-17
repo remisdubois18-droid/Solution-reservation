@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from core.models import Teacher
-from reports import dimensions, queries
+from reports import confirmations, dimensions, queries
 from reports.tables import (
     DAY,
     HOURS,
@@ -400,6 +400,13 @@ STANDARD_REPORTS = [
         ),
         report_occupancy,
         max_days=366,
+    ),
+    StandardReport(
+        "confirmations",
+        "Confirmation par e-mail",
+        "Les réservations en ligne confirmées, non confirmées à temps ou en attente, et le taux de confirmation.",
+        confirmations.DEFINITION,
+        confirmations.report_confirmations,
     ),
 ]
 
