@@ -23,6 +23,16 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **Limite de sessions simultanées par agent et page « Mes sessions »** (chantier F, ENF-04, limite n° 5 de
+  `mesures.md`) : au plus 3 sessions ouvertes par agent (réglable de 1 à 10, « Paramètres », section « Sécurité de
+  l'espace agents ») ; à la connexion de trop, la plus ancienne est fermée (jamais la nouvelle refusée), événement
+  `session_limit_closed`. Les trois modes de connexion sont concernés. Page « Mes sessions » (icône d'écran) : date,
+  dernière activité, appareil approximatif, adresse masquée ; fermer une autre session ou toutes les autres
+  (`session_closed`).
+- **Scan de sécurité automatique OWASP ZAP** (mode « baseline », passif) dans l'intégration continue (tâche
+  `scan-zap`) : application en recette derrière le vrai nginx, données de démonstration ; règles versionnées
+  (`scripts/zap/regles.conf`), toute alerte non acceptée fait échouer la tâche. Relançable par la DSI contre la
+  recette : `docs/exploitation/scan-securite.md`.
 - **Licence et propriété du code** (ENF-02) : licence d'utilisation gratuite propriétaire (`LICENSE`,
   `LicenseRef-Resco-Usage-Collectivite`, ni libre ni cédée) et projet de convention avec la collectivité
   (`docs/juridique/`), à faire relire par le service juridique et à signer avant la mise en production ;
@@ -175,6 +185,14 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Sécurité
 
+- **CSP sans `style-src-attr 'unsafe-inline'`** (limite n° 13 levée) : plus aucun attribut `style` dans les pages ;
+  couleurs des professeurs en feuille `/couleurs-professeurs.css`, position dans l'agenda et barres des rapports en
+  classes. Vérifié dans Chromium (`e2e/csp.cjs`, version intégrée comprise).
+- **Journal d'erreurs nginx sans jeton** (limite n° 6) : refus de débit au niveau `notice`, adresses à jeton,
+  fichiers statiques et page de maintenance dans des emplacements « crit » ; testé avec un vrai nginx.
+- Les refus 429 de nginx ont une politique de sécurité du contenu et un texte en français (constat du premier scan
+  ZAP) ; la page de maintenance a la sienne (style autorisé par son empreinte).
+- La trace des sessions ouvertes n'est jamais sauvegardée (`backup.sh`), comme les sessions.
 - Connexion par l'annuaire : aucun mot de passe n'est envoyé à l'annuaire sans code de double authentification
   valable ; budget de mots de passe refusés par compte, puis suspension, pour que l'application ne provoque pas à
   elle seule le verrouillage d'un compte dans l'annuaire ; mot de passe d'annuaire jamais conservé ; TLS vérifié
@@ -212,6 +230,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Mise à jour
 
+- **Migration** `core.0007_sessions_simultanees` (chantier F) : une table et un réglage, **réversible**. **nginx** :
+  `resco-http.inc` et `resco-locations.inc` à reporter dans `/etc/nginx/snippets/` en gardant les adresses de
+  `/sante` (`docs/exploitation/mise-a-jour.md`, §13). Les sessions ouvertes avant la mise à jour ne comptent pas dans
+  la limite. Numérotée 0007 : les chantiers E (0006) et G (0008) sont menés en parallèle et chaînés à la fusion.
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.
 - Annuaire : aucune variable à ajouter (sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs). `resco.service`,

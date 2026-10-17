@@ -192,6 +192,23 @@ recevez **10** quand vous activez la double authentification ; ils s'affichent *
   fonctionner. Faites-le quand il vous en reste peu, et si vous craignez que votre feuille ait été vue.
 - Vous vous êtes connecté avant l'arrivée des codes de secours ? Ouvrez « Mes codes de secours » et générez-les.
 
+### 2.6 bis Vos sessions ouvertes (« Mes sessions »)
+
+Vous pouvez être connecté sur **3 appareils à la fois** au plus (réglage de l'administrateur). Si vous vous
+connectez sur un appareil de plus, la session **la plus ancienne** est fermée automatiquement : l'appareil concerné
+vous renverra à la page de connexion la prochaine fois que vous l'utiliserez. Vous n'êtes jamais empêché de vous
+connecter.
+
+**Icône d'écran** en haut à droite (« Mes sessions ») : la liste de vos sessions ouvertes, avec la date de
+connexion, la dernière activité, l'appareil (navigateur et système, approximatifs) et une partie de l'adresse
+réseau. « Cette session » désigne l'appareil que vous utilisez.
+
+- **Fermer** une autre session (un poste où vous avez oublié de vous déconnecter, un ancien téléphone) : bouton
+  « Fermer » sur sa ligne. Pour fermer toutes les autres d'un coup : « Fermer les autres sessions ».
+- Pour fermer la session en cours, utilisez l'icône de déconnexion, comme d'habitude.
+- **Une session que vous ne reconnaissez pas ?** Fermez-la, changez votre mot de passe (compte local) et prévenez
+  l'administrateur.
+
 ### 2.7 Avec un compte Microsoft : la page « Connexion avec le compte Microsoft »
 
 1. Sur la page de connexion, cliquez sur le lien **« Connexion avec le compte Microsoft »**.

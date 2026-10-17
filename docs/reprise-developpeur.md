@@ -59,6 +59,27 @@ d'agent inactive ou de plus de 8 heures, `StaffAreaMiddleware` : tout `/gestion/
 passé la double authentification, `accounts.middleware.AccountSecurityMiddleware` : cookie « appareil reconnu » après
 une connexion complète) → vue → services → modèles.
 
+### Durcissement technique (chantier F : CSP sans attribut `style`, sessions simultanées, journal d'erreurs nginx, ZAP)
+
+- **Aucun attribut `style` dans les pages** (la CSP n'a plus `style-src-attr 'unsafe-inline'`). Une valeur calculée
+  passe par une **classe** : couleur d'un professeur = classe `teacher-color-<pk>` (filtre `teacher_color_class`) +
+  balise `{% teacher_colors_stylesheet %}` dans l'en-tête de la page (feuille `/couleurs-professeurs.css`,
+  `core/teacher_colors.py`, versionnée par empreinte) ; position dans l'agenda = classes de
+  `staff/static/staff/agenda-grille.css`, **fichier produit** par `staff.agenda.grid_stylesheet()` (commande de
+  régénération dans son en-tête ; un test vérifie qu'il est à jour) ; barres des rapports = `bar-wN`. Un script peut
+  modifier `element.style.x` (CSSOM, permis), jamais `setAttribute('style')` ni `innerHTML` avec `style=`.
+  `core/tests/test_csp_sans_style.py` refuse tout `style=` dans les gabarits ; `e2e/csp.cjs` le vérifie dans Chromium.
+- **Sessions simultanées** (`accounts/sessions.py`) : `complete_login` appelle `sessions.register`, seul point
+  d'entrée, pour les trois modes de connexion. Une nouvelle façon de connecter un agent doit passer par
+  `complete_login`. La trace (`core.StaffSession`) suit la clé de session grâce au moteur `core/session_store.py`
+  (`SESSION_ENGINE`) : ne remplacez pas ce moteur sans reprendre ce suivi. Fermer une session = supprimer sa ligne
+  `django_session` (`sessions._close`).
+- **Journal d'erreurs nginx** : une nouvelle adresse à jeton doit aussi être servie par un emplacement « crit » de
+  `deploy/nginx/resco-locations.inc` (`core/tests/test_nginx_journal_erreurs.py`, avec un vrai nginx s'il est
+  installé).
+- **Scan ZAP** : `scripts/zap/` et [scan-securite.md](exploitation/scan-securite.md). Une nouvelle alerte se corrige,
+  ou se justifie dans `scripts/zap/regles.conf` avec l'accord du RSSI.
+
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
 Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître avant de toucher à la connexion :
@@ -224,7 +245,7 @@ RESCO_ENV=test RESCO_DB_NAME=resco_test .venv/bin/python manage.py test staff --
 .venv/bin/ruff check .                         # analyse statique (règles dans pyproject.toml)
 .venv/bin/python manage.py makemigrations --check --dry-run   # échoue si une migration manque
 scripts/check_deploy.sh                        # configuration de production
-.venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh
+.venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh
 .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
 .venv/bin/coverage run manage.py test --parallel 1 && .venv/bin/coverage report
 ```
@@ -502,11 +523,12 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Jetons des liens personnels** | Le jeton est dérivé par HMAC de `SECRET_KEY` et d'un sel stocké en base. La clé utilisée est `RESCO_LINK_KEY` (par défaut `SECRET_KEY`) : la changer rend inutilisables TOUS les liens déjà envoyés. `install.sh` génère une clé dédiée, distincte de `SECRET_KEY`, pour pouvoir faire tourner `SECRET_KEY` sans casser les liens. `RESCO_LINK_KEY` fait partie des éléments à sauvegarder avec la configuration. | `core/services/tokens.py` |
 | **CSP et redirection vers un autre site après un formulaire** | Chrome applique la directive `form-action` de la page **qui contient le formulaire** à la redirection qui suit son envoi. Le bouton « Se connecter avec Microsoft » (POST puis 302 vers Microsoft) n'aboutit que parce que sa page élargit `form-action` à l'hôte du fournisseur ; poser l'en-tête sur la réponse de redirection ne sert à rien. Seul un test navigateur le voit (`e2e/oidc.cjs`). | `accounts/views_oidc.py` |
 | **Délais de `http.client`** | Le délai d'une socket borne chaque opération, pas l'échange : un serveur qui envoie un octet toutes les quatre secondes tient le processus indéfiniment. D'où `_exchange_within` dans `accounts/oidc.py` (fil attendu au plus le budget, connexion coupée). | `accounts/oidc.py` |
-| **Jeton dans les journaux** | Les adresses à jeton (`/rendez-vous/<jeton>/`, invitation, réinitialisation, activation d'un compte de l'annuaire) sont masquées dans le journal d'accès nginx (table `$resco_uri_masque`) et dans le journal de l'application (filtre `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). **Toute nouvelle route à jeton** doit être ajoutée aux deux listes : `core/tests/test_masquage_jetons.py` parcourt les routes qui ont un paramètre `token` et échoue sinon. Reste en clair : le journal d'**erreurs** nginx (gunicorn injoignable, refus 429 de la limite de débit), lisible par `root` et `adm` seulement. | `core/logging.py`, `deploy/nginx/resco-http.inc`, `resco/settings.py` |
+| **Jeton dans les journaux** | Les adresses à jeton (`/rendez-vous/<jeton>/`, invitation, réinitialisation, activation d'un compte de l'annuaire) sont masquées dans le journal d'accès nginx (table `$resco_uri_masque`) et dans le journal de l'application (filtre `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). **Toute nouvelle route à jeton** doit être ajoutée aux deux listes : `core/tests/test_masquage_jetons.py` parcourt les routes qui ont un paramètre `token` et échoue sinon. Journal d'**erreurs** nginx : il cite la requête brute ; la route doit aussi être servie par un emplacement « crit » de `resco-locations.inc` (`core/tests/test_nginx_journal_erreurs.py`). | `core/logging.py`, `deploy/nginx/resco-http.inc`, `deploy/nginx/resco-locations.inc`, `resco/settings.py` |
 | **Secret TOTP chiffré** | `StaffUser.totp_secret` est chiffré de façon transparente avec `RESCO_TOTP_KEY` (hors base). Un `UPDATE` en SQL brut ou une restauration manuelle doivent passer par `core.totp_key.encrypt` : une valeur en clair est refusée (échec fermé). Les tests posent des secrets en clair sur l'objet Python : c'est le champ qui chiffre. Ne reliez jamais un secret à une valeur de `SECRET_KEY` en production. | `core/totp_key.py`, `core/models.py` |
 | **Retour arrière de la migration 0004** | Elle chiffre les secrets ; l'annuler les déchiffre (clé nécessaire). `rollback.sh --ignorer-migrations` vers 0.3.0 casserait la double authentification de tous les agents. | `core/migrations/0004_securite_comptes.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |
-| **CSP et JavaScript** | Un script ou style en ligne est silencieusement bloqué par le navigateur. Après toute modification d'interface, ouvrez la console du navigateur : aucune violation CSP ne doit apparaître. | `core/middleware.py` |
+| **CSP et JavaScript** | Un script, un style ou un **attribut `style`** en ligne est silencieusement bloqué par le navigateur. Après toute modification d'interface, ouvrez la console du navigateur, ou lancez `e2e/csp.cjs` : aucune violation CSP ne doit apparaître. | `core/middleware.py` |
+| **Variables CSS héritées dans l'agenda** | Les classes `ag-*` ne posent que des variables (`--ag-h`…), et les variables CSS **s'héritent** : un élément placé dans un rendez-vous ou dans le corps de la grille voit les valeurs de son parent. Les règles de position ne s'appliquent qu'à `.agenda-event`, `.agenda-hours>span` et aux grilles : n'utilisez pas ces variables ailleurs. | `staff/agenda.py`, `staff/static/staff/agenda-grille.css` |
 | **Fichiers statiques sans empreinte** | Les noms de fichiers ne changent pas d'une version à l'autre ; nginx les met en cache un jour. Après une mise à jour, un navigateur peut garder l'ancien CSS jusqu'à 24 h. Amélioration : `ManifestStaticFilesStorage`. | `deploy/nginx/resco-locations.inc` |
 | **Migrations** | Une migration non réversible empêche le retour automatique de `upgrade.sh`. Procédez en deux temps (ajouter puis supprimer) et signalez-la dans le `CHANGELOG.md`. | [mise-a-jour.md](exploitation/mise-a-jour.md) |
 | **Tests et parallélisme** | `--parallel 1` obligatoire (voir §3). Les bases de test portent le nom `test_<RESCO_DB_NAME>` : donnez à chaque développeur ou agent en parallèle son propre `RESCO_DB_NAME`. | |

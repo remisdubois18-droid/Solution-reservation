@@ -148,7 +148,7 @@ Les flux vers l'annuaire et vers Microsoft n'existent que si la fonction corresp
 
 Le code est écrit par l'IA. Pour qu'il reste fiable et reprenable :
 - **Tests automatiques** à chaque modification : règles métier, droits, concurrence (deux réservations simultanées), parcours complets dans un vrai navigateur, contrôles d'accessibilité automatisés.
-- **Intégration continue gratuite** (GitHub Actions) dans un conteneur **Debian 13 identique à la production** : tests, analyse statique, vérification des failles connues des bibliothèques, scan de sécurité automatisé (OWASP ZAP) ; une tâche séparée teste la connexion par l'annuaire contre un vrai serveur OpenLDAP.
+- **Intégration continue gratuite** (GitHub Actions) dans un conteneur **Debian 13 identique à la production** : tests, analyse statique, vérification des failles connues des bibliothèques, scan de sécurité automatisé (OWASP ZAP « baseline », dans une tâche séparée sur la machine du service, contre l'application derrière le vrai nginx : `scripts/zap/`) ; une tâche séparée teste la connexion par l'annuaire contre un vrai serveur OpenLDAP.
 - **Mises à jour assistées** : propositions automatiques de mise à jour (Dependabot), testées par l'intégration continue.
 - **Livraison en archive prête à installer** : une commande installe la nouvelle version, une autre revient à la précédente.
 - **Documentation** : guide d'installation, guide d'exploitation (sauvegarde, restauration, supervision), guide de reprise pour un développeur, guide utilisateur par rôle.
