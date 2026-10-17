@@ -5,11 +5,11 @@ import time
 
 from django.conf import settings
 from django.db import connection
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpResponse, HttpResponseNotModified, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_safe
 
 from core import antirobot, security, teacher_colors
 from core import third_party as third_party_list
@@ -83,7 +83,7 @@ def antirobot_challenge(request):
     return JsonResponse(antirobot.create_challenge())
 
 
-@require_GET
+@require_safe
 def teacher_colors_css(request):
     """Feuille de style des couleurs des professeurs (core/teacher_colors.py).
 
@@ -92,8 +92,14 @@ def teacher_colors_css(request):
     revérifier à chaque fois (une page ancienne restée ouverte reçoit quand même les couleurs à jour).
     """
     text = teacher_colors.stylesheet()
-    response = HttpResponse(text, content_type="text/css; charset=utf-8")
-    if request.GET.get("v") == teacher_colors.version(text):
+    version = teacher_colors.version(text)
+    etag = f'"{version}"'
+    if etag in request.headers.get("If-None-Match", ""):
+        response = HttpResponseNotModified()  # revérification : rien n'a changé
+    else:
+        response = HttpResponse(text, content_type="text/css; charset=utf-8")
+    response["ETag"] = etag
+    if request.GET.get("v") == version:
         response["Cache-Control"] = "public, max-age=31536000, immutable"
     else:
         response["Cache-Control"] = "no-cache"

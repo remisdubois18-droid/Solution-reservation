@@ -11,6 +11,9 @@ Les gabarits posent la classe (filtre `teacher_color_class`) et les feuilles de 
 variables (avatar, pastille, bordure d'un rendez-vous dans l'agenda…). La couleur est revérifiée (#RRGGBB) avant
 d'être écrite : une valeur corrompue en base devient la couleur par défaut, jamais une règle CSS.
 
+La feuille est publique et liste tous les professeurs, inactifs compris (l'agenda montre aussi leurs anciens
+rendez-vous) : elle révèle leurs numéros et leurs couleurs, rien d'autre (ni nom, ni discipline). Accepté.
+
 L'adresse de la feuille porte un numéro de version (empreinte de son contenu) : le navigateur la garde en cache
 tant que les couleurs ne changent pas, et la recharge dès qu'une couleur change.
 """

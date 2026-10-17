@@ -224,7 +224,7 @@ def _event_style(color, top, height, lane, lanes):
 # - durée : heures (ag-dh) et minutes (ag-dm) ;
 # - couloir : numéro (ag-lane) et nombre de couloirs du groupe (ag-lanes) ;
 # - largeur minimale de chaque jour (ag-d1-w3 : 1er jour, 3 couloirs ; w0 : jour sans rendez-vous).
-# La feuille est produite par grid_stylesheet() ; staff/tests/test_agenda_grille.py vérifie que le fichier livré
+# La feuille est produite par grid_stylesheet() ; core/tests/test_csp_sans_style.py vérifie que le fichier livré
 # est à jour. Au-delà de LANES_MAX rendez-vous simultanés (le nombre de professeurs, en pratique), les derniers
 # couloirs se superposent : limite très au-delà des besoins du conservatoire.
 LANES_MAX = 50
@@ -263,12 +263,15 @@ def grid_stylesheet():
         "/* Agenda hebdomadaire : position des rendez-vous, sans attribut style (CSP).",
         " * FICHIER PRODUIT par staff.agenda.grid_stylesheet() : ne pas le modifier à la main. Pour le régénérer :",
         " *   .venv/bin/python manage.py shell -c \"from staff import agenda; agenda.write_grid_stylesheet()\"",
-        " * staff/tests/test_agenda_grille.py vérifie qu'il est à jour. */",
+        " * core/tests/test_csp_sans_style.py vérifie qu'il est à jour. */",
         f".agenda-grid-head,.agenda-grid-body{{grid-template-columns:{HOURS_COLUMN_WIDTH}px {columns};"
         f"min-width:calc({HOURS_COLUMN_WIDTH}px + {total})}}",
         f".agenda-grid-body{{height:calc(var(--ag-dh,0) * {hour})}}",
         f".agenda-hours>span{{top:calc(var(--ag-h,0) * {hour})}}",
-        f".agenda-event{{top:calc((var(--ag-h,0) * 60 + var(--ag-m,0)) * {pixels});"
+        # Variables remises à zéro sur chaque rendez-vous avant ses classes (règles suivantes) : sans cela, il
+        # hériterait de celles de la grille (--ag-dh du corps) si l'une de ses classes manquait un jour.
+        f".agenda-event{{--ag-h:0;--ag-m:0;--ag-dh:0;--ag-dm:0;--ag-lane:0;--ag-lanes:1;"
+        f"top:calc((var(--ag-h,0) * 60 + var(--ag-m,0)) * {pixels});"
         f"height:calc((var(--ag-dh,0) * 60 + var(--ag-dm,0)) * {pixels});"
         "left:calc(var(--ag-lane,0) * 100% / var(--ag-lanes,1) + 2px);"
         "width:calc(100% / var(--ag-lanes,1) - 4px)}",

@@ -93,6 +93,13 @@ class FeuilleDesCouleursTests(TestCase):
         for query in ({}, {"v": "ancienne"}):
             self.assertEqual(self.client.get(reverse("teacher_colors"), query)["Cache-Control"], "no-cache")
 
+    def test_head_et_revalidation_par_etag(self):
+        make_teacher("Alice", color="#2c6e49")
+        self.assertEqual(self.client.head(reverse("teacher_colors")).status_code, 200)
+        etag = self.client.get(reverse("teacher_colors"))["ETag"]
+        self.assertEqual(etag, f'"{teacher_colors.version()}"')
+        self.assertEqual(self.client.get(reverse("teacher_colors"), headers={"If-None-Match": etag}).status_code, 304)
+
     def test_la_version_change_avec_une_couleur(self):
         teacher = make_teacher("Alice", color="#2c6e49")
         before = teacher_colors.version()

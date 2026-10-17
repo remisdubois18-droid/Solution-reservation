@@ -120,10 +120,10 @@ class AgendaContentTests(StaffTestCase):
         html = self.html(response)
         # Chantier F (CSP sans attribut style) : la couleur est dans la feuille des couleurs, la page pose la classe.
         css = self.client.get("/couleurs-professeurs.css").content.decode()
-        self.assertIn("--teacher-color:#2a6f97", css)
-        self.assertIn("--teacher-color:#b5651d", css)
-        self.assertIn(f"teacher-color-{self.alice.pk}", html)
-        self.assertIn(f"teacher-color-{self.bruno.pk}", html)
+        self.assertIn(f".teacher-color-{self.alice.pk}{{--teacher-color:#2a6f97;", css)
+        self.assertIn(f".teacher-color-{self.bruno.pk}{{--teacher-color:#b5651d;", css)
+        for teacher in (self.alice, self.bruno):
+            self.assertRegex(html, rf'class="agenda-event [^"]*\bteacher-color-{teacher.pk}\b')
         self.assertRegex(html, r'class="event-teacher">Alice Martin<')
         self.assertContains(response, "Légende des professeurs")
 
