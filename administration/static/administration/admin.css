@@ -236,6 +236,8 @@
   margin:0;
 }
 .swatch {
+  /* Couleur du professeur : classe « teacher-color-N » (/couleurs-professeurs.css) ; couleur par défaut sinon. */
+  background:var(--teacher-color,#76546e);
   display:inline-block;
   width:16px;
   height:16px;

@@ -21,7 +21,7 @@ masquées aux lecteurs d'écran. Variable : table (reports.tables.Table) ; table
               {% else %}
                 <td{% if cell.numeric %} class="num"{% endif %}>
                   {% if cell.empty %}<span aria-hidden="true">—</span><span class="sr-only">non calculable</span>{% else %}{{ cell.text }}{% endif %}
-                  {% if cell.bar_width %}<span class="bar" aria-hidden="true"><span class="bar-fill" style="width:{{ cell.bar_width }}%"></span></span>{% endif %}
+                  {% if cell.bar_width %}<span class="bar" aria-hidden="true"><span class="bar-fill {{ cell.bar_class }}"></span></span>{% endif %}
                 </td>
               {% endif %}
             {% endfor %}

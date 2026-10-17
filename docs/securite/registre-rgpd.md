@@ -9,7 +9,7 @@
 |---|---|
 | Version de la fiche | 0.2 (brouillon) |
 | Date de création | [à compléter] |
-| Dernière mise à jour | 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité, puis par le compte Microsoft de la collectivité (Entra ID) ; sécurité des comptes des agents (codes de secours, appareil reconnu) (§14) |
+| Dernière mise à jour | 17/10/2026 : sessions ouvertes des agents (limite de sessions simultanées) ; 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité, puis par le compte Microsoft de la collectivité (Entra ID) ; sécurité des comptes des agents (codes de secours, appareil reconnu) (§14) |
 | Validée par le DPO le | [à compléter] |
 | Version de l'application décrite | 0.3.0 ; la connexion par l'annuaire arrive dans la version suivante, **inactive** tant que l'exploitant ne l'a pas configurée (`RESCO_LDAP_URI`) |
 
@@ -79,6 +79,7 @@ Le consentement n'est pas la base de ce traitement.
 | Compte relié à l'annuaire (si la fonction est activée) | **Identifiant immuable de l'entrée** de l'agent dans l'annuaire (`objectGUID` ou `entryUUID` : donnée d'identification pseudonyme, jamais affichée en entier ni exportée) ; compteur de mots de passe d'annuaire refusés et date de fin de suspension de l'accès par l'annuaire. **Aucun mot de passe** : le mot de passe local est inutilisable (la base l'impose) et le mot de passe d'annuaire n'est jamais enregistré | Lue dans l'annuaire (identifiant) / générées |
 | Compte relié au compte Microsoft (si la fonction est activée) | **Identifiant immuable** de l'agent chez Microsoft : « ID d'objet » (`oid`) et ID du locataire (`tid`), sous la forme `oid:<oid>@<tid>` (donnée d'identification pseudonyme, jamais affichée en entier ni exportée). **Aucun mot de passe**, aucun jeton, aucun nom ni adresse reçus de Microsoft | Saisi par l'administrateur (fourni par la DSI), confirmé par Microsoft à l'activation |
 | Journaux de sécurité | Date, type d'événement, compte, **adresse IP**, détails. Pour la connexion par l'annuaire : motif du refus, cause technique prise dans une liste fermée (dont la catégorie d'un mot de passe refusé par l'annuaire : incorrect, expiré, à changer, compte verrouillé ou désactivé, hors des heures ou du poste autorisés), empreinte de l'adresse saisie (jamais l'adresse elle-même), 8 premiers caractères de l'identifiant d'entrée lors d'un rattachement (jamais l'identifiant entier ni le nom de l'entrée) | Générées |
+| Sessions ouvertes des agents (limite de sessions simultanées, page « Mes sessions ») | Compte, date de connexion, **appareil approximatif** (navigateur et système, déduits de l'en-tête `User-Agent` qui n'est **pas** conservé : « Firefox · Windows »), **adresse IP masquée** (dernier nombre en IPv4 : `192.0.2.x` ; trois premiers groupes en IPv6), clé de la session. Montrées à l'agent seul ; le journal de sécurité garde le nombre de sessions fermées et la limite | Générées |
 | Journaux techniques | Adresse IP, date, chemin visité (jetons masqués), navigateur, code de réponse (nginx) ; événements de l'application (journald) | Générées |
 | File d'e-mails | Destinataire, objet, statut d'envoi ; le contenu est effacé après envoi (il peut contenir un lien secret) | Générées |
 | Liste de blocage (EF-24) | Adresses e-mail (forme canonique) et domaines interdits pour les réservations en ligne, motif, auteur, date | Saisies par un administrateur |
@@ -171,10 +172,11 @@ sont traitées par Microsoft selon le contrat de la collectivité (périmètre �
 | Liste de blocage (adresses e-mail bloquées) | **Jusqu'au retrait par un administrateur** [durée maximale à fixer avec le DPO ; revue trimestrielle prévue au guide administrateur] | Manuel |
 | E-mails de la file d'attente (destinataire, objet ; le **contenu** est effacé dès l'envoi) | **90 jours** après leur création, une fois envoyés, annulés ou en échec | Purge automatique chaque nuit |
 | Sessions (identifiants de session) | Expirent après 8 h, ou après l'inactivité réglée (30 minutes par défaut) pour l'espace agents ; supprimées chaque nuit ; **non sauvegardées** | `clearsessions` dans la purge nocturne |
+| Sessions ouvertes des agents (appareil approximatif, adresse masquée) | Le temps de la session : ligne effacée à la déconnexion et à la fermeture de la session (limite, « Mes sessions ») ; celle d'une session terminée autrement (inactivité, durée de 8 h, mot de passe changé, fermeture par un administrateur) à la connexion suivante de l'agent, ou au plus tard par la purge de nuit qui suit l'expiration de la session en base (environ 8 h après sa dernière activité) ; **jamais sauvegardées** (`backup.sh`, comme les sessions) | Automatique |
 | Empreintes des codes de secours | Jusqu'à la génération de nouveaux codes par l'agent ou la réinitialisation de sa double authentification (les codes utilisés gardent leur date d'utilisation jusque-là) ; supprimées avec le compte | Automatique |
 | Cookie « appareil reconnu » (navigateur de l'agent) | 90 jours, renouvelé à chaque connexion ; sans effet dès que le mot de passe, la double authentification ou l'adresse du compte change | Navigateur |
 | Compteurs de limitation de débit (adresses IP, identifiant aléatoire d'un appareil reconnu), défis anti-robot | 3 jours au plus (supprimés par la première purge de nuit qui suit leurs 2 jours) ; défis expirés supprimés | Purge automatique chaque nuit |
-| Journaux nginx (adresses IP ; jetons masqués dans le journal d'accès, le journal d'erreurs pouvant exceptionnellement en citer un : [mesures.md](mesures.md), §5, n° 6) | **14 semaines** par défaut (rotation hebdomadaire) [à valider ; au plus 12 mois] | `logrotate` |
+| Journaux nginx (adresses IP ; jetons masqués dans le journal d'accès, et absents du journal d'erreurs sauf cas résiduel : [mesures.md](mesures.md), §5, n° 6) | **14 semaines** par défaut (rotation hebdomadaire) [à valider ; au plus 12 mois] | `logrotate` |
 | Journal systemd | Par défaut jusqu'à 10 % du disque ; durée à borner (ex. 6 mois) [à valider] | `journald.conf` |
 | Sauvegardes de la base | **35 jours** (quotidiennes) en local ; 48 heures pour les horaires ; **35 jours au plus** pour les sauvegardes « manuelle » et « avant mise à jour » (borne d'âge de `backup.sh`) ; les sessions ne sont pas sauvegardées ; durée de la copie externe [à fixer par la DSI] | Rotation par `backup.sh` ; copie externe : outil de la DSI |
 | Comptes d'agents | Tant que l'agent exerce ; compte **désactivé** au départ ; suppression [à définir] | Action de l'administrateur |
@@ -206,7 +208,8 @@ Détail : [mesures.md](mesures.md). Résumé :
 - **Comptes des agents** : secret de double authentification chiffré avec une clé gardée hors de la base et des
   sauvegardes (les sauvegardes faites avant la migration `0004`, si une version 0.3.0 a été en service avec des agents
   inscrits, contiennent les secrets en clair : `docs/securite/mesures.md`, limite n° 2) ; codes de secours à usage unique (empreintes seules), e-mail d'information à chaque utilisation ;
-  déconnexion après inactivité ; « appareil reconnu » contre le verrouillage provoqué par un tiers ;
+  déconnexion après inactivité ; limite de sessions simultanées et page « Mes sessions » ; « appareil reconnu »
+  contre le verrouillage provoqué par un tiers ;
 - **Sauvegardes** : horaires, vérifiées, accès restreint (0600), copie externe par la DSI, restauration testée chaque
   trimestre ;
 - **Connexion par l'annuaire** (facultative, désactivée par défaut) : aucun mot de passe transmis à l'annuaire sans
@@ -277,4 +280,5 @@ concernés (les administrateurs restent en compte local).
 | 16/10/2026 | Sécurité des comptes des agents : secret de double authentification chiffré, empreintes des codes de secours (catégories de données, durées), cookie « appareil reconnu » (strictement nécessaire), déconnexion après inactivité ; mesures et limites mises à jour. Aucune nouvelle catégorie de personnes ni nouveau destinataire | |
 | 16/10/2026 | Connexion facultative des agents par le compte Microsoft de la collectivité (OIDC, Entra ID) : finalité 5, catégories de données (identifiant `oid@tid`, données reçues de Microsoft et non conservées, export des ID d'objet à détruire), origine, destinataires (Microsoft), transferts, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié** | |
 | 17/10/2026 | Exercice des droits dans l'interface et journal des consultations : catégories de données (journal des consultations, reçus des demandes), durées (journal des consultations 12 mois à valider, reçus non purgés, e-mail d'effacement), mesures, droits d'accès et d'effacement. **Durées à valider par le DPO** | |
+| 17/10/2026 | Durcissement technique (chantier F) : sessions ouvertes des agents (catégorie de données : appareil approximatif, adresse masquée ; durée : celle de la session), journal d'erreurs nginx sans jeton, CSP sans attribut style, scan de sécurité automatique. Aucune nouvelle catégorie de personnes ni nouveau destinataire | |
 | | | |

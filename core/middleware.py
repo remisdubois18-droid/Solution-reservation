@@ -185,8 +185,11 @@ class StaffAreaMiddleware:
 class SecurityHeadersMiddleware:
     """Politique de sécurité du contenu (CSP) et autorisation d'intégration (iframe)."""
 
+    # Aucun style ni script en ligne, ni attribut « style » : les couleurs des professeurs et la position des
+    # rendez-vous de l'agenda passent par des classes (core/teacher_colors.py, staff/static/staff/agenda-grille.css).
+    # Les scripts peuvent encore modifier element.style (CSSOM), ce que la CSP n'interdit pas.
     BASE_POLICY = (
-        "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; "
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
         "img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; "
         "base-uri 'none'; object-src 'none'"
     )

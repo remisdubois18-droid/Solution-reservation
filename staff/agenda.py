@@ -133,8 +133,9 @@ class PlacedEvent:
     end_minute: int
     lane: int
     lanes: int
-    style: str
+    style: str  # position en déclarations CSS : référence des calculs (tests), jamais écrite dans la page
     compact: bool
+    css_class: str = ""  # la même position en classes de la feuille agenda-grille.css (voir grid_classes)
 
 
 @dataclass
@@ -161,6 +162,11 @@ class WeekGrid:
     hours: list  # [(« 08:00 », style CSS), …]
     scroll_style: str  # colonnes de la grille (variables CSS)
     body_style: str  # hauteur du corps de la grille
+    # Les mêmes informations en classes de la feuille agenda-grille.css : ce sont elles que la page utilise,
+    # la politique de sécurité du contenu refusant tout attribut « style » (core.middleware).
+    hour_marks: list = field(default_factory=list)  # [(« 08:00 », classes), …]
+    scroll_classes: str = ""
+    body_classes: str = ""
 
     @property
     def events(self):
@@ -207,6 +213,87 @@ def _event_style(color, top, height, lane, lanes):
     left = f"{lane * 100 / lanes:.4f}"
     width = f"{100 / lanes:.4f}"
     return f"--event-color:{color};top:{top}px;height:{height}px;left:calc({left}% + 2px);width:calc({width}% - 4px)"
+
+
+# ---------------------------------------------------------------------------
+# Position en classes CSS (sans attribut « style »)
+# ---------------------------------------------------------------------------
+# Chaque classe de staff/static/staff/agenda-grille.css ne fait que donner une valeur à une variable CSS
+# (« .ag-h6{--ag-h:6} ») ; les règles en tête de cette feuille calculent la position à partir des variables :
+# - début : heures (ag-h) et minutes (ag-m) depuis le haut de la grille ;
+# - durée : heures (ag-dh) et minutes (ag-dm) ;
+# - couloir : numéro (ag-lane) et nombre de couloirs du groupe (ag-lanes) ;
+# - largeur minimale de chaque jour (ag-d1-w3 : 1er jour, 3 couloirs ; w0 : jour sans rendez-vous).
+# La feuille est produite par grid_stylesheet() ; core/tests/test_csp_sans_style.py vérifie que le fichier livré
+# est à jour. Au-delà de LANES_MAX rendez-vous simultanés (le nombre de professeurs, en pratique), les derniers
+# couloirs se superposent : limite très au-delà des besoins du conservatoire.
+LANES_MAX = 50
+GRID_STYLESHEET = "staff/agenda-grille.css"
+
+
+def day_width(lanes):
+    """Largeur minimale (pixels) de la colonne d'un jour selon son nombre de couloirs (0 : aucun rendez-vous)."""
+    return max(MIN_DAY_WIDTH, lanes * LANE_WIDTH) if lanes else EMPTY_DAY_WIDTH
+
+
+def _offset_classes(minutes, hours_var, minutes_var):
+    return f"ag-{hours_var}{minutes // 60} ag-{minutes_var}{minutes % 60}"
+
+
+def event_classes(start, end, lane, lanes, grid_start):
+    """Classes de position d'un rendez-vous (mêmes nombres que _event_style)."""
+    if lanes > LANES_MAX:
+        lanes, lane = LANES_MAX, min(lane, LANES_MAX - 1)
+    return " ".join(
+        (
+            _offset_classes(start - grid_start, "h", "m"),
+            _offset_classes(end - start, "dh", "dm"),
+            f"ag-lane{lane} ag-lanes{lanes}",
+        )
+    )
+
+
+def grid_stylesheet():
+    """Texte de staff/static/staff/agenda-grille.css (régénéré par la commande indiquée dans son en-tête)."""
+    pixels = f"{PIXELS_PER_MINUTE:g}px"
+    hour = f"{60 * PIXELS_PER_MINUTE:g}px"
+    columns = " ".join(f"minmax(var(--ag-d{n}),1fr)" for n in range(1, 8))
+    total = " + ".join(f"var(--ag-d{n})" for n in range(1, 8))
+    lines = [
+        "/* Agenda hebdomadaire : position des rendez-vous, sans attribut style (CSP).",
+        " * FICHIER PRODUIT par staff.agenda.grid_stylesheet() : ne pas le modifier à la main. Pour le régénérer :",
+        " *   .venv/bin/python manage.py shell -c \"from staff import agenda; agenda.write_grid_stylesheet()\"",
+        " * core/tests/test_csp_sans_style.py vérifie qu'il est à jour. */",
+        f".agenda-grid-head,.agenda-grid-body{{grid-template-columns:{HOURS_COLUMN_WIDTH}px {columns};"
+        f"min-width:calc({HOURS_COLUMN_WIDTH}px + {total})}}",
+        f".agenda-grid-body{{height:calc(var(--ag-dh,0) * {hour})}}",
+        f".agenda-hours>span{{top:calc(var(--ag-h,0) * {hour})}}",
+        # Variables remises à zéro sur chaque rendez-vous avant ses classes (règles suivantes) : sans cela, il
+        # hériterait de celles de la grille (--ag-dh du corps) si l'une de ses classes manquait un jour.
+        f".agenda-event{{--ag-h:0;--ag-m:0;--ag-dh:0;--ag-dm:0;--ag-lane:0;--ag-lanes:1;"
+        f"top:calc((var(--ag-h,0) * 60 + var(--ag-m,0)) * {pixels});"
+        f"height:calc((var(--ag-dh,0) * 60 + var(--ag-dm,0)) * {pixels});"
+        "left:calc(var(--ag-lane,0) * 100% / var(--ag-lanes,1) + 2px);"
+        "width:calc(100% / var(--ag-lanes,1) - 4px)}",
+    ]
+    lines += [f".ag-h{n}{{--ag-h:{n}}}" for n in range(25)]
+    lines += [f".ag-m{n}{{--ag-m:{n}}}" for n in range(60)]
+    lines += [f".ag-dh{n}{{--ag-dh:{n}}}" for n in range(25)]
+    lines += [f".ag-dm{n}{{--ag-dm:{n}}}" for n in range(60)]
+    lines += [f".ag-lane{n}{{--ag-lane:{n}}}" for n in range(LANES_MAX)]
+    lines += [f".ag-lanes{n}{{--ag-lanes:{n}}}" for n in range(1, LANES_MAX + 1)]
+    for day in range(1, 8):
+        lines += [f".ag-d{day}-w{n}{{--ag-d{day}:{day_width(n)}px}}" for n in range(LANES_MAX + 1)]
+    return "\n".join(lines) + "\n"
+
+
+def write_grid_stylesheet():
+    """Réécrit staff/static/staff/agenda-grille.css (après un changement d'échelle ou de largeur)."""
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent / "static" / GRID_STYLESHEET
+    path.write_text(grid_stylesheet(), encoding="utf-8")
+    return path
 
 
 def build_week(rows, monday, today):
@@ -256,6 +343,7 @@ def build_week(rows, monday, today):
                     lanes=lanes,
                     style=_event_style(safe_color(row.teacher_color), top, height, lane, lanes),
                     compact=height < COMPACT_HEIGHT,
+                    css_class=event_classes(start, end, lane, lanes, start_minute),
                 )
             )
 
@@ -272,6 +360,14 @@ def build_week(rows, monday, today):
         for minute in range(start_minute, end_minute, 60)
     ]
     body_style = f"height:{round((end_minute - start_minute) * PIXELS_PER_MINUTE)}px"
+    # Mêmes informations en classes (agenda-grille.css).
+    day_lanes = [min(max(event.lanes for event in day.events), LANES_MAX) if day.events else 0 for day in days]
+    scroll_classes = " ".join(f"ag-d{number}-w{lanes}" for number, lanes in enumerate(day_lanes, start=1))
+    hour_marks = [
+        (format_minute(minute), f"ag-h{(minute - start_minute) // 60}")
+        for minute in range(start_minute, end_minute, 60)
+    ]
+    body_classes = f"ag-dh{(end_minute - start_minute) // 60}"
 
     return WeekGrid(
         monday=monday,
@@ -282,4 +378,7 @@ def build_week(rows, monday, today):
         hours=hours,
         scroll_style=scroll_style,
         body_style=body_style,
+        hour_marks=hour_marks,
+        scroll_classes=scroll_classes,
+        body_classes=body_classes,
     )

@@ -129,10 +129,12 @@ PARTIAL="$RESCO_BACKUP_DIR/.en-cours-$$.dump"
 # de la restaurer dans une autre base ou sur un autre serveur.
 # --exclude-table-data : on ne sauvegarde JAMAIS les sessions (identifiants déjà validés par la double
 # authentification : les rejouer après une restauration serait un risque), ni les compteurs de limitation de
-# débit ni les défis anti-robot (éphémères). Les agents se reconnectent simplement après une restauration.
+# débit ni les défis anti-robot (éphémères), ni la trace des sessions ouvertes des agents (core_staffsession :
+# appareil approximatif et adresse masquée, qui ne vivent pas plus que leur session). Les agents se reconnectent
+# simplement après une restauration.
 pg_dump --format=custom --no-owner --no-acl \
     --exclude-table-data=django_session --exclude-table-data=core_ratelimitbucket \
-    --exclude-table-data=core_usedchallenge --file "$PARTIAL"
+    --exclude-table-data=core_usedchallenge --exclude-table-data=core_staffsession --file "$PARTIAL"
 
 # --- 4. Vérification d'intégrité ------------------------------------------------------
 SIZE="$(stat -c %s "$PARTIAL")"

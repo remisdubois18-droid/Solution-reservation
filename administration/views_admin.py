@@ -1541,6 +1541,8 @@ EVENT_LABELS = {
     "recovery_codes_generated": "Codes de secours générés",
     "recovery_codes_shown": "Codes de secours affichés à l'agent",
     "session_expired": "Session terminée automatiquement",
+    "session_limit_closed": "Session la plus ancienne fermée (limite de sessions simultanées)",
+    "session_closed": "Session fermée par l'agent (page « Mes sessions »)",
     "trusted_device_bypass": "Connexion depuis un appareil reconnu malgré le verrouillage du compte",
     "device_locked": "Appareil reconnu suspendu (trop d'essais)",
     "totp_key_rotated": "Secrets de double authentification rechiffrés (nouvelle clé)",
@@ -1571,6 +1573,9 @@ DETAIL_LABELS = {
     # Connexion par l'annuaire de la collectivité (section 13.1)
     "source": "Mode de connexion",
     "sessions_closed": "Sessions fermées",
+    # Limite de sessions simultanées (accounts/sessions.py)
+    "limit": "Limite de sessions",
+    "closed": "Sessions fermées",
     "cause": "Cause",
     "step": "Étape",
     "problem": "Problème",
@@ -1647,6 +1652,7 @@ FIELD_LABELS = {
     "privacy_notice": "Mentions RGPD",
     "embed_allowed_origins": "Sites autorisés à intégrer",
     "staff_idle_minutes": "Déconnexion après inactivité (minutes)",
+    "staff_max_sessions": "Sessions simultanées par agent",
     "auth_source": "Mode de connexion",
     "external_id": "Identifiant dans l'annuaire",
 }

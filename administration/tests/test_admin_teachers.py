@@ -74,7 +74,12 @@ class TeacherListTests(AdminTestCase):
         Teacher.objects.filter(pk=self.teacher.pk).update(color="red;bac")
         html = self.client.get(url("teachers")).content.decode()
         self.assertNotIn("red;bac", html)
-        self.assertIn("background:#76546e", html)
+        # Chantier F (CSP sans attribut style) : la couleur n'est plus dans la page mais dans la feuille des couleurs,
+        # où la valeur corrompue devient la couleur par défaut.
+        self.assertIn(f"teacher-color-{self.teacher.pk}", html)
+        css = self.client.get("/couleurs-professeurs.css").content.decode()
+        self.assertNotIn("red;bac", css)
+        self.assertIn(f".teacher-color-{self.teacher.pk}{{--teacher-color:#76546e;", css)
 
 
 class TeacherCreationTests(AdminTestCase):

@@ -72,6 +72,7 @@ Administration → **Paramètres**.
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard. Paragraphes séparés par une ligne vide. |
 | Déconnexion après inactivité (minutes), section « Sécurité de l'espace agents » | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
+| Sessions simultanées par agent, section « Sécurité de l'espace agents » | 3 (de 1 à 10 ; vide = 3) | Nombre d'appareils sur lesquels un même agent peut être connecté en même temps. À la connexion de trop, la session la plus ancienne est fermée (l'agent n'est jamais empêché de se connecter). Chaque agent voit et ferme ses sessions depuis « Mes sessions » (icône d'écran). 1 = un seul poste à la fois ; à valider avec le RSSI. |
 
 Cliquez sur **« Enregistrer les paramètres »**. Les changements sont immédiats.
 
@@ -568,6 +569,8 @@ paramètres, puis effacé automatiquement.
 | Code de secours utilisé | Connexion avec un code de secours (détail : codes restants). L'agent reçoit un e-mail. | Rien, sauf si l'agent dit que ce n'est pas lui : compte compromis ([incident](../exploitation/incident.md), §6.3). |
 | Codes de secours générés / affichés à l'agent | Activation de la double authentification ou régénération par l'agent. | Rien. |
 | Session terminée automatiquement | Inactivité (ou durée maximale de 8 heures). | Rien. |
+| Session la plus ancienne fermée (limite de sessions simultanées) | L'agent s'est connecté sur un appareil de plus que la limite ; sa plus ancienne session a été fermée (détail : limite, nombre fermé). | Rien, sauf si cela se répète depuis des adresses très différentes : compte partagé ou volé (faire changer le mot de passe, réinitialiser la double authentification). |
+| Session fermée par l'agent (page « Mes sessions ») | L'agent a fermé une ou plusieurs de ses autres sessions. | Demander à l'agent s'il s'agissait d'une session inconnue. |
 | Connexion depuis un appareil reconnu malgré le verrouillage du compte | Le compte avait été verrouillé (par des essais faux, peut-être d'un tiers) ; l'agent s'est connecté depuis son navigateur habituel. | Regardez les échecs qui précèdent : adresses inconnues, répétition = tentative sur ce compte. |
 | Appareil reconnu suspendu (trop d'essais) | Plus de 10 essais en un quart d'heure (ou 30 en un jour) depuis un navigateur reconnu ; il est traité comme un inconnu jusqu'à la fin de la période. | Si l'agent n'y est pour rien : son poste a peut-être été utilisé par quelqu'un d'autre. |
 | Secrets de double authentification rechiffrés | Rotation de la clé par la DSI (`totp_key --rechiffrer`). | Rien. |

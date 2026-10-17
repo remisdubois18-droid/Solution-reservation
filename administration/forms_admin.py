@@ -945,6 +945,19 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         ),
     )
 
+    staff_max_sessions = forms.IntegerField(
+        label="Sessions simultanées par agent",
+        min_value=1,
+        max_value=10,
+        required=False,
+        help_text=(
+            "Nombre de sessions qu'un agent peut avoir ouvertes en même temps (de 1 à 10 ; laissé vide : 3, "
+            "la valeur conseillée). À la connexion de trop, la session la plus ancienne est fermée : l'agent "
+            "n'est jamais empêché de se connecter. Chacun voit et ferme ses sessions depuis la page « Mes "
+            "sessions »."
+        ),
+    )
+
     GROUPS = [
         (
             "identite",
@@ -997,6 +1010,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "privacy_notice",
             "embed_allowed_origins",
             "staff_idle_minutes",
+            "staff_max_sessions",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1055,7 +1069,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         ]
 
     # Section à part (après les groupes ci-dessus) : elle concerne l'espace agents, pas le site public.
-    SECURITY_GROUP = ("securite", "Sécurité de l'espace agents", "", ["staff_idle_minutes"])
+    SECURITY_GROUP = ("securite", "Sécurité de l'espace agents", "", ["staff_idle_minutes", "staff_max_sessions"])
 
     def security_group(self):
         key, title, intro, names = self.SECURITY_GROUP
@@ -1070,6 +1084,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         """Champ laissé vide : la valeur conseillée (30 minutes), et non une absence de délai."""
         value = self.cleaned_data.get("staff_idle_minutes")
         return 30 if value is None else value
+
+    def clean_staff_max_sessions(self):
+        """Champ laissé vide : la valeur conseillée (3 sessions)."""
+        value = self.cleaned_data.get("staff_max_sessions")
+        return 3 if value is None else value
 
     def clean_contact_phone(self):
         phone = " ".join(self.cleaned_data["contact_phone"].split())

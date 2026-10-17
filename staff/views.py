@@ -14,9 +14,9 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
-from core import access_log, security, timeutils
+from core import access_log, security, teacher_colors, timeutils
 from core.models import Booking, PersonalLink, StaffUser, Teacher
-from staff.agenda import build_week, safe_color, week_label
+from staff.agenda import build_week, week_label
 from staff.common import (
     get_visible_booking,
     message_page,
@@ -91,7 +91,8 @@ def agenda(request):
     grid = build_week(rows, monday, today)
 
     shown_teacher_ids = {row.teacher_id for row in rows}
-    legend = [(t.display_name, safe_color(t.color)) for t in teachers if t.pk in shown_teacher_ids]
+    # Couleur de chaque professeur : classe de la feuille /couleurs-professeurs.css (core/teacher_colors.py).
+    legend = [(t.display_name, teacher_colors.class_name(t.pk)) for t in teachers if t.pk in shown_teacher_ids]
 
     def query(week, mode_value=mode):
         return agenda_query(week, teacher_id, show_cancelled, mode_value)

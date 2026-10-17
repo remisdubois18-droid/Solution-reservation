@@ -40,7 +40,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_variables
 
-from accounts import directory, totp
+from accounts import directory, sessions, totp
 from core import security, timeutils
 from core.middleware import SESSION_ACTIVITY, SESSION_LOGIN_AT, auth_source_disabled
 from core.models import StaffUser
@@ -542,6 +542,8 @@ def complete_login(request, user):
     request.resco_completed_login = user
     clear_failures(user)
     security.log_event("login_success", request, user=user)
+    # Sessions simultanées : enregistre celle-ci, ferme les plus anciennes au-delà de la limite (accounts/sessions.py).
+    sessions.register(request, user)
     return safe_next_url(request, next_url)
 
 

@@ -57,7 +57,12 @@ limit_req_zone $resco_cle_post     zone=resco_reservation:10m rate=20r/m;
 limit_conn_zone $resco_cle_ip zone=resco_conn:10m;
 limit_req_status 429;
 limit_conn_status 429;
-limit_req_log_level warn;
+# Refus (429) écrits au niveau « notice », sous le niveau « warn » du journal d'erreurs (resco-locations.inc) : ils n'y
+# figurent donc pas, car la ligne citerait la requête complète, jeton compris (limite n° 6 de mesures.md). Ils restent
+# visibles dans le journal d'accès (statut 429, jeton masqué). Pour les voir le temps d'un diagnostic, passez
+# temporairement le journal d'erreurs au niveau « notice ».
+limit_req_log_level notice;
+limit_conn_log_level notice;
 
 # --- 3. Application (gunicorn, uniquement sur la boucle locale) -----------------------------------------------
 # Pas de « keepalive » vers gunicorn : ses processus « sync » ferment la connexion après chaque réponse.

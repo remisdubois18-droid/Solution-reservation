@@ -601,6 +601,38 @@ class StaffRecoveryCode(models.Model):
         verbose_name = "code de secours"
 
 
+class StaffSession(models.Model):
+    """Session ouverte par un agent après la double authentification (accounts/sessions.py).
+
+    Sert à limiter le nombre de sessions simultanées d'un agent (la plus ancienne est fermée au-delà de la limite)
+    et à les lui montrer (page « Mes sessions »). Données réduites au minimum : appareil approximatif (« Firefox ·
+    Windows », jamais l'en-tête complet du navigateur) et adresse IP déjà masquée (« 192.0.2.x »). Une ligne est
+    effacée à la déconnexion, à la fermeture de la session ; celle d'une session terminée autrement (inactivité,
+    durée maximale, mot de passe changé) l'est à la connexion suivante de l'agent ou à sa page « Mes sessions », et
+    au plus tard par la purge nocturne qui suit l'expiration de la session en base. Jamais sauvegardée.
+    `session_key` suit la clé de la session Django quand celle-ci change (core.session_store).
+    """
+
+    user = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="open_sessions")
+    session_key = models.CharField(max_length=40, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    device = models.CharField("appareil", max_length=60, blank=True)
+    network = models.CharField("adresse (masquée)", max_length=45, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        verbose_name = "session d'agent"
+
+    @classmethod
+    def purge_closed(cls):
+        """Efface les lignes des sessions qui n'existent plus ou ont expiré (déconnexion par effacement de la session,
+        fermeture par un administrateur, durée dépassée). Appelée à chaque connexion et par la purge nocturne."""
+        from django.contrib.sessions.models import Session
+
+        alive = Session.objects.filter(session_key=models.OuterRef("session_key"), expire_date__gt=timezone.now())
+        return cls.objects.filter(~models.Exists(alive)).delete()[0]
+
+
 class SiteSettings(models.Model):
     """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
 
@@ -647,6 +679,12 @@ class SiteSettings(models.Model):
         "déconnexion après inactivité (minutes)",
         default=30,
         validators=[MinValueValidator(5), MaxValueValidator(240)],
+    )
+    # Sessions simultanées d'un même agent (accounts/sessions.py) : au-delà, la plus ancienne est fermée.
+    staff_max_sessions = models.PositiveSmallIntegerField(
+        "sessions simultanées par agent",
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
     )
     updated_at = models.DateTimeField(auto_now=True)
 

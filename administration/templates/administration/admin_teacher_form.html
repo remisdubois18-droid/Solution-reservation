@@ -1,4 +1,5 @@
 {% extends "administration/admin_base.html" %}
+{% block extra_head %}{{ block.super }}{% teacher_colors_stylesheet %}{% endblock %}
 {% block admin_content %}
   <p><a class="back-link" href="{% url 'administration:teachers' %}">&larr; Retour à la liste des professeurs</a></p>
   <div class="section-stack">
@@ -22,7 +23,7 @@
         </div>
         {% include "administration/admin_field.html" with field=form.color %}
         <p class="color-check" data-contrast-output data-contrast-source="{{ form.color.id_for_label }}">
-          <span class="swatch swatch-large" style="background:{{ color }}" aria-hidden="true" data-swatch></span>
+          <span class="swatch swatch-large{% if teacher %} {{ teacher.pk|teacher_color_class }}{% endif %}" aria-hidden="true" data-swatch></span>
         </p>
         {% include "administration/admin_field.html" with field=form.active %}
       </section>

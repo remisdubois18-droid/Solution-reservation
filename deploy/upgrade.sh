@@ -267,7 +267,10 @@ log_info "Pour revenir en arrière : sudo $NEW/deploy/rollback.sh"
 log_info "Sauvegarde préalable conservée : $BACKUP_FILE"
 NGINX_SNIPPETS="${RESCO_NGINX_DIR:-/etc/nginx}/snippets"
 if ! cmp -s "$NEW/deploy/nginx/resco-http.inc" "$NGINX_SNIPPETS/resco-http.inc" 2>/dev/null ||
-    ! cmp -s "$NEW/deploy/nginx/resco-locations.inc" "$NGINX_SNIPPETS/resco-locations.inc" 2>/dev/null; then
+    ! cmp -s "$NEW/deploy/nginx/resco-locations.inc" "$NGINX_SNIPPETS/resco-locations.inc" 2>/dev/null ||
+    ! cmp -s "$NEW/deploy/nginx/maintenance.html" /usr/share/nginx/resco/maintenance.html 2>/dev/null; then
     log_warn "La configuration nginx fournie a changé depuis l'installation : relisez le CHANGELOG puis, si besoin,"
-    log_warn "copiez deploy/nginx/*.inc dans /etc/nginx/snippets/ et rechargez nginx (nginx -t && systemctl reload nginx)."
+    log_warn "copiez deploy/nginx/*.inc dans /etc/nginx/snippets/ (en reportant VOS adresses autorisées pour /sante"
+    log_warn "dans resco-locations.inc) et deploy/nginx/maintenance.html dans /usr/share/nginx/resco/ (son style est"
+    log_warn "autorisé par une empreinte de resco-locations.inc), puis rechargez nginx (nginx -t && systemctl reload nginx)."
 fi
