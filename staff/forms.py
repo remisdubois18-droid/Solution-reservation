@@ -133,6 +133,7 @@ class BookingFilterForm(ErrorSummaryMixin, forms.Form):
         ("honore", "Honoré"),
         ("absent", "Absent"),
         ("annule", "Annulé"),
+        ("en_attente", "En attente de confirmation"),
     ]
     SORT_CHOICES = [("date", "Du plus ancien au plus récent"), ("-date", "Du plus récent au plus ancien")]
 

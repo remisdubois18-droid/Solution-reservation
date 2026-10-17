@@ -163,6 +163,7 @@ def status_filter(value, now):
         "honore": Q(status=Booking.Status.ATTENDED),
         "absent": Q(status=Booking.Status.ABSENT),
         "annule": Q(status=Booking.Status.CANCELLED),
+        "en_attente": Q(status=Booking.Status.PENDING),
     }
     return conditions.get(value)
 
@@ -253,13 +254,14 @@ def bookings(request):
 def action_flags(row, now):
     """Actions proposées pour ce rendez-vous (l'agent doit en plus passer le contrôle des droits du serveur)."""
     managed = row.can_manage and not row.anonymized
-    confirmed = row.status == Booking.Status.CONFIRMED
+    # Une réservation en attente de confirmation par e-mail se déplace et s'annule comme une réservation confirmée.
+    confirmed = row.status in Booking.UPCOMING_STATUSES
     return {
         "edit": managed and row.is_editable,
         "move": managed and confirmed and row.starts_at > now,
         "cancel": managed and confirmed,
         # La présence ne se renseigne qu'une fois le rendez-vous commencé.
-        "attendance": managed and row.is_editable and row.starts_at <= now,
+        "attendance": managed and row.is_editable and row.status != Booking.Status.PENDING and row.starts_at <= now,
         "link": managed and row.is_editable,
     }
 

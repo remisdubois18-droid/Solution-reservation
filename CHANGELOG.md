@@ -134,6 +134,20 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `docs/exploitation/signature.md`. Vérificateur à lancer depuis la version installée, avant de décompresser
   une nouvelle archive : `scripts/verify_release.sh` (raccourci `resco-verifier-livraison`). Test :
   `scripts/tests/test_signature.sh` (intégration continue).
+- **Confirmation par e-mail des réservations en ligne, facultative** (EF-27 ; limite n° 21 de
+  `docs/securite/mesures.md`). Paramètre de l'administration **désactivé par défaut** (« Exiger la confirmation par
+  e-mail des réservations en ligne », délai de 30 minutes réglable de 10 minutes à 24 heures). Activé : une
+  réservation en ligne (page autonome et version intégrée) bloque le créneau dès la réservation mais reste « En
+  attente de confirmation » ; l'e-mail « À confirmer » contient le lien personnel habituel, dont la page propose
+  « Confirmer ma réservation » (POST : ouvrir le lien ne confirme rien) ; à la confirmation, e-mail de confirmation
+  habituel à la famille et notification au professeur. Avant : ni notification, ni rappel, ni récapitulatif. Sans
+  confirmation à temps, la réservation est annulée par le minuteur `run_scheduled` (étape 0) et l'historique le note ;
+  la famille qui clique trop tard peut réserver de nouveau le même créneau s'il est libre. Page « Vérifiez votre boîte
+  e-mail » avec nouvel envoi limité (une fois toutes les 2 minutes, 3 au plus). Les rendez-vous saisis par un agent ne
+  sont jamais soumis. Agents : statut et filtre « En attente de confirmation », déplacement et annulation sans e-mail
+  (annulation en masse et fermetures comprises), présence refusée avant confirmation. Rapport « Confirmation par
+  e-mail » (taux de confirmation) ; les réservations jamais confirmées sont exclues des autres rapports et anonymisées
+  30 jours après leur annulation. Commande `expire_unconfirmed` (diagnostic, `--dry-run`).
 
 ### Modifié
 
@@ -260,6 +274,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `resco-http.inc` et `resco-locations.inc` à reporter dans `/etc/nginx/snippets/` en gardant les adresses de
   `/sante` (`docs/exploitation/mise-a-jour.md`, §13). Les sessions ouvertes avant la mise à jour ne comptent pas dans
   la limite. Numérotée 0007 : les chantiers E (0006) et G (0008) sont menés en parallèle et chaînés à la fusion.
+- **Migration** `core.0008_confirmation_reservations` (confirmation par e-mail) : **additive et réversible** (deux
+  colonnes facultatives sur les rendez-vous, deux paramètres avec valeurs par défaut en base, un index partiel). Au
+  retour arrière, les réservations encore en attente de confirmation sont annulées (sans e-mail) : désactiver le
+  paramètre le temps du délai avant un retour arrière (`docs/exploitation/mise-a-jour.md`, §14). Rien à configurer.
+  Export complet : colonnes `confirm_by` et `confirmed_at` ajoutées en fin de `rendez-vous.csv` (format inchangé).
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.
 - Annuaire : aucune variable à ajouter (sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs). `resco.service`,

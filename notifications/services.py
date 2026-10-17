@@ -34,7 +34,7 @@ from django.core.mail import EmailMessage, get_connection
 from django.core.management import call_command
 from django.db import Error as DatabaseLayerError
 from django.db import connection, transaction
-from django.db.models import Max, Q
+from django.db.models import F, Max, Q
 
 from core import access_log, timeutils
 from core.models import (
@@ -184,6 +184,15 @@ def skip_reason(email, now):
     """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir."""
     if email.to_address.lower().endswith("@" + ANONYMIZED_DOMAIN):
         return "Adresse anonymisée : message non envoyé."
+    if email.kind == "family_confirm_request":
+        # Demande de confirmation par e-mail : inutile si la réservation n'attend plus (confirmée, annulée,
+        # expirée) ou si son échéance est passée (le minuteur l'annule à la minute).
+        booking = email.booking
+        if booking is None or booking.status != Booking.Status.PENDING or booking.anonymized_at:
+            return "Réservation confirmée ou annulée : demande de confirmation non envoyée."
+        if booking.confirm_by is not None and booking.confirm_by <= now:
+            return "Délai de confirmation dépassé : demande de confirmation non envoyée."
+        return None
     if email.kind != "family_reminder":
         return None
     booking = email.booking
@@ -556,7 +565,8 @@ def _digest_context(teacher, site, now, today):
     _, end_tomorrow = timeutils.day_bounds(tomorrow)
     bookings = list(
         Booking.objects.filter(teacher=teacher, starts_at__gte=start_today, starts_at__lt=end_tomorrow)
-        .exclude(status=Booking.Status.CANCELLED)
+        # Une réservation en attente de confirmation par e-mail n'est pas encore annoncée au professeur.
+        .exclude(status__in=[Booking.Status.CANCELLED, Booking.Status.PENDING])
         .order_by("starts_at", "pk")
     )
 
@@ -596,10 +606,21 @@ def _recent_changes(teacher, now):
     if previous is not None and previous > since:
         since = min(previous, now)
 
-    actions = [BookingEvent.Action.CREATED, BookingEvent.Action.MOVED, BookingEvent.Action.CANCELLED]
+    actions = [
+        BookingEvent.Action.CREATED,
+        BookingEvent.Action.MOVED,
+        BookingEvent.Action.CANCELLED,
+        BookingEvent.Action.CONFIRMED,
+    ]
     events = (
         BookingEvent.objects.select_related("booking", "booking__teacher")
         .filter(at__gt=since, at__lte=now, action__in=actions, booking__anonymized_at__isnull=True)
+        # Confirmation par e-mail : une réservation jamais confirmée n'a jamais été annoncée au professeur (rien à
+        # dire de sa création, de son déplacement ni de son annulation) ; pour une réservation confirmée, la
+        # « nouvelle réservation » est sa confirmation, pas sa création.
+        .exclude(booking__confirm_by__isnull=False, booking__confirmed_at__isnull=True)
+        .exclude(action=BookingEvent.Action.CREATED, booking__confirm_by__isnull=False)
+        .exclude(action=BookingEvent.Action.MOVED, booking__confirmed_at__gt=F("at"))
         # Un déplacement vers un AUTRE professeur concerne aussi celui qui perd le rendez-vous.
         .filter(
             Q(booking__teacher=teacher)
@@ -613,6 +634,9 @@ def _recent_changes(teacher, now):
         if event.action == BookingEvent.Action.CREATED:
             label = "Nouvelle réservation"
             detail = _when(event.changes.get("starts_at") or booking.starts_at)
+        elif event.action == BookingEvent.Action.CONFIRMED:
+            label = "Nouvelle réservation"
+            detail = _when(booking.starts_at)
         elif event.action == BookingEvent.Action.CANCELLED:
             label = "Annulation"
             detail = _when(booking.starts_at)
@@ -648,6 +672,11 @@ def _when(value):
 ANONYMIZED_NAME = "Anonymisé"
 ERASED = "[effacé]"
 OLD_MAIL_DAYS = 90  # messages envoyés, annulés ou en échec : supprimés après ce délai
+# Réservations en ligne jamais confirmées par e-mail puis annulées (délai dépassé, ou annulées par un agent) :
+# anonymisées après ce délai, sans attendre la durée de conservation générale. L'adresse n'a jamais été vérifiée
+# (robot, faute de frappe, adresse d'un tiers) : on ne la garde que le temps de repérer un abus et, au besoin, de
+# la bloquer (EF-24).
+UNCONFIRMED_RETENTION_DAYS = 30
 RATE_LIMIT_DAYS = 2  # compteurs de limitation de débit
 
 # Dans l'historique d'un rendez-vous, seules ces rubriques sont conservées telles quelles : ce sont des
@@ -747,6 +776,7 @@ def purge_old_data(*, dry_run=False, now=None):
             return report
         with dry_run_guard(dry_run):
             _anonymize_old_bookings(report, now, site.retention_months)
+            _anonymize_unconfirmed_bookings(report, now, site.retention_months)
             _delete_old_logs(report, now, site)
         if not dry_run:
             # Sessions expirées : identifiants de session, secrets d'activation de double authentification abandonnés.
@@ -770,6 +800,27 @@ def _anonymize_old_bookings(report, now, retention_months):
         with transaction.atomic():
             booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
             if booking is None:  # déjà anonymisé par une exécution concurrente
+                continue
+            _anonymize_booking(booking, report, now, retention_months)
+
+
+def _anonymize_unconfirmed_bookings(report, now, retention_months):
+    """Réservations jamais confirmées et annulées depuis plus de UNCONFIRMED_RETENTION_DAYS jours (voir ce délai)."""
+    ids = list(
+        Booking.objects.filter(
+            anonymized_at__isnull=True,
+            status=Booking.Status.CANCELLED,
+            confirm_by__isnull=False,
+            confirmed_at__isnull=True,
+            cancelled_at__lt=now - dt.timedelta(days=UNCONFIRMED_RETENTION_DAYS),
+        )
+        .order_by("cancelled_at", "pk")
+        .values_list("pk", flat=True)
+    )
+    for booking_id in ids:
+        with transaction.atomic():
+            booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
+            if booking is None:
                 continue
             _anonymize_booking(booking, report, now, retention_months)
 
@@ -891,7 +942,7 @@ def erase_personal_data(
     if not ids:
         raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
     upcoming = list(
-        Booking.objects.filter(pk__in=ids, status=Booking.Status.CONFIRMED, ends_at__gt=now).values_list(
+        Booking.objects.filter(pk__in=ids, status__in=Booking.UPCOMING_STATUSES, ends_at__gt=now).values_list(
             "reference", flat=True
         )
     )
@@ -920,7 +971,8 @@ def erase_personal_data(
             booking = Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
             if booking.anonymized_at is not None:  # anonymisé entre la sélection et le verrou (purge, autre agent)
                 continue
-            if booking.status == Booking.Status.CONFIRMED and booking.ends_at > now:
+            # Rendez-vous à venir : confirmé, ou en attente de confirmation par e-mail (EF-27) ; tous deux annulés.
+            if booking.status in Booking.UPCOMING_STATUSES and booking.ends_at > now:
                 booking.status = Booking.Status.CANCELLED
                 booking.cancelled_at = now
                 booking.version += 1

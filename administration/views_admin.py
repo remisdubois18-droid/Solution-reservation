@@ -1333,6 +1333,7 @@ MAIL_KIND_LABELS = {
     "staff_recovery_code_used": "Code de secours utilisé (information de l'agent)",
     "staff_oidc_welcome": "Activation d'un compte Microsoft",
     "teacher_bulk_cancelled": "Annulation en masse (professeur)",
+    "family_confirm_request": "Demande de confirmation (famille)",
 }
 
 
@@ -1546,6 +1547,10 @@ EVENT_LABELS = {
     "trusted_device_bypass": "Connexion depuis un appareil reconnu malgré le verrouillage du compte",
     "device_locked": "Appareil reconnu suspendu (trop d'essais)",
     "totp_key_rotated": "Secrets de double authentification rechiffrés (nouvelle clé)",
+    # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py)
+    "personal_confirm": "Réservation confirmée par la famille",
+    "public_confirmation_resent": "Demande de confirmation renvoyée",
+    "booking_confirmation_expired": "Réservations non confirmées annulées",
 }
 
 DETAIL_LABELS = {
@@ -1599,6 +1604,7 @@ DETAIL_LABELS = {
     "search_by": "Recherche par",
     "receipt": "Reçu n°",
     "rows": "Lignes",
+    "count": "Nombre",
     # Sécurité des comptes
     "remaining": "Codes de secours restants",
     "method": "Méthode",
@@ -1653,6 +1659,8 @@ FIELD_LABELS = {
     "embed_allowed_origins": "Sites autorisés à intégrer",
     "staff_idle_minutes": "Déconnexion après inactivité (minutes)",
     "staff_max_sessions": "Sessions simultanées par agent",
+    "require_email_confirmation": "Confirmation par e-mail des réservations",
+    "confirmation_minutes": "Délai de confirmation (minutes)",
     "auth_source": "Mode de connexion",
     "external_id": "Identifiant dans l'annuaire",
 }

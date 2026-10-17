@@ -355,9 +355,9 @@ def opening_rows(teacher, now):
 
 
 def closure_rows(teacher, closures, now):
-    """Fermetures en cours ou à venir, avec le nombre de rendez-vous qui y restent confirmés."""
+    """Fermetures en cours ou à venir, avec le nombre de rendez-vous qui y restent (confirmés ou en attente)."""
     upcoming = list(
-        Booking.objects.filter(teacher=teacher, status=Booking.Status.CONFIRMED, starts_at__gt=now).values_list(
+        Booking.objects.filter(teacher=teacher, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now).values_list(
             "starts_at", "ends_at"
         )
     )
@@ -619,10 +619,10 @@ def weekly_edit(request, pk):
 
 
 def bookings_under_rule(rule, now):
-    """Nombre de rendez-vous confirmés à venir qui tombent dans cette plage hebdomadaire."""
+    """Nombre de rendez-vous à venir (confirmés ou en attente de confirmation) qui tombent dans cette plage."""
     count = 0
     upcoming = Booking.objects.filter(
-        teacher_id=rule.teacher_id, status=Booking.Status.CONFIRMED, starts_at__gt=now
+        teacher_id=rule.teacher_id, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now
     ).values_list("starts_at", flat=True)
     for starts_at in upcoming:
         local = timeutils.to_local(starts_at)

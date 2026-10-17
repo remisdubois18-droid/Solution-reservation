@@ -71,6 +71,8 @@ Administration → **Paramètres**.
 | Conservation du journal des consultations (mois) | 12 (de 1 à 60 ; vide = 12) | **À valider avec le DPO.** Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles (§7.3). |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard. Paragraphes séparés par une ligne vide. |
+| Exiger la confirmation par e-mail des réservations en ligne | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
+| Délai de confirmation (minutes) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
 | Déconnexion après inactivité (minutes), section « Sécurité de l'espace agents » | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
 | Sessions simultanées par agent, section « Sécurité de l'espace agents » | 3 (de 1 à 10 ; vide = 3) | Nombre d'appareils sur lesquels un même agent peut être connecté en même temps. À la connexion de trop, la session la plus ancienne est fermée (l'agent n'est jamais empêché de se connecter). Chaque agent voit et ferme ses sessions depuis « Mes sessions » (icône d'écran). 1 = un seul poste à la fois ; à valider avec le RSSI. |
 
@@ -602,6 +604,26 @@ l'historique des rendez-vous) : `/gestion/reservations/annulation-en-masse/<num�
   autres, elles sont masquées (`je…@exemple.fr`).
 - Les entrées restent jusqu'à ce que vous les retiriez : revoyez la liste chaque trimestre (une adresse bloquée par
   erreur empêche une famille de réserver en ligne).
+
+**Confirmation par e-mail** (Administration → Paramètres, « Exiger la confirmation par e-mail des réservations en
+ligne », décochée par défaut) : le remède quand l'annulation en masse et la liste de blocage ne suffisent plus (un robot
+qui change d'adresse et de domaine à chaque réservation). Une fausse adresse ne confirme jamais : le créneau est libéré
+seul au bout du délai (30 minutes par défaut).
+
+- Ce que voient les agents : le statut **« En attente de confirmation »** dans l'agenda, la liste (filtre « Statut »)
+  et le détail. Un gestionnaire peut déplacer ou annuler une réservation en attente ; personne n'est prévenu par
+  e-mail (l'adresse n'est pas vérifiée). La présence ne peut pas être saisie tant qu'elle n'est pas confirmée.
+- Une famille qui n'a pas reçu l'e-mail : vérifier l'adresse (fiche du rendez-vous), la corriger au besoin (une
+  nouvelle demande de confirmation part à la nouvelle adresse), ou « Envoyer un nouveau lien ». Si l'échéance est trop
+  proche, annulez la réservation en attente et saisissez le rendez-vous vous-même (une saisie par un agent n'est
+  jamais soumise à la confirmation).
+- Journal de sécurité : « Réservation confirmée par la famille », « Demande de confirmation renvoyée »,
+  « Réservations non confirmées annulées » (une ligne par passage du minuteur, avec le nombre).
+- Rapport **« Confirmation par e-mail »** : confirmées, délai dépassé, annulées avant confirmation, en attente, taux de
+  confirmation. Les réservations jamais confirmées ne sont comptées dans aucun autre rapport.
+- Données : une réservation jamais confirmée puis annulée est **anonymisée 30 jours après** (au lieu de la durée de
+  conservation habituelle), le temps de repérer un abus et de bloquer les adresses en cause.
+- Désactiver le paramètre n'affecte pas les réservations déjà en attente : elles se confirment ou expirent normalement.
 
 ## 5. Rapports et export complet
 
