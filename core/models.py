@@ -10,6 +10,7 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
+from django.contrib.postgres.indexes import GinIndex
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Func, Q
@@ -740,17 +741,23 @@ class DataAccessLog(models.Model):
 
     class Meta:
         ordering = ["-at", "-id"]
-        indexes = [models.Index(fields=["user", "at"], name="dataaccess_user_at")]
+        indexes = [
+            models.Index(fields=["user", "at"], name="dataaccess_user_at"),
+            # Recherche « qui a vu ce rendez-vous ? » (references @> [...]) sans parcourir toute la table.
+            GinIndex(fields=["references"], opclasses=["jsonb_path_ops"], name="dataaccess_references"),
+        ]
         verbose_name = "consultation de données personnelles"
 
 
 class PrivacyRequest(models.Model):
     """Demande d'exercice des droits traitée depuis l'interface (effacement ou accès) : le reçu pour le DPO.
 
-    Ne contient AUCUNE donnée personnelle de la famille : le numéro de la demande (dossier du DPO), l'agent, la
+    Ne contient aucune coordonnée ni aucun nom de la famille : le numéro de la demande (dossier du DPO), l'agent, la
     date, le critère de recherche utilisé (« référence » ou « adresse », jamais sa valeur), les nombres et les
-    références des rendez-vous effacés (qui ne désignent plus personne après l'anonymisation). Elle n'est pas
-    purgée automatiquement : c'est la preuve qu'une demande a été traitée (durée à fixer par le DPO).
+    références des rendez-vous. Ces références sont des données PSEUDONYMES (la famille les connaît, le dossier du
+    DPO relie le numéro de demande à la personne) : elles servent à refaire l'effacement après une restauration.
+    La ligne n'est pas purgée automatiquement : c'est la preuve qu'une demande a été traitée (durée à fixer par le
+    DPO).
     """
 
     class Kind(models.TextChoices):

@@ -809,6 +809,10 @@ def _anonymize_booking(booking, report, now, retention_months):
         dedupe_key__startswith=f"digest:{booking.teacher_id}:",
         status=OutboundEmail.Status.PENDING,
     ).update(status=OutboundEmail.Status.CANCELLED, body_text=SENT_BODY)
+    # Ceux en échec définitif gardaient aussi leur texte (et donc le nom de l'élève) : effacé.
+    OutboundEmail.objects.filter(
+        kind=DIGEST_KIND, dedupe_key__startswith=f"digest:{booking.teacher_id}:", status=OutboundEmail.Status.FAILED
+    ).update(body_text=SENT_BODY)
 
     changed = []
     for event in BookingEvent.objects.filter(booking=booking):
@@ -860,6 +864,7 @@ def erase_personal_data(
     remove_blocklist=False,
     request=None,
     request_number="",
+    expected_references=None,
     now=None,
 ):
     """Droit à l'effacement (RGPD art. 17) : anonymise tout de suite, sans attendre l'échéance de conservation.
@@ -870,6 +875,8 @@ def erase_personal_data(
     un seul e-mail récapitulatif si `notify_family` est vrai (page de l'administration).
     `remove_blocklist` (recherche par adresse seulement) : retire aussi l'adresse de la liste de blocage (EF-24).
     `request` et `request_number` (page de l'administration) : auteur et numéro de la demande, pour le journal.
+    `expected_references` (page de l'administration) : les rendez-vous montrés à l'aperçu ; si la sélection
+    verrouillée en diffère (réservation faite entre-temps), rien n'est effacé (ErasureError).
     Renvoie un PurgeReport. Aucune donnée personnelle n'est écrite dans le journal.
     """
     if bool(reference) == bool(email):
@@ -896,7 +903,15 @@ def erase_personal_data(
         # Verrouiller les rendez-vous un à un par date pourrait interbloquer avec une annulation en masse.
         teacher_ids = Booking.objects.filter(pk__in=ids).values_list("teacher_id", flat=True).distinct()
         list(Teacher.objects.select_for_update().filter(pk__in=list(teacher_ids)).order_by("pk"))
-        list(Booking.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("pk"))
+        locked = list(Booking.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("pk"))
+        # Sélection relue APRÈS les verrous : une réservation faite entre-temps (chez un autre professeur, par
+        # exemple) n'est jamais laissée de côté en silence, ni effacée sans avoir été vue à l'aperçu.
+        current = set(selection.order_by().values_list("reference", flat=True))
+        if expected_references is not None:
+            if current != set(expected_references) or {b.reference for b in locked} != set(expected_references):
+                raise ErasureError("La situation a changé depuis l'aperçu : rien n'a été effacé.")
+        elif current - {b.reference for b in locked}:
+            raise ErasureError("Une réservation vient d'être faite pour cette demande : relancez l'effacement.")
         notices = {}  # adresse → rendez-vous annulés (option notify_family)
         for booking_id in ids:
             booking = Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
@@ -919,6 +934,9 @@ def erase_personal_data(
             _anonymize_booking(booking, report, now, site.retention_months)
         if not report.bookings:
             raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
+        # Journal de sécurité : l'adresse IP de la FAMILLE (réservation, déplacement, annulation par lien) est
+        # rattachée au rendez-vous ; elle est effacée. Les événements d'agents (compte renseigné) gardent la leur.
+        SecurityEvent.objects.filter(user__isnull=True, detail__booking__in=ids).update(ip=None)
         for address, lines in notices.items():
             _queue_erasure_notice(address, lines, site)
             report.notices += 1
@@ -926,7 +944,7 @@ def erase_personal_data(
             report.bulk_criteria = _erase_bulk_criteria(email)
             if remove_blocklist:
                 report.blocked_entries = blocked_address_entries(email).delete()[0]
-        detail = {"bookings": report.bookings, "cancelled_future": len(upcoming)}
+        detail = {"bookings": report.bookings, "cancelled_future": report.cancelled}
         if request_number:
             detail.update(
                 request_number=request_number,

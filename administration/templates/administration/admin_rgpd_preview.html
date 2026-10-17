@@ -67,6 +67,7 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
         <div class="inline-warning" role="note">Ces opérations demandent une double authentification de moins de 5&nbsp;minutes. Votre compte n'a pas de code d'application à saisir ici&nbsp;: déconnectez-vous, reconnectez-vous, puis refaites la recherche.</div>
       {% endif %}
 
+      {% if not needs_code or can_enter_code %}
       <form class="panel panel-padded add-form" method="post" action="{% url 'administration:rgpd_erase' %}" novalidate aria-labelledby="titre-effacer">
         {% csrf_token %}
         {% include "administration/admin_errors.html" with form=erasure_form %}
@@ -98,6 +99,7 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
           <button class="button" type="submit">{% icon "download" %} Produire l'extrait</button>
         </div>
       </form>
+      {% endif %}
     {% endif %}
 
     <div class="button-row">

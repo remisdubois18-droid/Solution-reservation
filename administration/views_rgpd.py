@@ -7,7 +7,7 @@ Limites n° 7 et 8 de docs/securite/mesures.md ; guide : docs/utilisateur/guide-
 2. Aperçu (aucun effet) : ce qui sera effacé ou anonymisé ; deux formulaires : effacement, extrait (accès).
 3. Exécution, après confirmation explicite (numéro de la demande, case cochée) et double authentification
    RÉCENTE (accounts/recent_proof.py) : effacement par notifications.services.erase_personal_data (le service de
-   la commande, sans duplication), ou extrait (page lisible ou JSON). Un reçu sans donnée personnelle
+   la commande, sans duplication), ou extrait (page lisible ou JSON). Un reçu sans nom ni coordonnée
    (PrivacyRequest) est gardé pour le dossier du DPO.
 
 Droits : administrateur AVEC l'habilitation « toutes les coordonnées » (pages RGPD) ; administrateur
@@ -22,6 +22,7 @@ from functools import wraps
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.text import slugify
@@ -92,6 +93,15 @@ def _fingerprint(preview):
         ",".join(str(entry.pk) for entry in preview.blocked),
     ]
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:32]
+
+
+def _search_allowed(request):
+    """Limite commune à TOUTES les pages qui recalculent un aperçu (recherche, effacement, extrait) : sans elle, un
+    compte détourné pourrait sonder des adresses sans fin par les pages d'exécution."""
+    return security.allow(f"rgpd-search:{request.user.pk}", SEARCH_LIMIT, SEARCH_WINDOW)
+
+
+TOO_MANY_SEARCHES = "Trop de recherches en une heure. Patientez avant de recommencer."
 
 
 def _needs_code(request):
@@ -165,8 +175,8 @@ def privacy_home(request):
     status = 200
     if request.method == "POST":
         if form.is_valid():
-            if not security.allow(f"rgpd-search:{request.user.pk}", SEARCH_LIMIT, SEARCH_WINDOW):
-                messages.error(request, "Trop de recherches en une heure. Patientez avant de recommencer.")
+            if not _search_allowed(request):
+                messages.error(request, TOO_MANY_SEARCHES)
                 return redirect("administration:rgpd")
             criterion = privacy.Criterion(reference=form.cleaned_data["reference"], email=form.cleaned_data["email"])
             return _preview_page(request, privacy.preview(criterion))
@@ -198,6 +208,9 @@ def privacy_erase(request):
     if criterion is None:
         messages.error(request, "La recherche n'est plus valable. Recommencez.")
         return redirect("administration:rgpd")
+    if not _search_allowed(request):
+        messages.error(request, TOO_MANY_SEARCHES)
+        return redirect("administration:rgpd")
     preview = privacy.preview(criterion)
     if not preview.found:
         messages.info(request, "Aucun rendez-vous à effacer pour cette recherche (déjà effacé, ou inconnu).")
@@ -225,6 +238,7 @@ def privacy_erase(request):
                 remove_blocklist=bool(data.get("remove_blocklist")),
                 request=request,
                 request_number=data["request_number"],
+                expected_references=preview.references,
             )
             receipt = _record_receipt(
                 request,
@@ -236,7 +250,10 @@ def privacy_erase(request):
             )
             access_log.record(request, access_log.Kind.ERASURE, report.references)
     except services.ErasureError:
-        # Course : rendez-vous réservé, effacé ou devenu « à venir » entre l'aperçu et l'exécution.
+        # Course : rendez-vous réservé, effacé ou devenu « à venir » entre l'aperçu et l'exécution. Tout a été
+        # annulé (journal compris) : on garde une trace de la tentative, hors de la transaction.
+        number = data["request_number"]
+        security.log_event("privacy_erasure_conflict", request, user=request.user, request_number=number)
         form.add_error(None, CHANGED_MESSAGE)
         return _preview_page(request, privacy.preview(criterion), erasure_form=form, status=409)
     messages.success(request, "Les données ont été effacées. Imprimez ou enregistrez ce reçu pour le dossier.")
@@ -255,6 +272,9 @@ def privacy_extract(request):
     criterion = _criterion_from(request.POST, AccessForm.prefix)
     if criterion is None:
         messages.error(request, "La recherche n'est plus valable. Recommencez.")
+        return redirect("administration:rgpd")
+    if not _search_allowed(request):
+        messages.error(request, TOO_MANY_SEARCHES)
         return redirect("administration:rgpd")
     preview = privacy.preview(criterion)
     if not preview.found:
@@ -343,7 +363,11 @@ def _filtered_log(form):
     if data.get("au"):
         entries = entries.filter(at__lt=timeutils.day_bounds(data["au"])[1])
     if data.get("reference"):
-        entries = entries.filter(references__contains=[data["reference"]])
+        # Un gros export ne garde que son nombre de lignes : il figure toujours dans le résultat (il contenait
+        # peut-être ce rendez-vous).
+        entries = entries.filter(
+            Q(references__contains=[data["reference"]]) | Q(kind=DataAccessLog.Kind.EXPORT, references=[])
+        )
     return entries.order_by("-at", "-pk")
 
 
@@ -374,7 +398,6 @@ def access_log_page(request):
         "Journal des consultations",
         "Qui a consulté les coordonnées des familles, quand et où. Le journal ne contient aucune coordonnée.",
         filter_form=form,
-        error_list=form.error_list() if form.is_bound else [],
         rows=[_log_row(entry) for entry in page_obj],
         page_obj=page_obj,
         query=params.urlencode(),

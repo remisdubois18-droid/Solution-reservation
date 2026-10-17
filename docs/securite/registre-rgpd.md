@@ -47,6 +47,8 @@ collectivité** (Active Directory), que l'application interroge si la connexion 
    fonction est activée et que l'administrateur l'a décidé pour lui, avec le mot de passe de sa session de travail,
    vérifié par l'annuaire de la collectivité (« compte de l'annuaire »), ou avec son compte Microsoft de la
    collectivité, vérifié par Microsoft Entra ID (« compte Microsoft » ; l'application ne voit pas le mot de passe).
+6. Tracer les consultations des coordonnées des familles par les agents (journal des consultations) et garder la
+   preuve des demandes d'exercice des droits traitées (reçus), pour répondre au DPO et aux personnes concernées.
 
 **Base légale** : [à confirmer par le DPO] — mission d'intérêt public confiée à la collectivité (article 6.1.e) pour
 le service public de l'enseignement artistique. Les envois d'e-mails relèvent de la gestion du rendez-vous demandé.
@@ -81,6 +83,8 @@ Le consentement n'est pas la base de ce traitement.
 | File d'e-mails | Destinataire, objet, statut d'envoi ; le contenu est effacé après envoi (il peut contenir un lien secret) | Générées |
 | Liste de blocage (EF-24) | Adresses e-mail (forme canonique) et domaines interdits pour les réservations en ligne, motif, auteur, date | Saisies par un administrateur |
 | Annulations en masse (EF-23) | Auteur, date, critères de recherche (peuvent contenir une adresse e-mail ou un domaine), motif, numéros des rendez-vous annulés | Générées |
+| Journal des consultations (EF-26) | Agent, date et heure, type d'accès (fiche, liste, export…), **références** des rendez-vous dont les coordonnées ont été affichées (au plus 500 par ligne) et nombre de lignes. **Jamais** la donnée affichée elle-même. Donnée personnelle des **agents** (traçabilité de leurs accès), indirectement liée aux familles par la référence | Générées |
+| Reçus des demandes traitées (EF-25) | Type (effacement ou accès), numéro du dossier du DPO, agent, date, critère utilisé (« référence » ou « adresse », jamais sa valeur), nombres, références des rendez-vous. Ni nom ni coordonnée de la famille, mais des **données pseudonymes** : la famille connaît ses références et le dossier du DPO relie le numéro de demande à la personne ; elles servent à refaire l'effacement après une restauration | Générées |
 
 **Aucune donnée sensible** (article 9) ni donnée de paiement ni donnée d'opinion n'est collectée. Pas de
 décision automatisée ni de profilage. **Pas de cookie de suivi, pas de service tiers pour le fonctionnement de l'application, pas d'outil de
@@ -157,10 +161,13 @@ sont traitées par Microsoft selon le contrat de la collectivité (périmètre �
 
 | Donnée | Durée | Mécanisme |
 |---|---|---|
-| Identité de l'élève, coordonnées, instrument, classe, historique nominatif, liens personnels, e-mails liés | **12 mois après le rendez-vous** [durée proposée, à valider par le DPO ; réglable de 1 à 120 mois dans l'application] | Anonymisation automatique chaque nuit. **Les statistiques anonymes** (date, professeur, statut ; instrument et classe **seulement s'ils figurent dans les listes officielles** : un texte saisi librement est remplacé par « Non précisé ») sont conservées. **Effacement individuel à la demande** : `manage.py erase_personal_data --reference REF` ou `--email ADRESSE` (voir guide administrateur). |
+| Identité de l'élève, coordonnées, instrument, classe, historique nominatif, liens personnels, e-mails liés | **12 mois après le rendez-vous** [durée proposée, à valider par le DPO ; réglable de 1 à 120 mois dans l'application] | Anonymisation automatique chaque nuit. **Les statistiques anonymes** (date, professeur, statut ; instrument et classe **seulement s'ils figurent dans les listes officielles** : un texte saisi librement est remplacé par « Non précisé ») sont conservées. **Effacement individuel à la demande** : page « Données personnelles (RGPD) » de l'administration, ou `manage.py erase_personal_data --reference REF` / `--email ADRESSE` (voir guide administrateur, §7.1). |
 | Rendez-vous annulés ou passés, sans données personnelles | Durée des statistiques [à fixer] | Conservés sous forme anonyme |
 | Journal de sécurité (adresses IP incluses) | **12 mois** [réglable de 1 à 60 mois ; à valider] | Purge automatique chaque nuit |
 | Annulations en masse (critères, numéros des rendez-vous) | Comme le journal de sécurité (**12 mois** par défaut) | Purge automatique chaque nuit |
+| Journal des consultations | **12 mois** [réglable de 1 à 60 mois ; à valider par le DPO] | Purge automatique chaque nuit |
+| Reçus des demandes traitées (effacement, accès) | **Non purgés automatiquement** (preuve que la demande a été traitée ; données pseudonymes : numéro de dossier et références) [durée à fixer par le DPO] | Manuel |
+| E-mail « vos rendez-vous sont annulés et vos données effacées » (option de l'effacement) | Jusqu'à son envoi, puis au plus une nuit (supprimé par la purge dès qu'il n'est plus en attente) | Purge automatique chaque nuit |
 | Liste de blocage (adresses e-mail bloquées) | **Jusqu'au retrait par un administrateur** [durée maximale à fixer avec le DPO ; revue trimestrielle prévue au guide administrateur] | Manuel |
 | E-mails de la file d'attente (destinataire, objet ; le **contenu** est effacé dès l'envoi) | **90 jours** après leur création, une fois envoyés, annulés ou en échec | Purge automatique chaque nuit |
 | Sessions (identifiants de session) | Expirent après 8 h, ou après l'inactivité réglée (30 minutes par défaut) pour l'espace agents ; supprimées chaque nuit ; **non sauvegardées** | `clearsessions` dans la purge nocturne |
@@ -190,7 +197,10 @@ Détail : [mesures.md](mesures.md). Résumé :
   confirmation avant toute modification ;
 - **Protection du service** : HTTPS (TLS 1.2/1.3, HSTS), protection CSRF, CSP stricte, limitation de débit, anti-robot
   invisible sans service tiers ;
-- **Traçabilité** : historique des rendez-vous, journal de sécurité, journaux d'accès sans jeton ;
+- **Traçabilité** : historique des rendez-vous, journal de sécurité, journaux d'accès sans jeton, **journal des
+  consultations** (quel agent a affiché les coordonnées de quel rendez-vous, sans la donnée elle-même) ;
+- **Exercice des droits** : effacement et extrait depuis l'administration, réservés aux administrateurs ayant toutes
+  les coordonnées, avec double authentification récente, aperçu sans effet et reçu sans nom ni coordonnée ;
 - **Serveur** : utilisateur dédié sans shell, services en bac à sable, code en lecture seule, base non exposée au
   réseau, dépendances limitées et épinglées avec empreintes, audit hebdomadaire des failles ;
 - **Comptes des agents** : secret de double authentification chiffré avec une clé gardée hors de la base et des
@@ -221,9 +231,9 @@ Détail : [mesures.md](mesures.md). Résumé :
 | Droit | Comment l'exercer | Traitement |
 |---|---|---|
 | Information (art. 13) | Mentions affichées depuis le formulaire (page « Protection de vos données personnelles »), texte modifiable par l'administrateur | À faire valider par le DPO |
-| Accès (art. 15) | Demande au conservatoire [adresse] ; consultation du rendez-vous par le lien personnel | Réponse sous 1 mois ; export des données de la personne par l'administrateur ou la DSI |
+| Accès (art. 15) | Demande au conservatoire [adresse] ; consultation du rendez-vous par le lien personnel | Réponse sous 1 mois ; **extrait des données de la personne** par un administrateur (page « Données personnelles (RGPD) », page lisible ou fichier JSON) ; reçu gardé. L'extrait ne donne pas le nom des agents intervenus (seulement leur catégorie) ni le journal des consultations [à apprécier par le DPO] |
 | Rectification (art. 16) | Demande au conservatoire ; correction du rendez-vous par un agent habilité | Immédiate |
-| Effacement (art. 17) | Demande au conservatoire / DPO | **Aujourd'hui, pas de bouton d'effacement individuel** : traitement par l'exploitant ; effacement automatique à l'échéance. À consigner dans un **registre des demandes** et à **rejouer après toute restauration** |
+| Effacement (art. 17) | Demande au conservatoire / DPO | Par un administrateur ayant toutes les coordonnées, depuis la page « Données personnelles (RGPD) » (ou par l'exploitant, commande `erase_personal_data`) ; effacement automatique à l'échéance. Les **reçus** de l'application tiennent lieu de **registre des demandes** traitées ; les effacements sont à **rejouer après toute restauration** (liste des reçus). La liste de blocage garde l'adresse sauf décision contraire [intérêt légitime à apprécier par le DPO] |
 | Limitation (art. 18) et opposition (art. 21) | Demande au conservatoire / DPO | Traitement manuel [à préciser] |
 | Portabilité (art. 20) | Sans objet en principe (mission d'intérêt public) ; export en CSV/JSON possible | |
 | Réclamation | CNIL (<https://www.cnil.fr>) | |
@@ -266,4 +276,5 @@ concernés (les administrateurs restent en compte local).
 | 16/10/2026 | Connexion facultative des agents par l'annuaire de la collectivité (version suivante) : finalité 5, personnes, catégories de données (mode de connexion, identifiant d'entrée, compteurs ; nom affiché lu au rattachement et non conservé ; mot de passe jamais conservé), origine, destinataires (annuaire de la collectivité, DSI sur demande), transferts, durées, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié à l'annuaire** (porte G2) | |
 | 16/10/2026 | Sécurité des comptes des agents : secret de double authentification chiffré, empreintes des codes de secours (catégories de données, durées), cookie « appareil reconnu » (strictement nécessaire), déconnexion après inactivité ; mesures et limites mises à jour. Aucune nouvelle catégorie de personnes ni nouveau destinataire | |
 | 16/10/2026 | Connexion facultative des agents par le compte Microsoft de la collectivité (OIDC, Entra ID) : finalité 5, catégories de données (identifiant `oid@tid`, données reçues de Microsoft et non conservées, export des ID d'objet à détruire), origine, destinataires (Microsoft), transferts, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié** | |
+| 17/10/2026 | Exercice des droits dans l'interface et journal des consultations : catégories de données (journal des consultations, reçus des demandes), durées (journal des consultations 12 mois à valider, reçus non purgés, e-mail d'effacement), mesures, droits d'accès et d'effacement. **Durées à valider par le DPO** | |
 | | | |

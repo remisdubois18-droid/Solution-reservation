@@ -7,11 +7,12 @@ imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (
 {% block admin_content %}
   <section class="panel panel-padded rgpd-extract-section" aria-labelledby="titre-extrait">
     <h2 id="titre-extrait">{{ data.demande.etablissement }} · {{ data.demande.service }}</h2>
-    <p class="rgpd-print-hint">Imprimez cette page ou enregistrez-la en PDF (Ctrl+P) pour la joindre à la réponse. Elle contient des données personnelles&nbsp;: ne la laissez pas sur un poste partagé. Reçu n°&nbsp;{{ receipt.pk }}.</p>
+    <p class="rgpd-print-hint">Relisez les textes libres (motifs saisis par les agents) avant l'envoi&nbsp;: ils peuvent citer un tiers. Imprimez cette page ou enregistrez-la en PDF (Ctrl+P) pour la joindre à la réponse. Elle contient des données personnelles&nbsp;: ne la laissez pas sur un poste partagé. Reçu n°&nbsp;{{ receipt.pk }}.</p>
     <dl class="summary-list">
       <div><dt>Demande</dt><dd>{{ data.demande.numero }}</dd></div>
       <div><dt>Produit le</dt><dd>{{ receipt.created_at|local_day }} à {{ receipt.created_at|local_time }}</dd></div>
       <div><dt>Recherche par</dt><dd>{{ data.demande.recherche }}</dd></div>
+      {% if data.demande.autres_rendez_vous_meme_adresse %}<div><dt>Attention</dt><dd>{{ data.demande.autres_rendez_vous_meme_adresse }} autre{{ data.demande.autres_rendez_vous_meme_adresse|pluralize }} rendez-vous de la même adresse ne figure{{ data.demande.autres_rendez_vous_meme_adresse|pluralize:"nt" }} pas dans cet extrait&nbsp;: recherchez par adresse pour un extrait complet.</dd></div>{% endif %}
       <div><dt>Conservation</dt><dd>Données d'un rendez-vous&nbsp;: {{ data.conservation.donnees_personnelles_mois }}&nbsp;mois après sa date, puis anonymisées. Sauvegardes&nbsp;: {{ data.conservation.sauvegardes_jours }}&nbsp;jours au plus.</dd></div>
     </dl>
   </section>
@@ -74,6 +75,7 @@ imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (
       <p>Aucun e-mail conservé.</p>
     {% endif %}
     <p>Liens personnels&nbsp;: {% for link in data.liens_personnels %}créé le {{ link.cree_le }}{% if link.revoque_le %}, révoqué le {{ link.revoque_le }}{% endif %}{% if link.utilise_le %}, utilisé le {{ link.utilise_le }}{% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% empty %}aucun{% endfor %}.</p>
+    <p>Consultations de ces coordonnées par les agents du conservatoire&nbsp;: {% for item in data.consultations %}{{ item.date }} ({{ item.type|lower }}){% if not forloop.last %}&nbsp;; {% endif %}{% empty %}aucune{% endfor %}.</p>
     <p>Liste de blocage&nbsp;: {% for entry in data.liste_de_blocage %}{{ entry.valeur }}, depuis le {{ entry.date }}{% if entry.motif %} (motif&nbsp;: {{ entry.motif }}){% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% empty %}l'adresse n'y figure pas{% endfor %}.</p>
   </section>
 

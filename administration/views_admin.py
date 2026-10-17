@@ -1535,6 +1535,7 @@ EVENT_LABELS = {
     "privacy_access_extract": "Extrait des données d'une personne (droit d'accès)",
     "privacy_mfa_failed": "Code refusé avant une opération sur des données personnelles",
     "access_log_exported": "Export du journal des consultations",
+    "privacy_erasure_conflict": "Effacement refusé (situation changée depuis l'aperçu)",
     # Sécurité des comptes : codes de secours, inactivité, appareil reconnu, clé TOTP
     "recovery_code_used": "Code de secours utilisé",
     "recovery_codes_generated": "Codes de secours générés",

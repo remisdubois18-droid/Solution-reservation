@@ -68,6 +68,7 @@ Administration → **Paramètres**.
 | Rappel avant le rendez-vous (heures) | 24 (0 = aucun rappel) | Une réservation trop tardive pour son rappel reçoit seulement sa confirmation. |
 | Conservation des données personnelles (mois) | 12 | **À valider avec le DPO.** Passé ce délai, noms, e-mails et téléphones sont effacés ; les statistiques anonymes restent. |
 | Conservation des journaux (mois) | 12 | À valider avec le DPO. |
+| Conservation du journal des consultations (mois) | 12 (de 1 à 60 ; vide = 12) | **À valider avec le DPO.** Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles (§7.3). |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard. Paragraphes séparés par une ligne vide. |
 | Déconnexion après inactivité (minutes), section « Sécurité de l'espace agents » | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
@@ -640,9 +641,9 @@ période, instrument, classe, présence) restent disponibles dans les rapports.
 - faire valider les **durées de conservation** (12 mois par défaut) et les **mentions d'information** ;
 - tenir à jour le **registre des traitements** ([modèle fourni](../securite/registre-rgpd.md)) ;
 - répondre aux **demandes des personnes** : accès, rectification, effacement. La **rectification** se fait en
-  modifiant le rendez-vous. L'**accès** : une famille peut consulter son rendez-vous avec son lien ; pour un export
-  de ses données, voir avec le DPO. Pour un **effacement avant l'échéance**, transmettez la demande au DPO et à
-  l'exploitant (DSI) : cette version n'a pas de bouton d'effacement individuel (évolution à prévoir) ;
+  modifiant le rendez-vous. L'**accès** et l'**effacement** se font depuis la page **Administration > Données
+  personnelles (RGPD)** (§7.1 et §7.2), sans passer par le serveur ;
+- consulter de temps en temps le **journal des consultations** (§7.3), et le transmettre au DPO s'il le demande ;
 - **ne pas conserver** de copies des données en dehors de l'application (exports, captures d'écran, tableurs).
 
 Une **violation de données** (compte piraté, fichier envoyé à la mauvaise personne, perte d'un appareil) doit être
@@ -651,27 +652,72 @@ signalée **immédiatement** au DPO et au RSSI : la collectivité a 72 heures po
 
 ### 7.1 Effacer les données d'une famille à sa demande (droit à l'effacement)
 
-L'anonymisation automatique efface les données après la durée de conservation réglée dans les paramètres (12 mois par défaut). Une famille peut demander
-l'effacement **plus tôt**. Après avoir vérifié son identité et prévenu le DPO, un administrateur système lance sur le serveur :
+L'anonymisation automatique efface les données après la durée de conservation réglée dans les paramètres (12 mois par
+défaut). Une famille peut demander l'effacement **plus tôt**. La page est réservée aux administrateurs qui ont
+l'habilitation « Toutes les coordonnées » (rubrique **Données personnelles (RGPD)** de l'administration).
+
+1. **Avant** : vérifiez l'identité du demandeur (par exemple, la demande vient de l'adresse e-mail utilisée pour
+   réserver) et demandez au DPO le **numéro du dossier** (par exemple `DPO-2026-014`).
+2. **Rechercher** : saisissez **soit** la référence d'un rendez-vous (ce seul rendez-vous), **soit** l'adresse e-mail
+   exacte de la famille (tous ses rendez-vous). Rien n'est modifié : un **aperçu** s'affiche (rendez-vous passés et à
+   venir, lignes d'historique, liens personnels, e-mails en attente, entrées de la liste de blocage, annulations en
+   masse qui citent l'adresse). Avec une référence, l'aperçu signale les autres rendez-vous de la même adresse, qui ne
+   seront **pas** effacés : recherchez alors par adresse.
+3. **Confirmer** : numéro du dossier (sans nom ni adresse : il figure sur le reçu et dans le journal de sécurité),
+   choix pour les rendez-vous **à venir** (annulés **sans** prévenir, ou annulés **avec** un e-mail récapitulatif qui
+   cite la date, l'heure et le professeur, jamais le nom de l'élève), case de confirmation. Si l'adresse est dans la
+   **liste de blocage**, elle y reste, sauf si vous cochez « Retirer aussi cette adresse » (à décider avec le DPO :
+   une adresse bloquée pour un abus peut être gardée).
+4. **Code** : si votre dernière double authentification date de plus de 5 minutes, l'application redemande un code de
+   votre application d'authentification (les codes de secours ne sont pas acceptés ici). Un compte Microsoft sans
+   code d'application doit se déconnecter puis se reconnecter.
+5. **Reçu** : la page affiche un **reçu** (numéro, date, auteur, nombres, références des rendez-vous effacés), sans
+   nom ni coordonnée de la famille (références et numéro de dossier restent des données pseudonymes). Imprimez-le ou enregistrez-le en PDF (Ctrl+P) pour le dossier du DPO. Les reçus restent
+   consultables depuis la même rubrique (« Demandes traitées »).
+
+Ce qui est effacé : nom, prénom, e-mail, téléphone et motif d'annulation sont remplacés ; l'instrument et la classe ne
+sont conservés que s'ils figurent dans vos listes officielles ; l'historique, les liens personnels et les e-mails liés
+sont nettoyés. Les **statistiques anonymes** restent.
+
+Les **sauvegardes** déjà faites contiennent encore les données jusqu'à leur expiration (au plus 35 jours ; copie
+externe selon la durée fixée avec la DSI) : dites-le à la famille. Si une sauvegarde est **restaurée**, les effacements
+faits depuis sa date sont perdus, **et leurs reçus aussi** : c'est pourquoi le reçu imprimé ou enregistré en PDF doit
+être gardé **hors de l'application**, au dossier du DPO. Il liste les références des rendez-vous effacés, qui
+permettent de refaire l'effacement par référence ([sauvegarde-restauration.md](../exploitation/sauvegarde-restauration.md)).
+
+L'exploitant peut toujours effacer en ligne de commande, sur le serveur (même traitement, sans reçu dans l'interface) :
 
 ```
 sudo resco-manage erase_personal_data --reference ABCD2345
-sudo resco-manage erase_personal_data --email famille@exemple.fr
+sudo resco-manage erase_personal_data --email famille@exemple.fr [--cancel-future]
 ```
 
-- `--reference` : un seul rendez-vous ; `--email` : tous les rendez-vous de cette adresse.
-- Un rendez-vous **encore à venir** est refusé, sauf avec `--cancel-future` : il est alors annulé **sans e-mail** (l'adresse
-  va disparaître) avant d'être rendu anonyme.
-- Nom, prénom, e-mail et téléphone sont remplacés ; l'instrument et la classe ne sont conservés que s'ils figurent dans
-  vos listes officielles. L'historique, les liens personnels et les e-mails en attente sont aussi nettoyés.
-- Les **sauvegardes** déjà faites contiennent encore les données jusqu'à leur expiration (au plus 35 jours) : dites-le à la
-  famille. Notez la demande dans le registre des exercices de droits.
+### 7.2 Répondre à une demande d'accès (extrait des données)
+
+Depuis le même aperçu (étapes 1 et 2 ci-dessus), le formulaire **« Produire l'extrait des données »** donne tout ce
+que l'application détient sur ces rendez-vous : informations saisies, historique, e-mails préparés (objet et dates,
+le texte d'un e-mail envoyé n'étant pas gardé), liens personnels, liste de blocage, durées de conservation. Deux
+formats : une **page lisible** (à imprimer ou enregistrer en PDF) ou un **fichier JSON**. Rien n'est modifié ; un reçu
+est gardé. L'extrait contient des données personnelles : envoyez-le seulement au demandeur, ne le laissez pas sur un
+poste partagé et supprimez votre copie après l'envoi.
+
+### 7.3 Le journal des consultations
+
+Chaque affichage des **coordonnées** d'une famille (fiche ou modification d'un rendez-vous, liste des réservations,
+annulation en masse, export complet, file des e-mails, pages RGPD) ajoute une ligne au **journal des consultations**
+(**Administration > Journal des consultations**) : l'agent, la date, le type d'accès, les références des rendez-vous
+affichés (ou leur nombre pour un gros export). Le journal ne contient **jamais** la donnée elle-même. Filtrez par agent,
+par période ou par référence de rendez-vous ; le bouton « Exporter » produit un fichier CSV pour le DPO (l'export est
+lui-même noté au journal de sécurité). Les consultations par un agent **sans** habilitation aux coordonnées ne sont
+pas notées, puisqu'il ne les voit pas. La durée de conservation du journal se règle dans les paramètres (12 mois par
+défaut, à valider avec le DPO).
 
 ## 8. Calendrier de vos tâches
 
 | Quand | Quoi |
 |---|---|
 | Chaque semaine | Journal de sécurité ; page d'accueil de l'administration (e-mails en échec, comptes verrouillés). |
+| Chaque mois | Coup d'œil au journal des consultations (volumes inhabituels, agent qui consulte hors de son activité). |
 | À chaque arrivée ou départ d'un agent | Créer ou désactiver son compte (compte de l'annuaire compris : §2.6). |
 | À chaque rentrée / changement de planning | Horaires, ouvertures, fermetures des professeurs ; instruments et classes. |
 | Chaque trimestre | Revue des comptes et des habilitations ; revue de la liste de blocage ; vérifier avec la DSI que l'exercice de restauration a été fait. Si des comptes sont reliés à l'annuaire : revue des départs (`ldap_check --comptes`) et exercice du compte de secours (§2.6). |

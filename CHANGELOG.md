@@ -19,9 +19,24 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > même pas chargée (vérifié par des tests). Elle ne s'active qu'après l'accord écrit de la DSI et du RSSI (porte G0
 > de `docs/cadrage/05-connexion-annuaire.md`, guide `docs/exploitation/annuaire-ldap.md`). Les migrations s'appliquent
 > dans l'ordre `0002` (annuaire), `0003` (annulation en masse et liste de blocage), `0004` (sécurité des comptes des
-> agents) puis `0005` (connexion par le compte Microsoft, inactive tant que `RESCO_OIDC_ISSUER` est vide).
+> agents) puis `0005` (connexion par le compte Microsoft, inactive tant que `RESCO_OIDC_ISSUER` est vide), puis `0006` (journal des consultations et reçus des demandes RGPD).
 
 ### Ajouté
+
+- **Données personnelles (RGPD) dans l'administration** (EF-25, limite n° 8 de `docs/securite/mesures.md`) : page
+  « Données personnelles (RGPD) », réservée aux administrateurs ayant l'habilitation « toutes les coordonnées ».
+  Recherche par référence de rendez-vous ou adresse e-mail exacte (en POST, limitée à 30 par heure), aperçu sans effet
+  (rendez-vous passés et à venir, historique, liens personnels, e-mails en file, liste de blocage, annulations en
+  masse), **effacement** après confirmation (numéro de dossier au format contraint, case cochée, choix pour les
+  rendez-vous à venir : annulés sans e-mail ou avec un e-mail récapitulatif sans le nom de l'élève, retrait facultatif
+  de la liste de blocage) et **double authentification de moins de 5 minutes** (code ressaisi, anti-rejeu). Exécution
+  par le service de la commande `erase_personal_data` ; **reçu** imprimable sans nom ni coordonnée, gardé pour le DPO ;
+  **extrait du droit d'accès** (page lisible ou JSON). La page rappelle que les sauvegardes ne sont pas effacées.
+- **Journal des consultations** (EF-26, limite n° 7) : une ligne par affichage des coordonnées d'une famille (fiche,
+  modification, liste des réservations, annulation en masse, blocage depuis une annulation, export complet, file des
+  e-mails, pages RGPD) avec l'agent, la date, le type d'accès et les références, jamais la donnée. Page
+  « Journal des consultations » (administrateurs) filtrable par agent, période et référence, export CSV pour le DPO ;
+  purge nocturne après une durée réglable dans les paramètres (12 mois par défaut, à valider par le DPO).
 
 - **Licence et propriété du code** (ENF-02) : licence d'utilisation gratuite propriétaire (`LICENSE`,
   `LicenseRef-Resco-Usage-Collectivite`, ni libre ni cédée) et projet de convention avec la collectivité
@@ -111,6 +126,13 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `scripts/tests/test_signature.sh` (intégration continue).
 
 ### Modifié
+
+- **Effacement à la demande** (`erase_personal_data`, commande et page) : la sélection est relue sous verrou (une
+  réservation faite pendant l'effacement le fait refuser, rien n'est modifié) ; l'adresse IP des événements de la
+  famille liés aux rendez-vous effacés est retirée du journal de sécurité ; le texte des récapitulatifs de professeur
+  en échec est effacé ; le journal note le nombre de rendez-vous réellement annulés. Commande : options et messages
+  inchangés.
+- Politique de confidentialité standard : mention du journal des consultations et de sa durée.
 
 - Dépendances d'exécution : ajout de `ldap3` 2.9.1 (`LGPL-3.0-or-later`, pur Python, utilisée par le seul fichier
   `accounts/directory.py`) et de sa dépendance `pyasn1` 0.6.4 (`BSD-2-Clause`) : 6 bibliothèques directes et 8
@@ -211,6 +233,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - Deux régénérations simultanées des codes de secours ne laissent plus 20 codes valables (verrou sur le compte).
 
 ### Mise à jour
+
+- **Migration** `core.0006_donnees_personnelles` : **additive et réversible** (tables `DataAccessLog` et
+  `PrivacyRequest`, colonne `access_log_retention_months` des paramètres, 12 par défaut). Le retour arrière supprime
+  le journal des consultations et les reçus : imprimez d'abord les reçus utiles au DPO. Aucune variable à ajouter.
 
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.

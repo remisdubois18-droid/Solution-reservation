@@ -3,6 +3,7 @@
 Journal des consultations de données personnelles (core/access_log.py) : qui a vu les coordonnées des familles, quand,
 où. Aucune coordonnée n'y figure, seulement les références des rendez-vous affichés.
 {% endcomment %}
+{% block title %}{% if filter_form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
 {% block admin_content %}
   <form class="filter-bar" method="get" role="search" aria-label="Filtrer le journal des consultations" novalidate>
     {% include "administration/admin_errors.html" with form=filter_form %}

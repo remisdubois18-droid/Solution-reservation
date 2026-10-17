@@ -59,6 +59,21 @@ d'agent inactive ou de plus de 8 heures, `StaffAreaMiddleware` : tout `/gestion/
 passé la double authentification, `accounts.middleware.AccountSecurityMiddleware` : cookie « appareil reconnu » après
 une connexion complète) → vue → services → modèles.
 
+### Données personnelles : journal des consultations, effacement et extrait (EF-25, EF-26)
+
+- **Journal des consultations** (`core/access_log.py`) : toute page qui AFFICHE l'e-mail ou le téléphone d'une famille
+  appelle `access_log.record_rows` (lignes `BookingRow`) ou `access_log.record` ; une insertion par affichage, rien
+  si aucune coordonnée n'est montrée, rien en HEAD, jamais la donnée elle-même. **Une nouvelle page qui montre des
+  coordonnées doit l'appeler**, avec un test qui échoue sans l'appel (`core/tests/test_journal_consultations.py`).
+- **Effacement** : une seule logique, `notifications.services.erase_personal_data` (commande et page), et une seule
+  sélection, `erasure_queryset` (aperçu, extrait, exécution). Ordre des verrous inchangé (professeurs puis rendez-vous)
+  ; la page passe `expected_references` (rendez-vous montrés à l'aperçu), comparés **sous verrou**. Exception voulue
+  à la règle de dépendance : `administration/` importe `notifications.services` pour ne pas dupliquer ce service.
+- **Double authentification récente** (`accounts/recent_proof.py`) : preuve de moins de 5 minutes (connexion, quel
+  qu'en soit le second facteur, ou code ressaisi sur la page). À réutiliser pour toute nouvelle opération sensible.
+- **Reçus** (`PrivacyRequest`) : jamais purgés automatiquement ; ni nom ni coordonnée, mais des données pseudonymes
+  (numéro de dossier, références).
+
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
 Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître avant de toucher à la connexion :
@@ -195,6 +210,8 @@ sans autre réglage. `administration:user_ldap_link` et `administration:user_lda
 | EF-18, EF-21 | `administration/` |
 | EF-19, EF-22 | `reports/` |
 | EF-20 | `notifications/services.py` (`purge_old_data`) |
+| EF-25 | `administration/views_rgpd.py`, `administration/privacy.py`, `accounts/recent_proof.py`, `notifications/services.py` (`erase_personal_data`) |
+| EF-26 | `core/access_log.py`, modèle `DataAccessLog`, `administration/views_rgpd.py` (page du journal) |
 | ENF-04 | `core/middleware.py`, `core/security.py`, `resco/settings.py`, `deploy/` |
 | ENF-05 | `core/models.py` (contrainte `booking_no_overlap`) |
 | ENF-07 | gabarits, `core/static/resco/css/app.css`, déclaration d'accessibilité |

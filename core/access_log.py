@@ -26,6 +26,8 @@ def record(request, kind, references=(), count=None):
     user = getattr(request, "user", None)
     if user is None or not getattr(user, "pk", None):
         return None
+    if getattr(request, "method", "") == "HEAD":  # outil de contrôle de liens : rien n'est montré à personne
+        return None
     references = [str(reference) for reference in references]
     total = len(references) if count is None else count
     if total <= 0:

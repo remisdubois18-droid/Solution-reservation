@@ -15,10 +15,18 @@ aussi de là, pour que l'aperçu montre exactement ce que l'exécution traitera.
 import datetime as dt
 from dataclasses import dataclass, field
 
-from django.db.models import Count
+from django.db.models import Count, Q
 
 from core import timeutils
-from core.models import Booking, BookingEvent, BulkCancellation, OutboundEmail, PersonalLink, SiteSettings
+from core.models import (
+    Booking,
+    BookingEvent,
+    BulkCancellation,
+    DataAccessLog,
+    OutboundEmail,
+    PersonalLink,
+    SiteSettings,
+)
 from notifications.services import DIGEST_KIND, ERASURE_NOTICE_KIND, blocked_address_entries, erasure_queryset
 
 PENDING = OutboundEmail.Status.PENDING
@@ -193,8 +201,8 @@ def change_lines(changes):
 def extract(criterion, request_number, now=None):
     """Toutes les données que l'application détient sur la personne désignée par le critère.
 
-    Les rendez-vous déjà anonymisés n'y figurent pas (ils ne désignent plus personne). Le nom des agents qui sont
-    intervenus n'est pas donné : seulement la catégorie (famille, agent, système).
+    Les rendez-vous déjà anonymisés n'y figurent pas. Le nom des agents qui sont intervenus ou qui ont consulté les
+    coordonnées n'est pas donné : seulement la catégorie (famille, agent, système) ou le type d'accès et la date.
     """
     now = now or timeutils.now()
     site = SiteSettings.load()
@@ -222,6 +230,19 @@ def extract(criterion, request_number, now=None):
             {"valeur": entry.value, "motif": entry.reason, "date": _iso(entry.created_at)}
             for entry in blocked_address_entries(address)
         ]
+    references = [booking.reference for booking in bookings]
+    consulted = Q(pk__in=[])
+    for reference in references:
+        consulted |= Q(references__contains=[reference])
+    consultations = [
+        {"date": _iso(at), "type": DataAccessLog.Kind(kind).label}
+        for at, kind in DataAccessLog.objects.filter(consulted).order_by("at", "pk").values_list("at", "kind")
+    ]
+    same_address = 0
+    if criterion.reference and addresses:
+        same_address = (
+            Booking.objects.filter(anonymized_at__isnull=True, email__in=addresses).exclude(pk__in=ids).count()
+        )
     return {
         "demande": {
             "numero": request_number,
@@ -229,6 +250,8 @@ def extract(criterion, request_number, now=None):
             "service": site.service_name,
             "produit_le": _iso(now),
             "recherche": "Référence de rendez-vous" if criterion.reference else "Adresse e-mail",
+            # Recherche par référence : autres rendez-vous de la même adresse, NON compris dans cet extrait.
+            "autres_rendez_vous_meme_adresse": same_address,
         },
         "rendez_vous": [
             {
@@ -270,6 +293,8 @@ def extract(criterion, request_number, now=None):
             for link in PersonalLink.objects.filter(booking_id__in=ids).order_by("created_at", "pk")
         ],
         "liste_de_blocage": blocked,
+        # Consultations des coordonnées par les agents (journal des consultations), sans le nom de l'agent.
+        "consultations": consultations,
         "conservation": {
             "donnees_personnelles_mois": site.retention_months,
             "journal_des_consultations_mois": site.access_log_retention_months,

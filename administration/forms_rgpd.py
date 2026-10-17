@@ -12,14 +12,18 @@ from django import forms
 
 from administration.forms_admin import AccessibleFormMixin
 from core.models import StaffUser
+from core.services import blocklist
 
 REFERENCE_PATTERN = re.compile(r"^[A-Z0-9]{4,12}$")
-REQUEST_NUMBER_PATTERN = re.compile(r"^[\w .\-/#°()]{2,60}$")
+# Numéro de dossier : un préfixe facultatif de lettres (10 au plus), puis des chiffres et des séparateurs, sans espace.
+# Volontairement étroit : ni nom, ni prénom, ni adresse ne peuvent s'y glisser (le numéro va au journal de sécurité,
+# lisible par tous les administrateurs).
+REQUEST_NUMBER_PATTERN = re.compile(r"^(?:[A-Z]{1,10}[-/_]?)?[0-9][0-9\-/_.]{0,29}$")
 
 CODE_HELP = "Les 6 chiffres affichés par votre application d'authentification."
 REQUEST_NUMBER_HELP = (
-    "Le numéro du dossier de la demande, par exemple « DPO-2026-014 ». Il figure sur le reçu et dans "
-    "le journal de sécurité : n'y écrivez ni nom, ni adresse, ni téléphone."
+    "Le numéro du dossier de la demande, par exemple « DPO-2026-014 » (lettres facultatives, puis "
+    "chiffres et tirets). Il figure sur le reçu et dans le journal de sécurité : ni nom, ni adresse."
 )
 
 
@@ -58,7 +62,8 @@ class CriterionMixin(forms.Form):
         return value
 
     def clean_email(self):
-        return (self.cleaned_data.get("email") or "").strip().lower()
+        # Même forme que celle enregistrée à la réservation (Unicode normalisé, domaine en ASCII).
+        return blocklist.normalize_email(self.cleaned_data.get("email") or "")
 
     def clean(self):
         cleaned = super().clean()
@@ -76,18 +81,21 @@ class HiddenCriterionMixin(CriterionMixin):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["reference"].widget = forms.HiddenInput()
-        self.fields["email"].widget = forms.HiddenInput()
+        for name in ("reference", "email"):
+            self.fields[name].widget = forms.HiddenInput()
+            self.fields[name].help_text = ""  # aucune aide affichée : pas de lien aria-describedby vers le vide
 
 
 class RequestFormMixin(forms.Form):
     request_number = forms.CharField(label="Numéro de la demande", max_length=60, help_text=REQUEST_NUMBER_HELP)
 
     def clean_request_number(self):
-        value = " ".join((self.cleaned_data.get("request_number") or "").split())
-        if "@" in value or not REQUEST_NUMBER_PATTERN.fullmatch(value):
+        value = "".join((self.cleaned_data.get("request_number") or "").split()).upper()
+        # 10 chiffres ou plus : un téléphone ou un numéro de sécurité sociale, pas un numéro de dossier.
+        if not REQUEST_NUMBER_PATTERN.fullmatch(value) or len(re.sub(r"\D", "", value)) >= 10:
             raise forms.ValidationError(
-                "Saisissez un numéro de dossier (lettres, chiffres, tirets), sans adresse e-mail ni donnée personnelle."
+                "Saisissez un numéro de dossier comme DPO-2026-014 : quelques lettres facultatives, puis des "
+                "chiffres et des tirets."
             )
         return value
 
@@ -171,8 +179,8 @@ class AccessLogFilterForm(AccessibleFormMixin, forms.Form):
     """Filtres du journal des consultations (formulaire GET)."""
 
     agent = forms.ChoiceField(label="Agent", required=False)
-    du = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs={"type": "date"}))
-    au = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    du = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+    au = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     reference = forms.CharField(label="Référence de rendez-vous", max_length=12, required=False)
 
     def __init__(self, *args, **kwargs):

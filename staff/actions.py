@@ -135,10 +135,10 @@ def booking_edit(request, pk):
     else:
         initial = edit_initial(booking, allow_contacts)
         form = BookingEditForm(initial=initial, with_contacts=allow_contacts, current=current)
-        if allow_contacts and (booking.email or booking.phone):
-            # Le formulaire est prérempli avec les coordonnées : consultation (core/access_log.py).
-            access_log.record(request, access_log.Kind.EDIT, [booking.reference])
 
+    if allow_contacts and (booking.email or booking.phone):
+        # Formulaire prérempli (ou réaffiché) avec les coordonnées : consultation (core/access_log.py).
+        access_log.record(request, access_log.Kind.EDIT, [booking.reference])
     context = {
         "nav_section": nav_section_for(next_url),
         "booking": booking_header(booking, timeutils.now()),
