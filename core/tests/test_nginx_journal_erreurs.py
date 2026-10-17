@@ -117,9 +117,9 @@ class VraiNginxTests(SimpleTestCase):
             encoding="utf-8",
         )
         command = [NGINX, "-p", str(cls.dir), "-c", str(cls.dir / "nginx.conf")]
-        check = subprocess.run([*command, "-t"], capture_output=True, text=True)
+        check = subprocess.run([*command, "-t"], capture_output=True, text=True)  # noqa: S603 (nginx du système, arguments fixes)
         assert check.returncode == 0, check.stderr
-        subprocess.run(command, check=True, capture_output=True)
+        subprocess.run(command, check=True, capture_output=True)  # noqa: S603 (idem)
         cls.addClassCleanup(subprocess.run, [*command, "-s", "stop"], capture_output=True)
         for _ in range(50):
             if (cls.dir / "nginx.pid").exists():
@@ -131,7 +131,7 @@ class VraiNginxTests(SimpleTestCase):
         data = b"x=1" if method == "POST" else None
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=5) as response:
+            with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310 (nginx de test local)
                 return response.status
         except urllib.error.HTTPError as error:
             return error.code
