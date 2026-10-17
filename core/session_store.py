@@ -9,13 +9,21 @@ Réglage : SESSION_ENGINE dans resco/settings.py.
 """
 
 from django.contrib.sessions.backends.db import SessionStore as DatabaseSessionStore
+from django.db import transaction
 
 
 class SessionStore(DatabaseSessionStore):
     def cycle_key(self):
-        old_key = self.session_key
-        super().cycle_key()
-        if old_key and old_key != self.session_key:
-            from core.models import StaffSession  # import tardif : le moteur est chargé avant les modèles
+        """Même déroulé que celui de Django (nouvelle clé, mêmes données, ancienne session supprimée), avec le report
+        de la clé sur la trace AVANT la suppression de l'ancienne session, le tout dans une transaction : aucune autre
+        requête ne voit la trace pointer vers une session disparue (elle l'effacerait comme terminée)."""
+        from core.models import StaffSession  # import tardif : le moteur est chargé avant les modèles
 
-            StaffSession.objects.filter(session_key=old_key).update(session_key=self.session_key)
+        data = self._session
+        old_key = self.session_key
+        with transaction.atomic():
+            self.create()
+            self._session_cache = data
+            if old_key:
+                StaffSession.objects.filter(session_key=old_key).update(session_key=self.session_key)
+                self.delete(old_key)

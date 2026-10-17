@@ -13,6 +13,7 @@
 import threading
 from unittest import mock
 
+from django.contrib.auth import HASH_SESSION_KEY
 from django.contrib.sessions.models import Session
 from django.db import connection
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase, TransactionTestCase
@@ -376,6 +377,7 @@ class ConcurrenceTests(TransactionTestCase):
         for _ in range(2):
             store = SessionStore()
             store["_auth_user_id"] = str(agent.pk)
+            store[HASH_SESSION_KEY] = agent.get_session_auth_hash()
             store.create()
             request = RequestFactory().get("/", HTTP_USER_AGENT=FIREFOX_WINDOWS)
             request.session, request.client_ip = store, "192.0.2.1"
@@ -400,3 +402,49 @@ class ConcurrenceTests(TransactionTestCase):
         self.assertEqual(errors, [])
         self.assertEqual(len(sessions.open_sessions(agent)), 1)
         self.assertEqual(Session.objects.filter(session_key__in=[r.session.session_key for r in requests]).count(), 1)
+
+
+class RelectureTests(LocalSessionsTestCase):
+    """Constats de la relecture adversariale du chantier F."""
+
+    def test_sessions_invalidees_par_un_changement_de_mot_de_passe_ne_comptent_plus(self):
+        first = self.login(0)
+        second, third = self.login(1), self.login(2)
+        response = first.post(
+            reverse("accounts:password_change"),
+            {"old_password": PASSWORD, "new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertEqual(len(sessions.open_sessions(self.user)), 1)  # second et third : invalidées
+        fourth = Client(HTTP_USER_AGENT=FIREFOX_WINDOWS)
+        self.post_password(password=NEW_PASSWORD, client=fourth)
+        with clock_at(FIXED_TIME + 180):
+            self.post_code(code_for(self.user, FIXED_TIME + 180), client=fourth)
+        # La session vivante (first) n'est pas fermée à la place des sessions mortes.
+        self.assertTrue(is_open(first) and is_open(fourth))
+        self.assertFalse(is_open(second) or is_open(third))
+        self.assertFalse(self.events("session_limit_closed").exists())
+
+    def test_numero_de_session_en_chiffres_non_ascii(self):
+        current = self.login(0)
+        for value in ("²", "١", "9" * 40):
+            self.assertEqual(current.post(reverse("accounts:my_sessions"), {"session": value}).status_code, 302)
+
+    def test_cle_renouvelee_reportee_avant_la_suppression_de_l_ancienne_session(self):
+        client = self.login(0)
+        store = SessionStore(session_key=client.session.session_key)
+        store.load()
+        seen = []
+        original_delete = SessionStore.delete
+
+        def spy(instance, key=None):
+            # Au moment où l'ancienne session disparaît, la trace porte déjà la nouvelle clé.
+            seen.append(list(StaffSession.objects.values_list("session_key", flat=True)))
+            return original_delete(instance, key)
+
+        with mock.patch.object(SessionStore, "delete", spy):
+            store.cycle_key()
+        self.assertEqual(seen, [[store.session_key]])
+        self.assertEqual(StaffSession.purge_closed(), 0)
+        self.assertEqual(StaffSession.objects.get().session_key, store.session_key)

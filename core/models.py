@@ -605,9 +605,10 @@ class StaffSession(models.Model):
 
     Sert à limiter le nombre de sessions simultanées d'un agent (la plus ancienne est fermée au-delà de la limite)
     et à les lui montrer (page « Mes sessions »). Données réduites au minimum : appareil approximatif (« Firefox ·
-    Windows », jamais l'en-tête complet du navigateur) et adresse IP déjà masquée (« 192.0.2.x »). Une ligne dure
-    au plus la vie de sa session (8 heures) : elle est effacée à la déconnexion, à la fermeture de la session, et
-    les lignes périmées le sont à chaque nouvelle connexion et par la purge nocturne.
+    Windows », jamais l'en-tête complet du navigateur) et adresse IP déjà masquée (« 192.0.2.x »). Une ligne est
+    effacée à la déconnexion, à la fermeture de la session ; celle d'une session terminée autrement (inactivité,
+    durée maximale, mot de passe changé) l'est à la connexion suivante de l'agent ou à sa page « Mes sessions », et
+    au plus tard par la purge nocturne qui suit l'expiration de la session en base. Jamais sauvegardée.
     `session_key` suit la clé de la session Django quand celle-ci change (core.session_store).
     """
 
@@ -627,8 +628,8 @@ class StaffSession(models.Model):
         fermeture par un administrateur, durée dépassée). Appelée à chaque connexion et par la purge nocturne."""
         from django.contrib.sessions.models import Session
 
-        alive = Session.objects.filter(expire_date__gt=timezone.now()).values("session_key")
-        return cls.objects.exclude(session_key__in=alive).delete()[0]
+        alive = Session.objects.filter(session_key=models.OuterRef("session_key"), expire_date__gt=timezone.now())
+        return cls.objects.filter(~models.Exists(alive)).delete()[0]
 
 
 class SiteSettings(models.Model):

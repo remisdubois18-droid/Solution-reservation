@@ -5,10 +5,12 @@ Règles (docs/securite/mesures.md, §3.1) :
   Microsoft) est enregistrée par register(), appelée par accounts.authentication.complete_login ;
 - au-delà de N sessions ouvertes pour le même agent (réglage « sessions simultanées par agent », 3 par défaut, de 1
   à 10), la PLUS ANCIENNE est fermée, et non la nouvelle connexion refusée : l'agent légitime qui se connecte n'est
-  jamais bloqué ; s'il s'agissait de lui, il retrouve ses autres postes déconnectés et le motif dans « Mes sessions ».
-  Chaque fermeture est inscrite au journal de sécurité (« session_limit_closed ») ;
-- une session est « ouverte » tant que sa session Django existe, appartient encore à l'agent, et n'a dépassé ni le
-  délai d'inactivité ni la durée maximale (mêmes règles que core.middleware.StaffIdleTimeoutMiddleware) ;
+  jamais bloqué ; le poste dont la session est fermée revient simplement à la page de connexion (sans motif affiché :
+  la page de connexion ne sait pas pourquoi la session a disparu). Chaque fermeture est inscrite au journal de
+  sécurité (« session_limit_closed ») ;
+- une session est « ouverte » tant que sa session Django existe, appartient encore à l'agent avec la même empreinte
+  de mot de passe (un changement de mot de passe invalide les autres sessions), et n'a dépassé ni le délai
+  d'inactivité ni la durée maximale (mêmes règles que core.middleware.StaffIdleTimeoutMiddleware) ;
 - fermer une session = supprimer sa session Django (le navigateur concerné se retrouve déconnecté à sa requête
   suivante) et sa ligne StaffSession.
 
@@ -22,11 +24,14 @@ import datetime as dt
 import ipaddress
 
 from django.conf import settings
+from django.contrib.auth import HASH_SESSION_KEY
 from django.contrib.auth.signals import user_logged_out
 from django.contrib.sessions.models import Session
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.dispatch import receiver
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 
 from core import security
 from core.middleware import SESSION_ACTIVITY, SESSION_LOGIN_AT, idle_limit_seconds
@@ -98,7 +103,6 @@ def register(request, user):
     now = timezone.now()
     with transaction.atomic():
         StaffUser.objects.select_for_update().filter(pk=user.pk).first()
-        StaffSession.purge_closed()
         StaffSession.objects.update_or_create(
             session_key=key,
             defaults={
@@ -132,6 +136,7 @@ def open_sessions(user):
     if not entries:
         return []
     now = timezone.now()
+    idle_limit = idle_limit_seconds()
     stored = {
         session.session_key: session
         for session in Session.objects.filter(session_key__in=[e.session_key for e in entries], expire_date__gt=now)
@@ -139,18 +144,24 @@ def open_sessions(user):
     alive, ended = [], []
     for entry in entries:
         session = stored.get(entry.session_key)
-        last_activity = _still_open(session, user, entry, now) if session is not None else False
+        last_activity = _still_open(session, user, entry, now, idle_limit) if session is not None else False
         if last_activity is False:
             ended.append(entry.pk)
         else:
             entry.last_activity = last_activity
             alive.append(entry)
     if ended:
-        StaffSession.objects.filter(pk__in=ended).delete()
+        # Effacées seulement si leur session n'existe TOUJOURS pas sous la clé relue : une ligne dont la clé vient
+        # d'être renouvelée (core.session_store, dans une autre requête) n'est pas perdue.
+        alive_key = Session.objects.filter(session_key=OuterRef("session_key"), expire_date__gt=now)
+        stale = StaffSession.objects.filter(pk__in=ended)
+        # Session présente mais terminée (inactivité, durée, mot de passe changé) : effacée sans condition.
+        finished = [entry.pk for entry in entries if entry.pk in ended and entry.session_key in stored]
+        stale.filter(Q(pk__in=finished) | ~Exists(alive_key)).delete()
     return alive
 
 
-def _still_open(session, user, entry, now):
+def _still_open(session, user, entry, now, idle_limit):
     """False si la session est terminée ; sinon la date de dernière activité connue (ou None).
 
     Une session dont la date de connexion n'est pas encore enregistrée (connexion en cours dans une autre requête)
@@ -161,10 +172,13 @@ def _still_open(session, user, entry, now):
         return False
     if str(data.get("_auth_user_id")) != str(user.pk):
         return False
+    # Session invalidée par un changement de mot de passe (django.contrib.auth la refusera à sa prochaine requête).
+    if not constant_time_compare(str(data.get(HASH_SESSION_KEY, "")), user.get_session_auth_hash()):
+        return False
     seconds = int(now.timestamp())
     login_at, last = data.get(SESSION_LOGIN_AT), data.get(SESSION_ACTIVITY)
     if isinstance(login_at, int) and isinstance(last, int):
-        if seconds - last > idle_limit_seconds() or seconds - login_at > settings.SESSION_COOKIE_AGE:
+        if seconds - last > idle_limit or seconds - login_at > settings.SESSION_COOKIE_AGE:
             return False
         return dt.datetime.fromtimestamp(last, tz=dt.UTC)
     if now - entry.created_at > dt.timedelta(seconds=settings.SESSION_COOKIE_AGE):

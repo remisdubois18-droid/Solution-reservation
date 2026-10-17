@@ -31,7 +31,9 @@ def my_sessions(request):
                 messages.info(request, NO_OTHER_MESSAGE)
         else:
             entry_id = request.POST.get("session", "")
-            closed = entry_id.isdigit() and sessions.close_session(request, user, int(entry_id))
+            # Chiffres ASCII seulement (« ² » passe isdigit() mais pas int()), longueur bornée.
+            valid = entry_id.isascii() and entry_id.isdigit() and len(entry_id) <= 18
+            closed = valid and sessions.close_session(request, user, int(entry_id))
             if closed:
                 messages.success(request, CLOSED_ONE_MESSAGE)
             else:
@@ -49,6 +51,5 @@ def my_sessions(request):
             "entries": entries,
             "limit": sessions.max_sessions(),
             "has_others": any(not entry.is_current for entry in entries),
-            "current_listed": any(entry.is_current for entry in entries),
         },
     )
