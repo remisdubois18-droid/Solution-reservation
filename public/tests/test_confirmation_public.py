@@ -216,15 +216,17 @@ class EmbedResendTests(ConfirmationPublicMixin, PublicTestCase):
 
     def test_le_jeton_de_la_page_n_est_jamais_prolonge(self):
         _, response = self.book()
+        import time
+
         token = parse_qs(urlsplit(response["Location"]).query)["r"][0]
-        page = self.check_page(response)
+        # Une minute plus tard (un jeton signé dans la même seconde serait identique) : toujours le même jeton.
+        with mock.patch("django.core.signing.time.time", return_value=time.time() + 60):
+            page = self.check_page(response)
         self.assertEqual(hidden_fields(page)["r"], token)
         with self.later():
             answer = Client().post("/integre/merci/renvoyer/", {"r": token})
         self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["r"], [token])
         # Passé 10 minutes, la page n'est plus accessible, malgré les visites et les renvois.
-        import time
-
         with mock.patch("django.core.signing.time.time", return_value=time.time() + 11 * 60):
             self.assertEqual(Client().get(f"/integre/merci/?r={token}").status_code, 302)
 
