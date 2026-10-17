@@ -13,10 +13,19 @@
 # Rotation par logrotate (/etc/logrotate.d/nginx de Debian : hebdomadaire, 14 semaines) : durée à faire
 # valider par le DPO (journaux techniques : 12 mois au plus).
 access_log /var/log/nginx/resco-access.log resco_masque;
-# Attention : le journal d'ERREURS de nginx peut citer la requête complète (donc le jeton) quand
-# gunicorn est injoignable, ou quand la limite de débit refuse une requête (429) : le lien d'activation des
-# comptes de l'annuaire est concerné (zone resco_connexion). Il est lisible par root et le groupe adm
-# seulement ; gardez-le à ce niveau.
+# Journal d'ERREURS : nginx y cite la ligne de requête COMPLÈTE (adresse et paramètres), et l'adresse de la page
+# précédente (« referrer »), sans aucun masquage possible (une réécriture ne change rien : c'est la ligne reçue qui
+# est citée). Pour qu'aucun jeton n'y arrive (docs/securite/mesures.md, limite n° 6) :
+#   - les refus de la limitation de débit (429) ne sont plus écrits (niveau « notice » dans resco-http.inc, sous le
+#     niveau « warn » de ce journal) ; ils restent comptés dans le journal d'accès, jeton masqué ;
+#   - les adresses à jeton ont leur propre emplacement, plus bas, dont le journal d'erreurs ne garde que les erreurs
+#     « crit » (aucune ne cite une requête) : une panne de gunicorn sur ces pages reste visible dans le journal
+#     d'accès (statut 503, jeton masqué), dans le journal de gunicorn, et par les autres pages ;
+#   - les fichiers statiques et la page de maintenance n'écrivent que le niveau « crit » : un fichier absent ou
+#     illisible citait la requête d'origine (la page de maintenance est servie À LA PLACE d'une page à jeton quand
+#     l'application ne répond pas) ou la page à jeton en « referrer ». Un fichier statique manquant reste visible
+#     dans le journal d'accès des pages (statut 404) et par scripts/check_deploy.sh.
+# Le journal reste lisible par root et le groupe adm seulement ; gardez-le à ce niveau.
 error_log  /var/log/nginx/resco-error.log warn;
 
 # --- Réglages généraux ---------------------------------------------------------------------------------------------------
@@ -51,6 +60,8 @@ error_page 502 503 504 =503 /maintenance.html;
 location = /maintenance.html {
     internal;
     root /usr/share/nginx/resco;
+    # Page absente ou illisible : la ligne citerait la requête d'origine, jeton compris (voir en tête de fichier).
+    error_log /var/log/nginx/resco-error.log crit;
     add_header Retry-After "60" always;
     add_header Cache-Control "no-store" always;
 }
@@ -69,6 +80,8 @@ location ^~ /static/ {
     # Un fichier statique ouvert directement (image SVG…) ne doit exécuter aucun script.
     add_header Content-Security-Policy "default-src 'none'; sandbox" always;
     access_log off;
+    # Fichier absent ou illisible : la ligne citerait le « referrer », qui peut être une page à jeton.
+    error_log /var/log/nginx/resco-error.log crit;
     gzip on;
     gzip_types text/css application/javascript image/svg+xml;
 }
@@ -81,6 +94,25 @@ location = /sante {
     #allow 192.0.2.0/24;      # réseau de supervision de la DSI (exemple)
     deny all;
     access_log off;
+    proxy_pass http://resco_app;
+}
+
+# --- Adresses à jeton : aucune ligne au journal d'erreurs (voir en tête de fichier) --------------------------------
+# Mêmes limites de débit que les emplacements qui les servaient auparavant. Ces emplacements « regex » sont lus
+# AVANT ceux de la connexion, plus bas : le premier qui correspond l'emporte. La liste suit celle des adresses à
+# jeton de resco-http.inc ($resco_uri_masque) et de core/logging.py (core/tests/test_nginx_journal_erreurs.py le
+# vérifie, avec un vrai nginx s'il est installé).
+# Activation d'un compte de l'annuaire ou Microsoft, retour de Microsoft (code d'autorisation) : pages de connexion.
+location ~ ^/gestion/connexion-(annuaire/activation/|oidc/activation/|oidc/retour) {
+    limit_req zone=resco_global     burst=60 nodelay;
+    limit_req zone=resco_connexion  burst=5  nodelay;
+    error_log /var/log/nginx/resco-error.log crit;
+    proxy_pass http://resco_app;
+}
+# Lien personnel des familles, réinitialisation du mot de passe et invitation des agents.
+location ~ ^/(rendez-vous/|gestion/(reinitialisation|invitation)/) {
+    limit_req zone=resco_global burst=60 nodelay;
+    error_log /var/log/nginx/resco-error.log crit;
     proxy_pass http://resco_app;
 }
 

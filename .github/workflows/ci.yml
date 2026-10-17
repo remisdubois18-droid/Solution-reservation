@@ -58,6 +58,9 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv curl openssh-client
+          # nginx : core.tests.test_nginx_journal_erreurs lance un vrai nginx avec les fichiers de deploy/nginx/
+          # (aucun jeton dans le journal d'erreurs). Le paquet ne démarre aucun service dans le conteneur.
+          apt-get install -y --no-install-recommends nginx
 
       - name: Récupération du code
         uses: actions/checkout@v4
