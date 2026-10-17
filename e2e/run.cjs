@@ -171,7 +171,7 @@ async function shot(page, name, full = true) {
     if (open) ok('détail ouvert dans une boîte de dialogue'); else note('  (pas de dialog : page complète ouverte → ' + a.url() + ')');
     await axeCheck(a, 'détail');
   } else bad('aucun rendez-vous cliquable dans l\'agenda');
-  for (const [path, name] of [['/gestion/reservations', '14-reservations'], ['/gestion/administration/', '15-admin'], ['/gestion/administration/disponibilites', '16-disponibilites'], ['/gestion/rapports/', '17-rapports']]) {
+  for (const [path, name] of [['/gestion/reservations', '14-reservations'], ['/gestion/administration/', '15-admin'], ['/gestion/administration/disponibilites', '16-disponibilites'], ['/gestion/administration/consultations', '16b-consultations'], ['/gestion/administration/donnees-personnelles', '16c-rgpd'], ['/gestion/rapports/', '17-rapports']]) {
     const r = await a.goto(BASE + path); await a.waitForLoadState('networkidle');
     if (r.status() !== 200) bad(`${path} → HTTP ${r.status()}`); else ok(`${path} → 200`);
     await shot(a, name);

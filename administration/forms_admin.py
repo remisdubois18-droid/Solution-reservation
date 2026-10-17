@@ -922,6 +922,38 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=60,
         help_text="Durée de conservation du journal de sécurité et des journaux techniques (de 1 à 60).",
     )
+    access_log_retention_months = forms.IntegerField(
+        label="Conservation du journal des consultations (mois)",
+        min_value=1,
+        max_value=60,
+        required=False,
+        help_text=(
+            "Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles "
+            "(de 1 à 60 ; laissé vide : 12, à valider avec le délégué à la protection des données)."
+        ),
+    )
+
+    # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py).
+    require_email_confirmation = forms.BooleanField(
+        label="Exiger la confirmation par e-mail des réservations en ligne",
+        required=False,
+        help_text=(
+            "La réservation n'est définitive qu'après un clic de la famille sur le lien reçu par e-mail. "
+            "Le créneau est bloqué dès la réservation\u00a0; sans confirmation dans le délai ci-dessous, il est "
+            "libéré automatiquement. Freine les robots et les fausses adresses. Sans effet sur les rendez-vous "
+            "saisis par un agent."
+        ),
+    )
+    confirmation_minutes = forms.IntegerField(
+        label="Délai de confirmation (minutes)",
+        min_value=10,
+        max_value=1440,
+        required=False,
+        help_text=(
+            "Temps laissé à la famille pour confirmer (de 10 à 1440\u00a0minutes, soit 24\u00a0heures\u00a0; "
+            "laissé vide\u00a0: 30, la valeur conseillée). Jamais au-delà du début du rendez-vous."
+        ),
+    )
 
     staff_idle_minutes = forms.IntegerField(
         label="Déconnexion après inactivité (minutes)",
@@ -932,6 +964,19 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement "
             "(de 5 à 240\u00a0minutes\u00a0; laissé vide\u00a0: 30, la valeur conseillée). Une session ne dure "
             "de toute façon jamais plus de 8\u00a0heures."
+        ),
+    )
+
+    staff_max_sessions = forms.IntegerField(
+        label="Sessions simultanées par agent",
+        min_value=1,
+        max_value=10,
+        required=False,
+        help_text=(
+            "Nombre de sessions qu'un agent peut avoir ouvertes en même temps (de 1 à 10 ; laissé vide : 3, "
+            "la valeur conseillée). À la connexion de trop, la session la plus ancienne est fermée : l'agent "
+            "n'est jamais empêché de se connecter. Chacun voit et ferme ses sessions depuis la page « Mes "
+            "sessions »."
         ),
     )
 
@@ -946,7 +991,14 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "reservation",
             "Réservation par les familles",
             "",
-            ["booking_horizon_days", "max_active_bookings_per_email", "family_cutoff_hours"],
+            [
+                "booking_horizon_days",
+                "max_active_bookings_per_email",
+                "family_cutoff_hours",
+                # Confirmation par e-mail (désactivée par défaut) : le professeur n'est prévenu qu'à la confirmation.
+                "require_email_confirmation",
+                "confirmation_minutes",
+            ],
         ),
         ("rappels", "Rappels", "", ["reminder_hours"]),
         (
@@ -954,7 +1006,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Conservation des données",
             "Les durées sont appliquées chaque nuit. Elles doivent être validées avec le délégué "
             "à la protection des données.",
-            ["retention_months", "log_retention_months"],
+            ["retention_months", "log_retention_months", "access_log_retention_months"],
         ),
         (
             "rgpd",
@@ -983,9 +1035,13 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "reminder_hours",
             "retention_months",
             "log_retention_months",
+            "access_log_retention_months",
             "privacy_notice",
             "embed_allowed_origins",
             "staff_idle_minutes",
+            "staff_max_sessions",
+            "require_email_confirmation",
+            "confirmation_minutes",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1044,15 +1100,30 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         ]
 
     # Section à part (après les groupes ci-dessus) : elle concerne l'espace agents, pas le site public.
-    SECURITY_GROUP = ("securite", "Sécurité de l'espace agents", "", ["staff_idle_minutes"])
+    SECURITY_GROUP = ("securite", "Sécurité de l'espace agents", "", ["staff_idle_minutes", "staff_max_sessions"])
 
     def security_group(self):
         key, title, intro, names = self.SECURITY_GROUP
         return {"id": key, "title": title, "intro": intro, "fields": [self[name] for name in names]}
 
+    def clean_access_log_retention_months(self):
+        """Champ laissé vide : la valeur par défaut (12 mois), et non une conservation illimitée."""
+        value = self.cleaned_data.get("access_log_retention_months")
+        return 12 if value is None else value
+
     def clean_staff_idle_minutes(self):
         """Champ laissé vide : la valeur conseillée (30 minutes), et non une absence de délai."""
         value = self.cleaned_data.get("staff_idle_minutes")
+        return 30 if value is None else value
+
+    def clean_staff_max_sessions(self):
+        """Champ laissé vide : la valeur conseillée (3 sessions)."""
+        value = self.cleaned_data.get("staff_max_sessions")
+        return 3 if value is None else value
+
+    def clean_confirmation_minutes(self):
+        """Champ laissé vide : la valeur conseillée (30 minutes)."""
+        value = self.cleaned_data.get("confirmation_minutes")
         return 30 if value is None else value
 
     def clean_contact_phone(self):

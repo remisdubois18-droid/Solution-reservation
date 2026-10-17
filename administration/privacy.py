@@ -1,0 +1,307 @@
+"""Demandes des personnes (RGPD) traitées depuis l'administration : aperçu, extrait, reçu.
+
+Ce fichier PRÉPARE ce que les pages montrent ; il ne modifie rien. L'effacement lui-même est fait par
+notifications.services.erase_personal_data, le même service que la commande `erase_personal_data` : la sélection
+des rendez-vous (`erasure_queryset`) et les entrées de la liste de blocage (`blocked_address_entries`) viennent
+aussi de là, pour que l'aperçu montre exactement ce que l'exécution traitera.
+
+- `preview()` : ce qui sera effacé ou anonymisé (rendez-vous passés et à venir, e-mails en file, liens personnels,
+  historique, liste de blocage, critères d'annulations en masse) ;
+- `extract()` : l'extrait des données d'une personne (droit d'accès, RGPD art. 15), en dictionnaire prêt pour la
+  page lisible et pour le fichier JSON ;
+- `counts_for_receipt()` : les nombres du reçu (jamais de donnée personnelle).
+"""
+
+import datetime as dt
+from dataclasses import dataclass, field
+
+from django.db.models import Count, Q
+
+from core import timeutils
+from core.models import (
+    Booking,
+    BookingEvent,
+    BulkCancellation,
+    DataAccessLog,
+    OutboundEmail,
+    PersonalLink,
+    SiteSettings,
+)
+from notifications.services import DIGEST_KIND, ERASURE_NOTICE_KIND, blocked_address_entries, erasure_queryset
+
+PENDING = OutboundEmail.Status.PENDING
+
+
+@dataclass
+class Criterion:
+    """Critère de recherche validé : une référence OU une adresse e-mail exacte."""
+
+    reference: str = ""
+    email: str = ""
+
+    @property
+    def search_by(self):
+        return "reference" if self.reference else "email"
+
+    def as_kwargs(self):
+        return {"reference": self.reference or None, "email": self.email or None}
+
+
+@dataclass
+class Preview:
+    criterion: Criterion
+    bookings: list = field(default_factory=list)  # rendez-vous non anonymisés (Booking, professeur chargé)
+    upcoming: list = field(default_factory=list)  # parmi eux, ceux encore à venir (seront annulés)
+    pending_emails: list = field(default_factory=list)  # [(type d'e-mail, nombre)] en attente, liés aux rendez-vous
+    sent_emails: int = 0  # e-mails déjà envoyés ou annulés liés aux rendez-vous (supprimés aussi)
+    digests: int = 0  # récapitulatifs de professeur en attente (annulés : ils citent le nom de l'élève)
+    links: int = 0  # liens personnels (supprimés)
+    active_links: int = 0
+    events: int = 0  # lignes d'historique (valeurs personnelles effacées)
+    blocked: list = field(default_factory=list)  # entrées « adresse » de la liste de blocage (recherche par adresse)
+    bulk_operations: int = 0  # annulations en masse dont un critère cite l'adresse (recherche par adresse)
+    same_address: int = 0  # recherche par référence : AUTRES rendez-vous de la même adresse (non effacés)
+
+    @property
+    def found(self):
+        return bool(self.bookings)
+
+    @property
+    def past(self):
+        return [booking for booking in self.bookings if booking not in self.upcoming]
+
+    @property
+    def references(self):
+        return [booking.reference for booking in self.bookings]
+
+
+def _upcoming(bookings, now):
+    # Même règle que erase_personal_data : confirmé, ou en attente de confirmation par e-mail (EF-27), et pas encore
+    # terminé. Une réservation en attente oubliée ici ferait refuser l'effacement à chaque essai.
+    return [b for b in bookings if b.status in Booking.UPCOMING_STATUSES and b.ends_at > now]
+
+
+def preview(criterion, now=None):
+    """Ce que l'effacement traiterait maintenant (aucune modification)."""
+    now = now or timeutils.now()
+    bookings = list(
+        erasure_queryset(**criterion.as_kwargs()).select_related("teacher").order_by("starts_at", "pk")
+    )
+    result = Preview(criterion=criterion, bookings=bookings, upcoming=_upcoming(bookings, now))
+    if not bookings:
+        return result
+    ids = [booking.pk for booking in bookings]
+    emails = OutboundEmail.objects.filter(booking_id__in=ids)
+    result.pending_emails = list(
+        emails.filter(status=PENDING).order_by("kind").values_list("kind").annotate(total=Count("id"))
+    )
+    result.sent_emails = emails.exclude(status=PENDING).count()
+    teacher_ids = {booking.teacher_id for booking in bookings}
+    result.digests = OutboundEmail.objects.filter(
+        kind=DIGEST_KIND,
+        status=PENDING,
+        dedupe_key__regex=r"^digest:(%s):" % "|".join(str(pk) for pk in sorted(teacher_ids)),
+    ).count()
+    links = PersonalLink.objects.filter(booking_id__in=ids)
+    result.links = links.count()
+    result.active_links = links.filter(revoked_at__isnull=True).count()
+    result.events = BookingEvent.objects.filter(booking_id__in=ids).count()
+    if criterion.email:
+        result.blocked = list(blocked_address_entries(criterion.email))
+        line = BulkCancellation.EMAIL_CRITERION + criterion.email
+        result.bulk_operations = BulkCancellation.objects.filter(criteria__contains=[line]).count()
+    else:
+        address = bookings[0].email
+        result.same_address = (
+            Booking.objects.filter(anonymized_at__isnull=True, email=address).exclude(pk__in=ids).count()
+        )
+    return result
+
+
+def counts_for_receipt(report):
+    """Nombres d'un effacement (notifications.services.PurgeReport) pour le reçu et le journal."""
+    return {
+        "bookings": report.bookings,
+        "cancelled": report.cancelled,
+        "notices": report.notices,
+        "events": report.events,
+        "links": report.links,
+        "family_emails": report.family_emails,
+        "blocked_entries": report.blocked_entries,
+        "bulk_criteria": report.bulk_criteria,
+    }
+
+
+# Libellés des nombres du reçu (dans l'ordre d'affichage).
+RECEIPT_LABELS = [
+    ("bookings", "Rendez-vous anonymisés"),
+    ("cancelled", "Rendez-vous à venir annulés"),
+    ("notices", "E-mails d'annulation envoyés à la famille"),
+    ("events", "Lignes d'historique expurgées"),
+    ("links", "Liens personnels supprimés"),
+    ("family_emails", "E-mails liés supprimés de la file"),
+    ("blocked_entries", "Entrées retirées de la liste de blocage"),
+    ("bulk_criteria", "Annulations en masse dont l'adresse a été effacée"),
+    # Droit d'accès
+    ("extract_bookings", "Rendez-vous figurant dans l'extrait"),
+]
+
+
+def receipt_lines(counts):
+    return [(label, counts[key]) for key, label in RECEIPT_LABELS if key in counts]
+
+
+# ---------------------------------------------------------------------------
+# Droit d'accès (RGPD art. 15)
+# ---------------------------------------------------------------------------
+
+
+def _iso(value):
+    if value is None:
+        return None
+    if isinstance(value, dt.datetime):
+        return timeutils.to_local(value).isoformat(timespec="minutes")
+    return value.isoformat()
+
+
+# Libellés des rubriques de l'historique, pour la page lisible (le fichier JSON garde les noms techniques).
+CHANGE_LABELS = {
+    "teacher": "Professeur",
+    "starts_at": "Début",
+    "ends_at": "Fin",
+    "student_last_name": "Nom de l'élève",
+    "student_first_name": "Prénom de l'élève",
+    "instrument": "Instrument",
+    "class_name": "Classe",
+    "email": "E-mail",
+    "phone": "Téléphone",
+    "motif": "Motif",
+    "avant": "Avant",
+    "après": "Après",
+    "operation": "Annulation en masse n°",
+}
+
+
+def _change_text(value):
+    if isinstance(value, dict):
+        return " → ".join(_change_text(value[key]) for key in ("avant", "après") if key in value) or ", ".join(
+            f"{CHANGE_LABELS.get(key, key)}\u00a0: {_change_text(item)}" for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return ", ".join(_change_text(item) for item in value)
+    return "" if value is None else str(value)
+
+
+def change_lines(changes):
+    """Lignes « Libellé : valeur » d'une entrée d'historique (page lisible de l'extrait)."""
+    if not isinstance(changes, dict):
+        return [_change_text(changes)] if changes else []
+    return [f"{CHANGE_LABELS.get(key, key)}\u00a0: {_change_text(value)}" for key, value in changes.items()]
+
+
+def extract(criterion, request_number, now=None):
+    """Toutes les données que l'application détient sur la personne désignée par le critère.
+
+    Les rendez-vous déjà anonymisés n'y figurent pas. Le nom des agents qui sont intervenus ou qui ont consulté les
+    coordonnées n'est pas donné : seulement la catégorie (famille, agent, système) ou le type d'accès et la date.
+    """
+    now = now or timeutils.now()
+    site = SiteSettings.load()
+    bookings = list(
+        erasure_queryset(**criterion.as_kwargs()).select_related("teacher").order_by("starts_at", "pk")
+    )
+    ids = [booking.pk for booking in bookings]
+    events = {}
+    for event in BookingEvent.objects.filter(booking_id__in=ids).order_by("at", "pk"):
+        events.setdefault(event.booking_id, []).append(
+            {
+                "date": _iso(event.at),
+                "action": event.get_action_display(),
+                "auteur": event.get_actor_type_display(),
+                "valeurs": event.changes,
+            }
+        )
+    addresses = sorted({booking.email for booking in bookings if booking.email})
+    emails = OutboundEmail.objects.filter(booking_id__in=ids) | OutboundEmail.objects.filter(
+        booking__isnull=True, to_address__in=addresses, kind=ERASURE_NOTICE_KIND
+    )
+    blocked = []
+    for address in addresses:
+        blocked += [
+            {"valeur": entry.value, "motif": entry.reason, "date": _iso(entry.created_at)}
+            for entry in blocked_address_entries(address)
+        ]
+    references = [booking.reference for booking in bookings]
+    consulted = Q(pk__in=[])
+    for reference in references:
+        consulted |= Q(references__contains=[reference])
+    consultations = [
+        {"date": _iso(at), "type": DataAccessLog.Kind(kind).label}
+        for at, kind in DataAccessLog.objects.filter(consulted).order_by("at", "pk").values_list("at", "kind")
+    ]
+    same_address = 0
+    if criterion.reference and addresses:
+        same_address = (
+            Booking.objects.filter(anonymized_at__isnull=True, email__in=addresses).exclude(pk__in=ids).count()
+        )
+    return {
+        "demande": {
+            "numero": request_number,
+            "etablissement": site.organization_name,
+            "service": site.service_name,
+            "produit_le": _iso(now),
+            "recherche": "Référence de rendez-vous" if criterion.reference else "Adresse e-mail",
+            # Recherche par référence : autres rendez-vous de la même adresse, NON compris dans cet extrait.
+            "autres_rendez_vous_meme_adresse": same_address,
+        },
+        "rendez_vous": [
+            {
+                "reference": booking.reference,
+                "professeur": booking.teacher.display_name,
+                "debut": _iso(booking.starts_at),
+                "fin": _iso(booking.ends_at),
+                "statut": booking.display_status(now),
+                "origine": booking.get_source_display(),
+                "nom_eleve": booking.student_last_name,
+                "prenom_eleve": booking.student_first_name,
+                "instrument": booking.instrument,
+                "classe": booking.class_name,
+                "email": booking.email,
+                "telephone": booking.phone,
+                "cree_le": _iso(booking.created_at),
+                "modifie_le": _iso(booking.updated_at),
+                "annule_le": _iso(booking.cancelled_at),
+                "motif_annulation": booking.cancellation_reason,
+                # Confirmation par e-mail (EF-27) : échéance et date du clic de la famille (vides sinon).
+                "a_confirmer_avant": _iso(booking.confirm_by),
+                "confirme_le": _iso(booking.confirmed_at),
+                "historique": events.get(booking.pk, []),
+            }
+            for booking in bookings
+        ],
+        "emails": [
+            {
+                "objet": email.subject,
+                "statut": email.get_status_display(),
+                "cree_le": _iso(email.created_at),
+                "envoye_le": _iso(email.sent_at),
+            }
+            for email in emails.distinct().order_by("created_at", "pk")
+        ],
+        "liens_personnels": [
+            {
+                "cree_le": _iso(link.created_at),
+                "revoque_le": _iso(link.revoked_at),
+                "utilise_le": _iso(link.last_used_at),
+            }
+            for link in PersonalLink.objects.filter(booking_id__in=ids).order_by("created_at", "pk")
+        ],
+        "liste_de_blocage": blocked,
+        # Consultations des coordonnées par les agents (journal des consultations), sans le nom de l'agent.
+        "consultations": consultations,
+        "conservation": {
+            "donnees_personnelles_mois": site.retention_months,
+            "journal_des_consultations_mois": site.access_log_retention_months,
+            "sauvegardes_jours": 35,
+        },
+    }

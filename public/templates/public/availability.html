@@ -1,6 +1,7 @@
 {% extends "public/base_public.html" %}
 {% load public_extras %}
 {% block title %}Disponibilités · {{ teacher.display_name }}{% endblock %}
+{% block public_head %}{% teacher_colors_stylesheet %}{% endblock %}
 {% block content %}
 <div class="page">
   <div class="page-heading">

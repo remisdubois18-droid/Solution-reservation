@@ -196,6 +196,11 @@ def open_link(request, token):
 def home(request, link):
     """GET /rendez-vous/ : « Mon rendez-vous », avec les actions possibles ou l'explication."""
     booking = link.booking
+    if booking.never_confirmed:
+        # Confirmation par e-mail : réservation en attente, expirée ou annulée avant confirmation.
+        from personal.views_confirmation import unconfirmed_home  # import ici : ce module importe celui-ci
+
+        return unconfirmed_home(request, link)
     now = timeutils.now()
     site_settings = SiteSettings.load()
     can_change = family_can_change(booking, now, site_settings)
@@ -480,6 +485,8 @@ def perform_cancel(request, link, now):
 def cancelled(request, link):
     """Page « Votre rendez-vous est annulé » (adresse stable : un rechargement ne refait rien)."""
     booking = link.booking
-    if booking.status != Booking.Status.CANCELLED:
+    # Une réservation jamais confirmée (délai dépassé…) n'a pas été annulée par la famille : « Mon rendez-vous »
+    # explique ce qui s'est passé.
+    if booking.status != Booking.Status.CANCELLED or booking.never_confirmed:
         return redirect("personal:home")
     return render(request, "personal/cancelled.html", {"summary": display.booking_summary(booking)})

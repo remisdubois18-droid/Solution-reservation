@@ -25,7 +25,7 @@ from core.models import (
     SiteSettings,
     Teacher,
 )
-from core.services import availability, blocklist, mail, tokens
+from core.services import availability, blocklist, confirmation, mail, tokens
 
 EDITABLE_FIELDS = ("student_last_name", "student_first_name", "instrument", "class_name", "email", "phone")
 CONTACT_FIELDS = ("email", "phone")
@@ -167,6 +167,17 @@ def _check_family_cutoff(booking, now, settings=None):
         raise PastCutoff()
 
 
+def _family_email_or_confirmation_request(kind, booking, key_suffix, **extra):
+    """E-mail à la famille, ou demande de confirmation si la réservation attend encore sa confirmation.
+
+    Une réservation en attente n'a pas d'adresse vérifiée : on ne lui envoie que la demande de confirmation
+    (core/services/confirmation.py), jamais une confirmation, un déplacement ou un nouveau lien.
+    """
+    if booking.status == Booking.Status.PENDING:
+        return confirmation.queue_request(booking, key_suffix)
+    return _family_email(kind, booking, key_suffix, **extra)
+
+
 def family_can_change(booking, now=None, settings=None):
     """Vrai si la famille peut encore déplacer ou annuler en ligne."""
     now = now or timeutils.now()
@@ -223,11 +234,15 @@ def create_booking(*, teacher_id, starts_at, student, idempotency_key=None, acto
                 raise SlotUnavailable()
             email = blocklist.normalize_email(student.email)
             if settings.max_active_bookings_per_email:
+                # Les réservations en attente de confirmation comptent aussi : elles bloquent un créneau.
                 active = Booking.objects.filter(
-                    email=email, status=Booking.Status.CONFIRMED, starts_at__gt=now
+                    email=email, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now
                 ).count()
                 if active >= settings.max_active_bookings_per_email:
                     raise LimitReached()
+            # Confirmation par e-mail (si l'administrateur l'exige) : réservations en ligne seulement, jamais
+            # celles saisies par un agent. Le créneau est bloqué tout de suite, comme une réservation confirmée.
+            needs_confirmation = confirmation.required_for(actor, settings)
             booking = Booking.objects.create(
                 teacher=teacher,
                 starts_at=slot.starts_at,
@@ -240,11 +255,17 @@ def create_booking(*, teacher_id, starts_at, student, idempotency_key=None, acto
                 phone=student.phone.strip(),
                 idempotency_key=idempotency_key or None,
                 source=Booking.Source.PUBLIC if actor.type == BookingEvent.ActorType.FAMILY else Booking.Source.STAFF,
+                status=Booking.Status.PENDING if needs_confirmation else Booking.Status.CONFIRMED,
+                confirm_by=confirmation.deadline_for(now, slot.starts_at, settings) if needs_confirmation else None,
             )
             tokens.issue_link(booking)
             record_event(booking, actor, BookingEvent.Action.CREATED, _snapshot(booking))
-            _family_email("family_confirmation", booking, "v1")
-            mail.notify_teacher(booking, "created", actor=actor.user)
+            if needs_confirmation:
+                # Demande de confirmation seulement : le professeur ne sera prévenu qu'à la confirmation.
+                confirmation.queue_request(booking, "v1")
+            else:
+                _family_email("family_confirmation", booking, "v1")
+                mail.notify_teacher(booking, "created", actor=actor.user)
             return booking, True
     except IntegrityError as exc:
         name = _constraint_name(exc)
@@ -279,7 +300,10 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
             if booking.teacher_id != known_teacher:  # déplacé par quelqu'un d'autre entre-temps
                 raise VersionConflict()
             _check_version(booking, expected_version)
-            if booking.status != Booking.Status.CONFIRMED or booking.anonymized_at:
+            # Un agent peut déplacer une réservation en attente de confirmation ; la famille, non
+            # (family_can_change exige une réservation confirmée).
+            pending = booking.status == Booking.Status.PENDING and not by_family
+            if (booking.status != Booking.Status.CONFIRMED and not pending) or booking.anonymized_at:
                 raise InvalidStatus()
             if booking.starts_at <= now:
                 raise InvalidStatus("Ce rendez-vous a déjà commencé : il ne peut plus être déplacé.")
@@ -309,6 +333,9 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
             booking.teacher = target
             booking.starts_at = slot.starts_at
             booking.ends_at = slot.ends_at
+            if pending:
+                # L'échéance de confirmation ne dépasse jamais le début du rendez-vous.
+                booking.confirm_by = min(booking.confirm_by, slot.starts_at)
             booking.version += 1
             booking.save()
             record_event(
@@ -325,6 +352,12 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
                 },
             )
             _cancel_pending_reminders(booking)
+            if pending:
+                # Adresse non vérifiée : pas d'e-mail de déplacement, et rien au professeur (jamais prévenu).
+                # La demande de confirmation est refaite avec le nouvel horaire (celle pas encore partie est retirée).
+                confirmation.cancel_queued_requests(booking)
+                confirmation.queue_request(booking, f"v{booking.version}")
+                return booking
             _family_email("family_moved", booking, f"v{booking.version}")
             mail.notify_teacher(booking, "moved", actor=actor.user)
             return booking
@@ -338,6 +371,11 @@ def _apply_cancel(
     booking, actor, reason, now, notify_family=True, notify_teacher=True, changes=None, hide_reason=False
 ):
     """Annule un rendez-vous DÉJÀ verrouillé et vérifié (statut, version) : historique, rappels, e-mails."""
+    if booking.status == Booking.Status.PENDING:
+        # Réservation jamais confirmée : l'adresse n'est pas vérifiée et le professeur n'a jamais été prévenu.
+        # Personne n'est donc averti, et la demande de confirmation qui n'est pas encore partie est retirée.
+        notify_family = notify_teacher = False
+        confirmation.cancel_queued_requests(booking)
     booking.status = Booking.Status.CANCELLED
     booking.cancelled_at = now
     booking.cancellation_reason = (reason or "").strip()[:300]
@@ -361,9 +399,12 @@ def cancel_booking(*, booking_id, expected_version, actor, reason="", notify_fam
     with transaction.atomic():
         booking = _lock(booking_id)
         _check_version(booking, expected_version)
-        if booking.status != Booking.Status.CONFIRMED:
+        by_family = actor.type == BookingEvent.ActorType.FAMILY
+        # Une réservation en attente de confirmation peut être annulée par un agent (ou une fermeture), pas par
+        # la famille : celle-ci la confirme, ou la laisse expirer.
+        if booking.status != Booking.Status.CONFIRMED and (by_family or booking.status != Booking.Status.PENDING):
             raise InvalidStatus()
-        if actor.type == BookingEvent.ActorType.FAMILY:
+        if by_family:
             _check_family_cutoff(booking, now)
         return _apply_cancel(booking, actor, reason, now, notify_family=notify_family)
 
@@ -382,8 +423,9 @@ class BulkResult:
 
 
 def _cancellable(queryset, now):
-    """Rendez-vous qu'une annulation en masse peut annuler : à venir, confirmés, non anonymisés."""
-    return queryset.filter(status=Booking.Status.CONFIRMED, starts_at__gt=now, anonymized_at__isnull=True)
+    """Rendez-vous qu'une annulation en masse peut annuler : à venir, confirmés ou en attente de confirmation
+    (réservations parasites typiques), non anonymisés."""
+    return queryset.filter(status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now, anonymized_at__isnull=True)
 
 
 def cancel_many(
@@ -464,7 +506,9 @@ def cancel_many(
 def notify_teachers_of_bulk(*, operation_id, booking_ids, reason, actor=None):
     """Un seul e-mail par professeur concerné (s'il le souhaite) au lieu d'un par rendez-vous annulé."""
     counts = {}
-    for teacher_id in Booking.objects.filter(pk__in=booking_ids).values_list("teacher_id", flat=True):
+    # Réservation jamais confirmée par e-mail : jamais annoncée au professeur, elle n'entre pas dans le compte.
+    announced = Booking.objects.filter(pk__in=booking_ids).exclude(confirm_by__isnull=False, confirmed_at__isnull=True)
+    for teacher_id in announced.values_list("teacher_id", flat=True):
         counts[teacher_id] = counts.get(teacher_id, 0) + 1
     site = SiteSettings.load()
     for teacher in Teacher.objects.filter(pk__in=counts).order_by("pk"):
@@ -509,12 +553,17 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
         booking.version += 1
         booking.save()
         record_event(booking, actor, BookingEvent.Action.UPDATED, diff)
-        if "email" in diff and booking.status == Booking.Status.CONFIRMED:
+        if "email" in diff and booking.status in Booking.UPCOMING_STATUSES:
             # Un rappel déjà en attente partirait à l'ANCIENNE adresse avec un lien désormais révoqué.
             _cancel_pending_reminders(booking)
-            # Nouvelle adresse : on lui envoie la confirmation et un nouveau lien.
+            if booking.status == Booking.Status.PENDING:
+                # Idem pour une demande de confirmation pas encore partie ; la nouvelle adresse a droit au délai entier.
+                confirmation.cancel_queued_requests(booking)
+                booking.confirm_by = confirmation.deadline_for(timeutils.now(), booking.starts_at, SiteSettings.load())
+                booking.save(update_fields=["confirm_by", "updated_at"])
+            # Nouvelle adresse : on lui envoie la confirmation (ou la demande de confirmation) et un nouveau lien.
             tokens.issue_link(booking)
-            _family_email("family_confirmation", booking, f"v{booking.version}")
+            _family_email_or_confirmation_request("family_confirmation", booking, f"v{booking.version}")
         return booking, diff
 
 
@@ -526,7 +575,8 @@ def set_attendance(*, booking_id, expected_version, actor, status, now=None):
     with transaction.atomic():
         booking = _lock(booking_id)
         _check_version(booking, expected_version)
-        if booking.status == Booking.Status.CANCELLED:
+        # Une réservation en attente n'a jamais été confirmée : « À renseigner » la confirmerait en douce.
+        if booking.status in (Booking.Status.CANCELLED, Booking.Status.PENDING):
             raise InvalidStatus()
         if booking.starts_at > now:
             raise InvalidStatus("La présence se renseigne une fois le rendez-vous commencé.")
@@ -549,7 +599,10 @@ def revoke_link(*, booking_id, actor, send_new=False):
             tokens.issue_link(booking)
             record_event(booking, actor, BookingEvent.Action.LINK_SENT)
             nonce = BookingEvent.objects.filter(booking=booking).count()
-            _family_email("family_new_link", booking, f"link{nonce}")
+            if booking.status == Booking.Status.PENDING:
+                # L'ancienne demande de confirmation contient le lien révoqué : on ne l'envoie plus.
+                confirmation.cancel_queued_requests(booking)
+            _family_email_or_confirmation_request("family_new_link", booking, f"link{nonce}")
         return booking
 
 
@@ -563,7 +616,8 @@ def bookings_in_period(teacher_id, starts_at, ends_at):
         Booking.objects.select_related("teacher")
         .filter(
             teacher_id=teacher_id,
-            status=Booking.Status.CONFIRMED,
+            # Les réservations en attente de confirmation occupent aussi le créneau : une fermeture les annule.
+            status__in=Booking.UPCOMING_STATUSES,
             starts_at__lt=ends_at,
             ends_at__gt=starts_at,
         )
@@ -588,13 +642,20 @@ def create_closure(*, teacher_id, starts_at, ends_at, reason, actor, cancel_book
             for booking in bookings_in_period(teacher_id, starts_at, ends_at):
                 if booking.starts_at <= now:
                     continue
-                cancelled.append(
-                    cancel_booking(
-                        booking_id=booking.pk,
-                        expected_version=None,
-                        actor=actor,
-                        reason=reason or "Absence du professeur",
-                        now=now,
+                try:
+                    cancelled.append(
+                        cancel_booking(
+                            booking_id=booking.pk,
+                            expected_version=None,
+                            actor=actor,
+                            reason=reason or "Absence du professeur",
+                            now=now,
+                        )
                     )
-                )
+                except InvalidStatus:
+                    # Annulé entre la lecture et le verrou (par exemple une réservation non confirmée que le
+                    # minuteur vient d'annuler) : rien à faire. Tout autre refus fait échouer la fermeture, comme avant.
+                    if Booking.objects.filter(pk=booking.pk, status=Booking.Status.CANCELLED).exists():
+                        continue
+                    raise
         return closure, cancelled

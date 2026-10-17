@@ -1,0 +1,12 @@
+{% extends "resco/staff_base.html" %}
+{% block title %}Accès refusé{% endblock %}
+{% block staff_title %}Accès refusé{% endblock %}
+{% block staff_content %}
+  <section class="panel panel-padded" aria-labelledby="forbidden-title">
+    <h2 id="forbidden-title">Cette page demande l'habilitation «&nbsp;toutes les coordonnées&nbsp;»</h2>
+    <p>Les demandes d'effacement et d'accès des familles montrent leurs coordonnées&nbsp;: elles sont réservées aux administrateurs qui ont accès à toutes les coordonnées. Un autre administrateur peut accorder cette habilitation à votre compte.</p>
+    <div class="button-row">
+      <a class="button" href="{% url 'administration:home' %}">Retourner à l'administration</a>
+    </div>
+  </section>
+{% endblock %}

@@ -192,6 +192,23 @@ recevez **10** quand vous activez la double authentification ; ils s'affichent *
   fonctionner. Faites-le quand il vous en reste peu, et si vous craignez que votre feuille ait été vue.
 - Vous vous êtes connecté avant l'arrivée des codes de secours ? Ouvrez « Mes codes de secours » et générez-les.
 
+### 2.6 bis Vos sessions ouvertes (« Mes sessions »)
+
+Vous pouvez être connecté sur **3 appareils à la fois** au plus (réglage de l'administrateur). Si vous vous
+connectez sur un appareil de plus, la session **la plus ancienne** est fermée automatiquement : l'appareil concerné
+vous renverra à la page de connexion la prochaine fois que vous l'utiliserez. Vous n'êtes jamais empêché de vous
+connecter.
+
+**Icône d'écran** en haut à droite (« Mes sessions ») : la liste de vos sessions ouvertes, avec la date de
+connexion, la dernière activité, l'appareil (navigateur et système, approximatifs) et une partie de l'adresse
+réseau. « Cette session » désigne l'appareil que vous utilisez.
+
+- **Fermer** une autre session (un poste où vous avez oublié de vous déconnecter, un ancien téléphone) : bouton
+  « Fermer » sur sa ligne. Pour fermer toutes les autres d'un coup : « Fermer les autres sessions ».
+- Pour fermer la session en cours, utilisez l'icône de déconnexion, comme d'habitude.
+- **Une session que vous ne reconnaissez pas ?** Fermez-la, changez votre mot de passe (compte local) et prévenez
+  l'administrateur.
+
 ### 2.7 Avec un compte Microsoft : la page « Connexion avec le compte Microsoft »
 
 1. Sur la page de connexion, cliquez sur le lien **« Connexion avec le compte Microsoft »**.
@@ -233,6 +250,11 @@ Chaque professeur a sa couleur. Deux rendez-vous à la même heure chez deux pro
 aucun ne cache l'autre. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :
 confirmé, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
 notée.
+
+Si le conservatoire a activé la **confirmation par e-mail** des réservations en ligne, une réservation que la famille
+n'a pas encore confirmée apparaît **« En attente de confirmation »** : le créneau est pris, mais la réservation n'est
+pas définitive. Vous n'êtes prévenu (e-mail, récapitulatif quotidien) qu'une fois la réservation confirmée. Sans
+confirmation dans le délai (30 minutes en général), elle est annulée automatiquement et le créneau redevient libre.
 
 ## 4. Ouvrir un rendez-vous
 

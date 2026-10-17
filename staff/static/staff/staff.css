@@ -195,6 +195,7 @@
   gap:8px;
 }
 .agenda-legend i {
+  background:var(--teacher-color,var(--plum));
   width:12px;
   height:12px;
   border:1px solid #0003;
@@ -323,4 +324,9 @@
   .button-row .button {
     flex:1 1 auto;
   }
+}
+/* Couleur du professeur d'un rendez-vous de l'agenda : variable --teacher-color posée par la classe
+   « teacher-color-N » de la feuille /couleurs-professeurs.css (core/teacher_colors.py), jamais par un attribut style. */
+.agenda-event {
+  --event-color:var(--teacher-color,var(--plum));
 }

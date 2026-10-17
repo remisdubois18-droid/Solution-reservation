@@ -11,7 +11,11 @@
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
     <h2>Confirmer l'annulation</h2>
     {% include "staff/_field.html" with field=form.motif %}
-    {% include "staff/_checkbox.html" with field=form.prevenir %}
+    {% if pending %}
+      <p class="subtle">Cette réservation attend encore sa confirmation par e-mail&nbsp;: la famille n'est pas prévenue de l'annulation (son adresse n'a pas été vérifiée).</p>
+    {% else %}
+      {% include "staff/_checkbox.html" with field=form.prevenir %}
+    {% endif %}
     <div class="inline-warning">L'annulation est définitive&nbsp;: pour rétablir ce rendez-vous, il faudra en saisir un nouveau.</div>
     <div class="button-row end mt20">
       <a class="button secondary" href="{{ detail_url }}">Conserver le rendez-vous</a>

@@ -122,7 +122,7 @@ BOOKING_FIELDS = [
     ("teacher_name", "teacher__display_name", "Professeur"),
     ("starts_at", "starts_at", "Début"),
     ("ends_at", "ends_at", "Fin"),
-    ("status", "status", "Statut (confirmed, attended, absent, cancelled)"),
+    ("status", "status", "Statut (confirmed, attended, absent, cancelled, pending)"),
     ("source", "source", "Origine (public, staff)"),
     ("student_last_name", "student_last_name", "Nom de l'élève"),
     ("student_first_name", "student_first_name", "Prénom de l'élève"),
@@ -136,6 +136,9 @@ BOOKING_FIELDS = [
     ("cancelled_at", "cancelled_at", "Annulé le"),
     ("cancellation_reason", "cancellation_reason", "Motif d'annulation"),
     ("anonymized_at", "anonymized_at", "Anonymisé le"),
+    # Confirmation par e-mail (core/services/confirmation.py) : colonnes ajoutées à la fin, format inchangé.
+    ("confirm_by", "confirm_by", "À confirmer avant"),
+    ("confirmed_at", "confirmed_at", "Confirmé par la famille le"),
 ]
 EVENT_FIELDS = [
     ("id", "id", "Identifiant"),
@@ -170,6 +173,13 @@ SETTINGS_FIELDS = [
     "log_retention_months",
     "embed_allowed_origins",
     "privacy_notice",
+    "require_email_confirmation",
+    "confirmation_minutes",
+    # Réglages ajoutés en fin de liste (format inchangé) : conservation du journal des consultations, sécurité de
+    # l'espace agents. Tout champ de la page « Paramètres » doit figurer ici (reports/tests/test_export_all.py).
+    "access_log_retention_months",
+    "staff_idle_minutes",
+    "staff_max_sessions",
     "updated_at",
 ]
 

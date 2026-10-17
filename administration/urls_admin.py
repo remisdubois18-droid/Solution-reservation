@@ -7,7 +7,7 @@ administrateurs. Les actions qui modifient des données n'acceptent que la méth
 from django.urls import path
 
 from administration import views_admin as views
-from administration import views_blocklist, views_oidc
+from administration import views_blocklist, views_oidc, views_rgpd
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -58,4 +58,11 @@ urlpatterns = [
     ),
     # Journal de sécurité
     path("securite", views.security_log, name="security"),
+    # Données personnelles (RGPD) : effacement, extrait, reçus ; journal des consultations (views_rgpd.py)
+    path("donnees-personnelles", views_rgpd.privacy_home, name="rgpd"),
+    path("donnees-personnelles/effacer", views_rgpd.privacy_erase, name="rgpd_erase"),
+    path("donnees-personnelles/extrait", views_rgpd.privacy_extract, name="rgpd_extract"),
+    path("donnees-personnelles/recus/<int:pk>", views_rgpd.privacy_receipt, name="rgpd_receipt"),
+    path("consultations", views_rgpd.access_log_page, name="access_log"),
+    path("consultations/export", views_rgpd.access_log_export, name="access_log_export"),
 ]

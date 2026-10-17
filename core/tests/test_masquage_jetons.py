@@ -13,6 +13,7 @@ correspond).
 import logging
 import re
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -22,6 +23,7 @@ from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from accounts import services
 from accounts.tests.ldap_helpers import LdapTestMixin, make_ldap_agent
 from core import logging as resco_logging
+from public import protection
 
 NGINX_HTTP_INC = Path(settings.BASE_DIR) / "deploy" / "nginx" / "resco-http.inc"
 
@@ -58,6 +60,16 @@ def token_paths():
             path = reverse(name, kwargs={"token": PERSONAL_TOKEN})
             paths.append((name, path, PERSONAL_TOKEN))
     return paths
+
+
+def embed_success_address():
+    """(adresse, partie secrète) de la page « merci » de la version intégrable : jeton signé dans les paramètres.
+
+    Ce n'est pas une route à paramètre `token` (token_routes ne la voit pas) : elle est ajoutée à la main ici et dans
+    core/tests/test_nginx_journal_erreurs.py.
+    """
+    signed = protection.new_success_token(123456)
+    return f"{reverse('embed:success')}?{urlencode({'r': signed})}", signed.rsplit(":", 1)[1]
 
 
 def nginx_rules():
@@ -107,6 +119,18 @@ class TokenRoutesTests(SimpleTestCase):
                 masked = nginx_mask(path)
                 self.assertNotIn(token, masked)
                 self.assertIn("***", masked)
+
+    def test_page_merci_de_la_version_integrable(self):
+        # Fusion E×F×G : jeton signé de la réservation dans les paramètres (?r=…), masqué avec eux.
+        path, secret = embed_success_address()
+        for text in (path, f"Not Found: {path}", f"GET {path}&renvoi=ok HTTP/1.1"):
+            with self.subTest(text):
+                self.assertNotIn(secret, resco_logging.mask(text))
+        self.assertNotIn(secret, nginx_mask(path))
+        self.assertEqual(nginx_mask(path), "/integre/merci/?***")
+        self.assertEqual(resco_logging.mask(path), "/integre/merci/?***")
+        self.assertEqual(nginx_mask("/integre/merci/renvoyer/"), "/integre/merci/renvoyer/")
+        self.assertEqual(nginx_mask("/merci/"), "/merci/")
 
     def test_lien_d_activation_de_l_annuaire(self):
         path = reverse("accounts:ldap_activation", kwargs={"uidb64": "MQ", "token": AUTH_TOKEN})

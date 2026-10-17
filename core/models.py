@@ -10,6 +10,7 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
+from django.contrib.postgres.indexes import GinIndex
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Func, Q
@@ -362,6 +363,14 @@ class Booking(models.Model):
         ATTENDED = "attended", "Honoré"
         ABSENT = "absent", "Absent"
         CANCELLED = "cancelled", "Annulé"
+        # Réservation en ligne qui attend que la famille clique sur le lien reçu par e-mail
+        # (SiteSettings.require_email_confirmation, core/services/confirmation.py). Le créneau est bloqué
+        # (la contrainte booking_no_overlap ne laisse de côté que les annulés), mais le professeur n'est
+        # pas prévenu et aucun rappel ne part. Sans confirmation à temps, le rendez-vous est annulé.
+        PENDING = "pending", "En attente de confirmation"
+
+    # Statuts d'un rendez-vous à venir qui occupe son créneau (annulable par un agent, une fermeture…).
+    UPCOMING_STATUSES = (Status.CONFIRMED, Status.PENDING)
 
     class Source(models.TextChoices):
         PUBLIC = "public", "Réservation en ligne"
@@ -388,6 +397,12 @@ class Booking(models.Model):
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancellation_reason = models.CharField("motif d'annulation", max_length=300, blank=True)
     anonymized_at = models.DateTimeField(null=True, blank=True)
+    # Confirmation par e-mail (core/services/confirmation.py). `confirm_by` n'est renseigné que pour une
+    # réservation en ligne soumise à la confirmation : c'est l'échéance après laquelle le créneau est libéré.
+    # `confirmed_at` : instant où la famille a confirmé. confirm_by renseigné ET confirmed_at vide = réservation
+    # jamais confirmée (en attente, ou annulée avant confirmation) : elle est comptée à part dans les rapports.
+    confirm_by = models.DateTimeField("à confirmer avant", null=True, blank=True, editable=False)
+    confirmed_at = models.DateTimeField("confirmé par la famille le", null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["starts_at"]
@@ -395,6 +410,8 @@ class Booking(models.Model):
             models.Index(fields=["teacher", "starts_at"]),
             models.Index(fields=["starts_at"]),
             models.Index(fields=["email"]),
+            # Recherche, chaque minute, des réservations en attente dont l'échéance est passée.
+            models.Index(fields=["confirm_by"], condition=Q(status="pending"), name="booking_pending_confirm_by"),
         ]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="booking_end_after_start"),
@@ -421,6 +438,11 @@ class Booking(models.Model):
     @property
     def is_active(self):
         return self.status != self.Status.CANCELLED
+
+    @property
+    def never_confirmed(self):
+        """Réservation soumise à la confirmation par e-mail et jamais confirmée (en attente ou annulée avant)."""
+        return self.confirm_by is not None and self.confirmed_at is None
 
     @property
     def student_name(self):
@@ -473,6 +495,10 @@ class BookingEvent(models.Model):
         LINK_REVOKED = "link_revoked", "Révocation du lien personnel"
         LINK_SENT = "link_sent", "Envoi d'un nouveau lien personnel"
         ANONYMIZED = "anonymized", "Anonymisation (durée de conservation)"
+        # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py).
+        CONFIRMED = "confirmed", "Confirmation par la famille"
+        EXPIRED = "expired", "Annulation faute de confirmation"
+        CONFIRMATION_SENT = "confirm_sent", "Nouvel envoi de l'e-mail de confirmation"
 
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="events")
     at = models.DateTimeField(default=timezone.now)
@@ -600,6 +626,38 @@ class StaffRecoveryCode(models.Model):
         verbose_name = "code de secours"
 
 
+class StaffSession(models.Model):
+    """Session ouverte par un agent après la double authentification (accounts/sessions.py).
+
+    Sert à limiter le nombre de sessions simultanées d'un agent (la plus ancienne est fermée au-delà de la limite)
+    et à les lui montrer (page « Mes sessions »). Données réduites au minimum : appareil approximatif (« Firefox ·
+    Windows », jamais l'en-tête complet du navigateur) et adresse IP déjà masquée (« 192.0.2.x »). Une ligne est
+    effacée à la déconnexion, à la fermeture de la session ; celle d'une session terminée autrement (inactivité,
+    durée maximale, mot de passe changé) l'est à la connexion suivante de l'agent ou à sa page « Mes sessions », et
+    au plus tard par la purge nocturne qui suit l'expiration de la session en base. Jamais sauvegardée.
+    `session_key` suit la clé de la session Django quand celle-ci change (core.session_store).
+    """
+
+    user = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="open_sessions")
+    session_key = models.CharField(max_length=40, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    device = models.CharField("appareil", max_length=60, blank=True)
+    network = models.CharField("adresse (masquée)", max_length=45, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        verbose_name = "session d'agent"
+
+    @classmethod
+    def purge_closed(cls):
+        """Efface les lignes des sessions qui n'existent plus ou ont expiré (déconnexion par effacement de la session,
+        fermeture par un administrateur, durée dépassée). Appelée à chaque connexion et par la purge nocturne."""
+        from django.contrib.sessions.models import Session
+
+        alive = Session.objects.filter(session_key=models.OuterRef("session_key"), expire_date__gt=timezone.now())
+        return cls.objects.filter(~models.Exists(alive)).delete()[0]
+
+
 class SiteSettings(models.Model):
     """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
 
@@ -629,17 +687,41 @@ class SiteSettings(models.Model):
     log_retention_months = models.PositiveSmallIntegerField(
         "conservation des journaux (mois)", default=12, validators=[MinValueValidator(1), MaxValueValidator(60)]
     )
+    # Journal des consultations de données personnelles (DataAccessLog) : durée propre, à valider avec le DPO.
+    access_log_retention_months = models.PositiveSmallIntegerField(
+        "conservation du journal des consultations (mois)",
+        default=12,
+        validators=[MinValueValidator(1), MaxValueValidator(60)],
+    )
     embed_allowed_origins = models.TextField(
         "sites autorisés à intégrer la réservation",
         blank=True,
         help_text="Une adresse par ligne, par exemple https://www.exemple.fr",
     )
     privacy_notice = models.TextField("mentions d'information (RGPD)", blank=True)
+    # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py). Désactivée par défaut :
+    # le parcours habituel ne change pas tant que l'administrateur ne l'active pas. Valeurs aussi posées en base
+    # (db_default) : un ancien code relancé sur une base migrée peut toujours créer la ligne des paramètres.
+    require_email_confirmation = models.BooleanField(
+        "exiger la confirmation par e-mail des réservations en ligne", default=False, db_default=False
+    )
+    confirmation_minutes = models.PositiveSmallIntegerField(
+        "délai de confirmation (minutes)",
+        default=30,
+        db_default=30,
+        validators=[MinValueValidator(10), MaxValueValidator(1440)],
+    )
     # Déconnexion automatique de l'espace agents après une période sans activité (core.middleware).
     staff_idle_minutes = models.PositiveSmallIntegerField(
         "déconnexion après inactivité (minutes)",
         default=30,
         validators=[MinValueValidator(5), MaxValueValidator(240)],
+    )
+    # Sessions simultanées d'un même agent (accounts/sessions.py) : au-delà, la plus ancienne est fermée.
+    staff_max_sessions = models.PositiveSmallIntegerField(
+        "sessions simultanées par agent",
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
     )
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -696,3 +778,80 @@ class SavedReport(models.Model):
 
     class Meta:
         ordering = ["name"]
+
+
+# ---------------------------------------------------------------------------
+# Protection des données : consultations et demandes des personnes (RGPD)
+# ---------------------------------------------------------------------------
+
+
+class DataAccessLog(models.Model):
+    """Journal des consultations de données personnelles : QUI a vu les coordonnées des familles, QUAND et OÙ.
+
+    Une ligne par affichage (fiche d'un rendez-vous, page de liste, export…), écrite par core.access_log.
+    On n'y écrit JAMAIS la donnée elle-même (ni nom, ni e-mail, ni téléphone) : seulement le type d'accès, les
+    références des rendez-vous affichés (au plus MAX_REFERENCES) et le nombre de lignes. Purgé après
+    SiteSettings.access_log_retention_months mois (notifications.services.purge_old_data).
+    """
+
+    class Kind(models.TextChoices):
+        DETAIL = "detail", "Fiche d'un rendez-vous"
+        EDIT = "edit", "Modification d'un rendez-vous"
+        LIST = "list", "Liste des réservations"
+        BULK = "bulk", "Annulation en masse"
+        EXPORT = "export", "Export complet des données"
+        MAIL = "mail", "File des e-mails"
+        PRIVACY_SEARCH = "privacy_search", "Recherche d'une personne (RGPD)"
+        ACCESS_EXTRACT = "access_extract", "Extrait pour une demande d'accès (RGPD)"
+        ERASURE = "erasure", "Effacement à la demande (RGPD)"
+
+    # Au-delà (export complet), seul le nombre de lignes est gardé : la liste serait sans intérêt et très longue.
+    MAX_REFERENCES = 500
+
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+    user = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    kind = models.CharField("type d'accès", max_length=16, choices=Kind.choices)
+    references = models.JSONField("rendez-vous affichés", default=list, blank=True)
+    count = models.PositiveIntegerField("nombre de lignes", default=0)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [
+            models.Index(fields=["user", "at"], name="dataaccess_user_at"),
+            # Recherche « qui a vu ce rendez-vous ? » (references @> [...]) sans parcourir toute la table.
+            GinIndex(fields=["references"], opclasses=["jsonb_path_ops"], name="dataaccess_references"),
+        ]
+        verbose_name = "consultation de données personnelles"
+
+
+class PrivacyRequest(models.Model):
+    """Demande d'exercice des droits traitée depuis l'interface (effacement ou accès) : le reçu pour le DPO.
+
+    Ne contient aucune coordonnée ni aucun nom de la famille : le numéro de la demande (dossier du DPO), l'agent, la
+    date, le critère de recherche utilisé (« référence » ou « adresse », jamais sa valeur), les nombres et les
+    références des rendez-vous. Ces références sont des données PSEUDONYMES (la famille les connaît, le dossier du
+    DPO relie le numéro de demande à la personne) : elles servent à refaire l'effacement après une restauration.
+    La ligne n'est pas purgée automatiquement : c'est la preuve qu'une demande a été traitée (durée à fixer par le
+    DPO).
+    """
+
+    class Kind(models.TextChoices):
+        ERASURE = "erasure", "Effacement"
+        ACCESS = "access", "Accès (extrait des données)"
+
+    class SearchBy(models.TextChoices):
+        REFERENCE = "reference", "Référence de rendez-vous"
+        EMAIL = "email", "Adresse e-mail"
+
+    kind = models.CharField("type de demande", max_length=8, choices=Kind.choices)
+    request_number = models.CharField("numéro de la demande", max_length=60)
+    created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_by_name = models.CharField("traitée par", max_length=150, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    search_by = models.CharField("recherche par", max_length=10, choices=SearchBy.choices)
+    counts = models.JSONField("nombres", default=dict, blank=True)
+    references = models.JSONField("rendez-vous concernés", default=list, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "demande RGPD traitée"

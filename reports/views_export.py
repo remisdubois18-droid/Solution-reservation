@@ -3,7 +3,7 @@
 Le fichier contient des données personnelles de mineurs (noms, e-mails, téléphones) : l'accès est donc
 - limité au rôle Administrateur (contrôlé ici, côté serveur) ;
 - déclenché par un POST protégé par le jeton CSRF (un lien ou un aperçu de messagerie ne peut rien télécharger) ;
-- journalisé dans le journal de sécurité (« export_all ») ;
+- journalisé dans le journal de sécurité (« export_all ») et dans le journal des consultations (core/access_log.py) ;
 - limité en fréquence (5 exports par heure et par administrateur).
 La même fonction existe en ligne de commande : python manage.py export_data (reports/management/commands).
 """
@@ -11,7 +11,7 @@ La même fonction existe en ligne de commande : python manage.py export_data (re
 from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_http_methods
 
-from core import security
+from core import access_log, security
 from core.models import StaffUser
 from reports import csvutil, fulldump
 from reports.access import export_required, page, too_many_requests
@@ -52,6 +52,8 @@ def _download(request, export_format):
     # Journal d'abord : même si la fabrication du fichier échouait, la demande reste tracée.
     security.log_event("export_all", request, user=request.user, format=export_format)
     data = fulldump.collect()
+    # Journal des consultations : les rendez-vous exportés (au-delà de 500, leur nombre seulement).
+    access_log.record(request, access_log.Kind.EXPORT, [row["reference"] for row in data["bookings"]])
     stamp = fulldump.stamp()
     if export_format == "json":
         author = f"{request.user.full_name} <{request.user.email}>"

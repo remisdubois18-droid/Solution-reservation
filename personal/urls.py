@@ -6,7 +6,7 @@ doit donc rester la dernière pour ne pas masquer les autres pages.
 
 from django.urls import path
 
-from personal import views
+from personal import views, views_confirmation
 
 app_name = "personal"
 urlpatterns = [
@@ -15,6 +15,8 @@ urlpatterns = [
     path("deplacer/confirmer/", views.move_confirm, name="move_confirm"),
     path("annuler/", views.cancel, name="cancel"),
     path("annule/", views.cancelled, name="cancelled"),
+    # Confirmation par e-mail d'une réservation en ligne (formulaire POST de la page « Mon rendez-vous »).
+    path("confirmer/", views_confirmation.confirm, name="confirm"),
     # Adresse envoyée par e-mail (core.services.tokens.link_url) : ne modifie rien, redirige vers « home ».
     path("<str:token>/", views.open_link, name="open"),
 ]

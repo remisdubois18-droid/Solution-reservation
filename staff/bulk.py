@@ -30,7 +30,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST, require_safe
 
-from core import permissions, security, timeutils
+from core import access_log, permissions, security, timeutils
 from core.models import Booking, BookingEvent, BulkCancellation, StaffUser
 from core.services import blocklist
 from core.services.booking import Actor, cancel_many, notify_teachers_of_bulk
@@ -110,7 +110,8 @@ def status_condition(statut, now):
     """« À venir » : annulables (confirmés, pas commencés, non anonymisés) ; « Déjà annulés » : à venir, annulés."""
     if statut == "annule":
         return Q(status=Booking.Status.CANCELLED, starts_at__gt=now)
-    return Q(status=Booking.Status.CONFIRMED, starts_at__gt=now, anonymized_at__isnull=True)
+    # Les réservations en attente de confirmation par e-mail sont annulables aussi (réservations parasites typiques).
+    return Q(status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now, anonymized_at__isnull=True)
 
 
 def matching(request, cleaned, now, statut=None):
@@ -181,6 +182,8 @@ def bulk_search(request):
         count = queryset.count()
         if count <= MAX_RESULTS:
             rows = [make_row(booking, snapshot, now, with_contacts=True) for booking in queryset]
+            # Recherche (notamment par adresse ou domaine) : consultation des coordonnées affichées.
+            access_log.record_rows(request, access_log.Kind.BULK, rows)
     context = {
         "nav_section": "bookings",
         "form": form,
@@ -206,12 +209,14 @@ def bulk_search(request):
 def review_page(request, form, cancel_form, bookings, status=200):
     snapshot = permissions_of(request)
     now = timeutils.now()
+    rows = [make_row(booking, snapshot, now, with_contacts=True) for booking in bookings]
+    access_log.record_rows(request, access_log.Kind.BULK, rows)
     context = {
         "nav_section": "bookings",
         "form": form,
         "cancel_form": cancel_form,
         "error_list": cancel_form.error_list() if cancel_form.is_bound else [],
-        "rows": [make_row(booking, snapshot, now, with_contacts=True) for booking in bookings],
+        "rows": rows,
         "count": len(bookings),
         "criteria": criteria_lines(form),
         "hidden_values": form.hidden_values(),
@@ -460,12 +465,14 @@ def bulk_result(request, pk):
         .select_related("teacher")
         .order_by("starts_at", "pk")
     )
+    rows = [make_row(booking, snapshot, now, with_contacts=True) for booking in bookings]
+    access_log.record_rows(request, access_log.Kind.BULK, rows)
     context = {
         "nav_section": "bookings",
         "operation": operation,
         "criteria": visible_criteria(operation.criteria, snapshot),
         "count": len(cancelled_ids),
-        "rows": [make_row(booking, snapshot, now, with_contacts=True) for booking in bookings],
+        "rows": rows,
         "show_contacts_column": bool(contact_ids_of(snapshot)),
         "can_block": is_admin and bool(cancelled_ids),
         "finished": operation.finished_at is not None,

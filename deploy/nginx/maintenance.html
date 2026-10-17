@@ -6,7 +6,9 @@
   <meta http-equiv="refresh" content="60">
   <meta name="robots" content="noindex">
   <title>Maintenance en cours</title>
-  <!-- Page servie par nginx (hors application, donc hors politique de sécurité du contenu) : style intégré. -->
+  <!-- Page servie par nginx, hors application : style intégré, autorisé par son empreinte (sha256) dans la politique
+       de sécurité du contenu de deploy/nginx/resco-locations.inc. Changer ce style oblige à recalculer l'empreinte
+       (core/tests/test_nginx_journal_erreurs.py le vérifie). -->
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: #f6f3f7; color: #2b2230; }
     main { max-width: 36rem; margin: 12vh auto; padding: 0 1rem; line-height: 1.5; }

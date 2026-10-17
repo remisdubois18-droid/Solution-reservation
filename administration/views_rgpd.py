@@ -1,0 +1,438 @@
+"""Pages « Données personnelles (RGPD) » et « Journal des consultations » de l'administration.
+
+Limites n° 7 et 8 de docs/securite/mesures.md ; guide : docs/utilisateur/guide-administrateur.md.
+
+1. Recherche d'une personne (POST : l'adresse ne doit apparaître ni dans l'adresse de la page, ni dans les
+   journaux de nginx, ni dans l'historique du navigateur) par référence de rendez-vous ou adresse e-mail exacte.
+2. Aperçu (aucun effet) : ce qui sera effacé ou anonymisé ; deux formulaires : effacement, extrait (accès).
+3. Exécution, après confirmation explicite (numéro de la demande, case cochée) et double authentification
+   RÉCENTE (accounts/recent_proof.py) : effacement par notifications.services.erase_personal_data (le service de
+   la commande, sans duplication), ou extrait (page lisible ou JSON). Un reçu sans nom ni coordonnée
+   (PrivacyRequest) est gardé pour le dossier du DPO.
+
+Droits : administrateur AVEC l'habilitation « toutes les coordonnées » (pages RGPD) ; administrateur
+(journal des consultations, qui ne contient aucune coordonnée). Chaque affichage de données d'une famille est
+inscrit au journal des consultations (core/access_log.py).
+"""
+
+import hashlib
+import json
+from functools import wraps
+
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.text import slugify
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
+
+from accounts import recent_proof
+from administration import privacy
+from administration.decorators import administrator_required
+from administration.forms_rgpd import AccessForm, AccessLogFilterForm, ErasureForm, SearchForm
+from administration.views_admin import mail_kind_label, page
+from core import access_log, security, timeutils
+from core.models import DataAccessLog, PrivacyRequest, SiteSettings, StaffUser
+from notifications import services
+from reports import csvutil
+
+Scope = StaffUser.ContactsScope
+
+# Recherches de personnes par administrateur et par heure : freine l'énumération d'adresses par un compte détourné.
+SEARCH_LIMIT = 30
+SEARCH_WINDOW = 3600
+RECEIPTS_SHOWN = 20
+LOG_PAGE_SIZE = 50
+# Au-delà, l'export du journal demande d'affiner la période (fichier raisonnable pour un tableur).
+EXPORT_MAX_ROWS = 50_000
+
+CODE_MESSAGES = {
+    recent_proof.INVALID: "Code incorrect ou déjà utilisé. Attendez le code suivant de votre application.",
+    recent_proof.LIMITED: "Trop de codes saisis. Patientez un quart d'heure avant de réessayer.",
+}
+CHANGED_MESSAGE = (
+    "La situation a changé depuis l'aperçu (rendez-vous ajouté, annulé ou effacé entre-temps) : vérifiez le "
+    "nouvel aperçu avant de confirmer."
+)
+
+
+def privacy_officer_required(view):
+    """Administrateur ayant l'habilitation « toutes les coordonnées » (à placer APRÈS administrator_required)."""
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if request.user.contacts_scope != Scope.ALL:
+            if security.allow(f"admin-denied:{request.user.pk}", 20, 900):
+                security.log_event("admin_access_denied", request, user=request.user, path=request.path[:200])
+            return render(request, "administration/admin_rgpd_forbidden.html", status=403)
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
+# ---------------------------------------------------------------------------
+# Outils
+# ---------------------------------------------------------------------------
+
+
+def _criterion_from(data, prefix):
+    """Critère validé tiré d'un envoi (champs cachés « <préfixe>-reference » et « <préfixe>-email »), ou None."""
+    form = SearchForm({"reference": data.get(f"{prefix}-reference", ""), "email": data.get(f"{prefix}-email", "")})
+    if not form.is_valid():
+        return None
+    return privacy.Criterion(reference=form.cleaned_data["reference"], email=form.cleaned_data["email"])
+
+
+def _fingerprint(preview):
+    """Empreinte de ce que l'aperçu a montré : l'exécution est refusée si la situation a changé depuis."""
+    parts = [
+        ",".join(preview.references),
+        ",".join(booking.reference for booking in preview.upcoming),
+        ",".join(str(entry.pk) for entry in preview.blocked),
+    ]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:32]
+
+
+def _search_allowed(request):
+    """Limite commune à TOUTES les pages qui recalculent un aperçu (recherche, effacement, extrait) : sans elle, un
+    compte détourné pourrait sonder des adresses sans fin par les pages d'exécution."""
+    return security.allow(f"rgpd-search:{request.user.pk}", SEARCH_LIMIT, SEARCH_WINDOW)
+
+
+TOO_MANY_SEARCHES = "Trop de recherches en une heure. Patientez avant de recommencer."
+
+
+def _needs_code(request):
+    return not recent_proof.is_recent(request)
+
+
+def _check_code(request, form, context):
+    """Vérifie le code ressaisi si la dernière preuve est trop ancienne ; ajoute l'erreur au formulaire sinon."""
+    if "code" not in form.fields:
+        return True
+    result = recent_proof.check_code(request, form.cleaned_data["code"], context)
+    if result == recent_proof.OK:
+        return True
+    form.add_error("code", CODE_MESSAGES[result])
+    return False
+
+
+def _preview_page(request, preview, erasure_form=None, access_form=None, status=200):
+    # L'aperçu montre les noms et les coordonnées : consultation (une ligne au journal par affichage).
+    access_log.record_bookings(request, access_log.Kind.PRIVACY_SEARCH, preview.bookings)
+    needs_code = _needs_code(request)
+    criterion = preview.criterion
+    initial = {"reference": criterion.reference, "email": criterion.email}
+    if preview.found and erasure_form is None:
+        erasure_form = ErasureForm(
+            initial=initial,
+            has_upcoming=bool(preview.upcoming),
+            has_blocked=bool(preview.blocked),
+            needs_code=needs_code,
+        )
+    if preview.found and access_form is None:
+        access_form = AccessForm(initial=initial, needs_code=needs_code)
+    return page(
+        request,
+        "administration/admin_rgpd_preview.html",
+        "rgpd",
+        "Données personnelles d'une personne",
+        status=status,
+        preview=preview,
+        erasure_form=erasure_form,
+        access_form=access_form,
+        fingerprint=_fingerprint(preview),
+        needs_code=needs_code,
+        can_enter_code=recent_proof.can_enter_code(request.user),
+        pending_email_lines=[(mail_kind_label(kind), total) for kind, total in preview.pending_emails],
+    )
+
+
+def _record_receipt(request, kind, criterion, request_number, counts, references):
+    return PrivacyRequest.objects.create(
+        kind=kind,
+        request_number=request_number,
+        created_by=request.user,
+        created_by_name=request.user.full_name,
+        search_by=criterion.search_by,
+        counts=counts,
+        references=references,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 1. Recherche
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@privacy_officer_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def privacy_home(request):
+    form = SearchForm(request.POST if request.method == "POST" else None)
+    status = 200
+    if request.method == "POST":
+        if form.is_valid():
+            if not _search_allowed(request):
+                messages.error(request, TOO_MANY_SEARCHES)
+                return redirect("administration:rgpd")
+            criterion = privacy.Criterion(reference=form.cleaned_data["reference"], email=form.cleaned_data["email"])
+            return _preview_page(request, privacy.preview(criterion))
+        status = 400
+    receipts = PrivacyRequest.objects.select_related("created_by")[:RECEIPTS_SHOWN]
+    return page(
+        request,
+        "administration/admin_rgpd.html",
+        "rgpd",
+        "Données personnelles (RGPD)",
+        "Répondre à une demande d'effacement ou d'accès d'une famille, sans passer par le serveur.",
+        status=status,
+        form=form,
+        receipts=receipts,
+        receipts_shown=RECEIPTS_SHOWN,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. Effacement
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@privacy_officer_required
+@require_POST
+def privacy_erase(request):
+    criterion = _criterion_from(request.POST, ErasureForm.prefix)
+    if criterion is None:
+        messages.error(request, "La recherche n'est plus valable. Recommencez.")
+        return redirect("administration:rgpd")
+    if not _search_allowed(request):
+        messages.error(request, TOO_MANY_SEARCHES)
+        return redirect("administration:rgpd")
+    preview = privacy.preview(criterion)
+    if not preview.found:
+        messages.info(request, "Aucun rendez-vous à effacer pour cette recherche (déjà effacé, ou inconnu).")
+        return redirect("administration:rgpd")
+    form = ErasureForm(
+        request.POST,
+        has_upcoming=bool(preview.upcoming),
+        has_blocked=bool(preview.blocked),
+        needs_code=_needs_code(request),
+    )
+    if request.POST.get("fingerprint") != _fingerprint(preview):
+        form.is_valid()
+        form.add_error(None, CHANGED_MESSAGE)
+        return _preview_page(request, preview, erasure_form=form, status=409)
+    if not form.is_valid() or not _check_code(request, form, "erasure"):
+        return _preview_page(request, preview, erasure_form=form, status=400)
+
+    data = form.cleaned_data
+    try:
+        with transaction.atomic():  # effacement, reçu et journal : tout ou rien
+            report = services.erase_personal_data(
+                **criterion.as_kwargs(),
+                cancel_future=bool(preview.upcoming),
+                notify_family=data.get("upcoming") == "notify",
+                remove_blocklist=bool(data.get("remove_blocklist")),
+                request=request,
+                request_number=data["request_number"],
+                expected_references=preview.references,
+            )
+            receipt = _record_receipt(
+                request,
+                PrivacyRequest.Kind.ERASURE,
+                criterion,
+                data["request_number"],
+                privacy.counts_for_receipt(report),
+                report.references,
+            )
+            access_log.record(request, access_log.Kind.ERASURE, report.references)
+    except services.ErasureError:
+        # Course : rendez-vous réservé, effacé ou devenu « à venir » entre l'aperçu et l'exécution. Tout a été
+        # annulé (journal compris) : on garde une trace de la tentative, hors de la transaction.
+        number = data["request_number"]
+        security.log_event("privacy_erasure_conflict", request, user=request.user, request_number=number)
+        form.add_error(None, CHANGED_MESSAGE)
+        return _preview_page(request, privacy.preview(criterion), erasure_form=form, status=409)
+    messages.success(request, "Les données ont été effacées. Imprimez ou enregistrez ce reçu pour le dossier.")
+    return redirect("administration:rgpd_receipt", pk=receipt.pk)
+
+
+# ---------------------------------------------------------------------------
+# 3. Extrait (droit d'accès)
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@privacy_officer_required
+@require_POST
+def privacy_extract(request):
+    criterion = _criterion_from(request.POST, AccessForm.prefix)
+    if criterion is None:
+        messages.error(request, "La recherche n'est plus valable. Recommencez.")
+        return redirect("administration:rgpd")
+    if not _search_allowed(request):
+        messages.error(request, TOO_MANY_SEARCHES)
+        return redirect("administration:rgpd")
+    preview = privacy.preview(criterion)
+    if not preview.found:
+        messages.info(request, "Aucun rendez-vous pour cette recherche (déjà effacé, ou inconnu).")
+        return redirect("administration:rgpd")
+    form = AccessForm(request.POST, needs_code=_needs_code(request))
+    if not form.is_valid() or not _check_code(request, form, "access_extract"):
+        return _preview_page(request, preview, access_form=form, status=400)
+
+    number, output = form.cleaned_data["request_number"], form.cleaned_data["output"]
+    data = privacy.extract(criterion, number)
+    references = [item["reference"] for item in data["rendez_vous"]]
+    with transaction.atomic():
+        receipt = _record_receipt(
+            request,
+            PrivacyRequest.Kind.ACCESS,
+            criterion,
+            number,
+            {"extract_bookings": len(references)},
+            references,
+        )
+        access_log.record(request, access_log.Kind.ACCESS_EXTRACT, references)
+        security.log_event(
+            "privacy_access_extract",
+            request,
+            user=request.user,
+            request_number=number,
+            bookings=len(references),
+            search_by=criterion.search_by,
+            receipt=receipt.pk,
+            format=output,
+        )
+    if output == "json":
+        content = json.dumps(data, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+        stamp = timeutils.local_today().isoformat()
+        name = csvutil.file_name("resco-extrait", slugify(number), stamp, extension="json")
+        return csvutil.attachment(content, name, "application/json; charset=utf-8")
+    for item in data["rendez_vous"]:  # page lisible : historique en lignes « Libellé : valeur »
+        for event in item["historique"]:
+            event["lignes"] = privacy.change_lines(event["valeurs"])
+    return page(
+        request,
+        "administration/admin_rgpd_extract.html",
+        "rgpd",
+        "Extrait des données d'une personne",
+        data=data,
+        receipt=receipt,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 4. Reçu
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@privacy_officer_required
+@require_safe
+def privacy_receipt(request, pk):
+    receipt = get_object_or_404(PrivacyRequest.objects.select_related("created_by"), pk=pk)
+    return page(
+        request,
+        "administration/admin_rgpd_receipt.html",
+        "rgpd",
+        f"Reçu n° {receipt.pk} : {receipt.get_kind_display().lower()}",
+        receipt=receipt,
+        lines=privacy.receipt_lines(receipt.counts if isinstance(receipt.counts, dict) else {}),
+        site=SiteSettings.load(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5. Journal des consultations (administrateurs)
+# ---------------------------------------------------------------------------
+
+
+def _filtered_log(form):
+    entries = DataAccessLog.objects.select_related("user")
+    if not form.is_valid():
+        return entries.none()
+    data = form.cleaned_data
+    if data.get("agent"):
+        entries = entries.filter(user_id=int(data["agent"]))
+    if data.get("du"):
+        entries = entries.filter(at__gte=timeutils.day_bounds(data["du"])[0])
+    if data.get("au"):
+        entries = entries.filter(at__lt=timeutils.day_bounds(data["au"])[1])
+    if data.get("reference"):
+        # Un gros export ne garde que son nombre de lignes : il figure toujours dans le résultat (il contenait
+        # peut-être ce rendez-vous).
+        entries = entries.filter(
+            Q(references__contains=[data["reference"]]) | Q(kind=DataAccessLog.Kind.EXPORT, references=[])
+        )
+    return entries.order_by("-at", "-pk")
+
+
+def _log_row(entry):
+    references = entry.references if isinstance(entry.references, list) else []
+    return {
+        "entry": entry,
+        "references": references[:10],
+        "more": max(len(references) - 10, 0),
+    }
+
+
+@administrator_required
+@require_safe
+def access_log_page(request):
+    form = AccessLogFilterForm(request.GET or None)
+    if form.is_bound:
+        entries = _filtered_log(form)
+    else:
+        entries = DataAccessLog.objects.select_related("user").order_by("-at", "-pk")
+    page_obj = Paginator(entries, LOG_PAGE_SIZE).get_page(request.GET.get("page"))
+    params = request.GET.copy()
+    params.pop("page", None)
+    return page(
+        request,
+        "administration/admin_access_log.html",
+        "access_log",
+        "Journal des consultations",
+        "Qui a consulté les coordonnées des familles, quand et où. Le journal ne contient aucune coordonnée.",
+        filter_form=form,
+        rows=[_log_row(entry) for entry in page_obj],
+        page_obj=page_obj,
+        query=params.urlencode(),
+        filters=[(name, value) for name, value in params.items() if value],
+        filtered=any(value for value in params.values()),
+        retention_months=SiteSettings.load().access_log_retention_months,
+    )
+
+
+EXPORT_HEADER = ["Date et heure", "Agent", "E-mail de l'agent", "Type d'accès", "Nombre de lignes", "Rendez-vous"]
+
+
+@administrator_required
+@require_POST
+def access_log_export(request):
+    """Export CSV du journal (mêmes filtres que la page), pour le DPO. POST : un lien ne peut rien télécharger."""
+    form = AccessLogFilterForm(request.POST)
+    if not form.is_valid():
+        raise Http404("Filtres invalides.")
+    entries = _filtered_log(form)
+    total = entries.count()
+    if total > EXPORT_MAX_ROWS:
+        messages.error(request, f"Plus de {EXPORT_MAX_ROWS} lignes : choisissez une période plus courte.")
+        return redirect("administration:access_log")
+    security.log_event("access_log_exported", request, user=request.user, rows=total)
+    rows = (
+        [
+            entry.at,
+            entry.user.full_name if entry.user else "Compte supprimé",
+            entry.user.email if entry.user else "",
+            entry.get_kind_display(),
+            entry.count,
+            " ".join(entry.references) if isinstance(entry.references, list) else "",
+        ]
+        for entry in entries.iterator(chunk_size=2000)
+    )
+    name = csvutil.file_name("resco-journal-consultations", timeutils.local_today().isoformat())
+    return csvutil.csv_response(EXPORT_HEADER, rows, name)

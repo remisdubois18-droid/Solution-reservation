@@ -55,3 +55,19 @@ cd e2e && node oidc.cjs
 
 Le script crée puis supprime le compte `microsoft@demo.invalid`. Le navigateur accepte le certificat de test
 (`ignoreHTTPSErrors`) ; le serveur, lui, le vérifie avec l'autorité de test.
+
+## Politique de sécurité du contenu sans attribut `style` (chantier F)
+
+`csp.cjs` vérifie dans Chromium, contre la même base de démonstration et le même serveur que `run.cjs`, qu'aucune
+violation de CSP n'apparaît sur les pages qui affichent des valeurs calculées, et que le rendu est resté le même :
+couleurs des professeurs (accueil, disponibilités, **version intégrée dans un vrai cadre** d'un site hôte autorisé,
+servi par le script sur `http://localhost:8899`), agenda (colonnes alignées sur les en-têtes, rendez-vous à la bonne
+hauteur, légende), pastilles et aperçu de couleur de l'administration, barres des rapports, page « Mes sessions »
+(avec axe-core). Le script autorise un instant l'origine du site hôte dans les paramètres, puis la retire.
+Depuis la fusion des chantiers E, F et G, il ouvre aussi les pages de la **confirmation par e-mail** (« Vérifiez
+votre boîte e-mail » de la version intégrable, « Confirmer ma réservation » du lien personnel, puis le clic sur le
+bouton), avec axe-core, pour une réservation en attente qu'il crée puis supprime.
+
+```bash
+cd e2e && node csp.cjs
+```

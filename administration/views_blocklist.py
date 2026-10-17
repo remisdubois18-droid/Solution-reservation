@@ -24,6 +24,7 @@ from django.views.decorators.http import require_http_methods
 from administration.decorators import administrator_required
 from administration.forms_admin import AccessibleFormMixin
 from administration.views_admin import confirmation_page, log, page, posted_data
+from core import access_log
 from core.models import BlockedEmail, Booking, BulkCancellation, StaffUser
 from core.services import blocklist
 
@@ -256,6 +257,10 @@ def blocklist_from_operation(request, pk):
                     created += 1
         messages.success(request, f"Entrées ajoutées à la liste de blocage : {created}.")
         return redirect("administration:blocklist")
+    if show and addresses:
+        # Adresses de familles tirées des rendez-vous annulés : consultation (core/access_log.py).
+        references = Booking.objects.filter(pk__in=operation.cancelled_ids or []).values_list("reference", flat=True)
+        access_log.record(request, access_log.Kind.BULK, list(references), count=len(addresses))
     return page(
         request,
         "administration/admin_blocklist_operation.html",

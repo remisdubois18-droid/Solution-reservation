@@ -46,6 +46,12 @@ Ouvrez le rendez-vous (depuis l'agenda ou la liste), puis **« Déplacer »**, *
 rendez-vous »**. La famille est prévenue par e-mail pour un déplacement ou une annulation. L'annulation est
 définitive et libère le créneau. Chaque action est inscrite dans l'**historique** du rendez-vous (qui, quand, quoi).
 
+Une réservation **« En attente de confirmation »** (confirmation par e-mail activée par l'administrateur) se déplace et
+s'annule de la même façon, mais **personne n'est prévenu par e-mail** : l'adresse n'a pas encore été vérifiée et le
+professeur n'a jamais été averti. La famille confirme ensuite le nouvel horaire depuis le même lien. Pour retrouver ces
+réservations : liste « Réservations », filtre **Statut → « En attente de confirmation »**. La présence ne se note
+qu'une fois la réservation confirmée.
+
 Si le site affiche **« Ce rendez-vous a été modifié entre-temps »**, c'est qu'un collègue ou la famille l'a modifié
 pendant que votre page était ouverte : rien n'a été écrasé, vérifiez la version à jour puis recommencez.
 
@@ -96,7 +102,9 @@ Avant d'envoyer, assurez-vous de parler à la bonne personne (l'adresse e-mail d
 ### Une famille ne reçoit pas ses e-mails
 
 Vérifiez l'adresse (corrigez-la si elle est fausse, avec le droit « coordonnées »), demandez de regarder dans les
-indésirables, puis envoyez un nouveau lien. Si tous les e-mails sont concernés, prévenez l'administrateur : il voit la
+indésirables, puis envoyez un nouveau lien. Pour une réservation **en attente de confirmation**, la correction de
+l'adresse ou le nouveau lien envoie une nouvelle **demande de confirmation** ; si l'échéance est trop proche, annulez la
+réservation en attente et saisissez le rendez-vous vous-même (une saisie par un agent est toujours confirmée). Si tous les e-mails sont concernés, prévenez l'administrateur : il voit la
 file des e-mails (rubrique « E-mails » de l'administration).
 
 ## Gérer les plannings des professeurs

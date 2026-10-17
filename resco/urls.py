@@ -18,6 +18,8 @@ urlpatterns = [
     # Pages transverses.
     path("sante", core_views.health, name="health"),
     path("anti-robot/defi", core_views.antirobot_challenge, name="antirobot_challenge"),
+    # Couleurs des professeurs en feuille de style (aucun attribut « style » dans les pages : CSP).
+    path("couleurs-professeurs.css", core_views.teacher_colors_css, name="teacher_colors"),
     path("confidentialite", core_views.privacy, name="privacy"),
     path("accessibilite", core_views.accessibility, name="accessibility"),
     path("a-propos", core_views.about, name="about"),

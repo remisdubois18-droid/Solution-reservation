@@ -24,6 +24,7 @@ import datetime as dt
 import hashlib
 import logging
 import re
+import secrets
 import smtplib
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -33,10 +34,11 @@ from django.core.mail import EmailMessage, get_connection
 from django.core.management import call_command
 from django.db import Error as DatabaseLayerError
 from django.db import connection, transaction
-from django.db.models import Max, Q
+from django.db.models import F, Max, Q
 
-from core import timeutils
+from core import access_log, timeutils
 from core.models import (
+    BlockedEmail,
     Booking,
     BookingEvent,
     BulkCancellation,
@@ -47,11 +49,12 @@ from core.models import (
     SchoolClass,
     SecurityEvent,
     SiteSettings,
+    StaffSession,
     Teacher,
     UsedChallenge,
 )
 from core.security import log_event
-from core.services import mail, tokens
+from core.services import blocklist, mail, tokens
 from core.services.booking import Actor, family_can_change, record_event
 
 logger = logging.getLogger("resco.notifications")
@@ -181,6 +184,15 @@ def skip_reason(email, now):
     """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir."""
     if email.to_address.lower().endswith("@" + ANONYMIZED_DOMAIN):
         return "Adresse anonymisée : message non envoyé."
+    if email.kind == "family_confirm_request":
+        # Demande de confirmation par e-mail : inutile si la réservation n'attend plus (confirmée, annulée,
+        # expirée) ou si son échéance est passée (le minuteur l'annule à la minute).
+        booking = email.booking
+        if booking is None or booking.status != Booking.Status.PENDING or booking.anonymized_at:
+            return "Réservation confirmée ou annulée : demande de confirmation non envoyée."
+        if booking.confirm_by is not None and booking.confirm_by <= now:
+            return "Délai de confirmation dépassé : demande de confirmation non envoyée."
+        return None
     if email.kind != "family_reminder":
         return None
     booking = email.booking
@@ -553,7 +565,8 @@ def _digest_context(teacher, site, now, today):
     _, end_tomorrow = timeutils.day_bounds(tomorrow)
     bookings = list(
         Booking.objects.filter(teacher=teacher, starts_at__gte=start_today, starts_at__lt=end_tomorrow)
-        .exclude(status=Booking.Status.CANCELLED)
+        # Une réservation en attente de confirmation par e-mail n'est pas encore annoncée au professeur.
+        .exclude(status__in=[Booking.Status.CANCELLED, Booking.Status.PENDING])
         .order_by("starts_at", "pk")
     )
 
@@ -593,10 +606,21 @@ def _recent_changes(teacher, now):
     if previous is not None and previous > since:
         since = min(previous, now)
 
-    actions = [BookingEvent.Action.CREATED, BookingEvent.Action.MOVED, BookingEvent.Action.CANCELLED]
+    actions = [
+        BookingEvent.Action.CREATED,
+        BookingEvent.Action.MOVED,
+        BookingEvent.Action.CANCELLED,
+        BookingEvent.Action.CONFIRMED,
+    ]
     events = (
         BookingEvent.objects.select_related("booking", "booking__teacher")
         .filter(at__gt=since, at__lte=now, action__in=actions, booking__anonymized_at__isnull=True)
+        # Confirmation par e-mail : une réservation jamais confirmée n'a jamais été annoncée au professeur (rien à
+        # dire de sa création, de son déplacement ni de son annulation) ; pour une réservation confirmée, la
+        # « nouvelle réservation » est sa confirmation, pas sa création.
+        .exclude(booking__confirm_by__isnull=False, booking__confirmed_at__isnull=True)
+        .exclude(action=BookingEvent.Action.CREATED, booking__confirm_by__isnull=False)
+        .exclude(action=BookingEvent.Action.MOVED, booking__confirmed_at__gt=F("at"))
         # Un déplacement vers un AUTRE professeur concerne aussi celui qui perd le rendez-vous.
         .filter(
             Q(booking__teacher=teacher)
@@ -610,6 +634,9 @@ def _recent_changes(teacher, now):
         if event.action == BookingEvent.Action.CREATED:
             label = "Nouvelle réservation"
             detail = _when(event.changes.get("starts_at") or booking.starts_at)
+        elif event.action == BookingEvent.Action.CONFIRMED:
+            label = "Nouvelle réservation"
+            detail = _when(booking.starts_at)
         elif event.action == BookingEvent.Action.CANCELLED:
             label = "Annulation"
             detail = _when(booking.starts_at)
@@ -645,6 +672,11 @@ def _when(value):
 ANONYMIZED_NAME = "Anonymisé"
 ERASED = "[effacé]"
 OLD_MAIL_DAYS = 90  # messages envoyés, annulés ou en échec : supprimés après ce délai
+# Réservations en ligne jamais confirmées par e-mail puis annulées (délai dépassé, ou annulées par un agent) :
+# anonymisées après ce délai, sans attendre la durée de conservation générale. L'adresse n'a jamais été vérifiée
+# (robot, faute de frappe, adresse d'un tiers) : on ne la garde que le temps de repérer un abus et, au besoin, de
+# la bloquer (EF-24).
+UNCONFIRMED_RETENTION_DAYS = 30
 RATE_LIMIT_DAYS = 2  # compteurs de limitation de débit
 
 # Dans l'historique d'un rendez-vous, seules ces rubriques sont conservées telles quelles : ce sont des
@@ -670,7 +702,13 @@ class PurgeReport:
     rate_limits: int = 0  # compteurs de limitation de débit supprimés
     challenges: int = 0  # défis anti-robot expirés supprimés
     old_emails: int = 0  # anciens e-mails de la file supprimés
+    access_logs: int = 0  # entrées du journal des consultations supprimées (core/access_log.py)
     references: list = field(default_factory=list)  # références des rendez-vous anonymisés (option --verbose)
+    # Effacement à la demande seulement (erase_personal_data) :
+    cancelled: int = 0  # rendez-vous à venir annulés avant l'anonymisation
+    notices: int = 0  # e-mails « rendez-vous annulés » mis en file pour la famille
+    blocked_entries: int = 0  # entrées de la liste de blocage retirées
+    bulk_criteria: int = 0  # annulations en masse dont le critère « adresse » a été effacé
     locked: bool = False
     dry_run: bool = False
 
@@ -685,6 +723,7 @@ class PurgeReport:
             "rate_limits": self.rate_limits,
             "challenges": self.challenges,
             "old_emails": self.old_emails,
+            "access_logs": self.access_logs,
         }
 
 
@@ -737,10 +776,13 @@ def purge_old_data(*, dry_run=False, now=None):
             return report
         with dry_run_guard(dry_run):
             _anonymize_old_bookings(report, now, site.retention_months)
+            _anonymize_unconfirmed_bookings(report, now, site.retention_months)
             _delete_old_logs(report, now, site)
         if not dry_run:
             # Sessions expirées : identifiants de session, secrets d'activation de double authentification abandonnés.
             call_command("clearsessions")
+            # Trace des sessions d'agents dont la session n'existe plus (limite de sessions simultanées, chantier F).
+            StaffSession.purge_closed()
             logger.info("purge_data : %s", report.counters())
             log_event("purge_data", **report.counters())
     return report
@@ -758,6 +800,27 @@ def _anonymize_old_bookings(report, now, retention_months):
         with transaction.atomic():
             booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
             if booking is None:  # déjà anonymisé par une exécution concurrente
+                continue
+            _anonymize_booking(booking, report, now, retention_months)
+
+
+def _anonymize_unconfirmed_bookings(report, now, retention_months):
+    """Réservations jamais confirmées et annulées depuis plus de UNCONFIRMED_RETENTION_DAYS jours (voir ce délai)."""
+    ids = list(
+        Booking.objects.filter(
+            anonymized_at__isnull=True,
+            status=Booking.Status.CANCELLED,
+            confirm_by__isnull=False,
+            confirmed_at__isnull=True,
+            cancelled_at__lt=now - dt.timedelta(days=UNCONFIRMED_RETENTION_DAYS),
+        )
+        .order_by("cancelled_at", "pk")
+        .values_list("pk", flat=True)
+    )
+    for booking_id in ids:
+        with transaction.atomic():
+            booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
+            if booking is None:
                 continue
             _anonymize_booking(booking, report, now, retention_months)
 
@@ -800,6 +863,10 @@ def _anonymize_booking(booking, report, now, retention_months):
         dedupe_key__startswith=f"digest:{booking.teacher_id}:",
         status=OutboundEmail.Status.PENDING,
     ).update(status=OutboundEmail.Status.CANCELLED, body_text=SENT_BODY)
+    # Ceux en échec définitif gardaient aussi leur texte (et donc le nom de l'élève) : effacé.
+    OutboundEmail.objects.filter(
+        kind=DIGEST_KIND, dedupe_key__startswith=f"digest:{booking.teacher_id}:", status=OutboundEmail.Status.FAILED
+    ).update(body_text=SENT_BODY)
 
     changed = []
     for event in BookingEvent.objects.filter(booking=booking):
@@ -824,27 +891,58 @@ class ErasureError(Exception):
     """Effacement refusé (rien n'est modifié)."""
 
 
-def erase_personal_data(*, reference=None, email=None, cancel_future=False, now=None):
+def erasure_queryset(*, reference=None, email=None):
+    """Rendez-vous visés par un effacement : par référence (un seul) ou par adresse e-mail (toute la famille).
+
+    Seule définition de la sélection : la commande, la page d'aperçu de l'administration et l'exécution
+    l'utilisent toutes (aucune duplication). Les rendez-vous déjà anonymisés ne sont jamais sélectionnés.
+    """
+    queryset = Booking.objects.filter(anonymized_at__isnull=True)
+    if reference:
+        return queryset.filter(reference=reference.strip().upper())
+    return queryset.filter(email=(email or "").strip().lower())
+
+
+# E-mail envoyé à la famille quand l'effacement annule ses rendez-vous à venir (option `notify_family`).
+# Il n'est lié à aucun rendez-vous (ceux-ci vont être anonymisés) et la purge nocturne le supprime dès qu'il
+# n'est plus en attente (`_delete_old_logs`) : l'adresse ne survit pas à l'effacement plus que nécessaire.
+ERASURE_NOTICE_KIND = "family_erasure"
+
+
+def erase_personal_data(
+    *,
+    reference=None,
+    email=None,
+    cancel_future=False,
+    notify_family=False,
+    remove_blocklist=False,
+    request=None,
+    request_number="",
+    expected_references=None,
+    now=None,
+):
     """Droit à l'effacement (RGPD art. 17) : anonymise tout de suite, sans attendre l'échéance de conservation.
 
     On désigne les rendez-vous soit par leur référence, soit par l'adresse e-mail de contact (toutes les
     réservations de la famille). Un rendez-vous encore à venir n'est effacé que si `cancel_future` est
-    vrai : il est alors annulé SANS e-mail (l'adresse va disparaître) avant l'anonymisation.
+    vrai : il est alors annulé avant l'anonymisation, SANS e-mail par défaut (l'adresse va disparaître), ou avec
+    un seul e-mail récapitulatif si `notify_family` est vrai (page de l'administration).
+    `remove_blocklist` (recherche par adresse seulement) : retire aussi l'adresse de la liste de blocage (EF-24).
+    `request` et `request_number` (page de l'administration) : auteur et numéro de la demande, pour le journal.
+    `expected_references` (page de l'administration) : les rendez-vous montrés à l'aperçu ; si la sélection
+    verrouillée en diffère (réservation faite entre-temps), rien n'est effacé (ErasureError).
     Renvoie un PurgeReport. Aucune donnée personnelle n'est écrite dans le journal.
     """
     if bool(reference) == bool(email):
         raise ErasureError("Indiquez soit une référence de rendez-vous, soit une adresse e-mail.")
     now = _now(now)
     site = SiteSettings.load()
-    queryset = Booking.objects.filter(anonymized_at__isnull=True)
-    queryset = queryset.filter(reference=reference.strip().upper()) if reference else queryset.filter(
-        email=email.strip().lower()
-    )
-    ids = list(queryset.order_by("starts_at", "pk").values_list("pk", flat=True))
+    selection = erasure_queryset(reference=reference, email=email)
+    ids = list(selection.order_by("starts_at", "pk").values_list("pk", flat=True))
     if not ids:
         raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
     upcoming = list(
-        Booking.objects.filter(pk__in=ids, status=Booking.Status.CONFIRMED, ends_at__gt=now).values_list(
+        Booking.objects.filter(pk__in=ids, status__in=Booking.UPCOMING_STATUSES, ends_at__gt=now).values_list(
             "reference", flat=True
         )
     )
@@ -859,10 +957,25 @@ def erase_personal_data(*, reference=None, email=None, cancel_future=False, now=
         # Verrouiller les rendez-vous un à un par date pourrait interbloquer avec une annulation en masse.
         teacher_ids = Booking.objects.filter(pk__in=ids).values_list("teacher_id", flat=True).distinct()
         list(Teacher.objects.select_for_update().filter(pk__in=list(teacher_ids)).order_by("pk"))
-        list(Booking.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("pk"))
+        locked = list(Booking.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("pk"))
+        # Sélection relue APRÈS les verrous : une réservation faite entre-temps (chez un autre professeur, par
+        # exemple) n'est jamais laissée de côté en silence, ni effacée sans avoir été vue à l'aperçu.
+        current = set(selection.order_by().values_list("reference", flat=True))
+        if expected_references is not None:
+            if current != set(expected_references) or {b.reference for b in locked} != set(expected_references):
+                raise ErasureError("La situation a changé depuis l'aperçu : rien n'a été effacé.")
+        elif current - {b.reference for b in locked}:
+            raise ErasureError("Une réservation vient d'être faite pour cette demande : relancez l'effacement.")
+        notices = {}  # adresse → rendez-vous annulés (option notify_family)
         for booking_id in ids:
-            booking = Booking.objects.select_for_update().get(pk=booking_id)
-            if booking.status == Booking.Status.CONFIRMED and booking.ends_at > now:
+            booking = Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
+            if booking.anonymized_at is not None:  # anonymisé entre la sélection et le verrou (purge, autre agent)
+                continue
+            # Rendez-vous à venir : confirmé, ou en attente de confirmation par e-mail (EF-27) ; tous deux annulés.
+            if booking.status in Booking.UPCOMING_STATUSES and booking.ends_at > now:
+                # Réservation en attente de confirmation : adresse jamais vérifiée, aucun e-mail (comme une annulation
+                # par un agent, core.services.booking).
+                unverified = booking.status == Booking.Status.PENDING
                 booking.status = Booking.Status.CANCELLED
                 booking.cancelled_at = now
                 booking.version += 1
@@ -873,21 +986,70 @@ def erase_personal_data(*, reference=None, email=None, cancel_future=False, now=
                     BookingEvent.Action.CANCELLED,
                     {"motif": "[effacé]"},
                 )
+                report.cancelled += 1
+                if notify_family and booking.email and not unverified:
+                    notices.setdefault(booking.email, []).append(_notice_line(booking))
             _anonymize_booking(booking, report, now, site.retention_months)
+        if not report.bookings:
+            raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
+        # Journal de sécurité : l'adresse IP de la FAMILLE (réservation, déplacement, annulation par lien) est
+        # rattachée au rendez-vous ; elle est effacée. Les événements d'agents (compte renseigné) gardent la leur.
+        SecurityEvent.objects.filter(user__isnull=True, detail__booking__in=ids).update(ip=None)
+        for address, lines in notices.items():
+            _queue_erasure_notice(address, lines, site)
+            report.notices += 1
         if email:
-            _erase_bulk_criteria(email)
-        log_event("erase_personal_data", bookings=report.bookings, cancelled_future=len(upcoming))
+            report.bulk_criteria = _erase_bulk_criteria(email)
+            if remove_blocklist:
+                report.blocked_entries = blocked_address_entries(email).delete()[0]
+        detail = {"bookings": report.bookings, "cancelled_future": report.cancelled}
+        if request_number:
+            detail.update(
+                request_number=request_number,
+                notified=report.notices,
+                unblocked=report.blocked_entries,
+                search_by="reference" if reference else "email",
+            )
+        log_event("erase_personal_data", request, user=getattr(request, "user", None), **detail)
     return report
 
 
+def blocked_address_entries(email):
+    """Entrées « adresse » de la liste de blocage qui portent sur cette adresse (forme canonique, EF-24)."""
+    canonical = blocklist.canonical_address(email)
+    if not canonical:
+        return BlockedEmail.objects.none()
+    return BlockedEmail.objects.filter(kind=BlockedEmail.Kind.ADDRESS, value=canonical)
+
+
+def _notice_line(booking):
+    """Une ligne de l'e-mail d'annulation : date, heure et professeur, jamais le nom de l'élève."""
+    local_start = timeutils.to_local(booking.starts_at)
+    return {
+        "day_label": timeutils.format_day(local_start.date()),
+        "start_label": timeutils.format_time(booking.starts_at),
+        "end_label": timeutils.format_time(booking.ends_at),
+        "teacher": booking.teacher.display_name,
+    }
+
+
+def _queue_erasure_notice(address, lines, site):
+    context = {"site": site, "site_url": settings.RESCO_SITE_URL, "lines": lines}
+    # Clé aléatoire : l'e-mail n'est rattaché à aucun rendez-vous, et un même effacement ne peut pas être rejoué
+    # (les rendez-vous sont anonymisés dans cette même transaction).
+    mail.enqueue(ERASURE_NOTICE_KIND, address, context, f"{ERASURE_NOTICE_KIND}:{secrets.token_hex(16)}")
+
+
 def _erase_bulk_criteria(email):
-    """Retire l'adresse des critères des annulations en masse (EF-23) qui la citent."""
+    """Retire l'adresse des critères des annulations en masse (EF-23) qui la citent. Renvoie leur nombre."""
     line = BulkCancellation.EMAIL_CRITERION + email.strip().lower()
-    for operation in BulkCancellation.objects.filter(criteria__contains=[line]):
+    operations = list(BulkCancellation.objects.filter(criteria__contains=[line]))
+    for operation in operations:
         operation.criteria = [
             BulkCancellation.EMAIL_CRITERION + "[effacée]" if item == line else item for item in operation.criteria
         ]
         operation.save(update_fields=["criteria"])
+    return len(operations)
 
 
 def _delete_old_logs(report, now, site):
@@ -901,11 +1063,14 @@ def _delete_old_logs(report, now, site):
         window_start__lt=now - dt.timedelta(days=RATE_LIMIT_DAYS)
     ).delete()[0]
     report.challenges = UsedChallenge.objects.filter(expires_at__lt=now).delete()[0]
+    report.access_logs = access_log.purge_old_entries(months_before(now, site.access_log_retention_months))
     # Un récapitulatif cite des noms d'élèves mais n'est lié à aucun rendez-vous : on ne le garde jamais plus
     # longtemps que les données personnelles elles-mêmes. Le seuil est donc le plus récent des deux délais
     # (90 jours, ou durée de conservation si elle est plus courte).
     mail_cutoff = max(now - dt.timedelta(days=OLD_MAIL_DAYS), months_before(now, site.retention_months))
-    old_emails = OutboundEmail.objects.exclude(status=OutboundEmail.Status.PENDING).filter(created_at__lt=mail_cutoff)
+    old_emails = OutboundEmail.objects.exclude(status=OutboundEmail.Status.PENDING).filter(
+        Q(created_at__lt=mail_cutoff) | Q(kind=ERASURE_NOTICE_KIND)
+    )
     report.old_emails = old_emails.delete()[0]
 
 

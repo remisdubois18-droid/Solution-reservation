@@ -22,6 +22,9 @@ _PATTERNS = [
     ),
     # Retour du fournisseur d'identité : le code d'autorisation et le « state » sont dans les paramètres.
     (re.compile(r"(/gestion/connexion-oidc/retour)\?\S*"), r"\1?***"),
+    # Page « merci » de la version intégrable : jeton signé de la réservation (?r=…, 10 minutes), qui donne aussi
+    # accès à la page « Vérifiez votre boîte e-mail » (adresse de la famille, nouvel envoi).
+    (re.compile(r"(/integre/merci/[^?\s]*)\?\S*"), r"\1?***"),
 ]
 
 

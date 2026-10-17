@@ -1,0 +1,88 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Extrait des données d'une personne (droit d'accès, RGPD art. 15), produit par administration/privacy.extract. Page à
+imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (seul le reçu l'est).
+{% endcomment %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
+{% block admin_content %}
+  <section class="panel panel-padded rgpd-extract-section" aria-labelledby="titre-extrait">
+    <h2 id="titre-extrait">{{ data.demande.etablissement }} · {{ data.demande.service }}</h2>
+    <p class="rgpd-print-hint">Relisez les textes libres (motifs saisis par les agents) avant l'envoi&nbsp;: ils peuvent citer un tiers. Imprimez cette page ou enregistrez-la en PDF (Ctrl+P) pour la joindre à la réponse. Elle contient des données personnelles&nbsp;: ne la laissez pas sur un poste partagé. Reçu n°&nbsp;{{ receipt.pk }}.</p>
+    <dl class="summary-list">
+      <div><dt>Demande</dt><dd>{{ data.demande.numero }}</dd></div>
+      <div><dt>Produit le</dt><dd>{{ receipt.created_at|local_day }} à {{ receipt.created_at|local_time }}</dd></div>
+      <div><dt>Recherche par</dt><dd>{{ data.demande.recherche }}</dd></div>
+      {% if data.demande.autres_rendez_vous_meme_adresse %}<div><dt>Attention</dt><dd>{{ data.demande.autres_rendez_vous_meme_adresse }} autre{{ data.demande.autres_rendez_vous_meme_adresse|pluralize }} rendez-vous de la même adresse ne figure{{ data.demande.autres_rendez_vous_meme_adresse|pluralize:"nt" }} pas dans cet extrait&nbsp;: recherchez par adresse pour un extrait complet.</dd></div>{% endif %}
+      <div><dt>Conservation</dt><dd>Données d'un rendez-vous&nbsp;: {{ data.conservation.donnees_personnelles_mois }}&nbsp;mois après sa date, puis anonymisées. Sauvegardes&nbsp;: {{ data.conservation.sauvegardes_jours }}&nbsp;jours au plus.</dd></div>
+    </dl>
+  </section>
+
+  {% for item in data.rendez_vous %}
+    <section class="panel panel-padded rgpd-extract-section" aria-labelledby="titre-rdv-{{ forloop.counter }}">
+      <h2 id="titre-rdv-{{ forloop.counter }}">Rendez-vous {{ item.reference }}</h2>
+      <dl class="summary-list">
+        <div><dt>Professeur</dt><dd>{{ item.professeur }}</dd></div>
+        <div><dt>Début</dt><dd>{{ item.debut }}</dd></div>
+        <div><dt>Fin</dt><dd>{{ item.fin }}</dd></div>
+        <div><dt>Statut</dt><dd>{{ item.statut }}</dd></div>
+        <div><dt>Réservé par</dt><dd>{{ item.origine }}</dd></div>
+        <div><dt>Élève</dt><dd>{{ item.prenom_eleve }} {{ item.nom_eleve }}</dd></div>
+        <div><dt>Instrument</dt><dd>{{ item.instrument }}</dd></div>
+        <div><dt>Classe</dt><dd>{{ item.classe|default:"non renseignée" }}</dd></div>
+        <div><dt>E-mail de contact</dt><dd class="break-anywhere">{{ item.email }}</dd></div>
+        <div><dt>Téléphone</dt><dd>{{ item.telephone|default:"non renseigné" }}</dd></div>
+        <div><dt>Créé le</dt><dd>{{ item.cree_le }}</dd></div>
+        <div><dt>Modifié le</dt><dd>{{ item.modifie_le }}</dd></div>
+        {% if item.annule_le %}<div><dt>Annulé le</dt><dd>{{ item.annule_le }}</dd></div>{% endif %}
+        {% if item.motif_annulation %}<div><dt>Motif d'annulation</dt><dd>{{ item.motif_annulation }}</dd></div>{% endif %}
+        {% if item.a_confirmer_avant %}<div><dt>À confirmer par e-mail avant le</dt><dd>{{ item.a_confirmer_avant }}</dd></div>{% endif %}
+        {% if item.a_confirmer_avant %}<div><dt>Confirmé par la famille le</dt><dd>{{ item.confirme_le|default:"jamais confirmé" }}</dd></div>{% endif %}
+      </dl>
+      {% if item.historique %}
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Historique du rendez-vous {{ item.reference }}">
+          <table>
+            <caption>Historique du rendez-vous {{ item.reference }}</caption>
+            <thead><tr><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Auteur</th><th scope="col">Valeurs</th></tr></thead>
+            <tbody>
+              {% for event in item.historique %}
+                <tr>
+                  <th scope="row" class="cell-nowrap">{{ event.date }}</th>
+                  <td>{{ event.action }}</td>
+                  <td>{{ event.auteur }}</td>
+                  <td>{% for line in event.lignes %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </section>
+  {% endfor %}
+
+  <section class="panel panel-padded rgpd-extract-section" aria-labelledby="titre-autres">
+    <h2 id="titre-autres">E-mails, liens personnels et liste de blocage</h2>
+    {% if data.emails %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="E-mails">
+        <table>
+          <caption>E-mails préparés pour ces rendez-vous (le texte d'un e-mail envoyé n'est pas conservé)</caption>
+          <thead><tr><th scope="col">Objet</th><th scope="col">État</th><th scope="col">Créé le</th><th scope="col">Envoyé le</th></tr></thead>
+          <tbody>
+            {% for email in data.emails %}
+              <tr><th scope="row">{{ email.objet }}</th><td>{{ email.statut }}</td><td>{{ email.cree_le }}</td><td>{{ email.envoye_le|default:"—" }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>Aucun e-mail conservé.</p>
+    {% endif %}
+    <p>Liens personnels&nbsp;: {% for link in data.liens_personnels %}créé le {{ link.cree_le }}{% if link.revoque_le %}, révoqué le {{ link.revoque_le }}{% endif %}{% if link.utilise_le %}, utilisé le {{ link.utilise_le }}{% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% empty %}aucun{% endfor %}.</p>
+    <p>Consultations de ces coordonnées par les agents du conservatoire&nbsp;: {% for item in data.consultations %}{{ item.date }} ({{ item.type|lower }}){% if not forloop.last %}&nbsp;; {% endif %}{% empty %}aucune{% endfor %}.</p>
+    <p>Liste de blocage&nbsp;: {% for entry in data.liste_de_blocage %}{{ entry.valeur }}, depuis le {{ entry.date }}{% if entry.motif %} (motif&nbsp;: {{ entry.motif }}){% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% empty %}l'adresse n'y figure pas{% endfor %}.</p>
+  </section>
+
+  <div class="button-row">
+    <a class="button secondary" href="{% url 'administration:rgpd_receipt' receipt.pk %}">Voir le reçu</a>
+    <a class="button secondary" href="{% url 'administration:rgpd' %}">Retour aux données personnelles</a>
+  </div>
+{% endblock %}

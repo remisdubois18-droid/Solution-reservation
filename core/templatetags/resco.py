@@ -1,9 +1,10 @@
 """Balises de gabarits communes (chargées automatiquement dans tous les gabarits)."""
 
 from django import template
+from django.urls import reverse
 from django.utils.html import format_html
 
-from core import timeutils
+from core import teacher_colors, timeutils
 
 register = template.Library()
 
@@ -33,6 +34,7 @@ ICON_PATHS = {
     "eye": "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7m10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
     "logout": "M9 3H4v18h5m6-15 6 6-6 6m-6-6h12",
     "block": "M5.6 5.6l12.8 12.8M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    "screen": "M3 4h18v12H3zM8 20h8M12 16v4",
 }
 
 
@@ -79,3 +81,18 @@ def weekday_name(value):
 @register.filter
 def month_name(value):
     return timeutils.MONTH_NAMES[value.month - 1]
+
+
+@register.simple_tag
+def teacher_colors_stylesheet():
+    """Lien vers la feuille des couleurs des professeurs (core/teacher_colors.py), à placer dans l'en-tête des pages
+    qui affichent ces couleurs. L'adresse porte la version du contenu : le navigateur peut la garder en cache."""
+    return format_html(
+        '<link rel="stylesheet" href="{}?v={}">', reverse("teacher_colors"), teacher_colors.version()
+    )
+
+
+@register.filter
+def teacher_color_class(teacher_id):
+    """Classe de la couleur d'un professeur : {{ teacher.pk|teacher_color_class }} → « teacher-color-12 »."""
+    return teacher_colors.class_name(teacher_id)

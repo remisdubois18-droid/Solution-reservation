@@ -44,6 +44,8 @@
       <li><a class="quick-link" href="{% url 'administration:embed' %}">{% icon "arrow" %}<span><strong>Intégration</strong><span>Le code à coller pour afficher la réservation sur un autre site.</span></span></a></li>
       <li><a class="quick-link" href="{% url 'administration:mail' %}">{% icon "mail" %}<span><strong>File des e-mails</strong><span>Suivre, renvoyer ou annuler les messages.</span></span></a></li>
       <li><a class="quick-link" href="{% url 'administration:security' %}">{% icon "lock" %}<span><strong>Journal de sécurité</strong><span>Connexions, échecs et changements de droits.</span></span></a></li>
+      <li><a class="quick-link" href="{% url 'administration:access_log' %}">{% icon "eye" %}<span><strong>Journal des consultations</strong><span>Qui a consulté les coordonnées des familles, et quand.</span></span></a></li>
+      {% if request.user.contacts_scope == "all" %}<li><a class="quick-link" href="{% url 'administration:rgpd' %}">{% icon "info" %}<span><strong>Données personnelles (RGPD)</strong><span>Effacement ou extrait des données d'une famille, à sa demande.</span></span></a></li>{% endif %}
     </ul>
   </section>
 {% endblock %}

@@ -1,0 +1,34 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Reçu d'une demande RGPD traitée (PrivacyRequest) : à imprimer pour le dossier du DPO. Aucune donnée personnelle de
+la famille : numéro de la demande, agent, date, critère utilisé (jamais sa valeur), nombres, références anonymisées.
+{% endcomment %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
+{% block admin_content %}
+  <section class="panel panel-padded" aria-labelledby="titre-recu">
+    <h2 id="titre-recu">{{ site.organization_name }} · {{ site.service_name }}</h2>
+    <p class="rgpd-print-hint">Pour le dossier&nbsp;: imprimez cette page ou enregistrez-la en PDF avec la commande «&nbsp;Imprimer&nbsp;» de votre navigateur (Ctrl+P). Le menu n'est pas imprimé.</p>
+    <dl class="summary-list">
+      <div><dt>Reçu</dt><dd>n°&nbsp;{{ receipt.pk }}</dd></div>
+      <div><dt>Type de demande</dt><dd>{{ receipt.get_kind_display }}</dd></div>
+      <div><dt>Numéro de la demande</dt><dd>{{ receipt.request_number }}</dd></div>
+      <div><dt>Traitée le</dt><dd>{{ receipt.created_at|local_day }} à {{ receipt.created_at|local_time }}</dd></div>
+      <div><dt>Traitée par</dt><dd>{{ receipt.created_by_name|default:"Compte supprimé" }}{% if receipt.created_by %} ({{ receipt.created_by.email }}){% endif %}</dd></div>
+      <div><dt>Recherche par</dt><dd>{{ receipt.get_search_by_display }}</dd></div>
+      {% for label, value in lines %}
+        <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+      {% endfor %}
+      <div><dt>Références des rendez-vous</dt><dd>{% for reference in receipt.references %}{{ reference }}{% if not forloop.last %}, {% endif %}{% empty %}aucune{% endfor %}</dd></div>
+    </dl>
+    {% if receipt.kind == "erasure" %}
+      <p>Les rendez-vous ci-dessus ont été <strong>anonymisés</strong> dans l'application&nbsp;: nom, prénom, e-mail, téléphone et motif d'annulation remplacés, liens personnels et e-mails liés supprimés, valeurs personnelles de l'historique effacées. Seules subsistent des informations de planning et de statistiques qui ne permettent plus d'identifier l'élève ou sa famille.</p>
+      <p><strong>Sauvegardes</strong>&nbsp;: les copies de sauvegarde faites avant cette date contiennent encore les données jusqu'à leur suppression automatique, au plus tard 35&nbsp;jours après leur création (copie externe&nbsp;: selon la durée fixée avec la DSI). Si une sauvegarde antérieure est restaurée, cet effacement doit être refait pour chacune des références ci-dessus&nbsp;: gardez ce reçu au dossier, hors de l'application (la restauration l'effacerait aussi).</p>
+    {% else %}
+      <p>Un extrait des données a été produit pour répondre à la demande d'accès. Il n'est pas conservé par l'application&nbsp;: seul ce reçu l'est.</p>
+    {% endif %}
+    <p class="field-help">Ce reçu ne contient ni nom ni coordonnée de la famille. Les références et le numéro de la demande restent des données pseudonymes&nbsp;: rangez-le avec le dossier du DPO.</p>
+    <div class="button-row">
+      <a class="button secondary" href="{% url 'administration:rgpd' %}">Retour aux données personnelles</a>
+    </div>
+  </section>
+{% endblock %}

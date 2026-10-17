@@ -68,6 +68,8 @@
     };
 
     if (colorInput) {
+      // Propriété CSSOM (autorisée par la CSP, contrairement à un attribut style) : couleur saisie dès le chargement.
+      showSwatch();
       showContrast();
       // L'annonce vocale n'est activée qu'après l'affichage initial, pour ne pas lire le message au chargement.
       message.setAttribute('aria-live', 'polite');

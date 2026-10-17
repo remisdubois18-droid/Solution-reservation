@@ -14,9 +14,9 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
-from core import security, timeutils
+from core import access_log, security, teacher_colors, timeutils
 from core.models import Booking, PersonalLink, StaffUser, Teacher
-from staff.agenda import build_week, safe_color, week_label
+from staff.agenda import build_week, week_label
 from staff.common import (
     get_visible_booking,
     message_page,
@@ -91,7 +91,8 @@ def agenda(request):
     grid = build_week(rows, monday, today)
 
     shown_teacher_ids = {row.teacher_id for row in rows}
-    legend = [(t.display_name, safe_color(t.color)) for t in teachers if t.pk in shown_teacher_ids]
+    # Couleur de chaque professeur : classe de la feuille /couleurs-professeurs.css (core/teacher_colors.py).
+    legend = [(t.display_name, teacher_colors.class_name(t.pk)) for t in teachers if t.pk in shown_teacher_ids]
 
     def query(week, mode_value=mode):
         return agenda_query(week, teacher_id, show_cancelled, mode_value)
@@ -162,6 +163,7 @@ def status_filter(value, now):
         "honore": Q(status=Booking.Status.ATTENDED),
         "absent": Q(status=Booking.Status.ABSENT),
         "annule": Q(status=Booking.Status.CANCELLED),
+        "en_attente": Q(status=Booking.Status.PENDING),
     }
     return conditions.get(value)
 
@@ -210,6 +212,8 @@ def bookings(request):
 
     page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
     rows = [make_row(booking, snapshot, now, with_contacts=True) for booking in page.object_list]
+    # Journal des consultations (core/access_log.py) : une ligne pour la page, si des coordonnées y sont affichées.
+    access_log.record_rows(request, access_log.Kind.LIST, rows)
 
     def query_string(**changes):
         params = {key: value for key, value in dict(data.items()).items() if key != "page" and value}
@@ -250,13 +254,14 @@ def bookings(request):
 def action_flags(row, now):
     """Actions proposées pour ce rendez-vous (l'agent doit en plus passer le contrôle des droits du serveur)."""
     managed = row.can_manage and not row.anonymized
-    confirmed = row.status == Booking.Status.CONFIRMED
+    # Une réservation en attente de confirmation par e-mail se déplace et s'annule comme une réservation confirmée.
+    confirmed = row.status in Booking.UPCOMING_STATUSES
     return {
         "edit": managed and row.is_editable,
         "move": managed and confirmed and row.starts_at > now,
         "cancel": managed and confirmed,
         # La présence ne se renseigne qu'une fois le rendez-vous commencé.
-        "attendance": managed and row.is_editable and row.starts_at <= now,
+        "attendance": managed and row.is_editable and row.status != Booking.Status.PENDING and row.starts_at <= now,
         "link": managed and row.is_editable,
     }
 
@@ -268,6 +273,7 @@ def booking_detail(request, pk):
     booking = get_visible_booking(request, pk)
     now = timeutils.now()
     row = make_row(booking, snapshot, now, with_contacts=True)
+    access_log.record_rows(request, access_log.Kind.DETAIL, [row])  # seulement si les coordonnées sont affichées
     next_url = next_url_of(request)
     from_list = next_url.startswith(reverse("staff:bookings"))
 

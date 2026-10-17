@@ -19,10 +19,37 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > même pas chargée (vérifié par des tests). Elle ne s'active qu'après l'accord écrit de la DSI et du RSSI (porte G0
 > de `docs/cadrage/05-connexion-annuaire.md`, guide `docs/exploitation/annuaire-ldap.md`). Les migrations s'appliquent
 > dans l'ordre `0002` (annuaire), `0003` (annulation en masse et liste de blocage), `0004` (sécurité des comptes des
-> agents) puis `0005` (connexion par le compte Microsoft, inactive tant que `RESCO_OIDC_ISSUER` est vide).
+> agents), `0005` (connexion par le compte Microsoft, inactive tant que `RESCO_OIDC_ISSUER` est vide), `0006`
+> (journal des consultations et reçus des demandes RGPD), `0007` (sessions simultanées des agents) puis `0008`
+> (confirmation par e-mail des réservations, désactivée par défaut).
 
 ### Ajouté
 
+- **Données personnelles (RGPD) dans l'administration** (EF-25, limite n° 8 de `docs/securite/mesures.md`) : page
+  « Données personnelles (RGPD) », réservée aux administrateurs ayant l'habilitation « toutes les coordonnées ».
+  Recherche par référence de rendez-vous ou adresse e-mail exacte (en POST, limitée à 30 par heure), aperçu sans effet
+  (rendez-vous passés et à venir, historique, liens personnels, e-mails en file, liste de blocage, annulations en
+  masse), **effacement** après confirmation (numéro de dossier au format contraint, case cochée, choix pour les
+  rendez-vous à venir : annulés sans e-mail ou avec un e-mail récapitulatif sans le nom de l'élève, retrait facultatif
+  de la liste de blocage) et **double authentification de moins de 5 minutes** (code ressaisi, anti-rejeu). Exécution
+  par le service de la commande `erase_personal_data` ; **reçu** imprimable sans nom ni coordonnée, gardé pour le DPO ;
+  **extrait du droit d'accès** (page lisible ou JSON). La page rappelle que les sauvegardes ne sont pas effacées.
+- **Journal des consultations** (EF-26, limite n° 7) : une ligne par affichage des coordonnées d'une famille (fiche,
+  modification, liste des réservations, annulation en masse, blocage depuis une annulation, export complet, file des
+  e-mails, pages RGPD) avec l'agent, la date, le type d'accès et les références, jamais la donnée. Page
+  « Journal des consultations » (administrateurs) filtrable par agent, période et référence, export CSV pour le DPO ;
+  purge nocturne après une durée réglable dans les paramètres (12 mois par défaut, à valider par le DPO).
+
+- **Limite de sessions simultanées par agent et page « Mes sessions »** (chantier F, ENF-04, limite n° 5 de
+  `mesures.md`) : au plus 3 sessions ouvertes par agent (réglable de 1 à 10, « Paramètres », section « Sécurité de
+  l'espace agents ») ; à la connexion de trop, la plus ancienne est fermée (jamais la nouvelle refusée), événement
+  `session_limit_closed`. Les trois modes de connexion sont concernés. Page « Mes sessions » (icône d'écran) : date,
+  dernière activité, appareil approximatif, adresse masquée ; fermer une autre session ou toutes les autres
+  (`session_closed`).
+- **Scan de sécurité automatique OWASP ZAP** (mode « baseline », passif) dans l'intégration continue (tâche
+  `scan-zap`) : application en recette derrière le vrai nginx, données de démonstration ; règles versionnées
+  (`scripts/zap/regles.conf`), toute alerte non acceptée fait échouer la tâche. Relançable par la DSI contre la
+  recette : `docs/exploitation/scan-securite.md`.
 - **Licence et propriété du code** (ENF-02) : licence d'utilisation gratuite propriétaire (`LICENSE`,
   `LicenseRef-Resco-Usage-Collectivite`, ni libre ni cédée) et projet de convention avec la collectivité
   (`docs/juridique/`), à faire relire par le service juridique et à signer avant la mise en production ;
@@ -109,8 +136,32 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `docs/exploitation/signature.md`. Vérificateur à lancer depuis la version installée, avant de décompresser
   une nouvelle archive : `scripts/verify_release.sh` (raccourci `resco-verifier-livraison`). Test :
   `scripts/tests/test_signature.sh` (intégration continue).
+- **Confirmation par e-mail des réservations en ligne, facultative** (EF-27 ; limite n° 21 de
+  `docs/securite/mesures.md`). Paramètre de l'administration **désactivé par défaut** (« Exiger la confirmation par
+  e-mail des réservations en ligne », délai de 30 minutes réglable de 10 minutes à 24 heures). Activé : une
+  réservation en ligne (page autonome et version intégrée) bloque le créneau dès la réservation mais reste « En
+  attente de confirmation » ; l'e-mail « À confirmer » contient le lien personnel habituel, dont la page propose
+  « Confirmer ma réservation » (POST : ouvrir le lien ne confirme rien) ; à la confirmation, e-mail de confirmation
+  habituel à la famille et notification au professeur. Avant : ni notification, ni rappel, ni récapitulatif. Sans
+  confirmation à temps, la réservation est annulée par le minuteur `run_scheduled` (étape 0) et l'historique le note ;
+  la famille qui clique trop tard peut réserver de nouveau le même créneau s'il est libre. Page « Vérifiez votre boîte
+  e-mail » avec nouvel envoi limité (une fois toutes les 2 minutes, 3 au plus par réservation, 10 demandes par heure et
+  par adresse IP, 5 envois réels par 24 heures vers une même adresse e-mail). Les rendez-vous saisis par un agent ne
+  sont jamais soumis. Agents : statut et filtre « En attente de confirmation », déplacement et annulation sans e-mail
+  (annulation en masse et fermetures comprises), présence refusée avant confirmation. Rapport « Confirmation par
+  e-mail » (taux de confirmation) ; les réservations jamais confirmées sont exclues des autres rapports et anonymisées
+  30 jours après leur annulation. Commande `expire_unconfirmed` (diagnostic, `--dry-run`). Après une restauration,
+  `restore.sh` donne 24 heures aux réservations en attente (commande `extend_unconfirmed`) avant de relancer les
+  minuteurs.
 
 ### Modifié
+
+- **Effacement à la demande** (`erase_personal_data`, commande et page) : la sélection est relue sous verrou (une
+  réservation faite pendant l'effacement le fait refuser, rien n'est modifié) ; l'adresse IP des événements de la
+  famille liés aux rendez-vous effacés est retirée du journal de sécurité ; le texte des récapitulatifs de professeur
+  en échec est effacé ; le journal note le nombre de rendez-vous réellement annulés. Commande : options et messages
+  inchangés.
+- Politique de confidentialité standard : mention du journal des consultations et de sa durée.
 
 - Dépendances d'exécution : ajout de `ldap3` 2.9.1 (`LGPL-3.0-or-later`, pur Python, utilisée par le seul fichier
   `accounts/directory.py`) et de sa dépendance `pyasn1` 0.6.4 (`BSD-2-Clause`) : 6 bibliothèques directes et 8
@@ -172,9 +223,41 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     bloquer, si elle n'ouvre pas les secrets de la sauvegarde (avant : restauration « réussie », agents bloqués) ;
   - le faux fournisseur OpenID Connect des tests (`e2e/faux_fournisseur_oidc.py`) n'est plus livré dans l'archive
     d'installation (il reste dans l'archive source) ; la construction refuse tout fichier livré qui importe des tests.
+- Revue de la fusion des chantiers E, F et G (confirmation par e-mail) :
+  - nouvel envoi de la demande de confirmation : le plafond de 5 envois par 24 heures vers une même adresse n'est plus
+    entamé par les demandes refusées (« patientez », plus aucun envoi possible). Des clics répétés sur une réservation
+    faite avec l'adresse d'une famille ne lui refusent plus le renvoi pour sa vraie réservation ;
+  - une famille qui renvoie « Confirmer ma réservation » après l'annulation d'une réservation déjà confirmée (second
+    onglet) ne lit plus « Votre réservation est déjà confirmée » au-dessus d'une page qui annonce l'annulation ;
+  - restauration avec la confirmation activée : `restore.sh` (les deux modes) donne une nouvelle échéance de 24 heures
+    aux réservations en attente **avant** de relancer les minuteurs (commande `extend_unconfirmed`). Avant, une
+    réservation confirmée après la sauvegarde était annulée sans prévenir personne au premier passage du minuteur, et
+    la consigne manuelle de la documentation arrivait trop tard (`docs/exploitation/sauvegarde-restauration.md`, §6) ;
+  - nouvelle mise à jour après un retour arrière de la migration 0008 : les réservations expirées (ou annulées par le
+    retour arrière) retrouvent leur marque « jamais confirmée » (anonymisation 30 jours après l'annulation, hors des
+    rapports existants) au lieu d'être gardées 12 mois.
 
 ### Sécurité
 
+- **CSP sans `style-src-attr 'unsafe-inline'`** (limite n° 13 levée) : plus aucun attribut `style` dans les pages ;
+  couleurs des professeurs en feuille `/couleurs-professeurs.css`, position dans l'agenda et barres des rapports en
+  classes. Vérifié dans Chromium (`e2e/csp.cjs`, version intégrée comprise).
+- **Journal d'erreurs nginx sans jeton** (limite n° 6) : refus de débit au niveau `notice`, adresses à jeton,
+  fichiers statiques et page de maintenance dans des emplacements « crit » ; testé avec un vrai nginx.
+- Les refus 429 de nginx ont une politique de sécurité du contenu et un texte en français (constat du premier scan
+  ZAP) ; la page de maintenance a la sienne (style autorisé par son empreinte).
+- **Fusion des chantiers E, F et G** : la page « merci » de la version intégrable (`/integre/merci/?r=…`, jeton signé
+  de 10 minutes), qui devient « Vérifiez votre boîte e-mail » avec l'adresse de la famille quand la confirmation par
+  e-mail est exigée, est traitée comme les autres adresses à jeton : jeton masqué dans le journal d'accès nginx et
+  celui de l'application, journal d'erreurs « crit », `Referrer-Policy: strict-origin` (`resco-http.inc` et
+  `resco-locations.inc`, à reporter avec ceux du chantier F, `docs/exploitation/mise-a-jour.md`, §13).
+- **Fusion des chantiers E et G** : l'effacement RGPD depuis l'administration traite une réservation **en attente de
+  confirmation** comme un rendez-vous à venir (elle était comptée « passée » à l'aperçu et l'effacement était refusé
+  à chaque essai) ; l'e-mail facultatif d'effacement ne cite jamais une réservation en attente (adresse non
+  vérifiée) ; l'extrait du droit d'accès donne l'échéance de confirmation et la date de confirmation.
+- Export complet : les réglages du journal des consultations et de l'espace agents (inactivité, sessions
+  simultanées) sont ajoutés en fin de `parametres.csv` et du JSON (format inchangé).
+- La trace des sessions ouvertes n'est jamais sauvegardée (`backup.sh`), comme les sessions.
 - Connexion par l'annuaire : aucun mot de passe n'est envoyé à l'annuaire sans code de double authentification
   valable ; budget de mots de passe refusés par compte, puis suspension, pour que l'application ne provoque pas à
   elle seule le verrouillage d'un compte dans l'annuaire ; mot de passe d'annuaire jamais conservé ; TLS vérifié
@@ -212,6 +295,23 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Mise à jour
 
+- **Migration** `core.0006_donnees_personnelles` : **additive et réversible** (tables `DataAccessLog` et
+  `PrivacyRequest`, colonne `access_log_retention_months` des paramètres, 12 par défaut). Le retour arrière supprime
+  le journal des consultations et les reçus : imprimez d'abord les reçus utiles au DPO. Aucune variable à ajouter.
+
+- **Migration** `core.0007_sessions_simultanees` (chantier F) : une table et un réglage, **réversible**. **nginx** :
+  `resco-http.inc` et `resco-locations.inc` à reporter dans `/etc/nginx/snippets/` en gardant les adresses de
+  `/sante` (`docs/exploitation/mise-a-jour.md`, §13). Les sessions ouvertes avant la mise à jour ne comptent pas dans
+  la limite. Chaîne des migrations après la fusion des chantiers E, F et G : 0006 → 0007 → 0008.
+- **Migration** `core.0008_confirmation_reservations` (confirmation par e-mail) : **additive et réversible** (deux
+  colonnes facultatives sur les rendez-vous, deux paramètres avec valeurs par défaut en base, un index partiel). Au
+  retour arrière, les réservations encore en attente de confirmation sont annulées (sans e-mail) : désactiver le
+  paramètre le temps du délai avant un retour arrière (`docs/exploitation/mise-a-jour.md`, §14). Rien à configurer.
+  Nouvelle mise à jour après un retour arrière : les réservations expirées ou annulées par le retour arrière
+  retrouvent leur marque « jamais confirmée » ; celles qu'un agent a annulées avant confirmation (motif libre) ne sont
+  pas reconnaissables et suivent la conservation ordinaire (12 mois), sauf effacement à la main
+  (`erase_personal_data --reference`).
+  Export complet : colonnes `confirm_by` et `confirmed_at` ajoutées en fin de `rendez-vous.csv` (format inchangé).
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.
 - Annuaire : aucune variable à ajouter (sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs). `resco.service`,

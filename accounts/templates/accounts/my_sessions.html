@@ -1,0 +1,70 @@
+{% extends "resco/staff_base.html" %}
+{% comment %}
+Page « Mes sessions » de l'agent connecté (accounts/views_sessions.py) : sessions ouvertes et fermeture des autres.
+L'adresse est masquée et l'appareil approximatif (accounts/sessions.py) : ce sont des repères, pas des preuves.
+{% endcomment %}
+{% block title %}Mes sessions{% endblock %}
+{% block body_class %}accounts-page{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'accounts/accounts.css' %}">
+{% endblock %}
+{% block staff_title %}Mes sessions{% endblock %}
+{% block staff_intro %}<p class="subtle">Compte&nbsp;: {{ request.user.email }}</p>{% endblock %}
+{% block staff_content %}
+  <div class="change-layout">
+    <section class="panel panel-padded" aria-labelledby="titre-regle">
+      <h2 id="titre-regle">Vos sessions ouvertes</h2>
+      <p>Vous pouvez être connecté(e) sur {{ limit }}&nbsp;appareil{{ limit|pluralize }} à la fois au plus. Au-delà, la session la plus ancienne est fermée automatiquement à la connexion suivante.</p>
+      <p class="form-note">Une session que vous ne reconnaissez pas&nbsp;? Fermez-la, changez votre mot de passe si votre compte en a un dans l'application, et prévenez l'administrateur.</p>
+    </section>
+    <section class="panel table-panel">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau de vos sessions ouvertes">
+        <table>
+          <caption class="sr-only">Vos sessions ouvertes, de la plus ancienne à la plus récente</caption>
+          <thead>
+            <tr>
+              <th scope="col">Connexion</th>
+              <th scope="col">Dernière activité</th>
+              <th scope="col">Appareil (approximatif)</th>
+              <th scope="col">Adresse (masquée)</th>
+              <th scope="col"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in entries %}
+              <tr>
+                <th scope="row">{{ entry.created_at|local_day }} à {{ entry.created_at|local_time }}{% if entry.is_current %} <span class="status-badge confirmed">Cette session</span>{% endif %}</th>
+                <td>{% if entry.last_activity %}{{ entry.last_activity|local_day }} à {{ entry.last_activity|local_time }}{% else %}—{% endif %}</td>
+                <td>{{ entry.device|default:"Inconnu" }}</td>
+                <td>{{ entry.network|default:"Inconnue" }}</td>
+                <td>
+                  {% if entry.is_current %}
+                    <span class="subtle">Utilisez «&nbsp;Se déconnecter&nbsp;»</span>
+                  {% else %}
+                    <form method="post" action="{% url 'accounts:my_sessions' %}" class="inline-form">
+                      {% csrf_token %}
+                      <input type="hidden" name="session" value="{{ entry.pk }}">
+                      <button class="button secondary small-button" type="submit">Fermer<span class="sr-only"> la session ouverte le {{ entry.created_at|local_day }} à {{ entry.created_at|local_time }} ({{ entry.device }})</span></button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5">Aucune session enregistrée (session ouverte avant la mise à jour de l'application).</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% if has_others %}
+      <form class="panel panel-padded" method="post" action="{% url 'accounts:my_sessions' %}">
+        {% csrf_token %}
+        <h2>Fermer toutes les autres sessions</h2>
+        <p>Les autres appareils devront se reconnecter (mot de passe et code de double authentification). Cette session reste ouverte.</p>
+        <div class="button-row">
+          <button class="button" type="submit" name="toutes" value="1">Fermer les autres sessions</button>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}
