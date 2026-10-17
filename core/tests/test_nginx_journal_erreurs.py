@@ -39,7 +39,8 @@ NGINX = shutil.which("nginx") or ("/usr/sbin/nginx" if Path("/usr/sbin/nginx").e
 def locations():
     """(motif, contenu) de chaque emplacement « location ~ » de resco-locations.inc, dans l'ordre du fichier."""
     text = (NGINX_DIR / "resco-locations.inc").read_text(encoding="utf-8")
-    return re.findall(r"^location ~ (\S+) \{\n(.*?)^\}", text, re.M | re.S)
+    found = re.findall(r"^location ~ (\S+) \{\n(.*?)^\}", text, re.M | re.S)
+    return [(pattern.strip('"'), body) for pattern, body in found]
 
 
 def first_regex_location(path):
@@ -74,6 +75,9 @@ class ConfigurationTests(SimpleTestCase):
                 self.assertIsNotNone(body, path)
                 self.assertIn("error_log /var/log/nginx/resco-error.log crit;", body)
                 self.assertIn("limit_req zone=resco_global", body)
+                # La page suivante ne reçoit que l'origine comme « referrer » (jamais le jeton).
+                self.assertIn('add_header Referrer-Policy "strict-origin" always;', body)
+                self.assertIn("proxy_hide_header Referrer-Policy;", body)
 
     def test_memes_limites_de_debit_qu_avant_pour_les_pages_de_connexion(self):
         for name in ("accounts:ldap_activation", "accounts:oidc_activation"):
@@ -88,7 +92,7 @@ class ConfigurationTests(SimpleTestCase):
         self.assertIn(f"style-src 'sha256-{digest}'", (NGINX_DIR / "resco-locations.inc").read_text(encoding="utf-8"))
 
     def test_les_autres_pages_gardent_leur_journal(self):
-        for path in ("/gestion/connexion", "/gestion/agenda", "/professeur/1/reserver/2026-01-01T10:00/"):
+        for path in ("/rendez-vous/deplacer/", "/rendez-vous/", "/gestion/connexion", "/gestion/agenda", "/professeur/1/reserver/2026-01-01T10:00/"):
             body = first_regex_location(path)
             self.assertNotIn("crit", body or "")
 

@@ -69,6 +69,7 @@ location = /maintenance.html {
     # vérifie).
     add_header Content-Security-Policy "default-src 'none'; style-src 'sha256-CP9JDYt48FOLTJ0YQ9z41R+oraXttojaS5qQUPERH/I='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;
 }
 
 # --- Trop de requêtes (limitation de débit, 429) : réponse courte en texte, avec les en-têtes de sécurité ---------
@@ -81,6 +82,7 @@ location @trop_de_requetes {
     add_header Cache-Control "no-store" always;
     add_header Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;
     error_log /var/log/nginx/resco-error.log crit;
     return 429 "Trop de requêtes en peu de temps. Merci de patienter une minute avant de réessayer.\n";
 }
@@ -126,12 +128,27 @@ location ~ ^/gestion/connexion-(annuaire/activation/|oidc/activation/|oidc/retou
     limit_req zone=resco_global     burst=60 nodelay;
     limit_req zone=resco_connexion  burst=5  nodelay;
     error_log /var/log/nginx/resco-error.log crit;
+    # Les pages servies à une adresse à jeton (formulaires de réinitialisation, d'activation, page « lien non
+    # valable ») ne transmettent que l'origine du site comme « referrer » : la page suivante ne reçoit plus le jeton,
+    # qui finirait sinon au journal d'erreurs si elle échouait. « strict-origin » et non « no-referrer » : les
+    # formulaires gardent leur en-tête Origin (contrôle CSRF de Django, resco/settings.py).
+    proxy_hide_header Referrer-Policy;
+    add_header Referrer-Policy "strict-origin" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;  # add_header ici annule ceux du bloc parent
     proxy_pass http://resco_app;
 }
-# Lien personnel des familles, réinitialisation du mot de passe et invitation des agents.
-location ~ ^/(rendez-vous/|gestion/(reinitialisation|invitation)/) {
+# Lien personnel des familles (le jeton fait 43 caractères : les pages fixes /rendez-vous/deplacer/… gardent le
+# journal ordinaire), réinitialisation du mot de passe et invitation des agents.
+location ~ "^/(rendez-vous/[^/?]{20,}|gestion/(reinitialisation|invitation)/)" {
     limit_req zone=resco_global burst=60 nodelay;
     error_log /var/log/nginx/resco-error.log crit;
+    # Les pages servies à une adresse à jeton (formulaires de réinitialisation, d'activation, page « lien non
+    # valable ») ne transmettent que l'origine du site comme « referrer » : la page suivante ne reçoit plus le jeton,
+    # qui finirait sinon au journal d'erreurs si elle échouait. « strict-origin » et non « no-referrer » : les
+    # formulaires gardent leur en-tête Origin (contrôle CSRF de Django, resco/settings.py).
+    proxy_hide_header Referrer-Policy;
+    add_header Referrer-Policy "strict-origin" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;  # add_header ici annule ceux du bloc parent
     proxy_pass http://resco_app;
 }
 

@@ -271,6 +271,20 @@ jobs:
       - name: Scan ZAP baseline (échoue sur toute alerte non acceptée)
         run: scripts/zap/scan.sh http://127.0.0.1:8080
 
+      # Un scan « vert » sur des pages refusées ne prouverait rien : la couverture est vérifiée. Les refus de nginx (corps
+      # texte de moins de 200 octets) ne doivent pas apparaître ; ceux de l'application elle-même (300 consultations par
+      # adresse et par 10 minutes, cumulées sur les trois passes) touchent des pages déjà analysées aux passes
+      # précédentes, et leur page de refus est elle-même analysée.
+      - name: Couverture du scan (pages analysées, refus de débit de nginx)
+        run: |
+          log=var/zap/logs/resco-access.log
+          ok=$(awk '$6 == 200' "$log" | wc -l)
+          nginx_refused=$(awk '$6 == 429 && $7 < 200' "$log" | wc -l)
+          echo "Réponses 200 : $ok ; refus 429 de nginx : $nginx_refused ; refus 429 de l'application : $(awk '$6 == 429 && $7 >= 200' "$log" | wc -l)"
+          test "$ok" -ge 100
+          test "$nginx_refused" -le 5
+          if grep -q '"POST ' "$log"; then echo "Le scan a envoyé des formulaires (POST) : interdit."; exit 1; fi
+
       - name: Rapports du scan (artefact téléchargeable)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
