@@ -1,0 +1,63 @@
+{% extends "administration/admin_base.html" %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
+{% block admin_content %}
+  <div class="section-stack">
+    <form class="panel panel-padded add-form" method="post" action="{% url 'administration:rgpd' %}" novalidate aria-labelledby="titre-recherche">
+      {% csrf_token %}
+      {% include "administration/admin_errors.html" with form=form %}
+      <h2 id="titre-recherche">Rechercher une personne</h2>
+      <p>Indiquez <strong>soit</strong> la référence d'un rendez-vous (ce seul rendez-vous), <strong>soit</strong> l'adresse e-mail exacte de la famille (tous ses rendez-vous). Rien n'est modifié à cette étape&nbsp;: un aperçu s'affiche d'abord. La recherche est inscrite au journal des consultations.</p>
+      {% include "administration/admin_field.html" with field=form.reference %}
+      {% include "administration/admin_field.html" with field=form.email %}
+      <div class="button-row">
+        <button class="button" type="submit">{% icon "eye" %} Afficher l'aperçu</button>
+      </div>
+    </form>
+
+    <section class="panel panel-padded" aria-labelledby="titre-sauvegardes">
+      <h2 id="titre-sauvegardes">À savoir avant de répondre</h2>
+      <ul class="plain-list">
+        <li>Vérifiez l'identité du demandeur (par exemple, la demande vient de l'adresse e-mail utilisée pour réserver) et notez le numéro du dossier ouvert par le délégué à la protection des données.</li>
+        <li>Les <strong>sauvegardes</strong> déjà faites ne sont pas modifiées&nbsp;: elles gardent les données jusqu'à leur suppression automatique, au plus tard après 35&nbsp;jours (et selon la durée fixée pour la copie externe). Si une sauvegarde est restaurée, l'effacement doit être refait (procédure&nbsp;: documentation d'exploitation, «&nbsp;Sauvegarde et restauration&nbsp;»).</li>
+        <li>Les statistiques anonymes (instrument, classe, dates) sont conservées&nbsp;: elles ne permettent plus d'identifier l'élève.</li>
+      </ul>
+      <p><a href="{% url 'administration:access_log' %}">Consulter le journal des consultations</a></p>
+    </section>
+
+    <section class="list-section" aria-labelledby="titre-recus">
+      <h2 id="titre-recus">Demandes traitées</h2>
+      {% if receipts %}
+        <div class="panel table-panel">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau&nbsp;: demandes traitées">
+            <table>
+              <caption class="sr-only">Les {{ receipts_shown }} dernières demandes traitées depuis cette page, de la plus récente à la plus ancienne</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Reçu</th>
+                  <th scope="col">Demande</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Traitée</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for receipt in receipts %}
+                  <tr>
+                    <th scope="row"><a href="{% url 'administration:rgpd_receipt' receipt.pk %}">Reçu n°&nbsp;{{ receipt.pk }}</a></th>
+                    <td>{{ receipt.request_number }}</td>
+                    <td>{{ receipt.get_kind_display }}</td>
+                    <td><div>{{ receipt.created_at|local_day }} à {{ receipt.created_at|local_time }}</div><div class="cell-secondary">{{ receipt.created_by_name|default:"Compte supprimé" }}</div></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% else %}
+        <div class="panel empty-state">
+          <h3>Aucune demande traitée</h3>
+          <p>Les reçus des effacements et des extraits faits depuis cette page apparaîtront ici.</p>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

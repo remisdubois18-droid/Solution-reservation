@@ -1,0 +1,195 @@
+"""Formulaires des pages « Données personnelles (RGPD) » de l'administration (administration/views_rgpd.py).
+
+Le critère de recherche (référence ou adresse) voyage dans des champs cachés d'une page à l'autre ; il est
+REVALIDÉ à chaque envoi et l'aperçu est recalculé : le navigateur n'est jamais cru sur parole.
+Le numéro de la demande va dans le journal de sécurité et sur le reçu : il ne doit contenir aucune donnée
+personnelle (une adresse e-mail y est refusée).
+"""
+
+import re
+
+from django import forms
+
+from administration.forms_admin import AccessibleFormMixin
+from core.models import StaffUser
+
+REFERENCE_PATTERN = re.compile(r"^[A-Z0-9]{4,12}$")
+REQUEST_NUMBER_PATTERN = re.compile(r"^[\w .\-/#°()]{2,60}$")
+
+CODE_HELP = "Les 6 chiffres affichés par votre application d'authentification."
+REQUEST_NUMBER_HELP = (
+    "Le numéro du dossier de la demande, par exemple « DPO-2026-014 ». Il figure sur le reçu et dans "
+    "le journal de sécurité : n'y écrivez ni nom, ni adresse, ni téléphone."
+)
+
+
+def code_field():
+    return forms.CharField(
+        label="Code de double authentification",
+        max_length=10,
+        required=False,
+        help_text=CODE_HELP,
+        widget=forms.TextInput(attrs={"autocomplete": "one-time-code", "inputmode": "numeric", "spellcheck": "false"}),
+    )
+
+
+class CriterionMixin(forms.Form):
+    """Une référence de rendez-vous OU une adresse e-mail exacte (jamais les deux)."""
+
+    reference = forms.CharField(
+        label="Référence du rendez-vous",
+        max_length=12,
+        required=False,
+        help_text="Les 8 caractères indiqués dans l'e-mail de confirmation, par exemple ABCD2345.",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "autocapitalize": "characters", "spellcheck": "false"}),
+    )
+    email = forms.EmailField(
+        label="Adresse e-mail de contact",
+        max_length=254,
+        required=False,
+        help_text="L'adresse exacte utilisée pour réserver : tous les rendez-vous de cette adresse.",
+        widget=forms.EmailInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+    )
+
+    def clean_reference(self):
+        value = "".join((self.cleaned_data.get("reference") or "").split()).upper()
+        if value and not REFERENCE_PATTERN.fullmatch(value):
+            raise forms.ValidationError("Une référence ne contient que des lettres et des chiffres (8 caractères).")
+        return value
+
+    def clean_email(self):
+        return (self.cleaned_data.get("email") or "").strip().lower()
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.errors and bool(cleaned.get("reference")) == bool(cleaned.get("email")):
+            self.add_error("reference", "Indiquez soit une référence de rendez-vous, soit une adresse e-mail.")
+        return cleaned
+
+
+class SearchForm(AccessibleFormMixin, CriterionMixin):
+    pass
+
+
+class HiddenCriterionMixin(CriterionMixin):
+    """Le critère, en champs cachés (pages d'aperçu et d'exécution)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["reference"].widget = forms.HiddenInput()
+        self.fields["email"].widget = forms.HiddenInput()
+
+
+class RequestFormMixin(forms.Form):
+    request_number = forms.CharField(label="Numéro de la demande", max_length=60, help_text=REQUEST_NUMBER_HELP)
+
+    def clean_request_number(self):
+        value = " ".join((self.cleaned_data.get("request_number") or "").split())
+        if "@" in value or not REQUEST_NUMBER_PATTERN.fullmatch(value):
+            raise forms.ValidationError(
+                "Saisissez un numéro de dossier (lettres, chiffres, tirets), sans adresse e-mail ni donnée personnelle."
+            )
+        return value
+
+
+class ErasureForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
+    """Confirmation de l'effacement. Les champs facultatifs n'existent que si l'aperçu les rend utiles."""
+
+    # Préfixe : les deux formulaires de l'aperçu ont des champs de même nom (identifiants uniques dans la page).
+    prefix = "effacement"
+
+    UPCOMING_CHOICES = [
+        ("silent", "Annuler les rendez-vous à venir sans prévenir la famille"),
+        ("notify", "Annuler les rendez-vous à venir et envoyer un e-mail récapitulatif à la famille"),
+    ]
+
+    upcoming = forms.ChoiceField(
+        label="Rendez-vous à venir",
+        choices=UPCOMING_CHOICES,
+        widget=forms.RadioSelect,
+        help_text=(
+            "Ils doivent être annulés avant l'effacement. L'e-mail cite la date, l'heure et le professeur, "
+            "jamais le nom de l'élève."
+        ),
+    )
+    remove_blocklist = forms.BooleanField(
+        label="Retirer aussi cette adresse de la liste de blocage",
+        required=False,
+        help_text=(
+            "Laissez décoché si l'adresse a été bloquée pour un abus (intérêt légitime à la garder, à apprécier "
+            "avec le délégué à la protection des données)."
+        ),
+    )
+    confirm = forms.BooleanField(
+        label="Je confirme que l'identité du demandeur a été vérifiée et que l'effacement est définitif",
+        error_messages={"required": "Cochez la case pour confirmer l'effacement."},
+    )
+    code = code_field()
+
+    field_order = ["request_number", "upcoming", "remove_blocklist", "confirm", "code"]
+
+    def __init__(self, *args, has_upcoming, has_blocked, needs_code, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not has_upcoming:
+            del self.fields["upcoming"]
+        if not has_blocked:
+            del self.fields["remove_blocklist"]
+        if needs_code:
+            self.fields["code"].required = True
+            self.fields["code"].error_messages["required"] = "Saisissez le code de votre application."
+        else:
+            del self.fields["code"]
+        self._link_fields()
+
+
+class AccessForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
+    """Production de l'extrait des données (droit d'accès)."""
+
+    prefix = "extrait"
+
+    FORMATS = [
+        ("page", "Page lisible, à imprimer ou à enregistrer en PDF"),
+        ("json", "Fichier JSON (format structuré, réutilisable)"),
+    ]
+
+    output = forms.ChoiceField(label="Format de l'extrait", choices=FORMATS, initial="page", widget=forms.RadioSelect)
+    code = code_field()
+
+    field_order = ["request_number", "output", "code"]
+
+    def __init__(self, *args, needs_code, **kwargs):
+        super().__init__(*args, **kwargs)
+        if needs_code:
+            self.fields["code"].required = True
+            self.fields["code"].error_messages["required"] = "Saisissez le code de votre application."
+        else:
+            del self.fields["code"]
+        self._link_fields()
+
+
+class AccessLogFilterForm(AccessibleFormMixin, forms.Form):
+    """Filtres du journal des consultations (formulaire GET)."""
+
+    agent = forms.ChoiceField(label="Agent", required=False)
+    du = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    au = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    reference = forms.CharField(label="Référence de rendez-vous", max_length=12, required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        agents = StaffUser.objects.order_by("full_name", "pk").values_list("pk", "full_name", "email")
+        self.fields["agent"].choices = [("", "Tous les agents")] + [
+            (str(pk), f"{name} ({email})") for pk, name, email in agents
+        ]
+
+    def clean_reference(self):
+        value = "".join((self.cleaned_data.get("reference") or "").split()).upper()
+        if value and not REFERENCE_PATTERN.fullmatch(value):
+            raise forms.ValidationError("Une référence ne contient que des lettres et des chiffres.")
+        return value
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("du") and cleaned.get("au") and cleaned["du"] > cleaned["au"]:
+            self.add_error("au", "La date de fin doit être après la date de début.")
+        return cleaned

@@ -14,7 +14,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
-from core import security, timeutils
+from core import access_log, security, timeutils
 from core.models import Booking, PersonalLink, StaffUser, Teacher
 from staff.agenda import build_week, safe_color, week_label
 from staff.common import (
@@ -210,6 +210,8 @@ def bookings(request):
 
     page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
     rows = [make_row(booking, snapshot, now, with_contacts=True) for booking in page.object_list]
+    # Journal des consultations (core/access_log.py) : une ligne pour la page, si des coordonnées y sont affichées.
+    access_log.record_rows(request, access_log.Kind.LIST, rows)
 
     def query_string(**changes):
         params = {key: value for key, value in dict(data.items()).items() if key != "page" and value}
@@ -268,6 +270,7 @@ def booking_detail(request, pk):
     booking = get_visible_booking(request, pk)
     now = timeutils.now()
     row = make_row(booking, snapshot, now, with_contacts=True)
+    access_log.record_rows(request, access_log.Kind.DETAIL, [row])  # seulement si les coordonnées sont affichées
     next_url = next_url_of(request)
     from_list = next_url.startswith(reverse("staff:bookings"))
 

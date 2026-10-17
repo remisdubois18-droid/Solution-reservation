@@ -922,6 +922,16 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=60,
         help_text="Durée de conservation du journal de sécurité et des journaux techniques (de 1 à 60).",
     )
+    access_log_retention_months = forms.IntegerField(
+        label="Conservation du journal des consultations (mois)",
+        min_value=1,
+        max_value=60,
+        required=False,
+        help_text=(
+            "Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles "
+            "(de 1 à 60 ; laissé vide : 12, à valider avec le délégué à la protection des données)."
+        ),
+    )
 
     staff_idle_minutes = forms.IntegerField(
         label="Déconnexion après inactivité (minutes)",
@@ -954,7 +964,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Conservation des données",
             "Les durées sont appliquées chaque nuit. Elles doivent être validées avec le délégué "
             "à la protection des données.",
-            ["retention_months", "log_retention_months"],
+            ["retention_months", "log_retention_months", "access_log_retention_months"],
         ),
         (
             "rgpd",
@@ -983,6 +993,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "reminder_hours",
             "retention_months",
             "log_retention_months",
+            "access_log_retention_months",
             "privacy_notice",
             "embed_allowed_origins",
             "staff_idle_minutes",
@@ -1049,6 +1060,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
     def security_group(self):
         key, title, intro, names = self.SECURITY_GROUP
         return {"id": key, "title": title, "intro": intro, "fields": [self[name] for name in names]}
+
+    def clean_access_log_retention_months(self):
+        """Champ laissé vide : la valeur par défaut (12 mois), et non une conservation illimitée."""
+        value = self.cleaned_data.get("access_log_retention_months")
+        return 12 if value is None else value
 
     def clean_staff_idle_minutes(self):
         """Champ laissé vide : la valeur conseillée (30 minutes), et non une absence de délai."""

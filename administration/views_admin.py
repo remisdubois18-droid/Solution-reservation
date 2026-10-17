@@ -46,7 +46,7 @@ from administration.forms_admin import (
     snapshot_changes,
     teacher_snapshot,
 )
-from core import security, timeutils
+from core import access_log, security, timeutils
 from core.models import (
     Booking,
     Instrument,
@@ -1324,6 +1324,7 @@ MAIL_KIND_LABELS = {
     "family_cancelled": "Annulation (famille)",
     "family_reminder": "Rappel à la famille",
     "family_new_link": "Nouveau lien personnel (famille)",
+    "family_erasure": "Effacement des données (famille)",
     "teacher_event": "Notification à un professeur",
     "teacher_digest": "Récapitulatif quotidien d'un professeur",
     "staff_invitation": "Invitation d'un agent",
@@ -1359,6 +1360,21 @@ def mail_row(email, can_see_families):
     }
 
 
+def record_family_addresses(request, rows):
+    """Journal des consultations (core/access_log.py) : adresses de familles affichées dans la file des e-mails.
+
+    On garde le nombre de messages concernés et les références de leurs rendez-vous (une seule requête)."""
+    staff_kinds = ("staff_", "teacher_")
+    shown = [row["mail"] for row in rows if row["recipient"] and not row["mail"].kind.startswith(staff_kinds)]
+    if not shown:
+        return
+    booking_ids = {mail.booking_id for mail in shown if mail.booking_id}
+    references = []
+    if booking_ids:
+        references = list(Booking.objects.filter(pk__in=booking_ids).values_list("reference", flat=True))
+    access_log.record(request, access_log.Kind.MAIL, references, count=len(shown))
+
+
 @administrator_required
 @require_safe
 def mail_queue(request):
@@ -1374,6 +1390,8 @@ def mail_queue(request):
         {"value": value, "label": label, "count": sum(counts.values()) if not value else counts.get(value, 0)}
         for value, label in MailFilterForm.STATES
     ]
+    rows = [mail_row(email, can_see_families) for email in page_obj]
+    record_family_addresses(request, rows)
     return page(
         request,
         "administration/admin_mail.html",
@@ -1381,7 +1399,7 @@ def mail_queue(request):
         "File des e-mails",
         "Tous les e-mails (confirmations, rappels, invitations) passent par cette file\u00a0: une panne de messagerie "
         "retarde l'envoi sans rien perdre.",
-        rows=[mail_row(email, can_see_families) for email in page_obj],
+        rows=rows,
         page_obj=page_obj,
         query=query,
         tabs=tabs,
@@ -1395,12 +1413,14 @@ def mail_queue(request):
 def mail_detail(request, pk):
     email = get_object_or_404(OutboundEmail.objects.select_related("booking"), pk=pk)
     can_see_families = request.user.contacts_scope == Scope.ALL
+    row = mail_row(email, can_see_families)
+    record_family_addresses(request, [row])
     return page(
         request,
         "administration/admin_mail_detail.html",
         "mail",
         "Détail d'un e-mail",
-        row=mail_row(email, can_see_families),
+        row=row,
         can_see_families=can_see_families,
     )
 
@@ -1510,6 +1530,11 @@ EVENT_LABELS = {
     "personal_move_blocked": "Déplacement par la famille refusé (liste de blocage)",
     "staff_bulk_cancel": "Annulation en masse",
     "staff_bulk_cancel_failed": "Annulation en masse interrompue",
+    # Données personnelles (RGPD) : administration/views_rgpd.py et commande erase_personal_data
+    "erase_personal_data": "Effacement de données personnelles à la demande",
+    "privacy_access_extract": "Extrait des données d'une personne (droit d'accès)",
+    "privacy_mfa_failed": "Code refusé avant une opération sur des données personnelles",
+    "access_log_exported": "Export du journal des consultations",
     # Sécurité des comptes : codes de secours, inactivité, appareil reconnu, clé TOTP
     "recovery_code_used": "Code de secours utilisé",
     "recovery_codes_generated": "Codes de secours générés",
@@ -1559,6 +1584,15 @@ DETAIL_LABELS = {
     "skipped": "Rendez-vous non annulés",
     "family_notified": "Familles prévenues",
     "fraud": "Réservations frauduleuses",
+    # Données personnelles (RGPD)
+    "bookings": "Rendez-vous",
+    "cancelled_future": "Rendez-vous à venir annulés",
+    "request_number": "Numéro de la demande",
+    "notified": "E-mails envoyés à la famille",
+    "unblocked": "Entrées retirées de la liste de blocage",
+    "search_by": "Recherche par",
+    "receipt": "Reçu n°",
+    "rows": "Lignes",
     # Sécurité des comptes
     "remaining": "Codes de secours restants",
     "method": "Méthode",
@@ -1608,6 +1642,7 @@ FIELD_LABELS = {
     "reminder_hours": "Rappel (heures)",
     "retention_months": "Conservation des données (mois)",
     "log_retention_months": "Conservation des journaux (mois)",
+    "access_log_retention_months": "Conservation du journal des consultations (mois)",
     "privacy_notice": "Mentions RGPD",
     "embed_allowed_origins": "Sites autorisés à intégrer",
     "staff_idle_minutes": "Déconnexion après inactivité (minutes)",

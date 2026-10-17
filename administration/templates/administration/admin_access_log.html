@@ -1,0 +1,59 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Journal des consultations de données personnelles (core/access_log.py) : qui a vu les coordonnées des familles, quand,
+où. Aucune coordonnée n'y figure, seulement les références des rendez-vous affichés.
+{% endcomment %}
+{% block admin_content %}
+  <form class="filter-bar" method="get" role="search" aria-label="Filtrer le journal des consultations" novalidate>
+    {% include "administration/admin_errors.html" with form=filter_form %}
+    {% include "administration/admin_field.html" with field=filter_form.agent %}
+    {% include "administration/admin_field.html" with field=filter_form.du %}
+    {% include "administration/admin_field.html" with field=filter_form.au %}
+    {% include "administration/admin_field.html" with field=filter_form.reference %}
+    <button class="button" type="submit">Filtrer</button>
+    {% if filtered %}<a class="button secondary" href="{% url 'administration:access_log' %}">Effacer les filtres</a>{% endif %}
+  </form>
+  <p class="field-help">Chaque affichage des coordonnées d'une famille (fiche ou modification d'un rendez-vous, liste des réservations, annulation en masse, export complet, file des e-mails, pages RGPD) ajoute une ligne. Le journal est conservé {{ retention_months }}&nbsp;mois (réglable dans les paramètres).</p>
+
+  {% if rows %}
+    <section class="panel table-panel">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau du journal des consultations">
+        <table>
+          <caption class="sr-only">Consultations de données personnelles, de la plus récente à la plus ancienne</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date et heure</th>
+              <th scope="col">Agent</th>
+              <th scope="col">Type d'accès</th>
+              <th scope="col">Lignes</th>
+              <th scope="col">Rendez-vous</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <th scope="row" class="cell-nowrap"><span class="cell-primary">{{ row.entry.at|date:"d/m/Y" }}</span><span class="cell-secondary">{{ row.entry.at|date:"H:i:s" }}</span></th>
+                <td>{% if row.entry.user %}<span class="cell-primary">{{ row.entry.user.full_name }}</span><span class="cell-secondary">{{ row.entry.user.email }}</span>{% else %}<span class="cell-secondary">Compte supprimé</span>{% endif %}</td>
+                <td>{{ row.entry.get_kind_display }}</td>
+                <td>{{ row.entry.count }}</td>
+                <td>{% for reference in row.references %}{{ reference }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="cell-secondary">Non détaillé</span>{% endfor %}{% if row.more %} <span class="cell-secondary">et {{ row.more }} autre{{ row.more|pluralize }}</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="table-footer"><span>{{ page_obj.paginator.count }} consultation{{ page_obj.paginator.count|pluralize }}.</span></div>
+    </section>
+    {% include "administration/admin_pager.html" %}
+    <form method="post" action="{% url 'administration:access_log_export' %}" class="button-row">
+      {% csrf_token %}
+      {% for name, value in filters %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <button class="button secondary" type="submit">{% icon "download" %} Exporter ces consultations (CSV, pour le DPO)</button>
+    </form>
+  {% else %}
+    <div class="panel empty-state">
+      <h3>Aucune consultation</h3>
+      <p>{% if filtered %}Aucune consultation ne correspond à ces filtres.{% else %}Le journal est vide pour le moment.{% endif %}</p>
+    </div>
+  {% endif %}
+{% endblock %}

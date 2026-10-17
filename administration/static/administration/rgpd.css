@@ -1,0 +1,48 @@
+/* Pages « Données personnelles (RGPD) » : mise en page pour l'impression des reçus et des extraits.
+   Chargée seulement par ces pages (administration/admin_rgpd_*.html). Aucun style dans les gabarits (CSP). */
+
+.rgpd-warning {
+  margin: 0 0 16px;
+}
+
+.rgpd-print-hint {
+  font-size: 0.9rem;
+}
+
+.rgpd-extract-section + .rgpd-extract-section {
+  margin-top: 20px;
+}
+
+@media print {
+  .site-header,
+  .site-footer,
+  .side-nav,
+  .admin-tabs,
+  .skip-link,
+  .env-banner,
+  .notifications,
+  .role-badge,
+  .button-row,
+  .rgpd-print-hint,
+  .no-print {
+    display: none !important;
+  }
+
+  .management-layout {
+    display: block;
+  }
+
+  .panel {
+    border: 0;
+    box-shadow: none;
+  }
+
+  .table-scroll {
+    overflow: visible;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+}

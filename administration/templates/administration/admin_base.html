@@ -24,6 +24,8 @@ Les vues fournissent `page_title`, `page_intro` et `admin_section` (voir views_a
     <a href="{% url 'administration:mail' %}"{% if admin_section == 'mail' %} aria-current="page"{% endif %}>E-mails</a>
     <a href="{% url 'administration:blocklist' %}"{% if admin_section == 'blocklist' %} aria-current="page"{% endif %}>Liste de blocage</a>
     <a href="{% url 'administration:security' %}"{% if admin_section == 'security' %} aria-current="page"{% endif %}>Journal de sécurité</a>
+    <a href="{% url 'administration:access_log' %}"{% if admin_section == 'access_log' %} aria-current="page"{% endif %}>Journal des consultations</a>
+    {% if request.user.contacts_scope == "all" %}<a href="{% url 'administration:rgpd' %}"{% if admin_section == 'rgpd' %} aria-current="page"{% endif %}>Données personnelles (RGPD)</a>{% endif %}
   </nav>
   {% block admin_content %}{% endblock %}
 {% endblock %}

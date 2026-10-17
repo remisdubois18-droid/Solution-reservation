@@ -1,0 +1,107 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé ou anonymisé, puis deux formulaires
+(effacement, extrait). Rien n'est modifié par l'affichage de cette page ; il est inscrit au journal des consultations.
+{% endcomment %}
+{% block title %}{% if erasure_form.errors or access_form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
+{% block admin_content %}
+  <div class="section-stack">
+    <section class="panel panel-padded" aria-labelledby="titre-apercu">
+      <h2 id="titre-apercu">Recherche par {% if preview.criterion.reference %}référence&nbsp;: {{ preview.criterion.reference }}{% else %}adresse e-mail&nbsp;: <span class="break-anywhere">{{ preview.criterion.email }}</span>{% endif %}</h2>
+      {% if not preview.found %}
+        <p>Aucun rendez-vous avec des données personnelles ne correspond à cette recherche (déjà anonymisé, ou inconnu). Vérifiez l'orthographe exacte de l'adresse.</p>
+      {% else %}
+        <p>Voici ce que l'effacement traitera. Les rendez-vous ne sont pas supprimés&nbsp;: ils sont <strong>anonymisés</strong> (nom, prénom, e-mail, téléphone et motif d'annulation remplacés), les statistiques anonymes restent disponibles.</p>
+        <dl class="summary-list">
+          <div><dt>Rendez-vous</dt><dd>{{ preview.bookings|length }} (dont {{ preview.past|length }} passé{{ preview.past|length|pluralize }} ou annulé{{ preview.past|length|pluralize }}, {{ preview.upcoming|length }} à venir)</dd></div>
+          <div><dt>Historique</dt><dd>{{ preview.events }} ligne{{ preview.events|pluralize }}&nbsp;: les valeurs personnelles seront remplacées par «&nbsp;[effacé]&nbsp;»</dd></div>
+          <div><dt>Liens personnels</dt><dd>{{ preview.links }} supprimé{{ preview.links|pluralize }} (dont {{ preview.active_links }} encore valable{{ preview.active_links|pluralize }})</dd></div>
+          <div><dt>E-mails en attente d'envoi</dt><dd>{% for label, total in pending_email_lines %}{{ label }}&nbsp;: {{ total }}{% if not forloop.last %}<br>{% endif %}{% empty %}aucun{% endfor %}{% if pending_email_lines %} (supprimés, ils ne partiront pas){% endif %}</dd></div>
+          <div><dt>E-mails déjà envoyés ou annulés</dt><dd>{{ preview.sent_emails }} supprimé{{ preview.sent_emails|pluralize }} de la file</dd></div>
+          <div><dt>Récapitulatifs de professeur en attente</dt><dd>{{ preview.digests }}{% if preview.digests %} (annulés&nbsp;: ils citent le nom de l'élève){% endif %}</dd></div>
+          {% if preview.criterion.email %}
+            <div><dt>Liste de blocage</dt><dd>{% if preview.blocked %}{{ preview.blocked|length }} entrée{{ preview.blocked|length|pluralize }} pour cette adresse (gardée{{ preview.blocked|length|pluralize }} sauf si vous cochez l'option ci-dessous)&nbsp;: {% for entry in preview.blocked %}n°&nbsp;{{ entry.pk }}{% if entry.reason %}, motif «&nbsp;{{ entry.reason }}&nbsp;»{% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% endfor %}{% else %}aucune entrée pour cette adresse{% endif %}</dd></div>
+            <div><dt>Annulations en masse</dt><dd>{{ preview.bulk_operations }} opération{{ preview.bulk_operations|pluralize }} dont les critères citent l'adresse (elle y sera remplacée par «&nbsp;[effacée]&nbsp;»)</dd></div>
+          {% endif %}
+        </dl>
+        {% if preview.same_address %}
+          <div class="inline-warning">La même adresse e-mail est utilisée par {{ preview.same_address }} autre{{ preview.same_address|pluralize }} rendez-vous, qui ne {{ preview.same_address|pluralize:"sera,seront" }} <strong>pas</strong> effacé{{ preview.same_address|pluralize }}. Pour effacer toutes les données de la famille, recherchez par adresse e-mail.</div>
+        {% endif %}
+      {% endif %}
+    </section>
+
+    {% if preview.found %}
+      <section class="panel table-panel" aria-labelledby="titre-rdv">
+        <h2 class="panel-padded" id="titre-rdv">Rendez-vous concernés</h2>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau&nbsp;: rendez-vous concernés">
+          <table>
+            <caption class="sr-only">Rendez-vous concernés par la demande, du plus ancien au plus récent</caption>
+            <thead>
+              <tr>
+                <th scope="col">Référence</th>
+                <th scope="col">Date</th>
+                <th scope="col">Professeur</th>
+                <th scope="col">Élève</th>
+                <th scope="col">Coordonnées</th>
+                <th scope="col">Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for booking in preview.bookings %}
+                <tr>
+                  <th scope="row">{{ booking.reference }}</th>
+                  <td class="cell-nowrap">{{ booking.starts_at|local_day }}<span class="cell-secondary">{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }}</span></td>
+                  <td>{{ booking.teacher.display_name }}</td>
+                  <td>{{ booking.student_first_name }} {{ booking.student_last_name }}<span class="cell-secondary">{{ booking.instrument }}{% if booking.class_name %} · {{ booking.class_name }}{% endif %}</span></td>
+                  <td class="contact-cell"><span class="break-anywhere">{{ booking.email }}</span>{% if booking.phone %}<span class="cell-secondary">{{ booking.phone }}</span>{% endif %}</td>
+                  <td>{{ booking.display_status }}{% if booking in preview.upcoming %}<span class="cell-secondary">Sera annulé</span>{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {% if needs_code and not can_enter_code %}
+        <div class="inline-warning" role="note">Ces opérations demandent une double authentification de moins de 5&nbsp;minutes. Votre compte n'a pas de code d'application à saisir ici&nbsp;: déconnectez-vous, reconnectez-vous, puis refaites la recherche.</div>
+      {% endif %}
+
+      <form class="panel panel-padded add-form" method="post" action="{% url 'administration:rgpd_erase' %}" novalidate aria-labelledby="titre-effacer">
+        {% csrf_token %}
+        {% include "administration/admin_errors.html" with form=erasure_form %}
+        <h2 id="titre-effacer">Effacer ces données</h2>
+        <p class="inline-warning rgpd-warning">L'effacement est <strong>définitif</strong> dans l'application. Les sauvegardes déjà faites gardent les données jusqu'à leur expiration (35&nbsp;jours au plus)&nbsp;; en cas de restauration, il faudra refaire l'effacement.</p>
+        {{ erasure_form.reference }}{{ erasure_form.email }}
+        <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+        {% include "administration/admin_field.html" with field=erasure_form.request_number %}
+        {% if erasure_form.upcoming %}{% include "administration/admin_field.html" with field=erasure_form.upcoming %}{% endif %}
+        {% if erasure_form.remove_blocklist %}{% include "administration/admin_field.html" with field=erasure_form.remove_blocklist %}{% endif %}
+        {% include "administration/admin_field.html" with field=erasure_form.confirm %}
+        {% if erasure_form.code %}{% include "administration/admin_field.html" with field=erasure_form.code %}{% endif %}
+        <div class="button-row">
+          <button class="button danger" type="submit">{% icon "trash" %} Effacer définitivement</button>
+          <a class="button secondary" href="{% url 'administration:rgpd' %}">Annuler</a>
+        </div>
+      </form>
+
+      <form class="panel panel-padded add-form" method="post" action="{% url 'administration:rgpd_extract' %}" novalidate aria-labelledby="titre-extrait">
+        {% csrf_token %}
+        {% include "administration/admin_errors.html" with form=access_form %}
+        <h2 id="titre-extrait">Produire l'extrait des données (droit d'accès)</h2>
+        <p>Toutes les données que l'application détient sur ces rendez-vous&nbsp;: informations saisies, historique, e-mails, liens personnels, liste de blocage. Rien n'est modifié&nbsp;; un reçu est gardé.</p>
+        {{ access_form.reference }}{{ access_form.email }}
+        {% include "administration/admin_field.html" with field=access_form.request_number %}
+        {% include "administration/admin_field.html" with field=access_form.output %}
+        {% if access_form.code %}{% include "administration/admin_field.html" with field=access_form.code %}{% endif %}
+        <div class="button-row">
+          <button class="button" type="submit">{% icon "download" %} Produire l'extrait</button>
+        </div>
+      </form>
+    {% endif %}
+
+    <div class="button-row">
+      <a class="button secondary" href="{% url 'administration:rgpd' %}">Nouvelle recherche</a>
+    </div>
+  </div>
+{% endblock %}

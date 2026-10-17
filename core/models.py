@@ -629,6 +629,12 @@ class SiteSettings(models.Model):
     log_retention_months = models.PositiveSmallIntegerField(
         "conservation des journaux (mois)", default=12, validators=[MinValueValidator(1), MaxValueValidator(60)]
     )
+    # Journal des consultations de données personnelles (DataAccessLog) : durée propre, à valider avec le DPO.
+    access_log_retention_months = models.PositiveSmallIntegerField(
+        "conservation du journal des consultations (mois)",
+        default=12,
+        validators=[MinValueValidator(1), MaxValueValidator(60)],
+    )
     embed_allowed_origins = models.TextField(
         "sites autorisés à intégrer la réservation",
         blank=True,
@@ -696,3 +702,74 @@ class SavedReport(models.Model):
 
     class Meta:
         ordering = ["name"]
+
+
+# ---------------------------------------------------------------------------
+# Protection des données : consultations et demandes des personnes (RGPD)
+# ---------------------------------------------------------------------------
+
+
+class DataAccessLog(models.Model):
+    """Journal des consultations de données personnelles : QUI a vu les coordonnées des familles, QUAND et OÙ.
+
+    Une ligne par affichage (fiche d'un rendez-vous, page de liste, export…), écrite par core.access_log.
+    On n'y écrit JAMAIS la donnée elle-même (ni nom, ni e-mail, ni téléphone) : seulement le type d'accès, les
+    références des rendez-vous affichés (au plus MAX_REFERENCES) et le nombre de lignes. Purgé après
+    SiteSettings.access_log_retention_months mois (notifications.services.purge_old_data).
+    """
+
+    class Kind(models.TextChoices):
+        DETAIL = "detail", "Fiche d'un rendez-vous"
+        EDIT = "edit", "Modification d'un rendez-vous"
+        LIST = "list", "Liste des réservations"
+        BULK = "bulk", "Annulation en masse"
+        EXPORT = "export", "Export complet des données"
+        MAIL = "mail", "File des e-mails"
+        PRIVACY_SEARCH = "privacy_search", "Recherche d'une personne (RGPD)"
+        ACCESS_EXTRACT = "access_extract", "Extrait pour une demande d'accès (RGPD)"
+        ERASURE = "erasure", "Effacement à la demande (RGPD)"
+
+    # Au-delà (export complet), seul le nombre de lignes est gardé : la liste serait sans intérêt et très longue.
+    MAX_REFERENCES = 500
+
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+    user = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    kind = models.CharField("type d'accès", max_length=16, choices=Kind.choices)
+    references = models.JSONField("rendez-vous affichés", default=list, blank=True)
+    count = models.PositiveIntegerField("nombre de lignes", default=0)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["user", "at"], name="dataaccess_user_at")]
+        verbose_name = "consultation de données personnelles"
+
+
+class PrivacyRequest(models.Model):
+    """Demande d'exercice des droits traitée depuis l'interface (effacement ou accès) : le reçu pour le DPO.
+
+    Ne contient AUCUNE donnée personnelle de la famille : le numéro de la demande (dossier du DPO), l'agent, la
+    date, le critère de recherche utilisé (« référence » ou « adresse », jamais sa valeur), les nombres et les
+    références des rendez-vous effacés (qui ne désignent plus personne après l'anonymisation). Elle n'est pas
+    purgée automatiquement : c'est la preuve qu'une demande a été traitée (durée à fixer par le DPO).
+    """
+
+    class Kind(models.TextChoices):
+        ERASURE = "erasure", "Effacement"
+        ACCESS = "access", "Accès (extrait des données)"
+
+    class SearchBy(models.TextChoices):
+        REFERENCE = "reference", "Référence de rendez-vous"
+        EMAIL = "email", "Adresse e-mail"
+
+    kind = models.CharField("type de demande", max_length=8, choices=Kind.choices)
+    request_number = models.CharField("numéro de la demande", max_length=60)
+    created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_by_name = models.CharField("traitée par", max_length=150, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    search_by = models.CharField("recherche par", max_length=10, choices=SearchBy.choices)
+    counts = models.JSONField("nombres", default=dict, blank=True)
+    references = models.JSONField("rendez-vous concernés", default=list, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "demande RGPD traitée"
