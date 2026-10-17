@@ -71,6 +71,29 @@ La page **« Votre réservation est enregistrée »** affiche votre référence 
 
 Vous ne le trouvez pas ? Regardez dans vos courriers indésirables (spams), ou contactez le conservatoire.
 
+### Si le conservatoire demande de confirmer par e-mail
+
+Le conservatoire peut demander que chaque réservation en ligne soit **confirmée depuis votre boîte e-mail** (pour
+éviter les fausses réservations). Dans ce cas, après l'étape 4, la page **« Vérifiez votre boîte e-mail »**
+s'affiche à la place de « Votre réservation est enregistrée » :
+
+1. Ouvrez l'e-mail **« À confirmer : votre réservation… »** envoyé à l'adresse indiquée.
+2. Cliquez sur le lien qu'il contient.
+3. Sur la page qui s'ouvre, cliquez sur **« Confirmer ma réservation »**.
+
+- Le créneau vous est **réservé dès l'étape 4**, mais seulement jusqu'à l'heure indiquée sur la page et dans
+  l'e-mail (en général 30 minutes). **Sans confirmation avant cette heure, la réservation est annulée** et le créneau
+  est proposé à d'autres familles.
+- Une fois la réservation confirmée, vous recevez l'e-mail de confirmation habituel. Le **même lien** sert ensuite à
+  consulter, déplacer ou annuler le rendez-vous : gardez l'un des deux e-mails.
+- Rien reçu ? Attendez quelques minutes et regardez dans vos courriers indésirables. Le bouton **« Renvoyer
+  l'e-mail »** de la page « Vérifiez votre boîte e-mail » en envoie un nouveau (au plus 3 fois, une fois toutes les
+  2 minutes).
+- Vous avez cliqué trop tard ? La page vous l'indique. Si le créneau est encore libre, le bouton **« Réserver de
+  nouveau ce créneau »** vous ramène au formulaire (il faut saisir de nouveau les informations de l'élève, puis
+  confirmer).
+- Vous recevez cet e-mail sans avoir rien réservé ? Ne cliquez pas : la réservation sera annulée automatiquement.
+
 ## Après la réservation : votre lien personnel
 
 Le lien personnel de l'e-mail ouvre la page **« Mon rendez-vous »**. Il donne accès à **ce rendez-vous
@@ -111,7 +134,8 @@ Vous recevez un e-mail de rappel **[24 heures]** avant le rendez-vous.
 ## Questions fréquentes
 
 **Je n'ai pas reçu l'e-mail de confirmation.**
-Regardez d'abord dans vos courriers indésirables. Vérifiez que l'adresse saisie est la bonne (la page « Votre
+Si la page « Vérifiez votre boîte e-mail » est encore ouverte, utilisez le bouton « Renvoyer l'e-mail ». Regardez
+d'abord dans vos courriers indésirables. Vérifiez que l'adresse saisie est la bonne (la page « Votre
 réservation est enregistrée » la rappelle). Sinon, contactez le conservatoire : on peut vous renvoyer votre lien.
 
 **J'ai perdu mon lien personnel.**

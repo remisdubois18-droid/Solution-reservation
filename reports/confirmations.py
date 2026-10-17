@@ -18,13 +18,13 @@ from core.models import Booking, BookingEvent
 from reports import dimensions, queries
 from reports.tables import PERCENT, TEXT, Column, Kpi, ReportResult, Table, format_decimal, format_int, percent
 
-NBSP = " "
+NBSP = "\u00a0"
 
 DEFINITION = (
     "Ce rapport ne compte que les réservations faites en ligne alors que la confirmation par e-mail était exigée "
     "(paramètres de l'administration), rattachées au jour de leur début (heure de Paris). Une réservation non "
-    "confirmée n'est pas un rendez-vous : elle n'apparaît dans aucun autre rapport.",
-    "Taux de confirmation = confirmées ÷ (confirmées + délai dépassé + annulées avant confirmation) ; les "
+    "confirmée n'est pas un rendez-vous\u00a0: elle n'apparaît dans aucun autre rapport.",
+    "Taux de confirmation = confirmées ÷ (confirmées + délai dépassé + annulées avant confirmation)\u00a0; les "
     "réservations encore en attente n'y entrent pas.",
 )
 
@@ -84,7 +84,7 @@ def report_confirmations(ctx):
         Kpi(
             "Taux de confirmation",
             "—" if rate is None else f"{format_decimal(rate, 1)}{NBSP}%",
-            "Confirmées ÷ réservations terminées",
+            "Hors réservations encore en attente",
             featured=True,
         ),
         Kpi("Confirmées", format_int(summed["confirmed"]), "La famille a cliqué à temps", "green-text"),
@@ -93,7 +93,7 @@ def report_confirmations(ctx):
     ]
     notes = []
     if not ctx.filters.teacher_ids:
-        notes.append("Aucun professeur ne fait partie de votre périmètre : aucun chiffre n'est disponible.")
+        notes.append("Aucun professeur ne fait partie de votre périmètre\u00a0: aucun chiffre n'est disponible.")
     elif not summed["total"]:
         notes.append(
             "Aucune réservation soumise à la confirmation par e-mail sur cette période (la confirmation est peut-être "

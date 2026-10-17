@@ -70,7 +70,7 @@ Le consentement n'est pas la base de ce traitement.
 | | Numéro de téléphone | Facultatif |
 | Scolarité / pratique | Instrument | Obligatoire |
 | | Classe | Facultatif |
-| Rendez-vous | Professeur, date, heure, durée, statut (confirmé, annulé, honoré, absent), motif d'annulation, origine (public / agent), référence | Générées |
+| Rendez-vous | Professeur, date, heure, durée, statut (confirmé, annulé, honoré, absent, **en attente de confirmation**), motif d'annulation, origine (public / agent), référence ; si la confirmation par e-mail est exigée : échéance de confirmation et date de la confirmation par la famille | Générées |
 | Historique | Qui (agent, famille par lien, système), quand, quelles modifications | Générées |
 | Lien personnel | Empreinte du jeton, dates de création, de dernier usage, de révocation (le jeton lui-même n'est pas stocké) | Générées |
 | Comptes d'agents | Nom, adresse e-mail, rôle, périmètre, habilitation « coordonnées », empreinte du mot de passe (Argon2), secret de double authentification (**chiffré** avec une clé du serveur hors de la base), **empreintes des codes de secours** (jamais les codes ; date de création et d'utilisation), compteurs de connexion, préférences de notification, **mode de connexion** (compte local, annuaire de la collectivité ou compte Microsoft de la collectivité) | Générées / saisies |
@@ -158,6 +158,7 @@ sont traitées par Microsoft selon le contrat de la collectivité (périmètre �
 | Donnée | Durée | Mécanisme |
 |---|---|---|
 | Identité de l'élève, coordonnées, instrument, classe, historique nominatif, liens personnels, e-mails liés | **12 mois après le rendez-vous** [durée proposée, à valider par le DPO ; réglable de 1 à 120 mois dans l'application] | Anonymisation automatique chaque nuit. **Les statistiques anonymes** (date, professeur, statut ; instrument et classe **seulement s'ils figurent dans les listes officielles** : un texte saisi librement est remplacé par « Non précisé ») sont conservées. **Effacement individuel à la demande** : `manage.py erase_personal_data --reference REF` ou `--email ADRESSE` (voir guide administrateur). |
+| **Réservation en ligne jamais confirmée par e-mail** puis annulée (délai dépassé, ou annulée par un agent avant confirmation) : identité de l'élève, adresse e-mail **non vérifiée** (robot, faute de frappe ou adresse d'un tiers), téléphone, instrument, classe | **30 jours après l'annulation** [proposé, à valider par le DPO] : le temps de repérer un abus et, au besoin, de bloquer les adresses en cause (EF-24) | Anonymisation automatique chaque nuit (même traitement que ci-dessus) |
 | Rendez-vous annulés ou passés, sans données personnelles | Durée des statistiques [à fixer] | Conservés sous forme anonyme |
 | Journal de sécurité (adresses IP incluses) | **12 mois** [réglable de 1 à 60 mois ; à valider] | Purge automatique chaque nuit |
 | Annulations en masse (critères, numéros des rendez-vous) | Comme le journal de sécurité (**12 mois** par défaut) | Purge automatique chaque nuit |
@@ -189,7 +190,9 @@ Détail : [mesures.md](mesures.md). Résumé :
 - **Lien personnel des familles** : jeton de 256 bits (la table des liens ne garde que sel et empreinte ; le texte des e-mails qui contenait le lien est effacé après envoi), révocable, un lien par rendez-vous,
   confirmation avant toute modification ;
 - **Protection du service** : HTTPS (TLS 1.2/1.3, HSTS), protection CSRF, CSP stricte, limitation de débit, anti-robot
-  invisible sans service tiers ;
+  invisible sans service tiers ; **confirmation par e-mail des réservations en ligne** (facultative, désactivée par
+  défaut) : une fausse adresse ne bloque un créneau que le temps du délai de confirmation, l'e-mail de demande ne
+  reprend aucun texte saisi (le service ne peut pas servir à envoyer un texte choisi par un tiers), renvoi limité ;
 - **Traçabilité** : historique des rendez-vous, journal de sécurité, journaux d'accès sans jeton ;
 - **Serveur** : utilisateur dédié sans shell, services en bac à sable, code en lecture seule, base non exposée au
   réseau, dépendances limitées et épinglées avec empreintes, audit hebdomadaire des failles ;
@@ -265,5 +268,6 @@ concernés (les administrateurs restent en compte local).
 | [date] | Création du brouillon à partir de la version 0.3.0 | |
 | 16/10/2026 | Connexion facultative des agents par l'annuaire de la collectivité (version suivante) : finalité 5, personnes, catégories de données (mode de connexion, identifiant d'entrée, compteurs ; nom affiché lu au rattachement et non conservé ; mot de passe jamais conservé), origine, destinataires (annuaire de la collectivité, DSI sur demande), transferts, durées, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié à l'annuaire** (porte G2) | |
 | 16/10/2026 | Sécurité des comptes des agents : secret de double authentification chiffré, empreintes des codes de secours (catégories de données, durées), cookie « appareil reconnu » (strictement nécessaire), déconnexion après inactivité ; mesures et limites mises à jour. Aucune nouvelle catégorie de personnes ni nouveau destinataire | |
+| 17/10/2026 | Confirmation par e-mail des réservations en ligne (facultative, désactivée par défaut) : statut « en attente de confirmation », échéance et date de confirmation (catégories de données) ; e-mail de demande de confirmation envoyé à une adresse **non vérifiée**, qui ne reprend **aucun texte saisi** (ni nom, ni instrument, ni classe) ; réservations jamais confirmées anonymisées 30 jours après leur annulation (durées). Aucune nouvelle catégorie de personnes ni nouveau destinataire. **Durée de 30 jours à valider par le DPO** | |
 | 16/10/2026 | Connexion facultative des agents par le compte Microsoft de la collectivité (OIDC, Entra ID) : finalité 5, catégories de données (identifiant `oid@tid`, données reçues de Microsoft et non conservées, export des ID d'objet à détruire), origine, destinataires (Microsoft), transferts, mesures, AIPD, sous-traitance. **À valider par le DPO avant le premier agent relié** | |
 | | | |

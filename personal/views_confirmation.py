@@ -29,8 +29,8 @@ from personal.views import (
 )
 
 CONFIRMED_MESSAGE = (
-    "Votre réservation est confirmée. Un e-mail de confirmation vous a été envoyé ; "
-    "gardez-le : son lien permet de consulter, déplacer ou annuler ce rendez-vous."
+    "Votre réservation est confirmée. Un e-mail de confirmation vous a été envoyé\u00a0; "
+    "gardez-le\u00a0: son lien permet de consulter, déplacer ou annuler ce rendez-vous."
 )
 
 

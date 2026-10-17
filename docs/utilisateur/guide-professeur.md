@@ -234,6 +234,11 @@ aucun ne cache l'autre. Le statut de chaque rendez-vous est écrit en toutes let
 confirmé, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
 notée.
 
+Si le conservatoire a activé la **confirmation par e-mail** des réservations en ligne, une réservation que la famille
+n'a pas encore confirmée apparaît **« En attente de confirmation »** : le créneau est pris, mais la réservation n'est
+pas définitive. Vous n'êtes prévenu (e-mail, récapitulatif quotidien) qu'une fois la réservation confirmée. Sans
+confirmation dans le délai (30 minutes en général), elle est annulée automatiquement et le créneau redevient libre.
+
 ## 4. Ouvrir un rendez-vous
 
 Cliquez sur un rendez-vous dans l'agenda ou dans la liste **« Réservations »** : son détail s'affiche. Vous y voyez

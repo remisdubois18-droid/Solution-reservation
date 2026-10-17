@@ -13,11 +13,11 @@ bloqué ; la famille doit cliquer sur le lien reçu avant l'échéance. Aucun st
     <div class="success-banner pending-banner">
       <div class="success-icon" aria-hidden="true">{% icon "mail" %}</div>
       <h1 id="check-title">Vérifiez votre boîte e-mail</h1>
-      <p>Votre réservation n'est pas encore terminée. Nous venons d'envoyer un e-mail à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
+      <p>Votre réservation n'est pas encore confirmée. Nous venons d'envoyer un e-mail à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
     </div>
     <div class="success-body">
       {% if notice_text %}
-        <div class="{% if notice_role == 'status' %}inline-notice{% else %}inline-warning{% endif %}" role="{{ notice_role }}" tabindex="-1" data-focus-on-load>{{ notice_text }}</div>
+        <div class="{% if notice_ok %}inline-notice{% else %}inline-warning{% endif %}" role="status" tabindex="-1" data-focus-on-load>{{ notice_text }}</div>
       {% endif %}
       <h2>Pour confirmer votre réservation</h2>
       <ol class="check-steps">
@@ -25,10 +25,14 @@ bloqué ; la famille doit cliquer sur le lien reçu avant l'échéance. Aucun st
         <li>Cliquez sur le lien qu'il contient.</li>
         <li>Sur la page qui s'ouvre, cliquez sur «&nbsp;Confirmer ma réservation&nbsp;».</li>
       </ol>
-      <div class="inline-warning" role="note">
-        Ce créneau vous est réservé jusqu'au <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>.
-        Sans confirmation avant cette heure, la réservation est annulée et le créneau est proposé à d'autres familles.
-      </div>
+      {% if overdue %}
+        <div class="inline-warning" role="note">Le délai pour confirmer cette réservation est dépassé. Elle va être annulée et le créneau libéré. Vous pouvez faire une nouvelle réservation.</div>
+      {% else %}
+        <div class="inline-warning" role="note">
+          Ce créneau vous est réservé jusqu'au <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>.
+          Sans confirmation avant cette heure, la réservation est annulée et le créneau est proposé à d'autres familles.
+        </div>
+      {% endif %}
       <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
       <h2 class="sr-only">Récapitulatif de la réservation</h2>
       <dl class="summary-list">
@@ -45,6 +49,8 @@ bloqué ; la famille doit cliquer sur le lien reçu avant l'échéance. Aucun st
           {% if is_embed %}<input type="hidden" name="r" value="{{ embed_token }}">{% else %}{% csrf_token %}{% endif %}
           <button class="button secondary" type="submit">{% icon "refresh" %} Renvoyer l'e-mail</button>
         </form>
+      {% elif not overdue %}
+        <p class="subtle">Le nombre maximal d'envois est atteint. Vérifiez l'adresse et vos courriers indésirables, ou contactez le conservatoire.</p>
       {% endif %}
       {% include "public/_contact.html" %}
       <div class="button-row">

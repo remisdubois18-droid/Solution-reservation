@@ -29,12 +29,13 @@ RESEND_IP_WINDOW = 60 * 60
 
 # Résultat du nouvel envoi, passé dans l'adresse de la page (paramètre « renvoi ») : pas de message en session,
 # la version intégrable n'a pas de cookie.
+# (réussite ?, texte) ; annoncés aux lecteurs d'écran par role="status".
 RESEND_NOTICES = {
-    "ok": ("status", "Un nouvel e-mail vous a été envoyé. Il peut mettre quelques minutes à arriver."),
-    "attendre": ("alert", "Un e-mail vient d'être envoyé. Patientez deux minutes avant d'en demander un autre."),
+    "ok": (True, "Un nouvel e-mail vous a été envoyé. Il peut mettre quelques minutes à arriver."),
+    "attendre": (False, "Un e-mail vient d'être envoyé. Patientez quelques minutes avant d'en demander un autre."),
     "limite": (
-        "alert",
-        "Le nombre maximal d'envois est atteint pour cette réservation. Vérifiez l'adresse indiquée et vos courriers "
+        False,
+        "Vous ne pouvez plus demander de nouvel envoi pour le moment. Vérifiez l'adresse indiquée et vos courriers "
         "indésirables, ou contactez le conservatoire.",
     ),
 }
@@ -68,7 +69,7 @@ def check_email_page(request, booking):
         deadline=booking.confirm_by,
         overdue=confirmation.is_overdue(booking, timeutils.now()),
         resends_left=confirmation.resends_left(booking),
-        notice_role=notice[0] if notice else "",
+        notice_ok=bool(notice and notice[0]),
         notice_text=notice[1] if notice else "",
         embed_token=embed_token,
         new_booking_url=url_for(request, "availability", teacher_id=booking.teacher_id),

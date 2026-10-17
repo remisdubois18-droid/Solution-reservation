@@ -13,6 +13,6 @@ Pour confirmer la réservation, ouvrez ce lien puis cliquez sur « Confirmer ma 
 Sans confirmation dans ce délai, la réservation est annulée et le créneau est proposé à d'autres familles.
 Une fois la réservation confirmée, ce même lien personnel vous permet de consulter, déplacer ou annuler le rendez-vous (ne le transmettez pas).
 
-Vous n'êtes pas à l'origine de cette réservation ? Ne cliquez pas sur le lien : elle sera annulée automatiquement.
+Vous n'êtes pas à l'origine de cette réservation ? Ignorez ce message : elle sera annulée automatiquement.
 
 {% include "emails/_footer.txt" %}

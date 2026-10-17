@@ -102,7 +102,7 @@ class ResendTests(ConfirmationPublicMixin, PublicTestCase):
         self.assertEqual(answer.status_code, 302)
         self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["attendre"])
         self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST).count(), 1)
-        self.assertShows(self.client.get(answer["Location"]), "Patientez deux minutes")
+        self.assertShows(self.client.get(answer["Location"]), "Patientez quelques minutes")
 
     def test_nouvel_envoi(self):
         booking, response = self.book()
