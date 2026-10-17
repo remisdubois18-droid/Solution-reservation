@@ -47,6 +47,7 @@ from core.models import (
     SchoolClass,
     SecurityEvent,
     SiteSettings,
+    StaffSession,
     Teacher,
     UsedChallenge,
 )
@@ -741,6 +742,8 @@ def purge_old_data(*, dry_run=False, now=None):
         if not dry_run:
             # Sessions expirées : identifiants de session, secrets d'activation de double authentification abandonnés.
             call_command("clearsessions")
+            # Trace des sessions d'agents dont la session n'existe plus (limite de sessions simultanées, chantier F).
+            StaffSession.purge_closed()
             logger.info("purge_data : %s", report.counters())
             log_event("purge_data", **report.counters())
     return report

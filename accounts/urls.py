@@ -14,7 +14,7 @@ la même règle, avec RESCO_OIDC_ISSUER.
 
 from django.urls import path
 
-from accounts import views, views_oidc, views_security
+from accounts import views, views_oidc, views_security, views_sessions
 
 app_name = "accounts"
 urlpatterns = [
@@ -27,6 +27,8 @@ urlpatterns = [
     # connexion) ; « codes-de-secours » ne l'est pas : réservée aux agents connectés.
     path("double-authentification/secours", views_security.mfa_recovery, name="mfa_recovery"),
     path("codes-de-secours", views_security.recovery_codes, name="recovery_codes"),
+    # Sessions ouvertes de l'agent connecté (accounts/sessions.py) : réservée aux agents connectés.
+    path("mes-sessions", views_sessions.my_sessions, name="my_sessions"),
     path("mot-de-passe-oublie", views.password_reset_request, name="password_reset_request"),
     path("mot-de-passe-oublie/envoye", views.password_reset_sent, name="password_reset_sent"),
     path("reinitialisation/<str:uidb64>/<str:token>/", views.password_reset_confirm, name="password_reset_confirm"),

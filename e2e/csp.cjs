@@ -5,6 +5,7 @@
 // Prérequis : comme run.cjs (base resco_e2e avec seed_demo, serveur sur le port 8801).
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
+const AXE = require('fs').readFileSync(__dirname + '/node_modules/axe-core/axe.min.js', 'utf8');
 
 const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8801';
 const REPO = require('path').resolve(__dirname, '..');
@@ -136,6 +137,13 @@ const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice
   await input.fill('#123456'); await input.dispatchEvent('change');
   const preview = await a.locator('[data-swatch]').evaluate((el) => getComputedStyle(el).backgroundColor);
   if (preview === rgb('#123456')) ok('fiche professeur : aperçu de la couleur mis à jour par le script (CSSOM, permis par la CSP)'); else bad(`fiche professeur : aperçu ${preview}`);
+
+  // Page « Mes sessions » (limite de sessions simultanées) : sans violation de CSP ni d'accessibilité.
+  await a.goto(BASE + '/gestion/mes-sessions'); await a.waitForLoadState('networkidle');
+  if ((await a.locator('text=Cette session').count()) >= 1) ok('« Mes sessions » : session en cours listée'); else bad('« Mes sessions » : session en cours absente');
+  await a.evaluate(AXE);
+  const axeViolations = await a.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })).violations.map((v) => v.id));
+  if (axeViolations.length === 0) ok('axe « Mes sessions » : aucune violation'); else bad('axe « Mes sessions » : ' + axeViolations.join(', '));
 
   await a.goto(BASE + '/gestion/rapports/'); await a.waitForLoadState('networkidle');
   const reportLinks = await a.locator('a[href^="/gestion/rapports/"]').evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('href')))].filter((h) => /^\/gestion\/rapports\/[a-z-]+\/(\?.*)?$/.test(h) && !/generateur|enregistres|export/.test(h)));

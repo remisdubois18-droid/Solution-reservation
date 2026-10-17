@@ -213,6 +213,9 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 # Format des sessions (en base) : JSON de Django, avec le secret TOTP en cours d'activation chiffré par RESCO_TOTP_KEY
 # (core/session_serializer.py).
 SESSION_SERIALIZER = "core.session_serializer.SessionSerializer"
+# Moteur : sessions en base (celui de Django), qui reporte la nouvelle clé d'une session renouvelée sur la trace des
+# sessions d'agents ouvertes (core/session_store.py, limite de sessions simultanées : accounts/sessions.py).
+SESSION_ENGINE = "core.session_store"
 CSRF_COOKIE_NAME = "resco_csrf"
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = "Lax"
