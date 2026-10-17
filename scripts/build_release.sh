@@ -139,14 +139,20 @@ done >"$ALL_LIST"
 
 # Exclus de l'archive d'installation : tests, outils de développement, intégration continue,
 # banc OpenLDAP de test (scripts/banc-ldap/ : faux annuaire et comptes d'essai, jamais en production),
-# ancienne maquette, éventuels résultats de construction.
-EXCLUDE='(^|/)tests/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^docs/maquette/|^dist/|^var/'
+# faux fournisseur OpenID Connect des tests (e2e/faux_fournisseur_oidc.py : il importe accounts/tests/, exclu ;
+# il reste dans l'archive source), ancienne maquette, éventuels résultats de construction.
+EXCLUDE='(^|/)tests/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"
 log_info "$(tr -cd '\0' <"$RUNTIME_LIST" | wc -c) fichiers dans l'archive d'installation, $(tr -cd '\0' <"$ALL_LIST" | wc -c) dans l'archive source."
 
 tar -C "$REPO_DIR" --null -T "$RUNTIME_LIST" -cf - | tar -C "$STAGE" -xf -
+# Garde-fou : aucun fichier Python livré ne doit importer un module de tests (exclus ci-dessus) ; un tel fichier est
+# un outil de test, inutilisable et sans rapport avec la production (cas du faux fournisseur OpenID Connect).
+if grep -rlE --include='*.py' '^[[:space:]]*(from|import)[[:space:]]+[A-Za-z_.]*\.tests([.[:space:]]|$)' "$STAGE" >&2; then
+    die "Un fichier de l'archive d'installation importe un module de tests (voir ci-dessus) : ajoutez-le à EXCLUDE."
+fi
 for required in deploy/install.sh deploy/upgrade.sh deploy/rollback.sh scripts/backup.sh scripts/restore.sh \
     manage.py requirements.txt VERSION \
     LICENSE THIRD-PARTY-NOTICES.md docs/juridique/README.md docs/juridique/convention-mise-a-disposition.md; do

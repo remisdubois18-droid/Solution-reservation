@@ -47,7 +47,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from accounts import directory, services, totp
+from accounts import devices, directory, recovery, services, totp
 from accounts.authentication import (
     LDAP_BAD_PASSWORD,
     LDAP_IDENTITY_MISMATCH,
@@ -72,8 +72,10 @@ from accounts.authentication import (
     is_fully_logged_in,
     is_locked,
     lock_minutes_for,
+    mark_pre_mfa_activation,
+    pre_mfa_proof,
+    pre_mfa_proof_holds,
     pre_mfa_state,
-    register_failure,
     safe_next_url,
     start_pre_mfa,
 )
@@ -85,6 +87,7 @@ from accounts.forms import (
     TOO_MANY_ATTEMPTS_MESSAGE,
     LdapActivationForm,
     LdapLoginForm,
+    LdapRecoveryLoginForm,
     LoginForm,
     PasswordChangeForm,
     PasswordResetRequestForm,
@@ -143,10 +146,27 @@ PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE = (
 LDAP_ACTIVATION_OK_MESSAGE = (
     "Le mot de passe de votre session est reconnu. Il reste une étape\u00a0: la double authentification."
 )
+PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE = (
+    "Votre mot de passe est celui de votre compte Microsoft de la collectivité\u00a0: il se change auprès de la DSI."
+)
+OIDC_PRE_MFA_EXPIRED_MESSAGE = (
+    "Votre tentative de connexion a expiré. Pour votre sécurité, reconnectez-vous avec votre compte Microsoft."
+)
+# Compte Microsoft pas encore activé (étape ouverte par le lien reçu par e-mail) : la page de connexion le refuserait
+# (« pas encore activé »), seul le lien rouvre l'étape.
+OIDC_ACTIVATION_EXPIRED_MESSAGE = (
+    "Votre activation a expiré. Pour votre sécurité, rouvrez le lien reçu par e-mail et connectez-vous de nouveau "
+    "avec votre compte Microsoft. Si le lien n'est plus valable, demandez un nouvel e-mail à votre administrateur."
+)
 LDAP_ACTIVATION_EXPIRED_MESSAGE = (
     "Votre activation a expiré. Pour votre sécurité, rouvrez le lien reçu par e-mail et saisissez de nouveau le "
     "mot de passe de votre session. Si le lien n'est plus valable, demandez un nouvel e-mail à votre administrateur."
 )
+# Étape intermédiaire qui ne vaut plus rien (pre_mfa_proof_holds) : message de la page de connexion où l'on revient.
+PRE_MFA_EXPIRED_MESSAGES = {
+    "accounts:ldap_login": LDAP_ACTIVATION_EXPIRED_MESSAGE,
+    "accounts:oidc_login": OIDC_PRE_MFA_EXPIRED_MESSAGE,
+}
 
 # Motif du journal (login_failed.reason) pour chaque refus de check_ldap_password (section 4.5).
 # « refused » (compte désactivé ou modifié pendant la tentative) est traité à part.
@@ -214,10 +234,54 @@ def _pre_mfa_user(request):
         ):
             messages.error(request, LDAP_ACTIVATION_EXPIRED_MESSAGE)
             return None, redirect("accounts:ldap_login")
+        # Compte Microsoft (OIDC) : il n'a pas de mot de passe local ; on le renvoie vers sa propre page. Pas encore
+        # activé (étape ouverte par le lien reçu par e-mail) : seul le lien rouvre l'étape, la page de connexion le
+        # refuserait (accounts.views_oidc._finish_login) ; le message le dit.
+        if expired and services.oidc_enabled():
+            account = StaffUser.objects.filter(
+                pk=pending_pk, is_active=True, auth_source=StaffUser.AuthSource.OIDC
+            ).first()
+            if account is not None:
+                messages.error(
+                    request, OIDC_PRE_MFA_EXPIRED_MESSAGE if account.has_mfa else OIDC_ACTIVATION_EXPIRED_MESSAGE
+                )
+                return None, redirect("accounts:oidc_login")
         if expired:
             messages.error(request, PRE_MFA_EXPIRED_MESSAGE)
         return None, redirect("accounts:login")
+    if not pre_mfa_proof_holds(request, user):
+        # Le compte a été basculé, relié à une autre entrée de l'annuaire ou à un autre compte Microsoft, ou sa double
+        # authentification réinitialisée depuis la première étape (accounts.authentication.pre_mfa_proof_holds) :
+        # l'étape ne vaut plus rien. Retour à la page où elle avait commencé.
+        return None, _step_lost(request, user)
     return user, None
+
+
+def _step_lost(request, user, flush=False):
+    """Étape intermédiaire qui ne vaut plus rien : elle est fermée, avec un message, et la personne revient à la page
+    de connexion où elle avait commencé. `flush` : la session entière est vidée (voir mfa_setup)."""
+    proof = pre_mfa_proof(request) or {}
+    source = proof.get("source") if proof.get("pk") == user.pk else user.auth_source
+    page = login_page_for(source)
+    message = PRE_MFA_EXPIRED_MESSAGES.get(page, PRE_MFA_EXPIRED_MESSAGE)
+    if page == "accounts:oidc_login" and not user.has_mfa:
+        message = OIDC_ACTIVATION_EXPIRED_MESSAGE  # compte Microsoft pas encore activé : seul le lien rouvre l'étape
+    if flush:
+        request.session.flush()
+    else:
+        clear_pre_mfa(request)
+    messages.error(request, message)
+    return redirect(page)
+
+
+def login_page_for(source):
+    """Page de connexion d'un mode de connexion : celle de l'annuaire ou du compte Microsoft si la fonction est
+    activée, sinon la page locale."""
+    if source == StaffUser.AuthSource.LDAP and services.directory_enabled():
+        return "accounts:ldap_login"
+    if source == StaffUser.AuthSource.OIDC and services.oidc_enabled():
+        return "accounts:oidc_login"
+    return "accounts:login"
 
 
 # ---------------------------------------------------------------------------
@@ -246,14 +310,19 @@ def login_view(request):
 
     email = form.cleaned_data["email"]
     fingerprint = email_fingerprint(email)
-    # Même réponse que le compte existe ou non : le compteur par e-mail s'applique aux deux cas.
-    if not security.allow(f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS):
+    # Même réponse que le compte existe ou non : le compteur par e-mail s'applique aux deux cas. Seul un appareil
+    # reconnu pour ce compte y échappe (n'importe qui peut épuiser ce compteur : accounts/devices.py).
+    if not devices.bypasses_email_limit(request, email) and not security.allow(
+        f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS
+    ):
         return _too_many(request, "accounts/login.html", context, "login-email")
 
     user = find_user(email)
-    success, reason = check_password_safely(user, form.cleaned_data["password"])
+    # Verrouillage et échecs : ceux de l'appareil s'il est reconnu pour ce compte, sinon ceux du compte.
+    with devices.lock_as_seen_by(request, user):
+        success, reason = check_password_safely(user, form.cleaned_data["password"])
     if not success:
-        locked_now = register_failure(user) if reason == "bad_password" else False
+        locked_now = devices.register_failure(request, user) if reason == "bad_password" else False
         security.log_event("login_failed", request, user=user, reason=reason, email_fp=fingerprint)
         if locked_now:
             security.log_event(
@@ -287,15 +356,17 @@ def mfa_verify(request):
         return redirection
     if not user.has_mfa:
         return redirect("accounts:mfa_setup")
+    restart_url = login_page_for(user.auth_source)
     if request.method != "POST":
-        return render(request, "accounts/mfa_verify.html", {"form": TotpCodeForm(), "pending_user": user})
+        context = {"form": TotpCodeForm(), "pending_user": user, "restart_url": restart_url}
+        return render(request, "accounts/mfa_verify.html", context)
 
     form = TotpCodeForm(request.POST)
-    context = {"form": form, "pending_user": user}
+    context = {"form": form, "pending_user": user, "restart_url": restart_url}
     if (
         not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS)
         or not security.allow(f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS)
-        or is_locked(user)
+        or devices.is_locked(request, user)
     ):
         return _too_many(request, "accounts/mfa_verify.html", context, "mfa")
     if not form.is_valid():
@@ -306,8 +377,9 @@ def mfa_verify(request):
         next_url = complete_login(request, user)
         return redirect(next_url or "staff:home")
 
-    # Un échec de code compte comme un échec de mot de passe (verrouillage progressif).
-    locked_now = register_failure(user)
+    # Un échec de code compte comme un échec de mot de passe (verrouillage progressif ; appareil reconnu :
+    # compteur de l'appareil, accounts/devices.py).
+    locked_now = devices.register_failure(request, user)
     security.log_event("mfa_replay" if result == "replay" else "mfa_failed", request, user=user)
     if locked_now:
         security.log_event(
@@ -319,7 +391,7 @@ def mfa_verify(request):
         )
         clear_pre_mfa(request)
         messages.error(request, TOO_MANY_ATTEMPTS_MESSAGE)
-        return redirect("accounts:login")
+        return redirect(restart_url)
     # Même message pour un code faux, périmé ou déjà utilisé.
     form.add_error("code", BAD_CODE_MESSAGE)
     return render(request, "accounts/mfa_verify.html", context)
@@ -370,11 +442,18 @@ def mfa_setup(request):
             if enroll(user, secret, form.cleaned_data["code"]):
                 security.log_event("mfa_enrolled", request, user=user)
                 next_url = complete_login(request, user)
+                # Codes de secours : montrés une fois, en tête de la page suivante (accounts.context_processors).
+                recovery.issue_on_enrollment(request, user)
                 messages.success(request, "La double authentification est activée. Vous êtes connecté(e).")
                 return redirect(next_url or "staff:home")
             user.refresh_from_db()
             if user.has_mfa:  # activée entre-temps depuis un autre onglet
                 return redirect("accounts:mfa_verify")
+            if not pre_mfa_proof_holds(request, user):
+                # Compte basculé ou relié ailleurs PENDANT cet envoi (enroll a refusé l'écriture) : l'étape ne vaut
+                # plus rien. switch_auth_source a déjà supprimé cette session en base (end_sessions) : on la vide
+                # entièrement, car l'enregistrer modifiée ferait répondre « 400 » à Django (session interrompue).
+                return _step_lost(request, user, flush=True)
             security.log_event("mfa_setup_failed", request, user=user)
             form.add_error("code", BAD_SETUP_CODE_MESSAGE)
     return render_setup(request, user, secret, form)
@@ -389,6 +468,7 @@ def render_setup(request, user, secret, form, too_many=False):
         "pending_user": user,
         "secret_text": totp.format_secret(secret),
         "qr_svg": qr_code_svg(uri),
+        "restart_url": login_page_for(user.auth_source),
     }
     if too_many:
         return _too_many(request, "accounts/mfa_setup.html", context, "mfa")
@@ -418,8 +498,10 @@ def password_change(request):
     """Changement du mot de passe par un agent connecté (l'ancien mot de passe est exigé)."""
     user = request.user
     if not user.is_local:
-        # Compte de l'annuaire : il n'a pas de mot de passe local. Redirection AVANT toute lecture du formulaire.
-        messages.error(request, PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE)
+        # Compte de l'annuaire ou Microsoft : pas de mot de passe local. Redirection AVANT toute lecture du formulaire.
+        oidc_account = user.auth_source == StaffUser.AuthSource.OIDC
+        message = PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE if oidc_account else PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE
+        messages.error(request, message)
         return redirect("staff:home")
     if request.method != "POST":
         return render(request, "accounts/password_change.html", {"form": PasswordChangeForm(user)})
@@ -432,9 +514,11 @@ def password_change(request):
         return render(request, "accounts/password_change.html", context)
 
     if not _save_local_password(form, user):
-        # Compte relié à l'annuaire pendant le changement : la base a refusé le mot de passe local (ses sessions,
-        # celle-ci comprise, ont été fermées par la bascule).
-        messages.error(request, PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE)
+        # Compte relié à l'annuaire ou à un compte Microsoft pendant le changement : la base a refusé le mot de passe
+        # local (ses sessions, celle-ci comprise, ont été fermées par la bascule). Message selon le mode relu en base.
+        oidc_now = StaffUser.objects.filter(pk=user.pk, auth_source=StaffUser.AuthSource.OIDC).exists()
+        message = PASSWORD_MANAGED_BY_MICROSOFT_MESSAGE if oidc_now else PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE
+        messages.error(request, message)
         return redirect("staff:home")
     # Les autres sessions de cet agent sont invalidées (l'empreinte du mot de passe a changé),
     # mais celle-ci est conservée : l'agent n'a pas à se reconnecter.
@@ -518,14 +602,18 @@ def _invalid_link(request, purpose, invitation):
     if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, "accounts/too_many.html", {}, "link")
     security.log_event("link_invalid", request, purpose=purpose)
-    context = {"invitation": invitation, "ldap_activation": purpose == "ldap_activation"}
+    context = {
+        "invitation": invitation,
+        "ldap_activation": purpose == "ldap_activation",
+        "oidc_activation": purpose == "oidc_activation",
+    }
     return render(request, "accounts/link_invalid.html", context)
 
 
 def _save_local_password(form, user):
     """Enregistre le nouveau mot de passe local choisi dans `form`. Renvoie False si le compte a été relié à
-    l'annuaire pendant l'enregistrement (le calcul de l'empreinte prend un moment) : la base refuse alors tout
-    mot de passe local (contrainte staffuser_ldap_no_password), et la page répond sans erreur 500."""
+    l'annuaire ou à un compte Microsoft pendant l'enregistrement (le calcul de l'empreinte prend un moment) : la base
+    refuse alors tout mot de passe local (contrainte staffuser_ldap_no_password), et la page répond sans erreur 500."""
     try:
         # Point de sauvegarde : si la base refuse, la suite de la requête (journal, limitation) peut encore écrire.
         with transaction.atomic():
@@ -563,6 +651,7 @@ def _choose_password(request, uidb64, token, invitation):
     if invitation:
         security.log_event("invitation_accepted", request, user=user)
         start_pre_mfa(request, user)
+        mark_pre_mfa_activation(request)
         messages.success(
             request, "Votre mot de passe est enregistré. Il reste une étape\u00a0: la double authentification."
         )
@@ -642,6 +731,39 @@ def _ldap_code_refusal(user, code):
     if totp.verify(user.totp_secret, code, last_step=user.totp_last_step) is not None:
         return None
     return "ldap_replay" if totp.verify(user.totp_secret, code) is not None else "ldap_bad_code"
+
+
+def _ldap_recovery_refusal(request, user, code):
+    """Étape F avec un code de secours : motif du refus (pour le journal), ou None si le code est accepté.
+
+    Contrairement au code TOTP, le code de secours est CONSOMMÉ dès cette vérification, avant toute liaison :
+    un code de secours vaut un seul essai de mot de passe d'annuaire (accounts/recovery.py). L'agent en est
+    informé par e-mail, que le mot de passe soit ensuite accepté ou non.
+    """
+    result = recovery.consume(user, code)
+    if result == recovery.OK:
+        recovery.record_use(request, user)
+        return None
+    return "ldap_recovery_replay" if result == recovery.REPLAY else "ldap_bad_recovery_code"
+
+
+def recovery_login_message(request, user):
+    """Après une connexion avec un code de secours : codes restants, et conseil s'il en reste peu."""
+    left = recovery.remaining(user)
+    if left > recovery.LOW_REMAINING:
+        messages.success(request, f"Code de secours accepté. Il vous reste {left}\u00a0codes de secours.")
+    else:
+        remaining_text = (
+            "Vous n'avez plus aucun code de secours"
+            if left == 0
+            else f"Il ne vous reste que {left}\u00a0code{'s' if left > 1 else ''} de secours"
+        )
+        messages.warning(
+            request,
+            f"Code de secours accepté. {remaining_text}\u00a0: dès que vous "
+            "retrouvez votre téléphone, générez-en de nouveaux (page «\u00a0Codes de secours\u00a0»). "
+            "Téléphone perdu\u00a0: demandez à votre administrateur de réinitialiser votre double authentification.",
+        )
 
 
 def _log_ldap_alert(kind, request, user, **detail):
@@ -732,7 +854,21 @@ def _show_directory_errors(form, outcome, errors):
 @sensitive_post_parameters("password", "code")
 @require_http_methods(PAGE_METHODS)
 def ldap_login_view(request):
-    """Connexion avec l'annuaire : e-mail, mot de passe de session ET code, en un seul envoi (section 4.2).
+    """Connexion avec l'annuaire : e-mail, mot de passe de session ET code, en un seul envoi (section 4.2)."""
+    return _ldap_login(request, LdapLoginForm, "accounts/ldap_login.html", with_recovery_code=False)
+
+
+@directory_required
+@never_cache
+@sensitive_post_parameters("password", "code")
+@require_http_methods(PAGE_METHODS)
+def ldap_recovery_login_view(request):
+    """Connexion avec l'annuaire et un CODE DE SECOURS à la place du code TOTP (téléphone perdu ou indisponible)."""
+    return _ldap_login(request, LdapRecoveryLoginForm, "accounts/ldap_recovery.html", with_recovery_code=True)
+
+
+def _ldap_login(request, form_class, template, with_recovery_code):
+    """Déroulé commun des deux pages de connexion avec l'annuaire (code TOTP, ou code de secours).
 
     Ordre des contrôles (lettres de la conception) : A compteur par adresse IP, B formulaire, C compteur par
     e-mail (mêmes compteurs, mêmes clés que la page locale), D recherche du compte, E compte refusé, F code.
@@ -740,15 +876,16 @@ def ldap_login_view(request):
     Le code valable prouve le second facteur, d'où des messages précis ensuite : G à J mot de passe d'annuaire
     (budget du compte). Enfin K consommation du code (anti-rejeu) et L connexion (start_pre_mfa puis
     complete_login, utilisées telles quelles).
+    Code de secours (`with_recovery_code`) : vérifié ET consommé à l'étape F, avant toute liaison ; pas d'étape K.
+    Verrouillage et échecs de code : ceux de l'appareil s'il est reconnu pour ce compte (accounts/devices.py).
     """
-    template = "accounts/ldap_login.html"
     next_url = safe_next_url(request, request.POST.get("suite") or request.GET.get("suite"))
     if is_fully_logged_in(request):
         return redirect(next_url or "staff:home")
     if request.method != "POST":
-        return render(request, template, {"form": LdapLoginForm(), "next_url": next_url})
+        return render(request, template, {"form": form_class(), "next_url": next_url})
 
-    form = LdapLoginForm(request.POST)
+    form = form_class(request.POST)
     context = {"form": form, "next_url": next_url}
     # A. Toute tentative compte, même un formulaire incomplet.
     if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
@@ -758,18 +895,25 @@ def ldap_login_view(request):
         return render(request, template, context)
     email = form.cleaned_data["email"]
     fingerprint = email_fingerprint(email)
-    # C. Même réponse que le compte existe ou non.
-    if not security.allow(f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS):
+    # C. Même réponse que le compte existe ou non (sauf appareil reconnu pour ce compte : accounts/devices.py).
+    if not devices.bypasses_email_limit(request, email) and not security.allow(
+        f"login-email:{fingerprint}", LOGIN_EMAIL_LIMIT, RATE_WINDOW_SECONDS
+    ):
         return _too_many(request, template, context, "login-email")
 
     # D, E, F.
     user = find_user(email)
-    reason = _ldap_account_refusal(user)
+    with devices.lock_as_seen_by(request, user):
+        reason = _ldap_account_refusal(user)
     locked_now = False
     if reason is None:
-        reason = _ldap_code_refusal(user, form.cleaned_data["code"])
+        code = form.cleaned_data["code"]
+        if with_recovery_code:
+            reason = _ldap_recovery_refusal(request, user, code)
+        else:
+            reason = _ldap_code_refusal(user, code)
         # Code faux, périmé ou déjà utilisé : un échec de connexion (verrouillage progressif, inchangé).
-        locked_now = reason is not None and register_failure(user)
+        locked_now = reason is not None and devices.register_failure(request, user)
     if reason is not None:
         _dummy_password_check(form.cleaned_data["password"])
         security.log_event("login_failed", request, user=user, reason=reason, source="ldap", email_fp=fingerprint)
@@ -792,7 +936,8 @@ def ldap_login_view(request):
         return render(request, template, context)
 
     # K. Le code n'est consommé qu'ici : une autre requête a pu s'en servir pendant l'échange avec l'annuaire.
-    if consume_code(user, form.cleaned_data["code"]) != "ok":
+    # (Un code de secours, lui, a été consommé à l'étape F.)
+    if not with_recovery_code and consume_code(user, form.cleaned_data["code"]) != "ok":
         security.log_event(
             "login_failed", request, user=user, reason="ldap_replay", source="ldap", email_fp=fingerprint
         )
@@ -803,6 +948,8 @@ def ldap_login_view(request):
     start_pre_mfa(request, user, next_url)
     security.log_event("login_password_ok", request, user=user, source="ldap")
     next_url = complete_login(request, user)
+    if with_recovery_code:
+        recovery_login_message(request, user)
     return redirect(next_url or "staff:home")
 
 
@@ -845,6 +992,7 @@ def ldap_activation(request, uidb64, token):
         return render(request, template, context)
 
     start_pre_mfa(request, user)
+    mark_pre_mfa_activation(request)  # lien reçu par e-mail : seul chemin vers mfa_setup pour l'annuaire
     security.log_event("login_password_ok", request, user=user, source="ldap")
     messages.success(request, LDAP_ACTIVATION_OK_MESSAGE)
     return redirect("accounts:mfa_setup")

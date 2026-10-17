@@ -15,10 +15,13 @@ _PATTERNS = [
     (re.compile(r"(/rendez-vous/)[A-Za-z0-9_\-]{20,}"), r"\1***"),
     (
         re.compile(
-            r"(/gestion/(?:invitation|reinitialisation|connexion-annuaire/activation)/[^/\s]+/)[A-Za-z0-9_\-]{10,}"
+            r"(/gestion/(?:invitation|reinitialisation|connexion-annuaire/activation|connexion-oidc/activation)"
+            r"/[^/\s]+/)[A-Za-z0-9_\-]{10,}"
         ),
         r"\1***",
     ),
+    # Retour du fournisseur d'identité : le code d'autorisation et le « state » sont dans les paramètres.
+    (re.compile(r"(/gestion/connexion-oidc/retour)\?\S*"), r"\1?***"),
 ]
 
 

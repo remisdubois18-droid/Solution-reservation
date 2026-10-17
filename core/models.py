@@ -15,6 +15,8 @@ from django.db import models
 from django.db.models import F, Func, Q
 from django.utils import timezone
 
+from core.totp_key import EncryptedTotpSecretField
+
 
 class TsTzRange(Func):
     """Plage horaire PostgreSQL [début, fin) utilisée par la contrainte anti-chevauchement."""
@@ -119,8 +121,9 @@ class StaffUserManager(BaseUserManager):
         """
         local = Q(auth_source=StaffUser.AuthSource.LOCAL, password__startswith=UNUSABLE_PASSWORD_PREFIX)
         no_mfa = Q(totp_secret="") | Q(totp_confirmed_at__isnull=True)
-        ldap = Q(auth_source=StaffUser.AuthSource.LDAP) & no_mfa
-        return self.filter(local | ldap)
+        # Annuaire ou fournisseur d'identité : l'activation (lien reçu par e-mail) enregistre le téléphone.
+        external = Q(auth_source__in=[StaffUser.AuthSource.LDAP, StaffUser.AuthSource.OIDC]) & no_mfa
+        return self.filter(local | external)
 
 
 class StaffUser(AbstractBaseUser):
@@ -142,6 +145,8 @@ class StaffUser(AbstractBaseUser):
 
         LOCAL = "local", "Compte local"
         LDAP = "ldap", "Annuaire de la collectivité"
+        # Fournisseur d'identité OpenID Connect (Microsoft Entra ID) : docs/cadrage/06-connexion-oidc.md.
+        OIDC = "oidc", "Compte Microsoft de la collectivité"
 
     email = models.EmailField("e-mail", unique=True)
     full_name = models.CharField("nom complet", max_length=150)
@@ -175,7 +180,8 @@ class StaffUser(AbstractBaseUser):
     )
     is_active = models.BooleanField("actif", default=True)
 
-    totp_secret = models.CharField(max_length=64, blank=True, editable=False)
+    # Chiffré en base avec la clé du serveur RESCO_TOTP_KEY (core/totp_key.py) : en clair en Python seulement.
+    totp_secret = EncryptedTotpSecretField(max_length=200, blank=True, editable=False)
     totp_confirmed_at = models.DateTimeField(null=True, blank=True, editable=False)
     totp_last_step = models.BigIntegerField(default=0, editable=False)
     failed_logins = models.PositiveIntegerField(default=0, editable=False)
@@ -193,7 +199,8 @@ class StaffUser(AbstractBaseUser):
         default=AuthSource.LOCAL,
         db_default=AuthSource.LOCAL,
     )
-    # Identifiant immuable de l'entrée d'annuaire, « objectGUID:<uuid> » ou « entryUUID:<uuid> »,
+    # Identifiant immuable de l'entrée d'annuaire, « objectGUID:<uuid> » ou « entryUUID:<uuid> », ou de
+    # l'agent chez le fournisseur d'identité, « oid:<oid>@<tid> » (Entra ID) ou « sub:<empreinte> »,
     # posé par l'administrateur au rattachement. Jamais affiché en entier, exporté ni journalisé.
     external_id = models.CharField(
         "identifiant dans l'annuaire", max_length=128, blank=True, default="", db_default="", editable=False
@@ -220,9 +227,10 @@ class StaffUser(AbstractBaseUser):
                 condition=~Q(external_id=""),
                 name="staffuser_external_id_unique",
             ),
-            # Un compte annuaire a toujours un identifiant ; un compte local n'en a jamais.
+            # Un compte annuaire ou du fournisseur d'identité a toujours un identifiant ; un compte local n'en a jamais.
             models.CheckConstraint(
-                condition=(Q(auth_source="ldap") & ~Q(external_id="")) | (Q(auth_source="local") & Q(external_id="")),
+                condition=(Q(auth_source__in=["ldap", "oidc"]) & ~Q(external_id=""))
+                | (Q(auth_source="local") & Q(external_id="")),
                 name="staffuser_external_id_matches_source",
             ),
             # Un compte qui n'est pas local n'a jamais de mot de passe local utilisable
@@ -252,6 +260,11 @@ class StaffUser(AbstractBaseUser):
         return bool(self.totp_secret and self.totp_confirmed_at)
 
     @property
+    def recovery_codes_remaining(self):
+        """Codes de secours encore utilisables (accounts/recovery.py)."""
+        return self.recovery_codes.filter(used_at__isnull=True).count()
+
+    @property
     def is_local(self):
         """Le mot de passe est vérifié par l'application (le contraire se dit « n'est pas local »)."""
         return self.auth_source == self.AuthSource.LOCAL
@@ -261,8 +274,8 @@ class StaffUser(AbstractBaseUser):
         """Invitation en attente (compte local sans mot de passe utilisable) ou activation en attente
         (compte annuaire sans double authentification). Même règle que `StaffUser.objects.invited()`."""
         local = self.auth_source == self.AuthSource.LOCAL and not self.has_usable_password()
-        ldap = self.auth_source == self.AuthSource.LDAP and not self.has_mfa
-        return local or ldap
+        external = self.auth_source in (self.AuthSource.LDAP, self.AuthSource.OIDC) and not self.has_mfa
+        return local or external
 
     def set_password(self, raw_password):
         # Garde-fou en plus de la contrainte staffuser_ldap_no_password : un compte qui n'est pas
@@ -565,6 +578,28 @@ class OutboundEmail(models.Model):
 # ---------------------------------------------------------------------------
 
 
+class StaffRecoveryCode(models.Model):
+    """Code de secours de la double authentification (accounts/recovery.py), à usage unique.
+
+    Seule l'empreinte est stockée : HMAC-SHA256 du code avec une clé dérivée de RESCO_TOTP_KEY (hors base).
+    `key_id` dit quelle clé a servi (rotation). Un code utilisé garde sa ligne (`used_at`) jusqu'à la
+    prochaine génération : on peut ainsi distinguer « déjà utilisé » de « faux » dans le journal.
+    """
+
+    user = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="recovery_codes")
+    code_hash = models.CharField(max_length=64)
+    key_id = models.CharField(max_length=16)
+    created_at = models.DateTimeField(default=timezone.now)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "code_hash"], name="recoverycode_unique_hash"),
+        ]
+        verbose_name = "code de secours"
+
+
 class SiteSettings(models.Model):
     """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
 
@@ -600,6 +635,12 @@ class SiteSettings(models.Model):
         help_text="Une adresse par ligne, par exemple https://www.exemple.fr",
     )
     privacy_notice = models.TextField("mentions d'information (RGPD)", blank=True)
+    # Déconnexion automatique de l'espace agents après une période sans activité (core.middleware).
+    staff_idle_minutes = models.PositiveSmallIntegerField(
+        "déconnexion après inactivité (minutes)",
+        default=30,
+        validators=[MinValueValidator(5), MaxValueValidator(240)],
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

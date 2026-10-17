@@ -96,7 +96,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.SecurityHeadersMiddleware",
+    "core.middleware.StaffIdleTimeoutMiddleware",
     "core.middleware.StaffAreaMiddleware",
+    "accounts.middleware.AccountSecurityMiddleware",
 ]
 
 ROOT_URLCONF = "resco.urls"
@@ -112,6 +114,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.site",
+                "accounts.context_processors.pending_recovery_codes",
             ],
             "builtins": ["django.templatetags.static", "core.templatetags.resco"],
         },
@@ -190,12 +193,26 @@ if IS_PRODUCTION_LIKE:
 # dédiée permet de changer SECRET_KEY (rotation) sans invalider les liens déjà envoyés.
 RESCO_LINK_KEY = env("RESCO_LINK_KEY", "")
 
+# Clé qui chiffre les secrets de double authentification (TOTP) et hache les codes de secours
+# (core/totp_key.py), y compris le secret en cours d'activation gardé en session (core/session_serializer.py).
+# Hors de la base : une copie de la base ou une sauvegarde faite après la migration core 0004 ne suffit plus à
+# fabriquer les codes des agents (les sauvegardes antérieures, elles, contiennent les secrets en clair :
+# docs/securite/mesures.md, limite 2). Obligatoire en production et en recette (contrôle « check --deploy »,
+# générée par deploy/install.sh et deploy/upgrade.sh) ; en développement et en test, dérivée de SECRET_KEY
+# si elle est vide. RESCO_TOTP_OLD_KEYS : anciennes clés, séparées par des virgules, gardées le temps
+# d'une rotation (commande totp_key --rechiffrer).
+RESCO_TOTP_KEY = env("RESCO_TOTP_KEY", "")
+RESCO_TOTP_OLD_KEYS = env_list("RESCO_TOTP_OLD_KEYS", "")
+
 # --- Sessions et cookies -------------------------------------------------
 SESSION_COOKIE_NAME = "resco_session"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 8 * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+# Format des sessions (en base) : JSON de Django, avec le secret TOTP en cours d'activation chiffré par RESCO_TOTP_KEY
+# (core/session_serializer.py).
+SESSION_SERIALIZER = "core.session_serializer.SessionSerializer"
 CSRF_COOKIE_NAME = "resco_csrf"
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = "Lax"
@@ -254,6 +271,21 @@ RESCO_LDAP_LOGIN_ATTRIBUTE = env("RESCO_LDAP_LOGIN_ATTRIBUTE", "")
 # Seuil et fenêtre de verrouillage de l'annuaire, fournis par la DSI (restent des chaînes ici).
 RESCO_LDAP_AD_LOCKOUT_THRESHOLD = env("RESCO_LDAP_AD_LOCKOUT_THRESHOLD", "")
 RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES = env("RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES", "")
+
+# --- Fournisseur d'identité OpenID Connect (facultatif) --------------------
+# Connexion des agents avec leur compte Microsoft de la collectivité (Microsoft Entra ID).
+# RESCO_OIDC_ISSUER vide (cas par défaut) = fonction ABSENTE : pages en 404, aucun lien ni texte, rien dans /sante.
+# Valeurs lues TELLES QUELLES, comme pour l'annuaire : accounts/oidc.py les contrôle (une valeur fautive ferme la
+# fonction, elle n'empêche jamais le site de démarrer). Description : docs/cadrage/06-connexion-oidc.md, section 2.
+RESCO_OIDC_ISSUER = env("RESCO_OIDC_ISSUER", "")
+RESCO_OIDC_CLIENT_ID = env("RESCO_OIDC_CLIENT_ID", "")
+# Le nom contient « SECRET » : Django masque cette valeur dans ses rapports d'erreur.
+RESCO_OIDC_CLIENT_SECRET = env("RESCO_OIDC_CLIENT_SECRET", "")
+RESCO_OIDC_TENANT_ID = env("RESCO_OIDC_TENANT_ID", "")
+RESCO_OIDC_TRUST_MFA = env("RESCO_OIDC_TRUST_MFA", "")
+RESCO_OIDC_CA_FILE = env("RESCO_OIDC_CA_FILE", "")
+RESCO_OIDC_PROXY = env("RESCO_OIDC_PROXY", "")
+RESCO_OIDC_SECRET_EXPIRES = env("RESCO_OIDC_SECRET_EXPIRES", "")
 
 # --- Journalisation (vers journald en production) ------------------------
 LOGGING = {

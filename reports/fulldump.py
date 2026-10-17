@@ -24,9 +24,11 @@ Fichier JSON unique (UTF-8) :
   personnelles de mineurs, à protéger comme telles.
 
 NE SONT JAMAIS EXPORTÉS : mots de passe (même hachés), secrets de double authentification, jetons des
-liens personnels, file d'e-mails, journal de sécurité, sessions, identifiant d'annuaire d'un compte
-(external_id) et compteurs d'annuaire (ldap_failures, ldap_locked_until). Les champs exportés sont listés
-explicitement ci-dessous (liste blanche) : un champ ajouté plus tard au modèle ne sort pas par erreur.
+liens personnels, file d'e-mails, journal de sécurité, sessions, identifiant d'annuaire ou Microsoft d'un compte
+(external_id) et compteurs d'annuaire (ldap_failures, ldap_locked_until). Le mode de connexion (auth_source) vaut
+local, ldap ou oidc (compte Microsoft) : l'en-tête de la colonne CSV est inchangé, LISEZMOI.txt explique les trois.
+Les champs exportés sont listés explicitement ci-dessous (liste blanche) : un champ ajouté plus tard au modèle ne
+sort pas par erreur.
 
 Le CSV contient les mêmes données en plusieurs fichiers (un par type d'élément), séparateur
 point-virgule, UTF-8 avec BOM, dates JJ/MM/AAAA HH:MM (heure de Paris).
@@ -204,6 +206,8 @@ README_TEXT = (
     "Séparateur\u00a0: point-virgule. Encodage\u00a0: UTF-8 avec BOM. "
     "Dates\u00a0: JJ/MM/AAAA HH:MM (heure de Paris).\r\n"
     "Aucun mot de passe, secret de double authentification ni jeton de lien personnel n'est exporté.\r\n"
+    "Comptes des agents, mode de connexion\u00a0: local = compte local, ldap = annuaire de la collectivité, "
+    "oidc = compte Microsoft de la collectivité. L'identifiant d'annuaire ou Microsoft n'est jamais exporté.\r\n"
 )
 
 

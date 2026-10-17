@@ -18,7 +18,8 @@ cd "$REPO_DIR"
 if [[ -n "${1:-}" ]]; then PYTHON="$1"; elif [[ -x .venv/bin/python ]]; then PYTHON=".venv/bin/python"; else PYTHON="python3"; fi
 
 SECRET="$("$PYTHON" -c 'import secrets; print(secrets.token_urlsafe(64))')"
-OUTPUT="$(RESCO_ENV=production RESCO_SECRET_KEY="$SECRET" RESCO_SITE_URL=https://reservation.exemple.fr \
+TOTP_KEY="$("$PYTHON" -c 'import secrets; print(secrets.token_urlsafe(64))')"
+OUTPUT="$(RESCO_ENV=production RESCO_SECRET_KEY="$SECRET" RESCO_TOTP_KEY="$TOTP_KEY" RESCO_SITE_URL=https://reservation.exemple.fr \
     RESCO_ALLOWED_HOSTS=reservation.exemple.fr "$PYTHON" manage.py check --deploy 2>&1)" || {
     printf '%s\n' "$OUTPUT" >&2
     echo "ERREUR : manage.py check --deploy a échoué." >&2

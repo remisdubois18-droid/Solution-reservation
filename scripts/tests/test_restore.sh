@@ -11,6 +11,9 @@
 # Ce test avait été écrit après qu'une revue a montré que restore.sh --remplacer pouvait détruire la
 # base de production (piège ERR exécuté deux fois à cause d'un sous-shell). Il doit rester vert.
 # =============================================================================
+# Les contrôles s'écrivent « condition && ok … || fail … » : ok ne fait qu'un echo (toujours vrai), donc fail
+# ne s'exécute que si la condition échoue. L'avertissement SC2015 de shellcheck ne s'applique pas ici.
+# shellcheck disable=SC2015
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -110,6 +113,25 @@ echo "== 5. --nouvelle-base : échec de migrate, la base d'essai est supprimée,
 fresh_production_db; make_backup
 if FAIL_STEP=migrate run_restore --nouvelle-base "${DB}_nouvelle" "$DUMP"; then fail "aurait dû échouer"; else ok "échec attendu"; fi
 witness_survives && ok "base de production intacte" || fail "production perdue"
+
+# Ajouté par la relecture C×D : la clé RESCO_TOTP_KEY n'est pas dans la sauvegarde. Si celle du serveur n'ouvre pas les
+# secrets restaurés (commande totp_key en échec), la restauration se termine, mais un avertissement le dit (deux fois).
+TOTP_WARNING="Secrets de double authentification illisibles"
+for mode in nouvelle remplacer; do
+    echo "== 6. --$mode : clé de la double authentification qui n'ouvre pas la sauvegarde (avertissement, sans blocage)"
+    for d in $(sql postgres "SELECT datname FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'"); do sql postgres "DROP DATABASE \"$d\"" >/dev/null; done
+    sql postgres "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" >/dev/null 2>&1  # base d'essai laissée par le cas 5
+    fresh_production_db; make_backup
+    if [[ "$mode" == "nouvelle" ]]; then set -- --nouvelle-base "${DB}_nouvelle" "$DUMP"; else set -- --remplacer "$DUMP"; fi
+    if FAIL_STEP=totp_key run_restore "$@"; then ok "restauration terminée malgré la clé"; else fail "échec inattendu (voir $WORK/last.log)"; tail -20 "$WORK/last.log"; fi
+    [[ "$(grep -c "$TOTP_WARNING" "$WORK/last.log")" -ge 2 ]] && ok "avertissement affiché, et répété à la fin" || fail "avertissement de la clé absent"
+    sql postgres "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" >/dev/null 2>&1
+    # Ancienne base mise de côté par --remplacer : son nom porte la seconde, une seconde restauration la heurterait.
+    for d in $(sql postgres "SELECT datname FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'"); do sql postgres "DROP DATABASE \"$d\"" >/dev/null; done
+    if FAIL_STEP="" run_restore "$@"; then ok "témoin : restauration sans avertissement"; else fail "échec inattendu du témoin"; fi
+    ! grep -q "$TOTP_WARNING" "$WORK/last.log" && ok "aucun avertissement quand la clé ouvre la sauvegarde" || fail "avertissement à tort"
+    sql postgres "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" >/dev/null 2>&1
+done
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then echo "TOUS LES CONTRÔLES PASSENT"; exit 0; else echo "$FAILURES CONTRÔLE(S) EN ÉCHEC"; exit 1; fi

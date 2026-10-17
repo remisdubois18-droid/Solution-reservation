@@ -1,0 +1,24 @@
+{% extends "accounts/base.html" %}
+{% comment %}
+Première connexion d'un compte Microsoft, par le lien reçu par e-mail (docs/cadrage/06-connexion-oidc.md,
+section 1.2) : connexion Microsoft (qui doit être celle du compte prévu), puis double authentification (mfa_setup).
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Activer mon accès avec le compte Microsoft{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Activation&nbsp;: étape 1 sur 2</div>
+      <h1>Activer votre accès</h1>
+      <p>Bonjour {{ link_user.full_name }}. Votre compte est relié à votre compte Microsoft de la collectivité. Connectez-vous d'abord sur la page de Microsoft avec <strong>votre</strong> compte professionnel&nbsp;; vous activerez ensuite la double authentification avec votre téléphone.</p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <form class="panel" method="post" action="{% url 'accounts:oidc_activation' uidb64=uidb64 token=token %}">
+      {% csrf_token %}
+      <button class="button full" type="submit">Continuer avec Microsoft {% icon "arrow" %}</button>
+      <p class="form-note">Si un autre compte Microsoft est ouvert dans ce navigateur, choisissez le vôtre dans la liste proposée par Microsoft.</p>
+    </form>
+    <p class="login-footer">Mot de passe Microsoft oublié ou expiré&nbsp;? Adressez-vous à la DSI.</p>
+  </div>
+</div>
+{% endblock %}

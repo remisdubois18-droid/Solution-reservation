@@ -39,9 +39,12 @@ Avant d'ouvrir le service au public, faites ces huit étapes **dans cet ordre**.
 
 La DSI crée votre compte. Allez sur **[adresse du site]/gestion/**, saisissez votre e-mail et votre mot de passe,
 puis **activez la double authentification** : installez une application d'authentification sur votre téléphone
-(par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. Conservez votre
-téléphone : sans lui, vous ne pouvez plus vous connecter (un autre administrateur peut alors réinitialiser votre
-double authentification ; s'il n'y en a pas, la DSI peut le faire).
+(par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. La page suivante
+affiche **vos 10 codes de secours**, une seule fois : imprimez-les ou recopiez-les et rangez-les à part de votre
+téléphone (pour un administrateur, idéalement au coffre convenu avec la DSI). Chacun vous connecte une fois sans
+téléphone. Sans téléphone ni code de secours, vous ne pouvez plus vous connecter (un autre administrateur peut alors
+réinitialiser votre double authentification ; s'il n'y en a pas, la DSI peut le faire). Icône de la clé, en haut à
+droite : nombre de codes restants et génération de nouveaux codes (avec le code de votre application).
 
 Un compte administrateur est **toujours un compte local** (mot de passe propre à l'application), même si la
 connexion par l'annuaire de la collectivité est mise en service : c'est le compte de secours quand l'annuaire est en
@@ -67,6 +70,7 @@ Administration → **Paramètres**.
 | Conservation des journaux (mois) | 12 | À valider avec le DPO. |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard. Paragraphes séparés par une ligne vide. |
+| Déconnexion après inactivité (minutes), section « Sécurité de l'espace agents » | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
 
 Cliquez sur **« Enregistrer les paramètres »**. Les changements sont immédiats.
 
@@ -165,8 +169,8 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 | La personne n'a pas reçu son invitation | **Renvoyer l'invitation** |
 | Compte de l'annuaire : la personne n'a pas activé son accès, ou son lien a expiré | **Renvoyer l'e-mail d'activation** |
 | Mot de passe oublié | **Envoyer un lien de réinitialisation du mot de passe** (vous ne voyez jamais le mot de passe). Comptes locaux seulement : le mot de passe d'un compte de l'annuaire se règle avec la DSI |
-| Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée) |
-| Compte verrouillé après des échecs | **Débloquer le compte** (compte de l'annuaire : **un seul** nouvel essai de mot de passe, §2.6) |
+| Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée). Supprime aussi ses codes de secours ; de nouveaux sont générés quand elle réactive son téléphone. Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, sans vous. La fiche indique combien de codes de secours il lui reste |
+| Compte verrouillé après des échecs | **Débloquer le compte** (compte de l'annuaire : **un seul** nouvel essai de mot de passe, §2.6). Le verrouillage ne gêne pas la personne sur un navigateur où elle s'est déjà connectée (« appareil reconnu ») : il a pu être provoqué par quelqu'un d'autre ; regardez le journal (§4) |
 | Faire passer un compte local à l'annuaire, ou corriger un rattachement | **Relier à l'annuaire** ou **Relier de nouveau à l'annuaire** (§2.6) |
 | Compte de l'annuaire dont le mot de passe de session pose problème (expiré, pas d'ordinateur de la collectivité) | **Repasser en compte local** (§2.6) |
 | Départ, absence prolongée, soupçon d'usage frauduleux | **Désactiver le compte** (rien n'est supprimé ; vous pouvez le réactiver) |
@@ -456,6 +460,80 @@ Liste complète des motifs : [annuaire-ldap.md, §14](../exploitation/annuaire-l
 
 Autres cas, côté serveur : [annuaire-ldap.md, §15](../exploitation/annuaire-ldap.md#15-dépannage).
 
+### 2.7 Les comptes reliés au compte Microsoft de la collectivité (facultatif)
+
+Cette partie ne vous concerne que si la DSI a mis en service la connexion par le compte Microsoft (Microsoft
+Entra ID / Microsoft 365). Sinon, aucun de ces écrans n'apparaît. Référence technique :
+[connexion-oidc.md](../exploitation/connexion-oidc.md).
+
+**Le principe.** L'agent se connecte sur la page de Microsoft, comme pour sa messagerie professionnelle ; l'espace
+agents ne voit jamais son mot de passe. Au retour, il saisit **le code de son application d'authentification** (sauf
+si la collectivité a décidé de s'en remettre au second facteur de Microsoft). Vous décidez, compte par compte, qui se
+connecte ainsi. **Un administrateur garde toujours un compte local** : c'est le compte de secours si Microsoft est
+injoignable.
+
+#### Ce qu'il vous faut : l'« ID d'objet » de l'agent
+
+L'application retrouve l'agent par l'**identifiant de son compte Microsoft** (« ID d'objet », de la forme
+`9a8b7c6d-1234-4f56-89ab-0123456789ab`), jamais par son adresse e-mail. Demandez-le à la DSI (elle le lit dans le
+centre d'administration Microsoft Entra, ou vous fournit un export de tous les agents). Une fois les comptes saisis,
+**supprimez ce fichier** (registre RGPD).
+
+#### Créer un compte Microsoft
+
+1. Administration → **Comptes** → **Créer un compte**, comme pour tout compte (e-mail, nom, rôle — pas
+   Administrateur —, professeur associé, périmètre, habilitations).
+2. Rubrique **« Connexion »** : mode **« Compte Microsoft de la collectivité »**, et l'**ID d'objet** fourni par la DSI.
+3. **« Créer le compte et envoyer l'e-mail »**. La personne reçoit **« Activez votre accès à l'espace agents »** : elle
+   suit le lien (trois jours), se connecte chez Microsoft **avec ce compte précis**, puis enregistre son téléphone.
+   Jusque-là, le compte affiche **« Activation en attente »**.
+
+L'application ne peut pas vérifier l'ID d'objet que vous saisissez. C'est voulu sans risque : si vous vous trompez
+(l'identifiant d'un collègue, par exemple), l'activation échoue (« pas celui prévu ») et personne n'entre, car il faut
+à la fois la boîte e-mail de la personne et le bon compte Microsoft. Corrigez alors avec « Relier à un autre compte
+Microsoft ».
+
+#### Relier un compte existant, ou le relier à un autre compte Microsoft
+
+Fiche du compte → **« Relier au compte Microsoft… »** (ou **« Relier à un autre compte Microsoft… »**) → saisir l'ID
+d'objet → confirmer. Effets : le mot de passe propre à l'application est désactivé (compte local), les sessions sont
+fermées, **la double authentification est réinitialisée** et un e-mail d'activation est envoyé. Si vous ressaisissez
+l'identifiant déjà relié, rien ne change.
+
+#### Repasser en compte local
+
+Fiche du compte → **« Repasser en local… »** : l'identifiant Microsoft est effacé, une invitation est envoyée (la
+personne choisit un mot de passe), la double authentification est conservée. C'est la solution si Microsoft est
+indisponible pour cette personne. Possible même si la fonction a été désactivée.
+
+#### Téléphone perdu, lien expiré, compte verrouillé
+
+- **Téléphone perdu ou changé** : « Réinitialiser la double authentification » ; un e-mail d'activation part aussitôt
+  (connexion Microsoft, mot de passe redemandé, puis nouveau téléphone). **Téléphone perdu ou volé** (la messagerie
+  Microsoft 365 y est souvent ouverte) : demandez **d'abord** à la DSI de révoquer les sessions de la personne dans
+  Entra ID, de changer son mot de passe et de retirer la méthode d'authentification du téléphone, **puis**
+  réinitialisez. Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, après
+  la page de Microsoft, sans vous.
+- **Lien d'activation expiré** : « Renvoyer l'e-mail d'activation ».
+- **Compte verrouillé** après des codes faux : « Débloquer le compte », comme pour tout compte.
+- **Mot de passe Microsoft oublié ou expiré** : c'est la DSI (l'espace agents ne le gère pas).
+
+#### Départ d'un agent
+
+Désactiver son compte Microsoft (DSI) empêche toute nouvelle connexion, mais une session déjà ouverte dure jusqu'à
+8 h : **désactivez aussi le compte dans l'espace agents** (cela ferme ses sessions). Chaque trimestre, l'exploitant
+lance `sudo resco-manage oidc_check --comptes`, qui liste les comptes Microsoft sans connexion depuis 90 jours.
+
+#### Ce que vous voyez dans le journal de sécurité
+
+| Ligne | Signification |
+|---|---|
+| « Échec de connexion », mode « Compte Microsoft de la collectivité » | Motif dans le détail : tentative expirée, compte non relié, activation en attente, jeton refusé… |
+| « Service de connexion Microsoft injoignable », « Configuration de la connexion Microsoft fautive » | Panne ou réglage : prévenez l'exploitant ([incident.md, §9 bis](../exploitation/incident.md#9-bis-la-connexion-par-le-compte-microsoft-ne-fonctionne-plus)). Lignes plafonnées. |
+| « Jeton de connexion Microsoft refusé » | Une vérification du jeton a échoué ; en série, possible attaque : prévenez l'exploitant et le RSSI. |
+| « Activation avec un autre compte Microsoft » | La personne s'est connectée avec un compte qui n'est pas celui relié (poste partagé, erreur d'ID d'objet). |
+| « Compte relié à un autre compte Microsoft » | Un administrateur a changé l'identifiant relié. |
+
 ## 3. Suivre les e-mails
 
 Administration → **E-mails**. Les e-mails passent par une file d'attente : une panne du relais d'envoi **ne fait jamais
@@ -481,6 +559,17 @@ que vous l'ayez demandé. Dans ce cas : désactivez le compte concerné et suive
 paramètres, puis effacé automatiquement.
 
 Événements propres à la connexion par l'annuaire : voir le §2.6, « Ce que vous voyez dans le journal de sécurité ».
+
+Événements de la sécurité des comptes :
+
+| Événement | Signification | À faire |
+|---|---|---|
+| Code de secours utilisé | Connexion avec un code de secours (détail : codes restants). L'agent reçoit un e-mail. | Rien, sauf si l'agent dit que ce n'est pas lui : compte compromis ([incident](../exploitation/incident.md), §6.3). |
+| Codes de secours générés / affichés à l'agent | Activation de la double authentification ou régénération par l'agent. | Rien. |
+| Session terminée automatiquement | Inactivité (ou durée maximale de 8 heures). | Rien. |
+| Connexion depuis un appareil reconnu malgré le verrouillage du compte | Le compte avait été verrouillé (par des essais faux, peut-être d'un tiers) ; l'agent s'est connecté depuis son navigateur habituel. | Regardez les échecs qui précèdent : adresses inconnues, répétition = tentative sur ce compte. |
+| Appareil reconnu suspendu (trop d'essais) | Plus de 10 essais en un quart d'heure (ou 30 en un jour) depuis un navigateur reconnu ; il est traité comme un inconnu jusqu'à la fin de la période. | Si l'agent n'y est pour rien : son poste a peut-être été utilisé par quelqu'un d'autre. |
+| Secrets de double authentification rechiffrés | Rotation de la clé par la DSI (`totp_key --rechiffrer`). | Rien. |
 
 ## 4 bis. Réservations parasites : annulation en masse et liste de blocage
 

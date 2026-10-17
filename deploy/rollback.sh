@@ -15,8 +15,11 @@
 #
 # ATTENTION — MIGRATIONS : annuler une migration peut SUPPRIMER des données (une colonne ajoutée
 # par la nouvelle version, par exemple, est supprimée avec son contenu). La sauvegarde faite au
-# début permet de les retrouver. Si une migration n'est pas réversible, le script s'arrête AVANT
-# de modifier quoi que ce soit ; vous pouvez alors :
+# début permet de les retrouver. Si une migration n'est pas réversible, ou si les DONNÉES de la base
+# empêchent de la défaire (un compte en mode « Compte Microsoft » pour la migration core 0005, un
+# secret de double authentification illisible pour core 0004 : vérifié par un essai à blanc qui ne
+# modifie rien), le script s'arrête AVANT de modifier quoi que ce soit, le site restant en service ;
+# vous pouvez alors :
 #   - garder la version actuelle et demander un correctif au développeur ; ou
 #   - restaurer une sauvegarde antérieure à la mise à jour : resco-restore --remplacer <fichier> ;
 #   - ou, à vos risques, forcer le retour avec --ignorer-migrations (l'ancien code tournera sur une
@@ -146,6 +149,16 @@ stop_background_jobs
 systemctl stop resco.service
 
 if [[ "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ]]; then
+    # Nouvel essai à blanc, site arrêté : les données ont pu changer pendant la sauvegarde (un administrateur qui
+    # relie un compte à Microsoft, par exemple). En cas de refus, le site est remis en service sans rien avoir modifié.
+    step "Essai à blanc du retour arrière, site arrêté"
+    if ! try_rollback_data "$CURRENT" "$LEAVES_TARGET"; then
+        systemctl start resco.service
+        start_background_jobs
+        log_error "Retour en arrière REFUSÉ : rien n'a été modifié, la version $CURRENT_VERSION est de nouveau en service."
+        log_error "Les données de la base ont changé pendant la sauvegarde ; voir le message ci-dessus et l'aide (--aide)."
+        exit 2
+    fi
     step "Annulation des migrations"
     if ! reverse_migrations "$CURRENT" "$LEAVES_TARGET"; then
         log_error "L'annulation des migrations a échoué en cours de route (le lien « current » est inchangé)."

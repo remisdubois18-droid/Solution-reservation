@@ -13,7 +13,8 @@
 #       Remplace la base de l'application par la sauvegarde (après un incident). L'application
 #       est arrêtée, l'ancienne base est CONSERVÉE sous un autre nom (jamais supprimée par ce
 #       script), la sauvegarde est restaurée, les migrations sont appliquées, la file d'e-mails
-#       est neutralisée, l'application est redémarrée et /sante est contrôlé.
+#       est neutralisée, la clé de la double authentification est contrôlée (avertissement si elle
+#       n'ouvre pas les secrets de la sauvegarde), l'application est redémarrée et /sante est contrôlé.
 #
 # Options :
 #   --incident-a "2026-10-15 08:30"  instant de l'incident, si vous le connaissez. Par défaut : MAINTENANT
@@ -159,6 +160,24 @@ post_restore() {
     RESCO_DB_NAME="$db" manage_in "$CURRENT" migrate --noinput
     step "Neutralisation de la file d'e-mails avant $BEFORE_ISO"
     RESCO_DB_NAME="$db" manage_in "$CURRENT" neutralize_mail_queue --before "$BEFORE_ISO" --yes
+    # La clé RESCO_TOTP_KEY n'est PAS dans la sauvegarde (elle est dans /etc/resco/resco.env) : avec une autre clé,
+    # la restauration « réussit » et /sante répond, mais aucun agent ne peut plus entrer son code. On avertit sans
+    # bloquer (la base restaurée reste utilisable : la bonne clé peut être remise ensuite). Dans un « if » : un échec
+    # ne déclenche ni « set -e » ni le retour arrière de --remplacer.
+    step "Contrôle de la clé de la double authentification (RESCO_TOTP_KEY)"
+    if ! RESCO_DB_NAME="$db" manage_in "$CURRENT" totp_key; then
+        TOTP_WARNING=1
+        log_warn "$TOTP_WARNING_TEXT"
+    fi
+}
+
+# Avertissement répété à la fin (sinon il se perd au milieu de la sortie des étapes suivantes).
+TOTP_WARNING=0
+TOTP_WARNING_TEXT="Secrets de double authentification illisibles dans la base restaurée (ou RESCO_TOTP_KEY absente) : \
+RESCO_TOTP_KEY n'est pas la clé de cette sauvegarde. Remettez-la, ou mettez l'ancienne dans RESCO_TOTP_OLD_KEYS, puis \
+redémarrez (docs/exploitation/configuration.md, §7). Sinon aucun agent concerné ne peut entrer son code."
+remind_totp_warning() {
+    if [[ "$TOTP_WARNING" == "1" ]]; then log_warn "$TOTP_WARNING_TEXT"; fi
 }
 
 systemctl_quiet() { systemctl "$@" 2>/dev/null || true; }
@@ -189,6 +208,7 @@ if [[ "$MODE" == "nouvelle" ]]; then
          UNION ALL SELECT 'professeurs', count(*) FROM core_teacher
          UNION ALL SELECT 'e-mails en file', count(*) FROM core_outboundemail"
     log_info "Restauration réussie dans « $NEW_DB »."
+    remind_totp_warning
     log_info "Une fois le contrôle terminé, supprimez la base d'essai :  runuser -u postgres -- dropdb $NEW_DB"
     exit 0
 fi
@@ -283,3 +303,4 @@ else
 fi
 log_info "Quand tout est vérifié, vous pourrez supprimer l'ancienne base :  runuser -u postgres -- dropdb $OLD_DB"
 log_info "N'oubliez pas de noter l'incident et de prévenir le DPO si des données personnelles sont concernées."
+remind_totp_warning

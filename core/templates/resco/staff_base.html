@@ -2,12 +2,14 @@
 {% comment %}
 Gabarit commun de l'espace agents. Les vues fournissent `nav_section`
 (agenda, bookings, availability, reports, admin) pour surligner la rubrique.
+Le lien « Mes codes de secours » (double authentification) est affiché à tous les agents.
 Le lien « Modifier mon mot de passe » n'est affiché qu'aux comptes locaux : le mot de passe
 d'un compte de l'annuaire de la collectivité se change auprès de la DSI.
 {% endcomment %}
 {% block header_nav %}
   <a class="nav-reserve" href="{% url 'public:home' %}">Réserver</a>
   <span class="header-user">{{ request.user.full_name }}</span>
+  <a href="{% url 'accounts:recovery_codes' %}" class="icon-button" aria-label="Mes codes de secours" title="Mes codes de secours">{% icon "key" %}</a>
   {% if request.user.is_local %}
     <a href="{% url 'accounts:password_change' %}" class="icon-button" aria-label="Modifier mon mot de passe" title="Modifier mon mot de passe">{% icon "lock" %}</a>
   {% endif %}
@@ -45,6 +47,7 @@ d'un compte de l'annuaire de la collectivité se change auprès de la DSI.
         </div>
       </nav>
       <div id="management-content">
+        {% include "accounts/_pending_recovery_codes.html" %}
         {% block staff_content %}{% endblock %}
       </div>
     </div>

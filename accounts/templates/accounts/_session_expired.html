@@ -1,0 +1,9 @@
+{% comment %}
+Motif d'une déconnexion automatique de l'espace agents (core.middleware.StaffIdleTimeoutMiddleware), montré une
+fois sur les pages de connexion. role="status" : annoncé par les lecteurs d'écran sans interrompre.
+{% endcomment %}
+{% if request.resco_session_expired == "inactivite" %}
+  <p class="inline-warning" role="status">Votre session a expiré par inactivité&nbsp;: pour protéger les données, vous avez été déconnecté(e) automatiquement. Connectez-vous de nouveau.</p>
+{% elif request.resco_session_expired == "duree" %}
+  <p class="inline-warning" role="status">Votre session a atteint sa durée maximale&nbsp;: vous avez été déconnecté(e) automatiquement. Connectez-vous de nouveau.</p>
+{% endif %}

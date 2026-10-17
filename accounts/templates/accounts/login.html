@@ -8,6 +8,7 @@
       <h1>Connexion au conservatoire</h1>
       <p>Consultez les rendez-vous et gérez votre planning selon vos habilitations.</p>
     </div>
+    {% include "accounts/_session_expired.html" %}
     {% include "accounts/_error_summary.html" %}
     <form class="panel" method="post" action="{% url 'accounts:login' %}" novalidate>
       {% csrf_token %}
@@ -17,6 +18,9 @@
       <button class="button full" type="submit">Se connecter {% icon "arrow" %}</button>
       <p class="form-note">Une double authentification vous sera demandée à l'étape suivante. Après plusieurs essais infructueux, la connexion est suspendue quelques minutes.</p>
     </form>
+    {% if oidc_enabled %}
+      <p class="login-footer">Vous avez un compte Microsoft de la collectivité relié à cet espace&nbsp;? Utilisez la page <a class="link-action" href="{% url 'accounts:oidc_login' %}{% if next_url %}?suite={{ next_url|urlencode }}{% endif %}">Connexion avec le compte Microsoft</a>.</p>
+    {% endif %}
     {% if ldap_enabled %}
       <p class="login-footer">Vous avez un compte de l'annuaire de la collectivité&nbsp;? Utilisez la page <a class="link-action" href="{% url 'accounts:ldap_login' %}{% if next_url %}?suite={{ next_url|urlencode }}{% endif %}">Connexion avec l'annuaire</a>.</p>
     {% endif %}

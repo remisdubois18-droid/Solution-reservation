@@ -1,6 +1,7 @@
 """Pages transverses : santé, confidentialité, accessibilité, à propos, anti-robot, erreurs."""
 
 import datetime as dt
+import time
 
 from django.conf import settings
 from django.db import connection
@@ -51,7 +52,27 @@ def health(request):
             kind__in=security.LDAP_INCIDENT_EVENTS,
             at__gte=timezone.now() - dt.timedelta(minutes=15),
         ).count()
+    if settings.RESCO_OIDC_ISSUER:
+        # Même règle pour la connexion par le fournisseur d'identité (OIDC) : information, sans changer « status ».
+        checks["oidc_incidents_15min"] = SecurityEvent.objects.filter(
+            kind__in=security.OIDC_INCIDENT_EVENTS,
+            at__gte=timezone.now() - dt.timedelta(minutes=15),
+        ).count()
+        expires = _oidc_secret_days_left(settings.RESCO_OIDC_SECRET_EXPIRES)
+        if expires is not None:
+            checks["oidc_secret_days_left"] = expires
     return JsonResponse({"status": "ok" if healthy else "degraded", "checks": checks}, status=200)
+
+
+def _oidc_secret_days_left(text):
+    """Jours calendaires avant l'expiration du secret client OIDC (date AAAA-MM-JJ), ou None. Calculé ici sans
+    importer accounts (core n'importe jamais un module fonctionnel), mais avec le même analyseur et le même jour
+    (fuseau du site) que accounts.oidc.secret_days_left : oidc_check et /sante donnent le même nombre."""
+    try:
+        expires = dt.date(*time.strptime(text.strip(), "%Y-%m-%d")[:3])
+    except (AttributeError, ValueError):
+        return None
+    return (expires - timezone.localdate()).days
 
 
 @never_cache

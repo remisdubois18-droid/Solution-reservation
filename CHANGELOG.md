@@ -18,7 +18,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > tant que `RESCO_LDAP_URI` est vide, elle n'a aucune page de connexion, aucun texte et la bibliothèque `ldap3` n'est
 > même pas chargée (vérifié par des tests). Elle ne s'active qu'après l'accord écrit de la DSI et du RSSI (porte G0
 > de `docs/cadrage/05-connexion-annuaire.md`, guide `docs/exploitation/annuaire-ldap.md`). Les migrations s'appliquent
-> dans l'ordre `0002` (annuaire) puis `0003` (annulation en masse et liste de blocage).
+> dans l'ordre `0002` (annuaire), `0003` (annulation en masse et liste de blocage), `0004` (sécurité des comptes des
+> agents) puis `0005` (connexion par le compte Microsoft, inactive tant que `RESCO_OIDC_ISSUER` est vide).
 
 ### Ajouté
 
@@ -50,6 +51,42 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     valeurs, mise en service, recette, dépannage, retrait), configuration, installation, supervision, incidents,
     mise à jour, sauvegarde, guides de l'administrateur et du professeur, mesures de sécurité, registre RGPD,
     guide de reprise.
+- **Connexion des agents par le compte Microsoft de la collectivité (OpenID Connect, Microsoft Entra ID),
+  facultative** (EF-10, conception `docs/cadrage/06-connexion-oidc.md`, exploitation
+  `docs/exploitation/connexion-oidc.md`). Pour une collectivité qui n'a que Microsoft 365 / Entra ID : l'application ne
+  voit jamais le mot de passe. La fonction **n'existe pas** tant que `RESCO_OIDC_ISSUER` est vide (pages absentes,
+  aucun lien ni texte, rien dans `/sante`). Aucune dépendance ajoutée (bibliothèque standard de Python).
+  - Flux « code d'autorisation » avec PKCE, `state` et `nonce`, client confidentiel ; signature RS256 du jeton vérifiée
+    avec les clés publiées par Microsoft ; émetteur, audience, locataire, dates, comptes invités contrôlés.
+  - Nouveau mode de connexion `oidc`, compte retrouvé par `oid` + `tid` (jamais par l'adresse) ; pages
+    `/gestion/connexion-oidc` (bouton « Se connecter avec Microsoft »), retour, et activation par lien reçu par e-mail
+    (e-mail `staff_oidc_welcome`). Le **code de l'application d'authentification reste demandé** après Microsoft
+    (ou un code de secours, sur la même page que pour un compte local) ; dispense facultative `RESCO_OIDC_TRUST_MFA`,
+    jamais par défaut. Verrouillage, appareil reconnu et déconnexion après inactivité : comme pour les autres
+    comptes.
+  - Administration : mode « Compte Microsoft de la collectivité » à la création, pages « Relier au compte
+    Microsoft » et « Repasser en local », libellés du journal. La page de connexion locale reçoit un lien quand la
+    fonction est activée. Peut coexister avec la connexion par l'annuaire.
+  - Commande `oidc_check` (`--comptes`, `--silencieux`), contrôle Django `resco.W104`, clés `/sante`
+    `checks.oidc_incidents_15min` et `checks.oidc_secret_days_left` (fonction activée seulement, sans changer
+    `status`). Proxy sortant facultatif (`RESCO_OIDC_PROXY`).
+  - Tests : faux fournisseur HTTPS local (`accounts/tests/oidc_provider.py`), test navigateur `e2e/oidc.cjs`.
+- **Codes de secours de la double authentification** (limite n° 5 de `docs/securite/mesures.md`) : 10 codes à
+  usage unique générés à l'activation (affichés une seule fois), régénérables par l'agent après un code de son
+  application (page « Codes de secours », icône de la clé), utilisables à la place du code sur la page de connexion
+  locale, après le retour de Microsoft et sur la nouvelle page « Connexion avec l'annuaire et un code de secours »
+  (code vérifié et consommé avant toute liaison à l'annuaire). Empreintes seules en base, consommation atomique, mêmes compteurs et limites que le
+  code TOTP, journal, e-mail d'information à l'agent, nombre restant sur la fiche du compte ; supprimés par la
+  réinitialisation de la double authentification.
+- **Déconnexion après inactivité** de l'espace agents : 30 minutes par défaut, réglable de 5 à 240 minutes
+  (Administration → Paramètres, « Sécurité de l'espace agents »), message « session expirée par inactivité » ; durée
+  maximale de 8 heures désormais contrôlée par l'application. Sans effet sur le site public, les familles et la
+  version intégrable ; les requêtes automatiques ne prolongent pas la session.
+- **« Appareil reconnu »** (limite n° 19) : après une connexion complète, un cookie signé permet à l'agent de se
+  connecter depuis ce navigateur même si un tiers a fait verrouiller son compte ; essais de l'appareil comptés d'avance
+  (10 par quart d'heure, 30 par jour) ; règles inchangées pour tout navigateur inconnu ; budget de l'annuaire
+  inchangé.
+- Commande **`totp_key`** : état de la clé de la double authentification, rotation (`--rechiffrer`), génération.
 - **Annulation en masse** (EF-23) : Réservations → « Annulation en masse », pour les gestionnaires et administrateurs,
   dans leur périmètre. Recherche par adresse exacte, domaine, période de réservation, période du rendez-vous,
   professeur, statut et origine ; sélection par cases à cocher ; récapitulatif ; motif obligatoire ; familles non
@@ -110,6 +147,31 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). `docs/exploitation/supervision.md` (§8.1),
   `docs/securite/mesures.md` (§2 et limite n° 6 du §5) et le piège « Jeton dans les journaux » de
   `docs/reprise-developpeur.md` les disaient encore en clair dans le journal `django.request`, avec un filtre à écrire.
+- Relecture de la réunion « sécurité des comptes » et « connexion Microsoft » :
+  - déconnexion après inactivité : un agent de l'annuaire ou Microsoft est renvoyé vers la page de connexion de SON
+    mode (et non plus vers la page locale, où un agent Microsoft était invité à taper son mot de passe Microsoft), avec
+    le message « session expirée », aussi au rechargement qui suit l'ouverture d'un rendez-vous dans l'agenda ;
+  - « Créer un compte » : l'introduction et l'aide de l'adresse e-mail ne citent que les modes activés (plus rien de
+    l'annuaire quand seule la connexion Microsoft est activée ; le compte Microsoft est cité quand les deux le sont) ;
+  - activation d'un compte Microsoft expirée (plus de 5 minutes sur le code QR) : le message dit de rouvrir le lien
+    reçu par e-mail (la page de connexion aurait répondu « pas encore activé ») ;
+  - journal de sécurité : libellés en français pour les détails des nouveaux événements (essais de l'appareil, objet,
+    compte Microsoft attendu ou reçu, contrôle du jeton refusé, identifiant de la clé, dispense du code) ;
+  - codes de secours montrés après l'activation : le panneau ne colle plus au titre de la page ;
+  - avertissement `resco.W104` : « la connexion reste fermée » n'est plus dit pour un secret client bientôt expiré
+    ni pour une valeur inconnue de `RESCO_OIDC_TRUST_MFA` (simples avertissements) ;
+  - jours restants du secret client : `oidc_check`, `resco.W104` et `/sante` comptent les mêmes jours calendaires
+    (un jour d'écart auparavant, et « a expiré » annoncé à tort le jour de l'échéance, désormais « expire aujourd'hui ») ;
+  - `install.sh` et `upgrade.sh` lisent `RESCO_TOTP_KEY` comme systemd (dernière ligne, espaces en tête admis) : une
+    ligne en double ou indentée ne fait plus remplacer ni masquer la clé en service ; une ligne ambiguë qui laisserait le
+    service sans clé arrête le script sans toucher au fichier ;
+  - `upgrade.sh` : la clé est générée APRÈS la sauvegarde préalable (un échec de la sauvegarde ne modifie plus
+    `resco.env`, comme le dit le message), et le rappel « copiez ce fichier au coffre » est répété à la fin ;
+    `install.sh` avertit quand la clé manquait dans un `resco.env` existant ;
+  - `restore.sh` contrôle la clé de la double authentification après la restauration (`totp_key`) et avertit, sans
+    bloquer, si elle n'ouvre pas les secrets de la sauvegarde (avant : restauration « réussie », agents bloqués) ;
+  - le faux fournisseur OpenID Connect des tests (`e2e/faux_fournisseur_oidc.py`) n'est plus livré dans l'archive
+    d'installation (il reste dans l'archive source) ; la construction refuse tout fichier livré qui importe des tests.
 
 ### Sécurité
 
@@ -121,12 +183,38 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   l'annuaire, administrateur toujours local. Le jeton du lien d'activation n'est écrit en clair ni dans le journal de
   l'application ni dans le journal d'accès nginx.
 - `pyasn1` borné à `>=0.6.4` : les versions antérieures sont visées par des avis de sécurité de 2026.
+- Connexion par le compte Microsoft : aucun jeton conservé ; échanges HTTPS bornés en temps (l'échange entier, pas
+  seulement chaque lecture) et en taille, sans redirection, avec l'hôte de l'émetteur seulement ; un nouvel
+  identifiant relié réinitialise la double authentification (une faute de saisie de l'administrateur ne donne accès
+  à personne) ; jeton du lien d'activation et code d'autorisation masqués dans les journaux.
+- **Secret de double authentification chiffré** (limite n° 2) avec la clé `RESCO_TOTP_KEY`, hors de la base
+  (`core/totp_key.py`, bibliothèque standard seulement : HMAC-SHA256 en mode compteur, étiquette d'intégrité, nonce
+  aléatoire) : une copie de la base ou une sauvegarde faite après la migration `0004` ne permet plus de fabriquer
+  les codes des agents (les sauvegardes antérieures, elles, contiennent les secrets en clair : voir « Mise à jour »).
+- **Étape intermédiaire de la connexion revérifiée à chaque page** de la double authentification (code, code de
+  secours, enregistrement du téléphone), pour tous les modes de connexion : un administrateur qui bascule un compte,
+  le relie à une autre entrée de l'annuaire ou à un autre compte Microsoft, ou réinitialise sa double
+  authentification pendant une connexion en cours, rend cette connexion caduque. Sans cela, la page d'activation de
+  l'annuaire, la page de connexion locale et l'invitation laissaient l'ancienne preuve aboutir (enregistrement de son
+  propre téléphone sur le compte relié ailleurs) ; la course avait été trouvée et corrigée d'abord pour le compte
+  Microsoft. L'enregistrement du téléphone n'a lieu que si le compte est encore tel qu'il vient d'être revérifié
+  (une re-liaison faite pendant l'envoi du premier code inscrivait le téléphone de l'ancien titulaire).
+- **Activation d'un compte Microsoft : authentification Microsoft de la tentative exigée.** Le lien d'activation
+  arrive dans la boîte Microsoft 365, souvent ouverte sur le même téléphone que la session Microsoft : après
+  « Réinitialiser la double authentification » (téléphone volé), le voleur pouvait ouvrir le lien, Microsoft
+  reprenait la session déjà ouverte, et il enregistrait SON téléphone. Désormais l'activation demande `prompt=login`
+  et `max_age`, et le jeton doit porter une revendication `auth_time` postérieure au départ de la tentative
+  (revendication facultative **à ajouter** dans l'inscription Entra ID, voir « Mise à jour »).
+- **Arrêt immédiat de la connexion Microsoft** (`RESCO_OIDC_ISSUER` vidé) : les sessions et les étapes intermédiaires
+  déjà ouvertes par Microsoft sont aussi fermées (à la requête suivante), plus seulement les nouveaux départs.
+- Secret TOTP en cours d'activation : chiffré aussi dans la table des sessions (`core/session_serializer.py`).
+- Deux régénérations simultanées des codes de secours ne laissent plus 20 codes valables (verrou sur le compte).
 
 ### Mise à jour
 
 - **Migration** `core.0002_staffuser_auth_source` : **additive et réversible** (quatre colonnes et quatre contraintes
   sur la table des comptes, valeurs par défaut posées aussi en base). Tous les comptes existants restent locaux.
-- Aucune variable à ajouter : sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs. `resco.service`,
+- Annuaire : aucune variable à ajouter (sans `RESCO_LDAP_*`, rien ne change pour les utilisateurs). `resco.service`,
   `resco-scheduler.service` et `resco-purge.service` sont réinstallés par `upgrade.sh` (nouvelle ligne `RES_OPTIONS`,
   option `--skip-checks`). **Configuration nginx** : `upgrade.sh` signale le changement de `resco-http.inc` mais ne le
   recopie pas ; reportez-le dans `/etc/nginx/snippets/` puis `nginx -t && systemctl reload nginx`, **avant** de
@@ -148,6 +236,45 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     une erreur.
 - Migration `core/0003_blocage_annulation_masse` : création de deux tables (`BulkCancellation`, `BlockedEmail`),
   **réversible**.
+- **Migration** `core.0004_securite_comptes` : **réversible**. Ajoute le réglage d'inactivité et la table des codes
+  de secours, élargit la colonne du secret TOTP et **chiffre les secrets existants** (les agents n'ont pas à réactiver
+  leur téléphone). Son annulation les déchiffre : elle exige la même clé. Elle supprime aussi tous les codes de
+  secours des agents et le réglage d'inactivité (retour à 30 minutes) : après un retour par `rollback.sh` puis une
+  nouvelle mise à jour, rappeler aux agents de régénérer leurs codes (page « Codes de secours »). **Ne jamais**
+  revenir à 0.3.0 avec `rollback.sh --ignorer-migrations` (secrets chiffrés illisibles par l'ancien code).
+  **Sauvegardes antérieures** : si une version 0.3.0 a été en service avec des agents inscrits, les sauvegardes
+  faites avant cette migration (dont la sauvegarde `avant-maj` de la mise à jour, les sauvegardes horaires et
+  quotidiennes antérieures et leurs copies externes) contiennent les secrets **en clair**, toujours valables tant que
+  l'agent n'a pas réactivé son téléphone. Fuite d'une telle sauvegarde : réinitialiser la double authentification des
+  comptes activés avant la migration (`docs/exploitation/incident.md`, §6.3). Mieux : faire réactiver au moins les
+  téléphones des administrateurs après la mise à jour, et détruire les copies externes antérieures dès qu'elles ne
+  servent plus (`docs/exploitation/mise-a-jour.md`, §1).
+- **Nouvelle variable obligatoire `RESCO_TOTP_KEY`** dans `/etc/resco/resco.env` : générée par `upgrade.sh` (après
+  la sauvegarde préalable, avant les migrations) si elle manque. **Copiez ensuite `/etc/resco/resco.env` au coffre de la DSI, à part des
+  sauvegardes** : sans cette clé, chaque agent devrait réactiver son téléphone. `check --deploy` échoue sans elle
+  (`resco.E102`). Rotation : `docs/exploitation/configuration.md`, §7.
+- Les agents connectés pendant la mise à jour gardent leur session (sans délai d'inactivité jusqu'à leur
+  reconnexion). Les agents déjà inscrits n'ont pas de codes de secours : ils les génèrent depuis la page « Codes de
+  secours » (à leur rappeler).
+- **Migration** `core.0005_staffuser_oidc` (connexion par le compte Microsoft) : aucune colonne ; valeur `oidc` et
+  contrainte `staffuser_external_id_matches_source` étendue. Réversible, mais le retour arrière est refusé (fermé)
+  tant qu'un compte est en mode « Compte Microsoft » : les repasser en local d'abord. Elle suit la `0004`.
+- **Retour arrière refusé AVANT l'arrêt du site** : `rollback.sh` (et le retour automatique d'`upgrade.sh`) fait un
+  essai à blanc de l'annulation des migrations (commande `essai_retour_arriere` : tout est annulé dans une transaction,
+  puis défait). Un refus dû aux données (compte Microsoft pour la `0005`, secret illisible pour la `0004`) arrête
+  `rollback.sh` avant la sauvegarde, le site restant en service ; l'essai est refait site arrêté, et un refus à ce
+  moment remet le site en service. Avant, l'annulation échouait après l'arrêt, laissant le site arrêté (et parfois la
+  `0005` annulée sans la `0004`).
+- **Connexion Microsoft déjà inscrite chez Entra ID** : ajouter la revendication facultative **`auth_time`** (jeton
+  d'ID) à l'inscription de l'application, comme `acct` (`docs/exploitation/connexion-oidc.md`, §4, étape 6). Sans
+  elle, toute **activation** (première connexion, après une réinitialisation de la double authentification ou un
+  nouveau compte Microsoft) est refusée (journal : `oidc_token_invalid`, `check : auth_time`) ; les connexions
+  ordinaires ne changent pas.
+- Une activation de téléphone commencée avant la mise à jour (code QR affiché) doit être reprise : le secret gardé en
+  session est désormais chiffré, l'ancien est oublié et un nouveau code QR s'affiche.
+- **nginx** : `deploy/nginx/resco-http.inc` masque aussi `/gestion/connexion-oidc/activation/…` (ligne `mdp_debut`) ;
+  `upgrade.sh` ne recopie pas ce fichier : le reporter avant d'activer la fonction (`docs/exploitation/mise-a-jour.md`,
+  §12).
 - Nouveaux réglages facultatifs dans `/etc/resco/resco.env` : `RESCO_AUTHOR_NAME` et `RESCO_LICENSEE_NAME`
   (noms affichés sur la page « À propos » ; vides par défaut).
 - `deploy/install.sh` et `deploy/upgrade.sh` vérifient la signature de l'archive **si** la DSI a installé

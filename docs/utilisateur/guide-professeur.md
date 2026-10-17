@@ -26,6 +26,7 @@ recevez vous dit laquelle :
 |---|---|---|
 | « Votre accès à l'espace agents », qui commence par « Un compte a été créé pour vous » | un **compte local** : vous choisissez un mot de passe propre à l'espace agents | §1.1 |
 | « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à l'annuaire de la collectivité » | un **compte de l'annuaire** : vous utilisez le **mot de passe de votre session**, celui qui ouvre votre ordinateur de travail de la collectivité | §1.2 |
+| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à votre compte Microsoft de la collectivité » | un **compte Microsoft** : vous vous connectez sur la page de Microsoft, comme pour votre messagerie professionnelle | §1.3 |
 
 La plupart des professeurs ont un compte local. Le compte de l'annuaire n'existe que si la DSI a mis ce service en
 route. Il convient aux personnes qui ouvrent souvent une session sur un ordinateur de la collectivité.
@@ -39,7 +40,8 @@ route. Il convient aux personnes qui ouvrent souvent une session sur un ordinate
    - installez sur votre téléphone une application d'authentification (par exemple FreeOTP ou Aegis) ;
    - dans l'application, scannez le **code QR** affiché à l'écran ;
    - saisissez le **code à six chiffres** que l'application affiche, puis validez.
-4. Vous arrivez sur votre agenda.
+4. Vous arrivez sur votre agenda. En haut de la page s'affichent **vos 10 codes de secours** (voir §2.6) :
+   **notez-les tout de suite**, ils ne seront plus jamais affichés.
 
 ### 1.2 Compte de l'annuaire de la collectivité
 
@@ -71,13 +73,32 @@ l'annuaire ». Votre application d'authentification reste la même : connectez-v
 « Connexion avec l'annuaire » (§2.2). Si votre double authentification n'était pas encore activée, vous recevez à la
 place l'e-mail d'activation : suivez le §1.2.
 
+### 1.3 Compte Microsoft de la collectivité
+
+1. Vous recevez l'e-mail **« Activez votre accès à l'espace agents »**. Ouvrez le lien qu'il contient (valable trois
+   jours).
+2. La page **« Activer votre accès »** s'affiche (étape 1 sur 2). Cliquez sur **« Continuer avec Microsoft »**.
+3. La page de connexion de **Microsoft** s'ouvre. Connectez-vous avec **votre** compte professionnel (celui de votre
+   messagerie). Si Microsoft vous propose plusieurs comptes, choisissez le vôtre. L'espace agents ne voit jamais ce mot
+   de passe.
+4. De retour sur l'espace agents, **activez la double authentification** (étape 2 sur 2) : application
+   d'authentification sur le téléphone, code QR, puis le code à six chiffres (comme au §1.1, étape 3).
+5. Vous arrivez sur votre agenda. Les fois suivantes, utilisez la page « Connexion avec le compte Microsoft » (§2.7).
+
+Le message « Le compte Microsoft avec lequel vous venez de vous connecter n'est pas celui prévu pour cet accès »
+s'affiche ? Vous vous êtes connecté(e) avec un autre compte (celui d'un collègue sur un poste partagé, ou un compte
+personnel). Cliquez de nouveau sur « Continuer avec Microsoft » et choisissez votre propre compte ; si cela continue,
+prévenez l'administrateur.
+
 La double authentification est **obligatoire** pour tous : sans elle, aucun accès. Elle protège les données des élèves,
 même si votre mot de passe était découvert.
 
 ## 2. Se connecter ensuite
 
-Au bout de **8 heures** ou à la fermeture du navigateur, vous devez vous reconnecter. Cliquez sur l'icône de
-déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur partagé.
+Au bout de **8 heures**, à la fermeture du navigateur, ou après **30 minutes sans utiliser l'espace agents** (délai
+choisi par l'administrateur), vous devez vous reconnecter : la page de connexion affiche alors « Votre session a
+expiré par inactivité ». Cliquez sur l'icône de déconnexion en haut à droite quand vous terminez, surtout sur un
+ordinateur partagé.
 
 ### 2.1 Avec un compte local
 
@@ -89,9 +110,12 @@ déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur pa
 - **Mot de passe oublié** : utilisez le lien « Mot de passe oublié » sur la page de connexion. Vous recevez un lien
   valable trois jours.
 - **Compte verrouillé** après plusieurs échecs de connexion : patientez quelques minutes (1, puis 5, puis 15, puis
-  60 minutes si vous insistez) ou demandez à l'administrateur de vous débloquer.
-- **Téléphone perdu ou changé** : demandez à l'administrateur de réinitialiser votre double authentification. À la
-  connexion suivante, vous configurez la nouvelle application.
+  60 minutes si vous insistez) ou demandez à l'administrateur de vous débloquer. Sur l'ordinateur et le navigateur
+  que vous utilisez d'habitude, ce verrouillage ne vous gêne pas : il vise les inconnus (voir §11).
+- **Téléphone oublié ou en panne** : sur la page du code, cliquez sur « Utiliser un code de secours » (§2.6).
+- **Téléphone perdu ou changé** : connectez-vous si besoin avec un code de secours, puis demandez à l'administrateur
+  de réinitialiser votre double authentification. À la connexion suivante, vous configurez la nouvelle application
+  et recevez de nouveaux codes de secours.
 - **Changer votre mot de passe** : icône du cadenas en haut à droite.
 
 ### 2.2 Avec un compte de l'annuaire : la page « Connexion avec l'annuaire »
@@ -146,8 +170,50 @@ L'icône du cadenas (« Modifier mon mot de passe ») n'apparaît pas pour un co
 
 ### 2.5 Téléphone perdu ou changé (compte de l'annuaire)
 
+En attendant, vous pouvez vous connecter avec un code de secours : lien « Se connecter avec un code de secours » de la
+page « Connexion avec l'annuaire » (§2.6). **Attention** : sur cette page, le code de secours est utilisé même si le
+mot de passe de session est refusé ; vérifiez bien votre mot de passe avant de valider.
+
 Demandez à l'administrateur de réinitialiser votre double authentification. Vous recevez aussitôt un e-mail
 d'activation : suivez le §1.2 (mot de passe de votre session, puis nouveau code QR).
+
+### 2.6 Les codes de secours
+
+Les codes de secours vous permettent de vous connecter **sans votre téléphone** (oublié, en panne, perdu). Vous en
+recevez **10** quand vous activez la double authentification ; ils s'affichent **une seule fois**.
+
+- **Rangez-les en lieu sûr**, à part de votre téléphone : imprimés ou recopiés sur papier, ou dans un gestionnaire
+  de mots de passe. Pas dans un e-mail, pas en photo sur le téléphone.
+- **Chacun ne sert qu'une fois.** Saisissez-le à la place du code à six chiffres (minuscules et tirets acceptés).
+- À chaque utilisation, vous recevez un **e-mail d'information**. Si ce n'est pas vous, prévenez **immédiatement**
+  l'administrateur.
+- **Icône de la clé** en haut à droite (« Mes codes de secours ») : vous y voyez combien il vous en reste et vous
+  pouvez en **générer 10 nouveaux** en saisissant le code de votre application. Les anciens cessent alors de
+  fonctionner. Faites-le quand il vous en reste peu, et si vous craignez que votre feuille ait été vue.
+- Vous vous êtes connecté avant l'arrivée des codes de secours ? Ouvrez « Mes codes de secours » et générez-les.
+
+### 2.7 Avec un compte Microsoft : la page « Connexion avec le compte Microsoft »
+
+1. Sur la page de connexion, cliquez sur le lien **« Connexion avec le compte Microsoft »**.
+2. Cliquez sur **« Se connecter avec Microsoft »**, puis connectez-vous sur la page de Microsoft (souvent, Microsoft
+   vous reconnaît déjà et vous demande seulement de choisir votre compte).
+3. De retour sur l'espace agents, saisissez le **code à six chiffres** de votre application d'authentification. (Si
+   la collectivité l'a décidé, ce code n'est pas demandé quand Microsoft a déjà vérifié votre identité par son propre
+   second facteur.) Téléphone oublié ou en panne : cliquez sur « Utiliser un code de secours » (§2.6).
+
+Les messages possibles :
+
+| Message | Que faire |
+|---|---|
+| « Votre compte Microsoft n'est relié à aucun compte actif de cet espace. » | Vous vous êtes peut-être connecté(e) avec un autre compte Microsoft : recommencez en choisissant le vôtre. Sinon, prévenez l'administrateur. |
+| « Votre accès n'est pas encore activé. » | Utilisez le lien de l'e-mail d'activation (§1.3). |
+| « Le service de connexion de Microsoft ne répond pas pour le moment. » | Réessayez dans quelques minutes ; si cela dure, prévenez l'administrateur. |
+| « Cette tentative de connexion a expiré ou a été remplacée par une autre. » | Recommencez avec le bouton. Cela arrive si vous avez attendu plus de 10 minutes chez Microsoft, ou ouvert la connexion dans plusieurs onglets. |
+
+Mot de passe Microsoft oublié ou expiré : adressez-vous à la DSI (l'espace agents ne le modifie pas). Téléphone perdu :
+connectez-vous si besoin avec un code de secours (§2.6), puis prévenez l'administrateur, qui réinitialise votre double
+authentification ; vous recevez alors un nouvel e-mail d'activation (§1.3). **Sur un poste partagé**, déconnectez-vous de l'espace agents **et** de votre compte Microsoft
+(messagerie, Teams) avant de partir.
 
 ## 3. L'agenda
 
@@ -270,7 +336,12 @@ Les chiffres sont limités à votre périmètre. **Aucun nom d'élève ni coordo
 - **Compte de l'annuaire** : le mot de passe de votre session ouvre aussi votre ordinateur de travail, et souvent votre
   messagerie. Ne le saisissez que sur la page « Connexion avec l'annuaire », à l'adresse habituelle de l'espace agents.
   L'espace agents ne l'enregistre jamais. Personne ne vous le demandera par e-mail ni par téléphone.
-- Verrouillez votre ordinateur et **déconnectez-vous** en partant.
+- Verrouillez votre ordinateur et **déconnectez-vous** en partant. Après une période sans activité, l'espace agents
+  vous déconnecte de lui-même.
+- Gardez vos **codes de secours** comme une clé : à part du téléphone, jamais dans un e-mail.
+- Après une connexion réussie, votre navigateur est « reconnu » pendant 90 jours : si quelqu'un tente des mots de
+  passe au hasard sur votre compte, vous pourrez toujours vous connecter depuis ce navigateur. Sur un ordinateur
+  partagé, utilisez une fenêtre de navigation privée.
 - Ne photographiez pas et n'imprimez pas les coordonnées des familles sans nécessité.
 - N'envoyez pas de copies d'écran de l'agenda par messagerie non sécurisée.
 - Un message vous demande votre mot de passe ou un code ? Ne répondez pas : prévenez l'administrateur.

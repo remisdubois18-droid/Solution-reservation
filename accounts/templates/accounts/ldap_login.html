@@ -12,6 +12,7 @@ de session et code en un seul envoi. Elle n'existe (route) que si la connexion p
       <h1>Connexion avec l'annuaire</h1>
       <p>Saisissez votre adresse e-mail professionnelle, le mot de passe de votre session et le code de votre application d'authentification. Le mot de passe est vérifié par l'annuaire de la collectivité et n'est jamais enregistré par cette application. <strong>Première connexion&nbsp;: utilisez le lien reçu par e-mail.</strong></p>
     </div>
+    {% include "accounts/_session_expired.html" %}
     {% include "accounts/_error_summary.html" %}
     <form class="panel" method="post" action="{% url 'accounts:ldap_login' %}" novalidate>
       {% csrf_token %}
@@ -24,6 +25,7 @@ de session et code en un seul envoi. Elle n'existe (route) que si la connexion p
     </form>
     <p class="login-footer">
       Mot de passe de session oublié ou expiré&nbsp;? Adressez-vous à la DSI.<br>
+      Téléphone indisponible&nbsp;? <a class="link-action" href="{% url 'accounts:ldap_recovery' %}{% if next_url %}?suite={{ next_url|urlencode }}{% endif %}">Se connecter avec un code de secours</a><br>
       Téléphone perdu&nbsp;? Contactez votre administrateur.<br>
       <a class="link-action" href="{% url 'accounts:login' %}{% if next_url %}?suite={{ next_url|urlencode }}{% endif %}">Connexion avec un compte local</a>
     </p>

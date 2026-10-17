@@ -1,0 +1,57 @@
+{% extends "resco/staff_base.html" %}
+{% comment %}
+Page « Codes de secours » de l'agent connecté (accounts/views_security.py, recovery_codes) : affichage UNIQUE des
+codes (après l'activation ou une régénération), sinon nombre de codes restants et régénération après un code
+de l'application.
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Codes de secours{% endblock %}
+{% block body_class %}accounts-page{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'accounts/accounts.css' %}">
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'accounts/accounts.js' %}" defer></script>
+{% endblock %}
+{% block staff_title %}Codes de secours{% endblock %}
+{% block staff_intro %}<p class="subtle">Compte&nbsp;: {{ request.user.email }}</p>{% endblock %}
+{% block staff_content %}
+  <div class="change-layout">
+    {% if codes %}
+      <section class="panel panel-padded" aria-labelledby="titre-codes">
+        <h2 id="titre-codes">{% if first_time %}Notez vos codes de secours{% else %}Vos nouveaux codes de secours{% endif %}</h2>
+        <p>Si vous perdez votre téléphone, chacun de ces codes remplace <strong>une fois</strong> le code de l'application d'authentification. <strong>Ils ne seront plus jamais affichés</strong>&nbsp;: imprimez cette page ou recopiez-les maintenant, et rangez-les en lieu sûr, à part de votre téléphone (pas dans un e-mail ni dans une photo).</p>
+        <ol class="recovery-code-list">
+          {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
+        </ol>
+        <p class="form-note">Quand vous en aurez utilisé plusieurs, générez-en de nouveaux depuis cette page&nbsp;: les anciens cesseront alors de fonctionner.</p>
+        <div class="button-row">
+          <a class="button" href="{% if next_url %}{{ next_url }}{% else %}{% url 'staff:home' %}{% endif %}">J'ai noté mes codes, continuer</a>
+        </div>
+      </section>
+    {% else %}
+      <section class="panel panel-padded" aria-labelledby="titre-etat">
+        <h2 id="titre-etat">État de vos codes</h2>
+        {% if not has_codes %}
+          <p class="inline-warning">Vous n'avez pas encore de codes de secours. Générez-les maintenant&nbsp;: sans eux, la perte de votre téléphone vous empêche de vous connecter jusqu'à l'intervention d'un administrateur.</p>
+        {% elif remaining == 0 %}
+          <p class="inline-warning">Vous n'avez plus aucun code de secours utilisable. Générez-en de nouveaux.</p>
+        {% elif remaining <= low_remaining %}
+          <p class="inline-warning">Il ne vous reste que {{ remaining }}&nbsp;code{{ remaining|pluralize }} de secours utilisable{{ remaining|pluralize }}. Générez-en de nouveaux.</p>
+        {% else %}
+          <p class="inline-notice">Il vous reste {{ remaining }}&nbsp;codes de secours utilisables sur 10.</p>
+        {% endif %}
+      </section>
+      {% include "accounts/_error_summary.html" %}
+      <form class="panel panel-padded" method="post" action="{% url 'accounts:recovery_codes' %}" novalidate>
+        {% csrf_token %}
+        <h2>Générer de nouveaux codes</h2>
+        <p>Pour confirmer que c'est bien vous, saisissez le code affiché par votre application d'authentification. Les codes actuels cesseront aussitôt de fonctionner.</p>
+        {% include "accounts/_field.html" with field=form.code %}
+        <div class="button-row">
+          <button class="button" type="submit">Générer 10 nouveaux codes</button>
+          <a class="button secondary" href="{% url 'staff:home' %}">Annuler</a>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -1,0 +1,17 @@
+Bonjour {{ user.full_name }},
+
+Votre compte de l'espace agents du service « {{ site.service_name }} » est relié à votre compte Microsoft de la collectivité (celui de votre messagerie professionnelle) : pour vous connecter, vous passerez par la page de connexion de Microsoft puis, en général, vous saisirez le code de votre application d'authentification.
+{% if link %}
+Pour activer votre accès, ouvrez ce lien (valable 3 jours) :
+{{ link }}
+
+Ce lien vous mènera à la page de connexion de Microsoft : connectez-vous avec votre propre compte professionnel. Vous activerez ensuite la double authentification avec l'application de votre téléphone (code QR).
+
+Ensuite, connectez-vous sur la page « Connexion avec le compte Microsoft » :
+{% else %}
+Connectez-vous désormais sur la page « Connexion avec le compte Microsoft » :
+{% endif %}{{ site_url }}{% url 'accounts:oidc_login' %}
+
+L'espace agents ne voit jamais le mot de passe de votre compte Microsoft. S'il a expiré ou si vous l'avez oublié, adressez-vous à la DSI : cette application ne le modifie pas.
+
+{% include "emails/_footer.txt" %}

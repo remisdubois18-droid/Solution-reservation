@@ -4,7 +4,8 @@ Ce fichier regroupe la logique de sécurité pour que les vues (views.py) resten
 courtes. Le déroulé complet d'une connexion avec un compte LOCAL est :
 
 1. L'agent saisit son e-mail et son mot de passe. S'ils sont corrects, la session
-   ne contient que `pre_mfa_user_id` et un horodatage (valables 5 minutes).
+   ne contient que `pre_mfa_user_id`, un horodatage (valables 5 minutes) et la trace de
+   ce qui a été prouvé (`pre_mfa_proof`, revérifiée à chaque page : pre_mfa_proof_holds).
    À ce stade l'agent n'est PAS connecté : aucune page de /gestion/ n'est ouverte.
 2. Il saisit un code de son application d'authentification (ou, la première
    fois, il l'active en scannant un code QR).
@@ -35,11 +36,13 @@ from dataclasses import dataclass
 from django.contrib.auth import login
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_variables
 
 from accounts import directory, totp
 from core import security, timeutils
+from core.middleware import SESSION_ACTIVITY, SESSION_LOGIN_AT, auth_source_disabled
 from core.models import StaffUser
 
 # Clés de la session pendant l'étape intermédiaire (mot de passe correct, code pas encore saisi).
@@ -47,6 +50,11 @@ SESSION_USER = "pre_mfa_user_id"
 SESSION_STARTED = "pre_mfa_at"
 SESSION_NEXT = "pre_mfa_next"
 SESSION_SECRET = "pre_mfa_secret"  # secret en cours d'activation, pas encore confirmé
+SESSION_PROOF = "pre_mfa_proof"  # ce que la première étape a prouvé (pre_mfa_proof_holds)
+
+# But de l'étape intermédiaire : connexion, ou activation au bout d'un lien reçu par e-mail.
+PURPOSE_LOGIN = "login"
+PURPOSE_ACTIVATION = "activation"
 
 # Délai pour passer de l'étape « mot de passe » à l'étape « code ».
 PRE_MFA_SECONDS = 5 * 60
@@ -212,17 +220,77 @@ def clear_failures(user):
 
 
 def clear_pre_mfa(request):
-    for key in (SESSION_USER, SESSION_STARTED, SESSION_NEXT, SESSION_SECRET):
+    for key in (SESSION_USER, SESSION_STARTED, SESSION_NEXT, SESSION_SECRET, SESSION_PROOF):
         request.session.pop(key, None)
 
 
+def _proof_state(user):
+    """Empreinte de ce qui désigne le compte au moment de la première étape : mode de connexion, identifiant épinglé
+    (annuaire, compte Microsoft) et empreinte du mot de passe. Toute bascule par l'administrateur change le mot de
+    passe (switch_auth_source le rend inutilisable, avec une nouvelle valeur) : elle change donc aussi cette
+    empreinte. La session ne contient jamais la valeur de la colonne « password »."""
+    state = "|".join([str(user.pk), user.auth_source, user.external_id, user.password or ""])
+    return salted_hmac("resco.pre_mfa.proof", state, algorithm="sha256").hexdigest()
+
+
 def start_pre_mfa(request, user, next_url=None):
-    """Ouvre l'étape intermédiaire. La session est entièrement renouvelée (anti « fixation de session »)."""
+    """Ouvre l'étape intermédiaire. La session est entièrement renouvelée (anti « fixation de session »).
+
+    `user` est l'objet sur lequel la première étape a été vérifiée (mot de passe, annuaire, retour de Microsoft) :
+    l'étape garde la trace de ce qui a été prouvé, revérifiée à chaque page (pre_mfa_proof_holds). Au bout d'un lien
+    reçu par e-mail (invitation, activation de l'annuaire ou Microsoft), appeler ensuite mark_pre_mfa_activation.
+    """
     request.session.flush()
     request.session[SESSION_USER] = user.pk
     request.session[SESSION_STARTED] = int(timeutils.now().timestamp())
+    request.session[SESSION_PROOF] = {
+        "pk": user.pk,
+        "source": user.auth_source,
+        "state": _proof_state(user),
+        "purpose": PURPOSE_LOGIN,
+    }
     if next_url:
         request.session[SESSION_NEXT] = next_url
+
+
+def mark_pre_mfa_activation(request):
+    """À appeler juste après start_pre_mfa au bout d'un lien reçu par e-mail : la boîte e-mail est prouvée, ce qui
+    seul permet à un compte de l'annuaire ou Microsoft d'enregistrer un téléphone (mfa_setup)."""
+    proof = pre_mfa_proof(request)
+    if proof is not None:
+        request.session[SESSION_PROOF] = {**proof, "purpose": PURPOSE_ACTIVATION}
+
+
+def pre_mfa_proof(request):
+    """Trace de l'étape intermédiaire (dictionnaire écrit par start_pre_mfa), ou None."""
+    proof = request.session.get(SESSION_PROOF)
+    return proof if isinstance(proof, dict) else None
+
+
+def pre_mfa_proof_holds(request, user):
+    """Faux si l'étape intermédiaire de `user` ne peut plus aboutir.
+
+    La course : un administrateur bascule le compte (vers l'annuaire, vers un compte Microsoft, en local), le relie
+    à une autre entrée ou à un autre compte Microsoft, ou réinitialise sa double authentification PENDANT la requête
+    qui ouvre l'étape. end_sessions ne voit pas cette session (elle n'est écrite en base qu'à la fin de la requête),
+    et l'ancienne preuve donnerait accès au compte changé (pour un compte de l'annuaire ou Microsoft : enregistrer
+    son propre téléphone sur mfa_setup). D'où, à chaque page de la double authentification :
+    - même compte, même mode de connexion, même identifiant épinglé, même mot de passe qu'à la première étape ;
+    - enregistrement d'un téléphone (mfa_setup) : pour un compte de l'annuaire ou Microsoft, seulement au bout du lien
+      d'activation (preuve de la boîte e-mail) ; un compte local le peut aussi après son mot de passe (comme avant).
+    Étape sans trace pour ce compte (ouverte avant la mise à jour qui a ajouté cette trace) : un compte local est
+    accepté comme avant ; un compte de l'annuaire ou Microsoft est refusé (il refait la première étape).
+    Compte Microsoft alors que la fonction a été désactivée (arrêt immédiat, core.middleware.auth_source_disabled) :
+    refusé, même si l'étape a été ouverte par un retour de Microsoft juste avant l'arrêt.
+    """
+    if auth_source_disabled(user):
+        return False
+    proof = pre_mfa_proof(request)
+    if proof is None or proof.get("pk") != user.pk:
+        return user.is_local
+    if not constant_time_compare(str(proof.get("state", "")), _proof_state(user)):
+        return False
+    return user.has_mfa or user.is_local or proof.get("purpose") == PURPOSE_ACTIVATION
 
 
 def pre_mfa_state(request):
@@ -267,13 +335,26 @@ def consume_code(user, code):
 
 
 def enroll(user, secret, code):
-    """Premier code de l'inscription : si juste, le secret est enregistré et confirmé. Renvoie True si accepté."""
+    """Premier code de l'inscription : si juste, le secret est enregistré et confirmé. Renvoie True si accepté.
+
+    `user` est l'objet que l'étape intermédiaire vient de revérifier (accounts.views._pre_mfa_user,
+    pre_mfa_proof_holds) : l'écriture n'a lieu que si le compte est TOUJOURS dans cet état. Sinon, un administrateur
+    qui relie le compte à une autre entrée de l'annuaire ou à un autre compte Microsoft (ou le bascule) entre cette
+    revérification et l'écriture ferait enregistrer le téléphone de l'ancien titulaire sur le compte relié ailleurs.
+    """
     step = totp.verify(secret, code)
     if step is None:
         return False
-    updated = StaffUser.objects.filter(pk=user.pk, totp_confirmed_at__isnull=True).update(
-        totp_secret=secret, totp_confirmed_at=timeutils.now(), totp_last_step=step
-    )
+    updated = StaffUser.objects.filter(
+        pk=user.pk,
+        totp_confirmed_at__isnull=True,
+        # Compte encore tel que pre_mfa_proof_holds l'a revérifié : une bascule ou une re-liaison faite entre-temps
+        # change le mot de passe (switch_auth_source le rend inutilisable, avec une nouvelle valeur) et/ou
+        # l'identifiant épinglé.
+        password=user.password,
+        auth_source=user.auth_source,
+        external_id=user.external_id,
+    ).update(totp_secret=secret, totp_confirmed_at=timeutils.now(), totp_last_step=step)
     if updated:
         user.refresh_from_db(fields=["totp_secret", "totp_confirmed_at", "totp_last_step"])
     return bool(updated)
@@ -453,11 +534,24 @@ def complete_login(request, user):
     login(request, user, backend=BACKEND)
     request.session.cycle_key()
     request.session["mfa_verified"] = True
+    # Début de session et dernière activité : durée maximale et déconnexion après inactivité
+    # (core.middleware.StaffIdleTimeoutMiddleware).
+    now = int(timeutils.now().timestamp())
+    request.session[SESSION_LOGIN_AT] = request.session[SESSION_ACTIVITY] = now
+    # Cookie « appareil reconnu » posé sur la réponse (accounts.middleware, accounts/devices.py).
+    request.resco_completed_login = user
     clear_failures(user)
     security.log_event("login_success", request, user=user)
     return safe_next_url(request, next_url)
 
 
 def is_fully_logged_in(request):
+    """Agent vraiment connecté : même règle que core.middleware.StaffAreaMiddleware (compte Microsoft refusé quand la
+    fonction est désactivée)."""
     user = request.user
-    return bool(user.is_authenticated and user.is_active and request.session.get("mfa_verified") is True)
+    return bool(
+        user.is_authenticated
+        and user.is_active
+        and request.session.get("mfa_verified") is True
+        and not auth_source_disabled(user)
+    )
