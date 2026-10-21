@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — restauration guidée d'une sauvegarde (ENF-08, EF-16).
+# Rendevo — restauration guidée d'une sauvegarde (ENF-08, EF-16).
 #
 # Deux modes, à choisir explicitement :
 #

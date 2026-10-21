@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — scan de sécurité automatique OWASP ZAP, mode « baseline » (passif : le robot parcourt les pages et
+# Rendevo — scan de sécurité automatique OWASP ZAP, mode « baseline » (passif : le robot parcourt les pages et
 # analyse les réponses ; il n'envoie aucune attaque et n'envoie aucun formulaire en POST : spider.postform=false,
 # donc ni réservation, ni demande de mot de passe oublié, ni tentative de connexion).
 #

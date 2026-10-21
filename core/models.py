@@ -1,4 +1,4 @@
-"""Modèle de données de PRJ-RESCO.
+"""Modèle de données de Rendevo.
 
 Toutes les dates/heures sont stockées en UTC (USE_TZ) et affichées en heure
 de Paris. Les durées sont exprimées en minutes.

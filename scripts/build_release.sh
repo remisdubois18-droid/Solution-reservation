@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — construction de l'archive de livraison (ENF-02, ENF-08).
+# Rendevo — construction de l'archive de livraison (ENF-02, ENF-08).
 #
 # À lancer sur un poste ou en intégration continue AYANT ACCÈS À INTERNET (le serveur de
 # production, lui, n'en a pas besoin). Produit dans dist/ :

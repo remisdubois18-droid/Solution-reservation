@@ -1,9 +1,9 @@
 # =============================================================================
-# PRJ-RESCO — sauvegarde de la base (pg_dump) dans /var/backups/resco.
+# Rendevo — sauvegarde de la base (pg_dump) dans /var/backups/resco.
 # Lancé chaque heure par resco-backup.timer. Voir docs/exploitation/sauvegarde-restauration.md.
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — sauvegarde de la base de données
+Description=Rendevo — sauvegarde de la base de données
 Documentation=file:///opt/resco/current/docs/exploitation/sauvegarde-restauration.md
 After=network.target postgresql.service
 Wants=postgresql.service

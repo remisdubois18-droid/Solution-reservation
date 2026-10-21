@@ -1,5 +1,5 @@
 # =============================================================================
-# PRJ-RESCO — emplacements (« location ») communs, inclus dans le bloc « server » par resco.conf
+# Rendevo — emplacements (« location ») communs, inclus dans le bloc « server » par resco.conf
 # et resco-frontal.conf. Installé dans /etc/nginx/snippets/resco-locations.inc.
 #
 # Variable attendue, définie par le bloc « server » qui inclut ce fichier :

@@ -1,4 +1,4 @@
-/* PRJ-RESCO — confort de saisie de la gestion des disponibilités.
+/* Rendevo — confort de saisie de la gestion des disponibilités.
  *
  * Les pages fonctionnent entièrement sans ce script ; il ne fait qu'aider :
  * - donner le focus au résumé des erreurs (un lecteur d'écran le lit aussitôt) ;

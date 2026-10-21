@@ -209,7 +209,7 @@ LABELS = {
 }
 
 README_TEXT = (
-    "Export complet PRJ-RESCO (format_version {version}).\r\n"
+    "Export complet Rendevo (format_version {version}).\r\n"
     "ATTENTION\u00a0: le fichier «\u00a0rendez-vous.csv\u00a0» contient des données personnelles "
     "(noms d'élèves mineurs, e-mails, téléphones).\r\n"
     "Conservez ces fichiers dans un emplacement protégé et supprimez-les quand ils ne servent plus.\r\n"

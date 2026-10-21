@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — assistant d'installation : TOUT installer sur un serveur Debian 13 neuf, en une commande.
+# Rendevo — assistant d'installation : TOUT installer sur un serveur Debian 13 neuf, en une commande.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
 #     tar xzf resco-0.3.0.tar.gz && cd resco-0.3.0
@@ -44,7 +44,7 @@ TLS_DIR="${RESCO_TLS_DIR:-/etc/ssl/resco}"
 NFT_FILE="${RESCO_NFT_FILE:-/etc/nftables.conf}"
 # Marque écrite en tête du pare-feu : l'assistant ne remplace qu'un fichier qu'il a lui-même écrit, ou celui,
 # vide de toute règle, livré par Debian.
-NFT_MARK="# Pare-feu écrit par deploy/assistant.sh (PRJ-RESCO)"
+NFT_MARK="# Pare-feu écrit par deploy/assistant.sh (Rendevo)"
 
 # Les réponses : une clé par question. Le fichier de réponses utilise exactement ces noms.
 REPONSE_CLES=(DOMAINE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP MISES_A_JOUR_AUTO
@@ -62,7 +62,7 @@ usage() {
 
 modele_reponses() {
     cat <<'EOF'
-# Réponses pour deploy/assistant.sh (PRJ-RESCO). Une ligne CLE=valeur ; les lignes en # sont ignorées.
+# Réponses pour deploy/assistant.sh (Rendevo). Une ligne CLE=valeur ; les lignes en # sont ignorées.
 # Une clé laissée vide = « non » ou « rien ». Protégez ce fichier (chmod 600) et SUPPRIMEZ-LE après
 # l'installation : il contient le mot de passe du relais d'envoi.
 
@@ -537,7 +537,7 @@ preparer_heure() {
         if [[ "${RESCO_SKIP_APT:-0}" != "1" ]]; then apt-get install -y -qq --no-install-recommends systemd-timesyncd; fi
         if [[ -n "${REP[SERVEURS_NTP]:-}" ]]; then
             install -d -m 0755 /etc/systemd/timesyncd.conf.d
-            printf '# Écrit par deploy/assistant.sh (PRJ-RESCO)\n[Time]\nNTP=%s\n' "${REP[SERVEURS_NTP]}" \
+            printf '# Écrit par deploy/assistant.sh (Rendevo)\n[Time]\nNTP=%s\n' "${REP[SERVEURS_NTP]}" \
                 >/etc/systemd/timesyncd.conf.d/resco.conf
             systemctl restart systemd-timesyncd || true
         fi
@@ -690,7 +690,7 @@ main() {
         apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3
     fi
-    log_info "Archive : PRJ-RESCO $(tr -d '[:space:]' <"$SRC_DIR/VERSION")"
+    log_info "Archive : Rendevo $(tr -d '[:space:]' <"$SRC_DIR/VERSION")"
 
     # =========================================================================
     step "2/8 Vos réponses"

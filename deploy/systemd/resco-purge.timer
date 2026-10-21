@@ -1,8 +1,8 @@
 # =============================================================================
-# PRJ-RESCO — purge nocturne des données personnelles périmées.
+# Rendevo — purge nocturne des données personnelles périmées.
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — purge nocturne (RGPD)
+Description=Rendevo — purge nocturne (RGPD)
 
 [Timer]
 OnCalendar=*-*-* 03:15:00

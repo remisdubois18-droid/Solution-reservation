@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — vérification d'une livraison AVANT de la décompresser : signature de SHA256SUMS par
+# Rendevo — vérification d'une livraison AVANT de la décompresser : signature de SHA256SUMS par
 # l'auteur (clé de confiance /etc/resco/signataires-autorises), puis empreintes des archives.
 #
 # À lancer depuis la version DÉJÀ INSTALLÉE (son code a été vérifié quand elle a été installée), jamais

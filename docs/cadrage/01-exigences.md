@@ -1,4 +1,4 @@
-# PRJ-RESCO — Exigences consolidées
+# Rendevo — Exigences consolidées
 
 > Statut : **projet v0.1, à valider par l'administrateur fonctionnel**.
 > Sources : synthèse des échanges précédents (règles conservées telles quelles), aperçu interactif 0.2.1, réponses au questionnaire de cadrage du 15 octobre 2026.

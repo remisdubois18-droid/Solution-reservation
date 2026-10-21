@@ -25,6 +25,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **Nom du logiciel : Rendevo** (anciennement « PRJ-RESCO », nom de projet). Le nouveau nom apparaît dans la page
+  « À propos », la licence (identifiant `LicenseRef-Rendevo-Usage-Collectivite`), la convention, la documentation, les
+  messages des scripts et l'en-tête de l'export complet. Les noms techniques ne changent pas (dossier `/opt/resco`,
+  services `resco*`, variables `RESCO_*`, archive `resco-<version>.tar.gz`, identité de signature `prj-resco`) :
+  un serveur déjà installé n'a rien à refaire. Les rubriques des versions passées gardent l'ancien nom.
 - **Assistant d'installation** (`deploy/assistant.sh`) et procédure pas à pas pour non-développeurs
   (`docs/exploitation/installation-pas-a-pas.md`) : une seule commande installe tout sur un Debian 13 neuf. Questions
   à l'écran, ou fichier de réponses pour une installation sans question (`--modele`, `--reponses`) ; récapitulatif à

@@ -1,4 +1,4 @@
-/* PRJ-RESCO — confort de saisie des pages de connexion.
+/* Rendevo — confort de saisie des pages de connexion.
  * Les pages fonctionnent sans ce script ; il ne fait qu'aider :
  * - donner le focus au résumé des erreurs (il est lu aussitôt par un lecteur d'écran) ;
  * - proposer d'afficher le mot de passe en cours de saisie (utile sur téléphone).

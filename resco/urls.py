@@ -1,4 +1,4 @@
-"""Plan des adresses de PRJ-RESCO."""
+"""Plan des adresses de Rendevo."""
 
 from django.urls import include, path
 

@@ -1,5 +1,5 @@
 # =============================================================================
-# PRJ-RESCO — définitions nginx communes (niveau « http »).
+# Rendevo — définitions nginx communes (niveau « http »).
 #
 # Installé dans /etc/nginx/snippets/resco-http.inc et inclus EN TÊTE de
 # /etc/nginx/sites-available/resco (voir resco.conf ou resco-frontal.conf). Ne contient aucun

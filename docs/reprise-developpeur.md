@@ -1,12 +1,12 @@
 # Guide de reprise pour un développeur
 
-> Public : un développeur ou un prestataire qui reprend PRJ-RESCO (exigence **ENF-03**). Pas besoin de connaître
+> Public : un développeur ou un prestataire qui reprend Rendevo (exigence **ENF-03**). Pas besoin de connaître
 > le projet : ce guide donne la carte, les commandes et les pièges. Complément : [exigences](cadrage/01-exigences.md),
 > [architecture](cadrage/03-architecture.md), [exploitation](exploitation/installation.md).
 
 ## 1. Ce que fait l'application, en dix lignes
 
-PRJ-RESCO permet aux familles de réserver un rendez-vous d'accompagnement musical avec un professeur du
+Rendevo permet aux familles de réserver un rendez-vous d'accompagnement musical avec un professeur du
 Conservatoire de Montluçon, **sans compte** : elles reçoivent un lien personnel par e-mail pour consulter, déplacer
 ou annuler. Les agents (lecteur, professeur, gestionnaire, administrateur) se connectent avec mot de passe **et**
 double authentification pour gérer agendas, plannings, notifications, rapports et paramètres. Le mot de passe est

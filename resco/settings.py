@@ -1,4 +1,4 @@
-"""Configuration de PRJ-RESCO.
+"""Configuration de Rendevo.
 
 Toute la configuration propre à un serveur passe par des variables
 d'environnement (fichier /etc/resco/resco.env en production, chargé par

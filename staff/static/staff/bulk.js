@@ -1,4 +1,4 @@
-/* PRJ-RESCO — annulation en masse : confort seulement, la page fonctionne sans ce script.
+/* Rendevo — annulation en masse : confort seulement, la page fonctionne sans ce script.
  * - « Tout cocher » / « Tout décocher » et nombre de rendez-vous cochés (annoncé aux lecteurs d'écran) ;
  * - récapitulatif : « Autre motif » propose de prévenir les familles, « Réservations frauduleuses » de ne
  *   pas les prévenir, tant que la personne n'a pas fait elle-même ce choix.

@@ -1,6 +1,6 @@
-# Documents juridiques de PRJ-RESCO
+# Documents juridiques de Rendevo
 
-Ces documents encadrent l'utilisation de PRJ-RESCO par la collectivité. **Ce sont des projets** : ils doivent être relus
+Ces documents encadrent l'utilisation de Rendevo par la collectivité. **Ce sont des projets** : ils doivent être relus
 par le service juridique de la collectivité avant signature. Ils ont été rédigés avec l'aide d'un outil d'IA et ne
 constituent pas un avis juridique.
 

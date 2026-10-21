@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — vérification de la configuration « production » de Django, sans serveur.
+# Rendevo — vérification de la configuration « production » de Django, sans serveur.
 #
 # Lance « manage.py check --deploy » avec des variables de production FACTICES (aucun secret réel)
 # et échoue au moindre avertissement, sauf deux choix assumés du projet :

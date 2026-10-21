@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — sauvegarde de la base PostgreSQL (ENF-08).
+# Rendevo — sauvegarde de la base PostgreSQL (ENF-08).
 #
 # Produit un fichier « pg_dump » au format personnalisé, daté (heure UTC), lisible par le
 # seul utilisateur « resco » (0600), vérifié, puis applique la rétention.

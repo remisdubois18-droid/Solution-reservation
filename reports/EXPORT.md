@@ -1,6 +1,6 @@
 # Export complet des données (EF-22) — format `format_version` 1
 
-Cet export permet de récupérer **toutes les données** de PRJ-RESCO dans des formats ouverts, par exemple pour
+Cet export permet de récupérer **toutes les données** de Rendevo dans des formats ouverts, par exemple pour
 changer d'outil (ENF-01) ou pour une sauvegarde de sécurité. Il contient des **données personnelles de mineurs** :
 à conserver dans un emplacement protégé et à supprimer quand il ne sert plus.
 

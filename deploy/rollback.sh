@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — retour manuel à une version précédente (ENF-08).
+# Rendevo — retour manuel à une version précédente (ENF-08).
 #
 # À lancer en root sur le serveur :
 #     sudo /opt/resco/current/deploy/rollback.sh            # revient à la version « previous »

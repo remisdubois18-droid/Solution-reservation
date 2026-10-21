@@ -1,4 +1,4 @@
-# PRJ-RESCO : quelle direction pour une solution pérenne ?
+# Rendevo : quelle direction pour une solution pérenne ?
 
 > **Statut :** étude documentaire du 15/10/2026, avec contre-vérification indépendante de chaque axe de recherche.
 > La position retenue et ses écarts avec cette étude figurent dans [`03-architecture.md`](03-architecture.md).

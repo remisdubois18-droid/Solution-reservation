@@ -1,12 +1,12 @@
 # =============================================================================
-# PRJ-RESCO — application web (gunicorn derrière nginx).
+# Rendevo — application web (gunicorn derrière nginx).
 #
 # Installé dans /etc/systemd/system/ par deploy/install.sh. Pour un réglage propre au serveur,
 # ne modifiez PAS ce fichier (il serait écrasé à la mise à jour) : créez un complément avec
 #     systemctl edit resco.service
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — réservation d'accompagnement musical (application web)
+Description=Rendevo — réservation d'accompagnement musical (application web)
 Documentation=file:///opt/resco/current/docs/exploitation/installation.md
 After=network.target postgresql.service
 Wants=postgresql.service

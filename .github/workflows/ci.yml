@@ -1,5 +1,5 @@
 # =============================================================================
-# PRJ-RESCO — intégration continue.
+# Rendevo — intégration continue.
 #
 # À chaque envoi (push) et chaque demande de fusion (pull request), dans un conteneur Debian 13
 # identique à la production (Python 3.13 du système) avec une vraie base PostgreSQL :

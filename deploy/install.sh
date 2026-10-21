@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — première installation sur un serveur Debian 13 (« trixie »).
+# Rendevo — première installation sur un serveur Debian 13 (« trixie »).
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
 #     tar xzf resco-0.3.0.tar.gz && cd resco-0.3.0
@@ -127,7 +127,7 @@ EXISTING="$(current_release)"
 if [[ -n "$EXISTING" && "$EXISTING" != "$RESCO_PREFIX/releases/$VERSION" ]]; then
     die "Une version est déjà installée ($EXISTING). Pour installer la version $VERSION, utilisez deploy/upgrade.sh."
 fi
-log_info "Installation de PRJ-RESCO $VERSION pour https://$SERVER_NAME"
+log_info "Installation de Rendevo $VERSION pour https://$SERVER_NAME"
 
 # =============================================================================
 step "2/9 Paquets Debian"
@@ -360,7 +360,7 @@ else
 fi
 cat >&2 <<EOF
 
-Installation terminée : PRJ-RESCO $VERSION est en service sur https://$SERVER_NAME
+Installation terminée : Rendevo $VERSION est en service sur https://$SERVER_NAME
 À faire maintenant (détails dans docs/exploitation/installation.md) :
   - renseigner le relais SMTP dans $RESCO_ENV_FILE (RESCO_SMTP_*), puis : systemctl restart resco
 $TLS_NOTE

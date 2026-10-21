@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # =============================================================================
-# PRJ-RESCO — fonctions communes aux scripts d'exploitation
+# Rendevo — fonctions communes aux scripts d'exploitation
 # (backup.sh, restore.sh, deploy/install.sh, upgrade.sh, rollback.sh).
 #
 # Ce fichier est « sourcé » (. common.sh), jamais exécuté seul. Il ne change aucun

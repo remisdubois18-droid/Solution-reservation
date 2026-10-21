@@ -1,9 +1,9 @@
 # =============================================================================
-# PRJ-RESCO — tâches de fond : envoi de la file d'e-mails, rappels, récapitulatifs.
+# Rendevo — tâches de fond : envoi de la file d'e-mails, rappels, récapitulatifs.
 # Lancé chaque minute par resco-scheduler.timer. Voir docs/exploitation/supervision.md.
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — envoi des e-mails, rappels et récapitulatifs
+Description=Rendevo — envoi des e-mails, rappels et récapitulatifs
 Documentation=file:///opt/resco/current/docs/exploitation/supervision.md
 After=network.target postgresql.service
 Wants=postgresql.service

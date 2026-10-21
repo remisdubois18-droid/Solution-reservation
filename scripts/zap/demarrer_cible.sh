@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — cible du scan OWASP ZAP : l'application en mode RECETTE (comme la production : cookies « Secure »,
+# Rendevo — cible du scan OWASP ZAP : l'application en mode RECETTE (comme la production : cookies « Secure »,
 # HSTS, configuration de production de Django), servie par gunicorn DERRIÈRE LE VRAI nginx du projet
 # (deploy/nginx/resco-http.inc et resco-locations.inc : en-têtes, limites, fichiers statiques), avec les données de
 # démonstration (seed_demo). nginx écoute en HTTP sur la boucle locale et annonce « https » à l'application,

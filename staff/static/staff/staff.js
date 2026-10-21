@@ -1,4 +1,4 @@
-/* PRJ-RESCO — confort de navigation de l'espace agents.
+/* Rendevo — confort de navigation de l'espace agents.
  * Les pages fonctionnent sans ce script ; il aide seulement les personnes qui naviguent
  * au clavier ou avec un lecteur d'écran.
  */

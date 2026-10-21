@@ -1,4 +1,4 @@
-# Convention d'utilisation du logiciel PRJ-RESCO
+# Convention d'utilisation du logiciel Rendevo
 
 > **PROJET À FAIRE RELIRE AVANT SIGNATURE.** Texte rédigé avec l'aide d'un outil d'IA ; ce n'est pas un avis juridique.
 > Il doit être relu par le service juridique de [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] avant signature. Les éléments
@@ -16,15 +16,16 @@ et
 
 ## Préambule
 
-L'Auteur a conçu et développé à titre personnel, avec l'aide d'outils d'intelligence artificielle, le logiciel PRJ-RESCO :
-une application de réservation de rendez-vous ponctuels d'accompagnement musical. La Collectivité, qui exploite le
+L'Auteur a conçu et développé à titre personnel, avec l'aide d'outils d'intelligence artificielle, le logiciel Rendevo :
+une application de prise de rendez-vous en ligne, utilisée notamment pour les rendez-vous ponctuels d'accompagnement
+musical. La Collectivité, qui exploite le
 Conservatoire de Montluçon, souhaite l'utiliser. L'Auteur accepte qu'elle l'utilise **gratuitement et durablement**, sans lui
 en transférer la propriété. La présente convention fixe ce cadre ; la licence d'utilisation (fichier `LICENSE`, annexe 1)
 fixe le détail des droits.
 
 ## Article 1 - Objet
 
-La convention organise l'utilisation du logiciel PRJ-RESCO par la Collectivité : propriété, licence, hébergement, données,
+La convention organise l'utilisation du logiciel Rendevo par la Collectivité : propriété, licence, hébergement, données,
 continuité et responsabilité. Les mots définis dans la licence (Logiciel, Documentation, Version, Données, Bénéficiaires…)
 ont le même sens ici.
 
@@ -146,7 +147,7 @@ Le texte de la licence est le fichier [`LICENSE`](../../LICENSE) à la racine du
 ## Annexe 2 - Déclaration de l'Auteur
 
 Je soussigné(e) [NOM Prénom DE L'AUTEUR], [INTITULÉ DU POSTE DE L'AUTEUR] à [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ],
-déclare sur l'honneur que le logiciel PRJ-RESCO a été développé :
+déclare sur l'honneur que le logiciel Rendevo a été développé :
 
 - à titre personnel et de ma propre initiative ;
 - sur mon temps personnel, en dehors de mon temps de service ;

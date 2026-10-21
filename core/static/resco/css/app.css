@@ -1,4 +1,4 @@
-/* PRJ-RESCO — feuille de style principale.
+/* Rendevo — feuille de style principale.
  * Reprise de la maquette validée 0.2.1 (docs/maquette/). Les couleurs et
  * espacements sont définis par les variables de :root.
  * Chaque module peut ajouter sa propre feuille dans <module>/static/<module>/.
@@ -2720,7 +2720,7 @@ dialog::backdrop {
   overscroll-behavior:contain;
 }
 
-/* --- Ajouts PRJ-RESCO (hors maquette) ------------------------------------ */
+/* --- Ajouts Rendevo (hors maquette) ------------------------------------ */
 .env-banner {
   background:var(--amber-wash);
   color:var(--amber);

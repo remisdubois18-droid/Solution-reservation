@@ -1,4 +1,4 @@
-/* PRJ-RESCO — détail d'un rendez-vous dans une boîte de dialogue, sans quitter l'agenda.
+/* Rendevo — détail d'un rendez-vous dans une boîte de dialogue, sans quitter l'agenda.
  *
  * Amélioration progressive : sans ce script (ou si le navigateur ne connaît pas <dialog>),
  * le lien d'un rendez-vous ouvre simplement la page de détail complète.

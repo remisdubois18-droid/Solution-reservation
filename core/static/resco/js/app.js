@@ -1,4 +1,4 @@
-/* PRJ-RESCO — comportements communs, sans dépendance.
+/* Rendevo — comportements communs, sans dépendance.
  * Les pages fonctionnent sans JavaScript ; ce fichier ne fait qu'améliorer
  * le confort (confirmations, fermeture des messages, hauteur en iframe).
  */

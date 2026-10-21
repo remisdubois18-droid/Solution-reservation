@@ -1,9 +1,9 @@
 # =============================================================================
-# PRJ-RESCO — conservation des données (RGPD) : anonymisation et purge (EF-20).
+# Rendevo — conservation des données (RGPD) : anonymisation et purge (EF-20).
 # Lancé chaque nuit par resco-purge.timer. Les durées se règlent dans l'espace Administration.
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — purge et anonymisation des données périmées
+Description=Rendevo — purge et anonymisation des données périmées
 Documentation=file:///opt/resco/current/docs/securite/registre-rgpd.md
 After=network.target postgresql.service
 Wants=postgresql.service

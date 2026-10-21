@@ -1,5 +1,5 @@
 # =============================================================================
-# PRJ-RESCO — audit hebdomadaire des dépendances.
+# Rendevo — audit hebdomadaire des dépendances.
 #
 # Les failles se découvrent après la publication des bibliothèques : même sans modification du
 # code, on vérifie chaque semaine que les versions épinglées n'ont pas de faille connue.

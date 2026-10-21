@@ -1,7 +1,7 @@
 # Banc d'essai OpenLDAP (tests de la connexion annuaire)
 
 Un **vrai serveur OpenLDAP** (`slapd`) lancé à la demande, sans privilège, pour tester
-la connexion LDAP de PRJ-RESCO contre un serveur réel plutôt que contre des simulations.
+la connexion LDAP de Rendevo contre un serveur réel plutôt que contre des simulations.
 Tout vit dans un seul dossier (`.etat/`, ignoré par git) ; le serveur n'écoute que sur
 `127.0.0.1`. **Test uniquement** : mots de passe publics, certificats jetables.
 

@@ -1,5 +1,5 @@
 # =============================================================================
-# PRJ-RESCO — dépendances d'EXÉCUTION, épinglées exactement, avec leurs empreintes.
+# Rendevo — dépendances d'EXÉCUTION, épinglées exactement, avec leurs empreintes.
 #
 # Fichier généré, ne le modifiez pas à la main. Pour changer une version :
 #   1. modifier requirements.in (les bibliothèques directes et les bornes de version) ;

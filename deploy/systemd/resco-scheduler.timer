@@ -1,8 +1,8 @@
 # =============================================================================
-# PRJ-RESCO — déclenche resco-scheduler.service chaque minute (file d'e-mails, rappels).
+# Rendevo — déclenche resco-scheduler.service chaque minute (file d'e-mails, rappels).
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — tâches de fond chaque minute
+Description=Rendevo — tâches de fond chaque minute
 
 [Timer]
 OnCalendar=*-*-* *:*:00

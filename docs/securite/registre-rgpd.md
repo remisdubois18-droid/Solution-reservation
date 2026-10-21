@@ -32,7 +32,7 @@ collectivité** (Active Directory), que l'application interroge si la connexion 
 
 ## 2. Nom et finalités du traitement
 
-**Nom** : Réservation en ligne de rendez-vous d'accompagnement musical (PRJ-RESCO).
+**Nom** : Réservation en ligne de rendez-vous d'accompagnement musical (Rendevo).
 
 **Finalités** (déterminées, explicites et légitimes) :
 

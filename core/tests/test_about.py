@@ -36,13 +36,13 @@ class AboutPageTests(TestCase):
         self.assertEqual(settings.RESCO_VERSION, version)
         _, html = self.get()
         self.assertIn(f"version&nbsp;{version}", html)
-        self.assertIn("PRJ-RESCO", html)
+        self.assertIn("Rendevo", html)
 
     @override_settings(RESCO_AUTHOR_NAME="", RESCO_LICENSEE_NAME="")
     def test_mention_de_titularite_sans_nom_reste_correcte(self):
         _, html = self.get()
         self.assertIn(
-            '<span class="text-nowrap">PRJ-RESCO</span> est la propriété de son auteur&nbsp;; la collectivité qui '
+            '<span class="text-nowrap">Rendevo</span> est la propriété de son auteur&nbsp;; la collectivité qui '
             "exploite ce service dispose d'un droit d'utilisation gratuit.",
             html,
         )

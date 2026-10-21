@@ -1,4 +1,4 @@
-# PRJ-RESCO — Architecture proposée et plan
+# Rendevo — Architecture proposée et plan
 
 > Statut : **proposition v0.2, à valider** par le porteur, puis par la DSI, le RSSI et le DPO.
 > S'appuie sur [`01-exigences.md`](01-exigences.md) et sur l'étude [`02-etude-options.md`](02-etude-options.md).
@@ -53,7 +53,7 @@ On utilise donc **Django 5.2 LTS** du site officiel, maintenu jusqu'au **30/04/2
                           │
         ┌─────────────────┴───────────────────────────────┐
         │ VM Debian 13                                    │
-        │  gunicorn ── application Django PRJ-RESCO       │
+        │  gunicorn ── application Django Rendevo       │
         │     ├─ parcours public + page intégrable        │
         │     ├─ lien personnel des familles              │
         │     ├─ espace agents (agenda, admin, rapports)  │

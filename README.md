@@ -1,7 +1,7 @@
-# PRJ-RESCO — réservation d'accompagnements musicaux
+# Rendevo — réservation de rendez-vous en ligne
 
-Application web de **réservation de rendez-vous d'accompagnement musical** pour le Conservatoire de
-Montluçon. Les familles réservent en ligne, sans compte ; les agents (professeurs, gestionnaires,
+Application web de **prise de rendez-vous en ligne**, utilisable pour tout service qui reçoit sur rendez-vous.
+Première utilisation : les rendez-vous d'accompagnement musical du Conservatoire de Montluçon. Les familles réservent en ligne, sans compte ; les agents (professeurs, gestionnaires,
 administrateur) gèrent les plannings et les rendez-vous depuis un espace protégé par double
 authentification.
 
@@ -21,7 +21,7 @@ Version courante : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CH
 
 ## Licence et propriété du code
 
-**PRJ-RESCO appartient à son auteur ([NOM Prénom DE L'AUTEUR]). Ce n'est pas un logiciel libre** (ni MIT, ni GPL) et
+**Rendevo appartient à son auteur ([NOM Prénom DE L'AUTEUR]). Ce n'est pas un logiciel libre** (ni MIT, ni GPL) et
 il n'est pas cédé : le code, la documentation, les textes et le schéma de données restent la propriété de
 l'auteur, **tous droits réservés** sauf la licence ci-dessous. La collectivité (Conservatoire de Montluçon) reçoit
 un **droit d'utilisation gratuit et durable** : l'héberger à la DSI, le faire modifier et maintenir par la DSI ou un
@@ -31,7 +31,7 @@ appartiennent à la collectivité et sont exportables en format ouvert. Les comp
 gardent leur propre licence, dont la LGPL pour psycopg et ldap3 (bibliothèques séparées, remplaçables) : voir
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
-- Licence : [`LICENSE`](LICENSE) (identifiant `LicenseRef-Resco-Usage-Collectivite`).
+- Licence : [`LICENSE`](LICENSE) (identifiant `LicenseRef-Rendevo-Usage-Collectivite`).
 - Convention avec la collectivité (propriété, gratuité, hébergement, code source, données, continuité) :
   [`docs/juridique/convention-mise-a-disposition.md`](docs/juridique/convention-mise-a-disposition.md). Guide, ordre
   des signatures et champs à remplir : [`docs/juridique/README.md`](docs/juridique/README.md).

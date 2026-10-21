@@ -1,12 +1,12 @@
 # =============================================================================
-# PRJ-RESCO — contrôle quotidien de la connexion par l'annuaire LDAP (FACULTATIF).
+# Rendevo — contrôle quotidien de la connexion par l'annuaire LDAP (FACULTATIF).
 # Lancé chaque matin par resco-ldap-check.timer, qui n'est PAS activé à l'installation : on l'active à la mise
 # en service de l'annuaire (sudo systemctl enable --now resco-ldap-check.timer). Fonction désactivée
 # (RESCO_LDAP_URI vide) : la commande n'a rien à vérifier et se termine sans erreur.
 # Voir docs/exploitation/annuaire-ldap.md et docs/cadrage/05-connexion-annuaire.md (sections 12.4 et 14).
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — contrôle de la connexion à l'annuaire LDAP (certificats, compte de service)
+Description=Rendevo — contrôle de la connexion à l'annuaire LDAP (certificats, compte de service)
 Documentation=file:///opt/resco/current/docs/exploitation/annuaire-ldap.md
 After=network.target postgresql.service
 Wants=postgresql.service

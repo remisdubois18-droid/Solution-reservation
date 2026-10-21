@@ -3,4 +3,4 @@ from django.apps import AppConfig
 
 class CoreConfig(AppConfig):
     name = "core"
-    verbose_name = "Cœur PRJ-RESCO"
+    verbose_name = "Cœur Rendevo"

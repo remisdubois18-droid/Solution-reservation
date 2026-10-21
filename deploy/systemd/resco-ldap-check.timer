@@ -1,11 +1,11 @@
 # =============================================================================
-# PRJ-RESCO — déclenche resco-ldap-check.service chaque matin (connexion par l'annuaire LDAP, FACULTATIF).
+# Rendevo — déclenche resco-ldap-check.service chaque matin (connexion par l'annuaire LDAP, FACULTATIF).
 # Installé mais NON activé par défaut (il ne figure pas dans RESCO_TIMERS, scripts/lib/release.sh).
 # Activation, à la mise en service de l'annuaire seulement :
 #     sudo systemctl enable --now resco-ldap-check.timer
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — contrôle quotidien de la connexion à l'annuaire LDAP
+Description=Rendevo — contrôle quotidien de la connexion à l'annuaire LDAP
 
 [Timer]
 # Chaque jour avant l'arrivée des agents : un certificat qui expire un vendredi soir est signalé dès le samedi

@@ -1,5 +1,5 @@
 # =============================================================================
-# PRJ-RESCO — outils de DÉVELOPPEMENT et de contrôle qualité.
+# Rendevo — outils de DÉVELOPPEMENT et de contrôle qualité.
 #
 # Ils ne sont JAMAIS installés sur le serveur de production : l'archive de livraison
 # ne contient que requirements.txt. Installation sur un poste de développement ou en

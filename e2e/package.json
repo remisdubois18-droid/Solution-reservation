@@ -1,7 +1,7 @@
 {
   "name": "resco-e2e",
   "private": true,
-  "description": "Tests de bout en bout de PRJ-RESCO dans un vrai navigateur (Chromium) avec audit d'accessibilité axe-core.",
+  "description": "Tests de bout en bout de Rendevo dans un vrai navigateur (Chromium) avec audit d'accessibilité axe-core.",
   "scripts": { "test": "node run.cjs" },
   "dependencies": {
     "axe-core": "4.10.2",

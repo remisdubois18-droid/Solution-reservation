@@ -1,4 +1,4 @@
-/* PRJ-RESCO — script à coller sur le site qui intègre la réservation (WordPress, Drupal, Joomla,
+/* Rendevo — script à coller sur le site qui intègre la réservation (WordPress, Drupal, Joomla,
  * site statique…). Facultatif : il ajuste la hauteur de l'iframe à son contenu pour éviter
  * une barre de défilement double.
  *

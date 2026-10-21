@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test de charge de PRJ-RESCO (ENF-09 : environ 100 utilisateurs simultanés).
+"""Test de charge de Rendevo (ENF-09 : environ 100 utilisateurs simultanés).
 
 Ce script simule de vraies familles et de vrais agents par HTTP :
   A. consultation : 100 familles parcourent les pages publiques en même temps ;

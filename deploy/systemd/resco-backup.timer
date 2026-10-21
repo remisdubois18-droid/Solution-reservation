@@ -1,8 +1,8 @@
 # =============================================================================
-# PRJ-RESCO — sauvegarde toutes les heures (la première de la journée UTC devient la « quotidienne »).
+# Rendevo — sauvegarde toutes les heures (la première de la journée UTC devient la « quotidienne »).
 # =============================================================================
 [Unit]
-Description=PRJ-RESCO — sauvegarde horaire
+Description=Rendevo — sauvegarde horaire
 
 [Timer]
 # À la 5e minute de chaque heure : évite le pic de la minute 0 et laisse passer la minute des tâches de fond.

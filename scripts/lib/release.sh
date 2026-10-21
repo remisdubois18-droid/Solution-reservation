@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # =============================================================================
-# PRJ-RESCO — installation d'une « version » sur le serveur (fonctions partagées par
+# Rendevo — installation d'une « version » sur le serveur (fonctions partagées par
 # deploy/install.sh, deploy/upgrade.sh et deploy/rollback.sh). Sourcé après common.sh.
 #
 # Une version installée est un dossier autonome /opt/resco/releases/<version>/ qui contient :

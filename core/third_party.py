@@ -1,4 +1,4 @@
-"""Composants tiers livrés avec PRJ-RESCO et leurs licences (page « Composants tiers »).
+"""Composants tiers livrés avec Rendevo et leurs licences (page « Composants tiers »).
 
 Résumé lisible de THIRD-PARTY-NOTICES.md, qui reste le document de référence (textes complets
 des licences, détails et réserves). Cette liste est tenue à la main : les tests

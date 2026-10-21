@@ -1,4 +1,4 @@
-/* PRJ-RESCO — confort de lecture des pages du lien personnel.
+/* Rendevo — confort de lecture des pages du lien personnel.
  * Les pages fonctionnent sans ce script ; il ne fait qu'aider les personnes
  * qui naviguent au clavier ou avec un lecteur d'écran.
  */

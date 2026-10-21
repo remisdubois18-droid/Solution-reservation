@@ -336,7 +336,7 @@ modifiable depuis l'interface web. Une valeur fautive ferme la fonction (D17), e
 | `RESCO_LDAP_BIND_DN` | Identité du compte de service **en lecture seule** (DN ou UPN). Jamais un compte personnel. Obligatoire | vide : fermée | `CN=svc-resco,OU=Comptes de service,DC=ville,DC=local` | `cn=svc-resco,ou=services,dc=resco,dc=test` |
 | `RESCO_LDAP_BIND_PASSWORD` | Mot de passe du compte de service. Contient `PASS` : Django le masque dans ses rapports d'erreur. Jamais en base ni dans le dépôt. **32 caractères alphanumériques plus `-` et `_`** (les caractères `" ' \ # $` sont altérés par l'analyse du fichier d'environnement : `config_problems` les signale) | vide : fermée | (32 caractères aléatoires) | `Svc-Resco-Test-1` |
 | `RESCO_LDAP_BASE_DN` | Racine de la recherche : l'unité d'organisation des agents (pas la racine du domaine) | vide : fermée | `OU=Agents,DC=ville,DC=local` | `ou=people,dc=resco,dc=test` |
-| `RESCO_LDAP_USER_FILTER` | Filtre que **doit** satisfaire l'entrée : type d'objet, état du compte, **groupe d'admission** (recommandé en production). Parenthèses équilibrées (vérifié). C'est aussi l'**interrupteur d'accès de la DSI** : retirer quelqu'un du groupe lui ferme la porte, sans code | `(&(objectClass=person)(!(objectClass=computer)))` | `(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=CN=RESCO-Agents,OU=Groupes,DC=ville,DC=local))` | `(&(objectClass=person)(memberOf=cn=resco-agents,ou=groups,dc=resco,dc=test))` |
+| `RESCO_LDAP_USER_FILTER` | Filtre que **doit** satisfaire l'entrée : type d'objet, état du compte, **groupe d'admission** (recommandé en production). Parenthèses équilibrées (vérifié). C'est aussi l'**interrupteur d'accès de la DSI** : retirer quelqu'un du groupe lui ferme la porte, sans code | `(&(objectClass=person)(!(objectClass=computer)))` | `(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local))` | `(&(objectClass=person)(memberOf=cn=resco-agents,ou=groups,dc=resco,dc=test))` |
 | `RESCO_LDAP_LOGIN_ATTRIBUTE` | Attribut dans lequel l'administrateur cherche l'adresse **au rattachement seulement**. Liste fermée : `mail`, `userPrincipalName` (si l'UPN est l'adresse e-mail). `sAMAccountName` et `uid` ne peuvent pas contenir une adresse e-mail : écartés | `mail` | `mail` ou `userPrincipalName` | `mail` |
 | `RESCO_LDAP_AD_LOCKOUT_THRESHOLD` | **S** : seuil de verrouillage d'AD (nombre d'échecs), valeur **minimale** parmi toutes les stratégies qui s'appliquent aux agents concernés (y compris stratégies affinées). `0` = pas de verrouillage dans l'annuaire. **Obligatoire** : sans valeur, la fonction est fermée (on force la question à la DSI) | **absent : fermée** | `5` | `0` |
 | `RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES` | **W** : fenêtre de réinitialisation du compteur d'échecs d'AD, en minutes. Obligatoire si S > 0 | **absent : fermée** | `30` | `0` |
@@ -1132,7 +1132,7 @@ RESCO_LDAP_CA_FILE=/etc/resco/ldap-ca.pem
 RESCO_LDAP_BIND_DN=CN=svc-resco,OU=Comptes de service,DC=ville,DC=local
 RESCO_LDAP_BIND_PASSWORD=<32 caractères alphanumériques, - et _>
 RESCO_LDAP_BASE_DN=OU=Agents,DC=ville,DC=local
-RESCO_LDAP_USER_FILTER=(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=CN=RESCO-Agents,OU=Groupes,DC=ville,DC=local))
+RESCO_LDAP_USER_FILTER=(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local))
 RESCO_LDAP_LOGIN_ATTRIBUTE=mail
 RESCO_LDAP_AD_LOCKOUT_THRESHOLD=5
 RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES=30
@@ -1259,7 +1259,7 @@ Aucun constat n'a été jugé faux dans son principe ; deux précisions factuell
 | Rubrique | Contenu |
 |---|---|
 | Finalité | permettre à une partie des agents de se connecter avec le mot de passe de leur session, en plus des comptes locaux |
-| Flux | VM PRJ-RESCO vers **un** contrôleur désigné par nom DNS, TCP 636 (LDAPS) ou 389 avec StartTLS ; sens sortant uniquement ; IPv4 |
+| Flux | VM Rendevo vers **un** contrôleur désigné par nom DNS, TCP 636 (LDAPS) ou 389 avec StartTLS ; sens sortant uniquement ; IPv4 |
 | Adresse source | l'adresse de la VM (une seule) |
 | Volume attendu | quelques dizaines de liaisons par jour (environ 20 agents, 2 000 réservations par an) ; **aucune liaison sans code de double authentification valable** |
 | Compte de service | lecture seule : recherche d'une entrée par identifiant ; jamais d'écriture ; secret dans `/etc/resco/resco.env` (`0640 root:resco`), jamais en base |
@@ -1333,7 +1333,7 @@ Ce courrier part **après l'accord d'hébergement**, séparément de `04-demande
 
 **E. Groupe d'admission**
 
-10. Peut-on créer un groupe de sécurité dédié (par exemple `RESCO-Agents`) dont la seule fonction est d'autoriser la connexion ? Type et étendue, qui en gère les membres, y a-t-il des groupes imbriqués ? Acceptez-vous le contrôle d'appartenance imbriquée (règle de chaîne) sur une seule entrée ? *Retirer quelqu'un du groupe lui ferme la porte sans intervention sur l'application.*
+10. Peut-on créer un groupe de sécurité dédié (par exemple `Rendevo-Agents`) dont la seule fonction est d'autoriser la connexion ? Type et étendue, qui en gère les membres, y a-t-il des groupes imbriqués ? Acceptez-vous le contrôle d'appartenance imbriquée (règle de chaîne) sur une seule entrée ? *Retirer quelqu'un du groupe lui ferme la porte sans intervention sur l'application.*
 
 **F. Verrouillage et mots de passe (déterminent N et le verrou)**
 

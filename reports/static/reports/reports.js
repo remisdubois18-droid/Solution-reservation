@@ -1,4 +1,4 @@
-/* PRJ-RESCO — confort de saisie des pages de rapports.
+/* Rendevo — confort de saisie des pages de rapports.
  *
  * Les pages fonctionnent entièrement sans ce script ; il ne fait qu'aider :
  * - donner le focus au résumé des erreurs (un lecteur d'écran le lit aussitôt) ;

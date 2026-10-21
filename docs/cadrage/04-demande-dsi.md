@@ -1,10 +1,10 @@
-# PRJ-RESCO — Demande à la DSI
+# Rendevo — Demande à la DSI
 
 > Texte prêt à envoyer. Les éléments entre crochets sont à compléter.
 
 ---
 
-**Objet : PRJ-RESCO — hébergement de l'outil de réservation des accompagnements du conservatoire (ouverture visée début décembre 2026)**
+**Objet : Rendevo — hébergement de l'outil de réservation des accompagnements du conservatoire (ouverture visée début décembre 2026)**
 
 Bonjour,
 

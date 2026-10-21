@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # =============================================================================
-# PRJ-RESCO — signature numérique des archives livrées (fonctions partagées par
+# Rendevo — signature numérique des archives livrées (fonctions partagées par
 # scripts/build_release.sh, côté auteur, et deploy/install.sh et deploy/upgrade.sh, côté DSI,
 # par l'intermédiaire de scripts/lib/release.sh). Sourcé après common.sh.
 #

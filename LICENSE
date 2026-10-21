@@ -1,6 +1,6 @@
-# Licence d'utilisation gratuite du logiciel PRJ-RESCO
+# Licence d'utilisation gratuite du logiciel Rendevo
 
-`SPDX-License-Identifier: LicenseRef-Resco-Usage-Collectivite`
+`SPDX-License-Identifier: LicenseRef-Rendevo-Usage-Collectivite`
 
 Copyright © [ANNÉE] [NOM Prénom DE L'AUTEUR]. **Tous droits réservés**, sauf le droit d'utilisation concédé par le présent texte.
 
@@ -12,7 +12,7 @@ Version 1.0 du 16 octobre 2026 (texte final proposé à la signature). Ce fichie
 
 ## Résumé en 8 lignes (langage simple, sans valeur juridique propre)
 
-1. PRJ-RESCO appartient à son auteur, [NOM Prénom DE L'AUTEUR] : il n'est ni cédé, ni « libre ».
+1. Rendevo appartient à son auteur, [NOM Prénom DE L'AUTEUR] : il n'est ni cédé, ni « libre ».
 2. [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] a le droit de l'utiliser **gratuitement**, pour le Conservatoire de Montluçon, pendant toute la durée de protection des droits. L'auteur ne peut y mettre fin que pour un manquement grave non réparé (60 jours en principe) ; la licence s'éteint aussi si la Collectivité y met fin, à l'expiration des droits, ou si plus personne n'exploite le Conservatoire.
 3. La Collectivité peut l'installer chez sa DSI, faire des copies de sauvegarde, de test et de formation, régler sa configuration, et elle reçoit le **code source à chaque version**.
 4. Elle peut **modifier** le logiciel ou le faire modifier et maintenir par un autre développeur ou prestataire, y compris si l'auteur n'est plus disponible. Elle n'est pas obligée de renvoyer ses modifications à l'auteur.
@@ -25,13 +25,13 @@ Version 1.0 du 16 octobre 2026 (texte final proposé à la signature). Ce fichie
 
 ## Préambule
 
-[NOM Prénom DE L'AUTEUR] a conçu et développé, à titre personnel et avec l'assistance d'outils d'intelligence artificielle, le logiciel PRJ-RESCO, application de réservation de rendez-vous ponctuels d'accompagnement musical. La collectivité qui exploite le Conservatoire de Montluçon souhaite l'utiliser. L'Auteur consent à lui en permettre l'usage gratuit et durable, **sans lui transférer la propriété** du logiciel. La présente licence fixe ces droits et leurs limites ; la Convention fixe les règles d'hébergement, de données, de sécurité, de continuité et de déontologie.
+[NOM Prénom DE L'AUTEUR] a conçu et développé, à titre personnel et avec l'assistance d'outils d'intelligence artificielle, le logiciel Rendevo, application de prise de rendez-vous en ligne, utilisée notamment pour les rendez-vous ponctuels d'accompagnement musical. La collectivité qui exploite le Conservatoire de Montluçon souhaite l'utiliser. L'Auteur consent à lui en permettre l'usage gratuit et durable, **sans lui transférer la propriété** du logiciel. La présente licence fixe ces droits et leurs limites ; la Convention fixe les règles d'hébergement, de données, de sécurité et de continuité.
 
 ## Article 1 - Définitions
 
 - **Auteur** : [NOM Prénom DE L'AUTEUR], [ADRESSE DE L'AUTEUR], agissant à titre personnel.
 - **Collectivité** : [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ], personne morale de droit public, [ADRESSE DE LA COLLECTIVITÉ], qui exploite le Conservatoire de Montluçon. Si l'employeur de l'Auteur est une autre personne publique, elle est partie à la Convention et à la présente licence, et le mot « Collectivité » les désigne ensemble.[^1] Il inclut la personne ou l'organisme qui succède à la Collectivité dans l'exploitation du Conservatoire, dans les conditions de l'article 16.
-- **Logiciel** : l'application PRJ-RESCO, identifiée par son nom, son dépôt de code et ses numéros de Version, et tout ce qui la compose lorsque cela a été écrit pour ce projet : code source et exécutable, gabarits HTML, feuilles de style, scripts (installation, mise à jour, sauvegarde, livraison), tests, schéma de données et migrations, textes et libellés de l'interface fournis avec l'application, ainsi que chaque **Version** remise à la Collectivité. Sont exclus : les Composants tiers, et les textes ou contenus saisis par la Collectivité dans l'application. Toute autre œuvre de l'Auteur est exclue.
+- **Logiciel** : l'application Rendevo, identifiée par son nom, son dépôt de code et ses numéros de Version, et tout ce qui la compose lorsque cela a été écrit pour ce projet : code source et exécutable, gabarits HTML, feuilles de style, scripts (installation, mise à jour, sauvegarde, livraison), tests, schéma de données et migrations, textes et libellés de l'interface fournis avec l'application, ainsi que chaque **Version** remise à la Collectivité. Sont exclus : les Composants tiers, et les textes ou contenus saisis par la Collectivité dans l'application. Toute autre œuvre de l'Auteur est exclue.
 - **Documentation** : les guides, notes, schémas et textes que l'Auteur remet avec le Logiciel (exigences, architecture, sécurité, exploitation, utilisateurs, reprise par un développeur, journal des versions), à l'exclusion des documents propres de la Collectivité (article 2.7).
 - **Version** : état identifié du Logiciel (numéro de version, archive et empreintes) remis à la Collectivité conformément à l'article 5.1.
 - **Modification** : toute adaptation, correction, traduction, extension, portage ou dérivé du Logiciel, ou toute partie du Logiciel intégrée à un autre programme. Un simple réglage de configuration n'est pas une Modification.
@@ -39,7 +39,7 @@ Version 1.0 du 16 octobre 2026 (texte final proposé à la signature). Ce fichie
 - **Utilisateurs** : les personnes (familles, élèves, professeurs, gestionnaires, administrateurs) qui, en lien avec les activités du Conservatoire de Montluçon, se servent de l'application par un navigateur. Elles utilisent le **service** ; elles ne reçoivent aucun droit sur le Logiciel.
 - **Données** : toutes les informations saisies, reçues ou produites par l'usage de l'application en production ou en recette : réservations, coordonnées, comptes, paramètres, listes, journaux, rapports, exports.
 - **Composants tiers** : les logiciels, bibliothèques, polices, icônes et contenus qui ne sont pas du code original de l'Auteur et qui sont listés dans le fichier `THIRD-PARTY-NOTICES.md` (par exemple Django, psycopg, et tout composant ajouté plus tard, y compris une bibliothèque de connexion LDAP).
-- **Convention** : la convention de licence d'utilisation, d'hébergement et de reprise du logiciel PRJ-RESCO signée entre l'Auteur et la Collectivité, à laquelle la présente licence est annexée.
+- **Convention** : la convention de licence d'utilisation, d'hébergement et de reprise du logiciel Rendevo signée entre l'Auteur et la Collectivité, à laquelle la présente licence est annexée.
 
 ## Article 2 - Propriété ; absence de cession
 
@@ -121,7 +121,7 @@ Aucun droit de **commercialisation**, de **distribution** à des tiers, de **sou
 
 6.2. **Aucune communication obligatoire.** Les Bénéficiaires ne sont tenus à **aucune communication** des Modifications à l'Auteur, et la Collectivité n'impose à aucun prestataire de concéder des droits à l'Auteur. Ils peuvent proposer à l'Auteur d'intégrer une Modification ; l'Auteur ne la reprend que si son titulaire y consent par un acte distinct, sans contrepartie de la Collectivité et sans qu'aucun droit ni obligation de la présente licence n'en dépende. L'Auteur n'est jamais obligé d'intégrer une Modification.[^11]
 
-6.3. **Versions modifiées.** Toute Version modifiée par un autre que l'Auteur est **identifiée comme telle** (mention dans le journal des versions et dans le numéro de version, par exemple `0.3.0+collectivite.1`, et mention « Dérivé de PRJ-RESCO, non validé par l'Auteur »). Elle ne peut pas être présentée comme une Version officielle de l'Auteur. L'Auteur n'est pas responsable des défauts qu'une Modification introduit, n'a aucune obligation de la maintenir et n'est pas tenu de fournir des Versions ultérieures compatibles avec elle. Si une Modification porte atteinte à son honneur ou à sa réputation, l'Auteur peut exiger le retrait de son nom de la Version modifiée ; la Collectivité y procède dans les 30 jours.
+6.3. **Versions modifiées.** Toute Version modifiée par un autre que l'Auteur est **identifiée comme telle** (mention dans le journal des versions et dans le numéro de version, par exemple `0.3.0+collectivite.1`, et mention « Dérivé de Rendevo, non validé par l'Auteur »). Elle ne peut pas être présentée comme une Version officielle de l'Auteur. L'Auteur n'est pas responsable des défauts qu'une Modification introduit, n'a aucune obligation de la maintenir et n'est pas tenu de fournir des Versions ultérieures compatibles avec elle. Si une Modification porte atteinte à son honneur ou à sa réputation, l'Auteur peut exiger le retrait de son nom de la Version modifiée ; la Collectivité y procède dans les 30 jours.
 
 6.4. **Consentement aux Modifications.** L'Auteur consent, pour lui-même et ses ayants droit, aux Modifications réalisées conformément à la présente licence par les Bénéficiaires, et s'interdit d'invoquer son droit au respect de l'œuvre pour s'y opposer, sauf atteinte caractérisée à son honneur ou à sa réputation. Il n'exerce ni droit de repentir ni droit de retrait à l'encontre de la Collectivité.
 
@@ -283,8 +283,8 @@ Fait à [LIEU DE SIGNATURE], le [DATE], en deux exemplaires originaux.
 
 ```
 # SPDX-FileCopyrightText: [ANNÉE] [NOM Prénom DE L'AUTEUR]
-# SPDX-License-Identifier: LicenseRef-Resco-Usage-Collectivite
-# Code original de PRJ-RESCO. Tous droits réservés, sauf licence d'utilisation
+# SPDX-License-Identifier: LicenseRef-Rendevo-Usage-Collectivite
+# Code original de Rendevo. Tous droits réservés, sauf licence d'utilisation
 # (voir le fichier LICENSE). Les composants tiers gardent leur propre licence
 # (voir THIRD-PARTY-NOTICES.md).
 ```

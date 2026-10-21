@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Point d'entrée des commandes d'administration de PRJ-RESCO."""
+"""Point d'entrée des commandes d'administration de Rendevo."""
 import os
 import sys
 

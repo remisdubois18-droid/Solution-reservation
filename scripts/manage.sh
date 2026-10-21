@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PRJ-RESCO — lance une commande de gestion Django sur le serveur de production.
+# Rendevo — lance une commande de gestion Django sur le serveur de production.
 #
 # Raccourci installé par deploy/install.sh :  sudo resco-manage <commande> [arguments]
 #
