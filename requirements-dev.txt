@@ -14,7 +14,7 @@
 
 # Analyse statique et formatage du code Python (règles dans pyproject.toml) :
 #   ruff check .            -> erreurs, imports, failles classiques
-ruff==0.17.0
+ruff==0.17.1
 
 # Contrôle des failles connues dans les dépendances d'exécution :
 #   pip-audit -r requirements.txt
