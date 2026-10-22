@@ -1,7 +1,10 @@
 # =============================================================================
 # Rendevo — intégration continue.
 #
-# À chaque envoi (push) et chaque demande de fusion (pull request), dans un conteneur Debian 13
+# Lancée À LA DEMANDE seulement (onglet Actions, « Intégration continue », bouton « Run workflow ») :
+# les lancements automatiques à chaque envoi sont arrêtés pour le moment (choix du porteur).
+# Pour les rétablir, remettre « push: » et « pull_request: » sous « on: ».
+# Dans un conteneur Debian 13
 # identique à la production (Python 3.13 du système) avec une vraie base PostgreSQL :
 #   analyse statique, contrôle de la configuration de production, migrations à jour, tests,
 #   audit des dépendances, scripts d'exploitation, puis construction de l'archive de livraison.
@@ -13,8 +16,7 @@
 name: Intégration continue
 
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 # Droits minimaux : le workflow ne fait que lire le dépôt.
 permissions:

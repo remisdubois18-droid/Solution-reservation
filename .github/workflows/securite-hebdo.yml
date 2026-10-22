@@ -9,10 +9,11 @@
 # =============================================================================
 name: Audit hebdomadaire des dépendances
 
+# Lancement chaque lundi arrêté pour le moment (choix du porteur) : audit à la demande seulement (onglet Actions,
+# bouton « Run workflow »). Pour le rétablir, remettre sous « on: » :
+#   schedule:
+#     - cron: "17 5 * * 1"
 on:
-  schedule:
-    # Lundi 05h17 UTC (minute choisie hors de l'heure ronde, où GitHub est surchargé).
-    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 permissions:

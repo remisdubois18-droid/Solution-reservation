@@ -16,7 +16,8 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "Europe/Paris"
-    open-pull-requests-limit: 5
+    # 0 : propositions automatiques arrêtées pour le moment (choix du porteur). Remettre 5 pour les rétablir.
+    open-pull-requests-limit: 0
     labels:
       - "dépendances"
     groups:
@@ -43,5 +44,6 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "Europe/Paris"
+    open-pull-requests-limit: 0    # arrêté pour le moment, comme ci-dessus
     labels:
       - "dépendances"

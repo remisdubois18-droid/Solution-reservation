@@ -138,8 +138,9 @@ scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison
 La signature prouve à la DSI que l'archive vient de l'auteur : création de la clé, transmission de la clé
 publique par un second canal et vérification sont décrites dans [`docs/exploitation/signature.md`](docs/exploitation/signature.md).
 
-L'intégration continue ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) produit la même archive à chaque
-modification, dans un conteneur Debian 13.
+L'intégration continue ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) produit la même archive dans un
+conteneur Debian 13. Elle se lance pour le moment **à la demande** seulement (sur GitHub : onglet Actions,
+« Intégration continue », bouton « Run workflow »).
 
 ## Signaler une faille de sécurité
 
