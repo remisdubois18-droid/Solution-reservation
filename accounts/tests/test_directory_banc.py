@@ -704,10 +704,12 @@ class TransportTests(BancTestCase):
         self.assertRefusedBeforeSending(result, directory.UNAVAILABLE)
         self.assertTrue(result.detail.startswith("tls_"), result.detail)
         server.stop()
-        # L'essai de contrôle a obtenu TLS 1.1 ; la poignée de main du module, elle, a échoué (erreur TLS).
-        self.assertEqual(len(server.events), 2, server.events)
+        # L'essai de contrôle a obtenu TLS 1.1 ; les poignées de main du module, elles, ont toutes échoué (erreur TLS).
+        # Le module peut en tenter plusieurs (une par adresse de « localhost » : leur nombre dépend de /etc/hosts,
+        # par exemple dans le conteneur de l'intégration continue) ; aucune ne doit aboutir en TLS 1.1.
+        self.assertGreaterEqual(len(server.events), 2, server.events)
         self.assertEqual(server.events[0], "TLSv1.1")
-        self.assertNotEqual(server.events[1], "TLSv1.1")
+        self.assertNotIn("TLSv1.1", server.events[1:], server.events)
         self.assertEqual(server.received, b"")  # aucune donnée applicative, donc aucun mot de passe
 
     def test_starttls_refused_or_stripped_sends_no_password(self):
