@@ -26,17 +26,14 @@
         <section class="panel panel-padded" aria-labelledby="mail-actions-title">
           <h2 id="mail-actions-title">Actions</h2>
           <ul class="action-list">
-            {% if mail.status == "failed" %}
-              <li>
-                <div><strong>Renvoyer ce message</strong><p>Le message est remis dans la file et sera renvoyé au prochain passage (dans la minute qui suit).</p></div>
-                <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">{% csrf_token %}<button class="button" type="submit">Renvoyer</button></form>
-              </li>
-            {% else %}
-              <li>
-                <div><strong>Annuler ce message</strong><p>Le message ne sera pas envoyé. Cette action est définitive.</p></div>
-                <form method="post" action="{% url 'administration:mail_cancel' pk=mail.pk %}">{% csrf_token %}<button class="button danger-quiet" type="submit">Annuler l'envoi</button></form>
-              </li>
-            {% endif %}
+            <li>
+              <div><strong>Renvoyer ce message</strong><p>Le message est remis dans la file et sera envoyé dans la minute qui suit.</p></div>
+              <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">{% csrf_token %}<button class="button" type="submit">Renvoyer</button></form>
+            </li>
+            <li>
+              <div><strong>Annuler ce message</strong><p>Le message ne sera pas envoyé. Cette action est définitive.</p></div>
+              <form method="post" action="{% url 'administration:mail_cancel' pk=mail.pk %}">{% csrf_token %}<button class="button danger-quiet" type="submit">Annuler l'envoi</button></form>
+            </li>
           </ul>
         </section>
       {% endif %}

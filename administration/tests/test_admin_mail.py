@@ -4,6 +4,7 @@ import datetime as dt
 
 from administration.tests.admin_helpers import (
     AdminTestCase,
+    login,
     make_mail,
     messages_of,
     url,
@@ -85,13 +86,13 @@ class MailDetailTests(AdminTestCase):
         self.assertContains(response, "421 service indisponible")
         self.assertContains(response, "Rendez-vous confirmé")
         self.assertContains(response, url("mail_retry", pk=mail.pk))
-        self.assertNotContains(response, url("mail_cancel", pk=mail.pk))
+        self.assertContains(response, url("mail_cancel", pk=mail.pk))
 
     def test_detail_d_un_message_en_attente(self):
         mail = make_mail(Status.PENDING)
         response = self.client.get(url("mail_detail", pk=mail.pk))
         self.assertContains(response, url("mail_cancel", pk=mail.pk))
-        self.assertNotContains(response, url("mail_retry", pk=mail.pk))
+        self.assertContains(response, url("mail_retry", pk=mail.pk))
 
     def test_detail_d_un_message_envoye_sans_action(self):
         mail = make_mail(Status.SENT, sent_at=timeutils.now())
@@ -118,14 +119,35 @@ class MailActionTests(AdminTestCase):
         event = SecurityEvent.objects.get(kind="admin_mail_requeued")
         self.assertEqual((event.user, event.detail["mail"]), (self.admin, mail.pk))
 
-    def test_renvoyer_un_message_qui_n_est_pas_en_echec_est_refuse(self):
-        for status in (Status.PENDING, Status.SENT, Status.CANCELLED):
+    def test_renvoyer_un_message_parti_ou_annule_est_refuse(self):
+        for status in (Status.SENT, Status.CANCELLED):
             with self.subTest(status=status):
                 mail = make_mail(status)
                 response = self.client.post(url("mail_retry", pk=mail.pk))
                 mail.refresh_from_db()
                 self.assertEqual(mail.status, status)
-                self.assertTrue(any("Seul un message en échec" in text for text in messages_of(response)))
+                self.assertTrue(any("Seul un message en attente ou en échec" in text for text in messages_of(response)))
+        self.assertFalse(SecurityEvent.objects.filter(kind="admin_mail_requeued").exists())
+
+    def test_renvoyer_un_message_en_attente_d_un_nouvel_essai_l_envoie_tout_de_suite(self):
+        later = timeutils.now() + dt.timedelta(hours=8)
+        mail = make_mail(Status.PENDING, attempts=6, next_attempt_at=later)
+        self.client.post(url("mail_retry", pk=mail.pk))
+        mail.refresh_from_db()
+        self.assertEqual((mail.status, mail.attempts), (Status.PENDING, 0))
+        self.assertLessEqual(mail.next_attempt_at, timeutils.now())
+        self.assertTrue(SecurityEvent.objects.filter(kind="admin_mail_requeued").exists())
+
+    def test_message_deja_du_ou_en_cours_d_envoi_n_est_pas_remis_a_zero(self):
+        # Dû maintenant, ou réservé par l'envoi en cours (_claim_batch : prochain essai dans CLAIM_DELAY) : le
+        # remettre à zéro pourrait le faire partir deux fois.
+        for next_attempt in (timeutils.now(), timeutils.now() + dt.timedelta(minutes=9)):
+            with self.subTest(next_attempt=next_attempt):
+                mail = make_mail(Status.PENDING, attempts=1, next_attempt_at=next_attempt)
+                response = self.client.post(url("mail_retry", pk=mail.pk))
+                mail.refresh_from_db()
+                self.assertEqual((mail.attempts, mail.next_attempt_at), (1, next_attempt))
+                self.assertTrue(any("part déjà" in text for text in messages_of(response)))
         self.assertFalse(SecurityEvent.objects.filter(kind="admin_mail_requeued").exists())
 
     def test_annuler_un_message_en_attente(self):
@@ -136,14 +158,20 @@ class MailActionTests(AdminTestCase):
         self.assertEqual(mail.status, Status.CANCELLED)
         self.assertTrue(SecurityEvent.objects.filter(kind="admin_mail_cancelled").exists())
 
+    def test_annuler_un_message_en_echec(self):
+        mail = make_mail(Status.FAILED)
+        self.client.post(url("mail_cancel", pk=mail.pk))
+        mail.refresh_from_db()
+        self.assertEqual(mail.status, Status.CANCELLED)
+
     def test_annuler_un_message_deja_parti_est_refuse(self):
-        for status in (Status.SENT, Status.FAILED, Status.CANCELLED):
+        for status in (Status.SENT, Status.CANCELLED):
             with self.subTest(status=status):
                 mail = make_mail(status)
                 response = self.client.post(url("mail_cancel", pk=mail.pk))
                 mail.refresh_from_db()
                 self.assertEqual(mail.status, status)
-                self.assertTrue(any("Seul un message en attente" in text for text in messages_of(response)))
+                self.assertTrue(any("Seul un message en attente ou en échec" in text for text in messages_of(response)))
 
     def test_retour_a_la_liste_filtree(self):
         mail = make_mail(Status.FAILED)
@@ -219,3 +247,46 @@ class UnknownMailKindTests(AdminTestCase):
         self.assertNotIn("inconnu@example.fr", html)
         StaffUser.objects.filter(pk=self.admin.pk).update(contacts_scope="all")
         self.assertIn("inconnu@example.fr", self.client.get(url("mail")).content.decode())
+
+
+class MailRetryAllTests(AdminTestCase):
+    def test_tout_renvoyer_apres_confirmation(self):
+        later = timeutils.now() + dt.timedelta(hours=4)
+        failed = make_mail(Status.FAILED, attempts=8)
+        waiting = make_mail(Status.PENDING, attempts=4, next_attempt_at=later)
+        due = make_mail(Status.PENDING, attempts=1, next_attempt_at=timeutils.now() - dt.timedelta(minutes=1))
+        sent = make_mail(Status.SENT, sent_at=timeutils.now())
+        cancelled = make_mail(Status.CANCELLED)
+        page_html = self.client.get(url("mail")).content.decode()
+        self.assertIn(url("mail_retry_all"), page_html)
+        self.assertIn("2 e-mails en échec ou en attente", page_html)
+        response = self.client.get(url("mail_retry_all"))
+        self.assertContains(response, "Renvoyer les e-mails en attente et en échec (2)")
+        failed.refresh_from_db()
+        self.assertEqual(failed.status, Status.FAILED)  # rien ne change avant la confirmation
+        response = self.client.post(url("mail_retry_all"))
+        self.assertRedirects(response, url("mail"), fetch_redirect_response=False)
+        for mail, status, attempts in (
+            (failed, Status.PENDING, 0),
+            (waiting, Status.PENDING, 0),
+            (due, Status.PENDING, 1),
+            (sent, Status.SENT, None),
+            (cancelled, Status.CANCELLED, None),
+        ):
+            mail.refresh_from_db()
+            self.assertEqual(mail.status, status)
+            if attempts is not None:
+                self.assertEqual(mail.attempts, attempts)
+        self.assertEqual(SecurityEvent.objects.get(kind="admin_mail_requeued_all").detail, {"count": 2})
+        self.assertIn("E-mails remis dans la file", " ".join(messages_of(self.client.get(url("mail")))))
+
+    def test_bouton_absent_sans_message_a_renvoyer(self):
+        make_mail(Status.SENT, sent_at=timeutils.now())
+        self.assertNotContains(self.client.get(url("mail")), url("mail_retry_all"))
+
+    def test_reserve_aux_administrateurs(self):
+        mail = make_mail(Status.FAILED)
+        login(self.client, self.make_agent(role="manager"))
+        self.client.post(url("mail_retry_all"))
+        mail.refresh_from_db()
+        self.assertEqual(mail.status, Status.FAILED)

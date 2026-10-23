@@ -6,6 +6,15 @@
     {% endfor %}
   </nav>
 
+  {% if requeuable_count %}
+    <div class="panel panel-padded">
+      <p>{{ requeuable_count }} e-mail{{ requeuable_count|pluralize }} en échec ou en attente d'un nouvel essai.</p>
+      <div class="button-row">
+        <a class="button" href="{% url 'administration:mail_retry_all' %}">Renvoyer tous les e-mails en attente et en échec</a>
+      </div>
+    </div>
+  {% endif %}
+
   {% if rows %}
     <section class="panel table-panel">
       <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des e-mails">
@@ -42,12 +51,11 @@
                   <td class="table-actions">
                     <div class="stacked-actions">
                       <a class="button quiet small-button" href="{% url 'administration:mail_detail' pk=mail.pk %}">Détail<span class="sr-only"> du message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
-                      {% if mail.status == "failed" %}
+                      {% if mail.status == "failed" or mail.status == "pending" %}
                         <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">
                           {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
                           <button class="button secondary small-button" type="submit">Renvoyer<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>
                         </form>
-                      {% elif mail.status == "pending" %}
                         <form method="post" action="{% url 'administration:mail_cancel' pk=mail.pk %}">
                           {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
                           <button class="button danger-quiet small-button" type="submit">Annuler<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>

@@ -25,6 +25,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **File des e-mails** : bouton **« Renvoyer tous les e-mails en attente et en échec »** (après confirmation) ;
+  **« Renvoyer »** et **« Annuler »** sur chaque message en attente ou en échec, dans la liste et dans le détail
+  (« Renvoyer » sur un message en attente le fait partir tout de suite ; « Annuler » s'applique aussi à un échec). Un
+  message dont l'envoi est dû ou en cours n'est pas remis à zéro (pas de double envoi). Journal :
+  `admin_mail_requeued_all`.
 - **Liste de blocage : import d'un fichier de domaines** (Administration → Liste de blocage) : un fichier `.txt` ou
   `.csv` (un domaine par ligne, 900 Ko et 50 000 lignes au plus) bloque d'un coup tous ses domaines, par exemple la
   liste publique des adresses e-mail temporaires (environ 10 000 domaines). Doublons, lignes invalides et

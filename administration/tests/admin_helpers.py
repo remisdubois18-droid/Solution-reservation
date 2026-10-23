@@ -41,6 +41,7 @@ CONFIRM_ROUTES = [
     ("list_item_delete", {"kind": "instruments", "pk": "instrument"}),
     ("user_ldap_link", {"pk": "user"}), ("user_ldap_unlink", {"pk": "user"}),  # annuaire (05-connexion-annuaire.md)
     ("blocklist_delete", {"pk": "blocked"}),
+    ("mail_retry_all", {}),
 ]
 # Actions qui n'acceptent que POST.
 ACTION_ROUTES = [

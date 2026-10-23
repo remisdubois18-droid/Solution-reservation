@@ -45,6 +45,7 @@ urlpatterns = [
     path("integration", views.embed, name="embed"),
     # File des e-mails
     path("courriels", views.mail_queue, name="mail"),
+    path("courriels/tout-renvoyer", views.mail_retry_all, name="mail_retry_all"),
     path("courriels/<int:pk>", views.mail_detail, name="mail_detail"),
     path("courriels/<int:pk>/renvoyer", views.mail_retry, name="mail_retry"),
     path("courriels/<int:pk>/annuler", views.mail_cancel, name="mail_cancel"),

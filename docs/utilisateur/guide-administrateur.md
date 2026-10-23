@@ -545,8 +545,13 @@ perdre une réservation**, les messages partent dès que le service est rétabli
 
 - La page d'accueil de l'administration affiche **« E-mails en attente d'envoi »** (dont ceux en retard de plus de
   15 minutes) et **« E-mails en échec »**.
-- Ouvrez un message pour en voir le détail. **« Renvoyer »** le remet dans la file (il partira dans la minute) ;
-  **« Annuler »** l'abandonne.
+- Sur chaque message en attente ou en échec, dans la liste comme dans son **détail** : **« Renvoyer »** le fait
+  partir dans la minute (compteur d'essais remis à zéro) ; **« Annuler »** l'abandonne définitivement. Un message déjà
+  parti ne peut pas être renvoyé : son texte, qui contient des liens personnels, est effacé après l'envoi.
+- **« Renvoyer tous les e-mails en attente et en échec »** (en haut de la liste, après confirmation) : à utiliser
+  une fois le relais d'envoi réparé (essayez d'abord `resco-manage sendtestemail`). Les messages devenus inutiles
+  (rappel d'un rendez-vous passé ou annulé, demande de confirmation périmée) ne partent pas : ils sont annulés
+  automatiquement. Les autres partent même s'ils sont anciens : annulez d'abord ceux qui ne servent plus.
 - Des messages en retard en grand nombre signalent une panne du relais : prévenez la DSI.
 - Un échec isolé vient souvent d'une adresse erronée : corrigez-la dans le rendez-vous avant de renvoyer.
 

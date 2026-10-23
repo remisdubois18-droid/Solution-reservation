@@ -57,6 +57,7 @@ from core.models import (
     StaffUser,
     Teacher,
 )
+from notifications import services as notification_services
 
 Role = StaffUser.Role
 Scope = StaffUser.ContactsScope
@@ -1406,6 +1407,7 @@ def mail_queue(request):
         tabs=tabs,
         state=state,
         can_see_families=can_see_families,
+        requeuable_count=OutboundEmail.objects.filter(requeuable(timeutils.now())).count(),
     )
 
 
@@ -1426,35 +1428,82 @@ def mail_detail(request, pk):
     )
 
 
+def requeuable(now):
+    """Messages qu'un administrateur peut faire repartir tout de suite : en échec définitif, ou en attente d'un
+    nouvel essai programmé plus tard. Un message en attente dont l'envoi est dû (ou EN COURS : _claim_batch le
+    réserve pour CLAIM_DELAY) part déjà au prochain passage ; le remettre à zéro risquerait un double envoi."""
+    return Q(status=OutboundEmail.Status.FAILED) | Q(
+        status=OutboundEmail.Status.PENDING, next_attempt_at__gt=now + notification_services.CLAIM_DELAY
+    )
+
+
+def requeue(queryset, now):
+    """Remet les messages dans la file pour un envoi au prochain passage (minuteur : chaque minute), avec un
+    compteur d'essais remis à zéro. Les messages devenus inutiles (rappel d'un rendez-vous passé ou annulé, demande
+    de confirmation périmée, adresse anonymisée) seront annulés à ce moment-là (notifications.services.skip_reason)."""
+    return queryset.filter(requeuable(now)).update(status=OutboundEmail.Status.PENDING, attempts=0, next_attempt_at=now)
+
+
 @administrator_required
 @require_POST
 def mail_retry(request, pk):
-    """Remet un message en échec dans la file : il sera renvoyé au prochain passage."""
+    """Renvoie un message en échec, ou envoie tout de suite un message en attente d'un nouvel essai."""
     email = get_object_or_404(OutboundEmail, pk=pk)
-    updated = OutboundEmail.objects.filter(pk=pk, status=OutboundEmail.Status.FAILED).update(
-        status=OutboundEmail.Status.PENDING, attempts=0, next_attempt_at=timeutils.now()
-    )
-    if updated:
+    if requeue(OutboundEmail.objects.filter(pk=pk), timeutils.now()):
         log(request, "admin_mail_requeued", mail=pk, mail_kind=email.kind)
-        messages.success(request, "Le message est remis dans la file\u00a0: il sera renvoyé dans quelques instants.")
+        messages.success(request, "Le message est remis dans la file\u00a0: il sera envoyé dans la minute qui suit.")
+    elif email.status == OutboundEmail.Status.PENDING:
+        messages.info(request, "Ce message part déjà dans la minute qui suit\u00a0: rien à faire.")
     else:
-        messages.error(request, "Seul un message en échec peut être renvoyé.")
+        messages.error(request, "Seul un message en attente ou en échec peut être renvoyé.")
     return redirect(return_url(request, reverse("administration:mail_detail", kwargs={"pk": pk})))
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def mail_retry_all(request):
+    """Renvoie d'un coup tous les messages en échec ou en attente d'un nouvel essai (après confirmation)."""
+    now = timeutils.now()
+    if request.method == "POST":
+        count = requeue(OutboundEmail.objects.all(), now)
+        log(request, "admin_mail_requeued_all", count=count)
+        if count:
+            messages.success(
+                request, f"E-mails remis dans la file\u00a0: {count}. Ils partent dans la minute qui suit."
+            )
+        else:
+            messages.info(request, "Aucun e-mail à renvoyer.")
+        return redirect("administration:mail")
+    count = OutboundEmail.objects.filter(requeuable(now)).count()
+    return confirmation_page(
+        request,
+        f"Renvoyer les e-mails en attente et en échec ({count})\u00a0?",
+        "Ils partiront dans la minute qui suit, si le serveur d'envoi fonctionne. Vérifiez-le d'abord avec "
+        "un e-mail d'essai (resco-manage sendtestemail).",
+        "Tout renvoyer",
+        reverse("administration:mail"),
+        points=[
+            "Les messages devenus inutiles ne partiront pas\u00a0: rappel d'un rendez-vous passé ou annulé, demande "
+            "de confirmation périmée. Ils sont annulés automatiquement.",
+            "Les autres partiront même s'ils sont anciens (par exemple un lien de mot de passe expiré)\u00a0: annulez "
+            "d'abord ceux qui ne servent plus, depuis la liste.",
+        ],
+    )
 
 
 @administrator_required
 @require_POST
 def mail_cancel(request, pk):
-    """Annule un message qui n'est pas encore parti."""
+    """Annule un message qui n'est pas parti (en attente ou en échec) : il ne sera jamais envoyé."""
     email = get_object_or_404(OutboundEmail, pk=pk)
-    updated = OutboundEmail.objects.filter(pk=pk, status=OutboundEmail.Status.PENDING).update(
-        status=OutboundEmail.Status.CANCELLED
-    )
+    updated = OutboundEmail.objects.filter(
+        pk=pk, status__in=(OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
+    ).update(status=OutboundEmail.Status.CANCELLED)
     if updated:
         log(request, "admin_mail_cancelled", mail=pk, mail_kind=email.kind)
         messages.success(request, "Le message est annulé\u00a0: il ne sera pas envoyé.")
     else:
-        messages.error(request, "Seul un message en attente d'envoi peut être annulé.")
+        messages.error(request, "Seul un message en attente ou en échec peut être annulé.")
     return redirect(return_url(request, reverse("administration:mail_detail", kwargs={"pk": pk})))
 
 
@@ -1527,6 +1576,7 @@ EVENT_LABELS = {
     "oidc_identity_mismatch": "Activation avec un autre compte Microsoft",
     "admin_blocklist_added": "Adresse ou domaine bloqué",
     "admin_blocklist_removed": "Adresse ou domaine débloqué",
+    "admin_mail_requeued_all": "Tous les e-mails en attente et en échec renvoyés",
     "admin_blocklist_imported": "Domaines bloqués par import d'un fichier",
     "admin_blocklist_import_removed": "Import de domaines retiré de la liste de blocage",
     "public_booking_blocked": "Réservation en ligne refusée (liste de blocage)",
