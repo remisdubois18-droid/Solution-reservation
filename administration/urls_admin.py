@@ -51,6 +51,12 @@ urlpatterns = [
     # Liste de blocage des adresses e-mail (EF-24)
     path("liste-de-blocage", views_blocklist.blocklist_page, name="blocklist"),
     path("liste-de-blocage/<int:pk>/supprimer", views_blocklist.blocklist_delete, name="blocklist_delete"),
+    path("liste-de-blocage/importer", views_blocklist.blocklist_import, name="blocklist_import"),
+    path(
+        "liste-de-blocage/import/<str:key>/retirer",
+        views_blocklist.blocklist_import_delete,
+        name="blocklist_import_delete",
+    ),
     path(
         "liste-de-blocage/annulation/<int:pk>",
         views_blocklist.blocklist_from_operation,

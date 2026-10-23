@@ -595,6 +595,17 @@ l'historique des rendez-vous) : `/gestion/reservations/annulation-en-masse/<num�
 - **Depuis une annulation en masse** : sur la page de résultat, **« Bloquer ces adresses ou ce domaine »** propose les
   adresses (cochées) et les domaines (cochés, sauf messageries grand public) des rendez-vous annulés.
 - **Retirer** une entrée : bouton « Retirer », après confirmation.
+- **Importer une liste de domaines** (en bas de la page) : choisissez un fichier texte (`.txt`, un domaine par ligne)
+  ou un tableur enregistré en `.csv` (domaines dans la première colonne), indiquez un motif (par exemple « e-mails
+  temporaires »), puis cliquez sur **Importer le fichier**. Le message indique combien de domaines sont ajoutés et
+  combien sont écartés : déjà présents, lignes qui ne sont pas un domaine, et **messageries grand public, jamais
+  bloquées par un import**. Fichier de 900 Ko au plus (la liste publique des e-mails temporaires, environ 10 000
+  domaines, en fait 200 Ko). Relancer le même import n'ajoute rien.
+- **Retirer un import** : chaque import apparaît dans le tableau **Imports** (date, motif, nombre de domaines) ;
+  **Retirer cet import** enlève d'un coup tous ses domaines, après confirmation, sans toucher aux autres entrées.
+- **Rechercher** : la page n'affiche que les 200 premières entrées ; tapez tout ou partie d'un nom (par exemple
+  « yopmail ») pour retrouver les autres. Sans accès à toutes les coordonnées, la recherche ne porte que sur les
+  domaines.
 - Ce que voit la famille : seulement **« Réservation impossible en ligne pour le moment — contactez le
   conservatoire »** (ou « Modification impossible en ligne » pour un déplacement). Rien n'indique que l'adresse est
   bloquée. Un agent peut toujours **saisir le rendez-vous** pour cette famille, et une famille peut toujours **annuler**

@@ -165,3 +165,121 @@ class FromOperationTests(AdminTestCase):
 
     def test_operation_inconnue(self):
         self.assertEqual(self.client.get(url("blocklist_from_operation", pk=999999)).status_code, 404)
+
+
+class ImportTests(AdminTestCase):
+    """Import d'un fichier de domaines depuis la page « Liste de blocage », et retrait d'un import."""
+
+    def upload(self, content, name="domaines.txt", reason="e-mails temporaires"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        if isinstance(content, str):
+            content = content.encode("utf-8")
+        data = {"import-file": SimpleUploadedFile(name, content, content_type="text/plain"), "import-reason": reason}
+        return self.client.post(url("blocklist_import"), data)
+
+    def test_import_d_un_fichier_texte(self):
+        BlockedEmail.objects.create(kind=Kind.DOMAIN, value="deja.example")
+        content = (
+            "Liste des domaines\n"  # ligne de titre : écartée
+            "# commentaire\n\n"
+            "yopmail.com\r\nMailinator.COM\nmail.yopmail.net\n"
+            "deja.example\nyopmail.com\n"  # déjà présent, doublon du fichier
+            "gmail.com\norange.fr\n"  # messageries grand public : jamais bloquées par un import
+            "pas un domaine\nfr\n"
+        )
+        response = self.upload(content)
+        self.assertRedirects(response, url("blocklist"), fetch_redirect_response=False)
+        imported = BlockedEmail.objects.exclude(value="deja.example")
+        self.assertEqual(
+            sorted(imported.values_list("value", flat=True)), ["mail.yopmail.net", "mailinator.com", "yopmail.com"]
+        )
+        reasons = set(imported.values_list("reason", flat=True))
+        self.assertEqual(len(reasons), 1)
+        self.assertRegex(reasons.pop(), r"^Import du \d\d/\d\d/\d{4} à \d\dh\d\d : e-mails temporaires$")
+        self.assertTrue(all(entry.created_by == self.admin for entry in imported))
+        self.assertFalse(BlockedEmail.objects.filter(value__in=["gmail.com", "orange.fr"]).exists())
+        event = self.events("admin_blocklist_imported").get()
+        self.assertEqual(
+            event.detail,
+            {"added": 3, "source": "import", "skipped_invalid": 3, "skipped_public": 2, "skipped_existing": 2},
+        )
+        message = " ".join(messages_of(self.client.get(url("blocklist"))))
+        self.assertIn("Domaines ajoutés à la liste de blocage : 3.", message)
+        self.assertIn("2 messagerie(s) grand public ignorée(s)", message)
+
+    def test_fichier_csv_et_encodage_windows(self):
+        content = "domaine;motif\nspam-un.example;robot\n\"spam-deux.example\",x\nspam-trois.example\tz\n"
+        self.upload(content.encode("cp1252"), name="liste.csv")
+        self.assertEqual(
+            sorted(BlockedEmail.objects.values_list("value", flat=True)),
+            ["spam-deux.example", "spam-trois.example", "spam-un.example"],
+        )
+
+    def test_relancer_le_meme_import_n_ajoute_rien(self):
+        self.upload("a.example\nb.example\n")
+        self.upload("a.example\nb.example\n")
+        self.assertEqual(BlockedEmail.objects.count(), 2)
+        self.assertEqual(self.events("admin_blocklist_imported").order_by("pk").last().detail["skipped_existing"], 2)
+
+    def test_fichiers_refuses(self):
+        from administration import views_blocklist
+
+        for content, message in [
+            (b"", "Le fichier choisi est vide."),
+            (b"\x00\x01\x02binaire", "pas un fichier texte lisible"),
+            (b"a.example\n" * (views_blocklist.IMPORT_MAX_BYTES // 10 + 1), "dépasse 900"),
+        ]:
+            with self.subTest(message=message):
+                response = self.upload(content)
+                self.assertRedirects(response, url("blocklist"), fetch_redirect_response=False)
+                self.assertIn(message, " ".join(messages_of(self.client.get(url("blocklist")))))
+        response = self.client.post(url("blocklist_import"), {"import-reason": "x"})
+        self.assertIn("Choisissez le fichier", " ".join(messages_of(self.client.get(url("blocklist")))))
+        self.assertFalse(BlockedEmail.objects.exists())
+        self.assertFalse(self.events("admin_blocklist_imported").exists())
+
+    def test_get_refuse_et_droits(self):
+        self.assertEqual(self.client.get(url("blocklist_import")).status_code, 405)
+        manager = self.make_agent(role="manager")
+        login(self.client, manager)
+        self.upload("a.example\n")
+        self.assertFalse(BlockedEmail.objects.exists())
+
+    def test_retirer_un_import(self):
+        BlockedEmail.objects.create(kind=Kind.DOMAIN, value="manuel.example", reason="Robot du 12/10")
+        self.upload("a.example\nb.example\n")
+        page_html = self.client.get(url("blocklist")).content.decode()
+        self.assertIn("Retirer cet import", page_html)
+        link = re.search(r'href="([^"]+/import/[^"]+/retirer)"', page_html).group(1)
+        response = self.client.get(link)
+        self.assertContains(response, "Retirer les 2 entrées de l")
+        self.assertEqual(BlockedEmail.objects.count(), 3)
+        response = self.client.post(link)
+        self.assertRedirects(response, url("blocklist"), fetch_redirect_response=False)
+        self.assertEqual(list(BlockedEmail.objects.values_list("value", flat=True)), ["manuel.example"])
+        self.assertEqual(self.events("admin_blocklist_import_removed").get().detail, {"removed": 2})
+        response = self.client.post(link)  # déjà retiré : rien ne se passe
+        self.assertEqual(BlockedEmail.objects.count(), 1)
+
+    def test_recherche_et_affichage_limite(self):
+        from administration import views_blocklist
+
+        BlockedEmail.objects.bulk_create(
+            BlockedEmail(kind=Kind.DOMAIN, value=f"spam{number:04d}.example")
+            for number in range(views_blocklist.DISPLAY_LIMIT + 50)
+        )
+        BlockedEmail.objects.create(kind=Kind.ADDRESS, value="jean.robot@autre.example")
+        response = self.client.get(url("blocklist"))
+        self.assertContains(response, f"Entrées de la liste ({views_blocklist.DISPLAY_LIMIT + 51})")
+        self.assertContains(response, "Seules les 200 premières entrées sont affichées")
+        response = self.client.get(url("blocklist"), {"q": "spam0249"})
+        self.assertContains(response, "spam0249.example")
+        self.assertNotContains(response, "spam0001.example")
+        response = self.client.get(url("blocklist"), {"q": "jean.robot"})
+        self.assertContains(response, "jean.robot@autre.example")
+        # Sans accès à toutes les coordonnées : la recherche ne trouve pas les adresses (elles lui sont masquées).
+        other = self.make_agent(role="admin", contacts="own")
+        login(self.client, other)
+        response = self.client.get(url("blocklist"), {"q": "jean.robot"})
+        self.assertContains(response, "Aucune entrée ne correspond à cette recherche")

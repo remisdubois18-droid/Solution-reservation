@@ -25,6 +25,12 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **Liste de blocage : import d'un fichier de domaines** (Administration → Liste de blocage) : un fichier `.txt` ou
+  `.csv` (un domaine par ligne, 900 Ko et 50 000 lignes au plus) bloque d'un coup tous ses domaines, par exemple la
+  liste publique des adresses e-mail temporaires (environ 10 000 domaines). Doublons, lignes invalides et
+  messageries grand public écartés, avec leur décompte. Chaque import se retire d'un clic (tableau « Imports »). La
+  page affiche 200 entrées au plus et propose une recherche. Journal : `admin_blocklist_imported`,
+  `admin_blocklist_import_removed`.
 - **Nom du logiciel : Rendevo** (anciennement « PRJ-RESCO », nom de projet). Le nouveau nom apparaît dans la page
   « À propos », la licence (identifiant `LicenseRef-Rendevo-Usage-Collectivite`), la convention, la documentation, les
   messages des scripts et l'en-tête de l'export complet. Les noms techniques ne changent pas (dossier `/opt/resco`,

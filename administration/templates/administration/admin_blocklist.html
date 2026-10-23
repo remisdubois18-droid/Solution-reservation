@@ -2,8 +2,23 @@
 {% block admin_content %}
   <div class="section-stack">
     <section class="list-section" aria-labelledby="titre-blocage">
-      <h2 id="titre-blocage">Entrées de la liste ({{ rows|length }})</h2>
+      <h2 id="titre-blocage">Entrées de la liste ({{ total }})</h2>
       {% if not show_addresses %}<p class="field-help">Les adresses des familles sont masquées&nbsp;: elles ne sont affichées qu'aux administrateurs qui ont accès à toutes les coordonnées.</p>{% endif %}
+      {% if total %}
+        <form class="panel panel-padded" method="get" action="{% url 'administration:blocklist' %}" role="search">
+          <div class="field">
+            <label for="recherche-blocage">Rechercher {% if show_addresses %}une adresse ou un domaine{% else %}un domaine{% endif %}</label>
+            <div class="field-help" id="aide-recherche-blocage">Tapez tout ou partie du nom, par exemple «&nbsp;yopmail&nbsp;».</div>
+            <input type="search" id="recherche-blocage" name="q" value="{{ query }}" maxlength="254" autocomplete="off" spellcheck="false" aria-describedby="aide-recherche-blocage">
+          </div>
+          <div class="button-row">
+            <button class="button secondary" type="submit">Rechercher</button>
+            {% if query %}<a class="button quiet" href="{% url 'administration:blocklist' %}">Effacer la recherche</a>{% endif %}
+          </div>
+        </form>
+        {% if query %}<p role="status">Résultats pour «&nbsp;{{ query }}&nbsp;»&nbsp;: {{ found }}.</p>{% endif %}
+        {% if truncated %}<p class="field-help">Seules les {{ rows|length }} premières entrées sont affichées, sur {{ found }}. Utilisez la recherche pour trouver les autres.</p>{% endif %}
+      {% endif %}
       {% if rows %}
         <div class="panel table-panel">
           <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau&nbsp;: liste de blocage">
@@ -34,6 +49,10 @@
             </table>
           </div>
         </div>
+      {% elif query %}
+        <div class="panel empty-state">
+          <h3>Aucune entrée ne correspond à cette recherche</h3>
+        </div>
       {% else %}
         <div class="panel empty-state">
           <h3>Aucune adresse ni aucun domaine bloqué</h3>
@@ -54,5 +73,47 @@
         <button class="button" type="submit">{% icon "plus" %} Ajouter à la liste</button>
       </div>
     </form>
+
+    <form class="panel panel-padded add-form" method="post" action="{% url 'administration:blocklist_import' %}" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      <h2>Importer une liste de domaines</h2>
+      <p>Bloque d'un coup tous les domaines d'un fichier, par exemple la liste des adresses e-mail temporaires (yopmail.com, mailinator.com…). Les domaines déjà présents ne sont pas ajoutés deux fois. Un import se retire d'un seul clic (ci-dessous).</p>
+      {% include "administration/admin_field.html" with field=import_form.file %}
+      {% include "administration/admin_field.html" with field=import_form.reason %}
+      <div class="button-row">
+        <button class="button" type="submit">{% icon "plus" %} Importer le fichier</button>
+      </div>
+    </form>
+
+    {% if batches %}
+      <section class="list-section" aria-labelledby="titre-imports">
+        <h2 id="titre-imports">Imports</h2>
+        <div class="panel table-panel">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau&nbsp;: imports de domaines">
+            <table>
+              <caption class="sr-only">Imports de domaines, du plus récent au plus ancien</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Import</th>
+                  <th scope="col">Domaines</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for batch in batches %}
+                  <tr>
+                    <th scope="row"><span class="cell-primary">{{ batch.reason }}</span></th>
+                    <td>{{ batch.count }}</td>
+                    <td class="table-actions">
+                      <a class="button danger-quiet small-button" href="{% url 'administration:blocklist_import_delete' batch.key %}">Retirer cet import<span class="sr-only"> («&nbsp;{{ batch.reason }}&nbsp;»)</span></a>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    {% endif %}
   </div>
 {% endblock %}

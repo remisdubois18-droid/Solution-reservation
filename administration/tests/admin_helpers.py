@@ -54,6 +54,7 @@ ACTION_ROUTES = [
     ("list_item_move", {"kind": "instruments", "pk": "instrument"}),
     ("mail_retry", {"pk": "mail"}),
     ("mail_cancel", {"pk": "mail"}),
+    ("blocklist_import", {}),
 ]
 
 

@@ -66,7 +66,7 @@ class PageQualityTests(AdminTestCase):
             page = inspect(self.client.get(url(name, **kwargs)))
             for form in page.forms:
                 if form["method"] == "get":
-                    self.assertIn(name, {"users", "mail", "security"})
+                    self.assertIn(name, {"users", "mail", "security", "blocklist"})
 
     def test_les_tableaux_ont_une_legende(self):
         make_mail()

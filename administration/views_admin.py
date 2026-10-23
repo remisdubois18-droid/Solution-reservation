@@ -1527,6 +1527,8 @@ EVENT_LABELS = {
     "oidc_identity_mismatch": "Activation avec un autre compte Microsoft",
     "admin_blocklist_added": "Adresse ou domaine bloqué",
     "admin_blocklist_removed": "Adresse ou domaine débloqué",
+    "admin_blocklist_imported": "Domaines bloqués par import d'un fichier",
+    "admin_blocklist_import_removed": "Import de domaines retiré de la liste de blocage",
     "public_booking_blocked": "Réservation en ligne refusée (liste de blocage)",
     "personal_move_blocked": "Déplacement par la famille refusé (liste de blocage)",
     "staff_bulk_cancel": "Annulation en masse",

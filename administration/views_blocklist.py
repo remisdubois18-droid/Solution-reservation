@@ -1,8 +1,9 @@
 """Liste de blocage des adresses e-mail et des domaines (EF-24), réservée aux administrateurs.
 
 Une entrée empêche les NOUVELLES réservations en ligne (et le déplacement par lien personnel) avec
-cette adresse ou ce domaine ; la famille ne voit qu'un message neutre. Les entrées se créent ici,
-ou depuis le résultat d'une annulation en masse (« Bloquer ces adresses ou ce domaine »).
+cette adresse ou ce domaine ; la famille ne voit qu'un message neutre. Les entrées se créent ici, une à une
+ou par l'import d'un fichier de domaines (par exemple la liste publique des e-mails temporaires), ou depuis
+le résultat d'une annulation en masse (« Bloquer ces adresses ou ce domaine »). Un import se retire d'un coup.
 
 Les adresses des familles ne sont affichées en clair qu'à l'administrateur qui a l'habilitation
 « toutes les coordonnées » (comme dans la file des e-mails) ; sinon seuls les deux premiers caractères et le
@@ -17,8 +18,10 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Min
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from administration.decorators import administrator_required
@@ -129,6 +132,90 @@ class FromOperationForm(AccessibleFormMixin, forms.Form):
         return cleaned
 
 
+# Import d'un fichier de domaines : un domaine par ligne (fichier texte), ou en première colonne (CSV).
+IMPORT_MAX_BYTES = 900 * 1024  # sous la limite de nginx (1 Mo par requête) ; la liste publique pèse environ 200 Ko
+IMPORT_MAX_LINES = 50_000
+IMPORT_REASON_PREFIX = "Import du "  # début du motif de chaque entrée importée : sert à retirer un import d'un coup
+DISPLAY_LIMIT = 200  # lignes affichées dans la liste (la recherche permet de retrouver les autres)
+
+
+class ImportForm(AccessibleFormMixin, forms.Form):
+    file = forms.FileField(
+        label="Fichier de domaines",
+        help_text="Fichier texte (.txt) ou tableur enregistré en .csv : un domaine par ligne (exemple.fr), ou dans "
+        "la première colonne. Les lignes vides, les lignes de commentaire (#) et les messageries grand public "
+        "(gmail.com, orange.fr…) sont ignorées. 900 Ko au plus.",
+        error_messages={"required": "Choisissez le fichier à importer.", "empty": "Le fichier choisi est vide."},
+        widget=forms.FileInput(attrs={"accept": ".txt,.csv,text/plain,text/csv"}),
+    )
+    reason = forms.CharField(
+        label="Motif",
+        max_length=120,
+        required=False,
+        initial="e-mails temporaires",
+        help_text="Repris dans la liste, pour reconnaître cet import (par exemple « e-mails temporaires »).",
+    )
+
+    def clean_file(self):
+        upload = self.cleaned_data["file"]
+        if upload.size > IMPORT_MAX_BYTES:
+            raise ValidationError("Le fichier dépasse 900 Ko : coupez-le en plusieurs fichiers.")
+        raw = upload.read()
+        for encoding in ("utf-8-sig", "cp1252"):  # fichier enregistré par le Bloc-notes ou par un tableur
+            try:
+                text = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        else:
+            raise ValidationError("Ce fichier n'est pas un fichier texte lisible.")
+        if "\x00" in text:
+            raise ValidationError("Ce fichier n'est pas un fichier texte lisible.")
+        lines = text.splitlines()
+        if len(lines) > IMPORT_MAX_LINES:
+            raise ValidationError("Le fichier dépasse 50\u00a0000 lignes : coupez-le en plusieurs fichiers.")
+        return lines
+
+
+def read_domains(lines):
+    """Domaines à ajouter (forme enregistrée, sans doublon ni entrée déjà présente) et décompte des lignes écartées."""
+    existing = set(BlockedEmail.objects.filter(kind=Kind.DOMAIN).values_list("value", flat=True))
+    domains, seen = [], set()
+    skipped = {"invalid": 0, "public": 0, "existing": 0}
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        text = text.replace(";", ",").replace("\t", ",").split(",")[0].strip().strip('"')
+        try:
+            domain = blocklist.clean_value(Kind.DOMAIN, text)
+        except ValidationError:
+            skipped["invalid"] += 1  # ligne d'en-tête ou de titre, adresse au lieu d'un domaine…
+            continue
+        if blocklist.is_public_provider(domain):
+            skipped["public"] += 1
+        elif domain in existing or domain in seen:
+            skipped["existing"] += 1
+        else:
+            seen.add(domain)
+            domains.append(domain)
+    return domains, skipped
+
+
+def import_batches():
+    """Imports présents dans la liste : [{motif, nombre, clé}], du plus récent au plus ancien."""
+    batches = (
+        BlockedEmail.objects.filter(reason__startswith=IMPORT_REASON_PREFIX)
+        .values("reason")
+        .annotate(count=Count("pk"), first=Min("created_at"))
+        .order_by("-first", "reason")
+    )
+    return [
+        {"reason": batch["reason"], "count": batch["count"], "key": choice_key("import", batch["reason"])}
+        for batch in batches
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Vues
 # ---------------------------------------------------------------------------
@@ -172,10 +259,17 @@ def blocklist_page(request):
             messages.info(request, "Cette entrée figure déjà dans la liste.")
         return redirect("administration:blocklist")
     show = shows_addresses(request.user)
-    rows = [
-        {"entry": entry, "label": entry_label(entry, show)}
-        for entry in BlockedEmail.objects.select_related("created_by").order_by("kind", "value")
-    ]
+    query = " ".join(request.GET.get("q", "").split())[:254].lower()
+    entries = BlockedEmail.objects.select_related("created_by").order_by("kind", "value")
+    total = entries.count()
+    if query:
+        # Sans accès à toutes les coordonnées, la recherche ne porte que sur les domaines : sinon elle permettrait
+        # de vérifier si une adresse précise est bloquée, alors que les adresses lui sont masquées.
+        entries = entries.filter(value__icontains=query)
+        if not show:
+            entries = entries.filter(kind=Kind.DOMAIN)
+    found = entries.count()
+    rows = [{"entry": entry, "label": entry_label(entry, show)} for entry in entries[:DISPLAY_LIMIT]]
     return page(
         request,
         "administration/admin_blocklist.html",
@@ -188,6 +282,77 @@ def blocklist_page(request):
         form=form,
         rows=rows,
         show_addresses=show,
+        total=total,
+        found=found,
+        query=query,
+        truncated=found > len(rows),
+        batches=import_batches(),
+        import_form=ImportForm(prefix="import"),
+    )
+
+
+@administrator_required
+@require_http_methods(["POST"])
+def blocklist_import(request):
+    form = ImportForm(request.POST, request.FILES, prefix="import")
+    if form.is_valid():
+        domains, skipped = read_domains(form.cleaned_data["file"])
+        stamp = timezone.localtime().strftime("%d/%m/%Y à %Hh%M")
+        motif = " ".join((form.cleaned_data["reason"] or "").split())
+        reason = f"{IMPORT_REASON_PREFIX}{stamp}" + (f" : {motif}" if motif else "")
+        with transaction.atomic():
+            BlockedEmail.objects.bulk_create(
+                [
+                    BlockedEmail(kind=Kind.DOMAIN, value=domain, reason=reason, created_by=request.user)
+                    for domain in domains
+                ],
+                batch_size=1000,
+                ignore_conflicts=True,  # domaine ajouté entre-temps par un autre administrateur
+            )
+        log(
+            request,
+            "admin_blocklist_imported",
+            added=len(domains),
+            source="import",
+            **{f"skipped_{key}": value for key, value in skipped.items()},
+        )
+        summary = f"Domaines ajoutés à la liste de blocage : {len(domains)}."
+        details = []
+        if skipped["existing"]:
+            details.append(f"{skipped['existing']} déjà présent(s)")
+        if skipped["public"]:
+            details.append(f"{skipped['public']} messagerie(s) grand public ignorée(s)")
+        if skipped["invalid"]:
+            details.append(f"{skipped['invalid']} ligne(s) qui ne sont pas un domaine")
+        if details:
+            summary += " Écartés : " + ", ".join(details) + "."
+        (messages.success if domains else messages.info)(request, summary)
+        return redirect("administration:blocklist")
+    for errors in form.errors.values():
+        for error in errors:
+            messages.error(request, error)
+    return redirect("administration:blocklist")
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def blocklist_import_delete(request, key):
+    batch = next((batch for batch in import_batches() if batch["key"] == key), None)
+    if batch is None:
+        messages.info(request, "Cet import ne figure plus dans la liste.")
+        return redirect("administration:blocklist")
+    if request.method == "POST":
+        removed, _ = BlockedEmail.objects.filter(reason=batch["reason"]).delete()
+        log(request, "admin_blocklist_import_removed", removed=removed)
+        messages.success(request, f"Entrées retirées de la liste de blocage : {removed}.")
+        return redirect("administration:blocklist")
+    return confirmation_page(
+        request,
+        f"Retirer les {batch['count']} entrées de l'import « {batch['reason']} » ?",
+        "Ces domaines pourront de nouveau servir à réserver en ligne. Les autres entrées de la liste ne changent pas.",
+        "Retirer cet import",
+        reverse("administration:blocklist"),
+        danger=True,
     )
 
 
