@@ -109,6 +109,9 @@ ordinateur partagé.
 
 - **Mot de passe oublié** : utilisez le lien « Mot de passe oublié » sur la page de connexion. Vous recevez un lien
   valable trois jours.
+- **Vous recevez cet e-mail sans l'avoir demandé** : ouvrez le second lien de l'e-mail (« Vous n'êtes pas à l'origine
+  de cette demande ? »), puis cliquez sur **Annuler le lien**. Le lien de réinitialisation ne fonctionne plus ; votre
+  mot de passe ne change pas. Prévenez l'administrateur.
 - **Compte verrouillé** après plusieurs échecs de connexion : patientez quelques minutes (1, puis 5, puis 15, puis
   60 minutes si vous insistez) ou demandez à l'administrateur de vous débloquer. Sur l'ordinateur et le navigateur
   que vous utilisez d'habitude, ce verrouillage ne vous gêne pas : il vise les inconnus (voir §11).

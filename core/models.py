@@ -188,6 +188,9 @@ class StaffUser(AbstractBaseUser):
     failed_logins = models.PositiveIntegerField(default=0, editable=False)
     locked_until = models.DateTimeField(null=True, blank=True, editable=False)
     password_changed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Annulation par l'agent des liens reçus par e-mail (« je ne suis pas à l'origine de cette demande ») : entre dans
+    # le calcul des jetons (accounts/tokens.py), donc tout lien envoyé avant cette date cesse de fonctionner.
+    links_revoked_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     # Connexion par l'annuaire de la collectivité (LDAP / Active Directory). Les défauts sont

@@ -36,7 +36,6 @@ import segno
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.hashers import check_password
-from django.contrib.auth.tokens import default_token_generator
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import redirect, render
@@ -96,6 +95,7 @@ from accounts.forms import (
     ldap_attempt_message,
     ldap_suspended_message,
 )
+from accounts.tokens import link_token_generator
 from core import security
 from core.models import SiteSettings, StaffUser
 
@@ -586,7 +586,7 @@ def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL):
     if not 0 < pk < 2**62:
         return None
     user = StaffUser.objects.filter(pk=pk, is_active=True, auth_source=source).first()
-    if user is None or not default_token_generator.check_token(user, token):
+    if user is None or not link_token_generator.check_token(user, token):
         return None
     return user
 
@@ -669,6 +669,29 @@ def _choose_password(request, uidb64, token, invitation):
 def password_reset_confirm(request, uidb64, token):
     """Lien reçu par e-mail après « Mot de passe oublié »."""
     return _choose_password(request, uidb64, token, invitation=False)
+
+
+@never_cache
+@require_http_methods(PAGE_METHODS)
+def password_reset_cancel(request, uidb64, token):
+    """« Je ne suis pas à l'origine de cette demande » : second lien de l'e-mail de réinitialisation.
+
+    L'ouverture du lien (GET) ne fait QUE montrer un bouton : les logiciels de sécurité de la messagerie
+    (Mailinblack, antivirus…) ouvrent souvent les liens des e-mails, et ne doivent pas annuler à la place de
+    l'agent. Le bouton (POST) rend inutilisables tous les liens envoyés à ce compte ; le mot de passe actuel
+    reste valable.
+    """
+    user = user_from_link(uidb64, token)
+    if user is None:
+        if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
+            return _too_many(request, "accounts/too_many.html", {}, "link")
+        security.log_event("link_invalid", request, purpose="reset_cancel")
+        return render(request, "accounts/password_reset_cancel.html", {"state": "inactive"})
+    if request.method != "POST":
+        return render(request, "accounts/password_reset_cancel.html", {"state": "confirm"})
+    services.revoke_links(user)
+    security.log_event("password_reset_cancelled", request, user=user)
+    return render(request, "accounts/password_reset_cancel.html", {"state": "done"})
 
 
 @never_cache

@@ -399,3 +399,74 @@ class InvitationTests(AccountsTestCase):
         token = default_token_generator.make_token(self.invited)
         response = self.client.get(reverse("accounts:invitation", kwargs={"uidb64": uid, "token": token}))
         self.assertContains(response, "Ce lien n'est plus valable")
+
+
+class PasswordResetCancelTests(AccountsTestCase):
+    """« Je ne suis pas à l'origine de cette demande » : le second lien de l'e-mail annule le lien de réinitialisation."""
+
+    def request_reset(self):
+        self.client.post(reverse("accounts:password_reset_request"), {"email": self.user.email})
+        body = OutboundEmail.objects.filter(to_address=self.user.email).order_by("-pk").first().body_text
+        links = re.findall(r"https?://[^/\s]+(/gestion/\S+)", body)
+        self.assertEqual(len(links), 2, body)
+        return links  # [lien de réinitialisation, lien d'annulation]
+
+    def test_l_e_mail_contient_le_lien_d_annulation(self):
+        reset, cancel = self.request_reset()
+        self.assertEqual(cancel, reset + "annuler/")
+        body = OutboundEmail.objects.get(to_address=self.user.email).body_text
+        self.assertIn("Vous n'êtes pas à l'origine de cette demande ? Annulez ce lien", body)
+
+    def test_ouvrir_le_lien_n_annule_rien(self):
+        """Les logiciels de sécurité de la messagerie ouvrent les liens : seul le bouton annule."""
+        reset, cancel = self.request_reset()
+        response = self.client.get(cancel)
+        self.assertContains(response, "Annuler le lien")
+        self.assertContains(response, 'method="post"')
+        self.assertContains(self.client.get(reset), "new_password1")
+        self.assertFalse(self.events("password_reset_cancelled").exists())
+
+    def test_le_bouton_annule_le_lien_et_garde_le_mot_de_passe(self):
+        reset, cancel = self.request_reset()
+        response = self.client.post(cancel)
+        self.assertContains(response, "Le lien de réinitialisation est annulé")
+        self.assertEqual(self.events("password_reset_cancelled").get().user, self.user)
+        # Le lien de réinitialisation ne fonctionne plus, même dans un autre navigateur.
+        page = Client().get(reset)
+        self.assertNotContains(page, "new_password1")
+        self.assertContains(page, "plus valable", status_code=page.status_code)
+        # Le mot de passe actuel reste valable.
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+        # Une seconde annulation (ou un clic tardif) dit simplement que le lien ne fonctionne plus.
+        self.assertContains(Client().get(cancel), "Ce lien ne fonctionne déjà plus")
+
+    def test_une_nouvelle_demande_apres_l_annulation_fonctionne(self):
+        _, cancel = self.request_reset()
+        self.client.post(cancel)
+        reset, _ = self.request_reset()
+        self.assertContains(Client().get(reset), "new_password1")
+
+    def test_l_annulation_ne_touche_que_ce_compte(self):
+        other = make_agent()
+        token = services.link_token_generator.make_token(other)
+        _, cancel = self.request_reset()
+        self.client.post(cancel)
+        other.refresh_from_db()
+        self.assertTrue(services.link_token_generator.check_token(other, token))
+        self.assertIsNone(other.links_revoked_at)
+
+    def test_les_liens_envoyes_avant_la_mise_a_jour_restent_valables(self):
+        """Sans annulation, le jeton est celui de Django : les e-mails déjà envoyés fonctionnent toujours."""
+        token = default_token_generator.make_token(self.user)
+        self.assertTrue(services.link_token_generator.check_token(self.user, token))
+        self.assertEqual(services.link_token_generator.make_token(self.user), token)
+
+    def test_lien_d_annulation_invalide(self):
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        response = self.client.get(f"/gestion/reinitialisation/{uid}/faux-jeton-abc/annuler/")
+        self.assertContains(response, "Ce lien ne fonctionne déjà plus")
+        self.assertNotContains(response, 'method="post"')
+        self.assertEqual(self.events("link_invalid").get().detail["purpose"], "reset_cancel")
+        self.assertEqual(self.client.post(f"/gestion/reinitialisation/{uid}/faux-jeton-abc/annuler/").status_code, 200)
+        self.assertFalse(self.events("password_reset_cancelled").exists())

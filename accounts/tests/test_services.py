@@ -32,7 +32,7 @@ class InvitationAndResetMailTests(AccountsTestCase):
         services.send_password_reset(self.user)
         email = OutboundEmail.objects.get(to_address=self.user.email)
         self.assertEqual(email.kind, "staff_password_reset")
-        self.assertIn("ignorez ce message", email.body_text)
+        self.assertIn("Vous n'êtes pas à l'origine de cette demande ? Annulez ce lien", email.body_text)
         self.assertRegex(email.body_text, r"http://localhost:8000/gestion/reinitialisation/[\w-]+/[\w-]+/")
         self.assertEqual(self.events("password_reset_sent").get().user, self.user)
         self.assertContains(Client().get(last_email_link(self.user.email)), "Choisissez un nouveau mot de passe")

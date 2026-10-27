@@ -25,6 +25,14 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **Mot de passe oublié : lien « je ne suis pas à l'origine de cette demande »** dans l'e-mail de réinitialisation.
+  Il ouvre une page avec un bouton **« Annuler le lien »** : le lien de réinitialisation (et tout autre lien reçu par
+  e-mail pour ce compte : invitation, activation) cesse aussitôt de fonctionner, au lieu de rester valable 3 jours.
+  Le mot de passe actuel ne change pas. Ouvrir le lien n'annule rien (les logiciels de sécurité de la messagerie
+  ouvrent les liens) : seul le bouton le fait. Migration `0009_revocation_liens_agents` (champ
+  `StaffUser.links_revoked_at`, réversible) ; jetons calculés par `accounts/tokens.py` (identiques à ceux de Django
+  tant qu'aucune annulation n'a eu lieu : les liens déjà envoyés restent valables). Journal :
+  `password_reset_cancelled`.
 - **File des e-mails** : bouton **« Renvoyer tous les e-mails en attente et en échec »** (après confirmation) ;
   **« Renvoyer »** et **« Annuler »** sur chaque message en attente ou en échec, dans la liste et dans le détail
   (« Renvoyer » sur un message en attente le fait partir tout de suite ; « Annuler » s'applique aussi à un échec). Un

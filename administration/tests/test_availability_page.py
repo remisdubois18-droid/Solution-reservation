@@ -271,8 +271,12 @@ class CalendarTests(AvailabilityTestCase):
         site = SiteSettings.load()
         site.booking_horizon_days = 2
         site.save()
-        counts = {d.day: d.count for d in calendar_days(self.client.get(main_url(self.teacher)))}
-        self.assertEqual(sum(counts.values()), 0)  # le mardi est au-delà de l'horizon
+        # Professeur ouvert seulement dans 3 jours (le jour de la semaine dépend de la date du test : un professeur
+        # ouvert le mardi aurait des créneaux dans l'horizon un mardi matin).
+        weekday = (timeutils.local_today().weekday() + 3) % 7
+        teacher = make_teacher("Chloé Durand", duration=30, windows=((weekday, "14:00", "17:00"),))
+        counts = {d.day: d.count for d in calendar_days(self.client.get(main_url(teacher)))}
+        self.assertEqual(sum(counts.values()), 0)  # le seul jour d'ouverture est au-delà de l'horizon
 
     def test_le_calendrier_respecte_la_duree_du_professeur(self):
         self.teacher.default_duration = 60

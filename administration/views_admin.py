@@ -1576,6 +1576,7 @@ EVENT_LABELS = {
     "oidc_identity_mismatch": "Activation avec un autre compte Microsoft",
     "admin_blocklist_added": "Adresse ou domaine bloqué",
     "admin_blocklist_removed": "Adresse ou domaine débloqué",
+    "password_reset_cancelled": "Lien de réinitialisation annulé par l'agent (« pas à l'origine de la demande »)",
     "admin_mail_requeued_all": "Tous les e-mails en attente et en échec renvoyés",
     "admin_blocklist_imported": "Domaines bloqués par import d'un fichier",
     "admin_blocklist_import_removed": "Import de domaines retiré de la liste de blocage",

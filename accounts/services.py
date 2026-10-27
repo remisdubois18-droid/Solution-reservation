@@ -29,7 +29,6 @@ import secrets
 import uuid
 
 from django.conf import settings
-from django.contrib.auth.tokens import default_token_generator
 from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.urls import reverse
@@ -39,6 +38,7 @@ from django.utils.http import urlsafe_base64_encode
 
 from accounts import directory, oidc, recovery
 from accounts.authentication import LDAP_LEASE_SECONDS, SESSION_USER
+from accounts.tokens import link_token_generator
 from core import security, timeutils
 from core.models import SiteSettings, StaffUser
 from core.services import mail
@@ -70,16 +70,16 @@ MFA_FIELDS = ["totp_secret", "totp_confirmed_at", "totp_last_step"]
 def _link(route, user):
     """Lien signé envoyé par e-mail. `route` : invitation, password_reset_confirm ou ldap_activation.
 
-    Le jeton (default_token_generator, 3 jours) dépend du mot de passe, de la dernière connexion et de
-    l'adresse e-mail : il meurt dès que l'un d'eux change.
+    Le jeton (accounts/tokens.py, 3 jours) dépend du mot de passe, de la dernière connexion, de l'adresse e-mail et
+    de la date d'annulation des liens par l'agent : il meurt dès que l'un d'eux change.
     """
     uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = default_token_generator.make_token(user)
+    token = link_token_generator.make_token(user)
     return settings.RESCO_SITE_URL + reverse(f"accounts:{route}", kwargs={"uidb64": uid, "token": token})
 
 
-def _send(kind, user, link):
-    context = {"site": SiteSettings.load(), "site_url": settings.RESCO_SITE_URL, "user": user, "link": link}
+def _send(kind, user, link, **extra):
+    context = {"site": SiteSettings.load(), "site_url": settings.RESCO_SITE_URL, "user": user, "link": link, **extra}
     # Chaque demande d'envoi est distincte (un nouveau lien remplace l'ancien) : la clé de
     # dédoublonnage de la file d'e-mails contient donc une part aléatoire.
     return mail.enqueue(kind, user.email, context, f"{kind}:{user.pk}:{secrets.token_hex(6)}")
@@ -118,8 +118,19 @@ def send_password_reset(user, request=None):
     envoyé pour rien)."""
     if not user.is_local:
         raise ValueError(NO_LOCAL_PASSWORD)
-    _send("staff_password_reset", user, _link("password_reset_confirm", user))
+    link = _link("password_reset_confirm", user)
+    # Second lien, même jeton : « je ne suis pas à l'origine de cette demande » annule le lien sans attendre 3 jours.
+    cancel_link = link.removesuffix("/") + "/annuler/"
+    _send("staff_password_reset", user, link, cancel_link=cancel_link)
     security.log_event("password_reset_sent", request, user=user)
+
+
+def revoke_links(user):
+    """Rend inutilisables tous les liens déjà envoyés à l'agent (réinitialisation, invitation, activation).
+
+    Le mot de passe, la double authentification et les sessions ouvertes ne changent pas."""
+    user.links_revoked_at = timezone.now()
+    StaffUser.objects.filter(pk=user.pk).update(links_revoked_at=user.links_revoked_at)
 
 
 def end_sessions(user, keep_session_key=None):

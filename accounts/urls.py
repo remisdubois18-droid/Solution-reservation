@@ -32,6 +32,11 @@ urlpatterns = [
     path("mot-de-passe-oublie", views.password_reset_request, name="password_reset_request"),
     path("mot-de-passe-oublie/envoye", views.password_reset_sent, name="password_reset_sent"),
     path("reinitialisation/<str:uidb64>/<str:token>/", views.password_reset_confirm, name="password_reset_confirm"),
+    path(
+        "reinitialisation/<str:uidb64>/<str:token>/annuler/",
+        views.password_reset_cancel,
+        name="password_reset_cancel",
+    ),
     path("invitation/<str:uidb64>/<str:token>/", views.invitation, name="invitation"),
     # Connexion avec l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire.md, section 4).
     path("connexion-annuaire", views.ldap_login_view, name="ldap_login"),
