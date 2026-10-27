@@ -40,7 +40,10 @@
                     {{ teacher.bookings_upcoming }} à venir
                     <span class="cell-secondary">{{ teacher.bookings_total }} au total</span>
                   </td>
-                  <td>{% if teacher.active %}<span class="status-badge active">Proposé aux familles</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}</td>
+                  <td>
+                    {% if teacher.active %}<span class="status-badge active">Proposé aux familles</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}
+                    {% if not teacher.accounts_total %}<span class="cell-secondary"><span class="status-badge failed">Sans compte</span></span>{% endif %}
+                  </td>
                   <td>
                     <div class="stacked-actions">
                       <form method="post" action="{% url 'administration:teacher_move' pk=teacher.pk %}">

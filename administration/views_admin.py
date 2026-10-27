@@ -12,6 +12,7 @@ Règles communes à toutes les vues de ce fichier :
 
 import datetime as dt
 import re
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -28,6 +29,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from accounts import services as account_services
 from administration.decorators import administrator_required
 from administration.forms_admin import (
+    EMAIL_TAKEN,
     IDENTITY_FIELDS,
     RIGHTS_FIELDS,
     AccountFilterForm,
@@ -38,6 +40,7 @@ from administration.forms_admin import (
     MailFilterForm,
     SecurityFilterForm,
     SiteSettingsForm,
+    TeacherCreateForm,
     TeacherForm,
     account_snapshot,
     check_admin_guard,
@@ -277,7 +280,12 @@ def perimeter_text(account):
     if account.role == Role.PROFESSOR:
         own = account.teacher.display_name if account.teacher_id else "aucun agenda associé"
         extra = [t.display_name for t in account.extra_managed.all()]
-        text = f"Son agenda ({own})\u00a0; les autres en lecture seule"
+        if account.all_teachers:
+            text = f"Son agenda ({own})\u00a0; les autres en lecture seule"
+        else:
+            seen = [t.display_name for t in account.perimeter.all()]
+            text = f"Son agenda ({own})"
+            text += f"\u00a0; consulte aussi\u00a0: {', '.join(seen)}" if seen else " seulement"
         return f"{text}\u00a0; gère aussi\u00a0: {', '.join(extra)}" if extra else text
     if account.all_teachers:
         return "Tous les professeurs"
@@ -354,10 +362,27 @@ def entry_text(entry):
     return "une entrée de l'annuaire sans nom affiché (vérifiez ce rattachement avec la DSI)"
 
 
+def account_initial(request):
+    """Valeurs pré-remplies du formulaire « Nouveau compte » ouvert depuis la fiche d'un professeur sans compte
+    (?role=professor&teacher=<id>&nom=<nom>). Seulement à l'affichage : un envoi ne relit que le formulaire."""
+    if request.method != "GET":
+        return {}
+    initial = {}
+    if request.GET.get("role") in Role.values:
+        initial["role"] = request.GET["role"]
+    teacher_id = request.GET.get("teacher", "")
+    if teacher_id.isdigit() and Teacher.objects.filter(pk=int(teacher_id)).exists():
+        initial["teacher"] = int(teacher_id)
+    name = " ".join(request.GET.get("nom", "").split())[:150]
+    if name:
+        initial["full_name"] = name
+    return initial
+
+
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def user_create(request):
-    form = AccountForm(posted_data(request), acting_user=request.user)
+    form = AccountForm(posted_data(request), acting_user=request.user, initial=account_initial(request))
     if request.method == "POST" and form.is_valid():
         if not allow_mail_action(request):
             form.add_error(None, TOO_MANY_MAILS)
@@ -903,7 +928,8 @@ def teachers(request):
         "administration/admin_teachers.html",
         "teachers",
         "Professeurs",
-        "Pour proposer un nouveau professeur, il suffit de l'ajouter ici puis de définir ses disponibilités.",
+        "Pour proposer un nouveau professeur, ajoutez-le ici avec son adresse e-mail (son compte de l'espace agents "
+        "est créé en même temps), puis définissez ses disponibilités.",
         rows=rows,
     )
 
@@ -911,16 +937,43 @@ def teachers(request):
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def teacher_create(request):
-    form = TeacherForm(posted_data(request))
+    """Ajout d'un professeur et de son compte (rôle Professeur, invitation par e-mail), enregistrés ensemble."""
+    form = TeacherCreateForm(posted_data(request))
     if request.method == "POST" and form.is_valid():
-        teacher = form.save()
-        log(request, "admin_teacher_created", teacher=teacher.pk, name=teacher.display_name)
-        messages.success(
-            request,
-            f"{teacher.display_name} est ajouté. Il reste à définir ses disponibilités avec le bouton "
-            "«\u00a0Gérer ses disponibilités\u00a0», pour que des créneaux soient proposés aux familles.",
-        )
-        return redirect("administration:teacher_edit", pk=teacher.pk)
+        if not allow_mail_action(request):
+            form.add_error(None, TOO_MANY_MAILS)
+        else:
+            data = form.cleaned_data
+            try:
+                with transaction.atomic():
+                    teacher = form.save(commit=False)
+                    if not teacher.notification_email:
+                        teacher.notification_email = data["account_email"]  # ses notifications arrivent dans sa boîte
+                    teacher.save()
+                    account = StaffUser.objects.create_user(
+                        email=data["account_email"],
+                        full_name=teacher.display_name,
+                        role=Role.PROFESSOR,
+                        teacher=teacher,
+                        all_teachers=data["account_all_teachers"],
+                        contacts_scope=data["account_contacts"],
+                    )
+                    account_services.send_invitation(account, request)
+            except IntegrityError:
+                # Un autre administrateur vient de créer un compte avec cette adresse.
+                form.add_error("account_email", EMAIL_TAKEN)
+            else:
+                log(request, "admin_teacher_created", teacher=teacher.pk, name=teacher.display_name)
+                rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
+                log_about(request, "admin_user_created", account, **rights)
+                messages.success(
+                    request,
+                    f"{teacher.display_name} est ajouté, avec son compte\u00a0: une invitation est envoyée à "
+                    f"{account.email} pour choisir son mot de passe. Il reste à définir ses disponibilités avec "
+                    "le bouton «\u00a0Gérer ses disponibilités\u00a0», pour que des créneaux soient proposés aux "
+                    "familles.",
+                )
+                return redirect("administration:teacher_edit", pk=teacher.pk)
     return page(
         request,
         "administration/admin_teacher_form.html",
@@ -954,6 +1007,13 @@ def teacher_edit(request, pk):
         form=form,
         teacher=teacher,
         color=safe_color(teacher.color),
+        linked_accounts=[
+            {"account": account, "invited": account.is_active and account.is_invited}
+            for account in teacher.accounts.order_by("full_name")
+        ],
+        new_account_url=reverse("administration:user_create")
+        + "?"
+        + urlencode({"role": Role.PROFESSOR, "teacher": teacher.pk, "nom": teacher.display_name}),
         **teacher_usage(teacher),
     )
 
@@ -1063,7 +1123,11 @@ LIST_KINDS = {
         "title": "Instruments",
         "singular": "instrument",
         "new_label": "Nouvel instrument",
-        "intro": "Valeurs proposées dans le champ «\u00a0Instrument\u00a0» du formulaire de réservation.",
+        "intro": (
+            "Valeurs proposées dans le champ «\u00a0Instrument\u00a0» du formulaire de réservation. Dès qu'une valeur "
+            "active existe, les familles et les agents choisissent dans une liste déroulante, sans saisie libre. "
+            "Sans aucune valeur active, le champ reste une zone de texte libre."
+        ),
     },
     "classes": {
         "model": SchoolClass,
@@ -1071,7 +1135,11 @@ LIST_KINDS = {
         "title": "Classes",
         "singular": "classe",
         "new_label": "Nouvelle classe",
-        "intro": "Valeurs proposées dans le champ «\u00a0Classe\u00a0» du formulaire de réservation.",
+        "intro": (
+            "Valeurs proposées dans le champ «\u00a0Classe\u00a0» du formulaire de réservation. Dès qu'une valeur "
+            "active existe, les familles et les agents choisissent dans une liste déroulante, sans saisie libre. "
+            "Sans aucune valeur active, le champ reste une zone de texte libre."
+        ),
     },
 }
 

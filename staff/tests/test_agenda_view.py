@@ -6,9 +6,10 @@ from unittest import mock
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from core import timeutils
-from core.models import Booking
+from core.models import Booking, StaffUser
 from core.permissions import PermissionSnapshot
 from staff.tests.helpers import FAMILY_EMAIL, FAMILY_PHONE, FAR_MONDAY, StaffTestCase, far
 
@@ -412,3 +413,27 @@ class AgendaParametresInattendusTests(StaffTestCase):
         ):
             response = self.client.get(self.url("staff:agenda") + "?" + query)
             self.assertEqual(response.status_code, 200, query)
+
+
+class AgendaProfesseurLimiteTests(StaffTestCase):
+    """Un professeur limité à son agenda ne voit ni les rendez-vous ni le nom des autres professeurs."""
+
+    def test_agenda_et_liste_limites_a_son_agenda(self):
+        from core.tests.factories import make_booking, make_teacher, make_user, next_weekday
+
+        own = make_teacher("Alice Martin")
+        other = make_teacher("Bruno Petit")
+        user = make_user(role=StaffUser.Role.PROFESSOR, teacher=own, contacts="own", all_teachers=False)
+        start = next_weekday(1).replace(hour=14, minute=0)
+        make_booking(own, start, student_last_name="Elevedalice")
+        make_booking(other, start, student_last_name="Elevedebruno")
+        self.login(user)
+        week = {"semaine": timeutils.local_today(start).isoformat()}
+        for name, params in (("staff:agenda", week), ("staff:bookings", {})):
+            with self.subTest(name):
+                html = self.client.get(reverse(name), params).content.decode()
+                self.assertIn("Elevedalice", html)
+                self.assertNotIn("Bruno Petit", html)
+                self.assertNotIn("Elevedebruno", html)
+        response = self.client.get(reverse("staff:agenda"), {**week, "prof": other.pk})
+        self.assertNotIn("Elevedebruno", response.content.decode())

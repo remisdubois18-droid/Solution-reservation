@@ -309,10 +309,15 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                 "téléphones des familles restent masqués."
             ),
             "all_teachers": (
-                "Pour un lecteur ou un gestionnaire. Décochez pour limiter son périmètre à quelques professeurs. "
-                "Ignoré pour un professeur et pour un administrateur, qui voient tous les agendas."
+                "Lecteur ou gestionnaire\u00a0: décochez pour limiter son périmètre à quelques professeurs. "
+                "Professeur\u00a0: coché, il voit (sans les modifier) les agendas de tous ses collègues\u00a0; "
+                "décoché, il ne voit que son agenda, ceux qu'il gère en plus et ceux cochés ci-dessous. "
+                "Ignoré pour un administrateur, qui voit tous les agendas."
             ),
-            "perimeter": "Utilisé seulement si «\u00a0Tous les professeurs\u00a0» est décoché.",
+            "perimeter": (
+                "Utilisé seulement si «\u00a0Tous les professeurs\u00a0» est décoché. Pour un professeur\u00a0: "
+                "agendas de collègues qu'il peut consulter sans les modifier (facultatif)."
+            ),
             "extra_managed": (
                 "Pour un compte Professeur\u00a0: agendas de collègues dont il peut aussi gérer les rendez-vous. "
                 "Ignoré pour les autres rôles."
@@ -450,7 +455,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
 
         # Les champs qui ne concernent pas le rôle choisi sont remis à leur valeur neutre : ainsi la base
         # ne garde jamais de réglage « fantôme » qui prendrait effet à un futur changement de rôle.
-        if role in (Role.ADMIN, Role.PROFESSOR):
+        if role == Role.ADMIN:
             cleaned["all_teachers"] = True
         if cleaned.get("all_teachers", True):
             cleaned["perimeter"] = Teacher.objects.none()
@@ -779,6 +784,47 @@ class TeacherForm(AccessibleFormMixin, forms.ModelForm):
                 "Choisissez une couleur plus foncée."
             )
         return color
+
+
+class TeacherCreateForm(TeacherForm):
+    """Ajout d'un professeur AVEC son compte de l'espace agents : sans compte, le professeur ne pourrait ni voir ni
+    gérer ses rendez-vous. Le compte (rôle Professeur, relié à ce professeur) reçoit une invitation par e-mail."""
+
+    account_email = forms.EmailField(
+        label="Adresse e-mail professionnelle du professeur",
+        max_length=254,
+        help_text=(
+            "Identifiant de connexion à l'espace agents. Une invitation y est envoyée pour choisir le mot de passe."
+        ),
+        error_messages={
+            "required": "Indiquez l'adresse e-mail du professeur\u00a0: elle sert à créer son compte.",
+            "invalid": "Saisissez une adresse e-mail valide, par exemple prenom.nom@exemple.fr.",
+        },
+        widget=forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
+    )
+    account_all_teachers = forms.BooleanField(
+        label="Voir aussi les agendas des autres professeurs (consultation seule)",
+        required=False,
+        help_text="Décoché\u00a0: il ne voit que son propre agenda. Réglable ensuite dans «\u00a0Comptes\u00a0».",
+    )
+    account_contacts = forms.ChoiceField(
+        label="Coordonnées des familles",
+        choices=[
+            (Scope.OWN, "Celles de ses rendez-vous (pour joindre une famille)"),
+            (Scope.NONE, "Aucune coordonnée"),
+        ],
+        initial=Scope.OWN,
+        widget=forms.RadioSelect,
+    )
+
+    def clean_account_email(self):
+        email = self.cleaned_data["account_email"].strip().lower()
+        if StaffUser.objects.filter(email__iexact=email).exists():
+            raise ValidationError(
+                f"{EMAIL_TAKEN} Pour relier un compte existant à un professeur, ouvrez ce compte dans "
+                f"«{NBSP}Comptes{NBSP}» et choisissez le rôle Professeur."
+            )
+        return email
 
 
 def teacher_snapshot(teacher):

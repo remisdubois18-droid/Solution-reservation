@@ -90,16 +90,25 @@ Administration → **Instruments et classes**. Ce sont les choix proposés dans 
 
 ### 1.4 Les professeurs
 
-Administration → **Professeurs** → **Ajouter un professeur**. Trois groupes de champs :
+Administration → **Professeurs** → **Ajouter un professeur**. Quatre groupes de champs :
 
 - **Identité** : nom affiché (« Alice Martin », tel que les familles le voient) et discipline (« Violon »).
 - **Rendez-vous et affichage** : **durée par défaut** d'un rendez-vous (de 5 à 240 minutes ; c'est aussi la durée des
   créneaux proposés), **couleur** dans l'agenda (assez foncée pour que le texte blanc reste lisible), ordre
   d'affichage, et la case **« Proposé aux familles pour la réservation »**.
-- **Notifications** : adresse e-mail de notification (sans adresse, aucun e-mail n'est envoyé au professeur), « Un
+- **Compte de l'espace agents** (à l'ajout seulement) : **adresse e-mail professionnelle** du professeur
+  (obligatoire), case **« Voir aussi les agendas des autres professeurs »** (décochée : il ne voit que son agenda)
+  et accès aux **coordonnées des familles** de ses rendez-vous. Le compte (rôle Professeur, relié à ce professeur) est
+  créé en même temps et reçoit une **invitation** pour choisir son mot de passe : sans compte, le professeur ne peut
+  ni confirmer, ni déplacer, ni annuler ses rendez-vous. Adresse déjà utilisée par un compte : ouvrez ce compte dans
+  « Comptes » et donnez-lui le rôle Professeur.
+- **Notifications** : adresse e-mail de notification (laissée vide à l'ajout : celle du compte est reprise) (sans adresse, aucun e-mail n'est envoyé au professeur), « Un
   e-mail à chaque rendez-vous pris, déplacé ou annulé », « Un récapitulatif quotidien » et son heure.
 
 **Passer de 1 à plusieurs professeurs** ne demande rien d'autre que d'ajouter ces fiches (EF-21).
+
+La liste signale **« Sans compte »** un professeur ajouté avant cette règle. Sa fiche propose alors **« Créer son
+compte »** : le formulaire « Nouveau compte » s'ouvre, déjà rempli (rôle Professeur, ce professeur, son nom).
 
 Un professeur qui a des rendez-vous ou des comptes associés **ne peut pas être supprimé** : décochez « Proposé aux
 familles » pour ne plus le proposer (ses rendez-vous restent). Il n'est supprimable que s'il n'a ni rendez-vous ni
@@ -148,7 +157,9 @@ Administration → **Comptes**.
 - **Coordonnées des familles** (e-mail, téléphone) — un droit **distinct** du droit de voir l'agenda :
   *Aucune coordonnée* · *Coordonnées des rendez-vous qu'il gère* · *Toutes les coordonnées de son périmètre*.
   Accordez le plus petit niveau qui suffit.
-- **Périmètre** (pour un lecteur ou un gestionnaire) : « Tous les professeurs », ou une sélection de professeurs.
+- **Périmètre** (lecteur, gestionnaire, professeur) : « Tous les professeurs », ou une sélection de professeurs. Pour
+  un **professeur**, « Tous les professeurs » coché : il voit (sans les modifier) tous les agendas ; décoché : il ne
+  voit **que son agenda**, ceux qu'il gère en plus et ceux cochés dans la sélection (consultation seule).
 - **Professeurs gérés en plus** (pour un professeur) : agendas de collègues dont il peut aussi gérer les rendez-vous.
 - **Professeur associé** : obligatoire pour un compte Professeur (c'est l'agenda sur lequel la personne arrive).
 

@@ -25,6 +25,16 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **Professeurs et comptes reliés** : « Ajouter un professeur » crée aussi son **compte** (rôle Professeur, relié à
+  ce professeur, invitation par e-mail), dans une même transaction ; l'adresse e-mail est obligatoire. La liste des
+  professeurs signale ceux **« Sans compte »** et leur fiche propose **« Créer son compte »** (formulaire « Nouveau
+  compte » pré-rempli).
+- **Un professeur peut être limité à son agenda** : la case « Tous les professeurs » vaut maintenant aussi pour les
+  comptes Professeur. Décochée, le professeur ne voit que son agenda, ceux qu'il gère en plus et ceux de sa sélection
+  (consultation seule). Les professeurs existants gardent la case cochée (aucun changement). Migration
+  `0010_perimetre_des_professeurs` (texte d'aide seulement).
+- **Listes (instruments, classes)** : la page explique qu'une liste déroulante remplace la saisie libre dès qu'une
+  valeur active existe.
 - **Mot de passe oublié : lien « je ne suis pas à l'origine de cette demande »** dans l'e-mail de réinitialisation.
   Il ouvre une page avec un bouton **« Annuler le lien »** : le lien de réinitialisation (et tout autre lien reçu par
   e-mail pour ce compte : invitation, activation) cesse aussitôt de fonctionner, au lieu de rester valable 3 jours.

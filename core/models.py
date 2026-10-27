@@ -164,7 +164,10 @@ class StaffUser(AbstractBaseUser):
     all_teachers = models.BooleanField(
         "périmètre : tous les professeurs",
         default=True,
-        help_text="Lecteurs et gestionnaires : voir tous les professeurs, ou seulement ceux cochés.",
+        help_text=(
+            "Lecteurs, gestionnaires et professeurs : voir tous les professeurs, ou seulement ceux cochés (un "
+            "professeur voit toujours son agenda et ceux qu'il gère en plus)."
+        ),
     )
     perimeter = models.ManyToManyField(
         Teacher, verbose_name="périmètre", blank=True, related_name="+"

@@ -6,8 +6,10 @@ sont la seule source de vérité sur « qui voit quoi » et « qui modifie quoi 
 - Administrateur : tout.
 - Gestionnaire : voit et gère les professeurs de son périmètre.
 - Lecteur : voit les professeurs de son périmètre, ne modifie rien.
-- Professeur : voit tous les agendas, gère le sien et ceux qu'on lui a
-  confiés en plus (habilitation supplémentaire).
+- Professeur : gère son agenda et ceux qu'on lui a confiés en plus
+  (habilitation supplémentaire). Il voit tous les agendas si « Tous les
+  professeurs » est coché (réglage par défaut) ; sinon seulement le sien,
+  ceux qu'il gère en plus et ceux de son périmètre (consultation seule).
 - Coordonnées (e-mail, téléphone) : habilitation distincte —
   aucune / celles des rendez-vous qu'il gère / toutes celles qu'il voit.
 """
@@ -30,9 +32,15 @@ def visible_teacher_ids(user):
     """Ensemble des identifiants de professeurs que l'agent peut consulter."""
     if not _active(user):
         return set()
-    if user.role in (Role.ADMIN, Role.PROFESSOR) or user.all_teachers:
+    if user.role == Role.ADMIN or user.all_teachers:
         return set(Teacher.objects.values_list("id", flat=True))
-    return set(user.perimeter.values_list("id", flat=True))
+    ids = set(user.perimeter.values_list("id", flat=True))
+    if user.role == Role.PROFESSOR:
+        # Un professeur voit toujours ce qu'il gère : son agenda et ceux qu'on lui a confiés en plus.
+        ids |= set(user.extra_managed.values_list("id", flat=True))
+        if user.teacher_id:
+            ids.add(user.teacher_id)
+    return ids
 
 
 def managed_teacher_ids(user):

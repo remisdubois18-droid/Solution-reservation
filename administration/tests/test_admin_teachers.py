@@ -22,6 +22,9 @@ def teacher_data(**overrides):
         "notification_email": "claire@example.fr",
         "notify_each_event": "on",
         "digest_hour": "7",
+        # Compte de l'espace agents, créé avec le professeur (ignoré à la modification).
+        "account_email": "claire.durand@example.fr",
+        "account_contacts": "own",
     }
     data.update(overrides)
     return {key: value for key, value in data.items() if value is not None}
@@ -138,6 +141,75 @@ class TeacherCreationTests(AdminTestCase):
         self.assertEqual(self.client.post(url("teacher_create"), teacher_data(digest_hour="24")).status_code, 200)
         self.assertEqual(self.client.post(url("teacher_create"), teacher_data(notification_email="x")).status_code, 200)
         self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+
+
+class TeacherAccountTests(AdminTestCase):
+    """Un professeur s'ajoute avec son compte de l'espace agents : sans compte, il ne gère pas ses rendez-vous."""
+
+    def test_le_compte_est_cree_avec_le_professeur_et_invite(self):
+        from core.models import OutboundEmail
+
+        response = self.client.post(url("teacher_create"), teacher_data(notification_email=""))
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
+        account = StaffUser.objects.get(email="claire.durand@example.fr")
+        self.assertEqual(
+            (account.role, account.teacher, account.full_name, account.contacts_scope, account.all_teachers),
+            (StaffUser.Role.PROFESSOR, teacher, "Claire Durand", "own", False),
+        )
+        self.assertFalse(account.has_usable_password())
+        self.assertTrue(OutboundEmail.objects.filter(to_address=account.email, kind="staff_invitation").exists())
+        self.assertEqual(teacher.notification_email, account.email)  # notifications dans sa boîte, par défaut
+        self.assertTrue(SecurityEvent.objects.filter(kind="admin_user_created", user=account).exists())
+        self.assertTrue(any("invitation est envoyée" in text for text in messages_of(response)))
+
+    def test_voir_les_autres_agendas_si_coche(self):
+        self.client.post(url("teacher_create"), teacher_data(account_all_teachers="on", account_contacts="none"))
+        account = StaffUser.objects.get(email="claire.durand@example.fr")
+        self.assertEqual((account.all_teachers, account.contacts_scope), (True, "none"))
+
+    def test_adresse_obligatoire_et_unique(self):
+        response = self.client.post(url("teacher_create"), teacher_data(account_email=""))
+        self.assertContains(response, "elle sert à créer son compte")
+        StaffUser.objects.create_user(email="claire.durand@example.fr", full_name="Déjà là")
+        response = self.client.post(url("teacher_create"), teacher_data(account_email="Claire.Durand@example.fr"))
+        self.assertContains(response, "Un compte existe déjà avec cette adresse e-mail.")
+        self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+
+    def test_tout_ou_rien_si_l_invitation_echoue(self):
+        from unittest import mock
+
+        with mock.patch("accounts.services.send_invitation", side_effect=RuntimeError("panne")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(url("teacher_create"), teacher_data())
+        self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+        self.assertFalse(StaffUser.objects.filter(email="claire.durand@example.fr").exists())
+
+    def test_fiche_d_un_professeur_sans_compte(self):
+        teacher = make_teacher("Sans Compte")
+        response = self.client.get(url("teacher_edit", pk=teacher.pk))
+        self.assertContains(response, "Ce professeur n'a pas de compte")
+        create = response.context["new_account_url"]
+        self.assertContains(response, "Créer son compte")
+        form = self.client.get(create).context["form"]
+        self.assertEqual(
+            (form.initial["role"], form.initial["teacher"], form.initial["full_name"]),
+            (StaffUser.Role.PROFESSOR, teacher.pk, "Sans Compte"),
+        )
+        self.assertContains(self.client.get(url("teachers")), "Sans compte")
+
+    def test_fiche_d_un_professeur_avec_compte(self):
+        self.client.post(url("teacher_create"), teacher_data())
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        response = self.client.get(url("teacher_edit", pk=teacher.pk))
+        self.assertContains(response, "claire.durand@example.fr")
+        self.assertContains(response, "invitation envoyée")
+        self.assertNotContains(response, "Ce professeur n'a pas de compte")
+
+    def test_preremplissage_ignore_les_valeurs_invalides(self):
+        form = self.client.get(url("user_create") + "?role=dieu&teacher=999999&nom=").context["form"]
+        self.assertNotIn("role", form.initial)
+        self.assertNotIn("teacher", form.initial)
 
 
 class TeacherEditTests(AdminTestCase):

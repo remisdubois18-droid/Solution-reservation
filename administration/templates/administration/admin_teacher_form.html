@@ -28,9 +28,20 @@
         {% include "administration/admin_field.html" with field=form.active %}
       </section>
 
+      {% if not teacher %}
+        <section class="form-section" aria-labelledby="teacher-account-title">
+          <h2 id="teacher-account-title">Compte de l'espace agents</h2>
+          <p>Le professeur reçoit un compte pour voir et gérer ses rendez-vous (confirmer, déplacer, annuler). Il est créé en même temps que le professeur.</p>
+          {% include "administration/admin_field.html" with field=form.account_email %}
+          {% include "administration/admin_field.html" with field=form.account_all_teachers %}
+          {% include "administration/admin_field.html" with field=form.account_contacts %}
+        </section>
+      {% endif %}
+
       <section class="form-section" aria-labelledby="teacher-notify-title">
         <h2 id="teacher-notify-title">Notifications</h2>
         {% include "administration/admin_field.html" with field=form.notification_email %}
+        {% if not teacher %}<p class="form-note">Laissée vide, l'adresse du compte ci-dessus est utilisée.</p>{% endif %}
         {% include "administration/admin_field.html" with field=form.notify_each_event %}
         {% include "administration/admin_field.html" with field=form.notify_daily_digest %}
         {% include "administration/admin_field.html" with field=form.digest_hour %}
@@ -49,6 +60,28 @@
         <div class="button-row">
           <a class="button secondary" href="{% url 'administration:availability' %}?prof={{ teacher.pk }}">Gérer ses disponibilités</a>
         </div>
+      </section>
+
+      <section class="panel panel-padded" aria-labelledby="teacher-account-title">
+        <h2 id="teacher-account-title">Compte de l'espace agents</h2>
+        {% if linked_accounts %}
+          <ul class="action-list">
+            {% for item in linked_accounts %}
+              <li>
+                <div>
+                  <strong>{{ item.account.full_name }}</strong>
+                  <p>{{ item.account.email }} · {% if not item.account.is_active %}compte désactivé{% elif item.invited %}invitation envoyée, mot de passe pas encore choisi{% else %}compte actif{% endif %}</p>
+                </div>
+                <a class="button secondary" href="{% url 'administration:user_edit' pk=item.account.pk %}">Voir le compte<span class="sr-only"> de {{ item.account.full_name }}</span></a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p><strong>Ce professeur n'a pas de compte</strong>&nbsp;: il ne peut ni voir ni gérer ses rendez-vous (confirmer, déplacer, annuler).</p>
+          <div class="button-row">
+            <a class="button" href="{{ new_account_url }}">Créer son compte</a>
+          </div>
+        {% endif %}
       </section>
 
       <section class="panel panel-padded" aria-labelledby="teacher-links-title">
