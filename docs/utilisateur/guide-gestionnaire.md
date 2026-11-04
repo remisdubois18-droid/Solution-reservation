@@ -52,6 +52,14 @@ professeur n'a jamais été averti. La famille confirme ensuite le nouvel horair
 réservations : liste « Réservations », filtre **Statut → « En attente de confirmation »**. La présence ne se note
 qu'une fois la réservation confirmée.
 
+Un rendez-vous **déjà commencé** dont la présence n'est pas renseignée (« À renseigner ») peut encore être annulé (par
+exemple une famille qui avait prévenu par téléphone). La page propose alors d'abord **« Indiquer « Absent » »** si
+l'élève n'est simplement pas venu, et la case **« Prévenir la famille par e-mail »** y est décochée : l'e-mail
+d'annulation l'inviterait à choisir un autre créneau. Cochez-la si vous voulez quand même la prévenir.
+
+Le professeur est prévenu par e-mail (s'il l'a demandé). Pour un déplacement **vers un autre professeur**, celui qui
+perd le rendez-vous reçoit « Rendez-vous retiré de votre agenda » et l'autre « Nouveau rendez-vous dans votre agenda ».
+
 Si le site affiche **« Ce rendez-vous a été modifié entre-temps »**, c'est qu'un collègue ou la famille l'a modifié
 pendant que votre page était ouverte : rien n'a été écrasé, vérifiez la version à jour puis recommencez.
 
@@ -96,13 +104,17 @@ Ouvrez le rendez-vous, rubrique **« Lien personnel de la famille »** :
 - **« Révoquer le lien personnel »** : l'ancien lien (dans l'e-mail de confirmation) ne fonctionne plus. Cochez
   l'option d'envoi pour que la famille reçoive **un nouveau lien** par e-mail.
 - Si le lien est déjà révoqué : **« Envoyer un nouveau lien »**.
+- Un lien révoqué **sans** nouvel envoi le reste : un déplacement ou une annulation ne le recrée pas. La famille est
+  prévenue sans lien (l'e-mail l'invite à contacter le conservatoire) ; une réservation en attente de confirmation ne
+  reçoit rien. Envoyez un nouveau lien quand la situation est réglée.
 
 Avant d'envoyer, assurez-vous de parler à la bonne personne (l'adresse e-mail du rendez-vous doit être la sienne).
 
 ### Une famille ne reçoit pas ses e-mails
 
 Vérifiez l'adresse (corrigez-la si elle est fausse, avec le droit « coordonnées »), demandez de regarder dans les
-indésirables, puis envoyez un nouveau lien. Pour une réservation **en attente de confirmation**, la correction de
+indésirables, puis envoyez un nouveau lien. Une fois l'adresse corrigée, plus aucun e-mail en attente ne part vers
+l'ancienne adresse : la nouvelle reçoit la confirmation et un nouveau lien. Pour une réservation **en attente de confirmation**, la correction de
 l'adresse ou le nouveau lien envoie une nouvelle **demande de confirmation** ; si l'échéance est trop proche, annulez la
 réservation en attente et saisissez le rendez-vous vous-même (une saisie par un agent est toujours confirmée). Si tous les e-mails sont concernés, prévenez l'administrateur : il voit la
 file des e-mails (rubrique « E-mails » de l'administration).

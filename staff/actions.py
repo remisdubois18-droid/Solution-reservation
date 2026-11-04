@@ -21,6 +21,7 @@ from django.views.decorators.http import require_http_methods
 from core import access_log, security, timeutils
 from core.models import Booking, PersonalLink, SiteSettings
 from core.permissions import can_edit_contacts
+from core.services import tokens
 from core.services.booking import (
     Actor,
     BookingError,
@@ -240,7 +241,24 @@ def booking_move(request, pk):
                 messages.error(request, error.message)
                 return redirect(detail_url(booking.pk, next_url))
             log_action(request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id)
-            messages.success(request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail.")
+            if not tokens.links_revoked(moved):
+                messages.success(request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail.")
+            elif moved.status == Booking.Status.PENDING:
+                # Lien révoqué par un agent : il n'est pas recréé (audit bugs-fonctionnels#6), et une demande de
+                # confirmation sans lien ne servirait à rien.
+                messages.success(
+                    request,
+                    "Le rendez-vous a été déplacé. La famille n'a plus de lien personnel actif\u00a0: aucun e-mail ne "
+                    "lui est envoyé. Pour qu'elle puisse confirmer, envoyez-lui un nouveau lien depuis la fiche du "
+                    "rendez-vous.",
+                )
+            else:
+                messages.success(
+                    request,
+                    "Le rendez-vous a été déplacé. La famille en est informée par e-mail, sans lien personnel (son "
+                    "lien a été révoqué)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
+                    "lien\u00a0» sur la fiche du rendez-vous.",
+                )
             return finish(request, booking.pk, next_url)
         # Formulaire invalide (créneau non choisi) : on réaffiche la page avec les erreurs.
         source = request.POST
@@ -307,6 +325,10 @@ def booking_cancel(request, pk):
     # Réservation en attente de confirmation par e-mail : l'adresse n'est pas vérifiée, personne n'est prévenu
     # (core.services.booking._apply_cancel), la case « prévenir la famille » n'est donc pas proposée.
     pending = booking.status == Booking.Status.PENDING
+    # Rendez-vous déjà commencé (présence « À renseigner ») : l'annulation reste possible (famille qui avait prévenu
+    # par téléphone, enregistrée après coup), mais l'e-mail « choisissez un autre créneau » n'est plus envoyé par
+    # défaut, et la page propose plutôt « Absent » (audit bugs-fonctionnels#9).
+    started = booking.starts_at <= timeutils.now()
 
     if request.method == "POST":
         limited = too_many_actions(request)
@@ -337,7 +359,7 @@ def booking_cancel(request, pk):
             messages.success(request, text + (" La famille a été prévenue par e-mail." if notify else ""))
             return finish(request, booking.pk, next_url)
     else:
-        form = CancelForm(initial={"version": booking.version, "prevenir": True})
+        form = CancelForm(initial={"version": booking.version, "prevenir": not started})
 
     context = {
         "nav_section": nav_section_for(next_url),
@@ -348,6 +370,7 @@ def booking_cancel(request, pk):
         "next_url": next_url,
         "detail_url": detail_url(booking.pk, next_url),
         "pending": pending,
+        "started": started,
     }
     return render(request, "staff/booking_cancel.html", context)
 

@@ -5,6 +5,19 @@
 {% block staff_content %}
   {% include "staff/_booking_summary.html" %}
   {% include "staff/_error_summary.html" %}
+  {% if started and not pending %}
+    <section class="panel panel-padded mb12" aria-labelledby="cancel-absent-title">
+      <h2 id="cancel-absent-title">Ce rendez-vous a déjà commencé</h2>
+      <p>Si l'élève n'est pas venu, indiquez plutôt «&nbsp;Absent&nbsp;»&nbsp;: le rendez-vous reste dans l'agenda et dans les rapports de présence.</p>
+      <form method="post" action="{% url 'staff:booking_attendance' booking_id %}" class="button-row">
+        {% csrf_token %}
+        <input type="hidden" name="version" value="{{ form.version.value }}">
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        <button class="button secondary" type="submit" name="statut" value="absent">Indiquer «&nbsp;Absent&nbsp;»</button>
+      </form>
+      <p class="subtle mb0">Si la famille avait prévenu de son absence, vous pouvez annuler ci-dessous. La case «&nbsp;Prévenir la famille&nbsp;» est décochée&nbsp;: l'e-mail l'inviterait à choisir un autre créneau.</p>
+    </section>
+  {% endif %}
   <form class="panel panel-padded" method="post" action="{% url 'staff:booking_cancel' booking_id %}">
     {% csrf_token %}
     {{ form.version }}
