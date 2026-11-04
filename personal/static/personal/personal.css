@@ -1,6 +1,6 @@
 /* Rendevo — pages du lien personnel des familles.
  *
- * Complète core/static/resco/css/app.css : mêmes variables, mêmes composants
+ * Complète la feuille de style commune : mêmes variables, mêmes composants
  * (panneaux, boutons, bande de jours, créneaux…). On ne fait ici qu'agrandir
  * les textes et les cibles tactiles (au moins 44 px) pour ces pages, que les
  * familles consultent souvent sur téléphone, et adapter la bande de jours
@@ -96,7 +96,7 @@
   text-transform:none;
   font-size:17px;
 }
-/* Même bande des jours que la réservation (public/public.css) : liste de sept jours sur une ligne, nombre de
+/* Même bande des jours que la réservation : liste de sept jours sur une ligne, nombre de
    créneaux libres sous chaque jour, « – » en pointillés pour un jour sans créneau (pas un lien), sans opacité
    réduite (le contraste du texte reste suffisant). */
 .personal-page main .week-strip {

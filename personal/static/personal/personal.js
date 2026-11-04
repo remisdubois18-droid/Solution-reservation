@@ -2,7 +2,7 @@
  * Les pages fonctionnent sans ce script ; il ne fait qu'aider les personnes
  * qui naviguent au clavier ou avec un lecteur d'écran, et reprendre la saisie
  * de l'élève quand la famille choisit un autre créneau après une réservation
- * non confirmée à temps (même mémoire que public/static/public/form.js, dans
+ * non confirmée à temps (même mémoire que le formulaire de réservation, dans
  * l'onglet seulement, 30 minutes au plus).
  */
 (function () {
