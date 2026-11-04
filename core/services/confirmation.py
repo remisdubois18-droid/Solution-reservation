@@ -70,6 +70,26 @@ def deadline_for(now, starts_at, settings):
     return min(now + dt.timedelta(minutes=settings.confirmation_minutes), starts_at)
 
 
+# Délai minimal laissé à la nouvelle adresse quand la famille corrige la sienne (voir deadline_after_correction).
+CORRECTION_GRACE_MINUTES = 30
+
+
+def deadline_after_correction(booking, now, settings):
+    """Échéance d'une réservation en attente dont la FAMILLE vient de corriger l'adresse (page « merci »).
+
+    L'échéance d'origine est gardée : redonner le délai entier à chaque correction laissait un créneau bloqué sans
+    confirmation jusqu'à trois fois le délai réglé (relecture du correctif ux-familles#2). Si elle est trop proche
+    pour que le nouvel e-mail arrive et soit lu, la nouvelle adresse a droit à un délai court (CORRECTION_GRACE_MINUTES,
+    ou le délai réglé s'il est plus court), jamais au-delà du début du rendez-vous. Une correction faite par un agent
+    garde la règle habituelle (deadline_for : délai entier).
+    """
+    if booking.confirm_by is None:
+        return deadline_for(now, booking.starts_at, settings)
+    grace = min(settings.confirmation_minutes, CORRECTION_GRACE_MINUTES)
+    floor = min(now + dt.timedelta(minutes=grace), booking.starts_at)
+    return max(booking.confirm_by, floor)
+
+
 def queue_request(booking, key_suffix):
     """Met en file l'e-mail de demande de confirmation (lien personnel, échéance, rien de ce qu'a saisi la famille)."""
     token = tokens.current_token(booking)

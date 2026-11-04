@@ -73,6 +73,18 @@ class CorrectionRefused(BookingError):
     message = "L'adresse ne peut plus être corrigée en ligne. Contactez le conservatoire."
 
 
+class EmailAlreadyVerified(CorrectionRefused):
+    """L'adresse a déjà été prouvée (réservation confirmée depuis le lien reçu) : la famille ne la corrige plus seule.
+
+    Relecture du correctif ux-familles#2 : sans ce refus, la page « merci » restée ouverte permettait, après la
+    confirmation, de basculer la réservation vers une adresse jamais vérifiée (confirmation par e-mail contournée, ou
+    rendez-vous d'un mineur repris depuis un ordinateur partagé).
+    """
+
+    code = "email_verified"
+    message = "Cette adresse a déjà été vérifiée. Pour la changer, contactez le conservatoire."
+
+
 class AddressBlocked(BookingError):
     """Adresse ou domaine de la liste de blocage (EF-24). Le message ne dit pas que l'adresse est bloquée."""
 
@@ -467,14 +479,33 @@ def cancel_booking(*, booking_id, expected_version, actor, reason="", notify_fam
         return _apply_cancel(booking, actor, reason, now, notify_family=notify_family)
 
 
+# Clé d'idempotence des réservations refaites depuis le lien d'une réservation expirée (rebook_after_expiry).
+REBOOK_KEY_PREFIX = "rebook-"
+
+
+def rebookings_of(booking):
+    """Réservations refaites depuis le lien de cette réservation expirée, la plus récente d'abord."""
+    key = f"{REBOOK_KEY_PREFIX}{booking.pk}"
+    return (
+        Booking.objects.select_related("teacher")
+        .filter(Q(idempotency_key=key) | Q(idempotency_key__startswith=f"{key}-"))
+        .order_by("-created_at", "-pk")
+    )
+
+
 def rebook_after_expiry(*, booking_id, now=None):
     """« Réserver de nouveau ce créneau » depuis le lien d'une réservation annulée faute de confirmation.
 
-    Renvoie (nouvelle réservation, créée ?). Mêmes élève, adresse et créneau, sans rien ressaisir. Ouvrir le lien
+    Renvoie (réservation, créée ?). Mêmes élève, adresse et créneau, sans rien ressaisir. Ouvrir le lien
     reçu à cette adresse vient de prouver qu'elle fonctionne : la nouvelle réservation est donc confirmée tout de
     suite (e-mail de confirmation avec un nouveau lien, professeur prévenu). Toutes les règles d'une réservation en
-    ligne s'appliquent (créneau libre et revérifié, liste de blocage, plafond par adresse). Rejouée (double clic),
-    elle renvoie la même réservation (clé d'idempotence propre à l'ancienne réservation).
+    ligne s'appliquent (créneau libre et revérifié, liste de blocage, plafond par adresse).
+    - Une réservation déjà refaite depuis ce lien et toujours active (double clic, ancien e-mail rouvert) est
+      renvoyée telle quelle, avec « créée ? » faux, même si elle a été déplacée depuis.
+    - Si la dernière réservation refaite a été annulée, une nouvelle est créée, avec une clé suffixée par un
+      compteur (relecture du correctif ux-familles#7 : la clé unique renvoyait la réservation annulée, et la page
+      annonçait « réservé et confirmé » alors que rien n'était réservé). Deux envois simultanés calculent la même
+      clé : un seul crée la réservation.
     L'ancienne réservation, annulée, n'est que lue (jamais verrouillée) : create_booking prend le verrou du
     professeur, et l'ordre « professeur puis rendez-vous » est ainsi respecté.
     """
@@ -488,6 +519,10 @@ def rebook_after_expiry(*, booking_id, now=None):
         or confirmation.outcome_of(old) != confirmation.EXPIRED
     ):
         raise InvalidStatus()
+    previous = list(rebookings_of(old))
+    if previous and previous[0].status != Booking.Status.CANCELLED:
+        return previous[0], False
+    key = f"{REBOOK_KEY_PREFIX}{old.pk}" + (f"-{len(previous) + 1}" if previous else "")
     return create_booking(
         teacher_id=old.teacher_id,
         starts_at=old.starts_at,
@@ -499,7 +534,7 @@ def rebook_after_expiry(*, booking_id, now=None):
             class_name=old.class_name,
             phone=old.phone,
         ),
-        idempotency_key=f"rebook-{old.pk}",
+        idempotency_key=key,
         actor=Actor.family(),
         now=now,
         email_verified=True,
@@ -625,8 +660,12 @@ def notify_teachers_of_bulk(*, operation_id, booking_ids, reason, actor=None):
         )
 
 
-def update_booking(*, booking_id, expected_version, actor, changes, allow_contacts):
-    """Modifie les informations de l'élève (et les coordonnées si l'agent y est habilité)."""
+def update_booking(*, booking_id, expected_version, actor, changes, allow_contacts, keep_deadline=False):
+    """Modifie les informations de l'élève (et les coordonnées si l'agent y est habilité).
+
+    `keep_deadline` (correction d'adresse par la famille) : une réservation en attente garde son échéance de
+    confirmation (confirmation.deadline_after_correction) au lieu de recevoir le délai entier.
+    """
     with transaction.atomic():
         booking = _lock(booking_id)
         _check_version(booking, expected_version)
@@ -656,7 +695,11 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
             if booking.status == Booking.Status.PENDING:
                 # Idem pour une demande de confirmation pas encore partie ; la nouvelle adresse a droit au délai entier.
                 confirmation.cancel_queued_requests(booking)
-                booking.confirm_by = confirmation.deadline_for(timeutils.now(), booking.starts_at, SiteSettings.load())
+                site_settings = SiteSettings.load()
+                if keep_deadline:
+                    booking.confirm_by = confirmation.deadline_after_correction(booking, timeutils.now(), site_settings)
+                else:
+                    booking.confirm_by = confirmation.deadline_for(timeutils.now(), booking.starts_at, site_settings)
                 booking.save(update_fields=["confirm_by", "updated_at"])
             # Nouvelle adresse : on lui envoie la confirmation (ou la demande de confirmation) et un nouveau lien.
             tokens.issue_link(booking)
@@ -668,6 +711,23 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
 MAX_FAMILY_EMAIL_CORRECTIONS = 2
 
 
+def family_email_verified(booking):
+    """Vrai si l'adresse de cette réservation est déjà prouvée : la famille ne peut plus la corriger seule.
+
+    - confirmée par la famille depuis le lien reçu (confirmed_at) ;
+    - soumise à la confirmation puis confirmée par un agent (statut confirmé, échéance renseignée) ;
+    - refaite depuis le lien d'une réservation expirée (rebook_after_expiry : le lien ouvert prouvait l'adresse).
+    Une réservation qui n'a jamais demandé de confirmation reste corrigeable pendant que la page « merci » est
+    consultable (30 minutes, 10 dans la version intégrée).
+    """
+    return (
+        booking.confirmed_at is not None
+        or (booking.confirm_by is not None and booking.status == Booking.Status.CONFIRMED)
+        or (booking.idempotency_key or "").startswith(REBOOK_KEY_PREFIX)
+    )
+
+
+
 def correct_family_email(*, booking_id, expected_version, new_email, now=None):
     """La famille corrige l'adresse e-mail mal tapée, depuis la page « merci » (audit ux-familles#2).
 
@@ -675,8 +735,11 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
     (session ou jeton signé et court), pendant quelques minutes : c'est la même personne qui a saisi l'adresse.
     - Mêmes refus qu'une réservation : liste de blocage, plafond de rendez-vous à venir par adresse (s'il est réglé).
     - Au plus MAX_FAMILY_EMAIL_CORRECTIONS corrections par réservation (compte durable, dans l'historique).
+    - Jamais une adresse déjà prouvée (family_email_verified, EmailAlreadyVerified) : une fois la réservation
+      confirmée depuis le lien reçu, seul le conservatoire peut changer l'adresse.
     - Les e-mails pas encore partis vers l'ancienne adresse sont retirés ; l'ancien lien personnel est révoqué ; la
       nouvelle adresse reçoit la confirmation (ou la demande de confirmation) avec un nouveau lien (update_booking).
+      Une réservation en attente garde son échéance (au plus un délai court de plus, deadline_after_correction).
     - L'ancienne adresse reçoit un court avis, sans nom ni horaire : si quelqu'un d'autre a changé l'adresse depuis
       un ordinateur partagé, la famille le saura et pourra appeler le conservatoire.
     """
@@ -694,6 +757,8 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
             or booking.starts_at <= now
         ):
             raise InvalidStatus()
+        if family_email_verified(booking):
+            raise EmailAlreadyVerified()
         old_email = booking.email
         if new_email == old_email:
             return booking, False
@@ -718,6 +783,7 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
             actor=actor,
             changes={"email": new_email},
             allow_contacts=True,
+            keep_deadline=True,
         )
         mail.enqueue(
             "family_email_changed",

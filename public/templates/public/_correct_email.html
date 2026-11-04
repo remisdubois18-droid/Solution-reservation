@@ -1,11 +1,14 @@
 {% comment %}
 « Corriger l'adresse e-mail » des pages « merci » (public/views_correction.py). Bloc repliable : il ne gêne pas la
 famille dont l'adresse est juste, et fonctionne sans JavaScript. Variables : booking, correction_form,
-correction_open, correction_notice, correction_notice_ok, embed_token, is_embed.
+correction_open, correction_notice, correction_notice_ok, correction_allowed, embed_token, is_embed.
+Adresse déjà prouvée (réservation confirmée depuis le lien reçu) : correction_allowed est faux, le bloc n'est plus
+proposé ; seul le message d'un envoi refusé reste affiché.
 {% endcomment %}
 {% if correction_notice %}
   <div class="{% if correction_notice_ok %}inline-notice{% else %}inline-warning{% endif %}" role="status" tabindex="-1" data-focus-on-load>{{ correction_notice }}</div>
 {% endif %}
+{% if correction_allowed %}
 <details class="correct-email"{% if correction_open %} open{% endif %}>
   <summary>Ce n'est pas la bonne adresse&nbsp;? Corriger l'adresse e-mail</summary>
   <form method="post" action="{% url 'public:correct_email' %}" class="correct-email-form" novalidate>
@@ -26,3 +29,4 @@ correction_open, correction_notice, correction_notice_ok, embed_token, is_embed.
     <button class="button secondary" type="submit">Corriger l'adresse et renvoyer l'e-mail</button>
   </form>
 </details>
+{% endif %}

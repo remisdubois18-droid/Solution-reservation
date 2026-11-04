@@ -5,6 +5,8 @@ acceptée, impossible à corriger, « réservé par une autre personne »), qual
 côté familles puis refusé à l'agent).
 """
 
+from datetime import timedelta
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from django.core.exceptions import ValidationError
@@ -12,7 +14,8 @@ from django.test import Client, SimpleTestCase
 
 from core import timeutils
 from core.models import BlockedEmail, Booking, BookingEvent, OutboundEmail, PersonalLink
-from core.services import tokens
+from core.services import confirmation, tokens
+from core.services.booking import EmailAlreadyVerified, correct_family_email, family_email_verified
 from core.validators import check_no_contact_details, check_person_name, clean_phone, suggest_email
 from public.forms import BookingForm
 from staff.forms import StudentForm
@@ -379,3 +382,91 @@ class PendingEmailCorrectionTests(EmailCorrectionMixin, PublicTestCase):
                 kind="family_confirm_request", to_address="parent@gmial.con", status=OutboundEmail.Status.PENDING
             ).exists()
         )
+
+    def test_echeance_d_origine_gardee_apres_correction(self):
+        """Une correction ne redonne pas le délai entier : le créneau ne reste pas bloqué trois fois plus longtemps."""
+        self.site.confirmation_minutes = 1440
+        self.site.save()
+        booking, response = self.book()
+        deadline = booking.confirm_by
+        self.assertIn("corrigee", self.correct(self.page(response), "parent@gmail.com")["Location"])
+        booking.refresh_from_db()
+        self.assertEqual(booking.confirm_by, deadline)
+        # Échéance trop proche pour lire le nouvel e-mail : un délai court, jamais le délai entier.
+        Booking.objects.filter(pk=booking.pk).update(confirm_by=timeutils.now() + timedelta(minutes=5))
+        self.assertIn("corrigee", self.correct(self.page(response), "parent2@gmail.com")["Location"])
+        booking.refresh_from_db()
+        remaining = booking.confirm_by - timeutils.now()
+        self.assertGreater(remaining, timedelta(minutes=25))
+        self.assertLessEqual(remaining, timedelta(minutes=30))
+
+    def test_adresse_deja_verifiee_plus_corrigeable(self):
+        """Relecture : une fois la réservation confirmée depuis le lien reçu, la page « merci » restée ouverte ne permet
+        plus de basculer vers une adresse jamais vérifiée."""
+        booking, response = self.book()
+        stale = self.page(response)
+        self.assertShows(stale, "Corriger l'adresse e-mail")
+        # La famille confirme depuis son téléphone.
+        _, outcome = confirmation.confirm(booking_id=booking.pk)
+        self.assertEqual(outcome, confirmation.CONFIRMED)
+        links = list(PersonalLink.objects.filter(booking=booking, revoked_at__isnull=True))
+        mails = OutboundEmail.objects.count()
+        shown = self.page(response)
+        self.assertShows(shown, "Votre réservation est enregistrée")
+        self.assertNotShows(shown, "Corriger l'adresse e-mail")
+        self.assertNotIn("corriger-adresse", shown.content.decode())
+        # Envoi depuis la page restée ouverte avant la confirmation : refusé, avec quoi faire.
+        answer = self.correct(stale, "inconnu@exemple.org")
+        self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["adresse"], ["verifiee"])
+        refused = self.client.get(answer["Location"])
+        self.assertShows(refused, "Cette adresse a déjà été vérifiée")
+        self.assertShows(refused, "contactez le conservatoire")
+        booking.refresh_from_db()
+        self.assertEqual((booking.email, booking.status), ("parent@gmial.con", Booking.Status.CONFIRMED))
+        self.assertEqual(OutboundEmail.objects.count(), mails)
+        self.assertEqual(list(PersonalLink.objects.filter(booking=booking, revoked_at__isnull=True)), links)
+
+    def test_page_plus_prolongee_une_fois_confirmee(self):
+        """La page reste consultable jusqu'à l'échéance tant que la réservation attend, plus après sa confirmation."""
+        self.site.confirmation_minutes = 1440
+        self.site.save()
+        booking, response = self.book()
+        stale = self.page(response)
+        later = timeutils.now().timestamp() + 31 * 60
+        with mock.patch("django.core.signing.time.time", return_value=later):
+            self.assertShows(self.page(response), "Vérifiez votre boîte e-mail")
+        confirmation.confirm(booking_id=booking.pk)
+        with mock.patch("django.core.signing.time.time", return_value=later):
+            self.assertShows(self.page(response), "Cette page n'est plus disponible")
+            answer = self.correct(stale, "inconnu@exemple.org")
+        self.assertShows(answer, "Cette page n'est plus disponible")
+        self.assertEqual(Booking.objects.get().email, "parent@gmial.con")
+
+
+class EmbedPendingEmailCorrectionTests(PendingEmailCorrectionTests):
+    """Mêmes règles dans la version intégrée (jeton signé de l'adresse, sans cookie)."""
+
+    base = "/integre"
+
+
+class FamilyEmailServiceTests(PublicTestCase):
+    """Règles du service, quel que soit l'écran : une adresse prouvée ne se corrige pas en ligne."""
+
+    def test_reservation_confirmee_par_la_famille_refusee(self):
+        self.site.require_email_confirmation = True
+        self.site.save()
+        self.assertEqual(self.post_booking().status_code, 302)
+        booking = Booking.objects.get()
+        booking, _ = confirmation.confirm(booking_id=booking.pk)
+        with self.assertRaises(EmailAlreadyVerified):
+            correct_family_email(booking_id=booking.pk, expected_version=booking.version, new_email="x@gmail.com")
+        self.assertTrue(family_email_verified(booking))
+
+    def test_reservation_sans_confirmation_reste_corrigeable(self):
+        self.assertEqual(self.post_booking().status_code, 302)
+        booking = Booking.objects.get()
+        self.assertFalse(family_email_verified(booking))
+        booking, changed = correct_family_email(
+            booking_id=booking.pk, expected_version=booking.version, new_email="x@gmail.com"
+        )
+        self.assertTrue(changed)

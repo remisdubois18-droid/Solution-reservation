@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from django.core import signing
 
 from core import security
+from core.models import Booking
 
 # --- Limitation de débit (par adresse IP réelle) ------------------------------
 # Chaque valeur est une constante nommée pour être facile à ajuster.
@@ -186,12 +187,23 @@ def page_open(since, window, booking, now=None):
 
     `since` : instant de la réservation (session) ou d'émission du jeton (version intégrée) ; `window` : durée
     ordinaire (SESSION_MAX_AGE ou SUCCESS_TOKEN_MAX_AGE). Une réservation soumise à la confirmation par e-mail reste
-    consultable jusqu'à son échéance plus AFTER_DEADLINE, pour que la famille sache où elle en est.
+    consultable jusqu'à son échéance plus AFTER_DEADLINE, pour que la famille sache où elle en est, mais SEULEMENT tant
+    qu'elle n'est pas confirmée : en attente, ou annulée sans avoir été confirmée (page « délai dépassé »). Une fois
+    confirmée, la fenêtre ordinaire s'applique de nouveau (relecture du correctif ux-familles#2 : la page restée
+    ouverte sur un ordinateur partagé permettait, jusqu'à 24 h 30 plus tard, de changer l'adresse déjà prouvée).
     """
     now = time.time() if now is None else now
     if now - since <= window:
         return True
-    return booking.confirm_by is not None and now <= booking.confirm_by.timestamp() + AFTER_DEADLINE
+    return awaiting_confirmation(booking) and now <= booking.confirm_by.timestamp() + AFTER_DEADLINE
+
+
+def awaiting_confirmation(booking):
+    """Vrai si la réservation attend (ou attendait, avant l'échéance) la confirmation de la famille, sans l'avoir eue.
+
+    Confirmée par la famille ou par un agent : faux.
+    """
+    return booking.never_confirmed and booking.status in (Booking.Status.PENDING, Booking.Status.CANCELLED)
 
 
 # ---------------------------------------------------------------------------

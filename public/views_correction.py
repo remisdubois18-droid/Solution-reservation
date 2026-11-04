@@ -6,6 +6,9 @@ votre boîte e-mail ») propose donc de corriger l'adresse, pendant qu'elle est 
 vient de réserver : la réservation est retrouvée comme pour la page elle-même (session ou jeton signé), jamais par
 sa référence.
 
+Une adresse déjà prouvée (réservation confirmée depuis le lien reçu, voir family_email_verified) ne se corrige plus
+en ligne : le bloc n'est plus affiché, et un envoi tardif est refusé avec les coordonnées du conservatoire.
+
 Comme le nouvel envoi de la demande de confirmation (views_confirmation.py) : POST seulement, contrôle CSRF en page
 autonome, contrôle de l'origine et jeton de la page dans la version intégrable. Limites : RESEND_IP_LIMIT corrections
 par heure et par adresse IP, le compteur d'envois par adresse destinataire (partagé avec le nouvel envoi), et
@@ -25,9 +28,11 @@ from core.services.booking import (
     AddressBlocked,
     BookingError,
     CorrectionRefused,
+    EmailAlreadyVerified,
     LimitReached,
     VersionConflict,
     correct_family_email,
+    family_email_verified,
 )
 
 from . import protection
@@ -53,6 +58,10 @@ def _correct(request):
     if booking.status not in Booking.UPCOMING_STATUSES:
         # Annulée entre-temps (délai de confirmation dépassé…) : la page « merci » explique où elle en est.
         return HttpResponseRedirect(booking_page_url(request, token=token))
+    if family_email_verified(booking):
+        # Adresse déjà prouvée (réservation confirmée depuis le lien reçu) : seul le conservatoire peut la changer.
+        # Refus avant tout compteur : une page restée ouverte n'entame pas les limites de la famille.
+        return _back(request, "verifiee", token)
     if not security.allow(f"public:correct:ip:{protection._ip(request)}", RESEND_IP_LIMIT, RESEND_IP_WINDOW):
         protection.log_throttled(request, "public_rate_limited", scope="correction_adresse")
         return _back(request, "limite", token)
@@ -67,6 +76,9 @@ def _correct(request):
         booking, changed = correct_family_email(
             booking_id=booking.pk, expected_version=form.cleaned_data["version"], new_email=new_email
         )
+    except EmailAlreadyVerified:
+        # Confirmée entre la lecture de la page et l'enregistrement.
+        return _back(request, "verifiee", token)
     except VersionConflict:
         return _back(request, "conflit", token)
     except (LimitReached, AddressBlocked):

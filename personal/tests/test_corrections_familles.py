@@ -16,7 +16,8 @@ from django.urls import reverse
 from core import timeutils
 from core.models import BlockedEmail, Booking, BookingEvent, OutboundEmail, PersonalLink, SiteSettings
 from core.services import availability, confirmation, tokens
-from core.tests.factories import make_booking, next_weekday
+from core.services.booking import Actor, cancel_booking, update_booking
+from core.tests.factories import make_booking, make_user, next_weekday
 from personal.tests.helpers import PersonalTestCase, hidden_value, messages_of
 
 
@@ -240,6 +241,62 @@ class RebookTests(PersonalTestCase):
     def test_get_ne_reserve_rien(self):
         self.assertEqual(self.client.get(reverse("personal:rebook")).status_code, 405)
         self.assertEqual(Booking.objects.count(), 1)
+
+    def test_ancien_lien_annonce_la_reservation_refaite(self):
+        """Relecture : l'ancien e-mail rouvert disait « Ce créneau n'est plus disponible » (la famille l'occupait)."""
+        self.rebook()
+        new = Booking.objects.exclude(pk=self.booking.pk).get()
+        page = self.open_link()
+        self.assertContains(page, "Vous avez déjà réservé de nouveau")
+        self.assertContains(page, new.reference)
+        self.assertNotContains(page, "Ce créneau n'est plus disponible")
+        self.assertNotContains(page, "Réserver de nouveau ce créneau")
+        self.assertNotContains(page, "Choisir un autre créneau")
+        self.assertContains(page, "Voir ce rendez-vous")
+        response = self.rebook()  # bouton « Voir ce rendez-vous »
+        shown = " ".join(messages_of(response))
+        self.assertIn(f"Vous avez déjà réservé de nouveau (référence {new.reference})", shown)
+        self.assertNotIn("réservé et confirmé", shown)
+        self.assertContains(response, new.reference)
+        self.assertEqual(Booking.objects.exclude(pk=self.booking.pk).count(), 1)
+
+    def test_reservation_refaite_puis_annulee(self):
+        """Relecture : le second clic annonçait « réservé et confirmé » en renvoyant la réservation annulée."""
+        self.rebook()
+        new = Booking.objects.exclude(pk=self.booking.pk).get()
+        cancel_booking(booking_id=new.pk, expected_version=new.version, actor=Actor.family())
+        page = self.open_link()
+        self.assertContains(page, "puis cette réservation a été annulée")
+        self.assertContains(page, "Réserver de nouveau ce créneau")
+        response = self.rebook()
+        third = Booking.objects.exclude(pk__in=[self.booking.pk, new.pk]).get()
+        self.assertEqual((third.status, third.starts_at), (Booking.Status.CONFIRMED, self.start))
+        self.assertIn("Votre rendez-vous est réservé et confirmé", " ".join(messages_of(response)))
+        self.assertContains(response, third.reference)
+        self.assertTrue(OutboundEmail.objects.filter(kind="family_confirmation", booking=third).exists())
+        self.assertEqual(
+            Booking.objects.filter(starts_at=self.start, status__in=Booking.UPCOMING_STATUSES).count(), 1
+        )
+        # Un double clic ne crée rien de plus.
+        self.rebook()
+        self.assertEqual(Booking.objects.count(), 3)
+
+    def test_adresse_changee_par_le_conservatoire(self):
+        """L'ancien lien ne mène pas à la réservation refaite si le conservatoire en a changé l'adresse."""
+        self.rebook()
+        new = Booking.objects.exclude(pk=self.booking.pk).get()
+        update_booking(
+            booking_id=new.pk, expected_version=new.version, actor=Actor.staff(make_user("manager")),
+            changes={"email": "autre.parent@example.fr"}, allow_contacts=True,
+        )
+        page = self.open_link()
+        self.assertContains(page, "Vous avez déjà réservé de nouveau")
+        self.assertNotContains(page, "Voir ce rendez-vous")
+        old_link = self.client.session["personal_link_id"]
+        response = self.rebook()
+        self.assertIn("utilisez le lien reçu dans son e-mail de confirmation", " ".join(messages_of(response)))
+        self.assertEqual(self.client.session["personal_link_id"], old_link)
+        self.assertNotContains(response, "autre.parent")
 
 
 class MoveCalendarTests(PersonalTestCase):

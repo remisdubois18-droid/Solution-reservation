@@ -27,7 +27,14 @@ from django.views.decorators.http import require_http_methods, require_safe
 from core import antirobot, security, timeutils
 from core.models import Booking, SiteSettings, Teacher
 from core.services import availability as availability_service
-from core.services.booking import AddressBlocked, BookingError, LimitReached, SlotUnavailable, create_booking
+from core.services.booking import (
+    AddressBlocked,
+    BookingError,
+    LimitReached,
+    SlotUnavailable,
+    create_booking,
+    family_email_verified,
+)
 
 from . import planning, protection
 from .forms import BookingForm, EmailCorrectionForm
@@ -579,6 +586,11 @@ EMAIL_CORRECTION_NOTICES = {
         "La réservation a changé entre-temps. Vérifiez l'adresse affichée ci-dessus, puis recommencez si besoin.",
     ),
     "impossible": (False, "Cette adresse ne peut pas être utilisée en ligne. Contactez le conservatoire."),
+    "verifiee": (
+        False,
+        "Cette adresse a déjà été vérifiée\u00a0: la réservation a été confirmée depuis l'e-mail reçu. Pour changer "
+        "d'adresse, contactez le conservatoire en indiquant la référence de la réservation.",
+    ),
 }
 
 
@@ -649,6 +661,8 @@ def correction_context(request, booking, correction_form=None):
     """Contexte commun du formulaire « Corriger l'adresse e-mail » des pages « merci »."""
     notice = EMAIL_CORRECTION_NOTICES.get(request.GET.get("adresse", ""))
     return {
+        # Adresse déjà prouvée : le bloc « Corriger l'adresse e-mail » n'est plus proposé.
+        "correction_allowed": not family_email_verified(booking),
         "correction_form": correction_form or EmailCorrectionForm(initial={"version": booking.version}),
         "correction_open": correction_form is not None,
         "correction_notice_ok": bool(notice and notice[0]),

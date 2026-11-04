@@ -22,7 +22,14 @@ from django.views.decorators.http import require_POST
 from core import security, timeutils
 from core.models import Booking, PersonalLink
 from core.services import availability, confirmation
-from core.services.booking import AddressBlocked, BookingError, LimitReached, SlotUnavailable, rebook_after_expiry
+from core.services.booking import (
+    AddressBlocked,
+    BookingError,
+    LimitReached,
+    SlotUnavailable,
+    rebook_after_expiry,
+    rebookings_of,
+)
 from personal import display
 from personal.views import (
     CHANGE_LIMIT,
@@ -44,6 +51,16 @@ REBOOKED_MESSAGE = (
     "Votre rendez-vous est réservé et confirmé. Un e-mail de confirmation vous a été envoyé avec un nouveau lien "
     "personnel ; gardez-le : il permet de consulter, déplacer ou annuler ce rendez-vous."
 )
+# Réservation déjà refaite depuis ce lien et toujours active (double clic, ancien e-mail rouvert) : on la montre.
+ALREADY_REBOOKED_MESSAGE = (
+    "Vous avez déjà réservé de nouveau (référence {reference}). Voici ce rendez-vous ; gardez l'e-mail de "
+    "confirmation reçu pour lui : son lien permet de le consulter, le déplacer ou l'annuler."
+)
+# … mais elle n'est plus accessible depuis ce lien (adresse changée par le conservatoire, lien remplacé).
+REBOOKED_ELSEWHERE_MESSAGE = (
+    "Vous avez déjà réservé de nouveau (référence {reference}). Pour consulter ce rendez-vous, utilisez le lien reçu "
+    "dans son e-mail de confirmation, ou contactez le conservatoire."
+)
 REBOOK_TAKEN_MESSAGE = "Ce créneau vient d'être pris. Choisissez un autre créneau."
 # Plafond par adresse ou liste de blocage : même message neutre que la réservation en ligne.
 REBOOK_REFUSED_MESSAGE = "Réservation impossible en ligne pour le moment. Contactez le conservatoire."
@@ -61,8 +78,24 @@ def rebook_url(booking, now):
     return f"{url}?{urlencode({'debut': slot.iso})}"
 
 
+def rebooked_link(old, rebooked):
+    """Lien actif de la réservation refaite, si celui de l'ancienne peut y mener (même adresse), sinon None.
+
+    Le lien de l'ancienne réservation prouve l'adresse qui l'a reçu : il ne donne accès à la nouvelle que si elle
+    porte toujours cette adresse (le conservatoire a pu la changer, ce qui retire l'accès à l'ancienne adresse).
+    """
+    if rebooked.email != old.email or rebooked.anonymized_at is not None:
+        return None
+    return PersonalLink.objects.filter(booking=rebooked, revoked_at__isnull=True).order_by("-created_at").first()
+
+
 def unconfirmed_home(request, link):
-    """Page « Mon rendez-vous » d'une réservation jamais confirmée (appelée par personal.views.home)."""
+    """Page « Mon rendez-vous » d'une réservation jamais confirmée (appelée par personal.views.home).
+
+    Délai dépassé et réservation déjà refaite depuis ce lien (relecture du correctif ux-familles#7) : la page
+    l'annonce (référence, date, horaire) au lieu de proposer de nouveau le créneau ou un autre créneau ; si cette
+    nouvelle réservation a été annulée depuis, la page le dit et propose de réserver de nouveau comme d'habitude.
+    """
     booking = link.booking
     now = timeutils.now()
     if booking.status == Booking.Status.PENDING and confirmation.is_overdue(booking, now):
@@ -72,12 +105,17 @@ def unconfirmed_home(request, link):
     if state == confirmation.CANCELLED and cancelled_by_family(booking):
         # Annulée par la famille elle-même avant confirmation : page « Votre réservation est annulée ».
         return redirect("personal:cancelled")
+    rebooked = rebookings_of(booking).first() if state == confirmation.EXPIRED else None
+    rebooked_active = rebooked is not None and rebooked.status != Booking.Status.CANCELLED
     context = {
         "summary": display.booking_summary(booking, now),
         "state": state,
         "deadline": booking.confirm_by,
         "can_cancel": family_can_cancel_pending(booking, now),
-        "rebook_url": rebook_url(booking, now) if state == confirmation.EXPIRED else None,
+        "rebooked": rebooked,
+        "rebooked_active": rebooked_active,
+        "rebooked_reachable": rebooked_active and rebooked_link(booking, rebooked) is not None,
+        "rebook_url": rebook_url(booking, now) if state == confirmation.EXPIRED and not rebooked_active else None,
         "availability_url": reverse("public:availability", kwargs={"teacher_id": booking.teacher_id})
         if booking.teacher.active
         else reverse("public:home"),
@@ -123,7 +161,9 @@ def rebook(request, link):
 
     Audit ux-familles#7 : le bouton menait au formulaire vide (tout ressaisir, puis attendre un nouvel e-mail et
     confirmer encore). La nouvelle réservation passe par core.services.booking (créneau revérifié, liste de blocage,
-    plafond par adresse) ; la session suit ensuite son lien, envoyé aussi par e-mail.
+    plafond par adresse) ; la session suit ensuite son lien, envoyé aussi par e-mail. Réservation déjà refaite et
+    toujours active : la session la rejoint (bouton « Voir ce rendez-vous » de l'ancienne page, double clic) avec un
+    message exact ; si elle porte une autre adresse depuis, la session ne la rejoint pas.
     """
     mismatch = other_booking(request, link)
     if mismatch is not None:
@@ -141,10 +181,17 @@ def rebook(request, link):
     except BookingError:
         # Réservation qui n'est plus « délai dépassé » (anonymisée…) : la page du rendez-vous l'explique.
         return redirect("personal:home")
-    new_link = PersonalLink.objects.filter(booking=booking, revoked_at__isnull=True).order_by("-created_at").first()
-    if new_link is not None:
-        request.session[SESSION_KEY] = new_link.pk
-    if created:
+    new_link = rebooked_link(link.booking, booking)
+    if new_link is None:
+        # Réservation déjà refaite, mais plus accessible depuis ce lien : on le dit, sans changer de rendez-vous.
+        messages.info(request, REBOOKED_ELSEWHERE_MESSAGE.format(reference=booking.reference))
+        return redirect("personal:home")
+    request.session[SESSION_KEY] = new_link.pk
+    if created and booking.status == Booking.Status.CONFIRMED:
         security.log_event("personal_rebook", request, booking=booking.pk, previous=link.booking_id)
-    messages.success(request, REBOOKED_MESSAGE)
+        messages.success(request, REBOOKED_MESSAGE)
+    else:
+        # Déjà refaite (double clic, ancien e-mail rouvert) : la page montre ce rendez-vous tel qu'il est aujourd'hui
+        # (déplacé, passé…), jamais « réservé et confirmé » à tort.
+        messages.info(request, ALREADY_REBOOKED_MESSAGE.format(reference=booking.reference))
     return redirect("personal:home")

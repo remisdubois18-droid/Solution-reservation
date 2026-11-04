@@ -6,6 +6,8 @@ Réservation en ligne soumise à la confirmation par e-mail et pas (ou plus) con
 (personal/views_confirmation.py). `state` : « pending » (en attente), « expired » (délai dépassé) ou
 « cancelled » (annulée par le conservatoire avant confirmation). En attente, le bouton « Confirmer ma réservation »
 vient juste après l'échéance, avant le récapitulatif : il est visible à l'ouverture du lien, même sur téléphone.
+Délai dépassé et réservation déjà refaite depuis ce lien (`rebooked_active`) : la page l'annonce et propose « Voir ce
+rendez-vous » au lieu de « Réserver de nouveau » ou d'un autre créneau.
 {% endcomment %}
 <div class="page personal-layout">
   <div class="page-heading">
@@ -56,10 +58,23 @@ vient juste après l'échéance, avant le récapitulatif : il est visible à l'o
           <div class="inline-warning" role="note">
             Le délai pour confirmer cette réservation est dépassé (il fallait la confirmer avant le {{ deadline|local_day }} à {{ deadline|local_time }}). Elle a été annulée et son créneau a été libéré.
           </div>
-          {% if rebook_url %}
+          {% if rebooked_active %}
+            <div class="inline-notice" role="note">
+              Vous avez déjà réservé de nouveau&nbsp;: référence <strong>{{ rebooked.reference }}</strong>, le {{ rebooked.starts_at|local_day }} à {{ rebooked.starts_at|local_time }} avec {{ rebooked.teacher.display_name }}.
+            </div>
+            {% if rebooked_reachable %}
+              <p class="subtle">Pour consulter, déplacer ou annuler ce rendez-vous, utilisez le lien reçu dans le nouvel e-mail de confirmation, ou le bouton «&nbsp;Voir ce rendez-vous&nbsp;».</p>
+            {% else %}
+              <p class="subtle">Pour consulter ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation, ou contactez le conservatoire.</p>
+              {% include "personal/_contact.html" %}
+            {% endif %}
+          {% elif rebook_url %}
             <p class="subtle">Bonne nouvelle&nbsp;: ce créneau est encore libre. Vous pouvez le réserver de nouveau en un clic, sans rien ressaisir&nbsp;: la réservation sera confirmée tout de suite, et vous recevrez un e-mail avec un nouveau lien personnel.</p>
           {% else %}
             <p class="subtle">Ce créneau n'est plus disponible. Vous pouvez choisir un autre créneau&nbsp;: les informations de l'élève seront déjà remplies.</p>
+          {% endif %}
+          {% if rebooked and not rebooked_active %}
+            <p class="subtle">Vous aviez déjà réservé de nouveau (référence {{ rebooked.reference }}), puis cette réservation a été annulée.</p>
           {% endif %}
         {% else %}
           <div class="inline-warning" role="note">Cette réservation a été annulée par le conservatoire avant d'avoir été confirmée.</div>
@@ -68,7 +83,15 @@ vient juste après l'échéance, avant le récapitulatif : il est visible à l'o
         {% include "personal/_summary.html" %}
       </div>
       <div class="personal-actions">
-        {% if rebook_url %}
+        {% if rebooked_active %}
+          {% if rebooked_reachable %}
+            <form method="post" action="{% url 'personal:rebook' %}">
+              {% csrf_token %}
+              <input type="hidden" name="reference" value="{{ summary.reference }}">
+              <button type="submit" class="button">Voir ce rendez-vous</button>
+            </form>
+          {% endif %}
+        {% elif rebook_url %}
           <form method="post" action="{% url 'personal:rebook' %}">
             {% csrf_token %}
             <input type="hidden" name="reference" value="{{ summary.reference }}">
