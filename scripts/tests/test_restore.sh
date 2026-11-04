@@ -28,7 +28,7 @@ export PGHOST="$HOST" PGPORT="$PORT" PGUSER="$SUPER"
 WORK="$(mktemp -d)"
 DB="resco_restoretest"
 FAILURES=0
-trap 'rm -rf "$WORK"; psql -X -qAt -d postgres -c "DROP DATABASE IF EXISTS \"$DB\"" -c "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" >/dev/null 2>&1; for d in $(psql -X -qAt -d postgres -c "SELECT datname FROM pg_database WHERE datname LIKE '"'"'${DB}_avant_restauration_%'"'"'"); do psql -X -qAt -d postgres -c "DROP DATABASE \"$d\"" >/dev/null 2>&1; done' EXIT
+trap 'rm -rf "$WORK"; psql -X -qAt -d postgres -c "DROP DATABASE IF EXISTS \"$DB\"" -c "DROP DATABASE IF EXISTS \"${DB}_nouvelle\"" -c "DROP DATABASE IF EXISTS \"${DB}_autre_application\"" >/dev/null 2>&1; for d in $(psql -X -qAt -d postgres -c "SELECT datname FROM pg_database WHERE datname LIKE '"'"'${DB}_avant_restauration_%'"'"'"); do psql -X -qAt -d postgres -c "DROP DATABASE \"$d\"" >/dev/null 2>&1; done' EXIT
 
 ok()   { echo "  ✓ $*"; }
 fail() { echo "  ✗ $*"; FAILURES=$((FAILURES + 1)); }
@@ -171,8 +171,34 @@ echo "== 9. --remplacer : échec simulé de « extend_unconfirmed » (l'ancienne
 drop_leftovers; fresh_production_db; make_backup; : >"$CALLS"
 if FAIL_STEP=extend_unconfirmed run_restore --remplacer "$DUMP"; then fail "le script aurait dû échouer"; else ok "le script échoue comme prévu"; fi
 witness_survives && ok "LA BASE D'ORIGINE EST INTACTE" || { fail "BASE D'ORIGINE PERDUE après échec de extend_unconfirmed"; tail -20 "$WORK/last.log"; }
+[[ -z "$(sql postgres "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = '$DB'")" ]] &&
+    ok "base remise en place : plus marquée « mise de côté » (--nettoyer ne la proposera jamais)" || fail "base de l'application marquée « mise de côté »"
 n="$(sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'")"
 [[ "$n" == "0" ]] && ok "pas de base résiduelle" || fail "$n base(s) « avant_restauration » résiduelle(s)"
+
+# Ajouté par le chantier « installation » (audit 0.3.4, constat securite-exploitation#10) : la base recréée garde la
+# protection de l'installation (connexion fermée à PUBLIC) ; les bases mises de côté sont reconnaissables, datées, et
+# « --nettoyer » les supprime sans jamais toucher à la base de l'application.
+public_connect() { sql postgres "SELECT has_database_privilege('public', '$1', 'CONNECT')"; }
+echo "== 10. Bases recréées fermées à PUBLIC, bases mises de côté repérées puis nettoyées"
+drop_leftovers; fresh_production_db; make_backup
+sql postgres "REVOKE CONNECT ON DATABASE \"$DB\" FROM PUBLIC" >/dev/null
+if FAIL_STEP="" run_restore --remplacer "$DUMP"; then ok "restore.sh --remplacer réussi"; else fail "échec inattendu (voir $WORK/last.log)"; tail -20 "$WORK/last.log"; fi
+[[ "$(public_connect "$DB")" == "f" ]] && ok "base restaurée : connexion fermée à PUBLIC, comme à l'installation" || fail "base restaurée ouverte à PUBLIC"
+OLD="$(sql postgres "SELECT datname FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%'" | head -1)"
+[[ "$(sql postgres "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = '$OLD'")" == "Rendevo : ancienne base mise de côté par resco-restore --remplacer le $(date +%F)" ]] &&
+    ok "ancienne base marquée et datée" || fail "commentaire de l'ancienne base : $(sql postgres "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = '$OLD'")"
+grep -q "resco-restore --nettoyer" "$WORK/last.log" && ok "fin de restauration : la commande de nettoyage est donnée" || fail "commande de nettoyage absente"
+if FAIL_STEP="" run_restore --nouvelle-base "${DB}_nouvelle" "$DUMP"; then ok "base d'essai créée"; else fail "base d'essai : échec"; fi
+[[ "$(public_connect "${DB}_nouvelle")" == "f" ]] && ok "base d'essai : connexion fermée à PUBLIC" || fail "base d'essai ouverte à PUBLIC"
+sql postgres "CREATE DATABASE \"${DB}_avant_restauration_20250101000000\"" >/dev/null  # mise de côté par une version précédente
+sql postgres "CREATE DATABASE \"${DB}_autre_application\"" >/dev/null
+if run_restore --nettoyer; then ok "--nettoyer réussi"; else fail "--nettoyer : échec"; cat "$WORK/last.log"; fi
+n="$(sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE '${DB}_avant_restauration_%' OR datname = '${DB}_nouvelle'")"
+[[ "$n" == "0" ]] && ok "bases mises de côté supprimées (marquées, ou nommées par une version précédente)" || fail "$n base(s) mise(s) de côté restante(s)"
+db_exists "$DB" && db_exists "${DB}_autre_application" && ok "base de l'application et base étrangère intactes" || fail "--nettoyer a supprimé une base qu'il ne devait pas toucher"
+sql postgres "DROP DATABASE IF EXISTS \"${DB}_autre_application\"" >/dev/null
+run_restore --nettoyer && grep -q "Aucune base mise de côté" "$WORK/last.log" && ok "rien à nettoyer : dit clairement" || fail "--nettoyer sans base : $(cat "$WORK/last.log")"
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then echo "TOUS LES CONTRÔLES PASSENT"; exit 0; else echo "$FAILURES CONTRÔLE(S) EN ÉCHEC"; exit 1; fi
