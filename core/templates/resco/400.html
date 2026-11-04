@@ -1,0 +1,15 @@
+{% extends "resco/base.html" %}
+{% comment %}
+Erreur 400, notamment un nom de site inconnu (core.views.bad_request). Le lien de retour est l'adresse officielle du
+service : un lien relatif renverrait vers le même nom de site inconnu.
+{% endcomment %}
+{% block title %}{{ title }}{% endblock %}
+{% block header %}{% endblock %}
+{% block content %}
+<div class="page"><section class="panel panel-padded empty-state">
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  <p><a class="button" href="{{ home_url }}">{{ home_label }}</a></p>
+</section></div>
+{% endblock %}
+{% block footer %}{% endblock %}

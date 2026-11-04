@@ -1,0 +1,10 @@
+{% extends "resco/staff_base.html" %}
+{% comment %}Page d'erreur dans l'espace agents, pour un agent connecté : le menu reste affiché (core/views.py).{% endcomment %}
+{% block title %}{{ title }}{% endblock %}
+{% block staff_title %}{{ title }}{% endblock %}
+{% block staff_content %}
+<section class="panel panel-padded">
+  <p>{{ text }}</p>
+  <p><a class="button" href="{{ home_url }}">{{ home_label }}</a></p>
+</section>
+{% endblock %}

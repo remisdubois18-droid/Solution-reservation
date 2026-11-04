@@ -1,0 +1,9 @@
+{% extends "resco/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page"><section class="panel panel-padded empty-state">
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  <p><a class="button" href="{{ home_url }}">{{ home_label }}</a></p>
+</section></div>
+{% endblock %}

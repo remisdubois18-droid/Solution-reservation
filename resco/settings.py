@@ -296,12 +296,22 @@ LOGGING = {
     "disable_existing_loggers": False,
     # Les jetons (liens personnels, invitations, réinitialisations, activations de l'annuaire) ne doivent jamais
     # apparaître dans les journaux.
-    "filters": {"mask_tokens": {"()": "core.logging.MaskTokensFilter"}},
+    "filters": {
+        "mask_tokens": {"()": "core.logging.MaskTokensFilter"},
+        # Nom de site inconnu (robots qui visitent l'adresse IP) : une ligne d'avertissement, sans trace.
+        "single_line": {"()": "core.logging.SingleLineWarningFilter"},
+    },
     "formatters": {"simple": {"format": "%(levelname)s %(name)s %(message)s"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple", "filters": ["mask_tokens"]}},
     "root": {"handlers": ["console"], "level": env("RESCO_LOG_LEVEL", "INFO")},
     "loggers": {
         "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "django.security.DisallowedHost": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+            "filters": ["single_line"],
+        },
     },
 }
 

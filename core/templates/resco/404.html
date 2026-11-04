@@ -1,9 +1,9 @@
 {% extends "resco/base.html" %}
-{% block title %}Page introuvable{% endblock %}
+{% block title %}{{ title|default:"Page introuvable" }}{% endblock %}
 {% block content %}
 <div class="page"><section class="panel panel-padded empty-state">
-  <h1>Page introuvable</h1>
-  <p>Cette page n'existe pas ou n'est plus disponible.</p>
-  <p><a class="button" href="{% url 'public:home' %}">Retour à l'accueil</a></p>
+  <h1>{{ title|default:"Page introuvable" }}</h1>
+  <p>{{ text|default:"Cette page n'existe pas ou n'est plus disponible." }}</p>
+  <p><a class="button" href="{{ home_url|default:'/' }}">{{ home_label|default:"Retour à l'accueil" }}</a></p>
 </section></div>
 {% endblock %}

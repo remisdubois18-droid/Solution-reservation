@@ -1,9 +1,9 @@
 {% extends "resco/base.html" %}
-{% block title %}Session expirée{% endblock %}
+{% block title %}{{ title|default:"Formulaire expiré" }}{% endblock %}
 {% block content %}
 <div class="page"><section class="panel panel-padded empty-state">
-  <h1>Votre formulaire a expiré</h1>
-  <p>Pour votre sécurité, la page est restée ouverte trop longtemps ou vos cookies sont désactivés. Revenez en arrière, rechargez la page puis recommencez.</p>
-  <p><a class="button" href="{% url 'public:home' %}">Retour à l'accueil</a></p>
+  <h1>{{ title|default:"Formulaire expiré" }}</h1>
+  <p>{{ text }}</p>
+  <p><a class="button" href="{{ home_url|default:'/' }}">{{ home_label|default:"Retour à l'accueil" }}</a></p>
 </section></div>
 {% endblock %}

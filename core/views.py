@@ -4,9 +4,11 @@ import datetime as dt
 import time
 
 from django.conf import settings
+from django.core.exceptions import DisallowedHost
 from django.db import connection
 from django.http import HttpResponse, HttpResponseNotModified, JsonResponse
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_safe
@@ -134,25 +136,141 @@ def third_party(request):
     )
 
 
+# ---------------------------------------------------------------------------
+# Pages d'erreur (400, 403, 404, 500, formulaire expiré)
+# ---------------------------------------------------------------------------
+# Elles disent quoi faire, en français, et ramènent au bon endroit : l'espace agents pour une adresse /gestion/
+# (avec son menu si l'agent est connecté), la version intégrable pour /integre/ (sans en-tête, dans l'iframe du
+# site hôte), l'accueil des réservations sinon (audit complement-parcours#5). Chacune a une page de secours en HTML
+# simple : une page d'erreur ne doit jamais provoquer une seconde erreur.
+
+_FALLBACK = (
+    '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>{title}</title></head>'
+    "<body><h1>{title}</h1><p>{text}</p></body></html>"
+)
+_FALLBACK_500 = _FALLBACK.format(
+    title="Une erreur est survenue",
+    text="Le service rencontre un problème. Si vous étiez en train de réserver, regardez d'abord si vous avez reçu "
+    "un e-mail de confirmation (il peut mettre quelques minutes à arriver). Sinon, réessayez dans quelques minutes "
+    "ou appelez le conservatoire.",
+)
+
+
+def _error_area(request):
+    path = getattr(request, "path_info", "") or ""
+    if path.startswith("/gestion/"):
+        return "staff"
+    if path.startswith("/integre/"):
+        return "embed"
+    return "public"
+
+
+def _error_context(request, area):
+    """Lien de retour et habillage de la page d'erreur selon l'espace où elle s'affiche."""
+    if area == "staff":
+        return {"home_url": reverse("staff:home"), "home_label": "Retour à l'espace agents"}
+    if area == "embed":
+        # Version intégrable : pas d'en-tête ni de pied de page (iframe du site hôte), retour dans l'iframe.
+        return {"home_url": reverse("embed:home"), "home_label": "Retour à la réservation", "is_embed": True}
+    return {"home_url": reverse("public:home"), "home_label": "Retour à l'accueil"}
+
+
+def _staff_layout(request):
+    """Vrai pour un agent connecté (double authentification passée) : la page d'erreur garde son menu."""
+    user = getattr(request, "user", None)
+    session = getattr(request, "session", None)
+    return bool(
+        user is not None
+        and user.is_authenticated
+        and session is not None
+        and session.get("mfa_verified") is True
+    )
+
+
+def _error_page(request, status, template, title, text, *, fallback_text=None, extra=None):
+    area = _error_area(request)
+    try:
+        context = {"title": title, "text": text, **_error_context(request, area), **(extra or {})}
+        if area == "staff" and _staff_layout(request):
+            template = "resco/staff_error.html"
+        return render(request, template, context, status=status)
+    except Exception:  # noqa: BLE001 — la page d'erreur ne doit jamais elle-même planter
+        body = _FALLBACK.format(title=title, text=fallback_text or text)
+        return HttpResponse(body, status=status, content_type="text/html; charset=utf-8")
+
+
 def csrf_failure(request, reason=""):
-    return render(request, "resco/csrf_failure.html", status=403)
+    return _error_page(
+        request,
+        403,
+        "resco/csrf_failure.html",
+        "Formulaire expiré",
+        "Ce que vous avez saisi n'a pas été enregistré. Revenez à la page précédente, rechargez-la, puis "
+        "recommencez. Si ce message revient à chaque essai, essayez avec un autre navigateur.",
+    )
 
 
 def page_not_found(request, exception=None):
-    return render(request, "resco/404.html", status=404)
+    return _error_page(
+        request,
+        404,
+        "resco/404.html",
+        "Page introuvable",
+        "Cette page n'existe pas ou n'est plus disponible. Vérifiez l'adresse, ou repartez de la page ci-dessous.",
+    )
 
 
-_FALLBACK_500 = (
-    "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>Erreur</title></head>"
-    "<body><h1>Une erreur est survenue</h1><p>Le service rencontre un problème. "
-    "Réessayez dans quelques instants.</p></body></html>"
-)
+def bad_request(request, exception=None):
+    """Erreur 400, dont l'adresse ou le nom de site inconnu (DisallowedHost).
+
+    Ne lit jamais le nom de site de la requête (request.get_host, build_absolute_uri) : il relancerait l'erreur. Le
+    lien de retour est l'adresse officielle du service (RESCO_SITE_URL).
+    """
+    home = (settings.RESCO_SITE_URL or "").rstrip("/") + "/"
+    extra = {"home_url": home, "home_label": "Aller au service de réservation", "is_embed": False}
+    if isinstance(exception, DisallowedHost):
+        return _error_page(
+            request,
+            400,
+            "resco/400.html",
+            "Adresse incorrecte",
+            "Cette adresse ne correspond pas au service de réservation. Utilisez l'adresse habituelle du service, "
+            "ou le lien ci-dessous.",
+            extra=extra,
+        )
+    return _error_page(
+        request,
+        400,
+        "resco/400.html",
+        "Demande incorrecte",
+        "Le service n'a pas pu traiter cette demande. Revenez à la page précédente, rechargez-la, puis "
+        "recommencez.",
+        extra=extra,
+    )
+
+
+def permission_denied(request, exception=None):
+    return _error_page(
+        request,
+        403,
+        "resco/403.html",
+        "Accès refusé",
+        "Vous n'avez pas accès à cette page. Si vous pensez que c'est une erreur, contactez l'administrateur de "
+        "l'espace agents ou le conservatoire.",
+    )
 
 
 def server_error(request):
     """Page d'erreur 500. Si son propre gabarit échoue (fichiers statiques introuvables, base
-    inaccessible…), on renvoie une page minimale plutôt que de provoquer une seconde erreur."""
+    inaccessible…), on renvoie une page minimale plutôt que de provoquer une seconde erreur.
+
+    Les requêtes ne sont pas regroupées en une seule transaction : une réservation peut avoir été enregistrée
+    avant l'erreur. La page conseille donc de vérifier d'abord l'e-mail de confirmation, avant de réserver de
+    nouveau, et donne les coordonnées du conservatoire.
+    """
+    area = _error_area(request)
     try:
-        return render(request, "resco/500.html", status=500)
+        context = {**_error_context(request, area)}
+        return render(request, "resco/500.html", context, status=500)
     except Exception:  # noqa: BLE001 — la page d'erreur ne doit jamais elle-même planter
         return HttpResponse(_FALLBACK_500, status=500, content_type="text/html; charset=utf-8")

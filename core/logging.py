@@ -44,3 +44,22 @@ class MaskTokensFilter(logging.Filter):
         if masked != message:
             record.msg, record.args = masked, ()
         return True
+
+
+class SingleLineWarningFilter(logging.Filter):
+    """Une ligne d'avertissement, sans trace d'appels.
+
+    Branché sur le journal « django.security.DisallowedHost » (nom de site inconnu) : Django l'écrit en ERROR avec
+    une trace complète, à chaque requête d'un robot qui visite l'adresse IP du serveur. La ligne reste (elle signale
+    aussi un réglage RESCO_ALLOWED_HOSTS erroné), mais courte et au niveau « avertissement » : elle ne cache plus les
+    vraies pannes et ne déclenche pas d'alerte.
+    """
+
+    def filter(self, record):
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+        if record.levelno > logging.WARNING:
+            record.levelno = logging.WARNING
+            record.levelname = logging.getLevelName(logging.WARNING)
+        return True
