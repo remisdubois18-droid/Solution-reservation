@@ -254,6 +254,29 @@ async function shot(page, name, full = true) {
     await axeCheck(m, name);
   }
 
+  // ------------------------------------------------------------------ 320 PX ET ZOOM À 200 %
+  // Espace agents à 320 px (WCAG 1.4.10) et à 640 px (1280 px zoomé à 200 %) : aucune page ne défile de côté (les
+  // tableaux larges défilent dans leur propre zone ; l'en-tête passe à la ligne au lieu de cacher « Se déconnecter »).
+  note('\n=== 5. Espace agents à 320 px et zoom à 200 % ===');
+  const adminState = await ctx2.storageState();
+  const narrowPages = ['/gestion/agenda', '/gestion/agenda?vue=liste', '/gestion/reservations', '/gestion/reservations/nouveau/',
+    '/gestion/notifications', '/gestion/administration/', '/gestion/administration/comptes', '/gestion/administration/professeurs',
+    '/gestion/administration/listes', '/gestion/administration/parametres', '/gestion/administration/courriels',
+    '/gestion/administration/liste-de-blocage', '/gestion/administration/securite', '/gestion/administration/consultations',
+    '/gestion/administration/donnees-personnelles', '/gestion/administration/disponibilites', '/gestion/rapports/',
+    '/gestion/rapports/generateur/', '/gestion/mes-sessions'];
+  for (const width of [320, 640]) {
+    const ctxN = await browser.newContext({ viewport: { width, height: 700 }, locale: 'fr-FR', timezoneId: 'Europe/Paris', storageState: adminState });
+    const n = await ctxN.newPage(); await watch(n, `${width} px`);
+    for (const path of narrowPages) {
+      await n.goto(BASE + path); await n.waitForLoadState('networkidle');
+      const wide = await n.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (wide > 1) bad(`${width} px : ${path} défile de côté (${wide} px de trop)`);
+    }
+    ok(`${width} px : ${narrowPages.length} pages de l'espace agents vérifiées`);
+    await ctxN.close();
+  }
+
   await browser.close();
   console.log('\n===== RÉSUMÉ : ' + problems.length + ' problème(s) =====');
   problems.forEach((p, i) => console.log(`${i + 1}. ${p}`));

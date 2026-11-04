@@ -71,9 +71,12 @@ Administration → **Paramètres**.
 | Conservation des données personnelles (mois) | 12 | **À valider avec le DPO.** Passé ce délai, noms, e-mails et téléphones sont effacés ; les statistiques anonymes restent. |
 | Conservation des journaux (mois) | 12 | À valider avec le DPO. |
 | Conservation du journal des consultations (mois) | 12 (de 1 à 60 ; vide = 12) | **À valider avec le DPO.** Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles (§7.3). |
+| Conservation des adresses bloquées (mois) | 12 (de 1 à 120 ; vide = 12) | **À valider avec le DPO.** Une adresse e-mail de la liste de blocage en est retirée automatiquement après ce délai ; les domaines restent jusqu'à ce que vous les retiriez (§4 bis). |
+| Contact du délégué à la protection des données, section « Information des personnes (RGPD) » | Adresse e-mail (ou postale) du DPO de la collectivité | Affiché sur la page « Confidentialité », sous le formulaire de réservation et en bas des e-mails aux familles. Vide : la page invite à demander ses coordonnées au conservatoire. |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
 | Domaines autorisés pour les adresses de notification des professeurs, section « Information des personnes (RGPD) » | Vide (toutes les adresses acceptées) ; conseillé : le domaine de la messagerie de la collectivité, par exemple `montlucon.fr` | **À décider avec le DPO.** Les e-mails aux professeurs citent le nom et l'instrument des élèves. Rempli, seules les adresses qui se terminent par un de ces domaines (sous-domaines compris) reçoivent ces e-mails, et un professeur ne peut plus en choisir une autre dans « Mes notifications ». Une adresse déjà enregistrée hors de la liste ne reçoit plus rien : la section liste ces professeurs, avec un lien vers leur fiche. Tant que le réglage est vide, la section indique les domaines des adresses de notification enregistrées et leur nombre, pour vous aider à décider. |
-| Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard. Paragraphes séparés par une ligne vide. |
+| Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard (il reprend les durées réglées ici et celles de l'installation : sauvegardes, journal du serveur). Paragraphes séparés par une ligne vide. |
+| Déclaration d'accessibilité, section du même nom | État « non conforme » tant qu'aucun audit n'a été fait | Après un audit : choisissez l'état qu'il donne, la date, collez les résultats (taux, contenus non accessibles, dérogations) et les adresses du schéma pluriannuel et du plan d'action de la collectivité. La page « Accessibilité » et la mention « Accessibilité : … » du pied de page suivent aussitôt. |
 | Exiger la confirmation par e-mail des réservations en ligne | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
 | Délai de confirmation (minutes) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
 | Déconnexion après inactivité (minutes), section « Sécurité de l'espace agents » | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». Deux minutes avant, une fenêtre le prévient et lui propose « Rester connecté(e) » ; s'il était en train de remplir un formulaire, sa saisie lui est remise après sa reconnexion. À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
@@ -665,8 +668,11 @@ l'historique des rendez-vous) : `/gestion/reservations/annulation-en-masse/<num�
 - Chaque ajout, retrait et refus est inscrit au journal de sécurité (le numéro de la règle, jamais l'adresse saisie).
 - Les adresses ne sont affichées en clair qu'aux administrateurs qui ont accès à **toutes** les coordonnées ; pour les
   autres, elles sont masquées (`je…@exemple.fr`).
-- Les entrées restent jusqu'à ce que vous les retiriez : revoyez la liste chaque trimestre (une adresse bloquée par
-  erreur empêche une famille de réserver en ligne).
+- Une **adresse** est retirée automatiquement 12 mois après son ajout (réglage « Conservation des adresses bloquées »,
+  §1.2 ; la liste affiche la date du retrait) ; un **domaine** reste jusqu'à ce que vous le retiriez. Revoyez la liste
+  chaque trimestre (une adresse bloquée par erreur empêche une famille de réserver en ligne).
+- La recherche dans la liste ne fait pas entrer l'adresse cherchée dans l'historique du navigateur ; quand des adresses
+  s'affichent en clair, une ligne est ajoutée au journal des consultations (§7.3).
 
 **Confirmation par e-mail** (Administration → Paramètres, « Exiger la confirmation par e-mail des réservations en
 ligne », décochée par défaut) : le remède quand l'annulation en masse et la liste de blocage ne suffisent plus (un robot
@@ -704,7 +710,9 @@ risque.
 contient **tout** : noms d'élèves, e-mails, téléphones, historique, comptes (sans mots de passe). Il sert à changer
 d'outil un jour ou à conserver une copie de sécurité à la demande. **Précautions** : stockez-le dans un emplacement
 protégé, ne l'envoyez jamais par e-mail non chiffré, supprimez-le quand il ne sert plus. Chaque téléchargement est
-inscrit dans le journal de sécurité. (L'export complet **ne remplace pas** les sauvegardes de la DSI.) Si vous êtes
+inscrit dans le journal de sécurité. (L'export complet **ne remplace pas** les sauvegardes de la DSI.) Il demande
+l'habilitation « Toutes les coordonnées » : sans elle, le lien n'est pas proposé et la page dit comment l'obtenir
+(fiche du compte, §2.2). Si vous êtes
 connecté depuis plus de 5 minutes, la page demande le code de votre application d'authentification avant le
 téléchargement : un poste resté ouvert ne suffit pas pour tout emporter.
 
@@ -797,7 +805,9 @@ sudo resco-manage erase_personal_data --email famille@exemple.fr [--cancel-futur
 
 Depuis le même aperçu (étapes 1 et 2 ci-dessus), le formulaire **« Produire l'extrait des données »** donne tout ce
 que l'application détient sur ces rendez-vous : informations saisies, historique, e-mails préparés (objet et dates,
-le texte d'un e-mail envoyé n'étant pas gardé), liens personnels, liste de blocage, durées de conservation. Deux
+le texte d'un e-mail envoyé n'étant pas gardé), liens personnels, liste de blocage, consultations de ses coordonnées
+par les agents (date et type, sans nom d'agent), actions faites depuis le site (réservation, confirmation, déplacement,
+annulation) avec l'adresse IP enregistrée au journal de sécurité, durées de conservation. Deux
 formats : une **page lisible** (à imprimer ou enregistrer en PDF) ou un **fichier JSON**. Rien n'est modifié ; un reçu
 est gardé. L'extrait contient des données personnelles : envoyez-le seulement au demandeur, ne le laissez pas sur un
 poste partagé et supprimez votre copie après l'envoi.
@@ -805,7 +815,7 @@ poste partagé et supprimez votre copie après l'envoi.
 ### 7.3 Le journal des consultations
 
 Chaque affichage des **coordonnées** d'une famille (fiche ou modification d'un rendez-vous, liste des réservations,
-annulation en masse, export complet, file des e-mails, pages RGPD) ajoute une ligne au **journal des consultations**
+annulation en masse, export complet, file des e-mails, pages RGPD, adresses de la liste de blocage) ajoute une ligne au **journal des consultations**
 (**Administration > Journal des consultations**) : l'agent, la date, le type d'accès, les références des rendez-vous
 affichés (ou leur nombre pour un gros export). Le journal ne contient **jamais** la donnée elle-même. Filtrez par agent,
 par période ou par référence de rendez-vous ; le bouton « Exporter » produit un fichier CSV pour le DPO (l'export est
