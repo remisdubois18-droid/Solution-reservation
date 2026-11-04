@@ -33,15 +33,22 @@ route. Il convient aux personnes qui ouvrent souvent une session sur un ordinate
 
 ### 1.1 Compte local
 
-1. Vous recevez un **e-mail d'invitation**. Cliquez sur le lien.
+1. Vous recevez un **e-mail d'invitation**. **Avant d'ouvrir le lien**, installez sur votre téléphone une
+   application d'authentification (par exemple FreeOTP, Aegis, Google Authenticator ou Microsoft Authenticator).
+   Si vous le pouvez, ouvrez ensuite le lien **sur un ordinateur** : vous scannerez le code QR avec votre téléphone.
 2. **Choisissez votre mot de passe** : 12 caractères au moins, avec plusieurs types de caractères (majuscules,
    minuscules, chiffres, symboles). Évitez les mots courants et votre nom. Un gestionnaire de mots de passe vous aide.
-3. Le site vous demande d'**activer la double authentification** :
-   - installez sur votre téléphone une application d'authentification (par exemple FreeOTP ou Aegis) ;
-   - dans l'application, scannez le **code QR** affiché à l'écran ;
+3. Le site vous demande d'**activer la double authentification** (vous avez 20 minutes) :
+   - dans l'application, choisissez « Ajouter un compte » et scannez le **code QR** affiché à l'écran ;
+   - vous lisez la page **sur votre téléphone** ? Touchez **« Ajouter à mon application d'authentification »** :
+     l'application s'ouvre et ajoute le compte. Sinon, choisissez la saisie manuelle et collez la clé (bouton
+     **« Copier la clé »**) ;
    - saisissez le **code à six chiffres** que l'application affiche, puis validez.
-4. Vous arrivez sur votre agenda. En haut de la page s'affichent **vos 10 codes de secours** (voir §2.6) :
-   **notez-les tout de suite**, ils ne seront plus jamais affichés.
+   - Délai dépassé ? Reconnectez-vous dans le **même navigateur** : le même code QR revient. Si la page vous dit que
+     le code QR est nouveau, supprimez dans l'application le compte ajouté lors de l'essai précédent.
+4. La page **« Codes de secours »** affiche **vos 10 codes de secours** (voir §2.6) : **notez-les tout de suite**, ils
+   ne seront plus jamais affichés. Le bouton **« Imprimer les codes »** n'imprime que les codes (aucune donnée des
+   élèves). Cliquez ensuite sur **« J'ai noté mes codes, continuer »**.
 
 ### 1.2 Compte de l'annuaire de la collectivité
 
@@ -117,8 +124,11 @@ ordinateur partagé.
   que vous utilisez d'habitude, ce verrouillage ne vous gêne pas : il vise les inconnus (voir §11).
 - **Téléphone oublié ou en panne** : sur la page du code, cliquez sur « Utiliser un code de secours » (§2.6).
 - **Téléphone perdu ou changé** : connectez-vous si besoin avec un code de secours, puis demandez à l'administrateur
-  de réinitialiser votre double authentification. À la connexion suivante, vous configurez la nouvelle application
-  et recevez de nouveaux codes de secours.
+  de réinitialiser votre double authentification. Vous recevez alors l'e-mail **« Enregistrez votre téléphone pour
+  l'espace agents »** : ouvrez son lien, saisissez votre mot de passe, scannez le nouveau code QR ; vous recevez de
+  nouveaux codes de secours. Votre mot de passe seul ne suffit pas à enregistrer un téléphone (protection contre
+  quelqu'un qui le connaîtrait). Pas d'e-mail ? Connectez-vous avec votre mot de passe : la page vous propose
+  **« M'envoyer le lien d'activation »**.
 - **Changer votre mot de passe** : icône du cadenas en haut à droite.
 
 ### 2.2 Avec un compte de l'annuaire : la page « Connexion avec l'annuaire »
@@ -185,8 +195,9 @@ d'activation : suivez le §1.2 (mot de passe de votre session, puis nouveau code
 Les codes de secours vous permettent de vous connecter **sans votre téléphone** (oublié, en panne, perdu). Vous en
 recevez **10** quand vous activez la double authentification ; ils s'affichent **une seule fois**.
 
-- **Rangez-les en lieu sûr**, à part de votre téléphone : imprimés ou recopiés sur papier, ou dans un gestionnaire
-  de mots de passe. Pas dans un e-mail, pas en photo sur le téléphone.
+- **Rangez-les en lieu sûr**, à part de votre téléphone : imprimés (bouton « Imprimer les codes » : seuls les codes
+  sont imprimés) ou recopiés sur papier, ou dans un gestionnaire de mots de passe. Pas dans un e-mail, pas en photo
+  sur le téléphone.
 - **Chacun ne sert qu'une fois.** Saisissez-le à la place du code à six chiffres (minuscules et tirets acceptés).
 - À chaque utilisation, vous recevez un **e-mail d'information**. Si ce n'est pas vous, prévenez **immédiatement**
   l'administrateur.

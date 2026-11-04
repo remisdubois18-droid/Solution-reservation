@@ -5,7 +5,7 @@
 - ConcurrentConsumeTests : deux requêtes simultanées avec le même code, une seule gagne ;
 - LocalLoginTests : page « Connexion avec un code de secours » (compte local) : étape intermédiaire exigée,
   connexion, journal, e-mail, codes restants ; échecs comptés comme ceux du code TOTP (verrouillage, limites) ;
-- EnrollmentTests : codes générés à l'activation, montrés UNE fois en tête de la page suivante ;
+- EnrollmentTests : codes générés à l'activation, montrés UNE fois sur la page « Codes de secours » (imprimable seule) ;
 - RecoveryCodesPageTests : page « Codes de secours » : réservée aux agents connectés, nombre restant, régénération
   seulement après un code TOTP valable (et non rejoué) ;
 - ResetTests : la réinitialisation de la double authentification par un administrateur supprime les codes.
@@ -15,13 +15,14 @@ import re
 import threading
 from unittest import mock
 
+from django.conf import settings
 from django.db import connection
 from django.test import Client, TransactionTestCase
 from django.urls import reverse
 from django.utils.html import escape
 
 from accounts import recovery, services
-from accounts.authentication import FAILURES_PER_LEVEL
+from accounts.authentication import FAILURES_PER_LEVEL, FIRST_ADMIN_ENROLLMENT_DAYS, open_password_enrollment
 from accounts.context_processors import pending_recovery_codes
 from accounts.forms import TOO_MANY_ATTEMPTS_MESSAGE
 from accounts.tests.helpers import (
@@ -252,28 +253,49 @@ class LocalLoginTests(AccountsTestCase):
 
 class EnrollmentTests(AccountsTestCase):
     def test_codes_generes_a_l_activation_et_montres_une_fois(self):
+        """Constat d'audit : les codes s'affichaient en tête de l'agenda, avec « imprimez cette page » (les noms des
+        élèves partaient à l'impression), et disparaissaient au moindre clic. Ils ont maintenant leur propre page,
+        avec « J'ai noté mes codes, continuer » vers la page demandée au départ, et une impression des seuls codes."""
         user = make_invited_user()
         user.set_password(PASSWORD)
         user.save()
-        self.post_password(email=user.email)
+        open_password_enrollment(user, FIRST_ADMIN_ENROLLMENT_DAYS)  # compte préparé sur le serveur
+        self.client.post(
+            reverse("accounts:login"), {"email": user.email, "password": PASSWORD, "suite": "/gestion/reservations"}
+        )
         self.client.get(reverse("accounts:mfa_setup"))
         secret = self.client.session["pre_mfa_secret"]
         with clock_at():
             response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(
+            response, reverse("accounts:recovery_codes") + "?suite=/gestion/reservations", fetch_redirect_response=False
+        )
         self.assertEqual(recovery.remaining(user), 10)
         self.assertEqual(self.events("recovery_codes_generated").get().detail, {"reason": "enrollment"})
         # En session : chiffrés avec la clé du serveur, jamais en clair.
         self.assertTrue(self.client.session["recovery_codes_pending"].startswith("t1:"))
-        first = self.client.get(reverse("staff:agenda"))
+        first = self.client.get(response["Location"])
         self.assertEqual(first.status_code, 200)
         self.assertContains(first, "Notez vos codes de secours")
+        self.assertContains(first, "La double authentification est activée")
+        self.assertContains(first, "J'ai noté mes codes, continuer")
+        self.assertContains(first, 'href="/gestion/reservations"')
+        self.assertContains(first, 'data-action="print-codes"')
+        self.assertContains(first, "codes-only-print")  # feuille d'impression : les codes seuls
+        self.assertContains(first, user.email)
+        self.assertNotContains(first, "imprimez cette page")
         shown = re.findall(r"<code>([^<]+)</code>", first.content.decode())
         self.assertEqual(len(shown), 10)
         self.assertEqual(recovery.consume(user, shown[0]), recovery.OK)  # ce sont bien les codes enregistrés
         second = self.client.get(reverse("staff:agenda"))
         self.assertNotContains(second, "Notez vos codes de secours")
         self.assertNotIn("recovery_codes_pending", self.client.session)
+
+    def test_feuille_d_impression_limitee_aux_codes(self):
+        css = (settings.BASE_DIR / "accounts/static/accounts/accounts.css").read_text(encoding="utf-8")
+        block = css[css.index("@media print") :]
+        for hidden in (".side-nav", ".site-header", ".internal-heading", ".button-row"):
+            self.assertIn(f".codes-only-print {hidden}", block)
 
     def test_les_codes_ne_sont_retires_que_s_ils_sont_affiches(self):
         """Le processeur de contexte ne retire rien : seul le gabarit qui affiche les codes les consomme."""

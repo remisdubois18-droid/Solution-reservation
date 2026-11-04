@@ -763,7 +763,7 @@ class ActivationTests(OidcTestCase):
         secret = self.client.session["pre_mfa_secret"]
         with clock_at():
             response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         self.agent.refresh_from_db()
         self.assertTrue(self.agent.has_mfa)
         self.assert_logged_in(self.agent)

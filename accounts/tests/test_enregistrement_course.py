@@ -72,7 +72,7 @@ class DirectoryEnrollRaceTests(ActivationTestCase):
         secret = self.open_setup()
         with racing_enroll(lambda: None):
             response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         self.assertTrue(self.fresh().has_mfa)
         self.assertTrue(recovery.has_codes(self.fresh()))
 
@@ -125,5 +125,5 @@ class MicrosoftEnrollRaceTests(OidcTestCase):
         secret = self.open_setup()
         with racing_enroll(lambda: None), clock_at():
             response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         self.assert_logged_in(self.agent)

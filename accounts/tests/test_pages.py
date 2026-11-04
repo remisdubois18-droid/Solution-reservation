@@ -11,6 +11,7 @@ from django.test import Client
 from django.urls import reverse
 
 from accounts import services
+from accounts.authentication import FIRST_ADMIN_ENROLLMENT_DAYS, open_password_enrollment
 from accounts.tests.helpers import NEW_PASSWORD, AccountsTestCase, last_email_link, make_agent, make_invited_user
 
 MODULE_DIR = Path(__file__).resolve().parent.parent
@@ -80,10 +81,20 @@ class PagesTestCase(AccountsTestCase):
         pages["code"] = verify.get(reverse("accounts:mfa_verify"))
         pages["code (erreur)"] = verify.post(reverse("accounts:mfa_verify"), {"code": "12"})
         newcomer = make_agent(with_mfa=False)
+        open_password_enrollment(newcomer, FIRST_ADMIN_ENROLLMENT_DAYS)  # compte préparé sur le serveur
         setup = Client()
         self.post_password(email=newcomer.email, client=setup)
         pages["activation"] = setup.get(reverse("accounts:mfa_setup"))
         pages["activation (erreur)"] = setup.post(reverse("accounts:mfa_setup"), {"code": "x"})
+        # Compte local sans téléphone, après son seul mot de passe : page qui envoie le lien d'activation.
+        reset_user = make_agent(with_mfa=False)
+        by_mail = Client()
+        self.post_password(email=reset_user.email, client=by_mail)
+        pages["activation par e-mail"] = by_mail.get(reverse("accounts:mfa_setup"))
+        pages["activation par e-mail (envoyé)"] = by_mail.post(reverse("accounts:mfa_setup"), {"action": "envoyer-lien"})
+        phone_link = last_email_link(reset_user.email)
+        pages["lien d'activation du téléphone"] = Client().get(phone_link)
+        pages["lien d'activation du téléphone (erreur)"] = Client().post(phone_link, {"password": "faux"})
         # Changement de mot de passe (espace agents).
         agent = Client()
         self.force_agent_session(agent)

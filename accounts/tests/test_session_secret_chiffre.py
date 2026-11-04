@@ -14,7 +14,7 @@ from django.core import signing
 from django.test import override_settings
 from django.urls import reverse
 
-from accounts.authentication import SESSION_SECRET
+from accounts.authentication import FIRST_ADMIN_ENROLLMENT_DAYS, SESSION_SECRET, open_password_enrollment
 from accounts.tests.helpers import AccountsTestCase, clock_at, code_for, make_invited_user
 from core import totp_key
 from core.session_serializer import PENDING_SECRET_CONTEXT, SessionSerializer
@@ -35,6 +35,7 @@ class PendingSecretInSessionTests(AccountsTestCase):
         self.invited = make_invited_user()
         self.invited.set_password("Mot-de-passe-de-test-1")
         self.invited.save(update_fields=["password"])
+        open_password_enrollment(self.invited, FIRST_ADMIN_ENROLLMENT_DAYS)  # compte préparé sur le serveur
         self.client.post(reverse("accounts:login"), {"email": self.invited.email, "password": "Mot-de-passe-de-test-1"})
 
     def stored_session(self):
@@ -51,7 +52,7 @@ class PendingSecretInSessionTests(AccountsTestCase):
         # Et c'est bien ce secret qui est enregistré après la validation.
         with clock_at():
             response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         self.invited.refresh_from_db()
         self.assertEqual(self.invited.totp_secret, secret)
 

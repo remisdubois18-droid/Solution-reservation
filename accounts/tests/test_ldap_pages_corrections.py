@@ -22,7 +22,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 from accounts import directory, services, views
-from accounts.authentication import PRE_MFA_SECONDS, SESSION_SECRET, SESSION_STARTED, SESSION_USER
+from accounts.authentication import ENROLLMENT_SECONDS, SESSION_SECRET, SESSION_STARTED, SESSION_USER
 from accounts.directory import DirectoryResult
 from accounts.forms import LDAP_LOGIN_FAILED_MESSAGE, LDAP_PASSWORD_REFUSED_MESSAGE
 from accounts.tests.helpers import NEW_PASSWORD, code_for, last_email_link, make_invited_user, messages_of
@@ -101,9 +101,9 @@ class ActivationExpiryTests(ActivationTestCase):
         self.assertEqual(client.get(reverse("accounts:mfa_setup")).status_code, 200)
 
     def expire(self, client=None):
-        """Plus de PRE_MFA_SECONDS se sont écoulées depuis le mot de passe (installation de l'application…)."""
+        """Plus de ENROLLMENT_SECONDS (délai de l'activation d'un téléphone) se sont écoulées depuis le mot de passe."""
         session = (client or self.client).session
-        session[SESSION_STARTED] -= PRE_MFA_SECONDS + 60
+        session[SESSION_STARTED] -= ENROLLMENT_SECONDS + 60
         session.save()
 
     def assertSentBackToDirectoryPage(self, response, client=None):

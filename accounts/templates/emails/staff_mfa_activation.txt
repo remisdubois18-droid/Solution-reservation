@@ -1,0 +1,13 @@
+Bonjour {{ user.full_name }},
+
+Pour vous connecter à l'espace agents du service « {{ site.service_name }} », vous devez enregistrer votre téléphone (double authentification). Ouvrez ce lien (valable 3 jours) :
+{{ link }}
+
+Vous y saisirez votre mot de passe habituel, puis vous scannerez un code QR avec une application d'authentification (par exemple FreeOTP, Aegis, Google Authenticator ou Microsoft Authenticator) : installez-la avant d'ouvrir le lien. Si vous le pouvez, ouvrez le lien sur un ordinateur ; sur votre téléphone, la page propose un bouton qui ajoute le compte directement dans l'application.
+
+Votre identifiant de connexion est votre adresse e-mail : {{ user.email }}
+
+Vous n'êtes pas à l'origine de cette demande ? N'ouvrez pas ce lien et ne transférez pas ce message. Quelqu'un connaît peut-être votre mot de passe : choisissez-en un nouveau depuis la page « Mot de passe oublié », puis prévenez l'administrateur de l'espace agents.
+{{ site_url }}{% url 'accounts:password_reset_request' %}
+
+{% include "emails/_footer.txt" %}

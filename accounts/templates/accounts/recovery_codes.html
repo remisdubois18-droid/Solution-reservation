@@ -5,7 +5,7 @@ codes (après l'activation ou une régénération), sinon nombre de codes restan
 de l'application.
 {% endcomment %}
 {% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Codes de secours{% endblock %}
-{% block body_class %}accounts-page{% endblock %}
+{% block body_class %}accounts-page{% if codes %} codes-only-print{% endif %}{% endblock %}
 {% block extra_head %}
   <link rel="stylesheet" href="{% static 'accounts/accounts.css' %}">
 {% endblock %}
@@ -17,14 +17,16 @@ de l'application.
 {% block staff_content %}
   <div class="change-layout">
     {% if codes %}
-      <section class="panel panel-padded" aria-labelledby="titre-codes">
+      <section class="panel panel-padded recovery-codes-sheet" aria-labelledby="titre-codes">
         <h2 id="titre-codes">{% if first_time %}Notez vos codes de secours{% else %}Vos nouveaux codes de secours{% endif %}</h2>
-        <p>Si vous perdez votre téléphone, chacun de ces codes remplace <strong>une fois</strong> le code de l'application d'authentification. <strong>Ils ne seront plus jamais affichés</strong>&nbsp;: imprimez cette page ou recopiez-les maintenant, et rangez-les en lieu sûr, à part de votre téléphone (pas dans un e-mail ni dans une photo).</p>
+        <p class="recovery-print-meta">{{ site.organization_name }} · espace agents<br>Compte&nbsp;: {{ request.user.email }}<br>Codes générés le {{ generated_at|local_day }} à {{ generated_at|local_time }}</p>
+        <p>Si vous perdez votre téléphone, chacun de ces codes remplace <strong>une fois</strong> le code de l'application d'authentification. <strong>Ils ne seront plus jamais affichés</strong>&nbsp;: imprimez-les ou recopiez-les maintenant, et rangez-les en lieu sûr, à part de votre téléphone (pas dans un e-mail ni dans une photo).</p>
         <ol class="recovery-code-list">
           {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
         </ol>
-        <p class="form-note">Quand vous en aurez utilisé plusieurs, générez-en de nouveaux depuis cette page&nbsp;: les anciens cesseront alors de fonctionner.</p>
+        <p class="form-note no-print">L'impression ne contient que ce bloc (votre adresse, la date et les codes), sans aucune autre information de l'espace agents. Quand vous en aurez utilisé plusieurs, générez-en de nouveaux depuis cette page&nbsp;: les anciens cesseront alors de fonctionner.</p>
         <div class="button-row">
+          <button class="button secondary" type="button" data-action="print-codes" hidden>Imprimer les codes</button>
           <a class="button" href="{% if next_url %}{{ next_url }}{% else %}{% url 'staff:home' %}{% endif %}">J'ai noté mes codes, continuer</a>
         </div>
       </section>

@@ -4,7 +4,7 @@ Ce fichier regroupe la logique de sécurité pour que les vues (views.py) resten
 courtes. Le déroulé complet d'une connexion avec un compte LOCAL est :
 
 1. L'agent saisit son e-mail et son mot de passe. S'ils sont corrects, la session
-   ne contient que `pre_mfa_user_id`, un horodatage (valables 5 minutes) et la trace de
+   ne contient que `pre_mfa_user_id`, un horodatage (valables 5 minutes ; 20 pour activer un téléphone) et la trace de
    ce qui a été prouvé (`pre_mfa_proof`, revérifiée à chaque page : pre_mfa_proof_holds).
    À ce stade l'agent n'est PAS connecté : aucune page de /gestion/ n'est ouverte.
 2. Il saisit un code de son application d'authentification (ou, la première
@@ -50,7 +50,11 @@ SESSION_USER = "pre_mfa_user_id"
 SESSION_STARTED = "pre_mfa_at"
 SESSION_NEXT = "pre_mfa_next"
 SESSION_SECRET = "pre_mfa_secret"  # secret en cours d'activation, pas encore confirmé
+SESSION_SECRET_OWNER = "pre_mfa_secret_owner"  # compte pour lequel ce secret a été tiré (voir start_pre_mfa)
 SESSION_PROOF = "pre_mfa_proof"  # ce que la première étape a prouvé (pre_mfa_proof_holds)
+# Compte local dont la boîte e-mail a été prouvée dans CE navigateur (lien d'invitation, d'activation…) pendant une
+# activation qui n'a pas abouti à temps : {"pk", "state"} (voir clear_pre_mfa et start_pre_mfa).
+SESSION_ACTIVATION_KEPT = "pre_mfa_activation_kept"
 
 # But de l'étape intermédiaire : connexion, ou activation au bout d'un lien reçu par e-mail.
 PURPOSE_LOGIN = "login"
@@ -58,6 +62,13 @@ PURPOSE_ACTIVATION = "activation"
 
 # Délai pour passer de l'étape « mot de passe » à l'étape « code ».
 PRE_MFA_SECONDS = 5 * 60
+# Délai de l'étape quand le compte n'a pas encore de double authentification (activation d'un téléphone) : il faut
+# souvent installer l'application avant de scanner le code QR, ce qui prend plus de 5 minutes.
+ENROLLMENT_SECONDS = 20 * 60
+# Compte préparé sur le serveur : durée pendant laquelle le mot de passe seul suffit pour enregistrer un téléphone
+# (accounts/management/commands/createadmin.py et resetmfa.py, champ StaffUser.password_enrollment_until).
+FIRST_ADMIN_ENROLLMENT_DAYS = 7
+RESET_ENROLLMENT_DAYS = 3
 
 # Verrouillage progressif : tous les 5 échecs consécutifs, le compte est suspendu
 # 1, puis 5, puis 15, puis 60 minutes (60 minutes ensuite).
@@ -219,8 +230,19 @@ def clear_failures(user):
 # ---------------------------------------------------------------------------
 
 
-def clear_pre_mfa(request):
-    for key in (SESSION_USER, SESSION_STARTED, SESSION_NEXT, SESSION_SECRET, SESSION_PROOF):
+def clear_pre_mfa(request, keep_secret=False):
+    """Ferme l'étape intermédiaire. `keep_secret` (étape expirée) : le secret d'un téléphone en cours d'activation
+    reste dans la session de CE navigateur, avec le compte pour lequel il a été tiré. Si la même personne se
+    reconnecte dans ce navigateur, le même code QR revient (start_pre_mfa) : celui qu'elle a déjà scanné reste bon."""
+    proof = pre_mfa_proof(request)
+    keys = [SESSION_USER, SESSION_STARTED, SESSION_NEXT, SESSION_PROOF]
+    if not keep_secret:
+        keys += [SESSION_SECRET, SESSION_SECRET_OWNER, SESSION_ACTIVATION_KEPT]
+    elif proof is not None and proof.get("purpose") == PURPOSE_ACTIVATION:
+        # La boîte e-mail avait été prouvée dans ce navigateur : la reconnexion avec le mot de passe, ici et pour le
+        # même compte dans le même état, retrouve le code QR au lieu de redemander un lien (start_pre_mfa).
+        request.session[SESSION_ACTIVATION_KEPT] = {"pk": proof.get("pk"), "state": proof.get("state")}
+    for key in keys:
         request.session.pop(key, None)
 
 
@@ -240,14 +262,38 @@ def start_pre_mfa(request, user, next_url=None):
     l'étape garde la trace de ce qui a été prouvé, revérifiée à chaque page (pre_mfa_proof_holds). Au bout d'un lien
     reçu par e-mail (invitation, activation de l'annuaire ou Microsoft), appeler ensuite mark_pre_mfa_activation.
     """
+    # Secret d'un téléphone en cours d'activation pour CE compte, dans CE navigateur (étape expirée, ou mot de passe
+    # saisi de nouveau) : il est gardé, pour que le code QR déjà scanné reste valable. Jamais pour un autre compte
+    # (poste partagé), jamais d'un navigateur à l'autre (le secret n'est que dans la session côté serveur).
+    pending_secret = None
+    if request.session.get(SESSION_SECRET_OWNER) == user.pk and not user.has_mfa:
+        pending_secret = request.session.get(SESSION_SECRET)
+    # Compte local dont la boîte e-mail a déjà été prouvée dans ce navigateur pour cette activation (étape en cours ou
+    # expirée), compte inchangé depuis (même mot de passe) : l'activation continue sans nouveau lien.
+    state = _proof_state(user)
+    previous = pre_mfa_proof(request) or {}
+    kept = request.session.get(SESSION_ACTIVATION_KEPT)
+    candidates = [previous if previous.get("purpose") == PURPOSE_ACTIVATION else {}]
+    candidates.append(kept if isinstance(kept, dict) else {})
+    activation_kept = (
+        user.is_local
+        and not user.has_mfa
+        and any(
+            item.get("pk") == user.pk and constant_time_compare(str(item.get("state", "")), state)
+            for item in candidates
+        )
+    )
     request.session.flush()
+    if pending_secret:
+        request.session[SESSION_SECRET] = pending_secret
+        request.session[SESSION_SECRET_OWNER] = user.pk
     request.session[SESSION_USER] = user.pk
     request.session[SESSION_STARTED] = int(timeutils.now().timestamp())
     request.session[SESSION_PROOF] = {
         "pk": user.pk,
         "source": user.auth_source,
-        "state": _proof_state(user),
-        "purpose": PURPOSE_LOGIN,
+        "state": state,
+        "purpose": PURPOSE_ACTIVATION if activation_kept else PURPOSE_LOGIN,
     }
     if next_url:
         request.session[SESSION_NEXT] = next_url
@@ -259,6 +305,33 @@ def mark_pre_mfa_activation(request):
     proof = pre_mfa_proof(request)
     if proof is not None:
         request.session[SESSION_PROOF] = {**proof, "purpose": PURPOSE_ACTIVATION}
+
+
+def password_enrollment_open(user):
+    """Vrai si, pour ce compte local, le mot de passe seul suffit encore pour enregistrer un téléphone (compte préparé
+    sur le serveur : StaffUser.password_enrollment_until)."""
+    until = getattr(user, "password_enrollment_until", None)
+    return bool(user.is_local and until and until > timeutils.now())
+
+
+def open_password_enrollment(user, days):
+    """Permet pendant `days` jours d'enregistrer un téléphone avec le seul mot de passe (commandes du serveur)."""
+    user.password_enrollment_until = timeutils.now() + dt.timedelta(days=days)
+    StaffUser.objects.filter(pk=user.pk).update(password_enrollment_until=user.password_enrollment_until)
+
+
+def may_enroll_phone(request, user):
+    """Ce compte peut-il enregistrer un téléphone dans cette étape intermédiaire (page mfa_setup) ?
+
+    Il faut avoir prouvé l'accès à la boîte e-mail (lien d'invitation, d'activation, de réinitialisation :
+    mark_pre_mfa_activation), ou, pour un compte local préparé sur le serveur, le mot de passe suffit pendant le délai
+    fixé par la commande. Le mot de passe seul ne suffit plus : sinon, après une réinitialisation de la double
+    authentification, quelqu'un qui connaît le mot de passe enregistrerait son propre téléphone avant l'agent.
+    À appeler après pre_mfa_proof_holds (même compte, même état qu'à la première étape)."""
+    proof = pre_mfa_proof(request)
+    if proof is not None and proof.get("pk") == user.pk and proof.get("purpose") == PURPOSE_ACTIVATION:
+        return True
+    return password_enrollment_open(user)
 
 
 def pre_mfa_proof(request):
@@ -277,7 +350,8 @@ def pre_mfa_proof_holds(request, user):
     son propre téléphone sur mfa_setup). D'où, à chaque page de la double authentification :
     - même compte, même mode de connexion, même identifiant épinglé, même mot de passe qu'à la première étape ;
     - enregistrement d'un téléphone (mfa_setup) : pour un compte de l'annuaire ou Microsoft, seulement au bout du lien
-      d'activation (preuve de la boîte e-mail) ; un compte local le peut aussi après son mot de passe (comme avant).
+      d'activation (preuve de la boîte e-mail). Un compte local garde ici son étape (pour la page qui lui envoie le
+      lien d'activation) ; c'est may_enroll_phone qui décide s'il peut enregistrer un téléphone.
     Étape sans trace pour ce compte (ouverte avant la mise à jour qui a ajouté cette trace) : un compte local est
     accepté comme avant ; un compte de l'annuaire ou Microsoft est refusé (il refait la première étape).
     Compte Microsoft alors que la fonction a été désactivée (arrêt immédiat, core.middleware.auth_source_disabled) :
@@ -294,18 +368,25 @@ def pre_mfa_proof_holds(request, user):
 
 
 def pre_mfa_state(request):
-    """Renvoie (agent, expirée). `agent` est None si l'étape n'existe pas, a expiré ou si le compte est désactivé."""
+    """Renvoie (agent, expirée). `agent` est None si l'étape n'existe pas, a expiré ou si le compte est désactivé.
+
+    Délai : PRE_MFA_SECONDS (5 minutes) pour saisir le code d'un téléphone déjà enregistré ; ENROLLMENT_SECONDS
+    (20 minutes) pour un compte qui n'a pas encore de double authentification (installer l'application, scanner le
+    code QR). Étape expirée : le secret en cours d'activation reste dans ce navigateur (clear_pre_mfa)."""
     user_id = request.session.get(SESSION_USER)
     started = request.session.get(SESSION_STARTED)
     if user_id is None:
         return None, False
     now = int(timeutils.now().timestamp())
-    if not isinstance(started, int) or not 0 <= now - started <= PRE_MFA_SECONDS:
-        clear_pre_mfa(request)
+    if not isinstance(started, int) or not 0 <= now - started <= max(PRE_MFA_SECONDS, ENROLLMENT_SECONDS):
+        clear_pre_mfa(request, keep_secret=True)
         return None, True
     user = StaffUser.objects.filter(pk=user_id, is_active=True).first()
     if user is None:
         clear_pre_mfa(request)
+        return None, True
+    if now - started > (PRE_MFA_SECONDS if user.has_mfa else ENROLLMENT_SECONDS):
+        clear_pre_mfa(request, keep_secret=True)
         return None, True
     return user, False
 
@@ -354,9 +435,11 @@ def enroll(user, secret, code):
         password=user.password,
         auth_source=user.auth_source,
         external_id=user.external_id,
-    ).update(totp_secret=secret, totp_confirmed_at=timeutils.now(), totp_last_step=step)
+    ).update(
+        totp_secret=secret, totp_confirmed_at=timeutils.now(), totp_last_step=step, password_enrollment_until=None
+    )
     if updated:
-        user.refresh_from_db(fields=["totp_secret", "totp_confirmed_at", "totp_last_step"])
+        user.refresh_from_db(fields=["totp_secret", "totp_confirmed_at", "totp_last_step", "password_enrollment_until"])
     return bool(updated)
 
 

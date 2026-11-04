@@ -8,7 +8,12 @@ from django.test import Client
 from django.urls import reverse
 
 from accounts import totp, views
-from accounts.authentication import PRE_MFA_SECONDS
+from accounts.authentication import (
+    ENROLLMENT_SECONDS,
+    FIRST_ADMIN_ENROLLMENT_DAYS,
+    PRE_MFA_SECONDS,
+    open_password_enrollment,
+)
 from accounts.forms import TOO_MANY_ATTEMPTS_MESSAGE
 from accounts.tests.helpers import (
     FIXED_TIME,
@@ -247,9 +252,13 @@ class PreMfaSessionTests(AccountsTestCase):
 
 
 class SetupTests(AccountsTestCase):
+    """Page du code QR. Le compte est « préparé sur le serveur » (commande createadmin) : son mot de passe suffit pour
+    arriver au code QR. Les autres comptes y arrivent par un lien reçu par e-mail : PhoneActivationTests."""
+
     def setUp(self):
         super().setUp()
         self.user = make_agent(with_mfa=False)
+        open_password_enrollment(self.user, FIRST_ADMIN_ENROLLMENT_DAYS)
         self.post_password()
 
     def secret(self):
@@ -272,6 +281,22 @@ class SetupTests(AccountsTestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.totp_secret, "")
         self.assertIsNone(self.user.totp_confirmed_at)
+
+    def test_aide_pour_qui_lit_la_page_sur_son_telephone(self):
+        """Constat d'audit : sur téléphone, le code QR ne peut pas être scanné par le téléphone qui l'affiche."""
+        response = self.client.get(reverse("accounts:mfa_setup"))
+        html = response.content.decode()
+        secret = self.secret()
+        # Bouton « Ajouter à mon application » : l'adresse otpauth, rien de plus que la clé affichée.
+        link = re.search(r'<a class="button[^"]*" href="(otpauth://[^"]+)">Ajouter à mon application', html)
+        self.assertIsNotNone(link, "bouton otpauth absent")
+        self.assertIn(f"secret={secret}", link.group(1).replace("&amp;", "&"))
+        self.assertIn("Vous lisez cette page sur votre téléphone", html)
+        # « Copier la clé » copie la clé brute (sans espaces) ; l'étiquette pour lecteur d'écran n'est plus dans
+        # l'élément sélectionnable (sinon la copie donnait « Clé secrète : GSJ7 … », refusé par l'application).
+        self.assertIn(f'data-copy-secret="{secret}"', html)
+        selectable = re.search(r'<span class="totp-secret"[^>]*>([^<]*)</span>', html)
+        self.assertEqual(selectable.group(1), totp.format_secret(secret))
 
     def test_l_adresse_otpauth_utilise_le_nom_de_l_etablissement(self):
         with mock.patch.object(views, "qr_code_svg", return_value="<svg></svg>") as qr:
@@ -296,19 +321,65 @@ class SetupTests(AccountsTestCase):
         self.client.get(reverse("accounts:mfa_setup"))
         self.assertEqual(self.secret(), first)
 
-    def test_nouveau_secret_a_chaque_nouvelle_connexion(self):
+    def test_meme_secret_a_la_reconnexion_dans_le_meme_navigateur(self):
+        """Constat d'audit : après l'expiration de l'étape, la reconnexion affichait une nouvelle clé sans le dire, et
+        les codes de l'application (première clé) étaient refusés. Dans le même navigateur, le même code QR revient."""
         self.client.get(reverse("accounts:mfa_setup"))
         first = self.secret()
+        session = self.client.session
+        session["pre_mfa_at"] = int(timeutils.now().timestamp()) - ENROLLMENT_SECONDS - 5
+        session.save()
+        self.assertRedirects(
+            self.client.get(reverse("accounts:mfa_setup")), reverse("accounts:login"), fetch_redirect_response=False
+        )
         self.post_password()
+        page = self.client.get(reverse("accounts:mfa_setup"))
+        self.assertEqual(self.secret(), first)
+        self.assertNotContains(page, "Ce code QR est nouveau")
+        with clock_at():
+            response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(first)})
+        self.assertEqual(response.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.totp_secret, first)
+
+    def test_nouveau_secret_pour_un_autre_compte_ou_un_autre_navigateur(self):
+        self.client.get(reverse("accounts:mfa_setup"))
+        first = self.secret()
+        # Poste partagé : un autre agent qui se connecte dans ce navigateur n'hérite jamais de ce secret.
+        other = make_agent(with_mfa=False)
+        open_password_enrollment(other, FIRST_ADMIN_ENROLLMENT_DAYS)
+        self.post_password(email=other.email)
         self.client.get(reverse("accounts:mfa_setup"))
         self.assertNotEqual(self.secret(), first)
+        # Autre navigateur : nouveau secret, et la page prévient que le code QR a changé.
+        browser = Client()
+        self.post_password(client=browser)
+        page = browser.get(reverse("accounts:mfa_setup"))
+        self.assertNotEqual(browser.session["pre_mfa_secret"], first)
+        self.assertContains(page, "Ce code QR est nouveau")
+        self.assertContains(page, "supprimez-le")
+
+    def test_delai_de_l_activation_20_minutes(self):
+        """Constat d'audit : 5 minutes ne suffisaient pas pour installer l'application et scanner le code QR."""
+        self.client.get(reverse("accounts:mfa_setup"))
+        session = self.client.session
+        session["pre_mfa_at"] = int(timeutils.now().timestamp()) - 15 * 60
+        session.save()
+        page = self.client.get(reverse("accounts:mfa_setup"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Vous avez 20&nbsp;minutes")
+        with clock_at():
+            response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(self.secret())})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(self.is_mfa_verified())
 
     def test_activation_reussie(self):
         self.client.get(reverse("accounts:mfa_setup"))
         secret = self.secret()
         with clock_at():
             response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        # Les codes de secours s'affichent sur leur propre page (constat d'audit : ils s'affichaient en tête de l'agenda).
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         self.user.refresh_from_db()
         self.assertTrue(self.user.has_mfa)
         self.assertEqual(self.user.totp_secret, secret)

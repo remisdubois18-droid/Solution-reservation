@@ -5,7 +5,9 @@ Contrat d'interface (ne pas changer les signatures sans prévenir les autres mod
                                             compte annuaire : e-mail d'activation (section 11.2)
 - send_password_reset(user, request=None) : envoie le lien de réinitialisation (comptes locaux seulement)
 - notify_password_changed(user, request=None) : e-mail d'information « votre mot de passe a été modifié »
-- reset_mfa(user, by=None, request=None)  : supprime la double authentification et les codes de secours
+- reset_mfa(user, by=None, request=None)  : supprime la double authentification et les codes de secours ;
+                                            envoie le lien d'activation du nouveau téléphone
+- send_mfa_activation(user, request=None) : compte local : lien pour enregistrer un téléphone (mot de passe exigé)
 - unlock(user, by=None, request=None)     : lève un verrouillage après échecs de connexion
 - end_sessions(user, keep_session_key=None) : ferme les sessions ouvertes de l'agent
 
@@ -69,7 +71,8 @@ MFA_FIELDS = ["totp_secret", "totp_confirmed_at", "totp_last_step"]
 
 
 def _link(route, user):
-    """Lien signé envoyé par e-mail. `route` : invitation, password_reset_confirm ou ldap_activation.
+    """Lien signé envoyé par e-mail. `route` : invitation, password_reset_confirm, mfa_activation, ldap_activation
+    ou oidc_activation.
 
     Le jeton (accounts/tokens.py, 3 jours) dépend du mot de passe, de la dernière connexion, de l'adresse e-mail et
     de la date d'annulation des liens par l'agent : il meurt dès que l'un d'eux change.
@@ -141,6 +144,19 @@ def send_password_reset(user, request=None):
     security.log_event("password_reset_sent", request, user=user)
 
 
+def send_mfa_activation(user, request=None):
+    """Compte local sans double authentification : lien pour enregistrer un téléphone (accounts.views.mfa_activation).
+
+    Le lien prouve la boîte e-mail ; la page demande en plus le mot de passe. Le mot de passe seul ne suffit plus pour
+    enregistrer un téléphone (accounts.authentication.may_enroll_phone) : sinon, après une réinitialisation de la
+    double authentification, quelqu'un qui connaît le mot de passe enregistrerait le sien avant l'agent.
+    Lève ValueError pour un compte qui n'est pas local (son activation passe par send_invitation)."""
+    if not user.is_local:
+        raise ValueError(NO_LOCAL_PASSWORD)
+    _send("staff_mfa_activation", user, _link("mfa_activation", user))
+    security.log_event("mfa_activation_sent", request, user=user)
+
+
 def notify_password_changed(user, request=None):
     """E-mail d'information « votre mot de passe a été modifié » (réinitialisation par lien, changement par l'agent).
 
@@ -186,15 +202,20 @@ def end_sessions(user, keep_session_key=None):
 def reset_mfa(user, by=None, request=None):
     """Supprime la double authentification et ferme les sessions (étape intermédiaire comprise).
 
-    Compte annuaire : l'e-mail d'activation part aussitôt (section 10.2) ; la personne suit le lien, saisit
-    le mot de passe de sa session et enregistre son nouveau téléphone. Renvoie True si cet e-mail a été mis
-    en file (False pour un compte local, ou si la connexion par l'annuaire est désactivée).
+    Un e-mail d'activation part aussitôt : la personne suit le lien, saisit son mot de passe (compte local) ou le mot
+    de passe de sa session (annuaire, section 10.2), ou se connecte chez Microsoft, puis enregistre son nouveau
+    téléphone. Compte local : le mot de passe seul ne suffit plus pour enregistrer un téléphone (constat d'audit :
+    quelqu'un qui le connaissait prenait le compte avant l'agent). Renvoie True si cet e-mail a été mis en file
+    (False pour un compte désactivé, ou si la connexion par l'annuaire ou par Microsoft est désactivée).
     """
     with transaction.atomic():
         user.totp_secret = ""
         user.totp_confirmed_at = None
         user.totp_last_step = 0
-        user.save(update_fields=MFA_FIELDS)
+        # Une autorisation d'activation par le seul mot de passe (commande du serveur) ne survit pas à une
+        # réinitialisation faite depuis l'administration : le lien reçu par e-mail est exigé.
+        user.password_enrollment_until = None
+        user.save(update_fields=[*MFA_FIELDS, "password_enrollment_until"])
         # Les codes de secours vont avec la double authentification : de nouveaux seront générés à la réactivation.
         codes_deleted = recovery.delete_all(user)
         # Le téléphone est peut-être perdu ou volé : on déconnecte l'agent partout.
@@ -207,9 +228,16 @@ def reset_mfa(user, by=None, request=None):
             sessions_closed=closed,
             recovery_codes_deleted=codes_deleted,
         )
-        activation = activation_possible(user)
-        if activation:
-            send_invitation(user, request)
+        if user.is_local:
+            activation = user.is_active
+            if activation and user.has_usable_password():
+                send_mfa_activation(user, request)
+            elif activation:
+                send_invitation(user, request)  # pas encore de mot de passe : l'invitation fait les deux
+        else:
+            activation = activation_possible(user)
+            if activation:
+                send_invitation(user, request)
     return activation
 
 

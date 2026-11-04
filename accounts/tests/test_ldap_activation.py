@@ -138,7 +138,7 @@ class ActivationEndToEndTests(ActivationTestCase):
 
         # 3. Le code QR et le premier code : double authentification activée, agent connecté.
         response = self.enroll()
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         session = self.client.session
         self.assertEqual(session["_auth_user_id"], str(self.agent.pk))
         self.assertIs(session["mfa_verified"], True)
@@ -475,7 +475,7 @@ class BancActivationTests(BancMixin, TestCase):
         self.client.get(reverse("accounts:mfa_setup"))
         secret = self.client.session[SESSION_SECRET]
         response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         user = StaffUser.objects.get(pk=self.agent.pk)
         self.assertTrue(user.has_mfa)
         self.assertEqual(self.client.session["_auth_user_id"], str(user.pk))

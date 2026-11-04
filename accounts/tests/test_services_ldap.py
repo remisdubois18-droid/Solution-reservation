@@ -572,11 +572,16 @@ class ResetMfaTests(ServicesLdapTestCase):
         self.assertFalse(StaffUser.objects.get(pk=agent.pk).has_mfa)
         self.assertEqual(self.emails(agent), [])
 
-    def test_compte_local_pas_d_e_mail(self):
+    def test_compte_local_lien_d_activation_par_e_mail(self):
+        # Compte local : le lien d'activation part aussi (constat d'audit : le mot de passe seul ne suffit plus pour
+        # enregistrer un téléphone). Compte désactivé : aucun e-mail.
         user = make_agent()
-        self.assertFalse(services.reset_mfa(user))
+        self.assertTrue(services.reset_mfa(user))
         self.assertFalse(StaffUser.objects.get(pk=user.pk).has_mfa)
-        self.assertEqual(self.emails(user), [])
+        self.assertEqual([email.kind for email in self.emails(user)], ["staff_mfa_activation"])
+        inactive = make_agent(is_active=False)
+        self.assertFalse(services.reset_mfa(inactive))
+        self.assertEqual(self.emails(inactive), [])
 
 
 class UnlockTests(ServicesLdapTestCase):
@@ -691,9 +696,10 @@ class ResetMfaCommandTests(ServicesLdapTestCase):
         self.assertIn("aucun e-mail d'activation n'a été envoyé", output)
         self.assertEqual(self.emails(agent), [])
 
-    def test_compte_local_message_inchange(self):
+    def test_compte_local_message(self):
         user = make_agent()
         output = self.run_command(user)
-        self.assertIn("La personne activera une nouvelle double authentification à sa prochaine connexion.", output)
+        self.assertIn("Un e-mail d'activation a été envoyé", output)
+        self.assertIn("--mot-de-passe-suffit", output)
         self.assertNotIn("annuaire", output)
-        self.assertEqual(self.emails(user), [])
+        self.assertEqual([email.kind for email in self.emails(user)], ["staff_mfa_activation"])

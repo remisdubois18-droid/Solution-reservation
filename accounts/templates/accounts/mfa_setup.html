@@ -1,4 +1,9 @@
 {% extends "accounts/base.html" %}
+{% comment %}
+Activation de la double authentification (accounts/views.py, mfa_setup). Sur téléphone, le code QR ne peut pas être
+scanné par le téléphone qui l'affiche : le bouton « Ajouter à mon application » ouvre l'adresse otpauth (la même clé
+que celle affichée), et « Copier la clé » copie la clé sans espaces (accounts.js).
+{% endcomment %}
 {% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Activer la double authentification{% endblock %}
 {% block content %}
 <div class="page">
@@ -7,6 +12,7 @@
       <div class="eyebrow">Connexion&nbsp;: étape 2 sur 2</div>
       <h1>Activer la double authentification</h1>
       <p>Bonjour {{ pending_user.full_name }}. Pour protéger les données des élèves, l'accès à l'espace agents demande un code temporaire en plus du mot de passe. Cette activation ne se fait qu'une seule fois.</p>
+      <p class="subtle">Vous avez {{ minutes }}&nbsp;minutes pour terminer ces étapes. Si le délai est dépassé, reconnectez-vous dans ce même navigateur&nbsp;: le même code QR vous sera présenté.</p>
     </div>
     {% include "accounts/_error_summary.html" %}
     <div class="panel setup-panel">
@@ -17,10 +23,18 @@
         </li>
         <li>
           <h2>Ajoutez le compte du conservatoire</h2>
+          {% if qr_replaced %}
+            <p class="inline-warning" role="note">Ce code QR est nouveau. Si votre application contient déjà un compte «&nbsp;{{ site.organization_name }}&nbsp;» ajouté lors d'un essai précédent qui n'a pas abouti, supprimez-le, puis ajoutez celui-ci&nbsp;: les codes de l'ancien ne fonctionnent pas.</p>
+          {% endif %}
           <p>Dans l'application, choisissez «&nbsp;Ajouter un compte&nbsp;», puis scannez ce code QR.</p>
           <div class="qr-box" role="img" aria-label="Code QR à scanner avec l'application d'authentification">{{ qr_svg }}</div>
-          <p>Vous ne pouvez pas scanner le code&nbsp;? Choisissez la saisie manuelle dans l'application, puis indiquez cette clé (type «&nbsp;basé sur le temps&nbsp;»)&nbsp;:</p>
-          <p class="totp-secret" translate="no"><span class="sr-only">Clé secrète&nbsp;: </span>{{ secret_text }}</p>
+          <div class="phone-setup">
+            <p><strong>Vous lisez cette page sur votre téléphone&nbsp;?</strong> Touchez le bouton ci-dessous&nbsp;: votre application d'authentification s'ouvre et ajoute le compte. Vous pouvez aussi ouvrir le lien de l'e-mail sur un ordinateur et scanner le code QR.</p>
+            <a class="button secondary full" href="{{ otpauth_uri }}">Ajouter à mon application d'authentification</a>
+          </div>
+          <p>Vous ne pouvez ni scanner le code, ni utiliser le bouton&nbsp;? Choisissez la saisie manuelle dans l'application, puis indiquez cette clé (type «&nbsp;basé sur le temps&nbsp;»)&nbsp;:</p>
+          <p class="totp-secret-line"><span class="sr-only">Clé secrète&nbsp;: </span><span class="totp-secret" translate="no">{{ secret_text }}</span></p>
+          <p class="copy-secret-row" data-copy-secret="{{ secret_raw }}" hidden><button class="button secondary" type="button" data-action="copy-secret">Copier la clé</button> <span class="copy-status" role="status"></span></p>
           <p class="subtle">Gardez cette clé pour vous seul&nbsp;: elle donne accès à vos codes.</p>
         </li>
         <li>

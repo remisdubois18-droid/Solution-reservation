@@ -1,4 +1,4 @@
-"""Activation d'un compte Microsoft expirée (plus de 5 minutes pour scanner le code QR) : le bon conseil (relecture C×D).
+"""Activation d'un compte Microsoft expirée (plus de 20 minutes pour scanner le code QR) : le bon conseil (relecture C×D).
 
 Avant : le message disait « reconnectez-vous avec votre compte Microsoft » ; l'agent suivait le conseil et la page de
 connexion le refusait (« Votre accès n'est pas encore activé »), alors que le lien reçu par e-mail était toujours
@@ -12,7 +12,7 @@ from django.utils.encoding import force_bytes
 from django.utils.html import escape
 from django.utils.http import urlsafe_base64_encode
 
-from accounts.authentication import SESSION_STARTED
+from accounts.authentication import ENROLLMENT_SECONDS, SESSION_STARTED
 from accounts.tests.oidc_helpers import OidcTestCase, make_oidc_agent
 from accounts.tests.oidc_provider import TENANT_ID
 from accounts.views import OIDC_ACTIVATION_EXPIRED_MESSAGE, OIDC_PRE_MFA_EXPIRED_MESSAGE
@@ -38,7 +38,7 @@ class ExpiredStepMessageTests(OidcTestCase):
     def test_activation_expiree_conseille_de_rouvrir_le_lien(self):
         agent = make_oidc_agent(self.provider, with_mfa=False)
         link = self.activate(agent)
-        self.age_step()
+        self.age_step(ENROLLMENT_SECONDS + 60)  # délai de l'activation d'un téléphone (20 minutes) dépassé
         response = self.client.get(reverse("accounts:mfa_setup"))
         self.assertRedirects(response, reverse("accounts:oidc_login"), fetch_redirect_response=False)
         page = self.client.get(reverse("accounts:oidc_login"))

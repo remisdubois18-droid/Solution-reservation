@@ -194,6 +194,12 @@ class StaffUser(AbstractBaseUser):
     # Annulation par l'agent des liens reçus par e-mail (« je ne suis pas à l'origine de cette demande ») : entre dans
     # le calcul des jetons (accounts/tokens.py), donc tout lien envoyé avant cette date cesse de fonctionner.
     links_revoked_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Jusqu'à cette date, le mot de passe SEUL suffit pour enregistrer un téléphone (compte local sans double
+    # authentification) : administrateur créé sur le serveur (commande createadmin), ou double authentification
+    # réinitialisée sur le serveur avec l'option qui le permet (commande resetmfa). Sinon, un téléphone ne
+    # s'enregistre qu'au bout d'un lien reçu par e-mail (invitation, activation) : quelqu'un qui connaît seulement
+    # le mot de passe ne peut pas enregistrer le sien (accounts.authentication.may_enroll_phone).
+    password_enrollment_until = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     # Connexion par l'annuaire de la collectivité (LDAP / Active Directory). Les défauts sont

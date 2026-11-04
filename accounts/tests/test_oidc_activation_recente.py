@@ -141,7 +141,7 @@ class StolenSessionAfterResetTests(FreshAuthenticationTestCase):
         secret = self.client.session[SESSION_SECRET]
         with clock_at():
             done = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(done, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(done, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         self.agent.refresh_from_db()
         self.assertTrue(self.agent.has_mfa)
         self.assertNotEqual(self.agent.totp_secret, self.old_secret)

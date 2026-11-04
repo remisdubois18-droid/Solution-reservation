@@ -10,7 +10,10 @@ visible dans l'historique du terminal et dans la liste des processus). Il est :
 
 Le mot de passe doit respecter les règles de l'établissement (AUTH_PASSWORD_VALIDATORS).
 La double authentification n'est pas configurée ici : l'administrateur l'active lui-même,
-à sa première connexion, en scannant un code QR (voir accounts/views.py, mfa_setup).
+à sa première connexion, en scannant un code QR (voir accounts/views.py, mfa_setup). Le compte étant préparé sur le
+serveur (preuve plus forte qu'un e-mail, et la messagerie n'est peut-être pas encore réglée à l'installation), son
+mot de passe seul suffit pour cette première activation pendant FIRST_ADMIN_ENROLLMENT_DAYS jours
+(StaffUser.password_enrollment_until) ; ensuite, la page de connexion lui envoie un lien d'activation par e-mail.
 """
 
 import getpass
@@ -21,6 +24,7 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.core.validators import validate_email
 
+from accounts.authentication import FIRST_ADMIN_ENROLLMENT_DAYS, open_password_enrollment
 from core import security
 from core.models import StaffUser
 
@@ -63,9 +67,17 @@ class Command(BaseCommand):
             all_teachers=True,
             is_active=True,
         )
+        open_password_enrollment(user, FIRST_ADMIN_ENROLLMENT_DAYS)
         security.log_event("admin_created", None, user=user, source="createadmin")
         self.stdout.write(self.style.SUCCESS(f"Administrateur créé : {user.email}"))
-        self.stdout.write("La double authentification sera activée à sa première connexion.")
+        self.stdout.write(
+            f"La double authentification sera activée à sa première connexion, dans les {FIRST_ADMIN_ENROLLMENT_DAYS} "
+            "jours : connexion avec cette adresse et ce mot de passe, puis code QR à scanner avec le téléphone."
+        )
+        self.stdout.write(
+            "Passé ce délai, la page de connexion enverra un lien d'activation par e-mail ; si les e-mails ne partent "
+            f"pas, lancez : resco-manage resetmfa --email {user.email} --mot-de-passe-suffit"
+        )
 
     def read_password(self):
         """Mot de passe de la variable d'environnement, sinon saisie interactive (sans écho)."""

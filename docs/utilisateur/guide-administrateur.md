@@ -39,9 +39,11 @@ Avant d'ouvrir le service au public, faites ces huit étapes **dans cet ordre**.
 
 La DSI crée votre compte. Allez sur **[adresse du site]/gestion/**, saisissez votre e-mail et votre mot de passe,
 puis **activez la double authentification** : installez une application d'authentification sur votre téléphone
-(par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. La page suivante
-affiche **vos 10 codes de secours**, une seule fois : imprimez-les ou recopiez-les et rangez-les à part de votre
-téléphone (pour un administrateur, idéalement au coffre convenu avec la DSI). Chacun vous connecte une fois sans
+(par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. Le compte créé par la
+DSI sur le serveur permet cette première activation avec le seul mot de passe pendant 7 jours ; au-delà, la page vous
+envoie un lien d'activation par e-mail. La page suivante affiche **vos 10 codes de secours**, une seule fois :
+imprimez-les (bouton « Imprimer les codes » : l'impression ne contient que les codes) ou recopiez-les, et rangez-les à
+part de votre téléphone (pour un administrateur, idéalement au coffre convenu avec la DSI). Chacun vous connecte une fois sans
 téléphone. Sans téléphone ni code de secours, vous ne pouvez plus vous connecter (un autre administrateur peut alors
 réinitialiser votre double authentification ; s'il n'y en a pas, la DSI peut le faire). Icône de la clé, en haut à
 droite : nombre de codes restants et génération de nouveaux codes (avec le code de votre application).
@@ -184,7 +186,7 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 | La personne n'a pas reçu son invitation | **Renvoyer l'invitation** |
 | Compte de l'annuaire : la personne n'a pas activé son accès, ou son lien a expiré | **Renvoyer l'e-mail d'activation** |
 | Mot de passe oublié | **Envoyer un lien de réinitialisation du mot de passe** (vous ne voyez jamais le mot de passe). Comptes locaux seulement : le mot de passe d'un compte de l'annuaire se règle avec la DSI |
-| Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée). Supprime aussi ses codes de secours ; de nouveaux sont générés quand elle réactive son téléphone. Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, sans vous. La fiche indique combien de codes de secours il lui reste |
+| Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée). Supprime aussi ses codes de secours ; de nouveaux sont générés quand elle réactive son téléphone. Compte local : un e-mail « Enregistrez votre téléphone » part aussitôt ; la personne ouvre son lien, saisit son mot de passe et scanne le nouveau code QR (le mot de passe seul ne suffit pas : quelqu'un qui le connaîtrait ne peut pas enregistrer son propre téléphone). Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, sans vous. La fiche indique combien de codes de secours il lui reste |
 | Compte verrouillé après des échecs | **Débloquer le compte** (compte de l'annuaire : **un seul** nouvel essai de mot de passe, §2.6). Le verrouillage ne gêne pas la personne sur un navigateur où elle s'est déjà connectée (« appareil reconnu ») : il a pu être provoqué par quelqu'un d'autre ; regardez le journal (§4) |
 | Faire passer un compte local à l'annuaire, ou corriger un rattachement | **Relier à l'annuaire** ou **Relier de nouveau à l'annuaire** (§2.6) |
 | Compte de l'annuaire dont le mot de passe de session pose problème (expiré, pas d'ordinateur de la collectivité) | **Repasser en compte local** (§2.6) |
@@ -392,7 +394,7 @@ Si l'agent voit « Ce lien n'est plus valable » en ouvrant un lien d'activation
 nouvel e-mail d'activation, et lui propose la page « Connexion avec l'annuaire » au cas où son accès serait déjà
 activé : renvoyez-lui l'e-mail d'activation.
 
-Si l'agent est resté plus de 5 minutes sur la page du code QR pendant son activation, il est renvoyé vers « Connexion
+Si l'agent est resté plus de 20 minutes sur la page du code QR pendant son activation, il est renvoyé vers « Connexion
 avec l'annuaire » avec le message « Votre activation a expiré […] » : il lui suffit de rouvrir le lien de l'e-mail,
 encore valable tant que l'activation n'est pas terminée.
 

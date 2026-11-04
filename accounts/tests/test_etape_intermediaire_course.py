@@ -89,7 +89,7 @@ class LdapActivationRaceTests(StepAssertions, ActivationTestCase):
         self.assertEqual(page.status_code, 200)
         secret = self.client.session[SESSION_SECRET]
         response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
         self.assertTrue(self.fresh().has_mfa)
 
     def test_etape_sans_trace_refusee_pour_un_compte_de_l_annuaire(self):
@@ -151,16 +151,21 @@ class LocalLoginRaceTests(StepAssertions, ActivationTestCase):
         response = self.client.post(RECOVERY_URL, {"recovery_code": self.codes[2]})
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
 
-    def test_compte_local_sans_double_authentification_garde_l_activation(self):
-        # Comportement inchangé : un compte local sans double authentification l'active après son mot de passe.
+    def test_compte_local_sans_double_authentification_garde_son_etape(self):
+        # Un compte local sans double authentification garde son étape : la page lui envoie le lien d'activation
+        # (le mot de passe seul ne suffit plus pour enregistrer un téléphone : constat d'audit).
         user = make_agent(with_mfa=False)
         self.login_while(lambda: None, user=user)
-        self.assertEqual(self.client.get(reverse("accounts:mfa_setup")).status_code, 200)
+        page = self.client.get(reverse("accounts:mfa_setup"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "M'envoyer le lien d'activation")
 
     def test_double_authentification_reinitialisee_compte_local(self):
-        # Compte local : enregistrer un nouveau téléphone après son mot de passe reste permis (comme sans la course).
+        # Réinitialisée pendant la connexion : pas de code QR après le seul mot de passe, mais le lien par e-mail.
         self.login_while(lambda: services.reset_mfa(self.local))
-        self.assertEqual(self.client.get(reverse("accounts:mfa_setup")).status_code, 200)
+        page = self.client.get(reverse("accounts:mfa_setup"))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "qr-code")
 
 
 class InvitationRaceTests(StepAssertions, ActivationTestCase):

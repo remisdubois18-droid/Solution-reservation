@@ -652,13 +652,22 @@ def user_reset_mfa(request, pk):
                 f"été mis en file d'envoi à {account.email}\u00a0: la personne s'y connectera avec son compte "
                 "Microsoft, puis enregistrera son nouveau téléphone.",
             )
-        elif sent:
+        elif sent and not account.is_local:
             # Compte de l'annuaire : l'e-mail d'activation est parti aussitôt (section 10.2).
             messages.success(
                 request,
                 f"La double authentification de {account.full_name} est réinitialisée. Un e-mail d'activation a "
                 f"été mis en file d'envoi à {account.email}\u00a0: la personne y saisira le mot de passe de sa "
                 "session, puis enregistrera son nouveau téléphone.",
+            )
+        elif sent:
+            # Compte local : lien d'activation par e-mail (le mot de passe seul ne suffit pas pour enregistrer un
+            # téléphone).
+            messages.success(
+                request,
+                f"La double authentification de {account.full_name} est réinitialisée. Un e-mail d'activation a "
+                f"été mis en file d'envoi à {account.email}\u00a0: la personne y ouvrira le lien, saisira son mot "
+                "de passe, puis enregistrera son nouveau téléphone.",
             )
         else:
             messages.success(
@@ -670,6 +679,12 @@ def user_reset_mfa(request, pk):
     first_point = (
         "À sa prochaine connexion, la personne devra configurer de nouveau son application d'authentification."
     )
+    if account.is_local:
+        first_point = (
+            "Un e-mail d'activation lui est envoyé aussitôt\u00a0: elle y ouvrira le lien, saisira son mot de passe, "
+            "puis enregistrera son nouveau téléphone. Son mot de passe seul ne suffit pas\u00a0: quelqu'un qui le "
+            "connaîtrait ne peut pas enregistrer son propre téléphone à sa place."
+        )
     if account.auth_source == Source.OIDC and account_services.oidc_enabled():
         first_point = (
             "Un e-mail d'activation lui est envoyé aussitôt\u00a0: elle s'y connectera avec son compte Microsoft, "
@@ -1399,6 +1414,7 @@ MAIL_KIND_LABELS = {
     "staff_invitation": "Invitation d'un agent",
     "staff_password_reset": "Réinitialisation de mot de passe",
     "staff_password_changed": "Mot de passe modifié (information de l'agent)",
+    "staff_mfa_activation": "Enregistrement du téléphone d'un agent",
     "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
     "staff_recovery_code_used": "Code de secours utilisé (information de l'agent)",
     "staff_oidc_welcome": "Activation d'un compte Microsoft",
@@ -1589,6 +1605,8 @@ EVENT_LABELS = {
     "mfa_enrolled": "Double authentification activée",
     "mfa_setup_failed": "Échec de l'activation de la double authentification",
     "mfa_reset": "Double authentification réinitialisée",
+    "mfa_setup_started": "Code QR d'activation affiché",
+    "mfa_activation_sent": "Lien d'enregistrement du téléphone envoyé",
     "logout": "Déconnexion",
     "password_changed": "Mot de passe modifié",
     "password_reset_requested": "Réinitialisation du mot de passe demandée",

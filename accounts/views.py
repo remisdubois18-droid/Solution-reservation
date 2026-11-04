@@ -31,14 +31,17 @@ Règles de ce fichier
 """
 
 from functools import wraps
+from urllib.parse import quote
 
 import segno
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.hashers import check_password
 from django.db import IntegrityError, transaction
+from django.db.models import Max
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.utils.safestring import mark_safe
@@ -48,6 +51,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from accounts import devices, directory, recovery, services, totp
 from accounts.authentication import (
+    ENROLLMENT_SECONDS,
     LDAP_BAD_PASSWORD,
     LDAP_IDENTITY_MISMATCH,
     LDAP_MISCONFIGURED,
@@ -57,6 +61,7 @@ from accounts.authentication import (
     LDAP_SUSPENDED,
     LDAP_UNAVAILABLE,
     SESSION_SECRET,
+    SESSION_SECRET_OWNER,
     SESSION_USER,
     check_ldap_password,
     check_password_safely,
@@ -72,6 +77,7 @@ from accounts.authentication import (
     is_locked,
     lock_minutes_for,
     mark_pre_mfa_activation,
+    may_enroll_phone,
     pre_mfa_proof,
     pre_mfa_proof_holds,
     pre_mfa_state,
@@ -83,6 +89,7 @@ from accounts.forms import (
     LDAP_OUT_OF_SERVICE_MESSAGE,
     LDAP_PASSWORD_REFUSED_MESSAGE,
     LOGIN_FAILED_MESSAGE,
+    PHONE_ACTIVATION_REFUSED_MESSAGE,
     TOO_MANY_ATTEMPTS_MESSAGE,
     LdapActivationForm,
     LdapLoginForm,
@@ -90,6 +97,7 @@ from accounts.forms import (
     LoginForm,
     PasswordChangeForm,
     PasswordResetRequestForm,
+    PhoneActivationForm,
     SetPasswordForm,
     TotpCodeForm,
     ldap_attempt_message,
@@ -97,7 +105,7 @@ from accounts.forms import (
 )
 from accounts.tokens import cancel_token_generator, link_token_generator
 from core import security
-from core.models import SiteSettings, StaffUser
+from core.models import SecurityEvent, SiteSettings, StaffUser
 
 # ---------------------------------------------------------------------------
 # Limites de débit (nombre de demandes autorisées par fenêtre de temps)
@@ -125,6 +133,11 @@ RESET_IP_LIMIT = 10
 RESET_EMAIL_LIMIT = 3
 # Activation d'un compte de l'annuaire par lien : mots de passe essayés par compte (en plus du compteur par adresse IP).
 LDAP_ACTIVATION_LIMIT = 10
+# Lien d'activation du téléphone d'un compte local : mots de passe essayés par compte sur cette page, et e-mails
+# d'activation demandés depuis la page de connexion (par compte, par heure : pas d'inondation de la boîte).
+PHONE_ACTIVATION_LIMIT = 10
+ACTIVATION_MAIL_LIMIT = 3
+ACTIVATION_MAIL_WINDOW_SECONDS = 3600
 # Événements d'alerte de l'annuaire (ldap_unavailable…) : au plus 3 par type et par fenêtre de 10 minutes,
 # pour qu'une panne ou une attaque ne remplisse pas le journal (section 13.1).
 LDAP_ALERT_LIMIT = 3
@@ -139,6 +152,10 @@ BAD_SETUP_CODE_MESSAGE = (
 )
 PRE_MFA_EXPIRED_MESSAGE = (
     "Votre tentative de connexion a expiré. Pour votre sécurité, saisissez de nouveau votre mot de passe."
+)
+ACTIVATION_MAIL_LIMIT_MESSAGE = (
+    "Plusieurs e-mails d'activation ont déjà été envoyés à votre adresse dans l'heure. Ouvrez le plus récent "
+    "(regardez aussi dans les courriers indésirables), ou réessayez dans une heure."
 )
 PASSWORD_MANAGED_BY_DIRECTORY_MESSAGE = (
     "Votre mot de passe est géré par l'annuaire de la collectivité\u00a0: adressez-vous à la DSI."
@@ -418,19 +435,29 @@ def mfa_setup(request):
 
     Cette page n'est ouverte qu'aux agents qui n'ont PAS encore de double authentification :
     sinon, quelqu'un qui connaîtrait le mot de passe pourrait remplacer le téléphone de l'agent.
+    Et l'enregistrement d'un téléphone demande une preuve de la boîte e-mail (lien d'invitation, d'activation ou de
+    réinitialisation ; accounts.authentication.may_enroll_phone) : un compte local qui arrive ici avec son seul mot de
+    passe voit la page qui lui envoie le lien d'activation (_activation_by_email).
     """
     user, redirection = _pre_mfa_user(request)
     if user is None:
         return redirection
     if user.has_mfa:
         return redirect("accounts:mfa_verify")
+    if not may_enroll_phone(request, user):
+        return _activation_by_email(request, user)
 
-    # Le secret reste le même si la page est rechargée (sinon le code QR déjà scanné deviendrait faux).
-    # Il est conservé dans la session côté serveur, jamais dans un cookie lisible.
-    secret = request.session.get(SESSION_SECRET)
+    # Le secret reste le même si la page est rechargée (sinon le code QR déjà scanné deviendrait faux), et quand la
+    # même personne se reconnecte dans ce navigateur (accounts.authentication.start_pre_mfa). Il est conservé dans la
+    # session côté serveur (chiffré : core/session_serializer.py), jamais dans un cookie lisible.
+    secret = request.session.get(SESSION_SECRET) if request.session.get(SESSION_SECRET_OWNER) == user.pk else None
     if not secret:
         secret = totp.generate_secret()
         request.session[SESSION_SECRET] = secret
+        request.session[SESSION_SECRET_OWNER] = user.pk
+        # Trace de chaque nouveau code QR : un second code QR pour la même activation (autre navigateur, étape
+        # expirée) est signalé à l'agent, qui a peut-être déjà ajouté le premier dans son application.
+        security.log_event("mfa_setup_started", request, user=user)
 
     form = TotpCodeForm(request.POST if request.method == "POST" else None)
     if request.method == "POST":
@@ -442,10 +469,14 @@ def mfa_setup(request):
             if enroll(user, secret, form.cleaned_data["code"]):
                 security.log_event("mfa_enrolled", request, user=user)
                 next_url = complete_login(request, user)
-                # Codes de secours : montrés une fois, en tête de la page suivante (accounts.context_processors).
+                # Codes de secours : montrés une fois, sur leur propre page (imprimable sans l'agenda), avec le bouton
+                # « J'ai noté mes codes, continuer » qui mène à la page demandée au départ.
                 recovery.issue_on_enrollment(request, user)
                 messages.success(request, "La double authentification est activée. Vous êtes connecté(e).")
-                return redirect(next_url or "staff:home")
+                codes_url = reverse("accounts:recovery_codes")
+                if next_url:
+                    codes_url += f"?suite={quote(next_url, safe='/')}"
+                return redirect(codes_url)
             user.refresh_from_db()
             if user.has_mfa:  # activée entre-temps depuis un autre onglet
                 return redirect("accounts:mfa_verify")
@@ -459,20 +490,56 @@ def mfa_setup(request):
     return render_setup(request, user, secret, form)
 
 
+def _qr_codes_shown(user):
+    """Nombre de codes QR tirés pour ce compte depuis sa dernière activation ou réinitialisation."""
+    since = SecurityEvent.objects.filter(user=user, kind__in=("mfa_reset", "mfa_enrolled")).aggregate(
+        last=Max("at")
+    )["last"]
+    shown = SecurityEvent.objects.filter(user=user, kind="mfa_setup_started")
+    if since is not None:
+        shown = shown.filter(at__gt=since)
+    return shown.count()
+
+
 def render_setup(request, user, secret, form, too_many=False):
-    """Affiche la page d'activation (secret en texte + code QR)."""
+    """Affiche la page d'activation (secret en texte + code QR + lien pour l'application du téléphone)."""
     site = SiteSettings.load()
     uri = totp.provisioning_uri(secret, user.email, site.organization_name)
     context = {
         "form": form,
         "pending_user": user,
         "secret_text": totp.format_secret(secret),
+        # Clé sans espaces (bouton « Copier la clé ») et adresse « otpauth:// » (bouton « Ajouter à mon application »,
+        # pour qui lit la page sur le téléphone même) : rien de plus que la clé déjà affichée.
+        "secret_raw": secret,
+        "otpauth_uri": uri,
         "qr_svg": qr_code_svg(uri),
+        "qr_replaced": _qr_codes_shown(user) > 1,
+        "minutes": ENROLLMENT_SECONDS // 60,
         "restart_url": login_page_for(user.auth_source),
     }
     if too_many:
         return _too_many(request, "accounts/mfa_setup.html", context, "mfa")
     return render(request, "accounts/mfa_setup.html", context)
+
+
+def _activation_by_email(request, user):
+    """Compte local arrivé sur mfa_setup avec son seul mot de passe : le téléphone s'enregistre par le lien reçu par
+    e-mail. La page explique et envoie ce lien sur demande (bouton) ; ouvert dans ce même navigateur pendant l'étape,
+    le lien mène directement au code QR (mfa_activation)."""
+    template = "accounts/mfa_setup_email.html"
+    context = {"pending_user": user, "restart_url": login_page_for(user.auth_source), "sent": False}
+    if request.method == "POST" and request.POST.get("action") == "envoyer-lien":
+        if not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS) or not security.allow(
+            f"activation-mail:{user.pk}", ACTIVATION_MAIL_LIMIT, ACTIVATION_MAIL_WINDOW_SECONDS
+        ):
+            if security.allow(f"activation-mail-blocked:{user.pk}", 1, ACTIVATION_MAIL_WINDOW_SECONDS):
+                security.log_event("rate_limited", request, user=user, scope="activation-mail")
+            context["limit_message"] = ACTIVATION_MAIL_LIMIT_MESSAGE
+            return render(request, template, context, status=429)
+        services.send_mfa_activation(user, request)
+        context["sent"] = True
+    return render(request, template, context)
 
 
 # ---------------------------------------------------------------------------
@@ -607,6 +674,7 @@ def _invalid_link(request, purpose, invitation):
         "invitation": invitation,
         "ldap_activation": purpose == "ldap_activation",
         "oidc_activation": purpose == "oidc_activation",
+        "mfa_activation": purpose == "mfa_activation",
     }
     return render(request, "accounts/link_invalid.html", context)
 
@@ -756,6 +824,63 @@ def password_reset_cancel(request, uidb64, token):
 def invitation(request, uidb64, token):
     """Lien reçu par e-mail à la création du compte : mot de passe, puis activation de la double authentification."""
     return _choose_password(request, uidb64, token, invitation=True)
+
+
+@never_cache
+@sensitive_post_parameters("password")
+@require_http_methods(PAGE_METHODS)
+def mfa_activation(request, uidb64, token):
+    """Lien reçu par e-mail pour enregistrer le téléphone d'un compte local (double authentification réinitialisée,
+    ou demandé depuis la page de connexion) : mot de passe, puis code QR (mfa_setup).
+
+    Le lien prouve la boîte e-mail, le mot de passe prouve la personne. Ouvert dans le navigateur où le mot de passe
+    vient d'être vérifié (même compte, étape en cours), il mène directement au code QR. Le lien meurt à la première
+    connexion complète, après 3 jours, ou si le mot de passe ou l'adresse changent (accounts/tokens.py).
+    """
+    user = user_from_link(uidb64, token)
+    if user is None or user.has_mfa:
+        return _invalid_link(request, "mfa_activation", invitation=False)
+    pending, _expired = pre_mfa_state(request)
+    if pending is not None and pending.pk == user.pk and pre_mfa_proof_holds(request, pending):
+        mark_pre_mfa_activation(request)
+        return redirect("accounts:mfa_setup")
+
+    template = "accounts/mfa_activation.html"
+    reset_url = reverse("accounts:password_reset_confirm", kwargs={"uidb64": uidb64, "token": token})
+    if request.method != "POST":
+        return render(request, template, {"form": PhoneActivationForm(), "link_user": user, "reset_url": reset_url})
+
+    form = PhoneActivationForm(request.POST)
+    context = {"form": form, "link_user": user, "reset_url": reset_url}
+    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+        return _too_many(request, template, context, "login")
+    if not security.allow(f"phone-activation:{user.pk}", PHONE_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
+        return _too_many(request, template, context, "phone-activation")
+    if not form.is_valid():
+        return render(request, template, context)
+
+    # Mêmes règles que la page de connexion : verrouillage et échecs de l'appareil s'il est reconnu, sinon du compte.
+    with devices.lock_as_seen_by(request, user):
+        success, reason = check_password_safely(user, form.cleaned_data["password"])
+    if not success:
+        locked_now = devices.register_failure(request, user) if reason == "bad_password" else False
+        security.log_event("login_failed", request, user=user, reason=reason, purpose="activation")
+        if locked_now:
+            security.log_event(
+                "account_locked",
+                request,
+                user=user,
+                minutes=lock_minutes_for(user.failed_logins),
+                failures=user.failed_logins,
+            )
+        form.add_error("password", PHONE_ACTIVATION_REFUSED_MESSAGE)
+        return render(request, template, context)
+
+    start_pre_mfa(request, user)
+    mark_pre_mfa_activation(request)  # lien reçu par e-mail ET mot de passe : le téléphone peut être enregistré
+    security.log_event("login_password_ok", request, user=user, purpose="activation")
+    messages.success(request, "Votre mot de passe est reconnu. Il reste une étape\u00a0: enregistrer votre téléphone.")
+    return redirect("accounts:mfa_setup")
 
 
 # ---------------------------------------------------------------------------

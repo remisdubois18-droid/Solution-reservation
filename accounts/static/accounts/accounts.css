@@ -7,6 +7,12 @@
  * Les règles sont limitées à « main » pour ne pas modifier l'en-tête commun.
  */
 
+/* Éléments que le script fait apparaître (copier la clé, imprimer) : cachés tant qu'il ne l'a pas fait, même quand
+   leur classe (.button…) leur donne un « display ». */
+.accounts-page [hidden] {
+  display:none !important;
+}
+
 /* --- Lisibilité ------------------------------------------------------------ */
 .accounts-page main .eyebrow {
   font-size:12px;
@@ -123,8 +129,13 @@
   width:min(220px,100%);
   height:auto;
 }
-.totp-secret {
+.totp-secret-line {
   margin:0 0 .8rem;
+}
+/* La clé est dans son propre élément, sans l'étiquette réservée aux lecteurs d'écran : un toucher la sélectionne
+   entière, et le texte copié est la clé seule. */
+.totp-secret {
+  display:block;
   padding:12px 14px;
   background:var(--plum-wash);
   border:1px solid #e3d7e1;
@@ -135,6 +146,57 @@
   word-spacing:.5em;
   overflow-wrap:anywhere;
   user-select:all;
+}
+
+/* Sur téléphone, le code QR ne peut pas être scanné par le téléphone qui l'affiche : bouton qui ouvre l'application. */
+.phone-setup {
+  margin:0 0 1rem;
+  padding:12px 14px;
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+.phone-setup p {
+  margin-top:0;
+}
+.copy-secret-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 12px;
+  margin:0 0 .8rem;
+}
+.copy-secret-row .button {
+  min-height:44px;
+}
+
+/* --- Codes de secours : bouton d'impression, impression des seuls codes ------------ */
+.recovery-print-meta {
+  margin:0 0 .6rem;
+}
+@media print {
+  /* Page « Codes de secours » : on n'imprime que le bloc des codes (ni l'en-tête, ni le menu, ni l'agenda). */
+  .codes-only-print .site-header,
+  .codes-only-print .site-footer,
+  .codes-only-print .skip-link,
+  .codes-only-print .env-banner,
+  .codes-only-print .notifications,
+  .codes-only-print .side-nav,
+  .codes-only-print .internal-heading,
+  .codes-only-print .button-row,
+  .codes-only-print .no-print {
+    display:none !important;
+  }
+  .codes-only-print .management-layout {
+    display:block;
+  }
+  .codes-only-print .recovery-codes-sheet {
+    border:none;
+    box-shadow:none;
+    padding:0;
+  }
+  .codes-only-print .recovery-code-list code {
+    font-size:14pt;
+  }
 }
 
 /* --- Petits écrans (lisible dès 320 px) ------------------------------------------ */

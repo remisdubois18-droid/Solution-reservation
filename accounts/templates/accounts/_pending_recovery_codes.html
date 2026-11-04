@@ -6,7 +6,7 @@ en tête de la première page de l'espace agents (accounts.context_processors.pe
   {% if codes %}
     <section class="panel panel-padded recovery-codes-once" aria-labelledby="titre-codes-secours">
       <h2 id="titre-codes-secours">{% icon "key" %} Notez vos codes de secours</h2>
-      <p>Si vous perdez votre téléphone, chacun de ces codes remplace <strong>une fois</strong> le code de l'application d'authentification. <strong>Ils ne seront plus jamais affichés</strong>&nbsp;: imprimez cette page ou recopiez-les maintenant, et rangez-les en lieu sûr, à part de votre téléphone (pas dans un e-mail ni dans une photo).</p>
+      <p>Si vous perdez votre téléphone, chacun de ces codes remplace <strong>une fois</strong> le code de l'application d'authentification. <strong>Ils ne seront plus jamais affichés</strong>&nbsp;: recopiez-les maintenant sur papier (n'imprimez pas cette page, qui contient d'autres informations), et rangez-les en lieu sûr, à part de votre téléphone (pas dans un e-mail ni dans une photo).</p>
       <ol class="recovery-code-list">
         {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
       </ol>

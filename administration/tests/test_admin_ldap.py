@@ -704,10 +704,14 @@ class ResetMfaTests(AdminLdapTestCase):
         self.assertIn("Un e-mail d'activation a été mis en file d'envoi", text)
         self.assertFrenchPunctuation(text)
 
-    def test_compte_local_inchange(self):
+    def test_compte_local_lien_d_activation(self):
+        # Compte local : le lien d'activation part aussi (le mot de passe seul ne suffit plus pour enregistrer un
+        # téléphone), avec un message propre aux comptes locaux (pas celui de l'annuaire).
         response = self.client.post(url("user_reset_mfa", pk=self.agent.pk))
-        self.assertIn("Elle devra la configurer de nouveau à sa prochaine connexion", messages_of(response)[0])
-        self.assertEqual(self.emails(self.agent), [])
+        text = messages_of(response)[0]
+        self.assertIn("saisira son mot de passe, puis enregistrera son nouveau téléphone", text)
+        self.assertNotIn("session", text)
+        self.assertEqual([email.kind for email in self.emails(self.agent)], ["staff_mfa_activation"])
 
 
 # ---------------------------------------------------------------------------

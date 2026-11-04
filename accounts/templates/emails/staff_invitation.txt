@@ -2,8 +2,12 @@ Bonjour {{ user.full_name }},
 
 Un compte a été créé pour vous dans l'espace agents du service « {{ site.service_name }} ».
 
+Avant d'ouvrir le lien, installez sur votre téléphone une application d'authentification, par exemple FreeOTP, Aegis, Google Authenticator ou Microsoft Authenticator : elle vous donnera un code à chaque connexion.
+
 Pour choisir votre mot de passe puis activer la double authentification, ouvrez ce lien (valable 3 jours) :
 {{ link }}
+
+Si vous le pouvez, ouvrez ce lien sur un ordinateur : vous scannerez ensuite le code QR affiché à l'écran avec votre téléphone. Sur un téléphone, la page propose un bouton qui ajoute le compte directement dans l'application.
 
 Votre identifiant de connexion est votre adresse e-mail : {{ user.email }}
 

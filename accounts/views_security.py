@@ -33,7 +33,7 @@ from accounts.views import (
     login_page_for,
     recovery_login_message,
 )
-from core import security
+from core import security, timeutils
 
 BAD_RECOVERY_CODE_MESSAGE = (
     "Ce code de secours n'est pas valable ou a déjà été utilisé. Vérifiez votre saisie\u00a0; chaque code ne sert "
@@ -127,7 +127,8 @@ def recovery_codes(request):
         codes = recovery.pop_pending(request)
         if codes:
             security.log_event("recovery_codes_shown", request, user=user)
-            return render(request, template, {**context, "codes": codes, "first_time": True})
+            context.update(codes=codes, first_time=True, generated_at=timeutils.now())
+            return render(request, template, context)
         return render(request, template, {**context, **_status(user), "form": TotpCodeForm()})
 
     form = TotpCodeForm(request.POST)
@@ -148,7 +149,9 @@ def recovery_codes(request):
     codes = recovery.generate(user)
     security.log_event("recovery_codes_generated", request, user=user, reason="regenerated")
     messages.success(request, CODES_GENERATED_MESSAGE)
-    return render(request, template, {"codes": codes, "first_time": False, "next_url": None})
+    return render(
+        request, template, {"codes": codes, "first_time": False, "next_url": None, "generated_at": timeutils.now()}
+    )
 
 
 def _status(user):

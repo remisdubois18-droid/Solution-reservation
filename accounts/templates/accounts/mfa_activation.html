@@ -1,0 +1,26 @@
+{% extends "accounts/base.html" %}
+{% comment %}
+Lien d'activation du téléphone d'un compte local (accounts/views.py, mfa_activation) : mot de passe, puis code QR.
+Mot de passe oublié : le même lien sert à en choisir un nouveau (page de réinitialisation), puis à enregistrer le
+téléphone.
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Enregistrer votre téléphone{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="login-layout">
+    <div class="login-header">
+      <div class="eyebrow">Activation&nbsp;: étape 1 sur 2</div>
+      <h1>Enregistrer votre téléphone</h1>
+      <p>Bonjour {{ link_user.full_name }}. Saisissez votre mot de passe de l'espace agents&nbsp;: vous enregistrerez ensuite votre téléphone en scannant un code QR avec votre application d'authentification.</p>
+    </div>
+    {% include "accounts/_error_summary.html" %}
+    <form class="panel" method="post" novalidate>
+      {% csrf_token %}
+      <p class="subtle">Compte&nbsp;: {{ link_user.email }}</p>
+      {% include "accounts/_field.html" with field=form.password %}
+      <button class="button full" type="submit">Continuer {% icon "arrow" %}</button>
+    </form>
+    <p class="login-footer"><a class="link-action" href="{{ reset_url }}">Mot de passe oublié&nbsp;? Choisissez-en un nouveau</a></p>
+  </div>
+</div>
+{% endblock %}

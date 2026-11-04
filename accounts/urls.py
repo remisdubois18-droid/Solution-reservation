@@ -38,6 +38,9 @@ urlpatterns = [
         name="password_reset_cancel",
     ),
     path("invitation/<str:uidb64>/<str:token>/", views.invitation, name="invitation"),
+    # Enregistrement du téléphone d'un compte local par un lien reçu par e-mail (mot de passe exigé). Sous
+    # « invitation/ » : page publique, jeton masqué dans les journaux (core/logging.py et nginx) sans autre réglage.
+    path("invitation/<str:uidb64>/<str:token>/telephone/", views.mfa_activation, name="mfa_activation"),
     # Connexion avec l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire.md, section 4).
     path("connexion-annuaire", views.ldap_login_view, name="ldap_login"),
     path("connexion-annuaire/secours", views.ldap_recovery_login_view, name="ldap_recovery"),

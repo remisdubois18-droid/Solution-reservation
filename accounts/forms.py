@@ -275,6 +275,28 @@ class LdapActivationForm(AccessibleForm):
     password = session_password_field()
 
 
+class PhoneActivationForm(AccessibleForm):
+    """Lien d'activation du téléphone d'un compte local (accounts.views.mfa_activation) : le mot de passe seul.
+
+    Le lien prouve la boîte e-mail, le mot de passe prouve la personne : ensemble, ils permettent d'enregistrer un
+    téléphone. L'adresse n'est pas redemandée (le lien désigne le compte) ; un champ caché la donne aux gestionnaires
+    de mots de passe (gabarit)."""
+
+    password = forms.CharField(
+        label="Mot de passe",
+        max_length=200,
+        strip=False,
+        error_messages={"required": "Indiquez votre mot de passe."},
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+
+
+PHONE_ACTIVATION_REFUSED_MESSAGE = (
+    "Mot de passe incorrect, ou compte momentanément verrouillé après plusieurs erreurs. Vérifiez votre saisie, ou "
+    "patientez quelques minutes. Mot de passe oublié\u00a0: choisissez-en un nouveau avec le lien sous le formulaire."
+)
+
+
 class PasswordResetRequestForm(AccessibleForm):
     email = forms.EmailField(
         label="Adresse e-mail professionnelle",
