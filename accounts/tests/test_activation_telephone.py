@@ -54,6 +54,7 @@ class PhoneActivationTests(AccountsTestCase):
         page = attacker.get(SETUP)
         self.assertContains(page, "Enregistrer votre téléphone")
         self.assertContains(page, "votre mot de passe seul ne suffit pas")
+        self.assertNotContains(page, "Le lien que vous aviez ouvert")
         self.assertNotContains(page, "qr-code")
         self.assertNotIn("pre_mfa_secret", attacker.session)
         # Même en glissant un secret dans sa session, aucun code n'est accepté sur cette page.
@@ -222,6 +223,7 @@ class CancelledActivationTests(AccountsTestCase):
         page = self.other.get(SETUP)
         self.assertNotContains(page, "qr-code")
         self.assertContains(page, "M'envoyer le lien d'activation")
+        self.assertContains(page, "Le lien que vous aviez ouvert ne fonctionne plus")
         with clock_at():
             self.other.post(SETUP, {"code": code_for(self.secret)})
         self.user.refresh_from_db()

@@ -173,7 +173,7 @@
     });
     clearDraft();
     if (restored) {
-      announce('Votre saisie, gardée lors de la déconnexion, a été remise dans le formulaire. Vérifiez-la, puis enregistrez.');
+      announce('Votre saisie a été remise dans le formulaire. Vérifiez-la, puis enregistrez.');
     }
   }
 

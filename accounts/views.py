@@ -557,9 +557,19 @@ def render_setup(request, user, secret, form, too_many=False):
 def _activation_by_email(request, user):
     """Compte local arrivé sur mfa_setup avec son seul mot de passe : le téléphone s'enregistre par le lien reçu par
     e-mail. La page explique et envoie ce lien sur demande (bouton) ; ouvert dans ce même navigateur pendant l'étape,
-    le lien mène directement au code QR (mfa_activation)."""
+    le lien mène directement au code QR (mfa_activation).
+
+    Lien déjà ouvert dans ce navigateur, puis annulé ou remplacé par l'administrateur (activation_proof_current) : la
+    page le dit, et invite à ouvrir l'e-mail le plus récent."""
     template = "accounts/mfa_setup_email.html"
-    context = {"pending_user": user, "restart_url": login_page_for(user.auth_source), "sent": False}
+    proof = pre_mfa_proof(request) or {}
+    link_replaced = proof.get("pk") == user.pk and proof.get("purpose") == PURPOSE_ACTIVATION
+    context = {
+        "pending_user": user,
+        "restart_url": login_page_for(user.auth_source),
+        "sent": False,
+        "link_replaced": link_replaced,
+    }
     if request.method == "POST" and request.POST.get("action") == "envoyer-lien":
         if not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS) or not security.allow(
             f"activation-mail:{user.pk}", ACTIVATION_MAIL_LIMIT, ACTIVATION_MAIL_WINDOW_SECONDS

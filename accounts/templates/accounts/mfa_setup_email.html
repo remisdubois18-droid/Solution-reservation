@@ -14,6 +14,9 @@ l'enregistrement d'un téléphone passe par un lien reçu par e-mail, que cette 
     </div>
     <section class="panel panel-padded" aria-labelledby="activation-title">
       <h2 id="activation-title">{% if sent %}Le lien est parti{% else %}Recevoir le lien d'activation{% endif %}</h2>
+      {% if link_replaced and not sent %}
+        <p class="inline-warning" role="note">Le lien que vous aviez ouvert ne fonctionne plus&nbsp;: il a été annulé, ou remplacé par un envoi plus récent. Ouvrez l'e-mail le plus récent, ou demandez un nouveau lien ci-dessous.</p>
+      {% endif %}
       {% if limit_message %}
         <p class="inline-warning" role="alert">{{ limit_message }}</p>
       {% elif sent %}
@@ -21,7 +24,7 @@ l'enregistrement d'un téléphone passe par un lien reçu par e-mail, que cette 
         <p>Si vous l'ouvrez dans ce navigateur dans les prochaines minutes, vous passerez directement au code QR.</p>
         <p class="form-note">Rien n'arrive au bout de quelques minutes&nbsp;? Regardez dans vos courriers indésirables, puis demandez un nouvel envoi ou contactez votre administrateur.</p>
       {% else %}
-        <p>Vous avez déjà reçu un e-mail «&nbsp;Enregistrez votre téléphone pour l'espace agents&nbsp;» (par exemple après une réinitialisation par votre administrateur)&nbsp;? Ouvrez son lien. Sinon, demandez-le ici&nbsp;: il sera envoyé à <strong>{{ pending_user.email }}</strong>.</p>
+        <p>Vous avez déjà reçu un e-mail «&nbsp;Enregistrez votre téléphone pour l'espace agents&nbsp;» (par exemple après une réinitialisation par votre administrateur)&nbsp;? Ouvrez son lien (si vous en avez reçu plusieurs, le plus récent). Sinon, demandez-le ici&nbsp;: il sera envoyé à <strong>{{ pending_user.email }}</strong>.</p>
         <p class="subtle">Avant d'ouvrir le lien, installez une application d'authentification sur votre téléphone (par exemple FreeOTP, Aegis, Google Authenticator ou Microsoft Authenticator).</p>
       {% endif %}
       <form method="post" action="{% url 'accounts:mfa_setup' %}" novalidate>
