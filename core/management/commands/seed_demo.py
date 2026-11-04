@@ -1,16 +1,32 @@
 """Données de démonstration pour la recette et le développement (JAMAIS en production).
 
 Usage : python manage.py seed_demo [--reset]
+        python manage.py seed_demo --retirer-comptes
 
 Crée 3 professeurs fictifs avec leurs horaires, des listes d'instruments et de classes, quelques
-rendez-vous fictifs et un compte par rôle (mot de passe de démonstration, double authentification
-déjà activée avec un secret connu) pour pouvoir tester les écrans sans rien configurer.
+rendez-vous fictifs et un compte par rôle (double authentification déjà activée) pour pouvoir tester les
+écrans sans rien configurer.
+
+Mot de passe et secret de double authentification des comptes de démonstration :
+- en développement et pendant les tests (RESCO_ENV=dev ou test) : valeurs FIXES, connues de tous
+  (DEMO_PASSWORD, DEMO_TOTP_SECRET), dont dépendent les tests de bout en bout et le poste du développeur ;
+- ailleurs (recette, souvent publiée sur Internet) : valeurs TIRÉES AU HASARD à la création des comptes et
+  affichées une seule fois. Des comptes de démonstration créés avant cette règle avec les valeurs fixes reçoivent
+  de nouvelles valeurs (sinon la recette garderait une porte d'entrée connue de tous). Et la commande refuse une
+  base qui contient des rendez-vous réels (copie de la production) : les comptes de démonstration y verraient les
+  coordonnées des familles (constat securite-exploitation#1 de l'audit 0.3.4).
+
+--retirer-comptes supprime les comptes de démonstration (adresse en @demo.invalid, comptes du test de charge
+compris), dans tous les environnements : c'est le dernier geste après des essais sur une recette.
 """
 
+import base64
 import datetime as dt
+import secrets
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 from django.utils import timezone
 
 from core import timeutils
@@ -26,9 +42,18 @@ from core.models import (
 from core.services import availability
 from core.services.booking import StudentInput, create_booking
 
+# Valeurs FIXES, réservées au développement et aux tests (importées aussi par loadtest/prepare.py) : jamais utilisées
+# en recette (voir l'en-tête).
 DEMO_PASSWORD = "Demonstration-2026!"
 # Secret TOTP connu, réservé à la démonstration (à saisir dans une application d'authentification).
 DEMO_TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+# Environnements où les valeurs fixes sont permises : le poste du développeur et les tests automatiques.
+FIXED_CREDENTIALS_ENVS = {"dev", "test"}
+# Domaine réservé (RFC 2606) : une adresse en « .invalid » ne peut appartenir à personne. Les rendez-vous de la
+# démonstration (@famille.invalid) et du test de charge (@example.invalid) en ont une ; une autre adresse est celle
+# d'une vraie famille.
+DEMO_EMAIL_SUFFIX = ".invalid"
+DEMO_ACCOUNT_DOMAIN = "@demo.invalid"
 
 TEACHERS = [
     ("Alice Martin", "Accompagnement piano", 30, "#76546e", [(1, "14:00", "17:00"), (3, "09:00", "12:00")]),
@@ -44,15 +69,39 @@ ACCOUNTS = [
 ]
 
 
+def random_password():
+    """Mot de passe aléatoire (environ 144 bits), lisible et sans caractère ambigu à recopier."""
+    return "Demo-" + secrets.token_urlsafe(18)
+
+
+def random_totp_secret():
+    """Secret de double authentification aléatoire : 20 octets en base 32 (32 caractères), comme à l'activation."""
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii")
+
+
 class Command(BaseCommand):
     help = "Crée des données fictives de démonstration (interdit en production)."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Supprime d'abord toutes les données.")
+        parser.add_argument(
+            "--retirer-comptes",
+            action="store_true",
+            dest="remove_accounts",
+            help="Supprime les comptes de démonstration (adresses en @demo.invalid), puis s'arrête.",
+        )
 
     def handle(self, *args, **options):
+        if options["remove_accounts"]:
+            if options["reset"]:
+                raise CommandError("--retirer-comptes ne se combine pas avec --reset.")
+            self._remove_accounts()
+            return
         if settings.RESCO_ENV == "production":
             raise CommandError("Cette commande est interdite en production.")
+        fixed = settings.RESCO_ENV in FIXED_CREDENTIALS_ENVS
+        if not fixed:
+            self._refuse_real_data()
         if options["reset"]:
             Booking.objects.all().delete()
             StaffUser.objects.all().delete()
@@ -86,6 +135,11 @@ class Command(BaseCommand):
                         start_time=dt.time.fromisoformat(start),
                         end_time=dt.time.fromisoformat(end),
                     )
+        if fixed:
+            password, totp_secret = DEMO_PASSWORD, DEMO_TOTP_SECRET
+        else:
+            password, totp_secret = random_password(), random_totp_secret()
+        changed = []
         for email, full_name, role, teacher_name, contacts in ACCOUNTS:
             user, created = StaffUser.objects.get_or_create(
                 email=email,
@@ -96,16 +150,57 @@ class Command(BaseCommand):
                     "contacts_scope": contacts,
                 },
             )
-            if created:
-                user.set_password(DEMO_PASSWORD)
-                user.totp_secret = DEMO_TOTP_SECRET
+            # Hors développement, un compte resté avec les valeurs fixes (créé par une version précédente) en reçoit
+            # de nouvelles : sinon la porte d'entrée connue de tous resterait ouverte.
+            if created or (not fixed and self._has_public_credentials(user)):
+                user.set_password(password)
+                user.totp_secret = totp_secret
                 user.totp_confirmed_at = timezone.now()
                 user.save()
+                changed.append(email)
         self._demo_bookings(teachers)
         self.stdout.write(self.style.SUCCESS("Données de démonstration prêtes."))
         emails = ", ".join(account[0] for account in ACCOUNTS)
         self.stdout.write(f"Comptes : {emails}")
-        self.stdout.write(f"Mot de passe : {DEMO_PASSWORD}   Secret TOTP : {DEMO_TOTP_SECRET}")
+        if fixed:
+            self.stdout.write(f"Mot de passe : {DEMO_PASSWORD}   Secret TOTP : {DEMO_TOTP_SECRET}")
+        elif changed:
+            self.stdout.write(f"Comptes qui reçoivent ces valeurs : {', '.join(changed)}")
+            self.stdout.write(f"Mot de passe : {password}   Secret TOTP : {totp_secret}")
+            self.stdout.write(
+                "Notez-les maintenant : ils ne seront plus affichés. Après les essais, supprimez ces comptes : "
+                "manage.py seed_demo --retirer-comptes"
+            )
+        else:
+            self.stdout.write(
+                "Comptes déjà présents : leur mot de passe n'a pas changé. Pour en obtenir un nouveau : "
+                "manage.py seed_demo --retirer-comptes, puis manage.py seed_demo."
+            )
+
+    def _refuse_real_data(self):
+        """Hors développement : refus si la base contient des rendez-vous de vraies familles."""
+        real = Booking.objects.exclude(email__iendswith=DEMO_EMAIL_SUFFIX).count()
+        if real:
+            raise CommandError(
+                f"Cette base contient {real} rendez-vous de vraies familles (copie de la production ?) : les comptes "
+                "de démonstration y verraient leurs coordonnées. Rien n'a été modifié. Préparez une base de recette "
+                "vide (installation sans copie des données), puis relancez cette commande."
+            )
+
+    @staticmethod
+    def _has_public_credentials(user):
+        return user.totp_secret == DEMO_TOTP_SECRET or user.check_password(DEMO_PASSWORD)
+
+    def _remove_accounts(self):
+        with transaction.atomic():
+            accounts = StaffUser.objects.filter(email__iendswith=DEMO_ACCOUNT_DOMAIN)
+            emails = sorted(accounts.values_list("email", flat=True))
+            accounts.delete()
+        if emails:
+            message = f"{len(emails)} compte(s) de démonstration supprimé(s) : {', '.join(emails)}"
+            self.stdout.write(self.style.SUCCESS(message))
+        else:
+            self.stdout.write("Aucun compte de démonstration à supprimer.")
 
     def _demo_bookings(self, teachers):
         if Booking.objects.exists():
