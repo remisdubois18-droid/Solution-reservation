@@ -177,6 +177,11 @@ pg_admin() {
     fi
 }
 
+# est_adresse_ip VALEUR : 0 si VALEUR est une adresse IP (IPv4 en chiffres, ou IPv6) et non un nom de domaine.
+est_adresse_ip() {
+    [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "$1" == *:* ]]
+}
+
 # Les noms de base et de rôle sont insérés dans des ordres SQL : on n'accepte que des caractères sûrs.
 validate_identifier() {
     [[ "$1" =~ ^[a-z][a-z0-9_]{1,62}$ ]] || die "Nom invalide : « $1 » (minuscules, chiffres et _ uniquement)."
@@ -199,6 +204,66 @@ manage_in() {
     local release="$1"
     shift
     (cd "$release" && run_as_resco env PYTHONDONTWRITEBYTECODE=1 "$release/venv/bin/python" manage.py "$@")
+}
+
+# --- Premier administrateur ----------------------------------------------------------
+# Règle complète des mots de passe des agents (resco/settings.py, AUTH_PASSWORD_VALIDATORS), dite AVANT la saisie.
+RESCO_PASSWORD_RULE="12 caractères au moins, avec au moins trois types parmi minuscules, majuscules, chiffres et symboles ; sans reprendre le nom ni l'adresse e-mail de la personne ; pas un mot de passe courant ni uniquement des chiffres"
+
+# compter_administrateurs VERSION : nombre de comptes administrateurs (rien si la base ne répond pas).
+compter_administrateurs() {
+    manage_in "$1" shell -c \
+        'from core.models import StaffUser; print(StaffUser.objects.filter(role=StaffUser.Role.ADMIN).count())' \
+        2>/dev/null | tail -n 1
+}
+
+# creer_administrateur VERSION EMAIL NOM : « createadmin » (mot de passe tapé à l'écran, jamais dans un fichier). Si le
+# mot de passe est refusé, la raison est affichée et la question reposée : 3 essais en tout. Renvoie 1 si le compte
+# n'est pas créé (l'appelant dit comment le créer plus tard).
+creer_administrateur() {
+    local release="$1" email="$2" nom="$3" essai erreurs
+    erreurs="$(mktemp)"
+    for essai in 1 2 3; do
+        # La saisie du mot de passe passe par le terminal (/dev/tty) : seule la sortie d'erreur est relue ici.
+        if manage_in "$release" createadmin --email "$email" --nom "$nom" 2>"$erreurs"; then
+            cat "$erreurs" >&2
+            rm -f -- "$erreurs"
+            return 0
+        fi
+        sed 's/^CommandError: /ERREUR : /' "$erreurs" >&2
+        # Refus qui ne tient pas au mot de passe (compte existant, adresse invalide) : inutile de redemander.
+        grep -qE 'Mot de passe refusé|ne sont pas identiques|ne peut pas être vide' "$erreurs" || break
+        if [[ "$essai" -lt 3 ]]; then
+            log_warn "Mot de passe refusé (raison ci-dessus). Choisissez-en un autre, essai $((essai + 1)) sur 3 : $RESCO_PASSWORD_RULE."
+        fi
+    done
+    rm -f -- "$erreurs"
+    return 1
+}
+
+# --- Copie des sauvegardes et des clés hors du serveur (scripts/copie_hors_serveur.sh) -------------------------------
+# Le témoin derniere-copie-hors-serveur, à côté des sauvegardes, contient la date de la dernière copie (AAAA-MM-JJ),
+# ou « dsi » si la DSI copie elle-même les sauvegardes et /etc/resco avec ses outils.
+RESCO_OFFSITE_MAX_DAYS="${RESCO_OFFSITE_MAX_DAYS:-8}"
+copie_hors_serveur_temoin() { printf '%s' "${RESCO_OFFSITE_MARK:-$RESCO_BACKUP_DIR/derniere-copie-hors-serveur}"; }
+
+# copie_hors_serveur_etat : affiche l'état en quelques mots ; 0 si la copie est à jour (moins de 8 jours, ou DSI).
+copie_hors_serveur_etat() {
+    local temoin contenu jour depuis
+    temoin="$(copie_hors_serveur_temoin)"
+    if [[ ! -r "$temoin" ]]; then
+        printf 'jamais faite'
+        return 1
+    fi
+    contenu="$(head -n 1 "$temoin")"
+    if [[ "$contenu" == dsi* ]]; then
+        printf 'assurée par la DSI'
+        return 0
+    fi
+    jour="${contenu%% *}"
+    depuis="$(date -u -d "$jour" +%s 2>/dev/null)" || { printf 'date illisible'; return 1; }
+    printf 'dernière le %s' "$jour"
+    (((($(date -u +%s) - depuis) / 86400) <= RESCO_OFFSITE_MAX_DAYS))
 }
 
 # --- Versions installées ----------------------------------------------------------

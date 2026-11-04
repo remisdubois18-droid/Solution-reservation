@@ -26,8 +26,13 @@
 #   --modele             affiche un fichier de réponses à remplir, puis s'arrête
 #   --sans-preparation   ne touche ni à l'heure, ni aux mises à jour automatiques, ni au pare-feu
 #                        (la DSI applique ses propres standards)
+#   --changer-domaine    change seulement le nom du site d'une installation existante (par exemple pour ouvrir au
+#                        public un essai installé sur l'adresse IP du serveur) : adresse des liens envoyés par e-mail,
+#                        nom accepté par le site, configuration nginx et certificat
 #   --oui                ne demande pas de confirmer le récapitulatif
 #   --aide               affiche cette aide
+#
+# Relancer l'assistant avec un AUTRE nom de domaine fait la même chose que --changer-domaine, en plus du reste.
 #
 # Journal de l'assistant (sans aucun mot de passe) : /root/resco-assistant-<date>.log
 # Variables facultatives (surtout pour les essais) : RESCO_SKIP_OS_CHECK=1, RESCO_SKIP_APT=1.
@@ -38,6 +43,8 @@ umask 022
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/common.sh
 . "$DEPLOY_DIR/../scripts/lib/common.sh"
+# shellcheck source=scripts/lib/nginx.sh
+. "$DEPLOY_DIR/../scripts/lib/nginx.sh"
 
 NGINX_DIR="${RESCO_NGINX_DIR:-/etc/nginx}"
 TLS_DIR="${RESCO_TLS_DIR:-/etc/ssl/resco}"
@@ -47,7 +54,7 @@ NFT_FILE="${RESCO_NFT_FILE:-/etc/nftables.conf}"
 NFT_MARK="# Pare-feu écrit par deploy/assistant.sh (Rendevo)"
 
 # Les réponses : une clé par question. Le fichier de réponses utilise exactement ces noms.
-REPONSE_CLES=(DOMAINE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP MISES_A_JOUR_AUTO
+REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP MISES_A_JOUR_AUTO
     CERTIFICAT CERTIFICAT_FULLCHAIN CERTIFICAT_CLE LETSENCRYPT_EMAIL
     MAIL_EXPEDITEUR SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR SMTP_MOT_DE_PASSE EMAIL_TEST
     ADMIN_EMAIL ADMIN_NOM)
@@ -68,6 +75,10 @@ modele_reponses() {
 
 # Nom de domaine public du site (obligatoire).
 DOMAINE=reservation.exemple.fr
+# Seulement si DOMAINE est l'adresse IP du serveur : oui = essai interne, NON ouvert au public (les familles ne
+# pourront ni réserver depuis chez elles ni ouvrir les liens reçus par e-mail). Plus tard, pour ouvrir au public :
+# deploy/assistant.sh --changer-domaine.
+ESSAI_INTERNE=
 
 # Seulement si la DSI place son propre frontal (reverse proxy) devant ce serveur : son adresse IP
 # (plusieurs : séparées par des virgules). Vide = ce serveur reçoit lui-même le trafic Internet (cas courant).
@@ -214,7 +225,7 @@ vide_ou() {
 # demander CLE QUESTION DEFAUT VALIDATEUR [secret] : pose la question (sauf si le fichier de réponses y a déjà
 # répondu) jusqu'à obtenir une réponse valide. Sans terminal : valeur par défaut, et arrêt si elle est invalide.
 demander() {
-    local cle="$1" question="$2" defaut="$3" validateur="$4" secret="${5:-}" reponse invite
+    local cle="$1" question="$2" defaut="$3" validateur="$4" secret="${5:-}" reponse invite affichee
     while true; do
         if [[ ! -v "REP[$cle]" ]]; then
             if [[ "$INTERACTIF" == "1" ]]; then
@@ -233,12 +244,25 @@ demander() {
             fi
         fi
         if "$validateur" "${REP[$cle]}"; then return 0; fi
+        # Une réponse secrète (mot de passe) n'est JAMAIS recopiée : ce message va aussi dans le journal de
+        # l'assistant, que l'on joint aux demandes d'aide.
+        if [[ -n "$secret" ]]; then affichee="(non affichée)"; else affichee="« ${REP[$cle]} »"; fi
         if [[ "$INTERACTIF" != "1" ]]; then
-            die "Réponse invalide pour $cle : « ${REP[$cle]} » ($question)."
+            die "Réponse invalide pour $cle : $affichee ($question).$(aide_reponse "$cle")"
         fi
-        log_warn "Réponse invalide : « ${REP[$cle]} ». Recommencez."
+        log_warn "Réponse invalide : $affichee.$(aide_reponse "$cle") Recommencez."
         unset "REP[$cle]"
     done
+}
+
+# aide_reponse CLE : ce qu'il faut savoir pour réussir une réponse refusée (vide si rien de particulier).
+aide_reponse() {
+    case "$1" in
+        SMTP_UTILISATEUR | SMTP_MOT_DE_PASSE)
+            printf ' Une valeur qui contient à la fois une apostrophe et un guillemet ou une barre oblique inverse ne peut pas être enregistrée : demandez-en une autre à la DSI, ou renseignez-la à la main (configuration.md).' ;;
+        DOMAINE) printf ' Exemple : reservation.ville.fr (sans https:// ni barre oblique).' ;;
+        *) ;;
+    esac
 }
 
 v_domaine() { valide_domaine "$1"; }
@@ -251,8 +275,65 @@ v_hote_facultatif() { vide_ou valide_hote "$1"; }
 v_ecrivable() { valeur_env "$1" >/dev/null; }
 v_expediteur() { valide_expediteur "$1" && valeur_env "$1" >/dev/null; }
 
+# domaine_configure : le nom du site déjà enregistré dans resco.env (RESCO_SITE_URL), ou rien (première installation).
+domaine_configure() {
+    local url
+    [[ -r "$RESCO_ENV_FILE" ]] || return 0
+    url="$(unset RESCO_SITE_URL; load_env_file "$RESCO_ENV_FILE" >/dev/null 2>&1; printf '%s' "${RESCO_SITE_URL:-}")"
+    url="${url#*://}"
+    url="${url%%/*}"
+    printf '%s' "${url%%:*}"
+}
+
+# avertir_essai_interne : ce que veut dire un site installé sur une adresse IP (affiché avant la confirmation).
+avertir_essai_interne() {
+    cat >&2 <<EOF
+
+« ${REP[DOMAINE]} » est une ADRESSE IP, pas un nom de domaine. Le site sera un ESSAI INTERNE :
+  - il ne sera joignable que depuis le réseau du bâtiment, avec un avertissement de sécurité du navigateur
+    (certificat provisoire) ;
+  - les familles ne pourront PAS réserver depuis chez elles, ni ouvrir le lien reçu par e-mail.
+Pour ouvrir le service au public, il faudra un nom de domaine (à demander au service informatique ou à la DSI),
+puis cette commande, qui change le nom sans rien perdre :  ./deploy/assistant.sh --changer-domaine
+
+EOF
+}
+
+# demander_domaine : le nom du site ; une adresse IP n'est acceptée qu'avec la confirmation « essai interne ».
+demander_domaine() {
+    local defaut
+    defaut="$(domaine_configure)"
+    while true; do
+        demander DOMAINE "Nom de domaine public du site (par exemple reservation.ville.fr ; adresse IP du serveur = essai interne)" "$defaut" v_domaine
+        if ! est_adresse_ip "${REP[DOMAINE]}"; then
+            REP[ESSAI_INTERNE]="non"
+            return 0
+        fi
+        if [[ "$INTERACTIF" != "1" ]]; then
+            [[ "${REP[ESSAI_INTERNE]:-}" == "oui" ]] ||
+                die "DOMAINE=${REP[DOMAINE]} est une adresse IP : le site ne serait pas joignable par les familles. Indiquez le nom de domaine du site, ou, pour un essai interne non ouvert au public, ajoutez la ligne ESSAI_INTERNE=oui au fichier de réponses."
+            return 0
+        fi
+        avertir_essai_interne
+        unset "REP[ESSAI_INTERNE]"
+        demander ESSAI_INTERNE "Installer cet essai interne, non ouvert au public ? oui (essai) ou non (taper un nom de domaine)" "" valide_oui_non
+        if [[ "${REP[ESSAI_INTERNE]}" == "oui" ]]; then return 0; fi
+        unset "REP[DOMAINE]" "REP[ESSAI_INTERNE]"
+    done
+}
+
+demander_certificat() {
+    demander CERTIFICAT "Certificat HTTPS : dsi, letsencrypt ou temporaire" "temporaire" valide_certificat
+    if [[ "${REP[CERTIFICAT]}" == "dsi" ]]; then
+        demander CERTIFICAT_FULLCHAIN "Chemin du certificat fourni (fullchain.pem : certificat + chaîne)" "" valide_fichier
+        demander CERTIFICAT_CLE "Chemin de la clé privée fournie (privkey.pem)" "" valide_fichier
+    elif [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then
+        demander LETSENCRYPT_EMAIL "Adresse e-mail pour les avis d'expiration du certificat" "" valide_email
+    fi
+}
+
 poser_les_questions() {
-    demander DOMAINE "Nom de domaine public du site (par exemple reservation.ville.fr)" "" v_domaine
+    demander_domaine
     demander FRONTAL "Adresse IP du frontal de la DSI, s'il y en a un devant ce serveur (Entrée = aucun)" "" v_frontal
     if [[ "$PREPARATION" == "1" ]]; then
         demander RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)" "" v_reseaux
@@ -267,13 +348,7 @@ poser_les_questions() {
     fi
     demander RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)" "" v_reseaux
     if [[ -z "${REP[FRONTAL]}" ]]; then
-        demander CERTIFICAT "Certificat HTTPS : dsi, letsencrypt ou temporaire" "temporaire" valide_certificat
-        if [[ "${REP[CERTIFICAT]}" == "dsi" ]]; then
-            demander CERTIFICAT_FULLCHAIN "Chemin du certificat fourni (fullchain.pem : certificat + chaîne)" "" valide_fichier
-            demander CERTIFICAT_CLE "Chemin de la clé privée fournie (privkey.pem)" "" valide_fichier
-        elif [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then
-            demander LETSENCRYPT_EMAIL "Adresse e-mail pour les avis d'expiration du certificat" "" valide_email
-        fi
+        demander_certificat
     else
         REP[CERTIFICAT]=frontal
     fi
@@ -472,6 +547,35 @@ PY
     rm -f "$tmp"
 }
 
+# autoriser_supervision "a,b" : autorise ces réseaux à lire /sante, dans resco-supervision.inc (fichier du site, jamais
+# remplacé par une mise à jour). Ancienne configuration (sans ce fichier, adaptée à la main) : dans resco-locations.inc,
+# comme avant. Fichier remis comme avant si nginx refuse.
+autoriser_supervision() {
+    local reseaux fichier
+    read -r -a reseaux <<<"$(python3 -I - "$1" <<'PY'
+import ipaddress, sys
+print(" ".join(str(ipaddress.ip_network(x.strip(), strict=False)) for x in sys.argv[1].split(",") if x.strip()))
+PY
+)"
+    if nginx_uses_supervision_file; then
+        fichier="$NGINX_DIR/snippets/resco-supervision.inc"
+        [[ -e "$fichier" ]] || install -m 0644 "$DEPLOY_DIR/nginx/resco-supervision.inc" "$fichier"
+        cp -p "$fichier" "$fichier.avant-assistant"
+        nginx_supervision_add "$fichier" "${reseaux[@]}"
+    else
+        fichier="$NGINX_DIR/snippets/resco-locations.inc"
+        cp -p "$fichier" "$fichier.avant-assistant"
+        ajouter_supervision "$fichier" "$1"
+    fi
+    if nginx -t 2>/dev/null; then
+        systemctl reload nginx
+        log_info "Supervision autorisée sur /sante : $1 (fichier $fichier)."
+    else
+        cp -p "$fichier.avant-assistant" "$fichier"
+        log_warn "nginx refuse l'autorisation de la supervision : fichier remis comme avant (installation.md, §5, étape 6)."
+    fi
+}
+
 # --- Certificats ----------------------------------------------------------------------
 # verifier_certificat FULLCHAIN CLE DOMAINE : le certificat est valide, couvre le domaine et va avec la clé.
 verifier_certificat() {
@@ -527,6 +631,127 @@ installer_letsencrypt() {
         log_warn "nginx refuse le certificat Let's Encrypt : configuration remise comme avant (certificat temporaire)."
         return 1
     fi
+}
+
+# --- Changement du nom du site -----------------------------------------------------------
+# Relancer l'assistant avec un autre nom, ou --changer-domaine : install.sh garde resco.env et le site nginx existants
+# (relance sans danger), l'assistant change donc lui-même ce qui dépend du nom. Avant, la relance ne changeait rien et
+# le site refusait le nouveau nom (constat securite-exploitation#3, audit 0.3.4).
+
+# hotes_remplaces "a,b" ANCIEN NOUVEAU : la liste RESCO_ALLOWED_HOSTS où ANCIEN devient NOUVEAU (NOUVEAU ajouté en
+# tête s'il n'y est pas), sans doublon ; les autres noms sont gardés.
+hotes_remplaces() {
+    python3 -I - "$1" "$2" "$3" <<'PY'
+import sys
+items = [x.strip() for x in sys.argv[1].split(",") if x.strip()]
+old, new = sys.argv[2].lower(), sys.argv[3]
+out = []
+for item in items:
+    value = new if item.lower() == old else item
+    if value.lower() not in [o.lower() for o in out]:
+        out.append(value)
+if new.lower() not in [o.lower() for o in out]:
+    out.insert(0, new)
+print(",".join(out))
+PY
+}
+
+# remplacer_server_name FICHIER ANCIEN NOUVEAU : dans les lignes « server_name » du fichier, ANCIEN devient NOUVEAU.
+remplacer_server_name() {
+    local ancien="${2//./\\.}"
+    sed -E -i "/^[[:space:]]*server_name[[:space:]]/ s/([[:space:]])${ancien}([[:space:];])/\\1${3}\\2/Ig" "$1"
+}
+
+# site_vers_certificat_local FICHIER : nginx lit de nouveau le certificat de /etc/ssl/resco (après Let's Encrypt).
+site_vers_certificat_local() {
+    sed -E -i \
+        -e "s#^([[:space:]]*ssl_certificate[[:space:]]+)/etc/letsencrypt/[^;]+;#\\1$TLS_DIR/fullchain.pem;#" \
+        -e "s#^([[:space:]]*ssl_certificate_key[[:space:]]+)/etc/letsencrypt/[^;]+;#\\1$TLS_DIR/privkey.pem;#" "$1"
+}
+
+# certificat_couvre FICHIER NOM : 0 si le certificat est valable pour NOM (nom de domaine ou adresse IP).
+certificat_couvre() {
+    local option=-checkhost
+    if est_adresse_ip "$2"; then option=-checkip; fi
+    openssl x509 -in "$1" -noout "$option" "$2" 2>/dev/null | grep -q 'does match'
+}
+
+# certificat_auto_signe FICHIER : 0 pour un certificat temporaire (émetteur identique au sujet).
+certificat_auto_signe() {
+    [[ "$(openssl x509 -in "$1" -noout -subject 2>/dev/null | sed 's/^subject=//')" == \
+        "$(openssl x509 -in "$1" -noout -issuer 2>/dev/null | sed 's/^issuer=//')" ]]
+}
+
+# creer_certificat_temporaire NOM : certificat d'essai de 30 jours pour NOM, l'ancien gardé en .ancien.
+creer_certificat_temporaire() {
+    local nom="$1" san="DNS:$1"
+    if est_adresse_ip "$nom"; then san="IP:$nom"; fi
+    install -d -m 0750 -o root -g root "$TLS_DIR"
+    if [[ -f "$TLS_DIR/fullchain.pem" ]]; then
+        cp -p "$TLS_DIR/fullchain.pem" "$TLS_DIR/fullchain.pem.ancien"
+        cp -p "$TLS_DIR/privkey.pem" "$TLS_DIR/privkey.pem.ancien" 2>/dev/null || true
+    fi
+    openssl req -x509 -newkey rsa:3072 -nodes -days 30 -subj "/CN=$nom" -addext "subjectAltName=$san" \
+        -keyout "$TLS_DIR/privkey.pem" -out "$TLS_DIR/fullchain.pem" 2>/dev/null
+    chmod 0600 "$TLS_DIR/privkey.pem"
+    log_info "Certificat temporaire de 30 jours créé pour $nom (à remplacer avant l'ouverture au public)."
+}
+
+# changer_domaine ANCIEN NOUVEAU : adresse des liens envoyés par e-mail (RESCO_SITE_URL), nom accepté par le site
+# (RESCO_ALLOWED_HOSTS), nom du site nginx, certificat temporaire, refus des noms inconnus. Tout est remis comme avant
+# si nginx refuse le résultat. Le certificat de la DSI (étape 4) et Let's Encrypt (étape 6) sont posés à part.
+changer_domaine() {
+    local ancien="$1" nouveau="$2" site="$NGINX_DIR/sites-available/resco" hotes env_avant site_avant inconnus_avant=0
+    step "Changement du nom du site : $ancien → $nouveau"
+    env_avant="$(mktemp)"
+    cp -p "$RESCO_ENV_FILE" "$env_avant"
+    hotes="$(unset RESCO_ALLOWED_HOSTS; load_env_file "$RESCO_ENV_FILE" >/dev/null 2>&1; printf '%s' "${RESCO_ALLOWED_HOSTS:-}")"
+    set_env_value RESCO_SITE_URL "https://$nouveau"
+    set_env_value RESCO_ALLOWED_HOSTS "$(hotes_remplaces "$hotes" "$ancien" "$nouveau")"
+    if [[ -f "$site" ]]; then
+        site_avant="$(mktemp)"
+        cp -p "$site" "$site_avant"
+        if nginx_unknown_names_enabled; then inconnus_avant=1; fi
+        remplacer_server_name "$site" "$ancien" "$nouveau"
+        # Mode standard (nginx gère HTTPS) : certificat et refus des noms inconnus. Derrière un frontal : rien de plus.
+        if grep -qE '^[[:space:]]*listen[[:space:]]+443' "$site"; then
+            # Un certificat Let's Encrypt de l'ancien nom ne vaut pas pour le nouveau : nginx relit celui de $TLS_DIR
+            # (certificat de la DSI posé à l'étape 4, ou temporaire) ; Let's Encrypt, s'il est choisi, suit à l'étape 6.
+            site_vers_certificat_local "$site"
+            if [[ "${REP[CERTIFICAT]:-temporaire}" != "dsi" ]] && { [[ ! -f "$TLS_DIR/fullchain.pem" ]] ||
+                certificat_auto_signe "$TLS_DIR/fullchain.pem" || ! certificat_couvre "$TLS_DIR/fullchain.pem" "$nouveau"; }; then
+                creer_certificat_temporaire "$nouveau"
+            fi
+            if est_adresse_ip "$nouveau"; then
+                # Un navigateur qui vient par l'adresse IP n'annonce aucun nom : le refus des noms inconnus le bloquerait.
+                nginx_unknown_names_disable
+            elif est_adresse_ip "$ancien" || [[ ! -e "$NGINX_DIR/sites-available/$NGINX_UNKNOWN_NAMES" ]]; then
+                nginx_unknown_names_install "$DEPLOY_DIR/.."
+                nginx_unknown_names_enable
+            fi
+        fi
+        if ! nginx -t >/dev/null 2>&1 && nginx_unknown_names_enabled && [[ "$inconnus_avant" == "0" ]]; then
+            nginx_unknown_names_disable
+            log_warn "Un autre site de la machine est déjà le site « par défaut » de nginx : refus des noms inconnus non activé."
+        fi
+        if ! nginx -t; then
+            cp -p "$env_avant" "$RESCO_ENV_FILE"
+            cp -p "$site_avant" "$site"
+            if [[ "$inconnus_avant" == "1" ]]; then nginx_unknown_names_enable; else nginx_unknown_names_disable; fi
+            rm -f -- "$env_avant" "$site_avant"
+            die "nginx refuse la configuration au nouveau nom (détail ci-dessus) : tout a été remis comme avant, le site fonctionne toujours sous le nom $ancien. Transmettez ce message à la personne qui vous aide."
+        fi
+        systemctl reload nginx
+        rm -f -- "$site_avant"
+    fi
+    rm -f -- "$env_avant"
+    load_env_file "$RESCO_ENV_FILE"
+    systemctl restart resco.service
+    wait_health 30 2 || die "L'application ne répond plus après le changement de nom : journalctl -u resco -n 100 --no-pager"
+    if grep -qiE "^RESCO_MAIL_FROM=.*@${ancien//./\\.}([^A-Za-z0-9.-]|$)" "$RESCO_ENV_FILE"; then
+        log_warn "L'adresse d'expédition des e-mails (RESCO_MAIL_FROM) utilise encore l'ancien nom $ancien : faites-la corriger avec la DSI (relancez l'assistant avec la bonne réponse à « Expéditeur des e-mails »)."
+    fi
+    log_info "Nom du site changé : https://$nouveau. Les e-mails envoyés à partir de maintenant contiennent des liens à ce nom ; un lien envoyé avant (à l'ancien nom) peut être renvoyé par un agent depuis la fiche du rendez-vous (« Lien personnel de la famille »)."
 }
 
 # --- Préparation du système ----------------------------------------------------------
@@ -627,16 +852,100 @@ verifications() {
             resultat 0 "Certificat HTTPS définitif"
         fi
     fi
+    if est_adresse_ip "$domaine"; then
+        resultat 1 "Site ouvert au public : NON, essai interne sur l'adresse IP $domaine (pour l'ouvrir : ./deploy/assistant.sh --changer-domaine)"
+    else
+        resultat 0 "Site sous son nom de domaine ($domaine)"
+    fi
+    sortie="$(compter_administrateurs "$release" || true)"
+    if [[ "$sortie" =~ ^[0-9]+$ && "$sortie" -ge 1 ]]; then code=0; else code=1; fi
+    resultat "$code" "Administrateur créé (${sortie:-?} compte(s)) : connexion à l'espace de gestion possible"
     compgen -G "$RESCO_BACKUP_DIR/resco-*.dump" >/dev/null
     resultat $? "Première sauvegarde présente dans $RESCO_BACKUP_DIR"
+    sortie="$(copie_hors_serveur_etat)"
+    resultat $? "Sauvegardes et clés copiées hors du serveur ($sortie ; commande : resco-copie-hors-serveur)"
     egal "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" yes
     resultat $? "Heure synchronisée (NTP)"
     if egal "${REP[SMTP_HOTE]}" ""; then resultat 1 "Relais d'envoi des e-mails renseigné"; else resultat 0 "Relais d'envoi des e-mails renseigné"; fi
 }
 
 # --- Programme principal ----------------------------------------------------------------
+# a_mettre_a_l_abri : rappel final, bien en vue (dernier texte affiché), des deux gestes qui protègent d'une perte du
+# serveur (constat securite-exploitation#2, audit 0.3.4).
+a_mettre_a_l_abri() {
+    local etat
+    etat="$(copie_hors_serveur_etat)" && return 0
+    cat >&2 <<EOF
+
+==============================================================================================================
+ À FAIRE AUJOURD'HUI, PUIS CHAQUE SEMAINE : mettre à l'abri, HORS de ce serveur (copie : $etat)
+   1. les clés ($RESCO_ENV_FILE) : sans elles, une sauvegarde retrouvée ne sert à rien ;
+   2. les sauvegardes ($RESCO_BACKUP_DIR) : une panne du disque les emporterait avec les données.
+ Commande, en administrateur :  resco-copie-hors-serveur --pour <votre identifiant sur le serveur>
+ (elle prépare deux fichiers chiffrés à copier sur deux clés USB différentes ; guide d'installation simple,
+ partie « Mettre Rendevo à l'abri »). Si la DSI copie elle-même ces dossiers : resco-copie-hors-serveur --dsi
+==============================================================================================================
+EOF
+}
+
+# rappel_essai_interne : dit, à la fin, qu'un site installé sur une adresse IP n'est pas ouvert au public.
+rappel_essai_interne() {
+    est_adresse_ip "$1" || return 0
+    cat >&2 <<EOF
+
+ESSAI INTERNE : le site répond sur l'adresse IP $1, depuis le réseau du bâtiment seulement. Les familles ne peuvent
+pas encore réserver depuis chez elles ni ouvrir les liens reçus par e-mail. Pour l'ouvrir au public : obtenir un nom
+de domaine dirigé vers ce serveur (service informatique ou DSI), puis lancer  ./deploy/assistant.sh --changer-domaine
+EOF
+}
+
+# changer_domaine_seulement : option --changer-domaine (installation existante).
+changer_domaine_seulement() {
+    local ancien release site="$NGINX_DIR/sites-available/resco"
+    release="$(current_release)"
+    ancien="$(domaine_configure)"
+    [[ -n "$release" && -n "$ancien" ]] ||
+        die "Aucune installation trouvée sur ce serveur : lancez d'abord l'installation complète (./deploy/assistant.sh, sans option)."
+    step "Changement du nom du site (actuellement : $ancien)"
+    demander_domaine
+    if [[ "${REP[DOMAINE],,}" == "${ancien,,}" ]]; then
+        log_info "Le site porte déjà le nom ${REP[DOMAINE]} : rien à changer."
+        return 0
+    fi
+    if grep -qE '^[[:space:]]*listen[[:space:]]+443' "$site" 2>/dev/null; then
+        demander_certificat
+    else
+        REP[CERTIFICAT]=frontal
+    fi
+    recapitulatif
+    printf '  Nom actuel du site : %s, remplacé par : %s\n\n' "$ancien" "${REP[DOMAINE]}" >&2
+    if [[ "$INTERACTIF" == "1" && "${RESCO_ASSUME_YES:-0}" != "1" ]]; then
+        ask_yes_no "Changer le nom du site ?" o || die "Changement abandonné : rien n'a été modifié."
+    fi
+    if [[ "${REP[CERTIFICAT]}" == "dsi" ]]; then installer_certificat_dsi; fi
+    changer_domaine "$ancien" "${REP[DOMAINE]}"
+    if [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then installer_letsencrypt || true; fi
+    if [[ "${REP[CERTIFICAT]}" == "temporaire" ]] && ! grep -qE '^RESCO_HSTS_SECONDS=' "$RESCO_ENV_FILE"; then
+        set_env_value RESCO_HSTS_SECONDS 300
+        load_env_file "$RESCO_ENV_FILE"
+        systemctl restart resco.service
+        wait_health 30 2 || true
+    fi
+    step "Vérifications"
+    set +e
+    verifications "$release"
+    set -e
+    cat >&2 <<EOF
+
+Nom du site changé : $RESULTATS_OK vérification(s) réussie(s), $RESULTATS_KO à revoir (✗ ci-dessus).
+Site : https://${REP[DOMAINE]}    Connexion des agents : https://${REP[DOMAINE]}/gestion/connexion
+EOF
+    rappel_essai_interne "${REP[DOMAINE]}"
+    a_mettre_a_l_abri
+}
+
 main() {
-    local fichier_reponses="" release journal admins
+    local fichier_reponses="" release journal admins ancien_domaine="" changer_seulement=0
     PREPARATION=1
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -651,6 +960,10 @@ main() {
                 ;;
             --sans-preparation)
                 PREPARATION=0
+                shift
+                ;;
+            --changer-domaine)
+                changer_seulement=1
                 shift
                 ;;
             --oui)
@@ -704,8 +1017,19 @@ main() {
     else
         die "Pas de terminal pour poser les questions : utilisez --reponses FICHIER (modèle : $0 --modele)."
     fi
+    if [[ "$changer_seulement" == "1" ]]; then
+        changer_domaine_seulement
+        return 0
+    fi
     poser_les_questions
     recapitulatif
+    # Relance avec un autre nom : appliqué après l'installation (install.sh garde la configuration existante).
+    ancien_domaine="$(domaine_configure)"
+    if [[ -n "$ancien_domaine" && "${ancien_domaine,,}" != "${REP[DOMAINE],,}" ]]; then
+        printf '  Nom actuel du site : %s, remplacé par : %s\n\n' "$ancien_domaine" "${REP[DOMAINE]}" >&2
+    else
+        ancien_domaine=""
+    fi
     if [[ "$INTERACTIF" == "1" && "${RESCO_ASSUME_YES:-0}" != "1" ]]; then
         ask_yes_no "Lancer l'installation avec ces réponses ?" o || die "Installation abandonnée : rien n'a été modifié."
     fi
@@ -750,6 +1074,9 @@ main() {
         die "L'installation s'est arrêtée (message ci-dessus ; journal : $journal). Corrigez la cause, puis relancez l'assistant : ce qui est déjà fait est gardé."
     release="$(current_release)"
     [[ -n "$release" ]] || die "Aucune version en service après l'installation."
+    if [[ -n "$ancien_domaine" ]]; then
+        changer_domaine "$ancien_domaine" "${REP[DOMAINE]}"
+    fi
 
     # =========================================================================
     step "6/8 Réglages"
@@ -776,15 +1103,7 @@ main() {
     wait_health 30 2 || die "L'application ne répond plus après les réglages : journalctl -u resco -n 100 --no-pager"
 
     if [[ -n "${REP[RESEAU_SUPERVISION]}" && -f "$NGINX_DIR/snippets/resco-locations.inc" ]]; then
-        cp -p "$NGINX_DIR/snippets/resco-locations.inc" "$NGINX_DIR/snippets/resco-locations.inc.avant-assistant"
-        ajouter_supervision "$NGINX_DIR/snippets/resco-locations.inc" "${REP[RESEAU_SUPERVISION]}"
-        if nginx -t 2>/dev/null; then
-            systemctl reload nginx
-            log_info "Supervision autorisée sur /sante : ${REP[RESEAU_SUPERVISION]}."
-        else
-            cp -p "$NGINX_DIR/snippets/resco-locations.inc.avant-assistant" "$NGINX_DIR/snippets/resco-locations.inc"
-            log_warn "nginx refuse l'autorisation de la supervision : fichier remis comme avant (installation.md, §5, étape 6)."
-        fi
+        autoriser_supervision "${REP[RESEAU_SUPERVISION]}"
     fi
 
     if [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then
@@ -802,15 +1121,13 @@ main() {
     # =========================================================================
     step "7/8 Premier administrateur"
     # =========================================================================
-    admins="$(manage_in "$release" shell -c \
-        'from core.models import StaffUser; print(StaffUser.objects.filter(role=StaffUser.Role.ADMIN).count())' |
-        tail -n 1 || echo 0)"
-    if [[ "$admins" != "0" ]]; then
+    admins="$(compter_administrateurs "$release" || true)"
+    if [[ "$admins" =~ ^[0-9]+$ && "$admins" != "0" ]]; then
         log_info "$admins administrateur(s) déjà présent(s)."
     elif [[ -n "${REP[ADMIN_EMAIL]:-}" && -t 0 ]]; then
-        log_info "Choisissez le mot de passe de ${REP[ADMIN_EMAIL]} (12 caractères au moins, de plusieurs types)."
-        manage_in "$release" createadmin --email "${REP[ADMIN_EMAIL]}" --nom "${REP[ADMIN_NOM]}" ||
-            log_warn "Administrateur non créé. Plus tard : sudo resco-manage createadmin --email … --nom \"…\""
+        log_info "Choisissez le mot de passe de ${REP[ADMIN_EMAIL]} : $RESCO_PASSWORD_RULE."
+        creer_administrateur "$release" "${REP[ADMIN_EMAIL]}" "${REP[ADMIN_NOM]}" ||
+            log_warn "Administrateur NON créé : l'espace de gestion reste fermé. Relancez l'assistant (rien n'est perdu), ou tapez : sudo resco-manage createadmin --email ${REP[ADMIN_EMAIL]} --nom \"${REP[ADMIN_NOM]}\""
     else
         log_info "À faire depuis un terminal : sudo resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\""
     fi
@@ -828,16 +1145,17 @@ Installation terminée : $RESULTATS_OK vérification(s) réussie(s), $RESULTATS_
 Site : https://${REP[DOMAINE]}    Connexion des agents : https://${REP[DOMAINE]}/gestion/connexion
 
 Ce qui reste à faire par des personnes (docs/exploitation/installation-pas-a-pas.md, « Après l'installation ») :
-  - copier $RESCO_ENV_FILE au coffre de la DSI (il contient les clés : sans lui, une sauvegarde est inutilisable) ;
-  - faire externaliser $RESCO_BACKUP_DIR par la DSI ;
   - faire poser SPF, DKIM et DMARC pour le domaine d'envoi (installation.md, §4) ;
   - remplacer le certificat s'il est encore temporaire ;
   - l'administrateur se connecte, active la double authentification et suit le guide de l'administrateur ;
-  - faire un essai complet depuis un téléphone (réserver, ouvrir le lien reçu, annuler).
+  - faire un essai complet depuis un téléphone (réserver, ouvrir le lien reçu, annuler) ;
+  - mettre les clés et les sauvegardes à l'abri, hors du serveur (ci-dessous).
 EOF
     if [[ -n "$fichier_reponses" && -n "${REP[SMTP_MOT_DE_PASSE]:-}" ]]; then
         log_warn "Supprimez maintenant le fichier de réponses, qui contient le mot de passe du relais : shred -u $fichier_reponses"
     fi
+    rappel_essai_interne "${REP[DOMAINE]}"
+    a_mettre_a_l_abri
 }
 
 # Le fichier peut être « sourcé » par les tests (scripts/tests/test_assistant.sh) sans rien lancer.

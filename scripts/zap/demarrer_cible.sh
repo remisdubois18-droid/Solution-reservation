@@ -91,8 +91,10 @@ fi
 # Configuration nginx : les fichiers livrés, chemins ramenés dans var/zap/. Seule différence : la limite générale
 # (20 requêtes par seconde) est relevée, sans quoi le robot de ZAP, plus rapide, recevrait des refus 429 sur une
 # partie des pages, qui ne seraient pas analysées. Les limites des formulaires restent celles de la production.
+cp deploy/nginx/resco-supervision.inc "$WORK/"
 for name in resco-http.inc resco-locations.inc; do
     sed -e "s#/var/log/nginx/#$WORK/logs/#g" \
+        -e "s#/etc/nginx/snippets/#$WORK/#g" \
         -e "s#/opt/resco/current/static/#$WORK/static/#g" \
         -e "s#/usr/share/nginx/resco#$WORK/maintenance#g" \
         -e "s#127.0.0.1:8000#127.0.0.1:$APP_PORT#g" \

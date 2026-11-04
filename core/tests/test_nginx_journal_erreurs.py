@@ -120,10 +120,12 @@ class VraiNginxTests(SimpleTestCase):
         (cls.dir / "logs").mkdir()
         (cls.dir / "maintenance").mkdir()
         shutil.copy(NGINX_DIR / "maintenance.html", cls.dir / "maintenance" / "maintenance.html")
+        shutil.copy(NGINX_DIR / "resco-supervision.inc", cls.dir / "resco-supervision.inc")
         for name in ("resco-http.inc", "resco-locations.inc"):
             text = (NGINX_DIR / name).read_text(encoding="utf-8")
             text = text.replace("/var/log/nginx/", f"{cls.dir}/logs/").replace("127.0.0.1:8000", f"127.0.0.1:{app_port}")
             text = text.replace("/usr/share/nginx/resco", f"{cls.dir}/maintenance")
+            text = text.replace("/etc/nginx/snippets/", f"{cls.dir}/")
             (cls.dir / name).write_text(text, encoding="utf-8")
         (cls.dir / "nginx.conf").write_text(
             f"pid {cls.dir}/nginx.pid;\nerror_log {cls.dir}/logs/global-error.log warn;\n"
@@ -207,6 +209,45 @@ class VraiNginxTests(SimpleTestCase):
         self.assertIn(self.request(f"/rendez-vous/{'M' * 43}/"), (403, 404, 500, 503))
         time.sleep(0.2)
         self.assertNotIn("M" * 43, self.logs("resco-error.log") + self.logs("global-error.log"))
+
+    def big_post(self, path, size=1_200_000):
+        """(statut, en-têtes, corps) d'un envoi trop gros pour nginx (plus de 1 Mo)."""
+        boundary = "frontiere"
+        body = (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"fichier\"; filename=\"liste.txt\"\r\n"
+            "Content-Type: text/plain\r\n\r\n"
+        ).encode() + b"exemple.invalid\n" * (size // 16) + f"\r\n--{boundary}--\r\n".encode()
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=body,
+            method="POST",
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310 (nginx de test local)
+                return response.status, response.headers, response.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read().decode()
+        except (ConnectionResetError, BrokenPipeError, urllib.error.URLError) as error:
+            self.skipTest(f"nginx a fermé la connexion avant la fin de l'envoi ({error})")
+
+    def test_fichier_trop_gros_page_francaise(self):
+        # Constat securite-exploitation#14 : page anglaise de nginx, sans lien ni en-têtes de sécurité.
+        status, headers, body = self.big_post("/gestion/administration/liste-de-blocage/importer")
+        self.assertEqual(status, 413)
+        self.assertIn("Fichier trop gros", body)
+        self.assertIn('href="/gestion/"', body)
+        self.assertNotIn("nginx", body)
+        self.assertEqual(headers["Content-Security-Policy"].split(";")[0], "default-src 'none'")
+        self.assertIn("style-src 'sha256-", headers["Content-Security-Policy"])
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertTrue(headers["Content-Type"].startswith("text/html"))
+
+    def test_fichier_trop_gros_sur_une_adresse_a_jeton_sans_jeton_au_journal(self):
+        status, _headers, _body = self.big_post(f"/rendez-vous/{'G' * 43}/")
+        self.assertEqual(status, 413)
+        time.sleep(0.2)
+        self.assertNotIn("G" * 43, self.logs("resco-error.log") + self.logs("global-error.log"))
 
     def test_refus_de_debit_sans_jeton_au_journal(self):
         path = reverse("accounts:ldap_activation", kwargs={"uidb64": "MQ", "token": "SENTINELLE-JETON-429"})
