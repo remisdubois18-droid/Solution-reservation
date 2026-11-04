@@ -858,8 +858,11 @@ verifications() {
         resultat 0 "Site sous son nom de domaine ($domaine)"
     fi
     sortie="$(compter_administrateurs "$release" || true)"
-    if [[ "$sortie" =~ ^[0-9]+$ && "$sortie" -ge 1 ]]; then code=0; else code=1; fi
-    resultat "$code" "Administrateur créé (${sortie:-?} compte(s)) : connexion à l'espace de gestion possible"
+    if [[ "$sortie" =~ ^[0-9]+$ && "$sortie" -ge 1 ]]; then
+        resultat 0 "Administrateur créé ($sortie compte(s)) : connexion à l'espace de gestion possible"
+    else
+        resultat 1 "Administrateur créé : AUCUN, l'espace de gestion reste fermé (relancez l'assistant, ou : sudo resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\")"
+    fi
     compgen -G "$RESCO_BACKUP_DIR/resco-*.dump" >/dev/null
     resultat $? "Première sauvegarde présente dans $RESCO_BACKUP_DIR"
     sortie="$(copie_hors_serveur_etat)"
