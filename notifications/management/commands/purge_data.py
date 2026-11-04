@@ -41,6 +41,7 @@ class Command(NotificationCommand):
         self.say(f"  e-mails liés supprimés : {report.family_emails}")
         self.say(f"Journal de sécurité : {report.security_events} entrée(s) supprimée(s)")
         self.say(f"Journal des consultations : {report.access_logs} entrée(s) supprimée(s)")
+        self.say(f"Liste de blocage : {report.blocked_addresses} adresse(s) retirée(s)")
         self.say(f"Compteurs de limitation de débit : {report.rate_limits} supprimé(s)")
         self.say(f"Défis anti-robot expirés : {report.challenges} supprimé(s)")
         self.say(f"Anciens e-mails de la file : {report.old_emails} supprimé(s)")
