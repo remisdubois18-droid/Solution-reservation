@@ -302,6 +302,21 @@ changer 192.168.1.50 rdv.ville.fr
 rm -f "$CD/nginx-refuse"
 [[ "$RC" -ne 0 && "$OUT" == *"remis comme avant"* ]] && cmp -s "$CD/resco.env" "$CD/env-avant" && cmp -s "$CD/nginx/sites-available/resco" "$CD/site-avant" &&
     [[ ! -e "$CD/nginx/sites-enabled/resco-noms-inconnus" ]] && ok "nginx refuse : configuration et nom remis comme avant" || fail "refus de nginx : $RC $OUT"
+# Option --changer-domaine : questions (nom, certificat), récapitulatif, puis le même changement.
+prepare_site 192.168.1.50
+mkdir -p "$CD/opt/releases/0.4.0"
+ln -sfn "$CD/opt/releases/0.4.0" "$CD/opt/current"
+OUT="$(printf 'rdv.ville.fr\n\n' | PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resco.env" RESCO_USER=root RESCO_NGINX_DIR="$CD/nginx" \
+    RESCO_TLS_DIR="$CD/tls" RESCO_PREFIX="$CD/opt" RESCO_BACKUP_DIR="$CD" RESCO_ASSUME_YES=1 \
+    bash -c '. "$1/deploy/assistant.sh"; verifications() { echo "(vérifications)"; }; INTERACTIF=1; changer_domaine_seulement' _ "$REPO" 2>&1)"
+RC=$?
+[[ "$RC" -eq 0 && "$OUT" == *"Nom actuel du site : 192.168.1.50, remplacé par : rdv.ville.fr"* && "$OUT" == *"mettre à l'abri"* ]] &&
+    grep -qx 'RESCO_SITE_URL=https://rdv.ville.fr' "$CD/resco.env" && ok "--changer-domaine : questions, récapitulatif, changement, rappel final" || fail "--changer-domaine : $RC $OUT"
+OUT="$(printf '\n' | PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resco.env" RESCO_USER=root RESCO_NGINX_DIR="$CD/nginx" RESCO_PREFIX="$CD/opt" \
+    bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; changer_domaine_seulement' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"porte déjà le nom rdv.ville.fr : rien à changer"* ]] && ok "--changer-domaine avec le même nom (Entrée) : rien à changer" || fail "même nom : $OUT"
+OUT="$(RESCO_ENV_FILE="$WORK/absent.env" RESCO_PREFIX="$WORK/absent" bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; changer_domaine_seulement' _ "$REPO" 2>&1 </dev/null)"
+[[ "$OUT" == *"lancez d'abord l'installation complète"* ]] && ok "--changer-domaine sans installation : dit quoi faire" || fail "sans installation : $OUT"
 if command -v nginx >/dev/null; then
     # Ports d'essai sur la boucle locale (nginx -t ouvre les ports) ; lignes IPv6 retirées si la machine n'a pas IPv6.
     mkdir -p "$CD/vrai"
