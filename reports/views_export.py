@@ -4,13 +4,17 @@ Le fichier contient des données personnelles de mineurs (noms, e-mails, télép
 - limité au rôle Administrateur (contrôlé ici, côté serveur) ;
 - déclenché par un POST protégé par le jeton CSRF (un lien ou un aperçu de messagerie ne peut rien télécharger) ;
 - journalisé dans le journal de sécurité (« export_all ») et dans le journal des consultations (core/access_log.py) ;
-- limité en fréquence (5 exports par heure et par administrateur).
+- limité en fréquence (5 exports par heure et par administrateur) ;
+- précédé d'une double authentification de moins de 5 minutes (accounts/recent_proof.py : la connexion, ou le code de
+  l'application ressaisi sur la page), comme l'extrait des données d'une seule famille : un poste resté ouvert ne
+  suffit pas pour tout télécharger.
 La même fonction existe en ligne de commande : python manage.py export_data (reports/management/commands).
 """
 
 from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_http_methods
 
+from accounts import recent_proof
 from core import access_log, security
 from core.models import StaffUser
 from reports import csvutil, fulldump
@@ -35,17 +39,34 @@ def export_all(request):
             "L'export complet contient les coordonnées des familles : il demande l'habilitation "
             "« Toutes les coordonnées ». Un administrateur peut l'accorder à votre compte."
         )
+    needs_code = not recent_proof.is_recent(request)
     if request.method == "POST":
-        form = ExportForm(request.POST)
-        if form.is_valid():
+        form = ExportForm(request.POST, needs_code=needs_code)
+        if form.is_valid() and _code_accepted(request, form):
             refused = too_many_requests(request, "export-all", EXPORT_LIMIT, EXPORT_WINDOW)
             if refused is not None:
                 return refused
             return _download(request, form.cleaned_data["format"])
     else:
-        form = ExportForm()
-    context = {"form": form, "error_list": form.error_list() if form.is_bound else []}
+        form = ExportForm(needs_code=needs_code)
+    context = {
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else [],
+        "needs_code": needs_code,
+        "can_enter_code": recent_proof.can_enter_code(request.user),
+    }
     return page(request, "reports/export_all.html", "export_all", context)
+
+
+def _code_accepted(request, form):
+    """Code ressaisi (si la dernière double authentification est trop ancienne) ; ajoute l'erreur au formulaire."""
+    if "code" not in form.fields:
+        return True
+    result = recent_proof.check_code(request, form.cleaned_data["code"], "export_all")
+    if result == recent_proof.OK:
+        return True
+    form.add_error("code", recent_proof.CODE_MESSAGES[result])
+    return False
 
 
 def _download(request, export_format):

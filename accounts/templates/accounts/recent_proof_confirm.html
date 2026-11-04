@@ -1,0 +1,55 @@
+{% extends "resco/staff_base.html" %}
+{% comment %}
+Confirmation par un code avant une opération sensible (accounts/recent_proof.py, step_up_page) : le formulaire envoyé
+est renvoyé tel quel dans des champs cachés, avec le code. Demandée seulement si la dernière double authentification
+date de plus de 5 minutes.
+{% endcomment %}
+{% block title %}{% if error %}Erreur&nbsp;: {% endif %}Confirmez avec votre code{% endblock %}
+{% block body_class %}accounts-page{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'accounts/accounts.css' %}">
+{% endblock %}
+{% block scripts %}
+  <script src="{% static 'accounts/accounts.js' %}" defer></script>
+{% endblock %}
+{% block staff_title %}{{ step_title }}{% endblock %}
+{% block staff_content %}
+  <div class="change-layout">
+    {% if error %}
+      <div class="error-summary" id="error-summary" role="group" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
+        <h2 id="error-summary-title">Un problème a été détecté</h2>
+        <ul class="errorlist"><li><a href="#id_{{ code_field }}">Code de double authentification&nbsp;: {{ error }}</a></li></ul>
+      </div>
+    {% endif %}
+    <section class="panel panel-padded" aria-labelledby="titre-confirmation">
+      <h2 id="titre-confirmation">Confirmez que c'est bien vous</h2>
+      <p>{{ lead }}</p>
+      {% if can_enter_code %}
+        <p>Votre dernière vérification date de plus de 5&nbsp;minutes&nbsp;: saisissez le code affiché par votre application d'authentification. Il n'est plus demandé pendant les 5&nbsp;minutes qui suivent.</p>
+        <form method="post" action="{{ action }}" novalidate>
+          {% csrf_token %}
+          {% for name, value in hidden_fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+          <div class="field">
+            <label for="id_{{ code_field }}">Code de double authentification</label>
+            <div class="field-help" id="aide-{{ code_field }}">Les 6 chiffres affichés par votre application d'authentification.</div>
+            {% if error %}<ul class="errorlist" id="erreur-{{ code_field }}"><li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li></ul>{% endif %}
+            <input type="text" name="{{ code_field }}" id="id_{{ code_field }}" maxlength="10" autocomplete="one-time-code" inputmode="numeric" spellcheck="false" aria-describedby="aide-{{ code_field }}{% if error %} erreur-{{ code_field }}{% endif %}"{% if error %} aria-invalid="true"{% endif %} autofocus>
+          </div>
+          <div class="button-row">
+            <button class="button{% if danger %} danger{% endif %}" type="submit">{{ submit_label }}</button>
+            <a class="button secondary" href="{{ cancel_url }}">Annuler</a>
+          </div>
+        </form>
+      {% else %}
+        <p class="inline-warning" role="note">Cette opération demande une double authentification de moins de 5&nbsp;minutes. Votre compte n'a pas de code d'application à saisir ici&nbsp;: déconnectez-vous, reconnectez-vous, puis recommencez.</p>
+        <div class="button-row">
+          <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
+            {% csrf_token %}
+            <button class="button" type="submit">Me déconnecter pour me reconnecter</button>
+          </form>
+          <a class="button secondary" href="{{ cancel_url }}">Annuler</a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

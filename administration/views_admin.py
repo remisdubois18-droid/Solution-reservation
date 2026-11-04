@@ -26,6 +26,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
+from accounts import recent_proof
 from accounts import services as account_services
 from administration.decorators import administrator_required
 from administration.forms_admin import (
@@ -133,8 +134,11 @@ def paginate(request, queryset):
     return page_obj, params.urlencode()
 
 
-def confirmation_page(request, title, lead, submit_label, cancel_url, points=(), danger=False):
-    """Page « Êtes-vous sûr ? » : un formulaire POST (avec jeton CSRF) et un lien pour renoncer."""
+def confirmation_page(request, title, lead, submit_label, cancel_url, points=(), danger=False, code_error=None):
+    """Page « Êtes-vous sûr ? » : un formulaire POST (avec jeton CSRF) et un lien pour renoncer.
+
+    `code_error` (chaîne, éventuellement vide) : l'opération demande une double authentification récente
+    (accounts/recent_proof.py) ; la page ajoute le champ du code, avec ce message d'erreur s'il y en a un."""
     return page(
         request,
         "administration/admin_confirm.html",
@@ -145,7 +149,23 @@ def confirmation_page(request, title, lead, submit_label, cancel_url, points=(),
         submit_label=submit_label,
         cancel_url=cancel_url,
         danger=danger,
+        code_needed=code_error is not None,
+        code_error=code_error or "",
+        code_field=recent_proof.CODE_FIELD,
+        can_enter_code=recent_proof.can_enter_code(request.user),
     )
+
+
+def grants_full_access(role, contacts_scope):
+    """Rôle Administrateur ou accès à toutes les coordonnées : ces droits demandent un code récent (constat d'audit :
+    une session restée ouverte suffisait pour se créer un compte administrateur durable)."""
+    return role == Role.ADMIN or contacts_scope == Scope.ALL
+
+
+FULL_ACCESS_LEAD = (
+    "Vous donnez le rôle Administrateur ou l'accès à toutes les coordonnées des familles. Ces droits permettent de "
+    "voir et d'exporter les données de tous les élèves."
+)
 
 
 def safe_color(value):
@@ -384,6 +404,17 @@ def account_initial(request):
 def user_create(request):
     form = AccountForm(posted_data(request), acting_user=request.user, initial=account_initial(request))
     if request.method == "POST" and form.is_valid():
+        if grants_full_access(form.cleaned_data.get("role"), form.cleaned_data.get("contacts_scope")):
+            proven, error = recent_proof.verify_posted_code(request, "admin_account")
+            if not proven:
+                return recent_proof.step_up_page(
+                    request,
+                    title="Créer un compte",
+                    lead=FULL_ACCESS_LEAD,
+                    submit_label="Confirmer et créer le compte",
+                    cancel_url=reverse("administration:users"),
+                    error=error,
+                )
         if not allow_mail_action(request):
             form.add_error(None, TOO_MANY_MAILS)
         else:
@@ -479,6 +510,22 @@ def user_edit(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
     form = AccountForm(posted_data(request), instance=StaffUser.objects.get(pk=pk), acting_user=request.user)
     if request.method == "POST" and form.is_valid():
+        new_role = form.cleaned_data.get("role", account.role)
+        new_scope = form.cleaned_data.get("contacts_scope", account.contacts_scope)
+        gains = (new_role == Role.ADMIN and account.role != Role.ADMIN) or (
+            new_scope == Scope.ALL and account.contacts_scope != Scope.ALL
+        )
+        if gains:
+            proven, error = recent_proof.verify_posted_code(request, "admin_account")
+            if not proven:
+                return recent_proof.step_up_page(
+                    request,
+                    title=f"Compte de {account.full_name}",
+                    lead=FULL_ACCESS_LEAD,
+                    submit_label="Confirmer et enregistrer",
+                    cancel_url=reverse("administration:user_edit", kwargs={"pk": pk}),
+                    error=error,
+                )
         try:
             with transaction.atomic():
                 saved = form.save()
@@ -618,6 +665,17 @@ def user_password_link(request, pk):
             request,
             "Ce compte n'a pas encore de mot de passe (envoyez-lui plutôt l'invitation), ou il est désactivé.",
         )
+    elif not (proof := recent_proof.verify_posted_code(request, "password_link"))[0]:
+        # Double authentification de plus de 5 minutes : code demandé (un lien de mot de passe envoyé à une adresse
+        # changée juste avant donnerait le compte).
+        return recent_proof.step_up_page(
+            request,
+            title=f"Compte de {account.full_name}",
+            lead=f"Vous envoyez à {account.email} un lien pour choisir un nouveau mot de passe.",
+            submit_label="Confirmer et envoyer le lien",
+            cancel_url=back,
+            error=proof[1],
+        )
     elif not allow_mail_action(request):
         messages.error(request, TOO_MANY_MAILS)
     else:
@@ -643,7 +701,11 @@ def user_reset_mfa(request, pk):
             "le compte est désactivé, ou il s'agit de votre propre compte.",
         )
         return redirect(edit_url)
-    if request.method == "POST":
+    proven, code_error = recent_proof.verify_posted_code(request, "reset_mfa") if request.method == "POST" else (
+        recent_proof.is_recent(request),
+        "",
+    )
+    if request.method == "POST" and proven:
         sent = account_services.reset_mfa(account, by=request.user, request=request)
         if sent and account.auth_source == Source.OIDC:
             messages.success(
@@ -707,6 +769,8 @@ def user_reset_mfa(request, pk):
             "L'opération est inscrite au journal de sécurité.",
         ],
         danger=True,
+        # Double authentification de plus de 5 minutes : le code de l'application est demandé sur cette page.
+        code_error=None if proven else code_error,
     )
 
 
@@ -1674,7 +1738,7 @@ EVENT_LABELS = {
     # Données personnelles (RGPD) : administration/views_rgpd.py et commande erase_personal_data
     "erase_personal_data": "Effacement de données personnelles à la demande",
     "privacy_access_extract": "Extrait des données d'une personne (droit d'accès)",
-    "privacy_mfa_failed": "Code refusé avant une opération sur des données personnelles",
+    "privacy_mfa_failed": "Code refusé avant une opération sensible (données personnelles, export, droits, comptes)",
     "access_log_exported": "Export du journal des consultations",
     "privacy_erasure_conflict": "Effacement refusé (situation changée depuis l'aperçu)",
     # Sécurité des comptes : codes de secours, inactivité, appareil reconnu, clé TOTP

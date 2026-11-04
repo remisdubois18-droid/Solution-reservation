@@ -81,6 +81,9 @@ def login(client, user):
     client.force_login(user)
     session = client.session
     session["mfa_verified"] = True
+    # Heure de la connexion, posée par accounts.authentication.complete_login : c'est aussi la preuve d'une double
+    # authentification récente (accounts/recent_proof.py), exigée par certaines opérations dans les 5 minutes.
+    session["staff_login_at"] = int(timeutils.now().timestamp())
     session.save()
     return client
 

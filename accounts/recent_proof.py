@@ -11,7 +11,15 @@ données d'une famille. On exige donc une preuve de moins de RECENT_SECONDS (5 m
 Un compte sans téléphone enregistré (compte Microsoft dispensé du code, RESCO_OIDC_TRUST_MFA) ne peut pas
 ressaisir de code : il doit se reconnecter (`can_enter_code` est faux), ce qui refait la double authentification
 chez Microsoft. Les codes de secours ne sont pas acceptés ici : ils sont réservés à la connexion.
+
+Opérations protégées : pages « Données personnelles (RGPD) », export complet des données, création d'un
+administrateur ou d'un compte qui voit toutes les coordonnées (et modification qui donne ces droits), réinitialisation
+de la double authentification d'un autre agent, envoi d'un lien de mot de passe à un autre agent. Pour une action
+lancée par un simple bouton, `step_up_page` affiche « Confirmez avec le code de votre application » et renvoie le
+formulaire tel quel (champs cachés) avec le code : sans JavaScript, sans perdre la saisie.
 """
+
+from django.shortcuts import render
 
 from accounts import authentication
 from core import security, timeutils
@@ -64,3 +72,59 @@ def check_code(request, code, context):
         return OK
     security.log_event("privacy_mfa_failed", request, user=user, reason=result, context=context)
     return INVALID
+
+
+# ---------------------------------------------------------------------------
+# Confirmation par un code avant une opération sensible (formulaire ou bouton)
+# ---------------------------------------------------------------------------
+
+# Nom du champ du code ressaisi sur les pages qui n'ont pas leur propre formulaire (step_up_page, confirmations).
+CODE_FIELD = "code_recent"
+CODE_MESSAGES = {
+    INVALID: "Code incorrect ou déjà utilisé. Attendez le code suivant de votre application, puis saisissez-le.",
+    LIMITED: "Trop de codes saisis. Patientez un quart d'heure avant de réessayer.",
+}
+MISSING_CODE_MESSAGE = "Saisissez le code à 6 chiffres affiché par votre application d'authentification."
+
+
+def verify_posted_code(request, context):
+    """Preuve récente, ou code valable dans le champ CODE_FIELD de l'envoi. Renvoie (ok, message d'erreur ou "").
+
+    Sans code dans l'envoi (première demande), aucun message : la page demande simplement le code."""
+    if is_recent(request):
+        return True, ""
+    if CODE_FIELD not in request.POST:
+        return False, ""
+    code = (request.POST.get(CODE_FIELD) or "").strip()
+    if not code:
+        return False, MISSING_CODE_MESSAGE
+    result = check_code(request, code, context)
+    if result == OK:
+        return True, ""
+    return False, CODE_MESSAGES[result]
+
+
+def step_up_page(request, *, title, lead, submit_label, cancel_url, error="", nav_section="admin", danger=False):
+    """Page « Confirmez avec le code de votre application » : le formulaire envoyé est renvoyé tel quel (champs cachés,
+    jeton CSRF renouvelé), avec le code, à la même adresse. Pour une action déclenchée par un bouton ou un formulaire
+    déjà rempli : rien n'est perdu, et la page fonctionne sans JavaScript."""
+    hidden = [
+        (name, value)
+        for name, values in request.POST.lists()
+        if name not in ("csrfmiddlewaretoken", CODE_FIELD)
+        for value in values
+    ]
+    context = {
+        "nav_section": nav_section,
+        "step_title": title,
+        "lead": lead,
+        "submit_label": submit_label,
+        "cancel_url": cancel_url,
+        "hidden_fields": hidden,
+        "code_field": CODE_FIELD,
+        "error": error,
+        "can_enter_code": can_enter_code(request.user),
+        "danger": danger,
+        "action": request.get_full_path(),
+    }
+    return render(request, "accounts/recent_proof_confirm.html", context)

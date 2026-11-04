@@ -26,6 +26,10 @@
     {% csrf_token %}
     <h2 id="download-title">Télécharger</h2>
     {% include "reports/_field.html" with field=form.format %}
+    {% if form.code %}{% include "reports/_field.html" with field=form.code %}{% endif %}
+    {% if needs_code and not can_enter_code %}
+      <p class="inline-warning" role="note">Le téléchargement demande une double authentification de moins de 5&nbsp;minutes. Votre compte n'a pas de code d'application à saisir ici&nbsp;: déconnectez-vous, reconnectez-vous, puis revenez sur cette page.</p>
+    {% endif %}
     <div class="button-row">
       <button class="button" type="submit">{% icon "download" %} Télécharger l'export</button>
     </div>

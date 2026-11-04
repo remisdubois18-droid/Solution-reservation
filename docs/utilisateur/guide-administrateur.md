@@ -193,6 +193,13 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 | Départ, absence prolongée, soupçon d'usage frauduleux | **Désactiver le compte** (rien n'est supprimé ; vous pouvez le réactiver) |
 | Modifier le rôle ou les droits | Modifier la fiche puis **« Enregistrer les modifications »** |
 
+**Code demandé pour les opérations les plus sensibles.** Si votre dernière double authentification date de plus de
+5 minutes, l'application vous demande le code de votre application d'authentification avant de : créer un compte
+administrateur ou un compte qui voit toutes les coordonnées (ou donner ces droits à un compte existant), réinitialiser
+la double authentification d'un agent, lui envoyer un lien de réinitialisation du mot de passe, télécharger l'export
+complet. Votre saisie est gardée : il suffit de taper le code et de confirmer. Le code n'est plus demandé pendant les
+5 minutes qui suivent.
+
 Pour votre **propre** compte, vous ne pouvez ni le désactiver, ni réinitialiser votre double authentification, ni
 vous retirer le rôle d'administrateur : cela évite de vous enfermer dehors.
 
@@ -670,7 +677,9 @@ risque.
 contient **tout** : noms d'élèves, e-mails, téléphones, historique, comptes (sans mots de passe). Il sert à changer
 d'outil un jour ou à conserver une copie de sécurité à la demande. **Précautions** : stockez-le dans un emplacement
 protégé, ne l'envoyez jamais par e-mail non chiffré, supprimez-le quand il ne sert plus. Chaque téléchargement est
-inscrit dans le journal de sécurité. (L'export complet **ne remplace pas** les sauvegardes de la DSI.)
+inscrit dans le journal de sécurité. (L'export complet **ne remplace pas** les sauvegardes de la DSI.) Si vous êtes
+connecté depuis plus de 5 minutes, la page demande le code de votre application d'authentification avant le
+téléchargement : un poste resté ouvert ne suffit pas pour tout emporter.
 
 ## 6. Afficher la réservation sur le site de la ville
 

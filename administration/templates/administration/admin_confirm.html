@@ -8,8 +8,26 @@
         {% for point in points %}<li>{{ point }}</li>{% endfor %}
       </ul>
     {% endif %}
+    {% if code_needed and not can_enter_code %}
+      <p class="inline-warning" role="note">Cette opération demande une double authentification de moins de 5&nbsp;minutes. Votre compte n'a pas de code d'application à saisir ici&nbsp;: déconnectez-vous, reconnectez-vous, puis recommencez.</p>
+    {% endif %}
     <form method="post">
       {% csrf_token %}
+      {% if code_needed and can_enter_code %}
+        {# Code de l'application : seulement si la dernière double authentification date de plus de 5 minutes. #}
+        {% if code_error %}
+          <div class="error-summary" id="error-summary" role="group" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
+            <h2 id="error-summary-title">Un problème a été détecté</h2>
+            <ul class="errorlist"><li><a href="#id_{{ code_field }}">Code de double authentification&nbsp;: {{ code_error }}</a></li></ul>
+          </div>
+        {% endif %}
+        <div class="field">
+          <label for="id_{{ code_field }}">Code de double authentification</label>
+          <div class="field-help" id="aide-{{ code_field }}">Votre dernière vérification date de plus de 5&nbsp;minutes&nbsp;: saisissez les 6 chiffres affichés par votre application d'authentification.</div>
+          {% if code_error %}<ul class="errorlist" id="erreur-{{ code_field }}"><li><span class="error-prefix">Erreur&nbsp;:</span> {{ code_error }}</li></ul>{% endif %}
+          <input type="text" name="{{ code_field }}" id="id_{{ code_field }}" maxlength="10" autocomplete="one-time-code" inputmode="numeric" spellcheck="false" aria-describedby="aide-{{ code_field }}{% if code_error %} erreur-{{ code_field }}{% endif %}"{% if code_error %} aria-invalid="true"{% endif %}>
+        </div>
+      {% endif %}
       <div class="button-row">
         <button class="button{% if danger %} danger{% endif %}" type="submit">{{ submit_label }}</button>
         <a class="button secondary" href="{{ cancel_url }}">Annuler</a>

@@ -373,3 +373,21 @@ class ExportForm(AccessibleFormMixin, forms.Form):
         ],
         widget=forms.RadioSelect,
     )
+    # Code de l'application d'authentification : demandé seulement si la dernière double authentification date de plus
+    # de 5 minutes (accounts/recent_proof.py), comme pour l'extrait des données d'une famille.
+    code = forms.CharField(
+        label="Code de double authentification",
+        max_length=10,
+        help_text=(
+            "Votre dernière vérification date de plus de 5\u00a0minutes\u00a0: saisissez les 6 chiffres affichés "
+            "par votre application d'authentification."
+        ),
+        error_messages={"required": "Saisissez le code à 6 chiffres affiché par votre application d'authentification."},
+        widget=forms.TextInput(attrs={"autocomplete": "one-time-code", "inputmode": "numeric", "spellcheck": "false"}),
+    )
+
+    def __init__(self, *args, needs_code=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not needs_code:
+            del self.fields["code"]
+        self._link_fields()
