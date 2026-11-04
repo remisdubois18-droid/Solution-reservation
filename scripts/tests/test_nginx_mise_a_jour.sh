@@ -7,8 +7,9 @@
 # Garanties vérifiées :
 #   1. un serveur resté aux fichiers d'une version précédente reçoit ceux de la nouvelle (avant : un simple
 #      avertissement, et le journal d'erreurs gardait les jetons des familles) ; l'ancien fichier est gardé à côté ;
-#   2. les réseaux de supervision ajoutés au bloc /sante (par l'assistant ou à la main) passent dans
-#      resco-supervision.inc, jamais remplacé ;
+#   2. les réseaux de supervision ajoutés au bloc /sante (par l'assistant ou à la main), ou mis en décommentant la
+#      ligne d'exemple du modèle (« #allow 192.0.2.0/24; », « À ADAPTER »), passent dans resco-supervision.inc, jamais
+#      remplacé ; une ligne restée commentée n'est pas reprise ;
 #   3. un fichier adapté autrement est conservé, le nouveau modèle déposé à côté (.nouveau) ;
 #   4. si nginx refuse la nouvelle configuration, les anciens fichiers sont remis : le site continue comme avant.
 #
@@ -66,6 +67,27 @@ grep -qx 'allow 192.0.2.0/24;' "$S/resco-supervision.inc" && grep -qx 'allow 200
 grep -q 'reload nginx' "$WORK/appels" && ok "nginx contrôlé puis rechargé" || fail "nginx non rechargé"
 mise_a_jour
 [[ "$(grep -c '^allow' "$S/resco-supervision.inc")" -eq 2 && ! -s "$WORK/appels" ]] && ok "relance : rien ne change, pas de doublon" || fail "relance : $OUT"
+
+echo "== 1 bis. Ligne d'exemple de supervision décommentée et adaptée (versions 0.3.0 et 0.3.x)"
+for version in ffab4c7 "$ANCIENNE"; do
+    serveur_ancien
+    git -C "$REPO" show "$version:deploy/nginx/resco-locations.inc" >"$S/resco-locations.inc"
+    sed -i 's|^    #allow 192.0.2.0/24;      # réseau de supervision de la DSI (exemple)$|    allow 10.20.0.0/16;      # réseau de supervision de la DSI (exemple)|' "$S/resco-locations.inc"
+    if [[ "$version" == "$ANCIENNE" ]]; then  # en plus : une ligne ajoutée à la main, une autre laissée en commentaire
+        sed -i 's|^    deny all;$|    allow 172.16.5.10;   # sonde de la DSI\n    #allow 10.99.0.0/16;\n    deny all;|' "$S/resco-locations.inc"
+    fi
+    grep -q '^    allow 10.20.0.0/16;' "$S/resco-locations.inc" || fail "préparation du cas $version"
+    mise_a_jour
+    if cmp -s "$S/resco-locations.inc" "$REPO/deploy/nginx/resco-locations.inc" && [[ ! -e "$S/resco-locations.inc.nouveau" ]] &&
+        grep -qx 'allow 10.20.0.0/16;' "$S/resco-supervision.inc" && ! grep -Eq '^allow (192\.0\.2\.0|10\.99)' "$S/resco-supervision.inc" &&
+        [[ "$OUT" != *"adapté à la main"* ]]; then
+        ok "$version : modèle remplacé, réseau de la ligne décommentée repris, ligne commentée ignorée"
+    else
+        fail "$version : $(cat "$S/resco-supervision.inc") $OUT"
+    fi
+done
+[[ "$(grep -c '^allow' "$S/resco-supervision.inc")" -eq 2 ]] && grep -qx 'allow 172.16.5.10;' "$S/resco-supervision.inc" &&
+    ok "ligne ajoutée à la main reprise aussi" || fail "ligne ajoutée : $(cat "$S/resco-supervision.inc")"
 
 echo "== 2. Fichier adapté à la main : conservé"
 serveur_ancien

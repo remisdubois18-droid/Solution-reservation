@@ -63,6 +63,11 @@ class ModelesLivresTests(SimpleTestCase):
             "5fc79d7baab07f2e1541a0a063d50b43b0ccc1c820484e846195fcfde15ee38e",
         ):
             self.assertIn(digest, text)
+        # Même version, ramenée à la forme comparée (ligne d'exemple de supervision décommentée sur le serveur).
+        self.assertIn(
+            "02ec5cadf8861b5f7fa2f8ccb47a436c237640e2718027a37e33e39a997b2605  resco-locations.inc~sante-sans-reseaux",
+            text,
+        )
 
 
 class SupervisionTests(SimpleTestCase):
@@ -70,7 +75,9 @@ class SupervisionTests(SimpleTestCase):
         block = re.search(r"^location = /sante \{\n(.*?)^\}", read("resco-locations.inc"), re.M | re.S).group(1)
         self.assertIn("include /etc/nginx/snippets/resco-supervision.inc;", block)
         self.assertLess(block.index("resco-supervision.inc"), block.index("deny all;"))
-        self.assertNotRegex(block, r"(?m)^\s*allow (?!127\.0\.0\.1;|::1;)")
+        # Aucune autre ligne « allow », même commentée : le modèle est ainsi identique à sa forme ramenée (bloc /sante
+        # sans réseau), et la liste « ~sante-sans-reseaux » de modeles-livres.sha256 reste figée.
+        self.assertNotRegex(block, r"(?m)^\s*#?\s*allow\s+(?!127\.0\.0\.1;|::1;)")
         # Livré sans aucune autorisation : seul le serveur lui-même lit /sante tant que la DSI n'a rien ajouté.
         self.assertNotRegex(read("resco-supervision.inc"), r"(?m)^\s*allow ")
 

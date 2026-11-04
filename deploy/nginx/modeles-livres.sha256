@@ -6,6 +6,12 @@
 # À COMPLÉTER à chaque modification d'un de ces fichiers : ajouter l'empreinte de la nouvelle version (sha256sum
 # deploy/nginx/<fichier>), sans retirer les anciennes. core/tests/test_nginx_livraison.py le vérifie.
 # Format : empreinte  fichier  (repère)
+#
+# Lignes « resco-locations.inc~sante-sans-reseaux » : les mêmes versions de resco-locations.inc, ramenées à la forme
+# que scripts/lib/nginx.sh compare (bloc /sante sans aucune ligne « allow » autre que 127.0.0.1 et ::1, active ou
+# commentée). Elles ne concernent que les versions qui avaient la ligne d'exemple « #allow 192.0.2.0/24; » : liste
+# FIGÉE, rien à y ajouter (depuis, les réseaux sont dans resco-supervision.inc et les deux formes sont identiques ;
+# core/tests/test_nginx_livraison.py le vérifie).
 e090716421fdfb8298c3bb84bcf652104cf09f8381b561d20935a18e47b12b36  resco-http.inc  (2026-10-15)
 0d1019ebee961498eb1db9f5254cf835dd3e41fc46b07da082a04802388d5614  resco-http.inc  (2026-10-15)
 bdb122953fdfcf877eae23d3562f4ba1175bc4912240f5866452340fd6093ba5  resco-http.inc  (2026-10-16)
@@ -25,3 +31,10 @@ b5d170d8adad5b0425db86ba98e981998436df0130eee91e2701ae97744c03c2  maintenance.ht
 4cc0cc34c8d5d3c647d06226cef461c347a16ddddac26d48f93a0c73fab54338  resco-locations.inc  (0.4.0)
 3973193b42fcbcc6cc25c6b75227f0ce9738312d1415c18907ad3d74377c776a  maintenance.html  (0.4.0)
 cba9d680faa9b658e34364fbb2d5d217a9eede23d568b37b4bce59ae961430e8  resco-noms-inconnus.conf  (0.4.0)
+02ec5cadf8861b5f7fa2f8ccb47a436c237640e2718027a37e33e39a997b2605  resco-locations.inc~sante-sans-reseaux  (2026-10-15)
+831f204fb6bcc1a374abe0f513fffc79779e8f914675553f07f53f19c7971ee1  resco-locations.inc~sante-sans-reseaux  (2026-10-16)
+23c000be72b8b0865edd6a9c5a919d76de7ccd21e79cc6d2c574eabe2e522224  resco-locations.inc~sante-sans-reseaux  (2026-10-17)
+a446db7443c098a964189ed9d8ec6d52b542e82ebee1944a8f1b0e3e7a602097  resco-locations.inc~sante-sans-reseaux  (2026-10-17)
+96e61ed25195311146656050317985d1d1ed0d46504fbdf18a38f699439ed5cd  resco-locations.inc~sante-sans-reseaux  (2026-10-17)
+f6287284cd57706b839c60b4f24bb3f95a40a657615d740506531793bfa84c9b  resco-locations.inc~sante-sans-reseaux  (2026-10-17)
+d432de902877a1b58f8eba0ae3651a23b4a667d68a17ed6d6c8b40973bde674e  resco-locations.inc~sante-sans-reseaux  (2026-10-21)

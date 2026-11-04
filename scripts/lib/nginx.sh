@@ -14,8 +14,9 @@
 #
 # « Adapté à la main » = différent de toutes les versions livrées : deploy/nginx/modeles-livres.sha256 garde l'empreinte
 # de chaque version livrée de ces fichiers. Un fichier identique à l'une d'elles n'a pas été modifié sur le serveur : il
-# est remplacé sans rien perdre. Seule adaptation reconnue et reprise : des lignes « allow » ajoutées au bloc /sante
-# (ancienne façon d'autoriser la supervision, assistant compris), déplacées dans resco-supervision.inc.
+# est remplacé sans rien perdre. Seule adaptation reconnue et reprise : des lignes « allow » ajoutées au bloc /sante, ou
+# la ligne d'exemple « #allow 192.0.2.0/24; » décommentée et adaptée (anciennes façons d'autoriser la supervision,
+# assistant compris) : leurs valeurs sont déplacées dans resco-supervision.inc.
 # Avant cette bibliothèque, upgrade.sh ne remplaçait jamais ces fichiers : les protections ajoutées depuis (journal
 # d'erreurs sans jeton…) n'arrivaient pas sur les serveurs mis à jour (constat securite-exploitation#4, audit 0.3.4).
 # =============================================================================
@@ -45,14 +46,18 @@ nginx_known_model() {
 }
 
 # Lignes « allow » du bloc « location = /sante » autres que le serveur lui-même (127.0.0.1, ::1) : nginx_sante_allows
-# les affiche (une valeur par ligne), nginx_without_sante_allows affiche le fichier sans elles.
+# affiche les valeurs des lignes actives (une par ligne) ; nginx_without_sante_allows affiche le fichier sans aucune de
+# ces lignes, actives ou commentées. Les modèles 0.3.x avaient une ligne d'exemple commentée (« #allow 192.0.2.0/24; »,
+# « À ADAPTER ») : l'exploitant pouvait ajouter des lignes, ou simplement décommenter et adapter celle-ci. Les deux
+# façons se ramènent ainsi à la même forme, comparée aux modèles livrés ramenés à cette forme (nginx_update_files).
 _nginx_sante_filter() {
     awk -v mode="$2" '
         /^[[:space:]]*location[[:space:]]+=[[:space:]]+\/sante[[:space:]]*\{/ { dans = 1; if (mode == "reste") print; next }
         dans && /^[[:space:]]*\}/ { dans = 0 }
-        dans && /^[[:space:]]*allow[[:space:]]+[^;]+;/ {
-            v = $0; sub(/^[[:space:]]*allow[[:space:]]+/, "", v); sub(/[[:space:]]*;.*/, "", v)
-            if (v != "127.0.0.1" && v != "::1") { if (mode == "valeurs") print v; next }
+        dans && /^[[:space:]]*#?[[:space:]]*allow[[:space:]]+[^;]+;/ {
+            commentee = ($0 ~ /^[[:space:]]*#/)
+            v = $0; sub(/^[[:space:]]*#?[[:space:]]*allow[[:space:]]+/, "", v); sub(/[[:space:]]*;.*/, "", v)
+            if (v != "127.0.0.1" && v != "::1") { if (mode == "valeurs" && !commentee) print v; next }
         }
         mode == "reste" { print }' "$1"
 }
@@ -114,9 +119,13 @@ nginx_update_files() {
             adapted=0
             values=()
         elif [[ "$name" == "resco-locations.inc" ]]; then
+            # Réseaux de supervision ajoutés au bloc /sante (lignes ajoutées, ou ligne d'exemple décommentée) : le
+            # reste du fichier est-il celui d'une version livrée ? Comparaison avec le modèle actuel et les versions
+            # livrées, telles quelles, puis ramenées à la même forme (« ~sante-sans-reseaux » dans la liste).
             tmp="$(mktemp)"
             nginx_without_sante_allows "$target" >"$tmp"
-            if nginx_known_model "$tmp" "$name" "$models"; then
+            if nginx_known_model "$tmp" "$name" "$models" ||
+                nginx_known_model "$tmp" "$name~sante-sans-reseaux" "$models"; then
                 adapted=0
                 mapfile -t values < <(nginx_sante_allows "$target")
             fi
