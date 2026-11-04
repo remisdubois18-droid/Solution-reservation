@@ -112,8 +112,10 @@ class PhoneActivationTests(AccountsTestCase):
         self.assertRedirects(response, SETUP, fetch_redirect_response=False)
         self.assertContains(self.client.get(SETUP), "qr-code")
 
-    def test_le_lien_seul_ne_suffit_pas(self):
-        """Quelqu'un qui lit la boîte e-mail sans connaître le mot de passe n'enregistre rien."""
+    def test_le_lien_ne_mene_pas_directement_au_code_qr(self):
+        """Ouvrir le lien ne montre pas le code QR : la page demande le mot de passe. Limite connue (voir
+        test_mot_de_passe_oublie_depuis_le_lien) : la boîte e-mail seule permet d'en choisir un nouveau, comme
+        « Mot de passe oublié » ; l'e-mail « Votre mot de passe a été modifié » part alors dans la même boîte."""
         self.post_password()
         self.send_link()
         stranger = Client()
@@ -131,6 +133,37 @@ class PhoneActivationTests(AccountsTestCase):
         response = self.client.post(reset, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
         self.assertRedirects(response, SETUP, fetch_redirect_response=False)
         self.assertContains(self.client.get(SETUP), "qr-code")
+
+    def test_ancien_lien_apres_un_nouvel_envoi(self):
+        """Relecture : deux e-mails dans la boîte, l'agent ouvre le plus ancien ; la page lui dit d'ouvrir le récent."""
+        from accounts.tests.helpers import make_invited_user
+
+        # Second envoi 2 secondes après le premier (la date d'annulation entre dans le jeton à la seconde près).
+        later = mock.patch("accounts.services.timezone.now", return_value=timezone.now() + dt.timedelta(seconds=2))
+        services.send_mfa_activation(self.user)
+        old = last_email_link(self.user.email)
+        with later:
+            services.send_mfa_activation(self.user)
+        page = Client().get(old)
+        self.assertContains(page, "Ce lien n'est plus valable")
+        self.assertContains(page, "Seul le plus récent fonctionne")
+        invited = make_invited_user()
+        services.send_invitation(invited)
+        old = last_email_link(invited.email)
+        with later:
+            services.send_invitation(invited)
+        self.assertContains(Client().get(old), "Seul le plus récent fonctionne")
+        # Un lien de mot de passe n'est pas remplacé par une nouvelle demande : la phrase n'y figure pas.
+        self.assertNotContains(Client().get("/gestion/reinitialisation/Mg/jeton-faux/"), "Seul le plus récent")
+
+    def test_en_tete_d_etape_coherent(self):
+        """Relecture : la page du lien affichait « Activation : étape 1 sur 2 », puis le code QR « Connexion : étape 2
+        sur 2 »."""
+        services.send_mfa_activation(self.user)
+        link = last_email_link(self.user.email)
+        self.assertContains(self.client.get(link), "Activation&nbsp;: étape 1 sur 2")
+        self.client.post(link, {"password": PASSWORD})
+        self.assertContains(self.client.get(SETUP), "Activation&nbsp;: étape 2 sur 2")
 
     def test_lien_d_un_compte_deja_active(self):
         services.send_mfa_activation(self.user)
@@ -164,6 +197,97 @@ class PhoneActivationTests(AccountsTestCase):
         link = last_email_link(self.user.email)
         token = link.split("/")[4]
         self.assertNotIn(token, mask(f"GET {link} 200"))
+
+
+class CancelledActivationTests(AccountsTestCase):
+    """Relecture : « Annuler le lien d'activation » (ou un nouvel envoi) n'arrêtait pas une activation déjà commencée
+    avec l'ancien lien (e-mail transféré, mauvaise adresse) : la preuve restait dans le navigateur qui l'avait ouvert."""
+
+    def setUp(self):
+        super().setUp()
+        services.reset_mfa(self.user)
+        self.user.refresh_from_db()
+        self.link = last_email_link(self.user.email)
+        # Le destinataire indu ouvre le lien, choisit un nouveau mot de passe et arrive au code QR.
+        self.other = Client()
+        reset = self.link.replace("/invitation/", "/reinitialisation/").removesuffix("telephone/")
+        response = self.other.post(reset, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertRedirects(response, SETUP, fetch_redirect_response=False)
+        self.assertContains(self.other.get(SETUP), "qr-code")
+        self.secret = self.other.session["pre_mfa_secret"]
+
+    def test_annulation_arrete_l_activation_commencee(self):
+        self.user.refresh_from_db()
+        services.revoke_links(self.user)  # bouton « Annuler le lien d'activation » de l'administrateur
+        page = self.other.get(SETUP)
+        self.assertNotContains(page, "qr-code")
+        self.assertContains(page, "M'envoyer le lien d'activation")
+        with clock_at():
+            self.other.post(SETUP, {"code": code_for(self.secret)})
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.has_mfa)
+        self.assertFalse(self.is_authenticated(self.other))
+
+    def test_nouvel_envoi_arrete_aussi_l_activation_commencee(self):
+        self.user.refresh_from_db()
+        services.send_mfa_activation(self.user)  # nouvel envoi : l'ancien lien et ce qu'il a ouvert ne valent plus
+        self.assertNotContains(self.other.get(SETUP), "qr-code")
+
+    def test_annulation_apres_expiration_de_l_etape(self):
+        """La preuve gardée dans le navigateur après l'expiration de l'étape (reconnexion) est annulée aussi."""
+        session = self.other.session
+        session["pre_mfa_at"] -= 21 * 60
+        session.save()
+        self.assertRedirects(self.other.get(SETUP), reverse("accounts:login"), fetch_redirect_response=False)
+        self.user.refresh_from_db()
+        services.revoke_links(self.user)
+        self.post_password(password=NEW_PASSWORD, client=self.other)
+        self.assertNotContains(self.other.get(SETUP), "qr-code")
+
+    def test_annulation_pendant_l_envoi_du_code(self):
+        """Annulation entre la vérification de la page et l'écriture : le téléphone n'est pas enregistré."""
+        from accounts.authentication import enroll
+
+        stale = StaffUser.objects.get(pk=self.user.pk)
+        services.revoke_links(StaffUser.objects.get(pk=self.user.pk))
+        with clock_at():
+            self.assertFalse(enroll(stale, self.secret, code_for(self.secret)))
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.has_mfa)
+
+    def test_le_lien_le_plus_recent_fonctionne(self):
+        """Après l'annulation, l'agent reçoit un nouveau lien : son activation aboutit."""
+        self.user.refresh_from_db()
+        services.revoke_links(self.user)
+        services.send_mfa_activation(self.user)
+        phone = Client()
+        response = phone.post(last_email_link(self.user.email), {"password": NEW_PASSWORD})
+        self.assertRedirects(response, SETUP, fetch_redirect_response=False)
+        self.assertContains(phone.get(SETUP), "qr-code")
+        with clock_at():
+            response = phone.post(SETUP, {"code": code_for(phone.session["pre_mfa_secret"])})
+        self.assertRedirects(response, reverse("accounts:recovery_codes"), fetch_redirect_response=False)
+
+    def test_compte_de_l_annuaire_preuve_annulee(self):
+        """Même règle pour l'activation d'un compte de l'annuaire ou Microsoft (preuve de la boîte e-mail seule)."""
+        from accounts.authentication import PURPOSE_ACTIVATION, SESSION_PROOF, _proof_state, pre_mfa_proof_holds
+
+        class FakeRequest:
+            pass
+
+        ldap = make_agent(with_mfa=False)
+        StaffUser.objects.filter(pk=ldap.pk).update(
+            auth_source=StaffUser.AuthSource.LDAP, external_id="0123456789abcdef", password="!"
+        )
+        ldap.refresh_from_db()
+        request = FakeRequest()
+        proof = {"pk": ldap.pk, "source": ldap.auth_source, "state": _proof_state(ldap), "purpose": PURPOSE_ACTIVATION}
+        request.session = {SESSION_PROOF: {**proof, "proven_at": timezone.now().timestamp()}}
+        self.assertTrue(pre_mfa_proof_holds(request, ldap))
+        services.revoke_links(ldap)
+        self.assertFalse(pre_mfa_proof_holds(request, ldap))
+        request.session = {SESSION_PROOF: {**proof, "proven_at": timezone.now().timestamp() + 1}}
+        self.assertTrue(pre_mfa_proof_holds(request, ldap))
 
 
 class PreparedOnServerTests(AccountsTestCase):

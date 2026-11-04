@@ -359,6 +359,29 @@ class SetupTests(AccountsTestCase):
         self.assertContains(page, "Ce code QR est nouveau")
         self.assertContains(page, "supprimez-le")
 
+    def test_l_avertissement_ne_vise_que_le_code_qr_tire_apres_un_autre(self):
+        """Relecture : l'avertissement « ce code QR est nouveau… supprimez l'ancien » apparaissait aussi dans le premier
+        navigateur, rechargé après qu'un second code QR a été tiré ailleurs, alors que sa clé était la bonne."""
+        setup = reverse("accounts:mfa_setup")
+        self.assertNotContains(self.client.get(setup), "Ce code QR est nouveau")
+        first = self.secret()
+        browser = Client()
+        self.post_password(client=browser)
+        self.assertContains(browser.get(setup), "Ce code QR est nouveau")
+        page = self.client.get(setup)
+        self.assertEqual(self.secret(), first)
+        self.assertNotContains(page, "Ce code QR est nouveau")
+        # Toujours vrai après une reconnexion dans le premier navigateur (même clé, gardée avec son heure).
+        session = self.client.session
+        session["pre_mfa_at"] = int(timeutils.now().timestamp()) - ENROLLMENT_SECONDS - 5
+        session.save()
+        self.client.get(setup)
+        self.post_password()
+        page = self.client.get(setup)
+        self.assertEqual(self.secret(), first)
+        self.assertNotContains(page, "Ce code QR est nouveau")
+        self.assertContains(browser.get(setup), "Ce code QR est nouveau")
+
     def test_delai_de_l_activation_20_minutes(self):
         """Constat d'audit : 5 minutes ne suffisaient pas pour installer l'application et scanner le code QR."""
         self.client.get(reverse("accounts:mfa_setup"))

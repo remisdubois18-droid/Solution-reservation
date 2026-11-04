@@ -51,9 +51,12 @@ SESSION_STARTED = "pre_mfa_at"
 SESSION_NEXT = "pre_mfa_next"
 SESSION_SECRET = "pre_mfa_secret"  # secret en cours d'activation, pas encore confirmé
 SESSION_SECRET_OWNER = "pre_mfa_secret_owner"  # compte pour lequel ce secret a été tiré (voir start_pre_mfa)
+# Heure (secondes Unix) à laquelle ce secret a été tiré : seul le navigateur dont le code QR a été tiré APRÈS un autre
+# prévient « ce code QR est nouveau » (accounts.views.render_setup).
+SESSION_SECRET_AT = "pre_mfa_secret_at"
 SESSION_PROOF = "pre_mfa_proof"  # ce que la première étape a prouvé (pre_mfa_proof_holds)
 # Compte local dont la boîte e-mail a été prouvée dans CE navigateur (lien d'invitation, d'activation…) pendant une
-# activation qui n'a pas abouti à temps : {"pk", "state"} (voir clear_pre_mfa et start_pre_mfa).
+# activation qui n'a pas abouti à temps : {"pk", "state", "proven_at"} (voir clear_pre_mfa et start_pre_mfa).
 SESSION_ACTIVATION_KEPT = "pre_mfa_activation_kept"
 
 # But de l'étape intermédiaire : connexion, ou activation au bout d'un lien reçu par e-mail.
@@ -237,11 +240,15 @@ def clear_pre_mfa(request, keep_secret=False):
     proof = pre_mfa_proof(request)
     keys = [SESSION_USER, SESSION_STARTED, SESSION_NEXT, SESSION_PROOF]
     if not keep_secret:
-        keys += [SESSION_SECRET, SESSION_SECRET_OWNER, SESSION_ACTIVATION_KEPT]
+        keys += [SESSION_SECRET, SESSION_SECRET_OWNER, SESSION_SECRET_AT, SESSION_ACTIVATION_KEPT]
     elif proof is not None and proof.get("purpose") == PURPOSE_ACTIVATION:
         # La boîte e-mail avait été prouvée dans ce navigateur : la reconnexion avec le mot de passe, ici et pour le
         # même compte dans le même état, retrouve le code QR au lieu de redemander un lien (start_pre_mfa).
-        request.session[SESSION_ACTIVATION_KEPT] = {"pk": proof.get("pk"), "state": proof.get("state")}
+        request.session[SESSION_ACTIVATION_KEPT] = {
+            "pk": proof.get("pk"),
+            "state": proof.get("state"),
+            "proven_at": proof.get("proven_at"),
+        }
     for key in keys:
         request.session.pop(key, None)
 
@@ -265,46 +272,79 @@ def start_pre_mfa(request, user, next_url=None):
     # Secret d'un téléphone en cours d'activation pour CE compte, dans CE navigateur (étape expirée, ou mot de passe
     # saisi de nouveau) : il est gardé, pour que le code QR déjà scanné reste valable. Jamais pour un autre compte
     # (poste partagé), jamais d'un navigateur à l'autre (le secret n'est que dans la session côté serveur).
-    pending_secret = None
+    pending_secret = pending_secret_at = None
     if request.session.get(SESSION_SECRET_OWNER) == user.pk and not user.has_mfa:
         pending_secret = request.session.get(SESSION_SECRET)
+        pending_secret_at = request.session.get(SESSION_SECRET_AT)
     # Compte local dont la boîte e-mail a déjà été prouvée dans ce navigateur pour cette activation (étape en cours ou
     # expirée), compte inchangé depuis (même mot de passe) : l'activation continue sans nouveau lien.
+    # La preuve doit aussi être postérieure à la dernière annulation des liens du compte (activation_proof_current).
     state = _proof_state(user)
     previous = pre_mfa_proof(request) or {}
     kept = request.session.get(SESSION_ACTIVATION_KEPT)
     candidates = [previous if previous.get("purpose") == PURPOSE_ACTIVATION else {}]
     candidates.append(kept if isinstance(kept, dict) else {})
-    activation_kept = (
-        user.is_local
-        and not user.has_mfa
-        and any(
-            item.get("pk") == user.pk and constant_time_compare(str(item.get("state", "")), state)
-            for item in candidates
+    matched = None
+    if user.is_local and not user.has_mfa:
+        matched = next(
+            (
+                item
+                for item in candidates
+                if item.get("pk") == user.pk
+                and constant_time_compare(str(item.get("state", "")), state)
+                and activation_proof_current(item, user)
+            ),
+            None,
         )
-    )
     request.session.flush()
     if pending_secret:
         request.session[SESSION_SECRET] = pending_secret
         request.session[SESSION_SECRET_OWNER] = user.pk
+        if pending_secret_at is not None:
+            request.session[SESSION_SECRET_AT] = pending_secret_at
     request.session[SESSION_USER] = user.pk
     request.session[SESSION_STARTED] = int(timeutils.now().timestamp())
     request.session[SESSION_PROOF] = {
         "pk": user.pk,
         "source": user.auth_source,
         "state": state,
-        "purpose": PURPOSE_ACTIVATION if activation_kept else PURPOSE_LOGIN,
+        "purpose": PURPOSE_ACTIVATION if matched is not None else PURPOSE_LOGIN,
     }
+    if matched is not None:
+        request.session[SESSION_PROOF]["proven_at"] = matched.get("proven_at")
     if next_url:
         request.session[SESSION_NEXT] = next_url
 
 
 def mark_pre_mfa_activation(request):
     """À appeler juste après start_pre_mfa au bout d'un lien reçu par e-mail : la boîte e-mail est prouvée, ce qui
-    seul permet à un compte de l'annuaire ou Microsoft d'enregistrer un téléphone (mfa_setup)."""
+    seul permet à un compte de l'annuaire ou Microsoft d'enregistrer un téléphone (mfa_setup).
+
+    L'heure de la preuve est notée (« proven_at ») : si l'administrateur annule ou remplace ensuite les liens du compte
+    (« Annuler le lien d'activation », nouvel envoi, « je ne suis pas à l'origine de cette demande »), la preuve
+    obtenue avant ne vaut plus rien, même dans le navigateur qui avait déjà ouvert le lien (activation_proof_current).
+    """
     proof = pre_mfa_proof(request)
     if proof is not None:
-        request.session[SESSION_PROOF] = {**proof, "purpose": PURPOSE_ACTIVATION}
+        request.session[SESSION_PROOF] = {
+            **proof,
+            "purpose": PURPOSE_ACTIVATION,
+            "proven_at": timeutils.now().timestamp(),
+        }
+
+
+def activation_proof_current(proof, user):
+    """Vrai si la preuve de la boîte e-mail `proof` (dictionnaire de la session) date d'après la dernière annulation
+    des liens du compte (StaffUser.links_revoked_at). Le jeton du lien meurt déjà à l'annulation ; ceci ferme aussi
+    l'activation qu'un destinataire indu avait commencée AVANT l'annulation (e-mail transféré, mauvaise adresse).
+    Preuve sans heure (étape ouverte avant la mise à jour) : acceptée seulement si aucun lien n'a jamais été annulé."""
+    revoked = getattr(user, "links_revoked_at", None)
+    if revoked is None:
+        return True
+    proven_at = proof.get("proven_at") if isinstance(proof, dict) else None
+    if isinstance(proven_at, bool) or not isinstance(proven_at, (int, float)):
+        return False
+    return proven_at >= revoked.timestamp()
 
 
 def password_enrollment_open(user):
@@ -329,7 +369,12 @@ def may_enroll_phone(request, user):
     authentification, quelqu'un qui connaît le mot de passe enregistrerait son propre téléphone avant l'agent.
     À appeler après pre_mfa_proof_holds (même compte, même état qu'à la première étape)."""
     proof = pre_mfa_proof(request)
-    if proof is not None and proof.get("pk") == user.pk and proof.get("purpose") == PURPOSE_ACTIVATION:
+    if (
+        proof is not None
+        and proof.get("pk") == user.pk
+        and proof.get("purpose") == PURPOSE_ACTIVATION
+        and activation_proof_current(proof, user)
+    ):
         return True
     return password_enrollment_open(user)
 
@@ -364,7 +409,11 @@ def pre_mfa_proof_holds(request, user):
         return user.is_local
     if not constant_time_compare(str(proof.get("state", "")), _proof_state(user)):
         return False
-    return user.has_mfa or user.is_local or proof.get("purpose") == PURPOSE_ACTIVATION
+    if user.has_mfa or user.is_local:
+        return True
+    # Compte de l'annuaire ou Microsoft sans téléphone : seulement au bout d'un lien d'activation encore valable (pas
+    # annulé ni remplacé depuis par l'administrateur).
+    return proof.get("purpose") == PURPOSE_ACTIVATION and activation_proof_current(proof, user)
 
 
 def pre_mfa_state(request):
@@ -426,9 +475,13 @@ def enroll(user, secret, code):
     step = totp.verify(secret, code)
     if step is None:
         return False
+    # Liens du compte annulés PENDANT cette requête (« Annuler le lien d'activation ») : l'écriture n'a pas lieu.
+    revoked = getattr(user, "links_revoked_at", None)
+    same_revocation = {"links_revoked_at__isnull": True} if revoked is None else {"links_revoked_at": revoked}
     updated = StaffUser.objects.filter(
         pk=user.pk,
         totp_confirmed_at__isnull=True,
+        **same_revocation,
         # Compte encore tel que pre_mfa_proof_holds l'a revérifié : une bascule ou une re-liaison faite entre-temps
         # change le mot de passe (switch_auth_source le rend inutilisable, avec une nouvelle valeur) et/ou
         # l'identifiant épinglé.

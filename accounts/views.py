@@ -30,6 +30,7 @@ Règles de ce fichier
 - Les pages qui affichent un secret ou un formulaire de mot de passe ne sont jamais mises en cache.
 """
 
+import datetime as dt
 import time
 from functools import wraps
 from urllib.parse import quote
@@ -62,7 +63,9 @@ from accounts.authentication import (
     LDAP_REFUSED,
     LDAP_SUSPENDED,
     LDAP_UNAVAILABLE,
+    PURPOSE_ACTIVATION,
     SESSION_SECRET,
+    SESSION_SECRET_AT,
     SESSION_SECRET_OWNER,
     SESSION_USER,
     check_ldap_password,
@@ -106,7 +109,7 @@ from accounts.forms import (
     ldap_suspended_message,
 )
 from accounts.tokens import cancel_token_generator, link_token_generator
-from core import security
+from core import security, timeutils
 from core.models import SecurityEvent, SiteSettings, StaffUser
 
 # ---------------------------------------------------------------------------
@@ -462,6 +465,7 @@ def mfa_setup(request):
         secret = totp.generate_secret()
         request.session[SESSION_SECRET] = secret
         request.session[SESSION_SECRET_OWNER] = user.pk
+        request.session[SESSION_SECRET_AT] = timeutils.now().timestamp()
         # Trace de chaque nouveau code QR : un second code QR pour la même activation (autre navigateur, étape
         # expirée) est signalé à l'agent, qui a peut-être déjà ajouté le premier dans son application.
         security.log_event("mfa_setup_started", request, user=user)
@@ -492,20 +496,38 @@ def mfa_setup(request):
                 # plus rien. switch_auth_source a déjà supprimé cette session en base (end_sessions) : on la vide
                 # entièrement, car l'enregistrer modifiée ferait répondre « 400 » à Django (session interrompue).
                 return _step_lost(request, user, flush=True)
+            if not may_enroll_phone(request, user):
+                # Liens annulés par l'administrateur PENDANT cet envoi : il faut le lien le plus récent.
+                return _activation_by_email(request, user)
             security.log_event("mfa_setup_failed", request, user=user)
             form.add_error("code", BAD_SETUP_CODE_MESSAGE)
     return render_setup(request, user, secret, form)
 
 
-def _qr_codes_shown(user):
-    """Nombre de codes QR tirés pour ce compte depuis sa dernière activation ou réinitialisation."""
+def _qr_codes_shown(user, before=None):
+    """Nombre de codes QR tirés pour ce compte depuis sa dernière activation ou réinitialisation (avant `before`,
+    datetime, s'il est donné)."""
     since = SecurityEvent.objects.filter(user=user, kind__in=("mfa_reset", "mfa_enrolled")).aggregate(
         last=Max("at")
     )["last"]
     shown = SecurityEvent.objects.filter(user=user, kind="mfa_setup_started")
     if since is not None:
         shown = shown.filter(at__gt=since)
+    if before is not None:
+        shown = shown.filter(at__lt=before)
     return shown.count()
+
+
+def _qr_replaced(request, user):
+    """Vrai si le code QR de CE navigateur a été tiré après un autre (autre navigateur, essai précédent) : l'agent a
+    peut-être ajouté l'autre dans son application, ses codes ne marcheront pas. Faux pour le navigateur dont la clé est
+    la plus ancienne, même si un autre code QR a été tiré ensuite ailleurs : la clé qu'il montre est la bonne."""
+    drawn_at = request.session.get(SESSION_SECRET_AT)
+    if isinstance(drawn_at, bool) or not isinstance(drawn_at, (int, float)):
+        # Clé tirée avant la mise à jour (heure inconnue) : règle d'avant, sur le nombre de codes QR tirés.
+        return _qr_codes_shown(user) > 1
+    before = dt.datetime.fromtimestamp(drawn_at, tz=dt.UTC)
+    return _qr_codes_shown(user, before=before) > 0
 
 
 def render_setup(request, user, secret, form, too_many=False):
@@ -521,7 +543,9 @@ def render_setup(request, user, secret, form, too_many=False):
         "secret_raw": secret,
         "otpauth_uri": uri,
         "qr_svg": qr_code_svg(uri),
-        "qr_replaced": _qr_codes_shown(user) > 1,
+        "qr_replaced": _qr_replaced(request, user),
+        # Arrivée par un lien reçu par e-mail (invitation, activation…) : « Activation », sinon « Connexion ».
+        "via_link": (pre_mfa_proof(request) or {}).get("purpose") == PURPOSE_ACTIVATION,
         "minutes": ENROLLMENT_SECONDS // 60,
         "restart_url": login_page_for(user.auth_source),
     }

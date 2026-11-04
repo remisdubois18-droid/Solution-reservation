@@ -9,7 +9,7 @@ que celle affichée), et « Copier la clé » copie la clé sans espaces (accoun
 <div class="page">
   <div class="login-layout setup-layout">
     <div class="login-header">
-      <div class="eyebrow">Connexion&nbsp;: étape 2 sur 2</div>
+      <div class="eyebrow">{% if via_link %}Activation{% else %}Connexion{% endif %}&nbsp;: étape 2 sur 2</div>
       <h1>Activer la double authentification</h1>
       <p>Bonjour {{ pending_user.full_name }}. Pour protéger les données des élèves, l'accès à l'espace agents demande un code temporaire en plus du mot de passe. Cette activation ne se fait qu'une seule fois.</p>
       <p class="subtle">Vous avez {{ minutes }}&nbsp;minutes pour terminer ces étapes. Si le délai est dépassé, reconnectez-vous dans ce même navigateur&nbsp;: le même code QR vous sera présenté.</p>

@@ -100,7 +100,7 @@
           {% endif %}
           {% if can_invite or can_send_phone_activation %}
             <li>
-              <div><strong>{% if can_invite and account.is_local %}Annuler l'invitation{% else %}Annuler le lien d'activation{% endif %}</strong><p>L'e-mail a été perdu, transféré ou envoyé à une mauvaise adresse&nbsp;? Le lien déjà envoyé cesse de fonctionner. Vous pourrez en renvoyer un nouveau à tout moment. Un nouvel envoi remplace d'ailleurs toujours l'ancien lien.</p></div>
+              <div><strong>{% if can_invite and account.is_local %}Annuler l'invitation{% else %}Annuler le lien d'activation{% endif %}</strong><p>L'e-mail a été perdu, transféré ou envoyé à une mauvaise adresse&nbsp;? Le lien déjà envoyé cesse de fonctionner, même si quelqu'un l'a déjà ouvert et n'a pas fini l'activation. Vous pourrez en renvoyer un nouveau à tout moment. Un nouvel envoi remplace d'ailleurs toujours l'ancien lien.</p></div>
               <form method="post" action="{% url 'administration:user_links_cancel' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">{% if can_invite and account.is_local %}Annuler l'invitation{% else %}Annuler le lien d'activation{% endif %}</button></form>
             </li>
           {% endif %}
