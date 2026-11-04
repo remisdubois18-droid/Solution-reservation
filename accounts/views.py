@@ -824,7 +824,7 @@ def password_reset_cancel(request, uidb64, token):
         return render(request, "accounts/password_reset_cancel.html", {"state": "inactive"})
     state = _cancel_state(user, issued)
     if state == "changed":
-        context = {"state": state, "changed_at": user.password_changed_at}
+        context = {"state": state, "changed_at": user.password_changed_at, "has_mfa": user.has_mfa}
         return render(request, "accounts/password_reset_cancel.html", context)
     if state == "revoked":
         return render(request, "accounts/password_reset_cancel.html", {"state": state})

@@ -525,6 +525,19 @@ class PasswordResetCancelTests(AccountsTestCase):
             self.assertContains(response, reverse("accounts:password_reset_request"))
         self.assertFalse(self.events("password_reset_cancelled").exists())
 
+    def test_page_et_e_mail_ne_parlent_de_double_authentification_que_si_elle_existe(self):
+        reset, cancel = self.request_reset()
+        Client().post(reset, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertContains(self.client.get(cancel), "Votre double authentification n'a pas changé")
+        notice = OutboundEmail.objects.get(to_address=self.user.email, kind="staff_password_changed")
+        self.assertIn("Votre double authentification n'a pas changé", notice.body_text)
+        StaffUser.objects.filter(pk=self.user.pk).update(totp_secret="", totp_confirmed_at=None)
+        self.assertNotContains(self.client.get(cancel), "double authentification n'a pas changé")
+        self.user.refresh_from_db()
+        services.notify_password_changed(self.user)
+        last = OutboundEmail.objects.filter(kind="staff_password_changed").latest("pk")
+        self.assertNotIn("double authentification", last.body_text)
+
     def test_lien_annule_puis_rouvert(self):
         _, cancel = self.request_reset()
         self.client.post(cancel)
