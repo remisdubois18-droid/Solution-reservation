@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from accounts import views
 from accounts.tests.helpers import NEW_PASSWORD, PASSWORD, AccountsTestCase, hidden_value, messages_of
+from core.models import OutboundEmail
 
 
 class PasswordChangeTests(AccountsTestCase):
@@ -44,7 +45,13 @@ class PasswordChangeTests(AccountsTestCase):
         self.assertFalse(self.user.check_password(PASSWORD))
         self.assertNotEqual(self.user.password_changed_at, old_changed_at)
         self.assertEqual(self.events("password_changed").count(), 1)
-        self.assertIn("Votre mot de passe a été modifié.", messages_of(response))
+        self.assertIn(
+            "Votre mot de passe a été modifié. Un e-mail de confirmation vous a été envoyé.", messages_of(response)
+        )
+        # L'agent est informé par e-mail (un changement qu'il n'aurait pas fait ne passe pas inaperçu).
+        notice = OutboundEmail.objects.get(to_address=self.user.email, kind="staff_password_changed")
+        self.assertIn("a été modifié le", notice.body_text)
+        self.assertNotIn("/gestion/reinitialisation/", notice.body_text)
         # La session en cours est conservée : pas de nouvelle connexion à faire.
         self.assertEqual(self.client.get(self.url).status_code, 200)
         self.assertTrue(self.is_mfa_verified())

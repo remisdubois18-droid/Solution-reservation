@@ -18,11 +18,21 @@
       {# Lien d'activation d'un compte Microsoft : « Mot de passe oublié » n'enverrait rien à ce compte. #}
       <p>Votre accès est déjà activé&nbsp;? Connectez-vous sur la page «&nbsp;Connexion avec le compte Microsoft&nbsp;». Sinon, demandez à votre administrateur de vous renvoyer l'e-mail d'activation.</p>
       <a class="button full" href="{% url 'accounts:oidc_login' %}">Connexion avec le compte Microsoft {% icon "arrow" %}</a>
+      {% elif mfa_activation %}
+      {# Lien d'activation du téléphone d'un compte local : un nouveau lien se demande après le mot de passe. #}
+      <p>Votre téléphone est déjà enregistré&nbsp;? Connectez-vous normalement. Sinon, connectez-vous avec votre adresse e-mail et votre mot de passe&nbsp;: la page suivante vous enverra un nouveau lien d'activation.</p>
+      <a class="button full" href="{% url 'accounts:login' %}">Se connecter {% icon "arrow" %}</a>
+      {% elif invitation %}
+      {# Invitation : la page ne sait pas si le lien a expiré ou s'il a déjà servi (aucune raison n'est donnée). #}
+      <p>Vous avez déjà choisi votre mot de passe&nbsp;? Connectez-vous avec votre adresse e-mail et ce mot de passe.</p>
+      <p>Sinon, demandez à votre administrateur de vous renvoyer l'invitation, ou recevez tout de suite un nouveau lien pour choisir votre mot de passe.</p>
+      <a class="button full" href="{% url 'accounts:login' %}">Se connecter {% icon "arrow" %}</a>
+      <a class="button secondary full" href="{% url 'accounts:password_reset_request' %}">Recevoir un nouveau lien {% icon "mail" %}</a>
       {% else %}
       <p>Vous pouvez demander un nouveau lien en quelques secondes.</p>
       <a class="button full" href="{% url 'accounts:password_reset_request' %}">Recevoir un nouveau lien {% icon "mail" %}</a>
       {% endif %}
-      <p class="login-footer"><a class="link-action" href="{% url 'accounts:login' %}">Retour à la connexion</a></p>
+      {% if ldap_activation or oidc_activation or not invitation and not mfa_activation %}<p class="login-footer"><a class="link-action" href="{% url 'accounts:login' %}">Retour à la connexion</a></p>{% endif %}
     </section>
   </div>
 </div>

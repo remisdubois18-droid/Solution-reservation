@@ -4,6 +4,7 @@ Contrat d'interface (ne pas changer les signatures sans prévenir les autres mod
 - send_invitation(user, request=None)     : compte local : lien de création du mot de passe ;
                                             compte annuaire : e-mail d'activation (section 11.2)
 - send_password_reset(user, request=None) : envoie le lien de réinitialisation (comptes locaux seulement)
+- notify_password_changed(user, request=None) : e-mail d'information « votre mot de passe a été modifié »
 - reset_mfa(user, by=None, request=None)  : supprime la double authentification et les codes de secours
 - unlock(user, by=None, request=None)     : lève un verrouillage après échecs de connexion
 - end_sessions(user, keep_session_key=None) : ferme les sessions ouvertes de l'agent
@@ -38,7 +39,7 @@ from django.utils.http import urlsafe_base64_encode
 
 from accounts import directory, oidc, recovery
 from accounts.authentication import LDAP_LEASE_SECONDS, SESSION_USER
-from accounts.tokens import link_token_generator
+from accounts.tokens import cancel_token_generator, link_token_generator
 from core import security, timeutils
 from core.models import SiteSettings, StaffUser
 from core.services import mail
@@ -119,10 +120,40 @@ def send_password_reset(user, request=None):
     if not user.is_local:
         raise ValueError(NO_LOCAL_PASSWORD)
     link = _link("password_reset_confirm", user)
-    # Second lien, même jeton : « je ne suis pas à l'origine de cette demande » annule le lien sans attendre 3 jours.
-    cancel_link = link.removesuffix("/") + "/annuler/"
-    _send("staff_password_reset", user, link, cancel_link=cancel_link)
+    # Second lien : « je ne suis pas à l'origine de cette demande » annule le lien sans attendre 3 jours. Il a son
+    # propre jeton (accounts/tokens.py) : retirer « annuler/ » ne donne pas le lien qui permet de choisir un mot de
+    # passe, si l'agent le recopie dans un message pour signaler la demande.
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    cancel_token = cancel_token_generator.make_token(user)
+    cancel_link = settings.RESCO_SITE_URL + reverse(
+        "accounts:password_reset_cancel", kwargs={"uidb64": uid, "token": cancel_token}
+    )
+    # Textes de l'e-mail : compte qui n'a encore jamais choisi de mot de passe (invitation expirée), compte dont la
+    # double authentification reste à activer.
+    _send(
+        "staff_password_reset",
+        user,
+        link,
+        cancel_link=cancel_link,
+        first_password=not user.has_usable_password(),
+        needs_mfa=not user.has_mfa,
+    )
     security.log_event("password_reset_sent", request, user=user)
+
+
+def notify_password_changed(user, request=None):
+    """E-mail d'information « votre mot de passe a été modifié » (réinitialisation par lien, changement par l'agent).
+
+    Sans lien secret : si l'agent n'est pas à l'origine du changement, il le découvre aussitôt et prévient
+    l'administrateur, au lieu de l'apprendre à sa connexion suivante."""
+    context = {
+        "site": SiteSettings.load(),
+        "site_url": settings.RESCO_SITE_URL,
+        "user": user,
+        "changed_at": timeutils.now(),
+    }
+    key = f"staff_password_changed:{user.pk}:{secrets.token_hex(6)}"
+    mail.enqueue("staff_password_changed", user.email, context, key)
 
 
 def revoke_links(user):

@@ -95,7 +95,7 @@ from accounts.forms import (
     ldap_attempt_message,
     ldap_suspended_message,
 )
-from accounts.tokens import link_token_generator
+from accounts.tokens import cancel_token_generator, link_token_generator
 from core import security
 from core.models import SiteSettings, StaffUser
 
@@ -524,7 +524,8 @@ def password_change(request):
     # mais celle-ci est conservée : l'agent n'a pas à se reconnecter.
     update_session_auth_hash(request, user)
     security.log_event("password_changed", request, user=user)
-    messages.success(request, "Votre mot de passe a été modifié.")
+    services.notify_password_changed(user, request)
+    messages.success(request, "Votre mot de passe a été modifié. Un e-mail de confirmation vous a été envoyé.")
     return redirect("accounts:password_change")
 
 
@@ -629,12 +630,17 @@ def _choose_password(request, uidb64, token, invitation):
     """Mécanique commune à la réinitialisation et à l'invitation : choix d'un nouveau mot de passe.
 
     Comptes locaux seulement (user_from_link) : un compte de l'annuaire n'a pas de mot de passe local.
+    Un compte qui n'a pas encore de double authentification (invitation, ou invitation expirée remplacée par
+    « Mot de passe oublié », ou double authentification réinitialisée) enchaîne sur son activation : le lien prouve
+    la boîte e-mail, comme une invitation (mark_pre_mfa_activation).
     """
     user = user_from_link(uidb64, token)
     if user is None:
         return _invalid_link(request, "invitation" if invitation else "reset", invitation)
 
-    context = {"invitation": invitation, "link_user": user}
+    # Premier mot de passe (invitation, ou invitation expirée remplacée par « Mot de passe oublié ») : la page
+    # souhaite la bienvenue et annonce l'activation de la double authentification.
+    context = {"invitation": invitation, "link_user": user, "first_password": not user.has_usable_password()}
     if request.method != "POST":
         return render(request, "accounts/password_set.html", {**context, "form": SetPasswordForm(user)})
 
@@ -642,14 +648,21 @@ def _choose_password(request, uidb64, token, invitation):
     if not form.is_valid():
         return render(request, "accounts/password_set.html", {**context, "form": form})
 
+    had_password = user.has_usable_password()
     if not _save_local_password(form, user):
         # Compte relié à l'annuaire pendant l'enregistrement : le lien ne vaut plus rien, comme après la bascule.
         return _invalid_link(request, "invitation" if invitation else "reset", invitation)
     # Un nouveau mot de passe lève un éventuel verrouillage : la personne vient de prouver
     # qu'elle contrôle la boîte e-mail. La double authentification, elle, n'est JAMAIS touchée.
     clear_failures(user)
-    if invitation:
-        security.log_event("invitation_accepted", request, user=user)
+    if not invitation:
+        security.log_event("password_reset_done", request, user=user)
+        if had_password:
+            # Information de l'agent (constat d'audit) : un changement qu'il n'a pas fait ne passe pas inaperçu.
+            services.notify_password_changed(user, request)
+    if invitation or not user.has_mfa:
+        if invitation:
+            security.log_event("invitation_accepted", request, user=user)
         start_pre_mfa(request, user)
         mark_pre_mfa_activation(request)
         messages.success(
@@ -657,7 +670,6 @@ def _choose_password(request, uidb64, token, invitation):
         )
         return redirect("accounts:mfa_verify" if user.has_mfa else "accounts:mfa_setup")
 
-    security.log_event("password_reset_done", request, user=user)
     request.session.flush()  # aucune session ouverte dans ce navigateur n'est conservée
     messages.success(request, "Votre mot de passe a été modifié. Connectez-vous avec le nouveau mot de passe.")
     return redirect("accounts:login")
@@ -671,6 +683,37 @@ def password_reset_confirm(request, uidb64, token):
     return _choose_password(request, uidb64, token, invitation=False)
 
 
+def _cancel_link_user(uidb64, token):
+    """Compte local actif désigné par un lien d'annulation encore valable, et l'heure d'envoi du lien ; sinon
+    (None, None). Jeton propre à l'annulation (accounts/tokens.py), indépendant du mot de passe."""
+    try:
+        pk = int(force_str(urlsafe_base64_decode(uidb64)))
+    except (TypeError, ValueError, OverflowError, UnicodeDecodeError):
+        return None, None
+    if not 0 < pk < 2**62:
+        return None, None
+    user = StaffUser.objects.filter(pk=pk, is_active=True, auth_source=StaffUser.AuthSource.LOCAL).first()
+    if user is None or not cancel_token_generator.check_token(user, token):
+        return None, None
+    return user, cancel_token_generator.issued_at(token)
+
+
+def _cancel_state(user, issued):
+    """État du compte depuis l'envoi du lien d'annulation : « changed » (mot de passe modifié depuis),
+    « revoked » (liens déjà annulés, ou remplacés par un envoi plus récent), sinon « confirm »."""
+    if issued is None:
+        return "confirm"
+    # À la seconde près, comme l'heure du jeton : un mot de passe enregistré dans la seconde de l'envoi (création du
+    # compte, par exemple) n'est pas un changement fait APRÈS l'envoi.
+    changed = user.password_changed_at
+    if changed is not None and changed.replace(microsecond=0) > issued:
+        return "changed"
+    revoked = user.links_revoked_at
+    if revoked is not None and revoked.replace(microsecond=0) > issued:
+        return "revoked"
+    return "confirm"
+
+
 @never_cache
 @require_http_methods(PAGE_METHODS)
 def password_reset_cancel(request, uidb64, token):
@@ -680,13 +723,26 @@ def password_reset_cancel(request, uidb64, token):
     (Mailinblack, antivirus…) ouvrent souvent les liens des e-mails, et ne doivent pas annuler à la place de
     l'agent. Le bouton (POST) rend inutilisables tous les liens envoyés à ce compte ; le mot de passe actuel
     reste valable.
+
+    Le lien a son propre jeton (accounts/tokens.py), qui reste vérifiable après l'utilisation du lien de
+    réinitialisation : si le mot de passe a été modifié depuis l'envoi de l'e-mail, la page le dit, avec la date
+    (constat d'audit : elle affirmait à tort « votre mot de passe n'a pas été modifié »). Les e-mails envoyés avant
+    cette mise à jour portent encore l'ancien lien (même jeton que la réinitialisation) : il reste accepté.
     """
-    user = user_from_link(uidb64, token)
+    user, issued = _cancel_link_user(uidb64, token)
+    if user is None:
+        user = user_from_link(uidb64, token)  # lien envoyé avant la mise à jour (3 jours au plus)
     if user is None:
         if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
             return _too_many(request, "accounts/too_many.html", {}, "link")
         security.log_event("link_invalid", request, purpose="reset_cancel")
         return render(request, "accounts/password_reset_cancel.html", {"state": "inactive"})
+    state = _cancel_state(user, issued)
+    if state == "changed":
+        context = {"state": state, "changed_at": user.password_changed_at}
+        return render(request, "accounts/password_reset_cancel.html", context)
+    if state == "revoked":
+        return render(request, "accounts/password_reset_cancel.html", {"state": state})
     if request.method != "POST":
         return render(request, "accounts/password_reset_cancel.html", {"state": "confirm"})
     services.revoke_links(user)

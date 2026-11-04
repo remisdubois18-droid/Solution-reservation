@@ -1398,6 +1398,7 @@ MAIL_KIND_LABELS = {
     "teacher_digest": "Récapitulatif quotidien d'un professeur",
     "staff_invitation": "Invitation d'un agent",
     "staff_password_reset": "Réinitialisation de mot de passe",
+    "staff_password_changed": "Mot de passe modifié (information de l'agent)",
     "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
     "staff_recovery_code_used": "Code de secours utilisé (information de l'agent)",
     "staff_oidc_welcome": "Activation d'un compte Microsoft",

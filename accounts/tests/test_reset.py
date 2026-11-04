@@ -7,6 +7,7 @@ from unittest import mock
 from django.contrib.auth.tokens import default_token_generator
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
@@ -300,16 +301,42 @@ class PasswordResetConfirmTests(AccountsTestCase):
         self.assertEqual(response.status_code, 302)
 
     def test_le_mot_de_passe_oublie_pour_un_compte_sans_mot_de_passe(self):
-        """Un agent invité qui n'a jamais utilisé son invitation peut passer par « Mot de passe oublié »."""
+        """Un agent invité qui n'a jamais utilisé son invitation peut passer par « Mot de passe oublié » : textes
+        d'accueil (pas « votre double authentification reste active »), puis activation du téléphone enchaînée,
+        comme après une invitation (le lien prouve la boîte e-mail)."""
         user = make_invited_user()
         self.client.post(reverse("accounts:password_reset_request"), {"email": user.email})
+        email = OutboundEmail.objects.filter(to_address=user.email).latest("pk")
+        self.assertIn("Choisissez votre mot de passe", email.subject)
+        self.assertIn("Vous activerez ensuite la double authentification", email.body_text)
+        self.assertNotIn("Votre mot de passe actuel reste valable", email.body_text)
         link = last_email_link(user.email)
-        self.client.post(link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        page = self.client.get(link)
+        self.assertContains(page, "Choisissez votre mot de passe")
+        self.assertNotContains(page, "reste active")
+        response = self.client.post(link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.assertRedirects(response, reverse("accounts:mfa_setup"), fetch_redirect_response=False)
         user.refresh_from_db()
         self.assertTrue(user.check_password(NEW_PASSWORD))
-        other = Client()
-        response = self.post_password(email=user.email, password=NEW_PASSWORD, client=other)
-        self.assertRedirects(response, reverse("accounts:mfa_setup"), fetch_redirect_response=False)
+        self.assertContains(self.client.get(reverse("accounts:mfa_setup")), "Activer la double authentification")
+        # Premier mot de passe : pas d'e-mail « votre mot de passe a été modifié ».
+        self.assertFalse(OutboundEmail.objects.filter(to_address=user.email, kind="staff_password_changed").exists())
+
+    def test_reinitialisation_informe_l_agent_par_e_mail(self):
+        """Constat d'audit : aucun e-mail « votre mot de passe a été modifié » n'était envoyé."""
+        self.client.post(self.link, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        notice = OutboundEmail.objects.get(to_address=self.user.email, kind="staff_password_changed")
+        self.assertIn("Votre mot de passe a été modifié", notice.subject)
+        self.assertIn("Si ce n'est pas vous, prévenez tout de suite l'administrateur", notice.body_text)
+        self.assertIn(reverse("accounts:password_reset_request"), notice.body_text)
+
+    def test_page_du_lien_dit_la_verite_sur_la_double_authentification(self):
+        self.assertContains(self.client.get(self.link), "Votre double authentification reste active")
+        without = make_agent(with_mfa=False)
+        services.send_password_reset(without)
+        page = self.client.get(last_email_link(without.email))
+        self.assertNotContains(page, "reste active")
+        self.assertContains(page, "vous activerez la double authentification")
 
 
 class InvitationTests(AccountsTestCase):
@@ -367,7 +394,14 @@ class InvitationTests(AccountsTestCase):
     def test_invitation_expiree(self):
         late = dt.datetime.now() + dt.timedelta(days=4)
         with mock.patch.object(default_token_generator, "_now", return_value=late):
-            self.assertContains(self.client.get(self.link), "Ce lien n'est plus valable")
+            response = self.client.get(self.link)
+        self.assertContains(response, "Ce lien n'est plus valable")
+        # Deux issues claires, sans affirmer la raison (le lien a peut-être déjà servi) : se connecter si le mot de
+        # passe est déjà choisi, sinon demander l'invitation à l'administrateur ou recevoir un nouveau lien.
+        self.assertContains(response, "Vous avez déjà choisi votre mot de passe")
+        self.assertContains(response, "demandez à votre administrateur de vous renvoyer l'invitation")
+        self.assertContains(response, reverse("accounts:password_reset_request"))
+        self.assertContains(response, f'href="{reverse("accounts:login")}"')
         self.invited.refresh_from_db()
         self.assertFalse(self.invited.has_usable_password())
 
@@ -404,8 +438,18 @@ class InvitationTests(AccountsTestCase):
 class PasswordResetCancelTests(AccountsTestCase):
     """« Je ne suis pas à l'origine de cette demande » : le second lien de l'e-mail annule le lien de réinitialisation."""
 
+    def setUp(self):
+        super().setUp()
+        # Compte créé (mot de passe choisi) bien avant la demande, comme dans la réalité.
+        StaffUser.objects.filter(pk=self.user.pk).update(password_changed_at=timezone.now() - dt.timedelta(days=30))
+        self.user.refresh_from_db()
+
     def request_reset(self):
-        self.client.post(reverse("accounts:password_reset_request"), {"email": self.user.email})
+        # E-mail envoyé « il y a une minute » : les jetons comptent en secondes, et la page compare l'heure d'envoi à
+        # celle d'un changement de mot de passe ou d'une annulation (faits ici dans la même seconde).
+        sent = dt.datetime.now() - dt.timedelta(minutes=1)
+        with mock.patch.object(default_token_generator, "_now", return_value=sent):
+            self.client.post(reverse("accounts:password_reset_request"), {"email": self.user.email})
         body = OutboundEmail.objects.filter(to_address=self.user.email).order_by("-pk").first().body_text
         links = re.findall(r"https?://[^/\s]+(/gestion/\S+)", body)
         self.assertEqual(len(links), 2, body)
@@ -413,9 +457,56 @@ class PasswordResetCancelTests(AccountsTestCase):
 
     def test_l_e_mail_contient_le_lien_d_annulation(self):
         reset, cancel = self.request_reset()
-        self.assertEqual(cancel, reset + "annuler/")
+        uid = reset.split("/")[3]
+        self.assertTrue(cancel.startswith(f"/gestion/reinitialisation/{uid}/") and cancel.endswith("/annuler/"))
         body = OutboundEmail.objects.get(to_address=self.user.email).body_text
         self.assertIn("Vous n'êtes pas à l'origine de cette demande ? Annulez ce lien", body)
+        # Signaler la demande ne doit pas faire circuler le lien personnel.
+        self.assertIn("sans lui transférer ce message", body)
+
+    def test_le_lien_d_annulation_ne_permet_pas_de_choisir_un_mot_de_passe(self):
+        """Constat d'audit : retirer « annuler/ » du lien d'annulation donnait le lien de réinitialisation. Il a
+        désormais son propre jeton : l'agent peut le recopier pour signaler la demande sans donner la main."""
+        reset, cancel = self.request_reset()
+        self.assertNotEqual(cancel, reset + "annuler/")
+        stripped = cancel.removesuffix("annuler/")
+        response = Client().get(stripped)
+        self.assertNotContains(response, "new_password1", status_code=response.status_code)
+        self.assertContains(response, "Ce lien n'est plus valable", status_code=response.status_code)
+        response = Client().post(stripped, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+        # Le vrai lien de réinitialisation, lui, fonctionne toujours.
+        self.assertContains(Client().get(reset), "new_password1")
+
+    def test_apres_utilisation_du_lien_la_page_dit_que_le_mot_de_passe_a_change(self):
+        """Constat d'audit : après l'utilisation du lien par un tiers, la page affirmait à tort « Votre mot de passe
+        n'a pas été modifié par ce lien ». Elle dit maintenant la vérité, avec la date."""
+        reset, cancel = self.request_reset()
+        Client().post(reset, {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+        for response in (self.client.get(cancel), self.client.post(cancel)):
+            self.assertContains(response, "Le mot de passe de ce compte a été modifié")
+            self.assertContains(response, "après l'envoi de cet e-mail")
+            self.assertNotContains(response, "n'a pas été modifié")
+            self.assertNotContains(response, 'method="post"')
+            self.assertContains(response, reverse("accounts:password_reset_request"))
+        self.assertFalse(self.events("password_reset_cancelled").exists())
+
+    def test_lien_annule_puis_rouvert(self):
+        _, cancel = self.request_reset()
+        self.client.post(cancel)
+        response = Client().get(cancel)
+        self.assertContains(response, "Ce lien ne fonctionne déjà plus")
+        self.assertContains(response, "Votre mot de passe n'a pas été modifié depuis l'envoi de cet e-mail")
+        self.assertNotContains(response, 'method="post"')
+
+    def test_ancien_lien_d_annulation_encore_accepte(self):
+        """E-mails envoyés avant la mise à jour : le lien d'annulation portait le jeton de réinitialisation."""
+        reset, _ = self.request_reset()
+        legacy = reset + "annuler/"
+        self.assertContains(self.client.get(legacy), "Annuler le lien")
+        self.assertContains(self.client.post(legacy), "Le lien de réinitialisation est annulé")
+        self.assertNotContains(Client().get(reset), "new_password1")
 
     def test_ouvrir_le_lien_n_annule_rien(self):
         """Les logiciels de sécurité de la messagerie ouvrent les liens : seul le bouton annule."""
@@ -467,6 +558,10 @@ class PasswordResetCancelTests(AccountsTestCase):
         response = self.client.get(f"/gestion/reinitialisation/{uid}/faux-jeton-abc/annuler/")
         self.assertContains(response, "Ce lien ne fonctionne déjà plus")
         self.assertNotContains(response, 'method="post"')
+        # La page ne sait rien du compte : elle n'affirme rien sur le mot de passe, et dit quoi faire.
+        self.assertNotContains(response, "n'a pas été modifié")
+        self.assertContains(response, "prévenez tout de suite l'administrateur")
+        self.assertContains(response, reverse("accounts:password_reset_request"))
         self.assertEqual(self.events("link_invalid").get().detail["purpose"], "reset_cancel")
         self.assertEqual(self.client.post(f"/gestion/reinitialisation/{uid}/faux-jeton-abc/annuler/").status_code, 200)
         self.assertFalse(self.events("password_reset_cancelled").exists())
