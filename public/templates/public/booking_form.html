@@ -118,6 +118,17 @@
 
         {% endif %}
 
+        {# Mention d'information placée AVANT le bouton de confirmation (on la lit avant de s'engager). #}
+        <p class="form-note privacy-note">
+          <strong>Vos données personnelles.</strong>
+          Responsable du traitement&nbsp;: {{ site.organization_name }}.
+          Les informations saisies servent uniquement à organiser ce rendez-vous et à vous envoyer sa confirmation.
+          Elles sont consultées par les agents habilités du conservatoire, et le professeur peut recevoir par e-mail le nom, le prénom, l'instrument et la classe de l'élève.
+          Elles sont conservées {{ site.retention_months }} mois après le rendez-vous.
+          Vous pouvez demander à les consulter, les corriger ou les supprimer en contactant le conservatoire{% if site.dpo_contact %} ou le délégué à la protection des données ({{ site.dpo_contact }}){% endif %}.
+          <a href="{% url 'privacy' %}"{% if is_embed %} target="_blank" rel="noopener"{% endif %}>Lire la page Confidentialité{% if is_embed %}<span class="sr-only"> (s'ouvre dans un nouvel onglet)</span>{% endif %}</a>
+        </p>
+
         {% if slot %}
           <section class="booking-recap" aria-labelledby="recap-title">
             <h3 id="recap-title">Récapitulatif</h3>
@@ -140,14 +151,6 @@
           </div>
         {% endif %}
 
-        <p class="form-note">
-          <strong>Vos données personnelles.</strong>
-          Responsable du traitement&nbsp;: {{ site.organization_name }}.
-          Les informations saisies servent uniquement à organiser ce rendez-vous et à vous envoyer sa confirmation.
-          Elles sont réservées aux agents habilités du conservatoire et conservées {{ site.retention_months }} mois après le rendez-vous.
-          Vous pouvez demander à les consulter, les corriger ou les supprimer en contactant le conservatoire.
-          <a href="{% url 'privacy' %}"{% if is_embed %} target="_blank" rel="noopener"{% endif %}>Lire la page Confidentialité{% if is_embed %}<span class="sr-only"> (s'ouvre dans un nouvel onglet)</span>{% endif %}</a>
-        </p>
       </form>
     </section>
   </div>

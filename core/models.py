@@ -674,6 +674,14 @@ class StaffSession(models.Model):
         return cls.objects.filter(~models.Exists(alive)).delete()[0]
 
 
+# Date de la première déclaration d'accessibilité livrée avec l'application (l'administrateur la change après un audit).
+ACCESSIBILITY_DECLARED_ON = dt.date(2026, 11, 4)
+
+
+def accessibility_declared_on():
+    return ACCESSIBILITY_DECLARED_ON
+
+
 class SiteSettings(models.Model):
     """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
 
@@ -715,6 +723,11 @@ class SiteSettings(models.Model):
         help_text="Une adresse par ligne, par exemple https://www.exemple.fr",
     )
     privacy_notice = models.TextField("mentions d'information (RGPD)", blank=True)
+    # Coordonnées du délégué à la protection des données (RGPD, article 13) : page « Confidentialité », mention du
+    # formulaire de réservation et pied des e-mails. Vide : la page invite à passer par le conservatoire.
+    dpo_contact = models.CharField(
+        "contact du délégué à la protection des données", max_length=300, blank=True, default="", db_default=""
+    )
     # Domaines acceptés pour les adresses de notification des professeurs (core/services/mail.py). Vide : toutes les
     # adresses sont acceptées (comportement d'avant ce réglage). Un domaine par ligne, sans « @ ».
     notification_domains = models.TextField(
@@ -743,6 +756,35 @@ class SiteSettings(models.Model):
         "sessions simultanées par agent",
         default=3,
         validators=[MinValueValidator(1), MaxValueValidator(10)],
+    )
+    # Déclaration d'accessibilité (loi n° 2005-102, article 47 ; décret n° 2019-768) : état de conformité au RGAA,
+    # affiché sur la page « Accessibilité » et dans le pied de chaque page. Sans audit, l'état est « non conforme ».
+    # Modifiable par l'administrateur après un audit, sans développeur.
+    class Accessibility(models.TextChoices):
+        NONE = "non", "non conforme"
+        PARTIAL = "partial", "partiellement conforme"
+        FULL = "full", "totalement conforme"
+
+    accessibility_status = models.CharField(
+        "état de conformité au RGAA",
+        max_length=8,
+        choices=Accessibility.choices,
+        default=Accessibility.NONE,
+        db_default=Accessibility.NONE,
+    )
+    accessibility_date = models.DateField(
+        "date de la déclaration d'accessibilité",
+        default=accessibility_declared_on,
+        db_default=ACCESSIBILITY_DECLARED_ON,
+    )
+    accessibility_results = models.TextField(
+        "résultats de l'audit d'accessibilité", blank=True, default="", db_default=""
+    )
+    accessibility_schema_url = models.URLField(
+        "adresse du schéma pluriannuel de mise en accessibilité", max_length=500, blank=True, default="", db_default=""
+    )
+    accessibility_plan_url = models.URLField(
+        "adresse du plan d'action de l'année", max_length=500, blank=True, default="", db_default=""
     )
     updated_at = models.DateTimeField(auto_now=True)
 

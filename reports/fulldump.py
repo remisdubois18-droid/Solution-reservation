@@ -182,6 +182,13 @@ SETTINGS_FIELDS = [
     "staff_max_sessions",
     # Domaines autorisés pour les adresses de notification des professeurs (audit rgpd-donnees#1).
     "notification_domains",
+    # Contact du délégué à la protection des données et déclaration d'accessibilité (chantier conformité).
+    "dpo_contact",
+    "accessibility_status",
+    "accessibility_date",
+    "accessibility_results",
+    "accessibility_schema_url",
+    "accessibility_plan_url",
     "updated_at",
 ]
 

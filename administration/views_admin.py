@@ -2133,6 +2133,12 @@ FIELD_LABELS = {
     "staff_max_sessions": "Sessions simultanées par agent",
     "require_email_confirmation": "Confirmation par e-mail des réservations",
     "confirmation_minutes": "Délai de confirmation (minutes)",
+    "dpo_contact": "Contact du délégué à la protection des données",
+    "accessibility_status": "État de conformité (accessibilité)",
+    "accessibility_date": "Date de la déclaration d'accessibilité",
+    "accessibility_results": "Résultats de l'audit d'accessibilité",
+    "accessibility_schema_url": "Schéma pluriannuel d'accessibilité",
+    "accessibility_plan_url": "Plan d'action d'accessibilité",
     "auth_source": "Mode de connexion",
     "external_id": "Identifiant dans l'annuaire",
 }

@@ -73,7 +73,7 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
         {% csrf_token %}
         {% include "administration/admin_errors.html" with form=erasure_form %}
         <h2 id="titre-effacer">Effacer ces données</h2>
-        <p class="inline-warning rgpd-warning">L'effacement est <strong>définitif</strong> dans l'application. Les sauvegardes déjà faites gardent les données jusqu'à leur expiration (35&nbsp;jours au plus)&nbsp;; en cas de restauration, il faudra refaire l'effacement.</p>
+        <p class="inline-warning rgpd-warning">L'effacement est <strong>définitif</strong> dans l'application. Les sauvegardes déjà faites gardent les données jusqu'à leur expiration ({{ backup_days }}&nbsp;jours au plus)&nbsp;; en cas de restauration, il faudra refaire l'effacement.</p>
         {{ erasure_form.reference }}{{ erasure_form.email }}
         <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
         {% include "administration/admin_field.html" with field=erasure_form.request_number %}

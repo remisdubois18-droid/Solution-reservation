@@ -18,7 +18,7 @@
       <h2 id="titre-sauvegardes">À savoir avant de répondre</h2>
       <ul class="plain-list">
         <li>Vérifiez l'identité du demandeur (par exemple, la demande vient de l'adresse e-mail utilisée pour réserver) et notez le numéro du dossier ouvert par le délégué à la protection des données.</li>
-        <li>Les <strong>sauvegardes</strong> déjà faites ne sont pas modifiées&nbsp;: elles gardent les données jusqu'à leur suppression automatique, au plus tard après 35&nbsp;jours (et selon la durée fixée pour la copie externe). Si une sauvegarde est restaurée, l'effacement doit être refait (procédure&nbsp;: documentation d'exploitation, «&nbsp;Sauvegarde et restauration&nbsp;»).</li>
+        <li>Les <strong>sauvegardes</strong> déjà faites ne sont pas modifiées&nbsp;: elles gardent les données jusqu'à leur suppression automatique, au plus tard après {{ backup_days }}&nbsp;jours (et selon la durée fixée pour la copie externe). Si une sauvegarde est restaurée, l'effacement doit être refait&nbsp;: gardez le reçu de chaque demande, il donne les références à effacer de nouveau.</li>
         <li>Les statistiques anonymes (instrument, classe, dates) sont conservées&nbsp;: elles ne permettent plus d'identifier l'élève.</li>
       </ul>
       <p><a href="{% url 'administration:access_log' %}">Consulter le journal des consultations</a></p>

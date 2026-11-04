@@ -85,10 +85,11 @@ class SettingsPageTests(AdminTestCase):
             "Conservation des données",
             "Information des personnes (RGPD)",
             "Intégration dans d&#x27;autres sites",
+            "Déclaration d&#x27;accessibilité",
         ):
             self.assertContains(response, title)
         self.assertContains(response, "0 signifie sans limite")
-        self.assertEqual(len(response.context["form"].groups()), 6)
+        self.assertEqual(len(response.context["form"].groups()), 7)
 
     def test_enregistrement_et_journal(self):
         response = self.client.post(
@@ -181,6 +182,59 @@ class SettingsPageTests(AdminTestCase):
         self.assertIn('id="error-summary"', html)
         self.assertIn('aria-describedby="aide-booking_horizon_days erreur-booking_horizon_days"', html)
         self.assertIn('href="#id_booking_horizon_days"', html)
+
+
+class DeclarationsSettingsTests(AdminTestCase):
+    """Audit ui-accessibilite#1 et rgpd-donnees#4 : déclaration d'accessibilité et contact du délégué à la protection
+    des données réglables par l'administrateur, sans développeur."""
+
+    def test_valeurs_par_defaut(self):
+        site = SiteSettings.load()
+        self.assertEqual(site.accessibility_status, "non")
+        self.assertEqual(site.dpo_contact, "")
+        response = self.client.get(url("settings"))
+        self.assertContains(response, 'name="accessibility_status" value="non"')
+        self.assertContains(response, "Contact du délégué à la protection des données")
+
+    def test_enregistrement_apres_un_audit(self):
+        response = self.client.post(
+            url("settings"),
+            settings_data(
+                dpo_contact="  Délégué de la Ville  —  dpo@montlucon.fr  ",
+                accessibility_status="partial",
+                accessibility_date="15/03/2027",
+                accessibility_results="Taux de conformité : 82 %.\n\nNon accessible : l'agenda.",
+                accessibility_schema_url="www.montlucon.fr/accessibilite",
+                accessibility_plan_url="https://www.montlucon.fr/accessibilite/plan-2027",
+            ),
+        )
+        self.assertRedirects(response, url("settings"))
+        site = SiteSettings.load()
+        self.assertEqual(site.dpo_contact, "Délégué de la Ville — dpo@montlucon.fr")
+        self.assertEqual(site.accessibility_status, "partial")
+        self.assertEqual(site.accessibility_date.isoformat(), "2027-03-15")
+        self.assertEqual(site.accessibility_schema_url, "https://www.montlucon.fr/accessibilite")
+        changes = SecurityEvent.objects.get(kind="admin_settings_updated").detail["changes"]
+        self.assertEqual(changes["accessibility_status"], {"old": "non", "new": "partial"})
+        self.assertEqual(changes["accessibility_date"], {"old": "2026-11-04", "new": "2027-03-15"})
+        self.assertIn("caractères", changes["accessibility_results"]["new"])  # texte résumé, pas recopié
+        # Date au format du calendrier du navigateur, et champs laissés vides : valeurs gardées ou par défaut.
+        self.client.post(url("settings"), settings_data(accessibility_date="2027-04-01"))
+        site = SiteSettings.load()
+        self.assertEqual(site.accessibility_date.isoformat(), "2027-04-01")
+        self.assertEqual(site.accessibility_status, "non")
+        self.client.post(url("settings"), settings_data(accessibility_date=""))
+        self.assertEqual(SiteSettings.load().accessibility_date.isoformat(), "2027-04-01")
+
+    def test_erreurs_claires(self):
+        response = self.client.post(
+            url("settings"),
+            settings_data(accessibility_schema_url="pas une adresse", accessibility_date="31/02/2027"),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Saisissez une adresse de page web, par exemple https://www.montlucon.fr/")
+        self.assertContains(response, "Saisissez une date valide, par exemple 15/01/2027.")
+        self.assertContains(response, 'aria-invalid="true"')
 
 
 class EmbedOriginSettingsTests(AdminTestCase):

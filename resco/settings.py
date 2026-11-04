@@ -62,6 +62,14 @@ except OSError:
 RESCO_AUTHOR_NAME = env("RESCO_AUTHOR_NAME", "").strip()  # titulaire des droits sur le code original
 RESCO_LICENSEE_NAME = env("RESCO_LICENSEE_NAME", "").strip()  # collectivité bénéficiaire de la licence
 
+# Durées fixées par l'installation (même fichier d'environnement que les scripts d'exploitation), reprises telles
+# quelles par la page « Confidentialité » et l'extrait des données d'une personne : chaînes brutes, converties et
+# contrôlées par core/retention.py (valeur absente ou illisible : durée par défaut de l'installation).
+RESCO_BACKUP_KEEP_DAILY = env("RESCO_BACKUP_KEEP_DAILY", "")
+RESCO_BACKUP_MAX_AGE_DAYS = env("RESCO_BACKUP_MAX_AGE_DAYS", "")
+RESCO_BACKUP_MAX_AGE_OTHER_DAYS = env("RESCO_BACKUP_MAX_AGE_OTHER_DAYS", "")
+RESCO_JOURNALD_MAX_RETENTION = env("RESCO_JOURNALD_MAX_RETENTION", "")
+
 # Adresses IP des frontaux/reverse proxies dont on accepte l'en-tête
 # X-Forwarded-For pour connaître l'adresse réelle du visiteur.
 # Difficulté de l'anti-robot (nombre maximal d'essais demandés au navigateur), voir core/antirobot.py.

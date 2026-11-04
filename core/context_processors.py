@@ -1,5 +1,6 @@
 from django.conf import settings
 
+from core import retention
 from core.models import SiteSettings
 
 
@@ -17,4 +18,6 @@ def site(request):
         "ldap_enabled": bool(settings.RESCO_LDAP_URI),
         # Connexion par le fournisseur d'identité (OIDC) activée : même règle, depuis le réglage.
         "oidc_enabled": bool(settings.RESCO_OIDC_ISSUER),
+        # Âge maximal des sauvegardes (réglage de l'installation) : annoncé aux familles et dans les pages RGPD.
+        "backup_days": retention.backup_days(),
     }

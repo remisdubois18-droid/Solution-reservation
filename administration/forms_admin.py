@@ -1055,6 +1055,49 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         ),
     )
 
+    # Déclaration d'accessibilité (page « Accessibilité » et pied de page) : modifiable après un audit.
+    accessibility_status = forms.ChoiceField(
+        label="État de conformité au référentiel d'accessibilité (RGAA)",
+        choices=SiteSettings.Accessibility.choices,
+        required=False,
+        widget=forms.RadioSelect,
+        help_text=(
+            "Tant qu'aucun audit n'a été fait, gardez «\u00a0non conforme\u00a0». Après un audit, choisissez l'état "
+            "qu'il donne (partiellement conforme : au moins 50\u00a0% des critères respectés ; totalement conforme : "
+            "100\u00a0%). Cet état est écrit dans le pied de chaque page."
+        ),
+    )
+    accessibility_schema_url = forms.URLField(
+        label="Adresse du schéma pluriannuel de mise en accessibilité",
+        required=False,
+        max_length=500,
+        assume_scheme="https",
+        help_text=(
+            "Page du site de la collectivité où est publié le schéma pluriannuel de mise en accessibilité, par "
+            "exemple https://www.montlucon.fr/accessibilite."
+        ),
+        widget=forms.URLInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+        error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.montlucon.fr/accessibilite."},
+    )
+    accessibility_plan_url = forms.URLField(
+        label="Adresse du plan d'action de l'année",
+        required=False,
+        max_length=500,
+        assume_scheme="https",
+        help_text="Page où est publié le plan d'action de l'année, si elle est différente de la précédente.",
+        widget=forms.URLInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+        error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.montlucon.fr/accessibilite."},
+    )
+    accessibility_date = forms.DateField(
+        label="Date de la déclaration",
+        required=False,
+        input_formats=["%Y-%m-%d", "%d/%m/%Y"],
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        help_text="Date de la dernière mise à jour de la déclaration (au format JJ/MM/AAAA si aucun calendrier ne "
+        "s'affiche).",
+        error_messages={"invalid": "Saisissez une date valide, par exemple 15/01/2027."},
+    )
+
     GROUPS = [
         (
             "identite",
@@ -1088,7 +1131,20 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Information des personnes (RGPD)",
             "",
             # Domaines des adresses de notification : les e-mails aux professeurs citent le nom des élèves.
-            ["privacy_notice", "notification_domains"],
+            ["dpo_contact", "privacy_notice", "notification_domains"],
+        ),
+        (
+            "accessibilite",
+            "Déclaration d'accessibilité",
+            "Ces informations s'affichent sur la page «\u00a0Accessibilité\u00a0» et dans le pied de chaque page. "
+            "Mettez-les à jour après chaque audit d'accessibilité.",
+            [
+                "accessibility_status",
+                "accessibility_date",
+                "accessibility_results",
+                "accessibility_schema_url",
+                "accessibility_plan_url",
+            ],
         ),
         (
             "integration",
@@ -1119,6 +1175,12 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "staff_max_sessions",
             "require_email_confirmation",
             "confirmation_minutes",
+            "dpo_contact",
+            "accessibility_status",
+            "accessibility_date",
+            "accessibility_results",
+            "accessibility_schema_url",
+            "accessibility_plan_url",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1128,6 +1190,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "privacy_notice": "Mentions d'information sur les données personnelles",
             "embed_allowed_origins": "Sites autorisés à intégrer la réservation",
             "notification_domains": "Domaines autorisés pour les adresses de notification des professeurs",
+            "dpo_contact": "Contact du délégué à la protection des données",
+            "accessibility_results": "Résultats de l'audit et contenus non accessibles",
         }
         help_texts = {
             "organization_name": "Par exemple «\u00a0Conservatoire de Montluçon\u00a0».",
@@ -1148,9 +1212,17 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 "messagerie de la collectivité (par exemple montlucon.fr), un par ligne ou séparés par des virgules : "
                 "seules les adresses qui s'y terminent (sous-domaines compris) recevront ces e-mails, et un professeur "
                 "ne pourra pas en choisir une autre. Laissez vide pour accepter toutes les adresses, y compris une "
-                "messagerie personnelle : la page «\u00a0Confidentialité\u00a0» affirme pourtant que les données ne "
-                "sont pas transmises à des tiers ni hors de l'Union européenne. À décider avec le délégué à la "
-                "protection des données."
+                "messagerie personnelle : la page «\u00a0Confidentialité\u00a0» le signale alors aux familles. À "
+                "décider avec le délégué à la protection des données."
+            ),
+            "dpo_contact": (
+                "Adresse e-mail ou postale du délégué de la collectivité, par exemple «\u00a0dpo@montlucon.fr\u00a0». "
+                "Affichée sur la page «\u00a0Confidentialité\u00a0», sous le formulaire de réservation et en bas des "
+                "e-mails aux familles. Laissée vide, la page invite à passer par le conservatoire."
+            ),
+            "accessibility_results": (
+                "Après un audit : taux de conformité, liste des contenus non accessibles et dérogations. Séparez les "
+                "paragraphes par une ligne vide. Laissé vide, la page indique qu'aucun audit n'a encore été fait."
             ),
         }
         widgets = {
@@ -1168,6 +1240,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "notification_domains": forms.Textarea(
                 attrs={"rows": 3, "autocapitalize": "off", "spellcheck": "false", "placeholder": "montlucon.fr"}
             ),
+            "dpo_contact": forms.TextInput(attrs={"autocomplete": "off"}),
+            "accessibility_results": forms.Textarea(attrs={"rows": 6}),
         }
         error_messages = {
             "organization_name": {"required": "Indiquez le nom de l'établissement."},
@@ -1178,7 +1252,12 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.before = settings_snapshot(self.instance)
         # Le modèle n'impose pas de longueur maximale aux textes longs : on la fixe ici.
-        for name, limit in (("privacy_notice", 20000), ("embed_allowed_origins", 2000), ("notification_domains", 2000)):
+        for name, limit in (
+            ("privacy_notice", 20000),
+            ("embed_allowed_origins", 2000),
+            ("notification_domains", 2000),
+            ("accessibility_results", 20000),
+        ):
             self.fields[name].validators.append(MaxLengthValidator(limit))
             self.fields[name].widget.attrs["maxlength"] = str(limit)
 
@@ -1224,6 +1303,20 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
 
     def clean_privacy_notice(self):
         return self.cleaned_data["privacy_notice"].strip()
+
+    def clean_dpo_contact(self):
+        return " ".join(self.cleaned_data["dpo_contact"].split())
+
+    def clean_accessibility_status(self):
+        """Champ absent ou vide : « non conforme », l'état à déclarer tant qu'aucun audit n'a été fait."""
+        return self.cleaned_data.get("accessibility_status") or SiteSettings.Accessibility.NONE
+
+    def clean_accessibility_date(self):
+        """Champ laissé vide : la date déjà enregistrée (la déclaration en a toujours une)."""
+        return self.cleaned_data.get("accessibility_date") or self.instance.accessibility_date
+
+    def clean_accessibility_results(self):
+        return self.cleaned_data["accessibility_results"].strip()
 
     def clean_notification_domains(self):
         """Un domaine par ligne : « montlucon.fr » ou « @montlucon.fr », accents permis ; doublons retirés.
@@ -1282,9 +1375,11 @@ def settings_snapshot(site):
     values = {}
     for field in SiteSettingsForm.Meta.fields:
         value = getattr(site, field)
-        if field == "privacy_notice":
+        if field in ("privacy_notice", "accessibility_results"):
             fingerprint = hashlib.sha256(value.encode()).hexdigest()[:8]
             value = f"{len(value)} caractères (empreinte {fingerprint})"
+        elif field == "accessibility_date":
+            value = value.isoformat() if value else ""
         elif field in ("embed_allowed_origins", "notification_domains"):
             value = [line for line in value.splitlines() if line.strip()]
         values[field] = value

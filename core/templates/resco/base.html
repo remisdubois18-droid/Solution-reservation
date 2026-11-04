@@ -19,9 +19,10 @@
     {% block header %}
       <header class="site-header">
         <div class="header-inner">
-          <a class="brand" href="{% url 'public:home' %}" aria-label="{{ site.organization_name }}, accueil des réservations">
+          {# Nom lu par les aides techniques = texte affiché, puis « , accueil des réservations » (commande vocale). #}
+          <a class="brand" href="{% url 'public:home' %}">
             <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M8 26V10l10 10 10-10v16M8 18l10 10 10-10" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span><strong>Conservatoire</strong><span class="brand-town">MONTLUÇON</span></span>
+            {% with parts=site.organization_name|brand_parts %}<span class="brand-text"><strong>{{ parts.0 }}</strong>{% if parts.1 %} <span class="brand-town">{{ parts.1 }}</span>{% endif %}<span class="sr-only">, accueil des réservations</span></span>{% endwith %}
           </a>
           <nav class="header-nav" aria-label="Navigation principale">
             {% block header_nav %}
@@ -53,7 +54,7 @@
           <div class="footer-links">
             <span>Heure de Paris</span>
             <a href="{% url 'privacy' %}">Confidentialité</a>
-            <a href="{% url 'accessibility' %}">Accessibilité</a>
+            <a href="{% url 'accessibility' %}">Accessibilité&nbsp;: {{ site.get_accessibility_status_display }}</a>
             <a href="{% url 'about' %}">À propos</a>
           </div>
         </div>

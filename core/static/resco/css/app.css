@@ -142,6 +142,12 @@ strong {
   color:var(--plum);
   flex-shrink:0;
 }
+/* Nom de l'établissement repris des Paramètres : un nom long passe à la ligne au lieu de pousser les boutons. */
+.brand-text {
+  min-width:0;
+  max-width:24ch;
+  overflow-wrap:break-word;
+}
 .brand:hover {
   text-decoration:none;
 }

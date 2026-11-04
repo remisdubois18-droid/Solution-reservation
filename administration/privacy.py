@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 from django.db.models import Count, Q
 
-from core import timeutils
+from core import retention, timeutils
 from core.models import (
     Booking,
     BookingEvent,
@@ -304,6 +304,6 @@ def extract(criterion, request_number, now=None):
         "conservation": {
             "donnees_personnelles_mois": site.retention_months,
             "journal_des_consultations_mois": site.access_log_retention_months,
-            "sauvegardes_jours": 35,
+            "sauvegardes_jours": retention.backup_days(),
         },
     }

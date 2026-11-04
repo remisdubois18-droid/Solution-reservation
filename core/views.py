@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_safe
 
-from core import antirobot, security, teacher_colors
+from core import antirobot, retention, security, teacher_colors
 from core import third_party as third_party_list
 from core.models import OutboundEmail, SecurityEvent
 
@@ -109,7 +109,8 @@ def teacher_colors_css(request):
 
 
 def privacy(request):
-    return render(request, "resco/privacy.html")
+    # Durée du journal du serveur fixée à l'installation, en texte (« 6 mois ») ; vide si le réglage est illisible.
+    return render(request, "resco/privacy.html", {"server_log_retention": retention.server_log_retention()})
 
 
 def accessibility(request):

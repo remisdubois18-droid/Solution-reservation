@@ -1,5 +1,7 @@
 """Balises de gabarits communes (chargées automatiquement dans tous les gabarits)."""
 
+import re
+
 from django import template
 from django.middleware.csrf import get_token
 from django.urls import reverse
@@ -83,6 +85,27 @@ def weekday_name(value):
 @register.filter
 def month_name(value):
     return timeutils.MONTH_NAMES[value.month - 1]
+
+
+# Mot qui sépare le nom de l'établissement de sa ville : « de », « du », « des », « de la », « d' », « de l' ».
+_BRAND_SEPARATOR = re.compile(r"\s(?:(?:de la|du|des|de)\s+|(?:de l|d)['’]\s*)", re.IGNORECASE)
+
+
+@register.filter
+def brand_parts(name):
+    """Le nom de l'établissement (Paramètres) découpé pour le logo : (texte principal, ville ou "").
+
+    « Conservatoire de Montluçon » → (« Conservatoire », « Montluçon »), coupé au DERNIER séparateur : « École de
+    musique de Commentry » → (« École de musique », « Commentry »). Sans séparateur, tout le nom va sur la grande
+    ligne. Le logo affichait jusqu'ici un texte écrit en dur (audit ui-accessibilite#12).
+    """
+    name = " ".join(str(name or "").split())
+    separators = list(_BRAND_SEPARATOR.finditer(name))
+    if not separators:
+        return (name, "")
+    last = separators[-1]
+    main, town = name[: last.start()].strip(), name[last.end() :].strip()
+    return (main, town) if main and town else (name, "")
 
 
 @register.simple_tag

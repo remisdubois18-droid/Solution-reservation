@@ -163,7 +163,7 @@ class ReglagesDesTroisChantiersTests(TestCase):
         self.assertEqual(values, [12, 3, False, 30])
 
     def test_chaque_champ_dans_un_seul_groupe_de_la_page(self):
-        self.assertEqual(len(SiteSettingsForm.GROUPS), 6)  # comme administration/tests/test_admin_settings.py
+        self.assertEqual(len(SiteSettingsForm.GROUPS), 7)  # comme administration/tests/test_admin_settings.py
         names = [name for _key, _title, _intro, fields in SiteSettingsForm.GROUPS for name in fields]
         names += SiteSettingsForm.SECURITY_GROUP[3]
         self.assertEqual(sorted(names), sorted(SiteSettingsForm.Meta.fields))
