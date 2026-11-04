@@ -2,7 +2,8 @@
 
 Audit ui-accessibilite#2 (page qui défile de côté à 320 px dans l'espace agents), #3 (bordure des champs trop pâle),
 #11 (texte en 8 à 11 px, taille de base figée en px), #13 (boutons radio bleus) et #14 (mode « contraste élevé » de
-Windows). Le rendu réel est vérifié dans Chromium par core/tests/test_mise_en_page_navigateur.py (e2e/mise-en-page.cjs).
+Windows). Le rendu réel (aucune page de l'espace agents ne défile de côté à 320 px ni à 640 px) est vérifié dans
+Chromium par le scénario e2e/run.cjs, partie 5.
 """
 
 import re
