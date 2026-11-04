@@ -846,6 +846,25 @@ class TeacherCreateForm(TeacherForm):
         widget=forms.RadioSelect,
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Audit ux-agents#8 : à la création, un champ vide n'empêche pas les e-mails, l'adresse du compte est recopiée
+        # (views_admin.teacher_create). L'aide de la fiche d'un professeur existant (« Sans adresse, aucun e-mail… »)
+        # serait fausse ici ; c'est cette aide-ci, reliée au champ, qu'entend un lecteur d'écran.
+        domains = mail_service.notification_domains()
+        if domains:
+            label = mail_service.domains_label(domains)
+            self.fields["notification_email"].help_text = (
+                f"Adresses acceptées\u00a0: celles qui se terminent par {label} (réglage «\u00a0Domaines "
+                "autorisés\u00a0» des paramètres). Laissée vide, l'adresse du compte ci-dessus est utilisée si elle "
+                "en fait partie."
+            )
+        else:
+            self.fields["notification_email"].help_text = (
+                "Laissée vide, l'adresse du compte ci-dessus est utilisée\u00a0: le professeur reçoit ses "
+                "notifications dans sa boîte."
+            )
+
     def clean_account_email(self):
         email = self.cleaned_data["account_email"].strip().lower()
         if StaffUser.objects.filter(email__iexact=email).exists():

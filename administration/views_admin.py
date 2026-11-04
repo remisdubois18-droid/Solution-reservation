@@ -1880,8 +1880,10 @@ def mail_retry_all(request):
     return confirmation_page(
         request,
         f"Renvoyer les e-mails en attente et en échec ({count})\u00a0?",
-        "Ils partiront dans la minute qui suit, si le serveur d'envoi fonctionne. Vérifiez-le d'abord avec "
-        "un e-mail d'essai (resco-manage sendtestemail).",
+        # Audit ux-agents#9 : plus de commande du serveur à l'écran (l'administrateur ne peut pas la lancer). Pour la
+        # DSI, l'essai se fait avec « sudo resco-manage sendtestemail <adresse> ».
+        "Ils partiront dans la minute qui suit, si l'envoi des e-mails fonctionne. Si des e-mails sont en échec "
+        "depuis plusieurs heures, demandez d'abord à la DSI de vérifier que l'envoi fonctionne de nouveau.",
         "Tout renvoyer",
         reverse("administration:mail"),
         points=[
@@ -2021,6 +2023,62 @@ EVENT_LABELS = {
     "public_email_corrected": "Adresse e-mail corrigée par la famille (page de réservation)",
     "personal_rebook": "Réservation refaite par la famille après le délai de confirmation",
     "personal_other_booking": "Page d'un autre rendez-vous envoyée (lien personnel) : rien n'a été modifié",
+    # Audit ux-agents#2 : tous les autres événements écrits par le code. Sans libellé, le journal montrait le code
+    # informatique (« export_all », « staff_action_refused »…). Le test test_admin_journal_libelles relève dans le
+    # code chaque type passé au journal et exige un libellé ici.
+    "export_all": "Export complet des données téléchargé",
+    "export_all_refused": "Export complet des données refusé (habilitation manquante)",
+    "reports_access_denied": "Accès refusé aux rapports",
+    "report_saved": "Rapport enregistré",
+    "report_updated": "Rapport modifié",
+    "report_deleted": "Rapport supprimé",
+    "purge_data": "Purge automatique des anciennes données",
+    "email_failed": "Échec d'envoi d'un e-mail (abandonné après plusieurs essais)",
+    "mail_queue_neutralized": "File d'e-mails neutralisée après une restauration",
+    "staff_action_refused": "Action refusée à un agent (droits insuffisants)",
+    "staff_booking_refused": "Accès refusé à un rendez-vous (hors de ses agendas)",
+    "staff_rate_limited": "Espace agents : trop d'actions en peu de temps",
+    "staff_booking_created": "Rendez-vous saisi par un agent",
+    "staff_booking_updated": "Rendez-vous modifié par un agent",
+    "staff_booking_moved": "Rendez-vous déplacé par un agent",
+    "staff_booking_cancelled": "Rendez-vous annulé par un agent",
+    "staff_booking_attendance": "Présence notée par un agent",
+    "staff_link_revoked": "Lien personnel d'une famille révoqué par un agent",
+    "staff_notifications_updated": "Notifications d'un professeur modifiées (par lui-même)",
+    "availability_refused": "Accès refusé aux disponibilités",
+    "availability_rate_limited": "Disponibilités : trop de modifications en peu de temps",
+    "availability_duration_changed": "Durée des rendez-vous d'un professeur modifiée",
+    "availability_weekly_added": "Horaire hebdomadaire ajouté",
+    "availability_weekly_updated": "Horaire hebdomadaire modifié",
+    "availability_weekly_deleted": "Horaire hebdomadaire supprimé",
+    "availability_open_added": "Ouverture ponctuelle ajoutée",
+    "availability_open_deleted": "Ouverture ponctuelle supprimée",
+    "availability_closure_created": "Fermeture ajoutée",
+    "availability_closure_deleted": "Fermeture supprimée",
+    "public_rate_limited": "Réservation en ligne : limite de débit atteinte",
+    "public_honeypot": "Réservation en ligne refusée (envoi automatique d'un robot)",
+    "public_antirobot_failed": "Réservation en ligne refusée (vérification anti-robot non faite)",
+    "public_origin_refused": "Réservation en ligne refusée (formulaire envoyé depuis un autre site)",
+    "admin_user_deleted": "Compte supprimé (jamais utilisé)",
+    "mfa_phone_changed": "Téléphone de double authentification changé par l'agent",
+}
+
+# Libellés propres à un événement, quand la même clé n'a pas le même sens ailleurs (« bookings » vaut « rendez-vous
+# anonymisés » pour la purge, « rendez-vous » pour un effacement à la demande).
+EVENT_DETAIL_LABELS = {
+    "purge_data": {
+        "bookings": "Rendez-vous anonymisés",
+        "events": "Lignes d'historique effacées",
+        "links": "Liens personnels supprimés",
+        "family_emails": "E-mails aux familles supprimés",
+        "security_events": "Entrées du journal de sécurité supprimées",
+        "rate_limits": "Compteurs de limitation supprimés",
+        "challenges": "Défis anti-robot expirés supprimés",
+        "old_emails": "Anciens e-mails de la file supprimés",
+        "access_logs": "Entrées du journal des consultations supprimées",
+        "blocked_addresses": "Adresses retirées de la liste de blocage",
+    },
+    "mail_queue_neutralized": {"count": "E-mails annulés"},
 }
 
 DETAIL_LABELS = {
@@ -2094,6 +2152,141 @@ DETAIL_LABELS = {
     "expected": "Compte Microsoft attendu",
     "received": "Compte Microsoft reçu",
     "check": "Contrôle du jeton refusé",
+    # Audit ux-agents#2 : détails des événements qui n'avaient pas de libellé.
+    "action": "Action",
+    "format": "Format",
+    "via": "Depuis",
+    "email_fp": "Empreinte de l'adresse saisie",
+    "email_id": "E-mail n°",
+    "attempts": "Tentatives",
+    "error": "Erreur",
+    "status": "Présence",
+    "requested": "Rendez-vous demandés",
+    "report": "Rapport n°",
+    "shared": "Partagé",
+    "fields": "Champs modifiés",
+    "before": "Avant",
+    "after": "Après",
+    "closure": "Fermeture n°",
+    "opening": "Ouverture ponctuelle n°",
+    "starts_at": "Début",
+    "ends_at": "Fin",
+    "cancel_bookings": "Rendez-vous annulés avec",
+    "new_link_sent": "Nouveau lien envoyé",
+    "previous": "Ancien rendez-vous n°",
+    "reminders": "Rappels marqués comme traités",
+    "digests": "Récapitulatifs marqués comme traités",
+    "added": "Domaines ajoutés",
+    "removed": "Entrées retirées",
+    "skipped_existing": "Déjà présents",
+    "skipped_public": "Messageries grand public écartées",
+    "skipped_invalid": "Lignes qui ne sont pas un domaine",
+    "fingerprint": "Empreinte",
+    "email": "Adresse e-mail",
+    "batch": "Import n°",
+    "sensitive": "Domaines signalés avant l'import",
+}
+
+# Valeurs codées de certains détails, écrites en clair (audit ux-agents#2 : « action : bulk_cancel » devient
+# « Action : annulation en masse »). Une valeur absente de ces tables s'affiche telle quelle : un nom, un domaine ou
+# une valeur nouvelle ne disparaissent jamais du journal.
+DETAIL_VALUE_LABELS = {
+    "action": {
+        "bulk_cancel": "annulation en masse",
+        "create": "saisie d'un rendez-vous",
+        "edit": "modification d'un rendez-vous",
+        "move": "déplacement d'un rendez-vous",
+        "move_target": "déplacement vers l'agenda d'un professeur qu'il ne gère pas",
+        "cancel": "annulation d'un rendez-vous",
+        "attendance": "présence",
+        "link": "lien personnel de la famille",
+        "notifications": "réglage des notifications d'un professeur",
+    },
+    "reason": {
+        "unknown_account": "aucun compte avec cette adresse",
+        "inactive_account": "compte désactivé",
+        "locked_account": "compte verrouillé",
+        "no_password_yet": "mot de passe pas encore choisi (invitation en attente)",
+        "bad_password": "mot de passe incorrect",
+        "not_ldap_account": "compte qui n'est pas relié à l'annuaire",
+        "ldap_not_activated": "compte de l'annuaire pas encore activé",
+        "ldap_bad_code": "code de double authentification incorrect",
+        "ldap_replay": "code de double authentification déjà utilisé",
+        "ldap_bad_recovery_code": "code de secours incorrect",
+        "ldap_recovery_replay": "code de secours déjà utilisé",
+        "ldap_bad_password": "mot de passe refusé par l'annuaire",
+        "ldap_locked": "accès par l'annuaire suspendu (trop de mots de passe refusés)",
+        "ldap_unavailable": "annuaire injoignable",
+        "ldap_not_found": "compte introuvable dans l'annuaire",
+        "ldap_misconfigured": "configuration de l'annuaire fautive",
+        "ldap_identity_mismatch": "identité différente dans l'annuaire",
+        "ldap_service_rejected": "compte de service refusé par l'annuaire",
+        "oidc_no_flow": "connexion Microsoft expirée (page restée ouverte trop longtemps)",
+        "oidc_state": "connexion Microsoft expirée ou déjà utilisée",
+        "oidc_provider_error": "erreur signalée par Microsoft",
+        "oidc_provider_refused": "connexion refusée par Microsoft",
+        "oidc_unknown_account": "compte Microsoft relié à aucun agent",
+        "oidc_not_activated": "compte Microsoft pas encore activé",
+        "oidc_identity_mismatch": "autre compte Microsoft que celui attendu",
+        "oidc_unavailable": "service de connexion Microsoft injoignable",
+        "oidc_misconfigured": "configuration de la connexion Microsoft fautive",
+        "oidc_token_invalid": "jeton de connexion Microsoft refusé",
+        "invalid": "code incorrect ou déjà utilisé",
+        "limited": "trop de codes saisis",
+        "enrollment": "activation de la double authentification",
+        "regenerated": "nouveaux codes demandés par l'agent",
+    },
+    "scope": {
+        "login": "connexion",
+        "login-email": "connexion (même adresse)",
+        "password-change": "changement de mot de passe",
+        "reset": "mot de passe oublié",
+        "link": "lien de compte non valable",
+        "mfa": "code de double authentification",
+        "phone-activation": "activation du téléphone",
+        "activation-mail": "e-mail d'activation",
+        "ldap-activation": "activation d'un compte de l'annuaire",
+        "oidc": "connexion Microsoft",
+        "oidc-activation": "activation d'un compte Microsoft",
+        "write": "modifications de rendez-vous",
+        "create": "saisie de rendez-vous",
+        "bulk": "annulation en masse",
+        "bulk_hourly": "annulation en masse (limite par heure)",
+        "consultation": "consultation des créneaux",
+        "reservation": "réservation",
+        "nouvel_envoi": "nouvel envoi de la demande de confirmation",
+        "correction_adresse": "correction de l'adresse e-mail",
+    },
+    "context": {
+        "recovery_codes": "codes de secours",
+        "export_all": "export complet des données",
+        "erasure": "effacement de données personnelles",
+        "access_extract": "extrait des données d'une personne",
+        "admin_account": "droits d'administrateur ou toutes les coordonnées",
+        "account_email": "changement d'adresse d'un compte",
+        "invitation": "invitation",
+        "phone_activation": "activation du téléphone",
+        "password_link": "lien de mot de passe",
+        "reset_mfa": "réinitialisation de la double authentification",
+        "phone_change": "changement de téléphone",
+    },
+    "purpose": {
+        "invitation": "invitation",
+        "reset": "mot de passe oublié",
+        "reset_cancel": "annulation d'une demande de mot de passe oublié",
+        "mfa_activation": "activation du téléphone",
+        "ldap_activation": "activation d'un compte de l'annuaire",
+        "oidc_activation": "activation d'un compte Microsoft",
+    },
+    "method": {"recovery_code": "code de secours"},
+    "format": {"json": "JSON", "csv": "CSV (tableur)"},
+    "via": {"export_data": "commande lancée sur le serveur"},
+    "direction": {"up": "vers le haut", "down": "vers le bas"},
+    "list": {"instruments": "instruments", "classes": "classes"},
+    "status": {value: str(label) for value, label in Booking.Status.choices},
+    "mail_kind": MAIL_KIND_LABELS,
+    "rule_kind": {"address": "adresse e-mail", "domain": "domaine"},
+    "search_by": {"reference": "numéro de rendez-vous", "email": "adresse e-mail"},
 }
 
 FIELD_LABELS = {
@@ -2170,10 +2363,20 @@ def format_value(value):
     return text if len(text) <= MAX_VALUE_LENGTH else text[: MAX_VALUE_LENGTH - 1] + "…"
 
 
-def detail_lines(detail, agent_names):
-    """Détail d'un événement sous forme de lignes « Libellé : valeur »."""
+def detail_value(key, value):
+    """Valeur d'un détail, écrite en clair si c'est un code connu (DETAIL_VALUE_LABELS), sinon telle quelle."""
+    if isinstance(value, str):
+        value = DETAIL_VALUE_LABELS.get(key, {}).get(value, value)
+    return format_value(value)
+
+
+def detail_lines(detail, agent_names, kind=""):
+    """Détail d'un événement sous forme de lignes « Libellé : valeur ».
+
+    `kind` : type de l'événement, pour les libellés qui lui sont propres (EVENT_DETAIL_LABELS)."""
     if not isinstance(detail, dict):
         return [format_value(detail)]
+    labels = {**DETAIL_LABELS, **EVENT_DETAIL_LABELS.get(kind, {})}
     lines = []
     for key, value in detail.items():
         if key == "changes" and isinstance(value, dict):
@@ -2197,12 +2400,17 @@ def detail_lines(detail, agent_names):
         elif key == "source" and isinstance(value, str) and value.startswith("operation:"):
             # … ou proposée après une annulation en masse (EF-23).
             lines.append(f"Origine{NBSP}: annulation en masse n°{value.removeprefix('operation:')}")
+        elif key == "source" and value == "import":
+            # Domaines bloqués par l'import d'un fichier (liste de blocage).
+            lines.append(f"Origine{NBSP}: import d'un fichier")
+        elif key == "source" and value == "createadmin":
+            # Premier administrateur créé en ligne de commande sur le serveur.
+            lines.append(f"Origine{NBSP}: commande lancée sur le serveur")
         elif key == "source":
-            # Autre origine (« createadmin » : premier administrateur créé en ligne de commande) : ce n'est pas un
-            # mode de connexion, la ligne reste affichée comme avant la connexion par l'annuaire.
-            lines.append(f"source{NBSP}: {format_value(value)}")
+            # Autre origine : ce n'est pas un mode de connexion, la valeur est affichée telle quelle.
+            lines.append(f"Origine{NBSP}: {format_value(value)}")
         else:
-            lines.append(f"{DETAIL_LABELS.get(key, key)}{NBSP}: {format_value(value)}")
+            lines.append(f"{labels.get(key, key)}{NBSP}: {detail_value(key, value)}")
     return lines
 
 
@@ -2225,7 +2433,11 @@ def security_log(request):
     }
     agent_names = dict(StaffUser.objects.filter(pk__in=author_ids).values_list("pk", "full_name"))
     rows = [
-        {"event": event, "label": event_label(event.kind), "lines": detail_lines(event.detail, agent_names)}
+        {
+            "event": event,
+            "label": event_label(event.kind),
+            "lines": detail_lines(event.detail, agent_names, event.kind),
+        }
         for event in events
     ]
     return page(

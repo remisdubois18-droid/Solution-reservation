@@ -33,6 +33,11 @@
     <div class="button-row">
       <button class="button" type="submit">{% icon "download" %} Télécharger l'export</button>
     </div>
-    <p class="subtle">Le même export est disponible en ligne de commande pour les sauvegardes planifiées&nbsp;: <code>python manage.py export_data --format json --output /dossier/protégé</code>. Le format est décrit dans <code>reports/EXPORT.md</code> (clé <code>format_version</code>).</p>
+    {% comment %}
+    Audit ux-agents#9 et rgpd-donnees#11 : la commande et le nom du document de format ne s'affichent plus (l'administrateur
+    ne peut rien en faire). Pour l'exploitant : « sudo resco-manage export_data --format json --output /dossier/protégé »
+    (python manage.py export_data en développement) ; format décrit dans reports/EXPORT.md (clé format_version).
+    {% endcomment %}
+    <p class="subtle">Le format CSV (fichier ZIP) contient un fichier LISEZMOI.txt qui explique comment ouvrir les fichiers (séparateur, encodage, dates). Une copie automatique de cet export peut aussi être programmée sur le serveur&nbsp;: demandez-la à la DSI.</p>
   </form>
 {% endblock %}

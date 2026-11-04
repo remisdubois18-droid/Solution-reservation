@@ -83,7 +83,13 @@ class DroitsTests(ExportTestCase):
         self.assertContains(response, "données personnelles de mineurs")
         self.assertContains(response, "csrfmiddlewaretoken")
         self.assertContains(response, "sans mot de passe ni secret de double authentification")
-        self.assertContains(response, "export_data")
+        # Audit ux-agents#9 : ni commande du serveur ni nom de document interne dans la page ; l'administrateur
+        # sait quoi faire (demander une copie automatique à la DSI) et où trouver la description des colonnes.
+        self.assertNotContains(response, "export_data")
+        self.assertNotContains(response, "EXPORT.md")
+        self.assertNotContains(response, "manage.py")
+        self.assertContains(response, "LISEZMOI.txt")
+        self.assertContains(response, "demandez-la à la DSI")
 
     def test_format_invalide(self):
         for value in ("xml", "", "json; rm -rf /"):
