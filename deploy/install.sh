@@ -261,7 +261,7 @@ step "8/9 Services systemd et nginx"
 # =============================================================================
 install_units "$RELEASE"
 # Durée maximale du journal système, qui contient l'adresse IP des visiteurs (scripts/lib/release.sh).
-install_journald_retention
+install_journald_retention || true
 
 if [[ "$WITH_NGINX" == "1" ]]; then
     install -d -m 0755 "$NGINX_DIR/snippets" "$NGINX_DIR/sites-available" "$NGINX_DIR/sites-enabled"
