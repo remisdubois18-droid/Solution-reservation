@@ -6,7 +6,8 @@
 //   ux-familles#5), sans jamais écraser une valeur affichée par le serveur ;
 // - la réservation enregistrée efface la saisie ; « Réserver pour un autre élève » ne reprend que l'e-mail et le
 //   téléphone ; « Réserver de nouveau » (délai de confirmation dépassé) reprend tout ;
-// - une saisie de plus de 30 minutes n'est pas reprise ;
+// - une saisie de plus de 10 minutes n'est pas reprise, et elle est effacée de l'onglet dès la page suivante, même
+//   sans formulaire (ordinateur partagé) ; une saisie de 9 minutes est reprise ;
 // - le bouton « Utiliser … » d'une adresse mal tapée apparaît avec le script et remplit le champ.
 //
 // Utilisation : node e2e/saisie.cjs (sortie 0 si tout va bien). Lancé aussi par public/tests/test_saisie_js.py
@@ -132,12 +133,19 @@ const FULL = ["N'Diaye-Lefèvre", 'Zoë', 'parent@exemple.fr', 'Violon alto', '2
       await context.close();
     }
 
-    console.log('4. Saisie de plus de 30 minutes : rien n\'est repris');
+    console.log('4. Saisie de plus de 10 minutes : rien n\'est repris, et elle est effacée de l\'onglet');
     {
       const { context, tab } = await open(browser);
       await tab.goto(ORIGIN + '/formulaire');
       await fillAll(tab);
-      await tab.evaluate(() => sessionStorage.setItem('__decalage', String(31 * 60 * 1000)));
+      await tab.evaluate(() => sessionStorage.setItem('__decalage', String(9 * 60 * 1000)));
+      await tab.goto(ORIGIN + '/disponibilites');
+      expect((await tab.evaluate(() => sessionStorage.getItem('rendevo-saisie'))) !== null, 'après 9 minutes, la saisie est gardée');
+      await tab.goto(ORIGIN + '/formulaire');
+      expect(JSON.stringify(await values(tab)) === JSON.stringify(FULL), 'après 9 minutes, la saisie est reprise');
+      await tab.evaluate(() => sessionStorage.setItem('__decalage', String(20 * 60 * 1000)));
+      await tab.goto(ORIGIN + '/disponibilites');
+      expect((await tab.evaluate(() => sessionStorage.getItem('rendevo-saisie'))) === null, 'la page suivante, même sans formulaire, efface la saisie');
       await tab.goto(ORIGIN + '/formulaire');
       expect((await values(tab)).every((value) => value === ''), 'le formulaire est vide');
       await context.close();

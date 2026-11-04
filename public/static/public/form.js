@@ -3,8 +3,9 @@
  * - amène le focus clavier (et donc la lecture par un lecteur d'écran) sur le message d'erreur ou le résumé des
  *   erreurs, pour que la famille le voie en premier ;
  * - garde la saisie de la famille quand elle change de créneau (« Changer de créneau », retour aux disponibilités) :
- *   le formulaire du nouveau créneau est prérempli. La saisie reste dans l'onglet (sessionStorage) 30 minutes au
- *   plus et est effacée dès que la réservation est enregistrée ;
+ *   le formulaire du nouveau créneau est prérempli. La saisie reste dans l'onglet (sessionStorage) 10 minutes au
+ *   plus après la dernière frappe : passé ce délai, elle est effacée à la page suivante (sur un ordinateur partagé,
+ *   la personne suivante ne la retrouve pas). Elle est aussi effacée dès que la réservation est enregistrée ;
  * - préremplit l'adresse e-mail et le téléphone après « Réserver pour un autre élève » ;
  * - propose en un clic l'adresse sans doute voulue quand le domaine ressemble à une faute de frappe.
  */
@@ -12,15 +13,19 @@
   'use strict';
 
   var KEY = 'rendevo-saisie';
-  var MAX_AGE_MS = 30 * 60 * 1000;
+  var MAX_AGE_MS = 10 * 60 * 1000;
   var FIELDS = ['student_last_name', 'student_first_name', 'email', 'instrument', 'class_name', 'phone'];
 
   function read() {
     try {
       var saved = JSON.parse(window.sessionStorage.getItem(KEY) || 'null');
-      if (!saved || typeof saved !== 'object' || Date.now() - saved.at > MAX_AGE_MS) return null;
+      if (!saved || typeof saved !== 'object' || !(Date.now() - saved.at <= MAX_AGE_MS)) {
+        forget();  // saisie trop ancienne ou illisible : effacée, pas seulement ignorée
+        return null;
+      }
       return saved.fields || null;
     } catch (error) {
+      forget();
       return null;  // stockage refusé (navigation privée, iframe d'un autre site…) : rien à reprendre
     }
   }
@@ -40,11 +45,13 @@
     return Array.prototype.some.call(element.options, function (option) { return option.value === value; });
   }
 
+  // Toute page du parcours : une saisie trop ancienne est effacée, même sans formulaire sur la page.
+  var saved = read();
+
   // Formulaire de l'élève : reprise de la saisie, puis mémorisation à chaque changement.
   var form = document.querySelector('form input[name="jeton"]');
   form = form && form.form;
   if (form && form.elements.student_last_name) {
-    var saved = read();
     if (saved) {
       FIELDS.forEach(function (name) {
         var element = form.elements[name];

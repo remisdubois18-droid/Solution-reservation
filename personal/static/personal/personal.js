@@ -3,7 +3,7 @@
  * qui naviguent au clavier ou avec un lecteur d'écran, et reprendre la saisie
  * de l'élève quand la famille choisit un autre créneau après une réservation
  * non confirmée à temps (même mémoire que le formulaire de réservation, dans
- * l'onglet seulement, 30 minutes au plus).
+ * l'onglet seulement, 10 minutes au plus).
  */
 (function () {
   'use strict';

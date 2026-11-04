@@ -433,9 +433,18 @@ body.embedded {
     font-size:17px;
   }
 }
-/* Très petits écrans : sept jours de 44 px ne tiennent pas ; la bande défile de côté (le jour choisi est amené à
-   l'écran par le script de la page). */
+/* De 360 à 374 px (largeur la plus courante des téléphones Android) : les jours prennent presque toute la marge
+   intérieure du cadre et ne sont séparés que de 2 px : les sept jours de 44 px tiennent sans défiler. */
 @media(max-width:374px) {
+  .week-strip {
+    gap:2px;
+    margin-left:-12px;
+    margin-right:-12px;
+  }
+}
+/* Sous 360 px : sept jours de 44 px ne tiennent pas ; la bande défile de côté (le jour choisi est amené à l'écran
+   par le script de la page). */
+@media(max-width:359px) {
   .week-strip {
     display:flex;
     position:relative;  /* garde les textes pour lecteur d'écran dans la bande */

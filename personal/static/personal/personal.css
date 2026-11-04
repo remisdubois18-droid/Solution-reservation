@@ -280,8 +280,16 @@
     font-size:17px;
   }
 }
-/* Très petits écrans : la bande des jours défile de côté, chaque jour garde 44 px (comme la réservation). */
+/* De 360 à 374 px : sept jours de 44 px sans défiler, comme la réservation (marge du cadre réduite, écart de 2 px). */
 @media(max-width:374px) {
+  .personal-page main .week-strip {
+    gap:2px;
+    margin-left:-12px;
+    margin-right:-12px;
+  }
+}
+/* Sous 360 px : la bande des jours défile de côté, chaque jour garde 44 px (comme la réservation). */
+@media(max-width:359px) {
   .personal-page main .week-strip {
     display:flex;
     position:relative;  /* garde les textes pour lecteur d'écran dans la bande */
