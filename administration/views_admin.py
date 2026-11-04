@@ -279,6 +279,11 @@ def account_actions(account, acting_user, now):
             and account.is_invited
             and (account.is_local or account_services.activation_possible(account))
         ),
+        # Compte local qui a choisi son mot de passe mais n'a pas (ou plus) de téléphone enregistré : le lien
+        # d'activation du téléphone (le mot de passe seul ne suffit pas pour l'enregistrer).
+        "can_send_phone_activation": (
+            account.is_active and account.is_local and account.has_usable_password() and not account.has_mfa
+        ),
         # Un compte qui n'est pas local n'a pas de mot de passe dans l'application.
         "can_password_link": account.is_active and account.is_local and account.has_usable_password(),
         "can_reset_mfa": account.is_active and account.has_mfa and not is_self,
@@ -649,6 +654,53 @@ def user_invite(request, pk):
             messages.success(request, f"Une nouvelle invitation est mise en file d'envoi à {account.email}.")
         else:
             messages.success(request, f"Un nouvel e-mail d'activation est mis en file d'envoi à {account.email}.")
+    return redirect(return_url(request, back))
+
+
+@administrator_required
+@require_POST
+def user_phone_activation(request, pk):
+    """Envoie à un compte local sans téléphone enregistré le lien qui permet d'en enregistrer un (mot de passe exigé
+    sur la page du lien). Remplace le lien envoyé avant."""
+    account = get_object_or_404(StaffUser, pk=pk)
+    back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if not account_actions(account, request.user, timeutils.now())["can_send_phone_activation"]:
+        messages.error(
+            request,
+            "Ce compte a déjà un téléphone enregistré, n'a pas encore choisi son mot de passe (renvoyez-lui plutôt "
+            "l'invitation), ou il est désactivé.",
+        )
+    elif not allow_mail_action(request):
+        messages.error(request, TOO_MANY_MAILS)
+    else:
+        account_services.send_mfa_activation(account, request)
+        log_about(request, "admin_phone_activation_sent", account)
+        messages.success(
+            request,
+            f"Un lien d'activation du téléphone est mis en file d'envoi à {account.email}\u00a0: la personne y "
+            "saisira son mot de passe, puis scannera le code QR. L'ancien lien ne fonctionne plus.",
+        )
+    return redirect(return_url(request, back))
+
+
+@administrator_required
+@require_POST
+def user_links_cancel(request, pk):
+    """Annule l'invitation ou le lien d'activation envoyé à un compte (e-mail perdu, transféré, envoyé à une mauvaise
+    adresse) : les liens déjà envoyés cessent de fonctionner. On peut en renvoyer un à tout moment."""
+    account = get_object_or_404(StaffUser, pk=pk)
+    back = reverse("administration:user_edit", kwargs={"pk": pk})
+    actions = account_actions(account, request.user, timeutils.now())
+    if not (actions["can_invite"] or actions["can_send_phone_activation"]):
+        messages.info(request, "Aucune invitation ni aucun lien d'activation n'est en attente pour ce compte.")
+    else:
+        account_services.revoke_links(account)
+        log_about(request, "admin_links_cancelled", account)
+        messages.success(
+            request,
+            "Les liens déjà envoyés à cette personne ne fonctionnent plus. Vous pourrez lui en renvoyer un nouveau à "
+            "tout moment depuis cette page.",
+        )
     return redirect(return_url(request, back))
 
 
@@ -1697,6 +1749,8 @@ EVENT_LABELS = {
     "admin_user_deactivated": "Compte désactivé",
     "admin_user_reactivated": "Compte réactivé",
     "admin_invitation_resent": "Invitation renvoyée",
+    "admin_phone_activation_sent": "Lien d'activation du téléphone envoyé par un administrateur",
+    "admin_links_cancelled": "Invitation ou lien d'activation annulé par un administrateur",
     "admin_password_link_sent": "Lien de mot de passe envoyé par un administrateur",
     "admin_teacher_created": "Professeur ajouté",
     "admin_teacher_updated": "Professeur modifié",

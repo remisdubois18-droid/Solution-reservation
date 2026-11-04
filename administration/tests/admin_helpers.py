@@ -47,6 +47,8 @@ CONFIRM_ROUTES = [
 ACTION_ROUTES = [
     ("user_reactivate", {"pk": "user"}),
     ("user_invite", {"pk": "user"}),
+    ("user_links_cancel", {"pk": "user"}),
+    ("user_phone_activation", {"pk": "user"}),
     ("user_password_link", {"pk": "user"}),
     ("user_unlock", {"pk": "user"}),
     ("teacher_toggle", {"pk": "teacher"}),

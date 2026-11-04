@@ -39,6 +39,7 @@ from accounts.tests.ldap_helpers import (
     make_ldap_agent,
     new_external_id,
 )
+from accounts.tokens import link_token_generator
 from core import timeutils
 from core.models import OutboundEmail, SecurityEvent, StaffUser
 from core.services import mail
@@ -124,7 +125,9 @@ class ServicesLdapTestCase(LdapTestCase):
         self.assertEqual(len(links), 1, email.body_text)
         uidb64, token = links[0]
         self.assertEqual(int(force_str(urlsafe_base64_decode(uidb64))), user.pk)
-        self.assertTrue(default_token_generator.check_token(user, token))
+        # Vérification faite par l'application (compte relu en base) : chaque envoi annule les liens envoyés avant
+        # (date d'annulation dans le jeton, accounts/tokens.py).
+        self.assertTrue(link_token_generator.check_token(StaffUser.objects.get(pk=user.pk), token))
         return token
 
     def assertNoPasswordLink(self, email):

@@ -92,6 +92,18 @@
               <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Renvoyer l'e-mail d'activation</button></form>
             </li>
           {% endif %}
+          {% if can_send_phone_activation %}
+            <li>
+              <div><strong>Envoyer le lien d'activation du téléphone</strong><p>Cette personne a choisi son mot de passe mais n'a pas de téléphone enregistré pour la double authentification. Elle reçoit un lien&nbsp;: elle y saisira son mot de passe, puis scannera le code QR.</p></div>
+              <form method="post" action="{% url 'administration:user_phone_activation' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Envoyer le lien</button></form>
+            </li>
+          {% endif %}
+          {% if can_invite or can_send_phone_activation %}
+            <li>
+              <div><strong>{% if can_invite and account.is_local %}Annuler l'invitation{% else %}Annuler le lien d'activation{% endif %}</strong><p>L'e-mail a été perdu, transféré ou envoyé à une mauvaise adresse&nbsp;? Le lien déjà envoyé cesse de fonctionner. Vous pourrez en renvoyer un nouveau à tout moment. Un nouvel envoi remplace d'ailleurs toujours l'ancien lien.</p></div>
+              <form method="post" action="{% url 'administration:user_links_cancel' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">{% if can_invite and account.is_local %}Annuler l'invitation{% else %}Annuler le lien{% endif %}</button></form>
+            </li>
+          {% endif %}
           {% if can_password_link %}
             <li>
               <div><strong>Envoyer un lien de réinitialisation du mot de passe</strong><p>La personne reçoit un lien pour choisir un nouveau mot de passe. Vous ne voyez jamais ce mot de passe.</p></div>

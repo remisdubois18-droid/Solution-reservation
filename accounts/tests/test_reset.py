@@ -66,6 +66,39 @@ class PasswordResetRequestTests(AccountsTestCase):
             list(OutboundEmail.objects.values_list("to_address", flat=True)), [self.user.email, self.user.email]
         )
 
+    def test_meme_duree_de_reponse_que_l_adresse_existe_ou_non(self):
+        """Constat d'audit : préparer l'e-mail rallongeait la réponse d'une dizaine de millisecondes pour l'adresse
+        d'un agent. Toute réponse attend désormais la même durée minimale (horloge simulée : avancée de 10 ms par le
+        travail fait pour un agent, rien pour une adresse inconnue)."""
+        clock = {"now": 100.0}
+        sleeps = []
+
+        def fake_sleep(seconds):
+            sleeps.append(seconds)
+            clock["now"] += seconds
+
+        real_send = services.send_password_reset
+
+        def slow_send(*args, **kwargs):
+            clock["now"] += 0.010  # le travail en plus pour une adresse connue
+            return real_send(*args, **kwargs)
+
+        durations = {}
+        with (
+            mock.patch.object(views, "RESET_RESPONSE_SECONDS", 0.5),
+            mock.patch.object(views.time, "monotonic", side_effect=lambda: clock["now"]),
+            mock.patch.object(views.time, "sleep", side_effect=fake_sleep),
+            mock.patch.object(services, "send_password_reset", side_effect=slow_send),
+        ):
+            for email in (self.user.email, "personne@example.invalid"):
+                before = clock["now"]
+                self.ask(email, Client())
+                durations[email] = round(clock["now"] - before, 6)
+        self.assertEqual(durations[self.user.email], 0.5)
+        self.assertEqual(durations["personne@example.invalid"], 0.5)
+        self.assertEqual(len(sleeps), 2)
+        self.assertTrue(OutboundEmail.objects.filter(to_address=self.user.email).exists())
+
     def test_compte_inconnu_aucun_email_aucune_fuite(self):
         response = self.ask("personne@example.invalid")
         self.assertRedirects(response, reverse("accounts:password_reset_sent"), fetch_redirect_response=False)

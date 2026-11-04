@@ -30,10 +30,12 @@ Règles de ce fichier
 - Les pages qui affichent un secret ou un formulaire de mot de passe ne sont jamais mises en cache.
 """
 
+import time
 from functools import wraps
 from urllib.parse import quote
 
 import segno
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.hashers import check_password
@@ -131,6 +133,11 @@ INVALID_LINK_LIMIT = 20
 RESET_WINDOW_SECONDS = 3600
 RESET_IP_LIMIT = 10
 RESET_EMAIL_LIMIT = 3
+# Durée minimale de la réponse à « Mot de passe oublié », que l'adresse soit celle d'un agent ou non : préparer
+# l'e-mail (jeton, gabarits, file d'envoi, journal) prend une dizaine de millisecondes de plus, ce qui trahissait
+# les adresses des agents. La réponse attend donc toujours au moins cette durée, bien au-delà du pire cas mesuré.
+# Nulle en test (comme le hachage rapide des mots de passe) : les tests qui la vérifient la fixent eux-mêmes.
+RESET_RESPONSE_SECONDS = 0.0 if settings.RESCO_ENV == "test" else 0.5
 # Activation d'un compte de l'annuaire par lien : mots de passe essayés par compte (en plus du compteur par adresse IP).
 LDAP_ACTIVATION_LIMIT = 10
 # Lien d'activation du téléphone d'un compte local : mots de passe essayés par compte sur cette page, et e-mails
@@ -615,6 +622,7 @@ def password_reset_request(request):
     if not form.is_valid():
         return render(request, "accounts/password_reset_request.html", context)
 
+    started = time.monotonic()
     email = form.cleaned_data["email"]
     fingerprint = email_fingerprint(email)
     user = find_user(email)
@@ -627,7 +635,16 @@ def password_reset_request(request):
         # et le même journal que pour une adresse inconnue (section 11.2).
         if user is not None and user.is_active and user.is_local:
             services.send_password_reset(user, request)
+    _pad_response(started, RESET_RESPONSE_SECONDS)
     return redirect("accounts:password_reset_sent")
+
+
+def _pad_response(started, seconds):
+    """Attend que `seconds` secondes se soient écoulées depuis `started` (horloge monotone) : même durée de réponse
+    quel que soit le travail fait, pour ne rien révéler de l'existence d'un compte."""
+    remaining = seconds - (time.monotonic() - started)
+    if remaining > 0:
+        time.sleep(remaining)
 
 
 @never_cache

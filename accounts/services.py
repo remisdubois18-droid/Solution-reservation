@@ -96,7 +96,11 @@ def send_invitation(user, request=None):
     l'e-mail contient le lien d'activation (mot de passe de session puis code QR, section 4.3) ; sinon il
     n'a pas de lien et indique la page « Connexion avec l'annuaire », où l'agent se connecte tout de suite.
     Lève ValueError pour un compte annuaire si la fonction est désactivée (le lien mènerait à une page absente).
+    Un nouvel envoi REMPLACE les liens envoyés avant (revoke_links) : une invitation renvoyée parce que la première
+    s'est perdue (boîte partagée, message transféré) ne laisse pas l'ancien lien valable 3 jours de plus.
     """
+    if user.is_local or activation_possible(user):
+        revoke_links(user)
     if user.is_local:
         _send("staff_invitation", user, _link("invitation", user))
         security.log_event("invitation_sent", request, user=user)
@@ -153,6 +157,7 @@ def send_mfa_activation(user, request=None):
     Lève ValueError pour un compte qui n'est pas local (son activation passe par send_invitation)."""
     if not user.is_local:
         raise ValueError(NO_LOCAL_PASSWORD)
+    revoke_links(user)  # un nouveau lien remplace l'ancien
     _send("staff_mfa_activation", user, _link("mfa_activation", user))
     security.log_event("mfa_activation_sent", request, user=user)
 

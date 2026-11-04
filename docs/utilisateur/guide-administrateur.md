@@ -183,7 +183,9 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 
 | Besoin | Bouton |
 |---|---|
-| La personne n'a pas reçu son invitation | **Renvoyer l'invitation** |
+| La personne n'a pas reçu son invitation | **Renvoyer l'invitation** (le nouveau lien remplace l'ancien, qui cesse de fonctionner) |
+| L'invitation ou le lien d'activation est parti à une mauvaise adresse, ou l'e-mail a été transféré | **Annuler l'invitation** (ou **Annuler le lien d'activation**) : le lien déjà envoyé ne fonctionne plus ; vous pourrez en renvoyer un à tout moment |
+| Compte local : la personne a choisi son mot de passe mais n'a pas enregistré son téléphone (ou n'a pas reçu l'e-mail après une réinitialisation) | **Envoyer le lien d'activation du téléphone** : elle y saisit son mot de passe, puis scanne le code QR. Elle peut aussi le demander elle-même : après son mot de passe, la page propose « M'envoyer le lien d'activation » |
 | Compte de l'annuaire : la personne n'a pas activé son accès, ou son lien a expiré | **Renvoyer l'e-mail d'activation** |
 | Mot de passe oublié | **Envoyer un lien de réinitialisation du mot de passe** (vous ne voyez jamais le mot de passe). Comptes locaux seulement : le mot de passe d'un compte de l'annuaire se règle avec la DSI |
 | Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée). Supprime aussi ses codes de secours ; de nouveaux sont générés quand elle réactive son téléphone. Compte local : un e-mail « Enregistrez votre téléphone » part aussitôt ; la personne ouvre son lien, saisit son mot de passe et scanne le nouveau code QR (le mot de passe seul ne suffit pas : quelqu'un qui le connaîtrait ne peut pas enregistrer son propre téléphone). Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, sans vous. La fiche indique combien de codes de secours il lui reste |
