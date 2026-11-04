@@ -606,7 +606,7 @@ sont cités sous leur numéro (`grep -nE "\bP[0-9]{1,2}\b" accounts/directory.py
 | P11 | `start_tls()` lit les informations du serveur par défaut | `start_tls(read_server_info=False)`, résultat « vrai » exigé avant toute liaison | `ConnectionFactoryTests` ; banc `TransportTests` |
 | P12 | Les formateurs d'attributs lèvent `ValueError` sur une valeur mal formée | Lecture de `raw_attributes` seulement | `AuthenticateTests` |
 | P13 | Les références consomment la limite de taille | `size_limit` explicite, références ignorées, code 4 = ambigu | `ReferenceTests` (AD) |
-| P14 | `pyasn1` 0.6 émet un `DeprecationWarning` à l'import | `pyasn1>=0.6.4,<0.7` ; filtre précis de ces deux avertissements à l'import | `LibraryPitfallTests` |
+| P14 | `pyasn1` 0.6 émet un `DeprecationWarning` à l'import | `pyasn1>=0.6.5,<0.7` ; filtre précis de ces deux avertissements à l'import | `LibraryPitfallTests` |
 | P15 | `Server()` préfère IPv6 et essaie **toutes** les adresses d'un nom, chacune avec son délai | `mode=IP_V4_ONLY` ; délai de connexion borné par le reste du budget ; une seule adresse de contrôleur | `ConnectionFactoryTests`, `LatencyTests` (AD) |
 | P16 | Aucun SNI | `Tls(sni=<hôte de l'URI>)` | `ConnectionFactoryTests` |
 | P17 | Un certificat **sans SAN** (CN seul) est accepté | Contrôle propre du SAN DNS après l'ouverture TLS | `SanTests` ; banc `CertificateWithoutSanTests` |
