@@ -6,8 +6,12 @@
 # Vérifié : deux fichiers chiffrés séparés (clés / sauvegarde), illisibles sans la phrase de passe, lisibles seulement
 # par le compte choisi ; ouverture avec la bonne phrase (contenu identique, empreinte vérifiée), refus avec une autre ;
 # « --fait » retire les fichiers du serveur et note la date ; état à jour ou en retard ; copie assurée par la DSI.
+# Sécurité (§4) : le compte choisi (joué par « nobody ») ne peut rien faire écrire à root hors du dossier de dépôt,
+# ni lui faire changer le propriétaire ou les droits d'un fichier de root, en posant des liens symboliques avant ou
+# pendant la préparation (dossier de dépôt piégé, liens posés dedans, dossier échangé contre un lien).
 #
-# Prérequis : bash, coreutils, openssl, tar, être root. Usage :  sudo scripts/tests/test_copie_hors_serveur.sh
+# Prérequis : bash, coreutils, util-linux (setpriv), openssl, tar, être root, compte « nobody ».
+# Usage :  sudo scripts/tests/test_copie_hors_serveur.sh
 # =============================================================================
 # Style des tests du dépôt (« A && ok || fail ») :
 # shellcheck disable=SC2015
@@ -51,8 +55,8 @@ DIR="$WORK/home/rendevo-a-copier"
 CLES="$(find "$DIR" -name 'rendevo-cles-*.chiffre' 2>/dev/null | head -n 1)"
 SAUV="$(find "$DIR" -name 'rendevo-sauvegarde-*.chiffre' 2>/dev/null | head -n 1)"
 [[ "$RC" -eq 0 && -f "$CLES" && -f "$SAUV" ]] && ok "deux fichiers séparés : les clés, la sauvegarde" || fail "préparation : $RC $OUT"
-[[ "$(stat -c '%a %U' "$CLES")" == "600 root" && "$(stat -c '%a' "$DIR")" == "700" ]] &&
-    ok "lisibles par le seul compte choisi (0600, dossier 0700)" || fail "droits : $(stat -c '%a %U' "$CLES") $(stat -c '%a' "$DIR")"
+[[ "$(stat -c '%a %U' "$CLES")" == "400 root" && "$(stat -c '%a %U' "$DIR")" == "750 root" ]] &&
+    ok "lisibles par le seul compte choisi (0400 ; dossier de root, 0750)" || fail "droits : $(stat -c '%a %U' "$CLES") $(stat -c '%a %U' "$DIR")"
 ! grep -aq 'reconnaissable' "$CLES" "$SAUV" && ok "contenu chiffré (aucune clé lisible en clair)" || fail "clé lisible en clair"
 [[ "$OUT" == *"clé USB n° 1"*"clé USB n° 2"*"--fait"* ]] && ok "consignes : deux clés USB, puis --fait" || fail "consignes : $OUT"
 [[ -n "$(ls "$WORK/backups"/resco-*-manuelle.dump 2>/dev/null)" ]] && ok "sauvegarde faite à l'instant" || fail "pas de sauvegarde"
@@ -89,6 +93,90 @@ copie --etat
 [[ "$RC" -eq 0 && "$OUT" == *"assurée par la DSI"* ]] && ok "copie assurée par la DSI : notée" || fail "DSI : $RC $OUT"
 copie --pour compte-qui-n-existe-pas
 [[ "$RC" -ne 0 && "$OUT" == *"--pour gestion"* ]] && ok "compte inconnu : refus qui donne l'exemple" || fail "compte inconnu : $OUT"
+
+echo "== 4. Le compte choisi ne peut rien détourner (liens symboliques)"
+# « nobody » joue le compte gestion : il est maître de son dossier personnel. Cibles : un fichier et un dossier de root.
+NOBODY_UID="$(id -u nobody)"
+NOBODY_GID="$(id -g nobody)"
+chmod 755 "$WORK"
+HOME_N="$WORK/home-nobody"
+mkdir -m 755 "$HOME_N"
+chown nobody: "$HOME_N"
+DIR_N="$HOME_N/rendevo-a-copier"
+printf 'fichier de root\n' >"$WORK/cible"
+chmod 644 "$WORK/cible"
+mkdir -m 755 "$WORK/dossier-de-root"
+comme_nobody() { setpriv --reuid "$NOBODY_UID" --regid "$NOBODY_GID" --clear-groups -- "$@"; }
+copie_nobody() {
+    OUT="$(RESCO_ETC="$WORK/etc" RESCO_BACKUP_DIR="$WORK/backups" RESCO_USER=root RESCO_COPIE_DESTINATION="$HOME_N" \
+        RESCO_COPIE_PHRASE="$PHRASE" "$WORK/scripts/copie_hors_serveur.sh" --pour nobody 2>&1)"
+    RC=$?
+}
+intacts() {
+    [[ "$(stat -c '%U %a' "$WORK/cible")" == "root 644" && "$(cat "$WORK/cible")" == "fichier de root" &&
+        "$(stat -c '%U %a' "$WORK/dossier-de-root")" == "root 755" && -z "$(ls -A "$WORK/dossier-de-root")" ]]
+}
+# Programme lancé sous « nobody » pendant la préparation. MODE=liens : pose dans le dossier de dépôt, dès qu'il
+# apparaît, des liens portant les noms des fichiers attendus. MODE=echange : remplace le dossier de dépôt par un lien
+# vers un dossier de root. (Texte d'un programme : pas d'expansion ici.)
+# shellcheck disable=SC2016
+RACER='d="$1"; cible="$2"; dossier="$3"; mode="$4"; fin=$((SECONDS + 20))
+while (( SECONDS < fin )); do
+    if [[ -d "$d" && ! -L "$d" ]]; then
+        if [[ "$mode" == liens ]]; then
+            for n in cles sauvegarde; do ln -s "$cible" "$d/rendevo-$n-$(date +%Y%m%d-%H%M).chiffre" 2>/dev/null; done
+        else
+            mv -T "$d" "$d.$RANDOM" 2>/dev/null && ln -s "$dossier" "$d" 2>/dev/null
+        fi
+    fi
+done'
+
+# a) Piège posé à l'avance : dossier de dépôt au compte, rempli de liens vers le fichier de root.
+mkdir "$DIR_N"
+for n in cles sauvegarde; do
+    for m in 0 1; do ln -s "$WORK/cible" "$DIR_N/rendevo-$n-$(date -d "+$m min" +%Y%m%d-%H%M).chiffre"; done
+done
+chown -h -R nobody: "$DIR_N"
+copie_nobody
+C_N="$(find "$DIR_N" -name 'rendevo-cles-*.chiffre' -type f 2>/dev/null | head -n 1)"
+[[ "$RC" -eq 0 ]] && intacts && [[ ! -L "$DIR_N" && "$(stat -c '%U:%G %a' "$DIR_N")" == "root:$(id -gn nobody) 750" && -n "$C_N" &&
+    "$(stat -c '%U %a' "$C_N")" == "nobody 400" ]] &&
+    ok "dossier piégé à l'avance : remplacé par un dossier de root (0750), fichiers au compte (0400), cible intacte" ||
+    fail "dossier piégé : $RC $(stat -c '%U %a' "$WORK/cible") $(ls -la "$DIR_N" 2>&1) $OUT"
+comme_nobody head -c 16 "$C_N" >/dev/null 2>&1 && ok "le compte lit ses fichiers (WinSCP)" || fail "le compte ne peut pas lire $C_N"
+! comme_nobody touch "$DIR_N/essai" 2>/dev/null && ! comme_nobody ln -s "$WORK/cible" "$DIR_N/lien" 2>/dev/null &&
+    ok "le compte ne peut rien créer dans le dossier de dépôt" || fail "le compte écrit dans le dossier de dépôt"
+copie --fait >/dev/null
+# b) Piège posé à l'avance : le dossier de dépôt est un lien vers un dossier de root.
+rm -rf -- "$DIR_N"
+comme_nobody ln -s "$WORK/dossier-de-root" "$DIR_N"
+copie_nobody
+[[ "$RC" -eq 0 ]] && intacts && [[ ! -L "$DIR_N" && -d "$DIR_N" ]] &&
+    ok "dossier de dépôt remplacé par un lien : le lien est retiré, rien n'est écrit dans le dossier visé" ||
+    fail "lien à la place du dossier : $RC $(ls -la "$WORK/dossier-de-root") $OUT"
+# c) Pièges posés PENDANT la préparation (trois essais pour chaque façon).
+for mode in liens echange; do
+    for essai in 1 2 3; do
+        comme_nobody bash -c "$RACER" _ "$DIR_N" "$WORK/cible" "$WORK/dossier-de-root" "$mode" &
+        PID_RACER=$!
+        copie_nobody
+        kill "$PID_RACER" 2>/dev/null
+        wait "$PID_RACER" 2>/dev/null
+        if ! intacts; then
+            fail "pendant la préparation ($mode, essai $essai) : $(stat -c '%U %a' "$WORK/cible") $(ls -la "$WORK/dossier-de-root") $OUT"
+            continue 2
+        fi
+        if [[ "$mode" == echange && "$RC" -ne 0 && "$OUT" != *"Relancez la commande"* ]]; then
+            fail "échange du dossier ($essai) : refus sans consigne : $OUT"
+            continue 2
+        fi
+        find "$HOME_N" -mindepth 1 -maxdepth 1 -name 'rendevo-a-copier.*' -exec rm -rf -- {} +
+    done
+    [[ "$mode" == liens ]] && ok "liens posés pendant la préparation : sans effet (3 essais)" ||
+        ok "dossier échangé contre un lien pendant la préparation : refus clair ou sans effet (3 essais)"
+done
+[[ -z "$(find /var/tmp -maxdepth 1 -name 'rendevo-copie.*' -newer "$WORK/cible" 2>/dev/null)" ]] &&
+    ok "aucun dossier de travail laissé dans /var/tmp" || fail "dossier de travail laissé dans /var/tmp"
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then

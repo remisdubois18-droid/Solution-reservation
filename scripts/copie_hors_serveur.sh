@@ -85,12 +85,13 @@ dechiffrer() {
 }
 
 preparer() {
-    local user="$1" home dir stamp phrase backup group
+    local user="$1" home dir stamp phrase backup group gid f
     home="$(getent passwd "$user" | cut -d: -f6)" || die "Compte « $user » inconnu sur ce serveur : indiquez votre identifiant (celui de WinSCP), par exemple --pour gestion."
     # RESCO_COPIE_DESTINATION : autre dossier parent que le dossier personnel (essais automatiques).
     home="${RESCO_COPIE_DESTINATION:-$home}"
     [[ -n "$home" && -d "$home" ]] || die "Le compte « $user » n'a pas de dossier personnel : indiquez un autre compte."
     group="$(id -gn "$user")"
+    gid="$(id -g "$user")"
     phrase="$(phrase_de_passe 1)"
 
     step "Sauvegarde de la base, à l'instant"
@@ -102,19 +103,43 @@ preparer() {
     [[ -f "$backup.sha256" ]] || (cd "$RESCO_BACKUP_DIR" && sha256sum "$(basename "$backup")" >"$(basename "$backup").sha256")
 
     step "Chiffrement des deux fichiers"
-    dir="$home/$COPY_DIR_NAME"
-    rm -rf -- "$dir"
-    install -d -m 0700 -o "$user" -g "$group" "$dir"
+    # Sécurité : le compte choisi est maître de son dossier personnel ; il pourrait y poser, pendant l'opération, un
+    # lien symbolique vers un fichier de root (/etc/shadow…) que root suivrait en écrivant ou en changeant des droits.
+    # Les fichiers sont donc fabriqués, relus et mis à leurs droits dans un dossier temporaire réservé à root (dans
+    # /var/tmp, qui est sur disque : une sauvegarde peut être grosse). Le dossier de dépôt est ensuite créé d'un coup
+    # (mkdir, qui échoue si le nom existe, lien compris) au nom de root, groupe du compte, droits 0750 : le compte lit
+    # et récupère les fichiers avec WinSCP, mais ne peut rien y créer. On y entre (cd -P), on vérifie que c'est bien
+    # lui, et les fichiers y sont déplacés par un chemin relatif : rien ne peut plus être détourné.
+    PREPARE_TMP="$(mktemp -d "${RESCO_COPIE_TMP:-/var/tmp}/rendevo-copie.XXXXXXXX")" ||
+        die "Impossible de créer un dossier de travail dans ${RESCO_COPIE_TMP:-/var/tmp} (disque plein ?) : rien n'a été préparé."
+    trap 'rm -rf -- "$PREPARE_TMP"' EXIT
     stamp="$(date +%Y%m%d-%H%M)"
-    tar -C / -cf - "${RESCO_ETC#/}" | chiffrer "$dir/rendevo-cles-$stamp.chiffre" "$phrase"
+    tar -C / -cf - "${RESCO_ETC#/}" | chiffrer "$PREPARE_TMP/rendevo-cles-$stamp.chiffre" "$phrase"
     tar -C "$(dirname "$backup")" -cf - "$(basename "$backup")" "$(basename "$backup").sha256" |
-        chiffrer "$dir/rendevo-sauvegarde-$stamp.chiffre" "$phrase"
+        chiffrer "$PREPARE_TMP/rendevo-sauvegarde-$stamp.chiffre" "$phrase"
     # Relecture : chaque fichier se déchiffre avec la phrase donnée (sinon rien n'est laissé).
-    for f in "$dir"/*.chiffre; do
-        dechiffrer "$f" "$phrase" | tar -tf - >/dev/null || { rm -rf -- "$dir"; die "Relecture impossible de $(basename "$f") : rien n'a été préparé."; }
+    for f in "$PREPARE_TMP"/*.chiffre; do
+        dechiffrer "$f" "$phrase" | tar -tf - >/dev/null || die "Relecture impossible de $(basename "$f") : rien n'a été préparé. Relancez la commande."
     done
-    chown "$user:$group" "$dir"/*.chiffre
-    chmod 0600 "$dir"/*.chiffre
+    chown "$user:$group" "$PREPARE_TMP"/*.chiffre
+    chmod 0400 "$PREPARE_TMP"/*.chiffre
+
+    dir="$home/$COPY_DIR_NAME"
+    # Dossier d'une copie précédente (ou nom déjà pris) : retiré. rm ne suit pas les liens symboliques.
+    rm -rf -- "$dir"
+    if ! (umask 027 && setpriv --regid "$gid" --clear-groups -- mkdir -- "$dir"); then
+        die "Impossible de créer le dossier $dir (un fichier ou un dossier du même nom vient d'y être posé ?) : rien n'a été préparé. Relancez la commande."
+    fi
+    if ! (
+        cd -P -- "$dir" || exit 1
+        [[ "$(stat -c '%u:%g:%a' .)" == "0:$gid:750" && -z "$(find . -mindepth 1 -maxdepth 1 -print -quit)" ]] || exit 1
+        mv -- "$PREPARE_TMP"/*.chiffre ./
+    ); then
+        rm -rf -- "$dir"
+        die "Le dossier $dir a été modifié pendant la préparation : rien n'a été laissé. Relancez la commande."
+    fi
+    rm -rf -- "$PREPARE_TMP"
+    trap - EXIT
     printf '%s\n' "$dir" >"$PENDING"
 
     cat >&2 <<EOF
