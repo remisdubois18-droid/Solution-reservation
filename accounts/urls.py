@@ -29,6 +29,9 @@ urlpatterns = [
     path("codes-de-secours", views_security.recovery_codes, name="recovery_codes"),
     # Sessions ouvertes de l'agent connecté (accounts/sessions.py) : réservée aux agents connectés.
     path("mes-sessions", views_sessions.my_sessions, name="my_sessions"),
+    # Avertissement avant la déconnexion pour inactivité (resco/js/session.js) : état (sans prolonger), prolongation.
+    path("session/etat", views_sessions.session_status, name="session_status"),
+    path("session/prolonger", views_sessions.session_extend, name="session_extend"),
     path("mot-de-passe-oublie", views.password_reset_request, name="password_reset_request"),
     path("mot-de-passe-oublie/envoye", views.password_reset_sent, name="password_reset_sent"),
     path("reinitialisation/<str:uidb64>/<str:token>/", views.password_reset_confirm, name="password_reset_confirm"),

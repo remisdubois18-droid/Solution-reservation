@@ -1,6 +1,6 @@
 """Intergiciels (middlewares) transverses."""
 
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from django.conf import settings
 from django.contrib.auth import logout
@@ -88,6 +88,42 @@ def idle_limit_seconds():
     return min(max(minutes, IDLE_MINUTES_MIN), IDLE_MINUTES_MAX) * 60
 
 
+def session_time_left(request):
+    """(secondes avant la déconnexion pour inactivité, secondes avant la fin de la durée maximale) pour un agent
+    vraiment connecté, ou None (pas d'agent connecté, ou session sans horodatages : elle n'est pas contrôlée).
+
+    Sert à l'avertissement affiché avant la déconnexion (balise staff_session_timer de core/templatetags/resco.py,
+    script resco/js/session.js, pages d'état et de prolongation de accounts/views_sessions.py)."""
+    user = getattr(request, "user", None)
+    if not (user is not None and user.is_authenticated and request.session.get("mfa_verified") is True):
+        return None
+    login_at, last = request.session.get(SESSION_LOGIN_AT), request.session.get(SESSION_ACTIVITY)
+    if not isinstance(login_at, int) or not isinstance(last, int):
+        return None
+    now = int(timeutils.now().timestamp())
+    return idle_limit_seconds() - (now - last), settings.SESSION_COOKIE_AGE - (now - login_at)
+
+
+def _return_path(request):
+    """Page d'où vient un envoi de formulaire (en-tête Referer du même site, page de l'espace agents), ou None.
+
+    Après une déconnexion pour inactivité, l'agent est ramené à cette page après sa reconnexion (au lieu de l'accueil),
+    et le script de la page y remet sa saisie (resco/js/session.js). La page de connexion revérifie l'adresse
+    (accounts.authentication.safe_next_url)."""
+    referer = request.headers.get("Referer", "")
+    if not referer or len(referer) > 1000:
+        return None
+    parts = urlsplit(referer)
+    if parts.netloc and parts.netloc != request.get_host():
+        return None
+    path = parts.path
+    if not path.startswith("/gestion/") or path.startswith(STAFF_PUBLIC_PREFIXES):
+        return None
+    if any(ord(char) < 32 or ord(char) == 127 for char in path):
+        return None
+    return path
+
+
 class StaffIdleTimeoutMiddleware:
     """Déconnexion automatique de l'espace agents après une période sans activité (par défaut 30 minutes,
     réglable dans les paramètres), et au plus tard SESSION_COOKIE_AGE (8 heures) après la connexion.
@@ -144,10 +180,13 @@ class StaffIdleTimeoutMiddleware:
         request.session[SESSION_EXPIRED] = reason
         request.session[SESSION_EXPIRED_SOURCE] = source
         login_url = login_url_for(source)
-        if request.method != "GET" or path.startswith(STAFF_PUBLIC_PREFIXES):
+        # Envoi d'un formulaire : retour à la page du formulaire (Referer), pas à l'adresse de l'envoi (souvent une
+        # action en POST seulement).
+        back = path if request.method == "GET" else _return_path(request)
+        if back is None or back.startswith(STAFF_PUBLIC_PREFIXES):
             response = redirect(login_url)
         else:
-            response = redirect(f"{login_url}?suite={quote(path, safe='/')}")
+            response = redirect(f"{login_url}?suite={quote(back, safe='/')}")
         response["Cache-Control"] = "no-store"  # comme toute réponse de /gestion/ (StaffAreaMiddleware)
         return response
 

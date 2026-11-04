@@ -1,10 +1,12 @@
 """Balises de gabarits communes (chargées automatiquement dans tous les gabarits)."""
 
 from django import template
+from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.html import format_html
 
 from core import teacher_colors, timeutils
+from core.middleware import SESSION_LOGIN_AT, login_url_for, session_time_left
 
 register = template.Library()
 
@@ -96,3 +98,27 @@ def teacher_colors_stylesheet():
 def teacher_color_class(teacher_id):
     """Classe de la couleur d'un professeur : {{ teacher.pk|teacher_color_class }} → « teacher-color-12 »."""
     return teacher_colors.class_name(teacher_id)
+
+
+@register.simple_tag(takes_context=True)
+def staff_session_timer(context):
+    """Données de l'avertissement avant la déconnexion pour inactivité (script resco/js/session.js) : temps restant,
+    adresses des pages d'état et de prolongation, page de connexion du mode de l'agent. Rien si la session n'est pas
+    contrôlée (voir core.middleware.session_time_left) : le script ne fait alors rien."""
+    request = context.get("request")
+    left = session_time_left(request) if request is not None else None
+    if left is None:
+        return ""
+    idle_left, max_left = left
+    return format_html(
+        '<div id="session-timer" hidden data-idle-left="{}" data-max-left="{}" data-login-at="{}" data-status-url="{}" '
+        'data-extend-url="{}" data-login-url="{}" data-user="{}" data-csrf="{}"></div>',
+        idle_left,
+        max_left,
+        request.session.get(SESSION_LOGIN_AT),
+        reverse("accounts:session_status"),
+        reverse("accounts:session_extend"),
+        login_url_for(getattr(request.user, "auth_source", "")),
+        request.user.pk,
+        get_token(request),
+    )

@@ -6,6 +6,8 @@ Les liens « Mes codes de secours » (double authentification) et « Mes session
 accounts/sessions.py) sont affichés à tous les agents.
 Le lien « Modifier mon mot de passe » n'est affiché qu'aux comptes locaux : le mot de passe
 d'un compte de l'annuaire de la collectivité se change auprès de la DSI.
+Le bloc staff_scripts ajoute l'avertissement avant la déconnexion pour inactivité (resco/js/session.js) ; les pages
+qui redéfinissent le bloc scripts le gardent.
 {% endcomment %}
 {% block header_nav %}
   <a class="nav-reserve" href="{% url 'public:home' %}">Réserver</a>
@@ -19,6 +21,11 @@ d'un compte de l'annuaire de la collectivité se change auprès de la DSI.
     {% csrf_token %}
     <button class="icon-button" type="submit" aria-label="Se déconnecter" title="Se déconnecter">{% icon "logout" %}</button>
   </form>
+{% endblock %}
+{% block staff_scripts %}
+  {# Avertissement avant la déconnexion pour inactivité : données de la session, puis le script. #}
+  {% staff_session_timer %}
+  <script src="{% static 'resco/js/session.js' %}" defer></script>
 {% endblock %}
 {% block content %}
   <div class="page internal-page">
