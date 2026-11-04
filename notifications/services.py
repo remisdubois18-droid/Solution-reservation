@@ -213,9 +213,7 @@ def skip_reason(email, now):
     if email.kind in mail.FAMILY_STATE_KINDS or email.kind == mail.FAMILY_CANCELLED_KIND:
         return _stale_family_reason(email, now)
     if email.kind == mail.TEACHER_EVENT_KIND:
-        if email.booking_id is not None and mail.superseded(email):
-            return mail.SUPERSEDED_REASON
-        return None
+        return _stale_teacher_reason(email, now)
     if email.kind != "family_reminder":
         return None
     booking = email.booking
@@ -243,9 +241,37 @@ def _stale_family_reason(email, now):
         return mail.SUPERSEDED_REASON
     if email.kind != mail.FAMILY_CANCELLED_KIND:
         if booking.status == Booking.Status.CANCELLED:
-            return "Rendez-vous annulé depuis : message périmé, non envoyé."
+            return mail.CANCELLED_BOOKING_REASON
         if booking.starts_at <= now:
             return "Rendez-vous déjà commencé : message périmé, non envoyé."
+    return None
+
+
+def _stale_teacher_reason(email, now):
+    """Notification au professeur devenue fausse depuis sa mise en file (ou None).
+
+    Relecture de bugs-fonctionnels#1 : une annulation en masse ou une annulation par le professeur lui-même
+    n'envoient pas d'e-mail rattaché au rendez-vous qui remplace l'annonce ; un « Nouveau rendez-vous » resté
+    en file pendant une panne (ou remis en file par « Renvoyer ») partait après l'annulation. L'annonce d'un rendez-vous
+    ou de son horaire (mail.TEACHER_SCHEDULE_EVENTS) ne part donc pas si le rendez-vous est annulé, effacé, parti chez
+    un collègue ou déjà commencé ; une annulation et un retrait de l'agenda restent vrais et partent.
+    """
+    booking = email.booking
+    if booking is None:
+        return None  # message détaché de tout rendez-vous : rien à comparer
+    if booking.anonymized_at:
+        return "Rendez-vous effacé : message non envoyé."
+    if mail.superseded(email):
+        return mail.SUPERSEDED_REASON
+    event, teacher_id = mail.teacher_event(email)
+    if event not in mail.TEACHER_SCHEDULE_EVENTS:
+        return None
+    if booking.status == Booking.Status.CANCELLED:
+        return mail.CANCELLED_BOOKING_REASON
+    if teacher_id is not None and booking.teacher_id != teacher_id:
+        return "Rendez-vous déplacé depuis dans l'agenda d'un autre professeur : message périmé, non envoyé."
+    if booking.starts_at <= now:
+        return "Rendez-vous déjà commencé : message périmé, non envoyé."
     return None
 
 

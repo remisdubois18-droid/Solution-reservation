@@ -323,7 +323,7 @@ def notifications(request):
         limited = too_many_actions(request)
         if limited:
             return limited
-        form = NotificationForm(request.POST, domains=domains)
+        form = NotificationForm(request.POST, domains=domains, current_address=teacher.notification_email)
         if form.is_valid():
             data = form.cleaned_data
             previous_address = teacher.notification_email

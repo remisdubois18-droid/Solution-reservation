@@ -449,9 +449,21 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
 
 
 def _apply_cancel(
-    booking, actor, reason, now, notify_family=True, notify_teacher=True, changes=None, hide_reason=False
+    booking,
+    actor,
+    reason,
+    now,
+    notify_family=True,
+    notify_teacher=True,
+    changes=None,
+    hide_reason=False,
+    withdraw_teacher_notices=True,
 ):
-    """Annule un rendez-vous DÉJÀ verrouillé et vérifié (statut, version) : historique, rappels, e-mails."""
+    """Annule un rendez-vous DÉJÀ verrouillé et vérifié (statut, version) : historique, rappels, e-mails.
+
+    `withdraw_teacher_notices` : retirer ici les annonces au professeur encore en file ; l'annulation en masse le fait
+    une seule fois pour tout le lot (une requête au lieu d'une par rendez-vous).
+    """
     if booking.status == Booking.Status.PENDING:
         # Réservation jamais confirmée : l'adresse n'est pas vérifiée et le professeur n'a jamais été prévenu.
         # Personne n'est donc averti, et la demande de confirmation qui n'est pas encore partie est retirée.
@@ -472,6 +484,10 @@ def _apply_cancel(
         _family_email("family_cancelled", booking, f"v{booking.version}", hide_reason=hide_reason)
     if notify_teacher:
         mail.notify_teacher(booking, "cancelled", actor=actor.user)
+    if withdraw_teacher_notices:
+        # Annonce au professeur (« Nouveau rendez-vous », « déplacé ») encore en file : elle ne part plus, même quand
+        # aucun e-mail d'annulation ne la remplace (professeur auteur de l'annulation, effacement…).
+        mail.cancel_teacher_schedule_notices([booking.pk])
     return booking
 
 
@@ -605,7 +621,9 @@ def cancel_many(
     - Pour chaque rendez-vous : historique (avec le numéro de l'opération), liens personnels révoqués, e-mails
       encore en attente pour la famille annulés (confirmation, rappel…), e-mail d'annulation seulement si
       `notify_family` (sans citer le motif si `hide_reason`). Les professeurs ne reçoivent pas un e-mail par
-      rendez-vous : la vue leur envoie un seul message récapitulatif (voir notify_teachers_of_bulk).
+      rendez-vous : la vue leur envoie un seul message récapitulatif (voir notify_teachers_of_bulk). Leurs annonces
+      encore en file pour ces rendez-vous (« Nouveau rendez-vous », « déplacé ») sont retirées, une fois par lot :
+      elles ne partent pas après le récapitulatif.
     """
     now = now or timeutils.now()
     allowed = set(allowed_teacher_ids)
@@ -644,9 +662,12 @@ def cancel_many(
                     notify_teacher=False,
                     hide_reason=hide_reason,
                     changes=changes,
+                    withdraw_teacher_notices=False,
                 )
                 if tokens.revoke_links(booking):
                     record_event(booking, actor, BookingEvent.Action.LINK_REVOKED, changes)
+            # Annonces aux professeurs encore en file pour ces rendez-vous : le récapitulatif ne les remplace pas.
+            mail.cancel_teacher_schedule_notices(ids)
         cancelled.extend(ids)
         if on_batch is not None:
             on_batch(ids)

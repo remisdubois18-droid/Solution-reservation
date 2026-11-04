@@ -361,10 +361,13 @@ class NotificationForm(ErrorSummaryMixin, forms.Form):
         help_text="Heure de Paris.",
     )
 
-    def __init__(self, *args, domains=(), **kwargs):
+    def __init__(self, *args, domains=(), current_address="", **kwargs):
         super().__init__(*args, **kwargs)
         # Domaines acceptés par le conservatoire (réglage de l'administrateur ; vide : toutes les adresses).
         self.domains = list(domains)
+        # Adresse déjà enregistrée : gardée telle quelle, elle n'empêche pas de changer les autres réglages (par exemple
+        # couper les e-mails) ; la page signale qu'elle ne reçoit rien si elle est hors des domaines.
+        self.current_address = (current_address or "").strip().lower()
         if self.domains:
             self.fields["notification_email"].help_text = (
                 "Les messages sont envoyés à cette adresse. Elle doit se terminer par "
@@ -373,6 +376,8 @@ class NotificationForm(ErrorSummaryMixin, forms.Form):
 
     def clean_notification_email(self):
         address = (self.cleaned_data.get("notification_email") or "").strip()
+        if address and address.lower() == self.current_address:
+            return address
         if address and not mail.domain_allowed(address, self.domains):
             raise forms.ValidationError(
                 "Cette adresse n'est pas acceptée pour recevoir les noms des élèves. Indiquez votre adresse de la "

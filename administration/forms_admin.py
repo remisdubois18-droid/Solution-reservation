@@ -779,8 +779,16 @@ class TeacherForm(AccessibleFormMixin, forms.ModelForm):
         return name
 
     def clean_notification_email(self):
-        """Adresse hors des domaines autorisés (Paramètres) refusée : les e-mails citent le nom des élèves."""
+        """Adresse hors des domaines autorisés (Paramètres) refusée : les e-mails citent le nom des élèves.
+
+        Seule une adresse saisie ou modifiée est contrôlée. Une adresse déjà enregistrée avant le réglage des domaines
+        n'empêche pas d'enregistrer les autres champs (nom, couleur, durée) : rien ne lui est envoyé, et la fiche le
+        signale au-dessus du champ (relecture de rgpd-donnees#1).
+        """
         address = (self.cleaned_data.get("notification_email") or "").strip()
+        stored = (self.instance.notification_email or "") if self.instance.pk else ""
+        if address and address.lower() == stored.strip().lower():
+            return address
         domains = mail_service.notification_domains()
         if address and not mail_service.domain_allowed(address, domains):
             raise ValidationError(
@@ -1136,12 +1144,12 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ),
             "notification_domains": (
                 "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Indiquez le domaine de la "
-                "messagerie de la collectivité (par exemple montlucon.fr), un par ligne : seules les adresses qui "
-                "s'y terminent (sous-domaines compris) recevront ces e-mails, et un professeur ne pourra pas en "
-                "choisir une autre. Laissez vide pour accepter toutes les adresses, y compris une messagerie "
-                "personnelle : la page «\u00a0Confidentialité\u00a0» affirme pourtant que les données ne sont pas "
-                "transmises à des tiers ni hors de l'Union européenne. À décider avec le délégué à la protection des "
-                "données."
+                "messagerie de la collectivité (par exemple montlucon.fr), un par ligne ou séparés par des virgules : "
+                "seules les adresses qui s'y terminent (sous-domaines compris) recevront ces e-mails, et un professeur "
+                "ne pourra pas en choisir une autre. Laissez vide pour accepter toutes les adresses, y compris une "
+                "messagerie personnelle : la page «\u00a0Confidentialité\u00a0» affirme pourtant que les données ne "
+                "sont pas transmises à des tiers ni hors de l'Union européenne. À décider avec le délégué à la "
+                "protection des données."
             ),
         }
         widgets = {
@@ -1217,23 +1225,28 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         return self.cleaned_data["privacy_notice"].strip()
 
     def clean_notification_domains(self):
-        """Un domaine par ligne : « montlucon.fr » ou « @montlucon.fr », accents permis ; doublons retirés."""
+        """Un domaine par ligne : « montlucon.fr » ou « @montlucon.fr », accents permis ; doublons retirés.
+
+        Plusieurs domaines sur une ligne, séparés par des virgules, des points-virgules ou des espaces (« montlucon.fr,
+        agglo.fr »), sont aussi acceptés : ils sont enregistrés un par ligne.
+        """
         domains = []
         problems = []
         for number, line in enumerate(self.cleaned_data["notification_domains"].splitlines(), start=1):
-            if not line.strip():
-                continue
-            if mail_service.normalize_domain(line) is None:
-                shown = line.strip()[:60]
-                problems.append(f"Ligne {number}{NBSP}: «{NBSP}{shown}{NBSP}» n'est pas un nom de domaine.")
-                continue
-            domain = line.strip().lstrip("@").strip().rstrip(".").lower()
-            if domain not in domains:
-                domains.append(domain)
+            for item in re.split(r"[,;\s]+", line):
+                if not item.strip():
+                    continue
+                if mail_service.normalize_domain(item) is None:
+                    shown = item.strip()[:60]
+                    problems.append(f"Ligne {number}{NBSP}: «{NBSP}{shown}{NBSP}» n'est pas un nom de domaine.")
+                    continue
+                domain = item.strip().lstrip("@").strip().rstrip(".").lower()
+                if domain not in domains:
+                    domains.append(domain)
         if problems:
             problems.append(
-                "Écrivez un domaine par ligne, sans adresse ni espace, par exemple montlucon.fr ou "
-                "agglo-montlucon.fr."
+                "Écrivez seulement des noms de domaine, sans adresse ni «\u00a0https://\u00a0», un par ligne, par "
+                "exemple montlucon.fr ou agglo-montlucon.fr."
             )
             raise ValidationError(problems)
         if len(domains) > MAX_ORIGINS:

@@ -12,6 +12,7 @@ Règles communes à toutes les vues de ce fichier :
 
 import datetime as dt
 import re
+from collections import Counter
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -623,11 +624,18 @@ def user_deactivate(request, pk):
         return redirect(edit_url)
     points = ["Vous pourrez le réactiver à tout moment.", "Les sessions déjà ouvertes sont refusées aussitôt."]
     teacher = account.teacher
-    if teacher is not None and teacher.notification_email and mail_service.teacher_has_left(teacher, account.pk):
+    if (
+        teacher is not None
+        and teacher.notification_email
+        and account.role == Role.PROFESSOR
+        and mail_service.teacher_has_left(teacher, account.pk)
+    ):
         # Audit rgpd-donnees#1 : après le départ d'un professeur, les noms des élèves ne partent plus vers son adresse.
+        # Seul un compte Professeur compte (mail_service.teacher_has_left) : désactiver un gestionnaire rattaché « par
+        # commodité » ne coupe pas les notifications du professeur, et la page n'en dit rien.
         points.append(
             f"{teacher.display_name} ne recevra plus aucun e-mail de notification (rendez-vous pris, déplacés ou "
-            "annulés, récapitulatif) tant qu'aucun compte qui lui est rattaché n'est actif."
+            "annulés, récapitulatif) tant que son compte Professeur n'est pas réactivé."
         )
     return confirmation_page(
         request,
@@ -1223,8 +1231,9 @@ def notification_block(teacher):
         )
     if mail_service.teacher_has_left(teacher):
         return (
-            "Aucun e-mail n'est envoyé à ce professeur\u00a0: tous les comptes qui lui sont rattachés sont désactivés. "
-            "Réactivez son compte s'il reprend ses rendez-vous."
+            "Aucun e-mail n'est envoyé à ce professeur\u00a0: son compte Professeur est désactivé. S'il reprend ses "
+            "rendez-vous, réactivez ce compte (section «\u00a0Compte de l'espace agents\u00a0», plus bas, bouton "
+            "«\u00a0Voir le compte\u00a0»)."
         )
     return ""
 
@@ -1558,7 +1567,24 @@ def site_settings(request):
         "Ces réglages s'appliquent aussitôt à tout le site\u00a0: réservation, e-mails, conservation des données.",
         form=form,
         refused_teachers=teachers_with_refused_address(),
+        domains_in_use=notification_domains_in_use(),
     )
+
+
+def notification_domains_in_use():
+    """Domaines des adresses de notification des professeurs et leur nombre, tant que le réglage des domaines est vide.
+
+    Relecture de rgpd-donnees#1 : le réglage reste vide par défaut (comportement gardé) ; l'administrateur voit vers
+    quelles messageries partent aujourd'hui les noms des élèves pour décider, avec le délégué à la protection des
+    données, du domaine à autoriser. Liste vide quand le réglage est rempli (la page liste alors les adresses refusées).
+    """
+    if mail_service.notification_domains():
+        return []
+    counts = Counter(
+        address.strip().rpartition("@")[2].lower()
+        for address in Teacher.objects.exclude(notification_email="").values_list("notification_email", flat=True)
+    )
+    return [{"domain": domain, "count": count} for domain, count in sorted(counts.items(), key=lambda i: (-i[1], i[0]))]
 
 
 def teachers_with_refused_address():
@@ -1783,9 +1809,9 @@ def requeuable(now):
 def requeue(queryset, now):
     """Remet les messages dans la file pour un envoi au prochain passage (minuteur : chaque minute), avec un
     compteur d'essais remis à zéro. Les messages devenus inutiles ou faux (rappel, confirmation, déplacement ou
-    nouveau lien d'un rendez-vous passé ou annulé, message remplacé par un plus récent sur le même rendez-vous,
-    adresse corrigée depuis, demande de confirmation périmée, adresse anonymisée) seront annulés à ce moment-là
-    (notifications.services.skip_reason)."""
+    nouveau lien d'un rendez-vous passé ou annulé, annonce au professeur d'un rendez-vous passé, annulé ou repris
+    par un collègue, message remplacé par un plus récent sur le même rendez-vous, adresse corrigée depuis, demande
+    de confirmation périmée, adresse anonymisée) seront annulés à ce moment-là (notifications.services.skip_reason)."""
     return queryset.filter(requeuable(now)).update(status=OutboundEmail.Status.PENDING, attempts=0, next_attempt_at=now)
 
 
@@ -1846,9 +1872,10 @@ def mail_retry_all(request):
         reverse("administration:mail"),
         points=[
             "Les messages devenus inutiles ou faux ne partiront pas\u00a0: rappel, confirmation, déplacement ou "
-            "nouveau lien d'un rendez-vous passé ou annulé, message remplacé par un plus récent sur le même "
-            "rendez-vous, message pour une adresse de famille corrigée depuis, demande de confirmation périmée. Ils "
-            "sont annulés automatiquement.",
+            "nouveau lien d'un rendez-vous passé ou annulé, avis «\u00a0nouveau rendez-vous\u00a0» ou "
+            "«\u00a0déplacé\u00a0» à un professeur pour un rendez-vous passé, annulé ou repris par un collègue, "
+            "message remplacé par un plus récent sur le même rendez-vous, message pour une adresse de famille "
+            "corrigée depuis, demande de confirmation périmée. Ils sont annulés automatiquement.",
             "Les autres partiront même s'ils sont anciens (par exemple un lien de mot de passe expiré)\u00a0: annulez "
             "d'abord ceux qui ne servent plus, depuis la liste.",
         ],

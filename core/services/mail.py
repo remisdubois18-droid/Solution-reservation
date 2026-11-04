@@ -12,8 +12,13 @@ avant un plus ancien. Deux règles empêchent qu'une famille (ou un professeur) 
 faux (« confirmé » après « annulé », ancien horaire après le nouveau) :
 - à la mise en file d'un message qui décrit l'état d'un rendez-vous, les messages plus anciens du même rendez-vous
   qu'il rend faux et qui ne sont pas encore partis sont annulés (`supersede`, `SUPERSEDES`) ;
-- à l'envoi, notifications.services.skip_reason revérifie (rendez-vous annulé ou passé, message plus récent, adresse
-  corrigée) : cela couvre aussi « Renvoyer » et « Tout renvoyer » de l'administration.
+- à l'envoi, notifications.services.skip_reason revérifie (rendez-vous annulé, effacé ou commencé, message plus
+  récent, adresse corrigée ; pour un professeur, rendez-vous parti chez un collègue) : cela couvre aussi « Renvoyer »
+  et « Tout renvoyer » de l'administration. Côté professeur, cette revérification vaut pour les messages qui annoncent
+  le rendez-vous ou son horaire (`TEACHER_SCHEDULE_EVENTS`) ; une annulation et un retrait de l'agenda restent vrais.
+  À l'annulation d'un rendez-vous, ces annonces pas encore parties sont retirées tout de suite, même quand le
+  professeur n'est pas prévenu de l'annulation par un e-mail rattaché au rendez-vous (il en est l'auteur ; annulation
+  en masse : un seul récapitulatif, détaché du rendez-vous) : `cancel_teacher_schedule_notices`.
 
 Texte effacé (audit rgpd-donnees#2)
 -----------------------------------
@@ -42,6 +47,14 @@ UNSENT_STATUSES = (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
 FAMILY_STATE_KINDS = ("family_confirmation", "family_moved", "family_new_link")
 FAMILY_CANCELLED_KIND = "family_cancelled"
 TEACHER_EVENT_KIND = "teacher_event"
+# Notifications au professeur qui annoncent un rendez-vous de son agenda ou son horaire : fausses dès que le rendez-vous
+# est annulé, effacé, parti chez un collègue ou commencé. « cancelled » et « moved_out » restent vraies.
+TEACHER_SCHEDULE_EVENTS = ("created", "moved", "moved_in")
+# Notifications qui annoncent au professeur un rendez-vous qu'il ne connaissait pas encore.
+TEACHER_ANNOUNCEMENT_EVENTS = ("created", "moved_in")
+# Clé d'une notification au professeur : « teacher:<événement>:<rendez-vous>:<professeur>:v<n> » (sans professeur
+# avant la correction du déplacement vers un collègue).
+_TEACHER_KEY = re.compile(r"teacher:(?P<event>[a-z_]+):(?P<booking>\d+):(?:(?P<teacher>\d+):)?v\d+")
 
 # Pour chaque type de message : les types de messages plus anciens, sur le même rendez-vous, qu'il rend faux.
 # Une annulation n'est jamais remplacée (un rendez-vous annulé ne redevient pas actif).
@@ -55,6 +68,19 @@ SUPERSEDES = {
 
 SUPERSEDED_REASON = "Un message plus récent sur ce rendez-vous le remplace : non envoyé."
 ADDRESS_CHANGED_REASON = "Adresse de la famille corrigée depuis : non envoyé à l'ancienne adresse."
+CANCELLED_BOOKING_REASON = "Rendez-vous annulé depuis : message périmé, non envoyé."
+
+
+def teacher_event(email):
+    """(événement, identifiant du professeur) lus dans la clé d'une notification au professeur.
+
+    (None, None) pour une clé d'une autre forme ; identifiant None pour une clé ancienne, sans professeur.
+    """
+    match = _TEACHER_KEY.fullmatch(email.dedupe_key or "")
+    if match is None:
+        return None, None
+    teacher = match.group("teacher")
+    return match.group("event"), int(teacher) if teacher else None
 
 
 def superseding_kinds(kind):
@@ -154,6 +180,34 @@ def supersede(email):
     return cancel_unsent(older.filter(pk__lt=email.pk), SUPERSEDED_REASON)
 
 
+def _teacher_notices(booking_id, teacher_id, events):
+    """Notifications de ce professeur sur ce rendez-vous pour ces événements (clé avec ou sans professeur)."""
+    pattern = "|".join(re.escape(event) for event in events)
+    return OutboundEmail.objects.filter(
+        booking_id=booking_id,
+        kind=TEACHER_EVENT_KIND,
+        dedupe_key__regex=rf"^teacher:({pattern}):{booking_id}:({teacher_id}:)?v[0-9]+$",
+    )
+
+
+def cancel_teacher_schedule_notices(booking_ids, reason=CANCELLED_BOOKING_REASON):
+    """Retire les annonces au professeur (nouveau rendez-vous, déplacement) pas encore parties de rendez-vous annulés.
+
+    Appelée à chaque annulation (core.services.booking : _apply_cancel, et une seule fois par lot pour l'annulation en
+    masse) : un « Nouveau rendez-vous » resté en file pendant une panne ne part pas après l'annulation, même quand
+    aucun e-mail d'annulation ne le remplace (le professeur a annulé lui-même, annulation en masse prévenue par un seul
+    récapitulatif, professeur qui ne reçoit plus d'e-mail à chaque événement). Le retrait vers un collègue
+    (« moved_out ») et l'annulation restent.
+    """
+    pattern = "|".join(TEACHER_SCHEDULE_EVENTS)
+    notices = OutboundEmail.objects.filter(
+        booking_id__in=list(booking_ids),
+        kind=TEACHER_EVENT_KIND,
+        dedupe_key__regex=rf"^teacher:({pattern}):[0-9]+:",
+    )
+    return cancel_unsent(notices, reason)
+
+
 def superseded(email):
     """Vrai si un message plus récent du même rendez-vous rend `email` faux (qu'il soit parti, en file ou annulé)."""
     if email.booking_id is None:
@@ -218,26 +272,27 @@ def domains_label(domains):
 
 
 def teacher_has_left(teacher, deactivating=None):
-    """Vrai si les comptes de l'espace agents rattachés à ce professeur sont tous désactivés (départ).
+    """Vrai si ce professeur a des comptes Professeur et qu'ils sont tous désactivés (départ).
 
-    On regarde d'abord les comptes Professeur rattachés (le compte du professeur lui-même) ; à défaut, tous les comptes
-    rattachés. Un professeur sans aucun compte (adresse renseignée par l'administrateur) reste prévenu.
+    Seul un compte au rôle Professeur représente le professeur (même règle que `is_author`). Un gestionnaire ou un
+    administrateur rattaché « par commodité » ne compte pas : son départ ne coupe pas les notifications du professeur.
+    Un professeur sans compte Professeur (adresse renseignée par l'administrateur) reste donc prévenu.
     `deactivating` : compte compté comme désactivé (page de confirmation de la désactivation, avant d'agir).
     """
     states = [
-        (role, active and pk != deactivating)
-        for pk, role, active in StaffUser.objects.filter(teacher=teacher).values_list("pk", "role", "is_active")
+        active and pk != deactivating
+        for pk, active in StaffUser.objects.filter(teacher=teacher, role=StaffUser.Role.PROFESSOR).values_list(
+            "pk", "is_active"
+        )
     ]
-    own = [active for role, active in states if role == StaffUser.Role.PROFESSOR]
-    considered = own or [active for _, active in states]
-    return bool(considered) and not any(considered)
+    return bool(states) and not any(states)
 
 
 def teacher_address(teacher, site=None):
     """Adresse où envoyer un e-mail à ce professeur, ou "" si rien ne doit partir.
 
     Rien ne part sans adresse, vers une adresse hors des domaines autorisés (réglage de l'administrateur), ni après
-    le départ du professeur (tous ses comptes désactivés).
+    le départ du professeur (tous ses comptes Professeur désactivés).
     """
     address = teacher.notification_email
     if not address or not domain_allowed(address, notification_domains(site)) or teacher_has_left(teacher):
@@ -272,9 +327,31 @@ def notify_teacher(booking, event, actor=None, extra=None, teacher=None):
     address = teacher_address(teacher)
     if not address:
         return None
+    if event == "moved":
+        # Le professeur n'a pas encore reçu l'annonce de ce rendez-vous (panne, deux déplacements de suite) : un
+        # « déplacé » lui parlerait d'un ancien horaire qu'il n'a jamais connu. Il reçoit l'annonce, au nouvel horaire,
+        # qui remplace l'ancienne (supersede, plus bas).
+        event = _unsent_announcement(booking, teacher, address) or event
     context = booking_context(booking, event=event, **(extra or {}))
     context["teacher"] = teacher
     key = f"teacher:{event}:{booking.pk}:{teacher.pk}:v{booking.version}"
     email = enqueue(TEACHER_EVENT_KIND, address, context, key, booking=booking)
     supersede(email)
     return email
+
+
+def _unsent_announcement(booking, teacher, address):
+    """Événement (« created », « moved_in ») de l'annonce de ce rendez-vous à ce professeur pas encore partie, ou None.
+
+    Même destinataire que `supersede` (même adresse, même professeur) : une annonce partie vers une autre adresse n'est
+    pas remplacée, le professeur la reçoit et le « déplacé » qui suit reste juste.
+    """
+    key = (
+        _teacher_notices(booking.pk, teacher.pk, TEACHER_ANNOUNCEMENT_EVENTS)
+        .filter(to_address__iexact=address, status__in=UNSENT_STATUSES)
+        .exclude(body_text__in=ERASED_BODIES)
+        .order_by("-pk")
+        .values_list("dedupe_key", flat=True)
+        .first()
+    )
+    return _TEACHER_KEY.fullmatch(key).group("event") if key else None

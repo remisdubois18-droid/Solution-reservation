@@ -16,6 +16,12 @@
             <ul>{% for item in refused_teachers %}<li><a href="{{ item.url }}">{{ item.teacher.display_name }}</a></li>{% endfor %}</ul>
           </div>
         {% endif %}
+        {% if group.id == "rgpd" and domains_in_use %}
+          <div class="form-note" role="note">
+            <p>Domaines des adresses de notification des professeurs enregistrées aujourd'hui (nombre de professeurs)&nbsp;: {% for item in domains_in_use %}<strong>{{ item.domain }}</strong>&nbsp;: {{ item.count }}{% if not forloop.last %}&nbsp;; {% endif %}{% endfor %}.</p>
+            <p>Les e-mails aux professeurs citent le nom des élèves. Pour qu'ils ne partent que vers la messagerie de la collectivité, indiquez son domaine dans le champ ci-dessus.</p>
+          </div>
+        {% endif %}
         {% if group.id == "integration" %}
           <p class="form-note">Pour obtenir le code à coller dans l'autre site, ouvrez la page <a href="{% url 'administration:embed' %}">Intégration</a>.</p>
         {% endif %}

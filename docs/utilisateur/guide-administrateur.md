@@ -72,7 +72,7 @@ Administration → **Paramètres**.
 | Conservation des journaux (mois) | 12 | À valider avec le DPO. |
 | Conservation du journal des consultations (mois) | 12 (de 1 à 60 ; vide = 12) | **À valider avec le DPO.** Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles (§7.3). |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
-| Domaines autorisés pour les adresses de notification des professeurs, section « Information des personnes (RGPD) » | Vide (toutes les adresses acceptées) ; conseillé : le domaine de la messagerie de la collectivité, par exemple `montlucon.fr` | **À décider avec le DPO.** Les e-mails aux professeurs citent le nom et l'instrument des élèves. Rempli, seules les adresses qui se terminent par un de ces domaines (sous-domaines compris) reçoivent ces e-mails, et un professeur ne peut plus en choisir une autre dans « Mes notifications ». Une adresse déjà enregistrée hors de la liste ne reçoit plus rien : la section liste ces professeurs, avec un lien vers leur fiche. |
+| Domaines autorisés pour les adresses de notification des professeurs, section « Information des personnes (RGPD) » | Vide (toutes les adresses acceptées) ; conseillé : le domaine de la messagerie de la collectivité, par exemple `montlucon.fr` | **À décider avec le DPO.** Les e-mails aux professeurs citent le nom et l'instrument des élèves. Rempli, seules les adresses qui se terminent par un de ces domaines (sous-domaines compris) reçoivent ces e-mails, et un professeur ne peut plus en choisir une autre dans « Mes notifications ». Une adresse déjà enregistrée hors de la liste ne reçoit plus rien : la section liste ces professeurs, avec un lien vers leur fiche. Tant que le réglage est vide, la section indique les domaines des adresses de notification enregistrées et leur nombre, pour vous aider à décider. |
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard. Paragraphes séparés par une ligne vide. |
 | Exiger la confirmation par e-mail des réservations en ligne | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
 | Délai de confirmation (minutes) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
@@ -108,8 +108,10 @@ Administration → **Professeurs** → **Ajouter un professeur**. Quatre groupes
 - **Notifications** : adresse e-mail de notification (laissée vide à l'ajout : celle du compte est reprise, si elle
   est dans les domaines autorisés des paramètres) (sans adresse, aucun e-mail n'est envoyé au professeur), « Un
   e-mail à chaque rendez-vous pris, déplacé ou annulé », « Un récapitulatif quotidien » et son heure. Aucun e-mail ne
-  part vers une adresse hors des domaines autorisés, ni après le départ du professeur (tous les comptes qui lui sont
-  rattachés désactivés) : la fiche le signale. Quand un professeur change lui-même son adresse, le journal de
+  part vers une adresse hors des domaines autorisés, ni après le départ du professeur (son compte Professeur
+  désactivé) : la fiche le signale. Un professeur sans compte Professeur reste prévenu, même si le compte d'un
+  gestionnaire qui lui est rattaché est désactivé. Une adresse déjà enregistrée hors des domaines autorisés n'empêche
+  pas d'enregistrer les autres champs de la fiche. Quand un professeur change lui-même son adresse, le journal de
   sécurité garde le domaine de la nouvelle adresse.
 
 **Passer de 1 à plusieurs professeurs** ne demande rien d'autre que d'ajouter ces fiches (EF-21).
