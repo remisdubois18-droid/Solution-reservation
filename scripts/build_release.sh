@@ -27,6 +27,17 @@
 #     scripts/build_release.sh --allow-dirty   inclut aussi les fichiers non validés (essais)
 #     scripts/build_release.sh --output /dossier
 #     scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison    construction signée
+#     scripts/build_release.sh --sans-audit    construit même si pip-audit signale des failles (en connaissance de
+#                                              cause : à noter dans le CHANGELOG)
+#
+# Failles connues : les bibliothèques livrées sont passées à pip-audit (requirements-dev.txt ; il faut Internet). Une
+# faille connue arrête la construction ; pip-audit absent : simple avertissement (lancez-le alors à la main :
+# pip-audit -r requirements.txt --require-hashes --disable-pip).
+#
+# Authenticité du kit : à la fin, l'empreinte SHA-256 de l'archive d'installation est affichée bien en vue, en groupes
+# de 4 caractères. Communiquez-la à l'installateur PAR UN AUTRE CANAL que le kit (téléphone, SMS) : il la compare à
+# celle que calcule son serveur avant d'installer (guide d'installation simple). SHA256SUMS, rangé dans le même kit,
+# ne prouve rien si le kit a été modifié en chemin.
 #
 # Signature (facultative) : avec --cle-signature FICHIER (ou la variable RESCO_SIGNING_KEY), SHA256SUMS
 # est signé avec « ssh-keygen -Y sign » : celui de dist/ (dist/SHA256SUMS.sig, vérifié par la DSI avant
@@ -58,12 +69,17 @@ usage() {
 }
 
 ALLOW_DIRTY=0
+SKIP_AUDIT=0
 OUTPUT_DIR="$REPO_DIR/dist"
 SIGNING_KEY="${RESCO_SIGNING_KEY:-}"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-dirty)
             ALLOW_DIRTY=1
+            shift
+            ;;
+        --sans-audit)
+            SKIP_AUDIT=1
             shift
             ;;
         --output)
@@ -287,6 +303,16 @@ print(
 )
 PYEOF
 
+# --- 2 bis. Failles connues des bibliothèques livrées (pip-audit) -------------------------------------
+step "Failles connues des bibliothèques livrées (pip-audit)"
+if [[ "$SKIP_AUDIT" == "1" ]]; then
+    log_warn "Contrôle des failles connues SAUTÉ à votre demande (--sans-audit) : notez-le dans le CHANGELOG de la version."
+elif ! "$PYTHON" -c 'import pip_audit' >/dev/null 2>&1; then
+    log_warn "pip-audit est introuvable (outils de développement : pip install -r requirements-dev.txt) : failles connues NON vérifiées. Lancez à la main : pip-audit -r requirements.txt --require-hashes --disable-pip"
+elif ! "$PYTHON" -m pip_audit -r requirements.txt --require-hashes --disable-pip; then
+    die "pip-audit signale des failles connues dans les bibliothèques livrées (liste ci-dessus), ou n'a pas pu interroger la base des avis (Internet ?). Montez la version corrigée (requirements.in, puis pip-compile, voir l'en-tête de requirements.txt), ou, en connaissance de cause, relancez avec --sans-audit."
+fi
+
 # --- 3. Essai d'installation hors ligne, comme sur le serveur -----------------------------------
 step "Essai d'installation sans Internet (pip install --no-index)"
 if "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)'; then
@@ -368,3 +394,18 @@ else
     log_warn "Archives NON signées : fournissez --cle-signature pour une livraison (docs/exploitation/signature.md)."
 fi
 cat "$OUTPUT_DIR/SHA256SUMS"
+
+# Empreinte à transmettre par un autre canal que le kit : en groupes de 4 caractères, plus faciles à lire au téléphone.
+FINGERPRINT_GROUPS="$(sha256sum "$OUTPUT_DIR/$NAME.tar.gz" | cut -c1-64 | fold -w 4 | paste -sd ' ')"
+cat >&2 <<EOF
+
+======================================================================================================================
+ À DONNER À L'INSTALLATEUR PAR UN AUTRE CANAL QUE LE KIT (téléphone, SMS, courrier ; jamais dans le même envoi) :
+ empreinte SHA-256 de $NAME.tar.gz
+
+     $FINGERPRINT_GROUPS
+
+ Avant d'installer, il compare chaque groupe à ce qu'affiche son serveur (guide d'installation simple). Un kit modifié
+ en chemin aurait une autre empreinte ; SHA256SUMS, rangé dans le même kit, ne le montrerait pas.
+======================================================================================================================
+EOF
