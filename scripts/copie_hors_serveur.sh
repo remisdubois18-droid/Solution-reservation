@@ -92,6 +92,7 @@ preparer() {
     [[ -n "$home" && -d "$home" ]] || die "Le compte « $user » n'a pas de dossier personnel : indiquez un autre compte."
     group="$(id -gn "$user")"
     gid="$(id -g "$user")"
+    require_command setpriv
     phrase="$(phrase_de_passe 1)"
 
     step "Sauvegarde de la base, à l'instant"
