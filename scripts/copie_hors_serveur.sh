@@ -85,14 +85,13 @@ dechiffrer() {
 }
 
 preparer() {
-    local user="$1" home dir stamp phrase backup group gid f
+    local user="$1" home home_id dir stamp phrase backup group gid f rc
     home="$(getent passwd "$user" | cut -d: -f6)" || die "Compte « $user » inconnu sur ce serveur : indiquez votre identifiant (celui de WinSCP), par exemple --pour gestion."
     # RESCO_COPIE_DESTINATION : autre dossier parent que le dossier personnel (essais automatiques).
     home="${RESCO_COPIE_DESTINATION:-$home}"
     [[ -n "$home" && -d "$home" ]] || die "Le compte « $user » n'a pas de dossier personnel : indiquez un autre compte."
     group="$(id -gn "$user")"
     gid="$(id -g "$user")"
-    require_command setpriv
     phrase="$(phrase_de_passe 1)"
 
     step "Sauvegarde de la base, à l'instant"
@@ -108,9 +107,13 @@ preparer() {
     # lien symbolique vers un fichier de root (/etc/shadow…) que root suivrait en écrivant ou en changeant des droits.
     # Les fichiers sont donc fabriqués, relus et mis à leurs droits dans un dossier temporaire réservé à root (dans
     # /var/tmp, qui est sur disque : une sauvegarde peut être grosse). Le dossier de dépôt est ensuite créé d'un coup
-    # (mkdir, qui échoue si le nom existe, lien compris) au nom de root, groupe du compte, droits 0750 : le compte lit
-    # et récupère les fichiers avec WinSCP, mais ne peut rien y créer. On y entre (cd -P), on vérifie que c'est bien
-    # lui, et les fichiers y sont déplacés par un chemin relatif : rien ne peut plus être détourné.
+    # par root, fermé à tous (mkdir -m 0700, qui échoue si le nom existe, lien compris). On y entre (cd -P) et on
+    # vérifie que c'est bien lui : à root, vide, rangé directement dans le dossier personnel (le compte a pu, entre
+    # les deux, l'échanger contre un lien vers un autre dossier vide de root). Puis on lui donne, en agissant sur
+    # « . » (l'inode vérifié, sans suivre aucun chemin du compte), le groupe du compte et les droits 0750, quels que
+    # soient ceux hérités du dossier personnel (bit setgid, ACL par défaut posée par la DSI) : le compte lit et
+    # récupère les fichiers avec WinSCP, mais ne peut rien y créer. Les fichiers y sont enfin déplacés par un chemin
+    # relatif : rien ne peut plus être détourné.
     PREPARE_TMP="$(mktemp -d "${RESCO_COPIE_TMP:-/var/tmp}/rendevo-copie.XXXXXXXX")" ||
         die "Impossible de créer un dossier de travail dans ${RESCO_COPIE_TMP:-/var/tmp} (disque plein ?) : rien n'a été préparé."
     trap 'rm -rf -- "$PREPARE_TMP"' EXIT
@@ -126,18 +129,34 @@ preparer() {
     chmod 0400 "$PREPARE_TMP"/*.chiffre
 
     dir="$home/$COPY_DIR_NAME"
+    # Le dossier personnel lui-même ne peut pas être échangé par le compte (son dossier parent est à root).
+    home_id="$(stat -L -c '%d:%i' -- "$home")"
     # Dossier d'une copie précédente (ou nom déjà pris) : retiré. rm ne suit pas les liens symboliques.
     rm -rf -- "$dir"
-    if ! (umask 027 && setpriv --regid "$gid" --clear-groups -- mkdir -- "$dir"); then
-        die "Impossible de créer le dossier $dir (un fichier ou un dossier du même nom vient d'y être posé ?) : rien n'a été préparé. Relancez la commande."
+    if ! (umask 077 && mkdir -m 0700 -- "$dir"); then
+        die "Impossible de créer le dossier $dir (raison ci-dessus) : rien n'a été préparé. Relancez la commande ; si le refus revient, indiquez un autre compte avec --pour."
     fi
-    if ! (
+    # Codes de sortie : 1 = dossier échangé ou modifié, 2 = droits impossibles à poser, 3 = dépôt des fichiers impossible.
+    rc=0
+    (
         cd -P -- "$dir" || exit 1
-        [[ "$(stat -c '%u:%g:%a' .)" == "0:$gid:750" && -z "$(find . -mindepth 1 -maxdepth 1 -print -quit)" ]] || exit 1
-        mv -- "$PREPARE_TMP"/*.chiffre ./
-    ); then
+        [[ "$(stat -c '%u' .)" == 0 && "$(stat -c '%d:%i' ..)" == "$home_id" &&
+            -z "$(find . -mindepth 1 -maxdepth 1 -print -quit)" ]] || exit 1
+        # ACL retirée d'abord (setfacl -b redonne au groupe ses droits d'origine), droits posés ensuite. Sans setfacl,
+        # l'ACL reste mais chmod la borne : personne d'autre que root ne peut rien créer ici. 00750 et non 0750 :
+        # chmod garde sinon le bit setgid d'un dossier.
+        if command -v setfacl >/dev/null 2>&1; then setfacl -b . 2>/dev/null || true; fi
+        chgrp -- "$gid" . && chmod 00750 . || exit 2
+        [[ "$(stat -c '%u:%g:%a' .)" == "0:$gid:750" ]] || exit 2
+        mv -- "$PREPARE_TMP"/*.chiffre ./ || exit 3
+    ) || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
         rm -rf -- "$dir"
-        die "Le dossier $dir a été modifié pendant la préparation : rien n'a été laissé. Relancez la commande."
+        case "$rc" in
+            2) die "Impossible de donner au dossier $dir les droits voulus (à root, groupe $group, droits 0750) : rien n'a été laissé. Le dossier personnel de « $user » ne garde sans doute pas les droits des fichiers (partage réseau ?) : indiquez un autre compte avec --pour, dont le dossier personnel est sur ce serveur." ;;
+            3) die "Impossible de déposer les fichiers dans $dir (raison ci-dessus, disque plein ?) : rien n'a été laissé. Libérez de la place dans $home, puis relancez la commande." ;;
+            *) die "Le dossier $dir a été modifié pendant la préparation : rien n'a été laissé. Relancez la commande." ;;
+        esac
     fi
     rm -rf -- "$PREPARE_TMP"
     trap - EXIT
