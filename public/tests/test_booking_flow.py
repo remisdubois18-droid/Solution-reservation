@@ -36,7 +36,7 @@ from .helpers import (
 )
 
 TITLE_SLOT_TAKEN = "Ce créneau n'est plus disponible"
-TITLE_VERIFICATION = "La vérification de sécurité n'a pas abouti"
+TITLE_VERIFICATION = "Votre réservation n'est pas encore enregistrée"
 
 
 class FlowChecks:
@@ -348,6 +348,11 @@ class FlowChecks:
             response = self.post_booking(antirobot=proof)
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Booking.objects.count(), 0)
+        # Le message dit quoi faire, sans jargon (audit ux-familles#6) ; le second envoi réussit.
+        self.assertShows(response, "appuyez de nouveau sur", status_code=400)
+        self.assertNotContains(response, "vérification de sécurité", status_code=400)
+        self.assertNotContains(response, "JavaScript est activé", status_code=400)
+        self.assertEqual(field_values(response)["student_last_name"], "Dupont")
 
     def test_antirobot_consomme_meme_quand_le_formulaire_est_invalide(self):
         proof = valid_proof()

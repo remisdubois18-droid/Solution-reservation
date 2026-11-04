@@ -4,7 +4,13 @@ Le serveur fournit un défi signé : trouver le nombre N (0 ≤ N ≤ maxnumber)
 que SHA-256(sel + N) = défi. Le navigateur le calcule en arrière-plan pendant
 que la famille remplit le formulaire (core/static/resco/js/antirobot.js), puis
 envoie la solution avec le formulaire. Aucun service tiers, aucun cookie.
-Chaque défi est valable 20 minutes et ne sert qu'une fois.
+Chaque défi est valable 20 minutes et ne sert qu'une fois. Un formulaire resté ouvert plus longtemps redemande
+un défi au moment de l'envoi (antirobot.js, REFRESH_AFTER_MS).
+
+La signature couvre le sel ET le défi : la date d'expiration est écrite dans le sel, et comme
+défi = SHA-256(sel + nombre), déplacer des chiffres du nombre vers la fin du sel ne change pas le calcul mais
+multiplierait la date par 10, 100 ou 1000 (audit, securite-applicative#3). Une date plus lointaine que la durée de
+validité est de toute façon refusée, et une date hors des bornes du calendrier ne provoque jamais d'erreur 500.
 """
 
 import base64
@@ -37,8 +43,9 @@ def _key():
     return hashlib.sha256(("resco-antirobot:" + settings.SECRET_KEY).encode("utf-8")).digest()
 
 
-def _sign(challenge):
-    return hmac.new(_key(), challenge.encode("utf-8"), hashlib.sha256).hexdigest()
+def _sign(salt, challenge):
+    """Signature du sel et du défi ensemble (le séparateur « | » n'apparaît ni dans l'un ni dans l'autre)."""
+    return hmac.new(_key(), f"{salt}|{challenge}".encode(), hashlib.sha256).hexdigest()
 
 
 def create_challenge(max_number=None):
@@ -52,7 +59,7 @@ def create_challenge(max_number=None):
         "challenge": challenge,
         "maxnumber": maximum,
         "salt": salt,
-        "signature": _sign(challenge),
+        "signature": _sign(salt, challenge),
     }
 
 
@@ -72,7 +79,7 @@ def verify(payload_b64):
         return False
     if algorithm != ALGORITHM or number < 0 or number > 10 * default_max_number():
         return False
-    if not hmac.compare_digest(_sign(challenge), signature):
+    if not hmac.compare_digest(_sign(salt, challenge), signature):
         return False
     if hashlib.sha256(f"{salt}{number}".encode()).hexdigest() != challenge:
         return False
@@ -80,14 +87,17 @@ def verify(payload_b64):
         expires = int(salt.split("expires=", 1)[1])
     except (IndexError, ValueError):
         return False
-    if expires < time.time():
+    now = time.time()
+    # Jamais plus loin que la durée de validité : un défi émis par ce serveur ne peut pas dépasser cette borne.
+    if expires < now or expires > now + VALIDITY_SECONDS:
+        return False
+    try:
+        expires_at = dt.datetime.fromtimestamp(expires, tz=dt.timezone.utc)
+    except (ValueError, OverflowError, OSError):
         return False
     try:
         with transaction.atomic():
-            UsedChallenge.objects.create(
-                signature=signature,
-                expires_at=dt.datetime.fromtimestamp(expires, tz=dt.timezone.utc),
-            )
+            UsedChallenge.objects.create(signature=signature, expires_at=expires_at)
     except IntegrityError:
         return False
     return True

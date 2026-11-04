@@ -83,3 +83,15 @@ Playwright et Chromium sont installés.
 ```bash
 node session.cjs
 ```
+
+## Calcul anti-robot du navigateur, sans serveur
+
+`antirobot.cjs` essaie le script `core/static/resco/js/antirobot.js` dans Chromium, **sans serveur ni base** : les
+défis sont fabriqués par Node et chaque réponse du navigateur y est revérifiée. Il vérifie que le calcul est juste
+(adresse chiffrée ou non, sel court ou long, solution de repli), qu'un formulaire resté ouvert plus de 15 minutes
+redemande un défi avant l'envoi (un seul clic suffit) et qu'un défi momentanément indisponible est redemandé. Le test
+Django `core/tests/test_antirobot_js.py` le lance quand Node, Playwright et Chromium sont installés.
+
+```bash
+node antirobot.cjs
+```

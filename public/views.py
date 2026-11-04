@@ -51,11 +51,13 @@ NOTICE_SLOT_TAKEN_NO_ALTERNATIVE = {
     "text": "Il vient d'être réservé par une autre personne ou n'est plus ouvert, et aucun autre créneau n'est "
     "libre prochainement pour ce professeur. Aucune réservation n'a été enregistrée.",
 }
+# Preuve anti-robot absente, périmée ou déjà utilisée : le plus souvent, une page restée ouverte longtemps. Le texte
+# dit quoi faire, sans jargon ; le cas « navigateur sans JavaScript » est expliqué dans le formulaire (<noscript>).
 NOTICE_VERIFICATION = {
-    "title": "La vérification de sécurité n'a pas abouti",
-    "text": "Votre réservation n'a pas été enregistrée. Vos informations sont conservées\u00a0: "
-    "patientez quelques secondes puis confirmez à nouveau. Si le problème continue, "
-    "vérifiez que JavaScript est activé dans votre navigateur ou contactez le conservatoire.",
+    "title": "Votre réservation n'est pas encore enregistrée",
+    "text": "La page est restée ouverte longtemps, ou la vérification automatique n'a pas eu le temps de se terminer. "
+    "Vos informations sont conservées\u00a0: appuyez de nouveau sur «\u00a0Confirmer la réservation\u00a0». "
+    "Si ce message revient, contactez le conservatoire.",
     "contact": True,
 }
 NOTICE_RATE_LIMIT = {
