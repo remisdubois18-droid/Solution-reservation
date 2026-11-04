@@ -109,7 +109,8 @@ Administration → **Professeurs** → **Ajouter un professeur**. Quatre groupes
   est dans les domaines autorisés des paramètres) (sans adresse, aucun e-mail n'est envoyé au professeur), « Un
   e-mail à chaque rendez-vous pris, déplacé ou annulé », « Un récapitulatif quotidien » et son heure. Aucun e-mail ne
   part vers une adresse hors des domaines autorisés, ni après le départ du professeur (son compte Professeur
-  désactivé) : la fiche le signale. Un professeur sans compte Professeur reste prévenu, même si le compte d'un
+  désactivé), même un e-mail resté en file après une panne : la fiche le signale, et la file des e-mails le marque
+  « Plus à jour ». Un professeur sans compte Professeur reste prévenu, même si le compte d'un
   gestionnaire qui lui est rattaché est désactivé. Une adresse déjà enregistrée hors des domaines autorisés n'empêche
   pas d'enregistrer les autres champs de la fiche. Quand un professeur change lui-même son adresse, le journal de
   sécurité garde le domaine de la nouvelle adresse.
@@ -171,6 +172,10 @@ Administration → **Comptes**.
   voit **que son agenda**, ceux qu'il gère en plus et ceux cochés dans la sélection (consultation seule).
 - **Professeurs gérés en plus** (pour un professeur) : agendas de collègues dont il peut aussi gérer les rendez-vous.
 - **Professeur associé** : obligatoire pour un compte Professeur (c'est l'agenda sur lequel la personne arrive).
+  Facultatif pour les autres rôles : cet agenda est alors proposé en premier sur la page des disponibilités, et le
+  professeur reste prévenu par e-mail des changements faits par ce compte. Exception : un compte Administrateur ou
+  Gestionnaire qui utilise la même adresse que l'adresse de notification du professeur (par exemple une directrice
+  qui enseigne, avec un seul compte) est la même personne : elle ne reçoit pas d'e-mail pour ses propres actions.
 
 ### 2.3 Créer un compte
 
@@ -583,8 +588,10 @@ perdre une réservation**, les messages partent dès que le service est rétabli
   faux ne partent pas : ils sont annulés automatiquement. C'est le cas d'un rappel, d'une confirmation, d'un avis de
   déplacement ou d'un nouveau lien pour un rendez-vous **passé ou annulé depuis**, d'un message **remplacé par un plus
   récent** sur le même rendez-vous (par exemple l'ancien horaire après un second déplacement), d'un message pour une
-  adresse de famille **corrigée depuis**, et d'une demande de confirmation périmée. Les autres partent même s'ils sont
-  anciens (par exemple un lien de mot de passe expiré) : annulez d'abord ceux qui ne servent plus.
+  adresse de famille **corrigée depuis**, d'une demande de confirmation périmée, et d'un message à un professeur
+  **parti** (compte Professeur désactivé), dont l'adresse **n'est pas dans les domaines autorisés** des paramètres ou
+  qu'il a **changée depuis**. Les autres partent même s'ils sont anciens (par exemple un lien de mot de passe expiré) :
+  annulez d'abord ceux qui ne servent plus.
 - Après une panne, la famille ne reçoit donc jamais en dernier un message devenu faux (« confirmé » après « annulé »,
   ancien horaire après le nouveau). Le **détail** d'un message montre l'état actuel du rendez-vous (avec un lien pour
   l'ouvrir) ; un message qui n'est plus à jour y est signalé et ne propose plus « Renvoyer ». Pour donner à la famille

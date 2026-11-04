@@ -396,12 +396,7 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
                 "ends_at": booking.ends_at.isoformat(),
             }
             # Ancien horaire, rappelé dans l'e-mail à la famille : elle sait quel horaire oublier.
-            previous = {
-                "previous_day_label": timeutils.format_day(timeutils.to_local(booking.starts_at).date()),
-                "previous_start_label": timeutils.format_time(booking.starts_at),
-                "previous_end_label": timeutils.format_time(booking.ends_at),
-                "previous_teacher": booking.teacher.display_name,
-            }
+            previous = mail.previous_labels(booking.starts_at, booking.ends_at, booking.teacher.display_name)
             old_teacher = booking.teacher
             booking.teacher = target
             booking.starts_at = slot.starts_at
@@ -431,9 +426,12 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
                 confirmation.cancel_queued_requests(booking)
                 confirmation.queue_request(booking, f"v{booking.version}")
                 return booking
-            if target.pk == known_teacher:
-                previous["previous_teacher"] = ""  # même professeur : inutile de le répéter
-            _family_email("family_moved", booking, f"v{booking.version}", **previous)
+            # L'ancien horaire cité est celui que la famille connaît : si l'avis d'un déplacement précédent n'est pas
+            # encore parti (deux déplacements dans la même minute, panne), ce n'est pas l'horaire intermédiaire.
+            # Revenu à l'horaire qu'elle connaît : l'e-mail dit que rien ne change (relecture de
+            # bugs-fonctionnels#1). Le professeur n'est cité que s'il a changé.
+            family_previous = mail.moved_context(booking, mail.family_known_schedule(booking), previous)
+            _family_email("family_moved", booking, f"v{booking.version}", **family_previous)
             if target.pk == known_teacher:
                 mail.notify_teacher(booking, "moved", actor=actor.user, extra=previous)
             else:

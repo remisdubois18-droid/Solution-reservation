@@ -304,7 +304,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             "teacher": (
                 "Obligatoire pour un compte Professeur\u00a0: c'est l'agenda sur lequel la personne arrive. "
                 "Facultatif pour les autres rôles\u00a0: il propose seulement cet agenda en premier sur la page des "
-                "disponibilités, et le professeur reste prévenu des changements faits par ce compte."
+                "disponibilités, et le professeur reste prévenu des changements faits par ce compte (sauf si ce "
+                "compte utilise l'adresse de notification du professeur : c'est alors la même personne)."
             ),
             "contacts_scope": (
                 "Droit distinct de celui de voir l'agenda. Sans cette habilitation, les e-mails et "

@@ -59,6 +59,8 @@ d'annulation l'inviterait à choisir un autre créneau. Cochez-la si vous voulez
 
 Le professeur est prévenu par e-mail (s'il l'a demandé). Pour un déplacement **vers un autre professeur**, celui qui
 perd le rendez-vous reçoit « Rendez-vous retiré de votre agenda » et l'autre « Nouveau rendez-vous dans votre agenda ».
+Si vous corrigez aussitôt un déplacement fait par erreur, la famille et le professeur ne reçoivent qu'un e-mail, qui
+cite l'horaire qu'ils connaissaient (ou « Rendez-vous maintenu » si vous avez remis l'horaire d'origine).
 
 Si le site affiche **« Ce rendez-vous a été modifié entre-temps »**, c'est qu'un collègue ou la famille l'a modifié
 pendant que votre page était ouverte : rien n'a été écrasé, vérifiez la version à jour puis recommencez.

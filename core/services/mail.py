@@ -16,6 +16,8 @@ faux (« confirmé » après « annulé », ancien horaire après le nouveau) :
   récent, adresse corrigée ; pour un professeur, rendez-vous parti chez un collègue) : cela couvre aussi « Renvoyer »
   et « Tout renvoyer » de l'administration. Côté professeur, cette revérification vaut pour les messages qui annoncent
   le rendez-vous ou son horaire (`TEACHER_SCHEDULE_EVENTS`) ; une annulation et un retrait de l'agenda restent vrais.
+  Tout message à un professeur (`TEACHER_KINDS`) est aussi revérifié à l'envoi : rien ne part vers une adresse hors
+  des domaines autorisés, après son départ, ni vers une adresse qu'il a changée depuis (`teacher_recipient`).
   À l'annulation d'un rendez-vous, ces annonces pas encore parties sont retirées tout de suite, même quand le
   professeur n'est pas prévenu de l'annulation par un e-mail rattaché au rendez-vous (il en est l'auteur ; annulation
   en masse : un seul récapitulatif, détaché du rendez-vous) : `cancel_teacher_schedule_notices`.
@@ -26,13 +28,15 @@ Le texte d'un message contient des données personnelles et parfois un lien secr
 part (notifications.services) ou est annulé (`cancel`, ici), quelle que soit la raison de l'annulation.
 """
 
+import datetime as dt
 import re
 
 from django.conf import settings
+from django.db.models import Max
 from django.template import engines
 
 from core import timeutils
-from core.models import OutboundEmail, SiteSettings, StaffUser
+from core.models import BookingEvent, OutboundEmail, SiteSettings, StaffUser
 
 # Texte qui remplace celui d'un message parti (notifications.services.SENT_BODY garde son ancien nom).
 ERASED_BODY = "[Contenu effacé après envoi : protection des données personnelles]\n"
@@ -45,6 +49,8 @@ UNSENT_STATUSES = (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
 
 # Messages à la famille qui décrivent l'état d'un rendez-vous (horaire, professeur, lien personnel).
 FAMILY_STATE_KINDS = ("family_confirmation", "family_moved", "family_new_link")
+# Messages à la famille qui lui donnent l'horaire du rendez-vous : une fois partis, elle connaît cet horaire.
+FAMILY_SCHEDULE_KINDS = FAMILY_STATE_KINDS + ("family_reminder", "family_confirm_request")
 FAMILY_CANCELLED_KIND = "family_cancelled"
 TEACHER_EVENT_KIND = "teacher_event"
 # Notifications au professeur qui annoncent un rendez-vous de son agenda ou son horaire : fausses dès que le rendez-vous
@@ -52,9 +58,19 @@ TEACHER_EVENT_KIND = "teacher_event"
 TEACHER_SCHEDULE_EVENTS = ("created", "moved", "moved_in")
 # Notifications qui annoncent au professeur un rendez-vous qu'il ne connaissait pas encore.
 TEACHER_ANNOUNCEMENT_EVENTS = ("created", "moved_in")
+# Tous les événements d'une notification au professeur.
+TEACHER_EVENTS = ("created", "moved", "moved_in", "moved_out", "cancelled")
 # Clé d'une notification au professeur : « teacher:<événement>:<rendez-vous>:<professeur>:v<n> » (sans professeur
 # avant la correction du déplacement vers un collègue).
 _TEACHER_KEY = re.compile(r"teacher:(?P<event>[a-z_]+):(?P<booking>\d+):(?:(?P<teacher>\d+):)?v\d+")
+# Tous les messages adressés à un professeur, et la forme de leur clé, qui donne l'identifiant du professeur
+# (notifications.services.digest_key, core.services.booking.notify_teachers_of_bulk et notify_teachers_of_erasure).
+TEACHER_RECIPIENT_KEYS = {
+    "teacher_digest": re.compile(r"digest:(?P<teacher>\d+):.+"),
+    "teacher_bulk_cancelled": re.compile(r"teacher:bulk:.+:(?P<teacher>\d+)"),
+    "teacher_erasure_cancelled": re.compile(r"teacher_erasure_cancelled:(?P<teacher>\d+):.+"),
+}
+TEACHER_KINDS = (TEACHER_EVENT_KIND, *TEACHER_RECIPIENT_KEYS)
 
 # Pour chaque type de message : les types de messages plus anciens, sur le même rendez-vous, qu'il rend faux.
 # Une annulation n'est jamais remplacée (un rendez-vous annulé ne redevient pas actif).
@@ -67,6 +83,7 @@ SUPERSEDES = {
 }
 
 SUPERSEDED_REASON = "Un message plus récent sur ce rendez-vous le remplace : non envoyé."
+AUTHOR_REASON = "Le professeur a lui-même déplacé ou annulé ce rendez-vous depuis : message périmé, non envoyé."
 ADDRESS_CHANGED_REASON = "Adresse de la famille corrigée depuis : non envoyé à l'ancienne adresse."
 CANCELLED_BOOKING_REASON = "Rendez-vous annulé depuis : message périmé, non envoyé."
 
@@ -83,9 +100,105 @@ def teacher_event(email):
     return match.group("event"), int(teacher) if teacher else None
 
 
+def teacher_recipient(email):
+    """Identifiant du professeur à qui s'adresse ce message, lu dans sa clé ; None si ce n'est pas un message à un
+    professeur ou si on ne peut pas le savoir.
+
+    Ancienne forme de clé d'une notification (sans professeur) : le professeur du rendez-vous, seulement si le message
+    part bien à son adresse de notification actuelle (sinon on ne sait pas à qui il était destiné).
+    """
+    if email.kind == TEACHER_EVENT_KIND:
+        event, teacher_id = teacher_event(email)
+        if event is None:
+            return None
+        if teacher_id is None:
+            booking = email.booking
+            if booking is None or (booking.teacher.notification_email or "").lower() != email.to_address.lower():
+                return None
+            teacher_id = booking.teacher_id
+        return teacher_id
+    pattern = TEACHER_RECIPIENT_KEYS.get(email.kind)
+    match = pattern.fullmatch(email.dedupe_key or "") if pattern else None
+    return int(match.group("teacher")) if match else None
+
+
 def superseding_kinds(kind):
     """Types de messages dont un exemplaire plus récent rend faux un message de type `kind`."""
     return tuple(newer for newer, older in SUPERSEDES.items() if kind in older)
+
+
+def previous_labels(starts_at, ends_at, teacher_name):
+    """Ancien horaire tel que le citent les avis de déplacement (« Ancien horaire, annulé : … »)."""
+    return {
+        "previous_day_label": timeutils.format_day(timeutils.to_local(starts_at).date()),
+        "previous_start_label": timeutils.format_time(starts_at),
+        "previous_end_label": timeutils.format_time(ends_at),
+        "previous_teacher": teacher_name,
+    }
+
+
+# Avis de déplacement sans ligne « Ancien horaire » : on ne sait pas quel horaire le destinataire connaît.
+NO_PREVIOUS = {"previous_day_label": "", "previous_start_label": "", "previous_end_label": "", "previous_teacher": ""}
+
+
+def state_at(booking, since):
+    """(professeur, début, fin) du rendez-vous à l'instant `since` (None : à sa création), lu dans son historique.
+
+    C'est l'état « avant » du premier déplacement qui suit cet instant ; None s'il n'y en a aucun (ou si l'historique
+    est illisible).
+    """
+    moves = BookingEvent.objects.filter(booking=booking, action=BookingEvent.Action.MOVED)
+    if since is not None:
+        moves = moves.filter(at__gt=since)
+    event = moves.order_by("at", "pk").first()
+    before = event.changes.get("avant") if event is not None and isinstance(event.changes, dict) else None
+    try:
+        return (
+            before["teacher"],
+            dt.datetime.fromisoformat(before["starts_at"]),
+            dt.datetime.fromisoformat(before["ends_at"]),
+        )
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
+def family_known_schedule(booking):
+    """Horaire du rendez-vous que la famille connaît : (professeur, début, fin), ou None si c'est l'horaire actuel.
+
+    Relecture de bugs-fonctionnels#1 : quand un avis de déplacement en remplace un autre pas encore parti (deux
+    déplacements dans la même minute, panne), l'ancien horaire à citer n'est pas l'horaire intermédiaire, que la famille
+    n'a jamais reçu, mais celui qu'elle connaît : celui du dernier message parti à son adresse qui donnait l'horaire,
+    ou celui qu'elle a vu en agissant elle-même (réservation, déplacement, confirmation…), le plus récent des deux.
+    """
+    sent = OutboundEmail.objects.filter(
+        booking=booking,
+        kind__in=FAMILY_SCHEDULE_KINDS,
+        status=OutboundEmail.Status.SENT,
+        to_address__iexact=booking.email,
+    ).aggregate(last=Max("created_at"))["last"]
+    own = BookingEvent.objects.filter(booking=booking, actor_type=BookingEvent.ActorType.FAMILY).aggregate(
+        last=Max("at")
+    )["last"]
+    return state_at(booking, max((moment for moment in (sent, own) if moment is not None), default=None))
+
+
+def moved_context(booking, known, fallback):
+    """Ancien horaire à citer dans un avis de déplacement (« previous_… »), et `unchanged` si le rendez-vous est revenu
+    à l'horaire que le destinataire connaît (l'e-mail dit alors que rien ne change pour lui).
+
+    `known` : (professeur, début, fin) que le destinataire connaît ; None : `fallback` est gardé. Le professeur n'est
+    cité que s'il a changé.
+    """
+    if known is None:
+        context = dict(fallback)
+    else:
+        name, starts_at, ends_at = known
+        context = previous_labels(starts_at, ends_at, name)
+        if starts_at == booking.starts_at and ends_at == booking.ends_at and name == booking.teacher.display_name:
+            context["unchanged"] = True
+    if context.get("previous_teacher") == booking.teacher.display_name:
+        context["previous_teacher"] = ""
+    return context
 
 
 def booking_context(booking, **extra):
@@ -274,7 +387,9 @@ def domains_label(domains):
 def teacher_has_left(teacher, deactivating=None):
     """Vrai si ce professeur a des comptes Professeur et qu'ils sont tous désactivés (départ).
 
-    Seul un compte au rôle Professeur représente le professeur (même règle que `is_author`). Un gestionnaire ou un
+    Seul un compte au rôle Professeur compte : un départ coupe toutes les notifications, il doit donc être sans
+    ambiguïté (`is_author` reconnaît en plus un compte rattaché qui utilise l'adresse de notification du professeur,
+    mais ne pas prévenir quelqu'un de sa propre action ne coupe rien d'autre). Un gestionnaire ou un
     administrateur rattaché « par commodité » ne compte pas : son départ ne coupe pas les notifications du professeur.
     Un professeur sans compte Professeur (adresse renseignée par l'administrateur) reste donc prévenu.
     `deactivating` : compte compté comme désactivé (page de confirmation de la désactivation, avant d'agir).
@@ -300,18 +415,32 @@ def teacher_address(teacher, site=None):
     return address
 
 
-def is_author(actor, teacher):
-    """Vrai si l'action vient du compte Professeur de ce professeur : il n'est pas prévenu de ce qu'il fait lui-même.
+def _same_person(account, teacher):
+    """Vrai si ce compte est celui du professeur lui-même (qu'il soit actif ou non).
 
-    Seul un compte au rôle Professeur représente le professeur. Un gestionnaire ou un administrateur rattaché à un
-    professeur (par commodité, ou ancien compte Professeur dont le rôle a changé) reste un tiers : le professeur est
-    prévenu de ses actions (audit bugs-fonctionnels#2).
+    - un compte Professeur rattaché à ce professeur ;
+    - un autre compte rattaché à ce professeur (administrateur ou gestionnaire) qui utilise l'adresse de notification
+      du professeur, sans tenir compte des majuscules : une directrice qui enseigne, avec un seul compte Administrateur
+      rattaché à son propre agenda (relecture de bugs-fonctionnels#2). Un gestionnaire rattaché « par commodité », dont
+      l'adresse est autre, reste un tiers.
     """
-    return (
-        actor is not None
-        and getattr(actor, "role", None) == StaffUser.Role.PROFESSOR
-        and getattr(actor, "teacher_id", None) == teacher.id
-    )
+    if account is None or getattr(account, "teacher_id", None) != teacher.id:
+        return False
+    if getattr(account, "role", None) == StaffUser.Role.PROFESSOR:
+        return True
+    address = (teacher.notification_email or "").strip().lower()
+    return bool(address) and (getattr(account, "email", "") or "").strip().lower() == address
+
+
+def is_author(actor, teacher):
+    """Vrai si l'action vient du professeur lui-même : il n'est pas prévenu de ce qu'il fait.
+
+    L'auteur est un compte actif qui représente ce professeur (`_same_person`) : son compte Professeur, ou un compte
+    Administrateur ou Gestionnaire rattaché à lui et qui utilise son adresse de notification. Un gestionnaire ou un
+    administrateur rattaché avec une autre adresse (par commodité, ou ancien compte Professeur dont le rôle a changé)
+    reste un tiers : le professeur est prévenu de ses actions (audit bugs-fonctionnels#2).
+    """
+    return actor is not None and getattr(actor, "is_active", True) and _same_person(actor, teacher)
 
 
 def notify_teacher(booking, event, actor=None, extra=None, teacher=None):
@@ -322,22 +451,86 @@ def notify_teacher(booking, event, actor=None, extra=None, teacher=None):
     clé : les deux messages d'un même déplacement ne se confondent pas.
     """
     teacher = teacher or booking.teacher
-    if not teacher.notify_each_event or is_author(actor, teacher):
+    if is_author(actor, teacher):
+        # Il voit l'état actuel du rendez-vous en agissant : ses avis sur ce rendez-vous pas encore partis sont
+        # périmés (« Nouveau rendez-vous » ou ancien horaire après qu'il l'a lui-même déplacé).
+        cancel_unsent(_teacher_notices(booking.pk, teacher.pk, TEACHER_EVENTS), AUTHOR_REASON)
+        return None
+    if not teacher.notify_each_event:
         return None
     address = teacher_address(teacher)
     if not address:
         return None
+    extra = dict(extra or {})
     if event == "moved":
         # Le professeur n'a pas encore reçu l'annonce de ce rendez-vous (panne, deux déplacements de suite) : un
         # « déplacé » lui parlerait d'un ancien horaire qu'il n'a jamais connu. Il reçoit l'annonce, au nouvel horaire,
         # qui remplace l'ancienne (supersede, plus bas).
-        event = _unsent_announcement(booking, teacher, address) or event
-    context = booking_context(booking, event=event, **(extra or {}))
+        announcement = _unsent_announcement(booking, teacher, address)
+        if announcement:
+            event = announcement
+        elif _unsent_notices(booking, teacher, address, TEACHER_EVENTS).exists():
+            # Un « déplacé » pas encore parti est remplacé : l'ancien horaire à citer est celui que le professeur
+            # connaît, pas l'horaire intermédiaire (relecture de bugs-fonctionnels#1) ; inconnu : pas de ligne.
+            extra.update(moved_context(booking, _teacher_known_schedule(booking, teacher, address), NO_PREVIOUS))
+    elif event == "moved_in" and _unsent_notices(booking, teacher, address, ("moved_out",)).exists():
+        # Aller-retour (A → B → A) avant que le retrait ne parte : si le professeur connaissait ce rendez-vous, ce
+        # n'est pas un nouveau rendez-vous pour lui mais un déplacement depuis l'horaire qu'il connaît (ou rien ne
+        # change). Il ne le connaissait pas : il reçoit l'annonce « Nouveau rendez-vous dans votre agenda ».
+        known = _teacher_known_schedule(booking, teacher, address)
+        if known is not None:
+            event = "moved"
+            extra.update(moved_context(booking, known, NO_PREVIOUS))
+    elif event == "moved_out" and _unsent_announcement(booking, teacher, address):
+        # L'annonce de ce rendez-vous ne lui est pas encore parvenue : l'avis de retrait le dit.
+        extra["unannounced"] = True
+    context = booking_context(booking, event=event, **extra)
     context["teacher"] = teacher
     key = f"teacher:{event}:{booking.pk}:{teacher.pk}:v{booking.version}"
     email = enqueue(TEACHER_EVENT_KIND, address, context, key, booking=booking)
     supersede(email)
     return email
+
+
+def _unsent_notices(booking, teacher, address, events):
+    """Notifications de ce professeur sur ce rendez-vous pour ces événements, à cette adresse, pas encore parties."""
+    return (
+        _teacher_notices(booking.pk, teacher.pk, events)
+        .filter(to_address__iexact=address, status__in=UNSENT_STATUSES)
+        .exclude(body_text__in=ERASED_BODIES)
+    )
+
+
+def _teacher_known_schedule(booking, teacher, address):
+    """Horaire de ce rendez-vous que le professeur connaît : (professeur, début, fin), ou None s'il ne le connaît pas.
+
+    Il le connaît depuis la dernière notification partie à son adresse, si elle le plaçait dans son agenda (nouveau
+    rendez-vous, déplacé) et non si elle l'en retirait (retrait, annulation), ou depuis sa dernière action sur ce
+    rendez-vous (il l'a vu en agissant), la plus récente des deux. Sans l'une ni l'autre : None (il n'a reçu aucun
+    message sur ce rendez-vous).
+    """
+    points = []
+    last_sent = (
+        _teacher_notices(booking.pk, teacher.pk, TEACHER_EVENTS)
+        .filter(to_address__iexact=address, status=OutboundEmail.Status.SENT)
+        .order_by("-created_at", "-pk")
+        .values_list("created_at", "dedupe_key")
+        .first()
+    )
+    if last_sent is not None:
+        match = _TEACHER_KEY.fullmatch(last_sent[1])
+        points.append((last_sent[0], match is not None and match.group("event") in TEACHER_SCHEDULE_EVENTS))
+    own = [
+        event.at
+        for event in BookingEvent.objects.filter(booking=booking, actor__teacher=teacher).select_related("actor")
+        if _same_person(event.actor, teacher)
+    ]
+    if own:
+        points.append((max(own), True))
+    if not points:
+        return None
+    since, knows = max(points, key=lambda point: point[0])
+    return state_at(booking, since) if knows else None
 
 
 def _unsent_announcement(booking, teacher, address):
@@ -347,9 +540,7 @@ def _unsent_announcement(booking, teacher, address):
     pas remplacée, le professeur la reçoit et le « déplacé » qui suit reste juste.
     """
     key = (
-        _teacher_notices(booking.pk, teacher.pk, TEACHER_ANNOUNCEMENT_EVENTS)
-        .filter(to_address__iexact=address, status__in=UNSENT_STATUSES)
-        .exclude(body_text__in=ERASED_BODIES)
+        _unsent_notices(booking, teacher, address, TEACHER_ANNOUNCEMENT_EVENTS)
         .order_by("-pk")
         .values_list("dedupe_key", flat=True)
         .first()

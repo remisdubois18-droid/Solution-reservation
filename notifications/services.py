@@ -191,12 +191,17 @@ def skip_reason(email, now):
 
     Appelée juste avant l'envoi (et par l'administration avant « Renvoyer ») : un message réessayé après une panne
     de messagerie, ou remis dans la file par un administrateur, ne part pas s'il est devenu faux (audit
-    bugs-fonctionnels#1 et #5).
+    bugs-fonctionnels#1 et #5), ni, pour un message à un professeur, vers une adresse hors des domaines autorisés,
+    après son départ ou vers une adresse qu'il a changée depuis (rgpd-donnees#1).
     """
     if email.to_address.lower().endswith("@" + ANONYMIZED_DOMAIN):
         return "Adresse anonymisée : message non envoyé."
     if email.body_text in mail.ERASED_BODIES:
         return "Texte du message déjà effacé : message non envoyé."
+    if email.kind in mail.TEACHER_KINDS:
+        reason = teacher_recipient_reason(email)
+        if reason:
+            return reason
     if email.kind == "family_confirm_request":
         # Demande de confirmation par e-mail : inutile si la réservation n'attend plus (confirmée, annulée,
         # expirée) ou si son échéance est passée (le minuteur l'annule à la minute).
@@ -244,6 +249,44 @@ def _stale_family_reason(email, now):
             return mail.CANCELLED_BOOKING_REASON
         if booking.starts_at <= now:
             return "Rendez-vous déjà commencé : message périmé, non envoyé."
+    return None
+
+
+TEACHER_LEFT_REASON = (
+    "Compte Professeur désactivé (départ du professeur) : message non envoyé. Si le professeur reprend ses "
+    "rendez-vous, réactivez son compte."
+)
+TEACHER_ADDRESS_CHANGED_REASON = (
+    "Adresse de notification du professeur modifiée ou retirée depuis : message non envoyé à l'ancienne adresse."
+)
+TEACHER_GONE_REASON = "Professeur supprimé depuis : message non envoyé."
+
+
+def teacher_recipient_reason(email):
+    """Motif pour lequel un message à un professeur ne doit plus partir à son adresse, ou None.
+
+    Relecture de rgpd-donnees#1 : la règle « rien ne part vers une adresse hors des domaines autorisés, ni après le
+    départ du professeur » n'était contrôlée qu'à la mise en file. Un message en file avant le réglage des domaines
+    ou avant la désactivation du compte Professeur (panne, puis « Renvoyer » ou « Tout renvoyer ») partait quand même.
+    Elle est revérifiée ici, à l'envoi, avec l'adresse actuelle du professeur (adresse changée depuis : non envoyé à
+    l'ancienne, comme pour une famille).
+    """
+    teacher_id = mail.teacher_recipient(email)
+    if teacher_id is None:
+        return None
+    teacher = Teacher.objects.filter(pk=teacher_id).first()
+    if teacher is None:
+        return TEACHER_GONE_REASON
+    if mail.teacher_has_left(teacher):
+        return TEACHER_LEFT_REASON
+    domains = mail.notification_domains()
+    if not mail.domain_allowed(email.to_address, domains):
+        return (
+            f"Adresse du professeur hors des domaines autorisés ({mail.domains_label(domains)}) : message non envoyé. "
+            "Enregistrez une adresse autorisée sur sa fiche pour qu'il reçoive les prochains e-mails."
+        )
+    if (teacher.notification_email or "").lower() != email.to_address.lower():
+        return TEACHER_ADDRESS_CHANGED_REASON
     return None
 
 

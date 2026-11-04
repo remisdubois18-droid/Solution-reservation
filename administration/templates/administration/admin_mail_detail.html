@@ -37,6 +37,7 @@
             <div class="inline-warning" role="note">
               <p><strong>Ce message n'est plus à jour&nbsp;: il ne partira pas, même renvoyé.</strong> {{ row.stale }}</p>
               {% if stale_hint %}<p>{{ stale_hint }}{% if booking_state %} <a href="{{ booking_state.url }}">Ouvrir le rendez-vous</a>{% endif %}</p>{% endif %}
+              {% if teacher_url %}<p><a href="{{ teacher_url }}">Ouvrir la fiche du professeur</a></p>{% endif %}
             </div>
           {% endif %}
           <ul class="action-list">

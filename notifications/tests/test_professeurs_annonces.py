@@ -177,7 +177,10 @@ class TeacherStaleAnnouncementTests(TestCase):
         self.assertIn("commencé", self.announcement().last_error)
 
     def test_rendez_vous_repris_par_un_collegue_sans_avis_de_retrait(self):
-        """Alice déplace elle-même le rendez-vous chez Hugo : son « Nouveau rendez-vous » en file ne part plus."""
+        """Alice déplace elle-même le rendez-vous chez Hugo : son « Nouveau rendez-vous » en file ne part plus.
+
+        Elle en est l'auteur : son annonce est retirée dès le déplacement (elle a vu l'état du rendez-vous en agissant).
+        """
         hugo = make_teacher("Hugo Bernard", notification_email="hugo@example.invalid", windows=((1, "09:00", "18:00"),))
         booking, _ = svc.create_booking(teacher_id=self.teacher.pk, starts_at=self.start, student=student())
         prof = make_user(Role.PROFESSOR, teacher=self.teacher)
@@ -188,10 +191,30 @@ class TeacherStaleAnnouncementTests(TestCase):
             actor=svc.Actor.staff(prof),
             new_teacher_id=hugo.pk,
         )
-        self.assertIn("autre professeur", notif.skip_reason(self.announcement(), timeutils.now()))
+        announcement = self.announcement()
+        self.assertEqual(announcement.status, Status.CANCELLED)
+        self.assertEqual(announcement.last_error, mail_service.AUTHOR_REASON)
         send(timeutils.now())
         self.assertEqual(subjects_to(self.ALICE), [])
         self.assertEqual(len(subjects_to("hugo@example.invalid")), 1)
+
+    def test_rendez_vous_repris_par_un_collegue_apres_arret_des_notifications(self):
+        """Alice a coupé ses e-mails avant que le rendez-vous parte chez Hugo (aucun avis de retrait) : son
+        « Nouveau rendez-vous » en file ne part plus, il est signalé périmé à l'envoi."""
+        hugo = make_teacher("Hugo Bernard", notification_email="hugo@example.invalid", windows=((1, "09:00", "18:00"),))
+        booking, _ = svc.create_booking(teacher_id=self.teacher.pk, starts_at=self.start, student=student())
+        self.teacher.notify_each_event = False
+        self.teacher.save()
+        svc.move_booking(
+            booking_id=booking.pk,
+            new_starts_at=self.start,
+            expected_version=None,
+            actor=svc.Actor.staff(make_user(Role.MANAGER)),
+            new_teacher_id=hugo.pk,
+        )
+        self.assertIn("autre professeur", notif.skip_reason(self.announcement(), timeutils.now()))
+        send(timeutils.now())
+        self.assertEqual(subjects_to(self.ALICE), [])
 
     def test_retrait_et_annulation_partent_toujours(self):
         hugo = make_teacher("Hugo Bernard", notification_email="hugo@example.invalid", windows=((1, "09:00", "18:00"),))

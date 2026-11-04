@@ -1758,7 +1758,19 @@ def mail_detail(request, pk):
         can_see_families=can_see_families,
         booking_state=booking_state(email.booking, now),
         stale_hint=stale_hint(email, now),
+        teacher_url=teacher_fix_url(email, row),
     )
+
+
+def teacher_fix_url(email, row):
+    """Fiche du professeur, quand un message à ce professeur ne partira pas à cause de son adresse ou de son départ
+    (adresse hors des domaines autorisés, changée depuis, compte Professeur désactivé) : c'est là que l'on corrige."""
+    if not row["stale"] or not notification_services.teacher_recipient_reason(email):
+        return ""
+    teacher_id = mail_service.teacher_recipient(email)
+    if teacher_id is None or not Teacher.objects.filter(pk=teacher_id).exists():
+        return ""
+    return reverse("administration:teacher_edit", args=[teacher_id])
 
 
 def booking_state(booking, now):
@@ -1811,7 +1823,8 @@ def requeue(queryset, now):
     compteur d'essais remis à zéro. Les messages devenus inutiles ou faux (rappel, confirmation, déplacement ou
     nouveau lien d'un rendez-vous passé ou annulé, annonce au professeur d'un rendez-vous passé, annulé ou repris
     par un collègue, message remplacé par un plus récent sur le même rendez-vous, adresse corrigée depuis, demande
-    de confirmation périmée, adresse anonymisée) seront annulés à ce moment-là (notifications.services.skip_reason)."""
+    de confirmation périmée, adresse anonymisée, message à un professeur parti, dont l'adresse n'est pas dans les
+    domaines autorisés ou a changé depuis) seront annulés à ce moment-là (notifications.services.skip_reason)."""
     return queryset.filter(requeuable(now)).update(status=OutboundEmail.Status.PENDING, attempts=0, next_attempt_at=now)
 
 
@@ -1875,7 +1888,9 @@ def mail_retry_all(request):
             "nouveau lien d'un rendez-vous passé ou annulé, avis «\u00a0nouveau rendez-vous\u00a0» ou "
             "«\u00a0déplacé\u00a0» à un professeur pour un rendez-vous passé, annulé ou repris par un collègue, "
             "message remplacé par un plus récent sur le même rendez-vous, message pour une adresse de famille "
-            "corrigée depuis, demande de confirmation périmée. Ils sont annulés automatiquement.",
+            "corrigée depuis, demande de confirmation périmée, message à un professeur dont le compte Professeur "
+            "est désactivé, dont l'adresse n'est pas dans les domaines autorisés des paramètres ou a changé depuis. "
+            "Ils sont annulés automatiquement.",
             "Les autres partiront même s'ils sont anciens (par exemple un lien de mot de passe expiré)\u00a0: annulez "
             "d'abord ceux qui ne servent plus, depuis la liste.",
         ],

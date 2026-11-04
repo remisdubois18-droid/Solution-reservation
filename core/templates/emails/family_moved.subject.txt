@@ -1,1 +1,1 @@
-Rendez-vous déplacé au {{ day_label }} à {{ start_label }}
+{% if unchanged %}Rendez-vous maintenu le {{ day_label }} à {{ start_label }}{% else %}Rendez-vous déplacé au {{ day_label }} à {{ start_label }}{% endif %}

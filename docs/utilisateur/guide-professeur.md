@@ -369,8 +369,12 @@ adresse personnelle ne reçoit alors plus rien, et la page vous invite à la rem
 
 Quand un rendez-vous de votre agenda est **déplacé vers un autre professeur**, vous recevez « Rendez-vous retiré de
 votre agenda » (votre créneau n'est plus réservé) et votre collègue reçoit « Nouveau rendez-vous dans votre agenda ».
-Un rendez-vous déplacé chez vous rappelle aussi l'ancien horaire. Quand une famille demande l'effacement de ses
-données, ses rendez-vous à venir sont annulés et vous en êtes prévenu, sans le nom de l'élève.
+Un rendez-vous déplacé chez vous rappelle aussi l'ancien horaire : celui que vous connaissez (si un rendez-vous est
+déplacé deux fois avant le départ du premier e-mail, vous ne recevez qu'un e-mail, qui cite l'horaire que vous
+connaissiez).
+Un rendez-vous déplacé puis remis à son horaire vous vaut « Rendez-vous maintenu » : rien ne change pour vous. Vous ne
+recevez pas d'e-mail pour ce que vous faites vous-même. Quand une famille demande l'effacement de ses données, ses
+rendez-vous à venir sont annulés et vous en êtes prévenu, sans le nom de l'élève.
 
 ## 10. Les rapports
 
