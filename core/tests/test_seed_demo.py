@@ -6,6 +6,9 @@ un secret de double authentification écrits dans le code source. Désormais :
 - recette : valeurs tirées au hasard, affichées une fois ; anciennes valeurs fixes remplacées ; refus d'une base qui
   contient des rendez-vous de vraies familles ;
 - --retirer-comptes : supprime les comptes de démonstration, partout.
+
+Relecture 1 : quand la commande refuse d'agir (base avec de vraies familles, production), les comptes de démonstration
+restés avec les valeurs fixes sont quand même bloqués, et le message donne la commande pour les supprimer.
 """
 
 import io
@@ -43,6 +46,22 @@ class DevelopmentTests(TestCase):
         with self.assertRaisesMessage(CommandError, "interdite en production"):
             run()
         self.assertFalse(StaffUser.objects.exists())
+
+    def test_production_bloque_les_comptes_au_mot_de_passe_public(self):
+        run()  # comptes créés avec les valeurs fixes (base de recette devenue production, par exemple)
+        real = StaffUser.objects.create_user(email="camille.durand@ville.fr", password="x" * 12, full_name="Camille")
+        with override_settings(RESCO_ENV="production"):
+            with self.assertRaises(CommandError) as caught:
+                run()
+        message = str(caught.exception)
+        self.assertIn("interdite en production", message)
+        self.assertIn("bloqués", message)
+        self.assertIn("seed_demo --retirer-comptes", message)
+        admin = StaffUser.objects.get(email="admin@demo.invalid")
+        self.assertFalse(admin.has_usable_password())
+        self.assertEqual(admin.totp_secret, "")
+        real.refresh_from_db()
+        self.assertTrue(real.check_password("x" * 12))
 
 
 @override_settings(RESCO_ENV="recette")
@@ -98,6 +117,64 @@ class RecetteTests(TestCase):
         with self.assertRaisesMessage(CommandError, "Rien n'a été modifié"):
             run("--reset")
         self.assertEqual(Booking.objects.count(), 1)
+
+    def test_copie_de_la_production_bloque_les_anciens_comptes(self):
+        # Recette préparée avec une version précédente (valeurs fixes), puis remplie d'une copie de la production.
+        with override_settings(RESCO_ENV="dev"):
+            run()
+        StaffUser.objects.create_user(
+            email="loadagent03@demo.invalid", password=DEMO_PASSWORD, full_name="Agent de charge"
+        )
+        real = StaffUser.objects.create_user(
+            email="anne-sophie.o-connor@ville-montlucon.fr",
+            password="Mot-de-passe-2026",
+            full_name="Anne-Sophie O'Connor",
+        )
+        admin = StaffUser.objects.get(email="admin@demo.invalid")
+        session_hash = admin.get_session_auth_hash()
+        teacher = make_teacher()
+        booking = make_booking(teacher, next_weekday(1), email="jean-francois.o'neil@orange.fr")
+        bookings = Booking.objects.count()
+        with self.assertRaises(CommandError) as caught:
+            run()
+        message = str(caught.exception)
+        self.assertIn("rendez-vous de vraies familles", message)
+        self.assertIn("admin@demo.invalid", message)
+        self.assertIn("loadagent03@demo.invalid", message)
+        self.assertIn("seed_demo --retirer-comptes", message)
+        self.assertNotIn("Rien n'a été modifié", message)
+        for user in StaffUser.objects.filter(email__endswith="@demo.invalid"):
+            self.assertFalse(user.check_password(DEMO_PASSWORD), user.email)
+            self.assertFalse(user.has_usable_password(), user.email)
+            self.assertEqual(user.totp_secret, "", user.email)
+            self.assertFalse(user.has_mfa, user.email)
+        admin.refresh_from_db()
+        self.assertNotEqual(admin.get_session_auth_hash(), session_hash)  # sessions ouvertes fermées
+        # Rien d'autre n'a bougé : vrai compte, rendez-vous.
+        real.refresh_from_db()
+        self.assertTrue(real.check_password("Mot-de-passe-2026"))
+        self.assertEqual(Booking.objects.count(), bookings)
+        self.assertTrue(Booking.objects.filter(pk=booking.pk).exists())
+        # Base vidée de ses vraies familles : la relance redonne des valeurs (aléatoires) aux comptes bloqués.
+        Booking.objects.exclude(email__endswith=".invalid").delete()
+        output = run()
+        password = output.split("Mot de passe : ")[1].split()[0]
+        admin.refresh_from_db()
+        self.assertTrue(admin.check_password(password))
+        self.assertNotEqual(password, DEMO_PASSWORD)
+        self.assertTrue(admin.has_mfa)
+
+    def test_copie_de_la_production_comptes_aleatoires_signales(self):
+        output = run()
+        password = output.split("Mot de passe : ")[1].split()[0]
+        make_booking(make_teacher(), next_weekday(1), email="marie-helene.d-almeida@laposte.net")
+        with self.assertRaises(CommandError) as caught:
+            run()
+        message = str(caught.exception)
+        self.assertIn("Rien n'a été modifié", message)
+        self.assertIn("seed_demo --retirer-comptes", message)
+        self.assertNotIn("bloqués", message)
+        self.assertTrue(StaffUser.objects.get(email="admin@demo.invalid").check_password(password))
 
     def test_rendez_vous_fictifs_acceptes(self):
         teacher = make_teacher()

@@ -16,6 +16,11 @@ Mot de passe et secret de double authentification des comptes de démonstration 
   base qui contient des rendez-vous réels (copie de la production) : les comptes de démonstration y verraient les
   coordonnées des familles (constat securite-exploitation#1 de l'audit 0.3.4).
 
+Quand elle refuse d'agir (base avec de vraies familles, ou production), la commande bloque quand même les comptes de
+démonstration restés avec les valeurs fixes (mot de passe inutilisable, secret effacé) : c'est sans risque pour les
+données et ferme la porte d'entrée connue de tous (relecture 1 du constat ci-dessus). Le message donne la commande
+pour les supprimer.
+
 --retirer-comptes supprime les comptes de démonstration (adresse en @demo.invalid, comptes du test de charge
 compris), dans tous les environnements : c'est le dernier geste après des essais sur une recette.
 """
@@ -98,7 +103,8 @@ class Command(BaseCommand):
             self._remove_accounts()
             return
         if settings.RESCO_ENV == "production":
-            raise CommandError("Cette commande est interdite en production.")
+            blocked = self._block_public_accounts()
+            raise CommandError("Cette commande est interdite en production." + self._blocked_note(blocked))
         fixed = settings.RESCO_ENV in FIXED_CREDENTIALS_ENVS
         if not fixed:
             self._refuse_real_data()
@@ -151,8 +157,10 @@ class Command(BaseCommand):
                 },
             )
             # Hors développement, un compte resté avec les valeurs fixes (créé par une version précédente) en reçoit
-            # de nouvelles : sinon la porte d'entrée connue de tous resterait ouverte.
-            if created or (not fixed and self._has_public_credentials(user)):
+            # de nouvelles : sinon la porte d'entrée connue de tous resterait ouverte. Un compte bloqué lors d'un refus
+            # (voir _block_public_accounts) en reçoit aussi, une fois la base de recette vidée.
+            blocked = not user.has_usable_password()
+            if created or blocked or (not fixed and self._has_public_credentials(user)):
                 user.set_password(password)
                 user.totp_secret = totp_secret
                 user.totp_confirmed_at = timezone.now()
@@ -178,18 +186,66 @@ class Command(BaseCommand):
             )
 
     def _refuse_real_data(self):
-        """Hors développement : refus si la base contient des rendez-vous de vraies familles."""
+        """Hors développement : refus si la base contient des rendez-vous de vraies familles.
+
+        Avant de refuser, les comptes de démonstration restés avec les valeurs fixes (recette préparée par une version
+        précédente, puis remplie d'une copie de la production) sont bloqués : sinon l'administrateur de démonstration
+        ouvrirait les coordonnées des familles avec un mot de passe connu de tous.
+        """
         real = Booking.objects.exclude(email__iendswith=DEMO_EMAIL_SUFFIX).count()
-        if real:
-            raise CommandError(
-                f"Cette base contient {real} rendez-vous de vraies familles (copie de la production ?) : les comptes "
-                "de démonstration y verraient leurs coordonnées. Rien n'a été modifié. Préparez une base de recette "
-                "vide (installation sans copie des données), puis relancez cette commande."
-            )
+        if not real:
+            return
+        blocked = self._block_public_accounts()
+        message = (
+            f"Cette base contient {real} rendez-vous de vraies familles (copie de la production ?) : les comptes "
+            "de démonstration y verraient leurs coordonnées. Les données de démonstration n'ont pas été ajoutées."
+        )
+        if not blocked:
+            message += " Rien n'a été modifié."
+        message += (
+            " Pour des essais avec les comptes de démonstration, préparez une base de recette vide (installation "
+            "sans copie des données), puis relancez cette commande."
+        )
+        raise CommandError(message + self._blocked_note(blocked))
 
     @staticmethod
     def _has_public_credentials(user):
         return user.totp_secret == DEMO_TOTP_SECRET or user.check_password(DEMO_PASSWORD)
+
+    def _block_public_accounts(self):
+        """Bloque les comptes de démonstration qui ont encore le mot de passe ou le secret connus de tous.
+
+        Mot de passe rendu inutilisable (ce qui ferme aussi leurs sessions ouvertes) et secret de double
+        authentification effacé. Les autres comptes, et toutes les données, restent tels quels. Renvoie les adresses
+        des comptes bloqués.
+        """
+        blocked = []
+        with transaction.atomic():
+            for user in StaffUser.objects.select_for_update().filter(email__iendswith=DEMO_ACCOUNT_DOMAIN):
+                if self._has_public_credentials(user):
+                    user.set_unusable_password()
+                    user.totp_secret = ""
+                    user.totp_confirmed_at = None
+                    user.save()
+                    blocked.append(user.email)
+        return sorted(blocked)
+
+    @staticmethod
+    def _blocked_note(blocked):
+        """Phrase ajoutée au message de refus : comptes bloqués et commande pour supprimer les comptes de démo."""
+        note = ""
+        if blocked:
+            note += (
+                " Par sécurité, ces comptes de démonstration avaient encore le mot de passe connu de tous : ils sont "
+                f"maintenant bloqués (connexion impossible) : {', '.join(blocked)}."
+            )
+        if StaffUser.objects.filter(email__iendswith=DEMO_ACCOUNT_DOMAIN).exists():
+            note += (
+                " Supprimez les comptes de démonstration de cette base avec la commande "
+                "« manage.py seed_demo --retirer-comptes » (sur le serveur : sudo resco-manage seed_demo "
+                "--retirer-comptes)."
+            )
+        return note
 
     def _remove_accounts(self):
         with transaction.atomic():
