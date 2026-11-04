@@ -436,9 +436,9 @@ class StaffOperationsTests(ConfirmationTestCase):
         self.assertEqual(emails(REQUEST)[0].status, OutboundEmail.Status.CANCELLED)
         self.assertTrue(self.booking.never_confirmed)
 
-    def test_la_famille_ne_peut_pas_annuler_ni_deplacer_une_reservation_en_attente(self):
-        with self.assertRaises(InvalidStatus):
-            cancel_booking(booking_id=self.booking.pk, expected_version=1, actor=Actor.family())
+    def test_la_famille_peut_annuler_mais_pas_deplacer_une_reservation_en_attente(self):
+        """Audit ux-familles#8 : la famille qui s'est trompée libère le créneau tout de suite (sans e-mail), au lieu
+        de devoir confirmer d'abord ou de le bloquer jusqu'à l'échéance. Le déplacement reste refusé."""
         with self.assertRaises(InvalidStatus):
             move_booking(
                 booking_id=self.booking.pk,
@@ -446,6 +446,18 @@ class StaffOperationsTests(ConfirmationTestCase):
                 expected_version=1,
                 actor=Actor.family(),
                 now=self.now,
+            )
+        cancel_booking(booking_id=self.booking.pk, expected_version=1, actor=Actor.family(), now=self.now)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CANCELLED)
+        self.assertEqual(emails("family_cancelled"), [])
+        self.assertEqual(emails("teacher_event"), [])
+        self.assertEqual(emails(REQUEST)[0].status, OutboundEmail.Status.CANCELLED)
+
+    def test_la_famille_ne_peut_plus_annuler_apres_l_echeance(self):
+        with self.assertRaises(InvalidStatus):
+            cancel_booking(
+                booking_id=self.booking.pk, expected_version=1, actor=Actor.family(), now=self.booking.confirm_by
             )
 
     def test_deplacement_par_un_agent_reste_en_attente_sans_e_mail(self):

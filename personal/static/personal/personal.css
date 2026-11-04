@@ -96,8 +96,22 @@
   text-transform:none;
   font-size:17px;
 }
+/* Même bande des jours que la réservation (public/public.css) : liste de sept jours sur une ligne, nombre de
+   créneaux libres sous chaque jour, « – » en pointillés pour un jour sans créneau (pas un lien), sans opacité
+   réduite (le contraste du texte reste suffisant). */
+.personal-page main .week-strip {
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.personal-page main .week-strip > li {
+  display:flex;
+  min-width:0;
+}
 .personal-page main .day-button {
-  min-height:76px;
+  flex:1;
+  min-width:0;
+  min-height:84px;
   padding:8px 2px;
   justify-content:center;
   text-decoration:none;
@@ -107,11 +121,16 @@
 }
 .personal-page main .day-button .day-count {
   font-size:12px;
-  line-height:1;
-  color:var(--muted);
+  font-weight:600;
+  line-height:1.2;
+  color:var(--green);
+  white-space:nowrap;
+}
+.personal-page main .day-button .count-word {
+  font-weight:400;
 }
 .personal-page main .day-button.selected .day-count {
-  color:#e5d7e1;
+  color:#fff;
 }
 /* Jour choisi : repéré aussi par une barre (pas seulement par la couleur de fond). */
 .personal-page main .day-button.selected::after {
@@ -121,15 +140,45 @@
   border-top:3px solid currentColor;
   border-radius:2px;
 }
-/* Aujourd'hui : repéré aussi par un soulignement, pas seulement par la bordure. */
+/* Aujourd'hui : bordure plus épaisse et soulignement, pas seulement la couleur. */
+.personal-page main .day-button.today {
+  border-width:2px;
+}
+.personal-page main .day-button.today:not(.selected) {
+  border-color:var(--plum);
+}
 .personal-page main .day-button.today .day-number {
   text-decoration:underline;
   text-underline-offset:4px;
 }
 .personal-page main .day-button.is-disabled {
   background:var(--paper);
-  cursor:not-allowed;
-  opacity:.65;
+  border-style:dashed;
+  color:var(--muted);
+  cursor:default;
+}
+.personal-page main .day-button.is-disabled .day-number,
+.personal-page main .day-button.is-disabled .day-count {
+  color:var(--muted);
+}
+.personal-page main .day-button.selected.is-disabled {
+  background:var(--plum-wash);
+  border-color:var(--plum);
+}
+.personal-page main .day-button.selected.is-disabled .day-number {
+  color:var(--plum);
+}
+/* Boutons de semaine avec leur texte, comme dans la réservation. */
+.personal-page main .date-toolbar {
+  flex-wrap:wrap;
+  align-items:flex-start;
+}
+.personal-page main .date-tools {
+  flex-wrap:wrap;
+  gap:8px;
+}
+.personal-page main .date-tools .button[disabled] {
+  border-style:dashed;
 }
 .personal-page main .slots-title {
   margin:20px 0 14px;
@@ -186,11 +235,43 @@
     grid-template-columns:1fr;
   }
 }
-@media(max-width:480px) {
-  /* Sept colonnes seraient trop étroites pour un doigt : on passe à quatre colonnes sur deux rangées. */
+@media(max-width:520px) {
+  /* Comme la réservation : sept jours sur une ligne, le mot « créneaux » masqué (le nombre reste, et le lecteur
+     d'écran lit la phrase complète) ; « Semaine précédente » et « Semaine suivante » côte à côte. */
   .personal-page main .week-strip {
-    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:4px;
   }
+  .personal-page main .day-button {
+    min-height:76px;
+  }
+  .personal-page main .day-button .count-word {
+    display:none;
+  }
+  .personal-page main .day-button .day-name {
+    font-size:10px;
+  }
+  .personal-page main .date-tools {
+    width:100%;
+  }
+  .personal-page main .date-tools .button {
+    flex:1 1 calc(50% - 4px);
+    padding-left:8px;
+    padding-right:8px;
+  }
+  .personal-page main .date-tools .button:nth-child(2) {
+    order:3;
+    flex-basis:100%;
+  }
+}
+@media(max-width:380px) {
+  .personal-page main .week-strip {
+    gap:3px;
+  }
+  .personal-page main .day-button .day-number {
+    font-size:17px;
+  }
+}
+@media(max-width:480px) {
   .personal-page main .personal-actions {
     flex-direction:column;
     align-items:stretch;

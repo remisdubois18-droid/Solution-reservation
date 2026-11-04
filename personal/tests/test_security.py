@@ -27,7 +27,7 @@ class CsrfTests(PersonalTestCase):
         self.login_as_family(self.client)
 
     def test_annulation_sans_jeton_csrf_refusee(self):
-        response = self.client.post(reverse("personal:cancel"), {"version": 1})
+        response = self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 
@@ -42,7 +42,8 @@ class CsrfTests(PersonalTestCase):
         page = self.client.get(reverse("personal:cancel"))
         response = self.client.post(
             reverse("personal:cancel"),
-            {"version": hidden_value(page, "version"), "csrfmiddlewaretoken": csrf_token_of(page)},
+            {"version": hidden_value(page, "version"), "reference": hidden_value(page, "reference"),
+             "csrfmiddlewaretoken": csrf_token_of(page)},
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.booking_now().status, Booking.Status.CANCELLED)
@@ -54,6 +55,7 @@ class CsrfTests(PersonalTestCase):
             {
                 "creneau": hidden_value(page, "creneau"),
                 "version": hidden_value(page, "version"),
+                "reference": hidden_value(page, "reference"),
                 "csrfmiddlewaretoken": csrf_token_of(page),
             },
         )
@@ -149,7 +151,7 @@ class SessionTests(PersonalTestCase):
         self.assertNotIn("Léa", page_b)
 
         # La famille A annule : le rendez-vous de B est intact.
-        family_a.post(reverse("personal:cancel"), {"version": 1})
+        family_a.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
         other_booking.refresh_from_db()
         self.assertEqual(other_booking.status, Booking.Status.CONFIRMED)
         self.assertEqual(self.booking_now().status, Booking.Status.CANCELLED)
@@ -195,13 +197,13 @@ class OutputSafetyTests(PersonalTestCase):
         self.assertContains(self.client.get(reverse("personal:home")), "&lt;script&gt;alert(")
 
     def test_donnees_saisies_echappees_apres_annulation(self):
-        self.client.post(reverse("personal:cancel"), {"version": 1})
+        self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
         html = self.client.get(reverse("personal:cancelled")).content.decode()
         self.assertNotIn("<script>alert", html)
         self.assertIn("&lt;script&gt;alert(", html)
 
     def test_aucun_script_ni_style_en_ligne(self):
-        self.client.post(reverse("personal:cancel"), {"version": 1})
+        self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
         pages = list(self.pages())
         pages.append(("cancelled", self.client.get(reverse("personal:cancelled"))))
         pages.append(("invalid", self.client_class().get(reverse("personal:open", kwargs={"token": "z" * 43}))))
@@ -253,7 +255,7 @@ class AccessibilityTests(PersonalTestCase):
             "invalid": self.client_class().get(reverse("personal:open", kwargs={"token": "z" * 43})),
             "session": self.client_class().get(reverse("personal:home")),
         }
-        self.client.post(reverse("personal:cancel"), {"version": 1})
+        self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
         pages["cancelled"] = self.client.get(reverse("personal:cancelled"))
         return pages
 
@@ -292,7 +294,8 @@ class AccessibilityTests(PersonalTestCase):
         move = self.client.get(reverse("personal:move")).content.decode()
         self.assertRegex(move, r'<span class="sr-only">mardi \d+ \w+ \d{4}, 5 créneaux libres</span>')
         self.assertRegex(move, r'<span class="sr-only">, mardi \d+ \w+ \d{4}</span>')
-        self.assertIn('aria-label="Semaine suivante"', move)
+        # Les boutons de semaine ont un texte visible, comme dans la réservation (audit ux-familles#12).
+        self.assertIn("<span>Semaine suivante</span>", move)
 
     def test_les_icones_sont_decoratives(self):
         for name, response in self.all_pages().items():
@@ -303,7 +306,7 @@ class AccessibilityTests(PersonalTestCase):
     def test_pas_d_information_par_la_seule_couleur(self):
         """Le statut est toujours écrit en toutes lettres dans le badge."""
         html = self.client.get(reverse("personal:home")).content.decode()
-        self.assertRegex(html, r'class="status-badge confirmed">.*À venir')
+        self.assertRegex(html, r'class="status-badge confirmed">.*Confirmé')
 
     def test_tableaux_absents_ou_complets(self):
         # Pas de tableau dans ces pages (listes de définitions et listes) ; si un tableau est ajouté un jour,

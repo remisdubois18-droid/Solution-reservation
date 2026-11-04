@@ -1,10 +1,14 @@
 Bonjour,
 
-Votre rendez-vous d'accompagnement musical a été déplacé. Voici le nouvel horaire :
+Votre rendez-vous d'accompagnement musical a été déplacé.
+{% if previous_day_label %}
+Ancien horaire, annulé : {{ previous_day_label|capfirst_fr }}, {{ previous_start_label }} – {{ previous_end_label }}{% if previous_teacher %} avec {{ previous_teacher }}{% endif %}.
+{% endif %}
+Voici le nouvel horaire :
 
 {% include "emails/_details.txt" %}
 
-Votre lien personnel :
+Pour consulter, déplacer ou annuler ce rendez-vous, utilisez votre lien personnel (ne le transmettez pas) :
 {{ link }}
 
 {% include "emails/_footer.txt" %}

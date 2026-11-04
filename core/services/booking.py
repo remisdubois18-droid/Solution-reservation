@@ -216,11 +216,15 @@ def _snapshot(booking):
 # ---------------------------------------------------------------------------
 
 
-def create_booking(*, teacher_id, starts_at, student, idempotency_key=None, actor=None, now=None):
+def create_booking(
+    *, teacher_id, starts_at, student, idempotency_key=None, actor=None, now=None, email_verified=False
+):
     """Réserve un créneau. Renvoie (booking, created).
 
     Si idempotency_key a déjà servi, renvoie la réservation existante sans en
     créer une autre (double clic, renvoi du formulaire).
+    `email_verified` : l'adresse vient d'être prouvée (la famille a ouvert le lien reçu à cette adresse, voir
+    rebook_after_expiry) ; la confirmation par e-mail n'est alors pas redemandée.
     """
     now = now or timeutils.now()
     actor = actor or Actor.family()
@@ -249,7 +253,7 @@ def create_booking(*, teacher_id, starts_at, student, idempotency_key=None, acto
                     raise LimitReached()
             # Confirmation par e-mail (si l'administrateur l'exige) : réservations en ligne seulement, jamais
             # celles saisies par un agent. Le créneau est bloqué tout de suite, comme une réservation confirmée.
-            needs_confirmation = confirmation.required_for(actor, settings)
+            needs_confirmation = confirmation.required_for(actor, settings) and not email_verified
             booking = Booking.objects.create(
                 teacher=teacher,
                 starts_at=slot.starts_at,
@@ -337,6 +341,13 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
                 "starts_at": booking.starts_at.isoformat(),
                 "ends_at": booking.ends_at.isoformat(),
             }
+            # Ancien horaire, rappelé dans l'e-mail à la famille : elle sait quel horaire oublier.
+            previous = {
+                "previous_day_label": timeutils.format_day(timeutils.to_local(booking.starts_at).date()),
+                "previous_start_label": timeutils.format_time(booking.starts_at),
+                "previous_end_label": timeutils.format_time(booking.ends_at),
+                "previous_teacher": booking.teacher.display_name,
+            }
             booking.teacher = target
             booking.starts_at = slot.starts_at
             booking.ends_at = slot.ends_at
@@ -365,7 +376,9 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
                 confirmation.cancel_queued_requests(booking)
                 confirmation.queue_request(booking, f"v{booking.version}")
                 return booking
-            _family_email("family_moved", booking, f"v{booking.version}")
+            if target.pk == known_teacher:
+                previous["previous_teacher"] = ""  # même professeur : inutile de le répéter
+            _family_email("family_moved", booking, f"v{booking.version}", **previous)
             mail.notify_teacher(booking, "moved", actor=actor.user)
             return booking
     except IntegrityError as exc:
@@ -407,13 +420,57 @@ def cancel_booking(*, booking_id, expected_version, actor, reason="", notify_fam
         booking = _lock(booking_id)
         _check_version(booking, expected_version)
         by_family = actor.type == BookingEvent.ActorType.FAMILY
-        # Une réservation en attente de confirmation peut être annulée par un agent (ou une fermeture), pas par
-        # la famille : celle-ci la confirme, ou la laisse expirer.
-        if booking.status != Booking.Status.CONFIRMED and (by_family or booking.status != Booking.Status.PENDING):
+        if booking.status not in Booking.UPCOMING_STATUSES:
             raise InvalidStatus()
-        if by_family:
+        if booking.status == Booking.Status.PENDING:
+            # Réservation en attente de confirmation : un agent (ou une fermeture) peut l'annuler, et la famille aussi
+            # depuis le lien reçu, avant l'échéance (une famille qui s'est trompée de créneau le libère tout de suite
+            # au lieu de le bloquer jusqu'à l'échéance). Personne n'est prévenu (_apply_cancel). Pas de délai limite :
+            # le professeur n'a jamais été prévenu de cette réservation.
+            if by_family and confirmation.is_overdue(booking, now):
+                raise InvalidStatus("Le délai pour confirmer cette réservation est dépassé : elle est déjà annulée.")
+        elif by_family:
             _check_family_cutoff(booking, now)
         return _apply_cancel(booking, actor, reason, now, notify_family=notify_family)
+
+
+def rebook_after_expiry(*, booking_id, now=None):
+    """« Réserver de nouveau ce créneau » depuis le lien d'une réservation annulée faute de confirmation.
+
+    Renvoie (nouvelle réservation, créée ?). Mêmes élève, adresse et créneau, sans rien ressaisir. Ouvrir le lien
+    reçu à cette adresse vient de prouver qu'elle fonctionne : la nouvelle réservation est donc confirmée tout de
+    suite (e-mail de confirmation avec un nouveau lien, professeur prévenu). Toutes les règles d'une réservation en
+    ligne s'appliquent (créneau libre et revérifié, liste de blocage, plafond par adresse). Rejouée (double clic),
+    elle renvoie la même réservation (clé d'idempotence propre à l'ancienne réservation).
+    L'ancienne réservation, annulée, n'est que lue (jamais verrouillée) : create_booking prend le verrou du
+    professeur, et l'ordre « professeur puis rendez-vous » est ainsi respecté.
+    """
+    now = now or timeutils.now()
+    old = Booking.objects.select_related("teacher").filter(pk=booking_id).first()
+    if (
+        old is None
+        or old.status != Booking.Status.CANCELLED
+        or old.anonymized_at
+        or old.source != Booking.Source.PUBLIC
+        or confirmation.outcome_of(old) != confirmation.EXPIRED
+    ):
+        raise InvalidStatus()
+    return create_booking(
+        teacher_id=old.teacher_id,
+        starts_at=old.starts_at,
+        student=StudentInput(
+            student_last_name=old.student_last_name,
+            student_first_name=old.student_first_name,
+            email=old.email,
+            instrument=old.instrument,
+            class_name=old.class_name,
+            phone=old.phone,
+        ),
+        idempotency_key=f"rebook-{old.pk}",
+        actor=Actor.family(),
+        now=now,
+        email_verified=True,
+    )
 
 
 # ---------------------------------------------------------------------------

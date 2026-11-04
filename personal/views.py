@@ -11,14 +11,20 @@ Principe général
    jamais déplacer ni annuler quoi que ce soit).
 2. Toutes les autres pages lisent le lien dans la session et le RE-VÉRIFIENT à
    chaque requête : si un agent révoque le lien, l'accès s'arrête aussitôt.
-3. Aucune adresse ne contient d'identifiant de rendez-vous : on ne peut agir
-   que sur le rendez-vous rattaché au lien de la session.
+3. Aucune adresse ne donne accès à un rendez-vous : on ne peut agir que sur le
+   rendez-vous rattaché au lien de la session. Les pages et formulaires portent
+   seulement sa RÉFÉRENCE (non secrète), pour vérifier que l'action vise bien le
+   rendez-vous affiché : un parent qui a ouvert le lien d'un autre enfant dans un
+   autre onglet (le second lien remplace le premier dans la session) n'annule,
+   ne déplace ni ne confirme jamais le mauvais rendez-vous (`other_booking`).
 4. Déplacer et annuler se font toujours en deux temps : une page de
    confirmation (GET, sans effet) puis un formulaire POST protégé par le jeton CSRF.
 """
 
 import datetime as dt
+import re
 from functools import wraps
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
@@ -28,7 +34,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core import security, timeutils
-from core.models import Booking, PersonalLink, SiteSettings
+from core.models import Booking, BookingEvent, PersonalLink, SiteSettings
 from core.services import availability, blocklist, tokens
 from core.services.booking import (
     Actor,
@@ -148,12 +154,45 @@ def too_many_attempts(request):
     return response
 
 
-def move_url(day=None, anchor="creneaux"):
-    """Adresse de la page de déplacement, éventuellement sur un jour donné."""
+def move_url(day=None, anchor="creneaux", reference=""):
+    """Adresse de la page de déplacement, éventuellement sur un jour donné, avec la référence du rendez-vous."""
     url = reverse("personal:move")
-    if day is None:
+    query = {}
+    if day is not None:
+        query["jour"] = day.isoformat()
+    if reference:
+        query["ref"] = reference
+    if not query:
         return url
-    return f"{url}?jour={day.isoformat()}#{anchor}"
+    return f"{url}?{urlencode(query)}" + (f"#{anchor}" if day is not None else "")
+
+
+# Forme d'une référence de rendez-vous (core.models.new_reference) : seule une valeur de cette forme est reprise
+# dans la page « Un autre rendez-vous est ouvert ».
+REFERENCE_PATTERN = re.compile(r"[A-Z0-9]{6,12}")
+
+
+def other_booking(request, link):
+    """Réponse « un autre rendez-vous est ouvert » si la page envoyée ne concerne pas le rendez-vous de la session.
+
+    Audit complement-securite#1 : la session ne retient que le dernier lien ouvert. Un parent qui ouvre le lien de
+    son premier enfant (onglet 1), puis celui du second (onglet 2), puis valide dans l'onglet 1, agissait sur le
+    rendez-vous du SECOND. Chaque formulaire (POST) envoie donc la référence du rendez-vous affiché : obligatoire,
+    contrôlée avant tout autre contrôle d'état. Les liens (GET) la portent dans « ?ref= » : contrôlée si présente
+    (une adresse sans référence, comme un favori, montre le rendez-vous du lien ouvert). Rien n'est modifié ; la page
+    dit comment agir sur le bon rendez-vous. Renvoie None si tout concorde.
+    """
+    source = request.POST if request.method == "POST" else request.GET
+    wanted = (source.get("reference" if request.method == "POST" else "ref") or "").strip().upper()
+    if wanted == link.booking.reference or (not wanted and request.method != "POST"):
+        return None
+    if security.allow(f"personal-other-booking:{link.pk}", 3, RATE_WINDOW_SECONDS):
+        security.log_event("personal_other_booking", request, booking=link.booking_id)
+    context = {
+        "summary": display.booking_summary(link.booking),
+        "wanted": wanted if REFERENCE_PATTERN.fullmatch(wanted) else "",
+    }
+    return render(request, "personal/other_booking.html", context, status=409)
 
 
 # ---------------------------------------------------------------------------
@@ -238,8 +277,12 @@ def free_slot_for(booking, starts_at, now, site_settings):
     )
 
 
-def week_days(monday, selected_day, slots_by_day, today, last_day):
-    """Les sept jours de la semaine, prêts à afficher (lien, nombre de créneaux libres, état)."""
+def week_days(monday, selected_day, slots_by_day, today, last_day, reference=""):
+    """Les sept jours de la semaine, prêts à afficher (lien, nombre de créneaux libres, état).
+
+    Mêmes informations que la bande des jours de la réservation (public/_day_label.html) : un jour sans créneau libre
+    n'est pas un lien et affiche « – ».
+    """
     days = []
     for offset in range(7):
         day = monday + dt.timedelta(days=offset)
@@ -252,12 +295,18 @@ def week_days(monday, selected_day, slots_by_day, today, last_day):
             {
                 "date": day,
                 "short_name": timeutils.WEEKDAY_NAMES[day.weekday()][:3],
-                "count": count,
+                # Noms attendus par public/_day_label.html (même bande des jours que la réservation).
+                "short": timeutils.WEEKDAY_NAMES[day.weekday()][:3],
+                "number": day.day,
+                "long": timeutils.format_day(day),
+                "is_today": day == today,
+                "is_selected": day == selected_day,
+                "count": count if in_range else 0,
                 "text": text,
                 "selected": day == selected_day,
                 "today": day == today,
                 "in_range": in_range,
-                "url": move_url(day) if in_range else "",
+                "url": move_url(day, reference=reference) if in_range and count else "",
             }
         )
     return days
@@ -268,7 +317,11 @@ def week_days(monday, selected_day, slots_by_day, today, last_day):
 @family_session_required
 def move(request, link):
     """GET /rendez-vous/deplacer/ : choix du jour (semaine navigable) puis du créneau."""
+    mismatch = other_booking(request, link)
+    if mismatch is not None:
+        return mismatch
     booking = link.booking
+    reference = booking.reference
     now = timeutils.now()
     site_settings = SiteSettings.load()
     if not family_can_change(booking, now, site_settings):
@@ -314,11 +367,14 @@ def move(request, link):
         "summary": display.booking_summary(booking, now),
         "form": form,
         "week_title": display.week_label(monday),
-        "days": week_days(monday, selected_day, free_by_day, today, last_day),
-        "previous_url": move_url(max(previous_week, today), "disponibilites")
+        "days": week_days(monday, selected_day, free_by_day, today, last_day, reference),
+        "previous_url": move_url(max(previous_week, today), "disponibilites", reference)
         if previous_week + dt.timedelta(days=6) >= today
         else "",
-        "next_url": move_url(next_week, "disponibilites") if next_week <= last_day else "",
+        "next_url": move_url(next_week, "disponibilites", reference) if next_week <= last_day else "",
+        "is_current_week": monday == timeutils.monday_of(today),
+        "current_week_url": move_url(today, "disponibilites", reference),
+        "reference": reference,
         "selected_day": selected_day,
         "slots": free_by_day[selected_day] if today <= selected_day <= last_day else [],
         "first_day": today,
@@ -332,7 +388,11 @@ def move(request, link):
 @family_session_required
 def move_confirm(request, link):
     """Confirmation d'un déplacement : GET affiche le récapitulatif, POST déplace réellement."""
+    mismatch = other_booking(request, link)
+    if mismatch is not None:
+        return mismatch
     booking = link.booking
+    reference = booking.reference
     now = timeutils.now()
     site_settings = SiteSettings.load()
     if not family_can_change(booking, now, site_settings):
@@ -351,17 +411,17 @@ def move_confirm(request, link):
     form = SlotChoiceForm(request.GET)
     if not form.is_valid():
         messages.error(request, "Ce créneau n'est pas valide. Choisissez-en un autre.")
-        return redirect("personal:move")
+        return redirect(move_url(reference=reference))
     starts_at = form.cleaned_data["creneau"]
     slot = free_slot_for(booking, starts_at, now, site_settings)
     if slot is None:
         messages.error(request, "Ce créneau n'est plus disponible. Choisissez-en un autre.")
-        return redirect(move_url(timeutils.to_local(starts_at).date()))
+        return redirect(move_url(timeutils.to_local(starts_at).date(), reference=reference))
     context = {
         "summary": display.booking_summary(booking, now),
         "slot": slot,
         "slot_day": timeutils.to_local(slot.starts_at).date(),
-        "back_url": move_url(timeutils.to_local(slot.starts_at).date()),
+        "back_url": move_url(timeutils.to_local(slot.starts_at).date(), reference=reference),
     }
     return render(request, "personal/move_confirm.html", context)
 
@@ -372,15 +432,16 @@ def perform_move(request, link, now):
     if not security.allow(f"personal-change:{link.pk}", CHANGE_LIMIT, CHANGE_WINDOW_SECONDS):
         return too_many_attempts(request)
     form = MoveConfirmForm(request.POST)
+    reference = booking.reference
     if not form.is_valid():
         messages.error(request, "Votre demande n'a pas pu être enregistrée. Choisissez de nouveau un créneau.")
-        return redirect("personal:move")
+        return redirect(move_url(reference=reference))
     starts_at = form.cleaned_data["creneau"]
     # Choisir l'horaire déjà occupé par ce rendez-vous n'a pas de sens. Mais si la version a changé, c'est
     # plutôt un double envoi du formulaire (le déplacement a déjà eu lieu) : le service le détectera plus bas.
     if starts_at == booking.starts_at and form.cleaned_data["version"] == booking.version:
         messages.error(request, "Ce créneau est déjà celui de votre rendez-vous. Choisissez un autre horaire.")
-        return redirect(move_url(timeutils.to_local(starts_at).date()))
+        return redirect(move_url(timeutils.to_local(starts_at).date(), reference=reference))
 
     try:
         move_booking(
@@ -395,7 +456,7 @@ def perform_move(request, link, now):
             request,
             "Ce créneau vient d'être pris. Votre rendez-vous n'a pas été modifié\u00a0: choisissez un autre créneau.",
         )
-        return redirect(move_url(timeutils.to_local(starts_at).date()))
+        return redirect(move_url(timeutils.to_local(starts_at).date(), reference=reference))
     except VersionConflict:
         # Double clic ou deux onglets : si le rendez-vous est déjà au créneau demandé, tout va bien.
         current = Booking.objects.filter(pk=booking.pk).first()
@@ -431,22 +492,45 @@ def perform_move(request, link, now):
 @require_http_methods(["GET", "HEAD", "POST"])
 @family_session_required
 def cancel(request, link):
-    """Annulation : GET affiche la page de confirmation, POST annule réellement."""
+    """Annulation : GET affiche la page de confirmation, POST annule réellement.
+
+    Une réservation en attente de confirmation peut aussi être annulée, avant son échéance (audit ux-familles#8) :
+    la famille qui s'est trompée libère le créneau tout de suite, sans devoir la confirmer d'abord.
+    """
+    mismatch = other_booking(request, link)
+    if mismatch is not None:
+        return mismatch
     booking = link.booking
     now = timeutils.now()
     site_settings = SiteSettings.load()
     if booking.status == Booking.Status.CANCELLED:
         # Double clic ou page rouverte : le rendez-vous est déjà annulé, on le dit simplement.
         return redirect("personal:cancelled")
-    if not family_can_change(booking, now, site_settings):
+    pending = family_can_cancel_pending(booking, now)
+    if not pending and not family_can_change(booking, now, site_settings):
         messages.error(request, display.change_blocked_reason(booking, site_settings, now))
         return redirect("personal:home")
 
     if request.method == "POST":
         return perform_cancel(request, link, now)
 
-    context = {"summary": display.booking_summary(booking, now)}
+    context = {"summary": display.booking_summary(booking, now), "pending": pending}
     return render(request, "personal/cancel.html", context)
+
+
+def family_can_cancel_pending(booking, now):
+    """Vrai pour une réservation en attente de confirmation dont l'échéance n'est pas passée."""
+    return booking.status == Booking.Status.PENDING and not (booking.confirm_by and now >= booking.confirm_by)
+
+
+def cancelled_by_family(booking):
+    """Vrai si la dernière annulation de ce rendez-vous vient de la famille (lien personnel)."""
+    last = (
+        booking.events.filter(action=BookingEvent.Action.CANCELLED).order_by("-at", "-pk").first()
+        if booking.status == Booking.Status.CANCELLED
+        else None
+    )
+    return last is not None and last.actor_type == BookingEvent.ActorType.FAMILY
 
 
 def perform_cancel(request, link, now):
@@ -457,7 +541,7 @@ def perform_cancel(request, link, now):
     form = CancelForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Votre demande n'a pas pu être enregistrée. Veuillez recommencer.")
-        return redirect("personal:cancel")
+        return redirect(f"{reverse('personal:cancel')}?{urlencode({'ref': booking.reference})}")
 
     try:
         cancel_booking(
@@ -485,8 +569,12 @@ def perform_cancel(request, link, now):
 def cancelled(request, link):
     """Page « Votre rendez-vous est annulé » (adresse stable : un rechargement ne refait rien)."""
     booking = link.booking
-    # Une réservation jamais confirmée (délai dépassé…) n'a pas été annulée par la famille : « Mon rendez-vous »
-    # explique ce qui s'est passé.
-    if booking.status != Booking.Status.CANCELLED or booking.never_confirmed:
+    if booking.status != Booking.Status.CANCELLED:
         return redirect("personal:home")
-    return render(request, "personal/cancelled.html", {"summary": display.booking_summary(booking)})
+    # Une réservation jamais confirmée n'est « annulée par vous » que si la famille l'a annulée elle-même ; sinon
+    # (délai dépassé, annulation par le conservatoire) « Mon rendez-vous » explique ce qui s'est passé.
+    never_confirmed = booking.never_confirmed
+    if never_confirmed and not cancelled_by_family(booking):
+        return redirect("personal:home")
+    context = {"summary": display.booking_summary(booking), "email_sent": not never_confirmed}
+    return render(request, "personal/cancelled.html", context)

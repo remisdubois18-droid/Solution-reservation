@@ -17,6 +17,9 @@ urlpatterns = [
     path("annule/", views.cancelled, name="cancelled"),
     # Confirmation par e-mail d'une réservation en ligne (formulaire POST de la page « Mon rendez-vous »).
     path("confirmer/", views_confirmation.confirm, name="confirm"),
+    # Réserver de nouveau le même créneau après le délai de confirmation dépassé (formulaire POST, sans ressaisie).
+    # Chemin court exprès : 20 caractères ou plus après /rendez-vous/ seraient pris pour un jeton (journaux, nginx).
+    path("reserver/", views_confirmation.rebook, name="rebook"),
     # Adresse envoyée par e-mail (core.services.tokens.link_url) : ne modifie rien, redirige vers « home ».
     path("<str:token>/", views.open_link, name="open"),
 ]

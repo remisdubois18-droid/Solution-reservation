@@ -48,9 +48,9 @@
     <div class="personal-actions">
       {% if can_change %}
         {% if can_move %}
-          <a class="button secondary" href="{% url 'personal:move' %}">{% icon "calendar" %} Déplacer</a>
+          <a class="button secondary" href="{% url 'personal:move' %}?ref={{ summary.reference }}">{% icon "calendar" %} Déplacer</a>
         {% endif %}
-        <a class="button danger-quiet" href="{% url 'personal:cancel' %}">Annuler le rendez-vous</a>
+        <a class="button danger-quiet" href="{% url 'personal:cancel' %}?ref={{ summary.reference }}">Annuler le rendez-vous</a>
       {% elif summary.status_key == "cancelled" %}
         <a class="button" href="{% url 'public:home' %}">Reprendre un rendez-vous</a>
       {% else %}

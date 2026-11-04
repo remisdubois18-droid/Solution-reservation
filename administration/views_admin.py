@@ -1855,6 +1855,8 @@ EVENT_LABELS = {
     "booking_confirmation_extended": "Réservations en attente : nouvelle échéance après une restauration",
     # Parcours des familles : page « merci » et lien personnel
     "public_email_corrected": "Adresse e-mail corrigée par la famille (page de réservation)",
+    "personal_rebook": "Réservation refaite par la famille après le délai de confirmation",
+    "personal_other_booking": "Page d'un autre rendez-vous envoyée (lien personnel) : rien n'a été modifié",
 }
 
 DETAIL_LABELS = {

@@ -7,7 +7,7 @@
       <div class="success-icon">{% icon "check" %}</div>
       <h1 id="cancelled-title">Votre rendez-vous est annulé</h1>
       <p>
-        Le créneau a été libéré. Une confirmation est envoyée à l'adresse de contact ({{ summary.masked_email }}).
+        Le créneau a été libéré.{% if email_sent %} Une confirmation est envoyée à l'adresse de contact ({{ summary.masked_email }}).{% endif %}
       </p>
     </div>
     <div class="success-body">

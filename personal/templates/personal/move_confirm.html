@@ -45,6 +45,7 @@
       {% csrf_token %}
       <input type="hidden" name="creneau" value="{{ slot.iso }}">
       <input type="hidden" name="version" value="{{ summary.version }}">
+      <input type="hidden" name="reference" value="{{ summary.reference }}">
       <a class="button quiet" href="{{ back_url }}">{% icon "left" %} Choisir un autre créneau</a>
       <button type="submit" class="button">Confirmer le déplacement {% icon "check" %}</button>
     </form>

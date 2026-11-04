@@ -323,7 +323,6 @@ class PageWindowMixin(ConfirmationPublicMixin):
     def at(self, minutes):
         """Horloge avancée de `minutes` : celle des jetons signés et de la session, et celle de l'application."""
         import time
-
         from contextlib import ExitStack
 
         stack = ExitStack()

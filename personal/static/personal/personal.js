@@ -1,6 +1,9 @@
 /* Rendevo — confort de lecture des pages du lien personnel.
  * Les pages fonctionnent sans ce script ; il ne fait qu'aider les personnes
- * qui naviguent au clavier ou avec un lecteur d'écran.
+ * qui naviguent au clavier ou avec un lecteur d'écran, et reprendre la saisie
+ * de l'élève quand la famille choisit un autre créneau après une réservation
+ * non confirmée à temps (même mémoire que public/static/public/form.js, dans
+ * l'onglet seulement, 30 minutes au plus).
  */
 (function () {
   'use strict';
@@ -10,4 +13,20 @@
   if (target) {
     target.focus();
   }
+
+  var PREFILL = {
+    email: 'data-prefill-email', phone: 'data-prefill-phone', student_last_name: 'data-prefill-last-name',
+    student_first_name: 'data-prefill-first-name', instrument: 'data-prefill-instrument', class_name: 'data-prefill-class'
+  };
+  document.querySelectorAll('a[data-prefill-email]').forEach(function (link) {
+    link.addEventListener('click', function () {
+      var fields = {};
+      Object.keys(PREFILL).forEach(function (name) {
+        if (link.hasAttribute(PREFILL[name])) fields[name] = link.getAttribute(PREFILL[name]);
+      });
+      try {
+        window.sessionStorage.setItem('rendevo-saisie', JSON.stringify({ at: Date.now(), fields: fields }));
+      } catch (error) { /* stockage refusé : le formulaire marche comme avant */ }
+    });
+  });
 })();

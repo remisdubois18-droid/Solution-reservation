@@ -1,0 +1,25 @@
+{% extends "personal/base.html" %}
+{% block title %}Un autre rendez-vous est ouvert{% endblock %}
+{% block content %}
+{% comment %}
+La page envoyée concernait un autre rendez-vous que celui du lien ouvert en dernier dans ce navigateur (deux liens
+d'enfants ouverts dans deux onglets, par exemple). Rien n'a été modifié (personal/views.py, other_booking).
+{% endcomment %}
+<div class="page personal-layout">
+  <section class="panel panel-padded">
+    <div class="empty-state">
+      <div class="empty-icon" aria-hidden="true">{% icon "info" %}</div>
+      <h1>Un autre rendez-vous est ouvert</h1>
+      {% if wanted %}
+        <p>Cette page concernait le rendez-vous de référence <strong>{{ wanted }}</strong>. Depuis, le lien d'un autre rendez-vous a été ouvert dans ce navigateur. <strong>Rien n'a été modifié.</strong></p>
+        <p>Pour agir sur le rendez-vous {{ wanted }}, ouvrez de nouveau le lien personnel reçu par e-mail pour ce rendez-vous, puis recommencez.</p>
+      {% else %}
+        <p>Cette page n'est plus à jour. <strong>Rien n'a été modifié.</strong> Vérifiez le rendez-vous ci-dessous avant de recommencer.</p>
+      {% endif %}
+      <p>Le rendez-vous ouvert en dernier est celui de <strong>{{ summary.student_name }}</strong> (référence {{ summary.reference }}).</p>
+      <p><a class="button" href="{% url 'personal:home' %}">Voir le rendez-vous ouvert (référence {{ summary.reference }})</a></p>
+      {% include "personal/_contact.html" %}
+    </div>
+  </section>
+</div>
+{% endblock %}

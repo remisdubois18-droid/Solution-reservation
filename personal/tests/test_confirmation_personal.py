@@ -40,9 +40,11 @@ class PendingPageTests(UnconfirmedTestCase):
         self.assertContains(response, f'action="{reverse("personal:confirm")}"')
         self.assertContains(response, "csrfmiddlewaretoken")
         self.assertEqual(self.booking_now().status, Booking.Status.PENDING)
-        # Pas d'action de déplacement ni d'annulation tant que la réservation n'est pas confirmée.
+        # Pas de déplacement tant que la réservation n'est pas confirmée ; l'annulation est possible (audit
+        # ux-familles#8), en deux temps comme pour un rendez-vous confirmé.
         self.assertNotContains(response, reverse("personal:move"))
-        self.assertNotContains(response, reverse("personal:cancel"))
+        self.assertContains(response, f'href="{reverse("personal:cancel")}?ref={self.booking.reference}"')
+        self.assertContains(response, "Annuler cette réservation")
 
     def test_pas_de_style_ni_de_script_en_ligne(self):
         html = self.open_link().content.decode()
@@ -52,7 +54,7 @@ class PendingPageTests(UnconfirmedTestCase):
 
     def test_confirmation(self):
         self.login_as_family()
-        response = self.client.post(reverse("personal:confirm"), follow=True)
+        response = self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference}, follow=True)
         self.assertRedirects(response, reverse("personal:home"))
         booking = self.booking_now()
         self.assertEqual(booking.status, Booking.Status.CONFIRMED)
@@ -64,8 +66,8 @@ class PendingPageTests(UnconfirmedTestCase):
 
     def test_double_clic(self):
         self.login_as_family()
-        self.client.post(reverse("personal:confirm"))
-        response = self.client.post(reverse("personal:confirm"), follow=True)
+        self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference})
+        response = self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference}, follow=True)
         self.assertIn("Votre réservation est déjà confirmée.", messages_of(response))
         self.assertEqual(OutboundEmail.objects.filter(kind="family_confirmation").count(), 1)
 
@@ -77,42 +79,52 @@ class PendingPageTests(UnconfirmedTestCase):
     def test_controle_csrf(self):
         strict = Client(enforce_csrf_checks=True)
         self.login_as_family(strict)
-        self.assertEqual(strict.post(reverse("personal:confirm")).status_code, 403)
+        self.assertEqual(strict.post(reverse("personal:confirm"), {"reference": self.booking.reference}).status_code, 403)
         self.assertEqual(self.booking_now().status, Booking.Status.PENDING)
 
     def test_sans_session(self):
-        self.assertEqual(self.client.post(reverse("personal:confirm")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference}).status_code, 403)
         self.assertEqual(self.booking_now().status, Booking.Status.PENDING)
 
     def test_lien_revoque_par_un_agent(self):
         self.login_as_family()
         tokens.revoke_links(self.booking)
-        self.assertEqual(self.client.post(reverse("personal:confirm")).status_code, 404)
+        self.assertEqual(self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference}).status_code, 404)
         self.assertEqual(self.booking_now().status, Booking.Status.PENDING)
 
     def test_limitation_de_debit(self):
         self.login_as_family()
         with mock.patch.object(personal_views, "CHANGE_LIMIT", 0):
             with mock.patch("personal.views_confirmation.CHANGE_LIMIT", 0):
-                response = self.client.post(reverse("personal:confirm"))
+                response = self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference})
         self.assertEqual(response.status_code, 429)
         self.assertEqual(self.booking_now().status, Booking.Status.PENDING)
 
-    def test_deplacer_et_annuler_renvoient_a_la_confirmation(self):
+    def test_deplacer_renvoie_a_la_confirmation_annuler_est_possible(self):
         self.login_as_family()
-        for name in ("move", "cancel"):
-            response = self.client.get(reverse(f"personal:{name}"), follow=True)
-            self.assertRedirects(response, reverse("personal:home"))
-            self.assertContains(response, "Confirmer ma réservation")
-        response = self.client.post(reverse("personal:cancel"), {"version": self.booking.version})
-        self.assertEqual(self.booking_now().status, Booking.Status.PENDING)
+        response = self.client.get(reverse("personal:move"), follow=True)
+        self.assertRedirects(response, reverse("personal:home"))
+        self.assertContains(response, "Confirmer ma réservation")
+        page = self.client.get(reverse("personal:cancel"))
+        self.assertContains(page, "<h1>Annuler ma réservation</h1>", html=True)
+        response = self.client.post(
+            reverse("personal:cancel"), {"version": self.booking.version, "reference": self.booking.reference},
+            follow=True,
+        )
+        self.assertRedirects(response, reverse("personal:cancelled"))
+        self.assertEqual(self.booking_now().status, Booking.Status.CANCELLED)
+        self.assertContains(response, "Votre rendez-vous est annulé")
+        # Aucun e-mail : l'adresse n'a jamais été vérifiée et le professeur n'a jamais été prévenu.
+        self.assertNotContains(response, "Une confirmation est envoyée")
+        # Rouvrir le lien mène à la même page (et non à « annulée par le conservatoire »).
+        self.assertRedirects(self.client.get(reverse("personal:home")), reverse("personal:cancelled"))
 
 
 class ExpiredPageTests(UnconfirmedTestCase):
     def test_confirmation_apres_l_echeance(self):
         self.login_as_family()
         with self.at(self.booking.confirm_by):
-            response = self.client.post(reverse("personal:confirm"), follow=True)
+            response = self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference}, follow=True)
         self.assertEqual(self.booking_now().status, Booking.Status.CANCELLED)
         self.assertContains(response, "Le délai pour confirmer cette réservation est dépassé")
         self.assertNotContains(response, f'action="{reverse("personal:confirm")}"')
@@ -123,8 +135,8 @@ class ExpiredPageTests(UnconfirmedTestCase):
         self.assertEqual(self.booking_now().status, Booking.Status.CANCELLED)
         self.assertContains(response, "Réservation non confirmée")
         self.assertContains(response, "Réserver de nouveau ce créneau")
-        expected = reverse("public:booking_form", kwargs={"teacher_id": self.teacher.pk})
-        self.assertContains(response, f'href="{expected}?debut=')
+        # Un clic suffit (formulaire POST), sans rien ressaisir (audit ux-familles#7).
+        self.assertContains(response, f'action="{reverse("personal:rebook")}"')
 
     def test_creneau_repris_par_une_autre_famille(self):
         confirmation.expire_overdue(now=self.booking.confirm_by)
@@ -151,9 +163,9 @@ class ExpiredPageTests(UnconfirmedTestCase):
         # ouvert dans un second onglet. Elle lisait « Votre réservation est déjà confirmée. » au-dessus d'une page
         # qui annonce l'annulation.
         self.login_as_family()
-        self.client.post(reverse("personal:confirm"), follow=True)  # message de réussite affiché (et consommé)
+        self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference}, follow=True)  # message de réussite affiché (et consommé)
         cancel_booking(booking_id=self.booking.pk, expected_version=None, actor=Actor.staff(make_user("manager")))
-        response = self.client.post(reverse("personal:confirm"), follow=True)
+        response = self.client.post(reverse("personal:confirm"), {"reference": self.booking.reference}, follow=True)
         self.assertRedirects(response, reverse("personal:home"))
         self.assertEqual(messages_of(response), [])
         self.assertContains(response, "Ce rendez-vous est annulé.")

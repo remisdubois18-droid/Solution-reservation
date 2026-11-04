@@ -27,44 +27,46 @@
   </div>
 
   <section class="panel panel-padded" id="disponibilites" aria-labelledby="availability-title">
+    {% comment %}
+    Même calendrier que la réservation (public/availability.html) : sept jours sur une ligne, « – » et aucun lien
+    pour un jour sans créneau libre, boutons de semaine avec leur texte. Les liens portent la référence du rendez-vous
+    (?ref=) : ouverts après le lien d'un autre enfant, ils ne mènent jamais à ce rendez-vous-là.
+    {% endcomment %}
     <div class="date-toolbar">
       <h2 id="availability-title">Semaine du {{ week_title }}</h2>
-      <div class="date-tools">
+      <div class="date-tools" role="group" aria-label="Changer de semaine">
         {% if previous_url %}
-          <a class="icon-button bordered" href="{{ previous_url }}" aria-label="Semaine précédente">{% icon "left" %}</a>
+          <a class="button secondary" href="{{ previous_url }}">{% icon "left" %}<span>Semaine précédente</span></a>
         {% else %}
-          <span class="icon-button bordered is-disabled" aria-hidden="true">{% icon "left" %}</span>
+          <button class="button secondary" type="button" disabled>{% icon "left" %}<span>Semaine précédente</span></button>
+        {% endif %}
+        {% if is_current_week %}
+          <button class="button secondary" type="button" disabled>Cette semaine</button>
+        {% else %}
+          <a class="button secondary" href="{{ current_week_url }}">Cette semaine</a>
         {% endif %}
         {% if next_url %}
-          <a class="icon-button bordered" href="{{ next_url }}" aria-label="Semaine suivante">{% icon "right" %}</a>
+          <a class="button secondary" href="{{ next_url }}"><span>Semaine suivante</span>{% icon "right" %}</a>
         {% else %}
-          <span class="icon-button bordered is-disabled" aria-hidden="true">{% icon "right" %}</span>
+          <button class="button secondary" type="button" disabled><span>Semaine suivante</span>{% icon "right" %}</button>
         {% endif %}
       </div>
     </div>
 
-    <div class="week-strip" role="group" aria-label="Jours de la semaine">
-      {% for day in days %}
-        {% if day.in_range %}
-          <a class="day-button{% if day.selected %} selected{% endif %}{% if day.today %} today{% endif %}" href="{{ day.url }}"{% if day.selected %} aria-current="date"{% endif %}>
-            <span class="day-name" aria-hidden="true">{{ day.short_name }}</span>
-            <span class="day-number" aria-hidden="true">{{ day.date.day }}</span>
-            <span class="day-count" aria-hidden="true">{{ day.count }}</span>
-            <span class="sr-only">{{ day.text }}</span>
-          </a>
-        {% else %}
-          <span class="day-button is-disabled">
-            <span class="day-name" aria-hidden="true">{{ day.short_name }}</span>
-            <span class="day-number" aria-hidden="true">{{ day.date.day }}</span>
-            <span class="day-count" aria-hidden="true">–</span>
-            <span class="sr-only">{{ day.text }}&nbsp;: jour non réservable</span>
-          </span>
-        {% endif %}
+    <ul class="week-strip" role="list" aria-label="Jours de la semaine, avec le nombre de créneaux libres">
+      {% for d in days %}
+        <li>
+          {% if d.url %}
+            <a class="day-button{% if d.is_selected %} selected{% endif %}{% if d.is_today %} today{% endif %}" href="{{ d.url }}"{% if d.is_selected %} aria-current="date"{% endif %}>{% include "public/_day_label.html" %}</a>
+          {% else %}
+            <span class="day-button is-disabled{% if d.is_selected %} selected{% endif %}{% if d.is_today %} today{% endif %}">{% include "public/_day_label.html" %}</span>
+          {% endif %}
+        </li>
       {% endfor %}
-    </div>
-    <p class="availability-legend">Le chiffre sous chaque jour indique le nombre de créneaux libres.</p>
+    </ul>
 
     <form class="move-date-row date-search" method="get" action="{% url 'personal:move' %}#disponibilites">
+      <input type="hidden" name="ref" value="{{ reference }}">
       <div class="field">
         <label for="id_jour">Aller à une date</label>
         <input type="date" id="id_jour" name="jour" value="{{ selected_day|date:'Y-m-d' }}" min="{{ first_day|date:'Y-m-d' }}" max="{{ last_day|date:'Y-m-d' }}" required{% if form.jour.errors %} aria-invalid="true" aria-describedby="jour-error"{% endif %}>
@@ -85,7 +87,7 @@
       <ul class="slot-grid slot-list">
         {% for slot in slots %}
           <li>
-            <a class="slot-button" href="{% url 'personal:move_confirm' %}?creneau={{ slot.iso|urlencode }}">
+            <a class="slot-button" href="{% url 'personal:move_confirm' %}?creneau={{ slot.iso|urlencode }}&amp;ref={{ reference }}">
               <span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}</span>
               <span class="sr-only">, {{ selected_day|local_day }}</span>
             </a>
@@ -97,7 +99,7 @@
         <div class="empty-icon">{% icon "calendar" %}</div>
         <h4>Aucun créneau libre ce jour-là</h4>
         <p>Choisissez une autre journée ou une autre semaine. La durée du rendez-vous est conservée.</p>
-        {% if next_url %}<p><a class="button secondary small-button" href="{{ next_url }}">Semaine suivante {% icon "right" %}</a></p>{% endif %}
+        {% if next_url %}<p><a class="button secondary" href="{{ next_url }}">Semaine suivante {% icon "right" %}</a></p>{% endif %}
       </div>
     {% endif %}
   </section>

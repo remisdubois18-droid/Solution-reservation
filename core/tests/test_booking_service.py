@@ -562,3 +562,23 @@ class LockOrderTests(TestCase):
         locks = [q["sql"] for q in queries if "FOR UPDATE" in q["sql"]]
         self.assertIn("core_teacher", locks[0])
         self.assertIn("core_booking", locks[1])
+
+
+class MovedEmailTests(TestCase):
+    """E-mail « Rendez-vous déplacé » : l'ancien horaire est rappelé, le lien dit à quoi il sert (ux-familles#13)."""
+
+    def test_ancien_horaire_rappele_et_une_seule_ligne_vide(self):
+        teacher = make_teacher("Alice Martin", duration=30, windows=((1, "14:00", "17:00"),))
+        start = next_weekday(1, hour=14)
+        booking = make_booking(teacher, start, email="famille@example.fr")
+        move_booking(
+            booking_id=booking.pk, new_starts_at=start + dt.timedelta(hours=1), expected_version=1,
+            actor=Actor.family(),
+        )
+        body = OutboundEmail.objects.get(kind="family_moved").body_text
+        self.assertIn("Ancien horaire, annulé : ", body)
+        self.assertIn("14:00 – 14:30.", body)
+        self.assertNotIn(" avec Alice Martin", body)  # même professeur : il n'est pas répété
+        self.assertIn("Horaire : 15:00 – 15:30", body)
+        self.assertIn("Pour consulter, déplacer ou annuler ce rendez-vous", body)
+        self.assertNotIn("\n\n\n", body)

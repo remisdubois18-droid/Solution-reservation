@@ -26,8 +26,9 @@ class CancelPageTests(PersonalTestCase):
         self.assertContains(response, "Oui, annuler le rendez-vous")
         self.assertContains(response, "Conserver le rendez-vous")
         self.assertContains(response, "Cette action est définitive")
-        self.assertContains(response, f'href="{reverse("personal:move")}"')
+        self.assertContains(response, f'href="{reverse("personal:move")}?ref={self.booking.reference}"')
         self.assertContains(response, "csrfmiddlewaretoken")
+        self.assertEqual(hidden_value(response, "reference"), self.booking.reference)
         self.assertEqual(hidden_value(response, "version"), "1")
 
     def test_pas_de_coordonnees_en_clair(self):
@@ -73,7 +74,7 @@ class CancelSubmitTests(PersonalTestCase):
         self.url = reverse("personal:cancel")
 
     def test_annulation_reussie(self):
-        response = self.client.post(self.url, {"version": 1}, follow=True)
+        response = self.client.post(self.url, {"version": 1, "reference": self.booking.reference}, follow=True)
         self.assertRedirects(response, reverse("personal:cancelled"))
         booking = self.booking_now()
         self.assertEqual(booking.status, Booking.Status.CANCELLED)
@@ -86,7 +87,7 @@ class CancelSubmitTests(PersonalTestCase):
         self.assertEqual(response.content.decode().count("<h1"), 1)
 
     def test_historique_courriel_et_journal_de_securite(self):
-        self.client.post(self.url, {"version": 1})
+        self.client.post(self.url, {"version": 1, "reference": self.booking.reference})
         event = BookingEvent.objects.get(booking=self.booking, action=BookingEvent.Action.CANCELLED)
         self.assertEqual(event.actor_type, BookingEvent.ActorType.FAMILY)
         self.assertTrue(OutboundEmail.objects.filter(booking=self.booking, kind="family_cancelled").exists())
@@ -94,14 +95,14 @@ class CancelSubmitTests(PersonalTestCase):
         self.assertEqual(self.booking_now().cancellation_reason, "Annulé par la famille")
 
     def test_le_creneau_est_libere(self):
-        self.client.post(self.url, {"version": 1})
+        self.client.post(self.url, {"version": 1, "reference": self.booking.reference})
         slots = availability.free_slots(self.teacher, timeutils.to_local(self.start).date())
         self.assertIn("14:00", [slot.start_label for slot in slots])
 
     def test_double_annulation(self):
         """Le second envoi (double clic, deuxième onglet) ne provoque pas d'erreur et n'annule rien de plus."""
-        self.client.post(self.url, {"version": 1})
-        second = self.client.post(self.url, {"version": 1}, follow=True)
+        self.client.post(self.url, {"version": 1, "reference": self.booking.reference})
+        second = self.client.post(self.url, {"version": 1, "reference": self.booking.reference}, follow=True)
         self.assertRedirects(second, reverse("personal:cancelled"))
         self.assertContains(second, "Votre rendez-vous est annulé")
         self.assertEqual(BookingEvent.objects.filter(booking=self.booking, action="cancelled").count(), 1)
@@ -116,14 +117,14 @@ class CancelSubmitTests(PersonalTestCase):
             changes={"instrument": "Alto"},
             allow_contacts=False,
         )
-        response = self.client.post(self.url, {"version": 1}, follow=True)
+        response = self.client.post(self.url, {"version": 1, "reference": self.booking.reference}, follow=True)
         self.assertRedirects(response, reverse("personal:home"))
         self.assertTrue(any("modifié entre-temps" in text for text in messages_of(response)))
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 
     def test_delai_depasse(self):
         self.settings_with(family_cutoff_hours=720)
-        response = self.client.post(self.url, {"version": 1}, follow=True)
+        response = self.client.post(self.url, {"version": 1, "reference": self.booking.reference}, follow=True)
         self.assertRedirects(response, reverse("personal:home"))
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
         self.assertTrue(any("délai" in text for text in messages_of(response)))
@@ -132,12 +133,13 @@ class CancelSubmitTests(PersonalTestCase):
         page = self.client.get(self.url)
         version = hidden_value(page, "version")
         self.settings_with(family_cutoff_hours=720)
-        response = self.client.post(self.url, {"version": version}, follow=True)
+        response = self.client.post(self.url, {"version": version, "reference": self.booking.reference}, follow=True)
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
         self.assertRedirects(response, reverse("personal:home"))
 
     def test_donnees_invalides(self):
-        for data in ({}, {"version": "abc"}, {"version": "0"}, {"version": "-1"}):
+        for data in ({"reference": self.booking.reference}, {"version": "abc", "reference": self.booking.reference}, {"version": "0", "reference": self.booking.reference},
+                     {"version": "-1", "reference": self.booking.reference}):
             response = self.client.post(self.url, data, follow=True)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED, data)
@@ -147,13 +149,13 @@ class CancelSubmitTests(PersonalTestCase):
         other = make_booking(
             self.teacher, self.start.replace(hour=16), email="autre@example.fr", student_last_name="Autre"
         )
-        self.client.post(self.url, {"version": 1, "booking_id": other.pk, "booking": other.pk, "id": other.pk})
+        self.client.post(self.url, {"version": 1, "reference": self.booking.reference, "booking_id": other.pk, "booking": other.pk, "id": other.pk})
         other.refresh_from_db()
         self.assertEqual(other.status, Booking.Status.CONFIRMED)
         self.assertEqual(self.booking_now().status, Booking.Status.CANCELLED)
 
     def test_sans_session(self):
-        response = self.client_class().post(self.url, {"version": 1})
+        response = self.client_class().post(self.url, {"version": 1, "reference": self.booking.reference})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 
@@ -161,8 +163,8 @@ class CancelSubmitTests(PersonalTestCase):
         from personal.views import CHANGE_LIMIT
 
         for _ in range(CHANGE_LIMIT):
-            self.client.post(self.url, {"version": "abc"})
-        response = self.client.post(self.url, {"version": 1})
+            self.client.post(self.url, {"version": "abc", "reference": self.booking.reference})
+        response = self.client.post(self.url, {"version": 1, "reference": self.booking.reference})
         self.assertEqual(response.status_code, 429)
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 
@@ -176,7 +178,7 @@ class CancelledPageTests(PersonalTestCase):
         self.assertRedirects(self.client.get(reverse("personal:cancelled")), reverse("personal:home"))
 
     def test_page_stable_apres_rechargement(self):
-        self.client.post(reverse("personal:cancel"), {"version": 1})
+        self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
         for _ in range(2):
             response = self.client.get(reverse("personal:cancelled"))
             self.assertContains(response, "Votre rendez-vous est annulé")
@@ -187,7 +189,7 @@ class CancelledPageTests(PersonalTestCase):
         self.assertEqual(self.client_class().get(reverse("personal:cancelled")).status_code, 403)
 
     def test_page_d_accueil_apres_annulation(self):
-        self.client.post(reverse("personal:cancel"), {"version": 1})
+        self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
         response = self.client.get(reverse("personal:home"))
         self.assertContains(response, "Ce rendez-vous est annulé")
         self.assertContains(response, 'class="status-badge cancelled"')

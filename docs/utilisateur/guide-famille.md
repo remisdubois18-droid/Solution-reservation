@@ -52,6 +52,12 @@ Remplissez le formulaire. Les champs marqués d'un astérisque (\*) sont obligat
 
 Vous pouvez réserver **plusieurs rendez-vous avec la même adresse e-mail** (par exemple pour des frères et sœurs).
 
+- Le nom et le prénom s'écrivent avec des lettres (accents, apostrophes, tirets et noms composés sont acceptés),
+  sans chiffre ni adresse de site.
+- Si l'adresse e-mail ressemble à une faute de frappe (par exemple « gmial.con »), le site propose l'adresse sans
+  doute voulue : corrigez-la, ou cochez **« Mon adresse e-mail est correcte, je la garde »**.
+- **« Changer de créneau »** garde ce que vous avez saisi : choisissez un autre horaire, le formulaire est déjà rempli.
+
 ### 4. Vérifier et confirmer
 
 Un récapitulatif vous rappelle le professeur, la date, l'horaire et la durée. Vérifiez-le, puis cliquez sur
@@ -61,8 +67,10 @@ Un récapitulatif vous rappelle le professeur, la date, l'horaire et la durée. 
 - **Si quelqu'un l'a réservé juste avant vous**, vos informations sont conservées : il vous suffit de choisir un autre
   créneau parmi ceux qui sont proposés.
 - Une petite vérification, **invisible**, s'assure que vous n'êtes pas un robot. Elle ne vous demande rien. Elle
-  nécessite que JavaScript soit activé dans votre navigateur (c'est le cas par défaut). Si le bouton de confirmation
-  ne fonctionne pas, contactez le conservatoire : [téléphone] / [adresse e-mail].
+  nécessite que JavaScript soit activé dans votre navigateur (c'est le cas par défaut). Si la page est restée
+  ouverte longtemps, le site vous demande parfois d'appuyer de nouveau sur « Confirmer la réservation » : vos
+  informations sont conservées. Si le bouton de confirmation ne fonctionne pas, contactez le conservatoire :
+  [téléphone] / [adresse e-mail].
 
 ### 5. C'est fait
 
@@ -70,6 +78,11 @@ La page **« Votre réservation est enregistrée »** affiche votre référence 
 à l'adresse indiquée. **Conservez-le** : il contient votre lien personnel.
 
 Vous ne le trouvez pas ? Regardez dans vos courriers indésirables (spams), ou contactez le conservatoire.
+
+**L'adresse affichée est fausse ?** Ouvrez **« Ce n'est pas la bonne adresse ? Corriger l'adresse e-mail »** sur la
+même page, saisissez la bonne adresse : l'e-mail repart à la bonne adresse, avec un nouveau lien (deux corrections au
+plus ; au-delà, contactez le conservatoire). **Pour un autre enfant**, « Réserver pour un autre élève » reprend
+l'adresse e-mail et le téléphone.
 
 ### Si le conservatoire demande de confirmer par e-mail
 
@@ -90,14 +103,21 @@ s'affiche à la place de « Votre réservation est enregistrée » :
   l'e-mail »** de la page « Vérifiez votre boîte e-mail » en envoie un nouveau (au plus 3 fois, une fois toutes les
   2 minutes).
 - Vous avez cliqué trop tard ? La page vous l'indique. Si le créneau est encore libre, le bouton **« Réserver de
-  nouveau ce créneau »** vous ramène au formulaire (il faut saisir de nouveau les informations de l'élève, puis
-  confirmer).
+  nouveau ce créneau »** le réserve en un clic, sans rien ressaisir : la réservation est confirmée tout de suite et
+  vous recevez un e-mail avec un nouveau lien. Sinon, « Choisir un autre créneau » ouvre le calendrier, et le
+  formulaire est déjà rempli.
+- Vous vous êtes trompé de créneau ? Ouvrez le lien de l'e-mail et cliquez sur **« Annuler cette réservation »** :
+  le créneau est libéré tout de suite.
 - Vous recevez cet e-mail sans avoir rien réservé ? Ne cliquez pas : la réservation sera annulée automatiquement.
 
 ## Après la réservation : votre lien personnel
 
 Le lien personnel de l'e-mail ouvre la page **« Mon rendez-vous »**. Il donne accès à **ce rendez-vous
 uniquement**, et à personne d'autre. Ne le transmettez pas.
+
+Vous avez plusieurs enfants ? Chaque rendez-vous a son propre lien. Si vous ouvrez le lien d'un autre rendez-vous
+pendant qu'une page est encore ouverte dans un autre onglet, cette page ne modifie plus rien : elle vous indique de
+rouvrir le lien du bon rendez-vous.
 
 ### Consulter
 
@@ -110,8 +130,8 @@ modifie rien**.
 2. Choisissez un nouveau créneau (même durée que le rendez-vous actuel).
 3. Cliquez sur **« Confirmer le déplacement »**.
 
-Votre rendez-vous actuel est conservé tant que vous n'avez pas confirmé. Vous recevez un e-mail de confirmation du
-nouvel horaire.
+Le calendrier est le même que pour réserver : un jour marqué « – » n'a aucun créneau libre. Votre rendez-vous actuel
+est conservé tant que vous n'avez pas confirmé. Vous recevez un e-mail qui rappelle l'ancien et le nouvel horaire.
 
 ### Annuler le rendez-vous
 
@@ -146,7 +166,9 @@ Le lien est long et impossible à deviner, et il ne donne accès qu'à un seul r
 transmis à une mauvaise personne, prévenez le conservatoire : le lien sera désactivé et un nouveau vous sera envoyé.
 
 **Le créneau que je voulais n'est plus disponible.**
-Il vient d'être réservé par une autre famille. Choisissez-en un autre : vos informations sont conservées.
+Il vient d'être réservé, ou n'est plus ouvert. Choisissez-en un autre : vos informations sont conservées. Si c'est
+vous qui venez de le réserver (par exemple avec une adresse mal tapée), la page vous le dit et vous propose de
+corriger l'adresse de cette réservation.
 
 **Je me suis trompé dans le nom ou l'instrument.**
 Contactez le conservatoire : les agents peuvent corriger les informations de l'élève.

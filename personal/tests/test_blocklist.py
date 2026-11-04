@@ -36,7 +36,7 @@ class MoveBlockedTests(PersonalTestCase):
         self.assertEqual(confirm.status_code, 200)
         self.block()
         response = self.client.post(
-            reverse("personal:move_confirm"), {"creneau": self.slot_iso(15), "version": 1}, follow=True
+            reverse("personal:move_confirm"), {"creneau": self.slot_iso(15), "version": 1, "reference": self.booking.reference}, follow=True
         )
         self.assertIn(MESSAGE, messages_of(response))
         booking = self.booking_now()
@@ -46,7 +46,7 @@ class MoveBlockedTests(PersonalTestCase):
 
     def test_l_annulation_reste_possible(self):
         self.block()
-        response = self.client.post(reverse("personal:cancel"), {"version": 1}, follow=True)
+        response = self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference}, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.booking_now().status, "cancelled")
 

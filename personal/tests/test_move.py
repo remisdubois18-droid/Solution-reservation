@@ -68,7 +68,10 @@ class MoveChoiceTests(PersonalTestCase):
         # Semaine suivante : un lien vers le lundi suivant.
         monday = timeutils.monday_of(wednesday)
         next_monday = monday + dt.timedelta(days=7)
-        self.assertEqual(response.context["next_url"], reverse("personal:move") + f"?jour={next_monday}#disponibilites")
+        self.assertEqual(
+            response.context["next_url"],
+            reverse("personal:move") + f"?jour={next_monday}&ref={self.booking.reference}#disponibilites",
+        )
 
     def test_jour_sans_creneau(self):
         thursday = self.tuesday + dt.timedelta(days=2)
@@ -215,7 +218,11 @@ class MoveSubmitTests(PersonalTestCase):
         self.url = reverse("personal:move_confirm")
 
     def post_move(self, hour=15, minute=0, version=None, **extra):
-        data = {"creneau": self.slot_iso(hour, minute), "version": version or self.booking_now().version}
+        data = {
+            "creneau": self.slot_iso(hour, minute),
+            "version": version or self.booking_now().version,
+            "reference": self.booking.reference,
+        }
         data.update(extra)
         return self.client.post(self.url, data, follow=True)
 
@@ -322,7 +329,7 @@ class MoveSubmitTests(PersonalTestCase):
 
     def test_creneau_hors_planning_ou_falsifie(self):
         for creneau in (self.slot_iso(9), self.slot_iso(15, 7), "n'importe quoi", "", "2026-13-45T99:99:99+00:00"):
-            response = self.client.post(self.url, {"creneau": creneau, "version": 1}, follow=True)
+            response = self.client.post(self.url, {"creneau": creneau, "version": 1, "reference": self.booking.reference}, follow=True)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(self.booking_now().version, 1, creneau)
             self.assertEqual(self.booking_now().starts_at, self.start)
@@ -330,7 +337,7 @@ class MoveSubmitTests(PersonalTestCase):
     def test_donnees_manquantes_ou_invalides(self):
         for data in ({}, {"creneau": self.slot_iso(15)}, {"creneau": self.slot_iso(15), "version": "abc"},
                      {"creneau": self.slot_iso(15), "version": "-3"}, {"version": "1"}):
-            response = self.client.post(self.url, data, follow=True)
+            response = self.client.post(self.url, {**data, "reference": self.booking.reference}, follow=True)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(self.booking_now().version, 1, data)
             self.assertTrue(messages_of(response))
@@ -345,6 +352,7 @@ class MoveSubmitTests(PersonalTestCase):
             {
                 "creneau": self.slot_iso(15),
                 "version": 1,
+                "reference": self.booking.reference,
                 "booking_id": other_teacher_booking.pk,
                 "booking": other_teacher_booking.pk,
                 "teacher": 999,
@@ -371,7 +379,9 @@ class MoveSubmitTests(PersonalTestCase):
     def test_deplacement_vers_un_autre_jour(self):
         wednesday = timeutils.to_local(self.start).date() + dt.timedelta(days=1)
         response = self.client.post(
-            self.url, {"creneau": self.slot_iso(10, 30, day=wednesday), "version": 1}, follow=True
+            self.url,
+            {"creneau": self.slot_iso(10, 30, day=wednesday), "version": 1, "reference": self.booking.reference},
+            follow=True,
         )
         self.assertRedirects(response, reverse("personal:home"))
         local = timeutils.to_local(self.booking_now().starts_at)
@@ -381,8 +391,8 @@ class MoveSubmitTests(PersonalTestCase):
         from personal.views import CHANGE_LIMIT
 
         for index in range(CHANGE_LIMIT):
-            self.client.post(self.url, {"creneau": "invalide", "version": 1})
-        response = self.client.post(self.url, {"creneau": self.slot_iso(15), "version": 1})
+            self.client.post(self.url, {"creneau": "invalide", "version": 1, "reference": self.booking.reference})
+        response = self.client.post(self.url, {"creneau": self.slot_iso(15), "version": 1, "reference": self.booking.reference})
         self.assertEqual(response.status_code, 429)
         self.assertEqual(self.booking_now().starts_at, self.start)
 

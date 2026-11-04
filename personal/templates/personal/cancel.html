@@ -1,11 +1,11 @@
 {% extends "personal/base.html" %}
-{% block title %}Annuler mon rendez-vous{% endblock %}
+{% block title %}{% if pending %}Annuler ma réservation{% else %}Annuler mon rendez-vous{% endif %}{% endblock %}
 {% block content %}
 <div class="page personal-layout">
   <div class="page-heading">
     <div>
       <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
-      <h1>Annuler mon rendez-vous</h1>
+      <h1>{% if pending %}Annuler ma réservation{% else %}Annuler mon rendez-vous{% endif %}</h1>
       <p>Vérifiez les informations ci-dessous avant de confirmer l'annulation.</p>
     </div>
   </div>
@@ -20,19 +20,27 @@
     <div class="personal-content">
       {% include "personal/_summary.html" %}
       <hr class="summary-divider">
-      <div class="inline-warning" role="note">
-        Le rendez-vous sera annulé et son créneau sera libéré pour d'autres familles. Cette action est définitive.
-      </div>
-      <p class="subtle mb0">
-        Vous souhaitez seulement changer d'horaire&nbsp;? Utilisez plutôt
-        <a href="{% url 'personal:move' %}">Déplacer le rendez-vous</a>.
-      </p>
+      {% if pending %}
+        <div class="inline-warning" role="note">
+          La réservation, pas encore confirmée, sera annulée et son créneau sera libéré pour d'autres familles. Cette action est définitive.
+        </div>
+        <p class="subtle mb0">Vous pourrez ensuite réserver un autre créneau depuis le site du conservatoire.</p>
+      {% else %}
+        <div class="inline-warning" role="note">
+          Le rendez-vous sera annulé et son créneau sera libéré pour d'autres familles. Cette action est définitive.
+        </div>
+        <p class="subtle mb0">
+          Vous souhaitez seulement changer d'horaire&nbsp;? Utilisez plutôt
+          <a href="{% url 'personal:move' %}?ref={{ summary.reference }}">Déplacer le rendez-vous</a>.
+        </p>
+      {% endif %}
     </div>
     <form class="personal-actions" method="post" action="{% url 'personal:cancel' %}">
       {% csrf_token %}
       <input type="hidden" name="version" value="{{ summary.version }}">
-      <a class="button secondary" href="{% url 'personal:home' %}">Conserver le rendez-vous</a>
-      <button type="submit" class="button danger">Oui, annuler le rendez-vous</button>
+      <input type="hidden" name="reference" value="{{ summary.reference }}">
+      <a class="button secondary" href="{% url 'personal:home' %}">{% if pending %}Garder la réservation{% else %}Conserver le rendez-vous{% endif %}</a>
+      <button type="submit" class="button danger">{% if pending %}Oui, annuler la réservation{% else %}Oui, annuler le rendez-vous{% endif %}</button>
     </form>
   </section>
 </div>

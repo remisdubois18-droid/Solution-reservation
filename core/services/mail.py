@@ -6,6 +6,8 @@ serveur SMTP est en panne, la réservation reste enregistrée et l'e-mail part
 plus tard (commande `run_scheduled`). La clé dedupe_key empêche tout doublon.
 """
 
+import re
+
 from django.conf import settings
 from django.template import engines
 
@@ -36,6 +38,8 @@ def enqueue(kind, to_address, context, dedupe_key, booking=None):
     engine = engines["text"]
     subject = " ".join(engine.get_template(f"emails/{kind}.subject.txt").render(context).split())
     body = engine.get_template(f"emails/{kind}.txt").render(context).strip() + "\n"
+    # Les blocs inclus (emails/_details.txt…) finissent par un saut de ligne : jamais plus d'une ligne vide de suite.
+    body = re.sub(r"\n{3,}", "\n\n", body)
     email, _ = OutboundEmail.objects.get_or_create(
         dedupe_key=dedupe_key[:200],
         defaults={

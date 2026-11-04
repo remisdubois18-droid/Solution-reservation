@@ -49,7 +49,7 @@ class HomeAccessTests(PersonalTestCase):
     def test_revocation_arrete_aussi_les_actions(self):
         self.login_as_family()
         tokens.revoke_links(self.booking)
-        response = self.client.post(reverse("personal:cancel"), {"version": 1})
+        response = self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 
@@ -82,7 +82,7 @@ class HomeContentTests(PersonalTestCase):
             "Violon",
             "Cycle 1",
             self.booking.reference,
-            "À venir",
+            "Confirmé",
             timeutils.format_day(timeutils.to_local(self.start).date()).capitalize(),
         ):
             self.assertContains(response, expected)
@@ -109,8 +109,9 @@ class HomeContentTests(PersonalTestCase):
 
     def test_actions_proposees_quand_la_modification_est_possible(self):
         response = self.client.get(reverse("personal:home"))
-        self.assertContains(response, f'href="{reverse("personal:move")}"')
-        self.assertContains(response, f'href="{reverse("personal:cancel")}"')
+        ref = self.booking.reference
+        self.assertContains(response, f'href="{reverse("personal:move")}?ref={ref}"')
+        self.assertContains(response, f'href="{reverse("personal:cancel")}?ref={ref}"')
         self.assertContains(response, "Déplacer")
         self.assertContains(response, "Annuler le rendez-vous")
         self.assertContains(response, "jusqu'à son début")
@@ -185,8 +186,8 @@ class HomeContentTests(PersonalTestCase):
         self.teacher.save()
         response = self.client.get(reverse("personal:home"))
         self.assertContains(response, "ne propose plus de rendez-vous en ligne")
-        self.assertNotContains(response, f'href="{reverse("personal:move")}"')
-        self.assertContains(response, f'href="{reverse("personal:cancel")}"')
+        self.assertNotContains(response, f'href="{reverse("personal:move")}')
+        self.assertContains(response, f'href="{reverse("personal:cancel")}?ref={self.booking.reference}"')
         redirect = self.client.get(reverse("personal:move"))
         self.assertRedirects(redirect, reverse("personal:home"))
 

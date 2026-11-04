@@ -67,10 +67,15 @@ def status_label(booking, now=None):
     """Libellé du statut pour la famille.
 
     « À renseigner » (rendez-vous passé dont la présence n'est pas saisie) est
-    un terme de gestion : la famille voit simplement « Passé ».
+    un terme de gestion : la famille voit simplement « Passé ». Un rendez-vous
+    confirmé à venir s'affiche « Confirmé », comme le disent l'e-mail et le
+    message de confirmation (les écrans des agents gardent « À venir »).
     """
-    if booking.status_key(now) == "unrecorded":
+    key = booking.status_key(now)
+    if key == "unrecorded":
         return "Passé"
+    if key == Booking.Status.CONFIRMED:
+        return "Confirmé"
     return booking.display_status(now)
 
 
@@ -87,7 +92,7 @@ def change_blocked_reason(booking, site_settings, now):
     que la famille consulte.
     """
     if booking.status == Booking.Status.PENDING:
-        return "Cette réservation n'est pas encore confirmée\u00a0: confirmez-la d'abord depuis cette page."
+        return "Cette réservation n'est pas encore confirmée\u00a0: confirmez-la ou annulez-la depuis cette page."
     if booking.status == Booking.Status.CANCELLED:
         return "Ce rendez-vous est annulé. Son créneau a été libéré."
     if booking.status in (Booking.Status.ATTENDED, Booking.Status.ABSENT) or booking.starts_at <= now:
