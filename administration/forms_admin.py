@@ -930,7 +930,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         min_value=0,
         max_value=50,
         help_text=(
-            "Nombre maximal de rendez-vous à venir pour une même adresse e-mail. "
+            "Nombre maximal de rendez-vous à venir pour une même adresse e-mail (les variantes comme "
+            "«\u00a0prenom+lea@…\u00a0» comptent avec «\u00a0prenom@…\u00a0»). "
             "0 signifie sans limite\u00a0: c'est le réglage conseillé, car une famille peut avoir plusieurs enfants."
         ),
     )

@@ -14,7 +14,8 @@ import datetime as dt
 from dataclasses import dataclass
 
 from django.conf import settings as django_settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 
 from core import timeutils
 from core.models import (
@@ -197,6 +198,41 @@ def family_can_change(booking, now=None, settings=None):
     return True
 
 
+# Espace des verrous consultatifs PostgreSQL « par adresse e-mail » (forme à deux clés : il ne recoupe pas les verrous
+# à une clé des tâches planifiées, notifications/services.py).
+ADDRESS_LOCK_SPACE = 7_240_100
+
+
+def _lock_address(email):
+    """Verrou consultatif, jusqu'à la fin de la transaction, sur la boîte aux lettres d'une adresse.
+
+    Le plafond « rendez-vous à venir par adresse » était compté sous le verrou du SEUL professeur demandé : deux
+    réservations simultanées chez deux professeurs comptaient toutes deux « 0 » et passaient (audit
+    bugs-fonctionnels#7). Pris APRÈS le verrou du professeur, et seulement par create_booking et
+    correct_family_email : aucun interblocage possible.
+    """
+    key = blocklist.canonical_address(email) or email
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [ADDRESS_LOCK_SPACE, key])
+
+
+def upcoming_for_address(email, now, exclude_pk=None):
+    """Rendez-vous à venir d'une même boîte aux lettres, variantes « +… » comprises (jean+1@x.fr = jean@x.fr).
+
+    Les réservations en attente de confirmation comptent aussi : elles bloquent un créneau.
+    """
+    canonical = blocklist.canonical_address(email)
+    if canonical:
+        local, _, domain = canonical.rpartition("@")
+        same = Q(email=canonical) | Q(email__startswith=f"{local}+", email__endswith=f"@{domain}")
+    else:
+        same = Q(email=email)
+    queryset = Booking.objects.filter(same, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now)
+    if exclude_pk is not None:
+        queryset = queryset.exclude(pk=exclude_pk)
+    return queryset.count()
+
+
 def _snapshot(booking):
     return {
         "teacher": booking.teacher.display_name,
@@ -245,11 +281,8 @@ def create_booking(
                 raise SlotUnavailable()
             email = blocklist.normalize_email(student.email)
             if settings.max_active_bookings_per_email:
-                # Les réservations en attente de confirmation comptent aussi : elles bloquent un créneau.
-                active = Booking.objects.filter(
-                    email=email, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now
-                ).count()
-                if active >= settings.max_active_bookings_per_email:
+                _lock_address(email)
+                if upcoming_for_address(email, now) >= settings.max_active_bookings_per_email:
                     raise LimitReached()
             # Confirmation par e-mail (si l'administrateur l'exige) : réservations en ligne seulement, jamais
             # celles saisies par un agent. Le créneau est bloqué tout de suite, comme une réservation confirmée.
@@ -671,12 +704,8 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
             raise CorrectionRefused()
         settings = SiteSettings.load()
         if settings.max_active_bookings_per_email:
-            active = (
-                Booking.objects.filter(email=new_email, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now)
-                .exclude(pk=booking.pk)
-                .count()
-            )
-            if active >= settings.max_active_bookings_per_email:
+            _lock_address(new_email)
+            if upcoming_for_address(new_email, now, exclude_pk=booking.pk) >= settings.max_active_bookings_per_email:
                 raise LimitReached()
         OutboundEmail.objects.filter(
             booking=booking, status=OutboundEmail.Status.PENDING, to_address=old_email

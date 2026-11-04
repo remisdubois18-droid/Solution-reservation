@@ -125,7 +125,9 @@ def free_slots_by_day(
                         # Même instant, exprimé en heure de Paris (affichage, adresses des créneaux).
                         slots.append(Slot(timeutils.to_local(cursor), timeutils.to_local(candidate_end)))
                     cursor = candidate_end
-        result[day] = sorted(slots, key=lambda slot: slot.starts_at)
+        # Tri sur l'INSTANT (UTC) : entre deux heures du même fuseau, Python compare l'heure murale, et l'heure répétée
+        # d'octobre mettait « 02:00 (+01:00) » avant « 02:30 (+02:00) ».
+        result[day] = sorted(slots, key=lambda slot: slot.starts_at.astimezone(dt.timezone.utc))
         day += dt.timedelta(days=1)
     return result
 

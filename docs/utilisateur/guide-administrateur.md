@@ -65,7 +65,7 @@ Administration → **Paramètres**.
 | Nom de l'établissement, nom du service | « Conservatoire de Montluçon », « Accompagnement musical » | Affichés aux familles et dans les e-mails. |
 | Adresse e-mail et téléphone de contact | Ceux du secrétariat | Proposés aux familles pour toute question. |
 | Réservations ouvertes à l'avance (jours) | 180 (de 1 à 730) | Jusqu'à quand une famille peut réserver. |
-| Rendez-vous à venir par adresse e-mail | 0 (sans limite) | **Laissez 0** : une famille peut avoir plusieurs enfants. |
+| Rendez-vous à venir par adresse e-mail | 0 (sans limite) | **Laissez 0** : une famille peut avoir plusieurs enfants. Si vous fixez une limite, les variantes « prenom+lea@… » comptent avec « prenom@… », et deux demandes simultanées ne peuvent pas la dépasser. |
 | Délai limite de modification par la famille (heures) | 0 = jusqu'au dernier moment | Par exemple 24 pour empêcher les annulations de dernière minute. |
 | Rappel avant le rendez-vous (heures) | 24 (0 = aucun rappel) | Une réservation trop tardive pour son rappel reçoit seulement sa confirmation. |
 | Conservation des données personnelles (mois) | 12 | **À valider avec le DPO.** Passé ce délai, noms, e-mails et téléphones sont effacés ; les statistiques anonymes restent. |

@@ -4,6 +4,7 @@ Toutes les dates/heures sont stockées en UTC (USE_TZ) et affichées en heure
 de Paris. Les durées sont exprimées en minutes.
 """
 
+import datetime as dt
 import secrets
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
@@ -445,7 +446,10 @@ class Booking(models.Model):
 
     @property
     def duration(self):
-        return int((self.ends_at - self.starts_at).total_seconds() // 60)
+        # En UTC, comme Slot.duration : deux heures du MÊME fuseau se soustraient « à l'heure murale » en Python, ce
+        # qui donnait -30 min juste après une réservation dans l'heure répétée du passage à l'heure d'hiver.
+        utc = dt.timezone.utc
+        return int((self.ends_at.astimezone(utc) - self.starts_at.astimezone(utc)).total_seconds() // 60)
 
     @property
     def is_active(self):

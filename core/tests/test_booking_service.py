@@ -582,3 +582,102 @@ class MovedEmailTests(TestCase):
         self.assertIn("Horaire : 15:00 – 15:30", body)
         self.assertIn("Pour consulter, déplacer ou annuler ce rendez-vous", body)
         self.assertNotIn("\n\n\n", body)
+
+
+class AddressLimitRaceTests(TransactionTestCase):
+    """Plafond « rendez-vous à venir par adresse » : tenu même pour deux demandes simultanées chez deux professeurs,
+    et compté sur la boîte aux lettres (variantes « +… » comprises). Audit bugs-fonctionnels#7."""
+
+    def setUp(self):
+        site = SiteSettings.load()
+        site.max_active_bookings_per_email = 1
+        site.save()
+
+    def test_deux_professeurs_en_meme_temps_un_seul_rendez_vous(self):
+        from unittest import mock
+
+        from core.services import booking as booking_service
+
+        teachers = [make_teacher(windows=((1, "14:00", "16:00"),)) for _ in range(2)]
+        slot = next_weekday(1)
+        results = []
+        # Entre le comptage et l'enregistrement, chaque demande attend l'autre (2 s au plus) : sans verrou par adresse,
+        # les deux comptaient « 0 » et passaient.
+        barrier = threading.Barrier(2)
+        real_required_for = booking_service.confirmation.required_for
+
+        def slow_required_for(actor, settings):
+            try:
+                barrier.wait(timeout=2)
+            except threading.BrokenBarrierError:
+                pass
+            return real_required_for(actor, settings)
+
+        def worker(teacher):
+            close_old_connections()
+            try:
+                create_booking(
+                    teacher_id=teacher.pk, starts_at=slot,
+                    student=StudentInput("Nom", "Prénom", "famille@example.invalid", "Piano"),
+                )
+                results.append("créé")
+            except booking_service.LimitReached:
+                results.append("plafond")
+            except Exception as exc:  # noqa: BLE001
+                results.append(repr(exc))
+            finally:
+                connection.close()
+
+        with mock.patch.object(booking_service.confirmation, "required_for", slow_required_for):
+            threads = [threading.Thread(target=worker, args=(teacher,)) for teacher in teachers]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=30)
+        self.assertEqual(sorted(results), ["créé", "plafond"], results)
+        self.assertEqual(Booking.objects.count(), 1)
+
+    def test_variantes_plus_comptees_avec_l_adresse(self):
+        from core.services.booking import LimitReached
+
+        teacher = make_teacher(windows=((1, "14:00", "16:00"),))
+        slot = next_weekday(1)
+        create_booking(teacher_id=teacher.pk, starts_at=slot,
+                       student=StudentInput("Nom", "Léa", "jean@example.invalid", "Piano"))
+        with self.assertRaises(LimitReached):
+            create_booking(teacher_id=teacher.pk, starts_at=slot + dt.timedelta(minutes=30),
+                           student=StudentInput("Nom", "Lucas", "jean+lucas@example.invalid", "Piano"))
+        # Une autre boîte du même domaine n'est pas concernée.
+        create_booking(teacher_id=teacher.pk, starts_at=slot + dt.timedelta(minutes=30),
+                       student=StudentInput("Nom", "Lucas", "jeanne@example.invalid", "Piano"))
+        self.assertEqual(Booking.objects.count(), 2)
+
+
+class DaylightSavingBookingTests(TestCase):
+    """Nuit du passage à l'heure d'hiver : créneaux dans l'ordre réel, durée juste juste après la réservation, et
+    e-mail sans durée négative (audit bugs-fonctionnels#11)."""
+
+    DAY = dt.date(2026, 10, 25)
+
+    def test_creneaux_dans_l_ordre_des_instants(self):
+        teacher = make_teacher(duration=30, windows=((6, "01:00", "04:00"),))
+        slots = availability.free_slots_by_day(
+            teacher, self.DAY, self.DAY, now=timeutils.aware(dt.date(2026, 3, 1), dt.time(0, 0)), enforce_horizon=False
+        )[self.DAY]
+        utc = [slot.starts_at.astimezone(dt.timezone.utc) for slot in slots]
+        self.assertEqual(utc, sorted(utc))
+        self.assertTrue(all(slot.duration == 30 for slot in slots))
+
+    def test_duree_en_memoire_et_e_mail(self):
+        teacher = make_teacher(duration=30, windows=((6, "01:00", "04:00"),))
+        now = timeutils.aware(dt.date(2026, 10, 20), dt.time(0, 0))
+        slots = availability.free_slots_by_day(teacher, self.DAY, self.DAY, now=now, enforce_horizon=False)[self.DAY]
+        # Le créneau qui commence à 02:30 (heure d'été) et finit à 02:00 (heure d'hiver).
+        crossing = next(s for s in slots if s.start_label == "02:30" and s.end_label == "02:00")
+        booking, _ = create_booking(
+            teacher_id=teacher.pk, starts_at=timeutils.parse_iso_datetime(crossing.iso), student=STUDENT, now=now
+        )
+        self.assertEqual(booking.duration, 30)  # en mémoire, juste après la réservation
+        body = OutboundEmail.objects.get(kind="family_confirmation", booking=booking).body_text
+        self.assertIn("(30 min)", body)
+        self.assertNotIn("-30", body)
