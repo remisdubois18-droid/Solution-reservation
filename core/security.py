@@ -108,4 +108,17 @@ def log_event(kind, request=None, user=None, **detail):
     if user is not None and not getattr(user, "pk", None):
         user = None
     SecurityEvent.objects.create(kind=kind[:40], user=user, ip=ip, detail=detail)
-    logger.info("security %s user=%s ip=%s %s", kind, getattr(user, "pk", None), ip, detail)
+    logger.info("security %s user=%s ip=%s %s", kind, getattr(user, "pk", None), ip, system_log_detail(user, detail))
+
+
+def system_log_detail(user, detail):
+    """Détails recopiés dans le journal du système (journald), qui n'est touché ni par la purge ni par l'effacement.
+
+    Pour une action de famille (aucun compte d'agent), le numéro du rendez-vous est retiré : l'adresse IP qui reste
+    dans ce journal (6 mois au plus, durée posée par l'installation) n'est plus reliée au rendez-vous ni donc à la
+    famille, même après un effacement à la demande (audit rgpd-donnees#3). Le journal de sécurité en base garde le
+    détail complet (consultation par l'administrateur, extrait remis à la famille, effacement de l'adresse IP).
+    """
+    if user is None and "booking" in detail:
+        return {key: value for key, value in detail.items() if key != "booking"}
+    return detail

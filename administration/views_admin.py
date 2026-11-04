@@ -2135,6 +2135,7 @@ FIELD_LABELS = {
     "require_email_confirmation": "Confirmation par e-mail des réservations",
     "confirmation_minutes": "Délai de confirmation (minutes)",
     "dpo_contact": "Contact du délégué à la protection des données",
+    "blocklist_retention_months": "Conservation des adresses bloquées (mois)",
     "accessibility_status": "État de conformité (accessibilité)",
     "accessibility_date": "Date de la déclaration d'accessibilité",
     "accessibility_results": "Résultats de l'audit d'accessibilité",

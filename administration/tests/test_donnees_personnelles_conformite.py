@@ -1,0 +1,210 @@
+"""Données personnelles : liste de blocage, extrait, effacement par adresse, cookie, journal du système.
+
+- rgpd-donnees#5 : les adresses de la liste de blocage étaient gardées sans limite de durée.
+- rgpd-donnees#6 : l'extrait remis à la famille omettait les adresses IP gardées au journal de sécurité.
+- rgpd-donnees#7 : une adresse corrigée par un agent (« Jean@Café.fr ») échappait à la recherche d'effacement.
+- rgpd-donnees#9 : la liste de blocage montrait des adresses sans trace au journal des consultations, et la recherche
+  passait l'adresse dans l'adresse de la page.
+- rgpd-donnees#10 : le cookie de protection des formulaires était gardé un an.
+- rgpd-donnees#3 : le journal du système recevait le numéro du rendez-vous avec l'adresse IP d'une famille.
+"""
+
+import datetime as dt
+import importlib
+import json
+import logging
+
+from django.apps import apps as django_apps
+from django.core.management import call_command
+from django.test import TestCase
+from django.urls import reverse
+
+from administration.tests.admin_helpers import login, url
+from administration.tests.test_rgpd_interface import EMAIL, RgpdTestCase
+from core import security, timeutils
+from core.models import BlockedEmail, Booking, DataAccessLog, SecurityEvent, SiteSettings, StaffUser
+from core.services.booking import Actor, update_booking
+from core.tests.factories import make_booking, make_teacher, make_user, next_weekday
+from notifications import services
+
+Kind = BlockedEmail.Kind
+Role = StaffUser.Role
+
+
+class ListeDeBlocageDureeTests(TestCase):
+    def setUp(self):
+        self.now = timeutils.now()
+
+    def blocked(self, kind, value, months_ago):
+        entry = BlockedEmail.objects.create(kind=kind, value=value)
+        BlockedEmail.objects.filter(pk=entry.pk).update(created_at=self.now - dt.timedelta(days=31 * months_ago))
+        return entry
+
+    def test_adresses_anciennes_retirees_domaines_gardes(self):
+        old_address = self.blocked(Kind.ADDRESS, "vieux.parent@example.invalid", 13)
+        recent_address = self.blocked(Kind.ADDRESS, "recent@example.invalid", 2)
+        old_domain = self.blocked(Kind.DOMAIN, "jetable.example", 60)
+        report = services.purge_old_data(now=self.now)
+        self.assertEqual(report.blocked_addresses, 1)
+        self.assertEqual(report.counters()["blocked_addresses"], 1)
+        remaining = set(BlockedEmail.objects.values_list("pk", flat=True))
+        self.assertEqual(remaining, {recent_address.pk, old_domain.pk})
+        self.assertNotIn(old_address.pk, remaining)
+
+    def test_duree_reglable(self):
+        self.blocked(Kind.ADDRESS, "a@example.invalid", 2)
+        site = SiteSettings.load()
+        site.blocklist_retention_months = 1
+        site.save()
+        self.assertEqual(services.purge_old_data(now=self.now).blocked_addresses, 1)
+        self.assertFalse(BlockedEmail.objects.exists())
+
+    def test_essai_a_blanc_ne_retire_rien(self):
+        self.blocked(Kind.ADDRESS, "a@example.invalid", 13)
+        self.assertEqual(services.purge_old_data(dry_run=True, now=self.now).blocked_addresses, 1)
+        self.assertTrue(BlockedEmail.objects.exists())
+
+    def test_reglage_dans_les_parametres_et_page_confidentialite(self):
+        admin = make_user(Role.ADMIN, contacts="all")
+        login(self.client, admin)
+        self.assertContains(self.client.get(url("settings")), "Conservation des adresses bloquées (mois)")
+        text = self.client.get(reverse("privacy")).content.decode()
+        self.assertIn("est gardée 12&nbsp;mois au plus, puis retirée automatiquement", text)
+
+    def test_date_du_retrait_affichee(self):
+        admin = make_user(Role.ADMIN, contacts="all")
+        login(self.client, admin)
+        BlockedEmail.objects.create(kind=Kind.ADDRESS, value="parent@example.invalid")
+        response = self.client.get(url("blocklist"))
+        self.assertContains(response, "Retrait automatique le")
+        self.assertContains(response, "retirée automatiquement 12&nbsp;mois après son ajout")
+
+
+class ListeDeBlocageJournalTests(TestCase):
+    def setUp(self):
+        BlockedEmail.objects.create(kind=Kind.ADDRESS, value="parent.reel@example.invalid")
+        BlockedEmail.objects.create(kind=Kind.DOMAIN, value="jetable.example")
+        self.admin = make_user(Role.ADMIN, contacts="all")
+        login(self.client, self.admin)
+
+    def entries(self):
+        return DataAccessLog.objects.filter(kind=DataAccessLog.Kind.BLOCKLIST)
+
+    def test_adresses_en_clair_journalisees_par_leur_nombre(self):
+        response = self.client.get(url("blocklist"))
+        self.assertContains(response, "parent.reel@example.invalid")
+        entry = self.entries().get()
+        self.assertEqual((entry.user, entry.count, entry.references), (self.admin, 1, []))
+        self.assertNotIn("parent.reel", json.dumps([entry.kind, entry.references, entry.count]))
+
+    def test_adresses_masquees_ou_absentes_non_journalisees(self):
+        login(self.client, make_user(Role.ADMIN, contacts="none"))
+        self.assertNotContains(self.client.get(url("blocklist")), "parent.reel@example.invalid")
+        self.assertFalse(self.entries().exists())
+        login(self.client, self.admin)
+        BlockedEmail.objects.filter(kind=Kind.ADDRESS).delete()
+        self.client.get(url("blocklist"))
+        self.assertFalse(self.entries().exists())
+
+    def test_recherche_envoyee_en_post(self):
+        html = self.client.get(url("blocklist")).content.decode()
+        self.assertIn('method="post" action="/gestion/administration/liste-de-blocage" role="search"', html)
+        response = self.client.post(url("blocklist"), {"action": "rechercher", "q": "parent.reel"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "parent.reel@example.invalid")
+        self.assertNotContains(response, "jetable.example</span>")
+        self.assertEqual(self.entries().count(), 2)  # page d'avant + résultat de la recherche
+        # La recherche n'a rien ajouté à la liste (ce n'est pas le formulaire d'ajout).
+        self.assertEqual(BlockedEmail.objects.count(), 2)
+        # Ancienne adresse de recherche (favori) : toujours acceptée.
+        self.assertContains(self.client.get(url("blocklist") + "?q=jetable"), "jetable.example")
+
+    def test_question_de_retrait_journalisee(self):
+        entry = BlockedEmail.objects.get(kind=Kind.ADDRESS)
+        response = self.client.get(url("blocklist_delete", pk=entry.pk))
+        self.assertContains(response, "parent.reel@example.invalid")
+        self.assertEqual(self.entries().get().count, 1)
+
+
+class ExtraitAdressesIpTests(RgpdTestCase):
+    def test_actions_de_la_famille_avec_adresse_ip(self):
+        SecurityEvent.objects.create(
+            kind="public_booking_created", ip="203.0.113.77", detail={"booking": self.future.pk, "teacher": 1}
+        )
+        SecurityEvent.objects.create(kind="personal_cancel", ip="198.51.100.9", detail={"booking": self.other.pk})
+        data = json.loads(self.extract(output="json").content)
+        events = data["journal_de_securite"]
+        self.assertEqual([(item["action"], item["adresse_ip"]) for item in events], [("Réservation en ligne", "203.0.113.77")])
+        self.assertEqual(data["conservation"]["journal_de_securite_mois"], 12)
+        page = self.extract().content.decode()
+        self.assertIn("réservation en ligne (adresse IP 203.0.113.77)", page)
+        self.assertNotIn("198.51.100.9", page)  # rendez-vous d'une autre famille
+
+
+class EffacementAdresseCorrigeeTests(RgpdTestCase):
+    def test_adresse_corrigee_par_un_agent_retrouvee(self):
+        manager = make_user(Role.MANAGER, contacts="all")
+        update_booking(
+            booking_id=self.past.pk,
+            expected_version=self.past.version,
+            actor=Actor.staff(manager),
+            changes={"email": "Jean@Café.fr"},
+            allow_contacts=True,
+        )
+        self.past.refresh_from_db()
+        self.assertEqual(self.past.email, "jean@xn--caf-dma.fr")
+        found = services.erasure_queryset(email="jean@café.fr")
+        self.assertEqual(list(found), [self.past])
+        response = self.search(email="Jean@CAFÉ.fr")
+        self.assertContains(response, self.past.reference)
+
+    def test_ancienne_adresse_en_minuscules_seulement_aussi_retrouvee(self):
+        Booking.objects.filter(pk=self.past.pk).update(email="jean@café.fr")  # forme d'une ancienne version
+        self.assertEqual(list(services.erasure_queryset(email="Jean@Café.fr")), [self.past])
+
+    def test_commande_d_effacement_par_adresse(self):
+        Booking.objects.filter(pk=self.past.pk).update(email="jean@xn--caf-dma.fr")
+        call_command("erase_personal_data", email="JEAN@café.fr", verbosity=0)
+        self.assertTrue(self.anonymized(self.past))
+        self.assertFalse(self.anonymized(self.future))
+
+    def test_etape_de_donnees_de_la_migration(self):
+        migration = importlib.import_module("core.migrations.0014_blocage_journal_et_adresses_normalisees")
+        Booking.objects.filter(pk=self.past.pk).update(email="Jean@Café.fr")
+        Booking.objects.filter(pk=self.other.pk).update(email="autre@ＥＸＡＭＰＬＥ.invalid", anonymized_at=timeutils.now())
+        migration.normalize_booking_emails(django_apps, None)
+        self.past.refresh_from_db()
+        self.other.refresh_from_db()
+        self.assertEqual(self.past.email, "jean@xn--caf-dma.fr")
+        self.assertEqual(self.future.email, EMAIL)
+        self.assertEqual(self.other.email, "autre@ＥＸＡＭＰＬＥ.invalid")  # anonymisé : laissé tel quel
+
+
+class CookieDesFormulairesTests(TestCase):
+    def test_efface_a_la_fermeture_du_navigateur(self):
+        teacher = make_teacher(windows=((1, "14:00", "17:00"),))
+        start = next_weekday(1, 14, 0)
+        response = self.client.get(f"/professeur/{teacher.pk}/reserver/?debut={start.isoformat()}")
+        cookie = response.cookies["resco_csrf"]
+        self.assertEqual(cookie["max-age"], "")
+        self.assertEqual(cookie["expires"], "")
+        self.assertTrue(cookie["httponly"])
+
+
+class JournalDuSystemeTests(TestCase):
+    def test_action_de_famille_sans_numero_de_rendez_vous(self):
+        booking = make_booking(make_teacher(), next_weekday(1, 14, 0))
+        with self.assertLogs("resco.security", logging.INFO) as logs:
+            security.log_event("public_booking_created", None, booking=booking.pk, teacher=booking.teacher_id)
+        line = logs.output[0]
+        self.assertIn("security public_booking_created user=None", line)
+        self.assertNotIn("'booking'", line)
+        self.assertIn("'teacher'", line)
+        # En base, le détail complet reste (extrait, effacement de l'adresse IP).
+        self.assertEqual(SecurityEvent.objects.get().detail["booking"], booking.pk)
+
+    def test_action_d_agent_inchangee(self):
+        agent = make_user(Role.MANAGER)
+        with self.assertLogs("resco.security", logging.INFO) as logs:
+            security.log_event("staff_booking_moved", None, user=agent, booking=42, teacher=3)
+        self.assertIn("'booking': 42", logs.output[0])

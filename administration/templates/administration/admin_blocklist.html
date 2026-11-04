@@ -5,8 +5,12 @@
     <section class="list-section" aria-labelledby="titre-blocage">
       <h2 id="titre-blocage">Entrées de la liste ({{ total }})</h2>
       {% if not show_addresses %}<p class="field-help">Les adresses des familles sont masquées&nbsp;: elles ne sont affichées qu'aux administrateurs qui ont accès à toutes les coordonnées.</p>{% endif %}
+      <p class="field-help">Une adresse e-mail bloquée est retirée automatiquement {{ retention_months }}&nbsp;mois après son ajout (durée réglable dans les Paramètres, rubrique «&nbsp;Conservation des données&nbsp;»). Les domaines restent jusqu'à ce que vous les retiriez.</p>
       {% if total %}
-        <form class="panel panel-padded" method="get" action="{% url 'administration:blocklist' %}" role="search">
+        {# Recherche envoyée en POST : l'adresse cherchée n'entre pas dans l'historique du navigateur. #}
+        <form class="panel panel-padded" method="post" action="{% url 'administration:blocklist' %}" role="search">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="{{ search_action }}">
           <div class="field">
             <label for="recherche-blocage">Rechercher {% if show_addresses %}une adresse ou un domaine{% else %}un domaine{% endif %}</label>
             <div class="field-help" id="aide-recherche-blocage">Tapez tout ou partie du nom, par exemple «&nbsp;yopmail&nbsp;».</div>
@@ -40,7 +44,7 @@
                     <th scope="row"><span class="cell-primary break-anywhere">{{ row.label }}</span></th>
                     <td>{{ row.entry.get_kind_display }}</td>
                     <td>{{ row.entry.reason|default:"—" }}</td>
-                    <td><div>{{ row.entry.created_at|local_day }}</div><div class="cell-secondary">{{ row.entry.created_by.full_name|default:"Compte supprimé" }}</div></td>
+                    <td><div>{{ row.entry.created_at|local_day }}</div><div class="cell-secondary">{{ row.entry.created_by.full_name|default:"Compte supprimé" }}</div>{% if row.removed_on %}<div class="cell-secondary">Retrait automatique le {{ row.removed_on|local_day }}</div>{% endif %}</td>
                     <td class="table-actions">
                       <a class="button danger-quiet small-button" href="{% url 'administration:blocklist_delete' row.entry.pk %}">Retirer<span class="sr-only"> «&nbsp;{{ row.label }}&nbsp;» (entrée n°{{ row.entry.pk }}) de la liste</span></a>
                     </td>

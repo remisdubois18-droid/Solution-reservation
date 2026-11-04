@@ -184,6 +184,7 @@ SETTINGS_FIELDS = [
     "notification_domains",
     # Contact du délégué à la protection des données et déclaration d'accessibilité (chantier conformité).
     "dpo_contact",
+    "blocklist_retention_months",
     "accessibility_status",
     "accessibility_date",
     "accessibility_results",

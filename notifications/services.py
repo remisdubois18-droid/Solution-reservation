@@ -835,6 +835,7 @@ class PurgeReport:
     challenges: int = 0  # défis anti-robot expirés supprimés
     old_emails: int = 0  # anciens e-mails de la file supprimés
     access_logs: int = 0  # entrées du journal des consultations supprimées (core/access_log.py)
+    blocked_addresses: int = 0  # adresses de la liste de blocage retirées après leur durée de conservation
     references: list = field(default_factory=list)  # références des rendez-vous anonymisés (option --verbose)
     # Effacement à la demande seulement (erase_personal_data) :
     cancelled: int = 0  # rendez-vous à venir annulés avant l'anonymisation
@@ -857,6 +858,7 @@ class PurgeReport:
             "challenges": self.challenges,
             "old_emails": self.old_emails,
             "access_logs": self.access_logs,
+            "blocked_addresses": self.blocked_addresses,
         }
 
 
@@ -1030,7 +1032,11 @@ def erasure_queryset(*, reference=None, email=None):
     queryset = Booking.objects.filter(anonymized_at__isnull=True)
     if reference:
         return queryset.filter(reference=reference.strip().upper())
-    return queryset.filter(email=(email or "").strip().lower())
+    # Forme ENREGISTRÉE de l'adresse (minuscules, Unicode normalisé, domaine accentué en ASCII), comme à la réservation
+    # et à la correction par un agent ; la simple mise en minuscules reste acceptée pour une adresse enregistrée
+    # autrement par une ancienne version (audit rgpd-donnees#7 : « jean@café.fr » n'était pas trouvé).
+    lowered = (email or "").strip().lower()
+    return queryset.filter(email__in={blocklist.normalize_email(email), lowered})
 
 
 # E-mail envoyé à la famille quand l'effacement annule ses rendez-vous à venir (option `notify_family`).
@@ -1170,7 +1176,7 @@ def _queue_erasure_notice(address, lines, site):
 
 def _erase_bulk_criteria(email):
     """Retire l'adresse des critères des annulations en masse (EF-23) qui la citent. Renvoie leur nombre."""
-    line = BulkCancellation.EMAIL_CRITERION + email.strip().lower()
+    line = BulkCancellation.EMAIL_CRITERION + blocklist.normalize_email(email)
     operations = list(BulkCancellation.objects.filter(criteria__contains=[line]))
     for operation in operations:
         operation.criteria = [
@@ -1192,6 +1198,12 @@ def _delete_old_logs(report, now, site):
     ).delete()[0]
     report.challenges = UsedChallenge.objects.filter(expires_at__lt=now).delete()[0]
     report.access_logs = access_log.purge_old_entries(months_before(now, site.access_log_retention_months))
+    # Liste de blocage (EF-24) : une ADRESSE bloquée est souvent celle d'une vraie personne (adresse usurpée) ; elle
+    # n'est pas gardée sans fin (audit rgpd-donnees#5). Les domaines (messageries jetables) restent, jusqu'à leur
+    # retrait par un administrateur.
+    report.blocked_addresses = BlockedEmail.objects.filter(
+        kind=BlockedEmail.Kind.ADDRESS, created_at__lt=months_before(now, site.blocklist_retention_months)
+    ).delete()[0]
     # Un récapitulatif cite des noms d'élèves mais n'est lié à aucun rendez-vous : on ne le garde jamais plus
     # longtemps que les données personnelles elles-mêmes. Le seuil est donc le plus récent des deux délais
     # (90 jours, ou durée de conservation si elle est plus courte).

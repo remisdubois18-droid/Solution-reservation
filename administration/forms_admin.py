@@ -1009,6 +1009,18 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         ),
     )
 
+    blocklist_retention_months = forms.IntegerField(
+        label="Conservation des adresses bloquées (mois)",
+        min_value=1,
+        max_value=120,
+        required=False,
+        help_text=(
+            "Une adresse e-mail ajoutée à la liste de blocage en est retirée automatiquement après ce délai (de 1 à "
+            "120\u00a0mois\u00a0; laissé vide\u00a0: 12). Les domaines bloqués ne sont pas concernés. À valider avec "
+            "le délégué à la protection des données."
+        ),
+    )
+
     # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py).
     require_email_confirmation = forms.BooleanField(
         label="Exiger la confirmation par e-mail des réservations en ligne",
@@ -1125,7 +1137,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Conservation des données",
             "Les durées sont appliquées chaque nuit. Elles doivent être validées avec le délégué "
             "à la protection des données.",
-            ["retention_months", "log_retention_months", "access_log_retention_months"],
+            ["retention_months", "log_retention_months", "access_log_retention_months", "blocklist_retention_months"],
         ),
         (
             "rgpd",
@@ -1177,6 +1189,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "require_email_confirmation",
             "confirmation_minutes",
             "dpo_contact",
+            "blocklist_retention_months",
             "accessibility_status",
             "accessibility_date",
             "accessibility_results",
@@ -1279,6 +1292,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
     def clean_access_log_retention_months(self):
         """Champ laissé vide : la valeur par défaut (12 mois), et non une conservation illimitée."""
         value = self.cleaned_data.get("access_log_retention_months")
+        return 12 if value is None else value
+
+    def clean_blocklist_retention_months(self):
+        """Champ laissé vide : la valeur par défaut (12 mois), et non une conservation illimitée."""
+        value = self.cleaned_data.get("blocklist_retention_months")
         return 12 if value is None else value
 
     def clean_staff_idle_minutes(self):

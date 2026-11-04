@@ -227,6 +227,10 @@ SESSION_SERIALIZER = "core.session_serializer.SessionSerializer"
 # sessions d'agents ouvertes (core/session_store.py, limite de sessions simultanées : accounts/sessions.py).
 SESSION_ENGINE = "core.session_store"
 CSRF_COOKIE_NAME = "resco_csrf"
+# Cookie de protection des formulaires effacé à la fermeture du navigateur (Django le garde un an par défaut) : il n'a
+# pas à durer plus que la visite. Un formulaire rouvert après un redémarrage du navigateur est refusé avec la page
+# « Formulaire expiré », qui dit de recharger la page (audit rgpd-donnees#10).
+CSRF_COOKIE_AGE = None
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_FAILURE_VIEW = "core.views.csrf_failure"

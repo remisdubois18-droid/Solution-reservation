@@ -778,7 +778,9 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
                 raise BookingError("Vous n'êtes pas habilité à modifier les coordonnées.")
             value = (value or "").strip()
             if field == "email":
-                value = value.lower()
+                # Même forme que l'adresse saisie à la réservation (minuscules, Unicode normalisé, domaine accentué en
+                # ASCII) : sinon la recherche d'effacement par adresse ne la retrouve pas (audit rgpd-donnees#7).
+                value = blocklist.normalize_email(value)
             old = getattr(booking, field)
             if value != old:
                 diff[field] = [old, value]

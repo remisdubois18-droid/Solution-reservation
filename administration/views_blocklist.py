@@ -10,6 +10,7 @@ Les adresses des familles ne sont affichées en clair qu'à l'administrateur qui
 domaine sont affichés.
 """
 
+import calendar
 import hashlib
 import hmac
 
@@ -28,10 +29,19 @@ from administration.decorators import administrator_required
 from administration.forms_admin import AccessibleFormMixin
 from administration.views_admin import confirmation_page, log, page, posted_data
 from core import access_log
-from core.models import BlockedEmail, Booking, BulkCancellation, StaffUser
+from core.models import BlockedEmail, Booking, BulkCancellation, SiteSettings, StaffUser
 from core.services import blocklist
 
 Kind = BlockedEmail.Kind
+
+
+def months_after(moment, months):
+    """Le même jour, `months` mois plus tard (calendrier de Paris ; 31 janvier + 1 mois = fin février)."""
+    local = timezone.localtime(moment)
+    index = local.year * 12 + (local.month - 1) + months
+    year, month = divmod(index, 12)
+    day = min(local.day, calendar.monthrange(year, month + 1)[1])
+    return local.replace(year=year, month=month + 1, day=day)
 NBSP = " "
 PUBLIC_WARNING = (
     "«{nbsp}{domain}{nbsp}» est une messagerie grand public{nbsp}: le bloquer empêcherait de nombreuses familles "
@@ -247,9 +257,16 @@ def add_entry(request, kind, value, reason, source):
     return entry
 
 
+# Valeur du bouton « Rechercher » : la recherche est envoyée en POST, comme sur la page des données personnelles, pour
+# que l'adresse cherchée n'entre ni dans l'historique du navigateur ni dans l'adresse de la page (audit rgpd-donnees#9).
+SEARCH_ACTION = "rechercher"
+
+
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def blocklist_page(request):
+    if request.method == "POST" and request.POST.get("action") == SEARCH_ACTION:
+        return blocklist_response(request, BlockedEmailForm(), ImportForm(prefix="import"), request.POST.get("q", ""))
     form = BlockedEmailForm(posted_data(request))
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
@@ -258,13 +275,14 @@ def blocklist_page(request):
         else:
             messages.info(request, "Cette entrée figure déjà dans la liste.")
         return redirect("administration:blocklist")
-    return blocklist_response(request, form, ImportForm(prefix="import"))
+    # Recherche par l'adresse de la page (?q=…) : encore acceptée (favori, ancien lien), le formulaire passe en POST.
+    return blocklist_response(request, form, ImportForm(prefix="import"), request.GET.get("q", ""))
 
 
-def blocklist_response(request, form, import_form):
+def blocklist_response(request, form, import_form, query=""):
     """La page de la liste, avec le formulaire d'ajout et celui d'import (l'un des deux peut porter des erreurs)."""
     show = shows_addresses(request.user)
-    query = " ".join(request.GET.get("q", "").split())[:254].lower()
+    query = " ".join(query.split())[:254].lower()
     entries = BlockedEmail.objects.select_related("created_by").order_by("kind", "value")
     total = entries.count()
     if query:
@@ -275,6 +293,16 @@ def blocklist_response(request, form, import_form):
             entries = entries.filter(kind=Kind.DOMAIN)
     found = entries.count()
     rows = [{"entry": entry, "label": entry_label(entry, show)} for entry in entries[:DISPLAY_LIMIT]]
+    if show:
+        # Adresses (souvent celles de vraies personnes, parfois usurpées) affichées en clair : consultation tracée
+        # (core/access_log.py), par leur nombre seulement (elles ne sont liées à aucun rendez-vous).
+        shown = sum(row["entry"].kind == Kind.ADDRESS for row in rows)
+        access_log.record(request, access_log.Kind.BLOCKLIST, count=shown)
+    retention = SiteSettings.load().blocklist_retention_months
+    for row in rows:
+        if row["entry"].kind == Kind.ADDRESS:
+            # Date du retrait automatique par la purge de nuit (durée réglée dans les Paramètres).
+            row["removed_on"] = months_after(row["entry"].created_at, retention)
     return page(
         request,
         "administration/admin_blocklist.html",
@@ -293,6 +321,8 @@ def blocklist_response(request, form, import_form):
         truncated=found > len(rows),
         batches=import_batches(),
         import_form=import_form,
+        search_action=SEARCH_ACTION,
+        retention_months=retention,
     )
 
 
@@ -366,6 +396,8 @@ def blocklist_import_delete(request, key):
 def blocklist_delete(request, pk):
     entry = get_object_or_404(BlockedEmail, pk=pk)
     label = entry_label(entry, shows_addresses(request.user))
+    if request.method == "GET" and entry.kind == Kind.ADDRESS and shows_addresses(request.user):
+        access_log.record(request, access_log.Kind.BLOCKLIST, count=1)  # adresse en clair dans la question
     if request.method == "POST":
         entry.delete()
         log(request, "admin_blocklist_removed", entry=pk, rule_kind=entry.kind)

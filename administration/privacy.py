@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 from django.db.models import Count, Q
 
+from administration.views_admin import event_label
 from core import retention, timeutils
 from core.models import (
     Booking,
@@ -25,6 +26,7 @@ from core.models import (
     DataAccessLog,
     OutboundEmail,
     PersonalLink,
+    SecurityEvent,
     SiteSettings,
 )
 from notifications.services import DIGEST_KIND, ERASURE_NOTICE_KIND, blocked_address_entries, erasure_queryset
@@ -241,6 +243,15 @@ def extract(criterion, request_number, now=None):
         {"date": _iso(at), "type": DataAccessLog.Kind(kind).label}
         for at, kind in DataAccessLog.objects.filter(consulted).order_by("at", "pk").values_list("at", "kind")
     ]
+    # Journal de sécurité : actions de la famille (réservation, confirmation, déplacement, annulation par le lien),
+    # avec l'adresse IP gardée. Même sélection que l'effacement (notifications.services.erase_personal_data), qui vide
+    # ces adresses IP : un événement sans compte d'agent rattaché à l'un de ces rendez-vous (audit rgpd-donnees#6).
+    security_events = [
+        {"date": _iso(at), "action": event_label(kind), "adresse_ip": ip or ""}
+        for at, kind, ip in SecurityEvent.objects.filter(user__isnull=True, detail__booking__in=ids)
+        .order_by("at", "pk")
+        .values_list("at", "kind", "ip")
+    ]
     same_address = 0
     if criterion.reference and addresses:
         same_address = (
@@ -301,9 +312,12 @@ def extract(criterion, request_number, now=None):
         "liste_de_blocage": blocked,
         # Consultations des coordonnées par les agents (journal des consultations), sans le nom de l'agent.
         "consultations": consultations,
+        # Actions de la famille inscrites au journal de sécurité, avec l'adresse IP conservée.
+        "journal_de_securite": security_events,
         "conservation": {
             "donnees_personnelles_mois": site.retention_months,
             "journal_des_consultations_mois": site.access_log_retention_months,
+            "journal_de_securite_mois": site.log_retention_months,
             "sauvegardes_jours": retention.backup_days(),
         },
     }

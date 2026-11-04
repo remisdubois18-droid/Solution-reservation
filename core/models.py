@@ -717,6 +717,14 @@ class SiteSettings(models.Model):
         default=12,
         validators=[MinValueValidator(1), MaxValueValidator(60)],
     )
+    # Liste de blocage (EF-24) : une ADRESSE bloquée est retirée automatiquement après cette durée (purge de nuit) ;
+    # les domaines restent jusqu'à leur retrait par un administrateur (audit rgpd-donnees#5).
+    blocklist_retention_months = models.PositiveSmallIntegerField(
+        "conservation des adresses bloquées (mois)",
+        default=12,
+        db_default=12,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
+    )
     embed_allowed_origins = models.TextField(
         "sites autorisés à intégrer la réservation",
         blank=True,
@@ -879,6 +887,7 @@ class DataAccessLog(models.Model):
         PRIVACY_SEARCH = "privacy_search", "Recherche d'une personne (RGPD)"
         ACCESS_EXTRACT = "access_extract", "Extrait pour une demande d'accès (RGPD)"
         ERASURE = "erasure", "Effacement à la demande (RGPD)"
+        BLOCKLIST = "blocklist", "Liste de blocage (adresses)"
 
     # Au-delà (export complet), seul le nombre de lignes est gardé : la liste serait sans intérêt et très longue.
     MAX_REFERENCES = 500
