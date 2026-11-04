@@ -155,3 +155,12 @@ def staff_session_timer(context):
         request.user.pk,
         get_token(request),
     )
+
+
+@register.simple_tag
+def sees_only_own_agendas(user):
+    """Vrai si l'agent ne voit que les agendas qu'il gère (professeur limité à son agenda, réglage par défaut depuis
+    la version 0.3.4) : la note du menu ne lui parle pas alors des agendas de ses collègues (audit ux-agents#11)."""
+    from core import permissions  # import local : core.permissions importe les modèles
+
+    return permissions.visible_teacher_ids(user) <= permissions.managed_teacher_ids(user)

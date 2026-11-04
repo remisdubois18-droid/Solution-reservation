@@ -1,0 +1,217 @@
+"""Droits d'un compte Professeur : mêmes valeurs de départ par les deux boutons, réglage « tous les professeurs »
+compréhensible, aide du rôle exacte, menu et textes de l'espace agents justes pour un professeur limité à son agenda.
+
+- ux-agents#3 : « Créer son compte » (fiche d'un professeur sans compte) ouvrait le formulaire Comptes avec les
+  valeurs du modèle (tous les agendas, aucune coordonnée), à l'opposé de « Ajouter un professeur » (son agenda
+  seulement, coordonnées de ses rendez-vous).
+- ux-agents#7 : le libellé « Tous les professeurs » ne disait pas ce qui était accordé ; l'aide mêlait quatre cas.
+- bugs-fonctionnels#12 : l'aide du rôle disait « Professeur : gère son agenda et voit les autres en lecture seule ».
+- ux-agents#11 : « Mes notifications » disparaissait du menu sur Disponibilités et Rapports ; la note du menu et
+  l'agenda parlaient des agendas des collègues à un professeur qui ne voit que le sien.
+"""
+
+import html
+import re
+from urllib.parse import urlencode
+
+from django.urls import reverse
+
+from administration import forms_admin
+from administration.forms_admin import AccountForm
+from administration.tests.admin_helpers import AdminTestCase, login, url
+from core.models import StaffUser
+from core.tests.factories import make_user
+
+Role = StaffUser.Role
+NBSP = chr(0xA0)
+
+
+def text(response):
+    return html.unescape(response.content.decode())
+
+
+def checked_value(page, name):
+    """Valeur cochée d'un groupe de boutons radio, ou de la case `name` (« on » / « off »)."""
+    for tag in re.findall(rf"<input[^>]*name=\"{name}\"[^>]*>", page):
+        if "checked" in tag:
+            value = re.search(r'value="([^"]*)"', tag)
+            return value.group(1) if value and "radio" in tag else "on"
+    return "off"
+
+
+class CreateFromTeacherTests(AdminTestCase):
+    def new_account_url(self):
+        query = urlencode({"role": Role.PROFESSOR, "teacher": self.teacher.pk, "nom": self.teacher.display_name})
+        return f"{url('user_create')}?{query}"
+
+    def test_le_bouton_de_la_fiche_mene_aux_droits_de_ajouter_un_professeur(self):
+        page = text(self.client.get(url("teacher_edit", pk=self.teacher.pk)))
+        self.assertIn(html.unescape(self.new_account_url()), page)
+        page = text(self.client.get(self.new_account_url()))
+        self.assertEqual(checked_value(page, "all_teachers"), "off")
+        self.assertEqual(checked_value(page, "contacts_scope"), "own")
+        # Mêmes valeurs que le formulaire « Ajouter un professeur ».
+        create_page = text(self.client.get(url("teacher_create")))
+        self.assertEqual(checked_value(create_page, "account_all_teachers"), "off")
+        self.assertEqual(checked_value(create_page, "account_contacts"), "own")
+
+    def test_le_compte_cree_par_ce_chemin_a_les_memes_droits(self):
+        response = self.client.post(
+            self.new_account_url(),
+            {
+                "email": "alice.martin@example.fr",
+                "full_name": "Alice Martin",
+                "role": Role.PROFESSOR,
+                "teacher": self.teacher.pk,
+                "contacts_scope": "own",  # valeurs que la page a cochées
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        account = StaffUser.objects.get(email="alice.martin@example.fr")
+        self.assertFalse(account.all_teachers)
+        self.assertEqual(account.contacts_scope, StaffUser.ContactsScope.OWN)
+
+    def test_les_autres_roles_gardent_leurs_valeurs_de_depart(self):
+        for role in (Role.READER, Role.MANAGER):
+            with self.subTest(role=role):
+                page = text(self.client.get(f"{url('user_create')}?role={role}"))
+                self.assertEqual(checked_value(page, "all_teachers"), "on")
+                self.assertEqual(checked_value(page, "contacts_scope"), "none")
+        page = text(self.client.get(url("user_create")))
+        self.assertEqual(checked_value(page, "all_teachers"), "on")
+        self.assertIn("data-new-account", page)  # le script règle les valeurs selon le rôle choisi
+
+    def test_l_administrateur_peut_toujours_ouvrir_tous_les_agendas(self):
+        response = self.client.post(
+            self.new_account_url(),
+            {
+                "email": "alice.martin@example.fr",
+                "full_name": "Alice Martin",
+                "role": Role.PROFESSOR,
+                "teacher": self.teacher.pk,
+                "contacts_scope": "none",
+                "all_teachers": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(StaffUser.objects.get(email="alice.martin@example.fr").all_teachers)
+
+
+class AllTeachersWordingTests(AdminTestCase):
+    def test_libelle_selon_le_role(self):
+        professor = make_user(role=Role.PROFESSOR, teacher=self.teacher, all_teachers=False)
+        cases = (
+            (self.agent, "Voir les agendas de tous les professeurs"),
+            (make_user(role=Role.MANAGER), "Gérer les agendas de tous les professeurs"),
+            (professor, "Voir aussi les agendas de tous ses collègues (consultation seule)"),
+        )
+        for account, label in cases:
+            with self.subTest(role=account.role):
+                page = text(self.client.get(url("user_edit", pk=account.pk)))
+                self.assertIn('<label for="id_all_teachers"><input', page)
+                self.assertRegex(page, rf'<span>{re.escape(label)}</span></label>')
+                self.assertNotIn("<span>Tous les professeurs</span>", page)
+
+    def test_le_script_recoit_les_libelles_de_chaque_role(self):
+        page = text(self.client.get(url("user_create")))
+        for role, label in forms_admin.ALL_TEACHERS_LABELS.items():
+            with self.subTest(role=role):
+                self.assertIn(f'data-label-{role}="{label}"', page)
+
+    def test_une_phrase_d_aide_par_role_reliee_a_la_case(self):
+        page = text(self.client.get(url("user_create")))
+        self.assertIn('aria-describedby="aide-all_teachers"', page)
+        help_block = page[page.index('id="aide-all_teachers"') :]
+        help_block = help_block[: help_block.index("</div>")]
+        for role in (Role.READER, Role.MANAGER, Role.PROFESSOR):
+            self.assertIn(f'data-visible-for="{role}"', help_block)
+        self.assertIn("Professeur : décoché (conseillé), il ne voit que son agenda", help_block)
+        self.assertIn("donc les noms de leurs élèves", help_block)
+
+    def test_professeurs_concernes_masquable_quand_la_case_est_cochee(self):
+        page = text(self.client.get(url("user_create")))
+        self.assertIn('data-hidden-when-checked="id_all_teachers"', page)
+
+    def test_son_propre_agenda_n_est_pas_garde_dans_professeurs_concernes(self):
+        professor = make_user(role=Role.PROFESSOR, teacher=self.teacher, all_teachers=False)
+        form = AccountForm(
+            {
+                "email": professor.email,
+                "full_name": professor.full_name,
+                "role": Role.PROFESSOR,
+                "teacher": self.teacher.pk,
+                "contacts_scope": "own",
+                "perimeter": [self.teacher.pk, self.other_teacher.pk],
+            },
+            instance=professor,
+            acting_user=self.admin,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual([t.pk for t in form.cleaned_data["perimeter"]], [self.other_teacher.pk])
+
+    def test_erreur_du_perimetre_cite_le_nouveau_libelle(self):
+        response = self.client.post(
+            url("user_edit", pk=self.agent.pk),
+            {"email": self.agent.email, "full_name": "Agent", "role": Role.READER, "contacts_scope": "none"},
+        )
+        self.assertContains(
+            response, f"Choisissez au moins un professeur, ou cochez «{NBSP}Voir les agendas de tous les professeurs"
+        )
+
+
+class RoleHelpTests(AdminTestCase):
+    def test_aide_du_role_exacte(self):
+        page = text(self.client.get(url("user_create")))
+        self.assertNotIn("voit les autres en lecture seule", page)
+        self.assertIn(
+            "Professeur : gère son agenda ; il voit aussi ceux de ses collègues, sans les modifier, "
+            "seulement si la case « Voir aussi les agendas de tous ses collègues » est cochée",
+            page,
+        )
+
+
+class ProfessorMenuTests(AdminTestCase):
+    def setUp(self):
+        super().setUp()
+        self.professor = make_user(role=Role.PROFESSOR, teacher=self.teacher, all_teachers=False, contacts="own")
+        login(self.client, self.professor)
+
+    def test_mes_notifications_sur_toutes_les_pages(self):
+        for name in ("staff:agenda", "staff:bookings", "administration:availability", "reports:home"):
+            with self.subTest(page=name):
+                response = self.client.get(reverse(name))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, f'href="{reverse("staff:notifications")}"')
+                self.assertContains(response, "Mes notifications</a>")
+
+    def test_lien_surligne_sur_sa_page(self):
+        response = self.client.get(reverse("staff:notifications"))
+        self.assertContains(
+            response, f'<a href="{reverse("staff:notifications")}" class="active" aria-current="page">'
+        )
+
+    def test_note_du_menu_pour_un_professeur_limite_a_son_agenda(self):
+        page = text(self.client.get(reverse("staff:agenda")))
+        self.assertIn("Vous voyez et gérez votre planning.", page)
+        self.assertNotIn("lecture seule", page)
+
+    def test_note_du_menu_pour_un_professeur_qui_voit_ses_collegues(self):
+        self.professor.all_teachers = True
+        self.professor.save(update_fields=["all_teachers"])
+        page = text(self.client.get(reverse("staff:agenda")))
+        self.assertIn("Les agendas de vos collègues sont en consultation seule.", page)
+
+    def test_agenda_sans_choix_inutile(self):
+        page = text(self.client.get(reverse("staff:agenda")))
+        self.assertNotIn('<option value="">Tous les professeurs</option>', page)
+        self.assertIn(f'<option value="{self.teacher.pk}" selected>', page)
+        self.assertNotIn("choisissez un autre professeur", page)
+        page = text(self.client.get(reverse("staff:bookings")))
+        self.assertNotIn('<option value="">Tous les professeurs</option>', page)
+
+    def test_agenda_avec_plusieurs_professeurs_garde_le_choix(self):
+        self.professor.all_teachers = True
+        self.professor.save(update_fields=["all_teachers"])
+        page = text(self.client.get(reverse("staff:agenda")))
+        self.assertIn('<option value="">Tous les professeurs</option>', page)
+        self.assertIn("choisissez un autre professeur", page)

@@ -353,7 +353,7 @@ def notifications(request):
             domains=domains,
         )
     context = {
-        "nav_section": "",
+        "nav_section": "notifications",  # lien « Mes notifications » du menu commun surligné
         "teacher": teacher,
         "form": form,
         "error_list": form.error_list() if form.is_bound else [],

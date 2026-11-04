@@ -41,7 +41,8 @@
       <div class="field">
         <label for="{{ form.prof.id_for_label }}">Professeur</label>
         <select id="{{ form.prof.id_for_label }}" name="prof">
-          <option value="">Tous les professeurs</option>
+          {# Un seul agenda visible (professeur limité au sien) : « Tous les professeurs » montrerait la même chose (audit ux-agents#11). #}
+          {% if teachers|length > 1 %}<option value="">Tous les professeurs</option>{% endif %}
           {% for teacher in teachers %}
             <option value="{{ teacher.pk }}"{% if teacher.pk == selected_teacher %} selected{% endif %}>{{ teacher.display_name }}</option>
           {% endfor %}
@@ -69,7 +70,7 @@
     <div class="empty-state">
       <div class="empty-icon">{% icon "calendar" %}</div>
       <h3>Aucun rendez-vous cette semaine</h3>
-      <p>Consultez une autre semaine ou choisissez un autre professeur. Les annulations sont masquées tant que la case « Afficher les annulations » n'est pas cochée.</p>
+      <p>Consultez une autre semaine{% if teachers|length > 1 %} ou choisissez un autre professeur{% endif %}. Les annulations sont masquées tant que la case « Afficher les annulations » n'est pas cochée.</p>
     </div>
   {% else %}
     <div class="agenda-legend" role="group" aria-label="Légende des professeurs">

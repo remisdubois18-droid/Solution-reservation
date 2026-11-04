@@ -3,11 +3,7 @@
 Gabarit commun des pages de l'espace agents du module « staff ».
 Aucun script ni style dans les pages (politique CSP stricte) : tout est dans des fichiers statiques.
 {% endcomment %}
-{% block nav_extra %}
-  {% if request.user.role == "professor" and request.user.teacher_id %}
-    <a href="{% url 'staff:notifications' %}">{% icon "mail" %}Mes notifications</a>
-  {% endif %}
-{% endblock %}
+{# « Mes notifications » est dans le menu commun (resco/staff_base.html) : il reste sur toutes les pages. #}
 {% block extra_head %}
   <link rel="stylesheet" href="{% static 'staff/staff.css' %}">
 {% endblock %}

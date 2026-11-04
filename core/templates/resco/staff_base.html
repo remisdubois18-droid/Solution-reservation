@@ -45,13 +45,17 @@ qui redéfinissent le bloc scripts le gardent.
           <a href="{% url 'administration:availability' %}" class="{% if nav_section == 'availability' %}active{% endif %}"{% if nav_section == 'availability' %} aria-current="page"{% endif %}>{% icon "clock" %}Disponibilités</a>
         {% endif %}
         <a href="{% url 'reports:home' %}" class="{% if nav_section == 'reports' %}active{% endif %}"{% if nav_section == 'reports' %} aria-current="page"{% endif %}>{% icon "chart" %}Rapports</a>
+        {% if request.user.role == "professor" and request.user.teacher_id %}
+          {# Dans le menu commun : le lien ne disparaît plus en passant sur Disponibilités ou Rapports (audit ux-agents#11). #}
+          <a href="{% url 'staff:notifications' %}" class="{% if nav_section == 'notifications' %}active{% endif %}"{% if nav_section == 'notifications' %} aria-current="page"{% endif %}>{% icon "mail" %}Mes notifications</a>
+        {% endif %}
         {% if request.user.role == "admin" %}
           <a href="{% url 'administration:home' %}" class="{% if nav_section == 'admin' %}active{% endif %}"{% if nav_section == 'admin' %} aria-current="page"{% endif %}>{% icon "settings" %}Administration</a>
         {% endif %}
         {% block nav_extra %}{% endblock %}
         <div class="nav-note">
           {% if request.user.role == "reader" %}Consultation uniquement. Les données affichées correspondent à vos habilitations.
-          {% elif request.user.role == "professor" %}Vous gérez votre planning. Les autres rendez-vous restent en lecture seule.
+          {% elif request.user.role == "professor" %}{% sees_only_own_agendas request.user as own_only %}{% if own_only %}Vous voyez et gérez votre planning.{% else %}Vous gérez votre planning. Les agendas de vos collègues sont en consultation seule.{% endif %}
           {% else %}Vous pouvez intervenir sur les plannings autorisés.{% endif %}
         </div>
       </nav>

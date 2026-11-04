@@ -405,6 +405,12 @@ def account_initial(request):
     initial = {}
     if request.GET.get("role") in Role.values:
         initial["role"] = request.GET["role"]
+    if initial.get("role") == Role.PROFESSOR:
+        # Audit ux-agents#3 : mêmes droits de départ que « Ajouter un professeur » (TeacherCreateForm) : son agenda
+        # seulement, et les coordonnées des familles de ses rendez-vous. Sans cela, « Créer son compte » partait des
+        # valeurs du modèle (tous les agendas, aucune coordonnée). L'administrateur peut toujours les changer.
+        initial["all_teachers"] = False
+        initial["contacts_scope"] = Scope.OWN
     teacher_id = request.GET.get("teacher", "")
     if teacher_id.isdigit() and Teacher.objects.filter(pk=int(teacher_id)).exists():
         initial["teacher"] = int(teacher_id)
@@ -2097,7 +2103,7 @@ DETAIL_LABELS = {
     "reason": "Raison",
     "scope": "Zone",
     "booking": "Rendez-vous n°",
-    "all_teachers": "Tous les professeurs",
+    "all_teachers": "Agendas de tous les professeurs",
     "perimeter": "Périmètre",
     "extra_managed": "Professeurs gérés en plus",
     "contacts_scope": "Accès aux coordonnées",
@@ -2294,7 +2300,7 @@ FIELD_LABELS = {
     "full_name": "Nom",
     "role": "Rôle",
     "teacher": "Professeur associé",
-    "all_teachers": "Tous les professeurs",
+    "all_teachers": "Agendas de tous les professeurs",
     "perimeter": "Périmètre",
     "extra_managed": "Professeurs gérés en plus",
     "contacts_scope": "Accès aux coordonnées",

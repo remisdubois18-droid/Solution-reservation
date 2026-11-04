@@ -16,6 +16,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator
 from django.db.models import Max
+from django.utils.html import format_html
 
 from accounts import services as account_services
 from core.models import OutboundEmail, SecurityEvent, SiteSettings, StaffUser, Teacher
@@ -247,6 +248,30 @@ def find_directory_entry(form, field, address, account_pk=None):
     return None
 
 
+# « Voir les agendas de tous les professeurs » (champ all_teachers) : libellé et aide selon le rôle (audit ux-agents#7).
+# L'administrateur n'a pas ce réglage (il voit tout) : le bloc est masqué pour lui.
+ALL_TEACHERS_LABELS = {
+    Role.READER: "Voir les agendas de tous les professeurs",
+    Role.MANAGER: "Gérer les agendas de tous les professeurs",
+    Role.PROFESSOR: "Voir aussi les agendas de tous ses collègues (consultation seule)",
+}
+ALL_TEACHERS_HELP = {
+    Role.READER: (
+        "Lecteur\u00a0: coché, il consulte les agendas de tous les professeurs\u00a0; décoché, seulement ceux "
+        "cochés dans «\u00a0Professeurs concernés\u00a0»."
+    ),
+    Role.MANAGER: (
+        "Gestionnaire\u00a0: coché, il gère les rendez-vous de tous les professeurs\u00a0; décoché, seulement "
+        "ceux cochés dans «\u00a0Professeurs concernés\u00a0»."
+    ),
+    Role.PROFESSOR: (
+        "Professeur\u00a0: décoché (conseillé), il ne voit que son agenda, ceux qu'il gère en plus et ceux cochés "
+        "dans «\u00a0Professeurs concernés\u00a0»\u00a0; coché, il voit aussi, sans les modifier, les agendas "
+        "de tous ses collègues, donc les noms de leurs élèves."
+    ),
+}
+
+
 class AccountForm(AccessibleFormMixin, forms.ModelForm):
     """Création et modification d'un compte d'agent (e-mail, nom, rôle, périmètre, coordonnées).
 
@@ -286,7 +311,9 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             "role": "Rôle",
             "teacher": "Professeur associé",
             "contacts_scope": "Accès aux e-mails et aux téléphones des familles",
-            "all_teachers": "Tous les professeurs",
+            # Audit ux-agents#7 : « Tous les professeurs » seul ne disait pas ce qui était accordé. Le libellé suit le
+            # rôle choisi (ALL_TEACHERS_LABELS, adapté aussi par administration/static/administration/admin.js).
+            "all_teachers": "Voir les agendas de tous les professeurs",
             "perimeter": "Professeurs concernés",
             "extra_managed": "Professeurs gérés en plus",
         }
@@ -295,9 +322,12 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                 "C'est l'identifiant de connexion. L'invitation à créer son mot de passe est envoyée à cette adresse."
             ),
             "full_name": "Prénom et nom, tels qu'ils apparaîtront dans l'application.",
+            # Audit bugs-fonctionnels#12 : depuis la 0.3.4, un professeur ne voit pas forcément les autres agendas.
             "role": (
                 "Lecteur\u00a0: consulte uniquement. "
-                "Professeur\u00a0: gère son agenda et voit les autres en lecture seule. "
+                "Professeur\u00a0: gère son agenda\u00a0; il voit aussi ceux de ses collègues, sans les modifier, "
+                "seulement si la case «\u00a0Voir aussi les agendas de tous ses collègues\u00a0» est cochée, ou s'ils "
+                "sont cochés dans «\u00a0Professeurs concernés\u00a0». "
                 "Gestionnaire\u00a0: gère les rendez-vous des professeurs de son périmètre. "
                 "Administrateur\u00a0: tous les droits, y compris cette partie."
             ),
@@ -312,15 +342,10 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                 "téléphones des familles restent masqués. Un administrateur a besoin de «\u00a0Toutes les "
                 "coordonnées\u00a0» pour l'export complet et les pages «\u00a0Données personnelles\u00a0»."
             ),
-            "all_teachers": (
-                "Lecteur ou gestionnaire\u00a0: décochez pour limiter son périmètre à quelques professeurs. "
-                "Professeur\u00a0: coché, il voit (sans les modifier) les agendas de tous ses collègues\u00a0; "
-                "décoché, il ne voit que son agenda, ceux qu'il gère en plus et ceux cochés ci-dessous. "
-                "Ignoré pour un administrateur, qui voit tous les agendas."
-            ),
+            # all_teachers : aide d'une phrase par rôle, posée dans __init__ (ALL_TEACHERS_HELP).
             "perimeter": (
-                "Utilisé seulement si «\u00a0Tous les professeurs\u00a0» est décoché. Pour un professeur\u00a0: "
-                "agendas de collègues qu'il peut consulter sans les modifier (facultatif)."
+                "À cocher seulement si la case précédente est décochée. Pour un professeur\u00a0: agendas de "
+                "collègues qu'il peut consulter sans les modifier (facultatif)."
             ),
             "extra_managed": (
                 "Pour un compte Professeur\u00a0: agendas de collègues dont il peut aussi gérer les rendez-vous. "
@@ -349,6 +374,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         self.original = {"pk": self.instance.pk, "role": self.instance.role, "is_active": self.instance.is_active}
         self.before = account_snapshot(self.instance)
         self.fields["teacher"].empty_label = "Aucun"
+        self._describe_all_teachers()
         # Entrée de l'annuaire trouvée par clean() à la création d'un compte de l'annuaire (sinon None).
         self.directory_entry = None
         # Compte Microsoft (OIDC) : identifiant épinglé calculé par clean() à la création (sinon "").
@@ -366,6 +392,31 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                 "C'est l'identifiant de connexion, et l'adresse où part l'e-mail d'activation. La modifier ne change "
                 "pas l'entrée de l'annuaire reliée à ce compte."
             )
+
+    def current_role(self):
+        """Rôle à l'affichage : celui envoyé, sinon la valeur pré-remplie, sinon celui du compte."""
+        if self.is_bound:
+            return self.data.get(self.add_prefix("role"), "")
+        return self.initial.get("role") or self.instance.role
+
+    def _describe_all_teachers(self):
+        """Libellé et aide de « Voir les agendas de tous les professeurs » selon le rôle (audit ux-agents#7).
+
+        Le libellé de départ suit le rôle affiché ; le script de la page le change quand on choisit un autre rôle
+        (attributs data-label-*). L'aide donne une phrase par rôle ; le script ne garde que celle du rôle choisi
+        (attributs data-visible-for, comme les autres blocs de la page). Sans script, les trois phrases restent
+        lisibles, chacune précédée de son rôle."""
+        field = self.fields["all_teachers"]
+        role = self.current_role()
+        field.label = ALL_TEACHERS_LABELS.get(role, field.label)
+        field.widget.attrs.update(
+            {f"data-label-{name}": label for name, label in ALL_TEACHERS_LABELS.items()}
+            | {"data-label-default": self._meta.labels["all_teachers"]}
+        )
+        field.help_text = format_html(
+            "".join('<span class="role-help" data-visible-for="{}">{}</span>' for _ in ALL_TEACHERS_HELP),
+            *[item for pair in ALL_TEACHERS_HELP.items() for item in pair],
+        )
 
     def _add_directory_fields(self):
         """Les deux champs hors modèle de la création d'un compte (section 9.2). Fonction désactivée : ils
@@ -466,12 +517,15 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         elif role in (Role.READER, Role.MANAGER) and not cleaned.get("perimeter") and "perimeter" not in self.errors:
             self.add_error(
                 "perimeter",
-                f"Choisissez au moins un professeur, ou cochez «{NBSP}Tous les professeurs{NBSP}».",
+                f"Choisissez au moins un professeur, ou cochez «{NBSP}{ALL_TEACHERS_LABELS[role]}{NBSP}».",
             )
         if role != Role.PROFESSOR:
             cleaned["extra_managed"] = Teacher.objects.none()
         elif teacher and cleaned.get("extra_managed") is not None:
             cleaned["extra_managed"] = cleaned["extra_managed"].exclude(pk=teacher.pk)
+        if role == Role.PROFESSOR and teacher and cleaned.get("perimeter") is not None:
+            # Son propre agenda est toujours visible : le cocher dans « Professeurs concernés » ne sert à rien.
+            cleaned["perimeter"] = cleaned["perimeter"].exclude(pk=teacher.pk)
 
         # Un compte de l'annuaire n'est jamais administrateur (la base l'impose aussi : contrainte
         # staffuser_admin_is_local). Il faut le dire ici : la source n'étant pas un champ du formulaire, la
@@ -832,7 +886,7 @@ class TeacherCreateForm(TeacherForm):
         widget=forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
     )
     account_all_teachers = forms.BooleanField(
-        label="Voir aussi les agendas des autres professeurs (consultation seule)",
+        label="Voir aussi les agendas de tous ses collègues (consultation seule)",
         required=False,
         help_text="Décoché\u00a0: il ne voit que son propre agenda. Réglable ensuite dans «\u00a0Comptes\u00a0».",
     )

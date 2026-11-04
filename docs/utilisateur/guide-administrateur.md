@@ -161,7 +161,7 @@ Administration → **Comptes**.
 | Rôle | Ce que la personne peut faire |
 |---|---|
 | **Lecteur** | Consulter, dans son périmètre. Ne modifie rien. |
-| **Professeur** | Arrive sur son agenda. Gère ses rendez-vous. Voit les autres agendas en lecture seule, sauf ceux qu'on lui confie en plus. |
+| **Professeur** | Arrive sur son agenda. Gère ses rendez-vous et ceux qu'on lui confie en plus. Ne voit les agendas de ses collègues (sans les modifier) que si « Voir aussi les agendas de tous ses collègues » est cochée ou s'ils sont cochés dans « Professeurs concernés ». |
 | **Gestionnaire** | Gère les rendez-vous et les plannings de tous les professeurs de son périmètre. Peut composer des rapports. |
 | **Administrateur** | Tous les droits, y compris cette partie. |
 
@@ -170,9 +170,18 @@ Administration → **Comptes**.
 - **Coordonnées des familles** (e-mail, téléphone) — un droit **distinct** du droit de voir l'agenda :
   *Aucune coordonnée* · *Coordonnées des rendez-vous qu'il gère* · *Toutes les coordonnées de son périmètre*.
   Accordez le plus petit niveau qui suffit.
-- **Périmètre** (lecteur, gestionnaire, professeur) : « Tous les professeurs », ou une sélection de professeurs. Pour
-  un **professeur**, « Tous les professeurs » coché : il voit (sans les modifier) tous les agendas ; décoché : il ne
-  voit **que son agenda**, ceux qu'il gère en plus et ceux cochés dans la sélection (consultation seule).
+- **Agendas accessibles** (lecteur, gestionnaire, professeur) : une case dont le libellé suit le rôle choisi
+  (« Voir les agendas de tous les professeurs » pour un lecteur, « Gérer les agendas de tous les professeurs » pour un
+  gestionnaire, « Voir aussi les agendas de tous ses collègues (consultation seule) » pour un professeur), ou, case
+  décochée, une sélection dans « Professeurs concernés » (la liste disparaît quand la case est cochée). Pour un
+  **professeur**, case décochée (conseillé, et valeur de départ) : il ne voit **que son agenda**, ceux qu'il gère en
+  plus et ceux cochés dans la sélection (consultation seule) ; cochée : il voit aussi, sans les modifier, tous les
+  agendas, donc les noms des élèves de ses collègues. Son propre agenda n'est pas proposé dans les listes : il le voit
+  toujours.
+- **Droits de départ d'un compte Professeur** : par « Ajouter un professeur » comme par le bouton « Créer son
+  compte » de sa fiche, le compte part avec son agenda seulement et les coordonnées des familles de ses rendez-vous.
+  Dans « Comptes → Nouveau compte », choisir le rôle Professeur règle aussi ces valeurs (tant que vous n'y avez pas
+  touché).
 - **Professeurs gérés en plus** (pour un professeur) : agendas de collègues dont il peut aussi gérer les rendez-vous.
 - **Professeur associé** : obligatoire pour un compte Professeur (c'est l'agenda sur lequel la personne arrive).
   Facultatif pour les autres rôles : cet agenda est alors proposé en premier sur la page des disponibilités, et le

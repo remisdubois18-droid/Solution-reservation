@@ -27,7 +27,8 @@
       </section>
     {% endif %}
 
-    <form class="panel panel-padded admin-form" method="post" novalidate>
+    {# data-new-account : à la création, le script règle les droits de départ selon le rôle choisi (audit ux-agents#3), tant que l'administrateur n'y a pas touché. #}
+    <form class="panel panel-padded admin-form" method="post" novalidate{% if not account %} data-new-account{% endif %}>
       {% csrf_token %}
       {% include "administration/admin_errors.html" %}
 
@@ -58,7 +59,10 @@
         <h2 id="scope-title">Agendas accessibles</h2>
         <div data-visible-for="reader manager professor">
           {% include "administration/admin_field.html" with field=form.all_teachers %}
-          {% include "administration/admin_field.html" with field=form.perimeter %}
+          {# Masquée par le script quand la case précédente est cochée : elle est alors ignorée (audit ux-agents#7). #}
+          <div data-hidden-when-checked="{{ form.all_teachers.id_for_label }}">
+            {% include "administration/admin_field.html" with field=form.perimeter %}
+          </div>
         </div>
         <div data-visible-for="professor">
           {% include "administration/admin_field.html" with field=form.extra_managed %}

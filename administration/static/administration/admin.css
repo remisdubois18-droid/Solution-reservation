@@ -444,3 +444,13 @@
     grid-template-columns:minmax(0,1fr);
   }
 }
+
+/* --- Aide de « Voir les agendas de tous les professeurs » : une phrase par rôle ---------------------- */
+/* (audit ux-agents#7) Le script de la page ne garde que la phrase du rôle choisi ; sans script, les trois
+ * phrases s'affichent l'une sous l'autre. */
+.admin-page main .role-help {
+  display:block;
+}
+.admin-page main .role-help + .role-help {
+  margin-top:.25rem;
+}

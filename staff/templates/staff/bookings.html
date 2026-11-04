@@ -31,7 +31,8 @@
     <div class="field">
       <label for="{{ form.prof.id_for_label }}">Professeur</label>
       <select id="{{ form.prof.id_for_label }}" name="prof">
-        <option value="">Tous les professeurs</option>
+        {# Un seul agenda visible (professeur limité au sien) : « Tous les professeurs » montrerait la même chose (audit ux-agents#11). #}
+        {% if teachers|length > 1 %}<option value="">Tous les professeurs</option>{% endif %}
         {% for teacher in teachers %}
           <option value="{{ teacher.pk }}"{% if teacher.pk == selected_teacher %} selected{% endif %}>{{ teacher.display_name }}</option>
         {% endfor %}

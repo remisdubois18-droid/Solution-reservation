@@ -6,8 +6,9 @@
 
 ## Ce que vous pouvez faire
 
-- Consulter **votre agenda** et celui de vos collègues (les agendas des collègues sont en **lecture seule**, sauf si
-  l'administrateur vous a confié leur gestion).
+- Consulter **votre agenda**, et ceux de vos collègues si l'administrateur vous les a ouverts (en **lecture
+  seule**, sauf s'il vous a confié leur gestion). Par défaut, un nouveau compte Professeur ne voit que son agenda : la
+  note sous le menu vous dit lequel des deux cas est le vôtre.
 - Gérer **vos** rendez-vous : modifier, déplacer, annuler, noter la présence.
 - Créer un rendez-vous à la main (par exemple pour une famille qui téléphone).
 - Gérer **vos disponibilités** : horaires de la semaine, ouvertures ponctuelles, fermetures.
@@ -258,7 +259,7 @@ L'agenda est la page d'accueil. Les heures sont celles de Paris.
 | Voir une liste jour par jour | Choisissez **« Liste »**. Sur téléphone, la semaine s'affiche automatiquement en liste. |
 | Revenir à la semaine en cours | Cliquez sur **« Aujourd'hui »**. |
 | Aller à une date | Saisissez-la dans **« Aller à la semaine du »**, puis **« Afficher »**. |
-| Ne voir qu'un professeur | Choisissez-le dans **« Professeur »** (ou laissez « Tous les professeurs »), puis **« Afficher »**. |
+| Ne voir qu'un professeur | Choisissez-le dans **« Professeur »** (ou laissez « Tous les professeurs »), puis **« Afficher »**. Si vous ne voyez que votre agenda, la liste ne propose que lui. |
 | Voir les annulations | Cochez **« Afficher les annulations »**, puis **« Afficher »**. Elles sont masquées par défaut. |
 | Mettre à jour | Cliquez sur **« Actualiser »**. |
 
@@ -365,7 +366,7 @@ Le bas de la page montre les **créneaux libres des 4 prochaines semaines** : c'
 
 ## 9. Vos notifications par e-mail
 
-Menu **« Mes notifications »** (depuis l'agenda) : choisissez entre un e-mail **à chaque rendez-vous pris, déplacé
+Menu **« Mes notifications »** (dans le menu de gauche, sur toutes les pages) : choisissez entre un e-mail **à chaque rendez-vous pris, déplacé
 ou annulé**, un **récapitulatif quotidien** (à l'heure de votre choix), ou les deux. Sans adresse de notification
 renseignée, aucun e-mail n'est envoyé. Si le réglage est « fait par l'administrateur », demandez-lui de le modifier.
 
