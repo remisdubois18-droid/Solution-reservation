@@ -19,6 +19,7 @@ from django.db.models import Max
 
 from accounts import services as account_services
 from core.models import OutboundEmail, SecurityEvent, SiteSettings, StaffUser, Teacher
+from core.services import mail as mail_service
 
 Role = StaffUser.Role
 Scope = StaffUser.ContactsScope
@@ -302,7 +303,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             ),
             "teacher": (
                 "Obligatoire pour un compte Professeur\u00a0: c'est l'agenda sur lequel la personne arrive. "
-                "Facultatif pour les autres rôles."
+                "Facultatif pour les autres rôles\u00a0: il propose seulement cet agenda en premier sur la page des "
+                "disponibilités, et le professeur reste prévenu des changements faits par ce compte."
             ),
             "contacts_scope": (
                 "Droit distinct de celui de voir l'agenda. Sans cette habilitation, les e-mails et "
@@ -763,12 +765,29 @@ class TeacherForm(AccessibleFormMixin, forms.ModelForm):
             self.initial["position"] = 0 if last is None else last + 1
         self.fields["digest_hour"].widget.attrs.update({"min": "0", "max": "23"})
         self.fields["default_duration"].widget.attrs.update({"min": "5", "max": "240"})
+        domains = mail_service.notification_domains()
+        if domains:
+            self.fields["notification_email"].help_text += (
+                f" Adresses acceptées\u00a0: celles qui se terminent par {mail_service.domains_label(domains)} "
+                "(réglage «\u00a0Domaines autorisés\u00a0» des paramètres)."
+            )
 
     def clean_display_name(self):
         name = " ".join(self.cleaned_data["display_name"].split())
         if not name:
             raise ValidationError("Indiquez le nom du professeur.")
         return name
+
+    def clean_notification_email(self):
+        """Adresse hors des domaines autorisés (Paramètres) refusée : les e-mails citent le nom des élèves."""
+        address = (self.cleaned_data.get("notification_email") or "").strip()
+        domains = mail_service.notification_domains()
+        if address and not mail_service.domain_allowed(address, domains):
+            raise ValidationError(
+                "Cette adresse n'est pas dans les domaines autorisés pour les notifications (Paramètres)\u00a0: "
+                f"indiquez une adresse qui se termine par {mail_service.domains_label(domains)}, ou laissez vide."
+            )
+        return address
 
     def clean_color(self):
         color = self.cleaned_data["color"].strip().lower()
@@ -1059,7 +1078,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "rgpd",
             "Information des personnes (RGPD)",
             "",
-            ["privacy_notice"],
+            # Domaines des adresses de notification : les e-mails aux professeurs citent le nom des élèves.
+            ["privacy_notice", "notification_domains"],
         ),
         (
             "integration",
@@ -1085,6 +1105,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "access_log_retention_months",
             "privacy_notice",
             "embed_allowed_origins",
+            "notification_domains",
             "staff_idle_minutes",
             "staff_max_sessions",
             "require_email_confirmation",
@@ -1097,6 +1118,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "contact_phone": "Téléphone de contact",
             "privacy_notice": "Mentions d'information sur les données personnelles",
             "embed_allowed_origins": "Sites autorisés à intégrer la réservation",
+            "notification_domains": "Domaines autorisés pour les adresses de notification des professeurs",
         }
         help_texts = {
             "organization_name": "Par exemple «\u00a0Conservatoire de Montluçon\u00a0».",
@@ -1112,6 +1134,15 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 "sous la forme https://www.exemple.fr (ou https://www.exemple.fr:8443). "
                 "Uniquement en https, sans chemin ni joker (*). Laissez vide pour n'autoriser aucun site."
             ),
+            "notification_domains": (
+                "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Indiquez le domaine de la "
+                "messagerie de la collectivité (par exemple montlucon.fr), un par ligne : seules les adresses qui "
+                "s'y terminent (sous-domaines compris) recevront ces e-mails, et un professeur ne pourra pas en "
+                "choisir une autre. Laissez vide pour accepter toutes les adresses, y compris une messagerie "
+                "personnelle : la page «\u00a0Confidentialité\u00a0» affirme pourtant que les données ne sont pas "
+                "transmises à des tiers ni hors de l'Union européenne. À décider avec le délégué à la protection des "
+                "données."
+            ),
         }
         widgets = {
             "contact_email": forms.EmailInput(attrs={"autocomplete": "off"}),
@@ -1125,6 +1156,9 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                     "placeholder": "https://www.exemple.fr",
                 }
             ),
+            "notification_domains": forms.Textarea(
+                attrs={"rows": 3, "autocapitalize": "off", "spellcheck": "false", "placeholder": "montlucon.fr"}
+            ),
         }
         error_messages = {
             "organization_name": {"required": "Indiquez le nom de l'établissement."},
@@ -1135,7 +1169,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.before = settings_snapshot(self.instance)
         # Le modèle n'impose pas de longueur maximale aux textes longs : on la fixe ici.
-        for name, limit in (("privacy_notice", 20000), ("embed_allowed_origins", 2000)):
+        for name, limit in (("privacy_notice", 20000), ("embed_allowed_origins", 2000), ("notification_domains", 2000)):
             self.fields[name].validators.append(MaxLengthValidator(limit))
             self.fields[name].widget.attrs["maxlength"] = str(limit)
 
@@ -1182,6 +1216,30 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
     def clean_privacy_notice(self):
         return self.cleaned_data["privacy_notice"].strip()
 
+    def clean_notification_domains(self):
+        """Un domaine par ligne : « montlucon.fr » ou « @montlucon.fr », accents permis ; doublons retirés."""
+        domains = []
+        problems = []
+        for number, line in enumerate(self.cleaned_data["notification_domains"].splitlines(), start=1):
+            if not line.strip():
+                continue
+            if mail_service.normalize_domain(line) is None:
+                shown = line.strip()[:60]
+                problems.append(f"Ligne {number}{NBSP}: «{NBSP}{shown}{NBSP}» n'est pas un nom de domaine.")
+                continue
+            domain = line.strip().lstrip("@").strip().rstrip(".").lower()
+            if domain not in domains:
+                domains.append(domain)
+        if problems:
+            problems.append(
+                "Écrivez un domaine par ligne, sans adresse ni espace, par exemple montlucon.fr ou "
+                "agglo-montlucon.fr."
+            )
+            raise ValidationError(problems)
+        if len(domains) > MAX_ORIGINS:
+            raise ValidationError(f"Indiquez {MAX_ORIGINS} domaines au plus.")
+        return "\n".join(domains)
+
     def clean_embed_allowed_origins(self):
         origins = []
         problems = []
@@ -1213,7 +1271,7 @@ def settings_snapshot(site):
         if field == "privacy_notice":
             fingerprint = hashlib.sha256(value.encode()).hexdigest()[:8]
             value = f"{len(value)} caractères (empreinte {fingerprint})"
-        elif field == "embed_allowed_origins":
+        elif field in ("embed_allowed_origins", "notification_domains"):
             value = [line for line in value.splitlines() if line.strip()]
         values[field] = value
     return values

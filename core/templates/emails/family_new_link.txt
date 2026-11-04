@@ -4,7 +4,7 @@ Un nouveau lien personnel a été créé pour votre rendez-vous. Les liens envoy
 
 {% include "emails/_details.txt" %}
 
-Votre nouveau lien personnel :
-{{ link }}
+{% if link %}Votre nouveau lien personnel :
+{{ link }}{% else %}Pour toute question, contactez le conservatoire{% if site.contact_phone %} au {{ site.contact_phone }}{% endif %}{% if site.contact_email %} ({{ site.contact_email }}){% endif %}.{% endif %}
 
 {% include "emails/_footer.txt" %}

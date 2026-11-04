@@ -180,6 +180,8 @@ SETTINGS_FIELDS = [
     "access_log_retention_months",
     "staff_idle_minutes",
     "staff_max_sessions",
+    # Domaines autorisés pour les adresses de notification des professeurs (audit rgpd-donnees#1).
+    "notification_domains",
     "updated_at",
 ]
 

@@ -715,6 +715,11 @@ class SiteSettings(models.Model):
         help_text="Une adresse par ligne, par exemple https://www.exemple.fr",
     )
     privacy_notice = models.TextField("mentions d'information (RGPD)", blank=True)
+    # Domaines acceptés pour les adresses de notification des professeurs (core/services/mail.py). Vide : toutes les
+    # adresses sont acceptées (comportement d'avant ce réglage). Un domaine par ligne, sans « @ ».
+    notification_domains = models.TextField(
+        "domaines autorisés pour les adresses de notification des professeurs", blank=True, default="", db_default=""
+    )
     # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py). Désactivée par défaut :
     # le parcours habituel ne change pas tant que l'administrateur ne l'active pas. Valeurs aussi posées en base
     # (db_default) : un ancien code relancé sur une base migrée peut toujours créer la ligne des paramètres.
@@ -751,6 +756,18 @@ class SiteSettings(models.Model):
 
     def allowed_origins(self):
         return [line.strip().rstrip("/") for line in self.embed_allowed_origins.splitlines() if line.strip()]
+
+    def notification_domain_list(self):
+        """Domaines autorisés pour les adresses de notification des professeurs, tels que saisis (liste vide : tous).
+
+        La comparaison avec une adresse se fait dans core.services.mail (domain_allowed).
+        """
+        domains = []
+        for line in (self.notification_domains or "").splitlines():
+            domain = line.strip().lstrip("@").strip().lower().rstrip(".")
+            if domain and domain not in domains:
+                domains.append(domain)
+        return domains
 
 
 class SecurityEvent(models.Model):

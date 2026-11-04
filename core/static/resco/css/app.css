@@ -1144,6 +1144,9 @@ input[type=color] {
   overflow:hidden;
 }
 .table-scroll {
+  /* position : les textes masqués (sr-only, en position absolue) des boutons d'un tableau défilant restent dans la
+     zone qui défile, au lieu d'élargir toute la page sur téléphone. */
+  position:relative;
   overflow:auto;
   width:100%;
   overscroll-behavior-x:contain;

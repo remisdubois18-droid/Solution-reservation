@@ -15,6 +15,7 @@ import hmac
 import secrets
 
 from django.conf import settings
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -45,7 +46,10 @@ def issue_link(booking):
 
 
 def current_token(booking):
-    """Jeton du lien actif (en crée un s'il n'y en a pas)."""
+    """Jeton du lien actif (en crée un s'il n'y en a pas, même si un agent a révoqué les précédents).
+
+    Pour un e-mail à la famille, utilisez email_token, qui respecte la révocation.
+    """
     link = PersonalLink.objects.filter(booking=booking, revoked_at__isnull=True).order_by("-created_at").first()
     if link is None:
         return issue_link(booking)
@@ -58,20 +62,38 @@ def active_token(booking):
     return _token_for(link.salt) if link else None
 
 
-def reminder_token(booking):
-    """Jeton à mettre dans un e-mail de rappel.
+def links_revoked(booking):
+    """Vrai si le rendez-vous a eu des liens personnels et qu'ils sont tous révoqués (choix d'un agent)."""
+    links = PersonalLink.objects.filter(booking=booking)
+    return links.exists() and not links.filter(revoked_at__isnull=True).exists()
+
+
+def email_token(booking):
+    """Jeton à mettre dans un e-mail à la famille (rappel, confirmation, déplacement, demande de confirmation…).
 
     - lien actif : on le reprend ;
     - jamais eu de lien : on en crée un ;
-    - liens existants mais tous révoqués : un agent l'a voulu (soupçon de fuite…) : on n'en recrée PAS,
-      le rappel renvoie alors vers le conservatoire. La révocation reste durable.
+    - liens existants mais tous révoqués : un agent l'a voulu (lien transmis à une mauvaise personne, conflit
+      familial…) : on n'en recrée PAS, l'e-mail renvoie alors vers le conservatoire. La révocation reste durable
+      jusqu'à ce qu'un agent envoie lui-même un nouveau lien (audit bugs-fonctionnels#6 : un déplacement par un
+      agent recréait le lien et l'envoyait).
     """
-    token = active_token(booking)
-    if token is not None:
-        return token
-    if PersonalLink.objects.filter(booking=booking).exists():
-        return None
-    return issue_link(booking)
+    # Une seule requête : le lien actif le plus récent s'il y en a un, sinon le plus récent des liens révoqués.
+    latest = (
+        PersonalLink.objects.filter(booking=booking)
+        .order_by(F("revoked_at").asc(nulls_first=True), "-created_at")
+        .values_list("salt", "revoked_at")
+        .first()
+    )
+    if latest is None:
+        return issue_link(booking)
+    salt, revoked_at = latest
+    return _token_for(salt) if revoked_at is None else None
+
+
+def reminder_token(booking):
+    """Jeton à mettre dans un e-mail de rappel : même règle que email_token (nom gardé pour les appels existants)."""
+    return email_token(booking)
 
 
 def revoke_links(booking):

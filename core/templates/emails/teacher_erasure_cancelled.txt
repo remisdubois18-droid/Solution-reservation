@@ -1,0 +1,13 @@
+Bonjour {{ teacher.display_name }},
+
+{% if lines|length == 1 %}Le rendez-vous suivant de votre agenda est annulé{% else %}Les rendez-vous suivants de votre agenda sont annulés{% endif %} à la demande de la famille, qui a aussi demandé l'effacement de ses données personnelles. Inutile d'attendre l'élève : {% if lines|length == 1 %}ce créneau n'est plus réservé{% else %}ces créneaux ne sont plus réservés{% endif %}.
+{% for line in lines %}
+- {{ line.day_label|capfirst_fr }}, de {{ line.start_label }} à {{ line.end_label }}
+{% endfor %}
+Le nom de l'élève n'apparaît plus dans l'agenda.
+
+Agenda : {{ site_url }}{% url 'staff:agenda' %}
+
+Vous recevez ce message car vous avez demandé à être prévenu à chaque événement. Ce réglage se modifie dans l'espace agents.
+
+{% include "emails/_footer.txt" %}

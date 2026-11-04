@@ -14,6 +14,7 @@ from django.test import TransactionTestCase
 from core import timeutils
 from core.models import Booking, OutboundEmail, SecurityEvent
 from core.services import tokens
+from core.services.mail import CANCELLED_BODY
 from notifications import services
 from notifications.tests.helpers import (
     NotificationTestCase,
@@ -345,10 +346,25 @@ class ReminderCancellationTests(NotificationTestCase):
         self.assertEqual(report.cancelled, 1)
         self.assertEqual(email.status, OutboundEmail.Status.CANCELLED)
 
-    def test_les_autres_messages_partent_meme_si_le_rendez_vous_est_annule(self):
-        """Une confirmation en attente part même si le rendez-vous a été annulé depuis."""
+    def test_confirmation_d_un_rendez_vous_annule_depuis_ne_part_plus(self):
+        """Audit bugs-fonctionnels#1 : une confirmation restée en file (panne de messagerie) ne part plus une fois le
+        rendez-vous annulé ; avant, la famille recevait « confirmé » après « annulé »."""
         booking = self.booking_in(10, status=Booking.Status.CANCELLED)
-        email = make_email(kind="family_confirmation", booking=booking)
+        email = make_email(kind="family_confirmation", booking=booking, to_address=booking.email)
+        report, email = self.run_and_reload(email)
+        self.assertEqual((report.sent, report.cancelled), (0, 1))
+        self.assertEqual(email.status, OutboundEmail.Status.CANCELLED)
+        self.assertIn("annulé", email.last_error)
+        self.assertEqual(email.body_text, CANCELLED_BODY)  # texte effacé : il n'est jamais parti
+
+    def test_l_annulation_elle_meme_part_meme_si_le_rendez_vous_est_annule(self):
+        booking = self.booking_in(10, status=Booking.Status.CANCELLED)
+        email = make_email(kind="family_cancelled", booking=booking, to_address=booking.email)
+        report, email = self.run_and_reload(email)
+        self.assertEqual(report.sent, 1)
+
+    def test_les_messages_aux_agents_partent_toujours(self):
+        email = make_email(kind="staff_invitation", to_address="agent@example.invalid")
         report, email = self.run_and_reload(email)
         self.assertEqual(report.sent, 1)
 

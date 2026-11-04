@@ -10,6 +10,12 @@
         {% for field in group.fields %}
           {% include "administration/admin_field.html" with field=field %}
         {% endfor %}
+        {% if group.id == "rgpd" and refused_teachers %}
+          <div class="inline-warning" role="note">
+            <p>Ces professeurs ont une adresse de notification hors des domaines autorisés&nbsp;: aucun e-mail ne leur est envoyé. Ouvrez leur fiche pour indiquer leur adresse de la collectivité (ils peuvent aussi la changer eux-mêmes dans «&nbsp;Mes notifications&nbsp;»).</p>
+            <ul>{% for item in refused_teachers %}<li><a href="{{ item.url }}">{{ item.teacher.display_name }}</a></li>{% endfor %}</ul>
+          </div>
+        {% endif %}
         {% if group.id == "integration" %}
           <p class="form-note">Pour obtenir le code à coller dans l'autre site, ouvrez la page <a href="{% url 'administration:embed' %}">Intégration</a>.</p>
         {% endif %}

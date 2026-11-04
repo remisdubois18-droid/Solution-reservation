@@ -72,6 +72,7 @@ Administration → **Paramètres**.
 | Conservation des journaux (mois) | 12 | À valider avec le DPO. |
 | Conservation du journal des consultations (mois) | 12 (de 1 à 60 ; vide = 12) | **À valider avec le DPO.** Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles (§7.3). |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
+| Domaines autorisés pour les adresses de notification des professeurs, section « Information des personnes (RGPD) » | Vide (toutes les adresses acceptées) ; conseillé : le domaine de la messagerie de la collectivité, par exemple `montlucon.fr` | **À décider avec le DPO.** Les e-mails aux professeurs citent le nom et l'instrument des élèves. Rempli, seules les adresses qui se terminent par un de ces domaines (sous-domaines compris) reçoivent ces e-mails, et un professeur ne peut plus en choisir une autre dans « Mes notifications ». Une adresse déjà enregistrée hors de la liste ne reçoit plus rien : la section liste ces professeurs, avec un lien vers leur fiche. |
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard. Paragraphes séparés par une ligne vide. |
 | Exiger la confirmation par e-mail des réservations en ligne | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
 | Délai de confirmation (minutes) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
@@ -104,8 +105,12 @@ Administration → **Professeurs** → **Ajouter un professeur**. Quatre groupes
   créé en même temps et reçoit une **invitation** pour choisir son mot de passe : sans compte, le professeur ne peut
   ni confirmer, ni déplacer, ni annuler ses rendez-vous. Adresse déjà utilisée par un compte : ouvrez ce compte dans
   « Comptes » et donnez-lui le rôle Professeur.
-- **Notifications** : adresse e-mail de notification (laissée vide à l'ajout : celle du compte est reprise) (sans adresse, aucun e-mail n'est envoyé au professeur), « Un
-  e-mail à chaque rendez-vous pris, déplacé ou annulé », « Un récapitulatif quotidien » et son heure.
+- **Notifications** : adresse e-mail de notification (laissée vide à l'ajout : celle du compte est reprise, si elle
+  est dans les domaines autorisés des paramètres) (sans adresse, aucun e-mail n'est envoyé au professeur), « Un
+  e-mail à chaque rendez-vous pris, déplacé ou annulé », « Un récapitulatif quotidien » et son heure. Aucun e-mail ne
+  part vers une adresse hors des domaines autorisés, ni après le départ du professeur (tous les comptes qui lui sont
+  rattachés désactivés) : la fiche le signale. Quand un professeur change lui-même son adresse, le journal de
+  sécurité garde le domaine de la nouvelle adresse.
 
 **Passer de 1 à plusieurs professeurs** ne demande rien d'autre que d'ajouter ces fiches (EF-21).
 
@@ -572,9 +577,19 @@ perdre une réservation**, les messages partent dès que le service est rétabli
   partir dans la minute (compteur d'essais remis à zéro) ; **« Annuler »** l'abandonne définitivement. Un message déjà
   parti ne peut pas être renvoyé : son texte, qui contient des liens personnels, est effacé après l'envoi.
 - **« Renvoyer tous les e-mails en attente et en échec »** (en haut de la liste, après confirmation) : à utiliser
-  une fois le relais d'envoi réparé (essayez d'abord `resco-manage sendtestemail`). Les messages devenus inutiles
-  (rappel d'un rendez-vous passé ou annulé, demande de confirmation périmée) ne partent pas : ils sont annulés
-  automatiquement. Les autres partent même s'ils sont anciens : annulez d'abord ceux qui ne servent plus.
+  une fois le relais d'envoi réparé (essayez d'abord `resco-manage sendtestemail`). Les messages devenus inutiles ou
+  faux ne partent pas : ils sont annulés automatiquement. C'est le cas d'un rappel, d'une confirmation, d'un avis de
+  déplacement ou d'un nouveau lien pour un rendez-vous **passé ou annulé depuis**, d'un message **remplacé par un plus
+  récent** sur le même rendez-vous (par exemple l'ancien horaire après un second déplacement), d'un message pour une
+  adresse de famille **corrigée depuis**, et d'une demande de confirmation périmée. Les autres partent même s'ils sont
+  anciens (par exemple un lien de mot de passe expiré) : annulez d'abord ceux qui ne servent plus.
+- Après une panne, la famille ne reçoit donc jamais en dernier un message devenu faux (« confirmé » après « annulé »,
+  ancien horaire après le nouveau). Le **détail** d'un message montre l'état actuel du rendez-vous (avec un lien pour
+  l'ouvrir) ; un message qui n'est plus à jour y est signalé et ne propose plus « Renvoyer ». Pour donner à la famille
+  les informations à jour, ouvrez le rendez-vous et envoyez-lui un nouveau lien : l'e-mail reprend l'horaire, le
+  professeur et le lien personnel.
+- Le texte d'un message est effacé dès qu'il part **ou qu'il est annulé** (il contient des liens personnels et le
+  nom de l'élève) : un message annulé ne peut plus être renvoyé.
 - Des messages en retard en grand nombre signalent une panne du relais : prévenez la DSI.
 - Un échec isolé vient souvent d'une adresse erronée : corrigez-la dans le rendez-vous avant de renvoyer.
 
@@ -739,7 +754,10 @@ l'habilitation « Toutes les coordonnées » (rubrique **Données personnelles (
    choix pour les rendez-vous **à venir** (annulés **sans** prévenir, ou annulés **avec** un e-mail récapitulatif qui
    cite la date, l'heure et le professeur, jamais le nom de l'élève ; une réservation encore **en attente de
    confirmation par e-mail** est comptée parmi les rendez-vous à venir mais n'est jamais citée dans cet e-mail, son
-   adresse n'ayant pas été vérifiée), case de confirmation. Si l'adresse est dans la
+   adresse n'ayant pas été vérifiée), case de confirmation. Dans les deux cas, le **professeur** de chaque rendez-vous
+   à venir annulé est prévenu (s'il reçoit un e-mail à chaque événement) par un e-mail qui cite la date et l'heure,
+   jamais le nom de l'élève ; son récapitulatif quotidien signale aussi l'annulation (« élève (données effacées à la
+   demande de la famille) »). Si l'adresse est dans la
    **liste de blocage**, elle y reste, sauf si vous cochez « Retirer aussi cette adresse » (à décider avec le DPO :
    une adresse bloquée pour un abus peut être gardée).
 4. **Code** : si votre dernière double authentification date de plus de 5 minutes, l'application redemande un code de

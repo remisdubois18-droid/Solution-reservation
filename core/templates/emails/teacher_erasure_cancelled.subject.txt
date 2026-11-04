@@ -1,0 +1,1 @@
+{% if lines|length == 1 %}Rendez-vous annulé : {{ first.day_label }} à {{ first.start_label }}{% else %}{{ lines|length }} rendez-vous annulés dans votre agenda{% endif %}

@@ -55,7 +55,13 @@ from core.models import (
 )
 from core.security import log_event
 from core.services import blocklist, mail, tokens
-from core.services.booking import Actor, family_can_change, record_event
+from core.services.booking import (
+    Actor,
+    cancel_before_erasure,
+    family_can_change,
+    notify_teachers_of_erasure,
+    record_event,
+)
 
 logger = logging.getLogger("resco.notifications")
 
@@ -181,9 +187,16 @@ def reminder_key(booking):
 
 
 def skip_reason(email, now):
-    """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir."""
+    """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir.
+
+    Appelée juste avant l'envoi (et par l'administration avant « Renvoyer ») : un message réessayé après une panne
+    de messagerie, ou remis dans la file par un administrateur, ne part pas s'il est devenu faux (audit
+    bugs-fonctionnels#1 et #5).
+    """
     if email.to_address.lower().endswith("@" + ANONYMIZED_DOMAIN):
         return "Adresse anonymisée : message non envoyé."
+    if email.body_text in mail.ERASED_BODIES:
+        return "Texte du message déjà effacé : message non envoyé."
     if email.kind == "family_confirm_request":
         # Demande de confirmation par e-mail : inutile si la réservation n'attend plus (confirmée, annulée,
         # expirée) ou si son échéance est passée (le minuteur l'annule à la minute).
@@ -192,6 +205,16 @@ def skip_reason(email, now):
             return "Réservation confirmée ou annulée : demande de confirmation non envoyée."
         if booking.confirm_by is not None and booking.confirm_by <= now:
             return "Délai de confirmation dépassé : demande de confirmation non envoyée."
+        if email.to_address.lower() != booking.email.lower():
+            return mail.ADDRESS_CHANGED_REASON
+        if mail.superseded(email):
+            return mail.SUPERSEDED_REASON
+        return None
+    if email.kind in mail.FAMILY_STATE_KINDS or email.kind == mail.FAMILY_CANCELLED_KIND:
+        return _stale_family_reason(email, now)
+    if email.kind == mail.TEACHER_EVENT_KIND:
+        if email.booking_id is not None and mail.superseded(email):
+            return mail.SUPERSEDED_REASON
         return None
     if email.kind != "family_reminder":
         return None
@@ -204,6 +227,25 @@ def skip_reason(email, now):
         return "Rendez-vous déjà commencé : rappel non envoyé."
     if email.dedupe_key != reminder_key(booking):
         return "Rendez-vous déplacé : rappel périmé non envoyé."
+    return None
+
+
+def _stale_family_reason(email, now):
+    """Confirmation, déplacement, nouveau lien ou annulation devenus faux depuis leur mise en file (ou None)."""
+    booking = email.booking
+    if booking is None:
+        return None  # message détaché de tout rendez-vous : rien à comparer
+    if booking.anonymized_at:
+        return "Rendez-vous effacé : message non envoyé."
+    if email.to_address.lower() != booking.email.lower():
+        return mail.ADDRESS_CHANGED_REASON
+    if mail.superseded(email):
+        return mail.SUPERSEDED_REASON
+    if email.kind != mail.FAMILY_CANCELLED_KIND:
+        if booking.status == Booking.Status.CANCELLED:
+            return "Rendez-vous annulé depuis : message périmé, non envoyé."
+        if booking.starts_at <= now:
+            return "Rendez-vous déjà commencé : message périmé, non envoyé."
     return None
 
 
@@ -316,12 +358,15 @@ def _claim_batch(size, now):
             if reason:
                 email.status = OutboundEmail.Status.CANCELLED
                 email.last_error = reason
+                # Jamais envoyé : son texte (données personnelles, lien personnel) n'a plus à être gardé.
+                email.body_text = mail.CANCELLED_BODY
                 cancelled.append(email)
             else:
                 email.attempts += 1
                 email.next_attempt_at = now + CLAIM_DELAY
                 to_send.append(email)
-        OutboundEmail.objects.bulk_update(to_send + cancelled, ["status", "last_error", "attempts", "next_attempt_at"])
+        OutboundEmail.objects.bulk_update(to_send, ["attempts", "next_attempt_at"])
+        OutboundEmail.objects.bulk_update(cancelled, ["status", "last_error", "body_text"])
     return to_send, cancelled
 
 
@@ -374,16 +419,17 @@ def _close_quietly(smtp):
 
 def _record_failure(email, error, report, now):
     """Enregistre un échec : nouvelle échéance, ou abandon définitif après MAX_ATTEMPTS tentatives."""
+    # Un message annulé pendant son envoi (remplacé par un plus récent, annulé par un administrateur) reste annulé :
+    # son texte est effacé, il ne doit jamais redevenir « en échec » (donc « à renvoyer »).
+    still_pending = OutboundEmail.objects.filter(pk=email.pk, status=OutboundEmail.Status.PENDING)
     if email.attempts >= MAX_ATTEMPTS:
-        OutboundEmail.objects.filter(pk=email.pk).update(status=OutboundEmail.Status.FAILED, last_error=error)
+        still_pending.update(status=OutboundEmail.Status.FAILED, last_error=error)
         report.failed += 1
         logger.error("E-mail %s (%s) abandonné après %s tentatives.", email.pk, email.kind, email.attempts)
         log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts)
         return
     delay = RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1]
-    OutboundEmail.objects.filter(pk=email.pk).update(
-        next_attempt_at=_now(now) + dt.timedelta(minutes=delay), last_error=error
-    )
+    still_pending.update(next_attempt_at=_now(now) + dt.timedelta(minutes=delay), last_error=error)
     report.retry += 1
     logger.warning(
         "E-mail %s (%s) : tentative %s en échec, nouvel essai dans %s min.", email.pk, email.kind, email.attempts, delay
@@ -413,8 +459,9 @@ def queue_reminders(*, dry_run=False, now=None):
     (début − reminder_hours). Si le rendez-vous a été créé, ou déplacé, APRÈS
     ce moment, la famille vient de recevoir l'e-mail de confirmation ou de
     déplacement : lui envoyer aussitôt un rappel serait redondant. On compare
-    donc l'instant de la dernière modification d'horaire (création, ou dernier
-    événement « Déplacement » de l'historique) au moment du rappel.
+    donc l'instant de la dernière modification d'horaire (création, dernier
+    événement « Déplacement » de l'historique, ou confirmation par e-mail) au
+    moment du rappel.
 
     Un rendez-vous déplacé change d'horaire donc de clé de déduplication : un
     nouveau rappel est possible pour le nouvel horaire (le service de
@@ -454,7 +501,9 @@ def queue_reminders(*, dry_run=False, now=None):
                 if keys[booking.pk] in known:
                     report.already_queued += 1
                     continue
-                last_schedule_change = max(filter(None, [booking.created_at, booking.last_move]))
+                # La confirmation par e-mail compte aussi : une réservation confirmée après le moment du rappel
+                # vient de recevoir l'e-mail de confirmation (audit bugs-fonctionnels#8).
+                last_schedule_change = max(filter(None, [booking.created_at, booking.last_move, booking.confirmed_at]))
                 if last_schedule_change > booking.starts_at - lead:
                     report.too_late += 1
                     continue
@@ -479,6 +528,8 @@ def queue_reminders(*, dry_run=False, now=None):
 
 DIGEST_KIND = "teacher_digest"
 DIGEST_WINDOW = dt.timedelta(hours=24)
+# À la place du nom d'un élève dont la famille a demandé l'effacement des données.
+ERASED_STUDENT_LABEL = "élève (données effacées à la demande de la famille)"
 
 
 @dataclass
@@ -548,11 +599,16 @@ def queue_digests(*, dry_run=False, now=None):
                 if OutboundEmail.objects.filter(dedupe_key=key).exists():
                     report.already_done += 1
                     continue
+                # Adresse hors des domaines autorisés, ou professeur parti (comptes désactivés) : rien ne part.
+                address = mail.teacher_address(teacher, site)
+                if not address:
+                    report.nothing_to_say += 1
+                    continue
                 context = _digest_context(teacher, site, now, today)
                 if not (context["today_lines"] or context["tomorrow_lines"] or context["changes"]):
                     report.nothing_to_say += 1
                     continue
-                if mail.enqueue(DIGEST_KIND, teacher.notification_email, context, key) is not None:
+                if mail.enqueue(DIGEST_KIND, address, context, key) is not None:
                     report.queued += 1
     _log_activity("send_digests", {"récapitulatif(s) mis en file": report.queued})
     return report
@@ -614,7 +670,10 @@ def _recent_changes(teacher, now):
     ]
     events = (
         BookingEvent.objects.select_related("booking", "booking__teacher")
-        .filter(at__gt=since, at__lte=now, action__in=actions, booking__anonymized_at__isnull=True)
+        .filter(at__gt=since, at__lte=now, action__in=actions)
+        # Rendez-vous anonymisé : seule son annulation est dite (effacement à la demande de la famille, audit
+        # bugs-fonctionnels#4), sans le nom de l'élève.
+        .filter(Q(booking__anonymized_at__isnull=True) | Q(action=BookingEvent.Action.CANCELLED))
         # Confirmation par e-mail : une réservation jamais confirmée n'a jamais été annoncée au professeur (rien à
         # dire de sa création, de son déplacement ni de son annulation) ; pour une réservation confirmée, la
         # « nouvelle réservation » est sa confirmation, pas sa création.
@@ -648,7 +707,10 @@ def _recent_changes(teacher, now):
             else:
                 after = _when((event.changes.get("après") or {}).get("starts_at") or booking.starts_at)
                 detail = f"du {before} au {after}"
-        changes.append(DigestChange(label, detail, booking.student_name, booking.instrument))
+        if booking.anonymized_at:
+            changes.append(DigestChange(label, detail, ERASED_STUDENT_LABEL, booking.instrument))
+        else:
+            changes.append(DigestChange(label, detail, booking.student_name, booking.instrument))
     return changes
 
 
@@ -689,7 +751,8 @@ SAFE_CHANGE_KEYS = frozenset(
 
 
 UNKNOWN_VALUE = "Non précisé"
-SENT_BODY = "[Contenu effacé après envoi : protection des données personnelles]\n"
+# Texte d'un message parti (défini dans core.services.mail, nom gardé ici pour les appels existants).
+SENT_BODY = mail.ERASED_BODY
 
 
 @dataclass
@@ -707,6 +770,7 @@ class PurgeReport:
     # Effacement à la demande seulement (erase_personal_data) :
     cancelled: int = 0  # rendez-vous à venir annulés avant l'anonymisation
     notices: int = 0  # e-mails « rendez-vous annulés » mis en file pour la famille
+    teacher_notices: int = 0  # e-mails « rendez-vous annulés à la demande de la famille » pour les professeurs
     blocked_entries: int = 0  # entrées de la liste de blocage retirées
     bulk_criteria: int = 0  # annulations en masse dont le critère « adresse » a été effacé
     locked: bool = False
@@ -856,17 +920,14 @@ def _anonymize_booking(booking, report, now, retention_months):
     )
     report.links += PersonalLink.objects.filter(booking=booking).delete()[0]
     report.family_emails += OutboundEmail.objects.filter(booking=booking).delete()[0]
-    # Récapitulatifs du professeur encore en attente : ils citent le nom de l'élève, on les annule.
-    # (Ceux déjà envoyés ont vu leur texte effacé à l'envoi : voir SENT_BODY.)
-    OutboundEmail.objects.filter(
-        kind=DIGEST_KIND,
-        dedupe_key__startswith=f"digest:{booking.teacher_id}:",
-        status=OutboundEmail.Status.PENDING,
-    ).update(status=OutboundEmail.Status.CANCELLED, body_text=SENT_BODY)
-    # Ceux en échec définitif gardaient aussi leur texte (et donc le nom de l'élève) : effacé.
-    OutboundEmail.objects.filter(
-        kind=DIGEST_KIND, dedupe_key__startswith=f"digest:{booking.teacher_id}:", status=OutboundEmail.Status.FAILED
-    ).update(body_text=SENT_BODY)
+    # Récapitulatifs du professeur : ils citent le nom de l'élève. Ceux encore en attente sont annulés ; le texte
+    # de tous les autres (en échec, ou annulés avant cette règle) est effacé, quel que soit leur état (audit
+    # rgpd-donnees#2). Ceux déjà envoyés ont vu leur texte effacé à l'envoi (SENT_BODY).
+    digests = OutboundEmail.objects.filter(kind=DIGEST_KIND, dedupe_key__startswith=f"digest:{booking.teacher_id}:")
+    mail.cancel(digests.filter(status=OutboundEmail.Status.PENDING))
+    digests.exclude(status=OutboundEmail.Status.PENDING).exclude(body_text__in=mail.ERASED_BODIES).update(
+        body_text=mail.CANCELLED_BODY
+    )
 
     changed = []
     for event in BookingEvent.objects.filter(booking=booking):
@@ -967,6 +1028,7 @@ def erase_personal_data(
         elif current - {b.reference for b in locked}:
             raise ErasureError("Une réservation vient d'être faite pour cette demande : relancez l'effacement.")
         notices = {}  # adresse → rendez-vous annulés (option notify_family)
+        for_teachers = []  # rendez-vous confirmés annulés : leur professeur est prévenu (sans nom d'élève)
         for booking_id in ids:
             booking = Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
             if booking.anonymized_at is not None:  # anonymisé entre la sélection et le verrou (purge, autre agent)
@@ -974,21 +1036,15 @@ def erase_personal_data(
             # Rendez-vous à venir : confirmé, ou en attente de confirmation par e-mail (EF-27) ; tous deux annulés.
             if booking.status in Booking.UPCOMING_STATUSES and booking.ends_at > now:
                 # Réservation en attente de confirmation : adresse jamais vérifiée, aucun e-mail (comme une annulation
-                # par un agent, core.services.booking).
+                # par un agent, core.services.booking), et le professeur n'en a jamais été prévenu.
                 unverified = booking.status == Booking.Status.PENDING
-                booking.status = Booking.Status.CANCELLED
-                booking.cancelled_at = now
-                booking.version += 1
-                booking.save(update_fields=["status", "cancelled_at", "version", "updated_at"])
-                record_event(
-                    booking,
-                    Actor.system("Effacement à la demande"),
-                    BookingEvent.Action.CANCELLED,
-                    {"motif": "[effacé]"},
-                )
+                # Même annulation que celle d'un agent (core.services.booking), sans e-mail rattaché au rendez-vous.
+                cancel_before_erasure(booking, Actor.system("Effacement à la demande"), now)
                 report.cancelled += 1
                 if notify_family and booking.email and not unverified:
                     notices.setdefault(booking.email, []).append(_notice_line(booking))
+                if not unverified and booking.starts_at > now:
+                    for_teachers.append(booking)
             _anonymize_booking(booking, report, now, site.retention_months)
         if not report.bookings:
             raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
@@ -998,6 +1054,8 @@ def erase_personal_data(
         for address, lines in notices.items():
             _queue_erasure_notice(address, lines, site)
             report.notices += 1
+        # Le professeur n'attend plus l'élève pour rien (audit bugs-fonctionnels#4) : un e-mail sans nom d'élève.
+        report.teacher_notices = notify_teachers_of_erasure(for_teachers)
         if email:
             report.bulk_criteria = _erase_bulk_criteria(email)
             if remove_blocklist:
@@ -1007,6 +1065,7 @@ def erase_personal_data(
             detail.update(
                 request_number=request_number,
                 notified=report.notices,
+                teachers_notified=report.teacher_notices,
                 unblocked=report.blocked_entries,
                 search_by="reference" if reference else "email",
             )
@@ -1110,7 +1169,7 @@ def neutralize_queue(before, now=None):
     report = NeutralizeReport()
     with transaction.atomic():
         note = f"Neutralisé après restauration (créé avant {before.isoformat()})."
-        report.cancelled = pending_before(before).update(status=OutboundEmail.Status.CANCELLED, last_error=note[:500])
+        report.cancelled = mail.cancel(pending_before(before), note)
         report.reminders = _mark_reminders_as_handled(before, now)
         report.digests = _mark_digests_as_handled(before, now)
     log_event(

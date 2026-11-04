@@ -91,8 +91,15 @@ def deadline_after_correction(booking, now, settings):
 
 
 def queue_request(booking, key_suffix):
-    """Met en file l'e-mail de demande de confirmation (lien personnel, échéance, rien de ce qu'a saisi la famille)."""
-    token = tokens.current_token(booking)
+    """Met en file l'e-mail de demande de confirmation (lien personnel, échéance, rien de ce qu'a saisi la famille).
+
+    Rien n'est mis en file (None) si un agent a révoqué tous les liens de la réservation sans en envoyer de nouveau :
+    la demande ne servirait à rien sans lien, et la révocation reste durable (tokens.email_token). L'agent peut
+    envoyer un nouveau lien depuis la fiche du rendez-vous.
+    """
+    token = tokens.email_token(booking)
+    if token is None:
+        return None
     deadline = booking.confirm_by
     context = mail.booking_context(
         booking,
@@ -101,14 +108,17 @@ def queue_request(booking, key_suffix):
         deadline_time=timeutils.format_time(deadline),
     )
     key = f"{REQUEST_KIND}:{booking.pk}:{key_suffix}"
-    return mail.enqueue(REQUEST_KIND, booking.email, context, key, booking=booking)
+    email = mail.enqueue(REQUEST_KIND, booking.email, context, key, booking=booking)
+    mail.supersede(email)  # une demande plus ancienne (en échec, par exemple) donnerait un horaire ou un lien périmé
+    return email
 
 
 def cancel_queued_requests(booking):
-    """Retire les demandes de confirmation de ce rendez-vous qui ne sont pas encore parties."""
-    return OutboundEmail.objects.filter(
-        booking=booking, kind=REQUEST_KIND, status=OutboundEmail.Status.PENDING
-    ).update(status=OutboundEmail.Status.CANCELLED, last_error="Demande de confirmation devenue inutile")
+    """Retire les demandes de confirmation de ce rendez-vous qui ne sont pas encore parties (texte effacé)."""
+    return mail.cancel(
+        OutboundEmail.objects.filter(booking=booking, kind=REQUEST_KIND, status=OutboundEmail.Status.PENDING),
+        "Demande de confirmation devenue inutile",
+    )
 
 
 def is_overdue(booking, now):
@@ -212,6 +222,9 @@ def resend_request(*, booking_id, now=None):
     with transaction.atomic():
         booking = _lock(booking_id)
         if booking.status != Booking.Status.PENDING or is_overdue(booking, now) or booking.anonymized_at:
+            return False
+        if tokens.links_revoked(booking):
+            # Lien révoqué par un agent : la page ne le recrée pas (seul un agent envoie un nouveau lien).
             return False
         sent = BookingEvent.objects.filter(booking=booking, action=BookingEvent.Action.CONFIRMATION_SENT).count()
         if sent >= MAX_RESENDS:

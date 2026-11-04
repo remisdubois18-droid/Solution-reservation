@@ -40,6 +40,7 @@
 
       <section class="form-section" aria-labelledby="teacher-notify-title">
         <h2 id="teacher-notify-title">Notifications</h2>
+        {% if notification_block %}<div class="inline-warning" role="note">{{ notification_block }}</div>{% endif %}
         {% include "administration/admin_field.html" with field=form.notification_email %}
         {% if not teacher %}<p class="form-note">Laissée vide, l'adresse du compte ci-dessus est utilisée.</p>{% endif %}
         {% include "administration/admin_field.html" with field=form.notify_each_event %}

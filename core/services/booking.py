@@ -11,6 +11,7 @@ ultime contre deux rendez-vous simultanés pour un même professeur (ENF-05).
 """
 
 import datetime as dt
+import secrets
 from dataclasses import dataclass
 
 from django.conf import settings as django_settings
@@ -145,15 +146,23 @@ def _constraint_name(error):
 
 
 def _family_email(kind, booking, key_suffix, **extra):
-    token = tokens.current_token(booking)
-    context = mail.booking_context(booking, link=tokens.link_url(token), **extra)
-    return mail.enqueue(kind, booking.email, context, f"{kind}:{booking.pk}:{key_suffix}", booking=booking)
+    """Met en file un e-mail à la famille et retire ceux, plus anciens et pas encore partis, qu'il rend faux.
+
+    Le lien personnel n'est jamais recréé si un agent a révoqué tous les liens (tokens.email_token) : l'e-mail est
+    alors envoyé sans lien et renvoie vers le conservatoire.
+    """
+    token = tokens.email_token(booking)
+    link = tokens.link_url(token) if token else ""
+    context = mail.booking_context(booking, link=link, **extra)
+    email = mail.enqueue(kind, booking.email, context, f"{kind}:{booking.pk}:{key_suffix}", booking=booking)
+    mail.supersede(email)
+    return email
 
 
 def _cancel_pending_reminders(booking):
-    OutboundEmail.objects.filter(
-        booking=booking, kind="family_reminder", status=OutboundEmail.Status.PENDING
-    ).update(status=OutboundEmail.Status.CANCELLED)
+    mail.cancel(
+        OutboundEmail.objects.filter(booking=booking, kind="family_reminder", status=OutboundEmail.Status.PENDING)
+    )
 
 
 def _lock(booking_id):
@@ -393,6 +402,7 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
                 "previous_end_label": timeutils.format_time(booking.ends_at),
                 "previous_teacher": booking.teacher.display_name,
             }
+            old_teacher = booking.teacher
             booking.teacher = target
             booking.starts_at = slot.starts_at
             booking.ends_at = slot.ends_at
@@ -424,7 +434,13 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
             if target.pk == known_teacher:
                 previous["previous_teacher"] = ""  # même professeur : inutile de le répéter
             _family_email("family_moved", booking, f"v{booking.version}", **previous)
-            mail.notify_teacher(booking, "moved", actor=actor.user)
+            if target.pk == known_teacher:
+                mail.notify_teacher(booking, "moved", actor=actor.user, extra=previous)
+            else:
+                # Vers un autre professeur (audit bugs-fonctionnels#3) : celui qui perd le rendez-vous est prévenu
+                # que son créneau est libéré ; pour celui qui le reçoit, c'est un nouveau rendez-vous.
+                mail.notify_teacher(booking, "moved_out", actor=actor.user, extra=previous, teacher=old_teacher)
+                mail.notify_teacher(booking, "moved_in", actor=actor.user, extra=previous)
             return booking
     except IntegrityError as exc:
         if _constraint_name(exc) == "booking_no_overlap":
@@ -612,9 +628,12 @@ def cancel_many(
             ids = [booking.pk for booking in bookings]
             # E-mails encore en attente pour ces familles (confirmation, rappel, nouveau lien…) : on ne les
             # envoie plus. Les adresses peuvent être fausses : l'application ne doit pas servir de relais.
-            OutboundEmail.objects.filter(booking_id__in=ids, status=OutboundEmail.Status.PENDING).exclude(
-                kind__startswith="teacher_"
-            ).update(status=OutboundEmail.Status.CANCELLED, last_error="Annulation en masse du rendez-vous")
+            mail.cancel(
+                OutboundEmail.objects.filter(booking_id__in=ids, status=OutboundEmail.Status.PENDING).exclude(
+                    kind__startswith="teacher_"
+                ),
+                "Annulation en masse du rendez-vous",
+            )
             for booking in bookings:
                 _apply_cancel(
                     booking,
@@ -644,9 +663,10 @@ def notify_teachers_of_bulk(*, operation_id, booking_ids, reason, actor=None):
         counts[teacher_id] = counts.get(teacher_id, 0) + 1
     site = SiteSettings.load()
     for teacher in Teacher.objects.filter(pk__in=counts).order_by("pk"):
-        if not (teacher.notify_each_event and teacher.notification_email):
+        if not teacher.notify_each_event or mail.is_author(actor, teacher):
             continue
-        if actor is not None and getattr(actor, "teacher_id", None) == teacher.pk:
+        address = mail.teacher_address(teacher, site)
+        if not address:
             continue
         context = {
             "site": site,
@@ -655,9 +675,69 @@ def notify_teachers_of_bulk(*, operation_id, booking_ids, reason, actor=None):
             "count": counts[teacher.pk],
             "reason": reason,
         }
-        mail.enqueue(
-            "teacher_bulk_cancelled", teacher.notification_email, context, f"teacher:bulk:{operation_id}:{teacher.pk}"
+        mail.enqueue("teacher_bulk_cancelled", address, context, f"teacher:bulk:{operation_id}:{teacher.pk}")
+
+
+# ---------------------------------------------------------------------------
+# Effacement à la demande (EF-25) : annulation des rendez-vous à venir
+# ---------------------------------------------------------------------------
+
+ERASURE_TEACHER_KIND = "teacher_erasure_cancelled"
+
+
+def cancel_before_erasure(booking, actor, now):
+    """Annule un rendez-vous à venir DÉJÀ verrouillé, juste avant l'effacement de ses données (EF-25).
+
+    Même annulation que celle d'un agent (statut, historique, rappels et demandes de confirmation retirés), sans
+    e-mail rattaché au rendez-vous : l'effacement supprime ces e-mails. Le motif n'est pas conservé. La famille
+    (récapitulatif facultatif) et le professeur (notify_teachers_of_erasure) sont prévenus par des e-mails sans nom
+    d'élève, détachés du rendez-vous.
+    """
+    return _apply_cancel(
+        booking, actor, "", now, notify_family=False, notify_teacher=False, changes={"motif": "[effacé]"}
+    )
+
+
+def notify_teachers_of_erasure(bookings):
+    """Prévient chaque professeur concerné que des rendez-vous de son agenda sont annulés par un effacement.
+
+    Audit bugs-fonctionnels#4 : l'effacement annulait sans rien dire au professeur, qui attendait l'élève. Un seul
+    e-mail par professeur (s'il reçoit un e-mail à chaque événement), qui ne cite ni le nom de l'élève ni la référence
+    et n'est rattaché à aucun rendez-vous (il survit à l'anonymisation). Une réservation jamais confirmée n'avait
+    jamais été annoncée au professeur : elle n'est pas citée. Renvoie le nombre d'e-mails mis en file.
+    """
+    by_teacher = {}
+    for booking in bookings:
+        if booking.never_confirmed:
+            continue
+        local_start = timeutils.to_local(booking.starts_at)
+        by_teacher.setdefault(booking.teacher_id, (booking.teacher, []))[1].append(
+            {
+                "day_label": timeutils.format_day(local_start.date()),
+                "start_label": timeutils.format_time(booking.starts_at),
+                "end_label": timeutils.format_time(booking.ends_at),
+            }
         )
+    site = SiteSettings.load()
+    queued = 0
+    for teacher, lines in by_teacher.values():
+        if not teacher.notify_each_event:
+            continue
+        address = mail.teacher_address(teacher, site)
+        if not address:
+            continue
+        context = {
+            "site": site,
+            "site_url": django_settings.RESCO_SITE_URL,
+            "teacher": teacher,
+            "lines": lines,
+            "first": lines[0],
+        }
+        # Clé aléatoire : l'e-mail n'est rattaché à aucun rendez-vous (ils sont anonymisés dans la même transaction).
+        key = f"{ERASURE_TEACHER_KIND}:{teacher.pk}:{secrets.token_hex(16)}"
+        if mail.enqueue(ERASURE_TEACHER_KIND, address, context, key) is not None:
+            queued += 1
+    return queued
 
 
 def update_booking(*, booking_id, expected_version, actor, changes, allow_contacts, keep_deadline=False):
@@ -689,6 +769,15 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
         booking.version += 1
         booking.save()
         record_event(booking, actor, BookingEvent.Action.UPDATED, diff)
+        if "email" in diff:
+            # Aucun message pas encore parti (en attente, ou en échec qu'un administrateur pourrait renvoyer) ne doit
+            # plus partir vers l'ANCIENNE adresse : faute de frappe, adresse d'un tiers (audit bugs-fonctionnels#5).
+            mail.cancel_unsent(
+                OutboundEmail.objects.filter(
+                    booking=booking, kind__startswith="family_", to_address__iexact=diff["email"][0]
+                ),
+                mail.ADDRESS_CHANGED_REASON,
+            )
         if "email" in diff and booking.status in Booking.UPCOMING_STATUSES:
             # Un rappel déjà en attente partirait à l'ANCIENNE adresse avec un lien désormais révoqué.
             _cancel_pending_reminders(booking)
@@ -772,10 +861,11 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
             _lock_address(new_email)
             if upcoming_for_address(new_email, now, exclude_pk=booking.pk) >= settings.max_active_bookings_per_email:
                 raise LimitReached()
-        OutboundEmail.objects.filter(
-            booking=booking, status=OutboundEmail.Status.PENDING, to_address=old_email
-        ).exclude(kind__startswith="teacher_").update(
-            status=OutboundEmail.Status.CANCELLED, last_error="Adresse corrigée par la famille"
+        mail.cancel(
+            OutboundEmail.objects.filter(
+                booking=booking, status=OutboundEmail.Status.PENDING, to_address=old_email
+            ).exclude(kind__startswith="teacher_"),
+            "Adresse corrigée par la famille",
         )
         booking, _ = update_booking(
             booking_id=booking.pk,

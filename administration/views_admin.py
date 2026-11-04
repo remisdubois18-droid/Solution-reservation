@@ -61,6 +61,7 @@ from core.models import (
     StaffUser,
     Teacher,
 )
+from core.services import mail as mail_service
 from notifications import services as notification_services
 
 Role = StaffUser.Role
@@ -620,13 +621,21 @@ def user_deactivate(request, pk):
     except GuardError as error:
         messages.error(request, str(error))
         return redirect(edit_url)
+    points = ["Vous pourrez le réactiver à tout moment.", "Les sessions déjà ouvertes sont refusées aussitôt."]
+    teacher = account.teacher
+    if teacher is not None and teacher.notification_email and mail_service.teacher_has_left(teacher, account.pk):
+        # Audit rgpd-donnees#1 : après le départ d'un professeur, les noms des élèves ne partent plus vers son adresse.
+        points.append(
+            f"{teacher.display_name} ne recevra plus aucun e-mail de notification (rendez-vous pris, déplacés ou "
+            "annulés, récapitulatif) tant qu'aucun compte qui lui est rattaché n'est actif."
+        )
     return confirmation_page(
         request,
         f"Désactiver le compte de {account.full_name}\u00a0?",
         "La personne ne pourra plus se connecter. Ses rendez-vous et l'historique sont conservés.",
         "Désactiver ce compte",
         edit_url,
-        points=["Vous pourrez le réactiver à tout moment.", "Les sessions déjà ouvertes sont refusées aussitôt."],
+        points=points,
         danger=True,
     )
 
@@ -1120,7 +1129,10 @@ def teacher_create(request):
             try:
                 with transaction.atomic():
                     teacher = form.save(commit=False)
-                    if not teacher.notification_email:
+                    copied = not teacher.notification_email and mail_service.domain_allowed(
+                        data["account_email"], mail_service.notification_domains()
+                    )
+                    if copied:
                         teacher.notification_email = data["account_email"]  # ses notifications arrivent dans sa boîte
                     teacher.save()
                     account = StaffUser.objects.create_user(
@@ -1146,6 +1158,13 @@ def teacher_create(request):
                     "le bouton «\u00a0Gérer ses disponibilités\u00a0», pour que des créneaux soient proposés aux "
                     "familles.",
                 )
+                if not teacher.notification_email:
+                    messages.info(
+                        request,
+                        "Son adresse de notification est vide\u00a0: l'adresse du compte n'est pas dans les domaines "
+                        "autorisés (Paramètres). Indiquez-en une ci-dessous, ou laissez le professeur la choisir "
+                        "depuis «\u00a0Mes notifications\u00a0».",
+                    )
                 return redirect("administration:teacher_edit", pk=teacher.pk)
     return page(
         request,
@@ -1187,8 +1206,27 @@ def teacher_edit(request, pk):
         new_account_url=reverse("administration:user_create")
         + "?"
         + urlencode({"role": Role.PROFESSOR, "teacher": teacher.pk, "nom": teacher.display_name}),
+        notification_block=notification_block(teacher),
         **teacher_usage(teacher),
     )
+
+
+def notification_block(teacher):
+    """Pourquoi aucun e-mail ne part vers l'adresse de notification de ce professeur (texte vide si elle sert)."""
+    if not teacher.notification_email:
+        return ""
+    domains = mail_service.notification_domains()
+    if not mail_service.domain_allowed(teacher.notification_email, domains):
+        return (
+            "Aucun e-mail n'est envoyé à ce professeur\u00a0: son adresse de notification n'est pas dans les domaines "
+            f"autorisés. Indiquez une adresse qui se termine par {mail_service.domains_label(domains)}."
+        )
+    if mail_service.teacher_has_left(teacher):
+        return (
+            "Aucun e-mail n'est envoyé à ce professeur\u00a0: tous les comptes qui lui sont rattachés sont désactivés. "
+            "Réactivez son compte s'il reprend ses rendez-vous."
+        )
+    return ""
 
 
 def teacher_usage(teacher):
@@ -1519,7 +1557,21 @@ def site_settings(request):
         "Paramètres du site",
         "Ces réglages s'appliquent aussitôt à tout le site\u00a0: réservation, e-mails, conservation des données.",
         form=form,
+        refused_teachers=teachers_with_refused_address(),
     )
+
+
+def teachers_with_refused_address():
+    """Professeurs dont l'adresse de notification n'est pas dans les domaines autorisés : rien ne leur est envoyé."""
+    domains = mail_service.notification_domains()
+    if not domains:
+        return []
+    teachers = Teacher.objects.exclude(notification_email="").order_by("position", "display_name")
+    return [
+        {"teacher": teacher, "url": reverse("administration:teacher_edit", kwargs={"pk": teacher.pk})}
+        for teacher in teachers
+        if not mail_service.domain_allowed(teacher.notification_email, domains)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1579,6 +1631,7 @@ MAIL_KIND_LABELS = {
     "teacher_bulk_cancelled": "Annulation en masse (professeur)",
     "family_confirm_request": "Demande de confirmation (famille)",
     "family_email_changed": "Adresse corrigée par la famille (avis à l'ancienne adresse)",
+    "teacher_erasure_cancelled": "Annulation après effacement des données (professeur)",
 }
 
 
@@ -1586,11 +1639,13 @@ def mail_kind_label(kind):
     return MAIL_KIND_LABELS.get(kind, kind)
 
 
-def mail_row(email, can_see_families):
+def mail_row(email, can_see_families, now=None):
     """Un message prêt à afficher.
 
     L'adresse d'une famille (et toute trace de cette adresse dans le message d'erreur du serveur de
     messagerie) n'est montrée qu'à l'administrateur qui a l'habilitation «\u00a0toutes les coordonnées\u00a0».
+    `stale` : pour un message pas encore parti, la raison pour laquelle il ne partira plus (rendez-vous annulé ou
+    passé, message plus récent, adresse corrigée…), ou "" s'il peut partir.
     """
     # Par défaut (type inconnu compris), l'adresse est masquée : seules celles des agents et des
     # professeurs, que l'administrateur gère lui-même, sont toujours visibles.
@@ -1598,11 +1653,15 @@ def mail_row(email, can_see_families):
     error = email.last_error
     if hidden and error:
         error = re.sub(re.escape(email.to_address), "[adresse masquée]", error, flags=re.IGNORECASE)
+    stale = ""
+    if email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED):
+        stale = notification_services.skip_reason(email, now or timeutils.now()) or ""
     return {
         "mail": email,
         "kind_label": mail_kind_label(email.kind),
         "recipient": None if hidden else email.to_address,
         "error": error,
+        "stale": stale,
     }
 
 
@@ -1626,7 +1685,7 @@ def record_family_addresses(request, rows):
 def mail_queue(request):
     form = MailFilterForm(request.GET)
     state = form.cleaned_data["state"] if form.is_valid() else ""
-    emails = OutboundEmail.objects.all()
+    emails = OutboundEmail.objects.select_related("booking")
     if state:
         emails = emails.filter(status=state)
     page_obj, query = paginate(request, emails.order_by("-created_at", "-pk"))
@@ -1636,7 +1695,8 @@ def mail_queue(request):
         {"value": value, "label": label, "count": sum(counts.values()) if not value else counts.get(value, 0)}
         for value, label in MailFilterForm.STATES
     ]
-    rows = [mail_row(email, can_see_families) for email in page_obj]
+    now = timeutils.now()
+    rows = [mail_row(email, can_see_families, now) for email in page_obj]
     record_family_addresses(request, rows)
     return page(
         request,
@@ -1658,9 +1718,10 @@ def mail_queue(request):
 @administrator_required
 @require_safe
 def mail_detail(request, pk):
-    email = get_object_or_404(OutboundEmail.objects.select_related("booking"), pk=pk)
+    email = get_object_or_404(OutboundEmail.objects.select_related("booking", "booking__teacher"), pk=pk)
     can_see_families = request.user.contacts_scope == Scope.ALL
-    row = mail_row(email, can_see_families)
+    now = timeutils.now()
+    row = mail_row(email, can_see_families, now)
     record_family_addresses(request, [row])
     return page(
         request,
@@ -1669,6 +1730,43 @@ def mail_detail(request, pk):
         "Détail d'un e-mail",
         row=row,
         can_see_families=can_see_families,
+        booking_state=booking_state(email.booking, now),
+        stale_hint=stale_hint(email, now),
+    )
+
+
+def booking_state(booking, now):
+    """État actuel du rendez-vous d'un message, à lire avant de le renvoyer (sans nom d'élève ni coordonnée)."""
+    if booking is None:
+        return None
+    return {
+        "reference": booking.reference,
+        "status": booking.display_status(now),
+        "status_key": booking.status_key(now),
+        "starts_at": booking.starts_at,
+        "ends_at": booking.ends_at,
+        "teacher": booking.teacher.display_name,
+        "anonymized": booking.anonymized_at is not None,
+        "url": reverse("staff:booking_detail", args=[booking.pk]),
+    }
+
+
+def stale_hint(email, now):
+    """Que faire quand un message à la famille n'est plus à jour : lui envoyer un nouveau lien (e-mail complet et à
+    jour), si le rendez-vous est encore à venir. Texte vide sinon."""
+    booking = email.booking
+    if (
+        booking is None
+        or not email.kind.startswith("family_")
+        or booking.anonymized_at
+        or booking.status != Booking.Status.CONFIRMED
+        or booking.starts_at <= now
+    ):
+        return ""
+    return (
+        "Pour envoyer à la famille un e-mail à jour (horaire, professeur et lien personnel), ouvrez le rendez-vous "
+        "et choisissez «\u00a0Envoyer un nouveau lien\u00a0» (ou «\u00a0Révoquer le lien personnel\u00a0» en cochant "
+        "l'envoi d'un nouveau lien)."
     )
 
 
@@ -1676,24 +1774,44 @@ def requeuable(now):
     """Messages qu'un administrateur peut faire repartir tout de suite : en échec définitif, ou en attente d'un
     nouvel essai programmé plus tard. Un message en attente dont l'envoi est dû (ou EN COURS : _claim_batch le
     réserve pour CLAIM_DELAY) part déjà au prochain passage ; le remettre à zéro risquerait un double envoi."""
-    return Q(status=OutboundEmail.Status.FAILED) | Q(
-        status=OutboundEmail.Status.PENDING, next_attempt_at__gt=now + notification_services.CLAIM_DELAY
-    )
+    return (
+        Q(status=OutboundEmail.Status.FAILED)
+        | Q(status=OutboundEmail.Status.PENDING, next_attempt_at__gt=now + notification_services.CLAIM_DELAY)
+    ) & ~Q(body_text__in=mail_service.ERASED_BODIES)
 
 
 def requeue(queryset, now):
     """Remet les messages dans la file pour un envoi au prochain passage (minuteur : chaque minute), avec un
-    compteur d'essais remis à zéro. Les messages devenus inutiles (rappel d'un rendez-vous passé ou annulé, demande
-    de confirmation périmée, adresse anonymisée) seront annulés à ce moment-là (notifications.services.skip_reason)."""
+    compteur d'essais remis à zéro. Les messages devenus inutiles ou faux (rappel, confirmation, déplacement ou
+    nouveau lien d'un rendez-vous passé ou annulé, message remplacé par un plus récent sur le même rendez-vous,
+    adresse corrigée depuis, demande de confirmation périmée, adresse anonymisée) seront annulés à ce moment-là
+    (notifications.services.skip_reason)."""
     return queryset.filter(requeuable(now)).update(status=OutboundEmail.Status.PENDING, attempts=0, next_attempt_at=now)
 
 
 @administrator_required
 @require_POST
 def mail_retry(request, pk):
-    """Renvoie un message en échec, ou envoie tout de suite un message en attente d'un nouvel essai."""
-    email = get_object_or_404(OutboundEmail, pk=pk)
-    if requeue(OutboundEmail.objects.filter(pk=pk), timeutils.now()):
+    """Renvoie un message en échec, ou envoie tout de suite un message en attente d'un nouvel essai.
+
+    Un message devenu faux (audit bugs-fonctionnels#1 : confirmation d'un rendez-vous annulé depuis, ancien horaire…)
+    n'est pas renvoyé : il est annulé tout de suite, comme le ferait l'envoi, et la page dit pourquoi et quoi faire.
+    """
+    email = get_object_or_404(OutboundEmail.objects.select_related("booking"), pk=pk)
+    now = timeutils.now()
+    reason = ""
+    if email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED):
+        reason = notification_services.skip_reason(email, now)
+    if reason:
+        if mail_service.cancel_unsent(OutboundEmail.objects.filter(pk=pk), reason):
+            log(request, "admin_mail_cancelled", mail=pk, mail_kind=email.kind)
+        hint = stale_hint(email, now)
+        messages.warning(
+            request,
+            f"Ce message n'est plus à jour\u00a0: il n'est pas renvoyé et passe à l'état «\u00a0Annulé\u00a0». {reason}"
+            + (f" {hint}" if hint else ""),
+        )
+    elif requeue(OutboundEmail.objects.filter(pk=pk), now):
         log(request, "admin_mail_requeued", mail=pk, mail_kind=email.kind)
         messages.success(request, "Le message est remis dans la file\u00a0: il sera envoyé dans la minute qui suit.")
     elif email.status == OutboundEmail.Status.PENDING:
@@ -1727,8 +1845,10 @@ def mail_retry_all(request):
         "Tout renvoyer",
         reverse("administration:mail"),
         points=[
-            "Les messages devenus inutiles ne partiront pas\u00a0: rappel d'un rendez-vous passé ou annulé, demande "
-            "de confirmation périmée. Ils sont annulés automatiquement.",
+            "Les messages devenus inutiles ou faux ne partiront pas\u00a0: rappel, confirmation, déplacement ou "
+            "nouveau lien d'un rendez-vous passé ou annulé, message remplacé par un plus récent sur le même "
+            "rendez-vous, message pour une adresse de famille corrigée depuis, demande de confirmation périmée. Ils "
+            "sont annulés automatiquement.",
             "Les autres partiront même s'ils sont anciens (par exemple un lien de mot de passe expiré)\u00a0: annulez "
             "d'abord ceux qui ne servent plus, depuis la liste.",
         ],
@@ -1738,11 +1858,12 @@ def mail_retry_all(request):
 @administrator_required
 @require_POST
 def mail_cancel(request, pk):
-    """Annule un message qui n'est pas parti (en attente ou en échec) : il ne sera jamais envoyé."""
+    """Annule un message qui n'est pas parti (en attente ou en échec) : il ne sera jamais envoyé.
+
+    Son texte (données personnelles, lien personnel encore valable) est effacé aussitôt (audit rgpd-donnees#2).
+    """
     email = get_object_or_404(OutboundEmail, pk=pk)
-    updated = OutboundEmail.objects.filter(
-        pk=pk, status__in=(OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
-    ).update(status=OutboundEmail.Status.CANCELLED)
+    updated = mail_service.cancel_unsent(OutboundEmail.objects.filter(pk=pk))
     if updated:
         log(request, "admin_mail_cancelled", mail=pk, mail_kind=email.kind)
         messages.success(request, "Le message est annulé\u00a0: il ne sera pas envoyé.")
@@ -1906,6 +2027,8 @@ DETAIL_LABELS = {
     "cancelled_future": "Rendez-vous à venir annulés",
     "request_number": "Numéro de la demande",
     "notified": "E-mails envoyés à la famille",
+    "teachers_notified": "E-mails envoyés aux professeurs",
+    "notification_domain": "Domaine de la nouvelle adresse de notification",
     "unblocked": "Entrées retirées de la liste de blocage",
     "search_by": "Recherche par",
     "receipt": "Reçu n°",
@@ -1963,6 +2086,7 @@ FIELD_LABELS = {
     "access_log_retention_months": "Conservation du journal des consultations (mois)",
     "privacy_notice": "Mentions RGPD",
     "embed_allowed_origins": "Sites autorisés à intégrer",
+    "notification_domains": "Domaines autorisés pour les notifications des professeurs",
     "staff_idle_minutes": "Déconnexion après inactivité (minutes)",
     "staff_max_sessions": "Sessions simultanées par agent",
     "require_email_confirmation": "Confirmation par e-mail des réservations",

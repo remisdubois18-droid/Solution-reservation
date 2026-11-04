@@ -11,6 +11,9 @@
     </section>
   {% else %}
     {% include "staff/_error_summary.html" %}
+    {% if address_refused %}
+      <div class="inline-warning mb12" role="note">Votre adresse de notification actuelle n'est plus acceptée par le conservatoire&nbsp;: aucun e-mail ne vous est envoyé. Indiquez ci-dessous votre adresse de la collectivité, qui se termine par {{ domains_label }}, puis enregistrez.</div>
+    {% endif %}
     <form class="panel panel-padded" method="post" action="{% url 'staff:notifications' %}">
       {% csrf_token %}
       <h2>Fiche de {{ teacher.display_name }}</h2>

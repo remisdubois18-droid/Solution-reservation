@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from core import access_log, security, teacher_colors, timeutils
 from core.models import Booking, PersonalLink, StaffUser, Teacher
+from core.services import mail
 from staff.agenda import build_week, week_label
 from staff.common import (
     get_visible_booking,
@@ -317,13 +318,15 @@ def notifications(request):
             )
         return render(request, "staff/notifications.html", {"nav_section": "", "teacher": None})
 
+    domains = mail.notification_domains()
     if request.method == "POST":
         limited = too_many_actions(request)
         if limited:
             return limited
-        form = NotificationForm(request.POST)
+        form = NotificationForm(request.POST, domains=domains)
         if form.is_valid():
             data = form.cleaned_data
+            previous_address = teacher.notification_email
             teacher.notification_email = data["notification_email"]
             teacher.notify_each_event = data["notify_each_event"]
             teacher.notify_daily_digest = data["notify_daily_digest"]
@@ -331,7 +334,12 @@ def notifications(request):
             teacher.save(
                 update_fields=["notification_email", "notify_each_event", "notify_daily_digest", "digest_hour"]
             )
-            security.log_event("staff_notifications_updated", request, user=user, teacher=teacher.pk)
+            detail = {"teacher": teacher.pk}
+            if teacher.notification_email.lower() != previous_address.lower():
+                # Audit rgpd-donnees#1 : l'administrateur voit vers quel domaine partent désormais les noms des élèves
+                # (le domaine seulement, pas l'adresse entière).
+                detail["notification_domain"] = teacher.notification_email.rpartition("@")[2].lower() or "aucune"
+            security.log_event("staff_notifications_updated", request, user=user, **detail)
             messages.success(request, "Vos préférences de notification ont été enregistrées.")
             return redirect("staff:notifications")
     else:
@@ -341,12 +349,17 @@ def notifications(request):
                 "notify_each_event": teacher.notify_each_event,
                 "notify_daily_digest": teacher.notify_daily_digest,
                 "digest_hour": teacher.digest_hour,
-            }
+            },
+            domains=domains,
         )
     context = {
         "nav_section": "",
         "teacher": teacher,
         "form": form,
         "error_list": form.error_list() if form.is_bound else [],
+        # Adresse enregistrée refusée depuis (domaines autorisés réglés par l'administrateur) : rien ne lui est envoyé.
+        "address_refused": bool(teacher.notification_email)
+        and not mail.domain_allowed(teacher.notification_email, domains),
+        "domains_label": mail.domains_label(domains),
     }
     return render(request, "staff/notifications.html", context)

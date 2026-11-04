@@ -117,7 +117,8 @@ class ErasureForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
         widget=forms.RadioSelect,
         help_text=(
             "Ils doivent être annulés avant l'effacement. L'e-mail cite la date, l'heure et le professeur, "
-            "jamais le nom de l'élève."
+            "jamais le nom de l'élève. Dans les deux cas, le professeur est prévenu de l'annulation, sans le nom "
+            "de l'élève."
         ),
     )
     remove_blocklist = forms.BooleanField(

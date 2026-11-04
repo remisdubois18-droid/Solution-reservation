@@ -13,7 +13,15 @@
           <div><dt>Mis en file le</dt><dd>{{ mail.created_at|date:"d/m/Y à H:i" }}</dd></div>
           {% if mail.status == "pending" %}<div><dt>Prochain essai</dt><dd>{{ mail.next_attempt_at|date:"d/m/Y à H:i" }}</dd></div>{% endif %}
           {% if mail.sent_at %}<div><dt>Envoyé le</dt><dd>{{ mail.sent_at|date:"d/m/Y à H:i" }}</dd></div>{% endif %}
-          {% if mail.booking %}<div><dt>Rendez-vous concerné</dt><dd>Référence {{ mail.booking.reference }}</dd></div>{% endif %}
+          {% if booking_state %}
+            <div>
+              <dt>Rendez-vous concerné</dt>
+              <dd>
+                Référence {{ booking_state.reference }}{% if not booking_state.anonymized %} · <a href="{{ booking_state.url }}">ouvrir le rendez-vous</a>{% endif %}
+                <span class="cell-secondary">État actuel&nbsp;: <span class="status-badge {{ booking_state.status_key }}">{{ booking_state.status }}</span>{% if not booking_state.anonymized %} · {{ booking_state.starts_at|local_day }} de {{ booking_state.starts_at|local_time }} à {{ booking_state.ends_at|local_time }} avec {{ booking_state.teacher }}{% endif %}</span>
+              </dd>
+            </div>
+          {% endif %}
           <div>
             <dt>Dernière erreur</dt>
             <dd>{% if row.error %}<span class="mail-error">{{ row.error }}</span>{% else %}Aucune{% endif %}</dd>
@@ -25,11 +33,19 @@
       {% if mail.status == "failed" or mail.status == "pending" %}
         <section class="panel panel-padded" aria-labelledby="mail-actions-title">
           <h2 id="mail-actions-title">Actions</h2>
+          {% if row.stale %}
+            <div class="inline-warning" role="note">
+              <p><strong>Ce message n'est plus à jour&nbsp;: il ne partira pas, même renvoyé.</strong> {{ row.stale }}</p>
+              {% if stale_hint %}<p>{{ stale_hint }}{% if booking_state %} <a href="{{ booking_state.url }}">Ouvrir le rendez-vous</a>{% endif %}</p>{% endif %}
+            </div>
+          {% endif %}
           <ul class="action-list">
+            {% if not row.stale %}
             <li>
               <div><strong>Renvoyer ce message</strong><p>Le message est remis dans la file et sera envoyé dans la minute qui suit.</p></div>
               <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">{% csrf_token %}<button class="button" type="submit">Renvoyer</button></form>
             </li>
+            {% endif %}
             <li>
               <div><strong>Annuler ce message</strong><p>Le message ne sera pas envoyé. Cette action est définitive.</p></div>
               <form method="post" action="{% url 'administration:mail_cancel' pk=mail.pk %}">{% csrf_token %}<button class="button danger-quiet" type="submit">Annuler l'envoi</button></form>

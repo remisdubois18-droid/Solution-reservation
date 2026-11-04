@@ -363,6 +363,15 @@ Menu **« Mes notifications »** (depuis l'agenda) : choisissez entre un e-mail 
 ou annulé**, un **récapitulatif quotidien** (à l'heure de votre choix), ou les deux. Sans adresse de notification
 renseignée, aucun e-mail n'est envoyé. Si le réglage est « fait par l'administrateur », demandez-lui de le modifier.
 
+Ces e-mails citent le nom de vos élèves : utilisez votre adresse de la collectivité. Si le conservatoire l'exige, la
+page n'accepte que les adresses de la collectivité (elle vous dit par quoi l'adresse doit se terminer) ; une ancienne
+adresse personnelle ne reçoit alors plus rien, et la page vous invite à la remplacer.
+
+Quand un rendez-vous de votre agenda est **déplacé vers un autre professeur**, vous recevez « Rendez-vous retiré de
+votre agenda » (votre créneau n'est plus réservé) et votre collègue reçoit « Nouveau rendez-vous dans votre agenda ».
+Un rendez-vous déplacé chez vous rappelle aussi l'ancien horaire. Quand une famille demande l'effacement de ses
+données, ses rendez-vous à venir sont annulés et vous en êtes prévenu, sans le nom de l'élève.
+
 ## 10. Les rapports
 
 Menu **« Rapports »** : rendez-vous par période, professeur, instrument, classe ; taux de présence ; annulations.

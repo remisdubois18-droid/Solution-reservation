@@ -14,7 +14,7 @@ from django.core.exceptions import ValidationError
 
 from core import timeutils
 from core.models import Booking, Instrument, SchoolClass
-from core.services import blocklist
+from core.services import blocklist, mail
 from core.services.booking import EDITABLE_FIELDS
 
 # Règles de saisie communes avec le formulaire des familles (une seule copie, core/validators.py). Les noms restent
@@ -360,6 +360,25 @@ class NotificationForm(ErrorSummaryMixin, forms.Form):
         choices=[(hour, f"{hour:02d} h") for hour in range(24)],
         help_text="Heure de Paris.",
     )
+
+    def __init__(self, *args, domains=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        # Domaines acceptés par le conservatoire (réglage de l'administrateur ; vide : toutes les adresses).
+        self.domains = list(domains)
+        if self.domains:
+            self.fields["notification_email"].help_text = (
+                "Les messages sont envoyés à cette adresse. Elle doit se terminer par "
+                f"{mail.domains_label(self.domains)} (adresse de la collectivité)."
+            )
+
+    def clean_notification_email(self):
+        address = (self.cleaned_data.get("notification_email") or "").strip()
+        if address and not mail.domain_allowed(address, self.domains):
+            raise forms.ValidationError(
+                "Cette adresse n'est pas acceptée pour recevoir les noms des élèves. Indiquez votre adresse de la "
+                f"collectivité, qui se termine par {mail.domains_label(self.domains)}."
+            )
+        return address
 
     def clean(self):
         cleaned = super().clean()
