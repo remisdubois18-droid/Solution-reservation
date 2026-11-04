@@ -9,12 +9,13 @@
 """
 
 import datetime as dt
+import logging
 from unittest import mock
 
 from django.urls import reverse
 
 from core import timeutils
-from core.models import BlockedEmail, Booking, BookingEvent, OutboundEmail, PersonalLink, SiteSettings
+from core.models import BlockedEmail, Booking, BookingEvent, OutboundEmail, PersonalLink, SecurityEvent, SiteSettings
 from core.services import availability, confirmation, tokens
 from core.services.booking import Actor, cancel_booking, update_booking
 from core.tests.factories import make_booking, make_user, next_weekday
@@ -211,6 +212,20 @@ class RebookTests(PersonalTestCase):
         self.assertEqual(self.client.session["personal_link_id"], link.pk)
         email = OutboundEmail.objects.get(kind="family_confirmation", booking=new)
         self.assertIn(tokens.link_url(tokens.current_token(new)), email.body_text)
+
+    def test_journal_du_systeme_sans_numero_de_rendez_vous(self):
+        """Ni le nouveau rendez-vous ni l'ancien ne sont recopiés avec l'adresse IP dans le journal du système ; le
+        journal de sécurité en base garde les deux (extrait remis à la famille)."""
+        with self.assertLogs("resco.security", logging.INFO) as logs:
+            self.rebook()
+        new = Booking.objects.exclude(pk=self.booking.pk).get()
+        lines = [line for line in logs.output if "personal_rebook" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("user=None ip=", lines[0])
+        self.assertNotIn("'booking'", lines[0])
+        self.assertNotIn("'previous'", lines[0])
+        event = SecurityEvent.objects.get(kind="personal_rebook")
+        self.assertEqual(event.detail, {"booking": new.pk, "previous": self.booking.pk})
 
     def test_double_clic(self):
         self.rebook()

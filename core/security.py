@@ -111,14 +111,23 @@ def log_event(kind, request=None, user=None, **detail):
     logger.info("security %s user=%s ip=%s %s", kind, getattr(user, "pk", None), ip, system_log_detail(user, detail))
 
 
+# Clés du détail d'un événement qui portent un numéro de rendez-vous : « booking » (le rendez-vous concerné) et
+# « previous » (l'ancien rendez-vous d'une réservation refaite, personal/views_confirmation.py). Toute nouvelle clé
+# qui désigne un rendez-vous dans un événement sans compte d'agent doit être ajoutée ici (le test
+# administration/tests/test_donnees_personnelles_conformite.py relit les appels des espaces publics et familles).
+FAMILY_BOOKING_KEYS = frozenset({"booking", "previous"})
+
+
 def system_log_detail(user, detail):
     """Détails recopiés dans le journal du système (journald), qui n'est touché ni par la purge ni par l'effacement.
 
-    Pour une action de famille (aucun compte d'agent), le numéro du rendez-vous est retiré : l'adresse IP qui reste
-    dans ce journal (6 mois au plus, durée posée par l'installation) n'est plus reliée au rendez-vous ni donc à la
-    famille, même après un effacement à la demande (audit rgpd-donnees#3). Le journal de sécurité en base garde le
+    Pour une action de famille (aucun compte d'agent), tout numéro de rendez-vous est retiré (FAMILY_BOOKING_KEYS :
+    le rendez-vous concerné et, pour une réservation refaite, l'ancien) : l'adresse IP qui reste dans ce journal
+    (6 mois au plus, durée posée par l'installation) n'est plus reliée à un rendez-vous ni donc à la famille, même
+    après un effacement à la demande (audit rgpd-donnees#3, relecture 1). Le journal de sécurité en base garde le
     détail complet (consultation par l'administrateur, extrait remis à la famille, effacement de l'adresse IP).
+    Les actions des agents gardent tout leur détail.
     """
-    if user is None and "booking" in detail:
-        return {key: value for key, value in detail.items() if key != "booking"}
+    if user is None and not FAMILY_BOOKING_KEYS.isdisjoint(detail):
+        return {key: value for key, value in detail.items() if key not in FAMILY_BOOKING_KEYS}
     return detail

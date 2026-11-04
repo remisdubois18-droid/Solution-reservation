@@ -13,10 +13,13 @@ import datetime as dt
 import importlib
 import json
 import logging
+import re
+from pathlib import Path
 
 from django.apps import apps as django_apps
+from django.conf import settings
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
 from administration.tests.admin_helpers import login, url
@@ -203,8 +206,45 @@ class JournalDuSystemeTests(TestCase):
         # En base, le détail complet reste (extrait, effacement de l'adresse IP).
         self.assertEqual(SecurityEvent.objects.get().detail["booking"], booking.pk)
 
+    def test_reservation_refaite_sans_l_ancien_numero(self):
+        """Relecture 1 : « personal_rebook » porte aussi l'ancien rendez-vous (clé « previous »)."""
+        request = RequestFactory().post("/rendez-vous/reserver/")
+        request.client_ip = "203.0.113.7"
+        with self.assertLogs("resco.security", logging.INFO) as logs:
+            security.log_event("personal_rebook", request, booking=57, previous=42)
+        line = logs.output[0]
+        self.assertIn("security personal_rebook user=None ip=203.0.113.7", line)
+        self.assertNotIn("57", line)
+        self.assertNotIn("42", line)
+        self.assertNotIn("'previous'", line)
+        self.assertEqual(SecurityEvent.objects.get().detail, {"booking": 57, "previous": 42})
+
     def test_action_d_agent_inchangee(self):
         agent = make_user(Role.MANAGER)
         with self.assertLogs("resco.security", logging.INFO) as logs:
             security.log_event("staff_booking_moved", None, user=agent, booking=42, teacher=3)
         self.assertIn("'booking': 42", logs.output[0])
+        with self.assertLogs("resco.security", logging.INFO) as logs:
+            security.log_event("staff_booking_moved", None, user=agent, booking=43, previous=41)
+        self.assertIn("'previous': 41", logs.output[0])
+
+    def test_tout_numero_de_rendez_vous_des_espaces_familles_est_retire(self):
+        """Garde-fou : dans les espaces publics et familles (aucun compte d'agent), toute clé du détail dont la valeur
+        vient d'un rendez-vous doit être retirée du journal du système (core.security.FAMILY_BOOKING_KEYS)."""
+        root = Path(settings.BASE_DIR)
+        call = re.compile(r"log_(?:event|throttled)\((.*?)\)\n", re.S)
+        keyword = re.compile(r"(\w+)=([^,()]*(?:\([^()]*\))?[^,()]*)")
+        checked = 0
+        for app in ("public", "personal"):
+            for path in (root / app).rglob("*.py"):
+                if "tests" in path.parts:
+                    continue
+                for match in call.finditer(path.read_text(encoding="utf-8")):
+                    arguments = match.group(1)
+                    if re.search(r"\buser=", arguments):
+                        continue
+                    for name, value in keyword.findall(arguments):
+                        if "booking" in value:
+                            checked += 1
+                            self.assertIn(name, security.FAMILY_BOOKING_KEYS, f"{path.name} : {name}={value}")
+        self.assertGreaterEqual(checked, 8)
