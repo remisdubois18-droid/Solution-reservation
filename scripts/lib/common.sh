@@ -158,6 +158,11 @@ export_pg_environment() {
     export PGPORT="${RESCO_DB_PORT:-5432}"
     if [[ -n "${RESCO_DB_HOST:-}" ]]; then export PGHOST="$RESCO_DB_HOST"; else unset PGHOST; fi
     if [[ -n "${RESCO_DB_PASSWORD:-}" ]]; then export PGPASSWORD="$RESCO_DB_PASSWORD"; else unset PGPASSWORD; fi
+    # PGHOSTADDR (complément base-distante.conf de la sauvegarde) ne vaut que pour une base désignée par son nom : une
+    # valeur restée d'un ancien réglage ne doit pas détourner une base locale ou désignée par son adresse.
+    local bare="${RESCO_DB_HOST:-}"
+    bare="${bare#[}"
+    if [[ -z "$bare" || "$bare" == /* ]] || est_adresse_ip "${bare%]}"; then unset PGHOSTADDR; fi
 }
 
 # --- Administration de PostgreSQL ---------------------------------------------------
@@ -172,7 +177,7 @@ pg_admin() {
     else
         # runuser conserve l'environnement : sans le nettoyage ci-dessous, psql (lancé en tant que
         # « postgres ») se connecterait comme PGUSER=resco et l'authentification « peer » échouerait.
-        (cd / && runuser -u postgres -- env -u PGUSER -u PGDATABASE -u PGPASSWORD -u PGHOST psql \
+        (cd / && runuser -u postgres -- env -u PGUSER -u PGDATABASE -u PGPASSWORD -u PGHOST -u PGHOSTADDR psql \
             -X -v ON_ERROR_STOP=1 -tA "$@")
     fi
 }
