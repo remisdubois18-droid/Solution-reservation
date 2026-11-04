@@ -36,8 +36,9 @@ PHONE_ERROR = "Saisissez un numéro de téléphone valide (chiffres, espaces et 
 EMAIL_ERROR = "Saisissez une adresse e-mail valide, par exemple prenom.nom@exemple.fr."
 
 # Signes admis dans un nom, en plus des lettres et des accents : espace, apostrophes (droite, typographique, accent
-# utilisé comme apostrophe), tirets, point d'abréviation, virgule, parenthèses et point médian (catalan « l·l »).
-NAME_SIGNS = set(" '’‘ʼ`´-‐‑‒–—.,()·")
+# utilisé comme apostrophe), tirets, point d'abréviation, virgule, parenthèses et point médian (catalan « l·l »),
+# point de séparation japonais (« ジョン・スミス », aussi en demi-chasse) et geresh et gershayim hébreux (« ג׳ורג׳ »).
+NAME_SIGNS = set(" '’‘ʼ`´-‐‑‒–—.,()·・･׳״")
 NAME_ERROR = (
     "Saisissez seulement le nom de l'élève : des lettres, et si besoin des espaces, apostrophes, "
     "tirets ou points."
@@ -48,11 +49,23 @@ NAME_DOMAIN_LIKE = re.compile(r"\.[^\W\d_]{2,}")
 NAME_DOMAIN_ERROR = "Mettez une espace après chaque point, par exemple « J. Pierre »."
 
 # Instrument et classe saisis librement : ni adresse web, ni adresse e-mail, ni numéro de téléphone.
+# Terminaisons de nom de site que les messageries transforment en lien : un point suivi de l'une d'elles, puis ni
+# lettre ni chiffre (« site.fr », « exemple.com/page », « bit.ly »). Une abréviation collée au mot suivant
+# (« Fl.traversière », « Prof.Durand », « CM1.CM2 ») n'en est pas une (relecture du correctif securite-applicative#4).
+WEB_ENDINGS = (
+    "com", "net", "org", "info", "biz", "fr", "eu", "be", "ch", "lu", "mc", "ca", "de", "uk", "es", "it", "nl", "pt",
+    "io", "co", "me", "ly", "gl", "gg", "to", "tv", "cc", "ws", "us", "ru", "cn", "tk", "app", "dev", "xyz", "top",
+    "site", "online", "shop", "store", "link", "click", "live", "zip", "mov", "page", "club", "icu", "buzz", "cloud",
+    "tech", "pro", "vip", "win", "mobi", "email", "bzh", "paris", "alsace", "corsica",
+)
+# Année scolaire (« 2025-2026 », « 2024/2025 », « 2025-26 ») : ses chiffres ne comptent pas pour un téléphone.
+SCHOOL_YEAR = re.compile(r"\b(?:19|20)\d\d\s*[-/–]\s*(?:(?:19|20)\d\d|\d\d)\b")
 CONTACT_LIKE = (
     re.compile(r"://|\bwww\s*\.", re.IGNORECASE),
     re.compile(r"@"),
-    re.compile(r"\.[^\W\d_]{2,}(?:[/\s]|$)"),  # « site.fr », « exemple.com/page »
-    re.compile(r"\d(?:[\s./()-]*\d){8,}"),  # neuf chiffres ou plus : un numéro de téléphone
+    re.compile(r"\.(?:" + "|".join(WEB_ENDINGS) + r")(?![^\W_])", re.IGNORECASE),  # « site.fr », « bit.ly/… »
+    re.compile(r"\.[a-z0-9-]{2,}/", re.IGNORECASE),  # nom de site suivi d'une page : « exemple.page/regler »
+    re.compile(r"\d(?:[\s./()-]*\d){8,}"),  # neuf chiffres ou plus (années scolaires mises à part) : un téléphone
 )
 CONTACT_ERROR = "Ce champ ne peut pas contenir d'adresse de site, d'adresse e-mail ni de numéro de téléphone."
 
@@ -97,7 +110,10 @@ def check_person_name(text):
 
 def check_no_contact_details(text):
     """Texte libre recopié dans les e-mails (instrument, classe) : ni lien, ni adresse e-mail, ni téléphone."""
-    if text and any(pattern.search(text) for pattern in CONTACT_LIKE):
+    if not text:
+        return text
+    checked = SCHOOL_YEAR.sub(" ", text)
+    if any(pattern.search(checked) for pattern in CONTACT_LIKE):
         raise ValidationError(CONTACT_ERROR, code="contact_details")
     return text
 

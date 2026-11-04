@@ -47,6 +47,8 @@ REAL_NAMES = [
     "Ramon Llull i Paral·lel",
     "Dupont (Martin)",
     "Ana Luísa d’Ávila",
+    "ジョン・スミス",
+    "ג׳ורג׳",
 ]
 # Textes qui n'ont rien d'un nom : liens, adresses, numéros.
 PHISHING = [
@@ -75,11 +77,15 @@ class NameRuleTests(SimpleTestCase):
 
     def test_instrument_et_classe_libres(self):
         for text in ("Piano", "Violon alto", "Saxophone (alto)", "Batterie/percussions", "2C1", "Cycle 2 - 1re année",
-                     "Formation musicale 1er cycle", "Trompette en si♭", "Classe de M. Dupont"):
+                     "Formation musicale 1er cycle", "Trompette en si♭", "Classe de M. Dupont",
+                     # Années scolaires et abréviations collées au mot suivant : ni téléphone ni site.
+                     "FM 1C3 (2025-2026)", "Classe 2024/2025 3e cycle", "Classe 2025-26 groupe 3", "Fl.traversière",
+                     "Prof.Durand", "CM1.CM2", "Groupe A.B", "Chant lyr./jazz", "Orch. à cordes", "Guitare élec."):
             with self.subTest(text=text):
                 self.assertEqual(check_no_contact_details(text), text)
         for text in ("https://x.example", "www.site.fr", "voir site.com/page", "a@b.fr", "06 12 34 56 78",
-                     "+33 6 12 34 56 78", "0612345678"):
+                     "+33 6 12 34 56 78", "0612345678", "bit.ly/xyz", "exemple.FR", "paiement.example/regler",
+                     "Saison 2025/2026 0612345678"):
             with self.subTest(text=text):
                 with self.assertRaises(ValidationError):
                     check_no_contact_details(text)

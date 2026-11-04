@@ -31,11 +31,17 @@ def _move_digits(payload, count):
 
 class SignedSaltTests(TestCase):
     def solved(self, minimum_digits=4):
-        """Une preuve dont le nombre a assez de chiffres pour en déplacer trois et en garder un."""
+        """Une preuve dont le nombre a assez de chiffres pour en déplacer trois et en garder un.
+
+        Le chiffre qui suit ceux qu'on déplace (2e et 4e) n'est jamais 0 : sinon le nombre restant perdrait ce 0, la
+        chaîne hachée changerait, et le défi trafiqué serait refusé dès le calcul, même sans la signature du sel (le
+        test passerait alors sans la correction).
+        """
         while True:
             challenge = antirobot.create_challenge(max_number=50_000)
             payload = _decode(antirobot.solve(challenge))
-            if len(str(payload["number"])) >= minimum_digits:
+            digits = str(payload["number"])
+            if len(digits) >= minimum_digits and digits[1] != "0" and digits[3] != "0":
                 return payload
 
     def test_un_chiffre_deplace_est_refuse(self):
