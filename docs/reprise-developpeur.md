@@ -285,7 +285,9 @@ sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplac
 sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
 scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd
 scripts/tests/test_journal_systeme.sh           # durée maximale du journal système
-sudo scripts/tests/test_signature.sh scripts/tests/test_cles_env.sh scripts/tests/test_retour_et_mise_a_jour.sh
+sudo scripts/tests/test_signature.sh           # vérification de l'archive et de sa signature
+sudo scripts/tests/test_cles_env.sh            # clés de /etc/resco/resco.env
+sudo scripts/tests/test_retour_et_mise_a_jour.sh   # retour arrière puis nouvelle mise à jour
 # avec un PostgreSQL de test (super-utilisateur sans mot de passe) :
 sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/tests/test_restore.sh
 sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/tests/test_sauvegarde_retention.sh
