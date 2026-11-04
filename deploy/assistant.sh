@@ -48,6 +48,8 @@ DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 NGINX_DIR="${RESCO_NGINX_DIR:-/etc/nginx}"
 TLS_DIR="${RESCO_TLS_DIR:-/etc/ssl/resco}"
+# Dossier lu par nginx pour la vérification de Let's Encrypt (bloc « /.well-known/acme-challenge/ » du site).
+LETSENCRYPT_WEBROOT="${RESCO_LETSENCRYPT_WEBROOT:-/var/www/html}"
 NFT_FILE="${RESCO_NFT_FILE:-/etc/nftables.conf}"
 # Marque écrite en tête du pare-feu : l'assistant ne remplace qu'un fichier qu'il a lui-même écrit, ou celui,
 # vide de toute règle, livré par Debian.
@@ -170,7 +172,8 @@ valide_hote() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || resea
 valide_oui_non() { [[ "$1" == "oui" || "$1" == "non" ]]; }
 valide_certificat() { [[ "$1" == "dsi" || "$1" == "letsencrypt" || "$1" == "temporaire" ]]; }
 valide_fichier() { [[ -f "$1" && -r "$1" ]]; }
-valide_nom() { [[ -n "$1" && "$1" != *[$'\n\r\t']* ]]; }
+# Nom d'une personne : au moins un caractère visible (pas seulement des espaces), sur une ligne.
+valide_nom() { [[ "$1" == *[![:space:]]* && "$1" != *[$'\n\r\t']* ]]; }
 valide_ntp() { [[ "$1" =~ ^[A-Za-z0-9.:-]+([[:space:]]+[A-Za-z0-9.:-]+)*$ ]]; }
 # Expéditeur : « adresse » ou « Nom <adresse> ».
 valide_expediteur() {
@@ -612,8 +615,8 @@ site_vers_letsencrypt() {
 installer_letsencrypt() {
     local site="$NGINX_DIR/sites-available/resco" sauvegarde
     if [[ "${RESCO_SKIP_APT:-0}" != "1" ]]; then apt-get install -y -qq --no-install-recommends certbot; fi
-    install -d -m 0755 /var/www/html
-    if ! certbot certonly --webroot -w /var/www/html -d "${REP[DOMAINE]}" --non-interactive --agree-tos \
+    install -d -m 0755 "$LETSENCRYPT_WEBROOT"
+    if ! certbot certonly --webroot -w "$LETSENCRYPT_WEBROOT" -d "${REP[DOMAINE]}" --non-interactive --agree-tos \
         -m "${REP[LETSENCRYPT_EMAIL]}" --keep-until-expiring --deploy-hook "systemctl reload nginx"; then
         log_warn "Let's Encrypt a refusé le certificat (le nom ${REP[DOMAINE]} pointe-t-il vers ce serveur ? le port 80 est-il ouvert depuis Internet ?). Le certificat temporaire reste en place ; relancez l'assistant une fois le problème réglé."
         return 1
@@ -630,6 +633,48 @@ installer_letsencrypt() {
         rm -f "$sauvegarde"
         log_warn "nginx refuse le certificat Let's Encrypt : configuration remise comme avant (certificat temporaire)."
         return 1
+    fi
+}
+
+# certificat_temporaire_en_service NOM : 0 si nginx sert encore le certificat temporaire (auto-signé : émetteur
+# identique au sujet), et non un certificat Let's Encrypt. C'est l'état réel du serveur, pas la réponse à la question
+# « Certificat HTTPS » : à la relance, Entrée (« temporaire ») laisse en place un certificat définitif déjà posé.
+# Seule une ligne « ssl_certificate » active compte : le modèle du site cite le chemin de Let's Encrypt en commentaire.
+certificat_temporaire_en_service() {
+    certificat_auto_signe "$TLS_DIR/fullchain.pem" &&
+        ! grep -qE "^[[:space:]]*ssl_certificate[[:space:]]+/etc/letsencrypt/live/${1//./\\.}/" \
+            "$NGINX_DIR/sites-available/resco" 2>/dev/null
+}
+
+# valeur_reglage CLÉ : la valeur de CLÉ dans resco.env (vide si absente), lue comme systemd la lit.
+valeur_reglage() {
+    [[ -r "$RESCO_ENV_FILE" ]] || return 0
+    (unset "$1"; load_env_file "$RESCO_ENV_FILE" >/dev/null 2>&1; printf '%s' "${!1:-}")
+}
+
+# HSTS_COURT : durée HSTS que l'assistant pose pour un essai au certificat temporaire (5 minutes).
+HSTS_COURT=300
+hsts_court_en_place() { grep -qxE "[[:space:]]*RESCO_HSTS_SECONDS[[:space:]]*=[[:space:]]*${HSTS_COURT}[[:space:]]*" "$RESCO_ENV_FILE" 2>/dev/null; }
+
+# certificat_definitif_hsts : une fois le certificat définitif en place (certificat de la DSI, ou Let's Encrypt obtenu),
+# retire la durée HSTS courte (RESCO_HSTS_SECONDS=300) posée pour l'essai au certificat temporaire, puis redémarre
+# l'application : sinon le site ouvert au public n'annoncerait HTTPS que pour 5 minutes au lieu d'un an (valeur par
+# défaut). Une autre valeur, choisie par la DSI, est gardée. Sans effet si la ligne n'y est pas.
+certificat_definitif_hsts() {
+    local tmp
+    hsts_court_en_place || return 0
+    tmp="$(mktemp "$(dirname "$RESCO_ENV_FILE")/.resco.env.XXXXXX")"
+    grep -vxE "[[:space:]]*RESCO_HSTS_SECONDS[[:space:]]*=[[:space:]]*${HSTS_COURT}[[:space:]]*" "$RESCO_ENV_FILE" >"$tmp" || true
+    chown root:"$RESCO_USER" "$tmp"
+    chmod 0640 "$tmp"
+    mv -f -- "$tmp" "$RESCO_ENV_FILE"
+    unset RESCO_HSTS_SECONDS
+    load_env_file "$RESCO_ENV_FILE"
+    systemctl restart resco.service
+    if wait_health 30 2; then
+        log_info "Certificat définitif en place : la durée HSTS courte de l'essai (RESCO_HSTS_SECONDS=$HSTS_COURT) est retirée ; les navigateurs retiendront HTTPS un an."
+    else
+        log_warn "La durée HSTS courte de l'essai est retirée, mais l'application ne répond pas après le redémarrage : journalctl -u resco -n 100 --no-pager"
     fi
 }
 
@@ -711,7 +756,10 @@ changer_domaine() {
     if [[ -f "$site" ]]; then
         site_avant="$(mktemp)"
         cp -p "$site" "$site_avant"
-        if nginx_unknown_names_enabled; then inconnus_avant=1; fi
+        # Refus des noms inconnus actif AVANT le changement. Un site sur adresse IP ne l'a jamais (un navigateur qui
+        # vient par l'adresse IP n'annonce aucun nom) : s'il est actif ici, c'est install.sh, relancé avec le nouveau
+        # nom, qui vient de l'activer. En remise en état, le site revient à son adresse IP : refus retiré.
+        if nginx_unknown_names_enabled && ! est_adresse_ip "$ancien"; then inconnus_avant=1; fi
         remplacer_server_name "$site" "$ancien" "$nouveau"
         # Mode standard (nginx gère HTTPS) : certificat et refus des noms inconnus. Derrière un frontal : rien de plus.
         if grep -qE '^[[:space:]]*listen[[:space:]]+443' "$site"; then
@@ -801,7 +849,15 @@ ports_publics() {
 }
 
 verifications() {
-    local release="$1" domaine="${REP[DOMAINE]}" sortie code ports attendus en_trop timer
+    local release="$1" domaine="${REP[DOMAINE]}" sortie code ports attendus en_trop timer frontal="${REP[FRONTAL]:-}" relais
+    # --changer-domaine ne repose pas toutes les questions : frontal et relais sont alors lus dans la configuration en
+    # place (site nginx sans HTTPS = derrière un frontal ; relais = RESCO_SMTP_HOST de resco.env).
+    if [[ -z "$frontal" && -f "$NGINX_DIR/sites-available/resco" ]] &&
+        ! grep -qE '^[[:space:]]*listen[[:space:]]+443' "$NGINX_DIR/sites-available/resco"; then
+        frontal="frontal"
+    fi
+    relais="${REP[SMTP_HOTE]:-}"
+    if [[ -z "$relais" ]]; then relais="$(valeur_reglage RESCO_SMTP_HOST)"; fi
     systemctl is-active --quiet resco.service
     resultat $? "Application en service (resco.service)"
     for timer in resco-scheduler.timer resco-purge.timer resco-backup.timer; do
@@ -822,7 +878,7 @@ verifications() {
     manage_in "$release" totp_key >/dev/null 2>&1
     resultat $? "Clé de la double authentification (totp_key)"
 
-    if [[ -n "${REP[FRONTAL]}" ]]; then attendus="22 80"; else attendus="22 80 443"; fi
+    if [[ -n "$frontal" ]]; then attendus="22 80"; else attendus="22 80 443"; fi
     ports="$(ports_publics | tr '\n' ' ')"
     en_trop=""
     for code in $ports; do
@@ -831,7 +887,7 @@ verifications() {
     egal "$en_trop" ""
     resultat $? "Ports ouverts sur le réseau : ${ports:-aucun} (attendus : $attendus)"
 
-    if [[ -z "${REP[FRONTAL]}" ]]; then
+    if [[ -z "$frontal" ]]; then
         code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$domaine:80:127.0.0.1" "http://$domaine/" || true)"
         egal "$code" 301
         resultat $? "Redirection de http:// vers https:// (code $code)"
@@ -843,11 +899,10 @@ verifications() {
         # Depuis le serveur lui-même, /sante est autorisé : on vérifie seulement qu'il répond.
         egal "$code" 200
         resultat $? "/sante répond (code $code ; fermé à toute autre adresse que le serveur et la supervision)"
-        # Certificat temporaire = auto-signé (émetteur identique au sujet), et pas de certificat Let's Encrypt en service.
-        if [[ "$(openssl x509 -in "$TLS_DIR/fullchain.pem" -noout -subject 2>/dev/null | sed 's/^subject=//')" == \
-            "$(openssl x509 -in "$TLS_DIR/fullchain.pem" -noout -issuer 2>/dev/null | sed 's/^issuer=//')" ]] &&
-            ! grep -qF "/etc/letsencrypt/live/$domaine/" "$NGINX_DIR/sites-available/resco" 2>/dev/null; then
+        if certificat_temporaire_en_service "$domaine"; then
             resultat 1 "Certificat HTTPS définitif (le certificat TEMPORAIRE de 30 jours est en place)"
+        elif hsts_court_en_place; then
+            resultat 1 "Certificat HTTPS définitif, mais HTTPS n'est retenu par les navigateurs que 5 minutes (retirez la ligne RESCO_HSTS_SECONDS=$HSTS_COURT de $RESCO_ENV_FILE, puis : systemctl restart resco)"
         else
             resultat 0 "Certificat HTTPS définitif"
         fi
@@ -869,7 +924,7 @@ verifications() {
     resultat $? "Sauvegardes et clés copiées hors du serveur ($sortie ; commande : resco-copie-hors-serveur)"
     egal "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" yes
     resultat $? "Heure synchronisée (NTP)"
-    if egal "${REP[SMTP_HOTE]}" ""; then resultat 1 "Relais d'envoi des e-mails renseigné"; else resultat 0 "Relais d'envoi des e-mails renseigné"; fi
+    if egal "$relais" ""; then resultat 1 "Relais d'envoi des e-mails renseigné"; else resultat 0 "Relais d'envoi des e-mails renseigné ($relais)"; fi
 }
 
 # --- Programme principal ----------------------------------------------------------------
@@ -927,8 +982,13 @@ changer_domaine_seulement() {
     fi
     if [[ "${REP[CERTIFICAT]}" == "dsi" ]]; then installer_certificat_dsi; fi
     changer_domaine "$ancien" "${REP[DOMAINE]}"
-    if [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then installer_letsencrypt || true; fi
-    if [[ "${REP[CERTIFICAT]}" == "temporaire" ]] && ! grep -qE '^RESCO_HSTS_SECONDS=' "$RESCO_ENV_FILE"; then
+    if [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then
+        if installer_letsencrypt; then certificat_definitif_hsts; fi
+    elif [[ "${REP[CERTIFICAT]}" == "dsi" ]]; then
+        certificat_definitif_hsts
+    fi
+    if [[ "${REP[CERTIFICAT]}" == "temporaire" ]] && certificat_temporaire_en_service "${REP[DOMAINE]}" &&
+        ! grep -qE '^RESCO_HSTS_SECONDS=' "$RESCO_ENV_FILE"; then
         set_env_value RESCO_HSTS_SECONDS 300
         load_env_file "$RESCO_ENV_FILE"
         systemctl restart resco.service
@@ -1093,13 +1153,17 @@ main() {
             ecrire_reglage RESCO_SMTP_PASSWORD "${REP[SMTP_MOT_DE_PASSE]}"
         fi
         log_info "Relais d'envoi enregistré dans $RESCO_ENV_FILE."
+    elif [[ -n "$(valeur_reglage RESCO_SMTP_HOST)" ]]; then
+        log_info "Relais d'envoi déjà enregistré ($(valeur_reglage RESCO_SMTP_HOST)) : conservé."
     else
         log_warn "Relais d'envoi non renseigné : les e-mails attendent dans la file. Plus tard : installation.md, §5, étape 5."
     fi
-    if [[ "${REP[CERTIFICAT]}" == "temporaire" ]] && ! grep -qE '^RESCO_HSTS_SECONDS=' "$RESCO_ENV_FILE"; then
+    if [[ "${REP[CERTIFICAT]}" == "temporaire" ]] && certificat_temporaire_en_service "${REP[DOMAINE]}" &&
+        ! grep -qE '^RESCO_HSTS_SECONDS=' "$RESCO_ENV_FILE"; then
         # Avec un certificat d'essai, les navigateurs ne « retiennent » HTTPS que 5 minutes (installation.md, §6).
+        # Pas à la relance d'un site qui a déjà son vrai certificat (Entrée = « temporaire » à la question).
         set_env_value RESCO_HSTS_SECONDS 300
-        log_info "RESCO_HSTS_SECONDS=300 (certificat temporaire) : retirez cette ligne une fois le vrai certificat en place."
+        log_info "RESCO_HSTS_SECONDS=300 (certificat temporaire) : l'assistant retire cette ligne quand le vrai certificat est posé avec lui (relance, ou --changer-domaine) ; certificat posé à la main : retirez-la, puis systemctl restart resco."
     fi
     load_env_file "$RESCO_ENV_FILE"
     systemctl restart resco.service
@@ -1110,7 +1174,9 @@ main() {
     fi
 
     if [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then
-        installer_letsencrypt || true
+        if installer_letsencrypt; then certificat_definitif_hsts; fi
+    elif [[ "${REP[CERTIFICAT]}" == "dsi" ]]; then
+        certificat_definitif_hsts
     fi
 
     if [[ -n "${REP[EMAIL_TEST]:-}" ]]; then

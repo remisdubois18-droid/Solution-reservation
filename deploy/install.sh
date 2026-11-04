@@ -355,8 +355,17 @@ if [[ "$WITH_ADMIN" == "1" ]]; then
     ADMIN_COUNT="$(compter_administrateurs "$RELEASE" || true)"
     if [[ "${ADMIN_COUNT:-0}" == "0" ]]; then
         if [[ -t 0 ]] && ask_yes_no "Aucun administrateur n'existe. Le créer maintenant ?" o; then
-            read -r -p "Adresse e-mail de l'administrateur : " ADMIN_EMAIL
-            read -r -p "Nom complet (par exemple Camille Durand) : " ADMIN_NAME
+            ADMIN_EMAIL=""
+            ADMIN_NAME=""
+            # Réponse vide (ou seulement des espaces) : la question est reposée, avec ce qu'il faut taper.
+            while [[ -z "${ADMIN_EMAIL//[[:space:]]/}" ]]; do
+                read -r -p "Adresse e-mail de l'administrateur : " ADMIN_EMAIL || break
+                [[ -n "${ADMIN_EMAIL//[[:space:]]/}" ]] || log_warn "Tapez l'adresse e-mail de l'administrateur (par exemple camille.durand@ville.fr)."
+            done
+            while [[ -z "${ADMIN_NAME//[[:space:]]/}" ]]; do
+                read -r -p "Nom complet (par exemple Camille Durand) : " ADMIN_NAME || break
+                [[ -n "${ADMIN_NAME//[[:space:]]/}" ]] || log_warn "Le nom ne peut pas être vide : tapez le prénom et le nom (par exemple Camille Durand)."
+            done
             log_info "Mot de passe : $RESCO_PASSWORD_RULE."
             # Mot de passe refusé : la question est reposée (3 essais) ; l'installation, déjà faite, n'échoue pas pour autant.
             creer_administrateur "$RELEASE" "$ADMIN_EMAIL" "$ADMIN_NAME" ||

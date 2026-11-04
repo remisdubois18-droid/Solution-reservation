@@ -9,8 +9,10 @@
 # réseau d'administration ; avec un frontal, port 80 réservé au frontal), fichier de pare-feu de la DSI jamais remplacé,
 # autorisation de la supervision dans le bloc /sante seulement, passage au certificat Let's Encrypt, contrôle du
 # certificat de la DSI, liste des ports ouverts ; réponse secrète jamais recopiée ; adresse IP = essai interne confirmé ;
-# changement du nom d'un site installé ; premier administrateur (3 essais) ; vérifications finales (administrateur,
-# nom public, copie hors du serveur) et rappel « mettre à l'abri ».
+# changement du nom d'un site installé (durée HSTS de l'essai retirée avec le vrai certificat, remise en état d'un
+# essai interne sans refus des noms inconnus) ; premier administrateur (3 essais, nom vide distingué d'un mot de passe
+# refusé) ; vérifications finales (administrateur, nom public, copie hors du serveur, relais et frontal relus dans la
+# configuration après --changer-domaine) et rappel « mettre à l'abri ».
 # Avec nginx et nft installés, les fichiers produits sont aussi validés par eux (sinon ces contrôles sont signalés
 # « ignoré »).
 #
@@ -312,6 +314,54 @@ OUT="$(printf 'rdv.ville.fr\n\n' | PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resc
 RC=$?
 [[ "$RC" -eq 0 && "$OUT" == *"Nom actuel du site : 192.168.1.50, remplacé par : rdv.ville.fr"* && "$OUT" == *"mettre à l'abri"* ]] &&
     grep -qx 'RESCO_SITE_URL=https://rdv.ville.fr' "$CD/resco.env" && ok "--changer-domaine : questions, récapitulatif, changement, rappel final" || fail "--changer-domaine : $RC $OUT"
+# Ouverture au public avec un vrai certificat : la durée HSTS courte de l'essai interne est retirée (Let's Encrypt
+# obtenu, ou certificat de la DSI), une durée choisie par la DSI est gardée.
+printf '#!/bin/sh\necho "certbot $*" >>"%s/appels-certbot"\nexit 0\n' "$CD" >"$CD/bin/certbot"
+chmod 755 "$CD/bin/certbot"
+ouvrir() {  # ouvrir RÉPONSES : --changer-domaine depuis l'essai interne 192.168.1.50 (RESCO_HSTS_SECONDS=300)
+    prepare_site 192.168.1.50
+    printf 'RESCO_HSTS_SECONDS=%s\n' "${HSTS:-300}" >>"$CD/resco.env"
+    OUT="$(printf '%b' "$1" | PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resco.env" RESCO_USER=root RESCO_NGINX_DIR="$CD/nginx" \
+        RESCO_TLS_DIR="$CD/tls" RESCO_PREFIX="$CD/opt" RESCO_BACKUP_DIR="$CD" RESCO_ASSUME_YES=1 RESCO_SKIP_APT=1 \
+        RESCO_LETSENCRYPT_WEBROOT="$CD/webroot" \
+        bash -c '. "$1/deploy/assistant.sh"; verifications() { echo "(vérifications)"; }; INTERACTIF=1; changer_domaine_seulement' _ "$REPO" 2>&1)"
+    RC=$?
+}
+ouvrir 'rdv.ville.fr\nletsencrypt\nsecretariat@ville-montlucon.fr\n'
+[[ "$RC" -eq 0 ]] && grep -qF '/etc/letsencrypt/live/rdv.ville.fr/fullchain.pem' "$CD/nginx/sites-available/resco" &&
+    ! grep -q '^RESCO_HSTS_SECONDS=' "$CD/resco.env" && [[ "$OUT" == *"durée HSTS courte de l'essai"*"retirée"* ]] &&
+    ok "ouverture au public avec Let's Encrypt : durée HSTS de l'essai retirée (un an par défaut)" || fail "HSTS après Let's Encrypt : $RC $(grep HSTS "$CD/resco.env") $OUT"
+new_cert_cd() { openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$1" -addext "subjectAltName=DNS:$1" -keyout "$CD/$1.key" -out "$CD/$1.pem" 2>/dev/null; }
+new_cert_cd rdv.ville.fr
+ouvrir "rdv.ville.fr\ndsi\n$CD/rdv.ville.fr.pem\n$CD/rdv.ville.fr.key\n"
+[[ "$RC" -eq 0 ]] && cmp -s "$CD/tls/fullchain.pem" "$CD/rdv.ville.fr.pem" && ! grep -q '^RESCO_HSTS_SECONDS=' "$CD/resco.env" &&
+    ok "ouverture au public avec le certificat de la DSI : durée HSTS de l'essai retirée" || fail "HSTS après certificat DSI : $RC $(grep HSTS "$CD/resco.env") $OUT"
+HSTS=600 ouvrir 'rdv.ville.fr\nletsencrypt\nsecretariat@ville-montlucon.fr\n'
+grep -qx 'RESCO_HSTS_SECONDS=600' "$CD/resco.env" && ok "durée HSTS choisie par la DSI : gardée" || fail "HSTS de la DSI : $(grep HSTS "$CD/resco.env")"
+printf '#!/bin/sh\nexit 1\n' >"$CD/bin/certbot"
+ouvrir 'rdv.ville.fr\nletsencrypt\nsecretariat@ville-montlucon.fr\n'
+grep -qx 'RESCO_HSTS_SECONDS=300' "$CD/resco.env" && [[ "$OUT" == *"Let's Encrypt a refusé"* ]] &&
+    ok "Let's Encrypt refusé : certificat temporaire et durée courte gardés" || fail "refus de Let's Encrypt : $(grep HSTS "$CD/resco.env") $OUT"
+rm -f "$CD/bin/certbot"
+# Relance avec Entrée (« temporaire ») sur un site qui a déjà son vrai certificat : la durée courte n'est pas remise.
+prepare_site rdv.ville.fr
+run_cd() { OUT="$(PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resco.env" RESCO_USER=root RESCO_NGINX_DIR="$CD/nginx" RESCO_TLS_DIR="$CD/tls" bash -c '. "$1/deploy/assistant.sh"; set +e; eval "$2"' _ "$REPO" "$1" 2>&1)"; RC=$?; }
+run_cd 'certificat_temporaire_en_service rdv.ville.fr'
+[[ "$RC" -eq 0 ]] && ok "certificat temporaire en service : reconnu" || fail "certificat temporaire non reconnu : $RC $OUT"
+run_cd 'site_vers_letsencrypt "$NGINX_DIR/sites-available/resco" rdv.ville.fr; certificat_temporaire_en_service rdv.ville.fr'
+[[ "$RC" -ne 0 ]] && ok "certificat Let's Encrypt en service : la relance avec « temporaire » ne remet pas la durée courte" || fail "Let's Encrypt pris pour temporaire"
+# Relance complète d'un essai interne avec un nom : install.sh a déjà activé le refus des noms inconnus ; si nginx refuse
+# le nouveau nom, le site revient à son adresse IP SANS ce refus (sinon il serait injoignable).
+prepare_site 192.168.1.50
+cp "$REPO/deploy/nginx/resco-noms-inconnus.conf" "$CD/nginx/sites-available/resco-noms-inconnus"
+ln -s "$CD/nginx/sites-available/resco-noms-inconnus" "$CD/nginx/sites-enabled/resco-noms-inconnus"
+touch "$CD/nginx-refuse"
+changer 192.168.1.50 rdv.ville.fr
+rm -f "$CD/nginx-refuse"
+[[ "$RC" -ne 0 && "$OUT" == *"remis comme avant"* && ! -e "$CD/nginx/sites-enabled/resco-noms-inconnus" ]] &&
+    grep -qx 'RESCO_SITE_URL=https://192.168.1.50' "$CD/resco.env" &&
+    ok "nginx refuse le nouveau nom : essai interne remis sur son adresse IP, sans refus des noms inconnus" || fail "remise en état : $RC $(ls "$CD/nginx/sites-enabled") $OUT"
+prepare_site rdv.ville.fr
 OUT="$(printf '\n' | PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resco.env" RESCO_USER=root RESCO_NGINX_DIR="$CD/nginx" RESCO_PREFIX="$CD/opt" \
     bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; changer_domaine_seulement' _ "$REPO" 2>&1)"
 [[ "$OUT" == *"porte déjà le nom rdv.ville.fr : rien à changer"* ]] && ok "--changer-domaine avec le même nom (Entrée) : rien à changer" || fail "même nom : $OUT"
@@ -340,6 +390,9 @@ manage_in() {
                 echo "CommandError: Mot de passe refusé : Le mot de passe est trop semblable au champ « nom complet »." >&2; return 1 ;;
         refus) echo "CommandError: Mot de passe refusé : Ce mot de passe est trop courant." >&2; return 1 ;;
         existe) echo "CommandError: Un compte existe déjà avec cette adresse e-mail." >&2; return 1 ;;
+        nom) echo "CommandError: Le nom ne peut pas être vide." >&2; return 1 ;;
+        vide) [ "$N" -ge 2 ] && { echo "Administrateur créé"; return 0; }
+              echo "CommandError: Le mot de passe ne peut pas être vide." >&2; return 1 ;;
     esac
 }
 EOF
@@ -354,6 +407,17 @@ admin refus
 [[ "$RC" -ne 0 && "$(cat "$WORK/compte")" == "3" ]] && ok "trois refus : arrêt, l'appelant le signale" || fail "trois refus : $RC $(cat "$WORK/compte")"
 admin existe
 [[ "$RC" -ne 0 && "$(cat "$WORK/compte")" == "1" && "$OUT" == *"existe déjà"* ]] && ok "refus qui ne tient pas au mot de passe : pas de nouvel essai inutile" || fail "compte existant : $(cat "$WORK/compte") $OUT"
+admin nom
+[[ "$RC" -ne 0 && "$(cat "$WORK/compte")" == "1" && "$OUT" == *"Le nom ne peut pas être vide"* && "$OUT" != *"Mot de passe refusé"* ]] &&
+    ok "nom vide : pas pris pour un refus du mot de passe" || fail "nom vide : $(cat "$WORK/compte") $OUT"
+admin vide
+[[ "$RC" -eq 0 && "$(cat "$WORK/compte")" == "2" && "$OUT" == *"essai 2 sur 3"* ]] && ok "mot de passe vide : question reposée" || fail "mot de passe vide : $(cat "$WORK/compte") $OUT"
+for v in "Camille Durand" "Jean-François O'Neil" "Nguyễn Thị Minh Khai" "Ana María de la Cruz-Fernández"; do
+    yes_no "valide_nom \"$v\"" && ok "nom « $v » accepté" || fail "nom « $v » refusé"
+done
+for v in "" "   " $'\t'; do
+    yes_no "valide_nom \"$v\"" && fail "nom vide ou fait d'espaces accepté : « $v »" || ok "nom vide ou fait d'espaces (« $v ») : refusé"
+done
 
 echo "== 12. Vérifications finales : administrateur, nom public, copie hors du serveur"
 V="$WORK/verif"
@@ -375,6 +439,20 @@ date -u +%F >"$V/backups/derniere-copie-hors-serveur"
 verif rdv.ville.fr 1
 [[ "$OUT" == *"✓ Administrateur créé (1 compte(s))"* && "$OUT" == *"✓ Site sous son nom de domaine"* && "$OUT" == *"✓ Sauvegardes et clés copiées hors du serveur (dernière le"* ]] &&
     ok "administrateur, nom de domaine et copie récente : ✓" || fail "vérifications : $OUT"
+# Comme après --changer-domaine : ni FRONTAL ni SMTP_HOTE parmi les réponses (avant : arrêt sur « unbound variable »).
+cp "$REPO/deploy/nginx/resco.conf" "$V/resco.conf"
+mkdir -p "$V/sites-available"
+sed 's/reservation\.exemple\.fr/rdv.ville.fr/g' "$REPO/deploy/nginx/resco.conf" >"$V/sites-available/resco"
+printf 'RESCO_SMTP_HOST=smtp.ville-montlucon.fr\nRESCO_HSTS_SECONDS=300\n' >"$V/resco.env"
+OUT="$(PATH="$V/bin:$PATH" RESCO_ENV_FILE="$V/resco.env" RESCO_BACKUP_DIR="$V/backups" RESCO_TLS_DIR="$V/tls" RESCO_NGINX_DIR="$V" bash -c '. "$1/deploy/assistant.sh"
+    manage_in() { return 0; }; wait_health() { return 0; }; compter_administrateurs() { echo 1; }
+    site_vers_letsencrypt "$NGINX_DIR/sites-available/resco" rdv.ville.fr
+    set +e; REP[DOMAINE]=rdv.ville.fr; REP[CERTIFICAT]=letsencrypt; verifications /x; echo "FIN"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"FIN" && "$OUT" != *"unbound"* && "$OUT" == *"✓ Relais d'envoi des e-mails renseigné (smtp.ville-montlucon.fr)"* ]] &&
+    ok "--changer-domaine : vérifications complètes, relais déjà en place reconnu (pas de ✗ à tort)" || fail "vérifications après --changer-domaine : $OUT"
+[[ "$OUT" == *"✗ Certificat HTTPS définitif, mais HTTPS n'est retenu"*"RESCO_HSTS_SECONDS=300"* ]] &&
+    ok "vrai certificat avec la durée HSTS de l'essai : ✗ qui dit quoi faire" || fail "HSTS courte non signalée : $OUT"
+rm -rf "$V/sites-available" "$V/resco.env"
 date -u -d '-20 days' +%F >"$V/backups/derniere-copie-hors-serveur"
 verif rdv.ville.fr 1
 [[ "$OUT" == *"✗ Sauvegardes et clés copiées hors du serveur (dernière le"* ]] && ok "copie de plus de 8 jours : ✗" || fail "copie ancienne : $OUT"

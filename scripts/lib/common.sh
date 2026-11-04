@@ -236,8 +236,10 @@ creer_administrateur() {
             return 0
         fi
         sed 's/^CommandError: /ERREUR : /' "$erreurs" >&2
-        # Refus qui ne tient pas au mot de passe (compte existant, adresse invalide) : inutile de redemander.
-        grep -qE 'Mot de passe refusé|ne sont pas identiques|ne peut pas être vide' "$erreurs" || break
+        # Refus qui ne tient pas au mot de passe (compte existant, adresse invalide, nom vide) : inutile de redemander.
+        # Messages exacts de createadmin (« Le nom ne peut pas être vide » ne doit pas être pris pour un refus du mot
+        # de passe).
+        grep -qE 'Mot de passe refusé|ne sont pas identiques|Le mot de passe ne peut pas être vide' "$erreurs" || break
         if [[ "$essai" -lt 3 ]]; then
             log_warn "Mot de passe refusé (raison ci-dessus). Choisissez-en un autre, essai $((essai + 1)) sur 3 : $RESCO_PASSWORD_RULE."
         fi
