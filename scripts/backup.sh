@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Rendevo — sauvegarde de la base PostgreSQL (ENF-08).
+# Rendevo — sauvegarde de la base PostgreSQL.
 #
 # Produit un fichier « pg_dump » au format personnalisé, daté (heure UTC), lisible par le
 # seul utilisateur « resco » (0600), vérifié, puis applique la rétention.
@@ -35,6 +35,7 @@
 # JAMAIS le répertoire de données de PostgreSQL (/var/lib/postgresql) pendant qu'il tourne :
 # la copie serait incohérente et probablement inutilisable.
 # =============================================================================
+# Exigences couvertes (référence interne, non affichée par --aide) : ENF-08.
 set -Eeuo pipefail
 umask 077
 

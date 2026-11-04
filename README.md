@@ -98,11 +98,11 @@ reports/             rapports standard, générateur de rapports, exports
 deploy/              installation et exploitation : assistant.sh (installe tout, en posant les questions),
                      install.sh, upgrade.sh, rollback.sh,
                      systemd/ (services et minuteurs), nginx/ (configuration), env/ (modèle de configuration)
-scripts/             backup.sh, restore.sh, build_release.sh, check_deploy.sh, manage.sh, lib/,
+scripts/             backup.sh, restore.sh, copie_hors_serveur.sh, build_release.sh, check_deploy.sh, manage.sh, lib/,
                      banc-ldap/ (banc OpenLDAP de test, jamais en production ni dans l'archive d'installation)
 docs/                cadrage/ (exigences, architecture), exploitation/, utilisateur/, securite/,
                      reprise-developpeur.md, maquette/ (ancien aperçu 0.2.1)
-.github/             intégration continue, audit hebdomadaire, Dependabot
+.github/             intégration continue, audit des failles, Dependabot (lancés à la demande seulement)
 requirements.in      les bibliothèques d'exécution (bornes de versions)
 requirements.txt     idem, toutes épinglées avec empreintes SHA-256 (généré)
 requirements-dev.txt outils de développement (ruff, pip-audit, coverage…)
@@ -133,7 +133,13 @@ scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison
 # 2. dist/ contient resco-<version>.tar.gz (à installer), resco-<version>-source.tar.gz (code source complet),
 #    SHA256SUMS et sa signature SHA256SUMS.sig. L'installation se fait sur le serveur avec deploy/install.sh
 #    ou deploy/upgrade.sh.
+# 3. Sans clé de signature (kit fabriqué dans un environnement éphémère) : le script affiche à la fin, bien en vue,
+#    l'empreinte de l'archive d'installation. Donnez-la à l'installateur par un autre canal que le kit (SMS,
+#    téléphone) : il la compare avant d'installer.
 ```
+
+Le script passe aussi les bibliothèques livrées à `pip-audit` et s'arrête si une faille connue est signalée
+(`--sans-audit` pour passer outre en connaissance de cause).
 
 La signature prouve à la DSI que l'archive vient de l'auteur : création de la clé, transmission de la clé
 publique par un second canal et vérification sont décrites dans [`docs/exploitation/signature.md`](docs/exploitation/signature.md).

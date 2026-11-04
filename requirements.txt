@@ -7,7 +7,9 @@
 #        pip-compile --generate-hashes --strip-extras --upgrade-package <nom> \
 #                    --output-file requirements.txt requirements.in
 #   3. relancer les tests, puis construire l'archive (scripts/build_release.sh).
-# Dependabot propose ces mises à jour automatiquement (.github/dependabot.yml).
+# Failles connues : scripts/build_release.sh lance pip-audit à chaque livraison ; à la demande :
+#   pip-audit -r requirements.txt --require-hashes --disable-pip
+# (Dependabot et l'audit hebdomadaire de GitHub ne se lancent plus d'eux-mêmes : vérifications à la demande.)
 #
 # Chaque ligne --hash=sha256:... est l'empreinte d'un fichier officiel publié sur PyPI
 # (une par roue binaire ou archive source de cette version). Avec --require-hashes, pip

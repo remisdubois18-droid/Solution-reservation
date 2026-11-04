@@ -123,7 +123,8 @@ Deux fichiers chiffrés sont prêts dans $dir :
   rendevo-cles-$stamp.chiffre        → sur la clé USB n° 1 (les clés)
   rendevo-sauvegarde-$stamp.chiffre  → sur la clé USB n° 2 (les données)
 1. Avec WinSCP (connexion avec le compte « $user »), ouvrez le dossier $COPY_DIR_NAME et copiez chaque fichier sur
-   sa clé USB. Gardez sur chaque clé les copies des semaines précédentes, au moins les 4 dernières.
+   sa clé USB. Sur chaque clé, gardez les copies des 4 dernières semaines et supprimez les plus anciennes (les
+   données des familles ne doivent pas être gardées plus de 5 semaines).
 2. Rangez les deux clés à deux endroits différents, hors du bâtiment si possible (par exemple : coffre de la mairie,
    domicile du responsable). Gardez la phrase de passe sur papier, à l'abri, ailleurs que les clés.
 3. Puis tapez ici :  resco-copie-hors-serveur --fait
@@ -148,7 +149,7 @@ ouvrir() {
     phrase="$(phrase_de_passe 0)"
     dir="/root/rendevo-copie-ouverte-$(date +%Y%m%d-%H%M%S)"
     install -d -m 0700 "$dir"
-    if ! dechiffrer "$file" "$phrase" | tar -C "$dir" -xf -; then
+    if ! dechiffrer "$file" "$phrase" | tar -C "$dir" --no-same-owner -xf -; then
         rm -rf -- "$dir"
         die "Impossible d'ouvrir $file : phrase de passe différente de celle de la copie, ou fichier abîmé. Rien n'a été modifié."
     fi

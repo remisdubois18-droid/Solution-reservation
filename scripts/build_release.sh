@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Rendevo — construction de l'archive de livraison (ENF-02, ENF-08).
+# Rendevo — construction de l'archive de livraison.
 #
 # À lancer sur un poste ou en intégration continue AYANT ACCÈS À INTERNET (le serveur de
 # production, lui, n'en a pas besoin). Produit dans dist/ :
@@ -17,7 +17,7 @@
 #
 # La version vient du fichier VERSION à la racine du dépôt.
 #
-# Pièces juridiques (ENF-02) : les deux archives contiennent LICENSE (licence d'utilisation gratuite),
+# Pièces juridiques : les deux archives contiennent LICENSE (licence d'utilisation gratuite),
 # THIRD-PARTY-NOTICES.md (licences des composants tiers) et docs/juridique/ (convention avec la collectivité).
 # Ces fichiers viennent de « git ls-files » : ils doivent donc être validés dans git (le script refuse de
 # construire si ce n'est pas le cas) ; la construction échoue s'ils manquent dans l'une des deux archives.
@@ -56,6 +56,7 @@
 # des composants tiers (tableau du §3 de THIRD-PARTY-NOTICES.md) : une bibliothèque ajoutée sans y
 # être inscrite (licence à vérifier) bloque la construction.
 # =============================================================================
+# Exigences couvertes (référence interne, non affichée par --aide) : ENF-02 (pièces juridiques), ENF-08.
 set -Eeuo pipefail
 umask 022
 

@@ -96,6 +96,17 @@ une connexion complète) → vue → services → modèles.
   `core/tests/test_masquage_jetons.py`).
 - **Scan ZAP** : `scripts/zap/` et [scan-securite.md](exploitation/scan-securite.md). Une nouvelle alerte se corrige,
   ou se justifie dans `scripts/zap/regles.conf` avec l'accord du RSSI.
+- **Fichiers nginx livrés** (`scripts/lib/nginx.sh`) : `install.sh` et `upgrade.sh` remplacent `resco-http.inc`,
+  `resco-locations.inc` et `maintenance.html` sur le serveur **s'ils sont identiques à une version livrée**, listée
+  dans `deploy/nginx/modeles-livres.sha256`. **Toute modification de l'un d'eux (ou de `resco-noms-inconnus.conf`)
+  ajoute l'empreinte de la nouvelle version à cette liste, sans retirer les anciennes** (`sha256sum deploy/nginx/<f>`) ;
+  `core/tests/test_nginx_livraison.py` le vérifie. Les réseaux de supervision vivent dans `resco-supervision.inc`
+  (jamais remplacé) : n'ajoutez rien de propre à un site dans les autres fichiers. Aucun commentaire HTML dans une
+  page servie par nginx (`maintenance.html`, page 413 de `resco-locations.inc`) : il partirait chez le visiteur.
+- **Données de démonstration** (`seed_demo`) : mot de passe et secret de double authentification **fixes** seulement
+  en `dev` et `test` (tests de bout en bout, poste du développeur) ; en recette, tirés au hasard et affichés une fois,
+  et refus d'une base contenant des rendez-vous de vraies familles ; `--retirer-comptes` supprime les comptes
+  `@demo.invalid` (`core/tests/test_seed_demo.py`).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
@@ -265,8 +276,19 @@ RESCO_ENV=test RESCO_DB_NAME=resco_test .venv/bin/python manage.py test staff --
 .venv/bin/ruff check .                         # analyse statique (règles dans pyproject.toml)
 .venv/bin/python manage.py makemigrations --check --dry-run   # échoue si une migration manque
 scripts/check_deploy.sh                        # configuration de production
-.venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh
-.venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
+.venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh scripts/tests/*.sh
+.venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip    # aussi lancé par scripts/build_release.sh
+
+# Scripts d'exploitation (en root ; rien n'est installé sur la machine, tout se passe dans un dossier temporaire)
+sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, administrateur, vérifications
+sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplacés, adaptations gardées
+sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
+scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd
+scripts/tests/test_journal_systeme.sh           # durée maximale du journal système
+sudo scripts/tests/test_signature.sh scripts/tests/test_cles_env.sh scripts/tests/test_retour_et_mise_a_jour.sh
+# avec un PostgreSQL de test (super-utilisateur sans mot de passe) :
+sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/tests/test_restore.sh
+sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/tests/test_sauvegarde_retention.sh
 .venv/bin/coverage run manage.py test --parallel 1 && .venv/bin/coverage report
 ```
 

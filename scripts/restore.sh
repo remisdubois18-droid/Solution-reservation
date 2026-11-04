@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Rendevo — restauration guidée d'une sauvegarde (ENF-08, EF-16).
+# Rendevo — restauration guidée d'une sauvegarde.
 #
 # Deux modes, à choisir explicitement :
 #
@@ -35,9 +35,9 @@
 # Pourquoi neutraliser la file d'e-mails : entre la sauvegarde et l'incident, l'ancien serveur a
 # peut-être déjà envoyé des messages (confirmations, rappels) encore « en attente » dans la
 # sauvegarde. Sans précaution, la base restaurée les enverrait une seconde fois aux familles.
-# La commande neutralize_mail_queue annule ces messages (EF-16).
+# La commande neutralize_mail_queue annule ces messages.
 #
-# Pourquoi une nouvelle échéance (confirmation par e-mail, EF-27) : une réservation confirmée
+# Pourquoi une nouvelle échéance (confirmation par e-mail) : une réservation confirmée
 # après la sauvegarde est de nouveau « en attente » dans la base restaurée, échéance souvent
 # passée. La commande extend_unconfirmed lui donne 24 heures AVANT que les minuteurs repartent ;
 # sinon leur premier passage l'annulerait sans prévenir la famille, qui a reçu la confirmation.
@@ -45,6 +45,7 @@
 # Doit être lancé en root sur le serveur. Prévoyez quelques minutes d'indisponibilité en
 # mode --remplacer.
 # =============================================================================
+# Exigences couvertes (référence interne, non affichée par --aide) : ENF-08, EF-16 (file d'e-mails neutralisée), EF-27 (confirmation par e-mail).
 set -Eeuo pipefail
 umask 077
 
