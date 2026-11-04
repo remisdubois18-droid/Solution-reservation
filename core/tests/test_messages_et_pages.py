@@ -6,6 +6,7 @@ Audit ui-accessibilite#8 : une adresse qui n'accepte qu'un envoi de formulaire, 
 page totalement vide (405) ; l'export complet refusé donnait une ligne de texte brut.
 """
 
+import logging
 import re
 from pathlib import Path
 
@@ -73,6 +74,13 @@ class PageFormulaireSeulementTests(TestCase):
         response = self.client.get(reverse("administration:blocklist_import"))
         self.assertFriendly405(response, "Retour à l&#x27;espace agents")
         self.assertContains(response, 'class="side-nav"', status_code=405)  # menu de l'espace agents gardé
+
+    def test_une_seule_ligne_au_journal(self):
+        """Relecture 1 : la page de remplacement était journalisée une seconde fois par Django."""
+        with self.assertLogs("django.request", logging.WARNING) as logs:
+            self.client.get(reverse("accounts:logout"))
+        self.assertEqual(len(logs.records), 1, logs.output)
+        self.assertIn("Method Not Allowed", logs.output[0])
 
     def test_head_et_autres_methodes_inchanges(self):
         response = self.client.head(reverse("accounts:logout"))

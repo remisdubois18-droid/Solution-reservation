@@ -94,16 +94,20 @@ def de_filter(name):
 
 
 # Mot qui sépare le nom de l'établissement de sa ville : « de », « du », « des », « de la », « d' », « de l' ».
-_BRAND_SEPARATOR = re.compile(r"\s(?:(?:de la|du|des|de)\s+|(?:de l|d)['’]\s*)", re.IGNORECASE)
+# « de l' » est essayé AVANT « de » (relecture 1) : sinon « Conservatoire de l'Allier » donnait la ville « l'Allier ».
+_BRAND_SEPARATOR = re.compile(r"\s(?:(?:de l|d)['’]\s*|(?:de la|du|des|de)\s+)", re.IGNORECASE)
 
 
 @register.filter
 def brand_parts(name):
     """Le nom de l'établissement (Paramètres) découpé pour le logo : (texte principal, ville ou "").
 
-    « Conservatoire de Montluçon » → (« Conservatoire », « Montluçon »), coupé au DERNIER séparateur : « École de
-    musique de Commentry » → (« École de musique », « Commentry »). Sans séparateur, tout le nom va sur la grande
-    ligne. Le logo affichait jusqu'ici un texte écrit en dur (audit ui-accessibilite#12).
+    Séparateurs reconnus : « de la », « du », « des », « de », « de l' » et « d' » (apostrophe droite ou courbe),
+    retirés de la ville. « Conservatoire de Montluçon » → (« Conservatoire », « Montluçon ») ; « Conservatoire de
+    l'Allier » → (« Conservatoire », « Allier ») ; « Conservatoire d'Annecy » → (« Conservatoire », « Annecy »).
+    Coupé au DERNIER séparateur : « École de musique de Commentry » → (« École de musique », « Commentry »). Sans
+    séparateur, tout le nom va sur la grande ligne. Le logo affichait jusqu'ici un texte écrit en dur (audit
+    ui-accessibilite#12).
     """
     name = " ".join(str(name or "").split())
     separators = list(_BRAND_SEPARATOR.finditer(name))

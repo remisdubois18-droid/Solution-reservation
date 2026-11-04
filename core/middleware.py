@@ -282,5 +282,8 @@ class MethodNotAllowedPageMiddleware:
             page = views.method_not_allowed(request)
             if response.has_header("Allow"):
                 page["Allow"] = response["Allow"]
+            # Une seule ligne au journal (relecture 1) : la réponse d'origine est souvent déjà journalisée (décorateur
+            # require_POST) ; sans cette marque, Django journaliserait aussi la nouvelle page.
+            page._has_been_logged = getattr(response, "_has_been_logged", False)
             return page
         return response

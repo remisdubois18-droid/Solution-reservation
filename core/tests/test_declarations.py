@@ -20,6 +20,7 @@ from django.urls import reverse
 
 from core import retention
 from core.models import SiteSettings
+from core.templatetags.resco import brand_parts
 from public.tests.helpers import PublicTestCase
 
 
@@ -190,3 +191,24 @@ class LogoTests(TestCase):
         inner = re.search(r'<a class="brand"[^>]*>(.*?)</a>', self.client.get("/").content.decode(), re.S).group(1)
         self.assertIn("<strong>Conservatoire Henri-Dutilleux</strong>", inner)
         self.assertNotIn("brand-town", inner)
+
+    def test_de_l_apostrophe_retire_de_la_ville(self):
+        """Relecture 1 : « de » était reconnu avant « de l' » ; la ville devenait « l'Allier » (« L'ALLIER »)."""
+        site = SiteSettings.load()
+        site.organization_name = "Conservatoire de l'Allier"
+        site.save()
+        inner = re.search(r'<a class="brand"[^>]*>(.*?)</a>', self.client.get("/").content.decode(), re.S).group(1)
+        self.assertIn("<strong>Conservatoire</strong>", inner)
+        self.assertIn('<span class="brand-town">Allier</span>', inner)
+        cases = {
+            "Conservatoire de l'Allier": ("Conservatoire", "Allier"),
+            "Conservatoire de l’Isle-Adam": ("Conservatoire", "Isle-Adam"),  # apostrophe courbe
+            "Conservatoire d'Agglomération": ("Conservatoire", "Agglomération"),
+            "Conservatoire d’Ussel": ("Conservatoire", "Ussel"),
+            "Conservatoire de Lyon": ("Conservatoire", "Lyon"),  # « de L » sans apostrophe : la ville garde son L
+            "Conservatoire de la Ville de Paris": ("Conservatoire de la Ville", "Paris"),
+            "École de musique de l'agglomération de Montluçon": ("École de musique de l'agglomération", "Montluçon"),
+            "Conservatoire Delille": ("Conservatoire Delille", ""),
+        }
+        for name, expected in cases.items():
+            self.assertEqual(brand_parts(name), expected, name)
