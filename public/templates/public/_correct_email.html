@@ -1,0 +1,28 @@
+{% comment %}
+« Corriger l'adresse e-mail » des pages « merci » (public/views_correction.py). Bloc repliable : il ne gêne pas la
+famille dont l'adresse est juste, et fonctionne sans JavaScript. Variables : booking, correction_form,
+correction_open, correction_notice, correction_notice_ok, embed_token, is_embed.
+{% endcomment %}
+{% if correction_notice %}
+  <div class="{% if correction_notice_ok %}inline-notice{% else %}inline-warning{% endif %}" role="status" tabindex="-1" data-focus-on-load>{{ correction_notice }}</div>
+{% endif %}
+<details class="correct-email"{% if correction_open %} open{% endif %}>
+  <summary>Ce n'est pas la bonne adresse&nbsp;? Corriger l'adresse e-mail</summary>
+  <form method="post" action="{% url 'public:correct_email' %}" class="correct-email-form" novalidate>
+    {% if is_embed %}<input type="hidden" name="r" value="{{ embed_token }}">{% else %}{% csrf_token %}{% endif %}
+    {{ correction_form.version }}
+    <p class="subtle small">L'e-mail sera envoyé de nouveau, à la bonne adresse, avec un nouveau lien personnel. Le lien envoyé à l'ancienne adresse ne fonctionnera plus.</p>
+    <div class="field{% if correction_form.email.errors %} has-error{% endif %}">
+      <label for="{{ correction_form.email.id_for_label }}">{{ correction_form.email.label }}</label>
+      {% if correction_form.email.errors %}<p class="field-error" id="erreur-correction"><span class="sr-only">Erreur&nbsp;: </span>{{ correction_form.email.errors.0 }}</p>{% endif %}
+      <input type="email" name="email" id="{{ correction_form.email.id_for_label }}" value="{{ correction_form.email.value|default_if_none:'' }}" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required{% if correction_form.email.errors %} aria-invalid="true" aria-describedby="erreur-correction"{% endif %}>
+    </div>
+    {% if correction_form.email_suggestion %}
+      <div class="email-check">
+        <button class="button secondary small-button" type="button" data-email-suggestion="{{ correction_form.email_suggestion }}" data-email-target="{{ correction_form.email.id_for_label }}" hidden>Utiliser {{ correction_form.email_suggestion }}</button>
+        <div class="checkbox-row"><label for="{{ correction_form.email_confirmed.id_for_label }}">{{ correction_form.email_confirmed }}<span>{{ correction_form.email_confirmed.label }}</span></label></div>
+      </div>
+    {% endif %}
+    <button class="button secondary" type="submit">Corriger l'adresse et renvoyer l'e-mail</button>
+  </form>
+</details>

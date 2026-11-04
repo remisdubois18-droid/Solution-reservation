@@ -68,7 +68,11 @@ class SuccessPageTests(PublicTestCase):
         session = self.client.session
         session[protection.SESSION_KEY]["at"] -= protection.SESSION_MAX_AGE + 60
         session.save()
-        self.assertEqual(self.client.get("/merci/").status_code, 302)
+        # La page le dit (au lieu de renvoyer sans un mot vers l'accueil, audit ux-familles#3), sans rien montrer.
+        page = self.client.get("/merci/")
+        self.assertContains(page, "Cette page n&#x27;est plus disponible")
+        self.assertNotContains(page, Booking.objects.get().reference)
+        self.assertNotContains(page, "Dupont")
 
     def test_session_alteree(self):
         self.book()
@@ -96,7 +100,9 @@ class SuccessPageTests(PublicTestCase):
         Booking.objects.filter(pk=booking.pk).update(anonymized_at=None)
         self.assertEqual(self.client.get("/merci/").status_code, 200)
         cancel_booking(booking_id=booking.pk, expected_version=None, actor=Actor.family())
-        self.assertEqual(self.client.get("/merci/").status_code, 302)
+        cancelled = self.client.get("/merci/")
+        self.assertContains(cancelled, "Cette réservation est annulée")
+        self.assertNotContains(cancelled, booking.reference)
 
     def test_la_session_garde_la_derniere_reservation_seulement(self):
         self.book()
@@ -163,8 +169,8 @@ class PublicPrivacyTests(PublicTestCase):
         taken = self.client.get(f"/professeur/{self.teacher.pk}/reserver/", {"debut": self.slot(14, 0).isoformat()})
         missing = self.client.get(f"/professeur/{self.teacher.pk}/reserver/", {"debut": self.slot(14, 10).isoformat()})
         self.assertEqual(taken.status_code, missing.status_code)
-        self.assertContains(taken, "Il vient d&#x27;être réservé par une autre personne ou n&#x27;est plus ouvert")
-        self.assertContains(missing, "Il vient d&#x27;être réservé par une autre personne ou n&#x27;est plus ouvert")
+        self.assertContains(taken, "Il vient d&#x27;être réservé ou n&#x27;est plus ouvert")
+        self.assertContains(missing, "Il vient d&#x27;être réservé ou n&#x27;est plus ouvert")
 
     def test_la_confirmation_d_une_famille_n_est_pas_visible_par_une_autre(self):
         self.post_booking(self.slot(15, 0))

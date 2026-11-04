@@ -1578,6 +1578,7 @@ MAIL_KIND_LABELS = {
     "staff_oidc_welcome": "Activation d'un compte Microsoft",
     "teacher_bulk_cancelled": "Annulation en masse (professeur)",
     "family_confirm_request": "Demande de confirmation (famille)",
+    "family_email_changed": "Adresse corrigée par la famille (avis à l'ancienne adresse)",
 }
 
 
@@ -1852,6 +1853,8 @@ EVENT_LABELS = {
     "public_confirmation_resent": "Demande de confirmation renvoyée",
     "booking_confirmation_expired": "Réservations non confirmées annulées",
     "booking_confirmation_extended": "Réservations en attente : nouvelle échéance après une restauration",
+    # Parcours des familles : page « merci » et lien personnel
+    "public_email_corrected": "Adresse e-mail corrigée par la famille (page de réservation)",
 }
 
 DETAIL_LABELS = {

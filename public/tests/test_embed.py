@@ -200,7 +200,10 @@ class EmbedWithoutCookiesTests(PublicTestCase):
         later = timeutils.now().timestamp() + protection.SUCCESS_TOKEN_MAX_AGE + 60
         with mock.patch("django.core.signing.time.time", return_value=later):
             response = self.client.get(location)
-        self.assertRedirects(response, "/integre/", fetch_redirect_response=False)
+        # La page le dit (au lieu de renvoyer sans un mot vers l'accueil), sans rien montrer de la réservation.
+        self.assertContains(response, "Cette page n&#x27;est plus disponible")
+        self.assertNotContains(response, Booking.objects.get().reference)
+        self.assertContains(response, 'href="/integre/"')
 
     def test_le_jeton_ne_donne_acces_qu_a_une_reservation(self):
         self.post_booking()

@@ -95,3 +95,15 @@ Django `core/tests/test_antirobot_js.py` le lance quand Node, Playwright et Chro
 ```bash
 node antirobot.cjs
 ```
+
+## Saisie des familles gardée d'une page à l'autre, sans serveur
+
+`saisie.cjs` essaie le script `public/static/public/form.js` dans Chromium, **sans serveur ni base** : après
+« Changer de créneau », le formulaire du nouveau créneau reprend la saisie ; la réservation enregistrée l'efface ;
+« Réserver pour un autre élève » ne reprend que l'e-mail et le téléphone ; une saisie de plus de 30 minutes n'est pas
+reprise ; le bouton « Utiliser … » d'une adresse mal tapée remplit le champ. Le test Django
+`public/tests/test_saisie_js.py` le lance quand Node, Playwright et Chromium sont installés.
+
+```bash
+node saisie.cjs
+```

@@ -507,12 +507,19 @@ class FlowChecks:
         self.assertEqual((booking.class_name, booking.phone), ("", ""))
 
     def test_balises_html_enregistrees_telles_quelles_et_echappees_a_l_affichage(self):
-        """Pas de nettoyage destructif : le texte est stocké tel quel et Django l'échappe partout."""
-        response = self.post_booking(student_last_name="O'Brien <b>gras</b>", instrument="Piano & <i>voix</i>")
+        """Pas de nettoyage destructif : le texte est stocké tel quel et Django l'échappe partout.
+
+        Le nom de l'élève n'accepte que des lettres et les signes d'un nom (audit securite-applicative#4) : les
+        balises sont essayées dans l'instrument et la classe, saisis librement.
+        """
+        response = self.post_booking(
+            student_last_name="O'Brien", instrument="Piano & <i>voix</i>", class_name="<b>gras</b>"
+        )
         self.assertEqual(response.status_code, 302)
         page = self.client.get(response["Location"])
         self.assertNotContains(page, "<b>gras</b>")
-        self.assertContains(page, "O&#x27;Brien &lt;b&gt;gras&lt;/b&gt;")
+        self.assertContains(page, "O&#x27;Brien")
+        self.assertContains(page, "&lt;b&gt;gras&lt;/b&gt;")
         self.assertNotContains(page, "<i>voix</i>")
 
     # --- Listes d'instruments et de classes ----------------------------------------------------

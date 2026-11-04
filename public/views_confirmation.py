@@ -27,10 +27,23 @@ from django.views.decorators.http import require_POST
 
 from core import security, timeutils
 from core.models import Booking
-from core.services import confirmation
+from core.services import availability, confirmation
 
 from . import protection
-from .views import STEP_DONE, base_context, has_several_teachers, is_embed, show_message, url_for
+from .views import (
+    STEP_DONE,
+    base_context,
+    booking_page_url,
+    correction_context,
+    has_several_teachers,
+    is_embed,
+    page_booking,
+    page_gone,
+    prefill_data,
+    render_booking_page,
+    show_message,
+    url_for,
+)
 
 RESEND_INTERVAL = 2 * 60  # au plus un nouvel envoi toutes les 2 minutes pour une même réservation
 RESEND_IP_LIMIT = 10  # nouveaux envois par heure et par adresse IP
@@ -68,14 +81,43 @@ def pending_booking(booking_id):
     )
 
 
-def check_email_page(request, booking):
-    """Page « Vérifiez votre boîte e-mail » (appelée par public.views.success pour une réservation en attente).
+def rebook_url(request, booking, now):
+    """« Réserver de nouveau » : le formulaire du même créneau s'il est encore libre, sinon les disponibilités."""
+    teacher = booking.teacher
+    if not teacher.active:
+        return url_for(request, "home")
+    if booking.starts_at > now:
+        slot = availability.find_slot(teacher, booking.starts_at, now=now)
+        if slot is not None:
+            return url_for(request, "booking_form", {"debut": slot.iso}, teacher_id=teacher.pk)
+    return url_for(request, "availability", teacher_id=teacher.pk)
 
-    Version intégrée : on reprend le jeton reçu, sans jamais en fabriquer un nouveau ; la page reste donc consultable
-    10 minutes après la réservation, pas davantage (une adresse /integre/merci/?r=… recopiée ailleurs ne peut pas être
-    prolongée par des visites ou des renvois successifs).
+
+def check_email_page(request, booking, *, correction_form=None, status=200):
+    """Page « Vérifiez votre boîte e-mail » (appelée par public.views pour une réservation à confirmer).
+
+    Version intégrée : on reprend le jeton reçu, sans jamais en fabriquer un nouveau (une adresse /integre/merci/?r=…
+    recopiée ailleurs ne peut pas être prolongée par des visites ou des renvois successifs). La page reste
+    consultable jusqu'à l'échéance de confirmation, plus une marge (protection.page_open).
+
+    Échéance passée : la page le dit dès son titre, sans le mode d'emploi de la confirmation, et propose « Réserver
+    de nouveau » (même créneau s'il est encore libre). Si le minuteur n'est pas encore passé, la réservation est
+    annulée tout de suite, comme à l'ouverture du lien personnel, pour que le créneau soit de nouveau réservable.
     """
-    embed_token = request.GET.get("r", "") if is_embed(request) else ""
+    now = timeutils.now()
+    if booking.status == Booking.Status.PENDING and confirmation.is_overdue(booking, now):
+        booking = confirmation.expire_if_overdue(booking_id=booking.pk, now=now)
+    state = confirmation.outcome_of(booking)
+    if state == confirmation.CANCELLED:
+        return show_message(
+            request,
+            200,
+            "Cette réservation est annulée",
+            "Le créneau a été libéré. Vous pouvez choisir un autre créneau quand vous le souhaitez.",
+        )
+    if state == confirmation.ALREADY_CONFIRMED:
+        return render_booking_page(request, booking, correction_form=correction_form, status=status)
+    expired = state == confirmation.EXPIRED
     notice = RESEND_NOTICES.get(request.GET.get("renvoi", ""))
     context = base_context(
         STEP_DONE,
@@ -83,56 +125,62 @@ def check_email_page(request, booking):
         teacher=booking.teacher,
         multiple_teachers=has_several_teachers(),
         deadline=booking.confirm_by,
-        overdue=confirmation.is_overdue(booking, timeutils.now()),
-        resends_left=confirmation.resends_left(booking),
+        overdue=expired,
+        resends_left=0 if expired else confirmation.resends_left(booking),
         notice_ok=bool(notice and notice[0]),
         notice_text=notice[1] if notice else "",
-        embed_token=embed_token,
         new_booking_url=url_for(request, "availability", teacher_id=booking.teacher_id),
+        rebook_url=rebook_url(request, booking, now) if expired else "",
+        prefill=prefill_data(booking, all_fields=expired),
+        **correction_context(request, booking, correction_form),
     )
-    return render(request, "public/check_email.html", context)
+    return render(request, "public/check_email.html", context, status=status)
 
 
-def _back_to_page(request, result):
-    query = {"renvoi": result}
-    if is_embed(request):
-        query["r"] = request.POST.get("r", "")  # le même jeton (voir check_email_page)
-    return HttpResponseRedirect(url_for(request, "success", query))
+def _back_to_page(request, result, token=""):
+    return HttpResponseRedirect(booking_page_url(request, {"renvoi": result}, token))
 
 
 def _resend(request):
-    if is_embed(request):
-        if not protection.same_origin_post(request):
-            protection.log_throttled(request, "public_origin_refused")
-            return show_message(request, 403, "Envoi refusé", "Cette demande ne provient pas de ce service.")
-        booking_id = protection.read_success_token(request.POST.get("r"))
-    else:
-        booking_id = protection.recall_from_session(request)
-    booking = pending_booking(booking_id)
+    token = request.POST.get("r", "")
+    if is_embed(request) and not protection.same_origin_post(request):
+        protection.log_throttled(request, "public_origin_refused")
+        return show_message(request, 403, "Envoi refusé", "Cette demande ne provient pas de ce service.")
+    booking, gone = page_booking(request, token)
+    if gone:
+        # Page restée ouverte trop longtemps : on le dit, au lieu de renvoyer sans un mot vers l'accueil.
+        return page_gone(request)
     if booking is None:
-        # Réservation confirmée, annulée ou page trop ancienne : la page « merci » sait quoi afficher.
         return redirect(url_for(request, "home"))
+    if booking.status != Booking.Status.PENDING:
+        # Réservation confirmée ou annulée entre-temps : la page « merci » explique où elle en est.
+        return HttpResponseRedirect(booking_page_url(request, token=token))
     if not security.allow(f"public:resend:ip:{protection._ip(request)}", RESEND_IP_LIMIT, RESEND_IP_WINDOW):
         protection.log_throttled(request, "public_rate_limited", scope="nouvel_envoi")
-        return _back_to_page(request, "limite")
+        return _back_to_page(request, "limite", token)
     now = timeutils.now()
     # Plus aucun envoi possible pour cette réservation (maximum atteint ou échéance passée) : refus sans rien compter.
     if confirmation.resends_left(booking) == 0 or confirmation.is_overdue(booking, now):
-        return _back_to_page(request, "limite")
+        return _back_to_page(request, "limite", token)
     # Le premier e-mail vient de partir à la réservation : même délai avant le premier nouvel envoi.
     too_soon = (now - booking.created_at).total_seconds() < RESEND_INTERVAL
     if too_soon or not security.allow(f"public:resend:booking:{booking.pk}", 1, RESEND_INTERVAL):
-        return _back_to_page(request, "attendre")
+        return _back_to_page(request, "attendre", token)
     # Par adresse destinataire, toutes réservations confondues : on n'inonde pas la boîte d'un tiers dont l'adresse
     # aurait été saisie plusieurs fois (l'empreinte seule sert de clé, jamais l'adresse). En dernier : seuls les
     # envois réels entament ce compteur (voir l'ordre des contrôles en tête du module).
-    recipient = hashlib.sha256(booking.email.encode("utf-8")).hexdigest()[:32]
-    if not security.allow(f"public:resend:to:{recipient}", RESEND_RECIPIENT_LIMIT, RESEND_RECIPIENT_WINDOW):
-        return _back_to_page(request, "limite")
+    if not recipient_allowed(booking.email):
+        return _back_to_page(request, "limite", token)
     if not confirmation.resend_request(booking_id=booking.pk, now=now):
-        return _back_to_page(request, "limite")
+        return _back_to_page(request, "limite", token)
     security.log_event("public_confirmation_resent", request, booking=booking.pk)
-    return _back_to_page(request, "ok")
+    return _back_to_page(request, "ok", token)
+
+
+def recipient_allowed(address):
+    """Compteur des envois vers une même adresse (24 heures, toutes réservations et corrections confondues)."""
+    recipient = hashlib.sha256(address.encode("utf-8")).hexdigest()[:32]
+    return security.allow(f"public:resend:to:{recipient}", RESEND_RECIPIENT_LIMIT, RESEND_RECIPIENT_WINDOW)
 
 
 _resend_with_csrf = csrf_protect(_resend)

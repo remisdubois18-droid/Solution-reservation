@@ -65,6 +65,13 @@ class LimitReached(BookingError):
     message = "Le nombre maximal de rendez-vous à venir pour cette adresse e-mail est atteint."
 
 
+class CorrectionRefused(BookingError):
+    """La famille a déjà corrigé l'adresse le nombre de fois permis (voir correct_family_email)."""
+
+    code = "correction_refused"
+    message = "L'adresse ne peut plus être corrigée en ligne. Contactez le conservatoire."
+
+
 class AddressBlocked(BookingError):
     """Adresse ou domaine de la liste de blocage (EF-24). Le message ne dit pas que l'adresse est bloquée."""
 
@@ -565,6 +572,81 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
             tokens.issue_link(booking)
             _family_email_or_confirmation_request("family_confirmation", booking, f"v{booking.version}")
         return booking, diff
+
+
+# Corrections d'adresse permises à la famille pour une même réservation (page « merci »).
+MAX_FAMILY_EMAIL_CORRECTIONS = 2
+
+
+def correct_family_email(*, booking_id, expected_version, new_email, now=None):
+    """La famille corrige l'adresse e-mail mal tapée, depuis la page « merci » (audit ux-familles#2).
+
+    Renvoie (booking, changed). La page « merci » n'est consultable que par le navigateur qui vient de réserver
+    (session ou jeton signé et court), pendant quelques minutes : c'est la même personne qui a saisi l'adresse.
+    - Mêmes refus qu'une réservation : liste de blocage, plafond de rendez-vous à venir par adresse (s'il est réglé).
+    - Au plus MAX_FAMILY_EMAIL_CORRECTIONS corrections par réservation (compte durable, dans l'historique).
+    - Les e-mails pas encore partis vers l'ancienne adresse sont retirés ; l'ancien lien personnel est révoqué ; la
+      nouvelle adresse reçoit la confirmation (ou la demande de confirmation) avec un nouveau lien (update_booking).
+    - L'ancienne adresse reçoit un court avis, sans nom ni horaire : si quelqu'un d'autre a changé l'adresse depuis
+      un ordinateur partagé, la famille le saura et pourra appeler le conservatoire.
+    """
+    now = now or timeutils.now()
+    actor = Actor.family()
+    new_email = blocklist.normalize_email(new_email)
+    _check_blocklist(new_email, actor)
+    with transaction.atomic():
+        booking = _lock(booking_id)
+        _check_version(booking, expected_version)
+        if (
+            booking.status not in Booking.UPCOMING_STATUSES
+            or booking.anonymized_at
+            or booking.source != Booking.Source.PUBLIC
+            or booking.starts_at <= now
+        ):
+            raise InvalidStatus()
+        old_email = booking.email
+        if new_email == old_email:
+            return booking, False
+        done = BookingEvent.objects.filter(
+            booking=booking, action=BookingEvent.Action.UPDATED, actor_type=BookingEvent.ActorType.FAMILY
+        ).count()
+        if done >= MAX_FAMILY_EMAIL_CORRECTIONS:
+            raise CorrectionRefused()
+        settings = SiteSettings.load()
+        if settings.max_active_bookings_per_email:
+            active = (
+                Booking.objects.filter(email=new_email, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now)
+                .exclude(pk=booking.pk)
+                .count()
+            )
+            if active >= settings.max_active_bookings_per_email:
+                raise LimitReached()
+        OutboundEmail.objects.filter(
+            booking=booking, status=OutboundEmail.Status.PENDING, to_address=old_email
+        ).exclude(kind__startswith="teacher_").update(
+            status=OutboundEmail.Status.CANCELLED, last_error="Adresse corrigée par la famille"
+        )
+        booking, _ = update_booking(
+            booking_id=booking.pk,
+            expected_version=booking.version,
+            actor=actor,
+            changes={"email": new_email},
+            allow_contacts=True,
+        )
+        mail.enqueue(
+            "family_email_changed",
+            old_email,
+            mail.booking_context(booking, masked_email=_mask_email(new_email)),
+            f"family_email_changed:{booking.pk}:v{booking.version}",
+            booking=booking,
+        )
+        return booking, True
+
+
+def _mask_email(address):
+    """« lea.martin@exemple.fr » → « l***@exemple.fr » : l'ancienne adresse reconnaît le domaine, pas la personne."""
+    local, _, domain = address.rpartition("@")
+    return f"{local[:1]}***@{domain}"
 
 
 def set_attendance(*, booking_id, expected_version, actor, status, now=None):

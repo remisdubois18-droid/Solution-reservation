@@ -30,7 +30,7 @@ from core.services import availability as availability_service
 from core.services.booking import AddressBlocked, BookingError, LimitReached, SlotUnavailable, create_booking
 
 from . import planning, protection
-from .forms import BookingForm
+from .forms import BookingForm, EmailCorrectionForm
 
 # Nom du champ piège (honeypot) : invisible pour les familles, rempli par les robots.
 HONEYPOT_FIELD = "site_web"
@@ -41,15 +41,22 @@ STEP_TEACHER, STEP_SLOT, STEP_STUDENT, STEP_DONE = range(4)
 # Messages affichés en haut du formulaire quand la réservation n'a pas abouti.
 # "contact" = afficher aussi les coordonnées du conservatoire.
 # \u00a0 est l'espace insécable : en français, elle évite qu'un deux-points se retrouve seul en début de ligne.
+# « Réservé » sans dire par qui : la famille peut être celle qui l'occupe déjà (même créneau réservé une seconde fois
+# avec une adresse corrigée). Ce cas, reconnu par la session, a son propre message (NOTICE_SLOT_YOURS).
 NOTICE_SLOT_TAKEN = {
     "title": "Ce créneau n'est plus disponible",
-    "text": "Il vient d'être réservé par une autre personne ou n'est plus ouvert. "
+    "text": "Il vient d'être réservé ou n'est plus ouvert. "
     "Vos informations sont conservées\u00a0: choisissez un autre créneau ci-dessous.",
 }
 NOTICE_SLOT_TAKEN_NO_ALTERNATIVE = {
     "title": "Ce créneau n'est plus disponible",
-    "text": "Il vient d'être réservé par une autre personne ou n'est plus ouvert, et aucun autre créneau n'est "
+    "text": "Il vient d'être réservé ou n'est plus ouvert, et aucun autre créneau n'est "
     "libre prochainement pour ce professeur. Aucune réservation n'a été enregistrée.",
+}
+NOTICE_SLOT_YOURS = {
+    "title": "Vous avez déjà réservé ce créneau",
+    "text": "Votre réservation de ce créneau est bien enregistrée. Ouvrez-la pour la vérifier\u00a0: vous pourrez "
+    "y corriger l'adresse e-mail si elle est fausse. Pour un autre élève, choisissez un autre créneau ci-dessous.",
 }
 # Preuve anti-robot absente, périmée ou déjà utilisée : le plus souvent, une page restée ouverte longtemps. Le texte
 # dit quoi faire, sans jargon ; le cas « navigateur sans JavaScript » est expliqué dans le formulaire (<noscript>).
@@ -321,6 +328,8 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
         slot = availability_service.find_slot(teacher, starts_at, settings=site_settings)
         if slot is None:
             lost_start, notice = starts_at, NOTICE_SLOT_TAKEN
+    if lost_start is not None and notice is NOTICE_SLOT_TAKEN and _own_recent_booking(request, teacher, lost_start):
+        notice = {**NOTICE_SLOT_YOURS, "link": {"url": url_for(request, "success"), "label": "Voir ma réservation"}}
     today, last_day = booking_period(site_settings)
 
     alternatives = []
@@ -359,6 +368,23 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
     # « same-origin » ; on le répète ici volontairement pour que cette page ne dépende pas d'un réglage global.
     response["Referrer-Policy"] = "same-origin"
     return response
+
+
+def _own_recent_booking(request, teacher, starts_at):
+    """Vrai si le créneau est occupé par la réservation que CETTE session vient de faire (page autonome).
+
+    Sans cela, la famille qui réserve de nouveau son créneau (par exemple avec l'adresse corrigée) lisait qu'il
+    venait d'être pris par quelqu'un d'autre. La version intégrée n'a pas de session : message habituel.
+    """
+    if is_embed(request):
+        return False
+    booking_id = protection.recall_from_session(request)
+    if booking_id is None:
+        return False
+    booking = Booking.objects.filter(
+        pk=booking_id, teacher=teacher, source=Booking.Source.PUBLIC, status__in=Booking.UPCOMING_STATUSES
+    ).first()
+    return booking is not None and booking.starts_at.timestamp() == starts_at.timestamp()
 
 
 def _show_booking_form(request, teacher):
@@ -535,36 +561,138 @@ def booking_form(request, teacher_id):
 # ---------------------------------------------------------------------------
 
 
-@never_cache
-@require_safe
-def success(request):
-    """Page « merci ». La réservation est retrouvée par la session (page autonome) ou par un jeton signé
-    et court (version intégrable) : jamais par sa référence, que n'importe qui pourrait essayer de deviner.
+# Retour d'une correction d'adresse, passé dans l'adresse de la page (paramètre « adresse ») : pas de message en
+# session, la version intégrable n'a pas de cookie. (réussite ?, texte) ; annoncés par role="status".
+EMAIL_CORRECTION_NOTICES = {
+    "corrigee": (
+        True,
+        "L'adresse a été corrigée. Un nouvel e-mail vient d'être envoyé à l'adresse ci-dessus\u00a0; il peut mettre "
+        "quelques minutes à arriver.",
+    ),
+    "limite": (
+        False,
+        "Vous ne pouvez plus corriger l'adresse en ligne. Contactez le conservatoire en indiquant la référence de la "
+        "réservation.",
+    ),
+    "conflit": (
+        False,
+        "La réservation a changé entre-temps. Vérifiez l'adresse affichée ci-dessus, puis recommencez si besoin.",
+    ),
+    "impossible": (False, "Cette adresse ne peut pas être utilisée en ligne. Contactez le conservatoire."),
+}
+
+
+def page_booking(request, token=None):
+    """Réservation de la page « merci » : (réservation, page_expirée).
+
+    - (réservation, False) : la page est consultable ;
+    - (None, True) : la famille a bien réservé depuis ce navigateur, mais la page n'est plus consultable : on le lui
+      dit (au lieu de la renvoyer sans un mot vers l'accueil) ;
+    - (None, False) : rien ne correspond (aucune réservation dans la session, jeton absent ou falsifié…).
+    La réservation est retrouvée par la session (page autonome) ou par un jeton signé (version intégrable) : jamais
+    par sa référence, que n'importe qui pourrait essayer de deviner.
     """
     if is_embed(request):
-        booking_id = protection.read_success_token(request.GET.get("r"))
+        entry, window = protection.success_token_entry(token), protection.SUCCESS_TOKEN_MAX_AGE
     else:
-        booking_id = protection.recall_from_session(request)
-    booking = None
-    if booking_id is not None:
-        booking = (
-            Booking.objects.select_related("teacher")
-            .filter(pk=booking_id, source=Booking.Source.PUBLIC, anonymized_at__isnull=True)
-            .exclude(status=Booking.Status.CANCELLED)
-            .first()
-        )
+        entry, window = protection.session_entry(request), protection.SESSION_MAX_AGE
+    if entry is None:
+        return None, False
+    booking_id, since = entry
+    booking = (
+        Booking.objects.select_related("teacher")
+        .filter(pk=booking_id, source=Booking.Source.PUBLIC, anonymized_at__isnull=True)
+        .first()
+    )
     if booking is None:
-        return redirect(url_for(request, "home"))
-    if booking.status == Booking.Status.PENDING:
+        return None, False
+    if not protection.page_open(since, window, booking):
+        return None, True
+    return booking, False
+
+
+def page_gone(request):
+    """La page « merci » (ou « Vérifiez votre boîte e-mail ») n'est plus consultable : on explique quoi faire."""
+    return show_message(
+        request,
+        200,
+        "Cette page n'est plus disponible",
+        "Le récapitulatif d'une réservation ne reste affiché que peu de temps. Si vous avez réservé, l'e-mail reçu "
+        "contient toutes les informations et votre lien personnel\u00a0; pensez à regarder dans vos courriers "
+        "indésirables. Vous ne le trouvez pas\u00a0? Contactez le conservatoire.",
+    )
+
+
+def booking_page_url(request, query=None, token=""):
+    """Adresse de la page « merci » ; dans la version intégrée, avec le même jeton (jamais un nouveau)."""
+    query = dict(query or {})
+    if is_embed(request):
+        query["r"] = token
+    return url_for(request, "success", query or None)
+
+
+def prefill_data(booking, *, all_fields=False):
+    """Valeurs reprises par form.js après « Réserver pour un autre élève » (coordonnées seulement) ou « Réserver de
+    nouveau » (toute la saisie) : la famille n'a pas à tout retaper."""
+    data = {"email": booking.email, "phone": booking.phone}
+    if all_fields:
+        data.update(
+            student_last_name=booking.student_last_name,
+            student_first_name=booking.student_first_name,
+            instrument=booking.instrument,
+            class_name=booking.class_name,
+        )
+    return data
+
+
+def correction_context(request, booking, correction_form=None):
+    """Contexte commun du formulaire « Corriger l'adresse e-mail » des pages « merci »."""
+    notice = EMAIL_CORRECTION_NOTICES.get(request.GET.get("adresse", ""))
+    return {
+        "correction_form": correction_form or EmailCorrectionForm(initial={"version": booking.version}),
+        "correction_open": correction_form is not None,
+        "correction_notice_ok": bool(notice and notice[0]),
+        "correction_notice": notice[1] if notice else "",
+        "embed_token": (request.POST if request.method == "POST" else request.GET).get("r", "")
+        if is_embed(request)
+        else "",
+    }
+
+
+def render_booking_page(request, booking, *, correction_form=None, status=200):
+    """Page « merci » d'une réservation à venir : enregistrée, à confirmer, ou délai de confirmation dépassé."""
+    if booking.status == Booking.Status.PENDING or booking.never_confirmed:
         # Confirmation par e-mail exigée : « Vérifiez votre boîte e-mail » (import ici : ce module importe celui-ci).
         from .views_confirmation import check_email_page
 
-        return check_email_page(request, booking)
+        return check_email_page(request, booking, correction_form=correction_form, status=status)
     context = base_context(
         STEP_DONE,
         booking=booking,
         teacher=booking.teacher,
         multiple_teachers=has_several_teachers(),
         new_booking_url=url_for(request, "availability", teacher_id=booking.teacher_id),
+        prefill=prefill_data(booking),
+        **correction_context(request, booking, correction_form),
     )
-    return render(request, "public/success.html", context)
+    return render(request, "public/success.html", context, status=status)
+
+
+@never_cache
+@require_safe
+def success(request):
+    """Page « merci » (voir page_booking pour la façon dont la réservation est retrouvée)."""
+    booking, gone = page_booking(request, request.GET.get("r"))
+    if gone:
+        return page_gone(request)
+    if booking is None:
+        return redirect(url_for(request, "home"))
+    if booking.status == Booking.Status.CANCELLED and not booking.never_confirmed:
+        # Annulée depuis la réservation (par la famille avec son lien, ou par le conservatoire).
+        return show_message(
+            request,
+            200,
+            "Cette réservation est annulée",
+            "Le créneau a été libéré. Vous pouvez choisir un autre créneau quand vous le souhaitez.",
+        )
+    return render_booking_page(request, booking)

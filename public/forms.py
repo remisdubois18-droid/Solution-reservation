@@ -1,50 +1,60 @@
-"""Formulaire de réservation de la famille (informations de l'élève)."""
+"""Formulaire de réservation de la famille (informations de l'élève).
 
-import re
-import unicodedata
+Les règles de saisie sont dans core/validators.py, communes avec le formulaire des agents. Les noms ci-dessous
+(OneLineField, FORMULA_STARTS, PHONE_ALLOWED…) restent importables depuis ce module comme avant.
+"""
 
 from django import forms
 from django.core.exceptions import ValidationError
 
 from core.models import Instrument, SchoolClass
 from core.services.booking import StudentInput
+from core.validators import (  # noqa: F401 (noms réexportés : anciens chemins d'import)
+    EMAIL_ERROR,
+    FORBIDDEN_CATEGORIES,
+    FORMULA_STARTS,
+    PHONE_ALLOWED,
+    PHONE_MAX_DIGITS,
+    PHONE_MIN_DIGITS,
+    OneLineField,
+    check_no_contact_details,
+    check_person_name,
+    clean_email_address,
+    clean_phone,
+    suggest_email,
+)
 
-# Catégories Unicode refusées dans un texte d'une ligne : caractères de contrôle
-# (retour à la ligne, tabulation…), de mise en forme invisibles (espace de
-# largeur nulle…), séparateurs de ligne et caractères non attribués.
-FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
-
-# Un tableur interprète une cellule qui commence par l'un de ces signes comme
-# une formule. Aucun nom, instrument ou classe légitime n'y ressemble : on les
-# refuse pour protéger les agents qui exporteront les données (EF-22).
-FORMULA_STARTS = "=+-@"
-
-PHONE_ALLOWED = re.compile(r"[0-9+()./ -]+")
-PHONE_MIN_DIGITS = 6
-PHONE_MAX_DIGITS = 15
-
-
-class OneLineField(forms.CharField):
-    """Champ texte d'une ligne : sans caractères de contrôle, espaces superflus retirés."""
-
-    def __init__(self, *args, allow_formula_start=False, **kwargs):
-        self.allow_formula_start = allow_formula_start
-        super().__init__(*args, **kwargs)
-
-    def to_python(self, value):
-        text = super().to_python(value)  # retire déjà les espaces en début et en fin
-        if not text:
-            return text
-        if any(unicodedata.category(char) in FORBIDDEN_CATEGORIES for char in text):
-            raise ValidationError("Ce champ contient un caractère non autorisé.", code="forbidden_character")
-        # Les espaces multiples (et les espaces insécables) deviennent une seule espace.
-        text = " ".join(text.split())
-        if not self.allow_formula_start and text[0] in FORMULA_STARTS:
-            raise ValidationError("Ce champ ne peut pas commencer par = + - ou @.", code="formula_start")
-        return text
+EMAIL_CONFIRM_LABEL = "Mon adresse e-mail est correcte, je la garde"
 
 
-class BookingForm(forms.Form):
+def email_typo_message(suggestion):
+    return (
+        f"Vérifiez l'adresse\u00a0: vouliez-vous écrire {suggestion}\u00a0? Corrigez-la, ou cochez "
+        f"«\u00a0{EMAIL_CONFIRM_LABEL}\u00a0» juste en dessous."
+    )
+
+
+class EmailTypoMixin:
+    """Avertissement (non bloquant) quand le domaine de l'adresse ressemble à une faute de frappe (« gmial.com »).
+
+    Une adresse mal tapée est acceptée, et la famille ne reçoit ni son lien ni les rappels. Le formulaire propose
+    donc l'adresse sans doute voulue ; la famille la corrige, ou coche « Mon adresse e-mail est correcte » pour
+    garder la sienne. `email_suggestion` vaut l'adresse proposée (pour le gabarit), sinon "".
+    """
+
+    email_suggestion = ""
+
+    def check_email_typo(self):
+        email = self.cleaned_data.get("email")
+        if not email or self.cleaned_data.get("email_confirmed"):
+            return
+        suggestion = suggest_email(email)
+        if suggestion:
+            self.email_suggestion = suggestion
+            self.add_error("email", ValidationError(email_typo_message(suggestion), code="typo"))
+
+
+class BookingForm(EmailTypoMixin, forms.Form):
     """Informations de l'élève (EF-03).
 
     Instrument et classe sont des listes déroulantes alimentées par les
@@ -71,10 +81,12 @@ class BookingForm(forms.Form):
         "Une même adresse peut servir pour plusieurs enfants.",
         error_messages={
             "required": "Indiquez une adresse e-mail pour recevoir la confirmation.",
-            "invalid": "Saisissez une adresse e-mail valide, par exemple prenom.nom@exemple.fr.",
+            "invalid": EMAIL_ERROR,
         },
         widget=forms.EmailInput(attrs={"autocomplete": "email", "autocapitalize": "off", "spellcheck": "false"}),
     )
+    # Affichée seulement quand l'adresse ressemble à une faute de frappe (voir EmailTypoMixin).
+    email_confirmed = forms.BooleanField(label=EMAIL_CONFIRM_LABEL, required=False)
     # Saisie libre, remplacée par une liste déroulante si l'administrateur a défini des instruments.
     instrument = OneLineField(
         label="Instrument",
@@ -114,25 +126,36 @@ class BookingForm(forms.Form):
 
     # --- Contrôles propres à chaque champ ------------------------------------
 
+    def clean_student_last_name(self):
+        return check_person_name(self.cleaned_data["student_last_name"])
+
+    def clean_student_first_name(self):
+        return check_person_name(self.cleaned_data["student_first_name"])
+
+    def _free_text(self, name):
+        """Valeur d'un champ instrument ou classe ; en saisie libre (sans liste de l'administrateur), ni lien ni
+        coordonnées, car elle est recopiée dans les e-mails."""
+        value = self.cleaned_data.get(name, "")
+        if isinstance(self.fields[name], OneLineField):
+            check_no_contact_details(value)
+        return value
+
+    def clean_instrument(self):
+        return self._free_text("instrument")
+
+    def clean_class_name(self):
+        return self._free_text("class_name")
+
     def clean_email(self):
-        email = self.cleaned_data["email"]
-        domain = email.rpartition("@")[2]
-        # « nom@localhost » est syntaxiquement valide mais ne peut pas recevoir de courrier sur Internet.
-        if "." not in domain or email[0] in FORMULA_STARTS:
-            raise ValidationError(self.fields["email"].error_messages["invalid"], code="invalid")
-        return email
+        return clean_email_address(self.cleaned_data["email"], self.fields["email"].error_messages["invalid"])
 
     def clean_phone(self):
-        phone = " ".join(self.cleaned_data["phone"].split())
-        if not phone:
-            return ""
-        digits = sum(1 for char in phone if char in "0123456789")
-        if not PHONE_ALLOWED.fullmatch(phone) or not PHONE_MIN_DIGITS <= digits <= PHONE_MAX_DIGITS:
-            raise ValidationError(
-                "Saisissez un numéro de téléphone valide (chiffres, espaces et les signes + . - ( ) uniquement).",
-                code="invalid",
-            )
-        return phone
+        return clean_phone(self.cleaned_data["phone"])
+
+    def clean(self):
+        cleaned = super().clean()
+        self.check_email_typo()
+        return cleaned
 
     # --- Accessibilité --------------------------------------------------------
 
@@ -173,3 +196,24 @@ class BookingForm(forms.Form):
             class_name=data.get("class_name", ""),
             phone=data.get("phone", ""),
         )
+
+
+class EmailCorrectionForm(EmailTypoMixin, forms.Form):
+    """« Corriger l'adresse e-mail » des pages « merci » : mêmes règles que l'adresse du formulaire de réservation."""
+
+    email = forms.EmailField(
+        label="Adresse e-mail correcte",
+        max_length=254,
+        error_messages={"required": "Indiquez l'adresse e-mail correcte.", "invalid": EMAIL_ERROR},
+        widget=forms.EmailInput(attrs={"autocomplete": "email", "autocapitalize": "off", "spellcheck": "false"}),
+    )
+    email_confirmed = forms.BooleanField(label=EMAIL_CONFIRM_LABEL, required=False)
+    version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+
+    def clean_email(self):
+        return clean_email_address(self.cleaned_data["email"], self.fields["email"].error_messages["invalid"])
+
+    def clean(self):
+        cleaned = super().clean()
+        self.check_email_typo()
+        return cleaned

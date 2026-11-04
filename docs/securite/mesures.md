@@ -118,6 +118,7 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 | Application, tentatives de réservation | 20 / heure / adresse | message, journal |
 | Application, ouverture de lien personnel | 60 / 10 min / adresse ; liens invalides : 8 / 10 min / adresse ; modifications par lien : 20 / heure (la confirmation d'une réservation compte comme une modification) | message, journal |
 | Application, nouvel envoi de la demande de confirmation (EF-27, si activée) | 1 envoi toutes les 2 minutes par réservation (premier compris), 10 demandes / heure / adresse IP, 5 nouveaux envois / 24 h / adresse e-mail destinataire (toutes réservations confondues ; seuls les envois réels comptent, pas les demandes refusées), **3 au total** par réservation | message, journal |
+| Application, correction de l'adresse e-mail depuis la page « merci » | seulement pendant que la page est consultable, par le navigateur qui vient de réserver (session, ou jeton signé de la version intégrée) ; 10 demandes / heure / adresse IP ; même compteur par adresse destinataire que le nouvel envoi (5 / 24 h) ; **2 corrections au plus** par réservation ; liste de blocage et plafond par adresse appliqués ; l'ancienne adresse reçoit un court avis sans nom ni horaire, son lien personnel est révoqué | message, journal |
 | Application, défi anti-robot | 120 / 10 min / adresse (les adresses IPv6 sont regroupées par bloc /64, aussi dans nginx) | 429 |
 | Application, agents | 120 écritures et 30 créations / 10 min / compte ; 10 annulations en masse / 10 min / compte (500 rendez-vous au plus chacune), au plus 1 000 rendez-vous annulés et 300 familles prévenues par heure et par compte ; 30 actions de messagerie / heure (administration) | message, journal |
 | Annuaire : nginx, pages de connexion | la limite « connexion (POST) » ci-dessus s'applique aussi à `/gestion/connexion-annuaire` et à sa page d'activation (même préfixe, limite inchangée ; seul le masquage des jetons a reçu cette nouvelle adresse) | 429 |
@@ -128,8 +129,18 @@ Légende de l'état : **F** = fait ; **P** = partiel ; la colonne « Où » renv
 
 Les adresses sont les **adresses réelles** des visiteurs (en-tête `X-Forwarded-For` reçu d'un proxy de confiance
 seulement, `RESCO_TRUSTED_PROXIES`). **Anti-robot invisible** (preuve de travail au format ALTCHA, sans service
-tiers) : le serveur propose un défi signé (valable 20 minutes, **usage unique**), le navigateur le résout en
-arrière-plan ; **champ piège** invisible ; pas de quota par e-mail ni de délai minimal (décisions du 15/10/2026).
+tiers) : le serveur propose un défi signé (valable 20 minutes, **usage unique** ; la signature couvre le sel, où
+est écrite l'échéance, et une échéance plus lointaine que 20 minutes est refusée), le navigateur le résout en
+arrière-plan (et en redemande un si le formulaire est resté ouvert plus de 15 minutes) ; **champ piège** invisible ;
+pas de quota par e-mail ni de délai minimal (décisions du 15/10/2026).
+
+**Texte saisi recopié dans les e-mails** : le nom et le prénom de l'élève apparaissent dans la confirmation envoyée à
+l'adresse saisie (qui peut être celle d'un tiers) et dans l'e-mail du professeur. Le formulaire des familles n'y
+accepte que des lettres (toutes langues, accents compris) et les signes d'un nom (espace, apostrophe, tiret, point
+d'abréviation…) : ni chiffre, ni adresse web, ni adresse e-mail. L'instrument et la classe saisis librement refusent
+les adresses web, les adresses e-mail et les numéros de téléphone. Le service ne peut donc pas servir à envoyer, au
+nom du conservatoire, un lien ou un numéro choisi par un inconnu (`core/validators.py`, règles communes aux familles
+et aux agents ; les agents ne sont jamais plus contraints que les familles).
 Valeurs des limites propres à l'annuaire : [annuaire-ldap.md, §6.3](../exploitation/annuaire-ldap.md#63-limites-de-débit-et-verrouillages-communs-avec-la-page-locale).
 
 **Après une attaque** (EF-23, EF-24) : un gestionnaire ou l'administrateur retrouve les réservations parasites

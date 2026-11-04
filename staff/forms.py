@@ -8,7 +8,6 @@ la valeur par défaut est utilisée.
 
 import datetime as dt
 import re
-import unicodedata
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -18,14 +17,18 @@ from core.models import Booking, Instrument, SchoolClass
 from core.services import blocklist
 from core.services.booking import EDITABLE_FIELDS
 
-# Catégories Unicode refusées dans un texte d'une ligne : contrôle (retour à la ligne, tabulation…),
-# mise en forme invisible, séparateurs de ligne et caractères non attribués.
-FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
-# Un tableur interprète une cellule qui commence par l'un de ces signes comme une formule (export, EF-22).
-FORMULA_STARTS = "=+-@"
-PHONE_ALLOWED = re.compile(r"[0-9+()./ -]+")
-PHONE_MIN_DIGITS = 6
-PHONE_MAX_DIGITS = 15
+# Règles de saisie communes avec le formulaire des familles (une seule copie, core/validators.py). Les noms restent
+# importables depuis ce module comme avant.
+from core.validators import (  # noqa: F401 (noms réexportés : anciens chemins d'import)
+    FORBIDDEN_CATEGORIES,
+    FORMULA_STARTS,
+    PHONE_ALLOWED,
+    PHONE_MAX_DIGITS,
+    PHONE_MIN_DIGITS,
+    OneLineField,
+    clean_email_address,
+    clean_phone,
+)
 
 # Les dates des filtres restent dans une plage raisonnable (évite les dépassements de calcul).
 MIN_DATE = dt.date(2000, 1, 1)
@@ -62,21 +65,6 @@ class ErrorSummaryMixin:
                     # Champ caché invalide (formulaire modifié ou périmé) : rien à corriger, on le dit simplement.
                     entries.append(("", "", HIDDEN_FIELD_ERROR))
         return entries
-
-
-class OneLineField(forms.CharField):
-    """Champ texte d'une ligne : sans caractères de contrôle, espaces superflus retirés."""
-
-    def to_python(self, value):
-        text = super().to_python(value)  # retire déjà les espaces en début et en fin
-        if not text:
-            return text
-        if any(unicodedata.category(char) in FORBIDDEN_CATEGORIES for char in text):
-            raise ValidationError("Ce champ contient un caractère non autorisé.", code="forbidden_character")
-        text = " ".join(text.split())
-        if text[0] in FORMULA_STARTS:
-            raise ValidationError("Ce champ ne peut pas commencer par = + - ou @.", code="formula_start")
-        return text
 
 
 class StrictCheckbox(forms.CheckboxInput):
@@ -262,26 +250,12 @@ class StudentForm(ErrorSummaryMixin, forms.Form):
         )
 
     def clean_email(self):
-        email = self.cleaned_data["email"]
-        domain = email.rpartition("@")[2]
-        # « nom@localhost » est valide mais ne peut pas recevoir de courrier sur Internet.
-        if "." not in domain or email[0] in FORMULA_STARTS:
-            raise ValidationError(self.fields["email"].error_messages["invalid"], code="invalid")
-        return email
+        # Même règle que le formulaire des familles (core/validators.py).
+        return clean_email_address(self.cleaned_data["email"], self.fields["email"].error_messages["invalid"])
 
     def clean_phone(self):
-        phone = " ".join(self.cleaned_data["phone"].split())
-        if not phone:
-            return ""
-        digits = sum(1 for char in phone if char in "0123456789")
-        if not PHONE_ALLOWED.fullmatch(phone) or not PHONE_MIN_DIGITS <= digits <= PHONE_MAX_DIGITS:
-            raise ValidationError(
-                "Saisissez un numéro de téléphone valide (chiffres, espaces et les signes + . - ( ) uniquement).",
-                code="invalid",
-            )
-        if phone[0] in FORMULA_STARTS and phone[0] != "+":
-            raise ValidationError("Saisissez un numéro de téléphone valide.", code="invalid")
-        return phone
+        # Même règle que le formulaire des familles : un numéro qu'une famille a pu enregistrer passe toujours ici.
+        return clean_phone(self.cleaned_data["phone"])
 
     def student_values(self):
         """Valeurs validées des champs de l'élève présents dans le formulaire (clés = champs de Booking)."""

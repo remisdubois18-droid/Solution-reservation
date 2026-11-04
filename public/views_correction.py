@@ -1,0 +1,96 @@
+"""« Corriger l'adresse e-mail » depuis la page « merci » (audit ux-familles#2).
+
+Une adresse mal tapée (« parent@gmial.con ») était acceptée et ne pouvait plus être corrigée en ligne : la famille
+ne recevait ni son lien personnel ni les rappels, et le créneau restait occupé. La page « merci » (ou « Vérifiez
+votre boîte e-mail ») propose donc de corriger l'adresse, pendant qu'elle est consultable, par le navigateur qui
+vient de réserver : la réservation est retrouvée comme pour la page elle-même (session ou jeton signé), jamais par
+sa référence.
+
+Comme le nouvel envoi de la demande de confirmation (views_confirmation.py) : POST seulement, contrôle CSRF en page
+autonome, contrôle de l'origine et jeton de la page dans la version intégrable. Limites : RESEND_IP_LIMIT corrections
+par heure et par adresse IP, le compteur d'envois par adresse destinataire (partagé avec le nouvel envoi), et
+MAX_FAMILY_EMAIL_CORRECTIONS par réservation (core.services.booking). L'écriture passe par
+core.services.booking.correct_family_email.
+"""
+
+from django.http import HttpResponseRedirect
+from django.shortcuts import redirect
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
+from django.views.decorators.http import require_POST
+
+from core import security
+from core.models import Booking
+from core.services.booking import (
+    AddressBlocked,
+    BookingError,
+    CorrectionRefused,
+    LimitReached,
+    VersionConflict,
+    correct_family_email,
+)
+
+from . import protection
+from .forms import EmailCorrectionForm
+from .views import booking_page_url, is_embed, page_booking, page_gone, render_booking_page, show_message, url_for
+from .views_confirmation import RESEND_IP_LIMIT, RESEND_IP_WINDOW, recipient_allowed
+
+
+def _back(request, result, token):
+    return HttpResponseRedirect(booking_page_url(request, {"adresse": result}, token))
+
+
+def _correct(request):
+    token = request.POST.get("r", "")
+    if is_embed(request) and not protection.same_origin_post(request):
+        protection.log_throttled(request, "public_origin_refused")
+        return show_message(request, 403, "Envoi refusé", "Cette demande ne provient pas de ce service.")
+    booking, gone = page_booking(request, token)
+    if gone:
+        return page_gone(request)
+    if booking is None:
+        return redirect(url_for(request, "home"))
+    if booking.status not in Booking.UPCOMING_STATUSES:
+        # Annulée entre-temps (délai de confirmation dépassé…) : la page « merci » explique où elle en est.
+        return HttpResponseRedirect(booking_page_url(request, token=token))
+    if not security.allow(f"public:correct:ip:{protection._ip(request)}", RESEND_IP_LIMIT, RESEND_IP_WINDOW):
+        protection.log_throttled(request, "public_rate_limited", scope="correction_adresse")
+        return _back(request, "limite", token)
+    form = EmailCorrectionForm(request.POST)
+    if not form.is_valid():
+        # La saisie et l'erreur restent affichées sous le récapitulatif.
+        return render_booking_page(request, booking, correction_form=form, status=400)
+    new_email = form.cleaned_data["email"]
+    if not recipient_allowed(new_email):
+        return _back(request, "limite", token)
+    try:
+        booking, changed = correct_family_email(
+            booking_id=booking.pk, expected_version=form.cleaned_data["version"], new_email=new_email
+        )
+    except VersionConflict:
+        return _back(request, "conflit", token)
+    except (LimitReached, AddressBlocked):
+        # Même réponse pour le plafond par adresse et la liste de blocage : rien n'est révélé sur l'adresse.
+        return _back(request, "impossible", token)
+    except (CorrectionRefused, BookingError):
+        return _back(request, "limite", token)
+    if changed:
+        security.log_event("public_email_corrected", request, booking=booking.pk)
+    return _back(request, "corrigee", token)
+
+
+_correct_with_csrf = csrf_protect(_correct)
+
+
+@csrf_exempt
+@never_cache
+@require_POST
+def correct_email(request):
+    """Correction de l'adresse e-mail d'une réservation qui vient d'être faite.
+
+    Page autonome : contrôle CSRF standard. Version intégrable (pas de cookie possible) : contrôle de l'en-tête
+    « Origin » et jeton signé de la page. Le contrôle est refait à la main, jamais supprimé.
+    """
+    if is_embed(request):
+        return _correct(request)
+    return _correct_with_csrf(request)

@@ -38,6 +38,12 @@ TOKEN_MAX_LENGTH = 200  # on refuse tout de suite un jeton plus long : ce n'est 
 # --- Mémoire de la dernière réservation (page « merci ») ---------------------
 SESSION_KEY = "public_derniere_reservation"
 SESSION_MAX_AGE = 30 * 60  # la page de confirmation n'est consultable que 30 minutes
+# Réservation à confirmer par e-mail : la page « Vérifiez votre boîte e-mail » reste consultable jusqu'à l'échéance
+# de confirmation (jusqu'à 24 heures selon le réglage), plus cette marge pour lire « délai dépassé ». Sans cela, elle
+# disparaissait au bout de 30 minutes (10 dans la version intégrée) alors que la réservation attendait encore.
+AFTER_DEADLINE = 30 * 60
+# Plafond absolu d'un jeton de la version intégrée, quel que soit le réglage du délai de confirmation.
+SUCCESS_TOKEN_HARD_MAX_AGE = 25 * 60 * 60
 
 # Préfixe des clés d'idempotence : les réservations faites par un agent n'utilisent pas le même.
 IDEMPOTENCY_PREFIX = "web-"
@@ -134,23 +140,58 @@ def read_success_token(token):
         return None
 
 
+def success_token_entry(token):
+    """(identifiant, instant d'émission) d'un jeton authentique de moins de 25 heures, sinon None.
+
+    La vue décide ensuite, avec `page_open`, si la page est encore consultable : 10 minutes en général, jusqu'à
+    l'échéance de confirmation (plus une marge) pour une réservation à confirmer par e-mail.
+    """
+    if not token or len(token) > TOKEN_MAX_LENGTH:
+        return None
+    signer = _signer(SUCCESS_TOKEN_SALT)
+    try:
+        value = signer.unsign(token, max_age=SUCCESS_TOKEN_HARD_MAX_AGE)
+        issued_at = signing.b62_decode(token.rsplit(signer.sep, 2)[1])
+        return int(value), int(issued_at)
+    except (signing.BadSignature, ValueError, IndexError):
+        return None
+
+
 def remember_in_session(request, booking_id):
     """Mémorise la réservation dans la session (parcours en page autonome)."""
     request.session[SESSION_KEY] = {"id": booking_id, "at": int(time.time())}
 
 
-def recall_from_session(request):
-    """Identifiant mémorisé dans la session, s'il existe et s'il est récent, sinon None."""
+def session_entry(request):
+    """(identifiant, instant de la réservation) mémorisés dans la session, quel que soit leur âge, sinon None."""
     saved = request.session.get(SESSION_KEY)
     if not isinstance(saved, dict):
         return None
     try:
-        booking_id, saved_at = int(saved["id"]), int(saved["at"])
+        return int(saved["id"]), int(saved["at"])
     except (KeyError, TypeError, ValueError):
         return None
-    if time.time() - saved_at > SESSION_MAX_AGE:
+
+
+def recall_from_session(request):
+    """Identifiant mémorisé dans la session, s'il existe et s'il est récent, sinon None."""
+    entry = session_entry(request)
+    if entry is None or time.time() - entry[1] > SESSION_MAX_AGE:
         return None
-    return booking_id
+    return entry[0]
+
+
+def page_open(since, window, booking, now=None):
+    """Vrai si la page « merci » de cette réservation est encore consultable.
+
+    `since` : instant de la réservation (session) ou d'émission du jeton (version intégrée) ; `window` : durée
+    ordinaire (SESSION_MAX_AGE ou SUCCESS_TOKEN_MAX_AGE). Une réservation soumise à la confirmation par e-mail reste
+    consultable jusqu'à son échéance plus AFTER_DEADLINE, pour que la famille sache où elle en est.
+    """
+    now = time.time() if now is None else now
+    if now - since <= window:
+        return True
+    return booking.confirm_by is not None and now <= booking.confirm_by.timestamp() + AFTER_DEADLINE
 
 
 # ---------------------------------------------------------------------------

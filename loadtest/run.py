@@ -122,6 +122,16 @@ def browse(client, slots, rounds):
         client.get("GET formulaire", f"/professeur/{slot['teacher']}/reserver/?debut={urllib.parse.quote(slot['iso'])}")
 
 
+def letters(n):
+    """Numéro écrit en lettres minuscules (0 → « a », 27 → « bb ») : des noms d'élèves distincts sans chiffre."""
+    text = ""
+    while True:
+        n, rest = divmod(n, 26)
+        text = chr(ord("a") + rest) + text
+        if n == 0:
+            return text
+
+
 def book(client, slot, n, barrier=None):
     """Une famille réserve un créneau. Renvoie 'ok', 'conflit' ou 'autre:<statut>'."""
     path = f"/professeur/{slot['teacher']}/reserver/?debut={urllib.parse.quote(slot['iso'])}"
@@ -141,7 +151,8 @@ def book(client, slot, n, barrier=None):
         "debut": slot["iso"],
         "antirobot": proof,
         "site_web": "",
-        "student_last_name": f"Charge{n}",
+        # Lettres seulement : le nom de l'élève n'accepte ni chiffre ni lien (core/validators.py).
+        "student_last_name": "Charge" + letters(n),
         "student_first_name": "Test",
         "email": f"charge{n}@example.invalid",
         "instrument": instrument,

@@ -5,7 +5,7 @@
 {% block content %}
 <div class="page">
   {% include "public/_steps.html" %}
-  <section class="panel success-layout" aria-labelledby="success-title">
+  <section class="panel success-layout" aria-labelledby="success-title" data-booking-done>
     <div class="success-banner">
       <div class="success-icon" aria-hidden="true">{% icon "check" %}</div>
       <h1 id="success-title">Votre réservation est enregistrée</h1>
@@ -24,10 +24,11 @@
       </dl>
       <hr class="summary-divider">
       <p class="subtle">Conservez cet e-mail&nbsp;: votre lien personnel permet de consulter, déplacer ou annuler ce rendez-vous{% if site.family_cutoff_hours %}, jusqu'à {{ site.family_cutoff_hours }} heure{{ site.family_cutoff_hours|pluralize }} avant le début{% endif %}.</p>
-      <p class="subtle">Vous ne le trouvez pas&nbsp;? Regardez dans vos courriers indésirables ou contactez le conservatoire.</p>
+      <p class="subtle">Vous ne le trouvez pas&nbsp;? Regardez dans vos courriers indésirables, vérifiez l'adresse ci-dessus, ou contactez le conservatoire.</p>
+      {% include "public/_correct_email.html" %}
       {% include "public/_contact.html" %}
       <div class="button-row">
-        <a class="button secondary" href="{{ new_booking_url }}">Réserver pour un autre élève</a>
+        <a class="button secondary" href="{{ new_booking_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}">Réserver pour un autre élève</a>
         {% if multiple_teachers %}<a class="text-button" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
       </div>
     </div>

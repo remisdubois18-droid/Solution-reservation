@@ -22,6 +22,7 @@
       <div class="error-summary" role="alert" tabindex="-1" data-focus-on-load aria-labelledby="notice-title">
         <h2 id="notice-title">{{ notice.title }}</h2>
         <p>{{ notice.text }}</p>
+        {% if notice.link %}<p><a class="button secondary" href="{{ notice.link.url }}">{{ notice.link.label }}</a></p>{% endif %}
         {% if notice.contact %}{% include "public/_contact.html" %}{% endif %}
       </div>
     {% endif %}
@@ -102,6 +103,13 @@
             {% include "public/_field.html" with field=form.student_first_name %}
           </div>
           {% include "public/_field.html" with field=form.email %}
+          {% if form.email_suggestion %}
+            {% comment %}Adresse qui ressemble à une faute de frappe : la famille la corrige, ou la garde en cochant la case.{% endcomment %}
+            <div class="email-check">
+              <button class="button secondary small-button" type="button" data-email-suggestion="{{ form.email_suggestion }}" data-email-target="{{ form.email.id_for_label }}" hidden>Utiliser {{ form.email_suggestion }}</button>
+              <div class="checkbox-row"><label for="{{ form.email_confirmed.id_for_label }}">{{ form.email_confirmed }}<span>{{ form.email_confirmed.label }}</span></label></div>
+            </div>
+          {% endif %}
           {% include "public/_field.html" with field=form.instrument %}
           <div class="form-grid">
             {% include "public/_field.html" with field=form.class_name %}

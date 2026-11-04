@@ -13,7 +13,7 @@ from django.test import Client
 from core import security, timeutils
 from core.models import Booking, BookingEvent, OutboundEmail, SecurityEvent
 from core.services import confirmation
-from public import views_confirmation
+from public import protection, views_confirmation
 
 from .helpers import PublicTestCase, hidden_fields, parse
 
@@ -80,7 +80,12 @@ class CheckEmailPageTests(ConfirmationPublicMixin, PublicTestCase):
         self.book()
         again = self.post_booking()  # nouveau formulaire (nouveau jeton) pour le même créneau
         self.assertEqual(Booking.objects.count(), 1)
-        self.assertShows(again, "Ce créneau n'est plus disponible")
+        if self.base:
+            self.assertShows(again, "Ce créneau n'est plus disponible")
+        else:
+            # Même navigateur : c'est sa propre réservation, on le lui dit (audit ux-familles#2).
+            self.assertShows(again, "Vous avez déjà réservé ce créneau")
+        self.assertNotShows(again, "par une autre personne")
 
     def test_double_envoi_du_meme_formulaire(self):
         from .helpers import booking_post
@@ -190,7 +195,9 @@ class ResendTests(ConfirmationPublicMixin, PublicTestCase):
         confirmation.confirm(booking_id=booking.pk)
         with self.later():
             answer = self.resend(page)
-        self.assertEqual(urlsplit(answer["Location"]).path, self.url("/"))
+        # Réservation confirmée entre-temps : retour à la page « merci », qui le dit (et non à l'accueil, sans un mot).
+        self.assertEqual(urlsplit(answer["Location"]).path, self.url("/merci/"))
+        self.assertShows(self.client.get(answer["Location"]), "Votre réservation est enregistrée")
         self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST).count(), 1)
 
     def test_page_merci_apres_confirmation(self):
@@ -228,8 +235,16 @@ class PageStatesTests(ConfirmationPublicMixin, PublicTestCase):
         booking, response = self.book()
         with mock.patch.object(timeutils, "now", return_value=booking.confirm_by):
             page = self.check_page(response)
-        self.assertShows(page, "Le délai pour confirmer cette réservation est dépassé")
+        # Le titre le dit, sans le mode d'emploi de la confirmation, et « Réserver de nouveau » est proposé
+        # (audit complement-parcours#7).
+        self.assertShows(page, "Le délai de confirmation est dépassé")
+        self.assertShows(page, "Réserver de nouveau")
         self.assertNotShows(page, "Renvoyer l'e-mail")
+        self.assertNotShows(page, "Pour confirmer votre réservation")
+        self.assertNotShows(page, "Vérifiez votre boîte e-mail")
+        # Le créneau est libéré tout de suite : « Réserver de nouveau » mène au formulaire de ce même créneau.
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, Booking.Status.CANCELLED)
 
     def test_plus_d_envoi_possible_explique(self):
         booking, response = self.book()
@@ -261,9 +276,16 @@ class EmbedResendTests(ConfirmationPublicMixin, PublicTestCase):
         with self.later():
             answer = Client().post("/integre/merci/renvoyer/", {"r": token})
         self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["r"], [token])
-        # Passé 10 minutes, la page n'est plus accessible, malgré les visites et les renvois.
+        # La page reste consultable jusqu'à l'échéance de confirmation (plus une marge), jamais au-delà, malgré les
+        # visites et les renvois ; elle dit alors qu'elle n'est plus disponible.
+        booking = Booking.objects.get()
+        open_until = booking.confirm_by.timestamp() + protection.AFTER_DEADLINE
         with mock.patch("django.core.signing.time.time", return_value=time.time() + 11 * 60):
-            self.assertEqual(Client().get(f"/integre/merci/?r={token}").status_code, 302)
+            self.assertShows(Client().get(f"/integre/merci/?r={token}"), "Vérifiez votre boîte e-mail")
+        with mock.patch("django.core.signing.time.time", return_value=open_until + 60):
+            gone = Client().get(f"/integre/merci/?r={token}")
+        self.assertShows(gone, "Cette page n'est plus disponible")
+        self.assertNotShows(gone, booking.reference)
 
     def test_page_et_nouvel_envoi_sans_cookie(self):
         _, response = self.book()
@@ -291,3 +313,67 @@ class EmbedResendTests(ConfirmationPublicMixin, PublicTestCase):
             answer = Client().post("/integre/merci/renvoyer/", {"r": "1:faux:jeton"})
         self.assertEqual(urlsplit(answer["Location"]).path, "/integre/")
         self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST).count(), 1)
+
+
+class PageWindowMixin(ConfirmationPublicMixin):
+    """La page « Vérifiez votre boîte e-mail » vit aussi longtemps que la réservation attend (audit ux-familles#3,
+    complement-parcours#7) : elle disparaissait au bout de 10 minutes (version intégrée) ou 30 minutes, et
+    « Renvoyer l'e-mail » renvoyait alors sans un mot vers l'accueil."""
+
+    def at(self, minutes):
+        """Horloge avancée de `minutes` : celle des jetons signés et de la session, et celle de l'application."""
+        import time
+
+        from contextlib import ExitStack
+
+        stack = ExitStack()
+        stack.enter_context(mock.patch("django.core.signing.time.time", return_value=time.time() + minutes * 60))
+        stack.enter_context(self.later(minutes))
+        return stack
+
+    def test_renvoyer_apres_onze_minutes_fonctionne(self):
+        _, response = self.book()
+        page = self.check_page(response)
+        with self.at(11):
+            answer = self.resend(page)
+            self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["ok"])
+            self.assertShows(self.client.get(answer["Location"]), "Un nouvel e-mail vous a été envoyé")
+        self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST).count(), 2)
+
+    def test_delai_long_page_toujours_consultable(self):
+        self.site.confirmation_minutes = 180
+        self.site.save()
+        _, response = self.book()
+        with self.at(150):
+            self.assertShows(self.check_page(response), "Vérifiez votre boîte e-mail")
+
+    def test_page_trop_ancienne_le_renvoi_explique_au_lieu_de_rediriger(self):
+        booking, response = self.book()
+        page = self.check_page(response)
+        minutes = (booking.confirm_by - timeutils.now()).total_seconds() / 60 + 31
+        with self.at(minutes):
+            answer = self.resend(page)
+        self.assertShows(answer, "Cette page n'est plus disponible")
+        self.assertShows(answer, "courriers indésirables")
+        self.assertNotShows(answer, booking.reference)
+
+    def test_apres_le_passage_du_minuteur_la_page_explique(self):
+        booking, response = self.book()
+        with self.at(31):
+            confirmation.expire_overdue()
+            page = self.check_page(response)
+        self.assertShows(page, "Le délai de confirmation est dépassé")
+        self.assertShows(page, "Réserver de nouveau")
+        # « Réserver de nouveau » mène au formulaire du même créneau, désormais libre, saisie reprise par form.js.
+        links = [href for href, attrs in parse(page).links if "data-prefill-last-name" in attrs]
+        self.assertEqual(len(links), 1)
+        self.assertIn("/reserver/?debut=", links[0])
+        self.assertEqual(self.client.get(links[0]).status_code, 200)
+
+
+class StandalonePageWindowTests(PageWindowMixin, PublicTestCase):
+    pass
+
+
+class EmbedPageWindowTests(PageWindowMixin, PublicTestCase):
+    base = "/integre"
