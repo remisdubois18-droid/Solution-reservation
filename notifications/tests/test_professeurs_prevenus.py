@@ -75,7 +75,7 @@ class MoveToAnotherTeacherTests(TestCase):
         (to_bruno,) = teacher_mails("bruno@example.invalid")
         self.assertTrue(to_bruno.subject.startswith("Nouveau rendez-vous dans votre agenda"))
         self.assertIn(timeutils.format_time(moved.starts_at), to_bruno.subject)
-        self.assertIn("depuis celui de Alice Martin", to_bruno.body_text)
+        self.assertIn("depuis celui d'Alice Martin", to_bruno.body_text)  # élision (« de Alice » avant)
         self.assertNotIn("Rendez-vous déplacé", to_bruno.subject)
 
     def test_meme_professeur_le_message_donne_l_ancien_horaire(self):

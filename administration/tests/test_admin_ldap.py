@@ -60,6 +60,7 @@ from administration.tests.admin_helpers import (
     url,
 )
 from core import security, timeutils
+from core.francais import de
 from core.models import OutboundEmail, SecurityEvent, StaffUser
 
 Role = StaffUser.Role
@@ -728,7 +729,7 @@ class LinkPageTests(AdminLdapTestCase):
     def test_page_d_un_compte_local(self):
         response = self.client.get(url("user_ldap_link", pk=self.agent.pk))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, f"Relier le compte de {self.agent.full_name} à l&#x27;annuaire")
+        self.assertContains(response, f"Relier le compte {html.escape(de(self.agent.full_name))} à l&#x27;annuaire")
         form = response.context["form"]
         self.assertEqual(form["address"].value(), self.agent.email)
         self.assertFalse(form["reset_mfa"].value())  # décochée pour un passage à l'annuaire

@@ -107,6 +107,8 @@ MIDDLEWARE = [
     "core.middleware.StaffIdleTimeoutMiddleware",
     "core.middleware.StaffAreaMiddleware",
     "accounts.middleware.AccountSecurityMiddleware",
+    # En dernier : une adresse « formulaire seulement » ouverte directement reçoit une vraie page, pas une page vide.
+    "core.middleware.MethodNotAllowedPageMiddleware",
 ]
 
 ROOT_URLCONF = "resco.urls"

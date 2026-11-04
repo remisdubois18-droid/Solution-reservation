@@ -5,6 +5,22 @@
 (function () {
   'use strict';
 
+  // Message affiché après une redirection (« Votre réservation est confirmée », « Le compte d'Inès Fabre est
+  // créé ») : il reçoit le focus, pour qu'un lecteur d'écran le lise et qu'un utilisateur du clavier le voie. Sauf si la
+  // page met déjà le focus ailleurs (résumé d'erreurs, champ choisi par la page) ou si elle est affichée dans le site
+  // d'un partenaire (version intégrée : le focus ne doit pas quitter sa page).
+  function focusFirstNotice() {
+    var area = document.getElementById('notifications');
+    var notice = area && area.querySelector('.toast');
+    if (!notice || document.body.classList.contains('embedded')) return;
+    if (document.querySelector('[data-focus-on-load], [autofocus]')) return;
+    var active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
+    notice.setAttribute('tabindex', '-1');
+    notice.focus();
+  }
+  focusFirstNotice();
+
   // Fermer un message d'information.
   document.addEventListener('click', function (event) {
     var button = event.target.closest('[data-action="dismiss-notice"]');

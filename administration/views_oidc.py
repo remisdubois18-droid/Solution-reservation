@@ -20,6 +20,7 @@ from accounts import services as account_services
 from administration.decorators import administrator_required
 from administration.forms_admin import OidcLinkForm
 from administration.views_admin import TOO_MANY_MAILS, allow_mail_action, oidc_link_refusal, page, posted_data
+from core.francais import de
 from core.models import StaffUser
 
 Source = StaffUser.AuthSource
@@ -32,7 +33,7 @@ def user_oidc_link(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     relink = account.auth_source == Source.OIDC
-    title = f"Relier le compte de {account.full_name} {'à un autre' if relink else 'au'} compte Microsoft"
+    title = f"Relier le compte {de(account.full_name)} {'à un autre' if relink else 'au'} compte Microsoft"
     refusal = oidc_link_refusal(account)
     if refusal:
         if request.method == "POST":
@@ -45,7 +46,7 @@ def user_oidc_link(request, pk):
     if request.method == "POST" and form.is_valid():
         if relink and form.external_id == account.external_id:
             # Même identifiant : rien n'est touché (ni sessions, ni compteurs, ni lien d'activation en cours).
-            messages.info(request, f"Le compte de {account.full_name} est déjà relié à ce compte Microsoft.")
+            messages.info(request, f"Le compte {de(account.full_name)} est déjà relié à ce compte Microsoft.")
             return redirect(edit_url)
         if not allow_mail_action(request):
             form.add_error(None, TOO_MANY_MAILS)
@@ -61,7 +62,7 @@ def user_oidc_link(request, pk):
                 form.add_error("subject", account_services.OIDC_ID_ALREADY_LINKED)
             else:
                 short = account_services.short_external_id(account.external_id)
-                text = f"Le compte de {account.full_name} est relié au compte Microsoft d'identifiant {short}."
+                text = f"Le compte {de(account.full_name)} est relié au compte Microsoft d'identifiant {short}."
                 if sent:
                     text += (
                         f" Un e-mail d'activation a été mis en file d'envoi à {account.email} : la personne s'y "
@@ -105,7 +106,7 @@ def user_oidc_unlink(request, pk):
     """Repasser un compte Microsoft en compte local, avec une invitation."""
     account = get_object_or_404(StaffUser, pk=pk)
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
-    title = f"Repasser le compte de {account.full_name} en compte local ?"
+    title = f"Repasser le compte {de(account.full_name)} en compte local ?"
     if account.auth_source != Source.OIDC:
         refusal = "Ce compte n'est pas relié à un compte Microsoft."
         if request.method == "POST":
@@ -123,7 +124,7 @@ def user_oidc_unlink(request, pk):
         except ValueError as error:
             messages.error(request, str(error))  # déjà repassé en local entre-temps
             return redirect(edit_url)
-        text = f"Le compte de {account.full_name} n'est plus relié à Microsoft : c'est de nouveau un compte local."
+        text = f"Le compte {de(account.full_name)} n'est plus relié à Microsoft : c'est de nouveau un compte local."
         if sent:
             text += (
                 f" Une invitation a été mise en file d'envoi à {account.email} : la personne y choisira son "

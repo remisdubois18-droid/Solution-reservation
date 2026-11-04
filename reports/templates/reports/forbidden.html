@@ -3,10 +3,16 @@
 {% block page_title %}Accès refusé{% endblock %}
 {% block report_content %}
   <section class="panel panel-padded" aria-labelledby="forbidden-title">
-    <h2 id="forbidden-title">Cette partie est réservée {% if audience %}{{ audience }}{% else %}aux agents habilités{% endif %}</h2>
-    <p>Votre compte n'a pas les droits nécessaires pour ouvrir cette page. Si vous pensez que c'est une erreur, contactez un administrateur du service.</p>
+    {% if missing_contacts %}
+      <h2 id="forbidden-title">L'export complet demande l'accès à toutes les coordonnées</h2>
+      <p>Le fichier contient les e-mails et les téléphones des familles. Pour le télécharger, votre compte doit avoir l'habilitation «&nbsp;Toutes les coordonnées de son périmètre&nbsp;». Un administrateur peut la donner à votre compte&nbsp;: page «&nbsp;Comptes des agents&nbsp;», fiche du compte, rubrique «&nbsp;Accès aux e-mails et aux téléphones des familles&nbsp;».</p>
+    {% else %}
+      <h2 id="forbidden-title">Cette partie est réservée {% if audience %}{{ audience }}{% else %}aux agents habilités{% endif %}</h2>
+      <p>Votre compte n'a pas les droits nécessaires pour ouvrir cette page. Si vous pensez que c'est une erreur, contactez un administrateur du service.</p>
+    {% endif %}
     <div class="button-row">
       <a class="button" href="{% url 'reports:home' %}">Retourner aux rapports</a>
+      {% if missing_contacts %}<a class="button secondary" href="{% url 'administration:users' %}">Ouvrir les comptes des agents</a>{% endif %}
     </div>
   </section>
 {% endblock %}

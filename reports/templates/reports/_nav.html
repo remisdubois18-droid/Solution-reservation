@@ -8,7 +8,7 @@
     <a href="{% url 'reports:builder' %}"{% if section == "builder" %} aria-current="page"{% endif %}>Générateur de rapports</a>
     <a href="{% url 'reports:saved_list' %}"{% if section == "saved_list" %} aria-current="page"{% endif %}>Rapports enregistrés</a>
   {% endif %}
-  {% if is_admin %}
+  {% if can_export %}
     <a href="{% url 'reports:export_all' %}"{% if section == "export_all" %} aria-current="page"{% endif %}>Export complet</a>
   {% endif %}
 </nav>

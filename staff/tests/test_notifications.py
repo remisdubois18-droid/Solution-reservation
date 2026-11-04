@@ -39,7 +39,7 @@ class NotificationsTests(StaffTestCase):
         response = self.page()
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'value="alice@example.invalid"')
-        self.assertContains(response, "Fiche de Alice Martin")
+        self.assertContains(response, "Fiche d&#x27;Alice Martin")  # élision (« de Alice » avant)
         self.assertRegex(self.html(response), r'name="notify_each_event"[^>]*\bchecked\b')
         self.assertNotRegex(self.html(response), r'name="notify_daily_digest"[^>]*\bchecked\b')
         self.assertContains(response, '<option value="7" selected>07 h</option>')

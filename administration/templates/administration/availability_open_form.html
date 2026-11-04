@@ -3,7 +3,7 @@
 {% block availability_content %}
   <a class="back-link" href="{{ back_url }}">{% icon "left" %} Retour aux disponibilités</a>
   <section class="panel panel-padded form-panel" aria-labelledby="form-title">
-    <h2 id="form-title">Planning de {{ teacher.display_name }}</h2>
+    <h2 id="form-title">Planning {{ teacher.display_name|de }}</h2>
     <p class="subtle">Des créneaux supplémentaires un jour précis, découpés en rendez-vous de {{ teacher.default_duration }}&nbsp;minutes à partir de l'heure de début. Les heures sont celles de Paris.</p>
     <form method="post" novalidate>
       {% csrf_token %}

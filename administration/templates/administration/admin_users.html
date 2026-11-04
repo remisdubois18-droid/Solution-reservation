@@ -61,7 +61,7 @@
                   {% if row.account.auth_source == "ldap" %}<div class="cell-secondary">Connexion par l'annuaire</div>{% elif row.account.auth_source == "oidc" %}<div class="cell-secondary">Connexion par le compte Microsoft</div>{% endif %}
                 </td>
                 <td class="table-actions">
-                  <a class="button quiet small-button" href="{% url 'administration:user_edit' pk=row.account.pk %}">Modifier<span class="sr-only"> le compte de {{ row.account.full_name }}</span></a>
+                  <a class="button quiet small-button" href="{% url 'administration:user_edit' pk=row.account.pk %}">Modifier<span class="sr-only"> le compte {{ row.account.full_name|de }}</span></a>
                 </td>
               </tr>
             {% endfor %}

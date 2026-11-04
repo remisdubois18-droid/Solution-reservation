@@ -52,6 +52,7 @@ from administration.forms_admin import (
     teacher_snapshot,
 )
 from core import access_log, security, timeutils
+from core.francais import de
 from core.models import (
     Booking,
     Instrument,
@@ -476,7 +477,7 @@ def user_create(request):
                     log_about(request, "admin_user_created", account, **rights)
                     messages.success(
                         request,
-                        f"Le compte de {account.full_name} est créé. Une invitation a été mise en file d'envoi à "
+                        f"Le compte {de(account.full_name)} est créé. Une invitation a été mise en file d'envoi à "
                         f"{account.email}\u00a0: la personne y choisira son mot de passe.",
                     )
                 else:
@@ -542,7 +543,7 @@ def user_edit(request, pk):
                     leads.append(EMAIL_CHANGE_LEAD.format(email=new_email))
                 return recent_proof.step_up_page(
                     request,
-                    title=f"Compte de {account.full_name}",
+                    title=f"Compte {de(account.full_name)}",
                     lead=" ".join(leads),
                     submit_label="Confirmer et enregistrer",
                     cancel_url=reverse("administration:user_edit", kwargs={"pk": pk}),
@@ -559,7 +560,7 @@ def user_edit(request, pk):
                 raise
         else:
             if record_account_changes(request, saved, form.before, account_snapshot(saved)):
-                messages.success(request, f"Les modifications du compte de {saved.full_name} sont enregistrées.")
+                messages.success(request, f"Les modifications du compte {de(saved.full_name)} sont enregistrées.")
             else:
                 messages.info(request, "Aucune modification à enregistrer.")
             return redirect("administration:user_edit", pk=saved.pk)
@@ -568,7 +569,7 @@ def user_edit(request, pk):
         request,
         "administration/admin_user_form.html",
         "users",
-        f"Compte de {account.full_name}",
+        f"Compte {de(account.full_name)}",
         form=form,
         account=account,
         locked=is_locked(account, now),
@@ -614,7 +615,7 @@ def user_deactivate(request, pk):
             return redirect(edit_url)
         log_about(request, "admin_user_deactivated", account)
         messages.success(
-            request, f"Le compte de {account.full_name} est désactivé\u00a0: il ne peut plus se connecter."
+            request, f"Le compte {de(account.full_name)} est désactivé\u00a0: il ne peut plus se connecter."
         )
         return redirect(return_url(request, reverse("administration:users")))
     try:
@@ -639,7 +640,7 @@ def user_deactivate(request, pk):
         )
     return confirmation_page(
         request,
-        f"Désactiver le compte de {account.full_name}\u00a0?",
+        f"Désactiver le compte {de(account.full_name)}\u00a0?",
         "La personne ne pourra plus se connecter. Ses rendez-vous et l'historique sont conservés.",
         "Désactiver ce compte",
         edit_url,
@@ -658,7 +659,7 @@ def user_reactivate(request, pk):
         account.is_active = True
         account.save(update_fields=["is_active"])
         log_about(request, "admin_user_reactivated", account)
-        messages.success(request, f"Le compte de {account.full_name} est réactivé.")
+        messages.success(request, f"Le compte {de(account.full_name)} est réactivé.")
     return redirect(return_url(request, reverse("administration:user_edit", kwargs={"pk": pk})))
 
 
@@ -683,7 +684,7 @@ def user_invite(request, pk):
         local = account.is_local
         return recent_proof.step_up_page(
             request,
-            title=f"Compte de {account.full_name}",
+            title=f"Compte {de(account.full_name)}",
             lead=(
                 f"Vous renvoyez l'invitation à {account.email}. La personne y choisira son mot de passe."
                 if local
@@ -723,7 +724,7 @@ def user_phone_activation(request, pk):
         # nouveau mot de passe (« Mot de passe oublié ? ») : ce lien vaut un lien de mot de passe.
         return recent_proof.step_up_page(
             request,
-            title=f"Compte de {account.full_name}",
+            title=f"Compte {de(account.full_name)}",
             lead=f"Vous envoyez à {account.email} le lien qui permet d'enregistrer un téléphone pour ce compte.",
             submit_label="Confirmer et envoyer le lien",
             cancel_url=back,
@@ -781,7 +782,7 @@ def user_password_link(request, pk):
         # changée juste avant donnerait le compte).
         return recent_proof.step_up_page(
             request,
-            title=f"Compte de {account.full_name}",
+            title=f"Compte {de(account.full_name)}",
             lead=f"Vous envoyez à {account.email} un lien pour choisir un nouveau mot de passe.",
             submit_label="Confirmer et envoyer le lien",
             cancel_url=back,
@@ -821,7 +822,7 @@ def user_reset_mfa(request, pk):
         if sent and account.auth_source == Source.OIDC:
             messages.success(
                 request,
-                f"La double authentification de {account.full_name} est réinitialisée. Un e-mail d'activation a "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
                 f"été mis en file d'envoi à {account.email}\u00a0: la personne s'y connectera avec son compte "
                 "Microsoft, puis enregistrera son nouveau téléphone.",
             )
@@ -829,7 +830,7 @@ def user_reset_mfa(request, pk):
             # Compte de l'annuaire : l'e-mail d'activation est parti aussitôt (section 10.2).
             messages.success(
                 request,
-                f"La double authentification de {account.full_name} est réinitialisée. Un e-mail d'activation a "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
                 f"été mis en file d'envoi à {account.email}\u00a0: la personne y saisira le mot de passe de sa "
                 "session, puis enregistrera son nouveau téléphone.",
             )
@@ -838,14 +839,14 @@ def user_reset_mfa(request, pk):
             # téléphone).
             messages.success(
                 request,
-                f"La double authentification de {account.full_name} est réinitialisée. Un e-mail d'activation a "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
                 f"été mis en file d'envoi à {account.email}\u00a0: la personne y ouvrira le lien, saisira son mot "
                 "de passe, puis enregistrera son nouveau téléphone.",
             )
         else:
             messages.success(
                 request,
-                f"La double authentification de {account.full_name} est réinitialisée. "
+                f"La double authentification {de(account.full_name)} est réinitialisée. "
                 "Elle devra la configurer de nouveau à sa prochaine connexion.",
             )
         return redirect(edit_url)
@@ -870,7 +871,7 @@ def user_reset_mfa(request, pk):
         )
     return confirmation_page(
         request,
-        f"Réinitialiser la double authentification de {account.full_name}\u00a0?",
+        f"Réinitialiser la double authentification {de(account.full_name)}\u00a0?",
         "À utiliser quand la personne a perdu ou changé de téléphone et ne peut plus se connecter.",
         "Réinitialiser la double authentification",
         edit_url,
@@ -891,7 +892,7 @@ def user_unlock(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
     if account_actions(account, request.user, timeutils.now())["can_unlock"]:
         account_services.unlock(account, by=request.user, request=request)
-        text = f"Le compte de {account.full_name} est débloqué."
+        text = f"Le compte {de(account.full_name)} est débloqué."
         if account.auth_source == Source.LDAP:
             # Le compteur d'échecs de l'annuaire, lui, n'est pas remis à zéro (section 8.4).
             text += (
@@ -920,7 +921,7 @@ def user_ldap_link(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     relink = account.auth_source == Source.LDAP
-    title = f"Relier {'de nouveau ' if relink else ''}le compte de {account.full_name} à l'annuaire"
+    title = f"Relier {'de nouveau ' if relink else ''}le compte {de(account.full_name)} à l'annuaire"
     refusal = ldap_link_refusal(account)
     if refusal:
         if request.method == "POST":
@@ -950,7 +951,7 @@ def user_ldap_link(request, pk):
                 # Deux administrateurs ont relié la même entrée au même instant : la base a refusé le second.
                 form.add_error("address", account_services.ENTRY_ALREADY_LINKED)
             else:
-                text = f"Le compte de {account.full_name} est relié à {entry_text(form.entry)}."
+                text = f"Le compte {de(account.full_name)} est relié à {entry_text(form.entry)}."
                 if sent and account.has_mfa:
                     text += (
                         f" Un e-mail a été mis en file d'envoi à {account.email}\u00a0: il lui indique la page "
@@ -1020,7 +1021,7 @@ def user_ldap_unlink(request, pk):
     """
     account = get_object_or_404(StaffUser, pk=pk)
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
-    title = f"Repasser le compte de {account.full_name} en compte local\u00a0?"
+    title = f"Repasser le compte {de(account.full_name)} en compte local\u00a0?"
     if account.auth_source != Source.LDAP:
         # Compte local, ou compte Microsoft (il a sa propre page : administration/views_oidc.py). Même règle que le
         # bouton de la fiche (can_ldap_unlink).
@@ -1046,7 +1047,7 @@ def user_ldap_unlink(request, pk):
             messages.error(request, str(error))  # déjà repassé en local entre-temps
             return redirect(edit_url)
         text = (
-            f"Le compte de {account.full_name} n'est plus relié à l'annuaire\u00a0: c'est de nouveau un compte local."
+            f"Le compte {de(account.full_name)} n'est plus relié à l'annuaire\u00a0: c'est de nouveau un compte local."
         )
         if sent:
             text += (
@@ -1195,7 +1196,7 @@ def teacher_edit(request, pk):
         changes = snapshot_changes(form.before, teacher_snapshot(saved), form.before.keys())
         if changes:
             log(request, "admin_teacher_updated", teacher=saved.pk, changes=changes)
-            messages.success(request, f"Les informations de {saved.display_name} sont enregistrées.")
+            messages.success(request, f"Les informations {de(saved.display_name)} sont enregistrées.")
         else:
             messages.info(request, "Aucune modification à enregistrer.")
         return redirect("administration:teacher_edit", pk=saved.pk)

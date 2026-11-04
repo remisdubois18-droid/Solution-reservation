@@ -11,14 +11,12 @@ Le fichier contient des données personnelles de mineurs (noms, e-mails, télép
 La même fonction existe en ligne de commande : python manage.py export_data (reports/management/commands).
 """
 
-from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_http_methods
 
 from accounts import recent_proof
 from core import access_log, security
-from core.models import StaffUser
 from reports import csvutil, fulldump
-from reports.access import export_required, page, too_many_requests
+from reports.access import can_export, export_required, page, too_many_requests
 from reports.forms import ExportForm
 
 EXPORT_LIMIT = 5
@@ -33,12 +31,11 @@ def export_all(request):
     Le fichier contient les coordonnées des familles : le rôle Administrateur ne suffit pas, il faut aussi
     l'habilitation « toutes les coordonnées » (EF-11 : l'accès aux coordonnées est une habilitation distincte).
     """
-    if request.user.contacts_scope != StaffUser.ContactsScope.ALL:
+    if not can_export(request.user):
         security.log_event("export_all_refused", request, user=request.user)
-        return HttpResponseForbidden(
-            "L'export complet contient les coordonnées des familles : il demande l'habilitation "
-            "« Toutes les coordonnées ». Un administrateur peut l'accorder à votre compte."
-        )
+        # Une vraie page de l'espace agents (titre, menu, liens), et non une ligne de texte brut (audit
+        # ui-accessibilite#8) ; le lien « Export complet » n'est d'ailleurs plus proposé à ce compte.
+        return page(request, "reports/forbidden.html", "", {"missing_contacts": True}, status=403)
     needs_code = not recent_proof.is_recent(request)
     if request.method == "POST":
         form = ExportForm(request.POST, needs_code=needs_code)

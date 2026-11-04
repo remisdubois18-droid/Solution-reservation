@@ -95,7 +95,7 @@
                 {% endif %}
                 <td class="table-actions">
                   <a class="button quiet small-button" href="{% url 'staff:booking_detail' row.pk %}?{{ next_qs }}" data-booking-link>
-                    {% if row.can_manage %}Gérer{% else %}Consulter{% endif %}<span class="sr-only"> le rendez-vous de {{ row.student_name }}</span> {% icon "right" %}
+                    {% if row.can_manage %}Gérer{% else %}Consulter{% endif %}<span class="sr-only"> le rendez-vous {{ row.student_name|de }}</span> {% icon "right" %}
                   </a>
                 </td>
               </tr>

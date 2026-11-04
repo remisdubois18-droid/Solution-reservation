@@ -263,7 +263,7 @@ class UserEditTests(AdminTestCase):
         response = self.edit(full_name="Nom non enregistré", role="professor", teacher="")
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        self.assertIn("Compte de Agent à gérer", html)
+        self.assertIn("Compte d&#x27;Agent à gérer", html)  # élision (« de Agent » avant)
         self.assertNotIn("Compte de Nom non enregistré", html)
 
     def test_une_erreur_est_liee_a_son_champ(self):

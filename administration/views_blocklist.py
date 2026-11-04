@@ -258,6 +258,11 @@ def blocklist_page(request):
         else:
             messages.info(request, "Cette entrée figure déjà dans la liste.")
         return redirect("administration:blocklist")
+    return blocklist_response(request, form, ImportForm(prefix="import"))
+
+
+def blocklist_response(request, form, import_form):
+    """La page de la liste, avec le formulaire d'ajout et celui d'import (l'un des deux peut porter des erreurs)."""
     show = shows_addresses(request.user)
     query = " ".join(request.GET.get("q", "").split())[:254].lower()
     entries = BlockedEmail.objects.select_related("created_by").order_by("kind", "value")
@@ -287,7 +292,7 @@ def blocklist_page(request):
         query=query,
         truncated=found > len(rows),
         batches=import_batches(),
-        import_form=ImportForm(prefix="import"),
+        import_form=import_form,
     )
 
 
@@ -328,10 +333,10 @@ def blocklist_import(request):
             summary += " Écartés : " + ", ".join(details) + "."
         (messages.success if domains else messages.info)(request, summary)
         return redirect("administration:blocklist")
-    for errors in form.errors.values():
-        for error in errors:
-            messages.error(request, error)
-    return redirect("administration:blocklist")
+    # Erreur (fichier illisible, trop gros…) : la page est affichée de nouveau, avec le résumé des erreurs (qui reçoit
+    # le focus) et l'erreur sous le champ, comme pour le formulaire d'ajout (audit ui-accessibilite#5). Le fichier
+    # n'est pas gardé : le navigateur demande de le choisir de nouveau.
+    return blocklist_response(request, BlockedEmailForm(), form)
 
 
 @administrator_required

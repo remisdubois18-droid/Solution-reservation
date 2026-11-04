@@ -7,7 +7,7 @@ from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.html import format_html
 
-from core import teacher_colors, timeutils
+from core import francais, teacher_colors, timeutils
 from core.middleware import SESSION_LOGIN_AT, login_url_for, session_time_left
 
 register = template.Library()
@@ -85,6 +85,12 @@ def weekday_name(value):
 @register.filter
 def month_name(value):
     return timeutils.MONTH_NAMES[value.month - 1]
+
+
+@register.filter(name="de")
+def de_filter(name):
+    """{{ nom|de }} : « de Jean » ou « d'Inès » (core/francais.py). Échappé par Django comme toute variable."""
+    return francais.de(name)
 
 
 # Mot qui sépare le nom de l'établissement de sa ville : « de », « du », « des », « de la », « d' », « de l' ».

@@ -231,13 +231,27 @@ class ImportTests(AdminTestCase):
             (b"a.example\n" * (views_blocklist.IMPORT_MAX_BYTES // 10 + 1), "dépasse 900"),
         ]:
             with self.subTest(message=message):
-                response = self.upload(content)
-                self.assertRedirects(response, url("blocklist"), fetch_redirect_response=False)
-                self.assertIn(message, " ".join(messages_of(self.client.get(url("blocklist")))))
+                # Audit ui-accessibilite#5 : l'erreur n'était qu'un bandeau en haut de page, après une redirection.
+                # La page est maintenant affichée de nouveau, l'erreur sous le champ, avec le résumé des erreurs.
+                self.assertImportError(self.upload(content), message)
         response = self.client.post(url("blocklist_import"), {"import-reason": "x"})
-        self.assertIn("Choisissez le fichier", " ".join(messages_of(self.client.get(url("blocklist")))))
+        self.assertImportError(response, "Choisissez le fichier")
         self.assertFalse(BlockedEmail.objects.exists())
         self.assertFalse(self.events("admin_blocklist_imported").exists())
+
+    def assertImportError(self, response, message):
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("<title>Erreur&nbsp;: Liste de blocage · Administration", html)
+        self.assertIn('id="error-summary"', html)
+        self.assertIn("data-focus-on-load", html)
+        self.assertIn('href="#id_import-file"', html)
+        field = re.search(r'<input[^>]*name="import-file"[^>]*>', html).group(0)
+        self.assertIn('aria-invalid="true"', field)
+        self.assertIn('aria-describedby="aide-import-file erreur-import-file"', field)
+        error = re.search(r'<ul class="errorlist" id="erreur-import-file">(.*?)</ul>', html, re.S).group(1)
+        self.assertIn(message, error)
+        self.assertEqual(messages_of(response), [])  # plus de bandeau en haut de page
 
     def test_get_refuse_et_droits(self):
         self.assertEqual(self.client.get(url("blocklist_import")).status_code, 405)

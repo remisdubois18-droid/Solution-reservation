@@ -22,7 +22,7 @@ selectable (cases à cocher « rdv »), caption.
           {% if selectable %}
             <td>
               <input type="checkbox" name="rdv" value="{{ row.pk }}" id="rdv-{{ row.pk }}" checked data-bulk-item>
-              <label for="rdv-{{ row.pk }}" class="sr-only">Sélectionner le rendez-vous de {{ row.student_name }} du {{ row.starts_at|local_day }} à {{ row.starts_at|local_time }}</label>
+              <label for="rdv-{{ row.pk }}" class="sr-only">Sélectionner le rendez-vous {{ row.student_name|de }} du {{ row.starts_at|local_day }} à {{ row.starts_at|local_time }}</label>
             </td>
           {% endif %}
           <td class="cell-nowrap">

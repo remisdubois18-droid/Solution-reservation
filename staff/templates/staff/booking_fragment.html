@@ -3,7 +3,7 @@ Contenu seul du détail (sans page autour), affiché dans la boîte de dialogue 
 (staff/static/staff/agenda.js). Sans JavaScript, le lien ouvre la page complète.
 {% endcomment %}
 <div class="dialog-head">
-  <h2 id="booking-dialog-title" tabindex="-1">Rendez-vous de {{ row.student_name }}</h2>
+  <h2 id="booking-dialog-title" tabindex="-1">Rendez-vous {{ row.student_name|de }}</h2>
   <button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">{% icon "close" %}</button>
 </div>
 <div class="dialog-body">

@@ -211,6 +211,18 @@ def csrf_failure(request, reason=""):
     )
 
 
+def method_not_allowed(request):
+    """Page « 405 » d'une adresse qui ne s'ouvre pas directement (core.middleware.MethodNotAllowedPageMiddleware)."""
+    return _error_page(
+        request,
+        405,
+        "resco/405.html",
+        "Cette adresse ne s'ouvre pas directement",
+        "Elle sert seulement à envoyer un formulaire (bouton d'une page). Revenez à la page précédente et utilisez son "
+        "bouton, ou repartez de la page ci-dessous.",
+    )
+
+
 def page_not_found(request, exception=None):
     return _error_page(
         request,

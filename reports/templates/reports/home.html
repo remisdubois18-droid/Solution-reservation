@@ -48,12 +48,20 @@
               </a>
             </li>
           {% endif %}
-          {% if is_admin %}
+          {% if can_export %}
             <li>
               <a class="report-card" href="{% url 'reports:export_all' %}">
                 <strong>Export complet des données</strong>
                 <span>Téléchargez toutes les données du service (contient des données personnelles).</span>
               </a>
+            </li>
+          {% elif is_admin %}
+            {# Administrateur sans l'habilitation « toutes les coordonnées » : l'export existe, la page dit comment l'obtenir. #}
+            <li>
+              <div class="report-card">
+                <strong>Export complet des données</strong>
+                <span>Il contient les coordonnées des familles&nbsp;: il demande l'habilitation «&nbsp;Toutes les coordonnées&nbsp;», qu'un administrateur peut donner à votre compte dans <a href="{% url 'administration:users' %}">Comptes des agents</a>.</span>
+              </div>
             </li>
           {% endif %}
         </ul>

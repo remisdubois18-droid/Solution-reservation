@@ -16,7 +16,7 @@
     {% endif %}
     <form class="panel panel-padded" method="post" action="{% url 'staff:notifications' %}">
       {% csrf_token %}
-      <h2>Fiche de {{ teacher.display_name }}</h2>
+      <h2>Fiche {{ teacher.display_name|de }}</h2>
       <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires.</p>
       {% include "staff/_field.html" with field=form.notification_email %}
       <fieldset class="plain-fieldset">

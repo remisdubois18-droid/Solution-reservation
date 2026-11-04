@@ -17,7 +17,13 @@ from functools import wraps
 from django.shortcuts import render
 
 from core import permissions, security
+from core.models import StaffUser
 from reports import standard
+
+
+def can_export(user):
+    """L'export complet contient les coordonnées des familles : rôle Administrateur ET habilitation « toutes »."""
+    return permissions.is_admin(user) and user.contacts_scope == StaffUser.ContactsScope.ALL
 
 
 def page(request, template, section, context=None, status=200):
@@ -33,6 +39,8 @@ def page(request, template, section, context=None, status=200):
         "reports_list": standard.STANDARD_REPORTS,
         "can_build": permissions.can_build_reports(request.user),
         "is_admin": permissions.is_admin(request.user),
+        # Lien « Export complet » : seulement pour qui peut s'en servir (administrateur ayant toutes les coordonnées).
+        "can_export": can_export(request.user),
     }
     return render(request, template, {**base, **(context or {})}, status=status)
 

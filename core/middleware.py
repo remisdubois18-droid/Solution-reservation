@@ -7,7 +7,7 @@ from django.contrib.auth import logout
 from django.shortcuts import redirect
 from django.urls import reverse
 
-from core import security, timeutils
+from core import security, timeutils, views
 from core.models import SiteSettings, StaffUser
 from core.security import client_ip
 
@@ -255,4 +255,32 @@ class SecurityHeadersMiddleware:
         response.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
         if settings.RESCO_ENV != "production":
             response.setdefault("X-Robots-Tag", "noindex, nofollow")
+        return response
+
+
+class MethodNotAllowedPageMiddleware:
+    """Adresse qui n'accepte qu'un envoi de formulaire, ouverte directement (favori, historique, adresse tapée).
+
+    Django répond alors « 405 » avec une page vide : ni titre, ni langue, ni moyen de revenir (audit
+    ui-accessibilite#8). Pour une demande GET seulement, et seulement si la réponse est vide, on affiche une vraie
+    page en français qui dit quoi faire et ramène au bon espace (core.views.method_not_allowed). Les demandes HEAD
+    (outils de contrôle), les autres méthodes et les réponses qui ont un contenu (JSON…) ne changent pas ; l'en-tête
+    Allow est gardé. Placé en dernier dans MIDDLEWARE : la page reçoit les en-têtes de sécurité habituels (CSP).
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if (
+            response.status_code == 405
+            and request.method == "GET"
+            and not getattr(response, "streaming", False)
+            and not response.content
+        ):
+            page = views.method_not_allowed(request)
+            if response.has_header("Allow"):
+                page["Allow"] = response["Allow"]
+            return page
         return response

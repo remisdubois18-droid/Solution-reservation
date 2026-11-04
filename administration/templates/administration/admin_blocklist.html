@@ -1,4 +1,5 @@
 {% extends "administration/admin_base.html" %}
+{% block title %}{% if form.errors or import_form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
 {% block admin_content %}
   <div class="section-stack">
     <section class="list-section" aria-labelledby="titre-blocage">
@@ -76,6 +77,7 @@
 
     <form class="panel panel-padded add-form" method="post" action="{% url 'administration:blocklist_import' %}" enctype="multipart/form-data" novalidate>
       {% csrf_token %}
+      {% include "administration/admin_errors.html" with form=import_form %}
       <h2>Importer une liste de domaines</h2>
       <p>Bloque d'un coup tous les domaines d'un fichier, par exemple la liste des adresses e-mail temporaires (yopmail.com, mailinator.com…). Les domaines déjà présents ne sont pas ajoutés deux fois. Un import se retire d'un seul clic (ci-dessous).</p>
       {% include "administration/admin_field.html" with field=import_form.file %}

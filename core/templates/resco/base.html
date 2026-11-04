@@ -34,16 +34,17 @@
       </header>
     {% endblock %}
   {% endif %}
-  <div id="notifications" class="notifications" aria-live="polite" aria-atomic="true">
-    {% for message in messages %}
-      <div class="toast {% if message.level_tag == 'error' %}error{% else %}{{ message.level_tag }}{% endif %}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">
-        {% if message.level_tag == "error" %}{% icon "info" %}{% else %}{% icon "check" %}{% endif %}
-        <span class="toast-text">{{ message }}</span>
-        <button class="icon-button" type="button" data-action="dismiss-notice" aria-label="Fermer ce message">{% icon "close" %}</button>
-      </div>
-    {% endfor %}
-  </div>
   <main id="main-content" tabindex="-1">
+    {# Messages (confirmation, erreur) au début du contenu principal : le lien « Aller au contenu » y mène, et le script commun leur donne le focus. #}
+    <div id="notifications" class="notifications" aria-live="polite" aria-atomic="true">
+      {% for message in messages %}
+        <div class="toast {% if message.level_tag == 'error' %}error{% else %}{{ message.level_tag }}{% endif %}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">
+          {% if message.level_tag == "error" %}{% icon "info" %}{% else %}{% icon "check" %}{% endif %}
+          <span class="toast-text">{{ message }}</span>
+          <button class="icon-button" type="button" data-action="dismiss-notice" aria-label="Fermer ce message">{% icon "close" %}</button>
+        </div>
+      {% endfor %}
+    </div>
     {% block content %}{% endblock %}
   </main>
   {% if not is_embed %}

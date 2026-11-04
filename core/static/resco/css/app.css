@@ -226,6 +226,14 @@ strong {
 .toast-text {
   flex:1;
 }
+/* Message qui reçoit le focus au chargement (script commun) : contour seulement pour la navigation au clavier. */
+.toast:focus {
+  outline:none;
+}
+.toast:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:2px;
+}
 main {
   flex:1;
   outline:none;

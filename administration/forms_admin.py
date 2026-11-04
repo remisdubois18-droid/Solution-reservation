@@ -309,7 +309,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             ),
             "contacts_scope": (
                 "Droit distinct de celui de voir l'agenda. Sans cette habilitation, les e-mails et "
-                "téléphones des familles restent masqués."
+                "téléphones des familles restent masqués. Un administrateur a besoin de «\u00a0Toutes les "
+                "coordonnées\u00a0» pour l'export complet et les pages «\u00a0Données personnelles\u00a0»."
             ),
             "all_teachers": (
                 "Lecteur ou gestionnaire\u00a0: décochez pour limiter son périmètre à quelques professeurs. "
