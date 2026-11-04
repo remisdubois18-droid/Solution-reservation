@@ -2852,3 +2852,14 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 .session-dialog .button {
   min-height:44px;
 }
+/* Serveur injoignable (réseau coupé, mise à jour) : la fenêtre reste ouverte avec ce mot d'explication. */
+.session-dialog .session-dialog-note {
+  padding:10px 12px;
+  background:var(--amber-wash);
+  border:1px solid #e6d3b3;
+  border-radius:8px;
+  color:#785019;
+}
+.session-dialog .session-dialog-note[hidden] {
+  display:none;
+}

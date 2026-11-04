@@ -7,7 +7,10 @@
  *   seulement) et la remet dans le formulaire après la reconnexion, pour le même agent et la même page (et
  *   seulement après une NOUVELLE connexion : un envoi qui a réussi ne laisse rien derrière lui) ;
  * - consulte le temps restant sans le prolonger (en-tête « X-Resco-Automatique ») : une activité dans un autre
- *   onglet est ainsi prise en compte.
+ *   onglet est ainsi prise en compte ;
+ * - ne déclare la session expirée que si le serveur le dit (redirection vers la connexion, refus 401 ou 403). Une
+ *   panne passagère (serveur qui redémarre, réseau du téléphone pas encore revenu) n'est pas une expiration : nouvel
+ *   essai quelques secondes plus tard, sans rien perdre.
  * Données : <div id="session-timer">, posé par le gabarit commun de l'espace agents.
  */
 (function () {
@@ -17,6 +20,9 @@
   var DRAFT_KEY = 'resco-brouillon';
   var WARN_SECONDS = 120;
   var DRAFT_MAX_AGE = 3600 * 1000;
+  // Serveur injoignable : nouvel essai après 10 secondes, puis de plus en plus espacés (une minute au plus).
+  var RETRY_FIRST = 10 * 1000;
+  var RETRY_MAX = 60 * 1000;
   // Champs jamais gardés : secrets, codes, jetons.
   var SKIPPED_NAMES = ['csrfmiddlewaretoken', 'code', 'code_recent', 'recovery_code', 'password',
     'old_password', 'new_password1', 'new_password2'];
@@ -72,7 +78,8 @@
     });
   }
 
-  function saveDrafts(userId, loginAt) {
+  // `manual` : brouillon gardé par le bouton « Me reconnecter » (rien n'a été envoyé au serveur).
+  function saveDrafts(userId, loginAt, manual) {
     var saved = [];
     postForms().forEach(function (form, index) {
       var fields = [];
@@ -98,7 +105,7 @@
     if (!saved.length || !storage) return;
     try {
       storage.setItem(DRAFT_KEY, JSON.stringify({
-        path: window.location.pathname, user: userId, login: loginAt, at: Date.now(), forms: saved
+        path: window.location.pathname, user: userId, login: loginAt, at: Date.now(), manual: !!manual, forms: saved
       }));
     } catch (error) { /* stockage plein ou refusé : la saisie ne pourra pas être remise */ }
   }
@@ -130,10 +137,12 @@
       clearDraft();  // saisie d'un autre agent (poste partagé) ou trop ancienne : jamais remise
       return;
     }
-    if (String(draft.login) === String(loginAt)) {
+    if (String(draft.login) === String(loginAt) && !draft.manual) {
       clearDraft();  // même session : l'envoi a abouti (la session n'avait pas expiré), rien à remettre
       return;
     }
+    // Brouillon de « Me reconnecter » dans la même session (elle n'avait pas expiré) : rien n'a été envoyé, il est
+    // remis comme après une reconnexion.
     if (draft.path !== window.location.pathname) return;  // gardée jusqu'au retour sur la bonne page
     var forms = postForms();
     var restored = false;
@@ -187,7 +196,10 @@
   var checkTimer = null;
   var endTimer = null;
   var dialog = null;
+  var dialogNote = null;
   var expired = false;
+  var retryDelay = 0;  // délai du prochain essai quand le serveur ne répond pas (0 : dernier essai réussi)
+  var extending = false;
 
   function clockText(time) {
     try {
@@ -204,6 +216,16 @@
     checkTimer = window.setTimeout(check, Math.max(0, (left - WARN_SECONDS) * 1000));
   }
 
+  function failure(kind) {
+    var error = new Error(kind);
+    error.kind = kind;
+    return error;
+  }
+
+  // Réponse du serveur → données, ou erreur de type :
+  // - « expired » : redirection vers la connexion (session terminée), ou refus 401 ;
+  // - « denied » : refus 403 (pour la prolongation, souvent un jeton de sécurité périmé : l'état réel décide) ;
+  // - « unavailable » : réseau coupé, serveur qui redémarre (502, 503…), réponse illisible. Rien n'est conclu.
   function request(url, options) {
     var settings = {
       credentials: 'same-origin',
@@ -213,14 +235,39 @@
     };
     Object.keys(options || {}).forEach(function (key) { settings[key] = options[key]; });
     return window.fetch(url, settings).then(function (response) {
-      if (response.type === 'opaqueredirect' || !response.ok) throw new Error('session');
-      return response.json();
+      if (response.type === 'opaqueredirect' || response.status === 401) throw failure('expired');
+      if (response.status === 403) throw failure('denied');
+      if (!response.ok) throw failure('unavailable');
+      return response.json().catch(function () { throw failure('unavailable'); });
+    }, function () {
+      throw failure('unavailable');
     });
+  }
+
+  function setNote(text) {
+    if (!dialogNote) return;
+    dialogNote.textContent = text;
+    dialogNote.hidden = !text;
+  }
+
+  // Le serveur ne répond pas : la session n'est PAS déclarée expirée (elle vit sans doute encore). Nouvel essai plus
+  // tard ; une fenêtre déjà ouverte reste affichée, avec un mot d'explication.
+  function retryLater() {
+    retryDelay = retryDelay ? Math.min(retryDelay * 2, RETRY_MAX) : RETRY_FIRST;
+    window.clearTimeout(checkTimer);
+    window.clearTimeout(endTimer);
+    checkTimer = window.setTimeout(check, retryDelay);
+    if (dialog && !expired) {
+      setNote('Le serveur ne répond pas pour le moment (connexion à Internet coupée, ou mise à jour en cours). ' +
+        'Nouvel essai automatique dans quelques secondes. Ce que vous saisissez reste sur cette page.');
+    }
   }
 
   function check() {
     request(statusUrl, { headers: { 'X-Requested-With': 'fetch', 'X-Resco-Automatique': '1' } })
       .then(function (state) {
+        retryDelay = 0;
+        setNote('');
         if (!state.controlled) return;
         var left = Math.min(state.idle_left, state.max_left);
         if (left <= 0) {
@@ -233,22 +280,34 @@
           showWarning(state.max_left <= state.idle_left);
         }
       })
-      .catch(function () { showExpired(); });
+      .catch(function (error) {
+        if (error && (error.kind === 'expired' || error.kind === 'denied')) {
+          showExpired();
+        } else {
+          retryLater();
+        }
+      });
   }
+
+  // Le réseau revient (téléphone sorti de veille, Wi-Fi retrouvé) : nouvel essai sans attendre.
+  window.addEventListener('online', function () {
+    if (retryDelay && !expired) {
+      window.clearTimeout(checkTimer);
+      check();
+    }
+  });
 
   function removeDialog() {
     if (!dialog) return;
     if (dialog.open && dialog.close) dialog.close();
     dialog.remove();
     dialog = null;
+    dialogNote = null;
   }
 
   function closeDialog() {
     window.clearTimeout(endTimer);
-    if (!dialog) return;
-    if (dialog.open && dialog.close) dialog.close();
-    dialog.remove();
-    dialog = null;
+    removeDialog();
   }
 
   function openDialog(title, text, buttonLabel, onButton) {
@@ -265,6 +324,11 @@
     var paragraph = document.createElement('p');
     paragraph.id = 'session-dialog-text';
     paragraph.textContent = text;
+    // Mot d'explication quand le serveur ne répond pas (annoncé par les lecteurs d'écran).
+    var note = document.createElement('p');
+    note.className = 'session-dialog-note';
+    note.setAttribute('role', 'status');
+    note.hidden = true;
     var row = document.createElement('div');
     row.className = 'button-row';
     var button = document.createElement('button');
@@ -275,7 +339,9 @@
     row.appendChild(button);
     dialog.appendChild(heading);
     dialog.appendChild(paragraph);
+    dialog.appendChild(note);
     dialog.appendChild(row);
+    dialogNote = note;
     // Échap : même effet que le bouton (l'agent a réagi).
     dialog.addEventListener('cancel', function (event) {
       event.preventDefault();
@@ -313,22 +379,39 @@
   }
 
   function extend() {
+    if (extending) return;  // double clic : une seule demande
+    extending = true;
     request(extendUrl, { method: 'POST', headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': csrf } })
       .then(function (state) {
+        extending = false;
+        retryDelay = 0;
         closeDialog();
         if (state.controlled) schedule(state.idle_left, state.max_left);
       })
-      .catch(function () { showExpired(); });
+      .catch(function (error) {
+        extending = false;
+        if (error && error.kind === 'expired') {
+          showExpired();
+        } else if (error && error.kind === 'denied') {
+          check();  // jeton périmé (reconnexion dans un autre onglet…) : l'état réel de la session décide
+        } else {
+          // La fenêtre reste ouverte : l'agent peut réessayer. La session n'est jamais prolongée sans son clic.
+          setNote('Le serveur n\'a pas répondu : votre session n\'est pas encore prolongée. Vérifiez votre ' +
+            'connexion à Internet, puis cliquez de nouveau sur « Rester connecté(e) ».');
+        }
+      });
   }
 
   function reconnect() {
-    saveDrafts(userId, loginAt);
+    saveDrafts(userId, loginAt, true);
     window.location.href = loginUrl + '?suite=' + encodeURIComponent(window.location.pathname);
   }
 
   function showExpired() {
     expired = true;
+    retryDelay = 0;
     window.clearTimeout(checkTimer);
+    window.clearTimeout(endTimer);
     openDialog(
       'Votre session a expiré',
       'Pour protéger les données des élèves, vous avez été déconnecté(e). Ce que vous aviez saisi sur cette page est ' +

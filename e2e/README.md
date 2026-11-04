@@ -71,3 +71,15 @@ bouton), avec axe-core, pour une réservation en attente qu'il crée puis suppri
 ```bash
 cd e2e && node csp.cjs
 ```
+
+## Avertissement avant la déconnexion pour inactivité, sans serveur
+
+`session.cjs` essaie le script `core/static/resco/js/session.js` dans Chromium, **sans serveur ni base** : la page,
+les réponses du serveur et l'horloge sont simulées. Il vérifie qu'une panne passagère (réponse 502, réseau coupé) ne
+fait pas croire à une session expirée, qu'un échec de « Rester connecté(e) » garde la fenêtre ouverte, et que la
+saisie est remise après « Me reconnecter ». Le test Django `core/tests/test_session_js.py` le lance quand Node,
+Playwright et Chromium sont installés.
+
+```bash
+node session.cjs
+```
