@@ -81,6 +81,10 @@ body.embedded {
 }
 
 /* --- Étape 2 : semaine, jours, créneaux ----------------------------------------- */
+/* Le cadre des disponibilités ne s'élargit jamais au-delà de l'écran (bande des jours qui défile, petits écrans). */
+.reservation-layout > .panel {
+  min-width:0;
+}
 .public-page .date-toolbar {
   flex-wrap:wrap;
   align-items:flex-start;
@@ -96,12 +100,15 @@ body.embedded {
 .date-tools .button[disabled] {
   border-style:dashed;
 }
+/* « Aller à une date », sous les horaires (les jours et les horaires viennent d'abord, surtout sur téléphone). */
 .date-jump {
   display:flex;
   flex-wrap:wrap;
   align-items:flex-end;
   gap:10px 12px;
-  margin:0 0 18px;
+  margin:22px 0 0;
+  padding-top:18px;
+  border-top:1px solid var(--line);
 }
 .date-jump .field {
   margin:0;
@@ -367,19 +374,31 @@ body.embedded {
   }
   .date-tools {
     width:100%;
+    flex-wrap:nowrap;
   }
-  /* « Semaine précédente » et « Semaine suivante » côte à côte, « Cette semaine » en dessous. */
+  /* Une seule ligne : flèches (texte gardé pour les lecteurs d'écran) de part et d'autre de « Cette semaine ». */
   .date-tools .button {
-    flex:1 1 calc(50% - 4px);
-    padding-left:8px;
-    padding-right:8px;
+    flex:0 0 auto;
+    min-width:48px;
+    padding-left:10px;
+    padding-right:10px;
   }
   .date-tools .button:nth-child(2) {
-    order:3;
-    flex-basis:100%;
+    flex:1 1 auto;
   }
+  .date-tools .button > span {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip:rect(0 0 0 0);
+    white-space:nowrap;
+  }
+  /* Les jours prennent aussi la marge intérieure du cadre : 44 px de large dès 375 px d'écran. */
   .week-strip {
-    gap:4px;
+    gap:3px;
+    margin-left:-8px;
+    margin-right:-8px;
   }
   .week-strip .day-button {
     padding:8px 2px;
@@ -398,16 +417,35 @@ body.embedded {
     flex-direction:column-reverse;
     align-items:stretch;
   }
+  /* Professeur choisi plus compact : « Changer de professeur » sous le nom, sans ligne entière vide à côté. */
+  .chosen-teacher {
+    padding:10px 14px;
+    margin-bottom:14px;
+    row-gap:0;
+  }
   .chosen-teacher .text-button {
-    width:100%;
+    width:auto;
+    margin-left:52px;
   }
 }
 @media(max-width:380px) {
-  .week-strip {
-    gap:3px;
-  }
   .day-button .day-number {
     font-size:17px;
+  }
+}
+/* Très petits écrans : sept jours de 44 px ne tiennent pas ; la bande défile de côté (le jour choisi est amené à
+   l'écran par form.js). */
+@media(max-width:374px) {
+  .week-strip {
+    display:flex;
+    position:relative;  /* garde les textes pour lecteur d'écran dans la bande */
+    overflow-x:auto;
+    scroll-snap-type:x proximity;
+    padding-bottom:4px;
+  }
+  .week-strip > li {
+    flex:0 0 44px;
+    scroll-snap-align:start;
   }
 }
 
@@ -473,4 +511,21 @@ body.embedded {
   align-items:flex-start;
   gap:9px;
   min-height:44px;
+}
+
+/* Version intégrable : le titre reçoit le focus à chaque nouvelle page (embed-child.js), pour que la page hôte le
+   ramène à l'écran et qu'un lecteur d'écran annonce la page ; pas de cadre autour d'un titre. */
+h1.focus-on-arrival:focus {
+  outline:none;
+}
+
+/* Cibles tactiles de 44 px : liens du pied de page et coordonnées du conservatoire (pages des familles). */
+.public-page .footer-links a,
+.contact-lines a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+}
+.public-page .footer-links {
+  row-gap:0;
 }

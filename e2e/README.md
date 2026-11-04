@@ -107,3 +107,15 @@ reprise ; le bouton « Utiliser … » d'une adresse mal tapée remplit le champ
 ```bash
 node saisie.cjs
 ```
+
+## Version intégrable : haut de page ramené à l'écran, sans serveur
+
+`integre.cjs` affiche le service dans l'iframe d'un site hôte simulé (deux origines différentes) avec les vrais
+scripts `public/static/public/embed-child.js` et `embed-host.js`. Après un changement de page dans l'iframe (choix
+d'un créneau, réservation), le titre de la nouvelle page doit être à l'écran, avec ou sans le script facultatif de
+l'hôte ; une ancre (`#creneaux`) est respectée ; la première page ne fait rien défiler. Le test Django
+`public/tests/test_integre_js.py` le lance quand Node, Playwright et Chromium sont installés.
+
+```bash
+node integre.cjs
+```

@@ -102,4 +102,11 @@
   if (target) {
     target.focus();
   }
+  // Bande des jours qui défile de côté (très petits écrans) : le jour choisi est amené à l'écran, sans faire défiler
+  // la page.
+  var strip = document.querySelector('.week-strip');
+  var chosen = strip && strip.querySelector('.selected');
+  if (chosen && strip.scrollWidth > strip.clientWidth) {
+    strip.scrollLeft = chosen.offsetLeft - strip.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2;
+  }
 })();

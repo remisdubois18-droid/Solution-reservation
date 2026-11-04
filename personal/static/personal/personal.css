@@ -239,7 +239,9 @@
   /* Comme la réservation : sept jours sur une ligne, le mot « créneaux » masqué (le nombre reste, et le lecteur
      d'écran lit la phrase complète) ; « Semaine précédente » et « Semaine suivante » côte à côte. */
   .personal-page main .week-strip {
-    gap:4px;
+    gap:3px;
+    margin-left:-8px;
+    margin-right:-8px;
   }
   .personal-page main .day-button {
     min-height:76px;
@@ -252,23 +254,44 @@
   }
   .personal-page main .date-tools {
     width:100%;
+    flex-wrap:nowrap;
   }
+  /* Une seule ligne : flèches (texte gardé pour les lecteurs d'écran) de part et d'autre de « Cette semaine ». */
   .personal-page main .date-tools .button {
-    flex:1 1 calc(50% - 4px);
-    padding-left:8px;
-    padding-right:8px;
+    flex:0 0 auto;
+    min-width:48px;
+    padding-left:10px;
+    padding-right:10px;
   }
   .personal-page main .date-tools .button:nth-child(2) {
-    order:3;
-    flex-basis:100%;
+    flex:1 1 auto;
+  }
+  .personal-page main .date-tools .button > span {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip:rect(0 0 0 0);
+    white-space:nowrap;
   }
 }
 @media(max-width:380px) {
-  .personal-page main .week-strip {
-    gap:3px;
-  }
   .personal-page main .day-button .day-number {
     font-size:17px;
+  }
+}
+/* Très petits écrans : la bande des jours défile de côté, chaque jour garde 44 px (comme la réservation). */
+@media(max-width:374px) {
+  .personal-page main .week-strip {
+    display:flex;
+    position:relative;  /* garde les textes pour lecteur d'écran dans la bande */
+    overflow-x:auto;
+    scroll-snap-type:x proximity;
+    padding-bottom:4px;
+  }
+  .personal-page main .week-strip > li {
+    flex:0 0 44px;
+    scroll-snap-align:start;
   }
 }
 @media(max-width:480px) {
@@ -288,4 +311,17 @@
   .personal-page main .panel-head {
     flex-wrap:wrap;
   }
+}
+
+/* --- Cibles tactiles hors du contenu : « Espace agents » et liens du pied de page ---------------------- */
+.personal-page .header-nav .button {
+  min-height:44px;
+}
+.personal-page .footer-links a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+}
+.personal-page .footer-links {
+  row-gap:0;
 }
