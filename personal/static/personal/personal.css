@@ -12,7 +12,7 @@
 .personal-page main .eyebrow,
 .personal-page main .overline,
 .personal-page main .reference {
-  font-size:12px;
+  font-size:.75rem;
 }
 .personal-page main .subtle,
 .personal-page main .summary-list>div,
@@ -22,13 +22,13 @@
 .personal-page main .move-selection,
 .personal-page main .empty-state p,
 .personal-page main .success-banner p {
-  font-size:14px;
+  font-size:.875rem;
 }
 .personal-page main .page-heading p {
-  font-size:15px;
+  font-size:.9375rem;
 }
 .personal-page main .status-badge {
-  font-size:13px;
+  font-size:.8125rem;
   padding:5px 10px;
 }
 /* Contraste renforcé (4,5:1 minimum) pour le statut « Annulé ». */
@@ -36,25 +36,25 @@
   color:#5f5764;
 }
 .personal-page main .step {
-  font-size:13px;
+  font-size:.8125rem;
 }
 .personal-page main .availability-caption,
 .personal-page main .availability-legend {
-  font-size:13px;
+  font-size:.8125rem;
 }
 .personal-page main .availability-legend {
   margin:12px 0 0;
   color:var(--muted);
 }
 .personal-page main .empty-state h1 {
-  font-size:1.5rem;
+  font-size:1.4062rem;
 }
 .personal-page main .empty-state h4 {
-  font-size:15px;
-  margin:0 0 .7rem;
+  font-size:.9375rem;
+  margin:0 0 .6562rem;
 }
 .personal-page main .contact-line {
-  margin-bottom:1rem;
+  margin-bottom:.9375rem;
 }
 
 /* Les liens au milieu d'un texte restent soulignés : la couleur ne suffit pas à les repérer. */
@@ -69,7 +69,7 @@
 .personal-page main .button.small-button {
   min-height:44px;
   padding:10px 18px;
-  font-size:14px;
+  font-size:.875rem;
 }
 .personal-page main .icon-button {
   min-width:44px;
@@ -77,14 +77,14 @@
 }
 .personal-page main .text-button {
   min-height:44px;
-  font-size:14px;
+  font-size:.875rem;
 }
 .personal-page main input[type=date] {
   min-height:44px;
-  font-size:15px;
+  font-size:.9375rem;
 }
 .personal-page main .field label {
-  font-size:14px;
+  font-size:.875rem;
 }
 .personal-page main .icon-button.is-disabled {
   opacity:.4;
@@ -94,7 +94,7 @@
 /* --- Bande des jours et créneaux (liens, pas boutons) ------------------------ */
 .personal-page main .date-toolbar h2 {
   text-transform:none;
-  font-size:17px;
+  font-size:1.0625rem;
 }
 /* Même bande des jours que la réservation : liste de sept jours sur une ligne, nombre de
    créneaux libres sous chaque jour, « – » en pointillés pour un jour sans créneau (pas un lien), sans opacité
@@ -117,10 +117,10 @@
   text-decoration:none;
 }
 .personal-page main .day-button .day-name {
-  font-size:12px;
+  font-size:.75rem;
 }
 .personal-page main .day-button .day-count {
-  font-size:12px;
+  font-size:.75rem;
   font-weight:600;
   line-height:1.2;
   color:var(--green);
@@ -182,7 +182,7 @@
 }
 .personal-page main .slots-title {
   margin:20px 0 14px;
-  font-size:1.1rem;
+  font-size:1.0312rem;
 }
 .personal-page main .slots-title:focus-visible,
 .personal-page main .error-summary:focus {
@@ -200,11 +200,11 @@
 .personal-page main .slot-list .slot-button {
   width:100%;
   min-height:48px;
-  font-size:15px;
+  font-size:.9375rem;
   text-decoration:none;
 }
 .personal-page main .slot-button .slot-end {
-  font-size:13px;
+  font-size:.8125rem;
 }
 .personal-page main .date-search {
   margin-top:20px;
@@ -250,7 +250,7 @@
     display:none;
   }
   .personal-page main .day-button .day-name {
-    font-size:10px;
+    font-size:.75rem;
   }
   .personal-page main .date-tools {
     width:100%;
@@ -277,7 +277,7 @@
 }
 @media(max-width:380px) {
   .personal-page main .day-button .day-number {
-    font-size:17px;
+    font-size:1.0625rem;
   }
 }
 /* De 360 à 374 px : sept jours de 44 px sans défiler, comme la réservation (marge du cadre réduite, écart de 2 px). */

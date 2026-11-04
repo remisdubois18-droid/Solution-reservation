@@ -57,7 +57,7 @@
       {% for d in days %}
         <li>
           {% if d.url %}
-            <a class="day-button{% if d.is_selected %} selected{% endif %}{% if d.is_today %} today{% endif %}" href="{{ d.url }}"{% if d.is_selected %} aria-current="date"{% endif %}>{% include "public/_day_label.html" %}</a>
+            <a class="day-button{% if d.is_selected %} selected{% endif %}{% if d.is_today %} today{% endif %}" href="{{ d.url }}"{% if d.is_selected %} aria-current="true"{% endif %}>{% include "public/_day_label.html" %}</a>
           {% else %}
             <span class="day-button is-disabled{% if d.is_selected %} selected{% endif %}{% if d.is_today %} today{% endif %}">{% include "public/_day_label.html" %}</span>
           {% endif %}

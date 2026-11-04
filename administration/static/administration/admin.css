@@ -8,26 +8,26 @@
 
 /* --- Lisibilité et zones à toucher ---------------------------------------------- */
 .admin-page main .eyebrow {
-  font-size:12px;
+  font-size:.75rem;
 }
 .admin-page main .page-heading p,
 .admin-page main .view-title p {
-  font-size:14px;
+  font-size:.875rem;
 }
 .admin-page main .field label,
 .admin-page main .choice-group legend {
-  font-size:14px;
+  font-size:.875rem;
 }
 .admin-page main .field-help,
 .admin-page main .form-note,
 .admin-page main .subtle {
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.6;
 }
 .admin-page main input,
 .admin-page main select,
 .admin-page main textarea {
-  font-size:16px; /* 16 px minimum : évite le zoom automatique des navigateurs sur téléphone */
+  font-size:1rem; /* 16 px minimum : évite le zoom automatique des navigateurs sur téléphone */
   min-height:44px;
 }
 .admin-page main textarea {
@@ -49,16 +49,16 @@
 .admin-page main .button,
 .admin-page main .button.small-button {
   min-height:44px;
-  font-size:14px;
+  font-size:.875rem;
   padding:9px 14px;
 }
 .admin-page main .text-button {
   min-height:44px;
-  font-size:14px;
+  font-size:.875rem;
   text-decoration:underline;
 }
 .admin-page main .errorlist {
-  font-size:14px;
+  font-size:.875rem;
 }
 .admin-page main .error-prefix {
   font-weight:700;
@@ -100,7 +100,7 @@
   border-bottom:3px solid transparent;
   border-radius:7px 7px 0 0;
   color:var(--muted);
-  font-size:14px;
+  font-size:.875rem;
   text-decoration:none;
 }
 .admin-tabs a:hover {
@@ -119,7 +119,7 @@
 
 /* --- Tableau de bord --------------------------------------------------------------- */
 .admin-page main .stat-label {
-  font-size:14px;
+  font-size:.875rem;
   font-weight:600;
   margin:0;
   letter-spacing:0;
@@ -128,7 +128,7 @@
   margin:10px 0 6px;
 }
 .admin-page main .stat-context {
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.5;
   margin:0 0 8px;
 }
@@ -166,26 +166,26 @@
 .quick-link strong {
   display:block;
   color:var(--plum);
-  font-size:15px;
+  font-size:.9375rem;
 }
 .quick-link span span {
   display:block;
-  font-size:13px;
+  font-size:.8125rem;
   color:var(--muted);
   line-height:1.5;
 }
 
 /* --- Tableaux ---------------------------------------------------------------------- */
 .admin-page main table {
-  font-size:14px;
+  font-size:.875rem;
 }
 .admin-page main th {
-  font-size:12px;
+  font-size:.75rem;
 }
 .admin-page main tbody th[scope="row"] {
   background:transparent;
   color:var(--ink);
-  font-size:14px;
+  font-size:.875rem;
   font-weight:400;
   letter-spacing:0;
   text-align:left;
@@ -197,14 +197,14 @@
 }
 .admin-page main .cell-primary {
   display:block;
-  font-size:14px;
+  font-size:.875rem;
 }
 .admin-page main .cell-secondary {
   display:block;
-  font-size:12px;
+  font-size:.75rem;
 }
 .admin-page main .status-badge {
-  font-size:12px;
+  font-size:.75rem;
   margin:0 4px 4px 0;
 }
 /* Textes un peu plus foncés que dans la feuille commune, pour atteindre le contraste de 4,5 : 1. */
@@ -214,17 +214,17 @@
 }
 .admin-page main .contact-hidden {
   color:var(--muted);
-  font-size:12px;
+  font-size:.75rem;
 }
 .admin-page main ::placeholder {
   color:#6f6a73;
   opacity:1;
 }
 .admin-page main .mail-error {
-  font-size:12px;
+  font-size:.75rem;
 }
 .admin-page main .table-footer {
-  font-size:12px;
+  font-size:.75rem;
 }
 .stacked-actions {
   display:flex;
@@ -256,7 +256,7 @@
   list-style:none;
   margin:0;
   padding:0;
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.5;
   overflow-wrap:anywhere;
 }
@@ -276,7 +276,7 @@
   border-bottom:1px solid var(--line);
 }
 .admin-form .form-section h2 {
-  font-size:17px;
+  font-size:1.0625rem;
   margin-bottom:14px;
 }
 .narrow-form {
@@ -302,14 +302,14 @@
 .admin-page main .field .checkbox-row,
 .admin-page main .choice-list .checkbox-row {
   margin:0;
-  font-size:14px;
+  font-size:.875rem;
 }
 .admin-page main .checkbox-row label {
   display:flex;
   align-items:center;
   gap:10px;
   min-height:44px;
-  font-size:14px;
+  font-size:.875rem;
   font-weight:400;
   line-height:1.4;
   color:var(--ink);
@@ -321,7 +321,7 @@
   flex-wrap:wrap;
   gap:4px;
   margin:-4px 0 15px;
-  font-size:13px;
+  font-size:.8125rem;
   color:var(--muted);
 }
 .admin-page main input[type=color] {
@@ -330,17 +330,17 @@
 }
 .code-box {
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.6;
   white-space:pre;
   overflow:auto;
 }
 .admin-page main .code-box {
-  font-size:14px;
+  font-size:.875rem;
 }
 .copy-status {
   color:var(--green);
-  font-size:14px;
+  font-size:.875rem;
   font-weight:600;
 }
 
@@ -360,13 +360,13 @@
   border-bottom:0;
 }
 .detail-list dt {
-  font-size:14px;
+  font-size:.875rem;
   font-weight:600;
   color:#46404a;
 }
 .detail-list dd {
   margin:0;
-  font-size:14px;
+  font-size:.875rem;
   overflow-wrap:anywhere;
 }
 .action-list {
@@ -388,7 +388,7 @@
 .action-list p {
   margin:4px 0 0;
   max-width:62ch;
-  font-size:13px;
+  font-size:.8125rem;
   color:var(--muted);
 }
 .action-list form {
@@ -396,7 +396,7 @@
 }
 .plain-list,
 .step-list {
-  margin:0 0 1rem;
+  margin:0 0 .9375rem;
   padding-left:22px;
   line-height:1.7;
 }
@@ -415,7 +415,7 @@
   max-width:560px;
 }
 .add-form h3 {
-  font-size:16px;
+  font-size:1rem;
 }
 
 /* --- Téléphone ---------------------------------------------------------------------------- */

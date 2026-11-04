@@ -15,35 +15,35 @@
 
 /* --- Lisibilité ------------------------------------------------------------ */
 .accounts-page main .eyebrow {
-  font-size:12px;
+  font-size:.75rem;
 }
 .accounts-page main .login-header p,
 .accounts-page main .panel p {
-  font-size:15px;
+  font-size:.9375rem;
 }
 .accounts-page main .field label {
-  font-size:14px;
+  font-size:.875rem;
 }
 .accounts-page main .field-help,
 .accounts-page main .form-note,
 .accounts-page main .login-footer,
 .accounts-page main .subtle {
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.6;
 }
 .accounts-page main .form-note {
   margin-top:16px;
 }
 .accounts-page main input {
-  font-size:16px; /* 16 px minimum : évite le zoom automatique des navigateurs mobiles */
+  font-size:1rem; /* 16 px minimum : évite le zoom automatique des navigateurs mobiles */
   min-height:46px;
 }
 .accounts-page main .button {
   min-height:46px;
-  font-size:15px;
+  font-size:.9375rem;
 }
 .accounts-page main .errorlist {
-  font-size:14px;
+  font-size:.875rem;
 }
 .accounts-page main .error-prefix {
   font-weight:700;
@@ -66,7 +66,7 @@
 .accounts-page main .password-toggle {
   align-self:flex-start;
   min-height:44px;
-  font-size:14px;
+  font-size:.875rem;
   text-decoration:underline;
 }
 
@@ -99,7 +99,7 @@
   display:flex;
   align-items:center;
   gap:12px;
-  font-size:1.05rem;
+  font-size:.9844rem;
 }
 .setup-steps h2::before {
   content:counter(step);
@@ -113,7 +113,7 @@
   background:var(--plum-wash);
   color:var(--plum);
   font-weight:700;
-  font-size:15px;
+  font-size:.9375rem;
 }
 .qr-box {
   width:fit-content;
@@ -130,7 +130,7 @@
   height:auto;
 }
 .totp-secret-line {
-  margin:0 0 .8rem;
+  margin:0 0 .75rem;
 }
 /* La clé est dans son propre élément, sans l'étiquette réservée aux lecteurs d'écran : un toucher la sélectionne
    entière, et le texte copié est la clé seule. */
@@ -141,7 +141,7 @@
   border:1px solid #e3d7e1;
   border-radius:8px;
   font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
-  font-size:18px;
+  font-size:1.125rem;
   letter-spacing:.06em;
   word-spacing:.5em;
   overflow-wrap:anywhere;
@@ -150,7 +150,7 @@
 
 /* Sur téléphone, le code QR ne peut pas être scanné par le téléphone qui l'affiche : bouton qui ouvre l'application. */
 .phone-setup {
-  margin:0 0 1rem;
+  margin:0 0 .9375rem;
   padding:12px 14px;
   border:1px solid var(--line);
   border-radius:8px;
@@ -163,7 +163,7 @@
   flex-wrap:wrap;
   align-items:center;
   gap:8px 12px;
-  margin:0 0 .8rem;
+  margin:0 0 .75rem;
 }
 .copy-secret-row .button {
   min-height:44px;
@@ -171,7 +171,7 @@
 
 /* --- Codes de secours : bouton d'impression, impression des seuls codes ------------ */
 .recovery-print-meta {
-  margin:0 0 .6rem;
+  margin:0 0 .5625rem;
 }
 @media print {
   /* Page « Codes de secours » : on n'imprime que le bloc des codes (ni l'en-tête, ni le menu, ni l'agenda). */
@@ -210,6 +210,6 @@
     padding:20px;
   }
   .accounts-page .totp-secret {
-    font-size:16px;
+    font-size:1rem;
   }
 }

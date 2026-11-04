@@ -46,7 +46,7 @@ Cette partie ne contient QUE des formulaires et des liens en GET : elle ne modif
   <div class="week-strip" role="group" aria-labelledby="picker-title">
     {% for day in picker.days %}
       {% if day.enabled %}
-        <a class="day-button{% if day.selected %} selected{% endif %}{% if day.today %} today{% endif %}" href="{{ page_url }}?{{ day.query }}"{% if day.selected %} aria-current="date"{% endif %}>
+        <a class="day-button{% if day.selected %} selected{% endif %}{% if day.today %} today{% endif %}" href="{{ page_url }}?{{ day.query }}"{% if day.selected %} aria-current="true"{% endif %}>
           <span class="day-name" aria-hidden="true">{{ day.short_name }}</span>
           <span class="day-number" aria-hidden="true">{{ day.date.day }}</span>
           <span class="day-count" aria-hidden="true">{{ day.count }}</span>

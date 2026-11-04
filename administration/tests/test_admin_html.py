@@ -99,6 +99,16 @@ class PageQualityTests(AdminTestCase):
             titles.add(html[start : html.index("</title>")])
         self.assertGreaterEqual(len(titles), 10)
 
+    def test_titre_de_l_accueil_sans_mot_repete(self):
+        """Audit ui-accessibilite#13 : l'onglet de l'accueil disait « Administration · Administration · … »."""
+        html = self.client.get(url("home")).content.decode()
+        title = html[html.index("<title>") + 7 : html.index("</title>")]
+        self.assertTrue(title.startswith("Administration · "), title)
+        self.assertNotIn("Administration · Administration", title)
+        # Les autres pages gardent « Rubrique · Administration · … ».
+        html = self.client.get(url("users")).content.decode()
+        self.assertIn("<title>Comptes des agents · Administration · ", html)
+
     def test_la_rubrique_administration_est_surlignee_dans_le_menu_principal(self):
         html = self.client.get(url("users")).content.decode()
         self.assertIn('class="active" aria-current="page"><svg', html)

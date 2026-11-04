@@ -8,23 +8,23 @@
 
 /* --- Lisibilité et zones à toucher ---------------------------------------------- */
 .reports-page main .eyebrow {
-  font-size:12px;
+  font-size:.75rem;
 }
 .reports-page main .page-heading p {
-  font-size:14px;
+  font-size:.875rem;
 }
 .reports-page main .field label,
 .reports-page main .choice-group legend {
-  font-size:14px;
+  font-size:.875rem;
 }
 .reports-page main .field-help,
 .reports-page main .subtle {
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.6;
 }
 .reports-page main input,
 .reports-page main select {
-  font-size:16px; /* 16 px minimum : évite le zoom automatique des navigateurs sur téléphone */
+  font-size:1rem; /* 16 px minimum : évite le zoom automatique des navigateurs sur téléphone */
   min-height:44px;
 }
 .reports-page main input[type=checkbox],
@@ -42,11 +42,11 @@
 .reports-page main .button,
 .reports-page main .button.small-button {
   min-height:44px;
-  font-size:14px;
+  font-size:.875rem;
   padding:9px 14px;
 }
 .reports-page main .errorlist {
-  font-size:14px;
+  font-size:.875rem;
 }
 .reports-page main .error-prefix {
   font-weight:700;
@@ -57,7 +57,7 @@
 }
 .reports-page main .inline-warning,
 .reports-page main .inline-error {
-  font-size:14px;
+  font-size:.875rem;
 }
 /* Les liens au milieu d'un texte restent soulignés : la couleur seule ne suffit pas. */
 .reports-page main p a:not(.button),
@@ -89,7 +89,7 @@
   border-bottom:3px solid transparent;
   border-radius:7px 7px 0 0;
   color:var(--muted);
-  font-size:14px;
+  font-size:.875rem;
   text-decoration:none;
 }
 .report-tabs a:hover {
@@ -123,7 +123,7 @@
   border-bottom:1px solid var(--line);
 }
 .builder-group h3 {
-  font-size:1.05rem;
+  font-size:.9844rem;
   margin:18px 0 12px;
 }
 .reports-page main .choice-group {
@@ -145,7 +145,7 @@
 /* Cases à cocher : toute la ligne (case + texte) est cliquable et mesure au moins 44 px de haut. */
 .reports-page main .checkbox-row {
   margin:0;
-  font-size:14px;
+  font-size:.875rem;
 }
 .reports-page main .checkbox-row label {
   display:flex;
@@ -166,11 +166,11 @@
   grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));
 }
 .reports-page main .stat-label {
-  font-size:14px;
+  font-size:.875rem;
   font-weight:600;
 }
 .reports-page main .stat-context {
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.5;
 }
 .report-cards {
@@ -200,17 +200,17 @@
 }
 .report-card strong {
   color:var(--plum);
-  font-size:16px;
+  font-size:1rem;
 }
 .report-card span {
-  font-size:14px;
+  font-size:.875rem;
   color:var(--muted);
   line-height:1.5;
 }
 .report-recap {
   margin:0 0 14px;
   padding-left:20px;
-  font-size:14px;
+  font-size:.875rem;
   line-height:1.7;
 }
 .report-actions {
@@ -220,7 +220,7 @@
   margin:0 0 22px;
 }
 .explainer p {
-  font-size:14px;
+  font-size:.875rem;
   line-height:1.6;
 }
 .save-panel {
@@ -233,25 +233,25 @@
   margin-bottom:22px;
 }
 .report-table table {
-  font-size:14px;
+  font-size:.875rem;
 }
 .report-table caption {
   caption-side:top;
   text-align:left;
-  font-size:15px;
+  font-size:.9375rem;
   font-weight:650;
   padding:15px 17px 12px;
   border-bottom:1px solid var(--line);
 }
 .report-table th {
-  font-size:13px;
+  font-size:.8125rem;
   letter-spacing:0;
 }
 .report-table tbody th[scope="row"],
 .report-table tfoot th[scope="row"] {
   background:transparent;
   color:var(--ink);
-  font-size:14px;
+  font-size:.875rem;
   font-weight:400;
   letter-spacing:0;
   text-align:left;

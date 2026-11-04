@@ -64,7 +64,7 @@ class MoveChoiceTests(PersonalTestCase):
         self.assertEqual(days[wednesday]["count"], 4)
         self.assertEqual(days[self.tuesday]["count"], 5)
         self.assertTrue(days[wednesday]["selected"])
-        self.assertContains(response, 'aria-current="date"')
+        self.assertContains(response, 'aria-current="true"')
         # Semaine suivante : un lien vers le lundi suivant.
         monday = timeutils.monday_of(wednesday)
         next_monday = monday + dt.timedelta(days=7)

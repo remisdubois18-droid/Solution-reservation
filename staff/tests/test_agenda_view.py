@@ -95,6 +95,20 @@ class AgendaContentTests(StaffTestCase):
         self.assertContains(response, "Alice Martin")
         self.assertContains(response, "Bruno Durand")
 
+    def test_statut_sur_la_premiere_ligne_du_rendez_vous(self):
+        """Audit ui-accessibilite#10 : dans la case d'un rendez-vous de 30 minutes, la dernière ligne (le statut) était
+        coupée. Le statut est maintenant dans la première ligne, à côté de l'heure ; l'heure de fin peut s'effacer
+        (petite case) mais reste dans l'info-bulle et le nom lu par les lecteurs d'écran."""
+        html = self.get().content.decode()
+        event = re.search(r'<a class="agenda-event .*?</a>', html, re.S).group(0)
+        head = re.search(r'<span class="event-head">(.*?)</span></span>\s*<strong>', event, re.S)
+        self.assertIsNotNone(head, event)
+        self.assertIn('<span class="event-time">14:00<span class="event-end"> – 14:30</span></span>', event)
+        self.assertIn('<span class="event-status">À venir</span>', head.group(0))
+        self.assertLess(event.index("event-status"), event.index("<strong>"))
+        self.assertIn('aria-label="14:00 – 14:30 · ', event)
+        self.assertIn('title="14:00 – 14:30 · ', event)
+
     def test_compteur_au_singulier(self):
         response = self.get(prof=str(self.alice.pk))
         self.assertContains(response, "1 rendez-vous affiché<")

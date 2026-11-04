@@ -30,12 +30,15 @@ html {
   font-family:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,Arial,sans-serif;
   color:var(--ink);
   background:var(--paper);
-  font-size:15px;
+  /* Taille de base choisie dans le navigateur (16 px par défaut) : toutes les tailles de texte sont en rem, si
+     bien qu'une « grande police » réglée dans le navigateur agrandit tout le site, pas seulement le zoom. */
+  font-size:100%;
   line-height:1.5;
   scroll-behavior:smooth;
 }
 body {
   margin:0;
+  font-size:.9375rem;
   min-height:100vh;
   display:flex;
   flex-direction:column;
@@ -71,22 +74,22 @@ button svg,a svg,.icon {
   vertical-align:middle;
 }
 p {
-  margin:0 0 1rem;
+  margin:0 0 .9375rem;
 }
 h1,h2,h3,h4 {
   line-height:1.2;
-  margin:0 0 .7rem;
+  margin:0 0 .6562rem;
   font-weight:650;
   letter-spacing:-.025em;
 }
 h1 {
-  font-size:clamp(1.65rem,3vw,2.25rem);
+  font-size:clamp(1.5469rem,3vw,2.1094rem);
 }
 h2 {
-  font-size:1.25rem;
+  font-size:1.1719rem;
 }
 h3 {
-  font-size:1.08rem;
+  font-size:1.0125rem;
 }
 strong {
   font-weight:650;
@@ -156,23 +159,25 @@ strong {
   height:34px;
 }
 .brand strong {
-  font-size:19px;
+  font-size:1.1875rem;
   display:block;
   letter-spacing:-.045em;
   line-height:1.25;
 }
 .brand-town {
-  font-size:10px;
+  font-size:.625rem;
   display:block;
   letter-spacing:.23em;
   margin-top:4px;
   font-weight:700;
+  /* Écrit en casse normale dans la page (un lecteur d'écran ne l'épelle pas), affiché en capitales. */
+  text-transform:uppercase;
 }
 .header-nav {
   display:flex;
   align-items:center;
   gap:20px;
-  font-size:13px;
+  font-size:.8125rem;
 }
 .header-nav .nav-current {
   font-weight:650;
@@ -199,7 +204,7 @@ strong {
   border:1px solid #b7d0c0;
   border-radius:9px;
   background:var(--green-wash);
-  font-size:13px;
+  font-size:.8125rem;
   color:#27523c;
 }
 .toast.error {
@@ -232,7 +237,7 @@ main {
   gap:20px;
 }
 .page-heading p {
-  font-size:14px;
+  font-size:.875rem;
   color:var(--muted);
   margin:9px 0 0;
   max-width:690px;
@@ -242,7 +247,7 @@ main {
   align-items:center;
   gap:7px;
   text-transform:uppercase;
-  font-size:10px;
+  font-size:.75rem;
   letter-spacing:.14em;
   color:var(--muted);
   font-weight:700;
@@ -255,7 +260,7 @@ main {
   background:var(--green);
 }
 .heading-aside {
-  font-size:11px;
+  font-size:.75rem;
   color:var(--muted);
   text-align:right;
   max-width:185px;
@@ -272,7 +277,7 @@ main {
   padding:0;
 }
 .step {
-  font-size:12px;
+  font-size:.75rem;
   color:var(--muted);
   display:flex;
   align-items:center;
@@ -292,7 +297,7 @@ main {
   border-radius:50%;
   display:grid;
   place-items:center;
-  font-size:11px;
+  font-size:.75rem;
 }
 .step.active {
   color:var(--plum);
@@ -339,16 +344,16 @@ main {
 }
 .subtle {
   color:var(--muted);
-  font-size:13px;
+  font-size:.8125rem;
 }
 .small {
-  font-size:12px;
+  font-size:.75rem;
 }
 .tiny {
-  font-size:11px;
+  font-size:.75rem;
 }
 .overline {
-  font-size:10px;
+  font-size:.75rem;
   letter-spacing:.11em;
   text-transform:uppercase;
   font-weight:700;
@@ -364,7 +369,7 @@ main {
 .date-toolbar h2 {
   margin:0;
   text-transform:capitalize;
-  font-size:17px;
+  font-size:1.0625rem;
 }
 .date-tools {
   display:flex;
@@ -373,7 +378,7 @@ main {
 }
 .date-tools input {
   max-width:155px;
-  font-size:12px;
+  font-size:.75rem;
   min-height:36px;
   padding:7px 9px;
 }
@@ -417,10 +422,10 @@ main {
 .day-button .day-name {
   text-transform:uppercase;
   letter-spacing:.08em;
-  font-size:10px;
+  font-size:.75rem;
 }
 .day-button .day-number {
-  font-size:20px;
+  font-size:1.25rem;
   color:var(--ink);
   font-weight:550;
   line-height:1.1;
@@ -447,20 +452,20 @@ main {
   padding:20px 0 14px;
 }
 .availability-filters label {
-  font-size:12px;
+  font-size:.75rem;
   white-space:nowrap;
   color:var(--muted);
 }
 .availability-filters select {
   flex:1;
-  font-size:12px;
+  font-size:.75rem;
   min-height:38px;
 }
 .availability-caption {
   display:flex;
   justify-content:space-between;
   gap:10px;
-  font-size:11px;
+  font-size:.75rem;
   color:var(--muted);
   padding:0 1px 13px;
 }
@@ -490,7 +495,7 @@ main {
   width:38px;
   height:38px;
   border-radius:50%;
-  font-size:12px;
+  font-size:.75rem;
   letter-spacing:.02em;
   font-weight:650;
   background:var(--plum-wash);
@@ -510,11 +515,11 @@ main {
   color:#795c2e;
 }
 .teacher-name {
-  font-size:13px;
+  font-size:.8125rem;
   font-weight:650;
 }
 .teacher-discipline {
-  font-size:11px;
+  font-size:.75rem;
   color:var(--muted);
   margin-top:2px;
 }
@@ -522,7 +527,7 @@ main {
   margin-left:auto;
 }
 .duration-pill {
-  font-size:10px;
+  font-size:.75rem;
   padding:4px 7px;
   background:var(--paper);
   border-radius:5px;
@@ -541,7 +546,7 @@ main {
   padding:8px 7px;
   background:#f9fcf9;
   color:#31563e;
-  font-size:12px;
+  font-size:.75rem;
   display:flex;
   align-items:center;
   justify-content:center;
@@ -557,7 +562,7 @@ main {
   color:#fff;
 }
 .slot-button .slot-end {
-  font-size:10px;
+  font-size:.75rem;
   opacity:1;
 }
 .select-help {
@@ -585,11 +590,11 @@ main {
   height:21px;
 }
 .select-help h2 {
-  font-size:17px;
+  font-size:1.0625rem;
   margin-bottom:10px;
 }
 .select-help p {
-  font-size:12px;
+  font-size:.75rem;
   line-height:1.7;
   color:#56624f;
 }
@@ -605,7 +610,7 @@ main {
   display:flex;
   gap:10px;
   color:#4d604b;
-  font-size:12px;
+  font-size:.75rem;
 }
 .help-list svg {
   width:17px;
@@ -624,17 +629,17 @@ main {
   border-bottom:1px solid #e3d7e1;
 }
 .selected-summary .teacher-name {
-  font-size:14px;
+  font-size:.875rem;
   margin:7px 0;
 }
 .selected-summary .summary-time {
-  font-size:18px;
+  font-size:1.125rem;
   font-weight:650;
   color:var(--plum);
   margin-top:6px;
 }
 .selected-summary .summary-date {
-  font-size:12px;
+  font-size:.75rem;
   text-transform:capitalize;
   color:#665062;
 }
@@ -649,30 +654,31 @@ main {
   margin-bottom:15px;
 }
 .field label,.field-label {
-  font-size:12px;
+  font-size:.75rem;
   font-weight:600;
   color:#46404a;
 }
 .field label .optional {
   font-weight:400;
   color:var(--muted);
-  font-size:11px;
+  font-size:.75rem;
 }
 .field-help {
-  font-size:11px;
+  font-size:.75rem;
   line-height:1.5;
   color:var(--muted);
 }
 input,select,textarea {
   display:block;
-  border:1px solid #cfcbd2;
+  /* Bordure contrastée (3,9:1 sur blanc) : un champ blanc sur un panneau blanc se repère sans peine. */
+  border:1px solid var(--faint);
   border-radius:7px;
   background:#fff;
   color:var(--ink);
   width:100%;
   padding:9px 11px;
   min-height:41px;
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.4;
 }
 select {
@@ -693,6 +699,9 @@ input[type=checkbox] {
   accent-color:var(--plum);
   margin:1px 0 0;
 }
+input[type=radio] {
+  accent-color:var(--plum);
+}
 input[type=color] {
   height:41px;
   padding:5px;
@@ -709,7 +718,7 @@ input[type=color] {
   display:flex;
   align-items:flex-start;
   gap:9px;
-  font-size:12px;
+  font-size:.75rem;
   margin:10px 0 18px;
 }
 .checkbox-row label {
@@ -726,7 +735,7 @@ input[type=color] {
   border-radius:7px;
   background:var(--plum);
   color:#fff;
-  font-size:12px;
+  font-size:.75rem;
   font-weight:600;
   line-height:1.3;
   text-decoration:none;
@@ -781,7 +790,7 @@ input[type=color] {
 .button.small-button {
   min-height:33px;
   padding:7px 10px;
-  font-size:11px;
+  font-size:.75rem;
 }
 .button.full {
   width:100%;
@@ -790,7 +799,7 @@ input[type=color] {
   border:0;
   background:none;
   color:var(--plum);
-  font-size:12px;
+  font-size:.75rem;
   padding:0;
   display:inline-flex;
   align-items:center;
@@ -801,7 +810,7 @@ input[type=color] {
   text-decoration:underline;
 }
 .form-note {
-  font-size:10px;
+  font-size:.75rem;
   color:var(--muted);
   margin:13px 0 0;
   line-height:1.7;
@@ -812,7 +821,7 @@ input[type=color] {
   border:1px solid #e9c7cc;
   border-radius:7px;
   color:#882637;
-  font-size:12px;
+  font-size:.75rem;
   margin-bottom:15px;
 }
 .inline-notice {
@@ -821,7 +830,7 @@ input[type=color] {
   border:1px solid #c8dbce;
   border-radius:8px;
   color:#355b42;
-  font-size:12px;
+  font-size:.75rem;
   margin-bottom:18px;
   line-height:1.6;
 }
@@ -831,7 +840,7 @@ input[type=color] {
   border:1px solid #e6d3b3;
   border-radius:8px;
   color:#785019;
-  font-size:12px;
+  font-size:.75rem;
   margin-bottom:18px;
   line-height:1.6;
 }
@@ -845,7 +854,7 @@ input[type=color] {
   justify-content:space-between;
   align-items:flex-start;
   gap:15px;
-  font-size:12px;
+  font-size:.75rem;
 }
 .summary-list dt {
   color:var(--muted);
@@ -895,10 +904,10 @@ input[type=color] {
   height:31px;
 }
 .empty-state h3 {
-  font-size:15px;
+  font-size:.9375rem;
 }
 .empty-state p {
-  font-size:12px;
+  font-size:.75rem;
   color:var(--muted);
   max-width:440px;
   margin:8px auto 17px;
@@ -914,7 +923,7 @@ input[type=color] {
   gap:11px;
   padding:36px;
   color:var(--muted);
-  font-size:13px;
+  font-size:.8125rem;
 }
 .spinner {
   display:inline-block;
@@ -933,7 +942,7 @@ input[type=color] {
   gap:12px;
   padding:90px 20px;
   color:var(--muted);
-  font-size:14px;
+  font-size:.875rem;
 }
 @keyframes spin {
   to {
@@ -964,12 +973,12 @@ input[type=color] {
   height:23px;
 }
 .success-banner h1 {
-  font-size:25px;
+  font-size:1.5625rem;
   color:#284f39;
 }
 .success-banner p {
   color:#44604b;
-  font-size:13px;
+  font-size:.8125rem;
   margin:0;
   line-height:1.7;
 }
@@ -977,7 +986,7 @@ input[type=color] {
   padding:27px 35px;
 }
 .reference {
-  font-size:10px;
+  font-size:.75rem;
   text-transform:uppercase;
   color:var(--muted);
   letter-spacing:.08em;
@@ -1006,7 +1015,7 @@ input[type=color] {
   display:inline-flex;
   align-items:center;
   gap:5px;
-  font-size:10px;
+  font-size:.75rem;
   font-weight:600;
   padding:4px 8px;
   border-radius:5px;
@@ -1041,7 +1050,7 @@ input[type=color] {
   margin-bottom:22px;
 }
 .role-badge {
-  font-size:10px;
+  font-size:.75rem;
   border:1px solid #d3c7d2;
   color:var(--plum);
   border-radius:5px;
@@ -1070,7 +1079,7 @@ input[type=color] {
   padding:12px 13px;
   text-align:left;
   color:var(--muted);
-  font-size:12px;
+  font-size:.75rem;
   font-weight:500;
   white-space:nowrap;
   min-height:42px;
@@ -1090,7 +1099,7 @@ input[type=color] {
   border-top:1px solid var(--line);
   margin:15px 8px 0;
   padding-top:15px;
-  font-size:10px;
+  font-size:.75rem;
   color:var(--muted);
   line-height:1.7;
 }
@@ -1102,11 +1111,11 @@ input[type=color] {
   margin-bottom:20px;
 }
 .view-title h2 {
-  font-size:20px;
+  font-size:1.25rem;
   margin-bottom:6px;
 }
 .view-title p {
-  font-size:12px;
+  font-size:.75rem;
   color:var(--muted);
   margin:0;
 }
@@ -1130,12 +1139,12 @@ input[type=color] {
   flex:0 1 146px;
 }
 .filter-bar input,.filter-bar select {
-  font-size:12px;
+  font-size:.75rem;
   min-height:37px;
   padding:7px 9px;
 }
 .filter-bar label {
-  font-size:10px;
+  font-size:.75rem;
 }
 .filter-bar .button {
   min-height:37px;
@@ -1155,11 +1164,11 @@ table {
   width:100%;
   border-collapse:collapse;
   text-align:left;
-  font-size:12px;
+  font-size:.75rem;
 }
 th {
   color:var(--muted);
-  font-size:10px;
+  font-size:.75rem;
   letter-spacing:.035em;
   font-weight:600;
   padding:13px 17px;
@@ -1179,12 +1188,12 @@ tbody tr:hover {
   background:#fdfbfc;
 }
 .cell-primary {
-  font-size:12px;
+  font-size:.75rem;
   font-weight:600;
   margin-bottom:3px;
 }
 .cell-secondary {
-  font-size:10px;
+  font-size:.75rem;
   color:var(--muted);
   line-height:1.6;
 }
@@ -1198,7 +1207,7 @@ tbody tr:hover {
 .table-footer {
   border-top:1px solid var(--line);
   padding:12px 18px;
-  font-size:10px;
+  font-size:.75rem;
   color:var(--muted);
   display:flex;
   gap:15px;
@@ -1209,11 +1218,14 @@ tbody tr:hover {
   overflow-wrap:anywhere;
 }
 .contact-hidden {
-  font-size:10px;
+  font-size:.75rem;
   color:var(--faint);
 }
 .section-stack {
   display:grid;
+  /* Une colonne qui peut rétrécir : un tableau large défile dans sa zone au lieu d'élargir toute la page (320 px,
+     zoom à 200 %). */
+  grid-template-columns:minmax(0,1fr);
   gap:20px;
 }
 .rule-top {
@@ -1283,11 +1295,11 @@ tbody tr:hover {
   min-width:0;
 }
 .rule-description h3 {
-  font-size:12px;
+  font-size:.75rem;
   margin:0 0 5px;
 }
 .rule-description p {
-  font-size:11px;
+  font-size:.75rem;
   color:var(--muted);
   margin:0;
   line-height:1.6;
@@ -1320,7 +1332,7 @@ tbody tr:hover {
   border-color:var(--plum);
 }
 .stat-label {
-  font-size:11px;
+  font-size:.75rem;
   color:var(--muted);
   line-height:1.5;
 }
@@ -1328,14 +1340,14 @@ tbody tr:hover {
   color:#e1d4dd;
 }
 .stat-number {
-  font-size:32px;
+  font-size:2rem;
   line-height:1.15;
   font-weight:600;
   letter-spacing:-.04em;
   margin:10px 0 5px;
 }
 .stat-context {
-  font-size:10px;
+  font-size:.75rem;
   color:var(--muted);
 }
 .featured .stat-context {
@@ -1350,12 +1362,12 @@ tbody tr:hover {
 .explainer {
   padding:21px 24px;
   margin-top:20px;
-  font-size:12px;
+  font-size:.75rem;
   line-height:1.75;
   color:var(--muted);
 }
 .explainer h3 {
-  font-size:13px;
+  font-size:.8125rem;
   color:var(--ink);
   margin-bottom:9px;
 }
@@ -1374,7 +1386,7 @@ tbody tr:hover {
   background:transparent;
   padding:11px 14px;
   color:var(--muted);
-  font-size:12px;
+  font-size:.75rem;
 }
 .admin-tabs button.active {
   border-bottom-color:var(--plum);
@@ -1391,19 +1403,19 @@ tbody tr:hover {
   border-bottom:1px solid var(--line);
 }
 .settings-section h3 {
-  font-size:15px;
+  font-size:.9375rem;
   margin-bottom:17px;
 }
 .settings-section:last-of-type {
   margin-bottom:0;
 }
 .mail-section-title {
-  font-size:15px;
+  font-size:.9375rem;
   margin:24px 0 13px;
 }
 .mail-error {
   max-width:230px;
-  font-size:10px;
+  font-size:.75rem;
   color:var(--red);
   line-height:1.5;
   overflow-wrap:anywhere;
@@ -1413,7 +1425,7 @@ tbody tr:hover {
   margin:25px auto 65px;
 }
 .login-layout h1 {
-  font-size:25px;
+  font-size:1.5625rem;
 }
 .login-layout .panel {
   padding:30px;
@@ -1423,14 +1435,14 @@ tbody tr:hover {
   margin-bottom:28px;
 }
 .login-header p {
-  font-size:12px;
+  font-size:.75rem;
   color:var(--muted);
   margin-top:10px;
 }
 .login-footer {
   text-align:center;
   margin-top:20px;
-  font-size:11px;
+  font-size:.75rem;
   color:var(--muted);
 }
 dialog {
@@ -1458,14 +1470,14 @@ dialog::backdrop {
   padding:19px 23px;
 }
 .dialog-head h2 {
-  font-size:18px;
+  font-size:1.125rem;
   margin:0;
 }
 .dialog-body {
   padding:23px;
 }
 .dialog-body>p {
-  font-size:13px;
+  font-size:.8125rem;
   color:var(--muted);
   line-height:1.7;
 }
@@ -1492,7 +1504,7 @@ dialog::backdrop {
   background:var(--paper);
   border-radius:8px;
   margin-bottom:20px;
-  font-size:12px;
+  font-size:.75rem;
   line-height:1.7;
 }
 .modal-booking-meta strong {
@@ -1514,7 +1526,7 @@ dialog::backdrop {
 }
 .move-selection {
   margin-top:16px;
-  font-size:12px;
+  font-size:.75rem;
   color:var(--green);
   padding:11px 13px;
   background:var(--green-wash);
@@ -1548,23 +1560,23 @@ dialog::backdrop {
   background:#8e6885;
 }
 .audit-action {
-  font-size:12px;
+  font-size:.75rem;
   font-weight:600;
 }
 .audit-meta {
-  font-size:10px;
+  font-size:.75rem;
   color:var(--muted);
   margin-top:3px;
 }
 .audit-detail {
-  font-size:11px;
+  font-size:.75rem;
   line-height:1.6;
   margin-top:6px;
   white-space:pre-wrap;
   overflow-wrap:anywhere;
 }
 .affected-list {
-  font-size:12px;
+  font-size:.75rem;
   line-height:1.7;
   margin:10px 0 0;
   padding-left:18px;
@@ -1572,7 +1584,7 @@ dialog::backdrop {
 .site-footer {
   border-top:1px solid var(--line);
   color:var(--muted);
-  font-size:10px;
+  font-size:.75rem;
   background:#f5f4f0;
 }
 .site-footer>div {
@@ -1596,7 +1608,7 @@ dialog::backdrop {
   text-underline-offset:2px;
 }
 .footer-links .text-button {
-  font-size:10px;
+  font-size:.75rem;
   color:var(--muted);
 }
 .footer-dot {
@@ -1631,7 +1643,7 @@ dialog::backdrop {
 }
 .count-pill {
   display:inline-block;
-  font-size:10px;
+  font-size:.75rem;
   font-weight:600;
   color:var(--muted);
   background:var(--paper);
@@ -1649,13 +1661,13 @@ dialog::backdrop {
   .teacher-card .avatar {
     height:33px;
     width:33px;
-    font-size:11px;
+    font-size:.6875rem;
   }
   .teacher-card .teacher-name {
-    font-size:12px;
+    font-size:.75rem;
   }
   .teacher-card .duration-pill {
-    font-size:9px;
+    font-size:.75rem;
   }
   .teacher-card .slot-grid {
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -1681,7 +1693,7 @@ dialog::backdrop {
 .side-nav a {
     padding-left:10px;
     gap:8px;
-    font-size:11px;
+    font-size:.75rem;
   }
   .stat-grid {
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -1705,20 +1717,20 @@ dialog::backdrop {
   }
   .header-nav {
     gap:14px;
-    font-size:11px;
+    font-size:.75rem;
   }
   .header-user {
     display:none;
   }
   .brand strong {
-    font-size:17px;
+    font-size:1.0625rem;
   }
   .brand-mark {
     width:39px;
     height:41px;
   }
   .brand-town {
-    font-size:9px;
+    font-size:.5625rem;
   }
   .page {
     padding:28px 20px 36px;
@@ -1740,13 +1752,13 @@ dialog::backdrop {
     padding-top:16px;
   }
   .help-list li {
-    font-size:11px;
+    font-size:.75rem;
   }
   .select-help .help-symbol {
     display:none;
   }
   .select-help h2 {
-    font-size:15px;
+    font-size:.9375rem;
   }
   .select-help p {
     margin-bottom:0;
@@ -1766,10 +1778,10 @@ dialog::backdrop {
   .teacher-card .avatar {
     width:30px;
     height:30px;
-    font-size:10px;
+    font-size:.625rem;
   }
   .teacher-card .teacher-name {
-    font-size:12px;
+    font-size:.75rem;
   }
   .teacher-card .duration-pill {
     display:none;
@@ -1818,7 +1830,7 @@ dialog::backdrop {
     min-width:640px;
   }
   .view-title h2 {
-    font-size:18px;
+    font-size:1.125rem;
   }
   .success-layout {
     margin-top:0;
@@ -1828,20 +1840,33 @@ dialog::backdrop {
   }
 }
 @media(max-width:520px) {
-  html {
-    font-size:14px;
+  body {
+    font-size:.875rem;
+  }
+  /* En-tête : si le logo et les boutons ne tiennent pas sur une ligne (320 px, zoom, grande police), les boutons
+     passent à la ligne au lieu de sortir de l'écran. */
+  .site-header {
+    height:auto;
   }
   .header-inner {
-    padding:0 16px;
+    min-height:75px;
+    padding:8px 16px;
+    flex-wrap:wrap;
+    row-gap:4px;
+  }
+  .header-nav {
+    margin-left:auto;
+    flex-wrap:wrap;
+    justify-content:flex-end;
   }
   .brand {
     gap:9px;
   }
   .brand strong {
-    font-size:15px;
+    font-size:.9375rem;
   }
   .brand-town {
-    font-size:8px;
+    font-size:.5rem;
     letter-spacing:.19em;
   }
   .brand-mark {
@@ -1856,7 +1881,7 @@ dialog::backdrop {
     gap:10px;
   }
   .header-nav .button {
-    font-size:10px;
+    font-size:.75rem;
     padding:8px 10px;
     min-height:34px;
   }
@@ -1871,27 +1896,27 @@ dialog::backdrop {
     display:block;
   }
   .page-heading h1 {
-    font-size:25px;
+    font-size:1.5625rem;
   }
   .page-heading p {
-    font-size:12px;
+    font-size:.75rem;
     line-height:1.65;
   }
   .eyebrow {
-    font-size:9px;
+    font-size:.75rem;
     margin-bottom:10px;
   }
   .steps {
     margin-bottom:21px;
   }
   .step {
-    font-size:10px;
+    font-size:.75rem;
     gap:6px;
   }
   .step-number {
     height:21px;
     width:21px;
-    font-size:10px;
+    font-size:.75rem;
   }
   .step:not(:last-child)::after {
     width:20px;
@@ -1905,14 +1930,14 @@ dialog::backdrop {
     gap:12px;
   }
   .date-toolbar h2 {
-    font-size:15px;
+    font-size:.9375rem;
   }
   .date-tools {
     gap:3px;
   }
   .date-tools input {
     max-width:130px;
-    font-size:11px;
+    font-size:.75rem;
   }
   .icon-button {
     min-width:30px;
@@ -1928,43 +1953,43 @@ dialog::backdrop {
     border-radius:8px;
   }
   .day-button .day-name {
-    font-size:9px;
+    font-size:.75rem;
   }
   .day-button .day-number {
-    font-size:18px;
+    font-size:1.125rem;
   }
   .availability-filters {
     padding-top:17px;
   }
   .availability-caption {
-    font-size:10px;
+    font-size:.75rem;
     gap:7px;
   }
   .teacher-cards {
     grid-template-columns:1fr;
   }
   .teacher-card .teacher-name {
-    font-size:13px;
+    font-size:.8125rem;
   }
   .teacher-card .avatar {
     height:35px;
     width:35px;
-    font-size:11px;
+    font-size:.6875rem;
   }
   .teacher-card .duration-pill {
     display:block;
-    font-size:10px;
+    font-size:.75rem;
   }
   .teacher-card .slot-grid {
     grid-template-columns:repeat(3,minmax(0,1fr));
   }
   .slot-button {
     padding:7px 4px;
-    font-size:11px;
+    font-size:.75rem;
     gap:3px;
   }
   .slot-button .slot-end {
-    font-size:9px;
+    font-size:.75rem;
   }
   .teacher-card-header {
     margin-bottom:12px;
@@ -2000,14 +2025,14 @@ dialog::backdrop {
   .site-footer>div {
     padding:17px 15px;
     display:block;
-    font-size:9px;
+    font-size:.75rem;
   }
   .footer-links {
     margin-top:8px;
     gap:16px;
   }
   .footer-links .text-button {
-    font-size:9px;
+    font-size:.75rem;
   }
   .footer-dot {
     padding:0 3px;
@@ -2016,7 +2041,7 @@ dialog::backdrop {
     padding:25px 22px;
   }
   .success-banner h1 {
-    font-size:23px;
+    font-size:1.4375rem;
   }
   .success-body {
     padding:23px 22px;
@@ -2028,7 +2053,7 @@ dialog::backdrop {
     padding:18px 20px;
   }
   .summary-list>div {
-    font-size:11px;
+    font-size:.75rem;
     gap:10px;
   }
   .role-badge {
@@ -2041,7 +2066,7 @@ dialog::backdrop {
   }
   .side-nav button,
 .side-nav a {
-    font-size:11px;
+    font-size:.75rem;
     padding:9px 11px;
     gap:7px;
   }
@@ -2070,7 +2095,7 @@ dialog::backdrop {
     width:100%;
   }
   .filter-bar .field label {
-    font-size:10px;
+    font-size:.75rem;
   }
   .stat-card {
     padding:16px;
@@ -2079,13 +2104,13 @@ dialog::backdrop {
     gap:10px;
   }
   .stat-number {
-    font-size:29px;
+    font-size:1.8125rem;
   }
   .stat-label {
-    font-size:10px;
+    font-size:.75rem;
   }
   .stat-context {
-    font-size:9px;
+    font-size:.75rem;
   }
   .rule-top {
     padding:17px;
@@ -2115,13 +2140,13 @@ dialog::backdrop {
     margin-left:auto;
   }
   .rule-description h3 {
-    font-size:11px;
+    font-size:.75rem;
   }
   .rule-description p {
-    font-size:10px;
+    font-size:.75rem;
   }
   .rule-toolbar .button {
-    font-size:10px;
+    font-size:.75rem;
     gap:5px;
     padding:8px 10px;
     min-height:36px;
@@ -2130,7 +2155,7 @@ dialog::backdrop {
     gap:6px;
   }
   .admin-tabs button {
-    font-size:11px;
+    font-size:.75rem;
     padding:10px 12px;
   }
   .settings-form {
@@ -2146,7 +2171,7 @@ dialog::backdrop {
     padding:17px 18px;
   }
   .dialog-head h2 {
-    font-size:16px;
+    font-size:1rem;
   }
   .dialog-body {
     padding:18px;
@@ -2155,7 +2180,7 @@ dialog::backdrop {
     padding:15px 18px;
   }
   .dialog-actions .button {
-    font-size:11px;
+    font-size:.75rem;
   }
   .dialog-errors {
     padding:13px 18px 0;
@@ -2173,7 +2198,7 @@ dialog::backdrop {
     padding:25px;
   }
   .table-footer {
-    font-size:9px;
+    font-size:.75rem;
     flex-wrap:wrap;
     gap:5px;
   }
@@ -2246,7 +2271,7 @@ dialog::backdrop {
   display:flex;
   align-items:center;
   gap:5px;
-  font-size:12px;
+  font-size:.75rem;
   color:var(--plum);
   margin-top:16px;
 }
@@ -2286,7 +2311,7 @@ dialog::backdrop {
   background:var(--paper);
   padding:15px 18px;
   border-radius:8px;
-  font-size:13px;
+  font-size:.8125rem;
   margin:8px 0 20px;
 }
 .booking-recap strong {
@@ -2310,7 +2335,7 @@ dialog::backdrop {
 }
 .agenda-week-title {
   font-weight:650;
-  font-size:15px;
+  font-size:.9375rem;
   min-width:230px;
   text-align:center;
 }
@@ -2330,7 +2355,7 @@ dialog::backdrop {
   flex:0 1 180px;
 }
 .agenda-check {
-  font-size:12px;
+  font-size:.75rem;
   display:flex;
   align-items:center;
   gap:7px;
@@ -2357,7 +2382,7 @@ dialog::backdrop {
   display:flex;
   justify-content:space-between;
   gap:10px;
-  font-size:12px;
+  font-size:.75rem;
   color:var(--muted);
   margin:13px 0;
 }
@@ -2366,7 +2391,7 @@ dialog::backdrop {
   gap:10px 20px;
   flex-wrap:wrap;
   margin:12px 0 16px;
-  font-size:12px;
+  font-size:.75rem;
 }
 .agenda-legend span {
   display:inline-flex;
@@ -2408,22 +2433,22 @@ dialog::backdrop {
   border-left:1px solid var(--line);
   display:flex;
   flex-direction:column;
-  font-size:11px;
+  font-size:.75rem;
   color:var(--muted);
 }
 .agenda-day-heading strong {
-  font-size:14px;
+  font-size:.875rem;
   color:var(--ink);
   margin:2px 0;
 }
 .agenda-day-heading small {
-  font-size:10px;
+  font-size:.75rem;
 }
 .agenda-day-heading.agenda-today {
   background:var(--plum-wash);
 }
 .agenda-corner {
-  font-size:10px;
+  font-size:.75rem;
   display:grid;
   place-items:center;
   color:var(--muted);
@@ -2444,7 +2469,7 @@ dialog::backdrop {
 .agenda-hours>span {
   position:absolute;
   left:4px;
-  font-size:10px;
+  font-size:.75rem;
   color:var(--muted);
   padding:3px;
 }
@@ -2465,7 +2490,7 @@ dialog::backdrop {
   background:#f6f3f6;
   background:color-mix(in srgb,var(--event-color,var(--plum)) 8%,white);
   color:var(--ink);
-  font-size:10px;
+  font-size:.75rem;
   line-height:1.3;
   text-align:left;
   overflow:hidden;
@@ -2480,7 +2505,7 @@ dialog::backdrop {
   width:100%;
 }
 .agenda-event>strong {
-  font-size:11px;
+  font-size:.75rem;
 }
 .agenda-event:hover,.agenda-event:focus-visible {
   z-index:1;
@@ -2521,7 +2546,7 @@ dialog::backdrop {
   border-top:1px solid var(--line);
 }
 .agenda-list-day h3 {
-  font-size:14px;
+  font-size:.875rem;
   margin-bottom:13px;
 }
 .agenda-list-event {
@@ -2543,12 +2568,12 @@ dialog::backdrop {
 }
 .agenda-list-time {
   font-weight:650;
-  font-size:15px;
+  font-size:.9375rem;
   min-width:47px;
 }
 .agenda-list-time small {
   display:block;
-  font-size:12px;
+  font-size:.75rem;
   font-weight:400;
   color:var(--muted);
 }
@@ -2558,10 +2583,10 @@ dialog::backdrop {
   gap:3px;
   flex:1;
   min-width:0;
-  font-size:12px;
+  font-size:.75rem;
 }
 .agenda-list-description strong {
-  font-size:14px;
+  font-size:.875rem;
 }
 .agenda-list-description span {
   color:var(--muted);
@@ -2591,7 +2616,7 @@ dialog::backdrop {
   }
   .agenda-week-title {
     min-width:190px;
-    font-size:13px;
+    font-size:.8125rem;
   }
   .agenda-options {
     gap:12px;
@@ -2603,7 +2628,7 @@ dialog::backdrop {
     flex-wrap:wrap;
   }
   .chosen-teacher .text-button {
-    font-size:12px;
+    font-size:.75rem;
   }
   .booking-step {
     max-width:none;
@@ -2637,7 +2662,7 @@ dialog::backdrop {
   .agenda-week-title {
     flex:1;
     min-width:150px;
-    font-size:12px;
+    font-size:.75rem;
   }
   .agenda-week-nav>[data-action="agenda-today"] {
     margin-left:auto;
@@ -2688,7 +2713,7 @@ dialog::backdrop {
     margin:0 8px 0 3px;
   }
   .step {
-    font-size:10px;
+    font-size:.75rem;
     gap:5px;
   }
   .step-number {
@@ -2729,7 +2754,7 @@ dialog::backdrop {
   color:var(--amber);
   border-bottom:1px solid #ecd9b6;
   padding:6px 16px;
-  font-size:13px;
+  font-size:.8125rem;
   text-align:center;
 }
 .toast.success {
@@ -2743,7 +2768,7 @@ dialog::backdrop {
   margin:4px 0 0;
   padding:0;
   color:var(--red);
-  font-size:13px;
+  font-size:.8125rem;
 }
 .error-summary {
   border:2px solid var(--red);
@@ -2753,7 +2778,7 @@ dialog::backdrop {
   margin-bottom:18px;
 }
 .error-summary h2 {
-  font-size:1rem;
+  font-size:.9375rem;
   color:var(--red);
 }
 .honeypot {
@@ -2767,11 +2792,11 @@ dialog::backdrop {
   max-width:760px;
 }
 .prose h2 {
-  margin-top:1.6rem;
+  margin-top:1.5rem;
 }
 /* Page « Composants tiers » : tableaux des licences. */
 .third-party-section {
-  margin-top:1.6rem;
+  margin-top:1.5rem;
 }
 .third-party-section td a {
   text-decoration:underline;
@@ -2779,7 +2804,7 @@ dialog::backdrop {
 }
 .third-party-section tbody th {
   color:inherit;
-  font-size:12px;
+  font-size:.75rem;
   font-weight:600;
   letter-spacing:0;
   background:none;
@@ -2793,7 +2818,7 @@ dialog::backdrop {
   white-space:nowrap;
 }
 .third-party-back {
-  margin-top:1.6rem;
+  margin-top:1.5rem;
 }
 .inline-form {
   display:inline;
@@ -2821,7 +2846,7 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   padding-left:28px;
 }
 .recovery-code-list code {
-  font-size:16px;
+  font-size:1rem;
   letter-spacing:.08em;
 }
 @media (max-width: 480px) {
@@ -2845,11 +2870,11 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   background:rgba(40,38,42,.55);
 }
 .session-dialog h2 {
-  margin:0 0 .6rem;
-  font-size:1.2rem;
+  margin:0 0 .5625rem;
+  font-size:1.125rem;
 }
 .session-dialog p {
-  margin:0 0 1.2rem;
+  margin:0 0 1.125rem;
   line-height:1.55;
 }
 .session-dialog .button {
@@ -2865,4 +2890,33 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 }
 .session-dialog .session-dialog-note[hidden] {
   display:none;
+}
+/* Mode « contraste élevé » de Windows (couleurs imposées) : les fonds de couleur disparaissent. Ce qui est choisi
+   (jour, créneau, rubrique, onglet) garde un repère visible : une bordure épaisse ou un contour dans la couleur de
+   sélection du système. */
+@media (forced-colors:active) {
+  .day-button.selected,
+  .slot-button.selected,
+  .slot-radio:checked + .slot-button,
+  .calendar-day.is-selected a {
+    border:3px solid Highlight !important;
+  }
+  .day-button.selected::after {
+    forced-color-adjust:none;
+    background:Highlight;
+  }
+  .side-nav a.active,
+  .side-nav a[aria-current="page"],
+  .admin-tabs a[aria-current="page"],
+  .report-tabs a[aria-current="page"],
+  .button[aria-current="true"],
+  .step.active .step-number {
+    outline:2px solid Highlight;
+    outline-offset:-2px;
+  }
+  .toast,
+  .status-badge,
+  .agenda-event .event-status {
+    border:1px solid CanvasText;
+  }
 }

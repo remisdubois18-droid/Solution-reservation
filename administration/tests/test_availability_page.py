@@ -294,7 +294,7 @@ class CalendarTests(AvailabilityTestCase):
         self.assertIn("Créneaux libres du " + timeutils.format_day(tuesday), text)
         self.assertIn("14:30 – 15:00", text)
         self.assertNotIn("14:00 – 14:30", text)
-        self.assertContains(response, 'aria-current="date"')
+        self.assertContains(response, 'aria-current="true"')
 
     def test_jour_sans_creneau(self):
         monday = future_day(0)

@@ -167,7 +167,7 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
               {% for item in week.days %}
                 {% if item %}
                   <li class="calendar-day{% if item.closed == 'all' %} is-closed{% endif %}{% if item.is_selected %} is-selected{% endif %}">
-                    <a href="{{ item.url }}"{% if item.is_selected %} aria-current="date"{% endif %}>
+                    <a href="{{ item.url }}"{% if item.is_selected %} aria-current="true"{% endif %}>
                       <span class="calendar-date"><span class="calendar-weekday">{{ item.weekday_name }}</span> <span class="calendar-number">{{ item.number }}</span> <span class="calendar-month">{{ item.month_name }}</span></span>
                       <span class="calendar-count">{{ item.count_label }}</span>
                       {% if item.closed == "all" %}<span class="calendar-flag">{% icon "block" %}Fermé</span>

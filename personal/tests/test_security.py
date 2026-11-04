@@ -287,7 +287,7 @@ class AccessibilityTests(PersonalTestCase):
 
     def test_jour_courant_et_etape_courante_signales(self):
         move = self.client.get(reverse("personal:move")).content.decode()
-        self.assertEqual(move.count('aria-current="date"'), 1)
+        self.assertEqual(move.count('aria-current="true"'), 1)
         self.assertEqual(move.count('aria-current="step"'), 1)
 
     def test_creneaux_et_jours_ont_un_nom_accessible_complet(self):

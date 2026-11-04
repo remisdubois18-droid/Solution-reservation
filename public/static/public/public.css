@@ -11,19 +11,19 @@
   min-height:44px;
 }
 .public-page .button {
-  font-size:14px;
+  font-size:.875rem;
 }
 .public-page .text-button {
-  font-size:14px;
+  font-size:.875rem;
 }
 .public-page .page-heading p {
-  font-size:15px;
+  font-size:.9375rem;
 }
 .public-page .subtle {
-  font-size:14px;
+  font-size:.875rem;
 }
 .public-page .subtle.small {
-  font-size:13px;
+  font-size:.8125rem;
 }
 
 /* Un élément reçoit le focus par programme (message d'erreur) : on l'entoure clairement. */
@@ -56,14 +56,14 @@ body.embedded {
   text-decoration:none;
 }
 .teacher-choice strong {
-  font-size:15px;
+  font-size:.9375rem;
 }
 .teacher-choice .teacher-discipline {
-  font-size:13px;
+  font-size:.8125rem;
   margin-top:2px;
 }
 .teacher-choice-link {
-  font-size:14px;
+  font-size:.875rem;
   font-weight:600;
 }
 .avatar-teacher {
@@ -72,7 +72,7 @@ body.embedded {
 }
 .chosen-teacher .teacher-discipline {
   display:block;
-  font-size:13px;
+  font-size:.8125rem;
   color:var(--muted);
 }
 .chosen-teacher .text-button {
@@ -91,7 +91,7 @@ body.embedded {
 }
 .public-page .date-toolbar h2 {
   text-transform:none;
-  font-size:18px;
+  font-size:1.125rem;
 }
 .date-tools {
   flex-wrap:wrap;
@@ -115,11 +115,11 @@ body.embedded {
   flex:0 1 220px;
 }
 .date-jump .field label {
-  font-size:14px;
+  font-size:.875rem;
 }
 .date-help {
   flex-basis:100%;
-  font-size:13px;
+  font-size:.8125rem;
 }
 
 .week-strip {
@@ -142,10 +142,10 @@ body.embedded {
   text-decoration:none;
 }
 .day-button .day-name {
-  font-size:11px;
+  font-size:.75rem;
 }
 .day-button .day-count {
-  font-size:12px;
+  font-size:.75rem;
   font-weight:600;
   color:var(--green);
   white-space:nowrap;
@@ -182,7 +182,7 @@ body.embedded {
 
 .availability-caption {
   padding-top:14px;
-  font-size:13px;
+  font-size:.8125rem;
 }
 .availability-caption span:first-child {
   display:inline-flex;
@@ -201,7 +201,7 @@ body.embedded {
   margin:0;
 }
 .slots-head .duration-pill {
-  font-size:12px;
+  font-size:.75rem;
   color:#4f4c54;
 }
 .slot-grid {
@@ -217,12 +217,12 @@ body.embedded {
 .public-page .slot-button {
   flex:1;
   min-height:48px;
-  font-size:15px;
+  font-size:.9375rem;
   font-weight:600;
   text-decoration:none;
 }
 .public-page .slot-button .slot-end {
-  font-size:12px;
+  font-size:.75rem;
   font-weight:400;
   opacity:1;
 }
@@ -233,19 +233,19 @@ body.embedded {
 /* --- Étape 3 : formulaire --------------------------------------------------------- */
 .public-page .field label,
 .public-page .field-label {
-  font-size:14px;
+  font-size:.875rem;
 }
 .public-page .field label .optional {
-  font-size:13px;
+  font-size:.8125rem;
 }
 .public-page .field-help {
-  font-size:13px;
+  font-size:.8125rem;
 }
 /* 16 px minimum : en dessous, les iPhone zooment sur le champ au moment de la saisie. */
 .public-page input,
 .public-page select,
 .public-page textarea {
-  font-size:16px;
+  font-size:1rem;
   min-height:46px;
 }
 .public-page input[type=radio] {
@@ -258,25 +258,25 @@ body.embedded {
 .field-error {
   margin:0;
   color:#8f2230;
-  font-size:14px;
+  font-size:.875rem;
   font-weight:600;
 }
 .public-page .form-note {
-  font-size:13px;
+  font-size:.8125rem;
   line-height:1.6;
 }
 .public-page .form-content > h2 {
-  font-size:19px;
+  font-size:1.1875rem;
 }
 .booking-recap h3 {
-  font-size:14px;
+  font-size:.875rem;
   margin-bottom:5px;
 }
 .booking-recap {
-  font-size:14px;
+  font-size:.875rem;
 }
 .contact-lines {
-  font-size:14px;
+  font-size:.875rem;
 }
 
 /* Résumé et message d'erreur en tête de formulaire. */
@@ -293,11 +293,11 @@ body.embedded {
   text-decoration:underline;
 }
 .error-summary p {
-  margin:0 0 .6rem;
-  font-size:14px;
+  margin:0 0 .5625rem;
+  font-size:.875rem;
 }
 .error-summary h2 {
-  margin-bottom:.4rem;
+  margin-bottom:.375rem;
 }
 
 /* Choix d'un autre créneau après un conflit : une liste de boutons radio présentés comme des créneaux. */
@@ -313,7 +313,7 @@ body.embedded {
   min-width:0;
 }
 .slot-day legend {
-  font-size:14px;
+  font-size:.875rem;
   font-weight:650;
   padding:0;
   margin-bottom:8px;
@@ -347,21 +347,21 @@ body.embedded {
 /* --- Étape 4 : confirmation --------------------------------------------------------- */
 .public-page .selected-summary .summary-date {
   text-transform:none;
-  font-size:13px;
+  font-size:.8125rem;
 }
 .public-page .success-banner p {
-  font-size:15px;
+  font-size:.9375rem;
 }
 .public-page .reference {
-  font-size:13px;
+  font-size:.8125rem;
 }
 .public-page .reference strong {
-  font-size:17px;
+  font-size:1.0625rem;
   letter-spacing:.12em;
   color:var(--ink);
 }
 .public-page .summary-list > div {
-  font-size:14px;
+  font-size:.875rem;
 }
 .success-body .button-row {
   margin-top:18px;
@@ -408,7 +408,7 @@ body.embedded {
     display:none;
   }
   .day-button .day-name {
-    font-size:10px;
+    font-size:.75rem;
   }
   .slot-grid {
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -430,7 +430,7 @@ body.embedded {
 }
 @media(max-width:380px) {
   .day-button .day-number {
-    font-size:17px;
+    font-size:1.0625rem;
   }
 }
 /* De 360 à 374 px (largeur la plus courante des téléphones Android) : les jours prennent presque toute la marge
@@ -513,7 +513,7 @@ body.embedded {
 }
 .email-check .checkbox-row {
   margin:4px 0 0;
-  font-size:14px;
+  font-size:.875rem;
 }
 .email-check .checkbox-row label {
   display:flex;
