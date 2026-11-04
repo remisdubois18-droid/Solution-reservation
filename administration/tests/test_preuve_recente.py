@@ -9,6 +9,8 @@ juste après la connexion, rien ne change (raccourcis gardés).
 
 import datetime as dt
 
+from django.utils.html import escape
+
 from accounts import recent_proof, totp
 from accounts.tests.helpers import clock_at, code_for
 from administration.tests.admin_helpers import AdminTestCase, url
@@ -144,6 +146,104 @@ class AccountTests(OldSessionTestCase):
         self.assertTrue(OutboundEmail.objects.filter(to_address=self.agent.email, kind="staff_password_reset").exists())
 
 
+def invited_account(**extra):
+    """Compte local dont l'invitation est en attente (aucun mot de passe choisi)."""
+    return StaffUser.objects.create_user(
+        email=extra.pop("email", "invitee@exemple.fr"), password=None, full_name="Zoé N'Diaye-Lefèvre", **extra
+    )
+
+
+def phoneless_account():
+    """Compte local qui a choisi son mot de passe mais n'a pas de téléphone enregistré (après une réinitialisation)."""
+    return StaffUser.objects.create_user(
+        email="sans.telephone@exemple.fr", password="Mot-de-passe-de-test-1", full_name="Éloïse D'Almeida"
+    )
+
+
+class LinkSendingTests(OldSessionTestCase):
+    """Tout lien personnel envoyé par l'administrateur (invitation, activation du téléphone) et tout changement
+    d'adresse demandent le code : sinon, adresse changée sans code puis lien envoyé = compte pris (relecture)."""
+
+    def sent_to(self, address, kind=None):
+        mails = OutboundEmail.objects.filter(to_address=address)
+        return mails.filter(kind=kind).exists() if kind else mails.exists()
+
+    def test_renvoi_de_l_invitation_demande_le_code(self):
+        account = invited_account(role=Role.ADMIN)
+        response = self.client.post(url("user_invite", pk=account.pk), {"next": url("users")})
+        self.assertContains(response, "Confirmez que c'est bien vous")
+        self.assertContains(response, escape("Confirmer et renvoyer l'invitation"))
+        self.assertContains(response, f'name="next" value="{url("users")}"')
+        self.assertFalse(self.sent_to(account.email))
+        with clock_at():
+            wrong = "000000" if self.code() != "000000" else "111111"
+            response = self.client.post(url("user_invite", pk=account.pk), {recent_proof.CODE_FIELD: wrong})
+        self.assertContains(response, "Code incorrect")
+        self.assertFalse(self.sent_to(account.email))
+        with clock_at():
+            response = self.client.post(
+                url("user_invite", pk=account.pk), {"next": url("users"), recent_proof.CODE_FIELD: self.code()}
+            )
+        self.assertRedirects(response, url("users"), fetch_redirect_response=False)
+        self.assertTrue(self.sent_to(account.email, "staff_invitation"))
+
+    def test_lien_d_activation_du_telephone_demande_le_code(self):
+        account = phoneless_account()
+        response = self.client.post(url("user_phone_activation", pk=account.pk))
+        self.assertContains(response, "Confirmez que c'est bien vous")
+        self.assertContains(response, "Confirmer et envoyer le lien")
+        self.assertFalse(self.sent_to(account.email))
+        with clock_at():
+            response = self.client.post(url("user_phone_activation", pk=account.pk), {recent_proof.CODE_FIELD: ""})
+        self.assertContains(response, "Saisissez le code")
+        self.assertFalse(self.sent_to(account.email))
+        with clock_at():
+            response = self.client.post(
+                url("user_phone_activation", pk=account.pk), {recent_proof.CODE_FIELD: self.code()}
+            )
+        self.assertRedirects(response, url("user_edit", pk=account.pk), fetch_redirect_response=False)
+        self.assertTrue(self.sent_to(account.email, "staff_mfa_activation"))
+
+    def test_changement_d_adresse_demande_le_code_et_garde_la_saisie(self):
+        account = invited_account(role=Role.ADMIN)
+        data = account_data(email="pirate@exemple.fr", full_name="Zoé N'Diaye-Lefèvre", role="admin", contacts_scope="all")
+        response = self.client.post(url("user_edit", pk=account.pk), data)
+        self.assertContains(response, "Confirmez que c'est bien vous")
+        self.assertContains(response, escape("Vous changez l'adresse e-mail de ce compte"))
+        self.assertContains(response, 'name="email" value="pirate@exemple.fr"')
+        account.refresh_from_db()
+        self.assertEqual(account.email, "invitee@exemple.fr")
+        # Sans code, l'adresse ne change pas : « mot de passe oublié » ou un lien renvoyé partent à l'ancienne.
+        with clock_at():
+            response = self.client.post(url("user_edit", pk=account.pk), {**data, recent_proof.CODE_FIELD: self.code()})
+        self.assertRedirects(response, url("user_edit", pk=account.pk), fetch_redirect_response=False)
+        account.refresh_from_db()
+        self.assertEqual(account.email, "pirate@exemple.fr")
+
+    def test_changement_d_adresse_et_de_droits_un_seul_code(self):
+        data = account_data(email="nouvelle.adresse@exemple.fr", full_name=self.agent.full_name, role="admin")
+        response = self.client.post(url("user_edit", pk=self.agent.pk), data)
+        self.assertContains(response, "Vous donnez le rôle Administrateur")
+        self.assertContains(response, escape("Vous changez l'adresse e-mail de ce compte"))
+        with clock_at():
+            self.client.post(url("user_edit", pk=self.agent.pk), {**data, recent_proof.CODE_FIELD: self.code()})
+        self.agent.refresh_from_db()
+        self.assertEqual((self.agent.email, self.agent.role), ("nouvelle.adresse@exemple.fr", Role.ADMIN))
+
+    def test_majuscules_seules_sans_code(self):
+        data = account_data(email=self.agent.email.upper(), full_name=self.agent.full_name, role="reader")
+        response = self.client.post(url("user_edit", pk=self.agent.pk), data)
+        self.assertRedirects(response, url("user_edit", pk=self.agent.pk), fetch_redirect_response=False)
+
+    def test_annuler_le_lien_sans_code(self):
+        # Annuler n'envoie rien : aucun code (chemin rapide gardé quand un e-mail est parti à une mauvaise adresse).
+        account = invited_account()
+        response = self.client.post(url("user_links_cancel", pk=account.pk))
+        self.assertRedirects(response, url("user_edit", pk=account.pk), fetch_redirect_response=False)
+        account.refresh_from_db()
+        self.assertIsNotNone(account.links_revoked_at)
+
+
 class RecentLoginTests(AdminTestCase):
     """Juste après la connexion : aucun code de plus (les raccourcis existants sont gardés)."""
 
@@ -153,3 +253,17 @@ class RecentLoginTests(AdminTestCase):
         self.assertRedirects(response, url("user_edit", pk=self.agent.pk), fetch_redirect_response=False)
         response = self.client.post(url("user_create"), account_data(email="admin2@exemple.fr", role="admin"))
         self.assertRedirects(response, url("users"), fetch_redirect_response=False)
+
+    def test_aucun_code_pour_les_liens_ni_l_adresse(self):
+        invited = invited_account()
+        response = self.client.post(url("user_invite", pk=invited.pk))
+        self.assertRedirects(response, url("user_edit", pk=invited.pk), fetch_redirect_response=False)
+        self.assertTrue(OutboundEmail.objects.filter(to_address=invited.email, kind="staff_invitation").exists())
+        phoneless = phoneless_account()
+        response = self.client.post(url("user_phone_activation", pk=phoneless.pk))
+        self.assertRedirects(response, url("user_edit", pk=phoneless.pk), fetch_redirect_response=False)
+        data = account_data(email="corrigee@exemple.fr", full_name=self.agent.full_name, role="reader")
+        response = self.client.post(url("user_edit", pk=self.agent.pk), data)
+        self.assertRedirects(response, url("user_edit", pk=self.agent.pk), fetch_redirect_response=False)
+        self.agent.refresh_from_db()
+        self.assertEqual(self.agent.email, "corrigee@exemple.fr")

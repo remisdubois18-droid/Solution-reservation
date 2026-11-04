@@ -197,10 +197,11 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 
 **Code demandé pour les opérations les plus sensibles.** Si votre dernière double authentification date de plus de
 5 minutes, l'application vous demande le code de votre application d'authentification avant de : créer un compte
-administrateur ou un compte qui voit toutes les coordonnées (ou donner ces droits à un compte existant), réinitialiser
-la double authentification d'un agent, lui envoyer un lien de réinitialisation du mot de passe, télécharger l'export
-complet. Votre saisie est gardée : il suffit de taper le code et de confirmer. Le code n'est plus demandé pendant les
-5 minutes qui suivent.
+administrateur ou un compte qui voit toutes les coordonnées (ou donner ces droits à un compte existant), changer
+l'adresse e-mail d'un compte, réinitialiser la double authentification d'un agent, lui envoyer un lien (invitation
+ou e-mail d'activation renvoyé, lien d'activation du téléphone, lien de réinitialisation du mot de passe), télécharger
+l'export complet. Votre saisie est gardée : il suffit de taper le code et de confirmer. Le code n'est plus demandé
+pendant les 5 minutes qui suivent.
 
 Pour votre **propre** compte, vous ne pouvez ni le désactiver, ni réinitialiser votre double authentification, ni
 vous retirer le rôle d'administrateur : cela évite de vous enfermer dehors.

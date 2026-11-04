@@ -13,8 +13,10 @@ ressaisir de code : il doit se reconnecter (`can_enter_code` est faux), ce qui r
 chez Microsoft. Les codes de secours ne sont pas acceptés ici : ils sont réservés à la connexion.
 
 Opérations protégées : pages « Données personnelles (RGPD) », export complet des données, création d'un
-administrateur ou d'un compte qui voit toutes les coordonnées (et modification qui donne ces droits), réinitialisation
-de la double authentification d'un autre agent, envoi d'un lien de mot de passe à un autre agent. Pour une action
+administrateur ou d'un compte qui voit toutes les coordonnées (et modification qui donne ces droits), changement de
+l'adresse e-mail d'un compte, réinitialisation de la double authentification d'un autre agent, envoi d'un lien
+personnel à un autre agent (lien de mot de passe, invitation ou e-mail d'activation renvoyé, lien d'activation du
+téléphone) : chacun de ces liens permet de choisir un mot de passe ou d'enregistrer un téléphone. Pour une action
 lancée par un simple bouton, `step_up_page` affiche « Confirmez avec le code de votre application » et renvoie le
 formulaire tel quel (champs cachés) avec le code : sans JavaScript, sans perdre la saisie.
 """

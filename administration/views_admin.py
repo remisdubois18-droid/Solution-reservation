@@ -166,6 +166,13 @@ FULL_ACCESS_LEAD = (
     "Vous donnez le rôle Administrateur ou l'accès à toutes les coordonnées des familles. Ces droits permettent de "
     "voir et d'exporter les données de tous les élèves."
 )
+# Changement d'adresse : les liens personnels (invitation, mot de passe, activation du téléphone, « mot de passe
+# oublié ») partiront ensuite à la nouvelle adresse. Sans code récent, une session d'administrateur restée ouverte
+# permettrait de détourner un compte (adresse changée, puis lien envoyé).
+EMAIL_CHANGE_LEAD = (
+    "Vous changez l'adresse e-mail de ce compte. Les liens personnels de la personne (invitation, choix du mot de "
+    "passe, activation du téléphone) partiront désormais à {email}."
+)
 
 
 def safe_color(value):
@@ -520,13 +527,21 @@ def user_edit(request, pk):
         gains = (new_role == Role.ADMIN and account.role != Role.ADMIN) or (
             new_scope == Scope.ALL and account.contacts_scope != Scope.ALL
         )
-        if gains:
-            proven, error = recent_proof.verify_posted_code(request, "admin_account")
+        new_email = form.cleaned_data.get("email", account.email) or ""
+        # Une simple différence de majuscules désigne la même boîte : pas de code pour elle.
+        email_changes = new_email.strip().lower() != (account.email or "").strip().lower()
+        if gains or email_changes:
+            proven, error = recent_proof.verify_posted_code(
+                request, "admin_account" if gains else "account_email"
+            )
             if not proven:
+                leads = [FULL_ACCESS_LEAD] if gains else []
+                if email_changes:
+                    leads.append(EMAIL_CHANGE_LEAD.format(email=new_email))
                 return recent_proof.step_up_page(
                     request,
                     title=f"Compte de {account.full_name}",
-                    lead=FULL_ACCESS_LEAD,
+                    lead=" ".join(leads),
                     submit_label="Confirmer et enregistrer",
                     cancel_url=reverse("administration:user_edit", kwargs={"pk": pk}),
                     error=error,
@@ -645,6 +660,22 @@ def user_invite(request, pk):
             messages.error(request, account_services.OIDC_DISABLED if disabled else account_services.DIRECTORY_DISABLED)
         else:
             messages.error(request, "Ce compte a déjà activé sa double authentification, ou il est désactivé.")
+    elif not (proof := recent_proof.verify_posted_code(request, "invitation"))[0]:
+        # Double authentification de plus de 5 minutes : code demandé, comme pour le lien de mot de passe.
+        # L'invitation d'un compte local permet de choisir le mot de passe puis d'enregistrer un téléphone.
+        local = account.is_local
+        return recent_proof.step_up_page(
+            request,
+            title=f"Compte de {account.full_name}",
+            lead=(
+                f"Vous renvoyez l'invitation à {account.email}. La personne y choisira son mot de passe."
+                if local
+                else f"Vous renvoyez l'e-mail d'activation à {account.email}."
+            ),
+            submit_label="Confirmer et renvoyer l'invitation" if local else "Confirmer et renvoyer l'e-mail",
+            cancel_url=back,
+            error=proof[1],
+        )
     elif not allow_mail_action(request):
         messages.error(request, TOO_MANY_MAILS)
     else:
@@ -669,6 +700,17 @@ def user_phone_activation(request, pk):
             request,
             "Ce compte a déjà un téléphone enregistré, n'a pas encore choisi son mot de passe (renvoyez-lui plutôt "
             "l'invitation), ou il est désactivé.",
+        )
+    elif not (proof := recent_proof.verify_posted_code(request, "phone_activation"))[0]:
+        # Double authentification de plus de 5 minutes : code demandé. La page du lien permet aussi de choisir un
+        # nouveau mot de passe (« Mot de passe oublié ? ») : ce lien vaut un lien de mot de passe.
+        return recent_proof.step_up_page(
+            request,
+            title=f"Compte de {account.full_name}",
+            lead=f"Vous envoyez à {account.email} le lien qui permet d'enregistrer un téléphone pour ce compte.",
+            submit_label="Confirmer et envoyer le lien",
+            cancel_url=back,
+            error=proof[1],
         )
     elif not allow_mail_action(request):
         messages.error(request, TOO_MANY_MAILS)

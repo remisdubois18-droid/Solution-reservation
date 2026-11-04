@@ -78,6 +78,16 @@ class PhoneActivationLinkTests(AdminTestCase):
         self.assertEqual(email.kind, "staff_mfa_activation")
         self.assertTrue(re.search(r"/gestion/invitation/[^/]+/[^/]+/telephone/", email.body_text))
 
+    def test_chaque_bouton_a_un_nom_distinct(self):
+        # Lecteur d'écran qui parcourt les boutons : deux « Envoyer le lien » ne disaient pas lequel était lequel.
+        html = self.client.get(url("user_edit", pk=self.agent.pk)).content.decode()
+        actions = html[html.index('id="actions-title"') :]
+        labels = re.findall(r'<button class="button[^"]*" type="submit">([^<]+)</button>', actions)
+        self.assertEqual(len(labels), len(set(labels)), labels)
+        self.assertIn("Envoyer le lien d'activation", labels)
+        self.assertIn("Envoyer le lien de mot de passe", labels)
+        self.assertIn("Annuler le lien d'activation", labels)
+
     def test_refuse_pour_un_compte_qui_a_deja_un_telephone(self):
         StaffUser.objects.filter(pk=self.agent.pk).update(totp_secret="JBSWY3DPEHPK3PXP", totp_confirmed_at="2026-01-01")
         response = self.client.post(url("user_phone_activation", pk=self.agent.pk))
