@@ -417,13 +417,17 @@ def _booking_by_key(form_key):
 def _booking_done(request, booking):
     """Réservation enregistrée : on redirige (POST → redirection → GET) vers la page de confirmation.
 
-    - Page autonome : l'identifiant est mémorisé dans la session.
+    - Page autonome : l'identifiant est mémorisé dans la session (et, pour une réservation à confirmer, dans un
+      cookie signé propre aux pages « merci », qui survit à la fin de la session).
     - Version intégrable : pas de cookie fiable en iframe, on passe par un jeton signé et court dans l'adresse.
     """
     if is_embed(request):
         return HttpResponseRedirect(url_for(request, "success", {"r": protection.new_success_token(booking.pk)}))
     protection.remember_in_session(request, booking.pk)
-    return HttpResponseRedirect(url_for(request, "success"))
+    response = HttpResponseRedirect(url_for(request, "success"))
+    # Réservation à confirmer : la page reste retrouvable après la fin de la session (8 heures), jusqu'à l'échéance.
+    protection.remember_in_cookie(request, response, booking)
+    return response
 
 
 def _submit_booking_form(request, teacher):
@@ -601,13 +605,16 @@ def page_booking(request, token=None):
     - (None, True) : la famille a bien réservé depuis ce navigateur, mais la page n'est plus consultable : on le lui
       dit (au lieu de la renvoyer sans un mot vers l'accueil) ;
     - (None, False) : rien ne correspond (aucune réservation dans la session, jeton absent ou falsifié…).
-    La réservation est retrouvée par la session (page autonome) ou par un jeton signé (version intégrable) : jamais
-    par sa référence, que n'importe qui pourrait essayer de deviner.
+    La réservation est retrouvée par la session (page autonome, ou son cookie signé de secours pour une réservation à
+    confirmer) ou par un jeton signé (version intégrable) : jamais par sa référence, que n'importe qui pourrait
+    essayer de deviner.
     """
     if is_embed(request):
         entry, window = protection.success_token_entry(token), protection.SUCCESS_TOKEN_MAX_AGE
     else:
-        entry, window = protection.session_entry(request), protection.SESSION_MAX_AGE
+        # Session terminée (8 heures) alors que la réservation attend encore : cookie signé de secours.
+        entry = protection.session_entry(request) or protection.cookie_entry(request)
+        window = protection.SESSION_MAX_AGE
     if entry is None:
         return None, False
     booking_id, since = entry
@@ -625,7 +632,7 @@ def page_booking(request, token=None):
 
 def page_gone(request):
     """La page « merci » (ou « Vérifiez votre boîte e-mail ») n'est plus consultable : on explique quoi faire."""
-    return show_message(
+    response = show_message(
         request,
         200,
         "Cette page n'est plus disponible",
@@ -633,6 +640,8 @@ def page_gone(request):
         "contient toutes les informations et votre lien personnel\u00a0; pensez à regarder dans vos courriers "
         "indésirables. Vous ne le trouvez pas\u00a0? Contactez le conservatoire.",
     )
+    # Le cookie de secours ne sert plus à rien : il est retiré.
+    return protection.forget_cookie(request, response)
 
 
 def booking_page_url(request, query=None, token=""):

@@ -8,6 +8,7 @@ import hashlib
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
+from django.conf import settings
 from django.test import Client
 
 from core import security, timeutils
@@ -371,7 +372,56 @@ class PageWindowMixin(ConfirmationPublicMixin):
 
 
 class StandalonePageWindowTests(PageWindowMixin, PublicTestCase):
-    pass
+    def end_session(self):
+        """La session des familles a pris fin (8 heures, SESSION_COOKIE_AGE) ; le navigateur n'a pas été fermé."""
+        self.client.cookies.pop(settings.SESSION_COOKIE_NAME, None)
+
+    def test_delai_de_24_heures_page_et_renvoi_apres_la_fin_de_la_session(self):
+        """Relecture : avec un délai de 24 heures, passé 8 heures, la page et « Renvoyer l'e-mail » menaient sans un
+        mot à l'accueil alors que la réservation attendait encore."""
+        self.site.confirmation_minutes = 1440
+        self.site.save()
+        booking, response = self.book()
+        page = self.check_page(response)
+        cookie = self.client.cookies[protection.PAGE_COOKIE_NAME]
+        self.assertEqual(cookie["path"], "/merci/")
+        self.assertTrue(cookie["httponly"])
+        self.assertEqual(cookie["samesite"], "Lax")
+        self.assertEqual(cookie["max-age"], "")  # disparaît à la fermeture du navigateur
+        self.end_session()
+        with self.at(9 * 60):
+            shown = self.check_page(response)
+            self.assertShows(shown, "Vérifiez votre boîte e-mail")
+            self.assertShows(shown, booking.reference)
+            answer = self.resend(page)
+            self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["ok"])
+        self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST).count(), 2)
+        # Après l'échéance plus 30 minutes : la page l'explique, et le cookie devenu inutile est retiré.
+        with self.at(24 * 60 + 31):
+            gone = self.check_page(response)
+        self.assertShows(gone, "Cette page n'est plus disponible")
+        self.assertEqual(self.client.cookies[protection.PAGE_COOKIE_NAME].value, "")
+
+    def test_cookie_sans_effet_une_fois_confirmee(self):
+        self.site.confirmation_minutes = 1440
+        self.site.save()
+        booking, response = self.book()
+        confirmation.confirm(booking_id=booking.pk)
+        self.end_session()
+        with self.at(9 * 60):
+            self.assertShows(self.check_page(response), "Cette page n'est plus disponible")
+
+    def test_cookie_falsifie_ou_absent(self):
+        self.book()
+        self.end_session()
+        self.client.cookies[protection.PAGE_COOKIE_NAME] = "1:invente:faux"
+        self.assertRedirects(self.client.get("/merci/"), "/", fetch_redirect_response=False)
+
+    def test_pas_de_cookie_sans_confirmation_par_e_mail(self):
+        self.site.require_email_confirmation = False
+        self.site.save()
+        self.book()
+        self.assertNotIn(protection.PAGE_COOKIE_NAME, self.client.cookies)
 
 
 class EmbedPageWindowTests(PageWindowMixin, PublicTestCase):

@@ -13,7 +13,9 @@ import secrets
 import time
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.core import signing
+from django.urls import reverse
 
 from core import security
 from core.models import Booking
@@ -43,8 +45,19 @@ SESSION_MAX_AGE = 30 * 60  # la page de confirmation n'est consultable que 30 mi
 # de confirmation (jusqu'à 24 heures selon le réglage), plus cette marge pour lire « délai dépassé ». Sans cela, elle
 # disparaissait au bout de 30 minutes (10 dans la version intégrée) alors que la réservation attendait encore.
 AFTER_DEADLINE = 30 * 60
-# Plafond absolu d'un jeton de la version intégrée, quel que soit le réglage du délai de confirmation.
+# Plafond absolu d'un jeton de la version intégrée (et du cookie ci-dessous), quel que soit le réglage du délai.
 SUCCESS_TOKEN_HARD_MAX_AGE = 25 * 60 * 60
+
+# --- Page « Vérifiez votre boîte e-mail » de la page autonome, après la fin de la session ----------------------
+# La session des familles dure 8 heures au plus (SESSION_COOKIE_AGE), alors que le délai de confirmation peut aller
+# jusqu'à 24 heures : passé 8 heures, la page et « Renvoyer l'e-mail » menaient sans un mot à l'accueil alors que la
+# réservation attendait encore. Pour une réservation EN ATTENTE seulement, un cookie signé, envoyé aux seules
+# adresses /merci/…, garde l'identifiant et l'heure de la réservation, comme le jeton de la version intégrée : il
+# disparaît à la fermeture du navigateur (aucune date d'expiration), n'est jamais prolongé, 25 heures au plus, et la
+# vue décide avec page_open (seulement tant que la réservation attend). La session n'est pas prolongée : elle sert
+# aussi au lien personnel, qui garde ses 8 heures.
+PAGE_COOKIE_NAME = "resco_merci"
+PAGE_COOKIE_SALT = "public.merci"
 
 # Préfixe des clés d'idempotence : les réservations faites par un agent n'utilisent pas le même.
 IDEMPOTENCY_PREFIX = "web-"
@@ -141,21 +154,57 @@ def read_success_token(token):
         return None
 
 
-def success_token_entry(token):
-    """(identifiant, instant d'émission) d'un jeton authentique de moins de 25 heures, sinon None.
-
-    La vue décide ensuite, avec `page_open`, si la page est encore consultable : 10 minutes en général, jusqu'à
-    l'échéance de confirmation (plus une marge) pour une réservation à confirmer par e-mail.
-    """
+def _signed_entry(token, salt):
+    """(identifiant, instant d'émission) d'une valeur signée authentique de moins de 25 heures, sinon None."""
     if not token or len(token) > TOKEN_MAX_LENGTH:
         return None
-    signer = _signer(SUCCESS_TOKEN_SALT)
+    signer = _signer(salt)
     try:
         value = signer.unsign(token, max_age=SUCCESS_TOKEN_HARD_MAX_AGE)
         issued_at = signing.b62_decode(token.rsplit(signer.sep, 2)[1])
         return int(value), int(issued_at)
     except (signing.BadSignature, ValueError, IndexError):
         return None
+
+
+def success_token_entry(token):
+    """(identifiant, instant d'émission) d'un jeton authentique de moins de 25 heures, sinon None.
+
+    La vue décide ensuite, avec `page_open`, si la page est encore consultable : 10 minutes en général, jusqu'à
+    l'échéance de confirmation (plus une marge) pour une réservation à confirmer par e-mail.
+    """
+    return _signed_entry(token, SUCCESS_TOKEN_SALT)
+
+
+def _page_cookie_path():
+    return reverse("public:success")
+
+
+def remember_in_cookie(request, response, booking):
+    """Page autonome : cookie de secours pour une réservation en attente (voir PAGE_COOKIE_NAME), retiré sinon."""
+    if booking.status == Booking.Status.PENDING and booking.confirm_by is not None:
+        response.set_cookie(
+            PAGE_COOKIE_NAME,
+            _signer(PAGE_COOKIE_SALT).sign(str(booking.pk)),
+            path=_page_cookie_path(),
+            secure=settings.SESSION_COOKIE_SECURE,
+            httponly=True,
+            samesite="Lax",
+        )
+    else:
+        forget_cookie(request, response)
+
+
+def forget_cookie(request, response):
+    """Retire le cookie de secours s'il est présent (autre réservation, page plus consultable)."""
+    if PAGE_COOKIE_NAME in request.COOKIES:
+        response.delete_cookie(PAGE_COOKIE_NAME, path=_page_cookie_path(), samesite="Lax")
+    return response
+
+
+def cookie_entry(request):
+    """(identifiant, instant de la réservation) du cookie de secours, s'il est authentique, sinon None."""
+    return _signed_entry(request.COOKIES.get(PAGE_COOKIE_NAME), PAGE_COOKIE_SALT)
 
 
 def remember_in_session(request, booking_id):
