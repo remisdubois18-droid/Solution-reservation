@@ -2,8 +2,10 @@
 
 import datetime as dt
 import re
+from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -97,8 +99,8 @@ class AgendaContentTests(StaffTestCase):
 
     def test_statut_sur_la_premiere_ligne_du_rendez_vous(self):
         """Audit ui-accessibilite#10 : dans la case d'un rendez-vous de 30 minutes, la dernière ligne (le statut) était
-        coupée. Le statut est maintenant dans la première ligne, à côté de l'heure ; l'heure de fin peut s'effacer
-        (petite case) mais reste dans l'info-bulle et le nom lu par les lecteurs d'écran."""
+        coupée. Le statut est maintenant dans la première ligne, à côté de l'heure ; l'heure de fin s'efface seulement
+        si elle ne tient pas à côté du statut, et reste dans l'info-bulle et le nom lu par les lecteurs d'écran."""
         html = self.get().content.decode()
         event = re.search(r'<a class="agenda-event .*?</a>', html, re.S).group(0)
         head = re.search(r'<span class="event-head">(.*?)</span></span>\s*<strong>', event, re.S)
@@ -108,6 +110,36 @@ class AgendaContentTests(StaffTestCase):
         self.assertLess(event.index("event-status"), event.index("<strong>"))
         self.assertIn('aria-label="14:00 – 14:30 · ', event)
         self.assertIn('title="14:00 – 14:30 · ', event)
+
+    def test_statut_en_attente_abrege_dans_la_case(self):
+        """Relecture 1 : « En attente de confirmation » était coupé (« En attente de co… ») dans une case de la vue
+        Semaine. La case écrit « En attente » ; le libellé complet reste dans l'info-bulle, le nom lu par les lecteurs
+        d'écran et la vue Liste."""
+        Booking.objects.filter(pk=self.b_alice.pk).update(
+            status=Booking.Status.PENDING, confirm_by=timeutils.now() + dt.timedelta(days=2)
+        )
+        html = self.get().content.decode()
+        event = next(match for match in re.findall(r'<a class="agenda-event .*?</a>', html, re.S) if "Alicia" in match)
+        self.assertIn('<span class="event-status">En attente</span>', event)
+        self.assertRegex(event, r'title="[^"]*· En attente de confirmation"')
+        self.assertRegex(event, r'aria-label="[^"]*· En attente de confirmation"')
+        list_part = html[html.index('class="agenda-day-list"') :]
+        self.assertIn(">En attente de confirmation</span>", list_part)
+        # Les autres statuts gardent leur libellé.
+        other = next(match for match in re.findall(r'<a class="agenda-event .*?</a>', html, re.S) if "Brunel" in match)
+        self.assertIn('<span class="event-status">À venir</span>', other)
+
+    def test_heure_de_fin_gardee_quand_elle_tient(self):
+        """Relecture 1 : l'heure de fin était cachée dans toute case de moins de 180 px de large et 100 px de haut,
+        c'est-à-dire presque toujours pour un rendez-vous de 30 minutes. Elle prend maintenant la place qui reste sur
+        la première ligne (base 0, jamais plus large que son texte) et ne s'efface que si cette place manque ;
+        mesuré dans le navigateur de 1060 à 1920 px, avec et sans l'espacement de texte agrandi."""
+        css = (Path(settings.BASE_DIR) / "staff" / "static" / "staff" / "staff.css").read_text(encoding="utf-8")
+        self.assertNotIn("@container", css)
+        rule = re.search(r"\.agenda-event \.event-end \{(.*?)\}", css, re.S).group(1)
+        for declaration in ("flex:1 1 0;", "min-width:0;", "max-width:max-content;", "height:1lh;", "overflow:hidden;"):
+            self.assertIn(declaration, rule)
+        self.assertNotIn("display:none", rule)
 
     def test_compteur_au_singulier(self):
         response = self.get(prof=str(self.alice.pk))

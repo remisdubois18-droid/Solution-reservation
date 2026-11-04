@@ -157,20 +157,10 @@
 .agenda-event .event-teacher {
   color:#4f4953;
 }
-/* Chaque rendez-vous est un conteneur : ce qu'il affiche dépend de la taille de sa case (requêtes de conteneur). */
-.agenda-event {
-  container:rendez-vous / size;
-}
-/* Case petite (rendez-vous court dans une colonne étroite) : l'heure de fin s'efface pour que l'heure de début, le
-   statut, l'élève, l'instrument et le professeur restent lisibles. L'horaire complet reste dans l'info-bulle, dans
-   le nom lu par les lecteurs d'écran et dans le détail du rendez-vous. */
-@container rendez-vous (max-height:99px) and (max-width:179px) {
-  .event-end {
-    display:none;
-  }
-}
-/* Première ligne : l'heure puis le statut en petite étiquette. Si la case est trop étroite, l'étiquette passe sur
-   la deuxième ligne : le statut n'est jamais coupé par le bas d'un rendez-vous court. */
+/* Première ligne : l'heure de début, l'heure de fin si elle tient, puis le statut en petite étiquette. Le statut
+   passe avant l'heure de fin : si les deux ne tiennent pas à côté de l'heure de début, l'heure de fin s'efface (elle
+   reste dans l'info-bulle, le nom lu par les lecteurs d'écran, la vue Liste et le détail). Si le statut lui-même
+   ne tient pas, il passe sur la deuxième ligne et l'heure de fin revient à côté de l'heure de début. */
 .agenda-event > span.event-head:not(.sr-only) {
   display:flex;
   flex-wrap:wrap;
@@ -182,6 +172,31 @@
 }
 .agenda-event .event-head > span {
   white-space:nowrap;
+}
+/* L'heure de début et l'heure de fin deviennent deux éléments de la première ligne. */
+.agenda-event .event-head > .event-time {
+  display:contents;
+}
+/* L'heure de fin ne compte pas pour le passage à la ligne (base 0) : elle prend la place qui reste, jamais plus que
+   sa largeur. Si cette place est trop petite, le texte passe sur une deuxième ligne interne, cachée (hauteur d'une
+   ligne) : l'heure de fin s'affiche entière ou pas du tout, jamais coupée. Le premier élément (::before, largeur
+   nulle) donne la ligne de base du texte quand l'heure de fin est cachée. */
+.agenda-event .event-end {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  flex:1 1 0;
+  min-width:0;
+  max-width:max-content;
+  height:1.25em;
+  height:1lh;
+  overflow:hidden;
+  white-space:nowrap;
+}
+.agenda-event .event-end::before {
+  content:"\00a0";
+  flex:none;
+  width:0;
 }
 .agenda-event .event-status {
   flex:0 0 auto; /* passe à la ligne plutôt que de rétrécir */

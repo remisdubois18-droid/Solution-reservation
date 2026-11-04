@@ -264,12 +264,18 @@ L'agenda est la page d'accueil. Les heures sont celles de Paris.
 
 Chaque professeur a sa couleur. Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
 aucun ne cache l'autre. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :
-confirmé, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
+à venir, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
 notée.
 
+Dans la vue **« Semaine »**, la première ligne d'un rendez-vous donne l'heure de début et le statut. L'heure de fin
+s'y ajoute quand la case est assez large ; dans une case étroite (rendez-vous court, plusieurs professeurs à la même
+heure), elle s'efface pour laisser la place au statut. L'horaire complet reste toujours visible dans la vue
+**« Liste »**, dans le détail du rendez-vous et dans la bulle qui s'affiche au survol ; la hauteur de la case
+montre aussi la durée.
+
 Si le conservatoire a activé la **confirmation par e-mail** des réservations en ligne, une réservation que la famille
-n'a pas encore confirmée apparaît **« En attente de confirmation »** : le créneau est pris, mais la réservation n'est
-pas définitive. Vous n'êtes prévenu (e-mail, récapitulatif quotidien) qu'une fois la réservation confirmée. Sans
+n'a pas encore confirmée apparaît **« En attente de confirmation »** (écrit **« En attente »** dans la case de la vue
+« Semaine ») : le créneau est pris, mais la réservation n'est pas définitive. Vous n'êtes prévenu (e-mail, récapitulatif quotidien) qu'une fois la réservation confirmée. Sans
 confirmation dans le délai (30 minutes en général), elle est annulée automatiquement et le créneau redevient libre.
 
 ## 4. Ouvrir un rendez-vous

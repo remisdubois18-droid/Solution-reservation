@@ -97,8 +97,8 @@
                 <a class="agenda-event {{ event.css_class }} {{ event.row.teacher_id|teacher_color_class }}{% if event.row.status == 'cancelled' %} is-cancelled{% endif %}{% if event.compact %} compact-event{% endif %}"
                    href="{% url 'staff:booking_detail' event.row.pk %}?{{ next_qs }}" data-booking-link
                    title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}">
-                  {# Statut sur la première ligne, à côté de l'heure : visible même dans la case d'un rendez-vous de 30 minutes (l'heure de fin s'efface si la case est petite, staff.css). #}
-                  <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status">{{ event.row.status_label }}</span></span>
+                  {# Statut sur la première ligne, à côté de l'heure : visible même dans la case d'un rendez-vous de 30 minutes (l'heure de fin s'efface seulement si elle ne tient pas à côté, staff.css ; libellé court, le complet est dans title et aria-label). #}
+                  <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status">{{ event.row.short_status_label|default:event.row.status_label }}</span></span>
                   <strong>{{ event.row.student_name }}</strong>
                   <span>{{ event.row.instrument_class }}</span>
                   <span class="event-teacher">{{ event.row.teacher_name }}</span>

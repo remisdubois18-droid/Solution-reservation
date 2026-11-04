@@ -24,6 +24,10 @@ FIELD_LABELS = {
 }
 # Libellés d'un statut enregistré (la valeur « confirmed » remise après une présence = « À renseigner »).
 ATTENDANCE_LABELS = {"confirmed": "À renseigner", "attended": "Honoré", "absent": "Absent"}
+# Statut écrit dans la case de la vue Semaine, où la place manque (relecture 1 du constat ui-accessibilite#10) :
+# « En attente de confirmation » y était coupé (« En attente de co… »). Le libellé complet reste dans l'info-bulle,
+# le nom lu par les lecteurs d'écran, la vue Liste, la liste des réservations et le détail.
+SHORT_STATUS_LABELS = {"pending": "En attente"}
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,11 @@ class BookingRow:
     def instrument_class(self):
         """« Violon · Cycle 1 » (ou « Violon » sans classe)."""
         return f"{self.instrument} · {self.class_name}" if self.class_name else self.instrument
+
+    @property
+    def short_status_label(self):
+        """Statut écrit dans la case de la vue Semaine (« En attente » pour « En attente de confirmation »)."""
+        return SHORT_STATUS_LABELS.get(self.status_key, self.status_label)
 
     @property
     def summary(self):
