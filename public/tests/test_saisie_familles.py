@@ -55,6 +55,11 @@ REAL_NAMES = [
     "ジョン・スミス",
     "ג׳ורג׳",
     # Antiliant (U+200C) et liant (U+200D) entre deux lettres : prénoms persans et indiens.
+    # Nom double avec une barre oblique, accepté par la version 0.3.4 : entre deux lettres, espaces permises.
+    "Dupont/Martin",
+    "Dupont / Martin",
+    "Nguyễn/Trần",
+    "Léa / Lucas",
     "مهر\u200cانگیز",
     "نسرین\u200cدخت",
     "लक्\u200dष्मी",
@@ -71,7 +76,16 @@ PHISHING = [
     "Appelez le 06 12 34 56 78",
     "contact@paiement.example",
     "Dupont 2",
-    "Léa / Lucas",
+    # Barre oblique ailleurs qu'entre deux lettres, ou dans un lien.
+    "/Dupont",
+    "Dupont/",
+    "Dupont//Martin",
+    "Dupont/ /Martin",
+    "Dupont/2",
+    "J./Martin",
+    "paiement.fr/regler",
+    "paiement/regler.com",
+    "https://paiement",
 ]
 
 
@@ -192,6 +206,12 @@ class FamilyFormTests(PublicTestCase):
                 response = self.post_booking(self.slot(*start), student_last_name=name, student_first_name="Zoë")
                 self.assertEqual(response.status_code, 302)
         self.assertEqual(Booking.objects.count(), 3)
+
+    def test_nom_double_avec_une_barre_oblique_reserve(self):
+        """« Dupont/Martin » était accepté par la version 0.3.4 : la règle des noms ne le refuse plus."""
+        response = self.post_booking(self.slot(14, 0), student_last_name="Dupont/Martin", student_first_name="Zoë")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Booking.objects.get().student_last_name, "Dupont/Martin")
 
     def test_la_liste_de_l_administrateur_n_est_pas_soumise_a_la_regle_libre(self):
         self.use_lists(instruments=("Piano", "Cor 3 pistons"), classes=("2C1",))

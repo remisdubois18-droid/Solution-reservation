@@ -137,7 +137,7 @@ pas de quota par e-mail ni de délai minimal (décisions du 15/10/2026).
 **Texte saisi recopié dans les e-mails** : le nom et le prénom de l'élève apparaissent dans la confirmation envoyée à
 l'adresse saisie (qui peut être celle d'un tiers) et dans l'e-mail du professeur. Le formulaire des familles n'y
 accepte que des lettres (toutes langues, accents compris) et les signes d'un nom (espace, apostrophe, tiret, point
-d'abréviation…) : ni chiffre, ni adresse web, ni adresse e-mail. L'instrument et la classe saisis librement refusent
+d'abréviation…, barre oblique entre deux lettres pour un nom double) : ni chiffre, ni adresse web, ni adresse e-mail. L'instrument et la classe saisis librement refusent
 les adresses web, les adresses e-mail et les numéros de téléphone. Le service ne peut donc pas servir à envoyer, au
 nom du conservatoire, un lien ou un numéro choisi par un inconnu (`core/validators.py`, règles communes aux familles
 et aux agents ; les agents ne sont jamais plus contraints que les familles).

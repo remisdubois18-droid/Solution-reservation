@@ -9,7 +9,8 @@ Noms de l'élève (audit securite-applicative#4) : le nom et le prénom sont rec
 l'adresse saisie (qui peut être celle de n'importe qui) et au professeur. Un texte comme « votre dossier est bloqué,
 réglez sur https://… » ferait envoyer un message d'hameçonnage authentique par le conservatoire. Le formulaire des
 familles n'accepte donc dans un nom que des lettres (de toutes les langues, accents compris) et les signes d'un nom
-(espace, apostrophe, tiret, point d'abréviation…), jamais de chiffre, d'adresse web ni d'adresse e-mail.
+(espace, apostrophe, tiret, point d'abréviation…, barre oblique entre deux lettres), jamais de chiffre, d'adresse web
+ni d'adresse e-mail.
 L'instrument et la classe, quand ils sont saisis librement, refusent les adresses web, e-mail et les numéros de
 téléphone (une classe peut contenir des chiffres : « 2C1 »).
 """
@@ -69,6 +70,22 @@ NAME_ERROR = (
     "Saisissez seulement le nom de l'élève : des lettres, et si besoin des espaces, apostrophes, "
     "tirets ou points."
 )
+# Barre oblique : seulement entre deux lettres, avec ou sans espace autour (« Dupont/Martin », « Dupont / Martin ») :
+# nom double que la version 0.3.4 acceptait, saisi de bonne foi. Elle ne fabrique ni lien ni adresse : un nom de site
+# reste refusé (« site.fr/regler », règle du point ci-dessous) et « : » n'est pas un signe de nom (« https:// »). En
+# tête, en fin, doublée (« // ») ou à côté d'un chiffre ou d'un autre signe, elle reste refusée.
+NAME_SLASH = "/"
+
+
+def _slash_allowed(text, index):
+    """Vrai si text[index] est une barre oblique entre deux lettres (espaces permises de part et d'autre)."""
+    if text[index] != NAME_SLASH:
+        return False
+    before = text[:index].rstrip(" ")
+    after = text[index + 1 :].lstrip(" ")
+    return bool(before) and bool(after) and _is_letter(before[-1]) and _is_letter(after[0])
+
+
 # Un point collé à deux lettres ou plus ressemble à un nom de site (« exemple.fr », « www.site ») : les messageries
 # en font un lien. « J.-P. », « J.P. » ou « Ste Marie » restent possibles.
 NAME_DOMAIN_LIKE = re.compile(r"\.[^\W\d_]{2,}")
@@ -130,7 +147,7 @@ def check_person_name(text):
     if not text:
         return text
     for index, char in enumerate(text):
-        if char in NAME_SIGNS or _is_letter(char) or _joiner_allowed(text, index):
+        if char in NAME_SIGNS or _is_letter(char) or _joiner_allowed(text, index) or _slash_allowed(text, index):
             continue
         raise ValidationError(NAME_ERROR, code="name_characters")
     if NAME_DOMAIN_LIKE.search(_without_joiners(text)):
