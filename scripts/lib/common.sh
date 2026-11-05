@@ -357,6 +357,13 @@ migration_leaves() {
         sort -n | cut -d' ' -f2-
 }
 
+# pending_migrations <version> : migrations que cette version connaît et que la base n'a pas encore
+# (« application.nom », une par ligne, dans l'ordre du plan) ; rien si la base est à jour pour elle. Sert à
+# rollback.sh pour refuser de mettre en service une version plus récente que la base (upgrade.sh fait ce travail).
+pending_migrations() {
+    manage_in "$1" showmigrations --plan </dev/null | awk '/^\[ \]/ { print $2 }'
+}
+
 # migrations_to_undo <version_qui_connait_les_nouvelles_migrations> <fichier_des_feuilles_d_origine>
 # Liste (« application migration », de la plus récente à la plus ancienne) les migrations appliquées
 # APRÈS l'état décrit par le fichier : ce sont celles qu'il faudrait défaire pour y revenir.

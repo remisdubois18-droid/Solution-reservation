@@ -77,6 +77,39 @@ install_release() {
     log_info "Version $version prête."
 }
 
+# --- Raccourcis d'administration (/usr/local/sbin) -------------------------------------------------------------
+# Commandes stables : elles passent par le lien « current », qui change à chaque mise à jour, elles non. Posées par
+# install.sh, et par upgrade.sh et rollback.sh après la bascule réussie : une commande apportée par une nouvelle
+# version (resco-copie-hors-serveur, version 0.4.0) existe donc aussi sur un serveur mis à jour, pas seulement sur un
+# serveur installé avec elle. Avant, seul install.sh les posait : « commande introuvable » après une mise à jour.
+# Une commande dont la version en service n'a pas le script n'est pas posée ; un vrai fichier mis à la place d'un
+# raccourci (par la DSI) est conservé.
+RESCO_BIN_DIR="${RESCO_BIN_DIR:-/usr/local/sbin}"
+RESCO_SHORTCUTS=(
+    "resco-manage manage.sh"
+    "resco-backup backup.sh"
+    "resco-restore restore.sh"
+    "resco-verifier-livraison verify_release.sh"
+    "resco-copie-hors-serveur copie_hors_serveur.sh"
+)
+
+# install_shortcuts VERSION_INSTALLÉE : pose (ou repose) les raccourcis vers les scripts de la version en service.
+install_shortcuts() {
+    local release="$1" entry name script link
+    install -d -m 0755 "$RESCO_BIN_DIR"
+    for entry in "${RESCO_SHORTCUTS[@]}"; do
+        name="${entry%% *}"
+        script="${entry#* }"
+        link="$RESCO_BIN_DIR/$name"
+        [[ -f "$release/scripts/$script" ]] || continue
+        if [[ -e "$link" && ! -L "$link" ]]; then
+            log_info "$link n'est pas un raccourci posé par l'installation : conservé."
+            continue
+        fi
+        ln -sfn "$RESCO_PREFIX/current/scripts/$script" "$link"
+    done
+}
+
 # Copie les unités systemd d'une version dans /etc/systemd/system et recharge systemd.
 install_units() {
     local release="$1" unit

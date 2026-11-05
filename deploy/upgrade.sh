@@ -15,8 +15,9 @@
 #      (nginx affiche alors la page de maintenance) puis « migrate » ;
 #   5. bascule ATOMIQUE du lien /opt/resco/current vers la nouvelle version, redémarrage ;
 #   6. contrôle de /sante. En cas d'échec à n'importe quelle étape : RETOUR AUTOMATIQUE (voir ci-dessous) ;
-#   7. configuration nginx : les fichiers livrés que personne n'a adaptés à la main sont remplacés par ceux de la
-#      nouvelle version, puis nginx est rechargé (retour aux anciens fichiers s'il les refuse).
+#   7. raccourcis des commandes (resco-manage, resco-copie-hors-serveur…) posés s'ils manquent ; configuration
+#      nginx : les fichiers livrés que personne n'a adaptés à la main sont remplacés par ceux de la nouvelle
+#      version, puis nginx est rechargé (retour aux anciens fichiers s'il les refuse).
 #
 # RETOUR AUTOMATIQUE
 #   - Si aucune migration n'a été appliquée : on remet simplement l'ancienne version en service.
@@ -261,6 +262,9 @@ fi
 
 trap - ERR
 prune_releases
+# Raccourcis /usr/local/sbin (scripts/lib/release.sh) : une commande apportée par cette version (resco-copie-hors-serveur
+# en 0.4.0) existe aussi sur un serveur mis à jour. Fait APRÈS le contrôle de santé, comme nginx : rien à défaire.
+install_shortcuts "$NEW" || log_warn "Raccourcis des commandes d'administration non posés dans $RESCO_BIN_DIR (message ci-dessus) : relancez la mise à jour, ou utilisez $RESCO_PREFIX/current/scripts/<script>.sh."
 # Fichiers nginx livrés (scripts/lib/nginx.sh) : remplacés par ceux de la nouvelle version s'ils n'ont pas été adaptés à
 # la main (sinon conservés, nouveau modèle à côté), puis nginx -t et rechargement, ou retour aux anciens fichiers si
 # nginx les refuse. Avant, ce n'était qu'un avertissement : les protections nouvelles (journal d'erreurs sans jeton…)

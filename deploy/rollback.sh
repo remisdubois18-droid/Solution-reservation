@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Rendevo — retour manuel à une version précédente (ENF-08).
+# Rendevo — retour manuel à une version précédente.
 #
 # À lancer en root sur le serveur :
 #     sudo /opt/resco/current/deploy/rollback.sh            # revient à la version « previous »
@@ -32,8 +32,15 @@
 #   --oui                   répond « oui » aux questions
 #   --aide                  affiche cette aide
 #
+# REVENIR À UNE VERSION PLUS RÉCENTE : ce script n'applique jamais de migration. Si la version demandée en a que
+# la base n'a pas encore (cas après un retour arrière qui les a annulées), il refuse sans rien modifier et donne la
+# bonne commande : relancer ./deploy/upgrade.sh depuis l'archive décompressée de cette version (sauvegarde, migrations
+# et retour automatique en cas d'échec). Sans migration en attente, le retour vers elle se fait ici comme un autre.
+# (--ignorer-migrations force la bascule malgré tout : des pages de cette version échoueront.)
+#
 # Codes de sortie : 0 réussi ; 1 refusé ou échec sans changement ; 2 intervention nécessaire.
 # =============================================================================
+# Exigence couverte (référence interne, non affichée par --aide) : ENF-08.
 set -Eeuo pipefail
 umask 022
 
@@ -110,6 +117,27 @@ TARGET_VERSION="$(release_version "$TARGET")"
 load_env_file "$RESCO_ENV_FILE"
 export_pg_environment
 
+# --- 0. Version demandée plus récente que la base ----------------------------------------------------------------
+# Ce script n'applique pas de migration : mettre en service une version dont la base n'a pas les migrations (retour
+# vers la version que l'on vient de quitter, après un retour arrière qui les a annulées) laissait le site en erreur.
+# Refus AVANT toute question et toute modification ; upgrade.sh, depuis l'archive de cette version, fait le travail
+# (sauvegarde, migrations, retour automatique en cas d'échec). --ignorer-migrations force quand même (à vos risques).
+PENDING_TARGET="$(pending_migrations "$TARGET")" ||
+    die "Impossible de lire l'état de la base avec la version $TARGET_VERSION (message ci-dessus) : rien n'a été modifié."
+if [[ -n "$PENDING_TARGET" ]]; then
+    if [[ "$IGNORE_MIGRATIONS" == "1" ]]; then
+        log_warn "La version $TARGET_VERSION a $(wc -l <<<"$PENDING_TARGET") migration(s) que la base n'a pas : --ignorer-migrations les laisse non appliquées, des pages de cette version échoueront."
+    else
+        log_error "Retour REFUSÉ : rien n'a été modifié et le site continue de fonctionner."
+        log_error "La version $TARGET_VERSION a besoin de $(wc -l <<<"$PENDING_TARGET") migration(s) que la base n'a pas encore : ce script ne les applique pas."
+        log_error "Pour passer à la version $TARGET_VERSION, relancez sa mise à jour, depuis le dossier de son archive décompressée"
+        log_error "(dossier resco-$TARGET_VERSION, à côté de resco-$TARGET_VERSION.tar.gz ; avec le guide d'installation : /root/resco-$TARGET_VERSION) :"
+        log_error "    cd /root/resco-$TARGET_VERSION && sudo ./deploy/upgrade.sh"
+        log_error "Dossier effacé : reprenez resco-$TARGET_VERSION.tar.gz dans le kit, puis  tar xzf resco-$TARGET_VERSION.tar.gz && cd resco-$TARGET_VERSION"
+        exit 1
+    fi
+fi
+
 step "Retour de la version $CURRENT_VERSION vers la version $TARGET_VERSION"
 ask_yes_no "Confirmer le retour à la version $TARGET_VERSION ?" n || die "Opération annulée : rien n'a été modifié."
 
@@ -179,8 +207,18 @@ start_background_jobs
 
 step "Contrôle de santé"
 if wait_health 30 2; then
+    # Raccourcis /usr/local/sbin (scripts/lib/release.sh) : ceux que la version remise en service fournit.
+    install_shortcuts "$TARGET" || true
     log_info "Retour terminé : la version $TARGET_VERSION est en service."
-    log_info "Pour revenir à la version $CURRENT_VERSION : sudo $TARGET/deploy/rollback.sh $CURRENT_VERSION"
+    if [[ "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ]]; then
+        # Les migrations de la version quittée viennent d'être annulées : rollback.sh ne sait pas les remettre (il
+        # refuserait, voir l'étape 0) ; c'est le travail de upgrade.sh, depuis l'archive de cette version.
+        log_info "Pour revenir à la version $CURRENT_VERSION : relancez sa mise à jour depuis le dossier de son archive décompressée"
+        log_info "(dossier resco-$CURRENT_VERSION ; avec le guide d'installation : /root/resco-$CURRENT_VERSION) :"
+        log_info "    cd /root/resco-$CURRENT_VERSION && sudo ./deploy/upgrade.sh"
+    else
+        log_info "Pour revenir à la version $CURRENT_VERSION : sudo $TARGET/deploy/rollback.sh $CURRENT_VERSION"
+    fi
 else
     log_error "La version $TARGET_VERSION ne répond pas à /sante. Consultez : journalctl -u resco.service -n 100"
     log_error "Sauvegarde disponible : $BACKUP_FILE"

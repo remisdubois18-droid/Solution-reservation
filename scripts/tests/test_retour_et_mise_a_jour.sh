@@ -9,7 +9,12 @@
 #      s'il n'est refusé qu'à l'essai refait site arrêté, le site est REMIS EN SERVICE sans rien avoir modifié ;
 #      sans refus, l'annulation des migrations a lieu, dans l'ordre de l'essai ;
 #   2. upgrade.sh : si la sauvegarde préalable échoue, /etc/resco/resco.env n'est PAS modifié (« rien n'a été
-#      modifié » est vrai) ; une clé générée est rappelée (« coffre ») à la sortie du script, même en échec.
+#      modifié » est vrai) ; une clé générée est rappelée (« coffre ») à la sortie du script, même en échec ;
+#   3. rollback.sh vers une version dont la base n'a pas les migrations (retour vers la version que l'on vient de
+#      quitter) : refusé AVANT toute question, sauvegarde ou arrêt, avec la commande upgrade.sh ; après un retour qui
+#      a annulé des migrations, le message final donne upgrade.sh, pas rollback.sh ; sans migration, rollback.sh ;
+#   4. upgrade.sh réussie sur un serveur installé avec une version qui n'avait que quatre raccourcis : les raccourcis
+#      sont posés, resco-copie-hors-serveur compris (avant : seulement par install.sh, « commande introuvable »).
 #
 # Prérequis : bash, coreutils, python3 (module venv), être root (les scripts l'exigent). Ni réseau, ni base.
 # Usage :  sudo scripts/tests/test_retour_et_mise_a_jour.sh
@@ -34,6 +39,10 @@ PLAN_03='[X]  core.0001_initial
 PLAN_04="$PLAN_03
 [X]  core.0004_securite_comptes
 [X]  core.0005_staffuser_oidc"
+# Code 0.4.0 sur une base restée en 0.3.0 (après un retour arrière qui a annulé ses migrations).
+PLAN_04_EN_ATTENTE="$PLAN_03
+[ ]  core.0004_securite_comptes
+[ ]  core.0005_staffuser_oidc"
 
 # Faux outils : systemctl et curl notent leurs appels ; /sante répond toujours.
 mkdir -p "$WORK/bin"
@@ -79,7 +88,7 @@ SH
     chmod +x "$dir/venv/bin/python" "$dir/scripts/backup.sh"
 }
 fresh_install() {  # fresh_install <version en service> [<précédente>]
-    rm -rf "${WORK:?}/opt" "${WORK:?}/etc" "${WORK:?}/systemd" "${WORK:?}/state" "${WORK:?}/log"
+    rm -rf "${WORK:?}/opt" "${WORK:?}/etc" "${WORK:?}/systemd" "${WORK:?}/state" "${WORK:?}/log" "${WORK:?}/sbin"
     PREFIX="$WORK/opt"
     mkdir -p "$PREFIX/releases" "$WORK/etc" "$WORK/systemd"
     printf 'RESCO_ENV=production\nRESCO_ALLOWED_HOSTS=rdv.ville.fr\nRESCO_DB_NAME=resco\n' >"$WORK/etc/resco.env"
@@ -92,6 +101,8 @@ fresh_install() {  # fresh_install <version en service> [<précédente>]
 run() {  # run <script> <arguments…> : RC = code de sortie, sortie dans $WORK/out
     PATH="$WORK/bin:$PATH" RESCO_PREFIX="$PREFIX" RESCO_ETC="$WORK/etc" RESCO_ENV_FILE="$WORK/etc/resco.env" \
         RESCO_USER=root RESCO_SYSTEMD_DIR="$WORK/systemd" RESCO_ASSUME_YES=1 RESCO_BACKUP_DIR="$WORK/backups" \
+        RESCO_BIN_DIR="$WORK/sbin" RESCO_JOURNALD_DIR="$WORK/journald" RESCO_JOURNALD_MAIN="$WORK/journald.conf" \
+        RESCO_NGINX_DIR="$WORK/nginx" RESCO_NGINX_PAGES="$WORK/nginx-pages" \
         FAKE_LOG="$WORK/log" FAKE_STATE="$WORK/state" "$@" >"$WORK/out" 2>&1 </dev/null
     RC=$?
 }
@@ -127,6 +138,11 @@ DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
 logged "0.4.0 manage.py migrate --noinput core 0003_blocage_annulation_masse" && ok "migrations annulées jusqu'à core 0003" || fail "annulation absente"
 [[ "$(line_of "essai_retour_arriere")" -lt "$(line_of "sauvegarde")" ]] && ok "essai à blanc AVANT la sauvegarde" || fail "ordre inattendu"
 [[ "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.3.0" ]] && ok "version 0.3.0 en service" || fail "lien current non basculé"
+# Migrations de 0.4.0 annulées : rollback.sh refuserait d'y revenir (cas 6), upgrade.sh le fait.
+grep -q "cd /root/resco-0.4.0 && sudo ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.4.0" "$WORK/out" &&
+    ok "pour revenir à 0.4.0, le message donne upgrade.sh (plus rollback.sh)" || fail "message de retour : $(tail -4 "$WORK/out")"
+[[ -L "$WORK/sbin/resco-backup" && ! -e "$WORK/sbin/resco-copie-hors-serveur" ]] &&
+    ok "raccourcis : ceux des scripts de la version remise en service" || fail "raccourcis : $(ls -l "$WORK/sbin" 2>&1)"
 
 echo "== 4. upgrade.sh : sauvegarde préalable en échec, resco.env intact"
 fresh_install 0.3.0
@@ -145,6 +161,55 @@ FAKE_BACKUP=ok run "$ARCHIVE/deploy/upgrade.sh"
 grep -q '^RESCO_TOTP_KEY=.\{80,\}' "$WORK/etc/resco.env" && ok "clé générée" || fail "clé absente"
 [[ "$(line_of "sauvegarde")" -ge 1 ]] && ok "sauvegarde faite" || fail "sauvegarde absente"
 tail -n 3 "$WORK/out" | grep -q "RESCO_TOTP_KEY a été ajoutée" && ok "rappel « coffre » en fin de sortie" || { fail "rappel absent à la sortie"; tail -5 "$WORK/out"; }
+
+echo "== 6. rollback.sh vers une version dont la base n'a pas les migrations : refus, upgrade.sh conseillé"
+fresh_install 0.3.0 0.4.0
+printf '%s\n' "$PLAN_04_EN_ATTENTE" >"$PREFIX/releases/0.4.0/plan"
+run "$REPO/deploy/rollback.sh" 0.4.0
+[[ "$RC" -eq 1 ]] && ok "refusé (code 1 : rien de changé)" || fail "code $RC (voir $WORK/out)"
+grep -q "2 migration(s) que la base n'a pas encore" "$WORK/out" && grep -q "cd /root/resco-0.4.0 && sudo ./deploy/upgrade.sh" "$WORK/out" &&
+    ok "message : migrations manquantes, commande upgrade.sh donnée" || fail "message : $(cat "$WORK/out")"
+! grep -q "Confirmer le retour" "$WORK/out" && ok "refus avant la question de confirmation" || fail "question posée avant le refus"
+! logged "sauvegarde" && ! logged "systemctl" && ! logged "manage.py migrate" &&
+    ok "ni sauvegarde, ni arrêt du site, ni migration" || fail "action avant le refus : $(cat "$WORK/log")"
+[[ "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.3.0" ]] && ok "lien « current » inchangé" || fail "lien current modifié"
+fresh_install 0.3.0 0.4.0
+printf '%s\n' "$PLAN_04_EN_ATTENTE" >"$PREFIX/releases/0.4.0/plan"
+run "$REPO/deploy/rollback.sh" --ignorer-migrations 0.4.0
+[[ "$RC" -eq 0 && "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.4.0" ]] && grep -q "des pages de cette version échoueront" "$WORK/out" &&
+    ok "--ignorer-migrations force toujours la bascule, avec un avertissement" || fail "forçage : code $RC $(tail -5 "$WORK/out")"
+
+echo "== 7. rollback.sh sans migration à annuler : retour possible par rollback.sh, le message le dit"
+fresh_install 0.4.0 0.3.0
+make_release 0.4.1 "$PLAN_04"
+run "$REPO/deploy/rollback.sh" 0.4.1
+[[ "$RC" -eq 0 && "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.4.1" ]] && ok "bascule vers 0.4.1 (même schéma)" || fail "code $RC $(tail -5 "$WORK/out")"
+grep -q "Pour revenir à la version 0.4.0 : sudo $PREFIX/releases/0.4.1/deploy/rollback.sh 0.4.0" "$WORK/out" &&
+    ok "message : rollback.sh 0.4.0 (aucune migration annulée)" || fail "message : $(tail -4 "$WORK/out")"
+
+echo "== 8. upgrade.sh réussie : raccourcis posés sur un serveur qui n'en avait que quatre"
+fresh_install 0.3.0
+mkdir -p "$WORK/sbin"
+for raccourci in manage.sh:resco-manage backup.sh:resco-backup restore.sh:resco-restore verify_release.sh:resco-verifier-livraison; do
+    ln -s "$PREFIX/current/scripts/${raccourci%%:*}" "$WORK/sbin/${raccourci#*:}"
+done
+ARCHIVE="$WORK/maj/resco-0.4.0"
+rm -rf "$WORK/maj"; mkdir -p "$ARCHIVE/wheelhouse"
+cp -r "$REPO/deploy" "$REPO/scripts" "$ARCHIVE/"
+echo "0.4.0" >"$ARCHIVE/VERSION"
+: >"$ARCHIVE/requirements.txt"
+: >"$ARCHIVE/manage.py"
+FAKE_BACKUP=ok run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$RC" -eq 0 && "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.4.0" ]] && ok "mise à jour réussie (code 0)" || { fail "code $RC"; tail -20 "$WORK/out"; }
+[[ -L "$WORK/sbin/resco-copie-hors-serveur" && "$(readlink "$WORK/sbin/resco-copie-hors-serveur")" == "$PREFIX/current/scripts/copie_hors_serveur.sh" &&
+    "$(readlink -f "$WORK/sbin/resco-copie-hors-serveur")" == "$PREFIX/releases/0.4.0/scripts/copie_hors_serveur.sh" ]] &&
+    ok "resco-copie-hors-serveur posé, vers le script de la version en service" || fail "raccourci absent : $(ls -l "$WORK/sbin" 2>&1)"
+for raccourci in resco-manage resco-backup resco-restore resco-verifier-livraison; do
+    [[ -L "$WORK/sbin/$raccourci" && -f "$(readlink -f "$WORK/sbin/$raccourci")" ]] || fail "raccourci $raccourci cassé"
+done && ok "les quatre anciens raccourcis mènent toujours à un script"
+rm -f "$WORK/sbin/resco-manage"; printf '#!/bin/sh\necho enveloppe de la DSI\n' >"$WORK/sbin/resco-manage"
+RESCO_BIN_DIR="$WORK/sbin" RESCO_PREFIX="$PREFIX" bash -c '. "$1/scripts/lib/common.sh"; . "$1/scripts/lib/release.sh"; install_shortcuts "$2"' _ "$REPO" "$PREFIX/releases/0.4.0" >/dev/null 2>&1
+grep -q "enveloppe de la DSI" "$WORK/sbin/resco-manage" && ok "un vrai fichier mis à la place d'un raccourci est conservé" || fail "fichier remplacé par un raccourci"
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then echo "TOUS LES CONTRÔLES PASSENT"; exit 0; else echo "$FAILURES CONTRÔLE(S) EN ÉCHEC"; exit 1; fi

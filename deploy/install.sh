@@ -242,14 +242,9 @@ if [[ "$(current_release)" != "$RELEASE" ]]; then
 fi
 manage_in "$RELEASE" check
 
-# Raccourcis stables (le lien « current » change à chaque mise à jour, ces commandes non).
-BIN_DIR="${RESCO_BIN_DIR:-/usr/local/sbin}"
-install -d -m 0755 "$BIN_DIR"
-ln -sfn "$RESCO_PREFIX/current/scripts/manage.sh" "$BIN_DIR/resco-manage"
-ln -sfn "$RESCO_PREFIX/current/scripts/backup.sh" "$BIN_DIR/resco-backup"
-ln -sfn "$RESCO_PREFIX/current/scripts/restore.sh" "$BIN_DIR/resco-restore"
-ln -sfn "$RESCO_PREFIX/current/scripts/verify_release.sh" "$BIN_DIR/resco-verifier-livraison"
-ln -sfn "$RESCO_PREFIX/current/scripts/copie_hors_serveur.sh" "$BIN_DIR/resco-copie-hors-serveur"
+# Raccourcis stables (le lien « current » change à chaque mise à jour, ces commandes non) : resco-manage,
+# resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur (scripts/lib/release.sh).
+install_shortcuts "$RELEASE"
 
 # =============================================================================
 step "7/9 Migrations de la base"
