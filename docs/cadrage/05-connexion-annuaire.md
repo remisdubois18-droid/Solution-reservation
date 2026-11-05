@@ -716,7 +716,7 @@ Limite assumée (D19) : pas de contrôle automatique. **Revue trimestrielle** : 
 
 ### 11.2 Mots de passe, invitations, « mot de passe oublié » pour un compte annuaire
 
-- `password_change` : redirection vers l'accueil avec « Votre mot de passe est géré par l'annuaire de la collectivité : adressez-vous à la DSI. », **avant** toute lecture du formulaire ; l'icône « Modifier mon mot de passe » (`staff_base.html`) n'est affichée qu'aux comptes locaux.
+- `password_change` : redirection vers l'accueil avec « Votre mot de passe est géré par l'annuaire de la collectivité : adressez-vous à la DSI. », **avant** toute lecture du formulaire ; le lien « Modifier mon mot de passe » du menu « Mon compte » (`core/templates/resco/_account_links.html`) n'est affiché qu'aux comptes locaux.
 - `password_reset_request` : réponse, journal et délais **identiques** à ceux d'un compte inconnu ; aucun e-mail pour un compte annuaire. `services.send_password_reset` lève `ValueError` pour un compte non local (défense en profondeur : un futur appelant ne peut pas afficher « lien envoyé » pour rien).
 - `_choose_password` (invitation et réinitialisation) : un compte non local est traité comme un lien invalide.
 - `send_invitation` d'un compte annuaire : aucun jeton de mot de passe ; e-mail `staff_ldap_welcome` avec le lien d'activation de 4.3 (ou, si la double authentification est déjà activée, sans lien, avec l'adresse de la page annuaire).
