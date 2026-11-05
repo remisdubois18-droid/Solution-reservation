@@ -45,8 +45,9 @@ envoie un lien d'activation par e-mail. La page suivante affiche **vos 10 codes 
 imprimez-les (bouton « Imprimer les codes » : l'impression ne contient que les codes) ou recopiez-les, et rangez-les à
 part de votre téléphone (pour un administrateur, idéalement au coffre convenu avec la DSI). Chacun vous connecte une fois sans
 téléphone. Sans téléphone ni code de secours, vous ne pouvez plus vous connecter (un autre administrateur peut alors
-réinitialiser votre double authentification ; s'il n'y en a pas, la DSI peut le faire). Icône de la clé, en haut à
-droite : nombre de codes restants et génération de nouveaux codes (avec le code de votre application).
+réinitialiser votre double authentification ; s'il n'y en a pas, la DSI peut le faire). Menu « Mon compte » en haut
+à droite, puis « Mes codes de secours » : nombre de codes restants et génération de nouveaux codes (avec le code de
+votre application).
 
 Un compte administrateur est **toujours un compte local** (mot de passe propre à l'application), même si la
 connexion par l'annuaire de la collectivité est mise en service : c'est le compte de secours quand l'annuaire est en

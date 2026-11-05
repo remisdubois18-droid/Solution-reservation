@@ -212,8 +212,8 @@ recevez **10** quand vous activez la double authentification ; ils s'affichent *
 - **Chacun ne sert qu'une fois.** Saisissez-le à la place du code à six chiffres (minuscules et tirets acceptés).
 - À chaque utilisation, vous recevez un **e-mail d'information**. Si ce n'est pas vous, prévenez **immédiatement**
   l'administrateur.
-- **Icône de la clé** en haut à droite (« Mes codes de secours ») : vous y voyez combien il vous en reste et vous
-  pouvez en **générer 10 nouveaux** en saisissant le code de votre application. Les anciens cessent alors de
+- Menu **« Mon compte »** en haut à droite, puis **« Mes codes de secours »** : vous y voyez combien il vous en reste
+  et vous pouvez en **générer 10 nouveaux** en saisissant le code de votre application. Les anciens cessent alors de
   fonctionner. Faites-le quand il vous en reste peu, et si vous craignez que votre feuille ait été vue.
 - Vous vous êtes connecté avant l'arrivée des codes de secours ? Ouvrez « Mes codes de secours » et générez-les.
 
