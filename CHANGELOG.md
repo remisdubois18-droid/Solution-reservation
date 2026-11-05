@@ -14,6 +14,55 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.4.1] - 2026-11-05
+
+> **Petite version.** Deux décisions du porteur du projet : un compte d'agent désactivé est gardé sans limite de
+> durée, et l'administrateur peut désormais le supprimer définitivement ; les adresses de notification des
+> professeurs ne sont pas réservées à la messagerie de la collectivité (le réglage reste facultatif et vide par
+> défaut). Rien n'est retiré ; désactiver et réactiver un compte fonctionnent comme avant. Une migration, réversible.
+
+### Ajouté
+
+- **Administrateurs**
+  - **« Supprimer définitivement ce compte »** sur la fiche d'un compte **désactivé** (jamais son propre compte ; un
+    compte actif dit de le désactiver d'abord). La page de confirmation dit ce qui part (compte, mot de passe,
+    double authentification et codes de secours, sessions et appareils reconnus, rapports enregistrés, avec leur
+    nombre, droits et périmètre, liens déjà envoyés, e-mails de compte pas encore partis) et ce qui reste
+    (rendez-vous et historique, professeur associé, journaux), puis demande le code de l'application
+    d'authentification si la dernière vérification date de plus de 5 minutes. Bouton « Conserver le compte » pour
+    renoncer.
+  - Événement **« Compte supprimé »** au journal de sécurité, avec le rôle du compte et l'administrateur qui l'a
+    supprimé.
+  - Après la suppression, l'adresse e-mail (et l'entrée de l'annuaire ou le compte Microsoft) peut servir à créer un
+    nouveau compte.
+  - Journal des consultations : le filtre « Agent » propose aussi les comptes supprimés.
+
+### Modifié
+
+- **Le nom d'un agent dont le compte est supprimé reste affiché**, « Prénom Nom (compte supprimé) », dans le journal
+  de sécurité (compte concerné et « Par »), le journal des consultations (page et export CSV, avec son adresse),
+  l'historique des rendez-vous, les annulations en masse, la liste de blocage et les reçus des demandes RGPD, jusqu'à
+  la purge habituelle des journaux. Ses actions ne sont jamais prises pour celles d'une famille (extrait et
+  effacement des données d'une famille). Les comptes jamais utilisés supprimés avec un professeur ajouté par erreur
+  gardent aussi leur nom au journal.
+- Suppression du dernier compte Professeur d'un professeur : son adresse de notification est retirée de sa fiche,
+  pour qu'aucun e-mail ne reparte vers un professeur parti (la page de confirmation le dit).
+- Réglage « Domaines autorisés pour les adresses de notification des professeurs » : l'aide dit qu'il est facultatif
+  et ce qu'il fait (il ne renvoie plus à une décision à prendre). Fonctionnement inchangé, vide par défaut.
+- Documentation : guide de l'administrateur (§2.4 bis, « Supprimer définitivement un compte »), registre RGPD et
+  mesures de sécurité (décisions inscrites, durée des comptes désactivés), guide de reprise ; nom de l'archive et du
+  kit (`resco-0.4.1.tar.gz`, `Rendevo-kit-installation-0.4.1.zip`) dans les guides d'installation et de mise à jour.
+
+### Mise à jour
+
+- **Migration**, **réversible**, appliquée par `upgrade.sh` :
+  - `core.0016_noms_des_comptes_supprimes` : ajoute des colonnes texte, vides, au journal de sécurité, au journal
+    des consultations, aux annulations en masse et à la liste de blocage, où le nom d'un agent est recopié quand son
+    compte est supprimé. Aucune donnée existante n'est modifiée ; ajout instantané, même sur un gros journal.
+    Retour arrière : les colonnes sont supprimées ; les noms recopiés pour les comptes supprimés entre-temps sont
+    perdus (ces lignes affichent alors « Compte supprimé » ou « Aucun »).
+- Aucune nouvelle variable, aucun fichier nginx modifié. **Rien d'autre à faire pour l'exploitant.**
+
 ## [0.4.0] - 2026-11-05
 
 > **Version de corrections.** Elle corrige les 102 points relevés par l'audit de la version 0.3.4 : sécurité,
