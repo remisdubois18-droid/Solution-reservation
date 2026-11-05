@@ -137,9 +137,10 @@ Un professeur qui a des rendez-vous **ne peut pas être supprimé** : décochez 
 le proposer (ses rendez-vous restent). **Professeur ajouté par erreur** (faute de frappe, doublon) : tant qu'il n'a
 aucun rendez-vous et que son compte n'a jamais servi (invitation en attente, aucune connexion), sa fiche propose
 **« Supprimer ce professeur et son compte… »** ; l'invitation déjà envoyée cesse de fonctionner, et le journal de
-sécurité garde le nom et l'adresse du compte supprimé. Un compte qui a déjà servi ne se supprime jamais : désactivez-le.
-Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé : la suppression du
-professeur devient alors possible.
+sécurité garde le nom et l'adresse du compte supprimé. Un compte qui a déjà servi ne part pas avec le professeur :
+désactivez-le, puis supprimez-le si besoin depuis sa fiche (§2.4 bis). Si ce compte doit servir à autre chose, changez
+son rôle ou retirez-lui ce professeur associé. Dans les deux cas, la fiche du professeur propose ensuite
+**« Supprimer ce professeur… »**, tant qu'il n'a aucun rendez-vous.
 
 ### 1.5 Les disponibilités
 
@@ -268,7 +269,7 @@ servira plus jamais (départ définitif, doublon, compte créé par erreur), vou
 |---|---|
 | Le compte, son mot de passe, son rôle, ses agendas accessibles et son accès aux coordonnées | Tous les rendez-vous et leur historique |
 | Sa double authentification et ses codes de secours | Le professeur associé, qui reste dans la liste des professeurs avec ses horaires |
-| Ses sessions et ses appareils reconnus | Le journal de sécurité et le journal des consultations : son nom (et son adresse) y restent affichés « Prénom Nom (compte supprimé) », pour savoir qui a fait quoi, jusqu'à leur effacement habituel (12 mois par défaut) |
+| Ses sessions et ses appareils reconnus | Le journal de sécurité et le journal des consultations : son nom (et son adresse) y restent affichés « Prénom Nom (compte supprimé) », pour savoir qui a fait quoi, jusqu'à l'effacement habituel de chaque ligne (12 mois après son écriture, par défaut) |
 | Ses rapports enregistrés (la page dit combien) | Son nom dans l'historique des rendez-vous, les annulations en masse, la liste de blocage et les reçus des demandes RGPD |
 | Les liens déjà envoyés (invitation, mot de passe, activation) : ils ne mènent plus à rien ; les e-mails de compte pas encore partis sont annulés | |
 
@@ -793,7 +794,10 @@ inscrit dans le journal de sécurité. (L'export complet **ne remplace pas** les
 l'habilitation « Toutes les coordonnées » : sans elle, le lien n'est pas proposé et la page dit comment l'obtenir
 (fiche du compte, §2.2). Si vous êtes
 connecté depuis plus de 5 minutes, la page demande le code de votre application d'authentification avant le
-téléchargement : un poste resté ouvert ne suffit pas pour tout emporter.
+téléchargement : un poste resté ouvert ne suffit pas pour tout emporter. Un compte supprimé (§2.4 bis) n'est plus
+dans la liste des comptes de l'export : la case « Créé par (compte) » des ouvertures et fermetures, ou « Compte de
+l'auteur » de l'historique, est alors vide ; dans l'historique, son nom reste dans « Nom de l'auteur » (le fichier
+LISEZMOI.txt de l'export CSV le rappelle).
 
 ## 6. Afficher la réservation sur le site de la ville
 

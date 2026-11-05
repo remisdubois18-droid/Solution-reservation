@@ -211,7 +211,8 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
   (`comptes/<pk>/supprimer`, GET = page de confirmation sans effet, POST + CSRF + `recent_proof.verify_posted_code`,
   contexte `delete_account` ; gabarit `admin_user_delete.html`, champ du code partagé avec `admin_confirm.html` :
   `_recent_code_field.html`), règle commune bouton/serveur `deletion_refusal` (dans `account_actions` :
-  `can_delete`), textes `deletion_points`. Service `accounts.services.delete_account(account, by, request)` : verrous
+  `can_delete`), textes `deletion_points` (durée des journaux : `retention_text`), page de refus sans formulaire
+  (titre `refusal_title` : « pour l'instant » pour un compte actif seulement). Service `accounts.services.delete_account(account, by, request)` : verrous
   dans l'ordre de `teacher_delete` (professeur, puis compte), refus d'un compte actif, de son propre compte ou d'un
   compte déjà supprimé (`ValueError`, message affichable), sessions fermées (`end_sessions`), e-mails `staff_*` pas
   encore partis annulés, adresse de notification du professeur retirée si c'était son dernier compte Professeur
@@ -222,7 +223,8 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
   `BlockedEmail.created_by_name` (liste `KEPT_NAMES` ; migration `0016_noms_des_comptes_supprimes`, champs
   `kept_name_field` avec `db_default=""`). `BookingEvent.actor_label` (nom du moment de l'action, suivi de
   « (compte supprimé) » à la suppression) et `PrivacyRequest.created_by_name` gardaient déjà le nom
-  (`NAMES_KEPT_ELSEWHERE`) ; `AvailabilityException.created_by` n'est affiché nulle part. **Tout nouveau
+  (`NAMES_KEPT_ELSEWHERE`) ; `AvailabilityException.created_by` n'est affiché nulle part (l'export complet donne
+  une case vide, expliquée dans `LISEZMOI.txt` : `reports.fulldump.README_TEXT`). **Tout nouveau
   lien vers `StaffUser` en `SET_NULL`** va dans l'une des deux listes (`accounts/tests/test_suppression_compte.py`).
   Affichage : `core.models.deleted_account_label` (« Prénom Nom (compte supprimé) ») par les propriétés
   `SecurityEvent.account_label`, `DataAccessLog.agent_label`, `created_by_label` des
@@ -230,7 +232,8 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
   sans compte = famille ou système** seulement s'il n'a pas de nom recopié : utilisez `SecurityEvent.without_agent()`
   (extrait `administration/privacy.py`, effacement `notifications.services.erase_personal_data`), jamais
   `filter(user__isnull=True)` seul. Le filtre « Agent » du journal des consultations propose les comptes supprimés
-  (`AccessLogFilterForm.deleted_agents`, valeur `supprime-<empreinte>` sans l'adresse). `user_edit` et
+  (`AccessLogFilterForm.deleted_agents`, valeur `supprime-<empreinte>` sans l'adresse, libellé
+  `deleted_agent_choice` : « Prénom Nom, compte supprimé (adresse) »). `user_edit` et
   `user_reactivate` relisent la ligne sous verrou : une suppression concurrente donne une page 404 ou un message,
   jamais un compte recréé par `save()`. `teacher_delete` (compte jamais utilisé) recopie aussi les noms.
 - **Jetons** (`accounts/tokens.py`) : `link_token_generator` pour les liens (invitation, réinitialisation, activation),

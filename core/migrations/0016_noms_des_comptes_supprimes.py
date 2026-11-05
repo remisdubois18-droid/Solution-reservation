@@ -7,7 +7,11 @@
 # (aucune donnée modifiée) ; valeur par défaut posée aussi en base (db_default) : le code précédent peut toujours
 # écrire ces tables. Ajout instantané avec PostgreSQL (valeur par défaut constante, aucune réécriture de table).
 # Retour arrière : les colonnes sont supprimées (RemoveField), sans effet sur l'ancien code ; les noms recopiés pour
-# les comptes supprimés entre-temps sont alors perdus (ces lignes s'affichent « Compte supprimé » ou « Aucun »).
+# les comptes supprimés entre-temps sont alors perdus, même si 0016 est réappliquée (ces lignes s'affichent « Compte
+# supprimé » ou « Aucun »). Leurs événements redeviennent des lignes sans agent (SecurityEvent.without_agent, et toute
+# ligne sans compte pour l'ancien code) : l'extrait RGPD d'une famille peut alors montrer l'action de l'agent avec son
+# adresse IP, et l'effacement effacer cette adresse. Après un retour arrière, ne traitez pas de demande d'accès ou
+# d'effacement pour un rendez-vous modifié par un agent supprimé entre-temps, jusqu'à la purge de ces lignes (CHANGELOG).
 
 from django.db import migrations, models
 

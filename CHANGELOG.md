@@ -47,6 +47,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   gardent aussi leur nom au journal.
 - Suppression du dernier compte Professeur d'un professeur : son adresse de notification est retirée de sa fiche,
   pour qu'aucun e-mail ne reparte vers un professeur parti (la page de confirmation le dit).
+- Fiche d'un professeur dont le compte a déjà servi : la note (et le message affiché si l'on tente de le supprimer)
+  dit aussi qu'on peut désactiver ce compte puis le supprimer définitivement depuis sa fiche ; le professeur, s'il n'a
+  aucun rendez-vous, peut ensuite être supprimé.
+- Export complet : le fichier `LISEZMOI.txt` de l'export CSV explique qu'une case « Créé par (compte) » ou « Compte
+  de l'auteur » vide désigne un compte supprimé depuis (le nom de l'auteur reste dans l'historique).
 - Réglage « Domaines autorisés pour les adresses de notification des professeurs » : l'aide dit qu'il est facultatif
   et ce qu'il fait (il ne renvoie plus à une décision à prendre). Fonctionnement inchangé, vide par défaut.
 - Documentation : guide de l'administrateur (§2.4 bis, « Supprimer définitivement un compte »), registre RGPD et
@@ -60,7 +65,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     des consultations, aux annulations en masse et à la liste de blocage, où le nom d'un agent est recopié quand son
     compte est supprimé. Aucune donnée existante n'est modifiée ; ajout instantané, même sur un gros journal.
     Retour arrière : les colonnes sont supprimées ; les noms recopiés pour les comptes supprimés entre-temps sont
-    perdus (ces lignes affichent alors « Compte supprimé » ou « Aucun »).
+    perdus, même si la 0.4.1 est réinstallée ensuite (ces lignes affichent alors « Compte supprimé » ou « Aucun »).
+    Les actions de ces agents redeviennent des lignes sans agent, comme celles d'une famille : après un retour
+    arrière, ne traitez pas de demande d'accès ou d'effacement pour un rendez-vous modifié par un agent supprimé
+    entre-temps (l'extrait pourrait montrer l'action de l'agent avec son adresse IP, et l'effacement effacer cette
+    adresse du journal), tant que ces lignes du journal de sécurité n'ont pas été purgées (12 mois par défaut).
 - Aucune nouvelle variable, aucun fichier nginx modifié. **Rien d'autre à faire pour l'exploitant.**
 
 ## [0.4.0] - 2026-11-05
