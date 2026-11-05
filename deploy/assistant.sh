@@ -3,7 +3,7 @@
 # Rendevo — assistant d'installation : TOUT installer sur un serveur Debian 13 neuf, en une commande.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-0.3.0.tar.gz && cd resco-0.3.0
+#     tar xzf resco-0.4.0.tar.gz && cd resco-0.4.0
 #     sudo ./deploy/assistant.sh                              questions à l'écran, puis installation
 #     sudo ./deploy/assistant.sh --reponses /root/reponses.conf    sans aucune question (automatique)
 #     ./deploy/assistant.sh --modele > reponses.conf          modèle du fichier de réponses, à remplir

@@ -1,7 +1,7 @@
 # Registre des activités de traitement : fiche « Réservation d'accompagnements musicaux »
 
 > **MODÈLE à valider par le délégué à la protection des données (DPO) de la collectivité.** Ce document est
-> préparé à partir du fonctionnement réel de l'application (version 0.4.0, en préparation). Les éléments entre crochets sont à
+> préparé à partir du fonctionnement réel de l'application (version 0.4.0). Les éléments entre crochets sont à
 > compléter ou à confirmer. Il ne constitue ni un avis juridique ni une analyse d'impact (AIPD), dont la nécessité est
 > à apprécier par le DPO (§12). Exigence : ENF-06 (article 30 du RGPD).
 
@@ -11,7 +11,7 @@
 | Date de création | [à compléter] |
 | Dernière mise à jour | 04/11/2026 : mise à jour après l'audit de la version 0.3.4 (contact du délégué, durées réelles des journaux, liste de blocage, extrait, cookie des formulaires) (§14) ; 17/10/2026 : sessions ouvertes des agents (limite de sessions simultanées) ; 16/10/2026 : connexion facultative des agents par l'annuaire de la collectivité, puis par le compte Microsoft de la collectivité (Entra ID) ; sécurité des comptes des agents (codes de secours, appareil reconnu) (§14) |
 | Validée par le DPO le | [à compléter] |
-| Version de l'application décrite | 0.4.0 (en préparation, après les corrections de l'audit de la 0.3.4) ; la connexion par l'annuaire et celle par le compte Microsoft restent **inactives** tant que l'exploitant ne les a pas configurées (`RESCO_LDAP_URI`, `RESCO_OIDC_ISSUER`) |
+| Version de l'application décrite | 0.4.0 (05/11/2026, corrections de l'audit de la 0.3.4) ; la connexion par l'annuaire et celle par le compte Microsoft restent **inactives** tant que l'exploitant ne les a pas configurées (`RESCO_LDAP_URI`, `RESCO_OIDC_ISSUER`) |
 
 ## 1. Responsable de traitement
 

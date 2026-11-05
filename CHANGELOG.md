@@ -14,14 +14,240 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.4.0] - 2026-11-05
+
+> **Version de corrections.** Elle corrige les 102 points relevés par l'audit de la version 0.3.4 : sécurité,
+> fonctionnement, ergonomie, accessibilité, données personnelles, installation et exploitation, qualité du code.
+> Aucune page, adresse, commande, option ni réglage n'a été retiré. Chaque nouveau réglage a une valeur par défaut
+> qui garde le fonctionnement actuel. Cinq migrations, toutes réversibles (`0011` à `0015`, voir « Mise à jour »).
+
+### Ajouté
+
+- **Familles**
+  - **« Ce n'est pas la bonne adresse ? Corriger l'adresse e-mail »** sur la page « Votre réservation est
+    enregistrée » et sur « Vérifiez votre boîte e-mail » : l'e-mail repart à la bonne adresse avec un nouveau lien
+    personnel, l'ancien lien cesse de fonctionner et l'ancienne adresse reçoit un court avis sans nom ni horaire.
+    Deux corrections au plus par réservation ; jamais pour une adresse déjà vérifiée (réservation confirmée depuis
+    l'e-mail) ni après l'échéance de confirmation.
+  - **Adresse mal tapée signalée** pendant la saisie (« vouliez-vous écrire …@gmail.com ? »), avec un bouton qui
+    corrige en un clic et une case pour garder l'adresse telle quelle.
+  - **Saisie gardée** quand la famille change de créneau (dans l'onglet du navigateur, 10 minutes au plus, effacée
+    dès la réservation enregistrée ; la page « Confidentialité » le dit) ; « Réserver de nouveau » en un clic après
+    un délai de confirmation dépassé (même créneau s'il est encore libre, toute la saisie reprise).
+  - **Annuler une réservation en attente de confirmation** depuis son lien personnel.
+  - **Pages d'erreur 400 et 403 en français**, avec le retour vers le bon espace (site public ou espace agents).
+- **Agents**
+  - **Menu « Mon compte »** avec des libellés écrits (et non plus des icônes seules) et nouvelle page **« Changer
+    de téléphone »** : nouveau téléphone ou second téléphone de secours, avec le code du téléphone actuel ou un code
+    de secours, sans passer par un administrateur ; les codes de secours ne changent pas. Si le code QR a expiré
+    (15 minutes), la page le dit et explique quoi faire.
+  - **Avertissement deux minutes avant la déconnexion pour inactivité**, bouton **« Rester connecté(e) »** ; si la
+    session expire quand même, **« Me reconnecter »** remet la saisie en cours dans le formulaire (jamais les mots
+    de passe ni les codes). Une panne passagère du réseau n'est plus prise pour une session expirée.
+  - **Enregistrer son téléphone par un lien reçu par e-mail** (page « Enregistrer votre téléphone », bouton
+    « M'envoyer le lien d'activation ») ; sur téléphone, boutons **« Ajouter à mon application
+    d'authentification »** et **« Copier la clé »** ; page **« Codes de secours »** qui s'imprime seule (aucun nom
+    d'élève sur la feuille).
+  - **E-mail « Votre mot de passe a été modifié »** après chaque changement ou réinitialisation du mot de passe.
+  - **Impression** : bouton « Imprimer la liste » de l'agenda (rendez-vous jour par jour, case « Présent » à
+    cocher, sans les coordonnées des familles) ; listes imprimées sans menus ni boutons, adresses e-mail entières.
+  - **Agenda** ouvert sur le premier rendez-vous de la semaine ; les rendez-vous cachés plus bas dans la grille sont
+    signalés au-dessus de la grille et dans l'en-tête du jour.
+  - **Rendez-vous passé** : l'annulation propose « Absent » et part sans e-mail à la famille par défaut.
+- **Administrateurs**
+  - Fiche d'un compte : boutons **« Envoyer le lien d'activation »** (téléphone d'un compte local), **« Annuler
+    l'invitation »** ou **« Annuler le lien d'activation »** (e-mail perdu, transféré ou parti à une mauvaise
+    adresse).
+  - **Nouveaux réglages** dans « Paramètres », tous facultatifs : **domaines autorisés pour les adresses de
+    notification des professeurs** (vide par défaut : toutes acceptées) ; **contact du délégué à la protection des
+    données** (affiché sur la page « Confidentialité ») ; **déclaration d'accessibilité** (état « non conforme »
+    par défaut, date, résultats, schéma pluriannuel, plan d'action) ; **conservation des adresses bloquées**
+    (12 mois par défaut, puis retrait automatique la nuit ; la liste de blocage donne la date exacte du retrait).
+  - Professeur ajouté par erreur : **supprimable avec son compte** tant qu'il n'a aucun rendez-vous et que son
+    compte n'a jamais servi ; professeur sans aucun horaire signalé « Aucun horaire » dans la liste et sur l'accueil
+    de l'administration.
+  - **Import de domaines bloqués** : un domaine qui semble utilisé par de vraies personnes (familles qui ont réservé,
+    collectivité, administrations) n'est plus bloqué d'office : il attend sous « À vérifier » que l'administrateur
+    le coche ; les autres domaines du fichier sont bloqués tout de suite, comme avant.
+  - Les **professeurs sont prévenus** quand un rendez-vous arrive dans leur agenda ou le quitte (déplacement vers
+    un collègue), et quand une famille fait effacer ses données ; l'e-mail « rendez-vous déplacé » donne l'ancien
+    horaire.
+- **Installation et exploitation**
+  - Commande **`resco-copie-hors-serveur`** (`--pour <compte>`, `--fait`, `--dsi`, `--etat`, `--ouvrir`) : prépare
+    deux fichiers chiffrés (clés et sauvegarde) à copier chaque semaine sur deux clés USB ; l'assistant ajoute la
+    vérification « Sauvegardes et clés copiées hors du serveur » et le guide d'installation simple une partie
+    « Mettre Rendevo à l'abri ».
+  - **`deploy/assistant.sh --changer-domaine`** : change vraiment le nom du site (liens des e-mails, nginx,
+    certificat, refus des noms inconnus), sans repasser par toute l'installation ; une adresse IP n'est acceptée
+    comme nom qu'en « essai interne », après confirmation (`ESSAI_INTERNE=oui` dans un fichier de réponses).
+    Nouvelles vérifications « Site ouvert au public » et « Administrateur créé ».
+  - **`resco-restore --nettoyer`** : liste les bases mises de côté par une restauration et propose de supprimer
+    chacune ; la sauvegarde quotidienne les signale après 7 jours.
+  - **`seed_demo --retirer-comptes`** : supprime les comptes de démonstration et ceux du test de charge.
+  - **`resetmfa --mot-de-passe-suffit`** : si les e-mails ne partent pas, le téléphone s'active 3 jours avec le seul
+    mot de passe.
+  - **`build_release.sh`** contrôle les failles connues des bibliothèques (`pip-audit`) à chaque livraison
+    (`--sans-audit` pour passer outre en connaissance de cause) et affiche l'empreinte de l'archive en 16 groupes de
+    4 caractères, à transmettre par un autre canal et à comparer sur le serveur.
+  - **nginx** : page française « Fichier trop gros » (envoi de plus de 1 Mo) ; site par défaut qui refuse les noms
+    inconnus (`resco-noms-inconnus.conf`) ; réseaux de supervision dans `resco-supervision.inc`, jamais remplacé.
+
+### Modifié
+
+- **Enregistrer un téléphone exige la boîte e-mail, même pour un compte local** : un lien reçu par e-mail
+  (invitation, réinitialisation ou lien d'activation), puis le mot de passe. « Réinitialiser la double
+  authentification » envoie aussitôt ce lien. Exceptions : le premier administrateur créé par `createadmin` garde
+  7 jours pour activer son téléphone avec son seul mot de passe, `resetmfa --mot-de-passe-suffit` 3 jours.
+  L'étape du code QR dure 20 minutes au lieu de 5, et le même code QR revient après une reconnexion dans le même
+  navigateur.
+- **Code de l'application redemandé** (si la dernière double authentification date de plus de 5 minutes) pour :
+  l'export complet, donner le rôle Administrateur ou l'accès à toutes les coordonnées, changer l'adresse e-mail
+  d'un compte, réinitialiser la double authentification, envoyer un lien de mot de passe, une invitation ou un lien
+  d'activation. La page « Confirmez que c'est bien vous » garde la saisie et fonctionne sans JavaScript. « Changer
+  de téléphone » demande un code à chaque fois.
+- **Un nouvel envoi remplace l'ancien lien** (invitation, activation) ; changer l'adresse e-mail d'un compte annule
+  aussi les liens déjà envoyés et arrête une activation commencée avec l'un d'eux (le message dit sur quel bouton
+  cliquer pour en envoyer un à la nouvelle adresse).
+- **Anti-robot** : calcul environ dix fois plus rapide sur un téléphone lent, défi renouvelé tout seul après
+  15 minutes de formulaire ouvert, message sans jargon.
+- **Saisie des familles** : le nom et le prénom de l'élève n'acceptent que des lettres (toutes les langues, prénoms
+  persans et indiens compris) et les signes d'un nom ; l'instrument et la classe refusent les adresses web, e-mail et
+  les numéros de téléphone, mais acceptent les années scolaires (« 2025-2026 », « 2025 2026 ») et les abréviations.
+  Les règles du téléphone sont les mêmes pour les familles et pour les agents.
+- **Mise en page** : version intégrée qui montre le haut de la nouvelle page ; horaires plus haut sur téléphone ;
+  cibles tactiles de 44 px ; sept jours visibles dès 360 px ; même calendrier pour réserver et pour déplacer.
+- **Accessibilité** : tailles de texte qui suivent le réglage du navigateur, jamais sous 12 px ; champs mieux
+  visibles ; plus de défilement de côté à 320 px ni en zoom à 200 % ; mode « contraste élevé » de Windows ; messages
+  au début du contenu et lus aussitôt ; statut toujours lisible dans l'agenda ; en-tête qui s'agrandit pour un nom
+  d'établissement long ; « d'Inès » au lieu de « de Inès ».
+- **Page « Confidentialité »** : contact du délégué, durées réelles (sauvegardes, journaux du serveur), saisie gardée
+  dans l'onglet ; mention des données lue avant le bouton de réservation. Les durées des sauvegardes et du journal
+  système sont lues dans la configuration du serveur.
+- **Journal de sécurité** entièrement en français ; aides des formulaires d'administration justes selon le rôle ;
+  plus aucune commande du serveur à l'écran.
+- **Rapports** : « Remplissage » sur un an dix fois plus rapide, « Annulations » allégé ; export complet écrit au
+  fil de l'eau (la mémoire du serveur ne dépend plus du volume) ; fichiers téléchargés nommés « rendevo-… ».
+- **File des e-mails** : les messages partent dans l'ordre ; un message devenu faux (rendez-vous annulé ou déplacé
+  entre-temps) n'est jamais envoyé ; « Renvoyer » n'est plus proposé pour un tel message ; annuler un message demande
+  une confirmation.
+- **Mise à jour** : `upgrade.sh` et `install.sh` remplacent les fichiers nginx livrés s'ils n'ont pas été adaptés
+  (ancienne version gardée, nouveau modèle déposé à côté d'un fichier adapté, avec la marche à suivre).
+- **Sauvegardes** : les horaires et quotidiennes ont aussi un âge maximal (35 jours par défaut), pour que la durée
+  annoncée aux familles tienne même après une panne.
+- **Journal système** limité à 6 mois par l'installation et chaque mise à jour.
+- Bibliothèque `pyasn1` 0.6.5.
+- **Test de charge** : en recette, les comptes des agents simulés reçoivent un mot de passe et un secret tirés au
+  hasard à chaque préparation, écrits seulement dans le fichier des créneaux.
+
+### Corrigé
+
+- **E-mails** : après une panne de messagerie, plus de « confirmé » reçu après « annulé », ni d'ancien horaire en
+  dernier ; plus d'e-mail vers une adresse corrigée ; pas de rappel en double après une confirmation tardive ; un
+  gestionnaire rattaché à un professeur n'éteint plus ses notifications ; un professeur parti n'est plus prévenu ;
+  un auteur n'est plus prévenu de ses propres actions.
+- **Familles** : deux liens personnels ouverts (deux enfants) n'agissent plus l'un sur l'autre ; « Vérifiez votre
+  boîte e-mail » et « Renvoyer l'e-mail » restent utilisables jusqu'à l'échéance, même au-delà de 8 heures ; page
+  « Le délai de confirmation est dépassé » cohérente, qui ne disparaît plus ; plafond de rendez-vous par adresse
+  tenu pour deux demandes simultanées ; nuit du passage à l'heure d'hiver sans désordre.
+- **Agents** : page du lien « je ne suis pas à l'origine de cette demande » qui dit la vérité sur le mot de passe ;
+  textes justes pour une invitation expirée ; mêmes droits de départ pour un professeur, quel que soit le bouton
+  utilisé pour créer son compte ; menu du professeur stable d'une page à l'autre ; aide du champ « Rôle » de
+  nouveau juste ; deux imports de domaines faits dans la même minute bien distincts.
+- **Export en ligne de commande** (`export_data`) : tout ou rien, plus aucun fichier tronqué sous un nom normal ;
+  message en français qui dit quoi faire si la base ne répond pas, dès le lancement ou en cours de route.
+- **Installation** : mot de passe administrateur refusé expliqué et redemandé ; base de données sur un autre
+  serveur : sauvegarde et purge qui fonctionnent ; HSTS d'un an posé avec le vrai certificat ; une durée de journal
+  mal écrite n'arrête pas l'installation ; procédure de fuite : la copie du journal de sécurité fonctionne.
+- **Effacement à la demande** : une adresse corrigée par un agent est retrouvée.
+
+### Sécurité
+
+- **Recette** : `seed_demo` et la préparation du test de charge tirent au hasard mot de passe et secret de double
+  authentification (plus aucun accès avec des valeurs connues de tous) et refusent une base qui contient des
+  rendez-vous de vraies familles ; les comptes de démonstration restés avec les valeurs fixes sont alors bloqués.
+- Le lien « je ne suis pas à l'origine de cette demande » a son propre jeton : il ne contient plus le lien de
+  réinitialisation. « Mot de passe oublié » répond toujours dans le même temps (il ne révèle plus les adresses des
+  agents).
+- Nouveau secret du changement de téléphone chiffré dans la table des sessions.
+- Anti-robot signé : un défi trafiqué ne provoque plus d'erreur du serveur.
+- Noms d'élèves sans lien ni numéro : plus de texte d'hameçonnage recopié dans les e-mails du conservatoire.
+- Une adresse déjà vérifiée ne se change plus depuis la page « merci » restée ouverte.
+- Journal système : plus aucun numéro de rendez-vous à côté de l'adresse IP d'une famille, et 6 mois au plus.
+- Cookie de protection des formulaires et cookie de la page « Vérifiez votre boîte e-mail » effacés à la fermeture
+  du navigateur.
+- Texte d'un e-mail annulé effacé aussitôt ; adresses de notification des professeurs limitées aux domaines réglés,
+  contrôlées aussi à l'envoi.
+- Consultations de la liste de blocage tracées au journal des consultations ; extrait du droit d'accès complété
+  (adresses IP des actions de la famille, journal des consultations).
+- Installation : mot de passe du relais jamais recopié dans le journal de l'assistant ; liens personnels absents du
+  journal d'erreurs nginx après une mise à jour ; bases mises de côté par une restauration fermées aux autres
+  comptes ; noms inconnus refusés par nginx ; empreinte du kit à comparer avant l'installation.
+- `pyasn1` 0.6.5 (quatre avis de sécurité corrigés) ; fichiers servis au public sans chemins ni noms internes.
+
+### Mise à jour
+
+- **Migrations**, toutes **réversibles**, appliquées par `upgrade.sh` :
+  - `core.0011_activation_telephone_par_mot_de_passe` : colonne facultative de l'activation du téléphone par le
+    seul mot de passe. Un premier administrateur créé par `createadmin` qui ne s'est encore jamais connecté garde
+    7 jours pour activer son téléphone avec son mot de passe. Retour arrière : la colonne disparaît.
+  - `core.0012_domaines_notification_et_textes_annules` : réglage des domaines de notification (vide : rien ne
+    change) ; le texte des e-mails déjà annulés est effacé. Retour arrière : le réglage disparaît, le texte effacé
+    n'est pas restauré (ces messages ne repartent jamais).
+  - `core.0013_declaration_accessibilite_et_delegue` : déclaration d'accessibilité et contact du délégué, avec des
+    valeurs par défaut en base. Retour arrière : les textes saisis sont perdus, la page reprend le texte standard.
+  - `core.0014_blocage_journal_et_adresses_normalisees` : réglage de conservation des adresses bloquées (12 mois),
+    nouveau type « Liste de blocage » du journal des consultations, adresses des rendez-vous remises sous leur forme
+    normalisée. Retour arrière : le réglage disparaît (les adresses bloquées ne sont plus retirées), les adresses
+    normalisées restent (même boîte aux lettres).
+  - `core.0015_index_date_historique` : un index sur la date de l'historique des rendez-vous. Retour arrière :
+    l'index est supprimé.
+- **Nouvelles variables** facultatives dans `/etc/resco/resco.env` (`docs/exploitation/configuration.md`, §3) :
+  `RESCO_BACKUP_MAX_AGE_DAYS` (âge maximal des sauvegardes horaires et quotidiennes, par défaut
+  `RESCO_BACKUP_KEEP_DAILY`, soit 35) et `RESCO_JOURNALD_MAX_RETENTION` (durée du journal système, `6month` par
+  défaut). `RESCO_COPIE_PHRASE` (phrase de passe de `resco-copie-hors-serveur` pour un usage en script) ne s'inscrit
+  **pas** dans ce fichier. L'application lit aussi `RESCO_BACKUP_*` et `RESCO_JOURNALD_MAX_RETENTION` pour annoncer
+  les vraies durées : après une modification, `systemctl restart resco`.
+- **Ce que fait `upgrade.sh`** : il remplace les fichiers nginx livrés qui n'ont pas été adaptés et reprend les
+  lignes de supervision dans `resco-supervision.inc` ; il pose `/etc/systemd/journald.conf.d/10-resco.conf` (sauf
+  durée déjà fixée par la DSI) ; il ajoute le droit de joindre une base sur un autre serveur à la sauvegarde et à la
+  purge. Détail : `docs/exploitation/mise-a-jour.md`, §15.
+- **À faire par l'exploitant** :
+  1. avant d'installer, comparer l'empreinte de l'archive, groupe par groupe, avec celle reçue par un autre canal ;
+  2. si un fichier nginx avait été adapté à la main : reporter le modèle `.nouveau` déposé à côté (la mise à jour
+     affiche la marche à suivre) ;
+  3. une fois la supervision réglée sur le **nom** du site, activer le refus des noms inconnus (commande dans
+     `mise-a-jour.md`, §15 ; il n'est pas activé d'office sur un serveur déjà installé) ;
+  4. faire la première copie hors du serveur (`sudo resco-copie-hors-serveur --pour <compte>`), puis chaque
+     semaine ; si la DSI copie déjà sauvegardes et clés, le noter une fois avec `--dsi` ;
+  5. dans « Paramètres », faire relire par l'administrateur la déclaration d'accessibilité, le contact du délégué,
+     les domaines de notification et la conservation des adresses bloquées ;
+  6. en recette : supprimer les comptes de démonstration et de charge restés avec les anciennes valeurs
+     (`sudo resco-manage seed_demo --retirer-comptes`).
+- **Agents** : un compte local sans téléphone enregistré (double authentification réinitialisée avant la mise à jour,
+  ou invitation acceptée sans activation finie) passe désormais par un lien reçu par e-mail : l'agent clique
+  « M'envoyer le lien d'activation » après son mot de passe, ou l'administrateur clique « Envoyer le lien
+  d'activation » sur sa fiche. Les agents déjà connectés gardent leur session.
+
+## [0.3.1] à [0.3.4] - octobre 2026 (versions de travail, regroupées)
+
+> **Entrée regroupée.** Ces quatre numéros n'avaient pas d'entrée propre : tout ce qui suit était noté sous
+> « Non publié ». D'après l'historique du dépôt, le fichier `VERSION` est passé à 0.3.1 le 23/10/2026 (import d'un
+> fichier de domaines dans la liste de blocage, avec tout le travail fait depuis la 0.3.0 : annuaire, compte
+> Microsoft, sécurité des comptes, données personnelles, sessions simultanées, confirmation par e-mail, assistant
+> d'installation, nom Rendevo…), à 0.3.2 le même jour (renvoi et annulation des e-mails de la file), à 0.3.3 le
+> 27/10/2026 (annuler le lien de réinitialisation depuis l'e-mail) et à 0.3.4 le même jour (professeurs reliés à un
+> compte, professeur limité à son agenda). Ces dates sont celles du changement du numéro dans le dépôt, pas d'une
+> livraison en production.
+
 > **Une seule version, connexion par l'annuaire inactive.** La connexion par l'annuaire est livrée **désactivée** :
 > tant que `RESCO_LDAP_URI` est vide, elle n'a aucune page de connexion, aucun texte et la bibliothèque `ldap3` n'est
 > même pas chargée (vérifié par des tests). Elle ne s'active qu'après l'accord écrit de la DSI et du RSSI (porte G0
 > de `docs/cadrage/05-connexion-annuaire.md`, guide `docs/exploitation/annuaire-ldap.md`). Les migrations s'appliquent
 > dans l'ordre `0002` (annuaire), `0003` (annulation en masse et liste de blocage), `0004` (sécurité des comptes des
 > agents), `0005` (connexion par le compte Microsoft, inactive tant que `RESCO_OIDC_ISSUER` est vide), `0006`
-> (journal des consultations et reçus des demandes RGPD), `0007` (sessions simultanées des agents) puis `0008`
-> (confirmation par e-mail des réservations, désactivée par défaut).
+> (journal des consultations et reçus des demandes RGPD), `0007` (sessions simultanées des agents), `0008`
+> (confirmation par e-mail des réservations, désactivée par défaut), `0009` (annulation des liens envoyés aux agents)
+> puis `0010` (périmètre des professeurs).
 
 ### Ajouté
 
