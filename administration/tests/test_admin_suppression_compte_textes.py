@@ -5,12 +5,15 @@
   supprimable.
 - Page de confirmation : durée de conservation dite ligne par ligne (« 12 mois après avoir été écrite »), une seule
   fois quand les deux durées sont égales ; « son mot de passe » seulement s'il en a un ; tournure neutre pour
-  l'adresse de notification.
+  l'adresse de notification. Relecture 2 : rien n'est encore fait (« sera annulé », « ne restera ouverte ») ; l'accès
+  aux coordonnées n'est cité que si le compte en a un ; espace insécable avant « ? » dans le titre.
 - Page de refus : titre sans question ; « pour l'instant » seulement pour un compte actif, jamais pour le sien.
 - Filtre « Agent » du journal des consultations : pas deux parenthèses à la suite.
 - Réglage des domaines : « (facultatif) » une seule fois (le libellé le dit déjà).
 - Export complet : le LISEZMOI explique une colonne de compte vide.
-- Guide de l'administrateur et mesures de sécurité à jour.
+- Guide de l'administrateur et mesures de sécurité à jour ; relecture 2 : guide d'installation simple (domaines des
+  adresses de notification : choix retenu, pas à faire valider), mesures exactes sur l'adresse recopiée et sur
+  l'historique des rendez-vous, qui n'est pas purgé.
 """
 
 import html
@@ -22,7 +25,7 @@ import zipfile
 from django.conf import settings
 from django.urls import reverse
 
-from administration.tests.admin_helpers import AdminTestCase, messages_of, url
+from administration.tests.admin_helpers import AdminTestCase, make_mail, messages_of, url
 from administration.tests.test_admin_suppression_compte import NAME, DeletionTestCase
 from core import timeutils
 from core.models import DataAccessLog, SiteSettings, StaffUser, Teacher
@@ -132,6 +135,45 @@ class ConfirmationTextTests(DeletionTestCase):
         self.assertNotIn("S'il reprend", page)
         self.assertNotIn(" il ne recevait", page)
 
+    def test_rien_n_est_encore_fait_tout_est_au_futur(self):
+        make_mail(kind="staff_invitation", to=self.email)
+        page = self.page()
+        self.assertIn("L'e-mail pas encore parti vers son adresse sera annulé.", page)
+        self.assertIn("aucune connexion ne restera ouverte.", page)
+        make_mail(kind="staff_password_reset", to=self.email)
+        page = self.page()
+        self.assertIn("Les 2 e-mails pas encore partis vers son adresse seront annulés.", page)
+        for done in ("est annulé", "sont annulés", "ne reste ouverte"):
+            with self.subTest(done=done):
+                self.assertNotIn(done, page)
+
+    def removed(self, account=None):
+        response = self.client.get(url("user_delete", pk=(account or self.agent).pk))
+        return response.context["removed"][0].replace(NBSP, " ")
+
+    def test_acces_aux_coordonnees_seulement_s_il_en_a_un(self):
+        Scope = StaffUser.ContactsScope
+        manager = make_user(Role.MANAGER, contacts=Scope.NONE, is_active=False)
+        self.assertEqual(
+            self.removed(manager),
+            f"Le compte d'{manager.full_name}, son mot de passe, son rôle (Gestionnaire) et ses agendas accessibles.",
+        )
+        for scope in (Scope.OWN, Scope.ALL):
+            with self.subTest(scope=scope):
+                StaffUser.objects.filter(pk=manager.pk).update(contacts_scope=scope)
+                self.assertEqual(
+                    self.removed(manager),
+                    f"Le compte d'{manager.full_name}, son mot de passe, son rôle (Gestionnaire), ses agendas "
+                    "accessibles et son accès aux coordonnées des familles.",
+                )
+
+    def test_espace_insecable_avant_le_point_d_interrogation(self):
+        raw = self.client.get(url("user_delete", pk=self.agent.pk)).content.decode()
+        title = f"Supprimer définitivement le compte d'{NAME}{NBSP}?"
+        self.assertIn(f">{title}</h1>", html.unescape(raw))
+        self.assertIn(f"<title>{title} · Administration", html.unescape(raw))
+        self.assertNotIn(f"{NAME} ?", html.unescape(raw))
+
 
 # ---------------------------------------------------------------------------
 # Page de refus
@@ -238,6 +280,37 @@ class DocumentationTests(AdminTestCase):
         line = next(line for line in lines if "**Double authentification récente**" in line)
         self.assertIn("suppression définitive d'un compte désactivé", line)
         self.assertIn("`administration/views_accounts_delete.py`", line)
+
+    def test_guide_simple_les_domaines_sont_un_choix_retenu(self):
+        guide = " ".join(self.read("docs/exploitation/guide-installation-simple.md").split())
+        self.assertIn(
+            "(vide = toutes les adresses acceptées : c'est le choix retenu ; ne remplissez ce réglage que si la "
+            "collectivité veut réserver ces e-mails à sa messagerie)",
+            guide,
+        )
+        self.assertNotIn("Faites valider ces valeurs par le délégué", guide)
+        self.assertIn(
+            "Faites valider le contact du délégué et la conservation des adresses bloquées par le délégué", guide
+        )
+
+    def test_mesures_l_adresse_seulement_la_ou_elle_est_recopiee(self):
+        mesures = " ".join(self.read("docs/securite/mesures.md").split())
+        self.assertNotIn("Le nom et l'adresse de l'agent sont recopiés", mesures)
+        self.assertIn(
+            "Le nom de l'agent (et son adresse, pour le compte concerné du journal de sécurité et dans le journal des "
+            "consultations) est recopié dans chaque ligne qui le cite",
+            mesures,
+        )
+
+    def test_mesures_l_historique_des_rendez_vous_n_est_pas_purge(self):
+        decisions = " ".join(self.read("docs/securite/mesures.md").split("**Décisions déjà prises")[1].split())
+        decision = decisions.split("- **Adresses de notification")[0]
+        self.assertNotIn("et l'historique des rendez-vous, recopié au moment de la suppression", decision)
+        self.assertIn(
+            "jusqu'à la purge normale du journal de sécurité et du journal des consultations ; dans l'historique des "
+            "rendez-vous, qui n'est pas purgé, son nom reste avec le rendez-vous.",
+            decision,
+        )
 
     def test_retour_arriere_et_demandes_rgpd(self):
         changelog = " ".join(self.read("CHANGELOG.md").split("## [0.4.0]")[0].split())

@@ -230,9 +230,10 @@ d'exclusion comprise).
 - **Historique des rendez-vous** : qui a fait quoi et quand (agent, famille par lien, système).
 - **Compte d'agent supprimé** (version 0.4.1, seulement un compte désactivé, jamais le sien, code de double
   authentification récent) : événement `admin_account_deleted` (« Compte supprimé », avec le rôle et l'administrateur
-  qui a supprimé). Le nom et l'adresse de l'agent sont recopiés dans chaque ligne qui le cite (journal de sécurité, y
-  compris quand il est l'auteur d'une action, journal des consultations, annulations en masse, liste de blocage) ;
-  l'historique des rendez-vous et les reçus gardaient déjà son nom. Ces lignes s'affichent « Prénom Nom (compte
+  qui a supprimé). Le nom de l'agent (et son adresse, pour le compte concerné du journal de sécurité et dans le
+  journal des consultations) est recopié dans chaque ligne qui le cite (journal de sécurité, y compris quand il est
+  l'auteur d'une action, journal des consultations, annulations en masse, liste de blocage) ; l'historique des
+  rendez-vous et les reçus gardaient déjà son nom. Ces lignes s'affichent « Prénom Nom (compte
   supprimé) ». Une ligne sans compte reste ainsi reconnue comme celle d'une famille ou du système (extrait et
   effacement à la demande) seulement si elle ne porte pas de nom recopié. La purge des journaux est inchangée.
 - **Journal des consultations** (`DataAccessLog`, `core/access_log.py`) : qui a **affiché** les coordonnées d'une
@@ -371,9 +372,10 @@ Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détecten
 
 - **Comptes d'agents désactivés : gardés sans limite de durée.** L'administrateur peut supprimer définitivement un
   compte désactivé (« Supprimer définitivement ce compte », code de double authentification récent demandé). Le nom
-  de l'agent (et son adresse, là où le journal l'affichait) reste dans le journal de sécurité, le journal des
-  consultations et l'historique des rendez-vous, recopié au moment de la suppression, jusqu'à la purge normale de ces
-  journaux : ses actions ne deviennent jamais anonymes ni attribuées à une famille ou au système (§3.7).
+  de l'agent (et son adresse, là où le journal l'affichait) reste dans le journal de sécurité et le journal des
+  consultations, recopié au moment de la suppression, jusqu'à la purge normale du journal de sécurité et du journal
+  des consultations ; dans l'historique des rendez-vous, qui n'est pas purgé, son nom reste avec le rendez-vous. Ses
+  actions ne deviennent jamais anonymes ni attribuées à une famille ou au système (§3.7).
 - **Adresses de notification des professeurs : pas réservées à la messagerie de la collectivité.** Le réglage
   « Domaines autorisés pour les adresses de notification des professeurs » reste disponible, facultatif et vide par
   défaut ; la page « Confidentialité » dit aux familles que l'adresse du professeur peut être une messagerie

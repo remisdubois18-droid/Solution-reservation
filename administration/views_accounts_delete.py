@@ -36,17 +36,20 @@ def deletion_points(account, counts, removed_address, site):
     """Ce que la suppression enlève et ce qu'elle garde, en phrases (page de confirmation de user_delete)."""
     # Un compte local dont l'invitation n'a jamais été acceptée n'a pas encore de mot de passe.
     password = ", son mot de passe" if account.is_local and account.has_usable_password() else ""
-    removed = [
-        f"Le compte {de(account.full_name)}{password}, son rôle ({account.get_role_display()}), ses agendas "
-        "accessibles et son accès aux coordonnées des familles.",
-    ]
+    rights = f"son rôle ({account.get_role_display()})"
+    # L'accès aux coordonnées n'est cité que s'il en a un : « Aucune coordonnée », rien à enlever.
+    if account.contacts_scope == StaffUser.ContactsScope.NONE:
+        rights += " et ses agendas accessibles"
+    else:
+        rights += ", ses agendas accessibles et son accès aux coordonnées des familles"
+    removed = [f"Le compte {de(account.full_name)}{password}, {rights}."]
     if account.has_mfa or counts["recovery_codes"]:
         codes = counts["recovery_codes"]
         removed.append(
             "Sa double authentification"
-            + (f" et ses {codes} codes de secours." if codes > 1 else " et son code de secours." if codes else ".")
+            + (f" et ses {codes}\u00a0codes de secours." if codes > 1 else " et son code de secours." if codes else ".")
         )
-    removed.append("Ses sessions et ses appareils reconnus : aucune connexion ne reste ouverte.")
+    removed.append("Ses sessions et ses appareils reconnus\u00a0: aucune connexion ne restera ouverte.")
     if counts["reports"]:
         reports = counts["reports"]
         text = f"Ses {reports}\u00a0rapports enregistrés." if reports > 1 else "Son rapport enregistré."
@@ -61,13 +64,17 @@ def deletion_points(account, counts, removed_address, site):
         elif shared:
             text += " Le rapport partagé n'est déjà plus proposé aux autres agents depuis la désactivation du compte."
         removed.append(text)
-    links = "Les liens déjà envoyés à cette personne (invitation, mot de passe, activation) : ils ne mèneront à rien."
+    links = (
+        "Les liens déjà envoyés à cette personne (invitation, mot de passe, activation)\u00a0: ils ne mèneront à "
+        "rien."
+    )
     if counts["pending_mails"]:
         pending = counts["pending_mails"]
+        # Rien n'est encore fait quand la page s'affiche : au futur, comme les liens.
         links += (
-            f" {pending} e-mails pas encore partis vers son adresse sont annulés."
+            f" Les {pending}\u00a0e-mails pas encore partis vers son adresse seront annulés."
             if pending > 1
-            else " L'e-mail pas encore parti vers son adresse est annulé."
+            else " L'e-mail pas encore parti vers son adresse sera annulé."
         )
     removed.append(links)
     teacher = account.teacher
@@ -129,7 +136,7 @@ def user_delete(request, pk):
     authentification). Compte actif ou son propre compte : la page l'explique, sans formulaire."""
     account = get_object_or_404(StaffUser.objects.select_related("teacher"), pk=pk)
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
-    title = f"Supprimer définitivement le compte {de(account.full_name)} ?"
+    title = f"Supprimer définitivement le compte {de(account.full_name)}\u00a0?"
     refusal = deletion_refusal(account, request.user)
     if refusal:
         if request.method == "POST":
@@ -178,8 +185,8 @@ def user_delete(request, pk):
         "users",
         title,
         lead=(
-            f"Le compte {de(account.full_name)} ({account.email}) est désactivé. Le supprimer l'efface pour de bon : "
-            "relisez ce qui part et ce qui reste avant de confirmer."
+            f"Le compte {de(account.full_name)} ({account.email}) est désactivé. Le supprimer l'efface pour de "
+            "bon\u00a0: relisez ce qui part et ce qui reste avant de confirmer."
         ),
         removed=removed,
         kept=kept,

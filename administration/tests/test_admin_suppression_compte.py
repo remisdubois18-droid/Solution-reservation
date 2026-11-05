@@ -280,7 +280,7 @@ class DeletionEffectsTests(DeletionTestCase):
         family = make_mail(kind="family_confirmation", to=self.email)
         self.assertContains(
             self.client.get(url("user_delete", pk=self.agent.pk)),
-            escape("L'e-mail pas encore parti vers son adresse est annulé."),
+            escape("L'e-mail pas encore parti vers son adresse sera annulé."),
         )
         self.delete()
         pending.refresh_from_db()
