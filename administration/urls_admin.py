@@ -56,6 +56,11 @@ urlpatterns = [
     path("liste-de-blocage/<int:pk>/supprimer", views_blocklist.blocklist_delete, name="blocklist_delete"),
     path("liste-de-blocage/importer", views_blocklist.blocklist_import, name="blocklist_import"),
     path(
+        "liste-de-blocage/importer/mis-de-cote",
+        views_blocklist.blocklist_import_held,
+        name="blocklist_import_held",
+    ),
+    path(
         "liste-de-blocage/import/<str:key>/retirer",
         views_blocklist.blocklist_import_delete,
         name="blocklist_import_delete",

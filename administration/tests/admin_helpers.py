@@ -58,6 +58,7 @@ ACTION_ROUTES = [
     ("list_item_move", {"kind": "instruments", "pk": "instrument"}),
     ("mail_retry", {"pk": "mail"}),
     ("blocklist_import", {}),
+    ("blocklist_import_held", {}),  # décision sur les domaines mis de côté par un import (audit ux-agents#14)
 ]
 
 

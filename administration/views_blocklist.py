@@ -13,12 +13,15 @@ domaine sont affichés.
 import calendar
 import hashlib
 import hmac
+import re
+from collections import Counter
+from urllib.parse import urlsplit
 
 from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, Min
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -29,7 +32,7 @@ from administration.decorators import administrator_required
 from administration.forms_admin import AccessibleFormMixin
 from administration.views_admin import confirmation_page, log, page, posted_data
 from core import access_log
-from core.models import BlockedEmail, Booking, BulkCancellation, SiteSettings, StaffUser
+from core.models import BlockedEmail, Booking, BulkCancellation, SiteSettings, StaffUser, Teacher
 from core.services import blocklist
 
 Kind = BlockedEmail.Kind
@@ -147,6 +150,9 @@ IMPORT_MAX_BYTES = 900 * 1024  # sous la limite de nginx (1 Mo par requête) ; l
 IMPORT_MAX_LINES = 50_000
 IMPORT_REASON_PREFIX = "Import du "  # début du motif de chaque entrée importée : sert à retirer un import d'un coup
 DISPLAY_LIMIT = 200  # lignes affichées dans la liste (la recherche permet de retrouver les autres)
+IMPORT_LOCK = 7_240_201  # verrou PostgreSQL (le temps d'une transaction) : deux imports simultanés, deux motifs
+HELD_SESSION_KEY = "blocklist_import_held"  # domaines d'un import mis de côté, en attente de la décision
+PUBLIC_SECTOR = re.compile(r"(^|\.)gouv\.fr$|^ac-[a-z0-9-]+\.fr$")  # administrations, académies
 
 
 class ImportForm(AccessibleFormMixin, forms.Form):
@@ -210,6 +216,116 @@ def read_domains(lines):
             seen.add(domain)
             domains.append(domain)
     return domains, skipped
+
+
+def import_reason(stamp, motif, number=1):
+    """Motif enregistré sur chaque domaine d'un import : « Import du 03/11/2026 à 09h44 : motif ». À partir du
+    deuxième import de la même minute avec le même motif, un numéro les distingue (« …09h44, n°2 : motif »)."""
+    label = f"{IMPORT_REASON_PREFIX}{stamp}" + (f", n°{number}" if number > 1 else "")
+    return label + (f" : {motif}" if motif else "")
+
+
+def new_import_reason(motif, reserved=()):
+    """Motif propre à un nouvel import (à appeler sous le verrou IMPORT_LOCK).
+
+    Audit bugs-fonctionnels#10 : un import n'est reconnu que par son motif, à la minute près. Deux fichiers importés
+    dans la même minute avec le même motif formaient un seul import, et « Retirer cet import » retirait les deux.
+    `reserved` : motif d'un import dont des domaines attendent encore la décision de l'administrateur.
+    """
+    stamp = timezone.localtime().strftime("%d/%m/%Y à %Hh%M")
+    used = set(
+        BlockedEmail.objects.filter(reason__startswith=f"{IMPORT_REASON_PREFIX}{stamp}")
+        .values_list("reason", flat=True)
+        .distinct()
+    )
+    used.update(reserved)
+    number = 1
+    while import_reason(stamp, motif, number) in used:
+        number += 1
+    return import_reason(stamp, motif, number)
+
+
+def covering(domain, wanted):
+    """Domaines de `wanted` qui bloqueraient `domain` : lui-même et ses domaines parents (exemple.fr bloque
+    mail.exemple.fr)."""
+    parts = domain.split(".")
+    return [parent for parent in (".".join(parts[index:]) for index in range(len(parts) - 1)) if parent in wanted]
+
+
+def sensitive_domains(domains):
+    """Domaines du fichier qui semblent servir à de vraies personnes : {domaine: raison en clair}.
+
+    Audit ux-agents#14 : l'import bloquait aussitôt tous les domaines du fichier ; un fichier mal choisi (par exemple
+    avec le domaine de la ville) empêchait des familles de réserver, sans alerte. Ces domaines ne sont plus bloqués
+    d'office : l'administrateur les voit, et coche ceux qu'il veut vraiment bloquer. Sont signalés les domaines :
+    - des adresses des familles dans les rendez-vous enregistrés (avec leur nombre) ;
+    - des adresses des agents, des adresses de notification des professeurs et des domaines autorisés pour ces
+      adresses (Paramètres), et celui du site de réservation : la collectivité elle-même ;
+    - des administrations publiques et des académies (gouv.fr, ac-….fr).
+    Les adresses elles-mêmes ne sont jamais affichées : seulement le domaine et un nombre.
+    """
+    wanted = set(domains)
+    if not wanted:
+        return {}
+    families = Counter()
+    emails = Booking.objects.filter(anonymized_at__isnull=True).values_list("email", flat=True)
+    for email in emails.iterator(chunk_size=2000):
+        families.update(covering(blocklist.domain_of(email), wanted))
+    own = set()
+    for email in StaffUser.objects.values_list("email", flat=True):
+        own.update(covering(blocklist.domain_of(email), wanted))
+    for email in Teacher.objects.exclude(notification_email="").values_list("notification_email", flat=True):
+        own.update(covering(blocklist.domain_of(email), wanted))
+    known = list(SiteSettings.load().notification_domain_list())
+    host = urlsplit(getattr(settings, "RESCO_SITE_URL", "") or "").hostname
+    if host:
+        known.append(host)
+    for domain in known:
+        own.update(covering(blocklist.normalize_domain(domain), wanted))
+    found = {}
+    for domain in sorted(wanted):
+        reasons = []
+        if families[domain]:
+            count = families[domain]
+            reasons.append(f"{count} rendez-vous de familles" if count > 1 else "1 rendez-vous d'une famille")
+        if domain in own:
+            reasons.append("adresses de la collectivité (agents, professeurs ou site de réservation)")
+        if PUBLIC_SECTOR.search(domain):
+            reasons.append("administration publique ou académie")
+        if reasons:
+            found[domain] = " ; ".join(reasons)
+    return found
+
+
+def held_import(request):
+    """Domaines d'un import mis de côté, en attente de la décision de l'administrateur (ou None)."""
+    held = request.session.get(HELD_SESSION_KEY)
+    if not isinstance(held, dict) or not held.get("domains") or not isinstance(held.get("reason"), str):
+        return None
+    return held
+
+
+class HeldDomainsForm(AccessibleFormMixin, forms.Form):
+    """Domaines mis de côté lors d'un import : ceux qui sont cochés sont bloqués, les autres restent autorisés."""
+
+    domains = forms.MultipleChoiceField(
+        label="Domaines mis de côté",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Cochez seulement les domaines que vous voulez vraiment bloquer. Les autres restent autorisés.",
+    )
+
+    def __init__(self, *args, held, **kwargs):
+        super().__init__(*args, prefix="mis-de-cote", **kwargs)
+        self.fields["domains"].choices = [(domain, f"{domain}\u00a0: {why}") for domain, why in held["domains"]]
+
+    def clean_domains(self):
+        domains = self.cleaned_data["domains"]
+        if not domains:
+            raise ValidationError(
+                "Cochez au moins un domaine à bloquer, ou choisissez «\u00a0Ne pas les bloquer\u00a0»."
+            )
+        return domains
 
 
 def import_batches():
@@ -279,8 +395,12 @@ def blocklist_page(request):
     return blocklist_response(request, form, ImportForm(prefix="import"), request.GET.get("q", ""))
 
 
-def blocklist_response(request, form, import_form, query=""):
-    """La page de la liste, avec le formulaire d'ajout et celui d'import (l'un des deux peut porter des erreurs)."""
+def blocklist_response(request, form, import_form, query="", held_form=None):
+    """La page de la liste, avec le formulaire d'ajout et celui d'import (l'un des deux peut porter des erreurs), et
+    en tête les domaines du dernier import mis de côté, s'il y en a (`held_form` : ce formulaire avec ses erreurs)."""
+    held = held_import(request)
+    if held and held_form is None:
+        held_form = HeldDomainsForm(held=held)
     show = shows_addresses(request.user)
     query = " ".join(query.split())[:254].lower()
     entries = BlockedEmail.objects.select_related("created_by").order_by("kind", "value")
@@ -323,6 +443,8 @@ def blocklist_response(request, form, import_form, query=""):
         import_form=import_form,
         search_action=SEARCH_ACTION,
         retention_months=retention,
+        held=held,
+        held_form=held_form if held else None,
     )
 
 
@@ -332,10 +454,16 @@ def blocklist_import(request):
     form = ImportForm(request.POST, request.FILES, prefix="import")
     if form.is_valid():
         domains, skipped = read_domains(form.cleaned_data["file"])
-        stamp = timezone.localtime().strftime("%d/%m/%Y à %Hh%M")
         motif = " ".join((form.cleaned_data["reason"] or "").split())
-        reason = f"{IMPORT_REASON_PREFIX}{stamp}" + (f" : {motif}" if motif else "")
+        # Domaines qui semblent servir à de vraies personnes : mis de côté, bloqués seulement si l'administrateur
+        # les coche ensuite (audit ux-agents#14). Les autres sont bloqués tout de suite, comme avant.
+        sensitive = sensitive_domains(domains)
+        domains = [domain for domain in domains if domain not in sensitive]
+        previous = held_import(request)
         with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s)", [IMPORT_LOCK])
+            reason = new_import_reason(motif, reserved=[previous["reason"]] if previous else [])
             BlockedEmail.objects.bulk_create(
                 [
                     BlockedEmail(kind=Kind.DOMAIN, value=domain, reason=reason, created_by=request.user)
@@ -344,13 +472,14 @@ def blocklist_import(request):
                 batch_size=1000,
                 ignore_conflicts=True,  # domaine ajouté entre-temps par un autre administrateur
             )
-        log(
-            request,
-            "admin_blocklist_imported",
-            added=len(domains),
-            source="import",
-            **{f"skipped_{key}": value for key, value in skipped.items()},
-        )
+        detail = {f"skipped_{key}": value for key, value in skipped.items()}
+        if sensitive:
+            detail["sensitive"] = len(sensitive)
+        log(request, "admin_blocklist_imported", added=len(domains), source="import", **detail)
+        if sensitive:
+            # Une seule décision en attente à la fois : celle du nouvel import remplace la précédente, dont les
+            # domaines restent autorisés (le message le dit). Sans domaine mis de côté, la précédente est gardée.
+            request.session[HELD_SESSION_KEY] = {"reason": reason, "domains": sorted(sensitive.items())}
         summary = f"Domaines ajoutés à la liste de blocage : {len(domains)}."
         details = []
         if skipped["existing"]:
@@ -361,12 +490,60 @@ def blocklist_import(request):
             details.append(f"{skipped['invalid']} ligne(s) qui ne sont pas un domaine")
         if details:
             summary += " Écartés : " + ", ".join(details) + "."
+        if sensitive:
+            summary += (
+                f" Mis de côté, pas encore bloqués\u00a0: {len(sensitive)} domaine(s) qui semblent utilisés par des "
+                "familles ou par la collectivité. Vérifiez-les en haut de la page."
+            )
+            if previous:
+                summary += (
+                    f" Les domaines mis de côté par l'import «\u00a0{previous['reason']}\u00a0» restent "
+                    "autorisés\u00a0; pour en bloquer un, ajoutez-le ci-dessous."
+                )
         (messages.success if domains else messages.info)(request, summary)
         return redirect("administration:blocklist")
     # Erreur (fichier illisible, trop gros…) : la page est affichée de nouveau, avec le résumé des erreurs (qui reçoit
     # le focus) et l'erreur sous le champ, comme pour le formulaire d'ajout (audit ui-accessibilite#5). Le fichier
     # n'est pas gardé : le navigateur demande de le choisir de nouveau.
     return blocklist_response(request, BlockedEmailForm(), form)
+
+
+@administrator_required
+@require_http_methods(["POST"])
+def blocklist_import_held(request):
+    """Décision sur les domaines mis de côté lors d'un import : bloquer ceux qui sont cochés, ou aucun."""
+    held = held_import(request)
+    if held is None:
+        messages.info(request, "Aucun domaine n'attend votre décision.")
+        return redirect("administration:blocklist")
+    count = len(held["domains"])
+    if request.POST.get("action") == "ignorer":
+        request.session.pop(HELD_SESSION_KEY, None)
+        messages.success(
+            request,
+            f"Les {count} domaines mis de côté ne sont pas bloqués." if count > 1 else
+            "Le domaine mis de côté n'est pas bloqué.",
+        )
+        return redirect("administration:blocklist")
+    form = HeldDomainsForm(request.POST, held=held)
+    if not form.is_valid():
+        return blocklist_response(request, BlockedEmailForm(), ImportForm(prefix="import"), held_form=form)
+    chosen = form.cleaned_data["domains"]
+    with transaction.atomic():
+        created = BlockedEmail.objects.bulk_create(
+            [
+                BlockedEmail(kind=Kind.DOMAIN, value=domain, reason=held["reason"], created_by=request.user)
+                for domain in chosen
+            ],
+            ignore_conflicts=True,  # domaine ajouté entre-temps
+        )
+    request.session.pop(HELD_SESSION_KEY, None)
+    log(request, "admin_blocklist_held_added", added=len(created), source="import", left=count - len(chosen))
+    text = f"Domaines bloqués après vérification : {len(chosen)}."
+    if count > len(chosen):
+        text += f" Non bloqués : {count - len(chosen)}."
+    messages.success(request, text + " Ils font partie de l'import «\u00a0" + held["reason"] + "\u00a0».")
+    return redirect("administration:blocklist")
 
 
 @administrator_required
@@ -378,13 +555,19 @@ def blocklist_import_delete(request, key):
         return redirect("administration:blocklist")
     if request.method == "POST":
         removed, _ = BlockedEmail.objects.filter(reason=batch["reason"]).delete()
+        held = held_import(request)
+        if held and held["reason"] == batch["reason"]:
+            request.session.pop(HELD_SESSION_KEY, None)  # domaines mis de côté de cet import : plus rien à décider
         log(request, "admin_blocklist_import_removed", removed=removed)
         messages.success(request, f"Entrées retirées de la liste de blocage : {removed}.")
         return redirect("administration:blocklist")
+    single = batch["count"] == 1
+    entries = "l'entrée" if single else f"les {batch['count']} entrées"
     return confirmation_page(
         request,
-        f"Retirer les {batch['count']} entrées de l'import « {batch['reason']} » ?",
-        "Ces domaines pourront de nouveau servir à réserver en ligne. Les autres entrées de la liste ne changent pas.",
+        f"Retirer {entries} de l'import «\u00a0{batch['reason']}\u00a0» ?",
+        ("Ce domaine pourra" if single else "Ces domaines pourront")
+        + " de nouveau servir à réserver en ligne. Les autres entrées de la liste ne changent pas.",
         "Retirer cet import",
         reverse("administration:blocklist"),
         danger=True,

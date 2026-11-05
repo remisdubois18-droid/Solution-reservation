@@ -1,7 +1,21 @@
 {% extends "administration/admin_base.html" %}
-{% block title %}{% if form.errors or import_form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
+{% block title %}{% if form.errors or import_form.errors or held_form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
 {% block admin_content %}
   <div class="section-stack">
+    {% if held_form %}
+      {% comment %}Domaines d'un import qui semblent servir à de vraies personnes (familles, collectivité) : ils ne sont bloqués que si l'administrateur les coche (audit ux-agents#14).{% endcomment %}
+      <form class="panel panel-padded add-form held-domains" method="post" action="{% url 'administration:blocklist_import_held' %}" novalidate aria-labelledby="titre-mis-de-cote">
+        {% csrf_token %}
+        {% include "administration/admin_errors.html" with form=held_form %}
+        <h2 id="titre-mis-de-cote">À vérifier&nbsp;: {{ held.domains|length }} domaine{{ held.domains|length|pluralize }} du fichier mis de côté</h2>
+        <div class="inline-warning" role="note">{% icon "info" %}<span>Ces domaines figurent dans l'import «&nbsp;{{ held.reason }}&nbsp;», mais ils <strong>ne sont pas bloqués</strong>&nbsp;: ils semblent utilisés par de vraies familles ou par la collectivité. Les bloquer empêcherait ces personnes de réserver en ligne.</span></div>
+        {% include "administration/admin_field.html" with field=held_form.domains %}
+        <div class="button-row">
+          <button class="button danger" type="submit" name="action" value="bloquer">Bloquer les domaines cochés</button>
+          <button class="button secondary" type="submit" name="action" value="ignorer">Ne pas les bloquer</button>
+        </div>
+      </form>
+    {% endif %}
     <section class="list-section" aria-labelledby="titre-blocage">
       <h2 id="titre-blocage">Entrées de la liste ({{ total }})</h2>
       {% if not show_addresses %}<p class="field-help">Les adresses des familles sont masquées&nbsp;: elles ne sont affichées qu'aux administrateurs qui ont accès à toutes les coordonnées.</p>{% endif %}
@@ -83,7 +97,7 @@
       {% csrf_token %}
       {% include "administration/admin_errors.html" with form=import_form %}
       <h2>Importer une liste de domaines</h2>
-      <p>Bloque d'un coup tous les domaines d'un fichier, par exemple la liste des adresses e-mail temporaires (yopmail.com, mailinator.com…). Les domaines déjà présents ne sont pas ajoutés deux fois. Un import se retire d'un seul clic (ci-dessous).</p>
+      <p>Bloque d'un coup tous les domaines d'un fichier, par exemple la liste des adresses e-mail temporaires (yopmail.com, mailinator.com…). Les domaines déjà présents ne sont pas ajoutés deux fois. Un domaine qui semble utilisé par des familles ou par la collectivité est mis de côté&nbsp;: vous déciderez ensuite de le bloquer ou non. Un import se retire d'un seul clic (ci-dessous).</p>
       {% include "administration/admin_field.html" with field=import_form.file %}
       {% include "administration/admin_field.html" with field=import_form.reason %}
       <div class="button-row">

@@ -2130,6 +2130,7 @@ EVENT_LABELS = {
     "admin_mail_requeued_all": "Tous les e-mails en attente et en échec renvoyés",
     "admin_blocklist_imported": "Domaines bloqués par import d'un fichier",
     "admin_blocklist_import_removed": "Import de domaines retiré de la liste de blocage",
+    "admin_blocklist_held_added": "Domaines mis de côté lors d'un import, bloqués après vérification",
     "public_booking_blocked": "Réservation en ligne refusée (liste de blocage)",
     "personal_move_blocked": "Déplacement par la famille refusé (liste de blocage)",
     "staff_bulk_cancel": "Annulation en masse",
@@ -2319,8 +2320,8 @@ DETAIL_LABELS = {
     "skipped_invalid": "Lignes qui ne sont pas un domaine",
     "fingerprint": "Empreinte",
     "email": "Adresse e-mail",
-    "batch": "Import n°",
-    "sensitive": "Domaines signalés avant l'import",
+    "sensitive": "Domaines mis de côté pour vérification",
+    "left": "Domaines mis de côté laissés autorisés",
 }
 
 # Valeurs codées de certains détails, écrites en clair (audit ux-agents#2 : « action : bulk_cancel » devient
