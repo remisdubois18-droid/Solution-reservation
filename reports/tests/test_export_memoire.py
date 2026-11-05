@@ -166,8 +166,9 @@ class MemoryTests(ExportTestCase):
 
 class CommandStreamingTests(ExportTestCase):
     def test_la_commande_n_assemble_plus_l_export_en_memoire(self):
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: [path.unlink() for sub in folder.iterdir() for path in sub.iterdir()])
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)  # dossier, sous-dossiers et fichiers : rien ne reste dans /tmp
+        folder = Path(tmp.name)
         with mock.patch.object(fulldump, "collect", side_effect=AssertionError("tout chargé en mémoire")):
             for export_format in ("json", "csv"):
                 call_command("export_data", "--format", export_format, "--output", str(folder / export_format),
