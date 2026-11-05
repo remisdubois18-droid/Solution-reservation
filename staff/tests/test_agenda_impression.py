@@ -38,6 +38,13 @@ class AgendaScrollTests(StaffTestCase):
         script = static_text("staff/agenda.js")
         self.assertIn("box.scrollTop = Math.max(0, first", script)
         self.assertIn("rendez-vous plus bas dans la grille", script)
+        # Relecture 1 : le bouton était placé sous le cadre, hors de l'écran au chargement d'un portable. Il est
+        # maintenant à côté du nombre de rendez-vous affichés (au-dessus de la grille), et chaque jour concerné le
+        # dit dans son en-tête, qui reste visible pendant le défilement (vérifié dans Chromium en 1366 × 768).
+        self.assertIn("document.querySelector('.agenda-caption > span')", script)
+        self.assertIn("marker.className = 'agenda-day-more'", script)
+        self.assertIn("heading.appendChild(marker)", script)
+        self.assertNotIn("box.parentNode.insertBefore(more, box.nextSibling)", script)
         # Aucun style en ligne (CSP) : les positions passent par la propriété scrollTop, jamais par un attribut.
         self.assertNotIn("setAttribute('style'", script)
 

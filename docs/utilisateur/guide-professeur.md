@@ -271,7 +271,8 @@ L'agenda est la page d'accueil. Les heures sont celles de Paris.
 | Imprimer la semaine | Cliquez sur **« Imprimer la liste »** (ou utilisez l'impression du navigateur) : la feuille présente les rendez-vous jour par jour, avec une case « Présent » à cocher à la main, **sans les coordonnées des familles**. Notez ensuite la présence dans l'application (« Noter la présence », plus bas). |
 
 La grille de la semaine s'ouvre sur le premier rendez-vous de la semaine (par exemple l'après-midi) ; si d'autres
-rendez-vous restent plus bas dans la grille, un bouton **« N rendez-vous plus bas dans la grille ↓ »** y mène.
+rendez-vous restent plus bas dans la grille, un bouton **« N rendez-vous plus bas dans la grille ↓ »**, à côté du
+nombre de rendez-vous affichés, y mène, et l'en-tête de chaque jour concerné l'indique (**« 1 plus bas ↓ »**).
 
 Chaque professeur a sa couleur. Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
 aucun ne cache l'autre. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :

@@ -77,8 +77,11 @@
  * La grille défile dans son propre cadre (72 % de la hauteur de l'écran) et commence à la première heure
  * d'ouverture : seule la matinée était visible, et les rendez-vous de l'après-midi, fréquents après l'école,
  * passaient inaperçus. Au chargement, le cadre défile jusqu'au premier rendez-vous de la semaine (s'il n'est pas
- * déjà visible) ; sous la grille, un bouton dit combien de rendez-vous restent plus bas et y mène. Sans ce script,
- * la grille reste telle quelle (et la vue « Liste » montre tout).
+ * déjà visible). Les rendez-vous qui restent plus bas sont signalés là où l'œil les voit dès le chargement, sans
+ * faire défiler la page : un bouton à côté du nombre de rendez-vous affichés (« 1 rendez-vous plus bas dans la
+ * grille ↓ »), et, dans l'en-tête de chaque jour concerné, « 1 plus bas ↓ » (l'en-tête reste visible pendant le
+ * défilement). Chacun mène au rendez-vous caché et lui donne le focus. Sans ce script, la grille reste telle
+ * quelle (et la vue « Liste » montre tout) ; sur téléphone et en vue « Liste », rien n'est ajouté.
  */
 (function () {
   'use strict';
@@ -96,51 +99,112 @@
   function headHeight() {
     return head ? head.offsetHeight : 0;
   }
-
-  // 1. Ouverture sur le premier rendez-vous de la semaine, s'il est sous la partie visible.
-  var tops = events.map(topOf);
-  var first = Math.min.apply(null, tops);
-  if (box.scrollHeight > box.clientHeight + 1 && first > box.clientHeight - 40) {
-    box.scrollTop = Math.max(0, first - headHeight() - 16);
+  function gridShown() {
+    // Grille masquée (vue « Liste », téléphone) : rien à signaler.
+    return box.offsetParent !== null && box.clientHeight > 0;
+  }
+  function below(list) {
+    var limit = box.scrollTop + box.clientHeight;
+    return list.filter(function (event) { return topOf(event) + 12 > limit; });
+  }
+  function hiddenText(text) {
+    var span = document.createElement('span');
+    span.className = 'sr-only';
+    span.textContent = text;
+    return span;
+  }
+  function reveal(hidden) {
+    if (!hidden.length) return;
+    hidden.sort(function (a, b) { return topOf(a) - topOf(b); });
+    box.scrollTop = Math.max(0, topOf(hidden[0]) - headHeight() - 16);
+    hidden[0].focus();
   }
 
-  // 2. Bouton « N rendez-vous plus bas » sous la grille, mis à jour pendant le défilement.
+  // 1. Ouverture sur le premier rendez-vous de la semaine, s'il est sous la partie visible.
+  if (gridShown()) {
+    var first = Math.min.apply(null, events.map(topOf));
+    if (box.scrollHeight > box.clientHeight + 1 && first > box.clientHeight - 40) {
+      box.scrollTop = Math.max(0, first - headHeight() - 16);
+    }
+  }
+
+  // 2. Bouton « N rendez-vous plus bas » à côté du nombre de rendez-vous affichés (au-dessus de la grille).
   var more = document.createElement('button');
   more.type = 'button';
   more.className = 'button secondary small-button agenda-more-below';
   more.hidden = true;
-  box.parentNode.insertBefore(more, box.nextSibling);
-
-  function below() {
-    var limit = box.scrollTop + box.clientHeight;
-    return events.filter(function (event) { return topOf(event) + 12 > limit; });
+  var counter = document.querySelector('.agenda-caption > span');
+  if (counter) {
+    counter.appendChild(document.createTextNode(' '));
+    counter.appendChild(more);
+  } else {
+    box.parentNode.insertBefore(more, box);
   }
+  more.addEventListener('click', function () { reveal(below(events)); });
+
+  // 3. Dans l'en-tête de chaque jour : « N plus bas ↓ » pour les rendez-vous de ce jour restés cachés.
+  var headings = head ? Array.prototype.slice.call(head.querySelectorAll('.agenda-day-heading')) : [];
+  var columns = Array.prototype.slice.call(box.querySelectorAll('.agenda-day-column'));
+  var days = [];
+  columns.forEach(function (column, index) {
+    var heading = headings[index];
+    var own = Array.prototype.slice.call(column.querySelectorAll('.agenda-event'));
+    if (!heading || !own.length) return;
+    var marker = document.createElement('button');
+    marker.type = 'button';
+    marker.className = 'agenda-day-more';
+    marker.hidden = true;
+    var label = column.getAttribute('aria-label') || '';
+    var day = label.split(',')[0];
+    heading.appendChild(marker);
+    marker.addEventListener('click', function () { reveal(below(own)); });
+    days.push({ marker: marker, events: own, day: day, count: 0 });
+  });
+
+  var reserved = false;
   function update() {
-    var hidden = below();
+    var shown = gridShown();
+    var hidden = shown ? below(events) : [];
     more.hidden = hidden.length === 0;
     if (hidden.length) {
       more.textContent = hidden.length === 1
         ? '1 rendez-vous plus bas dans la grille ↓'
         : hidden.length + ' rendez-vous plus bas dans la grille ↓';
     }
+    var counts = days.map(function (entry) { return shown ? below(entry.events).length : 0; });
+    // Une fois une ligne de repères affichée, sa place reste réservée (repère seulement rendu invisible quand il n'y a
+    // plus rien de caché ce jour-là) : l'en-tête ne change pas de hauteur pendant le défilement.
+    if (counts.some(function (count) { return count > 0; })) reserved = true;
+    days.forEach(function (entry, index) {
+      var count = counts[index];
+      entry.marker.hidden = !shown || !reserved;
+      entry.marker.classList.toggle('is-empty', count === 0);
+      if (count && count !== entry.count) {
+        // Texte visible « 2 plus bas ↓ » ; le lecteur d'écran entend aussi le jour (le nom du bouton commence par
+        // le jour et contient le texte visible).
+        entry.marker.textContent = '';
+        if (entry.day) entry.marker.appendChild(hiddenText(entry.day + '\u00a0: '));
+        entry.marker.appendChild(document.createTextNode(count + ' plus bas'));
+        entry.marker.appendChild(hiddenText(count === 1 ? ' dans la grille (rendez-vous caché)' : ' dans la grille (rendez-vous cachés)'));
+        var arrow = document.createElement('span');
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = ' ↓';
+        entry.marker.appendChild(arrow);
+      }
+      entry.count = count;
+    });
   }
-  more.addEventListener('click', function () {
-    var hidden = below();
-    if (!hidden.length) return;
-    var next = Math.min.apply(null, hidden.map(topOf));
-    box.scrollTop = Math.max(0, next - headHeight() - 16);
-    hidden.sort(function (a, b) { return topOf(a) - topOf(b); })[0].focus();
-  });
   var pending = false;
-  box.addEventListener('scroll', function () {
+  function later() {
     if (pending) return;
     pending = true;
     window.requestAnimationFrame(function () {
       pending = false;
       update();
     });
-  });
-  window.addEventListener('resize', update);
+  }
+  box.addEventListener('scroll', later);
+  window.addEventListener('resize', later);
   update();
 })();
 

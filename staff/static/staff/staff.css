@@ -382,18 +382,49 @@
 }
 
 /* Bouton « N rendez-vous plus bas dans la grille », ajouté par le script de l'agenda. */
+/* Rendez-vous cachés plus bas dans la grille de la semaine (ajoutés par le script de l'agenda) : un bouton à côté du
+   nombre de rendez-vous affichés, et « N plus bas » dans l'en-tête du jour, visibles sans faire défiler la page. */
 .agenda-more-below {
-  display:block;
-  margin:8px auto 0;
+  display:inline-flex;
+  margin:0 0 0 8px;
+  vertical-align:middle;
 }
-.agenda-more-below[hidden] {
+.agenda-day-more {
+  align-self:center;
+  margin-top:4px;
+  min-height:24px;
+  padding:2px 8px;
+  border:1px solid var(--plum);
+  border-radius:999px;
+  background:var(--white);
+  color:var(--plum);
+  font:inherit;
+  font-weight:600;
+  cursor:pointer;
+}
+.agenda-day-more:hover {
+  background:var(--plum-wash);
+}
+.agenda-day-more:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:2px;
+}
+.agenda-day-more.is-empty {
+  visibility:hidden;
+}
+.agenda-more-below[hidden],
+.agenda-day-more[hidden] {
   display:none;
 }
-.agenda-as-list .agenda-more-below {
+.agenda-caption {
+  align-items:center;
+}
+.agenda-as-list .agenda-day-more {
   display:none;
 }
 @media(max-width:800px) {
-  .agenda-more-below {
+  .agenda-more-below,
+  .agenda-day-more {
     display:none;
   }
 }
