@@ -46,6 +46,12 @@ class CreateAdminTests(TestCase):
         self.assertNotIn(GOOD_PASSWORD, output)
         self.assertEqual(SecurityEvent.objects.filter(kind="admin_created", user=user).count(), 1)
 
+    def test_commande_de_secours_donnee_sous_sa_forme_serveur(self):
+        """resco-manage exige root : la commande conseillée porte « sudo », avec la forme sans sudo pour root."""
+        output = run("--email", "admin@example.fr", "--nom", "Camille Durand", env=GOOD_PASSWORD)
+        self.assertIn("sudo resco-manage resetmfa --email admin@example.fr --mot-de-passe-suffit", output)
+        self.assertIn("déjà connecté en root : la même commande sans « sudo »", output)
+
     def test_mot_de_passe_saisi_sans_echo(self):
         run("--email", "admin@example.fr", "--nom", "Camille Durand", prompts=[GOOD_PASSWORD, GOOD_PASSWORD])
         self.assertEqual(run.prompts_asked, 2)  # saisie + confirmation, via getpass (pas d'écho)

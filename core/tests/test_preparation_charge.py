@@ -8,6 +8,7 @@ Suite du constat securite-exploitation#1 (audit 0.3.4) : prepare.py créait 20 c
 - refus d'une base qui contient des rendez-vous de vraies familles, comme seed_demo.
 """
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -15,6 +16,7 @@ import os
 import stat
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.core.management import call_command
@@ -88,6 +90,14 @@ class PreparationTests(TestCase):
         agent = self.agents().get(email="loadagent07@demo.invalid")
         self.assertFalse(agent.check_password(first["mot_de_passe"]))
         self.assertTrue(agent.check_password(second["mot_de_passe"]))
+
+    @override_settings(RESCO_ENV="recette")
+    def test_recette_message_donne_la_commande_du_serveur(self):
+        """La préparation se fait sur le serveur de recette : resco-manage (qui exige root) est cité avec sudo."""
+        output = io.StringIO()
+        with mock.patch("sys.argv", ["prepare.py", "--slots", self.slots]), contextlib.redirect_stdout(output):
+            prepare.main()
+        self.assertIn("(sur le serveur : sudo resco-manage seed_demo --retirer-comptes)", output.getvalue())
 
     @override_settings(RESCO_ENV="recette")
     def test_recette_refuse_une_base_avec_de_vraies_familles(self):

@@ -151,7 +151,8 @@ def main():
     if settings.RESCO_ENV not in seed_demo.FIXED_CREDENTIALS_ENVS:
         print(
             f"Le mot de passe et le secret des comptes de charge sont dans {args.slots} (lisible par vous seul). "
-            "Supprimez ce fichier et ces comptes après les essais : manage.py seed_demo --retirer-comptes"
+            "Supprimez ce fichier et ces comptes après les essais : manage.py seed_demo --retirer-comptes "
+            "(sur le serveur : sudo resco-manage seed_demo --retirer-comptes)"
         )
 
 
