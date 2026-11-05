@@ -71,11 +71,18 @@ OUVERT="$(sed -n 's/^Copie ouverte dans \(.*\) :$/\1/p' <<<"$OUT")"
 [[ "$RC" -eq 0 && -n "$OUVERT" ]] && cmp -s "$OUVERT/${WORK#/}/etc/resco.env" "$WORK/etc/resco.env" &&
     ok "bonne phrase : clés retrouvées à l'identique" || fail "ouverture des clés : $RC $OUT"
 [[ "$OUT" == *"AVANT de lancer l'assistant"* ]] && ok "consigne de remise en place affichée" || fail "consigne : $OUT"
+grep -qE '^ +install -d -m 0750 /etc/resco && cp -a ' <<<"$OUT" && ok "commande de remise en place seule sur sa ligne" || fail "ligne des clés : $OUT"
 rm -rf -- "$OUVERT"
 copie --ouvrir "$SAUV"
 OUVERT="$(sed -n 's/^Copie ouverte dans \(.*\) :$/\1/p' <<<"$OUT")"
 [[ "$RC" -eq 0 && "$OUT" == *"Empreinte de la sauvegarde conforme"*"resco-restore --remplacer"* ]] &&
     ok "sauvegarde retrouvée, empreinte vérifiée, commande de restauration donnée" || fail "ouverture de la sauvegarde : $OUT"
+# La commande à copier-coller est SEULE sur sa ligne (avant : après une phrase, « Pour : commande introuvable »).
+LIGNE="$(grep -E '^ +resco-restore --remplacer ' <<<"$OUT" | sed 's/^ *//')"
+DUMP="${LIGNE#resco-restore --remplacer }"
+[[ -n "$LIGNE" && "$DUMP" == "$OUVERT"/resco-*.dump && -f "$DUMP" && "$DUMP" != *" "* ]] &&
+    ok "ligne à copier : commence par resco-restore, fichier de la copie ouverte, rien d'autre" || fail "ligne de restauration : $OUT"
+! grep -qE '[^ ].*resco-restore --remplacer' <<<"$OUT" && ok "aucune phrase devant la commande sur la même ligne" || fail "phrase devant la commande : $OUT"
 rm -rf -- "$OUVERT"
 PHRASE_UTILISEE="Une autre phrase de passe" copie --ouvrir "$CLES"
 [[ "$RC" -ne 0 && "$OUT" == *"phrase de passe différente"* ]] && ! compgen -G "/root/rendevo-copie-ouverte-*" >/dev/null &&

@@ -202,8 +202,11 @@ ouvrir() {
     (cd "$dir" && find . -type f | sed 's#^\./#  #' | sort) >&2
     if compgen -G "$dir/resco-*.dump" >/dev/null; then
         (cd "$dir" && sha256sum --check --quiet ./*.sha256) && log_info "Empreinte de la sauvegarde conforme."
+        # Commande seule sur sa ligne, en retrait (comme pour les clés) : copiée-collée telle quelle pendant une
+        # reconstruction, la ligne entière doit être une commande (avant : phrase et commande sur la même ligne).
         cat >&2 <<EOF
-Pour remettre ces données en service (application installée) :  resco-restore --remplacer $(ls "$dir"/resco-*.dump)
+Pour remettre ces données en service (application installée), copiez-collez la ligne suivante :
+    resco-restore --remplacer $(find "$dir" -maxdepth 1 -type f -name 'resco-*.dump' | sort | tail -n 1)
 EOF
     else
         cat >&2 <<EOF
