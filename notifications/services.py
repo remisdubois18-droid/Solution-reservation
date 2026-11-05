@@ -872,6 +872,31 @@ def months_before(moment, months):
     return local.replace(year=year, month=month, day=day)
 
 
+# Heure de la purge de nuit (deploy/systemd/resco-purge.timer : OnCalendar 03:15, plus un délai aléatoire de
+# 15 minutes au plus). Sert seulement à annoncer la date d'un retrait automatique (blocklist_removal_day).
+PURGE_TIME = dt.time(3, 15)
+
+
+def blocklist_removal_day(created_at, months):
+    """Jour (calendrier de Paris) où la purge de nuit retire une adresse de la liste de blocage ajoutée à `created_at`.
+
+    Même calcul que purge_old_data : la purge d'un jour retire les adresses ajoutées avant
+    months_before(heure de la purge, months). C'est donc le premier jour dont la purge de 03 h 15 dépasse la date
+    d'ajout : souvent le lendemain du même jour, `months` mois plus tard (adresse ajoutée dans la journée), et le
+    1er du mois suivant quand le mois d'arrivée est plus court (ajout un 31). Une adresse ajoutée entre 03 h 15 et
+    03 h 30 peut partir un jour plus tard que la date annoncée, selon le délai aléatoire de la purge.
+    """
+    local = timeutils.to_local(created_at)
+    index = local.year * 12 + (local.month - 1) + months
+    year, month = divmod(index, 12)
+    day = dt.date(year, month + 1, min(local.day, calendar.monthrange(year, month + 1)[1])) - dt.timedelta(days=1)
+    for _ in range(10):  # au plus 4 jours d'écart (fin de mois, changement d'heure) : la boucle s'arrête avant
+        if created_at < months_before(timeutils.aware(day, PURGE_TIME), months):
+            return day
+        day += dt.timedelta(days=1)
+    return day
+
+
 def redact_changes(value):
     """Copie d'une rubrique d'historique où toute valeur personnelle est remplacée par « [effacé] »."""
     if isinstance(value, dict):

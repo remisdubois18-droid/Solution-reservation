@@ -92,6 +92,14 @@ class ListeDeBlocageDureeTests(TestCase):
         text = self.client.get(reverse("privacy")).content.decode()
         self.assertIn("est gardée 12&nbsp;mois au plus, puis retirée automatiquement", text)
 
+    def test_saisie_gardee_dans_l_onglet_annoncee(self):
+        # La saisie du formulaire des familles est gardée dans l'onglet (public/static/public/form.js, 10 minutes).
+        text = self.client.get(reverse("privacy")).content.decode()
+        self.assertIn("ce que vous tapez dans le formulaire est aussi gardé dans l'onglet de votre navigateur", text)
+        self.assertIn("n'est plus reprise après 10&nbsp;minutes sans frappe", text)
+        js = (settings.BASE_DIR / "public/static/public/form.js").read_text(encoding="utf-8")
+        self.assertIn("var MAX_AGE_MS = 10 * 60 * 1000;", js)
+
     def test_date_du_retrait_affichee(self):
         admin = make_user(Role.ADMIN, contacts="all")
         login(self.client, admin)
@@ -99,6 +107,41 @@ class ListeDeBlocageDureeTests(TestCase):
         response = self.client.get(url("blocklist"))
         self.assertContains(response, "Retrait automatique le")
         self.assertContains(response, "retirée automatiquement 12&nbsp;mois après son ajout")
+
+    def test_date_annoncee_egale_au_retrait_par_la_purge(self):
+        """« Retrait automatique le … » est le jour où la purge de nuit retire vraiment l'adresse (même calcul) :
+        adresse ajoutée dans la journée, avant l'heure de la purge, un 31, un 29 février, au changement d'heure."""
+        from notifications.services import PURGE_TIME, purge_old_data
+
+        admin = make_user(Role.ADMIN, contacts="all")
+        login(self.client, admin)
+        site = SiteSettings.load()
+        cases = (
+            (dt.date(2025, 1, 10), dt.time(14, 0), 12),
+            (dt.date(2025, 1, 31), dt.time(14, 0), 1),
+            (dt.date(2025, 3, 10), dt.time(2, 0), 12),
+            (dt.date(2024, 2, 29), dt.time(23, 30), 12),
+            (dt.date(2025, 9, 26), dt.time(3, 0), 1),
+        )
+        for day, time, months in cases:
+            with self.subTest(day=day, time=time, months=months):
+                BlockedEmail.objects.all().delete()
+                site.blocklist_retention_months = months
+                site.save()
+                entry = BlockedEmail.objects.create(kind=Kind.ADDRESS, value="parent@example.invalid")
+                BlockedEmail.objects.filter(pk=entry.pk).update(created_at=timeutils.aware(day, time))
+                html = self.client.get(url("blocklist")).content.decode()
+                shown = re.search(r"Retrait automatique le ([^<]+)<", html).group(1)
+                nights = [day + dt.timedelta(days=offset) for offset in range(months * 28, months * 31 + 6)]
+                announced = next(night for night in nights if timeutils.format_day(night) == shown)
+                for before in range(3, 0, -1):
+                    night = announced - dt.timedelta(days=before)
+                    # Fin du délai aléatoire de la purge (15 minutes) : l'adresse est encore là la veille.
+                    purge_old_data(now=timeutils.aware(night, PURGE_TIME) + dt.timedelta(minutes=15))
+                    self.assertTrue(BlockedEmail.objects.filter(pk=entry.pk).exists(), night)
+                report = purge_old_data(now=timeutils.aware(announced, PURGE_TIME))
+                self.assertEqual(report.blocked_addresses, 1)
+                self.assertFalse(BlockedEmail.objects.filter(pk=entry.pk).exists())
 
 
 class ListeDeBlocageJournalTests(TestCase):

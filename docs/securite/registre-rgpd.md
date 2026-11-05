@@ -96,7 +96,14 @@ seulement pour une réservation à confirmer : identifiant et heure de la réser
 à la fermeture du navigateur, 25 heures au plus), **« appareil reconnu »**
 (agents seulement, `resco_appareil`, limité à l'espace agents, 90 jours : numéro du compte, identifiant aléatoire
 de l'appareil et empreinte de l'état du compte, signés ; sert uniquement à ne pas bloquer l'agent quand un tiers
-fait verrouiller son compte, sécurité : cookie strictement nécessaire, sans consentement). Les essais d'un appareil
+fait verrouiller son compte, sécurité : cookie strictement nécessaire, sans consentement). **Stockage dans l'onglet du
+navigateur** (`sessionStorage`, jamais envoyé au serveur, effacé à la fermeture de l'onglet) : la saisie du formulaire
+des familles (nom et prénom de l'élève, adresse e-mail, instrument, classe, téléphone), pour la reprendre quand la
+famille change de créneau, plus reprise après **10 minutes** sans frappe et effacée dès que la réservation est
+enregistrée (la page « Confidentialité » le dit) ; côté agents, la saisie d'un formulaire en cours quand la session
+expire (« Me reconnecter »), jamais les mots de passe ni les codes, remise après la reconnexion pour le même agent et
+la même page, **une heure** au plus. Ces deux stockages servent seulement au service demandé (strictement
+nécessaires, sans consentement). Les essais d'un appareil
 reconnu sont comptés en base (compteurs de limitation de débit, supprimés par la purge de nuit : 3 jours au plus, voir les durées de conservation). L'**adresse IP** est inscrite dans
 le journal de sécurité (tronquée au bloc /64 pour l'IPv6) et dans les journaux du serveur web.
 
@@ -180,6 +187,8 @@ sont traitées par Microsoft selon le contrat de la collectivité (périmètre �
 | Sessions ouvertes des agents (appareil approximatif, adresse masquée) | Le temps de la session : ligne effacée à la déconnexion et à la fermeture de la session (limite, « Mes sessions ») ; celle d'une session terminée autrement (inactivité, durée de 8 h, mot de passe changé, fermeture par un administrateur) à la connexion suivante de l'agent, ou au plus tard par la purge de nuit qui suit l'expiration de la session en base (environ 8 h après sa dernière activité) ; **jamais sauvegardées** (`backup.sh`, comme les sessions) | Automatique |
 | Empreintes des codes de secours | Jusqu'à la génération de nouveaux codes par l'agent ou la réinitialisation de sa double authentification (les codes utilisés gardent leur date d'utilisation jusque-là) ; supprimées avec le compte | Automatique |
 | Cookie « appareil reconnu » (navigateur de l'agent) | 90 jours, renouvelé à chaque connexion ; sans effet dès que le mot de passe, la double authentification ou l'adresse du compte change | Navigateur |
+| Saisie du formulaire des familles gardée dans l'onglet du navigateur (`sessionStorage`) | Plus reprise après 10 minutes sans frappe ; effacée dès que la réservation est enregistrée, et à la fermeture de l'onglet ; jamais envoyée au serveur | Navigateur |
+| Saisie d'un agent gardée quand sa session expire (`sessionStorage`, « Me reconnecter » ; jamais les mots de passe ni les codes) | Une heure au plus ; effacée une fois remise dans le formulaire, et à la fermeture de l'onglet | Navigateur |
 | Compteurs de limitation de débit (adresses IP, identifiant aléatoire d'un appareil reconnu), défis anti-robot | 3 jours au plus (supprimés par la première purge de nuit qui suit leurs 2 jours) ; défis expirés supprimés | Purge automatique chaque nuit |
 | Journaux nginx (adresses IP ; jetons masqués dans le journal d'accès, et absents du journal d'erreurs sauf cas résiduel : [mesures.md](mesures.md), §5, n° 6) | **Environ 15 jours** : réglage de Debian 13 (un fichier par jour, 14 fichiers gardés) [à valider ; plus long si une enquête sur plusieurs semaines doit rester possible, au plus 12 mois] | `logrotate` (`/etc/logrotate.d/nginx`, fichier de Debian) |
 | Journal systemd (événements de l'application, dont l'adresse IP des événements de sécurité ; pour une action de famille, sans aucun numéro de rendez-vous) | **6 mois au plus**, posé par l'installation et les mises à jour (`/etc/systemd/journald.conf.d/10-resco.conf`, réglable : `RESCO_JOURNALD_MAX_RETENTION`), sauf si la DSI fixe déjà une durée ; et au plus 10 % du disque [à valider] ; ni la purge de l'application ni l'effacement à la demande ne l'atteignent | `journald.conf` |

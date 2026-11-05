@@ -10,7 +10,6 @@ Les adresses des familles ne sont affichées en clair qu'à l'administrateur qui
 domaine sont affichés.
 """
 
-import calendar
 import hashlib
 import hmac
 import re
@@ -34,17 +33,10 @@ from administration.forms_admin import AccessibleFormMixin
 from core import access_log
 from core.models import BlockedEmail, Booking, BulkCancellation, SiteSettings, StaffUser, Teacher
 from core.services import blocklist
+from notifications.services import blocklist_removal_day
 
 Kind = BlockedEmail.Kind
 
-
-def months_after(moment, months):
-    """Le même jour, `months` mois plus tard (calendrier de Paris ; 31 janvier + 1 mois = fin février)."""
-    local = timezone.localtime(moment)
-    index = local.year * 12 + (local.month - 1) + months
-    year, month = divmod(index, 12)
-    day = min(local.day, calendar.monthrange(year, month + 1)[1])
-    return local.replace(year=year, month=month + 1, day=day)
 NBSP = " "
 PUBLIC_WARNING = (
     "«{nbsp}{domain}{nbsp}» est une messagerie grand public{nbsp}: le bloquer empêcherait de nombreuses familles "
@@ -435,8 +427,9 @@ def blocklist_response(request, form, import_form, query="", held_form=None):
     retention = SiteSettings.load().blocklist_retention_months
     for row in rows:
         if row["entry"].kind == Kind.ADDRESS:
-            # Date du retrait automatique par la purge de nuit (durée réglée dans les Paramètres).
-            row["removed_on"] = months_after(row["entry"].created_at, retention)
+            # Date du retrait automatique par la purge de nuit (durée réglée dans les Paramètres) : même calcul que
+            # la purge (notifications.services.purge_old_data), pas seulement « même jour, N mois plus tard ».
+            row["removed_on"] = blocklist_removal_day(row["entry"].created_at, retention)
     return page(
         request,
         "administration/admin_blocklist.html",
