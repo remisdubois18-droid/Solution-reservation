@@ -61,6 +61,27 @@ class PrintTests(StaffTestCase):
         self.assertIn("word-break:normal", rules)  # adresses et mots plus coupés au milieu
         self.assertIn('content:"☐ Présent"', rules)  # case de présence de la feuille d'émargement
 
+    def test_adresses_entieres_a_l_impression(self):
+        """Relecture 2 : à l'écran, la colonne de coordonnées est étroite et l'adresse passe à la ligne n'importe où
+        (overflow-wrap:anywhere) ; à l'impression, le tableau réduisait la colonne à 64 px et coupait chaque adresse au
+        milieu (« lucas.rob / ert@fami / lle.invali / d »). Sur la feuille : largeur libre, coupure seulement à un
+        endroit naturel, et une règle plus précise que celle de l'écran (td.contact-cell l'emporte sur .contact-cell).
+        Les dates et les en-têtes peuvent passer à la ligne entre deux mots pour laisser la place (vérifié en PDF dans
+        Chromium : file des e-mails et annulation en masse tiennent dans la largeur d'une feuille A4)."""
+        rules = print_rules()
+        block = re.search(r"td\.contact-cell,\s*td\.contact-cell \.break-anywhere \{([^}]*)\}", rules)
+        self.assertIsNotNone(block, "règle d'impression des colonnes de coordonnées absente")
+        body = block.group(1).replace(" ", "")
+        for declaration in ("max-width:none", "overflow-wrap:break-word", "word-break:normal"):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, body)
+        self.assertNotIn("anywhere", body)
+        self.assertRegex(rules, r"th,\s*\.cell-nowrap \{[^}]*white-space:normal")
+        # À l'écran, rien ne change : colonne étroite, adresse qui passe à la ligne.
+        screen = static_text("resco/css/app.css")
+        screen = screen[: screen.index("/* --- Impression ---")]
+        self.assertRegex(screen, r"\n\.contact-cell \{\s*max-width:220px;\s*overflow-wrap:anywhere;")
+
     def test_liste_des_reservations_signale_les_coordonnees_non_imprimees(self):
         self.booking(self.alice, far(1, 10), email=FAMILY_EMAIL)
         self.login(self.admin)

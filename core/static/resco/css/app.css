@@ -3106,6 +3106,19 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   tr {
     break-inside:avoid;
   }
+  /* Colonnes de coordonnées : sur la feuille, l'adresse e-mail n'est jamais coupée au milieu d'un mot. Elle tient
+     sur une ligne, ou, très longue, passe à la ligne après un trait d'union. À l'écran, la colonne reste étroite. */
+  td.contact-cell,
+  td.contact-cell .break-anywhere {
+    max-width:none;
+    overflow-wrap:break-word;
+    word-break:normal;
+  }
+  /* Pour leur faire de la place, les dates et les en-têtes de colonnes peuvent passer à la ligne entre deux mots. */
+  th,
+  .cell-nowrap {
+    white-space:normal;
+  }
   a {
     color:inherit;
     text-decoration:none;
