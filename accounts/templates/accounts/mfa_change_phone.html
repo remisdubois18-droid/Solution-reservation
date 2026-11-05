@@ -17,7 +17,7 @@ accounts/mfa_setup.html, même script accounts.js pour « Copier la clé »), pu
 {% block staff_title %}Changer de téléphone{% endblock %}
 {% block staff_intro %}<p class="subtle">Compte&nbsp;: {{ request.user.email }}</p>{% endblock %}
 {% block staff_content %}
-  <div class="change-layout">
+  <div class="change-layout stacked-panels">
     {% if no_app %}
       <section class="panel panel-padded" aria-labelledby="titre-sans-app">
         {% if request.user.auth_source == "oidc" %}

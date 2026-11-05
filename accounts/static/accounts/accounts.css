@@ -74,6 +74,10 @@
 .change-layout {
   max-width:560px;
 }
+/* Plusieurs cadres l'un sous l'autre (page « Changer de téléphone ») : un espace entre eux. */
+.stacked-panels > * + * {
+  margin-top:16px;
+}
 
 /* --- Activation de la double authentification ------------------------------------ */
 .setup-layout {
