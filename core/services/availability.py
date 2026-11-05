@@ -44,6 +44,26 @@ def _overlaps(start, end, other_start, other_end):
     return start < other_end and other_start < end
 
 
+def _by_day(intervals, first_day, last_day):
+    """Range chaque intervalle [début, fin) sous chaque jour de Paris qu'il touche : {date: [(début, fin), …]}.
+
+    Pourquoi : un créneau d'une journée ne peut chevaucher qu'un intervalle qui touche cette journée. Comparer chaque
+    créneau à TOUS les rendez-vous de la période rendait le calcul quadratique (rapport « Remplissage » sur un an :
+    plusieurs secondes de calcul par professeur). Un intervalle de plusieurs jours (fermeture d'une semaine,
+    rendez-vous qui passe minuit) est rangé sous chacun de ses jours, bornés à la période demandée.
+    Un jour de trop (intervalle qui finit pile à minuit) est sans effet : le chevauchement est toujours vérifié.
+    """
+    days = {}
+    one_day = dt.timedelta(days=1)
+    for start, end in intervals:
+        day = max(timeutils.to_local(start).date(), first_day)
+        last = min(timeutils.to_local(end).date(), last_day)
+        while day <= last:
+            days.setdefault(day, []).append((start, end))
+            day += one_day
+    return days
+
+
 def free_slots_by_day(
     teacher,
     first_day,
@@ -57,7 +77,8 @@ def free_slots_by_day(
 ):
     """Créneaux libres de first_day à last_day inclus : {date: [Slot, …]}.
 
-    Toutes les données nécessaires sont chargées en trois requêtes.
+    Toutes les données nécessaires sont chargées en trois requêtes. Chaque créneau n'est comparé qu'aux fermetures
+    et aux rendez-vous de SA journée (_by_day) : le temps de calcul suit le nombre de jours, pas son carré.
     """
     now = now or timeutils.now()
     duration = duration or teacher.default_duration
@@ -81,8 +102,17 @@ def free_slots_by_day(
         .exclude(pk=exclude_booking_id)
         .values_list("starts_at", "ends_at")
     )
-    closures = [(e.starts_at, e.ends_at) for e in exceptions if e.kind == AvailabilityException.Kind.CLOSED]
-    openings = [(e.starts_at, e.ends_at) for e in exceptions if e.kind == AvailabilityException.Kind.OPEN]
+    closures = _by_day(
+        [(e.starts_at, e.ends_at) for e in exceptions if e.kind == AvailabilityException.Kind.CLOSED],
+        first_day,
+        last_day,
+    )
+    openings = _by_day(
+        [(e.starts_at, e.ends_at) for e in exceptions if e.kind == AvailabilityException.Kind.OPEN],
+        first_day,
+        last_day,
+    )
+    busy = _by_day(busy, first_day, last_day)
 
     horizon_day = timeutils.local_today(now) + dt.timedelta(days=settings.booking_horizon_days)
 
@@ -99,10 +129,12 @@ def free_slots_by_day(
             if rule.valid_until and day > rule.valid_until:
                 continue
             ranges.append((timeutils.aware(day, rule.start_time), timeutils.aware(day, rule.end_time)))
-        for start, end in openings:
+        for start, end in openings.get(day, ()):
             if _overlaps(start, end, day_start, day_end):
                 ranges.append((max(start, day_start), min(end, day_end)))
 
+        day_closures = closures.get(day, ())
+        day_busy = busy.get(day, ())
         seen = set()
         slots = []
         if not (enforce_horizon and day > horizon_day):
@@ -118,8 +150,8 @@ def free_slots_by_day(
                     if (
                         cursor not in seen
                         and cursor > now
-                        and not any(_overlaps(cursor, candidate_end, s, e) for s, e in closures)
-                        and not any(_overlaps(cursor, candidate_end, s, e) for s, e in busy)
+                        and not any(_overlaps(cursor, candidate_end, s, e) for s, e in day_closures)
+                        and not any(_overlaps(cursor, candidate_end, s, e) for s, e in day_busy)
                     ):
                         seen.add(cursor)
                         # Même instant, exprimé en heure de Paris (affichage, adresses des créneaux).

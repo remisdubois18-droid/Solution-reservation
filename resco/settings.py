@@ -155,6 +155,10 @@ DATABASES = {
         "CONN_MAX_AGE": 60,
         "CONN_HEALTH_CHECKS": True,
         "ATOMIC_REQUESTS": False,
+        # Compilation à la volée (JIT) de PostgreSQL coupée pour les connexions de l'application : sur les rapports,
+        # elle coûtait plus (0,5 s par requête) que le calcul lui-même, et aucune requête de l'application n'en
+        # profite (constat qualite-code-performance#4). Réglage de session : rien à changer sur le serveur.
+        "OPTIONS": {"options": "-c jit=off"},
     }
 }
 

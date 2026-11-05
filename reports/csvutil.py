@@ -50,14 +50,28 @@ def cell(value):
     return safe_text(str(value))
 
 
+def write_csv(handle, header, rows):
+    """Écrit un fichier CSV complet (BOM compris) dans un fichier BINAIRE, ligne par ligne.
+
+    Les lignes peuvent être lues au fur et à mesure (générateur) : rien n'est gardé en mémoire (export complet).
+    """
+    text = io.TextIOWrapper(handle, encoding="utf-8", newline="")
+    try:
+        text.write(BOM)
+        writer = csv.writer(text, delimiter=DELIMITER, quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
+        writer.writerow([safe_text(str(title)) for title in header])
+        for row in rows:
+            writer.writerow([cell(value) for value in row])
+        text.flush()
+    finally:
+        text.detach()  # le fichier appartient à l'appelant : il n'est pas fermé ici
+
+
 def csv_bytes(header, rows):
     """Contenu complet d'un fichier CSV (octets), BOM compris."""
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=DELIMITER, quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
-    writer.writerow([safe_text(str(title)) for title in header])
-    for row in rows:
-        writer.writerow([cell(value) for value in row])
-    return (BOM + buffer.getvalue()).encode("utf-8")
+    buffer = io.BytesIO()
+    write_csv(buffer, header, rows)
+    return buffer.getvalue()
 
 
 def file_name(*parts, extension="csv"):

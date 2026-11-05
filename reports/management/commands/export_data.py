@@ -35,22 +35,25 @@ class Command(BaseCommand):
 
         # Journal d'abord : la demande est tracée même si l'écriture échoue ensuite.
         security.log_event("export_all", None, format=export_format, via="export_data")
-        data = fulldump.collect()
         stamp = fulldump.stamp()
 
-        if export_format == "json":
-            files = {f"resco-export-complet-{stamp}.json": fulldump.build_json(data, "ligne de commande")}
-        else:
-            csv_files = fulldump.build_csv_files(data)
-            files = {f"resco-export-{stamp}-{name}": content for name, content in csv_files.items()}
-            readme = fulldump.README_TEXT.format(version=fulldump.FORMAT_VERSION).encode("utf-8")
-            files[f"resco-export-{stamp}-LISEZMOI.txt"] = readme
+        # Écriture au fil de l'eau, fichier par fichier, dans une même photographie de la base : la mémoire utilisée
+        # ne dépend pas du volume (reports/fulldump.py).
+        with fulldump.snapshot():
+            counts = fulldump.counts_in_database()
+            if export_format == "json":
+                files = [(f"resco-export-complet-{stamp}.json", self.json_writer())]
+            else:
+                files = [
+                    (f"resco-export-{stamp}-{name}", write)
+                    for name, write in fulldump.csv_writers(fulldump.settings_values(), fulldump.iter_sections())
+                ]
+                files.append((f"resco-export-{stamp}-LISEZMOI.txt", fulldump.readme_bytes()))
+            for name, content in files:
+                self.write_private_file(directory / name, content)
+                self.stdout.write(f"  {directory / name}")
 
-        for name, content in files.items():
-            self.write_private_file(directory / name, content)
-            self.stdout.write(f"  {directory / name}")
-
-        counts = ", ".join(f"{key} : {count}" for key, count in fulldump.counts_of(data).items())
+        counts = ", ".join(f"{key} : {count}" for key, count in counts.items())
         self.stdout.write(self.style.SUCCESS(f"Export terminé ({counts})."))
         self.stdout.write(
             self.style.WARNING(
@@ -77,8 +80,14 @@ class Command(BaseCommand):
             raise CommandError(f"Impossible de créer le dossier {directory} : {error.strerror}") from None
         return directory
 
+    def json_writer(self):
+        return lambda handle: fulldump.write_json_export(handle, "ligne de commande")
+
     def write_private_file(self, path, content):
-        """Écrit un fichier lisible par son seul propriétaire ; refuse d'écraser un fichier existant."""
+        """Écrit un fichier lisible par son seul propriétaire ; refuse d'écraser un fichier existant.
+
+        `content` : des octets, ou une fonction qui écrit elle-même le fichier (export au fil de l'eau).
+        """
         try:
             descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
@@ -87,4 +96,7 @@ class Command(BaseCommand):
             raise CommandError(f"Impossible d'écrire {path} : {error.strerror}") from None
         with os.fdopen(descriptor, "wb") as handle:
             os.fchmod(handle.fileno(), 0o600)
-            handle.write(content)
+            if callable(content):
+                content(handle)
+            else:
+                handle.write(content)

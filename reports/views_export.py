@@ -9,12 +9,21 @@ Le fichier contient des données personnelles de mineurs (noms, e-mails, télép
   l'application ressaisi sur la page), comme l'extrait des données d'une seule famille : un poste resté ouvert ne
   suffit pas pour tout télécharger.
 La même fonction existe en ligne de commande : python manage.py export_data (reports/management/commands).
+
+Le fichier est écrit au fil de l'eau dans un fichier temporaire anonyme (sans nom sur le disque, lisible par le seul
+service, effacé dès la fin de l'envoi), puis envoyé par morceaux : la mémoire du serveur ne dépend plus du volume
+de la base (constat qualite-code-performance#2). Une erreur pendant l'écriture donne une page d'erreur, jamais un
+fichier tronqué.
 """
 
+import tempfile
+
+from django.http import FileResponse
 from django.views.decorators.http import require_http_methods
 
 from accounts import recent_proof
 from core import access_log, security
+from core.models import DataAccessLog
 from reports import csvutil, fulldump
 from reports.access import can_export, export_required, page, too_many_requests
 from reports.forms import ExportForm
@@ -69,14 +78,31 @@ def _code_accepted(request, form):
 def _download(request, export_format):
     # Journal d'abord : même si la fabrication du fichier échouait, la demande reste tracée.
     security.log_event("export_all", request, user=request.user, format=export_format)
-    data = fulldump.collect()
-    # Journal des consultations : les rendez-vous exportés (au-delà de 500, leur nombre seulement).
-    access_log.record(request, access_log.Kind.EXPORT, [row["reference"] for row in data["bookings"]])
     stamp = fulldump.stamp()
+    handle = tempfile.TemporaryFile()
+    try:
+        with fulldump.snapshot():
+            references, total = fulldump.exported_references(DataAccessLog.MAX_REFERENCES)
+            if export_format == "json":
+                author = f"{request.user.full_name} <{request.user.email}>"
+                fulldump.write_json_export(handle, author)
+            else:
+                fulldump.write_zip_export(handle)
+        handle.seek(0)
+    except BaseException:
+        handle.close()
+        raise
+    # Journal des consultations : les rendez-vous exportés (au-delà de 500, leur nombre seulement).
+    access_log.record(request, access_log.Kind.EXPORT, references, count=total)
     if export_format == "json":
-        author = f"{request.user.full_name} <{request.user.email}>"
-        content = fulldump.build_json(data, author)
         name = csvutil.file_name("resco-export-complet", stamp, extension="json")
-        return csvutil.attachment(content, name, "application/json; charset=utf-8")
+        return _file_response(handle, name, "application/json; charset=utf-8")
     name = csvutil.file_name("resco-export-complet", stamp, "csv", extension="zip")
-    return csvutil.attachment(fulldump.build_zip(data), name, "application/zip")
+    return _file_response(handle, name, "application/zip")
+
+
+def _file_response(handle, name, content_type):
+    """Téléchargement envoyé par morceaux depuis le fichier temporaire (fermé, donc effacé, à la fin de l'envoi)."""
+    response = FileResponse(handle, as_attachment=True, filename=name, content_type=content_type)
+    response["Cache-Control"] = "no-store"
+    return response

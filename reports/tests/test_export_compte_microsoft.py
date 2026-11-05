@@ -48,4 +48,4 @@ class CompteMicrosoftTests(ExportTestCase):
         data, response = self.json_export()
         account = next(a for a in data["staff_accounts"] if a["id"] == self.oidc_agent.id)
         self.assertEqual(account["auth_source"], "oidc")
-        self.assert_no_microsoft_id(response.content.decode())
+        self.assert_no_microsoft_id(response.downloaded.decode())

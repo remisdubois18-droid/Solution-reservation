@@ -189,32 +189,48 @@ def period_starts(granularity, first_day, last_day):
 # ---------------------------------------------------------------------------
 
 
+# Auteur d'une annulation (BookingEvent.actor_type) → compteur du rapport.
+CANCEL_AUTHOR_KEYS = {
+    BookingEvent.ActorType.FAMILY: "by_family",
+    BookingEvent.ActorType.STAFF: "by_staff",
+    BookingEvent.ActorType.SYSTEM: "by_system",
+}
+
+
 def cancellations_by_teacher(filters, now):
     """Pour chaque professeur : rendez-vous pris (tous statuts), annulés et annulés par famille / agent / système.
 
     L'auteur d'une annulation est lu dans l'historique (BookingEvent « cancelled »), pas dans
     Booking.source qui indique seulement comment le rendez-vous a été CRÉÉ.
+
+    Deux requêtes plutôt qu'une : la recherche du dernier événement « annulation » ne porte que sur les rendez-vous
+    annulés, et une seule fois par rendez-vous. En une requête, Django la recopiait trois fois (famille, agent,
+    système) et la faisait pour CHAQUE rendez-vous de la période, annulé ou non (constat qualite-code-performance#4).
     """
+    bookings = filtered_bookings(filters, now, all_statuses=True)
+    rows = {
+        row["teacher_id"]: {**row, "by_family": 0, "by_staff": 0, "by_system": 0}
+        for row in bookings.order_by()
+        .values("teacher_id")
+        .annotate(total=Count("id"), cancelled=Count("id", filter=Q(status=Status.CANCELLED)))
+    }
     last_cancel_actor = (
         BookingEvent.objects.filter(booking=OuterRef("pk"), action=BookingEvent.Action.CANCELLED)
         .order_by("-at", "-id")
         .values("actor_type")[:1]
     )
-    cancelled = Q(status=Status.CANCELLED)
-    rows = (
-        filtered_bookings(filters, now, all_statuses=True)
+    authors = (
+        bookings.filter(status=Status.CANCELLED)
         .annotate(cancel_actor=Subquery(last_cancel_actor))
         .order_by()
-        .values("teacher_id")
-        .annotate(
-            total=Count("id"),
-            cancelled=Count("id", filter=cancelled),
-            by_family=Count("id", filter=cancelled & Q(cancel_actor=BookingEvent.ActorType.FAMILY)),
-            by_staff=Count("id", filter=cancelled & Q(cancel_actor=BookingEvent.ActorType.STAFF)),
-            by_system=Count("id", filter=cancelled & Q(cancel_actor=BookingEvent.ActorType.SYSTEM)),
-        )
+        .values("teacher_id", "cancel_actor")
+        .annotate(n=Count("id"))
     )
-    return list(rows)
+    for row in authors:
+        key = CANCEL_AUTHOR_KEYS.get(row["cancel_actor"])
+        if key and row["teacher_id"] in rows:  # auteur inconnu : compté dans « annulés » seulement
+            rows[row["teacher_id"]][key] += row["n"]
+    return list(rows.values())
 
 
 # ---------------------------------------------------------------------------

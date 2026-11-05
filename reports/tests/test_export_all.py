@@ -30,17 +30,21 @@ class ExportTestCase(ReportsTestCase):
         self.agent.extra_managed.set([self.bruno])
 
     def download(self, export_format="json", client=None):
-        return (client or self.client).post(url("export_all"), {"format": export_format})
+        response = (client or self.client).post(url("export_all"), {"format": export_format})
+        # Le fichier est envoyé par morceaux (constat qualite-code-performance#2) : son contenu est lu une fois et
+        # gardé dans « downloaded » ; une page (refus, erreur) garde son contenu habituel.
+        response.downloaded = b"".join(response.streaming_content) if response.streaming else response.content
+        return response
 
     def json_export(self):
         response = self.download("json")
         self.assertEqual(response.status_code, 200)
-        return json.loads(response.content.decode("utf-8")), response
+        return json.loads(response.downloaded.decode("utf-8")), response
 
     def zip_export(self):
         response = self.download("csv")
         self.assertEqual(response.status_code, 200)
-        return zipfile.ZipFile(io.BytesIO(response.content)), response
+        return zipfile.ZipFile(io.BytesIO(response.downloaded)), response
 
 
 class DroitsTests(ExportTestCase):
@@ -164,7 +168,7 @@ class JsonTests(ExportTestCase):
 
     def test_comptes_sans_mot_de_passe_ni_secret(self):
         data, response = self.json_export()
-        text = response.content.decode()
+        text = response.downloaded.decode()
         self.assertNotIn(SECRET_TOTP, text)
         self.assertNotIn(self.admin.password, text)
         forbidden_words = (
@@ -195,7 +199,7 @@ class JsonTests(ExportTestCase):
         )
         link = PersonalLink.objects.get(booking=booking)
         _, response = self.json_export()
-        text = response.content.decode()
+        text = response.downloaded.decode()
         self.assertNotIn(token, text)
         self.assertNotIn(link.token_hash, text)
         self.assertNotIn("Votre lien", text)
@@ -333,7 +337,7 @@ class AnnuaireTests(ExportTestCase):
 
     def test_json_sans_identifiant_ni_compteurs_d_annuaire(self):
         data, response = self.json_export()
-        self.assert_no_ldap_secret(response.content.decode())
+        self.assert_no_ldap_secret(response.downloaded.decode())
         account = next(a for a in data["staff_accounts"] if a["id"] == self.ldap_agent.id)
         self.assertEqual(
             set(account),

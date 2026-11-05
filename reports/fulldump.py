@@ -32,13 +32,24 @@ sort pas par erreur.
 
 Le CSV contient les mêmes données en plusieurs fichiers (un par type d'élément), séparateur
 point-virgule, UTF-8 avec BOM, dates JJ/MM/AAAA HH:MM (heure de Paris).
+
+ÉCRITURE AU FIL DE L'EAU (constat qualite-code-performance#2) : la page et la commande n'assemblent plus tout
+l'export en mémoire. write_json_export et write_zip_export lisent la base par paquets et écrivent directement dans un
+fichier (temporaire pour la page, définitif pour la commande) : la mémoire utilisée ne dépend plus du volume de la base
+(avant : tout l'historique chargé, puis un seul grand texte JSON indenté, 628 Mo pour 78 000 rendez-vous). Le JSON
+garde le même contenu, avec un élément par ligne au lieu d'une indentation complète. Toute la lecture se fait dans
+une même photographie de la base (snapshot) : les nombres de « counts », écrits en tête, sont ceux des listes.
+collect, build_json, build_csv_files et build_zip restent disponibles (même résultat, en mémoire).
 """
 
+import contextlib
 import datetime as dt
 import io
 import json
 import zipfile
 from collections import defaultdict
+
+from django.db import connection, transaction
 
 from core import timeutils
 from core.models import (
@@ -206,6 +217,8 @@ CSV_FILES = [
     ("rapports-enregistres", "saved_reports"),
 ]
 
+CSV_FILES_BY_KEY = [(key, filename) for filename, key in CSV_FILES]
+
 LABELS = {
     "teachers": TEACHER_FIELDS,
     "instruments": LIST_FIELDS,
@@ -248,11 +261,12 @@ def _rows(queryset, fields):
         yield dict(zip(keys, values))
 
 
-def collect():
-    """Toutes les données à exporter : dictionnaire {clé JSON: liste ou objet}."""
-    site = SiteSettings.load()
+def _staff_rows():
+    """Comptes des agents, avec leurs périmètres (tables de liaison lues directement, une requête chacune).
+
+    Peu de lignes (quelques dizaines de comptes) : elles sont gardées en mémoire pour leur ajouter les périmètres.
+    """
     staff = list(_rows(StaffUser.objects.all(), STAFF_FIELDS))
-    # Périmètres : tables de liaison lues directement (une requête chacune).
     perimeter = defaultdict(list)
     links = StaffUser.perimeter.through.objects.order_by("pk").values_list("staffuser_id", "teacher_id")
     for user_id, teacher_id in links:
@@ -264,19 +278,84 @@ def collect():
     for account in staff:
         account["perimeter_teacher_ids"] = perimeter.get(account["id"], [])
         account["extra_managed_teacher_ids"] = managed.get(account["id"], [])
+    return staff
 
-    return {
-        "settings": {name: getattr(site, name) for name in SETTINGS_FIELDS},
-        "teachers": list(_rows(Teacher.objects.all(), TEACHER_FIELDS)),
-        "instruments": list(_rows(Instrument.objects.all(), LIST_FIELDS)),
-        "classes": list(_rows(SchoolClass.objects.all(), LIST_FIELDS)),
-        "staff_accounts": staff,
-        "weekly_availabilities": list(_rows(WeeklyAvailability.objects.all(), WEEKLY_FIELDS)),
-        "availability_exceptions": list(_rows(AvailabilityException.objects.all(), EXCEPTION_FIELDS)),
-        "bookings": list(_rows(Booking.objects.all(), BOOKING_FIELDS)),
-        "booking_events": list(_rows(BookingEvent.objects.all(), EVENT_FIELDS)),
-        "saved_reports": list(_rows(SavedReport.objects.all(), REPORT_FIELDS)),
-    }
+
+# Listes de l'export, dans l'ordre du document : (clé JSON, modèle, champs). Les comptes des agents ont leur fonction.
+SECTIONS = [
+    ("teachers", Teacher, TEACHER_FIELDS),
+    ("instruments", Instrument, LIST_FIELDS),
+    ("classes", SchoolClass, LIST_FIELDS),
+    ("staff_accounts", StaffUser, STAFF_FIELDS),
+    ("weekly_availabilities", WeeklyAvailability, WEEKLY_FIELDS),
+    ("availability_exceptions", AvailabilityException, EXCEPTION_FIELDS),
+    ("bookings", Booking, BOOKING_FIELDS),
+    ("booking_events", BookingEvent, EVENT_FIELDS),
+    ("saved_reports", SavedReport, REPORT_FIELDS),
+]
+
+
+def settings_values():
+    site = SiteSettings.load()
+    return {name: getattr(site, name) for name in SETTINGS_FIELDS}
+
+
+def iter_sections():
+    """(clé JSON, lignes) pour chaque liste de l'export ; les lignes sont lues par paquets, à la demande."""
+    for key, model, fields in SECTIONS:
+        if key == "staff_accounts":
+            yield key, _staff_rows()
+        else:
+            yield key, _rows(model.objects.all(), fields)
+
+
+def counts_in_database():
+    """Nombre de lignes de chaque liste (une requête COUNT chacune), sans les lire."""
+    return {key: model.objects.count() for key, model, _ in SECTIONS}
+
+
+@contextlib.contextmanager
+def snapshot():
+    """Une seule photographie de la base pour tout l'export (transaction REPEATABLE READ).
+
+    Les nombres écrits en tête du JSON, les lignes et le journal des consultations décrivent ainsi les mêmes
+    rendez-vous, même si une famille réserve pendant l'écriture. Dans une transaction déjà ouverte (tests), le niveau
+    d'isolement ne peut plus être choisi : la transaction en cours sert de photographie.
+    """
+    outermost = not connection.in_atomic_block
+    if outermost:
+        # Connexion ouverte (et vérifiée, CONN_HEALTH_CHECKS) AVANT la transaction : la commande SET doit être la
+        # toute première de la transaction, sinon PostgreSQL la refuse.
+        with connection.cursor():
+            pass
+    with transaction.atomic():
+        if outermost:
+            with connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        yield
+
+
+def exported_references(limit):
+    """(références des rendez-vous exportés, nombre total) pour le journal des consultations.
+
+    Au-delà de `limit` références, seul leur nombre compte (core.access_log) : la liste n'est alors pas lue.
+    """
+    total = Booking.objects.count()
+    if total > limit:
+        return [], total
+    return list(Booking.objects.order_by("pk").values_list("reference", flat=True)), total
+
+
+def collect():
+    """Toutes les données à exporter, en mémoire : dictionnaire {clé JSON: liste ou objet}.
+
+    Les exports de la page et de la commande n'en ont plus besoin (write_json_export, write_zip_export) ; gardée pour
+    les autres usages et les tests.
+    """
+    data = {"settings": settings_values()}
+    for key, rows in iter_sections():
+        data[key] = list(rows)
+    return data
 
 
 def counts_of(data):
@@ -292,19 +371,51 @@ def _jsonable(value):
     return json_value(value)
 
 
-def build_json(data, exported_by):
-    """Document JSON complet (octets UTF-8)."""
-    document = {
+def _json_text(value):
+    return json.dumps(_jsonable(value), ensure_ascii=False)
+
+
+def write_json(handle, settings, sections, counts, exported_by):
+    """Écrit le document JSON dans `handle` (fichier binaire), une liste après l'autre, un élément par ligne.
+
+    `sections` : (clé, lignes) dans l'ordre du document ; les lignes peuvent être lues au fur et à mesure.
+    """
+    header = {
         "format": FORMAT_NAME,
         "format_version": FORMAT_VERSION,
         "exported_at": timeutils.to_local(timeutils.now()).isoformat(timespec="seconds"),
         "exported_by": exported_by,
         "timezone": "Europe/Paris",
         "contains_personal_data": True,
-        "counts": counts_of(data),
-        **{key: _jsonable(value) for key, value in data.items()},
+        "counts": counts,
+        "settings": settings,
     }
-    return json.dumps(document, ensure_ascii=False, indent=1).encode("utf-8")
+    first = True
+    for key, value in header.items():
+        handle.write((("{" if first else ",\n") + f"{_json_text(key)}: {_json_text(value)}").encode("utf-8"))
+        first = False
+    for key, rows in sections:
+        handle.write(f",\n{_json_text(key)}: [".encode())
+        separator = "\n"
+        for row in rows:
+            handle.write((separator + _json_text(row)).encode("utf-8"))
+            separator = ",\n"
+        handle.write(b"\n]")
+    handle.write(b"}\n")
+
+
+def write_json_export(handle, exported_by):
+    """Export JSON complet lu dans la base et écrit dans `handle`, sans tout garder en mémoire."""
+    with snapshot():
+        write_json(handle, settings_values(), iter_sections(), counts_in_database(), exported_by)
+
+
+def build_json(data, exported_by):
+    """Document JSON complet (octets UTF-8), à partir des données de collect()."""
+    buffer = io.BytesIO()
+    sections = [(key, value) for key, value in data.items() if key != "settings"]
+    write_json(buffer, data["settings"], sections, counts_of(data), exported_by)
+    return buffer.getvalue()
 
 
 def _csv_value(value):
@@ -316,37 +427,79 @@ def _csv_value(value):
     return value
 
 
+def _csv_table(key, items):
+    """En-tête et lignes (lues à la demande) du fichier CSV d'une liste."""
+    fields = LABELS[key]
+    header = [label for _, _, label in fields]
+    keys = [name for name, _, _ in fields]
+    extra = []
+    if key == "staff_accounts":
+        extra = [
+            ("perimeter_teacher_ids", "Périmètre (professeurs)"),
+            ("extra_managed_teacher_ids", "Professeurs gérés en plus"),
+        ]
+    header += [label for _, label in extra]
+    rows = (
+        [_csv_value(item[name]) for name in keys] + [_csv_value(item[name]) for name, _ in extra] for item in items
+    )
+    return header, rows
+
+
+def _settings_table(settings):
+    return ["Paramètre", "Valeur"], [[name, _csv_value(value)] for name, value in settings.items()]
+
+
+def csv_writers(settings, sections):
+    """(nom de fichier, fonction qui écrit ce fichier CSV dans un fichier binaire) : un par liste, plus les paramètres.
+
+    Chaque fonction lit ses lignes au moment où elle écrit : un seul fichier à la fois est en cours de lecture.
+    """
+    names = dict(CSV_FILES_BY_KEY)
+    for key, items in sections:
+        header, rows = _csv_table(key, items)
+        yield f"{names[key]}.csv", _writer(header, rows)
+    header, rows = _settings_table(settings)
+    yield "parametres.csv", _writer(header, rows)
+
+
+def _writer(header, rows):
+    return lambda handle: csvutil.write_csv(handle, header, rows)
+
+
 def build_csv_files(data):
     """{nom de fichier: contenu CSV (octets)} : un fichier par type d'élément, plus les paramètres."""
     files = {}
-    for filename, key in CSV_FILES:
-        fields = LABELS[key]
-        header = [label for _, _, label in fields]
-        keys = [name for name, _, _ in fields]
-        extra = []
-        if key == "staff_accounts":
-            extra = [
-                ("perimeter_teacher_ids", "Périmètre (professeurs)"),
-                ("extra_managed_teacher_ids", "Professeurs gérés en plus"),
-            ]
-        header += [label for _, label in extra]
-        rows = [
-            [_csv_value(item[name]) for name in keys] + [_csv_value(item[name]) for name, _ in extra]
-            for item in data[key]
-        ]
-        files[f"{filename}.csv"] = csvutil.csv_bytes(header, rows)
-    settings_rows = [[name, _csv_value(value)] for name, value in data["settings"].items()]
-    files["parametres.csv"] = csvutil.csv_bytes(["Paramètre", "Valeur"], settings_rows)
+    sections = [(key, data[key]) for _, key in CSV_FILES]
+    for name, write in csv_writers(data["settings"], sections):
+        buffer = io.BytesIO()
+        write(buffer)
+        files[name] = buffer.getvalue()
     return files
 
 
+def readme_bytes():
+    return README_TEXT.format(version=FORMAT_VERSION).encode("utf-8")
+
+
+def write_zip(handle, settings, sections):
+    """Archive ZIP des fichiers CSV et d'un fichier LISEZMOI.txt, écrite fichier par fichier dans `handle`."""
+    with zipfile.ZipFile(handle, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("LISEZMOI.txt", readme_bytes())
+        for name, write in csv_writers(settings, sections):
+            with archive.open(name, "w") as member:
+                write(member)
+
+
+def write_zip_export(handle):
+    """Export CSV complet (archive ZIP) lu dans la base et écrit dans `handle`, sans tout garder en mémoire."""
+    with snapshot():
+        write_zip(handle, settings_values(), iter_sections())
+
+
 def build_zip(data):
-    """Archive ZIP des fichiers CSV et d'un fichier LISEZMOI.txt (octets)."""
+    """Archive ZIP des fichiers CSV et d'un fichier LISEZMOI.txt (octets), à partir des données de collect()."""
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("LISEZMOI.txt", README_TEXT.format(version=FORMAT_VERSION).encode("utf-8"))
-        for name, content in build_csv_files(data).items():
-            archive.writestr(name, content)
+    write_zip(buffer, data["settings"], [(key, data[key]) for _, key in CSV_FILES])
     return buffer.getvalue()
 
 

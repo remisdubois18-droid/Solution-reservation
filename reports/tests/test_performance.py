@@ -111,3 +111,25 @@ class PerformanceTests(ReportsTestCase):
         self.assertGreater(len(detail.rows), 50)
         for row in detail.rows:
             self.assertLessEqual(row["booked"], row["offered"])  # le taux ne dépasse jamais 100 %
+
+    def test_remplissage_sur_un_an_compare_chaque_creneau_a_sa_journee_seulement(self):
+        """Constat qualite-code-performance#1 : chaque créneau était comparé à tous les rendez-vous de l'année
+        (16 à 18 s de calcul pour 30 professeurs, un processus du serveur bloqué pendant ce temps)."""
+        from unittest import mock
+
+        from core.services import availability
+
+        teachers = [self.alice, self.bruno, self.admin_teacher()]
+        make_many(teachers, days=365)
+        address = url("report", "remplissage") + "?du=2026-01-01&au=2026-12-31"
+        self.client.get(url("home"))  # premier passage : crée la ligne des paramètres, remplit les caches
+        with (
+            mock.patch.object(availability, "_overlaps", wraps=availability._overlaps) as overlaps,
+            CaptureQueriesContext(connection) as context,
+        ):
+            response = self.client.get(address)
+        self.assertEqual(response.status_code, 200)
+        # Environ 830 créneaux proposés par professeur et par an, et trois rendez-vous par jour : avant, près d'un
+        # million de comparaisons (chaque créneau × chaque rendez-vous de l'année) ; désormais quelques milliers.
+        self.assertLess(overlaps.call_count, 20_000)
+        self.assertLessEqual(len(context), 20)

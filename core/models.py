@@ -526,6 +526,10 @@ class BookingEvent(models.Model):
 
     class Meta:
         ordering = ["at", "id"]
+        # Le récapitulatif des professeurs cherche chaque minute les événements des dernières 24 heures
+        # (notifications.services._recent_changes) : sans index, toute la table était relue, et elle grossit avec les
+        # années (l'historique des rendez-vous anonymisés est gardé).
+        indexes = [models.Index(fields=["at"], name="core_bookingevent_at_idx")]
 
 
 class BulkCancellation(models.Model):
