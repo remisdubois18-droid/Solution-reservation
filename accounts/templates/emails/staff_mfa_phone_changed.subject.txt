@@ -1,0 +1,1 @@
+Votre téléphone de double authentification a été changé · {{ site.organization_name }}

@@ -6,6 +6,8 @@
                     d'échecs et même verrouillage que le code TOTP (accounts.views.mfa_verify).
 - recovery_codes  : page « Codes de secours » de l'agent connecté : nombre de codes restants, nouveaux codes
                     après un code TOTP valable, et affichage UNIQUE des codes générés à l'activation.
+- mfa_change_phone : page « Changer de téléphone » de l'agent connecté (nouveau téléphone ou second téléphone),
+                    après une preuve récente de double authentification ; les codes de secours ne changent pas.
 La page « Connexion avec l'annuaire et un code de secours » est dans accounts/views.py (ldap_recovery_login_view),
 car elle partage tout le déroulé de la page avec le code TOTP.
 Logique des codes : accounts/recovery.py.
@@ -17,7 +19,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from accounts import devices, recovery
+from accounts import devices, recent_proof, recovery, services, totp
 from accounts.authentication import clear_pre_mfa, complete_login, consume_code, lock_minutes_for, safe_next_url
 from accounts.forms import TOO_MANY_ATTEMPTS_MESSAGE, RecoveryCodeForm, TotpCodeForm
 from accounts.views import (
@@ -31,9 +33,11 @@ from accounts.views import (
     _too_many,
     agent_required,
     login_page_for,
+    qr_code_svg,
     recovery_login_message,
 )
 from core import security, timeutils
+from core.models import SiteSettings, StaffUser
 
 BAD_RECOVERY_CODE_MESSAGE = (
     "Ce code de secours n'est pas valable ou a déjà été utilisé. Vérifiez votre saisie\u00a0; chaque code ne sert "
@@ -156,3 +160,131 @@ def recovery_codes(request):
 
 def _status(user):
     return {"remaining": recovery.remaining(user), "has_codes": recovery.has_codes(user)}
+
+
+# ---------------------------------------------------------------------------
+# « Changer de téléphone » (audit ux-agents#6)
+# ---------------------------------------------------------------------------
+
+# Nouveau secret en attente de confirmation : gardé dans la session (chiffrée côté serveur, comme celui de
+# l'activation, core/session_serializer.py), jamais dans un cookie lisible.
+PHONE_SECRET = "phone_change_secret"
+PHONE_SECRET_OWNER = "phone_change_owner"
+PHONE_SECRET_AT = "phone_change_at"
+# Le nouveau code QR reste valable 15 minutes (le temps d'installer l'application et de scanner).
+PHONE_SECRET_SECONDS = 15 * 60
+BAD_NEW_PHONE_CODE_MESSAGE = (
+    "Ce code ne correspond pas au nouveau code QR. Vérifiez que vous avez bien ajouté le compte affiché sur cette "
+    "page dans l'application du nouveau téléphone, puis saisissez le code qu'elle affiche maintenant."
+)
+PHONE_CHANGED_MESSAGE = (
+    "Votre nouveau téléphone est enregistré : utilisez désormais ses codes pour vous connecter. Vos codes de "
+    "secours ne changent pas."
+)
+
+
+def _pending_phone_secret(request, user):
+    """Nouveau secret de cette session pour ce compte, s'il a moins de PHONE_SECRET_SECONDS ; sinon None."""
+    if request.session.get(PHONE_SECRET_OWNER) != user.pk:
+        return None
+    created = request.session.get(PHONE_SECRET_AT)
+    if not isinstance(created, (int, float)) or timeutils.now().timestamp() - created > PHONE_SECRET_SECONDS:
+        return None
+    return request.session.get(PHONE_SECRET) or None
+
+
+def _forget_phone_secret(request):
+    for key in (PHONE_SECRET, PHONE_SECRET_OWNER, PHONE_SECRET_AT):
+        request.session.pop(key, None)
+
+
+def _save_new_phone(user, secret, step):
+    """Enregistre le nouveau secret. Seulement si la double authentification est TOUJOURS active : une
+    réinitialisation par l'administrateur faite pendant ce temps n'est jamais annulée par cette page."""
+    return StaffUser.objects.filter(pk=user.pk, is_active=True, totp_confirmed_at__isnull=False).update(
+        totp_secret=secret, totp_last_step=step, totp_confirmed_at=timeutils.now()
+    )
+
+
+@never_cache
+@sensitive_post_parameters("code")
+@require_http_methods(PAGE_METHODS)
+@agent_required
+def mfa_change_phone(request):
+    """Page « Changer de téléphone » de l'agent connecté (nouveau téléphone, ou un second).
+
+    1. Preuve récente de double authentification (accounts/recent_proof.py) : la connexion de moins de 5 minutes
+       (avec un code de secours si l'ancien téléphone est perdu), sinon le code de l'application actuelle.
+    2. Nouveau code QR et sa clé ; le premier code du nouveau téléphone confirme l'enregistrement.
+    Les codes de secours ne changent pas. L'agent reçoit un e-mail d'information (sans lien), comme pour un mot de
+    passe modifié. Avant cette page, il fallait demander à un administrateur une réinitialisation, qui supprime aussi
+    les codes de secours (et l'administrateur ne peut pas la faire pour son propre compte).
+    """
+    user = request.user
+    template = "accounts/mfa_change_phone.html"
+    context = {"can_enter_code": recent_proof.can_enter_code(user), "minutes": PHONE_SECRET_SECONDS // 60}
+    if not user.has_mfa:
+        # Compte sans code d'application (compte Microsoft dispensé du code) : rien à changer ici.
+        return render(request, template, {**context, "no_app": True})
+
+    proven = recent_proof.is_recent(request)
+    if request.method == "POST" and request.POST.get("etape") == "preuve":
+        form = TotpCodeForm(request.POST)
+        if form.is_valid():
+            result = recent_proof.check_code(request, form.cleaned_data["code"], "phone_change")
+            if result == recent_proof.OK:
+                return redirect("accounts:mfa_change_phone")
+            message = (
+                BAD_CODE_MESSAGE
+                if result == recent_proof.INVALID
+                else "Trop de codes saisis. Patientez un quart d'heure avant de réessayer."
+            )
+            form.add_error("code", message)
+        return render(request, template, {**context, "step": "proof", "form": form})
+
+    secret = _pending_phone_secret(request, user)
+    if secret is None:
+        if not proven:
+            return render(request, template, {**context, "step": "proof", "form": TotpCodeForm()})
+        secret = totp.generate_secret()
+        request.session[PHONE_SECRET] = secret
+        request.session[PHONE_SECRET_OWNER] = user.pk
+        request.session[PHONE_SECRET_AT] = timeutils.now().timestamp()
+
+    form = TotpCodeForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST":
+        if not security.allow(f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS):
+            return _too_many(request, "accounts/too_many.html", {}, "mfa")
+        if form.is_valid():
+            step = totp.verify(secret, form.cleaned_data["code"])
+            if step is not None and _save_new_phone(user, secret, step):
+                _forget_phone_secret(request)
+                security.log_event("mfa_phone_changed", request, user=user)
+                services.notify_phone_changed(user)
+                messages.success(request, PHONE_CHANGED_MESSAGE)
+                return redirect("staff:home")
+            if step is not None:
+                # Double authentification réinitialisée entre-temps par un administrateur : rien n'est enregistré.
+                _forget_phone_secret(request)
+                messages.error(
+                    request,
+                    "Votre double authentification vient d'être réinitialisée par un administrateur : suivez "
+                    "les instructions de l'e-mail qu'il vous a fait envoyer.",
+                )
+                return redirect("staff:home")
+            form.add_error("code", BAD_NEW_PHONE_CODE_MESSAGE)
+    site = SiteSettings.load()
+    uri = totp.provisioning_uri(secret, user.email, site.organization_name)
+    return render(
+        request,
+        template,
+        {
+            **context,
+            "step": "scan",
+            "form": form,
+            "secret_text": totp.format_secret(secret),
+            "secret_raw": secret,
+            "otpauth_uri": uri,
+            "qr_svg": qr_code_svg(uri),
+        },
+    )

@@ -58,10 +58,8 @@
                           <button class="button secondary small-button" type="submit">Renvoyer<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>
                         </form>
                         {% endif %}
-                        <form method="post" action="{% url 'administration:mail_cancel' pk=mail.pk %}">
-                          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                          <button class="button danger-quiet small-button" type="submit">Annuler<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>
-                        </form>
+                        {# Page de confirmation avant l'annulation, définitive (audit ux-agents#4). #}
+                        <a class="button danger-quiet small-button" href="{% url 'administration:mail_cancel' pk=mail.pk %}?suite={{ request.get_full_path|urlencode }}">Annuler l'envoi&hellip;<span class="sr-only"> du message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
                       {% endif %}
                     </div>
                   </td>

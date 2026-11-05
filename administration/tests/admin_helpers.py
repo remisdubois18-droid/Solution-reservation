@@ -42,6 +42,7 @@ CONFIRM_ROUTES = [
     ("user_ldap_link", {"pk": "user"}), ("user_ldap_unlink", {"pk": "user"}),  # annuaire (05-connexion-annuaire.md)
     ("blocklist_delete", {"pk": "blocked"}),
     ("mail_retry_all", {}),
+    ("mail_cancel", {"pk": "mail"}),  # confirmation avant d'annuler un e-mail (audit ux-agents#4)
 ]
 # Actions qui n'acceptent que POST.
 ACTION_ROUTES = [
@@ -56,7 +57,6 @@ ACTION_ROUTES = [
     ("list_item_toggle", {"kind": "instruments", "pk": "instrument"}),
     ("list_item_move", {"kind": "instruments", "pk": "instrument"}),
     ("mail_retry", {"pk": "mail"}),
-    ("mail_cancel", {"pk": "mail"}),
     ("blocklist_import", {}),
 ]
 

@@ -21,6 +21,21 @@
   }
   focusFirstNotice();
 
+  // Menu « Mon compte » de l'espace agents (élément details, qui s'ouvre sans script) : un clic à côté ou la touche
+  // Échap le referme, comme un menu habituel ; Échap rend le focus au bouton du menu.
+  var accountMenu = document.querySelector('details.account-menu');
+  if (accountMenu) {
+    document.addEventListener('click', function (event) {
+      if (accountMenu.open && !accountMenu.contains(event.target)) accountMenu.open = false;
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && accountMenu.open) {
+        accountMenu.open = false;
+        accountMenu.querySelector('summary').focus();
+      }
+    });
+  }
+
   // Fermer un message d'information.
   document.addEventListener('click', function (event) {
     var button = event.target.closest('[data-action="dismiss-notice"]');

@@ -177,6 +177,20 @@ def notify_password_changed(user, request=None):
     mail.enqueue("staff_password_changed", user.email, context, key)
 
 
+def notify_phone_changed(user):
+    """E-mail d'information « le téléphone de votre double authentification a été changé » (page « Changer de
+    téléphone », accounts/views_security.py). Sans lien secret, comme pour un mot de passe modifié : si l'agent n'est
+    pas à l'origine du changement, il le découvre aussitôt et prévient l'administrateur."""
+    context = {
+        "site": SiteSettings.load(),
+        "site_url": settings.RESCO_SITE_URL,
+        "user": user,
+        "changed_at": timeutils.now(),
+    }
+    key = f"staff_mfa_phone_changed:{user.pk}:{secrets.token_hex(6)}"
+    mail.enqueue("staff_mfa_phone_changed", user.email, context, key)
+
+
 def revoke_links(user):
     """Rend inutilisables tous les liens déjà envoyés à l'agent (réinitialisation, invitation, activation).
 

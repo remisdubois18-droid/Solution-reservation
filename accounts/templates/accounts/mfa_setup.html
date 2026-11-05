@@ -26,7 +26,7 @@ que celle affichée), et « Copier la clé » copie la clé sans espaces (accoun
           {% if qr_replaced %}
             <p class="inline-warning" role="note">Ce code QR est nouveau. Si votre application contient déjà un compte «&nbsp;{{ site.organization_name }}&nbsp;» ajouté lors d'un essai précédent qui n'a pas abouti, supprimez-le, puis ajoutez celui-ci&nbsp;: les codes de l'ancien ne fonctionnent pas.</p>
           {% endif %}
-          <p>Dans l'application, choisissez «&nbsp;Ajouter un compte&nbsp;», puis scannez ce code QR.</p>
+          <p>Dans l'application, choisissez «&nbsp;Ajouter un compte&nbsp;», puis scannez ce code QR. Vous voulez un second téléphone de secours&nbsp;? Scannez ce même code avec lui maintenant&nbsp;: les deux donneront les mêmes codes. Plus tard, la page «&nbsp;Changer de téléphone&nbsp;» de l'espace agents permet d'en enregistrer un nouveau.</p>
           <div class="qr-box" role="img" aria-label="Code QR à scanner avec l'application d'authentification">{{ qr_svg }}</div>
           <div class="phone-setup">
             <p><strong>Vous lisez cette page sur votre téléphone&nbsp;?</strong> Touchez le bouton ci-dessous&nbsp;: votre application d'authentification s'ouvre et ajoute le compte. Vous pouvez aussi ouvrir le lien de l'e-mail sur un ordinateur et scanner le code QR.</p>

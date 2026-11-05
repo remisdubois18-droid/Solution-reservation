@@ -27,6 +27,8 @@ urlpatterns = [
     # connexion) ; « codes-de-secours » ne l'est pas : réservée aux agents connectés.
     path("double-authentification/secours", views_security.mfa_recovery, name="mfa_recovery"),
     path("codes-de-secours", views_security.recovery_codes, name="recovery_codes"),
+    # Changer de téléphone (ou en ajouter un second) : agent connecté seulement, comme « codes-de-secours ».
+    path("mon-telephone", views_security.mfa_change_phone, name="mfa_change_phone"),
     # Sessions ouvertes de l'agent connecté (accounts/sessions.py) : réservée aux agents connectés.
     path("mes-sessions", views_sessions.my_sessions, name="my_sessions"),
     # Avertissement avant la déconnexion pour inactivité (resco/js/session.js) : état (sans prolonger), prolongation.

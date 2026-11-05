@@ -10,7 +10,7 @@ en tête de la première page de l'espace agents (accounts.context_processors.pe
       <ol class="recovery-code-list">
         {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
       </ol>
-      <p class="form-note">Vous pourrez en générer de nouveaux à tout moment depuis la page <a href="{% url 'accounts:recovery_codes' %}">Codes de secours</a> (icône en forme de clé, en haut de page).</p>
+      <p class="form-note">Vous pourrez en générer de nouveaux à tout moment depuis la page <a href="{% url 'accounts:recovery_codes' %}">Codes de secours</a> (menu «&nbsp;Mon compte&nbsp;», en haut de page).</p>
     </section>
   {% endif %}
 {% endwith %}

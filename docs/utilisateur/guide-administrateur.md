@@ -80,7 +80,7 @@ Administration → **Paramètres**.
 | Exiger la confirmation par e-mail des réservations en ligne | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
 | Délai de confirmation (minutes) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
 | Déconnexion après inactivité (minutes), section « Sécurité de l'espace agents » | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». Deux minutes avant, une fenêtre le prévient et lui propose « Rester connecté(e) » ; s'il était en train de remplir un formulaire, sa saisie lui est remise après sa reconnexion. À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
-| Sessions simultanées par agent, section « Sécurité de l'espace agents » | 3 (de 1 à 10 ; vide = 3) | Nombre d'appareils sur lesquels un même agent peut être connecté en même temps. À la connexion de trop, la session la plus ancienne est fermée (l'agent n'est jamais empêché de se connecter). Chaque agent voit et ferme ses sessions depuis « Mes sessions » (icône d'écran). 1 = un seul poste à la fois ; à valider avec le RSSI. |
+| Sessions simultanées par agent, section « Sécurité de l'espace agents » | 3 (de 1 à 10 ; vide = 3) | Nombre d'appareils sur lesquels un même agent peut être connecté en même temps. À la connexion de trop, la session la plus ancienne est fermée (l'agent n'est jamais empêché de se connecter). Chaque agent voit et ferme ses sessions depuis « Mon compte → Mes sessions » (en haut à droite). 1 = un seul poste à la fois ; à valider avec le RSSI. |
 
 Cliquez sur **« Enregistrer les paramètres »**. Les changements sont immédiats.
 
@@ -212,7 +212,8 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 | Compte local : la personne a choisi son mot de passe mais n'a pas enregistré son téléphone (ou n'a pas reçu l'e-mail après une réinitialisation) | **Envoyer le lien d'activation** (rubrique « Envoyer le lien d'activation du téléphone ») : elle y saisit son mot de passe, puis scanne le code QR. Elle peut aussi le demander elle-même : après son mot de passe, la page propose « M'envoyer le lien d'activation » |
 | Compte de l'annuaire : la personne n'a pas activé son accès, ou son lien a expiré | **Renvoyer l'e-mail d'activation** |
 | Mot de passe oublié | **Envoyer le lien de mot de passe** (rubrique « Envoyer un lien de réinitialisation du mot de passe » ; vous ne voyez jamais le mot de passe). Comptes locaux seulement : le mot de passe d'un compte de l'annuaire se règle avec la DSI |
-| Téléphone perdu ou changé | **Réinitialiser la double authentification** (confirmation demandée). Supprime aussi ses codes de secours ; de nouveaux sont générés quand elle réactive son téléphone. Compte local : un e-mail « Enregistrez votre téléphone » part aussitôt ; la personne ouvre son lien, saisit son mot de passe et scanne le nouveau code QR (le mot de passe seul ne suffit pas : quelqu'un qui le connaîtrait ne peut pas enregistrer son propre téléphone). Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, sans vous. La fiche indique combien de codes de secours il lui reste |
+| Nouveau téléphone, ou second téléphone de secours | Rien à faire : la personne (vous compris) le fait elle-même depuis **« Mon compte → Changer de téléphone »**, avec le code de son téléphone actuel ; ses codes de secours ne changent pas. Téléphone perdu : elle se connecte avec un code de secours, puis ouvre aussitôt cette page |
+| Téléphone perdu sans code de secours | **Réinitialiser la double authentification** (confirmation demandée). Supprime aussi ses codes de secours ; de nouveaux sont générés quand elle réactive son téléphone. Compte local : un e-mail « Enregistrez votre téléphone » part aussitôt ; la personne ouvre son lien, saisit son mot de passe et scanne le nouveau code QR (le mot de passe seul ne suffit pas : quelqu'un qui le connaîtrait ne peut pas enregistrer son propre téléphone). Téléphone seulement oublié ou en panne : la personne peut se connecter avec un code de secours, sans vous. La fiche indique combien de codes de secours il lui reste |
 | Compte verrouillé après des échecs | **Débloquer le compte** (compte de l'annuaire : **un seul** nouvel essai de mot de passe, §2.6). Le verrouillage ne gêne pas la personne sur un navigateur où elle s'est déjà connectée (« appareil reconnu ») : il a pu être provoqué par quelqu'un d'autre ; regardez le journal (§4) |
 | Faire passer un compte local à l'annuaire, ou corriger un rattachement | **Relier à l'annuaire** ou **Relier de nouveau à l'annuaire** (§2.6) |
 | Compte de l'annuaire dont le mot de passe de session pose problème (expiré, pas d'ordinateur de la collectivité) | **Repasser en compte local** (§2.6) |
@@ -415,7 +416,9 @@ essai peut partir en même temps que le premier : c'est l'essai rendu par le dé
 
 #### Téléphone perdu ou changé
 
-**« Réinitialiser la double authentification »**, comme pour un compte local. Pour un compte de l'annuaire, l'e-mail
+Simple changement de téléphone (l'ancien fonctionne encore), ou téléphone perdu avec un code de secours : la personne
+le fait elle-même, « Mon compte → Changer de téléphone ». Sinon : **« Réinitialiser la double authentification »**,
+comme pour un compte local. Pour un compte de l'annuaire, l'e-mail
 d'activation part **aussitôt** : la personne suit le lien, saisit le mot de passe de sa session, puis enregistre son
 nouveau téléphone. Vérifiez son identité avant de confirmer.
 
@@ -593,10 +596,12 @@ perdre une réservation**, les messages partent dès que le service est rétabli
 - La page d'accueil de l'administration affiche **« E-mails en attente d'envoi »** (dont ceux en retard de plus de
   15 minutes) et **« E-mails en échec »**.
 - Sur chaque message en attente ou en échec, dans la liste comme dans son **détail** : **« Renvoyer »** le fait
-  partir dans la minute (compteur d'essais remis à zéro) ; **« Annuler »** l'abandonne définitivement. Un message déjà
+  partir dans la minute (compteur d'essais remis à zéro) ; **« Annuler l'envoi… »** l'abandonne définitivement,
+  après une page de confirmation (un message annulé ne peut plus être renvoyé ; la page dit comment renvoyer plus
+  tard un lien à la famille ou à l'agent). Un message déjà
   parti ne peut pas être renvoyé : son texte, qui contient des liens personnels, est effacé après l'envoi.
 - **« Renvoyer tous les e-mails en attente et en échec »** (en haut de la liste, après confirmation) : à utiliser
-  une fois le relais d'envoi réparé (essayez d'abord `resco-manage sendtestemail`). Les messages devenus inutiles ou
+  une fois le relais d'envoi réparé (la DSI peut d'abord l'essayer avec `resco-manage sendtestemail`). Les messages devenus inutiles ou
   faux ne partent pas : ils sont annulés automatiquement. C'est le cas d'un rappel, d'une confirmation, d'un avis de
   déplacement ou d'un nouveau lien pour un rendez-vous **passé ou annulé depuis**, d'un message **remplacé par un plus
   récent** sur le même rendez-vous (par exemple l'ancien horaire après un second déplacement), d'un message pour une

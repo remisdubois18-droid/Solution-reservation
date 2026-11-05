@@ -126,13 +126,18 @@ déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur pa
   60 minutes si vous insistez) ou demandez à l'administrateur de vous débloquer. Sur l'ordinateur et le navigateur
   que vous utilisez d'habitude, ce verrouillage ne vous gêne pas : il vise les inconnus (voir §11).
 - **Téléphone oublié ou en panne** : sur la page du code, cliquez sur « Utiliser un code de secours » (§2.6).
-- **Téléphone perdu ou changé** : connectez-vous si besoin avec un code de secours, puis demandez à l'administrateur
+- **Nouveau téléphone, ou un second téléphone de secours** : menu **« Mon compte » → « Changer de téléphone »**.
+  Saisissez le code de votre téléphone actuel, scannez le nouveau code QR (avec les deux appareils si vous en voulez
+  deux), puis saisissez un code du nouveau téléphone. Vos codes de secours ne changent pas ; vous recevez un e-mail
+  d'information.
+- **Téléphone perdu** : connectez-vous avec un code de secours, puis ouvrez aussitôt (dans les 5 minutes) « Mon compte
+  → Changer de téléphone » : aucun autre code n'est demandé. Sans code de secours, demandez à l'administrateur
   de réinitialiser votre double authentification. Vous recevez alors l'e-mail **« Enregistrez votre téléphone pour
   l'espace agents »** : ouvrez son lien, saisissez votre mot de passe, scannez le nouveau code QR ; vous recevez de
   nouveaux codes de secours. Votre mot de passe seul ne suffit pas à enregistrer un téléphone (protection contre
   quelqu'un qui le connaîtrait). Pas d'e-mail ? Connectez-vous avec votre mot de passe : la page vous propose
   **« M'envoyer le lien d'activation »**.
-- **Changer votre mot de passe** : icône du cadenas en haut à droite.
+- **Changer votre mot de passe** : menu **« Mon compte »** en haut à droite, puis « Modifier mon mot de passe ».
 
 ### 2.2 Avec un compte de l'annuaire : la page « Connexion avec l'annuaire »
 
@@ -182,7 +187,7 @@ messagerie). **L'espace agents ne le change pas.**
   passe expiré) : demandez à l'administrateur de vous **repasser en compte local**. Vous recevrez une invitation pour
   choisir un mot de passe propre à l'espace agents (§1.1). Votre application d'authentification reste la même.
 
-L'icône du cadenas (« Modifier mon mot de passe ») n'apparaît pas pour un compte de l'annuaire.
+Le lien « Modifier mon mot de passe » du menu « Mon compte » n'apparaît pas pour un compte de l'annuaire.
 
 ### 2.5 Téléphone perdu ou changé (compte de l'annuaire)
 
@@ -216,13 +221,13 @@ connectez sur un appareil de plus, la session **la plus ancienne** est fermée a
 vous renverra à la page de connexion la prochaine fois que vous l'utiliserez. Vous n'êtes jamais empêché de vous
 connecter.
 
-**Icône d'écran** en haut à droite (« Mes sessions ») : la liste de vos sessions ouvertes, avec la date de
+Menu **« Mon compte »** en haut à droite, puis **« Mes sessions »** : la liste de vos sessions ouvertes, avec la date de
 connexion, la dernière activité, l'appareil (navigateur et système, approximatifs) et une partie de l'adresse
 réseau. « Cette session » désigne l'appareil que vous utilisez.
 
 - **Fermer** une autre session (un poste où vous avez oublié de vous déconnecter, un ancien téléphone) : bouton
   « Fermer » sur sa ligne. Pour fermer toutes les autres d'un coup : « Fermer les autres sessions ».
-- Pour fermer la session en cours, utilisez l'icône de déconnexion, comme d'habitude.
+- Pour fermer la session en cours, utilisez le bouton « Se déconnecter » en haut à droite, comme d'habitude.
 - **Une session que vous ne reconnaissez pas ?** Fermez-la, changez votre mot de passe (compte local) et prévenez
   l'administrateur.
 

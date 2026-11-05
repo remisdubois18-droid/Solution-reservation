@@ -48,8 +48,8 @@
             </li>
             {% endif %}
             <li>
-              <div><strong>Annuler ce message</strong><p>Le message ne sera pas envoyé. Cette action est définitive.</p></div>
-              <form method="post" action="{% url 'administration:mail_cancel' pk=mail.pk %}">{% csrf_token %}<button class="button danger-quiet" type="submit">Annuler l'envoi</button></form>
+              <div><strong>Annuler ce message</strong><p>Le message ne sera pas envoyé. Cette action est définitive. Une confirmation vous sera demandée.</p></div>
+              <a class="button danger-quiet" href="{% url 'administration:mail_cancel' pk=mail.pk %}">Annuler l'envoi&hellip;</a>
             </li>
           </ul>
         </section>

@@ -321,7 +321,8 @@ class RecoveryCodesPageTests(AccountsTestCase):
         self.force_agent_session(self.client)
         response = self.client.get(reverse("staff:agenda"))
         self.assertContains(response, f'href="{CODES_URL}"')
-        self.assertContains(response, 'aria-label="Mes codes de secours"')
+        # Audit ux-agents#10 : le lien a un texte visible (menu « Mon compte ») au lieu d'une icône seule.
+        self.assertContains(response, "<span>Mes codes de secours</span>")
 
     def test_etat_sans_codes_puis_codes_restants(self):
         self.force_agent_session(self.client)

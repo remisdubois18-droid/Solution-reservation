@@ -109,13 +109,14 @@ def log_about(request, kind, target, **detail):
     security.log_event(kind, request, user=target, by=request.user.pk, **detail)
 
 
-def return_url(request, fallback):
+def return_url(request, fallback, source=None):
     """Page où revenir après une action : le champ « next » du formulaire, s'il est sûr, sinon `fallback`.
 
     On n'accepte qu'une adresse de CE site et de l'administration, pour qu'un lien piégé ne puisse pas
-    envoyer l'administrateur ailleurs (redirection ouverte).
+    envoyer l'administrateur ailleurs (redirection ouverte). `source` : autre endroit où lire l'adresse (par
+    exemple le paramètre « suite » d'une page de confirmation ouverte depuis une liste).
     """
-    target = request.POST.get("next", "")
+    target = request.POST.get("next", "") if source is None else source
     allowed = url_has_allowed_host_and_scheme(
         target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
     )
@@ -137,11 +138,24 @@ def paginate(request, queryset):
     return page_obj, params.urlencode()
 
 
-def confirmation_page(request, title, lead, submit_label, cancel_url, points=(), danger=False, code_error=None):
+def confirmation_page(
+    request,
+    title,
+    lead,
+    submit_label,
+    cancel_url,
+    points=(),
+    danger=False,
+    code_error=None,
+    cancel_label="Annuler",
+    next_url="",
+):
     """Page « Êtes-vous sûr ? » : un formulaire POST (avec jeton CSRF) et un lien pour renoncer.
 
     `code_error` (chaîne, éventuellement vide) : l'opération demande une double authentification récente
-    (accounts/recent_proof.py) ; la page ajoute le champ du code, avec ce message d'erreur s'il y en a un."""
+    (accounts/recent_proof.py) ; la page ajoute le champ du code, avec ce message d'erreur s'il y en a un.
+    `cancel_label` : texte du lien pour renoncer (« Annuler » prête à confusion quand l'action est elle-même une
+    annulation). `next_url` : page où revenir après l'action, transmise dans le formulaire (champ « next »)."""
     return page(
         request,
         "administration/admin_confirm.html",
@@ -151,6 +165,8 @@ def confirmation_page(request, title, lead, submit_label, cancel_url, points=(),
         points=points,
         submit_label=submit_label,
         cancel_url=cancel_url,
+        cancel_label=cancel_label,
+        next_url=next_url,
         danger=danger,
         code_needed=code_error is not None,
         code_error=code_error or "",
@@ -1660,6 +1676,7 @@ MAIL_KIND_LABELS = {
     "staff_mfa_activation": "Enregistrement du téléphone d'un agent",
     "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
     "staff_recovery_code_used": "Code de secours utilisé (information de l'agent)",
+    "staff_mfa_phone_changed": "Téléphone de double authentification changé (information de l'agent)",
     "staff_oidc_welcome": "Activation d'un compte Microsoft",
     "teacher_bulk_cancelled": "Annulation en masse (professeur)",
     "family_confirm_request": "Demande de confirmation (famille)",
@@ -1906,21 +1923,63 @@ def mail_retry_all(request):
     )
 
 
+def cancel_hint(email):
+    """Que faire si l'on a besoin plus tard du message annulé (il ne peut plus être renvoyé)."""
+    if email.kind.startswith("family_") and email.booking_id:
+        return (
+            "Si la famille a besoin plus tard de son lien personnel, ouvrez le rendez-vous et choisissez "
+            "«\u00a0Envoyer un nouveau lien\u00a0»\u00a0: elle recevra un e-mail complet et à jour."
+        )
+    if email.kind in ("staff_invitation", "staff_ldap_welcome", "staff_oidc_welcome", "staff_mfa_activation"):
+        return (
+            "Si la personne a besoin plus tard de ce lien, ouvrez son compte dans «\u00a0Comptes\u00a0» et "
+            "renvoyez-le depuis «\u00a0Actions sur ce compte\u00a0»."
+        )
+    if email.kind == "staff_password_reset":
+        return "La personne pourra demander un nouveau lien avec «\u00a0Mot de passe oublié\u00a0»."
+    return ""
+
+
 @administrator_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def mail_cancel(request, pk):
     """Annule un message qui n'est pas parti (en attente ou en échec) : il ne sera jamais envoyé.
 
+    GET : page de confirmation (audit ux-agents#4 : un clic à côté de « Renvoyer » suffisait, sans retour possible,
+    car un message annulé ne peut plus être renvoyé). POST : annulation, comme avant.
     Son texte (données personnelles, lien personnel encore valable) est effacé aussitôt (audit rgpd-donnees#2).
     """
     email = get_object_or_404(OutboundEmail, pk=pk)
-    updated = mail_service.cancel_unsent(OutboundEmail.objects.filter(pk=pk))
-    if updated:
-        log(request, "admin_mail_cancelled", mail=pk, mail_kind=email.kind)
-        messages.success(request, "Le message est annulé\u00a0: il ne sera pas envoyé.")
-    else:
-        messages.error(request, "Seul un message en attente ou en échec peut être annulé.")
-    return redirect(return_url(request, reverse("administration:mail_detail", kwargs={"pk": pk})))
+    detail_url = reverse("administration:mail_detail", kwargs={"pk": pk})
+    if request.method == "POST":
+        updated = mail_service.cancel_unsent(OutboundEmail.objects.filter(pk=pk))
+        if updated:
+            log(request, "admin_mail_cancelled", mail=pk, mail_kind=email.kind)
+            messages.success(request, "Le message est annulé\u00a0: il ne sera pas envoyé.")
+        else:
+            messages.error(request, "Seul un message en attente ou en échec peut être annulé.")
+        return redirect(return_url(request, detail_url))
+    back = return_url(request, detail_url, source=request.GET.get("suite", ""))
+    if email.status not in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED):
+        messages.info(request, "Ce message n'est plus en attente\u00a0: il ne peut plus être annulé.")
+        return redirect(detail_url)
+    hint = cancel_hint(email)
+    return confirmation_page(
+        request,
+        "Annuler l'envoi de ce message\u00a0?",
+        f"«\u00a0{mail_kind_label(email.kind)}\u00a0» ({email.subject}) ne sera jamais envoyé.",
+        "Annuler l'envoi",
+        back,
+        points=[
+            "Cette action est définitive\u00a0: un message annulé ne peut plus être renvoyé.",
+            *([hint] if hint else []),
+            "Pour essayer de l'envoyer de nouveau, choisissez plutôt «\u00a0Garder le message\u00a0», puis "
+            "«\u00a0Renvoyer\u00a0».",
+        ],
+        danger=True,
+        cancel_label="Garder le message",
+        next_url=back,
+    )
 
 
 # ---------------------------------------------------------------------------
