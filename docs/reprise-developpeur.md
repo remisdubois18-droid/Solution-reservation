@@ -70,7 +70,16 @@ une connexion complète) → vue → services → modèles.
   ; la page passe `expected_references` (rendez-vous montrés à l'aperçu), comparés **sous verrou**. Exception voulue
   à la règle de dépendance : `administration/` importe `notifications.services` pour ne pas dupliquer ce service.
 - **Double authentification récente** (`accounts/recent_proof.py`) : preuve de moins de 5 minutes (connexion, quel
-  qu'en soit le second facteur, ou code ressaisi sur la page). À réutiliser pour toute nouvelle opération sensible.
+  qu'en soit le second facteur, ou code ressaisi sur la page). Opérations protégées : pages RGPD, export complet,
+  création ou modification qui donne le rôle Administrateur ou toutes les coordonnées, changement de l'adresse
+  e-mail d'un compte (`user_edit` ; une simple différence de majuscules ne compte pas), réinitialisation de la double
+  authentification, envoi d'un lien à un autre agent : lien de mot de passe, « Renvoyer l'invitation » ou
+  « Renvoyer l'e-mail d'activation » (`user_invite`), lien d'activation du téléphone (`user_phone_activation`).
+  « Annuler l'invitation » ou « Annuler le lien d'activation » (`user_links_cancel`) reste sans code : rien n'est
+  envoyé. Outils : `recent_proof.is_recent`,
+  `recent_proof.verify_posted_code` (code posté avec le formulaire) et `recent_proof.step_up_page` (page
+  « Confirmez que c'est bien vous » qui renvoie le formulaire tel quel, sans JavaScript). À réutiliser pour toute
+  nouvelle opération sensible.
 - **Reçus** (`PrivacyRequest`) : jamais purgés automatiquement ; ni nom ni coordonnée, mais des données pseudonymes
   (numéro de dossier, références).
 ### Durcissement technique (chantier F : CSP sans attribut `style`, sessions simultanées, journal d'erreurs nginx, ZAP)
@@ -122,12 +131,25 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
 - **Codes de secours** (`accounts/recovery.py`, modèle `core.StaffRecoveryCode`) : empreintes HMAC liées au compte,
   consommation par un seul `UPDATE … WHERE used_at IS NULL`. Les échecs passent par `devices.register_failure`, comme
   ceux du code TOTP. Page de l'annuaire : `_ldap_login(…, with_recovery_code=True)` vérifie **et consomme** le code à
-  l'étape F, avant toute liaison. Générés à l'activation (`mfa_setup` → `recovery.issue_on_enrollment`), gardés
-  chiffrés en session puis affichés une fois en tête de la première page (`accounts.context_processors`,
-  `accounts/_pending_recovery_codes.html`).
+  l'étape F, avant toute liaison. Générés à l'activation (`mfa_setup` → `recovery.issue_on_enrollment`) et gardés
+  chiffrés en session ; `mfa_setup` redirige ensuite vers `accounts:recovery_codes?suite=…`, qui les affiche une
+  fois sur une page imprimable seule (bouton « Imprimer les codes », puis « J'ai noté mes codes, continuer » vers
+  la page demandée au départ). En secours, s'ils n'ont pas été vus, ils s'affichent en tête de la première page
+  (`accounts.context_processors`, `accounts/_pending_recovery_codes.html`).
 - **Inactivité** : `complete_login` pose `staff_login_at` et `staff_last_activity` (secondes Unix) ; une session sans
   ces horodatages (ouverte avant la 0.4, ou par `force_login` dans les tests) n'est ni contrôlée ni modifiée. Tout
-  script qui interrogerait le serveur à intervalles réguliers doit envoyer `X-Resco-Automatique: 1`.
+  script qui interrogerait le serveur à intervalles réguliers doit envoyer `X-Resco-Automatique: 1`. Les aides
+  `login` des tests (`administration/tests/admin_helpers.py`, `reports/tests/helpers.py`) posent `staff_login_at`,
+  comme une vraie connexion.
+- **Avertissement avant la déconnexion** (`core/static/resco/js/session.js`, balise `staff_session_timer` de
+  `core/templatetags/resco.py`) : fenêtre deux minutes avant, « Rester connecté(e) » (seul moyen de prolonger :
+  POST sur `accounts:session_extend`). Le temps restant est lu sur `accounts:session_status` avec
+  `X-Resco-Automatique` (ne prolonge rien). La session n'est dite expirée que sur une redirection ou un refus 401 /
+  403 ; une réponse 5xx, un réseau coupé ou une réponse illisible donnent un nouvel essai (10 s, puis doublé jusqu'à
+  60 s, aussitôt à l'événement `online`). « Me reconnecter » garde la saisie (`sessionStorage`, jamais les mots de
+  passe ni les codes), marquée `manual` : elle est remise après la reconnexion, même si la session vivait encore.
+  Un POST arrivé après l'expiration renvoie, après la reconnexion, à la page du `Referer` (même site, sous
+  `/gestion/`), et non à l'adresse de l'envoi (`core/middleware.py`, `_return_path`).
 - **Appareil reconnu** (`accounts/devices.py`) : dans les vues, utilisez `devices.is_locked`,
   `devices.register_failure`, `devices.lock_as_seen_by` et `devices.bypasses_email_limit` au lieu des fonctions de
   `authentication`, dont les signatures sont figées par un test de contrat. Chaque essai avec un cookie valable est
@@ -137,9 +159,33 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
   `accounts.views._pre_mfa_user`) : `start_pre_mfa` garde dans la session la trace de ce que la première étape a
   prouvé (compte, mode de connexion, identifiant épinglé, empreinte du mot de passe, but « connexion »), et chaque page
   de la double authentification la compare au compte relu en base. Au bout d'un lien reçu par e-mail (invitation,
-  activation de l'annuaire ou Microsoft), appelez `mark_pre_mfa_activation(request)` juste après `start_pre_mfa` :
-  c'est le seul cas où un compte de l'annuaire ou Microsoft peut ouvrir `mfa_setup`. Toute nouvelle page de cette
-  étape (comme `mfa_recovery`) doit passer par `_pre_mfa_user`.
+  activation de l'annuaire ou Microsoft, activation du téléphone d'un compte local), appelez
+  `mark_pre_mfa_activation(request)` juste après `start_pre_mfa` : la boîte e-mail est alors prouvée (but
+  « activation », heure `proven_at`). Toute nouvelle page de cette étape (comme `mfa_recovery`) doit passer par
+  `_pre_mfa_user`.
+- **Enregistrer un téléphone exige la boîte e-mail, même pour un compte local**
+  (`accounts.authentication.may_enroll_phone`, appelée par `mfa_setup`) : le mot de passe seul ne suffit pas, sauf
+  pendant `StaffUser.password_enrollment_until` (compte préparé sur le serveur : `createadmin`, 7 jours ;
+  `resetmfa --mot-de-passe-suffit`, 3 jours ; constantes `FIRST_ADMIN_ENROLLMENT_DAYS`, `RESET_ENROLLMENT_DAYS`).
+  Sinon `mfa_setup` affiche la page qui envoie le lien (`_activation_by_email`, 3 envois par heure) ; le lien mène à
+  `accounts:mfa_activation` (`/gestion/invitation/<uid>/<jeton>/telephone/` : mot de passe, puis code QR),
+  envoyé par `services.send_mfa_activation` (e-mail `staff_mfa_activation`). L'étape du code QR dure
+  `ENROLLMENT_SECONDS` (20 minutes), celle du code d'un téléphone déjà enregistré `PRE_MFA_SECONDS` (5 minutes).
+  La clé en cours d'activation et la preuve de la boîte e-mail restent dans le même navigateur, pour le même compte,
+  à la reconnexion (`SESSION_SECRET_OWNER`, `SESSION_ACTIVATION_KEPT`) : le même code QR revient ; jamais sur le
+  compte. `SESSION_SECRET_AT` (heure du tirage de la clé) : seul le navigateur dont la clé a été tirée après une
+  autre affiche « Ce code QR est nouveau ».
+- **Annulation des liens** : `StaffUser.links_revoked_at`, posé par `accounts.services.revoke_links`
+  (`send_invitation` et `send_mfa_activation` l'appellent : un nouvel envoi remplace l'ancien lien ; « Annuler
+  l'invitation » ou « Annuler le lien d'activation » de l'administration ; « je ne suis pas à l'origine de cette
+  demande »). `activation_proof_current(proof, user)` refuse une preuve de la boîte e-mail antérieure à cette date
+  (dans `may_enroll_phone`, `pre_mfa_proof_holds` et la reprise `SESSION_ACTIVATION_KEPT` de `start_pre_mfa`) ;
+  `enroll` n'écrit que si `links_revoked_at` n'a pas changé pendant la requête. Les liens de réinitialisation ne
+  sont pas annulés par une nouvelle demande de mot de passe. Routes de l'administration : `user_links_cancel` et
+  `user_phone_activation` (POST seulement, dans `ACTION_ROUTES` de `administration/tests/admin_helpers.py`).
+- **Jetons** (`accounts/tokens.py`) : `link_token_generator` pour les liens (invitation, réinitialisation, activation),
+  et un second générateur à sel propre, `cancel_token_generator`, pour le lien « je ne suis pas à l'origine de cette
+  demande » : retirer « annuler/ » de ce lien ne donne pas le lien de réinitialisation.
 
 ### Connexion par l'annuaire (LDAP / Active Directory, facultative)
 
@@ -300,6 +346,10 @@ sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/te
   ne part. En `dev`, les e-mails sont écrits dans `var/mail/`.
 - Les tests citent les identifiants d'exigences (`EF-xx`, `ENF-xx`) dans leurs noms ou docstrings : cherchez-les
   avec `grep -rn "EF-13" */tests`.
+- **Scénarios navigateur sans serveur** : `e2e/session.cjs` (avertissement avant la déconnexion). Playwright sert
+  des pages d'essai et simule les réponses (et l'horloge) : aucun serveur Django. Le test
+  `core/tests/test_session_js.py` le lance quand Node, Playwright et Chromium sont installés ; sinon il est ignoré.
+  À la main : `node e2e/session.cjs` (code 0 si tout va bien).
 - Pour reproduire l'intégration continue dans l'environnement exact de production :
   `docker run --rm -it -v "$PWD":/src -w /src debian:trixie bash`, puis les commandes de `.github/workflows/ci.yml`.
 

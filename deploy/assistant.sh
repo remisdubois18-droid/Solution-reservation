@@ -1216,7 +1216,8 @@ Site : https://${REP[DOMAINE]}    Connexion des agents : https://${REP[DOMAINE]}
 Ce qui reste à faire par des personnes (docs/exploitation/installation-pas-a-pas.md, « Après l'installation ») :
   - faire poser SPF, DKIM et DMARC pour le domaine d'envoi (installation.md, §4) ;
   - remplacer le certificat s'il est encore temporaire ;
-  - l'administrateur se connecte, active la double authentification et suit le guide de l'administrateur ;
+  - l'administrateur se connecte dans les 7 jours, active la double authentification et suit le guide de
+    l'administrateur ;
   - faire un essai complet depuis un téléphone (réserver, ouvrir le lien reçu, annuler) ;
   - mettre les clés et les sauvegardes à l'abri, hors du serveur (ci-dessous).
 EOF
