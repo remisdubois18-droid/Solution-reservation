@@ -17,9 +17,10 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from accounts import services as account_services
+from administration.common import TOO_MANY_MAILS, allow_mail_action, page, posted_data
 from administration.decorators import administrator_required
 from administration.forms_admin import OidcLinkForm
-from administration.views_admin import TOO_MANY_MAILS, allow_mail_action, oidc_link_refusal, page, posted_data
+from administration.views_accounts import oidc_link_refusal
 from core.francais import de
 from core.models import StaffUser
 

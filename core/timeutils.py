@@ -73,8 +73,3 @@ def format_day(day, with_year=True):
 
 def format_time(value):
     return to_local(value).strftime("%H:%M")
-
-
-def minutes_of_day(value):
-    local = to_local(value)
-    return local.hour * 60 + local.minute

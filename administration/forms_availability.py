@@ -13,6 +13,7 @@ import datetime as dt
 from django import forms
 
 from core import timeutils
+from core.forms import AccessibleFormMixin
 from core.models import WeeklyAvailability
 
 NBSP = "\u00a0"
@@ -98,60 +99,8 @@ def _single_line(text):
     return " ".join((text or "").split())
 
 
-# ---------------------------------------------------------------------------
-# Accessibilité des formulaires
-# ---------------------------------------------------------------------------
-
-
-class AccessibleFormMixin:
-    """Relie chaque champ à son aide et à son erreur, et prépare le résumé d'erreurs.
-
-    Les identifiants posés ici (`aide-<champ>`, `erreur-<champ>`) sont ceux que
-    administration/availability_field.html donne aux blocs d'aide et d'erreur.
-    """
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._link_fields()
-
-    def full_clean(self):
-        super().full_clean()
-        self._link_fields()
-
-    def add_error(self, field, error):
-        super().add_error(field, error)
-        self._link_fields()
-
-    def _link_fields(self):
-        errors = self._errors or {}
-        for name, field in self.fields.items():
-            html_name = self.add_prefix(name)
-            described_by = []
-            if field.help_text:
-                described_by.append(f"aide-{html_name}")
-            if name in errors:
-                described_by.append(f"erreur-{html_name}")
-                field.widget.attrs["aria-invalid"] = "true"
-            else:
-                field.widget.attrs.pop("aria-invalid", None)
-            if described_by:
-                field.widget.attrs["aria-describedby"] = " ".join(described_by)
-            else:
-                field.widget.attrs.pop("aria-describedby", None)
-
-    def error_list(self):
-        """Erreurs de champ sous la forme [(identifiant du champ, libellé, message), …] pour le résumé."""
-        entries = []
-        for name, messages in self.errors.items():
-            if name not in self.fields:
-                continue
-            for message in messages:
-                entries.append((self[name].auto_id, self.fields[name].label, message))
-        return entries
-
-    def general_errors(self):
-        """Erreurs qui ne concernent pas un champ en particulier."""
-        return list(self.non_field_errors())
+# Accessibilité des formulaires : core.forms.AccessibleFormMixin (une seule copie, importée plus haut et toujours
+# importable d'ici).
 
 
 def date_field(label, required=True, help_text=""):

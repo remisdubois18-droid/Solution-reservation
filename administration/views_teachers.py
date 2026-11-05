@@ -1,0 +1,378 @@
+"""Administration : professeurs (liste, ajout, fiche, ordre, mise en retrait, suppression d'un professeur créé par
+erreur). Règles communes : administration/views_admin.py.
+"""
+
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.db import IntegrityError, transaction
+from django.db.models import Count, ProtectedError, Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
+
+from accounts import services as account_services
+from administration.common import (
+    DEFAULT_COLOR,
+    TOO_MANY_MAILS,
+    Role,
+    allow_mail_action,
+    confirmation_page,
+    log,
+    log_about,
+    move_item,
+    page,
+    posted_data,
+    return_url,
+    safe_color,
+)
+from administration.decorators import administrator_required
+from administration.forms_admin import (
+    EMAIL_TAKEN,
+    RIGHTS_FIELDS,
+    TeacherCreateForm,
+    TeacherForm,
+    account_snapshot,
+    snapshot_changes,
+    teacher_snapshot,
+)
+from administration.views_availability import has_schedule, schedule_annotations
+from core import timeutils
+from core.francais import de
+from core.models import (
+    Booking,
+    OutboundEmail,
+    StaffUser,
+    Teacher,
+)
+from core.services import mail as mail_service
+
+# ---------------------------------------------------------------------------
+# Professeurs
+# ---------------------------------------------------------------------------
+
+
+@administrator_required
+@require_safe
+def teachers(request):
+    now = timeutils.now()
+    upcoming = Q(bookings__starts_at__gte=now) & ~Q(bookings__status=Booking.Status.CANCELLED)
+    teachers_list = list(
+        Teacher.objects.annotate(
+            bookings_total=Count("bookings", distinct=True),
+            bookings_upcoming=Count("bookings", filter=upcoming, distinct=True),
+            accounts_total=Count("accounts", distinct=True),
+            **schedule_annotations(now),
+        ).order_by("position", "display_name")
+    )
+    rows = [
+        {
+            "teacher": teacher,
+            "color": safe_color(teacher.color),
+            "has_schedule": teacher.has_weekly or teacher.has_opening,
+            "is_first": index == 0,
+            "is_last": index == len(teachers_list) - 1,
+        }
+        for index, teacher in enumerate(teachers_list)
+    ]
+    return page(
+        request,
+        "administration/admin_teachers.html",
+        "teachers",
+        "Professeurs",
+        "Pour proposer un nouveau professeur, ajoutez-le ici avec son adresse e-mail (son compte de l'espace agents "
+        "est créé en même temps), définissez ses disponibilités, puis proposez-le aux familles.",
+        rows=rows,
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def teacher_create(request):
+    """Ajout d'un professeur et de son compte (rôle Professeur, invitation par e-mail), enregistrés ensemble."""
+    form = TeacherCreateForm(posted_data(request))
+    if request.method == "POST" and form.is_valid():
+        if not allow_mail_action(request):
+            form.add_error(None, TOO_MANY_MAILS)
+        else:
+            data = form.cleaned_data
+            try:
+                with transaction.atomic():
+                    teacher = form.save(commit=False)
+                    copied = not teacher.notification_email and mail_service.domain_allowed(
+                        data["account_email"], mail_service.notification_domains()
+                    )
+                    if copied:
+                        teacher.notification_email = data["account_email"]  # ses notifications arrivent dans sa boîte
+                    teacher.save()
+                    account = StaffUser.objects.create_user(
+                        email=data["account_email"],
+                        full_name=teacher.display_name,
+                        role=Role.PROFESSOR,
+                        teacher=teacher,
+                        all_teachers=data["account_all_teachers"],
+                        contacts_scope=data["account_contacts"],
+                    )
+                    account_services.send_invitation(account, request)
+            except IntegrityError:
+                # Un autre administrateur vient de créer un compte avec cette adresse.
+                form.add_error("account_email", EMAIL_TAKEN)
+            else:
+                log(request, "admin_teacher_created", teacher=teacher.pk, name=teacher.display_name)
+                rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
+                log_about(request, "admin_user_created", account, **rights)
+                next_step = (
+                    "Il reste à définir ses disponibilités avec le bouton «\u00a0Gérer ses disponibilités\u00a0», "
+                    "pour que des créneaux soient proposés aux familles."
+                    if teacher.active
+                    else "Il reste à définir ses disponibilités avec le bouton «\u00a0Gérer ses disponibilités\u00a0», "
+                    "puis à le proposer aux familles (bouton en haut de la page de ses disponibilités)."
+                )
+                messages.success(
+                    request,
+                    f"{teacher.display_name} est ajouté, avec son compte\u00a0: une invitation est envoyée à "
+                    f"{account.email} pour choisir son mot de passe. {next_step}",
+                )
+                if not teacher.notification_email:
+                    messages.info(
+                        request,
+                        "Son adresse de notification est vide\u00a0: l'adresse du compte n'est pas dans les domaines "
+                        "autorisés (Paramètres). Indiquez-en une ci-dessous, ou laissez le professeur la choisir "
+                        "depuis «\u00a0Mes notifications\u00a0».",
+                    )
+                return redirect("administration:teacher_edit", pk=teacher.pk)
+    return page(
+        request,
+        "administration/admin_teacher_form.html",
+        "teachers",
+        "Ajouter un professeur",
+        form=form,
+        teacher=None,
+        color=DEFAULT_COLOR,
+    )
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def teacher_edit(request, pk):
+    teacher = get_object_or_404(Teacher, pk=pk)  # affichage (voir la remarque de user_edit)
+    form = TeacherForm(posted_data(request), instance=Teacher.objects.get(pk=pk))
+    if request.method == "POST" and form.is_valid():
+        saved = form.save()
+        changes = snapshot_changes(form.before, teacher_snapshot(saved), form.before.keys())
+        if changes:
+            log(request, "admin_teacher_updated", teacher=saved.pk, changes=changes)
+            messages.success(request, f"Les informations {de(saved.display_name)} sont enregistrées.")
+        else:
+            messages.info(request, "Aucune modification à enregistrer.")
+        return redirect("administration:teacher_edit", pk=saved.pk)
+    return page(
+        request,
+        "administration/admin_teacher_form.html",
+        "teachers",
+        f"Professeur\u00a0: {teacher.display_name}",
+        form=form,
+        teacher=teacher,
+        color=safe_color(teacher.color),
+        linked_accounts=[
+            {"account": account, "invited": account.is_active and account.is_invited}
+            for account in teacher.accounts.order_by("full_name")
+        ],
+        new_account_url=reverse("administration:user_create")
+        + "?"
+        + urlencode({"role": Role.PROFESSOR, "teacher": teacher.pk, "nom": teacher.display_name}),
+        notification_block=notification_block(teacher),
+        **teacher_usage(teacher),
+    )
+
+
+def notification_block(teacher):
+    """Pourquoi aucun e-mail ne part vers l'adresse de notification de ce professeur (texte vide si elle sert)."""
+    if not teacher.notification_email:
+        return ""
+    domains = mail_service.notification_domains()
+    if not mail_service.domain_allowed(teacher.notification_email, domains):
+        return (
+            "Aucun e-mail n'est envoyé à ce professeur\u00a0: son adresse de notification n'est pas dans les domaines "
+            f"autorisés. Indiquez une adresse qui se termine par {mail_service.domains_label(domains)}."
+        )
+    if mail_service.teacher_has_left(teacher):
+        return (
+            "Aucun e-mail n'est envoyé à ce professeur\u00a0: son compte Professeur est désactivé. S'il reprend ses "
+            "rendez-vous, réactivez ce compte (section «\u00a0Compte de l'espace agents\u00a0», plus bas, bouton "
+            "«\u00a0Voir le compte\u00a0»)."
+        )
+    return ""
+
+
+def account_never_used(account):
+    """Compte Professeur créé avec le professeur et jamais utilisé : invitation (ou activation) en attente, aucune
+    connexion, aucun téléphone. Seul ce cas permet de supprimer le compte avec le professeur (audit ux-agents#12 :
+    professeur ajouté par erreur, faute de frappe, doublon). Un compte qui a servi se désactive, il ne se supprime
+    jamais (traçabilité)."""
+    return account.role == Role.PROFESSOR and not account_used(account)
+
+
+def account_used(account):
+    """Compte qui a déjà servi : une connexion, un téléphone enregistré, ou plus en attente d'invitation."""
+    return account.last_login is not None or account.has_mfa or not account.is_invited
+
+
+def teacher_usage(teacher):
+    """Ce qui rattache un professeur au reste de l'application (et empêche de le supprimer)."""
+    now = timeutils.now()
+    bookings = teacher.bookings.all()
+    accounts = list(teacher.accounts.order_by("full_name"))
+    return {
+        "bookings_total": bookings.count(),
+        "bookings_upcoming": bookings.filter(starts_at__gte=now).exclude(status=Booking.Status.CANCELLED).count(),
+        "accounts_total": len(accounts),
+        # Comptes jamais utilisés, supprimables avec le professeur (liste vide si l'un d'eux a servi).
+        "unused_accounts": accounts if accounts and all(account_never_used(item) for item in accounts) else [],
+        # Pourquoi un compte associé empêche la suppression (relecture 1 : un compte Gestionnaire ou Lecteur jamais
+        # utilisé était dit « déjà servi ») : "used" si l'un a servi, sinon "role" (compte qui n'est pas Professeur).
+        "account_blocker": account_blocker(accounts),
+    }
+
+
+def account_blocker(accounts):
+    """« used » si un compte associé a déjà servi, « role » si aucun n'a servi mais l'un n'est pas un compte
+    Professeur, « » si tous sont supprimables avec le professeur (ou s'il n'y en a aucun)."""
+    if any(account_used(item) for item in accounts):
+        return "used"
+    if any(item.role != Role.PROFESSOR for item in accounts):
+        return "role"
+    return ""
+
+
+ACCOUNT_BLOCKER_TEXTS = {
+    "used": "un compte associé a déjà servi",
+    "role": "un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime "
+    "avec le professeur)",
+}
+
+
+@administrator_required
+@require_POST
+def teacher_toggle(request, pk):
+    """Désactive (ne plus proposer aux familles) ou réactive un professeur.
+
+    Le champ « active » (« 1 » ou « 0 »), envoyé par les boutons, dit l'état voulu : un double clic ou un second
+    onglet ne défait pas l'action. Sans ce champ (ancien formulaire), l'état est inversé, comme avant."""
+    wanted = request.POST.get("active")
+    with transaction.atomic():
+        teacher = get_object_or_404(Teacher.objects.select_for_update(), pk=pk)
+        teacher.active = (wanted == "1") if wanted in ("0", "1") else not teacher.active
+        teacher.save(update_fields=["active"])
+    log(request, "admin_teacher_activation", teacher=teacher.pk, name=teacher.display_name, active=teacher.active)
+    if teacher.active:
+        text = f"{teacher.display_name} est proposé aux familles."
+        if not has_schedule(teacher):
+            text += " Il n'a encore aucun horaire\u00a0: ajoutez-en depuis «\u00a0Gérer ses disponibilités\u00a0»."
+        messages.success(request, text)
+    else:
+        usage = teacher_usage(teacher)
+        text = f"{teacher.display_name} n'est plus proposé aux familles."
+        if usage["bookings_upcoming"]:
+            text += f" Ses {usage['bookings_upcoming']} rendez-vous à venir sont conservés."
+        if not Teacher.objects.filter(active=True).exists():
+            text += " Attention\u00a0: plus aucun professeur n'est proposé aux familles."
+        messages.success(request, text)
+    return redirect(return_url(request, reverse("administration:teachers")))
+
+
+@administrator_required
+@require_POST
+def teacher_move(request, pk):
+    direction = request.POST.get("direction")
+    if direction not in ("up", "down"):
+        raise Http404
+    move_item(Teacher, pk, direction)
+    log(request, "admin_teacher_reordered", teacher=pk, direction=direction)
+    messages.success(request, "L'ordre d'affichage est modifié.")
+    return redirect(return_url(request, reverse("administration:teachers")))
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def teacher_delete(request, pk):
+    """Suppression définitive : seulement pour un professeur sans rendez-vous, et sans compte associé ou avec un
+    compte jamais utilisé (invitation en attente, aucune connexion), supprimé avec lui (audit ux-agents#12)."""
+    teacher = get_object_or_404(Teacher, pk=pk)
+    edit_url = reverse("administration:teacher_edit", kwargs={"pk": pk})
+    usage = teacher_usage(teacher)
+    if usage["bookings_total"]:
+        messages.error(
+            request,
+            f"{teacher.display_name} a des rendez-vous (passés, à venir ou annulés)\u00a0: il ne peut pas être "
+            "supprimé. Désactivez-le plutôt\u00a0: il ne sera plus proposé aux familles "
+            "et son historique reste intact.",
+        )
+        return redirect(edit_url)
+    accounts = usage["unused_accounts"]
+    if usage["accounts_total"] and not accounts:
+        messages.error(
+            request,
+            f"{teacher.display_name} ne peut pas être supprimé parce qu'"
+            f"{ACCOUNT_BLOCKER_TEXTS.get(usage['account_blocker'], ACCOUNT_BLOCKER_TEXTS['used'])}. Pour ne "
+            "plus proposer ce professeur, décochez «\u00a0Proposé aux familles\u00a0»\u00a0; pour arrêter le "
+            "compte, désactivez-le. Si le compte doit servir à autre chose, changez son rôle ou retirez-lui ce "
+            "professeur associé\u00a0: vous pourrez alors supprimer le professeur.",
+        )
+        return redirect(edit_url)
+    if request.method == "POST":
+        name = teacher.display_name
+        try:
+            with transaction.atomic():
+                locked = Teacher.objects.select_for_update().get(pk=pk)
+                fresh_accounts = list(StaffUser.objects.select_for_update().filter(teacher=locked).order_by("pk"))
+                if {item.pk for item in fresh_accounts} != {item.pk for item in accounts} or not all(
+                    account_never_used(item) for item in fresh_accounts
+                ):
+                    raise ProtectedError("compte utilisé entre-temps", fresh_accounts)
+                for account in fresh_accounts:
+                    # L'invitation (ou l'e-mail d'activation) qui n'est pas encore partie ne partira plus.
+                    mail_service.cancel_unsent(
+                        OutboundEmail.objects.filter(kind__startswith="staff_", to_address__iexact=account.email)
+                    )
+                    log(request, "admin_user_deleted", name=account.full_name, email=account.email, teacher=pk)
+                    account.delete()
+                locked.delete()
+        except ProtectedError:
+            # Un rendez-vous vient d'être pris, ou le compte vient d'être activé, entre la confirmation et le clic.
+            messages.error(
+                request,
+                f"{name} vient de recevoir un rendez-vous, ou son compte vient d'être activé\u00a0: il ne peut plus "
+                "être supprimé. Désactivez-le plutôt.",
+            )
+            return redirect(edit_url)
+        except Teacher.DoesNotExist:
+            messages.info(request, f"{name} a déjà été supprimé.")
+            return redirect("administration:teachers")
+        log(request, "admin_teacher_deleted", teacher=pk, name=name)
+        if accounts:
+            messages.success(
+                request, f"{name} et son compte sont supprimés\u00a0; l'invitation envoyée ne fonctionne plus."
+            )
+        else:
+            messages.success(request, f"{name} est supprimé.")
+        return redirect("administration:teachers")
+    points = ["Ses horaires, ouvertures et fermetures sont supprimés avec lui."]
+    if accounts:
+        emails = ", ".join(item.email for item in accounts)
+        points.append(
+            f"Son compte de l'espace agents ({emails}), jamais utilisé, est supprimé aussi\u00a0: le lien de "
+            "l'invitation déjà envoyée ne fonctionnera plus. Pour un professeur à garder sous un autre nom ou une "
+            "autre adresse, corrigez plutôt sa fiche et son compte."
+        )
+    points.append("Cette action est irréversible. Pour simplement ne plus le proposer, désactivez-le.")
+    return confirmation_page(
+        request,
+        f"Supprimer {teacher.display_name}{' et son compte' if accounts else ''}\u00a0?",
+        "Ce professeur n'a aucun rendez-vous\u00a0: il peut être supprimé définitivement.",
+        "Supprimer définitivement",
+        edit_url,
+        points=points,
+        danger=True,
+    )

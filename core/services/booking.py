@@ -29,17 +29,16 @@ from core.models import (
 )
 from core.services import availability, blocklist, confirmation, mail, tokens
 
+# Socle partagé avec core/services/confirmation.py (une seule copie, sans boucle d'imports). Les noms restent
+# importables d'ici : « from core.services.booking import Actor, BookingError, record_event ».
+from core.services.booking_common import Actor, BookingError, lock_booking, queue_family_email, record_event
+
+# Anciens noms privés, gardés (appels internes de ce module et anciens chemins d'import).
+_lock = lock_booking
+_family_email = queue_family_email
+
 EDITABLE_FIELDS = ("student_last_name", "student_first_name", "instrument", "class_name", "email", "phone")
 CONTACT_FIELDS = ("email", "phone")
-
-
-class BookingError(Exception):
-    code = "invalid"
-    message = "Opération impossible."
-
-    def __init__(self, message=None):
-        super().__init__(message or self.message)
-        self.message = message or self.message
 
 
 class SlotUnavailable(BookingError):
@@ -107,72 +106,16 @@ class StudentInput:
     phone: str = ""
 
 
-@dataclass
-class Actor:
-    """Auteur d'une action, pour l'historique."""
-
-    type: str
-    user: object = None
-    label: str = ""
-
-    @classmethod
-    def family(cls):
-        return cls(BookingEvent.ActorType.FAMILY, None, "Famille (lien personnel)")
-
-    @classmethod
-    def system(cls, label="Système"):
-        return cls(BookingEvent.ActorType.SYSTEM, None, label)
-
-    @classmethod
-    def staff(cls, user):
-        return cls(BookingEvent.ActorType.STAFF, user, user.full_name or user.email)
-
-
-def record_event(booking, actor, action, changes=None):
-    return BookingEvent.objects.create(
-        booking=booking,
-        actor_type=actor.type,
-        actor=actor.user,
-        actor_label=actor.label[:150],
-        action=action,
-        changes=changes or {},
-    )
-
-
 def _constraint_name(error):
     cause = error.__cause__
     diag = getattr(cause, "diag", None)
     return getattr(diag, "constraint_name", "") or ""
 
 
-def _family_email(kind, booking, key_suffix, **extra):
-    """Met en file un e-mail à la famille et retire ceux, plus anciens et pas encore partis, qu'il rend faux.
-
-    Le lien personnel n'est jamais recréé si un agent a révoqué tous les liens (tokens.email_token) : l'e-mail est
-    alors envoyé sans lien et renvoie vers le conservatoire.
-    """
-    token = tokens.email_token(booking)
-    link = tokens.link_url(token) if token else ""
-    context = mail.booking_context(booking, link=link, **extra)
-    email = mail.enqueue(kind, booking.email, context, f"{kind}:{booking.pk}:{key_suffix}", booking=booking)
-    mail.supersede(email)
-    return email
-
-
 def _cancel_pending_reminders(booking):
     mail.cancel(
         OutboundEmail.objects.filter(booking=booking, kind="family_reminder", status=OutboundEmail.Status.PENDING)
     )
-
-
-def _lock(booking_id):
-    # of=("self",) : on ne verrouille que la ligne du rendez-vous, pas celle du professeur.
-    # Sans cela, une annulation (rendez-vous puis professeur) et une fermeture (professeur puis
-    # rendez-vous) pourraient s'attendre mutuellement (interblocage).
-    try:
-        return Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
-    except Booking.DoesNotExist as exc:
-        raise BookingError("Rendez-vous introuvable.") from exc
 
 
 def _check_blocklist(email, actor, message=None):

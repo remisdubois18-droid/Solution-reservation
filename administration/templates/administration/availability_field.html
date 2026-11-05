@@ -1,26 +1,5 @@
 {% comment %}
-Un champ de formulaire : libellé, aide, erreur, champ. À inclure avec `field=form.nom`.
-Les identifiants aide-… / erreur-… sont repris par aria-describedby (voir forms_availability.AccessibleFormMixin).
-{% endcomment %}
-{% if field.field.widget.input_type == "checkbox" %}
-  <div class="field">
-    <div class="checkbox-row"><label for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label></div>
-    {% if field.help_text %}<div class="field-help" id="aide-{{ field.html_name }}">{{ field.help_text }}</div>{% endif %}
-    {% if field.errors %}
-      <ul class="errorlist" id="erreur-{{ field.html_name }}">
-        {% for error in field.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
-      </ul>
-    {% endif %}
-  </div>
-{% else %}
-  <div class="field">
-    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="optional">(facultatif)</span>{% endif %}</label>
-    {% if field.help_text %}<div class="field-help" id="aide-{{ field.html_name }}">{{ field.help_text }}</div>{% endif %}
-    {% if field.errors %}
-      <ul class="errorlist" id="erreur-{{ field.html_name }}">
-        {% for error in field.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
-      </ul>
-    {% endif %}
-    {{ field }}
-  </div>
-{% endif %}
+Un champ de formulaire des disponibilités : libellé, aide, erreur, champ. À inclure avec `field=form.nom`.
+Même présentation que administration/admin_field.html (une seule copie, groupes de cases et boutons radio compris) :
+les identifiants aide-… / erreur-… sont repris par aria-describedby (core.forms.AccessibleFormMixin).
+{% endcomment %}{% include "administration/admin_field.html" %}

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 from django.db.models import Count, Q
 
-from administration.views_admin import event_label
+from administration.views_journal import event_label
 from core import retention, timeutils
 from core.models import (
     Booking,

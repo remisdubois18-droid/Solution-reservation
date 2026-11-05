@@ -40,6 +40,7 @@ from django.db.models.functions import Least
 from core import security, timeutils
 from core.models import Booking, BookingEvent, OutboundEmail
 from core.services import mail, tokens
+from core.services.booking_common import Actor, lock_booking, queue_family_email, record_event
 
 logger = logging.getLogger("resco.notifications")
 
@@ -145,8 +146,6 @@ def outcome_of(booking):
 
 def _expire_locked(booking, now):
     """Annule une réservation en attente DÉJÀ verrouillée dont l'échéance est passée. Personne n'est prévenu."""
-    from core.services.booking import Actor, record_event  # import ici : booking.py importe ce module
-
     booking.status = Booking.Status.CANCELLED
     booking.cancelled_at = now
     booking.cancellation_reason = EXPIRED_REASON
@@ -170,11 +169,9 @@ def confirm(*, booking_id, now=None):
     - Déjà confirmée (double clic) : rien ne change, résultat ALREADY_CONFIRMED ; confirmée puis annulée : CANCELLED
       (aucun message de réussite, la page du rendez-vous explique l'annulation).
     """
-    from core.services.booking import Actor, _family_email, _lock, record_event
-
     now = now or timeutils.now()
     with transaction.atomic():
-        booking = _lock(booking_id)
+        booking = lock_booking(booking_id)
         if booking.status != Booking.Status.PENDING:
             return booking, outcome_of(booking)
         if booking.anonymized_at is not None:
@@ -188,7 +185,7 @@ def confirm(*, booking_id, now=None):
         booking.save(update_fields=["status", "confirmed_at", "version", "updated_at"])
         record_event(booking, Actor.family(), BookingEvent.Action.CONFIRMED)
         cancel_queued_requests(booking)
-        _family_email("family_confirmation", booking, "confirmed")
+        queue_family_email("family_confirmation", booking, "confirmed")
         mail.notify_teacher(booking, "created")
         return booking, CONFIRMED
 
@@ -199,11 +196,9 @@ def expire_if_overdue(*, booking_id, now=None):
     Utilisée quand la famille ouvre son lien après l'échéance : le créneau est libéré avant qu'on lui propose de
     le réserver de nouveau. Ne fait rien si la réservation n'est plus en attente ou si l'échéance n'est pas passée.
     """
-    from core.services.booking import _lock
-
     now = now or timeutils.now()
     with transaction.atomic():
-        booking = _lock(booking_id)
+        booking = lock_booking(booking_id)
         if booking.status == Booking.Status.PENDING and is_overdue(booking, now):
             _expire_locked(booking, now)
         return booking
@@ -216,11 +211,9 @@ def resend_request(*, booking_id, now=None):
     l'échéance est passée ou après MAX_RESENDS nouveaux envois (compte durable, dans l'historique). Les limites
     de débit par adresse IP sont appliquées par la vue.
     """
-    from core.services.booking import Actor, _lock, record_event
-
     now = now or timeutils.now()
     with transaction.atomic():
-        booking = _lock(booking_id)
+        booking = lock_booking(booking_id)
         if booking.status != Booking.Status.PENDING or is_overdue(booking, now) or booking.anonymized_at:
             return False
         if tokens.links_revoked(booking):

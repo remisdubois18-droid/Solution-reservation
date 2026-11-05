@@ -25,6 +25,7 @@ from accounts.authentication import (
     LDAP_UNAVAILABLE,
 )
 from core import timeutils
+from core.forms import AccessibleFormMixin
 
 NBSP = " "
 
@@ -100,53 +101,18 @@ def ldap_attempt_message(attempt):
     return LDAP_ATTEMPT_MESSAGES.get(attempt.outcome, LDAP_OUT_OF_SERVICE_MESSAGE)
 
 
-class AccessibleForm(forms.Form):
-    """Formulaire dont les champs sont reliés à leur aide et à leur erreur (accessibilité)."""
+class AccessibleForm(AccessibleFormMixin, forms.Form):
+    """Formulaire dont les champs sont reliés à leur aide et à leur erreur (accessibilité).
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._link_fields()
+    Le lien entre champ, aide et erreur vient de core.forms (une seule copie pour tout le site). Les identifiants
+    sont ceux de accounts/_field.html (« aide-<champ> », « erreur-<champ> » : ces formulaires n'ont pas de préfixe).
+    Les vues ajoutent parfois une erreur APRÈS la validation (code faux, mot de passe incorrect) : add_error relie
+    alors de nouveau le champ à son message.
+    """
 
-    def full_clean(self):
-        super().full_clean()
-        self._link_fields()
-
-    def add_error(self, field, error):
-        """Les vues ajoutent parfois une erreur APRÈS la validation (code faux, mot de passe incorrect) :
-        il faut alors relier de nouveau le champ à son message."""
-        super().add_error(field, error)
-        self._link_fields()
-
-    def _link_fields(self):
-        """Pose aria-describedby / aria-invalid. Les identifiants sont ceux de accounts/_field.html."""
-        errors = self._errors or {}
-        for name, field in self.fields.items():
-            described_by = []
-            if field.help_text:
-                described_by.append(f"aide-{name}")
-            if name in errors:
-                described_by.append(f"erreur-{name}")
-                field.widget.attrs["aria-invalid"] = "true"
-            else:
-                field.widget.attrs.pop("aria-invalid", None)
-            if described_by:
-                field.widget.attrs["aria-describedby"] = " ".join(described_by)
-            else:
-                field.widget.attrs.pop("aria-describedby", None)
-
-    def error_list(self):
-        """Erreurs de champ sous la forme [(identifiant du champ, libellé, message), …] pour le résumé."""
-        entries = []
-        for name, messages in self.errors.items():
-            if name not in self.fields:
-                continue
-            for message in messages:
-                entries.append((self[name].id_for_label, self.fields[name].label, message))
-        return entries
-
-    def general_errors(self):
-        """Erreurs qui ne concernent pas un champ en particulier (ex. : « Identifiants incorrects »)."""
-        return list(self.non_field_errors())
+    def summary_target(self, bound_field):
+        # Le résumé d'erreurs de ces pages vise l'élément que désigne le libellé (comme avant).
+        return bound_field.id_for_label
 
 
 class LoginForm(AccessibleForm):

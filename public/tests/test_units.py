@@ -11,7 +11,7 @@ from core.models import AvailabilityException, Instrument, SchoolClass, SiteSett
 from core.tests.factories import make_booking, make_teacher, next_weekday
 from public import planning, protection
 from public.forms import BookingForm
-from public.templatetags.public_extras import teacher_style, tel_href
+from public.templatetags.public_extras import tel_href
 
 VALID = {
     "student_last_name": "Dupont",
@@ -322,16 +322,8 @@ class ProtectionTests(TestCase):
 
 
 class TemplateTagTests(SimpleTestCase):
-    def test_couleur_du_professeur(self):
-        teacher = mock.Mock(color="#2c6e49")
-        self.assertEqual(teacher_style(teacher), "--teacher-color:#2c6e49;--teacher-ink:#ffffff")
-        light = mock.Mock(color="#ffe9a8")
-        self.assertEqual(teacher_style(light), "--teacher-color:#ffe9a8;--teacher-ink:#28262a")
-
-    def test_couleur_invalide_remplacee_par_la_couleur_par_defaut(self):
-        for bad in ("", None, "rouge", "#12345", "#1234567", 'red;background:url(x)', '#fff"onload="x', "#ggg000"):
-            style = teacher_style(mock.Mock(color=bad))
-            self.assertTrue(style.startswith("--teacher-color:#76546e;"), (bad, style))
+    # Couleur d'un professeur (contraste, couleur invalide) : core/tests/test_teacher_colors.py, sur la fonction qui
+    # produit la feuille des couleurs (le filtre « teacher_style », inutilisé, a été retiré).
 
     def test_telephone_dans_un_lien(self):
         self.assertEqual(tel_href("04 70 00 00 00"), "0470000000")

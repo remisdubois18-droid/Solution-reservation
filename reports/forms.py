@@ -12,6 +12,7 @@ import json
 from django import forms
 from django.core.validators import MaxValueValidator, MinValueValidator
 
+from core.forms import AccessibleFormMixin as BaseAccessibleFormMixin
 from core.models import Booking, Instrument, SavedReport, SchoolClass, Teacher
 from reports import builder, dimensions, periods
 from reports.standard import GROUPINGS
@@ -33,50 +34,10 @@ CONFIG_TO_FIELD = {
 }
 
 
-class AccessibleFormMixin:
-    """Relie chaque champ à son aide (`aide-…`) et à son erreur (`erreur-…`), et prépare le résumé d'erreurs."""
+class AccessibleFormMixin(BaseAccessibleFormMixin):
+    """Accessibilité des champs (core.forms) ; le résumé des rapports montre aussi les erreurs générales."""
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._link_fields()
-
-    def full_clean(self):
-        super().full_clean()
-        self._link_fields()
-
-    def add_error(self, field, error):
-        super().add_error(field, error)
-        self._link_fields()
-
-    def _link_fields(self):
-        errors = self._errors or {}
-        for name, field in self.fields.items():
-            if field.widget.use_fieldset:
-                continue  # groupes de cases : le <fieldset> du gabarit porte le lien
-            html_name = self.add_prefix(name)
-            described_by = []
-            if field.help_text:
-                described_by.append(f"aide-{html_name}")
-            if name in errors:
-                described_by.append(f"erreur-{html_name}")
-                field.widget.attrs["aria-invalid"] = "true"
-            else:
-                field.widget.attrs.pop("aria-invalid", None)
-            if described_by:
-                field.widget.attrs["aria-describedby"] = " ".join(described_by)
-            else:
-                field.widget.attrs.pop("aria-describedby", None)
-
-    def error_list(self):
-        """[(identifiant du champ, libellé, message), …] pour le résumé d'erreurs ; champ vide = erreur générale."""
-        entries = []
-        for name, messages in self.errors.items():
-            for message in messages:
-                if name in self.fields:
-                    entries.append((self[name].auto_id, self.fields[name].label, message))
-                else:
-                    entries.append(("", "", message))
-        return entries
+    general_errors_in_list = True
 
 
 def visible_teacher_choices(teacher_ids):

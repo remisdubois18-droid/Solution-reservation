@@ -28,9 +28,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from administration.common import confirmation_page, log, page, posted_data
 from administration.decorators import administrator_required
 from administration.forms_admin import AccessibleFormMixin
-from administration.views_admin import confirmation_page, log, page, posted_data
 from core import access_log
 from core.models import BlockedEmail, Booking, BulkCancellation, SiteSettings, StaffUser, Teacher
 from core.services import blocklist

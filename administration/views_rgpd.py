@@ -30,9 +30,10 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from accounts import recent_proof
 from administration import privacy
+from administration.common import page
 from administration.decorators import administrator_required
 from administration.forms_rgpd import AccessForm, AccessLogFilterForm, ErasureForm, SearchForm
-from administration.views_admin import mail_kind_label, page
+from administration.views_mail import mail_kind_label
 from core import access_log, security, timeutils
 from core.models import DataAccessLog, PrivacyRequest, SiteSettings, StaffUser
 from notifications import services
