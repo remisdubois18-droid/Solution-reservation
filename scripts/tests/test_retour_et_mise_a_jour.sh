@@ -187,6 +187,17 @@ run "$REPO/deploy/rollback.sh" 0.4.1
 grep -q "Pour revenir à la version 0.4.0 : sudo $PREFIX/releases/0.4.1/deploy/rollback.sh 0.4.0" "$WORK/out" &&
     ok "message : rollback.sh 0.4.0 (aucune migration annulée)" || fail "message : $(tail -4 "$WORK/out")"
 
+echo "== 7 bis. rollback.sh depuis une version restée sans ses migrations : le message donne upgrade.sh, pas rollback.sh"
+# Situation de « Si c'est déjà arrivé » (mise-a-jour.md) : 0.4.0 en service sur une base sans ses migrations
+# (site en erreur) ; on revient à 0.3.0, qui a le même schéma appliqué : rien à annuler.
+fresh_install 0.4.0 0.3.0
+printf '%s\n' "$PLAN_04_EN_ATTENTE" >"$PREFIX/releases/0.4.0/plan"
+run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -eq 0 && "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.3.0" ]] && ok "retour vers 0.3.0 (même schéma appliqué)" || fail "code $RC $(tail -5 "$WORK/out")"
+! logged "manage.py migrate" && ok "aucune migration annulée" || fail "migration annulée : $(cat "$WORK/log")"
+grep -q "cd /root/resco-0.4.0 && sudo ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.4.0" "$WORK/out" &&
+    ok "pour revenir à 0.4.0, le message donne upgrade.sh (jamais la commande qui laisserait le site en erreur)" || fail "message : $(tail -4 "$WORK/out")"
+
 echo "== 8. upgrade.sh réussie : raccourcis posés sur un serveur qui n'en avait que quatre"
 fresh_install 0.3.0
 mkdir -p "$WORK/sbin"

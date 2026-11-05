@@ -138,6 +138,10 @@ if [[ -n "$PENDING_TARGET" ]]; then
     fi
 fi
 
+# Version que l'on quitte restée sans ses migrations (site en erreur après un retour vers elle par l'ancien script) :
+# pour y revenir plus tard, seul upgrade.sh convient (il applique les migrations) ; le message de fin le dira.
+PENDING_CURRENT="$(pending_migrations "$CURRENT" 2>/dev/null)" || PENDING_CURRENT=""
+
 step "Retour de la version $CURRENT_VERSION vers la version $TARGET_VERSION"
 ask_yes_no "Confirmer le retour à la version $TARGET_VERSION ?" n || die "Opération annulée : rien n'a été modifié."
 
@@ -210,9 +214,10 @@ if wait_health 30 2; then
     # Raccourcis /usr/local/sbin (scripts/lib/release.sh) : ceux que la version remise en service fournit.
     install_shortcuts "$TARGET" || true
     log_info "Retour terminé : la version $TARGET_VERSION est en service."
-    if [[ "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ]]; then
-        # Les migrations de la version quittée viennent d'être annulées : rollback.sh ne sait pas les remettre (il
-        # refuserait, voir l'étape 0) ; c'est le travail de upgrade.sh, depuis l'archive de cette version.
+    if [[ ( "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ) || -n "$PENDING_CURRENT" ]]; then
+        # Les migrations de la version quittée viennent d'être annulées, ou la base ne les a jamais eues : rollback.sh
+        # ne sait pas les appliquer (il refuserait, voir l'étape 0) ; c'est le travail de upgrade.sh, depuis l'archive
+        # de cette version.
         log_info "Pour revenir à la version $CURRENT_VERSION : relancez sa mise à jour depuis le dossier de son archive décompressée"
         log_info "(dossier resco-$CURRENT_VERSION ; avec le guide d'installation : /root/resco-$CURRENT_VERSION) :"
         log_info "    cd /root/resco-$CURRENT_VERSION && sudo ./deploy/upgrade.sh"
