@@ -38,6 +38,13 @@ class ChangePhoneTests(AccountsTestCase):
     def new_secret(self):
         return self.client.session[views_security.PHONE_SECRET]
 
+    def open_scan(self, at=FIXED_TIME):
+        """Étape du code QR ouverte comme l'agent le fait : code de l'application actuelle saisi sur la page."""
+        with clock_at(at):
+            response = self.client.post(PAGE, {"etape": "preuve", "code": code_for(self.user, at=at)})
+        self.assertRedirects(response, PAGE, fetch_redirect_response=False)
+        return self.client.get(PAGE)
+
     def test_adresse_et_nom(self):
         self.assertEqual(reverse("accounts:mfa_change_phone"), PAGE)
 
@@ -51,7 +58,8 @@ class ChangePhoneTests(AccountsTestCase):
         response = self.client.get(PAGE)
         self.assertContains(response, 'name="etape" value="preuve"')
         self.assertContains(response, "Téléphone perdu, cassé ou effacé")
-        self.assertContains(response, "Utiliser un code de secours")
+        self.assertContains(response, 'name="etape" value="secours"')
+        self.assertContains(response, "Continuer avec ce code de secours")
         self.assertNotContains(response, "qr-code")
         self.assertNotIn(views_security.PHONE_SECRET, self.client.session)
 
@@ -93,43 +101,111 @@ class ChangePhoneTests(AccountsTestCase):
         self.assertNotIn("/gestion/invitation/", email.body_text)  # aucun lien secret dans l'e-mail
         self.assertNotIn(views_security.PHONE_SECRET, self.client.session)
 
-    def test_connexion_recente_suffit(self):
-        # Ancien téléphone perdu : l'agent s'est connecté avec un code de secours, puis vient ici.
+    def test_connexion_recente_ne_suffit_pas(self):
+        # Relecture 1 : une session volée juste après la connexion ne doit pas permettre d'enregistrer un autre
+        # téléphone (comme pour régénérer les codes de secours, un code est toujours ressaisi sur la page).
         self.login(recent=True)
         response = self.client.get(PAGE)
+        self.assertContains(response, 'name="etape" value="preuve"')
+        self.assertNotContains(response, "qr-code")
+        self.assertNotIn(views_security.PHONE_SECRET, self.client.session)
+        # Un envoi direct du code du « nouveau téléphone », sans preuve, n'enregistre rien.
+        with clock_at():
+            response = self.client.post(PAGE, {"code": code_for("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")})
+        self.assertContains(response, 'name="etape" value="preuve"')
+        self.assertEqual(StaffUser.objects.get(pk=self.user.pk).totp_secret, self.old_secret)
+
+    def test_telephone_perdu_un_code_de_secours_sur_la_page(self):
+        # Ancien téléphone perdu : un code de secours saisi sur la page, sans se déconnecter.
+        self.login(recent=True)
+        codes = recovery.generate(self.user)
+        before = recovery.remaining(self.user)
+        response = self.client.post(PAGE, {"etape": "secours", "recovery_code": codes[0].lower()})
+        self.assertRedirects(response, PAGE, fetch_redirect_response=False)
+        self.assertEqual(recovery.remaining(self.user), before - 1)
+        self.assertTrue(self.events("recovery_code_used").filter(user=self.user).exists())
+        self.assertTrue(OutboundEmail.objects.filter(kind="staff_recovery_code_used").exists())
+        response = self.client.get(PAGE)
         self.assertContains(response, "qr-code")
-        self.assertNotContains(response, 'name="etape" value="preuve"')
+        secret = self.new_secret()
+        later = FIXED_TIME + 120
+        with clock_at(later):
+            response = self.client.post(PAGE, {"code": code_for(secret, at=later)})
+        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertEqual(StaffUser.objects.get(pk=self.user.pk).totp_secret, secret)
+        # Le code de secours a servi : il ne rouvre pas la page une seconde fois.
+        response = self.client.post(PAGE, {"etape": "secours", "recovery_code": codes[0]})
+        self.assertContains(response, "Ce code de secours n&#x27;est pas valable")
+        self.assertNotIn(views_security.PHONE_SECRET, self.client.session)
+
+    def test_code_de_secours_faux(self):
+        self.login()
+        response = self.client.post(PAGE, {"etape": "secours", "recovery_code": "ABCDE-FGHJK"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "error-summary")
+        self.assertContains(response, 'href="#id_recovery_code"')
+        self.assertContains(response, "Ce code de secours n&#x27;est pas valable")
+        self.assertNotContains(response, "qr-code")
+        self.assertTrue(
+            self.events("privacy_mfa_failed").filter(user=self.user, detail__method="recovery_code").exists()
+        )
+
+    def test_codes_de_secours_limites_comme_les_codes_de_l_application(self):
+        self.login()
+        for _ in range(views_security.recent_proof.ATTEMPTS_LIMIT):
+            self.client.post(PAGE, {"etape": "secours", "recovery_code": "ABCDE-FGHJK"})
+        codes = recovery.generate(self.user)
+        response = self.client.post(PAGE, {"etape": "secours", "recovery_code": codes[0]})
+        self.assertContains(response, "Trop de codes saisis.")
+        self.assertEqual(recovery.remaining(self.user), len(codes))  # refusé sans vérification : rien consommé
+
+    def test_plus_aucun_code_de_secours(self):
+        self.login()
+        recovery.delete_all(self.user)
+        response = self.client.get(PAGE)
+        self.assertContains(response, "Vous n'avez plus de code de secours")
+        self.assertNotContains(response, "Continuer avec ce code de secours")
+        self.assertContains(response, 'name="etape" value="preuve"')  # le téléphone actuel reste utilisable
 
     def test_le_code_qr_ne_change_pas_au_rechargement(self):
-        self.login(recent=True)
-        self.client.get(PAGE)
+        self.login()
+        self.open_scan()
         first = self.new_secret()
         self.client.get(PAGE)
         self.assertEqual(self.new_secret(), first)
 
+    def test_secret_illisible_un_nouveau_code_qr_sans_redemander_de_code(self):
+        self.login()
+        self.open_scan()
+        first = self.new_secret()
+        with override_settings(RESCO_TOTP_KEY="une-autre-cle-du-serveur-assez-longue-0123456789"):
+            response = self.client.get(PAGE)  # clé changée : le secret est oublié, pas l'étape
+            self.assertContains(response, "qr-code")
+            self.assertNotEqual(self.new_secret(), first)
+
     def test_code_du_nouveau_telephone_faux(self):
-        self.login(recent=True)
-        self.client.get(PAGE)
+        self.login()
+        self.open_scan()
         with clock_at():
             response = self.client.post(PAGE, {"code": code_for(self.old_secret)})
         self.assertContains(response, views_security.BAD_NEW_PHONE_CODE_MESSAGE.split(" ")[0][:40])
         self.assertEqual(StaffUser.objects.get(pk=self.user.pk).totp_secret, self.old_secret)
         self.assertFalse(self.events("mfa_phone_changed").exists())
 
-    def test_code_qr_perime_sans_preuve_recente(self):
+    def test_code_qr_perime(self):
         self.login(recent=True)
-        self.client.get(PAGE)
+        self.open_scan()
         session = self.client.session
         session[views_security.PHONE_SECRET_AT] = time.time() - views_security.PHONE_SECRET_SECONDS - 5
-        session[SESSION_LOGIN_AT] = int(time.time()) - 3600
         session.save()
         response = self.client.get(PAGE)
         self.assertContains(response, 'name="etape" value="preuve"')
+        self.assertNotContains(response, "qr-code")
 
     def test_reinitialisation_par_l_administrateur_pendant_l_envoi(self):
         # Réinitialisation faite entre la lecture du compte et l'écriture : l'écriture conditionnelle ne fait rien.
-        self.login(recent=True)
-        self.client.get(PAGE)
+        self.login()
+        self.open_scan()
         secret = self.new_secret()
         real_update = views_security._save_new_phone
 
@@ -137,8 +213,9 @@ class ChangePhoneTests(AccountsTestCase):
             StaffUser.objects.filter(pk=user.pk).update(totp_confirmed_at=None)
             return real_update(user, new_secret, step)
 
-        with clock_at(), mock.patch.object(views_security, "_save_new_phone", reset_then_save):
-            response = self.client.post(PAGE, {"code": code_for(secret)})
+        later = FIXED_TIME + 60
+        with clock_at(later), mock.patch.object(views_security, "_save_new_phone", reset_then_save):
+            response = self.client.post(PAGE, {"code": code_for(secret, at=later)})
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
         fresh = StaffUser.objects.get(pk=self.user.pk)
         self.assertIsNone(fresh.totp_confirmed_at)
@@ -168,8 +245,8 @@ class ChangePhoneTests(AccountsTestCase):
         self.assertNotContains(response, "qr-code")
 
     def test_une_autre_personne_ne_peut_pas_finir_le_changement(self):
-        self.login(recent=True)
-        self.client.get(PAGE)
+        self.login()
+        self.open_scan()
         other = Client()
         self.force_agent_session(other, user=self.make_other())
         response = other.get(PAGE)

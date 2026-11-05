@@ -1,4 +1,5 @@
-"""Secret TOTP en cours d'activation : chiffré aussi dans la table des sessions (relecture C×D).
+"""Secrets TOTP en attente : chiffrés aussi dans la table des sessions (relecture C×D, puis relecture 1 du chantier
+administration pour la page « Changer de téléphone »).
 
 Le secret du téléphone est chiffré en base (core/totp_key.py), et les codes de secours gardés un instant en session
 aussi (accounts/recovery.py). Mais pendant l'activation (page mfa_setup), la session gardait le secret EN CLAIR dans
@@ -14,10 +15,11 @@ from django.core import signing
 from django.test import override_settings
 from django.urls import reverse
 
+from accounts import totp, views_security
 from accounts.authentication import FIRST_ADMIN_ENROLLMENT_DAYS, SESSION_SECRET, open_password_enrollment
-from accounts.tests.helpers import AccountsTestCase, clock_at, code_for, make_invited_user
-from core import totp_key
-from core.session_serializer import PENDING_SECRET_CONTEXT, SessionSerializer
+from accounts.tests.helpers import FIXED_TIME, AccountsTestCase, clock_at, code_for, make_invited_user
+from core import session_serializer, totp_key
+from core.session_serializer import PENDING_SECRET_CONTEXT, PHONE_SECRET_CONTEXT, SessionSerializer
 
 
 def decode_without_any_key(session_data):
@@ -72,6 +74,39 @@ class PendingSecretInSessionTests(AccountsTestCase):
             self.assertEqual(self.client.session["pre_mfa_user_id"], self.invited.pk)
 
 
+class PhoneChangeSecretInSessionTests(AccountsTestCase):
+    """Page « Changer de téléphone » : le nouveau secret (15 minutes en session) n'est jamais lisible en base."""
+
+    def test_le_nouveau_secret_n_est_pas_lisible_dans_la_table_des_sessions(self):
+        self.force_agent_session(self.client)
+        page = reverse("accounts:mfa_change_phone")
+        with clock_at():
+            response = self.client.post(page, {"etape": "preuve", "code": code_for(self.user)})
+        self.assertRedirects(response, page, fetch_redirect_response=False)
+        response = self.client.get(page)  # étape « scan » : code QR et clé affichés
+        self.assertContains(response, "qr-code")
+        secret = self.client.session[views_security.PHONE_SECRET]  # lecture transparente, en clair
+        self.assertEqual(len(secret), 32)
+        self.assertContains(response, secret)  # c'est bien le secret affiché à l'agent
+        stored = Session.objects.get(session_key=self.client.session.session_key).session_data
+        raw = decode_without_any_key(stored)
+        self.assertNotIn(secret, json.dumps(raw))
+        self.assertNotIn(totp.format_secret(secret).replace(" ", ""), json.dumps(raw).replace(" ", ""))
+        self.assertTrue(totp_key.is_encrypted(raw[views_security.PHONE_SECRET]))
+        # Et c'est bien ce secret qui est enregistré avec le premier code du nouveau téléphone.
+        later = FIXED_TIME + 60
+        with clock_at(later):
+            response = self.client.post(page, {"code": code_for(secret, at=later)})
+        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.totp_secret, secret)
+
+    def test_meme_nom_de_cle_dans_core_et_dans_la_page(self):
+        # core n'importe pas accounts : le nom est recopié, ce test garde les deux identiques.
+        self.assertEqual(session_serializer.PHONE_SECRET_KEY, views_security.PHONE_SECRET)
+        self.assertIn(views_security.PHONE_SECRET, session_serializer.ENCRYPTED_KEYS)
+
+
 class SerializerTests(AccountsTestCase):
     def test_aller_retour_et_reste_de_la_session_intact(self):
         serializer = SessionSerializer()
@@ -90,3 +125,26 @@ class SerializerTests(AccountsTestCase):
         encrypted = totp_key.encrypt("JBSWY3DPEHPK3PXP")  # chiffré du champ en base : autre contexte
         with self.assertRaises(ValueError):
             totp_key.decrypt(encrypted, context=PENDING_SECRET_CONTEXT)
+
+    def test_secret_du_changement_de_telephone_chiffre_avec_son_propre_contexte(self):
+        serializer = SessionSerializer()
+        key = views_security.PHONE_SECRET
+        data = serializer.dumps(
+            {key: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", SESSION_SECRET: "KRUGS4ZANFZSAYJA", "autre": 1}
+        )
+        self.assertNotIn(b"JBSWY3DPEHPK3PXP", data)
+        self.assertNotIn(b"KRUGS4ZANFZSAYJA", data)
+        self.assertEqual(
+            serializer.loads(data),
+            {key: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", SESSION_SECRET: "KRUGS4ZANFZSAYJA", "autre": 1},
+        )
+        encrypted = signing.JSONSerializer().loads(data)[key]
+        with self.assertRaises(ValueError):
+            totp_key.decrypt(encrypted, context=PENDING_SECRET_CONTEXT)  # pas recopiable vers l'activation
+        self.assertEqual(totp_key.decrypt(encrypted, context=PHONE_SECRET_CONTEXT), "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")
+
+    def test_ancienne_session_en_clair_le_secret_du_telephone_est_oublie(self):
+        plain = signing.JSONSerializer().dumps(
+            {views_security.PHONE_SECRET: "JBSWY3DPEHPK3PXP", views_security.PHONE_SECRET_OWNER: 4}
+        )
+        self.assertEqual(SessionSerializer().loads(plain), {views_security.PHONE_SECRET_OWNER: 4})

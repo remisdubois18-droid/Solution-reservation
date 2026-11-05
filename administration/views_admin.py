@@ -2369,6 +2369,7 @@ DETAIL_VALUE_LABELS = {
         "oidc_misconfigured": "configuration de la connexion Microsoft fautive",
         "oidc_token_invalid": "jeton de connexion Microsoft refusé",
         "invalid": "code incorrect ou déjà utilisé",
+        "replay": "code déjà utilisé",
         "limited": "trop de codes saisis",
         "enrollment": "activation de la double authentification",
         "regenerated": "nouveaux codes demandés par l'agent",

@@ -107,8 +107,8 @@ Au bout de **8 heures**, à la fermeture du navigateur, ou après **30 minutes s
 choisi par l'administrateur), vous devez vous reconnecter : la page de connexion affiche alors « Votre session a
 expiré par inactivité ». Deux minutes avant, une fenêtre vous prévient : cliquez sur **« Rester connecté(e) »** pour
 continuer. Si la session expire quand même pendant que vous remplissez un formulaire, reconnectez-vous : vous revenez
-sur la page et votre saisie est remise dans le formulaire (vérifiez-la, puis enregistrez). Cliquez sur l'icône de
-déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur partagé.
+sur la page et votre saisie est remise dans le formulaire (vérifiez-la, puis enregistrez). Cliquez sur le bouton
+**« Se déconnecter »** en haut à droite quand vous terminez, surtout sur un ordinateur partagé.
 
 ### 2.1 Avec un compte local
 
@@ -127,12 +127,13 @@ déconnexion en haut à droite quand vous terminez, surtout sur un ordinateur pa
   que vous utilisez d'habitude, ce verrouillage ne vous gêne pas : il vise les inconnus (voir §11).
 - **Téléphone oublié ou en panne** : sur la page du code, cliquez sur « Utiliser un code de secours » (§2.6).
 - **Nouveau téléphone, ou un second téléphone de secours** : menu **« Mon compte » → « Changer de téléphone »**.
-  Saisissez le code de votre téléphone actuel, scannez le nouveau code QR (avec les deux appareils si vous en voulez
-  deux), puis saisissez un code du nouveau téléphone. Vos codes de secours ne changent pas ; vous recevez un e-mail
-  d'information.
-- **Téléphone perdu** : connectez-vous avec un code de secours, puis ouvrez aussitôt (dans les 5 minutes) « Mon compte
-  → Changer de téléphone » : aucun autre code n'est demandé. Sans code de secours, demandez à l'administrateur
-  de réinitialiser votre double authentification. Vous recevez alors l'e-mail **« Enregistrez votre téléphone pour
+  Saisissez le code de votre téléphone actuel (si vous venez de vous connecter, attendez le code suivant), scannez
+  le nouveau code QR (avec les deux appareils si vous en voulez deux), puis saisissez un code du nouveau téléphone.
+  Vos codes de secours ne changent pas ; vous recevez un e-mail d'information.
+- **Téléphone perdu** : connectez-vous avec un code de secours, puis ouvrez « Mon compte → Changer de téléphone » et
+  saisissez un **autre** de vos codes de secours dans le cadre « Téléphone perdu, cassé ou effacé ? » (un code ne
+  sert qu'une fois). Sans code de secours, demandez à l'administrateur de réinitialiser votre double
+  authentification. Vous recevez alors l'e-mail **« Enregistrez votre téléphone pour
   l'espace agents »** : ouvrez son lien, saisissez votre mot de passe, scannez le nouveau code QR ; vous recevez de
   nouveaux codes de secours. Votre mot de passe seul ne suffit pas à enregistrer un téléphone (protection contre
   quelqu'un qui le connaîtrait). Pas d'e-mail ? Connectez-vous avec votre mot de passe : la page vous propose

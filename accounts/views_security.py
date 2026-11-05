@@ -7,7 +7,8 @@
 - recovery_codes  : page « Codes de secours » de l'agent connecté : nombre de codes restants, nouveaux codes
                     après un code TOTP valable, et affichage UNIQUE des codes générés à l'activation.
 - mfa_change_phone : page « Changer de téléphone » de l'agent connecté (nouveau téléphone ou second téléphone),
-                    après une preuve récente de double authentification ; les codes de secours ne changent pas.
+                    après un code saisi sur la page (application actuelle, ou code de secours si le téléphone est
+                    perdu) ; les codes de secours ne changent pas.
 La page « Connexion avec l'annuaire et un code de secours » est dans accounts/views.py (ldap_recovery_login_view),
 car elle partage tout le déroulé de la page avec le code TOTP.
 Logique des codes : accounts/recovery.py.
@@ -166,8 +167,9 @@ def _status(user):
 # « Changer de téléphone » (audit ux-agents#6)
 # ---------------------------------------------------------------------------
 
-# Nouveau secret en attente de confirmation : gardé dans la session (chiffrée côté serveur, comme celui de
-# l'activation, core/session_serializer.py), jamais dans un cookie lisible.
+# Nouveau secret en attente de confirmation : gardé dans la session, jamais dans un cookie lisible. Sa valeur est
+# CHIFFRÉE dans la table des sessions (core/session_serializer.py, clé PHONE_SECRET_KEY, même nom qu'ici), comme le
+# secret de l'activation : une copie de la base ne donne pas le futur secret de l'agent.
 PHONE_SECRET = "phone_change_secret"
 PHONE_SECRET_OWNER = "phone_change_owner"
 PHONE_SECRET_AT = "phone_change_at"
@@ -178,19 +180,43 @@ BAD_NEW_PHONE_CODE_MESSAGE = (
     "page dans l'application du nouveau téléphone, puis saisissez le code qu'elle affiche maintenant."
 )
 PHONE_CHANGED_MESSAGE = (
-    "Votre nouveau téléphone est enregistré : utilisez désormais ses codes pour vous connecter. Vos codes de "
+    "Votre nouveau téléphone est enregistré : utilisez désormais ses codes pour vous connecter. Vos codes de "
     "secours ne changent pas."
 )
+PROOF_LIMITED_MESSAGE = "Trop de codes saisis. Patientez un quart d'heure avant de réessayer."
+
+
+def _phone_change_open(request, user):
+    """Vrai si un code (de l'application ou de secours) a été saisi SUR CETTE PAGE, pour ce compte, il y a moins de
+    PHONE_SECRET_SECONDS. Seule cette preuve ouvre l'étape du code QR : l'âge de la connexion ne suffit pas (une
+    session volée juste après la connexion ne permet pas d'enregistrer un autre téléphone)."""
+    if request.session.get(PHONE_SECRET_OWNER) != user.pk:
+        return False
+    opened = request.session.get(PHONE_SECRET_AT)
+    if not isinstance(opened, (int, float)) or isinstance(opened, bool):
+        return False
+    return 0 <= timeutils.now().timestamp() - opened <= PHONE_SECRET_SECONDS
 
 
 def _pending_phone_secret(request, user):
-    """Nouveau secret de cette session pour ce compte, s'il a moins de PHONE_SECRET_SECONDS ; sinon None."""
-    if request.session.get(PHONE_SECRET_OWNER) != user.pk:
+    """Nouveau secret de cette session pour ce compte, si le changement est ouvert ; sinon None.
+
+    Secret illisible au retour (clé du serveur changée entre-temps : core/session_serializer.py l'oublie) : un nouveau
+    secret est tiré, sans redemander de code ; le délai de 15 minutes ne repart pas de zéro."""
+    if not _phone_change_open(request, user):
         return None
-    created = request.session.get(PHONE_SECRET_AT)
-    if not isinstance(created, (int, float)) or timeutils.now().timestamp() - created > PHONE_SECRET_SECONDS:
-        return None
-    return request.session.get(PHONE_SECRET) or None
+    secret = request.session.get(PHONE_SECRET)
+    if not secret:
+        secret = totp.generate_secret()
+        request.session[PHONE_SECRET] = secret
+    return secret
+
+
+def _open_phone_change(request, user):
+    """Après un code valable saisi sur la page : nouveau secret, gardé (chiffré) dans la session."""
+    request.session[PHONE_SECRET] = totp.generate_secret()
+    request.session[PHONE_SECRET_OWNER] = user.pk
+    request.session[PHONE_SECRET_AT] = timeutils.now().timestamp()
 
 
 def _forget_phone_secret(request):
@@ -206,50 +232,92 @@ def _save_new_phone(user, secret, step):
     )
 
 
+def _check_recovery_proof(request, user, text):
+    """Code de secours saisi sur la page (téléphone perdu). Même budget d'essais que le code de l'application sur les
+    pages d'opérations sensibles (accounts/recent_proof.py) ; le code est consommé, et l'agent reçoit l'e-mail
+    habituel « code de secours utilisé ». Renvoie recent_proof.OK, INVALID ou LIMITED."""
+    if not security.allow(f"recent-proof:{user.pk}", recent_proof.ATTEMPTS_LIMIT, recent_proof.ATTEMPTS_WINDOW):
+        security.log_event(
+            "privacy_mfa_failed",
+            request,
+            user=user,
+            reason=recent_proof.LIMITED,
+            context="phone_change",
+            method="recovery_code",
+        )
+        return recent_proof.LIMITED
+    fresh = StaffUser.objects.filter(pk=user.pk, is_active=True).first()
+    result = recovery.consume(fresh, text) if fresh else recovery.INVALID
+    if result == recovery.OK:
+        recovery.record_use(request, fresh)
+        return recent_proof.OK
+    security.log_event(
+        "privacy_mfa_failed", request, user=user, reason=result, context="phone_change", method="recovery_code"
+    )
+    return recent_proof.INVALID
+
+
+def _proof_page(request, template, context, form=None, recovery_form=None):
+    user = request.user
+    return render(
+        request,
+        template,
+        {
+            **context,
+            "step": "proof",
+            "form": form or TotpCodeForm(),
+            "recovery_form": recovery_form or RecoveryCodeForm(),
+            "recovery_remaining": recovery.remaining(user),
+        },
+    )
+
+
 @never_cache
-@sensitive_post_parameters("code")
+@sensitive_post_parameters("code", "recovery_code")
 @require_http_methods(PAGE_METHODS)
 @agent_required
 def mfa_change_phone(request):
     """Page « Changer de téléphone » de l'agent connecté (nouveau téléphone, ou un second).
 
-    1. Preuve récente de double authentification (accounts/recent_proof.py) : la connexion de moins de 5 minutes
-       (avec un code de secours si l'ancien téléphone est perdu), sinon le code de l'application actuelle.
-    2. Nouveau code QR et sa clé ; le premier code du nouveau téléphone confirme l'enregistrement.
+    1. Un code saisi sur la page, À CHAQUE FOIS : celui de l'application actuelle (consommé, anti-rejeu), ou un code
+       de secours si le téléphone est perdu. Même juste après la connexion : enregistrer un autre téléphone garde
+       l'accès au compte durablement, une session volée ne doit pas suffire (comme pour régénérer les codes de
+       secours). Relecture 1 du chantier administration : avant, une connexion de moins de 5 minutes suffisait.
+    2. Nouveau code QR et sa clé (15 minutes) ; le premier code du nouveau téléphone confirme l'enregistrement.
     Les codes de secours ne changent pas. L'agent reçoit un e-mail d'information (sans lien), comme pour un mot de
     passe modifié. Avant cette page, il fallait demander à un administrateur une réinitialisation, qui supprime aussi
     les codes de secours (et l'administrateur ne peut pas la faire pour son propre compte).
     """
     user = request.user
     template = "accounts/mfa_change_phone.html"
-    context = {"can_enter_code": recent_proof.can_enter_code(user), "minutes": PHONE_SECRET_SECONDS // 60}
+    context = {"minutes": PHONE_SECRET_SECONDS // 60}
     if not user.has_mfa:
         # Compte sans code d'application (compte Microsoft dispensé du code) : rien à changer ici.
         return render(request, template, {**context, "no_app": True})
 
-    proven = recent_proof.is_recent(request)
-    if request.method == "POST" and request.POST.get("etape") == "preuve":
-        form = TotpCodeForm(request.POST)
-        if form.is_valid():
-            result = recent_proof.check_code(request, form.cleaned_data["code"], "phone_change")
+    step = request.POST.get("etape") if request.method == "POST" else None
+    if step in ("preuve", "secours"):
+        form = TotpCodeForm(request.POST) if step == "preuve" else None
+        recovery_form = RecoveryCodeForm(request.POST) if step == "secours" else None
+        bound = form or recovery_form
+        if bound.is_valid():
+            if step == "preuve":
+                result = recent_proof.check_code(request, bound.cleaned_data["code"], "phone_change")
+            else:
+                result = _check_recovery_proof(request, user, bound.cleaned_data["recovery_code"])
             if result == recent_proof.OK:
+                _open_phone_change(request, user)
                 return redirect("accounts:mfa_change_phone")
-            message = (
-                BAD_CODE_MESSAGE
-                if result == recent_proof.INVALID
-                else "Trop de codes saisis. Patientez un quart d'heure avant de réessayer."
-            )
-            form.add_error("code", message)
-        return render(request, template, {**context, "step": "proof", "form": form})
+            if result == recent_proof.LIMITED:
+                message = PROOF_LIMITED_MESSAGE
+            else:
+                message = BAD_CODE_MESSAGE if step == "preuve" else BAD_RECOVERY_CODE_MESSAGE
+            bound.add_error("code" if step == "preuve" else "recovery_code", message)
+        return _proof_page(request, template, context, form=form, recovery_form=recovery_form)
 
     secret = _pending_phone_secret(request, user)
     if secret is None:
-        if not proven:
-            return render(request, template, {**context, "step": "proof", "form": TotpCodeForm()})
-        secret = totp.generate_secret()
-        request.session[PHONE_SECRET] = secret
-        request.session[PHONE_SECRET_OWNER] = user.pk
-        request.session[PHONE_SECRET_AT] = timeutils.now().timestamp()
+        return _proof_page(request, template, context)
 
     form = TotpCodeForm(request.POST if request.method == "POST" else None)
     if request.method == "POST":
@@ -268,7 +336,7 @@ def mfa_change_phone(request):
                 _forget_phone_secret(request)
                 messages.error(
                     request,
-                    "Votre double authentification vient d'être réinitialisée par un administrateur : suivez "
+                    "Votre double authentification vient d'être réinitialisée par un administrateur : suivez "
                     "les instructions de l'e-mail qu'il vous a fait envoyer.",
                 )
                 return redirect("staff:home")

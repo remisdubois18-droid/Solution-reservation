@@ -1,11 +1,12 @@
 {% extends "resco/staff_base.html" %}
 {% comment %}
 Page « Changer de téléphone » de l'agent connecté (accounts/views_security.py, mfa_change_phone ; audit ux-agents#6).
-Étape « proof » : code de l'application actuelle si la dernière double authentification date de plus de 5 minutes.
+Étape « proof » : un code saisi ici à chaque fois (relecture 1 : l'âge de la connexion ne suffit plus), celui de
+l'application actuelle (formulaire « preuve ») ou un code de secours si le téléphone est perdu (formulaire « secours »).
 Étape « scan » : nouveau code QR, sa clé et le bouton pour l'application du téléphone (mêmes éléments que
 accounts/mfa_setup.html, même script accounts.js pour « Copier la clé »), puis le premier code du nouveau téléphone.
 {% endcomment %}
-{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Changer de téléphone{% endblock %}
+{% block title %}{% if form.errors or recovery_form.errors %}Erreur&nbsp;: {% endif %}Changer de téléphone{% endblock %}
 {% block body_class %}accounts-page{% endblock %}
 {% block extra_head %}
   <link rel="stylesheet" href="{% static 'accounts/accounts.css' %}">
@@ -42,18 +43,31 @@ accounts/mfa_setup.html, même script accounts.js pour « Copier la clé »), pu
         </ul>
         <p>Vos codes de secours ne changent pas.</p>
       </section>
-      {% include "accounts/_error_summary.html" %}
+      {% if recovery_form.errors %}{% include "accounts/_error_summary.html" with form=recovery_form %}{% else %}{% include "accounts/_error_summary.html" %}{% endif %}
       <form class="panel panel-padded" method="post" action="{% url 'accounts:mfa_change_phone' %}" novalidate>
         {% csrf_token %}
         <input type="hidden" name="etape" value="preuve">
         <h2>Confirmez que c'est bien vous</h2>
-        <p>Saisissez le code affiché en ce moment par l'application d'authentification de votre téléphone actuel.</p>
+        <p>Saisissez le code affiché en ce moment par l'application d'authentification de votre téléphone actuel. Si vous venez de vous connecter, attendez le code suivant&nbsp;: un code ne sert qu'une fois.</p>
         {% include "accounts/_field.html" with field=form.code %}
         <div class="button-row">
           <button class="button" type="submit">Continuer</button>
           <a class="button secondary" href="{% url 'staff:home' %}">Annuler</a>
         </div>
-        <p class="form-note"><strong>Téléphone perdu, cassé ou effacé&nbsp;?</strong> Déconnectez-vous, puis reconnectez-vous en choisissant «&nbsp;Utiliser un code de secours&nbsp;» à l'étape du code. Revenez ensuite sur cette page dans les 5&nbsp;minutes&nbsp;: vous pourrez enregistrer votre nouveau téléphone sans autre code. Sans code de secours, demandez à un administrateur de réinitialiser votre double authentification.</p>
+      </form>
+      <form class="panel panel-padded" method="post" action="{% url 'accounts:mfa_change_phone' %}" novalidate aria-labelledby="titre-secours">
+        {% csrf_token %}
+        <input type="hidden" name="etape" value="secours">
+        <h2 id="titre-secours">Téléphone perdu, cassé ou effacé&nbsp;?</h2>
+        {% if recovery_remaining %}
+          <p>Saisissez un de vos codes de secours à la place du code de l'application. Ce code ne servira plus&nbsp;; il vous en restera {{ recovery_remaining|add:"-1" }}.</p>
+          {% include "accounts/_field.html" with field=recovery_form.recovery_code %}
+          <div class="button-row">
+            <button class="button secondary" type="submit">Continuer avec ce code de secours</button>
+          </div>
+        {% else %}
+          <p>Vous n'avez plus de code de secours. Demandez à un administrateur de réinitialiser votre double authentification&nbsp;: vous recevrez un e-mail pour enregistrer votre nouveau téléphone.</p>
+        {% endif %}
       </form>
     {% else %}
       {% include "accounts/_error_summary.html" %}
