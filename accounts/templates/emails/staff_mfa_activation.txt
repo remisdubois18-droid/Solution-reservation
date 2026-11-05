@@ -1,13 +1,15 @@
 Bonjour {{ user.full_name }},
 
-Pour vous connecter à l'espace agents du service « {{ site.service_name }} », vous devez enregistrer votre téléphone (double authentification). Ouvrez ce lien (valable 3 jours) :
+{% if origin == "reinitialisation" %}L'administrateur de l'espace agents du service « {{ site.service_name }} » a réinitialisé la double authentification de votre compte (par exemple pour un téléphone perdu ou changé). Pour vous connecter de nouveau, enregistrez votre téléphone : ouvrez ce lien (valable 3 jours) :{% elif origin == "serveur" %}La double authentification de votre compte de l'espace agents du service « {{ site.service_name }} » a été réinitialisée (par exemple pour un téléphone perdu ou changé). Pour vous connecter de nouveau, enregistrez votre téléphone : ouvrez ce lien (valable 3 jours) :{% elif origin == "administrateur" %}L'administrateur de l'espace agents du service « {{ site.service_name }} » vous envoie ce lien pour enregistrer votre téléphone (double authentification), indispensable pour vous connecter. Ouvrez ce lien (valable 3 jours) :{% else %}Vous avez demandé à enregistrer votre téléphone pour vous connecter à l'espace agents du service « {{ site.service_name }} » (double authentification). Ouvrez ce lien (valable 3 jours) :{% endif %}
 {{ link }}
 
-Vous y saisirez votre mot de passe habituel, puis vous scannerez un code QR avec une application d'authentification (par exemple FreeOTP, Aegis, Google Authenticator ou Microsoft Authenticator) : installez-la avant d'ouvrir le lien. Si vous le pouvez, ouvrez le lien sur un ordinateur ; sur votre téléphone, la page propose un bouton qui ajoute le compte directement dans l'application.
+Si la page vous le demande, saisissez votre mot de passe habituel. Vous scannerez ensuite un code QR avec une application d'authentification (par exemple FreeOTP, Aegis, Google Authenticator ou Microsoft Authenticator) : installez-la avant d'ouvrir le lien. Si vous le pouvez, ouvrez le lien sur un ordinateur ; sur votre téléphone, la page propose un bouton qui ajoute le compte directement dans l'application.
 
 Votre identifiant de connexion est votre adresse e-mail : {{ user.email }}
-
+{% if origin == "reinitialisation" or origin == "serveur" or origin == "administrateur" %}
+Vous n'attendiez pas ce message ? N'ouvrez pas ce lien et ne le transférez pas : prévenez l'administrateur de l'espace agents.
+{% else %}
 Vous n'êtes pas à l'origine de cette demande ? N'ouvrez pas ce lien et ne transférez pas ce message. Quelqu'un connaît peut-être votre mot de passe : choisissez-en un nouveau depuis la page « Mot de passe oublié », puis prévenez l'administrateur de l'espace agents.
 {{ site_url }}{% url 'accounts:password_reset_request' %}
-
+{% endif %}
 {% include "emails/_footer.txt" %}

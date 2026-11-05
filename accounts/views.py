@@ -578,7 +578,7 @@ def _activation_by_email(request, user):
                 security.log_event("rate_limited", request, user=user, scope="activation-mail")
             context["limit_message"] = ACTIVATION_MAIL_LIMIT_MESSAGE
             return render(request, template, context, status=429)
-        services.send_mfa_activation(user, request)
+        services.send_mfa_activation(user, request, origin="agent")
         context["sent"] = True
     return render(request, template, context)
 

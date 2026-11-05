@@ -7,7 +7,8 @@ Contrat d'interface (ne pas changer les signatures sans prévenir les autres mod
 - notify_password_changed(user, request=None) : e-mail d'information « votre mot de passe a été modifié »
 - reset_mfa(user, by=None, request=None)  : supprime la double authentification et les codes de secours ;
                                             envoie le lien d'activation du nouveau téléphone
-- send_mfa_activation(user, request=None) : compte local : lien pour enregistrer un téléphone (mot de passe exigé)
+- send_mfa_activation(user, request=None, origin="agent") : compte local : lien pour enregistrer un téléphone
+                                            (mot de passe exigé) ; origin adapte le texte (qui a demandé le lien)
 - unlock(user, by=None, request=None)     : lève un verrouillage après échecs de connexion
 - end_sessions(user, keep_session_key=None) : ferme les sessions ouvertes de l'agent
 
@@ -148,17 +149,29 @@ def send_password_reset(user, request=None):
     security.log_event("password_reset_sent", request, user=user)
 
 
-def send_mfa_activation(user, request=None):
+# Origine d'un e-mail « Enregistrez votre téléphone » : le texte dit qui l'a demandé, pour que l'agent sache s'il
+# l'attendait. Seule la demande faite par l'agent lui-même (bouton « M'envoyer le lien d'activation », après son mot
+# de passe) dit que quelqu'un connaît peut-être le mot de passe : les autres partent d'un administrateur ou du serveur.
+MFA_ACTIVATION_ORIGINS = ("agent", "administrateur", "reinitialisation", "serveur")
+
+
+def send_mfa_activation(user, request=None, origin="agent"):
     """Compte local sans double authentification : lien pour enregistrer un téléphone (accounts.views.mfa_activation).
 
-    Le lien prouve la boîte e-mail ; la page demande en plus le mot de passe. Le mot de passe seul ne suffit plus pour
-    enregistrer un téléphone (accounts.authentication.may_enroll_phone) : sinon, après une réinitialisation de la
-    double authentification, quelqu'un qui connaît le mot de passe enregistrerait le sien avant l'agent.
+    Le lien prouve la boîte e-mail ; la page demande en plus le mot de passe (sauf si ce navigateur vient de le
+    vérifier). Le mot de passe seul ne suffit plus pour enregistrer un téléphone
+    (accounts.authentication.may_enroll_phone) : sinon, après une réinitialisation de la double authentification,
+    quelqu'un qui connaît le mot de passe enregistrerait le sien avant l'agent.
+    `origin` (MFA_ACTIVATION_ORIGINS) adapte le texte : « agent » (bouton de la page « Enregistrer votre téléphone »),
+    « administrateur » (bouton « Envoyer le lien d'activation » de la fiche du compte), « reinitialisation »
+    (double authentification réinitialisée par un administrateur), « serveur » (commande resetmfa).
     Lève ValueError pour un compte qui n'est pas local (son activation passe par send_invitation)."""
     if not user.is_local:
         raise ValueError(NO_LOCAL_PASSWORD)
+    if origin not in MFA_ACTIVATION_ORIGINS:
+        raise ValueError(f"Origine inconnue : {origin}")
     revoke_links(user)  # un nouveau lien remplace l'ancien
-    _send("staff_mfa_activation", user, _link("mfa_activation", user))
+    _send("staff_mfa_activation", user, _link("mfa_activation", user), origin=origin)
     security.log_event("mfa_activation_sent", request, user=user)
 
 
@@ -250,7 +263,7 @@ def reset_mfa(user, by=None, request=None):
         if user.is_local:
             activation = user.is_active
             if activation and user.has_usable_password():
-                send_mfa_activation(user, request)
+                send_mfa_activation(user, request, origin="reinitialisation" if by is not None else "serveur")
             elif activation:
                 send_invitation(user, request)  # pas encore de mot de passe : l'invitation fait les deux
         else:

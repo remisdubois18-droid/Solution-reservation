@@ -34,6 +34,67 @@ from core.models import OutboundEmail, StaffUser
 SETUP = "/gestion/double-authentification/activation"
 
 
+class ActivationEmailOriginTests(AccountsTestCase):
+    """L'e-mail « Enregistrez votre téléphone » dit qui a demandé le lien. Seule la demande de l'agent lui-même
+    (bouton « M'envoyer le lien d'activation », après son mot de passe) avertit que quelqu'un connaît peut-être le
+    mot de passe ; après une réinitialisation faite à sa demande, l'agent n'est plus inquiété à tort."""
+
+    WARNING = "Quelqu'un connaît peut-être votre mot de passe"
+    CALM = "Vous n'attendiez pas ce message ? N'ouvrez pas ce lien"
+
+    def body(self, user):
+        return OutboundEmail.objects.filter(to_address=user.email, kind="staff_mfa_activation").latest("pk").body_text
+
+    def check_common(self, body):
+        # Le mot de passe n'est pas toujours redemandé (lien ouvert dans le navigateur qui vient de le vérifier).
+        self.assertIn("Si la page vous le demande, saisissez votre mot de passe habituel.", body)
+        self.assertNotIn("Vous y saisirez votre mot de passe habituel", body)
+        self.assertIn("/telephone/", body)
+
+    def test_demande_de_l_agent_lui_meme(self):
+        services.reset_mfa(self.user)
+        self.post_password()
+        self.client.post(SETUP, {"action": "envoyer-lien"})
+        body = self.body(self.user)
+        self.check_common(body)
+        self.assertIn("Vous avez demandé à enregistrer votre téléphone", body)
+        self.assertIn(self.WARNING, body)
+        self.assertIn("/gestion/mot-de-passe-oublie", body)
+        self.assertNotIn(self.CALM, body)
+
+    def test_reinitialisation_par_un_administrateur(self):
+        admin = make_agent(role=StaffUser.Role.ADMIN)
+        services.reset_mfa(self.user, by=admin)
+        body = self.body(self.user)
+        self.check_common(body)
+        self.assertIn("L'administrateur de l'espace agents", body)
+        self.assertIn("a réinitialisé la double authentification de votre compte", body)
+        self.assertIn(self.CALM, body)
+        self.assertNotIn(self.WARNING, body)
+
+    def test_commande_du_serveur(self):
+        call_command("resetmfa", "--email", self.user.email, stdout=StringIO())
+        body = self.body(self.user)
+        self.check_common(body)
+        self.assertIn("La double authentification de votre compte", body)
+        self.assertIn("a été réinitialisée", body)
+        self.assertIn(self.CALM, body)
+        self.assertNotIn(self.WARNING, body)
+
+    def test_lien_envoye_par_l_administrateur(self):
+        services.reset_mfa(self.user)
+        services.send_mfa_activation(self.user, origin="administrateur")
+        body = self.body(self.user)
+        self.check_common(body)
+        self.assertIn("vous envoie ce lien pour enregistrer votre téléphone", body)
+        self.assertIn(self.CALM, body)
+        self.assertNotIn(self.WARNING, body)
+
+    def test_origine_inconnue_refusee(self):
+        with self.assertRaises(ValueError):
+            services.send_mfa_activation(self.user, origin="ailleurs")
+
+
 class PhoneActivationTests(AccountsTestCase):
     def setUp(self):
         super().setUp()
@@ -76,7 +137,11 @@ class PhoneActivationTests(AccountsTestCase):
         email = OutboundEmail.objects.get(to_address=user.email)
         self.assertEqual(email.kind, "staff_mfa_activation")
         self.assertIn("/telephone/", email.body_text)
-        self.assertIn("Vous n'êtes pas à l'origine de cette demande ? N'ouvrez pas ce lien", email.body_text)
+        # Réinitialisation lancée sur le serveur (commande resetmfa, sans administrateur) : le texte le dit, sans
+        # laisser croire que quelqu'un connaît le mot de passe.
+        self.assertIn("a été réinitialisée", email.body_text)
+        self.assertIn("Vous n'attendiez pas ce message ? N'ouvrez pas ce lien", email.body_text)
+        self.assertNotIn("Quelqu'un connaît peut-être votre mot de passe", email.body_text)
         self.assertTrue(self.events("mfa_activation_sent").filter(user=user).exists())
 
     def test_parcours_complet_par_le_lien_dans_un_autre_navigateur(self):

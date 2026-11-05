@@ -573,7 +573,7 @@ def user_phone_activation(request, pk):
     elif not allow_mail_action(request):
         messages.error(request, TOO_MANY_MAILS)
     else:
-        account_services.send_mfa_activation(account, request)
+        account_services.send_mfa_activation(account, request, origin="administrateur")
         log_about(request, "admin_phone_activation_sent", account)
         messages.success(
             request,

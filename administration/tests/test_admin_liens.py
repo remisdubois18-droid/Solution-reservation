@@ -77,6 +77,9 @@ class PhoneActivationLinkTests(AdminTestCase):
         email = OutboundEmail.objects.get(to_address=self.agent.email)
         self.assertEqual(email.kind, "staff_mfa_activation")
         self.assertTrue(re.search(r"/gestion/invitation/[^/]+/[^/]+/telephone/", email.body_text))
+        # Envoyé par l'administrateur : le texte le dit, et n'avertit pas d'un mot de passe peut-être connu.
+        self.assertIn("vous envoie ce lien pour enregistrer votre téléphone", email.body_text)
+        self.assertNotIn("Quelqu'un connaît peut-être votre mot de passe", email.body_text)
 
     def test_chaque_bouton_a_un_nom_distinct(self):
         # Lecteur d'écran qui parcourt les boutons : deux « Envoyer le lien » ne disaient pas lequel était lequel.
