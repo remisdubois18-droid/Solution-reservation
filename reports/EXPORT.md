@@ -32,9 +32,12 @@ ne sort donc pas par erreur.
 
 ## Format JSON
 
-Un seul fichier UTF-8. Toutes les dates et heures sont en ISO 8601 avec le décalage horaire de Paris
-(`2026-03-03T14:00:00+01:00`) ; les heures seules (`start_time`) sont au format `HH:MM:SS`. Les liens entre éléments
-se font par identifiant.
+Un seul fichier UTF-8, nommé `rendevo-export-complet_<date-heure>.json` (page web) ou
+`rendevo-export-complet-<date-heure>.json` (ligne de commande). Toutes les dates et heures sont en ISO 8601 avec le
+décalage horaire de Paris (`2026-03-03T14:00:00+01:00`) ; les heures seules (`start_time`) sont au format `HH:MM:SS`.
+Les liens entre éléments se font par identifiant. Chaque élément d'une liste tient sur sa propre ligne : le fichier
+est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume de la base) et reste lisible dans un
+éditeur de texte. La clé `format` garde la valeur `resco-export` (identifiant technique du format, inchangé).
 
 ```json
 {
@@ -83,7 +86,8 @@ exporté : après une reprise des données, il faut le relier de nouveau à l'an
 
 ## Format CSV
 
-Une archive ZIP (page web) ou plusieurs fichiers (ligne de commande), un fichier par type d'élément :
+Une archive ZIP `rendevo-export-complet_<date-heure>_csv.zip` (page web) ou plusieurs fichiers
+`rendevo-export-<date-heure>-<nom>.csv` (ligne de commande), un fichier par type d'élément :
 `professeurs`, `instruments`, `classes`, `comptes-agents`, `horaires-hebdomadaires`, `ouvertures-et-fermetures`,
 `rendez-vous`, `historique`, `rapports-enregistres`, `parametres`, plus un fichier `LISEZMOI`.
 
