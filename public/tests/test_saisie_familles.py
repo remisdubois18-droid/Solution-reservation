@@ -21,7 +21,7 @@ from core.services.booking import (
     correct_family_email,
     family_email_verified,
 )
-from core.validators import check_no_contact_details, check_person_name, clean_phone, suggest_email
+from core.validators import check_no_contact_details, check_person_name, clean_phone, one_line, suggest_email
 from public.forms import BookingForm
 from staff.forms import StudentForm
 
@@ -54,7 +54,14 @@ REAL_NAMES = [
     "Ana Luísa d’Ávila",
     "ジョン・スミス",
     "ג׳ורג׳",
+    # Antiliant (U+200C) et liant (U+200D) entre deux lettres : prénoms persans et indiens.
+    "مهر\u200cانگیز",
+    "نسرین\u200cدخت",
+    "लक्\u200dष्मी",
+    "ශ්\u200dරියානි",
 ]
+# Antiliant ou liant ailleurs qu'entre deux lettres : caractère invisible refusé.
+MISPLACED_JOINERS = ["\u200cDupont", "Dupont\u200d", "Jean \u200cPierre", "Léa\u200c2", "👨\u200d👩", "a\u200c\u200db"]
 # Textes qui n'ont rien d'un nom : liens, adresses, numéros.
 PHISHING = [
     "votre dossier est bloqué. Régularisez sous 24 h : https://paiement.example/regler",
@@ -80,17 +87,37 @@ class NameRuleTests(SimpleTestCase):
                 with self.assertRaises(ValidationError):
                     check_person_name(text)
 
+    def test_antiliant_et_liant_entre_deux_lettres(self):
+        """Le champ d'une ligne et la règle des noms acceptent U+200C et U+200D entre deux lettres, nulle part
+        ailleurs ; un antiliant glissé dans un nom de site ne le cache pas."""
+        for name in REAL_NAMES:
+            with self.subTest(name=name):
+                self.assertEqual(one_line(name), name)
+        for text in MISPLACED_JOINERS:
+            with self.subTest(text=text):
+                with self.assertRaises(ValidationError):
+                    check_person_name(one_line(text))
+        for text in ("exemple.f\u200cr", "Léa paiement.f\u200dr"):
+            with self.subTest(text=text):
+                with self.assertRaises(ValidationError):
+                    check_person_name(one_line(text))
+        with self.assertRaises(ValidationError):
+            check_no_contact_details(one_line("Piano site.c\u200com"))
+
     def test_instrument_et_classe_libres(self):
         for text in ("Piano", "Violon alto", "Saxophone (alto)", "Batterie/percussions", "2C1", "Cycle 2 - 1re année",
                      "Formation musicale 1er cycle", "Trompette en si♭", "Classe de M. Dupont",
                      # Années scolaires et abréviations collées au mot suivant : ni téléphone ni site.
                      "FM 1C3 (2025-2026)", "Classe 2024/2025 3e cycle", "Classe 2025-26 groupe 3", "Fl.traversière",
-                     "Prof.Durand", "CM1.CM2", "Groupe A.B", "Chant lyr./jazz", "Orch. à cordes", "Guitare élec."):
+                     "Prof.Durand", "CM1.CM2", "Groupe A.B", "Chant lyr./jazz", "Orch. à cordes", "Guitare élec.",
+                     # Année scolaire séparée par une espace (deux années qui se suivent).
+                     "Classe 2025 2026 6e", "Saison 2025 26 groupe 3"):
             with self.subTest(text=text):
                 self.assertEqual(check_no_contact_details(text), text)
         for text in ("https://x.example", "www.site.fr", "voir site.com/page", "a@b.fr", "06 12 34 56 78",
                      "+33 6 12 34 56 78", "0612345678", "bit.ly/xyz", "exemple.FR", "paiement.example/regler",
-                     "Saison 2025/2026 0612345678"):
+                     "Saison 2025/2026 0612345678", "Classe 2025 2026 0612345678", "Appelez 06 1980 2010",
+                     "06 2025 2027 12"):
             with self.subTest(text=text):
                 with self.assertRaises(ValidationError):
                     check_no_contact_details(text)

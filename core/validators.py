@@ -24,6 +24,32 @@ from django.core.exceptions import ValidationError
 # de mise en forme invisibles (espace de largeur nulle…), séparateurs de ligne et caractères non attribués.
 FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
 
+# Antiliant et liant sans chasse (U+200C, U+200D) : invisibles (catégorie « Cf »), mais indispensables à l'écriture
+# de nombreux prénoms persans ou indiens (le prénom persan « Mehrangiz » s'écrit avec un antiliant entre « مهر » et
+# « انگیز »). Acceptés seulement entre deux lettres (ou signes diacritiques) ; ailleurs, ils sont refusés comme les
+# autres caractères invisibles. Les contrôles de liens et de numéros les ignorent : « site.f », U+200C, « r » est vu
+# comme « site.fr ».
+JOINERS = "\u200c\u200d"
+
+
+def _is_letter(char):
+    return unicodedata.category(char)[0] in "LM"
+
+
+def _joiner_allowed(text, index):
+    """Vrai si text[index] est un antiliant ou un liant placé entre deux lettres."""
+    return (
+        text[index] in JOINERS
+        and 0 < index < len(text) - 1
+        and _is_letter(text[index - 1])
+        and _is_letter(text[index + 1])
+    )
+
+
+def _without_joiners(text):
+    return text.translate({ord(char): None for char in JOINERS})
+
+
 # Un tableur interprète une cellule qui commence par l'un de ces signes comme une formule. Aucun nom, instrument ou
 # classe légitime n'y ressemble : on les refuse pour protéger les agents qui exporteront les données (EF-22).
 FORMULA_STARTS = "=+-@"
@@ -58,8 +84,9 @@ WEB_ENDINGS = (
     "site", "online", "shop", "store", "link", "click", "live", "zip", "mov", "page", "club", "icu", "buzz", "cloud",
     "tech", "pro", "vip", "win", "mobi", "email", "bzh", "paris", "alsace", "corsica",
 )
-# Année scolaire (« 2025-2026 », « 2024/2025 », « 2025-26 ») : ses chiffres ne comptent pas pour un téléphone.
-SCHOOL_YEAR = re.compile(r"\b(?:19|20)\d\d\s*[-/–]\s*(?:(?:19|20)\d\d|\d\d)\b")
+# Année scolaire (« 2025-2026 », « 2024/2025 », « 2025-26 », ou deux années qui se suivent séparées par une espace :
+# « 2025 2026 », « 2025 26 ») : ses chiffres ne comptent pas pour un téléphone (voir _without_school_years).
+SCHOOL_YEAR = re.compile(r"\b((?:19|20)\d\d)(\s*[-/–]\s*|\s+)((?:19|20)\d\d|\d\d)\b")
 CONTACT_LIKE = (
     re.compile(r"://|\bwww\s*\.", re.IGNORECASE),
     re.compile(r"@"),
@@ -74,7 +101,10 @@ def one_line(value, *, allow_formula_start=False):
     """Texte d'une ligne : refuse les caractères de contrôle, ramène les espaces multiples à une seule."""
     if not value:
         return value
-    if any(unicodedata.category(char) in FORBIDDEN_CATEGORIES for char in value):
+    if any(
+        unicodedata.category(char) in FORBIDDEN_CATEGORIES and not _joiner_allowed(value, index)
+        for index, char in enumerate(value)
+    ):
         raise ValidationError("Ce champ contient un caractère non autorisé.", code="forbidden_character")
     # Les espaces multiples (et les espaces insécables) deviennent une seule espace.
     text = " ".join(value.split())
@@ -99,20 +129,36 @@ def check_person_name(text):
     """Nom ou prénom de l'élève saisi par une famille : lettres de toutes les langues et signes d'un nom seulement."""
     if not text:
         return text
-    for char in text:
-        if char in NAME_SIGNS or unicodedata.category(char)[0] in "LM":
+    for index, char in enumerate(text):
+        if char in NAME_SIGNS or _is_letter(char) or _joiner_allowed(text, index):
             continue
         raise ValidationError(NAME_ERROR, code="name_characters")
-    if NAME_DOMAIN_LIKE.search(text):
+    if NAME_DOMAIN_LIKE.search(_without_joiners(text)):
         raise ValidationError(NAME_DOMAIN_ERROR, code="name_domain")
     return text
+
+
+def _without_school_years(text):
+    """Retire les années scolaires du texte avant de chercher un numéro de téléphone.
+
+    Avec un tiret ou une barre, comme avant, toute paire d'années ; séparées par une simple espace, seulement deux
+    années qui se suivent (« 2025 2026 », « 2025 26 ») : « 06 1980 2010 » reste un numéro."""
+
+    def replace(match):
+        first, separator, second = match.groups()
+        if separator.strip():
+            return " "
+        following = (int(first) + 1) % (10000 if len(second) == 4 else 100)
+        return " " if int(second) == following else match.group(0)
+
+    return SCHOOL_YEAR.sub(replace, text)
 
 
 def check_no_contact_details(text):
     """Texte libre recopié dans les e-mails (instrument, classe) : ni lien, ni adresse e-mail, ni téléphone."""
     if not text:
         return text
-    checked = SCHOOL_YEAR.sub(" ", text)
+    checked = _without_school_years(_without_joiners(text))
     if any(pattern.search(checked) for pattern in CONTACT_LIKE):
         raise ValidationError(CONTACT_ERROR, code="contact_details")
     return text
