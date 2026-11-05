@@ -193,7 +193,8 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
 - **Annulation des liens** : `StaffUser.links_revoked_at`, posé par `accounts.services.revoke_links`
   (`send_invitation` et `send_mfa_activation` l'appellent : un nouvel envoi remplace l'ancien lien ; « Annuler
   l'invitation » ou « Annuler le lien d'activation » de l'administration ; « je ne suis pas à l'origine de cette
-  demande »). `activation_proof_current(proof, user)` refuse une preuve de la boîte e-mail antérieure à cette date
+  demande » ; changement réel de l'adresse e-mail dans `user_edit`, dans la même transaction, une simple différence
+  de majuscules ne comptant pas). `activation_proof_current(proof, user)` refuse une preuve de la boîte e-mail antérieure à cette date
   (dans `may_enroll_phone`, `pre_mfa_proof_holds` et la reprise `SESSION_ACTIVATION_KEPT` de `start_pre_mfa`) ;
   `enroll` n'écrit que si `links_revoked_at` n'a pas changé pendant la requête. Les liens de réinitialisation ne
   sont pas annulés par une nouvelle demande de mot de passe. Routes de l'administration : `user_links_cancel` et

@@ -373,6 +373,11 @@ def user_edit(request, pk):
         try:
             with transaction.atomic():
                 saved = form.save()
+                if email_changes:
+                    # Les liens déjà envoyés à l'ancienne adresse meurent avec elle (le jeton contient l'adresse) ;
+                    # une activation commencée par le mauvais destinataire s'arrête aussi (preuve de la boîte
+                    # e-mail antérieure à cette date : accounts.authentication.activation_proof_current).
+                    account_services.revoke_links(saved)
         except GuardError as error:
             form.add_error("role", str(error))
         except IntegrityError:
@@ -381,7 +386,21 @@ def user_edit(request, pk):
                 raise
         else:
             if record_account_changes(request, saved, form.before, account_snapshot(saved)):
-                messages.success(request, f"Les modifications du compte {de(saved.full_name)} sont enregistrées.")
+                text = f"Les modifications du compte {de(saved.full_name)} sont enregistrées."
+                actions = account_actions(saved, request.user, timeutils.now())
+                if email_changes and (actions["can_invite"] or actions["can_send_phone_activation"]):
+                    # Activation pas finie : sans nouvel envoi, la personne n'aurait aucun lien valable.
+                    if not actions["can_invite"]:
+                        button = "Envoyer le lien d'activation"
+                    elif saved.is_local:
+                        button = "Renvoyer l'invitation"
+                    else:
+                        button = "Renvoyer l'e-mail d'activation"
+                    text += (
+                        " Les liens envoyés à l'ancienne adresse ne fonctionnent plus\u00a0: cliquez sur "
+                        f"«\u00a0{button}\u00a0» plus bas pour en envoyer un à la nouvelle adresse."
+                    )
+                messages.success(request, text)
             else:
                 messages.info(request, "Aucune modification à enregistrer.")
             return redirect("administration:user_edit", pk=saved.pk)

@@ -235,6 +235,49 @@ class CancelledActivationTests(AccountsTestCase):
         services.send_mfa_activation(self.user)  # nouvel envoi : l'ancien lien et ce qu'il a ouvert ne valent plus
         self.assertNotContains(self.other.get(SETUP), "qr-code")
 
+    def test_changement_d_adresse_arrete_l_activation_commencee(self):
+        """L'administrateur corrige l'adresse du compte (lien parti chez un homonyme) : l'activation que le mauvais
+        destinataire avait commencée s'arrête, comme avec « Annuler le lien d'activation ». Une simple différence de
+        majuscules désigne la même boîte : elle n'arrête rien."""
+        from accounts.tests.helpers import messages_of
+
+        admin = make_agent(role=StaffUser.Role.ADMIN)
+        client = self.force_agent_session(Client(), admin)
+        session = client.session
+        session["staff_login_at"] = int(timezone.now().timestamp())  # connexion récente : aucun code de plus
+        session.save()
+        edit = reverse("administration:user_edit", args=[self.user.pk])
+        data = {
+            "email": self.user.email.upper(),
+            "full_name": self.user.full_name,
+            "role": self.user.role,
+            "teacher": "",
+            "contacts_scope": self.user.contacts_scope,
+            "all_teachers": "on",
+        }
+        self.user.refresh_from_db()
+        revoked_before = self.user.links_revoked_at  # posé par l'envoi du lien d'activation
+        self.assertRedirects(client.post(edit, data), edit, fetch_redirect_response=False)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.links_revoked_at, revoked_before)
+        self.assertContains(self.other.get(SETUP), "qr-code")
+
+        response = client.post(edit, {**data, "email": "bonne.adresse@example.invalid"})
+        self.assertRedirects(response, edit, fetch_redirect_response=False)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "bonne.adresse@example.invalid")
+        self.assertGreater(self.user.links_revoked_at, revoked_before)
+        # L'administrateur sait quoi faire ensuite : envoyer un lien à la nouvelle adresse.
+        self.assertIn("«\u00a0Envoyer le lien d'activation\u00a0»", " ".join(messages_of(response)))
+        page = self.other.get(SETUP)
+        self.assertNotContains(page, "qr-code")
+        self.assertContains(page, "Le lien que vous aviez ouvert ne fonctionne plus")
+        with clock_at():
+            self.other.post(SETUP, {"code": code_for(self.secret)})
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.has_mfa)
+        self.assertFalse(self.is_authenticated(self.other))
+
     def test_annulation_apres_expiration_de_l_etape(self):
         """La preuve gardée dans le navigateur après l'expiration de l'étape (reconnexion) est annulée aussi."""
         session = self.other.session
