@@ -551,14 +551,6 @@ class BookingEvent(models.Model):
         # années (l'historique des rendez-vous anonymisés est gardé).
         indexes = [models.Index(fields=["at"], name="core_bookingevent_at_idx")]
 
-    @property
-    def actor_display(self):
-        """Auteur affiché dans l'historique. Un agent a toujours un compte (Actor.staff) : sans compte, c'est que le
-        sien a été supprimé depuis, et son nom, noté à l'action (`actor_label`), est suivi de « (compte supprimé) »."""
-        if self.actor_type == self.ActorType.STAFF and self.actor_id is None:
-            return deleted_account_label(self.actor_label)
-        return self.actor_label or "Système"
-
 
 class BulkCancellation(models.Model):
     """Annulation en masse de rendez-vous par un agent (EF-23), par exemple après des réservations parasites.

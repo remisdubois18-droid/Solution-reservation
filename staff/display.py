@@ -231,8 +231,8 @@ def describe_event(event, show_contacts):
             lines.append(f"Annulation en masse n°{changes['operation']}")
     else:
         lines = []
-    # Auteur : « Prénom Nom (compte supprimé) » si le compte de l'agent a été supprimé (BookingEvent.actor_display).
-    return HistoryItem(at=event.at, who=event.actor_display, action=event.get_action_display(), lines=lines)
+    # Compte de l'agent supprimé depuis : actor_label vaut « Prénom Nom (compte supprimé) » (accounts.services).
+    return HistoryItem(at=event.at, who=event.actor_label or "Système", action=event.get_action_display(), lines=lines)
 
 
 def history_items(events, show_contacts):

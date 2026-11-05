@@ -16,7 +16,7 @@ from core.models import (
     StaffUser,
     deleted_account_label,
 )
-from core.tests.factories import make_user
+from core.tests.factories import make_booking, make_teacher, make_user, next_weekday
 
 Role = StaffUser.Role
 
@@ -93,8 +93,23 @@ class DeleteAccountTests(TestCase):
     def test_libelles(self):
         self.assertEqual(deleted_account_label("Jean Dupont"), "Jean Dupont (compte supprimé)")
         self.assertEqual(deleted_account_label(""), "Compte supprimé")
-        event = BookingEvent(actor_type=BookingEvent.ActorType.STAFF, actor_label="Jean Dupont")
-        self.assertEqual(event.actor_display, "Jean Dupont (compte supprimé)")
-        family = BookingEvent(actor_type=BookingEvent.ActorType.FAMILY, actor_label="Famille (lien personnel)")
-        self.assertEqual(family.actor_display, "Famille (lien personnel)")
-        self.assertEqual(BookingEvent(actor_type=BookingEvent.ActorType.SYSTEM).actor_display, "Système")
+
+    def test_historique_des_rendez_vous(self):
+        teacher = make_teacher()
+        booking = make_booking(teacher, next_weekday(1))
+        long_name = "N" * 150
+        self.account.full_name = long_name
+        self.account.save(update_fields=["full_name"])
+        other = make_user(Role.READER)
+        for actor, label in ((self.account, "Jean Dupont"), (self.account, ""), (self.account, long_name), (other, "Autre")):
+            BookingEvent.objects.create(
+                booking=booking, actor_type=BookingEvent.ActorType.STAFF, actor=actor, actor_label=label, action="updated"
+            )
+        BookingEvent.objects.create(booking=booking, actor_type="family", actor_label="Famille (lien personnel)",
+                                    action="created")
+        services.delete_account(self.account, by=self.admin)
+        labels = list(BookingEvent.objects.order_by("pk").values_list("actor_label", flat=True))
+        self.assertEqual(labels[0], "Jean Dupont (compte supprimé)")  # nom du moment de l'action, gardé
+        self.assertEqual(labels[1], "N" * 132 + " (compte supprimé)")  # libellé vide : nom du compte, tronqué
+        self.assertTrue(labels[2].endswith(" (compte supprimé)") and len(labels[2]) == 150)
+        self.assertEqual(labels[3:], ["Autre", "Famille (lien personnel)"])

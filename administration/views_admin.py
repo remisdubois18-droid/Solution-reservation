@@ -53,8 +53,6 @@ from administration.views_accounts import (  # noqa: F401 (ancien chemin d'impor
     account_actions,
     account_initial,
     check_deactivation,
-    deletion_points,
-    deletion_refusal,
     entry_text,
     is_ldap_suspended,
     is_locked,
@@ -65,7 +63,6 @@ from administration.views_accounts import (  # noqa: F401 (ancien chemin d'impor
     record_account_changes,
     user_create,
     user_deactivate,
-    user_delete,
     user_edit,
     user_invite,
     user_ldap_link,
@@ -78,6 +75,12 @@ from administration.views_accounts import (  # noqa: F401 (ancien chemin d'impor
     user_unlock,
     users,
 )
+from administration.views_accounts_delete import (  # noqa: F401 (suppression d'un compte, version 0.4.1)
+    deletion_points,
+    deletion_refusal,
+    reuse_text,
+    user_delete,
+)
 from administration.views_availability import schedule_annotations
 from administration.views_journal import (  # noqa: F401 (ancien chemin d'import)
     DETAIL_LABELS,
@@ -87,6 +90,7 @@ from administration.views_journal import (  # noqa: F401 (ancien chemin d'import
     FIELD_LABELS,
     MAX_VALUE_LENGTH,
     SOURCE_LABELS,
+    author_label,
     detail_lines,
     detail_value,
     event_label,

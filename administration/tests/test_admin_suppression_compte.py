@@ -438,7 +438,7 @@ class TraceabilityTests(DeletionTestCase):
         response = self.client.get(reverse("staff:booking_detail", kwargs={"pk": self.booking.pk}))
         self.assertContains(response, LABEL)
         event = BookingEvent.objects.get(booking=self.booking, action="cancelled")
-        self.assertEqual(event.actor_display, LABEL)
+        self.assertEqual(event.actor_label, LABEL)
 
     def test_liste_de_blocage_annulation_en_masse_et_recus(self):
         self.assertContains(self.client.get(url("blocklist")), LABEL)
@@ -480,7 +480,7 @@ class TraceabilityTests(DeletionTestCase):
         self.assertNotIn(self.email, [account["email"] for account in data["staff_accounts"]])
         events = [event for event in data["booking_events"] if event["booking_id"] == self.booking.pk]
         staff = [event for event in events if event["actor_type"] == "staff"]
-        self.assertEqual([(event["actor_id"], event["actor_label"]) for event in staff], [(None, NAME)])
+        self.assertEqual([(event["actor_id"], event["actor_label"]) for event in staff], [(None, LABEL)])
         self.assertEqual(self.client.post(reverse("reports:export_all"), {"format": "csv"}).status_code, 200)
 
 

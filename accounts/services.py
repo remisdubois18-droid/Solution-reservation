@@ -37,6 +37,8 @@ import uuid
 from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.db import transaction
+from django.db.models import Value
+from django.db.models.functions import Concat, Substr
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
@@ -47,7 +49,9 @@ from accounts.authentication import LDAP_LEASE_SECONDS, SESSION_USER
 from accounts.tokens import cancel_token_generator, link_token_generator
 from core import security, timeutils
 from core.models import (
+    DELETED_ACCOUNT_TEXT,
     BlockedEmail,
+    BookingEvent,
     BulkCancellation,
     DataAccessLog,
     OutboundEmail,
@@ -352,7 +356,7 @@ KEPT_NAMES = [
 # Liens vers un compte dont le nom est déjà gardé autrement, ou qui ne sont jamais affichés. Tout nouveau lien vers
 # StaffUser va dans KEPT_NAMES ou ici (accounts/tests/test_suppression_compte.py le vérifie).
 NAMES_KEPT_ELSEWHERE = {
-    ("bookingevent", "actor"): "nom noté à chaque action (actor_label)",
+    ("bookingevent", "actor"): "nom noté à chaque action (actor_label), suivi de « (compte supprimé) »",
     ("privacyrequest", "created_by"): "nom noté à l'enregistrement du reçu (created_by_name)",
     ("availabilityexception", "created_by"): "jamais affiché ; l'export complet ne donne que le numéro du compte",
 }
@@ -370,6 +374,14 @@ def keep_names_of_deleted_account(account):
             values[email_field] = account.email
         model.objects.filter(**{link: account}).update(**values)
     SecurityEvent.objects.filter(detail__by=account.pk).update(by_name=name)
+    # Historique des rendez-vous : le nom noté à chaque action (celui du moment, qui a pu changer depuis) est gardé, et
+    # suivi de « (compte supprimé) » ; l'affichage et l'export le reprennent tel quel. Jamais purgé.
+    events = BookingEvent.objects.filter(actor=account)
+    suffix = f" ({DELETED_ACCOUNT_TEXT})"
+    events.filter(actor_label="").update(actor_label=name[: 150 - len(suffix)] + suffix)
+    events.exclude(actor_label="").exclude(actor_label__endswith=suffix).update(
+        actor_label=Concat(Substr("actor_label", 1, 150 - len(suffix)), Value(suffix))
+    )
 
 
 def deletion_counts(account):
