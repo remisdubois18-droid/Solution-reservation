@@ -89,7 +89,9 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   envoyé. Outils : `recent_proof.is_recent`,
   `recent_proof.verify_posted_code` (code posté avec le formulaire) et `recent_proof.step_up_page` (page
   « Confirmez que c'est bien vous » qui renvoie le formulaire tel quel, sans JavaScript). À réutiliser pour toute
-  nouvelle opération sensible.
+  nouvelle opération sensible. Exception : « Changer de téléphone » (`accounts/views_security.mfa_change_phone`)
+  n'utilise PAS la preuve récente de la connexion : un code (application actuelle, ou code de secours) est saisi sur
+  la page à chaque fois, même juste après la connexion.
 - **Reçus** (`PrivacyRequest`) : jamais purgés automatiquement ; ni nom ni coordonnée, mais des données pseudonymes
   (numéro de dossier, références).
 ### Durcissement technique (chantier F : CSP sans attribut `style`, sessions simultanées, journal d'erreurs nginx, ZAP)
@@ -196,6 +198,13 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
 - **Jetons** (`accounts/tokens.py`) : `link_token_generator` pour les liens (invitation, réinitialisation, activation),
   et un second générateur à sel propre, `cancel_token_generator`, pour le lien « je ne suis pas à l'origine de cette
   demande » : retirer « annuler/ » de ce lien ne donne pas le lien de réinitialisation.
+- **Secrets en attente chiffrés dans la session** (`core/session_serializer.py`, réglage `SESSION_SERIALIZER`) : la
+  table `django_session` est signée mais pas chiffrée. Les clés de `ENCRYPTED_KEYS` y sont chiffrées avec
+  `RESCO_TOTP_KEY`, chacune avec son contexte : `pre_mfa_secret` (activation d'un téléphone) et
+  `phone_change_secret` (« Changer de téléphone »). Le code lit et écrit ces clés en clair ; une valeur illisible
+  est oubliée (nouveau code QR). Toute nouvelle clé de session qui contient un secret TOTP (ou équivalent) s'ajoute
+  à `ENCRYPTED_KEYS`, avec un test qui lit la ligne brute de `django_session`
+  (`accounts/tests/test_session_secret_chiffre.py`).
 
 ### Connexion par l'annuaire (LDAP / Active Directory, facultative)
 
@@ -576,8 +585,8 @@ que la règle du projet est « rien n'est compilé ».
    modification de ce fichier nginx doit être signalée dans le `CHANGELOG.md`, car `upgrade.sh` ne le recopie pas.
 6. **Relire chaque `not is_local`**. Certains signifient vraiment « pas de mot de passe local » et valent pour toute
    source : `password_change`, `password_reset_request`, `_choose_password` / `user_from_link` (`accounts/views.py`),
-   `send_password_reset` (`accounts/services.py`), l'icône « Modifier mon mot de passe » de
-   `core/templates/resco/staff_base.html`, `can_password_link` et `user_password_link`
+   `send_password_reset` (`accounts/services.py`), le lien « Modifier mon mot de passe » du menu « Mon compte »
+   (`core/templates/resco/_account_links.html`), `can_password_link` et `user_password_link`
    (`administration/views_admin.py`), le refus « administrateur » de `AccountForm.clean`. **D'autres supposent
    « non local = annuaire » et doivent tester la source** :
    - `accounts/services.py` : `send_invitation` (e-mail `staff_ldap_welcome`), `reset_mfa` (lien d'activation de
