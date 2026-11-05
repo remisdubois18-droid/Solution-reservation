@@ -1252,9 +1252,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 "sous la forme https://www.exemple.fr (ou https://www.exemple.fr:8443). "
                 "Uniquement en https, sans chemin ni joker (*). Laissez vide pour n'autoriser aucun site."
             ),
-            # Décision du propriétaire (version 0.4.1) : réglage gardé, facultatif et vide par défaut.
+            # Décision du propriétaire (version 0.4.1) : réglage gardé, facultatif et vide par défaut. Le libellé dit
+            # déjà « (facultatif) » (gabarit admin_field.html) : l'aide ne le répète pas.
             "notification_domains": (
-                "Facultatif. Les e-mails aux professeurs citent le nom et l'instrument des élèves. Si vous indiquez "
+                "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Si vous indiquez "
                 "un ou plusieurs domaines (par exemple montlucon.fr), un par ligne ou séparés par des virgules, seules "
                 "les adresses qui s'y terminent (sous-domaines compris) recevront ces e-mails, et un professeur ne "
                 "pourra pas en choisir une autre. Laissé vide (réglage par défaut), toutes les adresses sont "

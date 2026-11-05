@@ -34,7 +34,8 @@ def deletion_refusal(account, acting_user):
 
 def deletion_points(account, counts, removed_address, site):
     """Ce que la suppression enlève et ce qu'elle garde, en phrases (page de confirmation de user_delete)."""
-    password = ", son mot de passe" if account.is_local else ""
+    # Un compte local dont l'invitation n'a jamais été acceptée n'a pas encore de mot de passe.
+    password = ", son mot de passe" if account.is_local and account.has_usable_password() else ""
     removed = [
         f"Le compte {de(account.full_name)}{password}, son rôle ({account.get_role_display()}), ses agendas "
         "accessibles et son accès aux coordonnées des familles.",
@@ -72,9 +73,10 @@ def deletion_points(account, counts, removed_address, site):
     teacher = account.teacher
     if removed_address:
         removed.append(
-            f"L'adresse de notification {de(teacher.display_name)} ({removed_address}), retirée de sa fiche : il "
-            "ne recevait plus d'e-mails depuis la désactivation de ce compte, et aucun ne repartira. S'il reprend ses "
-            "rendez-vous, créez-lui un nouveau compte et indiquez de nouveau son adresse sur sa fiche."
+            f"L'adresse de notification {de(teacher.display_name)} ({removed_address}), retirée de sa fiche\u00a0: "
+            "aucun e-mail n'y part plus depuis la désactivation de ce compte, et aucun n'y repartira. Si ce "
+            "professeur reprend ses rendez-vous, créez-lui un nouveau compte et indiquez de nouveau son adresse sur "
+            "sa fiche."
         )
     kept = ["Tous les rendez-vous, et leur historique."]
     if teacher is not None:
@@ -85,10 +87,25 @@ def deletion_points(account, counts, removed_address, site):
     kept.append(
         "Le journal de sécurité, le journal des consultations et l'historique des rendez-vous, où son nom reste "
         f"affiché («\u00a0{deleted_account_label(account.full_name or account.email)}\u00a0») pour savoir qui a fait "
-        f"quoi. Le journal de sécurité est effacé au bout de {site.log_retention_months}\u00a0mois et celui des "
-        f"consultations au bout de {site.access_log_retention_months}\u00a0mois, comme d'habitude."
+        f"quoi. {retention_text(site)}"
     )
     return removed, kept
+
+
+def retention_text(site):
+    """Durée de conservation des deux journaux purgés (page de confirmation) : chaque ligne part à son tour, 12 mois
+    par défaut après avoir été écrite, et non le journal entier à une date donnée. L'historique des rendez-vous n'est
+    pas purgé (il suit le rendez-vous, même anonymisé)."""
+    security, access = site.log_retention_months, site.access_log_retention_months
+    if security == access:
+        return (
+            "Comme d'habitude, chaque ligne du journal de sécurité et du journal des consultations est effacée "
+            f"{security}\u00a0mois après avoir été écrite."
+        )
+    return (
+        f"Comme d'habitude, chaque ligne du journal de sécurité est effacée {security}\u00a0mois après avoir été "
+        f"écrite, et chaque ligne du journal des consultations {access}\u00a0mois après."
+    )
 
 
 def reuse_text(account):
@@ -118,8 +135,17 @@ def user_delete(request, pk):
         if request.method == "POST":
             messages.error(request, refusal)
             return redirect(edit_url)
+        # Page de refus : titre sans question. Son propre compte ne se supprime jamais depuis sa session ; un compte
+        # actif, une fois désactivé (« pour l'instant »).
+        own = account.pk == request.user.pk
         return page(
-            request, "administration/admin_user_delete.html", "users", title, refusal=refusal, edit_url=edit_url
+            request,
+            "administration/admin_user_delete.html",
+            "users",
+            f"Supprimer le compte {de(account.full_name)}",
+            refusal=refusal,
+            refusal_title="Suppression impossible" if own else "Suppression impossible pour l'instant",
+            edit_url=edit_url,
         )
     proven, code_error = (
         recent_proof.verify_posted_code(request, "delete_account")

@@ -424,7 +424,7 @@ class TraceabilityTests(DeletionTestCase):
         self.assertContains(response, LABEL)
         self.assertContains(response, self.email)
         choices = dict(response.context["filter_form"].fields["agent"].choices)
-        key = next(value for value, label in choices.items() if label == f"{LABEL} ({self.email})")
+        key = next(value for value, label in choices.items() if label == f"{NAME}, compte supprimé ({self.email})")
         filtered = self.client.get(url("access_log"), {"agent": key})
         self.assertEqual(len(filtered.context["rows"]), 1)
         self.assertNotIn(self.email, key)  # l'adresse n'entre pas dans l'adresse de la page

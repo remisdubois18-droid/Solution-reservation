@@ -209,8 +209,9 @@ def notification_block(teacher):
 def account_never_used(account):
     """Compte Professeur créé avec le professeur et jamais utilisé : invitation (ou activation) en attente, aucune
     connexion, aucun téléphone. Seul ce cas permet de supprimer le compte avec le professeur (audit ux-agents#12 :
-    professeur ajouté par erreur, faute de frappe, doublon). Un compte qui a servi se désactive, il ne se supprime
-    jamais (traçabilité)."""
+    professeur ajouté par erreur, faute de frappe, doublon). Un compte qui a servi ne part pas avec le professeur : il
+    se désactive, puis peut être supprimé depuis sa fiche (version 0.4.1, views_accounts_delete), le journal gardant
+    son nom ; le professeur, sans compte, redevient alors supprimable s'il n'a aucun rendez-vous."""
     return account.role == Role.PROFESSOR and not account_used(account)
 
 
@@ -316,9 +317,10 @@ def teacher_delete(request, pk):
             request,
             f"{teacher.display_name} ne peut pas être supprimé parce qu'"
             f"{ACCOUNT_BLOCKER_TEXTS.get(usage['account_blocker'], ACCOUNT_BLOCKER_TEXTS['used'])}. Pour ne "
-            "plus proposer ce professeur, décochez «\u00a0Proposé aux familles\u00a0»\u00a0; pour arrêter le "
-            "compte, désactivez-le. Si le compte doit servir à autre chose, changez son rôle ou retirez-lui ce "
-            "professeur associé\u00a0: vous pourrez alors supprimer le professeur.",
+            "plus proposer ce professeur, décochez «\u00a0Proposé aux familles\u00a0». Si la personne est partie, "
+            "désactivez son compte, puis supprimez-le définitivement depuis sa fiche. Si le compte doit servir à "
+            "autre chose, changez son rôle ou retirez-lui ce professeur associé. Vous pourrez ensuite supprimer le "
+            "professeur.",
         )
         return redirect(edit_url)
     if request.method == "POST":

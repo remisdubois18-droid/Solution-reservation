@@ -12,7 +12,7 @@ import re
 from django import forms
 
 from administration.forms_admin import AccessibleFormMixin
-from core.models import DataAccessLog, StaffUser, deleted_account_label
+from core.models import DELETED_ACCOUNT_TEXT, DataAccessLog, StaffUser, deleted_account_label
 from core.services import blocklist
 
 DELETED_AGENT_PREFIX = "supprime-"
@@ -185,6 +185,13 @@ class AccessForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
         self._link_fields()
 
 
+def deleted_agent_choice(name, email):
+    """« Prénom Nom, compte supprimé (adresse) » dans le filtre « Agent », sans deux parenthèses à la suite."""
+    if not email:
+        return deleted_account_label(name)
+    return f"{name}, {DELETED_ACCOUNT_TEXT} ({email})" if name else f"{DELETED_ACCOUNT_TEXT.capitalize()} ({email})"
+
+
 class AccessLogFilterForm(AccessibleFormMixin, forms.Form):
     """Filtres du journal des consultations (formulaire GET)."""
 
@@ -211,7 +218,7 @@ class AccessLogFilterForm(AccessibleFormMixin, forms.Form):
         self.fields["agent"].choices = (
             [("", "Tous les agents")]
             + [(str(pk), f"{name} ({email})") for pk, name, email in agents]
-            + [(key, f"{deleted_account_label(name)} ({email})") for key, (name, email) in deleted]
+            + [(key, deleted_agent_choice(name, email)) for key, (name, email) in deleted]
         )
 
     def deleted_agent(self):

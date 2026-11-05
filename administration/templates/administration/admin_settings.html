@@ -19,7 +19,7 @@
         {% if group.id == "rgpd" and domains_in_use %}
           <div class="form-note" role="note">
             <p>Domaines des adresses de notification des professeurs enregistrées aujourd'hui (nombre de professeurs)&nbsp;: {% for item in domains_in_use %}<strong>{{ item.domain }}</strong>&nbsp;: {{ item.count }}{% if not forloop.last %}&nbsp;; {% endif %}{% endfor %}.</p>
-            <p>Les e-mails aux professeurs citent le nom des élèves. Si vous voulez qu'ils ne partent que vers la messagerie de la collectivité, indiquez son domaine dans le champ ci-dessus (facultatif).</p>
+            <p>Les e-mails aux professeurs citent le nom des élèves. Si vous voulez qu'ils ne partent que vers la messagerie de la collectivité, indiquez son domaine dans le champ ci-dessus.</p>
           </div>
         {% endif %}
         {% if group.id == "integration" %}

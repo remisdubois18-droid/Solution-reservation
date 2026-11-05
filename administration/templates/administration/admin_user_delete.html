@@ -1,16 +1,16 @@
 {% extends "administration/admin_base.html" %}
 {% comment %}
-Suppression définitive d'un compte désactivé (administration/views_accounts.user_delete) : ce qui part, ce qui reste,
+Suppression définitive d'un compte désactivé (administration/views_accounts_delete.user_delete) : ce qui part, ce qui reste,
 puis POST avec jeton CSRF et, si la dernière double authentification date de plus de 5 minutes, le code de
 l'application. `refusal` : le compte ne peut pas être supprimé (actif, ou son propre compte), la page l'explique sans
-formulaire.
+formulaire, sous le titre `refusal_title`.
 {% endcomment %}
 {% block title %}{% if code_error %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
 {% block admin_content %}
   <p><a class="back-link" href="{{ edit_url }}">&larr; Retour au compte</a></p>
   {% if refusal %}
     <section class="panel panel-padded" aria-labelledby="refusal-title">
-      <h2 id="refusal-title">Suppression impossible pour l'instant</h2>
+      <h2 id="refusal-title">{{ refusal_title }}</h2>
       <p>{{ refusal }}</p>
       <div class="button-row"><a class="button secondary" href="{{ edit_url }}">Retour au compte</a></div>
     </section>

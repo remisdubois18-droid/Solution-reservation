@@ -61,9 +61,10 @@ def site_settings(request):
 def notification_domains_in_use():
     """Domaines des adresses de notification des professeurs et leur nombre, tant que le réglage des domaines est vide.
 
-    Relecture de rgpd-donnees#1 : le réglage reste vide par défaut (comportement gardé) ; l'administrateur voit vers
-    quelles messageries partent aujourd'hui les noms des élèves pour décider, avec le délégué à la protection des
-    données, du domaine à autoriser. Liste vide quand le réglage est rempli (la page liste alors les adresses refusées).
+    Décision du propriétaire (version 0.4.1) : le réglage est facultatif et reste vide par défaut (les adresses des
+    professeurs ne sont pas réservées à la messagerie de la collectivité). Cette liste montre vers quelles messageries
+    partent aujourd'hui les noms des élèves, pour aider l'administrateur qui choisit de remplir le réglage. Liste vide
+    quand le réglage est rempli (la page liste alors les adresses refusées).
     """
     if mail_service.notification_domains():
         return []

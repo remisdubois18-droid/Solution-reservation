@@ -170,7 +170,7 @@ EVENT_LABELS = {
     "public_antirobot_failed": "Réservation en ligne refusée (vérification anti-robot non faite)",
     "public_origin_refused": "Réservation en ligne refusée (formulaire envoyé depuis un autre site)",
     "admin_user_deleted": "Compte supprimé (jamais utilisé)",
-    # Suppression définitive d'un compte désactivé (administration, views_accounts.user_delete).
+    # Suppression définitive d'un compte désactivé (administration, views_accounts_delete.user_delete).
     "admin_account_deleted": "Compte supprimé",
     "mfa_phone_changed": "Téléphone de double authentification changé par l'agent",
 }

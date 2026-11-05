@@ -91,7 +91,7 @@
           <div><dt>Rendez-vous au total (annulés compris)</dt><dd>{{ bookings_total }}</dd></div>
           <div><dt>Comptes d'agents associés</dt><dd>{{ accounts_total }}</dd></div>
         </dl>
-        {% comment %}Audit ux-agents#12 : un professeur ajouté par erreur (compte jamais utilisé) se supprime avec son compte ; sinon la note dit comment faire.{% endcomment %}
+        {% comment %}Audit ux-agents#12 : un professeur ajouté par erreur (compte jamais utilisé) se supprime avec son compte ; sinon la note dit comment faire (version 0.4.1 : le compte qui a servi peut être désactivé puis supprimé depuis sa fiche).{% endcomment %}
         {% if bookings_total %}
           <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'il a des rendez-vous. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus&nbsp;: ses rendez-vous et leur historique restent intacts.</p>
         {% elif unused_accounts %}
@@ -100,7 +100,7 @@
             <a class="button danger-quiet" href="{% url 'administration:teacher_delete' pk=teacher.pk %}">Supprimer ce professeur et son compte&hellip;</a>
           </div>
         {% elif accounts_total %}
-          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'{% if account_blocker == "role" %}un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime avec le professeur){% else %}un compte associé a déjà servi{% endif %}. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus, et désactivez son compte si la personne est partie (bouton «&nbsp;Voir le compte&nbsp;»). Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé&nbsp;: le bouton de suppression apparaîtra alors ici.</p>
+          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'{% if account_blocker == "role" %}un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime avec le professeur){% else %}un compte associé a déjà servi{% endif %}. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus. Si la personne est partie, désactivez son compte (bouton «&nbsp;Voir le compte&nbsp;»), puis supprimez-le définitivement depuis sa fiche. Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé. Dans les deux cas, le bouton «&nbsp;Supprimer ce professeur&nbsp;» apparaîtra ensuite ici.</p>
         {% else %}
           <p>Ce professeur n'a ni rendez-vous ni compte associé&nbsp;: il peut être supprimé définitivement.</p>
           <div class="button-row">

@@ -243,6 +243,10 @@ README_TEXT = (
     "Aucun mot de passe, secret de double authentification ni jeton de lien personnel n'est exporté.\r\n"
     "Comptes des agents, mode de connexion\u00a0: local = compte local, ldap = annuaire de la collectivité, "
     "oidc = compte Microsoft de la collectivité. L'identifiant d'annuaire ou Microsoft n'est jamais exporté.\r\n"
+    # Compte supprimé (version 0.4.1) : le lien devient vide (SET_NULL) ; seul l'historique garde le nom de l'auteur.
+    "Comptes supprimés\u00a0: une case vide dans «\u00a0Créé par (compte)\u00a0» (ouvertures-et-fermetures.csv) ou "
+    "dans «\u00a0Compte de l'auteur\u00a0» (historique.csv, quand l'auteur vaut staff) désigne un compte d'agent "
+    "supprimé depuis. Dans l'historique, le nom de l'auteur reste dans la colonne «\u00a0Nom de l'auteur\u00a0».\r\n"
 )
 
 

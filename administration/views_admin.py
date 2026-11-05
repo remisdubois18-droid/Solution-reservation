@@ -78,6 +78,7 @@ from administration.views_accounts import (  # noqa: F401 (ancien chemin d'impor
 from administration.views_accounts_delete import (  # noqa: F401 (suppression d'un compte, version 0.4.1)
     deletion_points,
     deletion_refusal,
+    retention_text,
     reuse_text,
     user_delete,
 )
