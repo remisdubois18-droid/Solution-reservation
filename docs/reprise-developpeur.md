@@ -37,7 +37,7 @@ fonctionne sans JavaScript (amélioration progressive).
 | Module | Rôle | Fichiers à connaître |
 |---|---|---|
 | `resco/` | Configuration : `settings.py` (tout vient de variables d'environnement `RESCO_*`), `urls.py`, `wsgi.py` | `settings.py` |
-| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py` |
+| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py` |
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) | `views.py`, `display.py`, `views_confirmation.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
@@ -57,7 +57,8 @@ passe par **`core.services.booking`** (jamais directement par le modèle).
 sessions, CSRF, authentification, `SecurityHeadersMiddleware` : CSP, `StaffIdleTimeoutMiddleware` : fin d'une session
 d'agent inactive ou de plus de 8 heures, `StaffAreaMiddleware` : tout `/gestion/` exige un agent connecté **et** ayant
 passé la double authentification, `accounts.middleware.AccountSecurityMiddleware` : cookie « appareil reconnu » après
-une connexion complète) → vue → services → modèles.
+une connexion complète, puis **en dernier** `MethodNotAllowedPageMiddleware` : une adresse « formulaire seulement »
+ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue → services → modèles.
 
 ### Données personnelles : journal des consultations, effacement et extrait (EF-25, EF-26)
 
@@ -65,13 +66,18 @@ une connexion complète) → vue → services → modèles.
   appelle `access_log.record_rows` (lignes `BookingRow`) ou `access_log.record` ; une insertion par affichage, rien
   si aucune coordonnée n'est montrée, rien en HEAD, jamais la donnée elle-même. **Une nouvelle page qui montre des
   coordonnées doit l'appeler**, avec un test qui échoue sans l'appel (`core/tests/test_journal_consultations.py`).
+  Type `DataAccessLog.Kind.BLOCKLIST` : liste de blocage, nombre d'adresses affichées en clair, sans référence (elles
+  ne sont liées à aucun rendez-vous). La recherche dans la liste de blocage part en POST (`action=rechercher`),
+  pour que l'adresse cherchée n'entre pas dans l'historique du navigateur ; `?q=` reste accepté.
 - **Effacement** : une seule logique, `notifications.services.erase_personal_data` (commande et page), et une seule
   sélection, `erasure_queryset` (aperçu, extrait, exécution). Ordre des verrous inchangé (professeurs puis rendez-vous)
   ; la page passe `expected_references` (rendez-vous montrés à l'aperçu), comparés **sous verrou**. Les rendez-vous à
   venir sont annulés par `core.services.booking.cancel_before_erasure` (la règle « toute écriture de rendez-vous
   passe par `core.services.booking` » vaut donc ici aussi) ; leurs professeurs sont prévenus par
   `booking.notify_teachers_of_erasure` (e-mail `teacher_erasure_cancelled`, rattaché à aucun rendez-vous, sans nom
-  d'élève ni référence). Exception voulue
+  d'élève ni référence). `erasure_queryset(email=…)` cherche la forme normalisée de l'adresse
+  (`blocklist.normalize_email`, celle de la réservation) **et** l'ancienne forme en minuscules ; `update_booking`
+  enregistre la forme normalisée quand un agent corrige l'adresse. Exception voulue
   à la règle de dépendance : `administration/` importe `notifications.services` pour ne pas dupliquer ce service.
 - **Double authentification récente** (`accounts/recent_proof.py`) : preuve de moins de 5 minutes (connexion, quel
   qu'en soit le second facteur, ou code ressaisi sur la page). Opérations protégées : pages RGPD, export complet,
@@ -431,6 +437,10 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 - Commentaires et docstrings **en français, qui expliquent le POURQUOI**. Lignes de 120 caractères au plus.
 - **Dates et heures : toujours via `core.timeutils`** (heure de Paris), jamais de `datetime` naïf. Les statuts
   affichés viennent de `Booking.status_key` / `display_status`.
+- **Réglages de la page « Paramètres »** (`SiteSettings`) : tout nouveau réglage va aussi dans
+  `reports/fulldump.SETTINGS_FIELDS` (export complet ; `core/tests/test_integration_efg.py` le vérifie). Derniers
+  ajoutés : `notification_domains`, `dpo_contact`, `accessibility_*` (déclaration d'accessibilité),
+  `blocklist_retention_months`.
 
 **Sécurité** (données de mineurs, service exposé sur Internet)
 - **CSRF** sur tout `POST` ; **aucune modification de données en `GET`**.
@@ -453,6 +463,16 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
   d'erreurs en tête de formulaire, un seul `<h1>`, `aria-current`, `<caption>` et `<th scope>` pour les tableaux,
   cibles tactiles de 44 px, lisible à 320 px, rien transmis par la seule couleur. Réutilisez les classes de
   `core/static/resco/css/app.css` et les variables CSS (contrastes validés).
+- **Tailles de texte en `rem`** (base `html{font-size:100%}`, texte courant `body{font-size:.9375rem}`), **jamais
+  sous 12 px** (`.75rem`) pour un texte utile, sauf le nom de la ville du logo (`.brand-town`) et les initiales
+  décoratives (`.avatar`) ; jamais en `px`. Vérifié par `core/tests/test_feuilles_de_style.py`, avec le contraste
+  de la bordure des champs (`var(--faint)`, 3:1 au moins).
+- **Messages** (`#notifications`) : au début de `<main>` ; le script commun leur donne le focus au chargement, sauf
+  si la page le met déjà ailleurs (`[data-focus-on-load]`, `[autofocus]`) et dans la version intégrée.
+- **Agenda, vue Semaine** (`staff/static/staff/staff.css`) : la première ligne d'un rendez-vous (`.event-head`)
+  donne l'heure de début, l'heure de fin si elle tient (`.event-end`, CSS seul : elle s'affiche entière ou pas du
+  tout) et le statut, prioritaire sur l'heure de fin ; « En attente de confirmation » s'écrit « En attente » dans
+  la case (libellé complet dans l'info-bulle, le nom lu et la vue Liste).
 
 ## 5. Comment ajouter un champ (exemple : un champ « niveau » sur le rendez-vous)
 
