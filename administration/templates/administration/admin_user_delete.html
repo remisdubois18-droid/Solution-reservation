@@ -1,0 +1,43 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Suppression définitive d'un compte désactivé (administration/views_accounts.user_delete) : ce qui part, ce qui reste,
+puis POST avec jeton CSRF et, si la dernière double authentification date de plus de 5 minutes, le code de
+l'application. `refusal` : le compte ne peut pas être supprimé (actif, ou son propre compte), la page l'explique sans
+formulaire.
+{% endcomment %}
+{% block title %}{% if code_error %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
+{% block admin_content %}
+  <p><a class="back-link" href="{{ edit_url }}">&larr; Retour au compte</a></p>
+  {% if refusal %}
+    <section class="panel panel-padded" aria-labelledby="refusal-title">
+      <h2 id="refusal-title">Suppression impossible pour l'instant</h2>
+      <p>{{ refusal }}</p>
+      <div class="button-row"><a class="button secondary" href="{{ edit_url }}">Retour au compte</a></div>
+    </section>
+  {% else %}
+    <section class="panel panel-padded confirm-panel" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Avant de confirmer</h2>
+      <p>{{ lead }}</p>
+      <h3>Ce qui sera supprimé</h3>
+      <ul class="plain-list">
+        {% for point in removed %}<li>{{ point }}</li>{% endfor %}
+      </ul>
+      <h3>Ce qui sera gardé</h3>
+      <ul class="plain-list">
+        {% for point in kept %}<li>{{ point }}</li>{% endfor %}
+      </ul>
+      <p class="inline-warning" role="note">La suppression est définitive&nbsp;: elle ne peut pas être annulée, et le compte ne pourra pas être réactivé. {{ reuse }}</p>
+      {% if code_needed and not can_enter_code %}
+        <p class="inline-warning" role="note">Cette opération demande une double authentification de moins de 5&nbsp;minutes. Votre compte n'a pas de code d'application à saisir ici&nbsp;: déconnectez-vous, reconnectez-vous, puis recommencez.</p>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        {% include "administration/_recent_code_field.html" %}
+        <div class="button-row">
+          <button class="button danger" type="submit">Supprimer définitivement</button>
+          <a class="button secondary" href="{{ edit_url }}">Conserver le compte</a>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

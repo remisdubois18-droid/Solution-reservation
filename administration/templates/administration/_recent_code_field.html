@@ -1,0 +1,16 @@
+{# Champ du code de double authentification récente (pages de confirmation) : code_needed, can_enter_code, code_error, code_field. #}
+{% if code_needed and can_enter_code %}
+  {# Code de l'application : seulement si la dernière double authentification date de plus de 5 minutes. #}
+  {% if code_error %}
+    <div class="error-summary" id="error-summary" role="group" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
+      <h2 id="error-summary-title">Un problème a été détecté</h2>
+      <ul class="errorlist"><li><a href="#id_{{ code_field }}">Code de double authentification&nbsp;: {{ code_error }}</a></li></ul>
+    </div>
+  {% endif %}
+  <div class="field">
+    <label for="id_{{ code_field }}">Code de double authentification</label>
+    <div class="field-help" id="aide-{{ code_field }}">Votre dernière vérification date de plus de 5&nbsp;minutes&nbsp;: saisissez les 6 chiffres affichés par votre application d'authentification.</div>
+    {% if code_error %}<ul class="errorlist" id="erreur-{{ code_field }}"><li><span class="error-prefix">Erreur&nbsp;:</span> {{ code_error }}</li></ul>{% endif %}
+    <input type="text" name="{{ code_field }}" id="id_{{ code_field }}" maxlength="10" autocomplete="one-time-code" inputmode="numeric" spellcheck="false" aria-describedby="aide-{{ code_field }}{% if code_error %} erreur-{{ code_field }}{% endif %}"{% if code_error %} aria-invalid="true"{% endif %}>
+  </div>
+{% endif %}

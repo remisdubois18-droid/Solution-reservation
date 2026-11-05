@@ -17,6 +17,7 @@ urlpatterns = [
     path("comptes/<int:pk>", views.user_edit, name="user_edit"),
     path("comptes/<int:pk>/desactiver", views.user_deactivate, name="user_deactivate"),
     path("comptes/<int:pk>/reactiver", views.user_reactivate, name="user_reactivate"),
+    path("comptes/<int:pk>/supprimer", views.user_delete, name="user_delete"),
     path("comptes/<int:pk>/invitation", views.user_invite, name="user_invite"),
     path("comptes/<int:pk>/invitation/annuler", views.user_links_cancel, name="user_links_cancel"),
     path("comptes/<int:pk>/activation-telephone", views.user_phone_activation, name="user_phone_activation"),

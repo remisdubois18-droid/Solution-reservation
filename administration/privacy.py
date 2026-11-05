@@ -248,7 +248,8 @@ def extract(criterion, request_number, now=None):
     # ces adresses IP : un événement sans compte d'agent rattaché à l'un de ces rendez-vous (audit rgpd-donnees#6).
     security_events = [
         {"date": _iso(at), "action": event_label(kind), "adresse_ip": ip or ""}
-        for at, kind, ip in SecurityEvent.objects.filter(user__isnull=True, detail__booking__in=ids)
+        for at, kind, ip in SecurityEvent.without_agent()
+        .filter(detail__booking__in=ids)
         .order_by("at", "pk")
         .values_list("at", "kind", "ip")
     ]

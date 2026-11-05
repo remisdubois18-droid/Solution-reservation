@@ -11,6 +11,8 @@ Contrat d'interface (ne pas changer les signatures sans prévenir les autres mod
                                             (mot de passe exigé) ; origin adapte le texte (qui a demandé le lien)
 - unlock(user, by=None, request=None)     : lève un verrouillage après échecs de connexion
 - end_sessions(user, keep_session_key=None) : ferme les sessions ouvertes de l'agent
+- delete_account(account, by, request=None) : supprime définitivement un compte désactivé ; son nom reste dans les
+                                            journaux (keep_names_of_deleted_account)
 
 Connexion par l'annuaire de la collectivité (docs/cadrage/05-connexion-annuaire.md, sections 8.4, 9.5,
 10.2 et 11.2) :
@@ -44,7 +46,16 @@ from accounts import directory, oidc, recovery
 from accounts.authentication import LDAP_LEASE_SECONDS, SESSION_USER
 from accounts.tokens import cancel_token_generator, link_token_generator
 from core import security, timeutils
-from core.models import SiteSettings, StaffUser
+from core.models import (
+    BlockedEmail,
+    BulkCancellation,
+    DataAccessLog,
+    OutboundEmail,
+    SecurityEvent,
+    SiteSettings,
+    StaffUser,
+    Teacher,
+)
 from core.services import mail
 
 # Messages des refus (ValueError) : ils peuvent être affichés tels quels à l'administrateur.
@@ -315,6 +326,123 @@ def unlock(user, by=None, request=None):
     for name in fields:
         setattr(user, name, getattr(fresh, name))
     security.log_event("account_unlocked", request, user=user, by=getattr(by, "pk", None))
+
+
+# ---------------------------------------------------------------------------
+# Suppression définitive d'un compte désactivé
+# ---------------------------------------------------------------------------
+
+ACCOUNT_ALREADY_DELETED = "Ce compte a déjà été supprimé."
+DELETE_OWN_ACCOUNT = "Vous ne pouvez pas supprimer votre propre compte."
+DELETE_ACTIVE_ACCOUNT = (
+    "Ce compte est actif : désactivez-le d'abord. Le bouton « Supprimer définitivement ce compte » "
+    "apparaîtra ensuite sur sa fiche."
+)
+ACCOUNT_CHANGED = "Ce compte vient d'être modifié par quelqu'un d'autre. Relisez sa fiche, puis recommencez."
+
+# Lignes qui citent un compte et gardent un lien vide après sa suppression (SET_NULL) : (modèle, champ du compte, champ
+# où recopier le nom, champ où recopier l'adresse ou None). Le nom (et l'adresse, là où la page l'affiche) y est recopié
+# au moment de la suppression : les journaux disent toujours qui a fait quoi, jusqu'à leur purge normale.
+KEPT_NAMES = [
+    (SecurityEvent, "user", "user_name", "user_email"),
+    (DataAccessLog, "user", "user_name", "user_email"),
+    (BulkCancellation, "created_by", "created_by_name", None),
+    (BlockedEmail, "created_by", "created_by_name", None),
+]
+# Liens vers un compte dont le nom est déjà gardé autrement, ou qui ne sont jamais affichés. Tout nouveau lien vers
+# StaffUser va dans KEPT_NAMES ou ici (accounts/tests/test_suppression_compte.py le vérifie).
+NAMES_KEPT_ELSEWHERE = {
+    ("bookingevent", "actor"): "nom noté à chaque action (actor_label)",
+    ("privacyrequest", "created_by"): "nom noté à l'enregistrement du reçu (created_by_name)",
+    ("availabilityexception", "created_by"): "jamais affiché ; l'export complet ne donne que le numéro du compte",
+}
+
+
+def keep_names_of_deleted_account(account):
+    """Recopie le nom et l'adresse du compte dans les lignes qui le citent, juste avant sa suppression.
+
+    Aussi pour l'agent noté « by » dans le détail du journal de sécurité (administrateur qui a agi). Sans cela, le lien
+    devenu vide ferait passer ses actions pour celles d'une famille ou du système."""
+    name = (account.full_name or account.email)[:150]
+    for model, link, name_field, email_field in KEPT_NAMES:
+        values = {name_field: name}
+        if email_field:
+            values[email_field] = account.email
+        model.objects.filter(**{link: account}).update(**values)
+    SecurityEvent.objects.filter(detail__by=account.pk).update(by_name=name)
+
+
+def deletion_counts(account):
+    """Ce que la suppression emporte avec le compte, en nombres (page de confirmation)."""
+    reports = account.reports.all()
+    return {
+        "reports": reports.count(),
+        "shared_reports": reports.filter(shared=True).count(),
+        "recovery_codes": account.recovery_codes.count(),
+        "pending_mails": OutboundEmail.objects.filter(
+            kind__startswith="staff_", to_address__iexact=account.email, status__in=mail.UNSENT_STATUSES
+        ).count(),
+    }
+
+
+def notification_address_to_remove(account, teacher):
+    """Adresse de notification à retirer de la fiche du professeur quand son dernier compte Professeur disparaît, ou "".
+
+    Tant que ce compte désactivé existe, le professeur est « parti » et ne reçoit plus aucun e-mail (noms des élèves
+    compris : mail.teacher_has_left). Un professeur SANS compte Professeur, lui, est prévenu à son adresse : sans ce
+    retrait, la suppression rouvrirait l'envoi à l'adresse d'un professeur parti."""
+    if teacher is None or account.role != StaffUser.Role.PROFESSOR or not teacher.notification_email:
+        return ""
+    others = StaffUser.objects.filter(teacher=teacher, role=StaffUser.Role.PROFESSOR).exclude(pk=account.pk)
+    return "" if others.exists() else teacher.notification_email
+
+
+def delete_account(account, by, request=None):
+    """Supprime définitivement un compte DÉSACTIVÉ (administration, « Supprimer définitivement ce compte »).
+
+    Partent avec lui : mot de passe, double authentification et codes de secours, sessions (fermées d'abord, étape
+    intermédiaire comprise) et donc appareils reconnus, rapports enregistrés, droits et périmètre, e-mails de compte
+    pas encore partis. Restent : les rendez-vous, le professeur associé, l'historique et les journaux, où son nom est
+    recopié (keep_names_of_deleted_account). Son adresse e-mail et son identifiant d'annuaire ou Microsoft peuvent
+    resservir pour un nouveau compte ; les liens déjà envoyés ne mènent plus à rien (ils désignent ce compte, dont le
+    numéro n'est jamais réattribué).
+
+    Jamais son propre compte, jamais un compte actif : un administrateur actif n'est donc jamais supprimé, et le site
+    garde toujours au moins l'administrateur qui agit. Lève ValueError (message affichable) en cas de refus. Renvoie
+    l'adresse de notification retirée de la fiche du professeur (notification_address_to_remove), ou "".
+    """
+    teacher_id = StaffUser.objects.filter(pk=account.pk).values_list("teacher_id", flat=True).first()
+    with transaction.atomic():
+        # Même ordre de verrous que la suppression d'un professeur (professeur, puis comptes) : pas d'interblocage.
+        teacher = Teacher.objects.select_for_update().filter(pk=teacher_id).first() if teacher_id else None
+        fresh = StaffUser.objects.select_for_update().filter(pk=account.pk).first()
+        if fresh is None:
+            raise ValueError(ACCOUNT_ALREADY_DELETED)
+        if by is not None and fresh.pk == by.pk:
+            raise ValueError(DELETE_OWN_ACCOUNT)
+        if fresh.is_active:
+            raise ValueError(DELETE_ACTIVE_ACCOUNT)
+        if fresh.teacher_id != teacher_id:
+            raise ValueError(ACCOUNT_CHANGED)
+        counts = deletion_counts(fresh)
+        removed_address = notification_address_to_remove(fresh, teacher)
+        if removed_address:
+            teacher.notification_email = ""
+            teacher.save(update_fields=["notification_email"])
+        closed = end_sessions(fresh)
+        # Invitation, lien de mot de passe ou d'activation pas encore partis : ils ne partiront plus.
+        mail.cancel_unsent(OutboundEmail.objects.filter(kind__startswith="staff_", to_address__iexact=fresh.email))
+        detail = {"by": getattr(by, "pk", None), "role": fresh.get_role_display()}
+        if teacher is not None:
+            detail["teacher"] = teacher.display_name
+        detail.update(saved_reports=counts["reports"], sessions_closed=closed)
+        if removed_address:
+            detail["notification_email_removed"] = True
+        # Écrit AVANT la recopie des noms : la ligne « Compte supprimé » garde, elle aussi, le nom et l'adresse.
+        security.log_event("admin_account_deleted", request, user=fresh, **detail)
+        keep_names_of_deleted_account(fresh)
+        fresh.delete()
+    return removed_address
 
 
 # ---------------------------------------------------------------------------

@@ -6,13 +6,22 @@ Le numéro de la demande va dans le journal de sécurité et sur le reçu : il n
 personnelle (une adresse e-mail y est refusée).
 """
 
+import hashlib
 import re
 
 from django import forms
 
 from administration.forms_admin import AccessibleFormMixin
-from core.models import StaffUser
+from core.models import DataAccessLog, StaffUser, deleted_account_label
 from core.services import blocklist
+
+DELETED_AGENT_PREFIX = "supprime-"
+
+
+def deleted_agent_key(name, email):
+    """Valeur du filtre « Agent » pour un compte supprimé : stable, sans l'adresse en clair."""
+    digest = hashlib.sha256(f"{name}\n{email}".encode()).hexdigest()[:16]
+    return f"{DELETED_AGENT_PREFIX}{digest}"
 
 REFERENCE_PATTERN = re.compile(r"^[A-Z0-9]{4,12}$")
 # Numéro de dossier : un préfixe facultatif de lettres (10 au plus), puis des chiffres et des séparateurs, sans espace.
@@ -187,9 +196,27 @@ class AccessLogFilterForm(AccessibleFormMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         agents = StaffUser.objects.order_by("full_name", "pk").values_list("pk", "full_name", "email")
-        self.fields["agent"].choices = [("", "Tous les agents")] + [
-            (str(pk), f"{name} ({email})") for pk, name, email in agents
-        ]
+        # Agents dont le compte a été supprimé : leurs consultations restent dans le journal, sous leur nom recopié
+        # (DataAccessLog.user_name), et se filtrent toujours. Valeur du choix : une empreinte courte du nom et de
+        # l'adresse, pour ne pas mettre l'adresse dans l'adresse de la page.
+        self.deleted_agents = {
+            deleted_agent_key(name, email): (name, email)
+            for name, email in DataAccessLog.objects.filter(user__isnull=True)
+            .exclude(user_name="")
+            .order_by()
+            .values_list("user_name", "user_email")
+            .distinct()
+        }
+        deleted = sorted(self.deleted_agents.items(), key=lambda item: (item[1][0].lower(), item[1][1]))
+        self.fields["agent"].choices = (
+            [("", "Tous les agents")]
+            + [(str(pk), f"{name} ({email})") for pk, name, email in agents]
+            + [(key, f"{deleted_account_label(name)} ({email})") for key, (name, email) in deleted]
+        )
+
+    def deleted_agent(self):
+        """(nom, adresse) de l'agent supprimé choisi dans le filtre, ou None."""
+        return self.deleted_agents.get(self.cleaned_data.get("agent") or "")
 
     def clean_reference(self):
         value = "".join((self.cleaned_data.get("reference") or "").split()).upper()

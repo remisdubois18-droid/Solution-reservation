@@ -23,6 +23,7 @@ from core.models import (
     Booking,
     SecurityEvent,
     StaffUser,
+    deleted_account_label,
 )
 
 # ---------------------------------------------------------------------------
@@ -169,6 +170,8 @@ EVENT_LABELS = {
     "public_antirobot_failed": "Réservation en ligne refusée (vérification anti-robot non faite)",
     "public_origin_refused": "Réservation en ligne refusée (formulaire envoyé depuis un autre site)",
     "admin_user_deleted": "Compte supprimé (jamais utilisé)",
+    # Suppression définitive d'un compte désactivé (administration, views_accounts.user_delete).
+    "admin_account_deleted": "Compte supprimé",
     "mfa_phone_changed": "Téléphone de double authentification changé par l'agent",
 }
 
@@ -294,6 +297,9 @@ DETAIL_LABELS = {
     "email": "Adresse e-mail",
     "sensitive": "Domaines mis de côté pour vérification",
     "left": "Domaines mis de côté laissés autorisés",
+    # Suppression définitive d'un compte
+    "saved_reports": "Rapports enregistrés supprimés",
+    "notification_email_removed": "Adresse de notification du professeur retirée de sa fiche",
 }
 
 # Valeurs codées de certains détails, écrites en clair (audit ux-agents#2 : « action : bulk_cancel » devient
@@ -379,6 +385,7 @@ DETAIL_VALUE_LABELS = {
         "password_link": "lien de mot de passe",
         "reset_mfa": "réinitialisation de la double authentification",
         "phone_change": "changement de téléphone",
+        "delete_account": "suppression d'un compte",
     },
     "purpose": {
         "invitation": "invitation",
@@ -480,10 +487,20 @@ def detail_value(key, value):
     return format_value(value)
 
 
-def detail_lines(detail, agent_names, kind=""):
+def author_label(value, agent_names, by_name=""):
+    """Nom de l'agent noté « by » : son nom actuel, ou « Prénom Nom (compte supprimé) » si son compte a été supprimé
+    (nom recopié dans SecurityEvent.by_name). Sans nom recopié (compte disparu sans passer par la suppression de
+    l'administration, ni par celle d'un professeur ajouté par erreur) : « agent n°… », comme avant."""
+    if value in agent_names:
+        return agent_names[value]
+    return deleted_account_label(by_name) if by_name else f"agent n°{value}"
+
+
+def detail_lines(detail, agent_names, kind="", by_name=""):
     """Détail d'un événement sous forme de lignes « Libellé : valeur ».
 
-    `kind` : type de l'événement, pour les libellés qui lui sont propres (EVENT_DETAIL_LABELS)."""
+    `kind` : type de l'événement, pour les libellés qui lui sont propres (EVENT_DETAIL_LABELS). `by_name` : nom
+    recopié de l'auteur dont le compte a été supprimé (SecurityEvent.by_name)."""
     if not isinstance(detail, dict):
         return [format_value(detail)]
     labels = {**DETAIL_LABELS, **EVENT_DETAIL_LABELS.get(kind, {})}
@@ -500,7 +517,7 @@ def detail_lines(detail, agent_names, kind=""):
                     label = "Identifiant du compte Microsoft"  # source « oidc » (docs/cadrage/06-connexion-oidc.md)
                 lines.append(f"{label}{NBSP}: {format_value(old)} → {format_value(new)}")
         elif key == "by" and isinstance(value, int):
-            lines.append(f"Par{NBSP}: {agent_names.get(value, f'agent n°{value}')}")
+            lines.append(f"Par{NBSP}: {author_label(value, agent_names, by_name)}")
         elif key == "source" and isinstance(value, str) and value in SOURCE_LABELS:
             # Mode de connexion (« local », « ldap ») : écrit en clair.
             lines.append(f"{DETAIL_LABELS['source']}{NBSP}: {SOURCE_LABELS[value]}")
@@ -546,7 +563,7 @@ def security_log(request):
         {
             "event": event,
             "label": event_label(event.kind),
-            "lines": detail_lines(event.detail, agent_names, event.kind),
+            "lines": detail_lines(event.detail, agent_names, event.kind, event.by_name),
         }
         for event in events
     ]

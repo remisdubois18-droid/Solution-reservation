@@ -34,7 +34,7 @@ où. Aucune coordonnée n'y figure, seulement les références des rendez-vous a
             {% for row in rows %}
               <tr>
                 <th scope="row" class="cell-nowrap"><span class="cell-primary">{{ row.entry.at|date:"d/m/Y" }}</span><span class="cell-secondary">{{ row.entry.at|date:"H:i:s" }}</span></th>
-                <td>{% if row.entry.user %}<span class="cell-primary">{{ row.entry.user.full_name }}</span><span class="cell-secondary">{{ row.entry.user.email }}</span>{% else %}<span class="cell-secondary">Compte supprimé</span>{% endif %}</td>
+                <td>{% if row.entry.user or row.entry.user_name %}<span class="cell-primary">{{ row.entry.agent_label }}</span><span class="cell-secondary">{{ row.entry.agent_email }}</span>{% else %}<span class="cell-secondary">Compte supprimé</span>{% endif %}</td>
                 <td>{{ row.entry.get_kind_display }}</td>
                 <td>{{ row.entry.count }}</td>
                 <td>{% for reference in row.references %}{{ reference }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="cell-secondary">Non détaillé</span>{% endfor %}{% if row.more %} <span class="cell-secondary">et {{ row.more }} autre{{ row.more|pluralize }}</span>{% endif %}</td>

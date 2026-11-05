@@ -1150,7 +1150,8 @@ def erase_personal_data(
             raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
         # Journal de sécurité : l'adresse IP de la FAMILLE (réservation, déplacement, annulation par lien) est
         # rattachée au rendez-vous ; elle est effacée. Les événements d'agents (compte renseigné) gardent la leur.
-        SecurityEvent.objects.filter(user__isnull=True, detail__booking__in=ids).update(ip=None)
+        # Un agent dont le compte a été supprimé depuis n'est pas une famille (SecurityEvent.without_agent).
+        SecurityEvent.without_agent().filter(detail__booking__in=ids).update(ip=None)
         for address, lines in notices.items():
             _queue_erasure_notice(address, lines, site)
             report.notices += 1

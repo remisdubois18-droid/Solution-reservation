@@ -300,6 +300,26 @@ class StaffUser(AbstractBaseUser):
         self.password_changed_at = timezone.now()
 
 
+# Compte supprimé définitivement par un administrateur (accounts.services.delete_account) : les journaux et
+# l'historique gardent le nom de l'agent, recopié au moment de la suppression dans un champ texte de la ligne (le
+# lien vers le compte, lui, devient vide). Ce texte suit le nom partout où l'interface dit « par qui ».
+DELETED_ACCOUNT_TEXT = "compte supprimé"
+
+
+def deleted_account_label(name):
+    """« Prénom Nom (compte supprimé) », ou « Compte supprimé » si aucun nom n'a été gardé (ligne plus ancienne)."""
+    name = (name or "").strip()
+    return f"{name} ({DELETED_ACCOUNT_TEXT})" if name else DELETED_ACCOUNT_TEXT.capitalize()
+
+
+def kept_name_field(verbose_name, max_length=150):
+    """Champ texte figé (nom ou adresse d'un compte supprimé) : vide tant que le compte existe.
+
+    db_default : une version précédente du code, relancée sur une base migrée (retour arrière en cours), peut toujours
+    écrire une ligne sans connaître ce champ."""
+    return models.CharField(verbose_name, max_length=max_length, blank=True, default="", db_default="", editable=False)
+
+
 # ---------------------------------------------------------------------------
 # Disponibilités
 # ---------------------------------------------------------------------------
@@ -531,6 +551,14 @@ class BookingEvent(models.Model):
         # années (l'historique des rendez-vous anonymisés est gardé).
         indexes = [models.Index(fields=["at"], name="core_bookingevent_at_idx")]
 
+    @property
+    def actor_display(self):
+        """Auteur affiché dans l'historique. Un agent a toujours un compte (Actor.staff) : sans compte, c'est que le
+        sien a été supprimé depuis, et son nom, noté à l'action (`actor_label`), est suivi de « (compte supprimé) »."""
+        if self.actor_type == self.ActorType.STAFF and self.actor_id is None:
+            return deleted_account_label(self.actor_label)
+        return self.actor_label or "Système"
+
 
 class BulkCancellation(models.Model):
     """Annulation en masse de rendez-vous par un agent (EF-23), par exemple après des réservations parasites.
@@ -547,6 +575,8 @@ class BulkCancellation(models.Model):
 
     key = models.CharField(max_length=64, unique=True, editable=False)
     created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Nom de l'agent, recopié si son compte est supprimé (deleted_account_label).
+    created_by_name = kept_name_field("demandée par (compte supprimé)")
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     criteria = models.JSONField("critères", default=list, blank=True)
@@ -560,6 +590,13 @@ class BulkCancellation(models.Model):
     class Meta:
         ordering = ["-created_at"]
         verbose_name = "annulation en masse"
+
+    @property
+    def created_by_label(self):
+        """Qui l'a demandée : le nom de l'agent, même si son compte a été supprimé depuis."""
+        if self.created_by is not None:
+            return self.created_by.full_name or self.created_by.email
+        return deleted_account_label(self.created_by_name)
 
 
 class BlockedEmail(models.Model):
@@ -578,6 +615,8 @@ class BlockedEmail(models.Model):
     value = models.CharField("valeur", max_length=254)
     reason = models.CharField("motif", max_length=200, blank=True)
     created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Nom de l'agent, recopié si son compte est supprimé (deleted_account_label).
+    created_by_name = kept_name_field("ajoutée par (compte supprimé)")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -587,6 +626,13 @@ class BlockedEmail(models.Model):
 
     def __str__(self):
         return self.value
+
+    @property
+    def created_by_label(self):
+        """Qui l'a ajoutée : le nom de l'agent, même si son compte a été supprimé depuis."""
+        if self.created_by is not None:
+            return self.created_by.full_name or self.created_by.email
+        return deleted_account_label(self.created_by_name)
 
 
 # ---------------------------------------------------------------------------
@@ -825,16 +871,46 @@ class SiteSettings(models.Model):
 
 
 class SecurityEvent(models.Model):
-    """Journal de sécurité (connexions, échecs, changements de droits)."""
+    """Journal de sécurité (connexions, échecs, changements de droits).
+
+    `user` vide : événement d'une famille, du système, ou d'une adresse inconnue… ou d'un compte supprimé depuis. Ce
+    dernier cas se reconnaît à `user_name`, rempli à la suppression du compte (accounts.services.delete_account) : les
+    actions d'un agent supprimé ne passent jamais pour celles d'une famille (extrait et effacement RGPD :
+    `without_agent`). `by_name` : nom de l'agent noté « by » dans le détail, recopié de même à la suppression de son
+    compte. Ces noms partent avec la ligne, à la purge du journal.
+    """
 
     at = models.DateTimeField(default=timezone.now, db_index=True)
     kind = models.CharField(max_length=40)
     user = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     ip = models.GenericIPAddressField(null=True, blank=True)
     detail = models.JSONField(default=dict, blank=True)
+    user_name = kept_name_field("compte concerné (compte supprimé)")
+    user_email = kept_name_field("adresse du compte concerné (compte supprimé)", max_length=254)
+    by_name = kept_name_field("auteur (compte supprimé)")
 
     class Meta:
         ordering = ["-at"]
+
+    @classmethod
+    def without_agent(cls):
+        """Événements sans compte d'agent (famille, système), sans ceux des comptes supprimés depuis."""
+        return cls.objects.filter(user__isnull=True, user_name="")
+
+    @property
+    def account_deleted(self):
+        return self.user_id is None and bool(self.user_name)
+
+    @property
+    def account_label(self):
+        """Nom du compte concerné (« Prénom Nom (compte supprimé) » après la suppression du compte), ou ""."""
+        if self.user is not None:
+            return self.user.full_name or self.user.email
+        return deleted_account_label(self.user_name) if self.user_name else ""
+
+    @property
+    def account_email(self):
+        return self.user.email if self.user is not None else self.user_email
 
 
 class RateLimitBucket(models.Model):
@@ -901,6 +977,10 @@ class DataAccessLog(models.Model):
     kind = models.CharField("type d'accès", max_length=16, choices=Kind.choices)
     references = models.JSONField("rendez-vous affichés", default=list, blank=True)
     count = models.PositiveIntegerField("nombre de lignes", default=0)
+    # Nom et adresse de l'agent, recopiés à la suppression de son compte (accounts.services.delete_account) : le
+    # journal dit toujours qui a consulté. Purgés avec la ligne.
+    user_name = kept_name_field("agent (compte supprimé)")
+    user_email = kept_name_field("adresse de l'agent (compte supprimé)", max_length=254)
 
     class Meta:
         ordering = ["-at", "-id"]
@@ -910,6 +990,17 @@ class DataAccessLog(models.Model):
             GinIndex(fields=["references"], opclasses=["jsonb_path_ops"], name="dataaccess_references"),
         ]
         verbose_name = "consultation de données personnelles"
+
+    @property
+    def agent_label(self):
+        """Nom de l'agent (« Prénom Nom (compte supprimé) » après la suppression de son compte)."""
+        if self.user is not None:
+            return self.user.full_name or self.user.email
+        return deleted_account_label(self.user_name)
+
+    @property
+    def agent_email(self):
+        return self.user.email if self.user is not None else self.user_email
 
 
 class PrivacyRequest(models.Model):
@@ -943,3 +1034,11 @@ class PrivacyRequest(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         verbose_name = "demande RGPD traitée"
+
+    @property
+    def created_by_label(self):
+        """Qui l'a traitée : le nom noté à l'enregistrement, suivi de « (compte supprimé) » si le compte n'existe plus.
+        Le reçu, gardé sans limite de durée, ne garde pas l'adresse e-mail d'un compte supprimé."""
+        if self.created_by is not None:
+            return self.created_by_name or self.created_by.full_name or self.created_by.email
+        return deleted_account_label(self.created_by_name)

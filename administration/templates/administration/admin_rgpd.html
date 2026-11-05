@@ -45,7 +45,7 @@
                     <th scope="row"><a href="{% url 'administration:rgpd_receipt' receipt.pk %}">Reçu n°&nbsp;{{ receipt.pk }}</a></th>
                     <td>{{ receipt.request_number }}</td>
                     <td>{{ receipt.get_kind_display }}</td>
-                    <td><div>{{ receipt.created_at|local_day }} à {{ receipt.created_at|local_time }}</div><div class="cell-secondary">{{ receipt.created_by_name|default:"Compte supprimé" }}</div></td>
+                    <td><div>{{ receipt.created_at|local_day }} à {{ receipt.created_at|local_time }}</div><div class="cell-secondary">{{ receipt.created_by_label }}</div></td>
                   </tr>
                 {% endfor %}
               </tbody>

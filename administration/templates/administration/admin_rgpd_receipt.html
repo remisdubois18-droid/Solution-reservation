@@ -13,7 +13,7 @@ la famille : numéro de la demande, agent, date, critère utilisé (jamais sa va
       <div><dt>Type de demande</dt><dd>{{ receipt.get_kind_display }}</dd></div>
       <div><dt>Numéro de la demande</dt><dd>{{ receipt.request_number }}</dd></div>
       <div><dt>Traitée le</dt><dd>{{ receipt.created_at|local_day }} à {{ receipt.created_at|local_time }}</dd></div>
-      <div><dt>Traitée par</dt><dd>{{ receipt.created_by_name|default:"Compte supprimé" }}{% if receipt.created_by %} ({{ receipt.created_by.email }}){% endif %}</dd></div>
+      <div><dt>Traitée par</dt><dd>{{ receipt.created_by_label }}{% if receipt.created_by %} ({{ receipt.created_by.email }}){% endif %}</dd></div>
       <div><dt>Recherche par</dt><dd>{{ receipt.get_search_by_display }}</dd></div>
       {% for label, value in lines %}
         <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>

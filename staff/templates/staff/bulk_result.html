@@ -6,7 +6,7 @@
   <section class="panel panel-padded" aria-labelledby="bulk-result-title">
     <h2 id="bulk-result-title">{% if finished %}Rendez-vous annulés&nbsp;: {{ count }}{% else %}Opération interrompue ou en cours&nbsp;: {{ count }} rendez-vous annulé{% if count > 1 %}s{% endif %}{% endif %}</h2>
     <dl class="summary-list">
-      <div><dt>Demandée par</dt><dd>{{ operation.created_by.full_name|default:"Compte supprimé" }}, le {{ operation.created_at|local_day }} à {{ operation.created_at|local_time }}</dd></div>
+      <div><dt>Demandée par</dt><dd>{{ operation.created_by_label }}, le {{ operation.created_at|local_day }} à {{ operation.created_at|local_time }}</dd></div>
       <div><dt>Motif</dt><dd>{{ operation.reason }}</dd></div>
       <div><dt>Familles prévenues</dt><dd>{% if operation.notify_family %}Oui, par e-mail{% else %}Non{% endif %}</dd></div>
       <div><dt>Rendez-vous sélectionnés</dt><dd>{{ operation.requested }}</dd></div>

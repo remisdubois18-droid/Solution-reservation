@@ -337,6 +337,8 @@ def teacher_delete(request, pk):
                         OutboundEmail.objects.filter(kind__startswith="staff_", to_address__iexact=account.email)
                     )
                     log(request, "admin_user_deleted", name=account.full_name, email=account.email, teacher=pk)
+                    # Ses lignes du journal (invitation envoyée, compte créé) gardent son nom.
+                    account_services.keep_names_of_deleted_account(account)
                     account.delete()
                 locked.delete()
         except ProtectedError:

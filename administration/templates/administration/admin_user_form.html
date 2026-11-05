@@ -160,7 +160,7 @@
           {% endif %}
           {% if can_deactivate %}
             <li>
-              <div><strong>Désactiver le compte</strong><p>La personne ne peut plus se connecter. Rien n'est supprimé, et vous pouvez le réactiver. Une confirmation vous sera demandée.</p></div>
+              <div><strong>Désactiver le compte</strong><p>La personne ne peut plus se connecter. Rien n'est supprimé, et vous pouvez le réactiver. Une confirmation vous sera demandée. Pour supprimer définitivement ce compte, désactivez-le d'abord&nbsp;: le bouton de suppression apparaîtra ensuite ici.</p></div>
               <a class="button danger-quiet" href="{% url 'administration:user_deactivate' pk=account.pk %}">Désactiver&hellip;</a>
             </li>
           {% endif %}
@@ -170,9 +170,15 @@
               <form method="post" action="{% url 'administration:user_reactivate' pk=account.pk %}">{% csrf_token %}<button class="button" type="submit">Réactiver le compte</button></form>
             </li>
           {% endif %}
+          {% if can_delete %}
+            <li>
+              <div><strong>Supprimer définitivement ce compte</strong><p>Le compte disparaît pour de bon&nbsp;: il ne pourra plus être réactivé. Les rendez-vous, l'historique et les journaux sont gardés, avec son nom. Une confirmation vous sera demandée.</p></div>
+              <a class="button danger-quiet" href="{% url 'administration:user_delete' pk=account.pk %}">Supprimer définitivement ce compte&hellip;</a>
+            </li>
+          {% endif %}
         </ul>
         {% if is_self %}
-          <p class="form-note">Il s'agit de votre propre compte&nbsp;: pour éviter de vous enfermer dehors, vous ne pouvez ni le désactiver, ni réinitialiser votre double authentification, ni vous retirer le rôle d'administrateur.</p>
+          <p class="form-note">Il s'agit de votre propre compte&nbsp;: pour éviter de vous enfermer dehors, vous ne pouvez ni le désactiver, ni le supprimer, ni réinitialiser votre double authentification, ni vous retirer le rôle d'administrateur.</p>
         {% endif %}
       </section>
     {% endif %}

@@ -357,7 +357,11 @@ def _filtered_log(form):
     if not form.is_valid():
         return entries.none()
     data = form.cleaned_data
-    if data.get("agent"):
+    deleted = form.deleted_agent()
+    if deleted:
+        # Compte supprimé : ses consultations, sous le nom et l'adresse recopiés à la suppression.
+        entries = entries.filter(user__isnull=True, user_name=deleted[0], user_email=deleted[1])
+    elif data.get("agent"):
         entries = entries.filter(user_id=int(data["agent"]))
     if data.get("du"):
         entries = entries.filter(at__gte=timeutils.day_bounds(data["du"])[0])
@@ -427,8 +431,8 @@ def access_log_export(request):
     rows = (
         [
             entry.at,
-            entry.user.full_name if entry.user else "Compte supprimé",
-            entry.user.email if entry.user else "",
+            entry.agent_label,
+            entry.agent_email,
             entry.get_kind_display(),
             entry.count,
             " ".join(entry.references) if isinstance(entry.references, list) else "",
