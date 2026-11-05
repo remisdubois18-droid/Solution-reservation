@@ -1279,12 +1279,12 @@ def account_never_used(account):
     connexion, aucun téléphone. Seul ce cas permet de supprimer le compte avec le professeur (audit ux-agents#12 :
     professeur ajouté par erreur, faute de frappe, doublon). Un compte qui a servi se désactive, il ne se supprime
     jamais (traçabilité)."""
-    return (
-        account.role == Role.PROFESSOR
-        and account.last_login is None
-        and not account.has_mfa
-        and account.is_invited
-    )
+    return account.role == Role.PROFESSOR and not account_used(account)
+
+
+def account_used(account):
+    """Compte qui a déjà servi : une connexion, un téléphone enregistré, ou plus en attente d'invitation."""
+    return account.last_login is not None or account.has_mfa or not account.is_invited
 
 
 def teacher_usage(teacher):
@@ -1298,7 +1298,27 @@ def teacher_usage(teacher):
         "accounts_total": len(accounts),
         # Comptes jamais utilisés, supprimables avec le professeur (liste vide si l'un d'eux a servi).
         "unused_accounts": accounts if accounts and all(account_never_used(item) for item in accounts) else [],
+        # Pourquoi un compte associé empêche la suppression (relecture 1 : un compte Gestionnaire ou Lecteur jamais
+        # utilisé était dit « déjà servi ») : "used" si l'un a servi, sinon "role" (compte qui n'est pas Professeur).
+        "account_blocker": account_blocker(accounts),
     }
+
+
+def account_blocker(accounts):
+    """« used » si un compte associé a déjà servi, « role » si aucun n'a servi mais l'un n'est pas un compte
+    Professeur, « » si tous sont supprimables avec le professeur (ou s'il n'y en a aucun)."""
+    if any(account_used(item) for item in accounts):
+        return "used"
+    if any(item.role != Role.PROFESSOR for item in accounts):
+        return "role"
+    return ""
+
+
+ACCOUNT_BLOCKER_TEXTS = {
+    "used": "un compte associé a déjà servi",
+    "role": "un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime "
+    "avec le professeur)",
+}
 
 
 @administrator_required
@@ -1362,7 +1382,8 @@ def teacher_delete(request, pk):
     if usage["accounts_total"] and not accounts:
         messages.error(
             request,
-            f"Un compte associé à {teacher.display_name} a déjà servi\u00a0: il ne peut pas être supprimé. Pour ne "
+            f"{teacher.display_name} ne peut pas être supprimé parce qu'"
+            f"{ACCOUNT_BLOCKER_TEXTS.get(usage['account_blocker'], ACCOUNT_BLOCKER_TEXTS['used'])}. Pour ne "
             "plus proposer ce professeur, décochez «\u00a0Proposé aux familles\u00a0»\u00a0; pour arrêter le "
             "compte, désactivez-le. Si le compte doit servir à autre chose, changez son rôle ou retirez-lui ce "
             "professeur associé\u00a0: vous pourrez alors supprimer le professeur.",

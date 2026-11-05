@@ -903,13 +903,15 @@ class TeacherCreateForm(TeacherForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Audit ux-agents#13 : un nouveau professeur n'a encore aucun horaire. Proposé aussitôt aux familles, il
-        # apparaissait sur la page publique sans aucun créneau. La case reste là : cochée, il est proposé tout de
-        # suite (par exemple pour être joint par téléphone) ; sinon, un bouton le propose depuis ses disponibilités.
-        self.initial.setdefault("active", False)
+        # apparaît sur la page publique sans aucun créneau. Relecture 1 : la case reste COCHÉE par défaut, comme
+        # avant (consigne du propriétaire : un réglage qui restreint garde le comportement actuel) ; l'aide dit quand
+        # la décocher, et le badge « Aucun horaire », l'accueil de l'administration et le bandeau des disponibilités
+        # rappellent l'étape suivante. Décochée, le bouton « Proposer … aux familles » est en haut de la page de ses
+        # disponibilités (affiché tout de suite, avant tout horaire).
         self.fields["active"].help_text = (
-            "Laissez décoché tant que ses horaires ne sont pas définis\u00a0: les familles le verraient sans aucun "
-            "créneau. Une fois ses horaires ajoutés, un bouton «\u00a0Proposer aux familles\u00a0» apparaît en "
-            "haut de la page de ses disponibilités."
+            "Cochée, il apparaît tout de suite dans la liste des professeurs, même sans horaire (les familles ne "
+            "peuvent réserver qu'une fois ses horaires ajoutés). Décochez-la pour le proposer plus tard, avec le "
+            "bouton «\u00a0Proposer … aux familles\u00a0» en haut de la page de ses disponibilités."
         )
         # Audit ux-agents#8 : à la création, un champ vide n'empêche pas les e-mails, l'adresse du compte est recopiée
         # (views_admin.teacher_create). L'aide de la fiche d'un professeur existant (« Sans adresse, aucun e-mail… »)

@@ -101,10 +101,10 @@ Administration → **Professeurs** → **Ajouter un professeur**. Quatre groupes
 - **Identité** : nom affiché (« Alice Martin », tel que les familles le voient) et discipline (« Violon »).
 - **Rendez-vous et affichage** : **durée par défaut** d'un rendez-vous (de 5 à 240 minutes ; c'est aussi la durée des
   créneaux proposés), **couleur** dans l'agenda (assez foncée pour que le texte blanc reste lisible), ordre
-  d'affichage, et la case **« Proposé aux familles pour la réservation »**. À l'ajout, elle est **décochée** : un
-  professeur sans horaire apparaîtrait aux familles sans aucun créneau. Cochez-la tout de suite si vous voulez qu'il
-  soit visible aussitôt (par exemple pour être joint par téléphone) ; sinon, une fois ses horaires ajoutés, cliquez sur
-  **« Proposer … aux familles »** en haut de la page de ses disponibilités.
+  d'affichage, et la case **« Proposé aux familles pour la réservation »**. À l'ajout, elle est **cochée** : le
+  professeur apparaît tout de suite aux familles, mais sans aucun créneau tant que ses horaires ne sont pas ajoutés
+  (badge « Aucun horaire » dans la liste des professeurs, rappel sur l'accueil de l'administration). Décochez-la pour
+  le proposer plus tard : le bouton **« Proposer … aux familles »** est en haut de la page de ses disponibilités.
 - **Compte de l'espace agents** (à l'ajout seulement) : **adresse e-mail professionnelle** du professeur
   (obligatoire), case **« Voir aussi les agendas de tous ses collègues »** (décochée : il ne voit que son agenda)
   et accès aux **coordonnées des familles** de ses rendez-vous. Le compte (rôle Professeur, relié à ce professeur) est

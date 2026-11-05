@@ -77,6 +77,26 @@ class MistakenTeacherTests(AdminTestCase):
         self.assertTrue(StaffUser.objects.filter(pk=account.pk).exists())
         self.assertTrue(Teacher.objects.filter(pk=teacher.pk).exists())
         self.assertTrue(any("changez son rôle" in message for message in messages_of(response)))
+        self.assertTrue(any("un compte associé a déjà servi" in message for message in messages_of(response)))
+
+    def test_compte_gestionnaire_jamais_utilise_n_est_pas_dit_deja_utilise(self):
+        # Relecture 1 : un compte Gestionnaire (ou Lecteur) relié au professeur et jamais utilisé était dit « déjà
+        # servi ». Il n'est jamais supprimé avec le professeur ; le texte dit maintenant la vraie raison.
+        teacher = Teacher.objects.create(display_name="Inès O'Brien-Nguyen", discipline="Chant", position=9)
+        manager = make_user(role=Role.MANAGER, teacher=teacher)
+        manager.set_unusable_password()  # invitation en attente, aucune connexion, aucun téléphone
+        manager.save()
+        self.assertTrue(manager.is_invited)
+        page = text(self.client.get(url("teacher_edit", pk=teacher.pk)))
+        self.assertIn("un compte associé n'est pas un compte Professeur", page)
+        self.assertNotIn("un compte associé a déjà servi", page)
+        self.assertIn("changez son rôle ou retirez-lui ce professeur associé", page)
+        response = self.client.post(url("teacher_delete", pk=teacher.pk))
+        self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
+        message = " ".join(messages_of(response))
+        self.assertIn("Inès O'Brien-Nguyen ne peut pas être supprimé parce qu'un compte associé n'est pas un compte", message)
+        self.assertNotIn("a déjà servi", message)
+        self.assertTrue(StaffUser.objects.filter(pk=manager.pk).exists())
 
     def test_rendez_vous_pris_entre_temps(self):
         teacher = self.create()
@@ -96,12 +116,18 @@ class MistakenTeacherTests(AdminTestCase):
 
 
 class TeacherWithoutScheduleTests(AdminTestCase):
-    def test_nouveau_professeur_pas_encore_propose_par_defaut(self):
+    def test_nouveau_professeur_propose_par_defaut_comme_avant(self):
+        # Relecture 1 : la case reste cochée par défaut (comportement d'avant) ; l'aide dit quand la décocher et où
+        # se trouve ensuite le bouton qui le propose.
         page = text(self.client.get(url("teacher_create")))
-        self.assertRegex(page, r'<input type="checkbox" name="active"(?![^>]*checked)[^>]*>')
-        self.assertIn("Laissez décoché tant que ses horaires ne sont pas définis", page)
+        self.assertRegex(page, r'<input type="checkbox" name="active"[^>]*checked[^>]*>')
+        self.assertIn("Décochez-la pour le proposer plus tard", page)
+        self.assertIn("en haut de la page de ses disponibilités", page)
+        self.assertNotIn("Une fois ses horaires ajoutés, un bouton", page)
+
+    def test_case_decochee_pas_encore_propose(self):
         data = teacher_data()
-        del data["active"]  # case laissée telle quelle
+        del data["active"]  # case décochée : le navigateur n'envoie rien
         response = self.client.post(url("teacher_create"), data)
         teacher = Teacher.objects.get(display_name="Claire Durand")
         self.assertFalse(teacher.active)

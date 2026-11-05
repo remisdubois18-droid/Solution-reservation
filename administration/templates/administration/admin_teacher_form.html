@@ -100,7 +100,7 @@
             <a class="button danger-quiet" href="{% url 'administration:teacher_delete' pk=teacher.pk %}">Supprimer ce professeur et son compte&hellip;</a>
           </div>
         {% elif accounts_total %}
-          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'un compte associé a déjà servi. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus, et désactivez son compte si la personne est partie (bouton «&nbsp;Voir le compte&nbsp;»). Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé&nbsp;: le bouton de suppression apparaîtra alors ici.</p>
+          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'{% if account_blocker == "role" %}un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime avec le professeur){% else %}un compte associé a déjà servi{% endif %}. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus, et désactivez son compte si la personne est partie (bouton «&nbsp;Voir le compte&nbsp;»). Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé&nbsp;: le bouton de suppression apparaîtra alors ici.</p>
         {% else %}
           <p>Ce professeur n'a ni rendez-vous ni compte associé&nbsp;: il peut être supprimé définitivement.</p>
           <div class="button-row">
