@@ -1,7 +1,7 @@
 # Mesures de sécurité : risques, mesures en place, limites
 
 > **Statut : document de travail à valider par le RSSI et le DPO de la collectivité.** Il décrit ce qui est
-> réellement mis en œuvre dans la version 0.3.0, y compris ce qui **ne l'est pas** (§5). Référentiel visé :
+> réellement mis en œuvre dans la version 0.4.1, y compris ce qui **ne l'est pas** (§5). Référentiel visé :
 > OWASP ASVS niveau 2 (ENF-04). Aucune certification ni test d'intrusion n'a été réalisé à ce jour.
 > **Connexion des agents par l'annuaire de la collectivité (LDAP / Active Directory)** : fonction facultative, écrite
 > et testée, livrée inactive ; elle **n'existe pas** tant que `RESCO_LDAP_URI` est vide
@@ -228,6 +228,13 @@ d'exclusion comprise).
   (`resco-ldap-check.timer`) signale une panne, une erreur de configuration ou un certificat proche de l'expiration
   ([supervision.md, §2.1 et §4.1](../exploitation/supervision.md#21-connexion-par-lannuaire--checksldap_incidents_15min)).
 - **Historique des rendez-vous** : qui a fait quoi et quand (agent, famille par lien, système).
+- **Compte d'agent supprimé** (version 0.4.1, seulement un compte désactivé, jamais le sien, code de double
+  authentification récent) : événement `admin_account_deleted` (« Compte supprimé », avec le rôle et l'administrateur
+  qui a supprimé). Le nom et l'adresse de l'agent sont recopiés dans chaque ligne qui le cite (journal de sécurité, y
+  compris quand il est l'auteur d'une action, journal des consultations, annulations en masse, liste de blocage) ;
+  l'historique des rendez-vous et les reçus gardaient déjà son nom. Ces lignes s'affichent « Prénom Nom (compte
+  supprimé) ». Une ligne sans compte reste ainsi reconnue comme celle d'une famille ou du système (extrait et
+  effacement à la demande) seulement si elle ne porte pas de nom recopié. La purge des journaux est inchangée.
 - **Journal des consultations** (`DataAccessLog`, `core/access_log.py`) : qui a **affiché** les coordonnées d'une
   famille, quand, depuis quelle page, et les références des rendez-vous concernés (au plus 500 ; au-delà, le nombre
   seulement). Une insertion par affichage, rien quand aucune coordonnée n'est montrée ; jamais la donnée elle-même.
@@ -357,9 +364,20 @@ Les contrôles automatiques (outil `axe` de `requirements-dev.txt`) ne détecten
 2. Valider les durées de conservation : données personnelles (12 mois), journaux (12 mois), journal des
    consultations (12 mois), reçus des demandes traitées (non purgés), sauvegardes (35 jours en local ; durée de la
    copie externe), journaux nginx (environ 15 jours : un fichier par jour, 14 gardés, réglage de Debian 13), journal du
-   système (6 mois au plus, posé par l'installation), adresses de la liste de blocage (12 mois), comptes d'agents
-   désactivés (gardés aujourd'hui sans limite : durée à fixer, puis suppression ou anonymisation à prévoir). Décider si une adresse bloquée pour un abus est gardée lors d'un
-   effacement (option laissée à l'administrateur, décochée par défaut).
+   système (6 mois au plus, posé par l'installation), adresses de la liste de blocage (12 mois). Décider si une adresse
+   bloquée pour un abus est gardée lors d'un effacement (option laissée à l'administrateur, décochée par défaut).
+
+**Décisions déjà prises par le porteur du projet** (05/11/2026, version 0.4.1) :
+
+- **Comptes d'agents désactivés : gardés sans limite de durée.** L'administrateur peut supprimer définitivement un
+  compte désactivé (« Supprimer définitivement ce compte », code de double authentification récent demandé). Le nom
+  de l'agent (et son adresse, là où le journal l'affichait) reste dans le journal de sécurité, le journal des
+  consultations et l'historique des rendez-vous, recopié au moment de la suppression, jusqu'à la purge normale de ces
+  journaux : ses actions ne deviennent jamais anonymes ni attribuées à une famille ou au système (§3.7).
+- **Adresses de notification des professeurs : pas réservées à la messagerie de la collectivité.** Le réglage
+  « Domaines autorisés pour les adresses de notification des professeurs » reste disponible, facultatif et vide par
+  défaut ; la page « Confidentialité » dit aux familles que l'adresse du professeur peut être une messagerie
+  personnelle ([registre](registre-rgpd.md), §6).
 3. Décider du WAF/fail2ban (point 3) et de la date du test d'intrusion (point 4).
 4. Décider si une AIPD est nécessaire (données de mineurs, échelle limitée, pas de profilage) ; l'inscrire à
    l'homologation.

@@ -75,7 +75,7 @@ Administration → **Paramètres**.
 | Conservation des adresses bloquées (mois) | 12 (de 1 à 120 ; vide = 12) | **À valider avec le DPO.** Une adresse e-mail de la liste de blocage en est retirée automatiquement après ce délai ; les domaines restent jusqu'à ce que vous les retiriez (§4 bis). |
 | Contact du délégué à la protection des données, section « Information des personnes (RGPD) » | Adresse e-mail (ou postale) du DPO de la collectivité | Affiché sur la page « Confidentialité », sous le formulaire de réservation et en bas des e-mails aux familles. Vide : la page invite à demander ses coordonnées au conservatoire. |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
-| Domaines autorisés pour les adresses de notification des professeurs, section « Information des personnes (RGPD) » | Vide (toutes les adresses acceptées) ; conseillé : le domaine de la messagerie de la collectivité, par exemple `montlucon.fr` | **À décider avec le DPO.** Les e-mails aux professeurs citent le nom et l'instrument des élèves. Rempli, seules les adresses qui se terminent par un de ces domaines (sous-domaines compris) reçoivent ces e-mails, et un professeur ne peut plus en choisir une autre dans « Mes notifications ». Une adresse déjà enregistrée hors de la liste ne reçoit plus rien : la section liste ces professeurs, avec un lien vers leur fiche. Tant que le réglage est vide, la section indique les domaines des adresses de notification enregistrées et leur nombre, pour vous aider à décider. |
+| Domaines autorisés pour les adresses de notification des professeurs, section « Information des personnes (RGPD) » | Vide (toutes les adresses acceptées) | **Facultatif.** Les e-mails aux professeurs citent le nom et l'instrument des élèves. Vide (choix retenu par défaut), toutes les adresses de notification sont acceptées, y compris une messagerie personnelle, et la page « Confidentialité » le dit aux familles. Si vous indiquez un domaine (par exemple `montlucon.fr`), seules les adresses qui s'y terminent (sous-domaines compris) reçoivent ces e-mails, et un professeur ne peut plus en choisir une autre dans « Mes notifications » ; une adresse déjà enregistrée hors de la liste ne reçoit plus rien : la section liste ces professeurs, avec un lien vers leur fiche. Tant que le réglage est vide, la section indique les domaines des adresses de notification enregistrées et leur nombre. |
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard (il reprend les durées réglées ici et celles de l'installation : sauvegardes, journal du serveur). Paragraphes séparés par une ligne vide. |
 | Déclaration d'accessibilité, section du même nom | État « non conforme » tant qu'aucun audit n'a été fait | Après un audit : choisissez l'état qu'il donne, la date, collez les résultats (taux, contenus non accessibles, dérogations) et les adresses du schéma pluriannuel et du plan d'action de la collectivité. La page « Accessibilité » et la mention « Accessibilité : … » du pied de page suivent aussitôt. |
 | Exiger la confirmation par e-mail des réservations en ligne | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
@@ -232,7 +232,8 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 | Compte verrouillé après des échecs | **Débloquer le compte** (compte de l'annuaire : **un seul** nouvel essai de mot de passe, §2.6). Le verrouillage ne gêne pas la personne sur un navigateur où elle s'est déjà connectée (« appareil reconnu ») : il a pu être provoqué par quelqu'un d'autre ; regardez le journal (§4) |
 | Faire passer un compte local à l'annuaire, ou corriger un rattachement | **Relier à l'annuaire** ou **Relier de nouveau à l'annuaire** (§2.6) |
 | Compte de l'annuaire dont le mot de passe de session pose problème (expiré, pas d'ordinateur de la collectivité) | **Repasser en compte local** (§2.6) |
-| Départ, absence prolongée, soupçon d'usage frauduleux | **Désactiver le compte** (rien n'est supprimé ; vous pouvez le réactiver) |
+| Départ, absence prolongée, soupçon d'usage frauduleux | **Désactiver le compte** (rien n'est supprimé ; vous pouvez le réactiver). Un compte désactivé est gardé sans limite de durée |
+| Compte désactivé qui ne servira plus jamais (départ définitif, doublon, compte créé par erreur) | **Supprimer définitivement ce compte** (§2.4 bis) : seulement pour un compte désactivé ; la suppression ne peut pas être annulée |
 | Modifier le rôle ou les droits | Modifier la fiche puis **« Enregistrer les modifications »** |
 
 **Code demandé pour les opérations les plus sensibles.** Si votre dernière double authentification date de plus de
@@ -240,20 +241,50 @@ l'e-mail »**. Laissez « Compte local » pour un compte ordinaire ; pour un com
 administrateur ou un compte qui voit toutes les coordonnées (ou donner ces droits à un compte existant), changer
 l'adresse e-mail d'un compte, réinitialiser la double authentification d'un agent, lui envoyer un lien (invitation
 ou e-mail d'activation renvoyé, lien d'activation du téléphone, lien de réinitialisation du mot de passe), télécharger
-l'export complet. Votre saisie est gardée : il suffit de taper le code et de confirmer. Le code n'est plus demandé
+l'export complet, supprimer définitivement un compte. Votre saisie est gardée : il suffit de taper le code et de
+confirmer. Le code n'est plus demandé
 pendant les 5 minutes qui suivent.
 
-Pour votre **propre** compte, vous ne pouvez ni le désactiver, ni réinitialiser votre double authentification, ni
-vous retirer le rôle d'administrateur : cela évite de vous enfermer dehors.
+Pour votre **propre** compte, vous ne pouvez ni le désactiver, ni le supprimer, ni réinitialiser votre double
+authentification, ni vous retirer le rôle d'administrateur : cela évite de vous enfermer dehors.
 
 > **Vérifiez toujours l'identité** de la personne qui demande une réinitialisation (rappel au numéro connu, demande
 > écrite de la direction). Ces opérations donnent accès à des données de mineurs.
 
+### 2.4 bis Supprimer définitivement un compte
+
+Un compte **désactivé** est gardé sans limite de durée : vous pouvez le réactiver si la personne revient. Quand il ne
+servira plus jamais (départ définitif, doublon, compte créé par erreur), vous pouvez le supprimer :
+
+1. Ouvrez la fiche du compte (Administration → **Comptes**, filtre « État » : « Désactivés »).
+2. S'il est encore actif, cliquez d'abord sur **Désactiver le compte**. Le bouton de suppression n'apparaît que
+   pour un compte désactivé, et jamais pour votre propre compte.
+3. Dans « Actions sur ce compte », cliquez sur **Supprimer définitivement ce compte**.
+4. La page dit ce qui sera **supprimé** et ce qui sera **gardé**. Relisez-la, saisissez si besoin le code de votre
+   application d'authentification, puis cliquez sur **Supprimer définitivement**. Pour renoncer : **Conserver le
+   compte**.
+
+| Supprimé avec le compte | Gardé |
+|---|---|
+| Le compte, son mot de passe, son rôle, ses agendas accessibles et son accès aux coordonnées | Tous les rendez-vous et leur historique |
+| Sa double authentification et ses codes de secours | Le professeur associé, qui reste dans la liste des professeurs avec ses horaires |
+| Ses sessions et ses appareils reconnus | Le journal de sécurité et le journal des consultations : son nom (et son adresse) y restent affichés « Prénom Nom (compte supprimé) », pour savoir qui a fait quoi, jusqu'à leur effacement habituel (12 mois par défaut) |
+| Ses rapports enregistrés (la page dit combien) | Son nom dans l'historique des rendez-vous, les annulations en masse, la liste de blocage et les reçus des demandes RGPD |
+| Les liens déjà envoyés (invitation, mot de passe, activation) : ils ne mènent plus à rien ; les e-mails de compte pas encore partis sont annulés | |
+
+**Compte Professeur.** Si c'était le dernier compte Professeur du professeur, son adresse de notification est retirée
+de sa fiche : il ne recevait déjà plus d'e-mails depuis la désactivation du compte, et aucun ne repartira. S'il
+reprend ses rendez-vous, créez-lui un nouveau compte et indiquez de nouveau son adresse sur sa fiche.
+
+**Après la suppression**, la même adresse e-mail (et la même entrée de l'annuaire ou le même compte Microsoft) peut
+servir à créer un nouveau compte. La suppression ne peut pas être annulée ; le journal de sécurité garde la ligne
+« Compte supprimé », avec le rôle du compte et votre nom.
+
 ### 2.5 Revue périodique des comptes
 
 Tous les trimestres, parcourez la liste : personnes parties, rôles trop larges, coordonnées accordées sans besoin,
-comptes jamais activés (« Invitation en attente » depuis longtemps). Désactivez ou corrigez. Notez la date de la
-revue.
+comptes jamais activés (« Invitation en attente » depuis longtemps). Désactivez ou corrigez. Les comptes désactivés
+qui ne serviront plus peuvent être supprimés (§2.4 bis). Notez la date de la revue.
 
 Si des comptes sont reliés à l'annuaire de la collectivité, ajoutez à cette revue la **revue des départs** et
 l'**exercice du compte de secours** (§2.6).
@@ -660,6 +691,11 @@ paramètres, puis effacé automatiquement.
 | Connexion depuis un appareil reconnu malgré le verrouillage du compte | Le compte avait été verrouillé (par des essais faux, peut-être d'un tiers) ; l'agent s'est connecté depuis son navigateur habituel. | Regardez les échecs qui précèdent : adresses inconnues, répétition = tentative sur ce compte. |
 | Appareil reconnu suspendu (trop d'essais) | Plus de 10 essais en un quart d'heure (ou 30 en un jour) depuis un navigateur reconnu ; il est traité comme un inconnu jusqu'à la fin de la période. | Si l'agent n'y est pour rien : son poste a peut-être été utilisé par quelqu'un d'autre. |
 | Secrets de double authentification rechiffrés | Rotation de la clé par la DSI (`totp_key --rechiffrer`). | Rien. |
+| Compte supprimé | Un administrateur a supprimé définitivement un compte désactivé (détail : rôle, auteur, rapports enregistrés supprimés). « Compte concerné » affiche « Prénom Nom (compte supprimé) ». | Rien, sauf si vous ne l'avez pas demandé. |
+
+Après la suppression d'un compte, toutes les lignes qui le citent (comme compte concerné, ou après « Par ») affichent
+« Prénom Nom (compte supprimé) ». Il en va de même dans le journal des consultations, où le filtre « Agent » propose
+aussi les comptes supprimés.
 
 ## 4 bis. Réservations parasites : annulation en masse et liste de blocage
 

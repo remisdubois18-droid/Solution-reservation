@@ -42,7 +42,7 @@ fonctionne sans JavaScript (amélioration progressive).
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) | `views.py`, `display.py`, `views_confirmation.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
 | `staff/` | Espace agents (EF-12, EF-13, EF-17) : agenda, réservations, notifications | `views.py`, `actions.py`, `forms.py`, `display.py` |
-| `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
+| `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`, suppression `user_delete`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
 | `deploy/`, `scripts/` | Installation, mise à jour, sauvegarde, restauration, livraison (ENF-08) ; banc OpenLDAP de test (`scripts/banc-ldap/`) | voir [exploitation](exploitation/installation.md) |
@@ -84,7 +84,8 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   création ou modification qui donne le rôle Administrateur ou toutes les coordonnées, changement de l'adresse
   e-mail d'un compte (`user_edit` ; une simple différence de majuscules ne compte pas), réinitialisation de la double
   authentification, envoi d'un lien à un autre agent : lien de mot de passe, « Renvoyer l'invitation » ou
-  « Renvoyer l'e-mail d'activation » (`user_invite`), lien d'activation du téléphone (`user_phone_activation`).
+  « Renvoyer l'e-mail d'activation » (`user_invite`), lien d'activation du téléphone (`user_phone_activation`),
+  suppression définitive d'un compte (`user_delete`).
   « Annuler l'invitation » ou « Annuler le lien d'activation » (`user_links_cancel`) reste sans code : rien n'est
   envoyé. Outils : `recent_proof.is_recent`,
   `recent_proof.verify_posted_code` (code posté avec le formulaire) et `recent_proof.step_up_page` (page
@@ -206,6 +207,31 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
   `enroll` n'écrit que si `links_revoked_at` n'a pas changé pendant la requête. Les liens de réinitialisation ne
   sont pas annulés par une nouvelle demande de mot de passe. Routes de l'administration : `user_links_cancel` et
   `user_phone_activation` (POST seulement, dans `ACTION_ROUTES` de `administration/tests/admin_helpers.py`).
+- **Suppression définitive d'un compte** (version 0.4.1) : vue `administration.views_accounts.user_delete`
+  (`comptes/<pk>/supprimer`, GET = page de confirmation sans effet, POST + CSRF + `recent_proof.verify_posted_code`,
+  contexte `delete_account` ; gabarit `admin_user_delete.html`, champ du code partagé avec `admin_confirm.html` :
+  `_recent_code_field.html`), règle commune bouton/serveur `deletion_refusal` (dans `account_actions` :
+  `can_delete`), textes `deletion_points`. Service `accounts.services.delete_account(account, by, request)` : verrous
+  dans l'ordre de `teacher_delete` (professeur, puis compte), refus d'un compte actif, de son propre compte ou d'un
+  compte déjà supprimé (`ValueError`, message affichable), sessions fermées (`end_sessions`), e-mails `staff_*` pas
+  encore partis annulés, adresse de notification du professeur retirée si c'était son dernier compte Professeur
+  (`notification_address_to_remove` : sans cela `mail.teacher_has_left` redeviendrait faux et les e-mails
+  repartiraient), événement `admin_account_deleted`, puis **`keep_names_of_deleted_account`** avant `delete()`.
+  Celle-ci recopie le nom (et l'adresse) dans les champs figés `SecurityEvent.user_name`, `user_email`, `by_name` (auteur
+  noté `by` dans le détail), `DataAccessLog.user_name`, `user_email`, `BulkCancellation.created_by_name`,
+  `BlockedEmail.created_by_name` (liste `KEPT_NAMES` ; migration `0016_noms_des_comptes_supprimes`, champs
+  `kept_name_field` avec `db_default=""`). `BookingEvent.actor_label` et `PrivacyRequest.created_by_name` gardaient
+  déjà le nom (`NAMES_KEPT_ELSEWHERE`) ; `AvailabilityException.created_by` n'est affiché nulle part. **Tout nouveau
+  lien vers `StaffUser` en `SET_NULL`** va dans l'une des deux listes (`accounts/tests/test_suppression_compte.py`).
+  Affichage : `core.models.deleted_account_label` (« Prénom Nom (compte supprimé) ») par les propriétés
+  `SecurityEvent.account_label`, `DataAccessLog.agent_label`, `BookingEvent.actor_display`, `created_by_label` des
+  annulations en masse, de la liste de blocage et des reçus ; `views_journal.author_label` pour « Par ». **Événement
+  sans compte = famille ou système** seulement s'il n'a pas de nom recopié : utilisez `SecurityEvent.without_agent()`
+  (extrait `administration/privacy.py`, effacement `notifications.services.erase_personal_data`), jamais
+  `filter(user__isnull=True)` seul. Le filtre « Agent » du journal des consultations propose les comptes supprimés
+  (`AccessLogFilterForm.deleted_agents`, valeur `supprime-<empreinte>` sans l'adresse). `user_edit` et
+  `user_reactivate` relisent la ligne sous verrou : une suppression concurrente donne une page 404 ou un message,
+  jamais un compte recréé par `save()`. `teacher_delete` (compte jamais utilisé) recopie aussi les noms.
 - **Jetons** (`accounts/tokens.py`) : `link_token_generator` pour les liens (invitation, réinitialisation, activation),
   et un second générateur à sel propre, `cancel_token_generator`, pour le lien « je ne suis pas à l'origine de cette
   demande » : retirer « annuler/ » de ce lien ne donne pas le lien de réinitialisation.
