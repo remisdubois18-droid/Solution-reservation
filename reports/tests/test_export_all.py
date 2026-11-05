@@ -127,7 +127,7 @@ class JsonTests(ExportTestCase):
         data, response = self.json_export()
         self.assertEqual(response["Content-Type"], "application/json; charset=utf-8")
         self.assertTrue(response["Content-Disposition"].startswith("attachment;"))
-        self.assertIn("resco-export-complet", response["Content-Disposition"])
+        self.assertIn("rendevo-export-complet", response["Content-Disposition"])
         self.assertTrue(response["Content-Disposition"].rstrip('"').endswith(".json"))
         self.assertEqual(data["format"], "resco-export")
         self.assertEqual(data["format_version"], 1)

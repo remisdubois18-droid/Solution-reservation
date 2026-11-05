@@ -271,7 +271,7 @@ class ExportCsvTests(ReportsTestCase):
         disposition = response["Content-Disposition"]
         self.assertTrue(disposition.startswith("attachment;"))
         today = dt.date.today().isoformat()
-        self.assertIn(f"resco_professeurs_du-2026-03-01_au-2026-04-30_export-{today}.csv", disposition)
+        self.assertIn(f"rendevo_professeurs_du-2026-03-01_au-2026-04-30_export-{today}.csv", disposition)
 
     def test_jours_au_format_francais(self):
         response = self.report_csv("periode", par="day", du="2026-03-03", au="2026-03-04")

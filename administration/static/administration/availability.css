@@ -1,6 +1,6 @@
 /* Rendevo — gestion des disponibilités.
  *
- * Complète core/static/resco/css/app.css (mêmes variables, mêmes composants : .panel, .field, .button,
+ * Complète la feuille de style commune (mêmes variables, mêmes composants : .panel, .field, .button,
  * .rule-row, .status-badge…). On ne définit ici que ce qui manque, et on agrandit les textes et les zones à
  * toucher (au moins 44 px) : ces pages servent aussi sur téléphone. Les règles sont limitées à « main » pour
  * ne pas modifier l'en-tête commun.

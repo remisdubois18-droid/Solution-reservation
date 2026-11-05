@@ -68,7 +68,9 @@ def stylesheet():
     """Texte de la feuille de style : une règle par professeur (actif ou non : l'agenda montre aussi les anciens)."""
     from core.models import Teacher  # import tardif : ce module est chargé par les gabarits
 
-    lines = ["/* Couleurs des professeurs (core/teacher_colors.py). */"]
+    # Aucun commentaire en tête : la feuille est servie à tous les visiteurs, et le nom de ce fichier n'a rien à y
+    # faire (constat complement-securite#5). L'empreinte change une fois : chaque navigateur la recharge une fois.
+    lines = []
     for pk, color in Teacher.objects.order_by("pk").values_list("pk", "color"):
         lines.append(f".{class_name(pk)}{{{color_variables(color)}}}")
     return "\n".join(lines) + "\n"

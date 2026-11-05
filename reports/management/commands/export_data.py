@@ -42,13 +42,13 @@ class Command(BaseCommand):
         with fulldump.snapshot():
             counts = fulldump.counts_in_database()
             if export_format == "json":
-                files = [(f"resco-export-complet-{stamp}.json", self.json_writer())]
+                files = [(f"rendevo-export-complet-{stamp}.json", self.json_writer())]
             else:
                 files = [
-                    (f"resco-export-{stamp}-{name}", write)
+                    (f"rendevo-export-{stamp}-{name}", write)
                     for name, write in fulldump.csv_writers(fulldump.settings_values(), fulldump.iter_sections())
                 ]
-                files.append((f"resco-export-{stamp}-LISEZMOI.txt", fulldump.readme_bytes()))
+                files.append((f"rendevo-export-{stamp}-LISEZMOI.txt", fulldump.readme_bytes()))
             for name, content in files:
                 self.write_private_file(directory / name, content)
                 self.stdout.write(f"  {directory / name}")

@@ -56,7 +56,7 @@ def has_parameters(query):
 def _csv_name(output):
     filters = output.filters
     return csvutil.file_name(
-        "resco",
+        "rendevo",
         "rapport",
         f"du-{filters.first_day.isoformat()}",
         f"au-{filters.last_day.isoformat()}",

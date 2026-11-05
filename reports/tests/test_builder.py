@@ -375,7 +375,7 @@ class ExportCsvTests(ReportsTestCase):
         self.assertEqual(lines[-1][0], "Total")
         self.assertEqual(lines[-1][2], "66,7")
         self.assertIn("attachment;", response["Content-Disposition"])
-        self.assertIn("resco_rapport_du-2026-03-01_au-2026-04-30", response["Content-Disposition"])
+        self.assertIn("rendevo_rapport_du-2026-03-01_au-2026-04-30", response["Content-Disposition"])
         assert_no_personal_data(self, response.content.decode("utf-8-sig"))
 
     def test_csv_par_jour_au_format_francais(self):

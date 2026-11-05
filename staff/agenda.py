@@ -254,16 +254,19 @@ def event_classes(start, end, lane, lanes, grid_start):
 
 
 def grid_stylesheet():
-    """Texte de staff/static/staff/agenda-grille.css (régénéré par la commande indiquée dans son en-tête)."""
+    """Texte de staff/static/staff/agenda-grille.css, FICHIER PRODUIT : ne pas le modifier à la main.
+
+    Pour le régénérer après un changement d'échelle ou de largeur :
+        .venv/bin/python manage.py shell -c "from staff import agenda; agenda.write_grid_stylesheet()"
+    core/tests/test_csp_sans_style.py vérifie qu'il est à jour. Le commentaire placé en tête du fichier ne cite ni
+    cette commande ni un chemin du dépôt : le fichier est servi à tous les visiteurs (constat complement-securite#5).
+    """
     pixels = f"{PIXELS_PER_MINUTE:g}px"
     hour = f"{60 * PIXELS_PER_MINUTE:g}px"
     columns = " ".join(f"minmax(var(--ag-d{n}),1fr)" for n in range(1, 8))
     total = " + ".join(f"var(--ag-d{n})" for n in range(1, 8))
     lines = [
-        "/* Agenda hebdomadaire : position des rendez-vous, sans attribut style (CSP).",
-        " * FICHIER PRODUIT par staff.agenda.grid_stylesheet() : ne pas le modifier à la main. Pour le régénérer :",
-        " *   .venv/bin/python manage.py shell -c \"from staff import agenda; agenda.write_grid_stylesheet()\"",
-        " * core/tests/test_csp_sans_style.py vérifie qu'il est à jour. */",
+        "/* Agenda hebdomadaire : position des rendez-vous, sans attribut style (CSP). Fichier produit. */",
         f".agenda-grid-head,.agenda-grid-body{{grid-template-columns:{HOURS_COLUMN_WIDTH}px {columns};"
         f"min-width:calc({HOURS_COLUMN_WIDTH}px + {total})}}",
         f".agenda-grid-body{{height:calc(var(--ag-dh,0) * {hour})}}",

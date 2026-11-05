@@ -1,6 +1,7 @@
 """Accueil (choix du professeur) et disponibilités : EF-01, EF-02."""
 
 import datetime as dt
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from core import timeutils
@@ -207,13 +208,34 @@ class PageChecks:
             self.assertLessEqual(timeutils.to_local(dt.datetime.fromisoformat(start)).date(), last_day)
 
     def test_rien_avant_aujourd_hui(self):
+        # Heure figée, un mercredi à 10 h 17 : le résultat ne dépend plus du moment où le test tourne. Avant
+        # (constat qualite-code-performance#5), le dimanche après 23 h la semaine en cours n'avait plus de créneau
+        # et le test échouait alors que la page était juste.
         teacher = make_teacher("Daniel Roux", windows=tuple((day, "00:00", "23:30") for day in range(7)))
-        response = self.client.get(self.url(f"/professeur/{teacher.pk}/"))
-        now = timeutils.now()
-        starts = slot_starts(response)
+        wednesday = dt.date(2026, 11, 4)
+        now = timeutils.aware(wednesday, dt.time(10, 17))
+        with mock.patch.object(timeutils, "now", return_value=now):
+            response = self.client.get(self.url(f"/professeur/{teacher.pk}/"))
+        starts = [dt.datetime.fromisoformat(start) for start in slot_starts(response)]
         self.assertTrue(starts)
         for start in starts:
-            self.assertGreater(dt.datetime.fromisoformat(start), now)
+            self.assertGreater(start, now)
+        # Le jour même, les créneaux déjà passés (0 h à 10 h) ne sont pas proposés ; ceux de l'après-midi le sont.
+        today = [start for start in starts if timeutils.to_local(start).date() == wednesday]
+        self.assertEqual(min(today), timeutils.aware(wednesday, dt.time(10, 30)))
+        self.assertNotIn(timeutils.aware(wednesday, dt.time(10, 0)), starts)
+
+    def test_dimanche_soir_la_semaine_suivante_est_proposee(self):
+        # Le dimanche après le dernier créneau (23 h), la semaine en cours est terminée : la page le dit et mène à la
+        # semaine suivante, sans proposer de créneau passé.
+        teacher = make_teacher("Daniel Roux", windows=tuple((day, "00:00", "23:30") for day in range(7)))
+        sunday = dt.date(2026, 11, 8)
+        with mock.patch.object(timeutils, "now", return_value=timeutils.aware(sunday, dt.time(23, 50))):
+            response = self.client.get(self.url(f"/professeur/{teacher.pk}/"))
+        self.assertEqual(slot_starts(response), [])
+        self.assertContains(response, "Aucun créneau disponible cette semaine")
+        next_monday = (sunday + dt.timedelta(days=1)).isoformat()
+        self.assertTrue([href for href, _ in parse(response).links if f"semaine={next_monday}" in href])
 
     def test_semaine_passee_ramenee_a_la_semaine_courante(self):
         response = self.availability(semaine="2020-01-06")

@@ -1,6 +1,6 @@
 /* Rendevo — pages de rapports.
  *
- * Complète core/static/resco/css/app.css (mêmes variables, mêmes composants : .panel, .field, .button,
+ * Complète la feuille de style commune (mêmes variables, mêmes composants : .panel, .field, .button,
  * .stat-card, .table-panel, .inline-warning…). On ne définit ici que ce qui manque, et on agrandit les
  * textes et les zones à toucher (au moins 44 px). Les règles sont limitées à « main » pour ne pas modifier
  * l'en-tête commun. Aucune information n'est donnée par la seule couleur : chaque valeur est écrite en texte.
@@ -310,8 +310,8 @@
   }
 }
 
-/* Largeur des barres des rapports, au pour cent près (reports.tables.Cell.bar_class) : classes plutôt qu'attribut
-   style, refusé par la politique de sécurité du contenu. */
+/* Largeur des barres des rapports, au pour cent près : classes plutôt qu'attribut style, refusé par la politique
+   de sécurité du contenu. */
 .bar-w0 { width:0%; }
 .bar-w1 { width:1%; }
 .bar-w2 { width:2%; }

@@ -1,7 +1,6 @@
 /* Rendevo — feuille de style principale.
- * Reprise de la maquette validée 0.2.1 (docs/maquette/). Les couleurs et
- * espacements sont définis par les variables de :root.
- * Chaque module peut ajouter sa propre feuille dans <module>/static/<module>/.
+ * Les couleurs et espacements sont définis par les variables de :root.
+ * Chaque partie du site peut ajouter sa propre feuille, chargée après celle-ci.
  */
 * {
   box-sizing:border-box;
@@ -2856,7 +2855,7 @@ dialog::backdrop {
   overscroll-behavior:contain;
 }
 
-/* --- Ajouts Rendevo (hors maquette) ------------------------------------ */
+/* --- Compléments de l'application ------------------------------------- */
 .env-banner {
   background:var(--amber-wash);
   color:var(--amber);
@@ -2945,7 +2944,7 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   text-underline-offset:2px;
 }
 
-/* Codes de secours (accounts/recovery_codes.html, accounts/_pending_recovery_codes.html) : deux colonnes, police à chasse fixe, lisibles à l'impression. */
+/* Codes de secours (page des codes et rappel en tête de page) : deux colonnes, police à chasse fixe, lisibles à l'impression. */
 .recovery-code-list {
   display:grid;
   grid-template-columns:repeat(2, minmax(0, 1fr));
@@ -2960,7 +2959,7 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 @media (max-width: 480px) {
   .recovery-code-list { grid-template-columns:1fr; }
 }
-/* Codes de secours montrés une fois en tête de la première page de l'espace agents (accounts/_pending_recovery_codes.html, inclus par resco/staff_base.html) : séparés du contenu de la page qui suit. */
+/* Codes de secours montrés une fois en tête de la première page de l'espace agents : séparés du contenu de la page qui suit. */
 .recovery-codes-once { margin-bottom:24px; }
 
 /* --- Avertissement avant la déconnexion pour inactivité ------------------------------------------------------- */

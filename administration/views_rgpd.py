@@ -310,7 +310,7 @@ def privacy_extract(request):
     if output == "json":
         content = json.dumps(data, ensure_ascii=False, indent=2, default=str).encode("utf-8")
         stamp = timeutils.local_today().isoformat()
-        name = csvutil.file_name("resco-extrait", slugify(number), stamp, extension="json")
+        name = csvutil.file_name("rendevo-extrait", slugify(number), stamp, extension="json")
         return csvutil.attachment(content, name, "application/json; charset=utf-8")
     for item in data["rendez_vous"]:  # page lisible : historique en lignes « Libellé : valeur »
         for event in item["historique"]:
@@ -434,5 +434,5 @@ def access_log_export(request):
         ]
         for entry in entries.iterator(chunk_size=2000)
     )
-    name = csvutil.file_name("resco-journal-consultations", timeutils.local_today().isoformat())
+    name = csvutil.file_name("rendevo-journal-consultations", timeutils.local_today().isoformat())
     return csvutil.csv_response(EXPORT_HEADER, rows, name)

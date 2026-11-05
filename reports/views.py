@@ -147,7 +147,7 @@ def report_csv(request, slug):
         return refused
     if result.error:
         return redirect(f"{reverse('reports:report', args=[slug])}?{request.GET.urlencode()}")
-    parts = ["resco", report.slug]
+    parts = ["rendevo", report.slug]
     if report.uses_grouping:
         parts.append(f"par-{standard.GROUPING_NAMES[form.grouping()]}")
     parts += [

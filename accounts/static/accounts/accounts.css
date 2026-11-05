@@ -1,6 +1,6 @@
 /* Rendevo — pages de connexion des agents.
  *
- * Complète core/static/resco/css/app.css (mêmes variables, mêmes composants : .login-layout,
+ * Complète la feuille de style commune (mêmes variables, mêmes composants : .login-layout,
  * .panel, .field, .button…). On ne fait ici qu'agrandir les textes et les zones à toucher
  * (au moins 44 px), car ces pages servent aussi sur téléphone, et mettre en forme
  * l'activation de la double authentification (étapes, code QR, clé secrète).

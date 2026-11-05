@@ -1,7 +1,4 @@
-/* Agenda hebdomadaire : position des rendez-vous, sans attribut style (CSP).
- * FICHIER PRODUIT par staff.agenda.grid_stylesheet() : ne pas le modifier à la main. Pour le régénérer :
- *   .venv/bin/python manage.py shell -c "from staff import agenda; agenda.write_grid_stylesheet()"
- * core/tests/test_csp_sans_style.py vérifie qu'il est à jour. */
+/* Agenda hebdomadaire : position des rendez-vous, sans attribut style (CSP). Fichier produit. */
 .agenda-grid-head,.agenda-grid-body{grid-template-columns:54px minmax(var(--ag-d1),1fr) minmax(var(--ag-d2),1fr) minmax(var(--ag-d3),1fr) minmax(var(--ag-d4),1fr) minmax(var(--ag-d5),1fr) minmax(var(--ag-d6),1fr) minmax(var(--ag-d7),1fr);min-width:calc(54px + var(--ag-d1) + var(--ag-d2) + var(--ag-d3) + var(--ag-d4) + var(--ag-d5) + var(--ag-d6) + var(--ag-d7))}
 .agenda-grid-body{height:calc(var(--ag-dh,0) * 144px)}
 .agenda-hours>span{top:calc(var(--ag-h,0) * 144px)}

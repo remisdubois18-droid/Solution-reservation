@@ -1,6 +1,6 @@
 /* Rendevo — espace agents (module « staff »).
  *
- * Complète core/static/resco/css/app.css (maquette validée) : mêmes variables et mêmes composants.
+ * Complète la feuille de style commune : mêmes variables et mêmes composants.
  * On ne fait ici que :
  *   - adapter à la version serveur (liens à la place des boutons dans l'agenda) ;
  *   - respecter l'accessibilité : cibles tactiles d'au moins 44 px, textes d'au moins 12 px,
@@ -376,7 +376,7 @@
   }
 }
 /* Couleur du professeur d'un rendez-vous de l'agenda : variable --teacher-color posée par la classe
-   « teacher-color-N » de la feuille /couleurs-professeurs.css (core/teacher_colors.py), jamais par un attribut style. */
+   « teacher-color-N » de la feuille /couleurs-professeurs.css, jamais par un attribut style. */
 .agenda-event {
   --event-color:var(--teacher-color,var(--plum));
 }

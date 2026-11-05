@@ -60,8 +60,8 @@ class CsvBytesTests(SimpleTestCase):
 
     def test_nom_de_fichier(self):
         self.assertEqual(
-            csvutil.file_name("resco", "par-professeur", "du-2026-03-01", "export-2026-10-15"),
-            "resco_par-professeur_du-2026-03-01_export-2026-10-15.csv",
+            csvutil.file_name("rendevo", "par-professeur", "du-2026-03-01", "export-2026-10-15"),
+            "rendevo_par-professeur_du-2026-03-01_export-2026-10-15.csv",
         )
         self.assertEqual(csvutil.file_name("Éléments à tester/../x"), "elements-a-testerx.csv")
         self.assertEqual(csvutil.file_name("a", extension="zip"), "a.zip")

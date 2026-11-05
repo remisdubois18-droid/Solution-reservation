@@ -75,7 +75,7 @@ def csv_bytes(header, rows):
 
 
 def file_name(*parts, extension="csv"):
-    """Nom de fichier ASCII : « resco-par-professeur_du-2026-09-15_au-2026-10-15_export-2026-10-15.csv »."""
+    """Nom de fichier ASCII : « rendevo_professeurs_du-2026-09-15_au-2026-10-15_export-2026-10-15.csv »."""
     words = [slugify(str(part)) for part in parts if part]
     return "_".join(word for word in words if word) + f".{extension}"
 

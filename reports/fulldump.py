@@ -66,6 +66,8 @@ from core.models import (
 )
 from reports import csvutil
 
+# Identifiant de FORMAT lu par les outils qui relisent l'export : il garde l'ancien nom technique du projet, comme les
+# noms du serveur. Seuls les noms des fichiers téléchargés disent « rendevo » (constat qualite-code-performance#7).
 FORMAT_NAME = "resco-export"
 FORMAT_VERSION = 1
 

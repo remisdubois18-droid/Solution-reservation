@@ -95,9 +95,9 @@ def _download(request, export_format):
     # Journal des consultations : les rendez-vous exportés (au-delà de 500, leur nombre seulement).
     access_log.record(request, access_log.Kind.EXPORT, references, count=total)
     if export_format == "json":
-        name = csvutil.file_name("resco-export-complet", stamp, extension="json")
+        name = csvutil.file_name("rendevo-export-complet", stamp, extension="json")
         return _file_response(handle, name, "application/json; charset=utf-8")
-    name = csvutil.file_name("resco-export-complet", stamp, "csv", extension="zip")
+    name = csvutil.file_name("rendevo-export-complet", stamp, "csv", extension="zip")
     return _file_response(handle, name, "application/zip")
 
 

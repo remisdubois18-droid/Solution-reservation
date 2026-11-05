@@ -1,5 +1,5 @@
 /* Pages « Données personnelles (RGPD) » : mise en page pour l'impression des reçus et des extraits.
-   Chargée seulement par ces pages (administration/admin_rgpd_*.html). Aucun style dans les gabarits (CSP). */
+   Chargée seulement par ces pages. Aucun style dans les gabarits (CSP). */
 
 .rgpd-warning {
   margin: 0 0 16px;

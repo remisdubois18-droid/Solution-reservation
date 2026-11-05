@@ -35,7 +35,7 @@ class ExportCommandTests(ReportsTestCase):
         output = self.run_command("--format", "json", "--output", str(self.target))
         files = list(self.target.iterdir())
         self.assertEqual(len(files), 1)
-        self.assertTrue(files[0].name.startswith("resco-export-complet-"))
+        self.assertTrue(files[0].name.startswith("rendevo-export-complet-"))
         self.assertTrue(files[0].name.endswith(".json"))
         data = json.loads(files[0].read_text(encoding="utf-8"))
         self.assertEqual(data["format_version"], fulldump.FORMAT_VERSION)

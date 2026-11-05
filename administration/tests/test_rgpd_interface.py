@@ -458,6 +458,10 @@ class ExtraitTests(RgpdTestCase):
         response = self.extract(output="json")
         self.assertEqual(response["Content-Type"], "application/json; charset=utf-8")
         self.assertIn("attachment", response["Content-Disposition"])
+        # Nom du logiciel connu des familles et des agents, pas l'ancien nom technique (qualite-code-performance#7).
+        self.assertIn(f'filename="rendevo-extrait_dpo-2026-015_{timeutils.local_today().isoformat()}.json"',
+                      response["Content-Disposition"])
+        self.assertNotIn("resco", response["Content-Disposition"])
         data = json.loads(response.content)
         self.assertEqual(data["demande"]["numero"], "DPO-2026-015")
         self.assertEqual(len(data["rendez_vous"]), 2)
@@ -510,6 +514,8 @@ class JournalDesConsultationsTests(RgpdTestCase):
     def test_export_csv_pour_le_dpo(self):
         response = self.client.post(url("access_log_export"), {"agent": self.agent.pk})
         self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn(f'filename="rendevo-journal-consultations_{timeutils.local_today().isoformat()}.csv"',
+                      response["Content-Disposition"])
         content = response.content.decode("utf-8-sig")
         self.assertIn(self.agent.email, content)
         self.assertIn(self.past.reference, content)
