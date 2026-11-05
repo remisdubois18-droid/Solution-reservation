@@ -1252,13 +1252,14 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 "sous la forme https://www.exemple.fr (ou https://www.exemple.fr:8443). "
                 "Uniquement en https, sans chemin ni joker (*). Laissez vide pour n'autoriser aucun site."
             ),
+            # Décision du propriétaire (version 0.4.1) : réglage gardé, facultatif et vide par défaut.
             "notification_domains": (
-                "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Indiquez le domaine de la "
-                "messagerie de la collectivité (par exemple montlucon.fr), un par ligne ou séparés par des virgules : "
-                "seules les adresses qui s'y terminent (sous-domaines compris) recevront ces e-mails, et un professeur "
-                "ne pourra pas en choisir une autre. Laissez vide pour accepter toutes les adresses, y compris une "
-                "messagerie personnelle : la page «\u00a0Confidentialité\u00a0» le signale alors aux familles. À "
-                "décider avec le délégué à la protection des données."
+                "Facultatif. Les e-mails aux professeurs citent le nom et l'instrument des élèves. Si vous indiquez "
+                "un ou plusieurs domaines (par exemple montlucon.fr), un par ligne ou séparés par des virgules, seules "
+                "les adresses qui s'y terminent (sous-domaines compris) recevront ces e-mails, et un professeur ne "
+                "pourra pas en choisir une autre. Laissé vide (réglage par défaut), toutes les adresses sont "
+                "acceptées, y compris une messagerie personnelle\u00a0: la page «\u00a0Confidentialité\u00a0» le "
+                "signale alors aux familles."
             ),
             "dpo_contact": (
                 "Adresse e-mail ou postale du délégué de la collectivité, par exemple «\u00a0dpo@montlucon.fr\u00a0». "
