@@ -129,7 +129,9 @@ sur la page et votre saisie est remise dans le formulaire (vérifiez-la, puis en
 - **Nouveau téléphone, ou un second téléphone de secours** : menu **« Mon compte » → « Changer de téléphone »**.
   Saisissez le code de votre téléphone actuel (si vous venez de vous connecter, attendez le code suivant), scannez
   le nouveau code QR (avec les deux appareils si vous en voulez deux), puis saisissez un code du nouveau téléphone.
-  Vos codes de secours ne changent pas ; vous recevez un e-mail d'information.
+  Vos codes de secours ne changent pas ; vous recevez un e-mail d'information. Le code QR est valable 15 minutes :
+  passé ce délai, la page l'annonce. Ressaisissez alors le code de votre téléphone actuel, scannez le nouveau code QR,
+  et supprimez dans l'application du nouveau téléphone le compte ajouté avec l'ancien code QR (il ne fonctionne pas).
 - **Téléphone perdu** : connectez-vous avec un code de secours, puis ouvrez « Mon compte → Changer de téléphone » et
   saisissez un **autre** de vos codes de secours dans le cadre « Téléphone perdu, cassé ou effacé ? » (un code ne
   sert qu'une fois). Sans code de secours, demandez à l'administrateur de réinitialiser votre double

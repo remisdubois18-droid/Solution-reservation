@@ -6,7 +6,7 @@ l'application actuelle (formulaire « preuve ») ou un code de secours si le té
 Étape « scan » : nouveau code QR, sa clé et le bouton pour l'application du téléphone (mêmes éléments que
 accounts/mfa_setup.html, même script accounts.js pour « Copier la clé »), puis le premier code du nouveau téléphone.
 {% endcomment %}
-{% block title %}{% if form.errors or recovery_form.errors %}Erreur&nbsp;: {% endif %}Changer de téléphone{% endblock %}
+{% block title %}{% if form.errors or recovery_form.errors %}Erreur&nbsp;: {% elif qr_expired %}Code QR expiré&nbsp;: {% endif %}Changer de téléphone{% endblock %}
 {% block body_class %}accounts-page{% endblock %}
 {% block extra_head %}
   <link rel="stylesheet" href="{% static 'accounts/accounts.css' %}">
@@ -35,6 +35,17 @@ accounts/mfa_setup.html, même script accounts.js pour « Copier la clé »), pu
         {% endif %}
       </section>
     {% elif step == "proof" %}
+      {% if qr_expired %}
+        <section class="panel panel-padded" aria-labelledby="titre-expire">
+          <h2 id="titre-expire">Le code QR a expiré</h2>
+          <p>Il n'est valable que {{ minutes }}&nbsp;minutes. Rien n'a changé&nbsp;: votre téléphone actuel donne toujours des codes valables. Pour continuer&nbsp;:</p>
+          <ol>
+            <li>saisissez de nouveau ci-dessous le code de votre téléphone actuel (ou un code de secours)&nbsp;;</li>
+            <li>scannez avec le nouveau téléphone le nouveau code QR qui s'affichera&nbsp;;</li>
+            <li>si vous aviez déjà scanné l'ancien code QR, supprimez dans l'application du nouveau téléphone le compte «&nbsp;{{ site.organization_name }}&nbsp;» ajouté avec lui&nbsp;: ses codes ne fonctionnent pas.</li>
+          </ol>
+        </section>
+      {% endif %}
       <section class="panel panel-padded" aria-labelledby="titre-quand">
         <h2 id="titre-quand">Quand utiliser cette page</h2>
         <ul class="help-list">

@@ -198,6 +198,18 @@ def _phone_change_open(request, user):
     return 0 <= timeutils.now().timestamp() - opened <= PHONE_SECRET_SECONDS
 
 
+def _phone_change_expired(request, user):
+    """Vrai si un code QR a été ouvert sur cette page pour ce compte, puis a expiré (plus de PHONE_SECRET_SECONDS) :
+    la page le dit, avec quoi faire (ressaisir le code du téléphone actuel, scanner le nouveau code QR, supprimer
+    dans l'application du nouveau téléphone le compte ajouté avec l'ancien)."""
+    if request.session.get(PHONE_SECRET_OWNER) != user.pk:
+        return False
+    opened = request.session.get(PHONE_SECRET_AT)
+    if not isinstance(opened, (int, float)) or isinstance(opened, bool):
+        return False
+    return timeutils.now().timestamp() - opened > PHONE_SECRET_SECONDS
+
+
 def _pending_phone_secret(request, user):
     """Nouveau secret de cette session pour ce compte, si le changement est ouvert ; sinon None.
 
@@ -313,10 +325,16 @@ def mfa_change_phone(request):
             else:
                 message = BAD_CODE_MESSAGE if step == "preuve" else BAD_RECOVERY_CODE_MESSAGE
             bound.add_error("code" if step == "preuve" else "recovery_code", message)
+        context["qr_expired"] = _phone_change_expired(request, user)
         return _proof_page(request, template, context, form=form, recovery_form=recovery_form)
 
     secret = _pending_phone_secret(request, user)
     if secret is None:
+        context["qr_expired"] = _phone_change_expired(request, user)
+        if context["qr_expired"]:
+            # La clé expirée ne sert plus ; l'heure reste dans la session pour que le message survive à un
+            # rechargement, jusqu'au prochain code saisi (_open_phone_change).
+            request.session.pop(PHONE_SECRET, None)
         return _proof_page(request, template, context)
 
     form = TotpCodeForm(request.POST if request.method == "POST" else None)

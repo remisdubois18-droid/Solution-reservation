@@ -202,6 +202,37 @@ class ChangePhoneTests(AccountsTestCase):
         self.assertContains(response, 'name="etape" value="preuve"')
         self.assertNotContains(response, "qr-code")
 
+    def test_code_qr_expire_message_clair(self):
+        """Le code QR a expiré (15 minutes) : la page le dit et dit quoi faire, au lieu de revenir sans un mot à la
+        première étape ; le code du nouveau téléphone tapé trop tard n'enregistre rien."""
+        self.login()
+        self.open_scan()
+        scanned = self.new_secret()
+        session = self.client.session
+        session[views_security.PHONE_SECRET_AT] = time.time() - views_security.PHONE_SECRET_SECONDS - 5
+        session.save()
+        with clock_at():
+            response = self.client.post(PAGE, {"code": code_for(scanned)})
+        self.assertContains(response, "<title>Code QR expiré&nbsp;: Changer de téléphone", html=False)
+        self.assertContains(response, "Le code QR a expiré")
+        self.assertContains(response, "saisissez de nouveau ci-dessous le code de votre téléphone actuel")
+        self.assertContains(response, "scannez avec le nouveau téléphone le nouveau code QR")
+        self.assertContains(response, "supprimez dans l'application du nouveau téléphone le compte")
+        self.assertContains(response, 'name="etape" value="preuve"')
+        self.assertNotContains(response, "qr-code")
+        self.assertNotIn(views_security.PHONE_SECRET, self.client.session)
+        self.assertEqual(StaffUser.objects.get(pk=self.user.pk).totp_secret, self.old_secret)
+        # Le message reste au rechargement, et disparaît une fois le code du téléphone actuel ressaisi.
+        self.assertContains(self.client.get(PAGE), "Le code QR a expiré")
+        page = self.open_scan(at=FIXED_TIME + 60)
+        self.assertContains(page, "qr-code")
+        self.assertNotContains(page, "Le code QR a expiré")
+        self.assertNotEqual(self.new_secret(), scanned)
+
+    def test_pas_de_message_d_expiration_sans_code_qr_ouvert(self):
+        self.login()
+        self.assertNotContains(self.client.get(PAGE), "Le code QR a expiré")
+
     def test_reinitialisation_par_l_administrateur_pendant_l_envoi(self):
         # Réinitialisation faite entre la lecture du compte et l'écriture : l'écriture conditionnelle ne fait rien.
         self.login()
