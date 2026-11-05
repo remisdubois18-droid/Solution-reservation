@@ -112,3 +112,14 @@ class MiseEnPageEtroiteTests(SimpleTestCase):
         narrow = narrow[: narrow.index("\n}\n")]
         self.assertRegex(narrow, r"\.header-inner \{[^}]*flex-wrap:wrap")
         self.assertRegex(narrow, r"\.site-header \{[^}]*height:auto")
+
+    def test_l_en_tete_s_agrandit_pour_un_nom_long(self):
+        """Un nom d'établissement long (« Conservatoire à rayonnement départemental de Montluçon ») passe sur trois
+        lignes : avec une hauteur fixe, il sortait de l'en-tête sur ordinateur. Hauteur minimale partout, jamais fixe
+        (le rendu d'un nom court ne change pas : vérifié au pixel près dans Chromium à 1280, 800 et 390 px)."""
+        for selector, body in rules(APP_CSS.read_text(encoding="utf-8")):
+            if selector in (".site-header", ".header-inner"):
+                with self.subTest(selector=selector, body=body):
+                    self.assertNotRegex(body, r"(?<![-\w])height:(?!auto)")
+        first = next(body for selector, body in rules(APP_CSS.read_text(encoding="utf-8")) if selector == ".site-header")
+        self.assertIn("min-height:90px", first.replace(" ", ""))
