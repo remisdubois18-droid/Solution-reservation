@@ -45,7 +45,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     session expire quand même, **« Me reconnecter »** remet la saisie en cours dans le formulaire (jamais les mots
     de passe ni les codes). Une panne passagère du réseau n'est plus prise pour une session expirée.
   - **Enregistrer son téléphone par un lien reçu par e-mail** (page « Enregistrer votre téléphone », bouton
-    « M'envoyer le lien d'activation ») ; sur téléphone, boutons **« Ajouter à mon application
+    « M'envoyer le lien d'activation » ; l'e-mail dit qui a demandé le lien : l'agent, l'administrateur ou le
+    serveur) ; sur téléphone, boutons **« Ajouter à mon application
     d'authentification »** et **« Copier la clé »** ; page **« Codes de secours »** qui s'imprime seule (aucun nom
     d'élève sur la feuille).
   - **E-mail « Votre mot de passe a été modifié »** après chaque changement ou réinitialisation du mot de passe.
@@ -88,7 +89,12 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     mot de passe.
   - **`build_release.sh`** contrôle les failles connues des bibliothèques (`pip-audit`) à chaque livraison
     (`--sans-audit` pour passer outre en connaissance de cause) et affiche l'empreinte de l'archive en 16 groupes de
-    4 caractères, à transmettre par un autre canal et à comparer sur le serveur.
+    4 caractères, à transmettre par un autre canal et à comparer sur le serveur. Il produit aussi le **kit remis à
+    l'installateur**, `Rendevo-kit-installation-<version>.zip` (archives, empreintes, procédure, guide simple,
+    `reponses-modele.conf`) ; `--procedure-pdf` y ajoute la procédure en PDF.
+  - **Guide d'installation simple** : certificat HTTPS définitif obtenu dès l'installation quand le site a son nom
+    (réponse `letsencrypt`), marche à suivre pour un site resté en certificat provisoire, relecture des nouveaux
+    réglages après la mise à jour.
   - **nginx** : page française « Fichier trop gros » (envoi de plus de 1 Mo) ; site par défaut qui refuse les noms
     inconnus (`resco-noms-inconnus.conf`) ; réseaux de supervision dans `resco-supervision.inc`, jamais remplacé.
 
@@ -111,7 +117,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - **Anti-robot** : calcul environ dix fois plus rapide sur un téléphone lent, défi renouvelé tout seul après
   15 minutes de formulaire ouvert, message sans jargon.
 - **Saisie des familles** : le nom et le prénom de l'élève n'acceptent que des lettres (toutes les langues, prénoms
-  persans et indiens compris) et les signes d'un nom ; l'instrument et la classe refusent les adresses web, e-mail et
+  persans et indiens compris) et les signes d'un nom (barre oblique d'un nom double comprise : « Dupont/Martin ») ; l'instrument et la classe refusent les adresses web, e-mail et
   les numéros de téléphone, mais acceptent les années scolaires (« 2025-2026 », « 2025 2026 ») et les abréviations.
   Les règles du téléphone sont les mêmes pour les familles et pour les agents.
 - **Mise en page** : version intégrée qui montre le haut de la nouvelle page ; horaires plus haut sur téléphone ;
@@ -131,7 +137,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   entre-temps) n'est jamais envoyé ; « Renvoyer » n'est plus proposé pour un tel message ; annuler un message demande
   une confirmation.
 - **Mise à jour** : `upgrade.sh` et `install.sh` remplacent les fichiers nginx livrés s'ils n'ont pas été adaptés
-  (ancienne version gardée, nouveau modèle déposé à côté d'un fichier adapté, avec la marche à suivre).
+  (ancienne version gardée, nouveau modèle déposé à côté d'un fichier adapté, avec la marche à suivre) ;
+  `upgrade.sh` et `rollback.sh` reposent aussi les raccourcis des commandes (`resco-manage`,
+  `resco-copie-hors-serveur`…), comme `install.sh`.
 - **Sauvegardes** : les horaires et quotidiennes ont aussi un âge maximal (35 jours par défaut), pour que la durée
   annoncée aux familles tienne même après une panne.
 - **Journal système** limité à 6 mois par l'installation et chaque mise à jour.
@@ -155,6 +163,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   nouveau juste ; deux imports de domaines faits dans la même minute bien distincts.
 - **Export en ligne de commande** (`export_data`) : tout ou rien, plus aucun fichier tronqué sous un nom normal ;
   message en français qui dit quoi faire si la base ne répond pas, dès le lancement ou en cours de route.
+- **Retour arrière** : `rollback.sh` vers une version dont la base n'a pas les migrations (retour à la version que
+  l'on vient de quitter) mettait en service un code qui répondait par des erreurs ; il refuse désormais sans rien
+  modifier et donne la commande `upgrade.sh` à lancer depuis l'archive de cette version, que rappelle aussi son
+  message de fin. Plus de référence interne dans son aide.
 - **Installation** : mot de passe administrateur refusé expliqué et redemandé ; base de données sur un autre
   serveur : sauvegarde et purge qui fonctionnent ; HSTS d'un an posé avec le vrai certificat ; une durée de journal
   mal écrite n'arrête pas l'installation ; procédure de fuite : la copie du journal de sécurité fonctionne.
@@ -210,7 +222,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - **Ce que fait `upgrade.sh`** : il remplace les fichiers nginx livrés qui n'ont pas été adaptés et reprend les
   lignes de supervision dans `resco-supervision.inc` ; il pose `/etc/systemd/journald.conf.d/10-resco.conf` (sauf
   durée déjà fixée par la DSI) ; il ajoute le droit de joindre une base sur un autre serveur à la sauvegarde et à la
-  purge. Détail : `docs/exploitation/mise-a-jour.md`, §15.
+  purge ; il pose les raccourcis des commandes qui manquent, dont `resco-copie-hors-serveur`. Détail :
+  `docs/exploitation/mise-a-jour.md`, §15.
 - **À faire par l'exploitant** :
   1. avant d'installer, comparer l'empreinte de l'archive, groupe par groupe, avec celle reçue par un autre canal ;
   2. si un fichier nginx avait été adapté à la main : reporter le modèle `.nouveau` déposé à côté (la mise à jour
@@ -223,6 +236,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
      les domaines de notification et la conservation des adresses bloquées ;
   6. en recette : supprimer les comptes de démonstration et de charge restés avec les anciennes valeurs
      (`sudo resco-manage seed_demo --retirer-comptes`).
+- **Retour arrière puis retour à 0.4.0** : après un retour à une version 0.3.x (`rollback.sh`, qui annule les
+  migrations 0011 à 0015), revenir à 0.4.0 se fait en relançant `./deploy/upgrade.sh` depuis l'archive 0.4.0
+  décompressée, **pas** avec le `rollback.sh` de la version 0.3.x : celui-ci n'applique pas les migrations et le
+  site répondrait par des erreurs (`mise-a-jour.md`, §7, dit aussi comment s'en sortir si c'est déjà fait).
 - **Agents** : un compte local sans téléphone enregistré (double authentification réinitialisée avant la mise à jour,
   ou invitation acceptée sans activation finie) passe désormais par un lien reçu par e-mail : l'agent clique
   « M'envoyer le lien d'activation » après son mot de passe, ou l'administrateur clique « Envoyer le lien
