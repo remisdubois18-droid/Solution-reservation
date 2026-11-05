@@ -684,15 +684,17 @@ l'historique des rendez-vous) : `/gestion/reservations/annulation-en-masse/<num�
   bloquées par un import**. Fichier de 900 Ko au plus (la liste publique des e-mails temporaires, environ 10 000
   domaines, en fait 200 Ko). Relancer le même import n'ajoute rien.
 - **Domaines mis de côté** : un domaine du fichier qui semble utilisé par de vraies personnes **n'est pas bloqué
-  d'office**. Ce sont les domaines des adresses des familles dans les rendez-vous enregistrés, ceux de la collectivité
-  (adresses des agents et des professeurs, domaines autorisés des Paramètres, site de réservation) et ceux des
-  administrations et académies (`….gouv.fr`, `ac-….fr`). Ils s'affichent en haut de la page, sous **« À vérifier »**,
-  avec la raison (par exemple « 3 rendez-vous de familles ») : cochez ceux que vous voulez vraiment bloquer, puis
-  **Bloquer les domaines cochés** (ils rejoignent leur import), ou cliquez sur **Ne pas les bloquer**. Les autres
-  domaines du fichier, eux, sont bloqués tout de suite, comme avant. Les adresses des familles ne sont jamais
-  affichées : seulement le domaine et un nombre de rendez-vous. Une seule vérification attend à la fois : un nouvel
-  import qui met d'autres domaines de côté la remplace (le message le dit ; les domaines de la précédente restent
-  autorisés, et s'ajoutent un par un si besoin).
+  d'office**. Ce sont les domaines des adresses des familles dans les rendez-vous à venir (confirmés) ou passés (les
+  rendez-vous annulés et ceux jamais confirmés ne comptent pas : après une attaque annulée, les domaines d'e-mails
+  temporaires des robots sont bloqués tout de suite), ceux de la collectivité (adresses des agents et des
+  professeurs, domaines autorisés des Paramètres, site de réservation) et ceux des administrations et académies
+  (`….gouv.fr`, `ac-….fr`). Ils s'affichent en haut de la page, sous **« À vérifier »**, avec la raison (par exemple
+  « 3 rendez-vous enregistrés avec ce domaine ») : cochez ceux que vous voulez vraiment bloquer, puis **Bloquer les
+  domaines cochés** (ils rejoignent leur import), ou cliquez sur **Ne pas les bloquer**. Les autres domaines du
+  fichier, eux, sont bloqués tout de suite, comme avant. Les adresses des familles ne sont jamais affichées :
+  seulement le domaine et un nombre de rendez-vous. Une seule vérification attend à la fois : un nouvel import qui
+  met d'autres domaines de côté la remplace (le message le dit ; les domaines de la précédente restent autorisés, et
+  s'ajoutent un par un si besoin).
 - **Retirer un import** : chaque import apparaît dans le tableau **Imports** (date, motif, nombre de domaines) ;
   **Retirer cet import** enlève d'un coup tous ses domaines, après confirmation, sans toucher aux autres entrées. Deux
   imports faits dans la même minute avec le même motif restent distincts : le second porte un numéro

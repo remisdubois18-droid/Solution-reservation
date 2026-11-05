@@ -17,7 +17,8 @@ from django.utils import timezone
 
 from administration import views_blocklist
 from administration.tests.admin_helpers import AdminTestCase, messages_of, url
-from core.models import BlockedEmail, SiteSettings
+from core.models import BlockedEmail, Booking, BulkCancellation, SiteSettings
+from core.services.booking import Actor, cancel_many
 from core.tests.factories import make_booking, make_user, next_weekday
 
 Kind = BlockedEmail.Kind
@@ -108,7 +109,7 @@ class SensitiveDomainsTests(ImportTestCase):
         self.assertIn("Mis de côté, pas encore bloqués", message)
         page = text(self.client.get(url("blocklist")))
         self.assertIn("À vérifier : 1 domaine du fichier mis de côté", page)
-        self.assertIn("montlucon.fr : 3 rendez-vous de familles", page)
+        self.assertIn("montlucon.fr : 3 rendez-vous enregistrés avec ce domaine", page)
         self.assertNotIn("parent.dupont", page)  # jamais l'adresse elle-même
         self.assertEqual(self.events("admin_blocklist_imported").get().detail["sensitive"], 1)
 
@@ -150,7 +151,7 @@ class SensitiveDomainsTests(ImportTestCase):
         self.upload("ville-exemple.fr\nancien.example\n")
         # ville-exemple.fr bloquerait mail.ville-exemple.fr ; un rendez-vous anonymisé ne compte plus.
         self.assertEqual(self.blocked(), ["ancien.example"])
-        self.assertIn("ville-exemple.fr : 1 rendez-vous d'une famille", text(self.client.get(url("blocklist"))))
+        self.assertIn("ville-exemple.fr : 1 rendez-vous enregistré avec ce domaine", text(self.client.get(url("blocklist"))))
 
     def test_domaines_de_la_collectivite_et_administrations(self):
         agent = make_user(role="manager")
@@ -209,7 +210,7 @@ class SensitiveDomainsTests(ImportTestCase):
         make_booking(self.teacher, next_weekday(1), email="x@famille-martin.fr")
         self.upload("famille-martin.fr\n")
         self.upload("spam.example\n")
-        self.assertIn("famille-martin.fr : 1 rendez-vous d'une famille", text(self.client.get(url("blocklist"))))
+        self.assertIn("famille-martin.fr : 1 rendez-vous enregistré avec ce domaine", text(self.client.get(url("blocklist"))))
 
     def test_un_nouvel_import_avec_domaines_sensibles_remplace_la_decision_et_le_dit(self):
         make_booking(self.teacher, next_weekday(1, hour=9), email="x@famille-martin.fr")
@@ -220,6 +221,51 @@ class SensitiveDomainsTests(ImportTestCase):
         message = " ".join(messages_of(response))
         self.assertIn(f"Les domaines mis de côté par l'import «{NBSP}{first}{NBSP}» restent autorisés", message)
         page = text(self.client.get(url("blocklist")))
-        self.assertIn("famille-durand.fr : 1 rendez-vous d'une famille", page)
+        self.assertIn("famille-durand.fr : 1 rendez-vous enregistré avec ce domaine", page)
         self.assertNotIn("famille-martin.fr :", page)
         self.assertNotEqual(self.client.session[views_blocklist.HELD_SESSION_KEY]["reason"], first)
+
+
+class CancelledBookingsTests(ImportTestCase):
+    """Relecture 1 : les rendez-vous annulés comptaient comme « rendez-vous de familles ». Après une attaque annulée en
+    masse, les domaines d'e-mails temporaires des robots étaient mis de côté au lieu d'être bloqués, alors que c'est
+    l'usage principal de l'import."""
+
+    def test_apres_une_annulation_en_masse_frauduleuse_le_domaine_est_bloque_tout_de_suite(self):
+        robots = [
+            make_booking(self.teacher, next_weekday(1, hour=hour), email=f"robot{hour}@yopmail.com")
+            for hour in (9, 10, 11)
+        ]
+        operation = BulkCancellation.objects.create(
+            key="cle-test-fraude", created_by=self.admin, reason="Réservation frauduleuse", fraud=True
+        )
+        result = cancel_many(
+            booking_ids=[booking.pk for booking in robots],
+            allowed_teacher_ids=[self.teacher.pk],
+            actor=Actor.staff(self.admin),
+            reason="Réservation frauduleuse",
+            notify_family=False,
+            hide_reason=True,
+            operation_id=operation.pk,
+        )
+        self.assertEqual(len(result.cancelled), 3)
+        self.assertEqual(views_blocklist.sensitive_domains(["yopmail.com", "mailinator.com"]), {})
+        response = self.upload("yopmail.com\nmailinator.com\n")
+        self.assertEqual(self.blocked(), ["mailinator.com", "yopmail.com"])
+        self.assertNotIn("Mis de côté", " ".join(messages_of(response)))
+        self.assertNotIn("À vérifier", text(self.client.get(url("blocklist"))))
+
+    def test_reservations_jamais_confirmees_et_annulations_ne_comptent_pas(self):
+        make_booking(self.teacher, next_weekday(1, hour=9), email="a@robots.example", status=Booking.Status.PENDING)
+        make_booking(self.teacher, next_weekday(1, hour=10), email="b@robots.example", status=Booking.Status.CANCELLED)
+        self.assertEqual(views_blocklist.sensitive_domains(["robots.example"]), {})
+
+    def test_rendez_vous_honores_absents_et_a_venir_comptent(self):
+        make_booking(self.teacher, next_weekday(1, hour=9), email="a@famille.example", status=Booking.Status.ATTENDED)
+        make_booking(self.teacher, next_weekday(1, hour=10), email="b@famille.example", status=Booking.Status.ABSENT)
+        make_booking(self.teacher, next_weekday(1, hour=11), email="c@famille.example")
+        make_booking(self.teacher, next_weekday(1, hour=12), email="d@famille.example", status=Booking.Status.CANCELLED)
+        self.assertEqual(
+            views_blocklist.sensitive_domains(["famille.example"]),
+            {"famille.example": "3 rendez-vous enregistrés avec ce domaine"},
+        )

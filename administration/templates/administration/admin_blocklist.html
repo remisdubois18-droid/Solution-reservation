@@ -8,7 +8,7 @@
         {% csrf_token %}
         {% include "administration/admin_errors.html" with form=held_form %}
         <h2 id="titre-mis-de-cote">À vérifier&nbsp;: {{ held.domains|length }} domaine{{ held.domains|length|pluralize }} du fichier mis de côté</h2>
-        <div class="inline-warning" role="note">{% icon "info" %}<span>Ces domaines figurent dans l'import «&nbsp;{{ held.reason }}&nbsp;», mais ils <strong>ne sont pas bloqués</strong>&nbsp;: ils semblent utilisés par de vraies familles ou par la collectivité. Les bloquer empêcherait ces personnes de réserver en ligne.</span></div>
+        <div class="inline-warning" role="note">{% icon "info" %}<span>Ces domaines figurent dans l'import «&nbsp;{{ held.reason }}&nbsp;», mais ils <strong>ne sont pas bloqués</strong>&nbsp;: ils servent déjà dans des rendez-vous à venir ou passés, à la collectivité ou à une administration. Cochez ceux que vous voulez quand même bloquer&nbsp;: les personnes qui les utilisent ne pourront plus réserver en ligne.</span></div>
         {% include "administration/admin_field.html" with field=held_form.domains %}
         <div class="button-row">
           <button class="button danger" type="submit" name="action" value="bloquer">Bloquer les domaines cochés</button>

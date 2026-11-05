@@ -252,13 +252,21 @@ def covering(domain, wanted):
     return [parent for parent in (".".join(parts[index:]) for index in range(len(parts) - 1)) if parent in wanted]
 
 
+# Rendez-vous comptés pour signaler un domaine : à venir et confirmés (par la famille, ou sans confirmation demandée),
+# honorés, ou famille absente. Ni les annulés ni ceux en attente de confirmation (jamais confirmés).
+COUNTED_STATUSES = (Booking.Status.CONFIRMED, Booking.Status.ATTENDED, Booking.Status.ABSENT)
+
+
 def sensitive_domains(domains):
     """Domaines du fichier qui semblent servir à de vraies personnes : {domaine: raison en clair}.
 
     Audit ux-agents#14 : l'import bloquait aussitôt tous les domaines du fichier ; un fichier mal choisi (par exemple
     avec le domaine de la ville) empêchait des familles de réserver, sans alerte. Ces domaines ne sont plus bloqués
     d'office : l'administrateur les voit, et coche ceux qu'il veut vraiment bloquer. Sont signalés les domaines :
-    - des adresses des familles dans les rendez-vous enregistrés (avec leur nombre) ;
+    - des adresses des familles dans les rendez-vous enregistrés (avec leur nombre), en ne comptant que ceux qui ont
+      eu lieu ou sont à venir et confirmés (COUNTED_STATUSES). Relecture 1 : les rendez-vous annulés (robots d'une
+      attaque annulés en masse, réservations jamais confirmées et annulées d'office) faisaient mettre de côté les
+      domaines d'e-mails temporaires de l'attaque, cas d'usage principal de l'import ;
     - des adresses des agents, des adresses de notification des professeurs et des domaines autorisés pour ces
       adresses (Paramètres), et celui du site de réservation : la collectivité elle-même ;
     - des administrations publiques et des académies (gouv.fr, ac-….fr).
@@ -268,7 +276,9 @@ def sensitive_domains(domains):
     if not wanted:
         return {}
     families = Counter()
-    emails = Booking.objects.filter(anonymized_at__isnull=True).values_list("email", flat=True)
+    emails = Booking.objects.filter(anonymized_at__isnull=True, status__in=COUNTED_STATUSES).values_list(
+        "email", flat=True
+    )
     for email in emails.iterator(chunk_size=2000):
         families.update(covering(blocklist.domain_of(email), wanted))
     own = set()
@@ -287,7 +297,11 @@ def sensitive_domains(domains):
         reasons = []
         if families[domain]:
             count = families[domain]
-            reasons.append(f"{count} rendez-vous de familles" if count > 1 else "1 rendez-vous d'une famille")
+            reasons.append(
+                f"{count} rendez-vous enregistrés avec ce domaine"
+                if count > 1
+                else "1 rendez-vous enregistré avec ce domaine"
+            )
         if domain in own:
             reasons.append("adresses de la collectivité (agents, professeurs ou site de réservation)")
         if PUBLIC_SECTOR.search(domain):
@@ -492,8 +506,8 @@ def blocklist_import(request):
             summary += " Écartés : " + ", ".join(details) + "."
         if sensitive:
             summary += (
-                f" Mis de côté, pas encore bloqués\u00a0: {len(sensitive)} domaine(s) qui semblent utilisés par des "
-                "familles ou par la collectivité. Vérifiez-les en haut de la page."
+                f" Mis de côté, pas encore bloqués\u00a0: {len(sensitive)} domaine(s) déjà utilisés dans des "
+                "rendez-vous, par la collectivité ou par une administration. Vérifiez-les en haut de la page."
             )
             if previous:
                 summary += (
