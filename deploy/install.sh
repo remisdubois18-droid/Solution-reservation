@@ -18,9 +18,11 @@
 #       passe, rien n'écoute sur le réseau) ;
 #   5.  crée /etc/resco/resco.env (clés générées : secrète, liens personnels, double authentification) s'il n'existe
 #       pas, et y ajoute une clé manquante ;
-#   6.  installe l'application dans /opt/resco/releases/<version>/ et active le lien « current » ;
+#   6.  installe l'application dans /opt/resco/releases/<version>/ et active le lien « current », et les raccourcis
+#       resco-manage, resco-backup, resco-restore, resco-verifier-livraison et resco-copie-hors-serveur ;
 #   7.  applique les migrations de la base ;
-#   8.  installe les unités systemd et la configuration nginx, puis démarre tout ;
+#   8.  installe les unités systemd (et la durée maximale du journal système) et la configuration nginx, puis démarre
+#       tout ;
 #   9.  contrôle /sante, fait une première sauvegarde, propose de créer l'administrateur.
 #
 # Options :
@@ -247,6 +249,7 @@ ln -sfn "$RESCO_PREFIX/current/scripts/manage.sh" "$BIN_DIR/resco-manage"
 ln -sfn "$RESCO_PREFIX/current/scripts/backup.sh" "$BIN_DIR/resco-backup"
 ln -sfn "$RESCO_PREFIX/current/scripts/restore.sh" "$BIN_DIR/resco-restore"
 ln -sfn "$RESCO_PREFIX/current/scripts/verify_release.sh" "$BIN_DIR/resco-verifier-livraison"
+ln -sfn "$RESCO_PREFIX/current/scripts/copie_hors_serveur.sh" "$BIN_DIR/resco-copie-hors-serveur"
 
 # =============================================================================
 step "7/9 Migrations de la base"
@@ -257,21 +260,15 @@ manage_in "$RELEASE" migrate --noinput
 step "8/9 Services systemd et nginx"
 # =============================================================================
 install_units "$RELEASE"
+# Durée maximale du journal système, qui contient l'adresse IP des visiteurs (scripts/lib/release.sh).
+install_journald_retention || true
 
 if [[ "$WITH_NGINX" == "1" ]]; then
-    install -d -m 0755 "$NGINX_DIR/snippets" "$NGINX_DIR/sites-available" "$NGINX_DIR/sites-enabled" \
-        /usr/share/nginx/resco
-    # Les « snippets » contiennent des réglages propres au site (liste d'autorisation de /sante…) : une
-    # réinstallation ne les écrase pas. La nouvelle version est déposée à côté (.nouveau) pour comparaison.
-    for snippet in resco-http.inc resco-locations.inc; do
-        if [[ -e "$NGINX_DIR/snippets/$snippet" ]] && ! cmp -s "$RELEASE/deploy/nginx/$snippet" "$NGINX_DIR/snippets/$snippet"; then
-            install -m 0644 "$RELEASE/deploy/nginx/$snippet" "$NGINX_DIR/snippets/$snippet.nouveau"
-            log_warn "$NGINX_DIR/snippets/$snippet existe déjà et diffère du modèle : conservé. Nouveau modèle : $snippet.nouveau (comparez avec diff)."
-        else
-            install -m 0644 "$RELEASE/deploy/nginx/$snippet" "$NGINX_DIR/snippets/$snippet"
-        fi
-    done
-    install -m 0644 "$RELEASE/deploy/nginx/maintenance.html" /usr/share/nginx/resco/maintenance.html
+    install -d -m 0755 "$NGINX_DIR/snippets" "$NGINX_DIR/sites-available" "$NGINX_DIR/sites-enabled"
+    # Fichiers livrés (scripts/lib/nginx.sh) : un fichier identique à une version livrée est remplacé par celui de
+    # cette version ; un fichier adapté à la main est conservé (nouveau modèle déposé à côté, .nouveau). Les réseaux
+    # de la supervision vivent dans resco-supervision.inc, jamais remplacé.
+    nginx_update_files "$RELEASE" installation
 
     SITE_FILE="$NGINX_DIR/sites-available/resco"
     if [[ -n "$FRONTAL" ]]; then TEMPLATE="$RELEASE/deploy/nginx/resco-frontal.conf"; else TEMPLATE="$RELEASE/deploy/nginx/resco.conf"; fi
@@ -295,8 +292,10 @@ if [[ "$WITH_NGINX" == "1" ]]; then
         # Sans certificat, nginx refuserait de démarrer. On en crée un TEMPORAIRE pour que le site réponde ;
         # les navigateurs afficheront un avertissement tant que le vrai certificat n'est pas en place.
         install -d -m 0750 -o root -g root "$TLS_DIR"
+        # Site installé sur une adresse IP (essai interne) : le certificat la nomme comme telle.
+        if est_adresse_ip "$SERVER_NAME"; then SAN="IP:$SERVER_NAME"; else SAN="DNS:$SERVER_NAME"; fi
         openssl req -x509 -newkey rsa:3072 -nodes -days 30 -subj "/CN=$SERVER_NAME" \
-            -addext "subjectAltName=DNS:$SERVER_NAME" -keyout "$TLS_DIR/privkey.pem" -out "$TLS_DIR/fullchain.pem" \
+            -addext "subjectAltName=$SAN" -keyout "$TLS_DIR/privkey.pem" -out "$TLS_DIR/fullchain.pem" \
             2>/dev/null
         chmod 0600 "$TLS_DIR/privkey.pem"
         log_warn "CERTIFICAT TEMPORAIRE auto-signé (30 jours) créé dans $TLS_DIR."
@@ -306,6 +305,22 @@ if [[ "$WITH_NGINX" == "1" ]]; then
     ln -sfn "$SITE_FILE" "$NGINX_DIR/sites-enabled/resco"
     # Le site d'accueil par défaut de Debian répondrait sinon aux noms inconnus : on retire son lien (le fichier reste).
     if [[ -L "$NGINX_DIR/sites-enabled/default" ]]; then rm -f "$NGINX_DIR/sites-enabled/default"; fi
+    # Refus des noms inconnus (adresse IP tapée à la place du nom, robots d'Internet) : en mode standard, sauf pour un
+    # site installé sur une adresse IP (essai interne : le navigateur y arrive sans nom). Déposé et activé à la
+    # première installation seulement : un fichier présent mais désactivé l'a été volontairement, on le respecte.
+    UNKNOWN_NAMES_NEW=0
+    if [[ -z "$FRONTAL" ]] && ! est_adresse_ip "$SERVER_NAME" &&
+        [[ ! -e "$NGINX_DIR/sites-available/$NGINX_UNKNOWN_NAMES" ]]; then
+        nginx_unknown_names_install "$RELEASE"
+        nginx_unknown_names_enable
+        UNKNOWN_NAMES_NEW=1
+    fi
+    if [[ "$UNKNOWN_NAMES_NEW" == "1" ]] && ! nginx -t >/dev/null 2>&1; then
+        nginx_unknown_names_disable
+        if nginx -t >/dev/null 2>&1; then
+            log_warn "Un autre site de la machine est déjà le site « par défaut » de nginx : le refus des noms inconnus n'est pas activé (fichier prêt : $NGINX_DIR/sites-available/$NGINX_UNKNOWN_NAMES)."
+        fi
+    fi
     if nginx -t 2>/dev/null; then
         systemctl enable nginx
         systemctl reload-or-restart nginx
@@ -337,14 +352,24 @@ run_as_resco "$RELEASE/scripts/backup.sh" --type manuelle >/dev/null ||
     log_warn "La première sauvegarde a échoué : corrigez avant la mise en service (journalctl -t backup.sh)."
 
 if [[ "$WITH_ADMIN" == "1" ]]; then
-    ADMIN_COUNT="$(manage_in "$RELEASE" shell -c \
-        'from core.models import StaffUser; print(StaffUser.objects.filter(role=StaffUser.Role.ADMIN).count())' |
-        tail -n 1 || echo 0)"
-    if [[ "$ADMIN_COUNT" == "0" ]]; then
+    ADMIN_COUNT="$(compter_administrateurs "$RELEASE" || true)"
+    if [[ "${ADMIN_COUNT:-0}" == "0" ]]; then
         if [[ -t 0 ]] && ask_yes_no "Aucun administrateur n'existe. Le créer maintenant ?" o; then
-            read -r -p "Adresse e-mail de l'administrateur : " ADMIN_EMAIL
-            read -r -p "Nom complet (par exemple Camille Durand) : " ADMIN_NAME
-            manage_in "$RELEASE" createadmin --email "$ADMIN_EMAIL" --nom "$ADMIN_NAME"
+            ADMIN_EMAIL=""
+            ADMIN_NAME=""
+            # Réponse vide (ou seulement des espaces) : la question est reposée, avec ce qu'il faut taper.
+            while [[ -z "${ADMIN_EMAIL//[[:space:]]/}" ]]; do
+                read -r -p "Adresse e-mail de l'administrateur : " ADMIN_EMAIL || break
+                [[ -n "${ADMIN_EMAIL//[[:space:]]/}" ]] || log_warn "Tapez l'adresse e-mail de l'administrateur (par exemple camille.durand@ville.fr)."
+            done
+            while [[ -z "${ADMIN_NAME//[[:space:]]/}" ]]; do
+                read -r -p "Nom complet (par exemple Camille Durand) : " ADMIN_NAME || break
+                [[ -n "${ADMIN_NAME//[[:space:]]/}" ]] || log_warn "Le nom ne peut pas être vide : tapez le prénom et le nom (par exemple Camille Durand)."
+            done
+            log_info "Mot de passe : $RESCO_PASSWORD_RULE."
+            # Mot de passe refusé : la question est reposée (3 essais) ; l'installation, déjà faite, n'échoue pas pour autant.
+            creer_administrateur "$RELEASE" "$ADMIN_EMAIL" "$ADMIN_NAME" ||
+                log_warn "Administrateur NON créé : l'espace de gestion reste fermé. À faire : sudo resco-manage createadmin --email $ADMIN_EMAIL --nom \"$ADMIN_NAME\""
         else
             log_info "Plus tard :  sudo resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\""
         fi
@@ -366,6 +391,6 @@ Installation terminée : Rendevo $VERSION est en service sur https://$SERVER_NAM
 $TLS_NOTE
   - autoriser le réseau de supervision pour /sante (installation.md, §5, étape 6) ;
   - brancher la supervision sur /sante et sur les sauvegardes ($RESCO_BACKUP_DIR) ;
-  - demander à la DSI d'externaliser $RESCO_BACKUP_DIR et de sauvegarder $RESCO_ETC à part (jamais la copie
-    à chaud des fichiers PostgreSQL).
+  - mettre à l'abri, HORS du serveur et chaque semaine, $RESCO_ETC (les clés) et $RESCO_BACKUP_DIR : copie par
+    la DSI avec ses outils (jamais la copie à chaud des fichiers PostgreSQL), ou  resco-copie-hors-serveur --aide
 EOF

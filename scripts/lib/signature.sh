@@ -122,7 +122,7 @@ verify_archive_signature() {
         if [[ -f "$sig" ]]; then
             log_warn "L'archive est signée, mais aucune clé de confiance n'est installée ($trusted) : signature NON vérifiée. Pour vérifier l'authenticité des archives, voir docs/exploitation/signature.md."
         else
-            log_info "Archive non signée et aucune clé de confiance installée : authenticité non vérifiée (seules les empreintes le sont)."
+            log_info "Archive non signée et aucune clé de confiance installée : seules les empreintes sont vérifiées ici. Son authenticité repose sur la comparaison, AVANT de la décompresser, de son empreinte avec celle reçue à part de l'auteur (SMS, téléphone)."
         fi
         return 0
     fi

@@ -19,7 +19,8 @@ ruff==0.17.0
 # Contrôle des failles connues dans les dépendances d'exécution :
 #   pip-audit -r requirements.txt
 # (interroge la base publique des avis de sécurité Python, il faut donc Internet ;
-#  lancé à chaque modification et chaque semaine, voir .github/workflows/)
+#  lancé par scripts/build_release.sh à chaque livraison, et à la demande : chaque mois, ou depuis
+#  l'onglet Actions de GitHub, où il ne se lance plus de lui-même)
 pip-audit==2.10.1
 
 # Mesure de la couverture des tests :

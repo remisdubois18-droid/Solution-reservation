@@ -62,7 +62,7 @@ PYTHON_PACKAGES = (
         "ldap3", "2.9.1", "connexion facultative des agents par l'annuaire (LDAP)", "LGPL-3.0-or-later",
         "Giovanni Cannata et contributeurs",
     ),
-    Component("pyasn1", "0.6.4", "dépendance de ldap3", "BSD-2-Clause", "Ilya Etingof"),
+    Component("pyasn1", "0.6.5", "dépendance de ldap3", "BSD-2-Clause", "Ilya Etingof"),
 )
 
 # Composants inclus à l'intérieur des roues ci-dessus ou repris dans le code (THIRD-PARTY-NOTICES.md §3, §6, §7.3

@@ -18,6 +18,8 @@ RESCO_TIMERS=(resco-scheduler.timer resco-purge.timer resco-backup.timer)
 
 # shellcheck source=scripts/lib/signature.sh
 . "$COMMON_SH_DIR/signature.sh"
+# shellcheck source=scripts/lib/nginx.sh
+. "$COMMON_SH_DIR/nginx.sh"
 
 # Vérifie la signature (si la DSI a installé une clé de confiance, voir signature.sh), puis les
 # empreintes SHA-256 de l'archive (fichier SHA256SUMS produit par build_release.sh).
@@ -83,7 +85,127 @@ install_units() {
         [[ -f "$release/deploy/systemd/$unit" ]] || die "Unité systemd absente de la version : $unit"
         install -m 0644 -o root -g root "$release/deploy/systemd/$unit" "$RESCO_SYSTEMD_DIR/$unit"
     done
+    install_db_network_dropins
     systemctl daemon-reload
+}
+
+# --- Base de données sur un autre serveur (RESCO_DB_HOST) ---------------------------------------------------------
+# La sauvegarde et la purge n'ont le droit de joindre que la machine elle-même (IPAddressAllow=localhost dans leurs
+# unités) : avec une base sur un autre serveur, elles échoueraient alors que le site fonctionne. Un complément systemd
+# (fichier à part, que les mises à jour des unités ne remplacent pas) leur ouvre CE serveur seulement. Sans
+# RESCO_DB_HOST (socket Unix, cas recommandé) ou avec une adresse locale : aucun complément, et celui d'un ancien
+# réglage est retiré. Appelé par install_units, donc à chaque installation, mise à jour et retour arrière.
+# RESCO_DB_HOST donné par son NOM : la sauvegarde (pg_dump) et la purge (psycopg) le résoudraient à chaque lancement,
+# mais IPAddressDeny=any bloque aussi la question au serveur de noms (celui de la DSI, dans /etc/resolv.conf) : elles
+# échoueraient toujours (« could not translate host name »). Le complément leur donne donc aussi l'adresse, résolue
+# ici (PGHOSTADDR, lu par libpq : connexion sans question au serveur de noms ; le nom reste utilisé pour vérifier le
+# certificat TLS). Une seule adresse (libpq n'accepte pas une liste pour un seul nom) : la première IPv4, sinon la
+# première adresse.
+RESCO_DB_DROPIN="base-distante.conf"
+RESCO_DB_DROPIN_MARK="# Écrit par l'installation de Rendevo : base de données sur un autre serveur (RESCO_DB_HOST)."
+
+# db_host_addresses HÔTE : les adresses IP à autoriser (une par ligne) ; rien pour une base locale.
+db_host_addresses() {
+    local host="$1"
+    case "$host" in
+        "" | /* | localhost | localhost.* | 127.* | ::1 | "[::1]") return 0 ;;
+    esac
+    host="${host#[}"
+    host="${host%]}"
+    if est_adresse_ip "$host"; then
+        printf '%s\n' "$host"
+    else
+        getent ahosts "$host" 2>/dev/null | awk '{ print $1 }' | sort -u
+    fi
+}
+
+install_db_network_dropins() {
+    local host="${RESCO_DB_HOST:-}" unit file addresses bare hostaddr=""
+    addresses="$(db_host_addresses "$host" | grep -vE '^(127\.|::1$)' | tr '\n' ' ' | sed 's/ $//' || true)"
+    bare="${host#[}"
+    bare="${bare%]}"
+    if [[ -n "$addresses" ]] && ! est_adresse_ip "$bare"; then
+        hostaddr="$(tr ' ' '\n' <<<"$addresses" | grep -m 1 -E '^[0-9]+(\.[0-9]+){3}$' || true)"
+        [[ -n "$hostaddr" ]] || hostaddr="${addresses%% *}"
+    fi
+    for unit in resco-backup.service resco-purge.service; do
+        file="$RESCO_SYSTEMD_DIR/$unit.d/$RESCO_DB_DROPIN"
+        if [[ -z "$addresses" ]]; then
+            if [[ -f "$file" ]] && grep -qxF "$RESCO_DB_DROPIN_MARK" "$file"; then rm -f -- "$file"; fi
+            continue
+        fi
+        install -d -m 0755 "$RESCO_SYSTEMD_DIR/$unit.d"
+        {
+            printf '%s\n# Adresses de %s au moment de l'"'"'installation : relancez la mise à jour (ou install.sh) si elles changent.\n[Service]\nIPAddressAllow=%s\n' \
+                "$RESCO_DB_DROPIN_MARK" "$host" "$addresses"
+            if [[ -n "$hostaddr" ]]; then
+                printf '# Nom résolu ici : le service n'"'"'a pas accès au serveur de noms. libpq se connecte à cette adresse et vérifie le certificat avec le nom.\nEnvironment=PGHOSTADDR=%s\n' \
+                    "$hostaddr"
+            fi
+        } >"$file"
+        chmod 0644 "$file"
+    done
+    if [[ -n "$host" && -z "$addresses" ]] && ! db_host_addresses "$host" | grep -q .; then
+        case "$host" in
+            /* | localhost | localhost.* | 127.* | ::1 | "[::1]") ;;
+            *) log_warn "RESCO_DB_HOST=$host ne correspond à aucune adresse (DNS ?) : la sauvegarde et la purge ne pourront pas joindre la base. Corrigez le nom, puis relancez la mise à jour ou install.sh." ;;
+        esac
+    elif [[ -n "$hostaddr" ]]; then
+        log_info "Base de données sur un autre serveur ($host) : sauvegarde et purge autorisées à joindre $addresses ; elles s'y connectent par l'adresse $hostaddr (sans serveur de noms). Si l'adresse de la base change, relancez la mise à jour ou install.sh."
+    elif [[ -n "$addresses" ]]; then
+        log_info "Base de données sur un autre serveur ($host) : sauvegarde et purge autorisées à joindre $addresses."
+    fi
+}
+
+# --- Durée de conservation du journal système (journald) --------------------------------------------------------
+# Le journal système reçoit le journal de l'application, dont les événements de sécurité avec l'adresse IP des
+# visiteurs (donnée personnelle). Sans réglage, journald ne le borne qu'en taille : les adresses resteraient une durée
+# inconnue, au-delà de celle annoncée aux familles. Ce fichier fixe une durée maximale (6 mois par défaut, sous les
+# 12 mois du journal de sécurité de l'application ; à faire valider par le DPO). Nom « 10-… » : un fichier de la DSI
+# du même dossier, rangé après, l'emporte ; si la DSI règle déjà cette durée, rien n'est écrit.
+RESCO_JOURNALD_DIR="${RESCO_JOURNALD_DIR:-/etc/systemd/journald.conf.d}"
+RESCO_JOURNALD_MAIN="${RESCO_JOURNALD_MAIN:-/etc/systemd/journald.conf}"
+RESCO_JOURNALD_FILE="10-resco.conf"
+RESCO_JOURNALD_MARK="# Écrit par l'installation de Rendevo : durée de conservation du journal système."
+
+install_journald_retention() {
+    local retention="${RESCO_JOURNALD_MAX_RETENTION:-6month}" file="$RESCO_JOURNALD_DIR/$RESCO_JOURNALD_FILE" other tmp
+    if [[ ! "$retention" =~ ^[0-9]+[[:space:]]*(s|min|h|d|day|days|w|week|weeks|month|months|y|year|years)?$ ]]; then
+        log_warn "RESCO_JOURNALD_MAX_RETENTION=« $retention » n'est pas une durée (exemples : 6month, 180d, 26w) : durée du journal système inchangée. Corrigez la valeur dans $RESCO_ENV_FILE, puis relancez la mise à jour."
+        return 1
+    fi
+    # Durée déjà fixée par la DSI (fichier principal ou autre fichier du dossier) : on la respecte.
+    other="$(grep -lsE '^[[:space:]]*MaxRetentionSec[[:space:]]*=' "$RESCO_JOURNALD_MAIN" "$RESCO_JOURNALD_DIR"/*.conf 2>/dev/null |
+        grep -vxF "$file" | head -n 1 || true)"
+    if [[ -n "$other" ]]; then
+        log_info "Durée de conservation du journal système déjà fixée par la DSI ($other) : conservée."
+        return 0
+    fi
+    if [[ -f "$file" ]] && ! grep -qxF "$RESCO_JOURNALD_MARK" "$file"; then
+        log_info "$file existe et n'a pas été écrit par l'installation : conservé."
+        return 0
+    fi
+    tmp="$(mktemp)"
+    cat >"$tmp" <<EOF
+$RESCO_JOURNALD_MARK
+# Le journal de l'application y écrit l'adresse IP des visiteurs (événements de sécurité) : données personnelles, à ne
+# pas garder plus longtemps que le journal de sécurité de l'application. Autre durée : RESCO_JOURNALD_MAX_RETENTION dans
+# /etc/resco/resco.env, puis relancer la mise à jour ; ou un fichier de la DSI dans ce dossier, rangé après celui-ci.
+[Journal]
+MaxRetentionSec=$retention
+EOF
+    if [[ -f "$file" ]] && cmp -s "$tmp" "$file"; then
+        rm -f -- "$tmp"
+        return 0
+    fi
+    install -d -m 0755 "$RESCO_JOURNALD_DIR"
+    install -m 0644 "$tmp" "$file"
+    rm -f -- "$tmp"
+    if systemctl restart systemd-journald 2>/dev/null; then
+        log_info "Journal système : conservé $retention au plus ($file)."
+    else
+        log_warn "Durée du journal système écrite dans $file, mais journald n'a pas été relancé : systemctl restart systemd-journald"
+    fi
 }
 
 # Arrête les minuteurs puis attend (60 s au plus) la fin des tâches en cours, pour ne pas couper

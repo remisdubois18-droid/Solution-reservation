@@ -3,6 +3,7 @@
 **Projet Rendevo** : application de réservation de rendez-vous ponctuels d'accompagnement musical du Conservatoire de Montluçon.
 Inventaire établi le 16 octobre 2026 pour la version 0.3.0 du code (dépôt au commit `3577e69`, archive de livraison `dist/resco-0.3.0.tar.gz` construite au commit `b4eaa5d`).
 **Mis à jour le 16 octobre 2026** pour la connexion facultative des agents par l'annuaire (LDAP / Active Directory) : ajout de `ldap3` 2.9.1 et de sa dépendance `pyasn1` 0.6.4, soit **14 roues** (`requirements.txt` du commit `f1eb2b1`) ; les deux nouvelles roues ont été téléchargées depuis PyPI, contrôlées par leurs empreintes SHA-256 et examinées fichier par fichier (§10).
+**Mis à jour le 4 novembre 2026** : `pyasn1` passe de 0.6.4 à 0.6.5 (correctifs de sécurité, §10.3) ; même licence, mêmes fichiers et mêmes en-têtes que la 0.6.4, toujours **14 roues**.
 
 > **À RELIRE AVANT SIGNATURE OU DIFFUSION.** Ce document doit être relu par le service juridique de [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] et, idéalement, par un conseil de l'auteur [NOM Prénom DE L'AUTEUR] avant toute signature de la licence ou de la convention, et avant toute diffusion de l'archive. Il a été établi avec l'aide d'un outil d'IA à partir des métadonnées et des fichiers de licence **réellement présents dans les paquets** ; ce n'est pas un avis juridique. Les points incertains sont signalés au §11.
 
@@ -53,7 +54,7 @@ Source : `requirements.txt` (`requirements.in` pour les bibliothèques directes)
 | packaging | 26.3 | indirect (gunicorn) | `Apache-2.0 OR BSD-2-Clause` (au choix du destinataire) | Donald Stufft et contributeurs | Oui | Option `BSD-2-Clause` retenue (annexe A10). Le texte Apache-2.0 reste dans la roue (`licenses/LICENSE.APACHE`). |
 | segno | 1.6.6 | direct : codes QR de la double authentification | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Lars Heuer | Oui | Annexe A8. |
 | ldap3 | 2.9.1 | direct : connexion facultative des agents par l'annuaire LDAP / Active Directory ; importé par le seul fichier `accounts/directory.py`, et seulement si `RESCO_LDAP_URI` est renseignée | `LGPL-3.0-or-later` (en-tête de chaque fichier : « version 3 of the License, or (at your option) any later version » ; la métadonnée ne donne que « LGPL v3 ») ; quelques extraits tiers, §10.2 | Giovanni Cannata et contributeurs (dont Azaria Zornberg) | Oui, **avec conditions** | Voir §5 (texte LGPL, GPL, remplacement, sources) ; notices en annexe A27. |
-| pyasn1 | 0.6.4 | indirect (ldap3) : codage ASN.1 des échanges LDAP ; borné dans `requirements.in` (§10.3) | `BSD-2-Clause` | Ilya Etingof ; maintenu par l'organisation « pyasn1 » | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A26). |
+| pyasn1 | 0.6.5 | indirect (ldap3) : codage ASN.1 des échanges LDAP ; borné dans `requirements.in` (§10.3) | `BSD-2-Clause` | Ilya Etingof ; maintenu par l'organisation « pyasn1 » | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A26). |
 
 Autres vérifications : aucune roue ne contient de fichier `NOTICE` (Apache-2.0) ; `psycopg` ne tire ni `typing-extensions` (Python antérieur à 3.13) ni `tzdata` (Windows seulement) ; `ldap3` ne déclare qu'une dépendance (`pyasn1`) ; aucune dépendance « optionnelle » (`extra`) n'est installée ; l'installation hors ligne avec `--no-index --find-links wheelhouse --require-hashes -r requirements.txt` dans un environnement vierge a réussi et n'a installé que ces 14 paquets (plus `pip`) : constaté le 16 octobre 2026 pour les 14 roues.
 
@@ -207,7 +208,7 @@ Ils ne figurent ni dans `requirements.txt` ni dans `wheelhouse/` ; l'archive d'i
 
 ## 10. Connexion par l'annuaire (LDAP) : `ldap3` et `pyasn1`
 
-Choix retenu (décision D1 de `docs/cadrage/05-connexion-annuaire.md`) : `ldap3` 2.9.1 et sa dépendance `pyasn1`, bornée à `>=0.6.4,<0.7`. Constats de l'index PyPI et des deux roues au 16 octobre 2026.
+Choix retenu (décision D1 de `docs/cadrage/05-connexion-annuaire.md`) : `ldap3` 2.9.1 et sa dépendance `pyasn1`, bornée à `>=0.6.5,<0.7`. Constats de l'index PyPI et des deux roues au 16 octobre 2026.
 
 ### 10.1 Choix de la bibliothèque
 
@@ -237,7 +238,7 @@ Fichiers de licence de la roue : `LICENSE.txt` (avis LGPL de l'auteur, annexe A2
 ### 10.3 Maintenance et sécurité
 
 - **`ldap3`** : dernière version stable 2.9.1, de juillet 2021 (fichier `version.py` daté du 18 juillet 2021) ; un seul mainteneur. Risque de maintenance accepté (conception, risque R7) et compensé par l'épinglage avec empreintes, `pip-audit`, Dependabot et le confinement dans un seul fichier. Aucun avis de sécurité connu pour 2.9.1 (`pip-audit`, 16 octobre 2026).
-- **`pyasn1`** : projet maintenu. Les versions antérieures à 0.6.4 sont visées par des avis de sécurité de 2026 (pour 0.6.3, `pip-audit` signale `PYSEC-2026-3455` à `PYSEC-2026-3457`, corrigés en 0.6.4) : d'où le plancher `>=0.6.4` de `requirements.in`. Plafond `<0.7` : `ldap3` 2.9.1 utilise encore des alias que la série 0.6 déclare obsolètes (avertissement `DeprecationWarning` à l'import, sans conséquence) et qu'une version suivante pourrait retirer.
+- **`pyasn1`** : projet maintenu. Les versions antérieures à 0.6.4 sont visées par des avis de sécurité de 2026 (pour 0.6.3, `pip-audit` signale `PYSEC-2026-3455` à `PYSEC-2026-3457`, corrigés en 0.6.4) ; la 0.6.4 est à son tour visée par quatre avis de novembre 2026 (blocage du processeur au décodage de données préparées : `pip-audit` signale `CVE-2026-119194` à `CVE-2026-119197`, alias `GHSA-fm9c-5rcf-2q5p`, `GHSA-9m75-vc3g-4x39`, `GHSA-2qm8-x737-gmw5` et `GHSA-mm57-4v3p-rchx`), corrigés en 0.6.5 : d'où le plancher `>=0.6.5` de `requirements.in`. Passage à 0.6.5 vérifié le 4 novembre 2026 : empreintes officielles de PyPI, `pip-audit` sans faille connue, import par `ldap3`, tests de l'annuaire et banc OpenLDAP réel ; licence et en-têtes de la roue inchangés. Plafond `<0.7` : `ldap3` 2.9.1 utilise encore des alias que la série 0.6 déclare obsolètes (avertissement `DeprecationWarning` à l'import, sans conséquence) et qu'une version suivante pourrait retirer.
 
 ## 11. Conflits et points douteux
 
@@ -3288,9 +3289,9 @@ Source du texte : dépôt amont e2fsprogs, étiquette v1.42.9, lib/et/com_err.c 
  */
 ```
 
-### A26. BSD-2-Clause : pyasn1 0.6.4
+### A26. BSD-2-Clause : pyasn1 0.6.5
 
-Source du texte : roue pyasn1-0.6.4, dist-info/licenses/LICENSE.rst.
+Source du texte : roue pyasn1-0.6.5, dist-info/licenses/LICENSE.rst.
 
 ```text
 Copyright (c) 2005-2020, Ilya Etingof <etingof@gmail.com>

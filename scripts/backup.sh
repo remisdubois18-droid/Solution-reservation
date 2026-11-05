@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Rendevo — sauvegarde de la base PostgreSQL (ENF-08).
+# Rendevo — sauvegarde de la base PostgreSQL.
 #
 # Produit un fichier « pg_dump » au format personnalisé, daté (heure UTC), lisible par le
 # seul utilisateur « resco » (0600), vérifié, puis applique la rétention.
@@ -16,7 +16,14 @@
 #     RESCO_BACKUP_KEEP_HOURLY=48   sauvegardes horaires conservées (2 jours)
 #     RESCO_BACKUP_KEEP_DAILY=35    sauvegardes quotidiennes conservées (5 semaines)
 #     RESCO_BACKUP_KEEP_OTHER=10    sauvegardes manuelles / avant mise à jour conservées
+#     RESCO_BACKUP_MAX_AGE_DAYS     âge maximal (jours) des sauvegardes horaires et quotidiennes ; par défaut
+#                                   RESCO_BACKUP_KEEP_DAILY (35) : aucune ne dépasse la durée annoncée aux familles,
+#                                   même après des jours sans sauvegarde (serveur arrêté, panne)
+#     RESCO_BACKUP_MAX_AGE_OTHER_DAYS=35  âge maximal des sauvegardes manuelles / avant mise à jour
 #     RESCO_BACKUP_MIN_FREE_MB=500  espace libre minimal exigé avant de commencer
+#
+# Chaque jour (sauvegarde quotidienne), les bases mises de côté par une restauration depuis plus de 7 jours sont
+# signalées dans le journal (resco-restore --nettoyer les supprime) : la purge et les sauvegardes ne les voient pas.
 #
 # Résultat : le chemin du fichier créé est écrit sur la sortie standard (les messages vont sur
 # la sortie d'erreur, donc dans le journal systemd). Le code de sortie est différent de 0 au
@@ -28,6 +35,7 @@
 # JAMAIS le répertoire de données de PostgreSQL (/var/lib/postgresql) pendant qu'il tourne :
 # la copie serait incohérente et probablement inutilisable.
 # =============================================================================
+# Exigences couvertes (référence interne, non affichée par --aide) : ENF-08.
 set -Eeuo pipefail
 umask 077
 
@@ -80,12 +88,16 @@ KEEP_OTHER="${RESCO_BACKUP_KEEP_OTHER:-10}"
 # des années tant que le nombre ne dépasse pas KEEP_OTHER, alors que les données personnelles ne doivent pas
 # être conservées plus longtemps que la durée annoncée (registre RGPD).
 MAX_AGE_OTHER_DAYS="${RESCO_BACKUP_MAX_AGE_OTHER_DAYS:-35}"
+# Même borne d'âge pour les sauvegardes horaires et quotidiennes. Le nombre gardé (KEEP_*) ne suffit pas : après des
+# jours sans sauvegarde, les plus anciennes resteraient au-delà de la durée annoncée. Par défaut, le nombre de
+# quotidiennes en jours : rien ne change tant que la sauvegarde passe chaque jour.
+MAX_AGE_DAYS="${RESCO_BACKUP_MAX_AGE_DAYS:-$KEEP_DAILY}"
 MIN_FREE_MB="${RESCO_BACKUP_MIN_FREE_MB:-500}"
-for value in "$KEEP_HOURLY" "$KEEP_DAILY" "$KEEP_OTHER" "$MIN_FREE_MB" "$MAX_AGE_OTHER_DAYS"; do
+for value in "$KEEP_HOURLY" "$KEEP_DAILY" "$KEEP_OTHER" "$MIN_FREE_MB" "$MAX_AGE_OTHER_DAYS" "$MAX_AGE_DAYS"; do
     [[ "$value" =~ ^[0-9]+$ ]] || die "Réglage de rétention invalide : « $value » (nombre entier attendu)."
 done
-if [[ "$KEEP_HOURLY" -lt 1 || "$KEEP_DAILY" -lt 1 || "$KEEP_OTHER" -lt 1 ]]; then
-    die "Les nombres de sauvegardes à conserver doivent être au moins égaux à 1."
+if [[ "$KEEP_HOURLY" -lt 1 || "$KEEP_DAILY" -lt 1 || "$KEEP_OTHER" -lt 1 || "$MAX_AGE_DAYS" -lt 1 ]]; then
+    die "Les nombres de sauvegardes à conserver et leur âge maximal doivent être au moins égaux à 1."
 fi
 
 require_command pg_dump pg_restore sha256sum flock df
@@ -196,6 +208,25 @@ apply_retention manuelle "$KEEP_OTHER"
 apply_retention avant-maj "$KEEP_OTHER"
 apply_age_retention manuelle "$MAX_AGE_OTHER_DAYS"
 apply_age_retention avant-maj "$MAX_AGE_OTHER_DAYS"
+# Après la création ET la vérification de la nouvelle sauvegarde : il en reste toujours au moins une.
+apply_age_retention quotidienne "$MAX_AGE_DAYS"
+apply_age_retention horaire "$MAX_AGE_DAYS"
+
+# --- 6 bis. Bases mises de côté par une restauration (resco-restore), oubliées depuis plus de 7 jours ---------------
+# Elles contiennent des données personnelles que la purge et les sauvegardes ne voient pas. Signalées une fois par jour
+# (sauvegarde quotidienne), sans faire échouer la sauvegarde ; une erreur de lecture est ignorée.
+if [[ "$BACKUP_TYPE" == "quotidienne" ]]; then
+    SET_ASIDE="$(psql -X -At -d "$PGDATABASE" -c "SELECT string_agg(datname, ', ' ORDER BY datname) FROM (
+            SELECT d.datname, coalesce(substring(shobj_description(d.oid, 'pg_database') from '([0-9]{4}-[0-9]{2}-[0-9]{2})')::date,
+                                       to_date(substring(d.datname from '_avant_restauration_([0-9]{8})'), 'YYYYMMDD')) AS mis_de_cote
+            FROM pg_database d
+            WHERE d.datname <> current_database() AND NOT d.datistemplate
+              AND (shobj_description(d.oid, 'pg_database') LIKE 'Rendevo : %' OR d.datname LIKE current_database() || '\_avant\_restauration\_%')
+        ) b WHERE mis_de_cote < current_date - 7" 2>/dev/null || true)"
+    if [[ -n "$SET_ASIDE" ]]; then
+        log_warn "Base(s) mise(s) de côté par une restauration depuis plus de 7 jours : $SET_ASIDE. Elles contiennent des données personnelles : une fois la restauration vérifiée, supprimez-les avec  sudo resco-restore --nettoyer"
+    fi
+fi
 
 # --- 7. Témoin de réussite pour la supervision -------------------------------------------------
 printf '%s\n' "$STAMP" >"$RESCO_BACKUP_DIR/.derniere-sauvegarde-ok.tmp"

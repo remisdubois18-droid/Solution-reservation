@@ -10,8 +10,9 @@
 # =============================================================================
 
 # --- Journaux (jeton masqué) ------------------------------------------------------------------------------------
-# Rotation par logrotate (/etc/logrotate.d/nginx de Debian : hebdomadaire, 14 semaines) : durée à faire
-# valider par le DPO (journaux techniques : 12 mois au plus).
+# Rotation par logrotate (/etc/logrotate.d/nginx de Debian 13 : un fichier par jour, 14 fichiers gardés, soit environ
+# 15 jours ; « rotate N » dans ce fichier pour changer la durée) : durée à faire valider par le DPO (journaux
+# techniques : 12 mois au plus).
 access_log /var/log/nginx/resco-access.log resco_masque;
 # Journal d'ERREURS : nginx y cite la ligne de requête COMPLÈTE (adresse et paramètres), et l'adresse de la page
 # précédente (« referrer »), sans aucun masquage possible (une réécriture ne change rien : c'est la ligne reçue qui
@@ -64,9 +65,10 @@ location = /maintenance.html {
     error_log /var/log/nginx/resco-error.log crit;
     add_header Retry-After "60" always;
     add_header Cache-Control "no-store" always;
-    # Politique de sécurité du contenu de cette page statique : rien d'autre que son style intégré, désigné par son
-    # empreinte (à recalculer si le style de maintenance.html change ; core/tests/test_nginx_journal_erreurs.py le
-    # vérifie).
+    # Page servie par nginx, hors application. Politique de sécurité du contenu de cette page statique : rien d'autre
+    # que son style intégré, désigné par son empreinte (sha256). Changer le style de maintenance.html oblige à
+    # recalculer cette empreinte (core/tests/test_nginx_journal_erreurs.py le vérifie). Aucun commentaire dans
+    # maintenance.html : il serait envoyé aux visiteurs avec la page.
     add_header Content-Security-Policy "default-src 'none'; style-src 'sha256-CP9JDYt48FOLTJ0YQ9z41R+oraXttojaS5qQUPERH/I='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Permitted-Cross-Domain-Policies "none" always;
@@ -85,6 +87,47 @@ location @trop_de_requetes {
     add_header X-Permitted-Cross-Domain-Policies "none" always;
     error_log /var/log/nginx/resco-error.log crit;
     return 429 "Trop de requêtes en peu de temps. Merci de patienter une minute avant de réessayer.\n";
+}
+
+# --- Envoi trop gros (plus de 1 Mo, 413) : page courte en français, avec les en-têtes de sécurité -------------------
+# Sans cela, nginx renvoie sa page par défaut, en anglais, sans lien de retour ni politique de sécurité du contenu
+# (cas d'un fichier trop gros importé par un administrateur). Même traitement que la réponse 429 ci-dessus ; le
+# journal d'erreurs ne garde que le niveau « crit » (la ligne citerait la requête, peut-être une adresse à jeton).
+error_page 413 @trop_gros;
+location @trop_gros {
+    default_type "text/html; charset=utf-8";
+    add_header Cache-Control "no-store" always;
+    # Même style que la page de maintenance : même empreinte (à garder identiques ; core/tests/ le vérifie).
+    add_header Content-Security-Policy "default-src 'none'; style-src 'sha256-CP9JDYt48FOLTJ0YQ9z41R+oraXttojaS5qQUPERH/I='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;
+    error_log /var/log/nginx/resco-error.log crit;
+    return 413 '<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Fichier trop gros</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f6f3f7; color: #2b2230; }
+    main { max-width: 36rem; margin: 12vh auto; padding: 0 1rem; line-height: 1.5; }
+    h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+    p { margin: 0.75rem 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Fichier trop gros</h1>
+    <p>Ce que vous avez envoyé dépasse 1 Mo, la taille maximale acceptée. Rien n’a été enregistré.</p>
+    <p>Revenez à la page précédente avec le bouton « Retour » de votre navigateur, puis envoyez un fichier plus
+    petit : par exemple, coupez-le en plusieurs fichiers et envoyez-les l’un après l’autre.</p>
+    <p><a href="/gestion/">Retour à l’espace de gestion</a></p>
+    <p><a href="/">Retour à l’accueil du site</a></p>
+  </main>
+</body>
+</html>
+';
 }
 
 # --- Fichiers statiques : servis directement par nginx, sans passer par l'application ---------------------------
@@ -107,12 +150,14 @@ location ^~ /static/ {
     gzip_types text/css application/javascript image/svg+xml;
 }
 
-# --- Contrôle de santé : réservé au réseau de supervision ---------------------------------------------------------
-# À ADAPTER : indiquez ici les adresses de la supervision de la DSI. Tout le reste est refusé.
+# --- Contrôle de santé : réservé au serveur et au réseau de supervision -------------------------------------------
+# Les adresses de la supervision de la DSI sont dans un fichier À PART, resco-supervision.inc (« allow 192.0.2.0/24; »),
+# que l'installation et les mises à jour ne remplacent jamais : ce fichier-ci peut ainsi être mis à jour sans perdre
+# vos réglages. Tout le reste est refusé.
 location = /sante {
     allow 127.0.0.1;
     allow ::1;
-    #allow 192.0.2.0/24;      # réseau de supervision de la DSI (exemple)
+    include /etc/nginx/snippets/resco-supervision.inc;
     deny all;
     access_log off;
     proxy_pass http://resco_app;

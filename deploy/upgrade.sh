@@ -14,7 +14,9 @@
 #   4. arrêt des tâches planifiées ; si des migrations sont à appliquer, arrêt bref du site
 #      (nginx affiche alors la page de maintenance) puis « migrate » ;
 #   5. bascule ATOMIQUE du lien /opt/resco/current vers la nouvelle version, redémarrage ;
-#   6. contrôle de /sante. En cas d'échec à n'importe quelle étape : RETOUR AUTOMATIQUE (voir ci-dessous).
+#   6. contrôle de /sante. En cas d'échec à n'importe quelle étape : RETOUR AUTOMATIQUE (voir ci-dessous) ;
+#   7. configuration nginx : les fichiers livrés que personne n'a adaptés à la main sont remplacés par ceux de la
+#      nouvelle version, puis nginx est rechargé (retour aux anciens fichiers s'il les refuse).
 #
 # RETOUR AUTOMATIQUE
 #   - Si aucune migration n'a été appliquée : on remet simplement l'ancienne version en service.
@@ -259,18 +261,27 @@ fi
 
 trap - ERR
 prune_releases
+# Fichiers nginx livrés (scripts/lib/nginx.sh) : remplacés par ceux de la nouvelle version s'ils n'ont pas été adaptés à
+# la main (sinon conservés, nouveau modèle à côté), puis nginx -t et rechargement, ou retour aux anciens fichiers si
+# nginx les refuse. Avant, ce n'était qu'un avertissement : les protections nouvelles (journal d'erreurs sans jeton…)
+# n'arrivaient pas sur les serveurs mis à jour. Fait APRÈS le contrôle de santé : un retour automatique n'a rien à défaire.
+# Durée maximale du journal système (adresses IP des visiteurs) : posée aussi sur les serveurs déjà installés.
+install_journald_retention || log_warn "Durée du journal système non réglée (message ci-dessus)."
+step "Configuration nginx"
+nginx_update_files "$NEW" mise-a-jour || log_warn "Mise à jour de la configuration nginx incomplète (message ci-dessus) : le site fonctionne avec l'ancienne."
+SITE_NAME="$(awk '$1 == "server_name" { sub(/;.*/, "", $2); print $2; exit }' "$RESCO_NGINX_DIR/sites-available/resco" 2>/dev/null || true)"
+if [[ -e "$RESCO_NGINX_DIR/snippets/resco-locations.inc" && -n "$SITE_NAME" ]] && ! est_adresse_ip "$SITE_NAME" &&
+    grep -qE '^[[:space:]]*listen[[:space:]]+443' "$RESCO_NGINX_DIR/sites-available/resco" &&
+    [[ ! -e "$RESCO_NGINX_DIR/sites-available/$NGINX_UNKNOWN_NAMES" ]]; then
+    # Serveur installé avant le refus des noms inconnus : fichier déposé, mais PAS activé (une supervision qui
+    # interroge le serveur par son adresse IP cesserait de fonctionner) ; la marche à suivre est affichée.
+    nginx_unknown_names_install "$NEW" || true
+    log_info "Nouveau : refus des requêtes qui ne portent pas le nom du site (adresse IP, robots). Pour l'activer, si la"
+    log_info "supervision interroge le site par son nom :  ln -s $RESCO_NGINX_DIR/sites-available/$NGINX_UNKNOWN_NAMES $RESCO_NGINX_DIR/sites-enabled/ && nginx -t && systemctl reload nginx"
+fi
 log_info "Mise à jour terminée : la version $NEW_VERSION est en service (précédente : $OLD_VERSION)."
 # Première version qui lit RESCO_TOTP_KEY (la clé a pu être générée par une tentative précédente, en échec) : rappel,
 # en plus de celui de la sortie du script si la clé vient d'être générée.
 if [[ "$KEY_GENERATED" != "1" && ! -e "$OLD/core/totp_key.py" ]]; then log_warn "$REMINDER"; fi
 log_info "Pour revenir en arrière : sudo $NEW/deploy/rollback.sh"
 log_info "Sauvegarde préalable conservée : $BACKUP_FILE"
-NGINX_SNIPPETS="${RESCO_NGINX_DIR:-/etc/nginx}/snippets"
-if ! cmp -s "$NEW/deploy/nginx/resco-http.inc" "$NGINX_SNIPPETS/resco-http.inc" 2>/dev/null ||
-    ! cmp -s "$NEW/deploy/nginx/resco-locations.inc" "$NGINX_SNIPPETS/resco-locations.inc" 2>/dev/null ||
-    ! cmp -s "$NEW/deploy/nginx/maintenance.html" /usr/share/nginx/resco/maintenance.html 2>/dev/null; then
-    log_warn "La configuration nginx fournie a changé depuis l'installation : relisez le CHANGELOG puis, si besoin,"
-    log_warn "copiez deploy/nginx/*.inc dans /etc/nginx/snippets/ (en reportant VOS adresses autorisées pour /sante"
-    log_warn "dans resco-locations.inc) et deploy/nginx/maintenance.html dans /usr/share/nginx/resco/ (son style est"
-    log_warn "autorisé par une empreinte de resco-locations.inc), puis rechargez nginx (nginx -t && systemctl reload nginx)."
-fi

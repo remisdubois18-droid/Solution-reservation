@@ -37,12 +37,12 @@ fonctionne sans JavaScript (amélioration progressive).
 | Module | Rôle | Fichiers à connaître |
 |---|---|---|
 | `resco/` | Configuration : `settings.py` (tout vient de variables d'environnement `RESCO_*`), `urls.py`, `wsgi.py` | `settings.py` |
-| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py` |
+| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) ; `forms.py` (`AccessibleFormMixin` : seule copie de l'outil qui relie chaque champ à son aide et à son erreur, utilisé par l'administration, les rapports et `accounts.forms.AccessibleForm`) ; `services/booking_common.py` (`Actor`, `record_event`, `lock_booking`, `queue_family_email`, `BookingError`, partagés par `booking.py` et `confirmation.py` sans boucle d'imports ; toujours importables depuis `core.services.booking`, `_lock` et `_family_email` compris) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py`, `forms.py`, `services/booking_common.py` |
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) | `views.py`, `display.py`, `views_confirmation.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
 | `staff/` | Espace agents (EF-12, EF-13, EF-17) : agenda, réservations, notifications | `views.py`, `actions.py`, `forms.py`, `display.py` |
-| `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | `views_admin.py`, `views_availability.py`, `forms_*.py`, `decorators.py` |
+| `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
 | `deploy/`, `scripts/` | Installation, mise à jour, sauvegarde, restauration, livraison (ENF-08) ; banc OpenLDAP de test (`scripts/banc-ldap/`) | voir [exploitation](exploitation/installation.md) |
@@ -57,7 +57,8 @@ passe par **`core.services.booking`** (jamais directement par le modèle).
 sessions, CSRF, authentification, `SecurityHeadersMiddleware` : CSP, `StaffIdleTimeoutMiddleware` : fin d'une session
 d'agent inactive ou de plus de 8 heures, `StaffAreaMiddleware` : tout `/gestion/` exige un agent connecté **et** ayant
 passé la double authentification, `accounts.middleware.AccountSecurityMiddleware` : cookie « appareil reconnu » après
-une connexion complète) → vue → services → modèles.
+une connexion complète, puis **en dernier** `MethodNotAllowedPageMiddleware` : une adresse « formulaire seulement »
+ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue → services → modèles.
 
 ### Données personnelles : journal des consultations, effacement et extrait (EF-25, EF-26)
 
@@ -65,12 +66,32 @@ une connexion complète) → vue → services → modèles.
   appelle `access_log.record_rows` (lignes `BookingRow`) ou `access_log.record` ; une insertion par affichage, rien
   si aucune coordonnée n'est montrée, rien en HEAD, jamais la donnée elle-même. **Une nouvelle page qui montre des
   coordonnées doit l'appeler**, avec un test qui échoue sans l'appel (`core/tests/test_journal_consultations.py`).
+  Type `DataAccessLog.Kind.BLOCKLIST` : liste de blocage, nombre d'adresses affichées en clair, sans référence (elles
+  ne sont liées à aucun rendez-vous). La recherche dans la liste de blocage part en POST (`action=rechercher`),
+  pour que l'adresse cherchée n'entre pas dans l'historique du navigateur ; `?q=` reste accepté.
 - **Effacement** : une seule logique, `notifications.services.erase_personal_data` (commande et page), et une seule
   sélection, `erasure_queryset` (aperçu, extrait, exécution). Ordre des verrous inchangé (professeurs puis rendez-vous)
-  ; la page passe `expected_references` (rendez-vous montrés à l'aperçu), comparés **sous verrou**. Exception voulue
+  ; la page passe `expected_references` (rendez-vous montrés à l'aperçu), comparés **sous verrou**. Les rendez-vous à
+  venir sont annulés par `core.services.booking.cancel_before_erasure` (la règle « toute écriture de rendez-vous
+  passe par `core.services.booking` » vaut donc ici aussi) ; leurs professeurs sont prévenus par
+  `booking.notify_teachers_of_erasure` (e-mail `teacher_erasure_cancelled`, rattaché à aucun rendez-vous, sans nom
+  d'élève ni référence). `erasure_queryset(email=…)` cherche la forme normalisée de l'adresse
+  (`blocklist.normalize_email`, celle de la réservation) **et** l'ancienne forme en minuscules ; `update_booking`
+  enregistre la forme normalisée quand un agent corrige l'adresse. Exception voulue
   à la règle de dépendance : `administration/` importe `notifications.services` pour ne pas dupliquer ce service.
 - **Double authentification récente** (`accounts/recent_proof.py`) : preuve de moins de 5 minutes (connexion, quel
-  qu'en soit le second facteur, ou code ressaisi sur la page). À réutiliser pour toute nouvelle opération sensible.
+  qu'en soit le second facteur, ou code ressaisi sur la page). Opérations protégées : pages RGPD, export complet,
+  création ou modification qui donne le rôle Administrateur ou toutes les coordonnées, changement de l'adresse
+  e-mail d'un compte (`user_edit` ; une simple différence de majuscules ne compte pas), réinitialisation de la double
+  authentification, envoi d'un lien à un autre agent : lien de mot de passe, « Renvoyer l'invitation » ou
+  « Renvoyer l'e-mail d'activation » (`user_invite`), lien d'activation du téléphone (`user_phone_activation`).
+  « Annuler l'invitation » ou « Annuler le lien d'activation » (`user_links_cancel`) reste sans code : rien n'est
+  envoyé. Outils : `recent_proof.is_recent`,
+  `recent_proof.verify_posted_code` (code posté avec le formulaire) et `recent_proof.step_up_page` (page
+  « Confirmez que c'est bien vous » qui renvoie le formulaire tel quel, sans JavaScript). À réutiliser pour toute
+  nouvelle opération sensible. Exception : « Changer de téléphone » (`accounts/views_security.mfa_change_phone`)
+  n'utilise PAS la preuve récente de la connexion : un code (application actuelle, ou code de secours) est saisi sur
+  la page à chaque fois, même juste après la connexion.
 - **Reçus** (`PrivacyRequest`) : jamais purgés automatiquement ; ni nom ni coordonnée, mais des données pseudonymes
   (numéro de dossier, références).
 ### Durcissement technique (chantier F : CSP sans attribut `style`, sessions simultanées, journal d'erreurs nginx, ZAP)
@@ -80,9 +101,12 @@ une connexion complète) → vue → services → modèles.
   balise `{% teacher_colors_stylesheet %}` dans l'en-tête de la page (feuille `/couleurs-professeurs.css`,
   `core/teacher_colors.py`, versionnée par empreinte) ; position dans l'agenda = classes de
   `staff/static/staff/agenda-grille.css`, **fichier produit** par `staff.agenda.grid_stylesheet()` (commande de
-  régénération dans son en-tête ; un test vérifie qu'il est à jour) ; barres des rapports = `bar-wN`. Un script peut
-  modifier `element.style.x` (CSSOM, permis), jamais `setAttribute('style')` ni `innerHTML` avec `style=`.
+  régénération dans la docstring de cette fonction ; un test vérifie qu'il est à jour) ; barres des rapports =
+  `bar-wN`. Un script peut modifier `element.style.x` (CSSOM, permis), jamais `setAttribute('style')` ni
+  `innerHTML` avec `style=`.
   `core/tests/test_csp_sans_style.py` refuse tout `style=` dans les gabarits ; `e2e/csp.cjs` le vérifie dans Chromium.
+  Les commentaires des feuilles de style et des scripts servis aux visiteurs ne citent ni chemin du dépôt, ni
+  commande, ni test (`core/tests/test_feuilles_servies_sans_trace.py`) : ces indications vont dans le code Python.
 - **Sessions simultanées** (`accounts/sessions.py`) : `complete_login` appelle `sessions.register`, seul point
   d'entrée, pour les trois modes de connexion. Une nouvelle façon de connecter un agent doit passer par
   `complete_login`. La trace (`core.StaffSession`) suit la clé de session grâce au moteur `core/session_store.py`
@@ -96,6 +120,17 @@ une connexion complète) → vue → services → modèles.
   `core/tests/test_masquage_jetons.py`).
 - **Scan ZAP** : `scripts/zap/` et [scan-securite.md](exploitation/scan-securite.md). Une nouvelle alerte se corrige,
   ou se justifie dans `scripts/zap/regles.conf` avec l'accord du RSSI.
+- **Fichiers nginx livrés** (`scripts/lib/nginx.sh`) : `install.sh` et `upgrade.sh` remplacent `resco-http.inc`,
+  `resco-locations.inc` et `maintenance.html` sur le serveur **s'ils sont identiques à une version livrée**, listée
+  dans `deploy/nginx/modeles-livres.sha256`. **Toute modification de l'un d'eux (ou de `resco-noms-inconnus.conf`)
+  ajoute l'empreinte de la nouvelle version à cette liste, sans retirer les anciennes** (`sha256sum deploy/nginx/<f>`) ;
+  `core/tests/test_nginx_livraison.py` le vérifie. Les réseaux de supervision vivent dans `resco-supervision.inc`
+  (jamais remplacé) : n'ajoutez rien de propre à un site dans les autres fichiers. Aucun commentaire HTML dans une
+  page servie par nginx (`maintenance.html`, page 413 de `resco-locations.inc`) : il partirait chez le visiteur.
+- **Données de démonstration** (`seed_demo`) : mot de passe et secret de double authentification **fixes** seulement
+  en `dev` et `test` (tests de bout en bout, poste du développeur) ; en recette, tirés au hasard et affichés une fois,
+  et refus d'une base contenant des rendez-vous de vraies familles ; `--retirer-comptes` supprime les comptes
+  `@demo.invalid` (`core/tests/test_seed_demo.py`).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
@@ -111,12 +146,25 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
 - **Codes de secours** (`accounts/recovery.py`, modèle `core.StaffRecoveryCode`) : empreintes HMAC liées au compte,
   consommation par un seul `UPDATE … WHERE used_at IS NULL`. Les échecs passent par `devices.register_failure`, comme
   ceux du code TOTP. Page de l'annuaire : `_ldap_login(…, with_recovery_code=True)` vérifie **et consomme** le code à
-  l'étape F, avant toute liaison. Générés à l'activation (`mfa_setup` → `recovery.issue_on_enrollment`), gardés
-  chiffrés en session puis affichés une fois en tête de la première page (`accounts.context_processors`,
-  `accounts/_pending_recovery_codes.html`).
+  l'étape F, avant toute liaison. Générés à l'activation (`mfa_setup` → `recovery.issue_on_enrollment`) et gardés
+  chiffrés en session ; `mfa_setup` redirige ensuite vers `accounts:recovery_codes?suite=…`, qui les affiche une
+  fois sur une page imprimable seule (bouton « Imprimer les codes », puis « J'ai noté mes codes, continuer » vers
+  la page demandée au départ). En secours, s'ils n'ont pas été vus, ils s'affichent en tête de la première page
+  (`accounts.context_processors`, `accounts/_pending_recovery_codes.html`).
 - **Inactivité** : `complete_login` pose `staff_login_at` et `staff_last_activity` (secondes Unix) ; une session sans
   ces horodatages (ouverte avant la 0.4, ou par `force_login` dans les tests) n'est ni contrôlée ni modifiée. Tout
-  script qui interrogerait le serveur à intervalles réguliers doit envoyer `X-Resco-Automatique: 1`.
+  script qui interrogerait le serveur à intervalles réguliers doit envoyer `X-Resco-Automatique: 1`. Les aides
+  `login` des tests (`administration/tests/admin_helpers.py`, `reports/tests/helpers.py`) posent `staff_login_at`,
+  comme une vraie connexion.
+- **Avertissement avant la déconnexion** (`core/static/resco/js/session.js`, balise `staff_session_timer` de
+  `core/templatetags/resco.py`) : fenêtre deux minutes avant, « Rester connecté(e) » (seul moyen de prolonger :
+  POST sur `accounts:session_extend`). Le temps restant est lu sur `accounts:session_status` avec
+  `X-Resco-Automatique` (ne prolonge rien). La session n'est dite expirée que sur une redirection ou un refus 401 /
+  403 ; une réponse 5xx, un réseau coupé ou une réponse illisible donnent un nouvel essai (10 s, puis doublé jusqu'à
+  60 s, aussitôt à l'événement `online`). « Me reconnecter » garde la saisie (`sessionStorage`, jamais les mots de
+  passe ni les codes), marquée `manual` : elle est remise après la reconnexion, même si la session vivait encore.
+  Un POST arrivé après l'expiration renvoie, après la reconnexion, à la page du `Referer` (même site, sous
+  `/gestion/`), et non à l'adresse de l'envoi (`core/middleware.py`, `_return_path`).
 - **Appareil reconnu** (`accounts/devices.py`) : dans les vues, utilisez `devices.is_locked`,
   `devices.register_failure`, `devices.lock_as_seen_by` et `devices.bypasses_email_limit` au lieu des fonctions de
   `authentication`, dont les signatures sont figées par un test de contrat. Chaque essai avec un cookie valable est
@@ -126,9 +174,40 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
   `accounts.views._pre_mfa_user`) : `start_pre_mfa` garde dans la session la trace de ce que la première étape a
   prouvé (compte, mode de connexion, identifiant épinglé, empreinte du mot de passe, but « connexion »), et chaque page
   de la double authentification la compare au compte relu en base. Au bout d'un lien reçu par e-mail (invitation,
-  activation de l'annuaire ou Microsoft), appelez `mark_pre_mfa_activation(request)` juste après `start_pre_mfa` :
-  c'est le seul cas où un compte de l'annuaire ou Microsoft peut ouvrir `mfa_setup`. Toute nouvelle page de cette
-  étape (comme `mfa_recovery`) doit passer par `_pre_mfa_user`.
+  activation de l'annuaire ou Microsoft, activation du téléphone d'un compte local), appelez
+  `mark_pre_mfa_activation(request)` juste après `start_pre_mfa` : la boîte e-mail est alors prouvée (but
+  « activation », heure `proven_at`). Toute nouvelle page de cette étape (comme `mfa_recovery`) doit passer par
+  `_pre_mfa_user`.
+- **Enregistrer un téléphone exige la boîte e-mail, même pour un compte local**
+  (`accounts.authentication.may_enroll_phone`, appelée par `mfa_setup`) : le mot de passe seul ne suffit pas, sauf
+  pendant `StaffUser.password_enrollment_until` (compte préparé sur le serveur : `createadmin`, 7 jours ;
+  `resetmfa --mot-de-passe-suffit`, 3 jours ; constantes `FIRST_ADMIN_ENROLLMENT_DAYS`, `RESET_ENROLLMENT_DAYS`).
+  Sinon `mfa_setup` affiche la page qui envoie le lien (`_activation_by_email`, 3 envois par heure) ; le lien mène à
+  `accounts:mfa_activation` (`/gestion/invitation/<uid>/<jeton>/telephone/` : mot de passe, puis code QR),
+  envoyé par `services.send_mfa_activation` (e-mail `staff_mfa_activation`). L'étape du code QR dure
+  `ENROLLMENT_SECONDS` (20 minutes), celle du code d'un téléphone déjà enregistré `PRE_MFA_SECONDS` (5 minutes).
+  La clé en cours d'activation et la preuve de la boîte e-mail restent dans le même navigateur, pour le même compte,
+  à la reconnexion (`SESSION_SECRET_OWNER`, `SESSION_ACTIVATION_KEPT`) : le même code QR revient ; jamais sur le
+  compte. `SESSION_SECRET_AT` (heure du tirage de la clé) : seul le navigateur dont la clé a été tirée après une
+  autre affiche « Ce code QR est nouveau ».
+- **Annulation des liens** : `StaffUser.links_revoked_at`, posé par `accounts.services.revoke_links`
+  (`send_invitation` et `send_mfa_activation` l'appellent : un nouvel envoi remplace l'ancien lien ; « Annuler
+  l'invitation » ou « Annuler le lien d'activation » de l'administration ; « je ne suis pas à l'origine de cette
+  demande »). `activation_proof_current(proof, user)` refuse une preuve de la boîte e-mail antérieure à cette date
+  (dans `may_enroll_phone`, `pre_mfa_proof_holds` et la reprise `SESSION_ACTIVATION_KEPT` de `start_pre_mfa`) ;
+  `enroll` n'écrit que si `links_revoked_at` n'a pas changé pendant la requête. Les liens de réinitialisation ne
+  sont pas annulés par une nouvelle demande de mot de passe. Routes de l'administration : `user_links_cancel` et
+  `user_phone_activation` (POST seulement, dans `ACTION_ROUTES` de `administration/tests/admin_helpers.py`).
+- **Jetons** (`accounts/tokens.py`) : `link_token_generator` pour les liens (invitation, réinitialisation, activation),
+  et un second générateur à sel propre, `cancel_token_generator`, pour le lien « je ne suis pas à l'origine de cette
+  demande » : retirer « annuler/ » de ce lien ne donne pas le lien de réinitialisation.
+- **Secrets en attente chiffrés dans la session** (`core/session_serializer.py`, réglage `SESSION_SERIALIZER`) : la
+  table `django_session` est signée mais pas chiffrée. Les clés de `ENCRYPTED_KEYS` y sont chiffrées avec
+  `RESCO_TOTP_KEY`, chacune avec son contexte : `pre_mfa_secret` (activation d'un téléphone) et
+  `phone_change_secret` (« Changer de téléphone »). Le code lit et écrit ces clés en clair ; une valeur illisible
+  est oubliée (nouveau code QR). Toute nouvelle clé de session qui contient un secret TOTP (ou équivalent) s'ajoute
+  à `ENCRYPTED_KEYS`, avec un test qui lit la ligne brute de `django_session`
+  (`accounts/tests/test_session_secret_chiffre.py`).
 
 ### Connexion par l'annuaire (LDAP / Active Directory, facultative)
 
@@ -165,7 +244,7 @@ aucune clé dans `/sante`, `ldap3` jamais importée.
 | `accounts/services.py` | `directory_enabled`, `lookup_directory_entry`, `switch_auth_source`, `short_external_id` ; `send_invitation`, `reset_mfa`, `unlock`, `end_sessions` adaptés ; `_give_back_one_ldap_try` (règle du déblocage : un seul essai rendu, bail en cours jamais levé), partagée par `unlock` et la re-liaison à la même entrée ; `send_password_reset` lève `ValueError` pour un compte non local. |
 | `accounts/management/commands/ldap_check.py`, `resetmfa.py` | Diagnostic (`--email`, `--mot-de-passe`, `--comptes`, `--silencieux`) ; `resetmfa` envoie l'e-mail d'activation d'un compte de l'annuaire. |
 | `accounts/templates/` | `accounts/ldap_login.html`, `accounts/ldap_activation.html` ; e-mail `emails/staff_ldap_welcome.*` (lien d'activation seulement si la double authentification n'est pas activée). |
-| `administration/forms_admin.py`, `views_admin.py`, `templates/administration/` | `AccountForm` (champs hors modèle `auth_mode`, `directory_address`, à la création seulement), `DirectoryLinkForm`, `find_directory_entry` ; vues `user_ldap_link`, `user_ldap_unlink` ; `account_actions` ; libellés du journal (`EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `MAIL_KIND_LABELS`). |
+| `administration/forms_admin.py`, `views_accounts.py`, `views_journal.py`, `views_mail.py`, `templates/administration/` | `AccountForm` (champs hors modèle `auth_mode`, `directory_address`, à la création seulement), `DirectoryLinkForm`, `find_directory_entry` (`forms_admin.py`) ; vues `user_ldap_link`, `user_ldap_unlink` et `account_actions` (`views_accounts.py`) ; libellés du journal `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS` (`views_journal.py`) et `MAIL_KIND_LABELS` (`views_mail.py`). |
 | `reports/fulldump.py` | Export complet : `auth_source` seulement ; `external_id` et `ldap_*` ne sont jamais exportés. |
 | `deploy/` | Bloc commenté de `deploy/env/resco.env.example` ; `RES_OPTIONS` dans `systemd/resco.service` (raccourcit la résolution DNS abandonnée ; la borne est tenue par `directory._resolve_within`) ; `--skip-checks` dans `systemd/resco-scheduler.service` et `resco-purge.service` (pas d'avertissement `resco.W101` chaque minute) ; minuteur facultatif `systemd/resco-ldap-check.service` et `.timer`, installés mais non activés ; masquage du lien d'activation dans `nginx/resco-http.inc`. |
 | `core/logging.py` | Filtre qui masque les jetons des adresses à jeton dans le journal de l'application, lien d'activation de l'annuaire compris. Sa liste et la table `$resco_uri_masque` de `deploy/nginx/resco-http.inc` vont ensemble : `core/tests/test_masquage_jetons.py` parcourt toutes les routes à jeton et vérifie les deux. |
@@ -265,8 +344,21 @@ RESCO_ENV=test RESCO_DB_NAME=resco_test .venv/bin/python manage.py test staff --
 .venv/bin/ruff check .                         # analyse statique (règles dans pyproject.toml)
 .venv/bin/python manage.py makemigrations --check --dry-run   # échoue si une migration manque
 scripts/check_deploy.sh                        # configuration de production
-.venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh
-.venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
+.venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh scripts/tests/*.sh
+.venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip    # aussi lancé par scripts/build_release.sh
+
+# Scripts d'exploitation (en root ; rien n'est installé sur la machine, tout se passe dans un dossier temporaire)
+sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, administrateur, vérifications
+sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplacés, adaptations gardées
+sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
+scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd
+scripts/tests/test_journal_systeme.sh           # durée maximale du journal système
+sudo scripts/tests/test_signature.sh           # vérification de l'archive et de sa signature
+sudo scripts/tests/test_cles_env.sh            # clés de /etc/resco/resco.env
+sudo scripts/tests/test_retour_et_mise_a_jour.sh   # retour arrière puis nouvelle mise à jour
+# avec un PostgreSQL de test (super-utilisateur sans mot de passe) :
+sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/tests/test_restore.sh
+sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/tests/test_sauvegarde_retention.sh
 .venv/bin/coverage run manage.py test --parallel 1 && .venv/bin/coverage report
 ```
 
@@ -276,6 +368,12 @@ scripts/check_deploy.sh                        # configuration de production
   ne part. En `dev`, les e-mails sont écrits dans `var/mail/`.
 - Les tests citent les identifiants d'exigences (`EF-xx`, `ENF-xx`) dans leurs noms ou docstrings : cherchez-les
   avec `grep -rn "EF-13" */tests`.
+- **Scénarios navigateur sans serveur** : `e2e/session.cjs` (avertissement avant la déconnexion), `e2e/antirobot.cjs`
+  (calcul anti-robot), `e2e/saisie.cjs` (saisie des familles gardée d'une page à l'autre) et `e2e/integre.cjs`
+  (version intégrable). Playwright sert des pages d'essai et simule les réponses (et l'horloge) : aucun serveur
+  Django. Les tests `core/tests/test_session_js.py`, `core/tests/test_antirobot_js.py`,
+  `public/tests/test_saisie_js.py` et `public/tests/test_integre_js.py` les lancent quand Node, Playwright et
+  Chromium sont installés ; sinon ils sont ignorés. À la main : `node e2e/session.cjs` (code 0 si tout va bien).
 - Pour reproduire l'intégration continue dans l'environnement exact de production :
   `docker run --rm -it -v "$PWD":/src -w /src debian:trixie bash`, puis les commandes de `.github/workflows/ci.yml`.
 
@@ -351,6 +449,10 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 - Commentaires et docstrings **en français, qui expliquent le POURQUOI**. Lignes de 120 caractères au plus.
 - **Dates et heures : toujours via `core.timeutils`** (heure de Paris), jamais de `datetime` naïf. Les statuts
   affichés viennent de `Booking.status_key` / `display_status`.
+- **Réglages de la page « Paramètres »** (`SiteSettings`) : tout nouveau réglage va aussi dans
+  `reports/fulldump.SETTINGS_FIELDS` (export complet ; `core/tests/test_integration_efg.py` le vérifie). Derniers
+  ajoutés : `notification_domains`, `dpo_contact`, `accessibility_*` (déclaration d'accessibilité),
+  `blocklist_retention_months`.
 
 **Sécurité** (données de mineurs, service exposé sur Internet)
 - **CSRF** sur tout `POST` ; **aucune modification de données en `GET`**.
@@ -373,6 +475,16 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
   d'erreurs en tête de formulaire, un seul `<h1>`, `aria-current`, `<caption>` et `<th scope>` pour les tableaux,
   cibles tactiles de 44 px, lisible à 320 px, rien transmis par la seule couleur. Réutilisez les classes de
   `core/static/resco/css/app.css` et les variables CSS (contrastes validés).
+- **Tailles de texte en `rem`** (base `html{font-size:100%}`, texte courant `body{font-size:.9375rem}`), **jamais
+  sous 12 px** (`.75rem`) pour un texte utile, sauf le nom de la ville du logo (`.brand-town`) et les initiales
+  décoratives (`.avatar`) ; jamais en `px`. Vérifié par `core/tests/test_feuilles_de_style.py`, avec le contraste
+  de la bordure des champs (`var(--faint)`, 3:1 au moins).
+- **Messages** (`#notifications`) : au début de `<main>` ; le script commun leur donne le focus au chargement, sauf
+  si la page le met déjà ailleurs (`[data-focus-on-load]`, `[autofocus]`) et dans la version intégrée.
+- **Agenda, vue Semaine** (`staff/static/staff/staff.css`) : la première ligne d'un rendez-vous (`.event-head`)
+  donne l'heure de début, l'heure de fin si elle tient (`.event-end`, CSS seul : elle s'affiche entière ou pas du
+  tout) et le statut, prioritaire sur l'heure de fin ; « En attente de confirmation » s'écrit « En attente » dans
+  la case (libellé complet dans l'info-bulle, le nom lu et la vue Liste).
 
 ## 5. Comment ajouter un champ (exemple : un champ « niveau » sur le rendez-vous)
 
@@ -391,7 +503,7 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 4. **Gabarits** : `public/templates/public/booking_form.html` et `success.html`, `personal/templates/personal/_summary.html`,
    `staff/templates/staff/_booking_detail.html`, `booking_edit.html`, `booking_create.html`, `bookings.html`.
    Rappel : un champ de coordonnée ne doit **pas** arriver dans le gabarit d'un agent qui n'y a pas droit.
-5. **Libellés d'historique** : `staff/display.py` et `administration/views_admin.py` (`FIELD_LABELS`).
+5. **Libellés d'historique** : `staff/display.py` et `administration/views_journal.py` (`FIELD_LABELS`).
 6. **E-mails** : gabarits de `notifications/templates/` si le champ doit y figurer.
 7. **Rapports** : `reports/dimensions.py`, `queries.py`, `forms.py` pour un regroupement, et `reports/fulldump.py`
    pour l'**export complet** (EF-22). Les rapports ne contiennent jamais de coordonnées (EF-19).
@@ -476,15 +588,15 @@ que la règle du projet est « rien n'est compilé ».
    modification de ce fichier nginx doit être signalée dans le `CHANGELOG.md`, car `upgrade.sh` ne le recopie pas.
 6. **Relire chaque `not is_local`**. Certains signifient vraiment « pas de mot de passe local » et valent pour toute
    source : `password_change`, `password_reset_request`, `_choose_password` / `user_from_link` (`accounts/views.py`),
-   `send_password_reset` (`accounts/services.py`), l'icône « Modifier mon mot de passe » de
-   `core/templates/resco/staff_base.html`, `can_password_link` et `user_password_link`
-   (`administration/views_admin.py`), le refus « administrateur » de `AccountForm.clean`. **D'autres supposent
+   `send_password_reset` (`accounts/services.py`), le lien « Modifier mon mot de passe » du menu « Mon compte »
+   (`core/templates/resco/_account_links.html`), `can_password_link` et `user_password_link`
+   (`administration/views_accounts.py`), le refus « administrateur » de `AccountForm.clean`. **D'autres supposent
    « non local = annuaire » et doivent tester la source** :
    - `accounts/services.py` : `send_invitation` (e-mail `staff_ldap_welcome`), `reset_mfa` (lien d'activation de
      l'annuaire), `unlock` (applique `directory.lock_policy()`), `switch_auth_source` (n'accepte que `local` et
      `ldap`) ;
    - `accounts/management/commands/resetmfa.py` (message) ;
-   - `administration/views_admin.py` : `account_actions` (`can_invite`, `can_ldap_unlink`), `user_invite`,
+   - `administration/views_accounts.py` : `account_actions` (`can_invite`, `can_ldap_unlink`), `user_invite`,
      `user_reset_mfa`, `user_unlock`, `user_ldap_link` (`relink`), `user_ldap_unlink` ;
    - `administration/forms_admin.py` : aide du champ e-mail, `AUTH_MODES`, case cochée par défaut de
      `DirectoryLinkForm` ;
@@ -494,8 +606,8 @@ que la règle du projet est « rien n'est compilé ».
    `forms_admin.py`) restent justes : ils ne concernent que l'annuaire.
 7. **Administration** : un mode de plus dans `AccountForm.AUTH_MODES` ; une page « Relier à … » (généralisez
    `user_ldap_link` ou écrivez la sienne, confirmation POST + CSRF, ajoutée à `CONFIRM_ROUTES`) ; « Repasser en local »
-   fonctionne déjà pour toute source si `switch_auth_source` l'accepte. Libellés : `EVENT_LABELS`, `DETAIL_LABELS`,
-   `MAIL_KIND_LABELS` ; `SOURCE_LABELS` se déduit des `choices`.
+   fonctionne déjà pour toute source si `switch_auth_source` l'accepte. Libellés : `EVENT_LABELS`, `DETAIL_LABELS`
+   (`views_journal.py`), `MAIL_KIND_LABELS` (`views_mail.py`) ; `SOURCE_LABELS` se déduit des `choices`.
 8. **Journal** : noms d'événements de 40 caractères au plus ; détails en liste blanche ; jamais un jeton, un secret ni
    un identifiant externe entier (`short_external_id`) ; événements d'alerte plafonnés par `security.allow` (comme
    `LDAP_ALERT_LIMIT`) ; si `/sante` doit les compter, une liste dans `core/security.py` comme
@@ -538,14 +650,16 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 |---|---|---|
 | **Contrainte d'exclusion** | L'absence de chevauchement est garantie par PostgreSQL (`booking_no_overlap`, intervalles semi-ouverts `[début, fin)`, hors rendez-vous annulés) via l'extension `btree_gist` (installée par la migration `0001`, extension « fiable » depuis PostgreSQL 13 : le propriétaire de la base peut la créer). Toute écriture de rendez-vous doit passer par `core.services.booking`, qui traduit la violation de contrainte en message « créneau déjà pris » et conserve la saisie de la famille. Les tests de concurrence exigent des transactions réelles. Pas de SQLite. | `core/models.py`, `core/services/booking.py` |
 | **Fuseau horaire** | La base stocke en UTC ; tout l'affichage et le calcul des créneaux est en **Europe/Paris**. N'utilisez jamais `datetime.now()` ni de date naïve ; `.date()` sur un `datetime` UTC donne la date UTC, pas celle de Paris : passez par `timeutils.to_local()`. Les journées de changement d'heure font 23 ou 25 heures : construisez les bornes avec `timeutils.aware()` / `day_bounds()`. Les horaires hebdomadaires sont des heures locales. | `core/timeutils.py` |
-| **File d'e-mails** | Un e-mail est une **ligne en base créée dans la même transaction** que l'action qui le provoque (jamais d'envoi synchrone dans une vue). Une clé unique empêche les doublons. L'envoi se fait **uniquement** par le minuteur `run_scheduled` (chaque minute), sous verrous consultatifs PostgreSQL. Après une restauration de sauvegarde, il faut lancer `neutralize_mail_queue --before <instant>` (le script `restore.sh` le fait) sinon les familles reçoivent des doublons. | `notifications/services.py`, `core/services/mail.py` |
+| **File d'e-mails** | Un e-mail est une **ligne en base créée dans la même transaction** que l'action qui le provoque (jamais d'envoi synchrone dans une vue). Une clé unique empêche les doublons. L'envoi se fait **uniquement** par le minuteur `run_scheduled` (chaque minute), sous verrous consultatifs PostgreSQL. Après une restauration de sauvegarde, il faut lancer `neutralize_mail_queue --before <instant>` (le script `restore.sh` le fait) sinon les familles reçoivent des doublons. Un message à la famille qui décrit l'état d'un rendez-vous (confirmation, déplacement, nouveau lien, annulation) rend faux les plus anciens du même rendez-vous : `core.services.mail.supersede` les annule à la mise en file (`booking_common.queue_family_email`, alias `booking._family_email` ; `notify_teacher` ; `confirmation.queue_request`), et `notifications.services.skip_reason` revérifie à l'envoi (rendez-vous annulé ou passé, message plus récent, adresse corrigée). Tout message à un professeur (`mail.TEACHER_KINDS` : `teacher_event`, `teacher_digest`, `teacher_bulk_cancelled`, `teacher_erasure_cancelled`) est revérifié à l'envoi par `notifications.services.teacher_recipient_reason` (domaines autorisés, départ, adresse changée depuis) ; le professeur est lu dans la clé du message (`mail.teacher_recipient`) : toute nouvelle sorte de message à un professeur s'ajoute à `mail.TEACHER_RECIPIENT_KEYS`. Pour annuler des e-mails, passez par `mail.cancel` ou `mail.cancel_unsent` : ils effacent aussi le texte (jamais un `.update(status=CANCELLED)` direct). | `notifications/services.py`, `core/services/mail.py` |
+| **Ancien horaire d'un avis de déplacement** | L'horaire « avant » cité est celui que le destinataire connaît (dernier message parti qui donnait l'horaire, ou ce que la famille a vu en agissant elle-même), pas l'horaire intermédiaire d'un avis jamais parti : `mail.family_known_schedule` et `mail.moved_context` pour la famille, `_teacher_known_schedule` dans `notify_teacher` pour le professeur. Il est calculé avec l'historique `BookingEvent` (action « moved », champ « avant ») : ne changez pas la forme de ce champ sans adapter `mail.state_at`. | `core/services/mail.py` |
 | **Adresse IP derrière le proxy** | `core.security.client_ip` croit `X-Forwarded-For` seulement si la connexion vient d'une adresse de `RESCO_TRUSTED_PROXIES`. gunicorn doit donc écouter en **TCP sur 127.0.0.1** : avec une socket Unix, `REMOTE_ADDR` est vide, `client_ip` renvoie `None` et toute la limitation de débit par adresse cesse de fonctionner. | `core/security.py`, `deploy/systemd/resco.service` |
-| **Jetons des liens personnels** | Le jeton est dérivé par HMAC de `SECRET_KEY` et d'un sel stocké en base. La clé utilisée est `RESCO_LINK_KEY` (par défaut `SECRET_KEY`) : la changer rend inutilisables TOUS les liens déjà envoyés. `install.sh` génère une clé dédiée, distincte de `SECRET_KEY`, pour pouvoir faire tourner `SECRET_KEY` sans casser les liens. `RESCO_LINK_KEY` fait partie des éléments à sauvegarder avec la configuration. | `core/services/tokens.py` |
+| **Jetons des liens personnels** | Le jeton est dérivé par HMAC de `SECRET_KEY` et d'un sel stocké en base. La clé utilisée est `RESCO_LINK_KEY` (par défaut `SECRET_KEY`) : la changer rend inutilisables TOUS les liens déjà envoyés. `install.sh` génère une clé dédiée, distincte de `SECRET_KEY`, pour pouvoir faire tourner `SECRET_KEY` sans casser les liens. `RESCO_LINK_KEY` fait partie des éléments à sauvegarder avec la configuration. Pour un e-mail à la famille, utilisez `tokens.email_token` (il respecte une révocation des liens par un agent : il n'en recrée pas ; `reminder_token` en est un alias), jamais `tokens.current_token`. | `core/services/tokens.py` |
 | **CSP et redirection vers un autre site après un formulaire** | Chrome applique la directive `form-action` de la page **qui contient le formulaire** à la redirection qui suit son envoi. Le bouton « Se connecter avec Microsoft » (POST puis 302 vers Microsoft) n'aboutit que parce que sa page élargit `form-action` à l'hôte du fournisseur ; poser l'en-tête sur la réponse de redirection ne sert à rien. Seul un test navigateur le voit (`e2e/oidc.cjs`). | `accounts/views_oidc.py` |
 | **Délais de `http.client`** | Le délai d'une socket borne chaque opération, pas l'échange : un serveur qui envoie un octet toutes les quatre secondes tient le processus indéfiniment. D'où `_exchange_within` dans `accounts/oidc.py` (fil attendu au plus le budget, connexion coupée). | `accounts/oidc.py` |
 | **Jeton dans les journaux** | Les adresses à jeton (`/rendez-vous/<jeton>/`, invitation, réinitialisation, activation d'un compte de l'annuaire) sont masquées dans le journal d'accès nginx (table `$resco_uri_masque`) et dans le journal de l'application (filtre `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). **Toute nouvelle route à jeton** doit être ajoutée aux deux listes : `core/tests/test_masquage_jetons.py` parcourt les routes qui ont un paramètre `token` et échoue sinon. Journal d'**erreurs** nginx : il cite la requête brute ; la route doit aussi être servie par un emplacement « crit » de `resco-locations.inc` (`core/tests/test_nginx_journal_erreurs.py`). | `core/logging.py`, `deploy/nginx/resco-http.inc`, `deploy/nginx/resco-locations.inc`, `resco/settings.py` |
 | **Secret TOTP chiffré** | `StaffUser.totp_secret` est chiffré de façon transparente avec `RESCO_TOTP_KEY` (hors base). Un `UPDATE` en SQL brut ou une restauration manuelle doivent passer par `core.totp_key.encrypt` : une valeur en clair est refusée (échec fermé). Les tests posent des secrets en clair sur l'objet Python : c'est le champ qui chiffre. Ne reliez jamais un secret à une valeur de `SECRET_KEY` en production. | `core/totp_key.py`, `core/models.py` |
 | **Réservation en attente de confirmation (EF-27)** | Statut `pending` : il **bloque** le créneau (la contrainte ne met de côté que `cancelled`) mais n'est pas `confirmed`. Une requête qui cherche les rendez-vous « à venir » doit choisir : `status__in=Booking.UPCOMING_STATUSES` (occupe le créneau, annulable par un agent : fermeture, annulation en masse, effacement) ou `status=CONFIRMED` (annoncé au professeur : rappels, présence). Une réservation jamais confirmée (`confirm_by` renseigné, `confirmed_at` vide) n'est pas un rendez-vous : `reports/queries.filtered_bookings` l'exclut, le récapitulatif des professeurs aussi. Confirmation et expiration ne verrouillent **que** la ligne du rendez-vous (`core/services/confirmation.py`) : n'y ajoutez jamais un verrou de professeur après, l'ordre « professeur puis rendez-vous » serait inversé. L'expiration passe par l'étape 0 de `run_scheduled` (appel direct, pas une étape de `STEPS`). Après une restauration, `restore.sh` lance `extend_unconfirmed` (24 heures de plus pour toutes les réservations en attente) **avant** de relancer les minuteurs : une réservation confirmée après la sauvegarde y est de nouveau en attente, échéance passée. Le compteur de renvoi par adresse destinataire (`public/views_confirmation.py`) n'est entamé qu'au moment d'un envoi réel : gardez les refus gratuits avant lui. | `core/services/confirmation.py`, `core/models.py` |
+| **Export complet** | Écrit au fil de l'eau (`reports/fulldump.py` : `write_json_export`, `write_zip_export`, base lue par paquets dans une même photographie, `snapshot`) : dans un fichier temporaire anonyme pour la page (`tempfile.TemporaryFile`, puis envoi par morceaux avec `FileResponse` ; fichier effacé à la fin de l'envoi), dans les fichiers définitifs pour la commande `export_data`. Ne revenez pas à `collect()` + `build_json()` pour la page ou la commande : tout l'export serait en mémoire (628 Mo pour 78 000 rendez-vous à l'audit) ; elles restent disponibles (même résultat, en mémoire). | `reports/fulldump.py`, `reports/views_export.py` |
 | **Retour arrière de la migration 0004** | Elle chiffre les secrets ; l'annuler les déchiffre (clé nécessaire). `rollback.sh --ignorer-migrations` vers 0.3.0 casserait la double authentification de tous les agents. | `core/migrations/0004_securite_comptes.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |
 | **CSP et JavaScript** | Un script, un style ou un **attribut `style`** en ligne est silencieusement bloqué par le navigateur. Après toute modification d'interface, ouvrez la console du navigateur, ou lancez `e2e/csp.cjs` : aucune violation CSP ne doit apparaître. | `core/middleware.py` |
@@ -584,7 +698,7 @@ sont cités sous leur numéro (`grep -nE "\bP[0-9]{1,2}\b" accounts/directory.py
 | P11 | `start_tls()` lit les informations du serveur par défaut | `start_tls(read_server_info=False)`, résultat « vrai » exigé avant toute liaison | `ConnectionFactoryTests` ; banc `TransportTests` |
 | P12 | Les formateurs d'attributs lèvent `ValueError` sur une valeur mal formée | Lecture de `raw_attributes` seulement | `AuthenticateTests` |
 | P13 | Les références consomment la limite de taille | `size_limit` explicite, références ignorées, code 4 = ambigu | `ReferenceTests` (AD) |
-| P14 | `pyasn1` 0.6 émet un `DeprecationWarning` à l'import | `pyasn1>=0.6.4,<0.7` ; filtre précis de ces deux avertissements à l'import | `LibraryPitfallTests` |
+| P14 | `pyasn1` 0.6 émet un `DeprecationWarning` à l'import | `pyasn1>=0.6.5,<0.7` ; filtre précis de ces deux avertissements à l'import | `LibraryPitfallTests` |
 | P15 | `Server()` préfère IPv6 et essaie **toutes** les adresses d'un nom, chacune avec son délai | `mode=IP_V4_ONLY` ; délai de connexion borné par le reste du budget ; une seule adresse de contrôleur | `ConnectionFactoryTests`, `LatencyTests` (AD) |
 | P16 | Aucun SNI | `Tls(sni=<hôte de l'URI>)` | `ConnectionFactoryTests` |
 | P17 | Un certificat **sans SAN** (CN seul) est accepté | Contrôle propre du SAN DNS après l'ouverture TLS | `SanTests` ; banc `CertificateWithoutSanTests` |
