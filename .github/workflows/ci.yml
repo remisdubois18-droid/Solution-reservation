@@ -7,7 +7,8 @@
 # Dans un conteneur Debian 13
 # identique à la production (Python 3.13 du système) avec une vraie base PostgreSQL :
 #   analyse statique, contrôle de la configuration de production, migrations à jour, tests,
-#   audit des dépendances, scripts d'exploitation, puis construction de l'archive de livraison.
+#   audit des dépendances, scripts d'exploitation (tous les tests de scripts/tests/), puis construction de
+#   l'archive de livraison.
 # Une seconde tâche, « banc LDAP », teste la connexion à l'annuaire contre un vrai serveur
 # OpenLDAP (scripts/banc-ldap/) : voir docs/cadrage/05-connexion-annuaire.md, section 15.2.
 #
@@ -64,9 +65,16 @@ jobs:
           # (aucun jeton dans le journal d'erreurs). Le paquet ne démarre aucun service dans le conteneur.
           # nftables et openssl : scripts/tests/test_assistant.sh fait valider par eux le pare-feu et les certificats.
           apt-get install -y --no-install-recommends nginx nftables openssl
+          # postgresql-client (psql, pg_dump, pg_restore, createdb) : scripts/tests/test_sauvegarde_retention.sh et
+          # test_restore.sh travaillent sur des bases jetables du service PostgreSQL ci-dessous.
+          apt-get install -y --no-install-recommends postgresql-client
 
+      # Historique complet : scripts/tests/test_nginx_mise_a_jour.sh relit dans git les fichiers nginx des versions
+      # livrées (sans lui, ce test s'ignore lui-même).
       - name: Récupération du code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # Le dossier est monté par le runner avec un autre propriétaire : sans cette ligne, git refuse de l'ouvrir.
       - name: Autoriser git sur le dossier de travail
@@ -82,9 +90,9 @@ jobs:
       - name: Analyse statique (ruff)
         run: .venv/bin/ruff check .
 
-      # Scripts du banc LDAP compris (leurs directives « source » se lisent depuis la racine du dépôt).
-      - name: Scripts d'exploitation et du banc LDAP (shellcheck)
-        run: .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh
+      # Scripts du banc LDAP et tests des scripts compris (leurs directives « source » se lisent depuis la racine du dépôt).
+      - name: Scripts d'exploitation, de leurs tests et du banc LDAP (shellcheck)
+        run: .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/tests/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh
 
       - name: Signature des archives livrées (signature, archive modifiée, mauvaise clé, absence de signature)
         run: scripts/tests/test_signature.sh
@@ -99,6 +107,30 @@ jobs:
       # Fonctions de l'assistant seulement : rien n'est installé (nginx et nft valident les fichiers produits s'ils sont là).
       - name: Assistant d'installation (fichier de réponses, mot de passe du relais, pare-feu, supervision, certificats)
         run: scripts/tests/test_assistant.sh
+
+      # Fichiers écrits dans un dossier de test, faux systemctl, nginx et getent : rien n'est installé.
+      - name: Fichiers nginx livrés à la mise à jour (remplacés s'ils n'ont pas été adaptés, supervision reprise)
+        run: scripts/tests/test_nginx_mise_a_jour.sh
+
+      - name: Base de données sur un autre serveur (sauvegarde et purge autorisées à la joindre, elle seule)
+        run: scripts/tests/test_base_distante.sh
+
+      - name: Durée de conservation du journal système (réglage de la DSI respecté)
+        run: scripts/tests/test_journal_systeme.sh
+
+      - name: Copie chiffrée des clés et des sauvegardes hors du serveur (resco-copie-hors-serveur)
+        run: scripts/tests/test_copie_hors_serveur.sh
+
+      # Bases jetables du service PostgreSQL (supprimées à la fin de chaque test) ; mot de passe du service.
+      - name: Rétention des sauvegardes et restauration (bases jetables)
+        env:
+          PGTEST_HOST: postgres
+          PGTEST_PORT: "5432"
+          PGTEST_SUPERUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          scripts/tests/test_sauvegarde_retention.sh
+          scripts/tests/test_restore.sh
 
       - name: Configuration de production (manage.py check --deploy, variables factices)
         run: scripts/check_deploy.sh .venv/bin/python
@@ -116,7 +148,7 @@ jobs:
       - name: Audit des dépendances d'exécution (failles connues)
         run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
 
-      - name: Archive de livraison (avec wheelhouse pour Debian 13)
+      - name: Archive de livraison (avec wheelhouse pour Debian 13) et kit d'installation (.zip)
         run: scripts/build_release.sh
 
       - name: Dépôt de l'archive (artefact téléchargeable)
@@ -126,6 +158,7 @@ jobs:
           path: |
             dist/resco-*.tar.gz
             dist/SHA256SUMS
+            dist/Rendevo-kit-installation-*.zip
           if-no-files-found: error
           retention-days: 30
 

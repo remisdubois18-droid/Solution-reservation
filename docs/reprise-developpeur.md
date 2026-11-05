@@ -355,7 +355,8 @@ scripts/check_deploy.sh                        # configuration de production
 .venv/bin/shellcheck -x deploy/*.sh scripts/*.sh scripts/lib/*.sh scripts/banc-ldap/*.sh scripts/zap/*.sh scripts/tests/*.sh
 .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip    # aussi lancé par scripts/build_release.sh
 
-# Scripts d'exploitation (en root ; rien n'est installé sur la machine, tout se passe dans un dossier temporaire)
+# Scripts d'exploitation (en root ; rien n'est installé sur la machine, tout se passe dans un dossier temporaire ;
+# l'intégration continue les lance tous, PostgreSQL compris)
 sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, administrateur, vérifications
 sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplacés, adaptations gardées
 sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
@@ -724,7 +725,16 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
 1. Mettre à jour `CHANGELOG.md` (section de la version, rubrique « Mise à jour » !) et `VERSION`.
 2. Valider (`git commit`) : `scripts/build_release.sh` refuse de construire depuis un dépôt modifié.
 3. `scripts/build_release.sh` → `dist/resco-<version>.tar.gz` (à installer), `resco-<version>-source.tar.gz` (code
-   source complet remis à la collectivité, ENF-02) et `SHA256SUMS`. L'intégration continue produit la même archive.
+   source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
+   **kit remis à l'installateur**, `dist/Rendevo-kit-installation-<version>.zip` : les deux archives, les empreintes,
+   la procédure (`PROCEDURE-INSTALLATION.md`, et `PROCEDURE-INSTALLATION.pdf` avec `--procedure-pdf`), le guide simple
+   (`GUIDE-INSTALLATION-SIMPLE.md`) et `reponses-modele.conf` (`deploy/assistant.sh --modele`), à la racine du `.zip`
+   (installation pas à pas, §4). L'intégration continue produit les mêmes fichiers (sans le PDF).
+   **Le PDF de la procédure** se fait à partir de `docs/exploitation/installation-pas-a-pas.md`, avec l'outil de votre
+   choix, avant la construction : par exemple `pandoc docs/exploitation/installation-pas-a-pas.md -o /tmp/procedure.pdf`
+   (pandoc et un moteur PDF installés sur votre poste), ou la page du dépôt ouverte dans le navigateur puis « Imprimer
+   → Enregistrer au format PDF » ; puis `scripts/build_release.sh --procedure-pdf /tmp/procedure.pdf`. Sans PDF, la
+   construction le signale et le kit contient la procédure en texte seulement.
 4. Transmettre à la DSI avec les empreintes ; essai en recette ; production avec `deploy/upgrade.sh`.
 
 ## 10. Où demander de l'aide

@@ -14,6 +14,15 @@
 #   SHA256SUMS                      empreintes des deux archives (à transmettre avec elles).
 #   SHA256SUMS.sig                  signature de SHA256SUMS par l'auteur, si une clé de signature est
 #                                   fournie (voir « Signature » ci-dessous et docs/exploitation/signature.md).
+#   Rendevo-kit-installation-<version>.zip
+#                                   le KIT remis à l'installateur (guides d'installation) : les deux archives,
+#                                   SHA256SUMS (et SHA256SUMS.sig), la procédure d'installation à imprimer
+#                                   (PROCEDURE-INSTALLATION.pdf si --procedure-pdf est donné ; toujours en texte :
+#                                   PROCEDURE-INSTALLATION.md), le guide d'installation simple
+#                                   (GUIDE-INSTALLATION-SIMPLE.md) et le fichier de réponses à remplir
+#                                   (reponses-modele.conf, produit par deploy/assistant.sh --modele). Fichiers à la
+#                                   racine du .zip : « Extraire tout » de Windows donne un dossier
+#                                   Rendevo-kit-installation-<version> qui les contient directement.
 #
 # La version vient du fichier VERSION à la racine du dépôt.
 #
@@ -29,6 +38,10 @@
 #     scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison    construction signée
 #     scripts/build_release.sh --sans-audit    construit même si pip-audit signale des failles (en connaissance de
 #                                              cause : à noter dans le CHANGELOG)
+#     scripts/build_release.sh --procedure-pdf PROCEDURE.pdf
+#                                              met ce PDF dans le kit (PROCEDURE-INSTALLATION.pdf) : la procédure
+#                                              docs/exploitation/installation-pas-a-pas.md imprimée en PDF (comment le
+#                                              faire : docs/reprise-developpeur.md, « Livrer une version »)
 #
 # Failles connues : les bibliothèques livrées sont passées à pip-audit (requirements-dev.txt ; il faut Internet). Une
 # faille connue arrête la construction ; pip-audit absent : simple avertissement (lancez-le alors à la main :
@@ -73,6 +86,7 @@ ALLOW_DIRTY=0
 SKIP_AUDIT=0
 OUTPUT_DIR="$REPO_DIR/dist"
 SIGNING_KEY="${RESCO_SIGNING_KEY:-}"
+PROCEDURE_PDF=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-dirty)
@@ -92,6 +106,11 @@ while [[ $# -gt 0 ]]; do
             SIGNING_KEY="$2"
             shift 2
             ;;
+        --procedure-pdf)
+            [[ -n "${2:-}" ]] || die "L'option --procedure-pdf attend le chemin du PDF de la procédure d'installation."
+            PROCEDURE_PDF="$2"
+            shift 2
+            ;;
         -h | --help | --aide)
             usage
             exit 0
@@ -106,6 +125,11 @@ VERSION="$(tr -d '[:space:]' <VERSION)"
 validate_version "$VERSION"
 # Chemin relatif : relatif au dossier d'où le script a été lancé (« cd "$REPO_DIR" » plus haut l'a changé).
 if [[ -n "$SIGNING_KEY" && "$SIGNING_KEY" != /* ]]; then SIGNING_KEY="$OLDPWD/$SIGNING_KEY"; fi
+if [[ -n "$PROCEDURE_PDF" ]]; then
+    if [[ "$PROCEDURE_PDF" != /* ]]; then PROCEDURE_PDF="$OLDPWD/$PROCEDURE_PDF"; fi
+    [[ -f "$PROCEDURE_PDF" && -r "$PROCEDURE_PDF" ]] || die "PDF de la procédure introuvable : $PROCEDURE_PDF"
+    [[ "$(head -c 5 "$PROCEDURE_PDF")" == "%PDF-" ]] || die "$PROCEDURE_PDF n'est pas un fichier PDF."
+fi
 # shellcheck source=scripts/lib/signature.sh
 . "$REPO_DIR/scripts/lib/signature.sh"
 if [[ -n "$SIGNING_KEY" ]]; then
@@ -371,6 +395,47 @@ if [[ -n "$SIGNING_KEY" ]]; then
     SIGNING_FINGERPRINT="$(sign_file "$SIGNING_KEY" "$OUTPUT_DIR/SHA256SUMS")"
 fi
 
+# --- 5 bis. Kit d'installation (.zip) remis à l'installateur --------------------------------------------------
+# Ce que décrivent les guides (installation pas à pas, §4 ; guide simple, partie 3). Fabriqué avec le module zipfile
+# de Python (aucun outil de plus) ; dates figées comme les archives : une même version donne le même kit.
+KIT="Rendevo-kit-installation-$VERSION.zip"
+step "Kit d'installation : $OUTPUT_DIR/$KIT"
+KIT_DIR="$WORK/kit"
+mkdir -p "$KIT_DIR"
+cp "$OUTPUT_DIR/$NAME.tar.gz" "$OUTPUT_DIR/$SRC_NAME.tar.gz" "$OUTPUT_DIR/SHA256SUMS" "$KIT_DIR/"
+if [[ -f "$OUTPUT_DIR/SHA256SUMS.sig" ]]; then cp "$OUTPUT_DIR/SHA256SUMS.sig" "$KIT_DIR/"; fi
+cp "$STAGE/docs/exploitation/installation-pas-a-pas.md" "$KIT_DIR/PROCEDURE-INSTALLATION.md"
+cp "$STAGE/docs/exploitation/guide-installation-simple.md" "$KIT_DIR/GUIDE-INSTALLATION-SIMPLE.md"
+if [[ -n "$PROCEDURE_PDF" ]]; then
+    cp "$PROCEDURE_PDF" "$KIT_DIR/PROCEDURE-INSTALLATION.pdf"
+else
+    log_warn "Pas de PDF de la procédure (--procedure-pdf) : le kit la contient en texte seulement (PROCEDURE-INSTALLATION.md)."
+fi
+bash "$STAGE/deploy/assistant.sh" --modele >"$KIT_DIR/reponses-modele.conf"
+grep -q '^DOMAINE=' "$KIT_DIR/reponses-modele.conf" ||
+    die "Modèle du fichier de réponses vide ou incomplet (deploy/assistant.sh --modele)."
+rm -f -- "$OUTPUT_DIR/$KIT"
+python3 -I - "$KIT_DIR" "$OUTPUT_DIR/$KIT" "$SOURCE_DATE_EPOCH" <<'PYEOF'
+import os
+import sys
+import time
+import zipfile
+
+source, destination, epoch = sys.argv[1], sys.argv[2], int(sys.argv[3])
+stamp = time.gmtime(max(epoch, 315532800))[:6]  # le format zip ne connaît pas les dates d'avant 1980
+temporary = destination + ".en-cours"
+with zipfile.ZipFile(temporary, "w") as kit:
+    for name in sorted(os.listdir(source)):
+        info = zipfile.ZipInfo(name, date_time=stamp)
+        # Les archives .tar.gz sont déjà compressées : rangées telles quelles.
+        info.compress_type = zipfile.ZIP_STORED if name.endswith(".gz") else zipfile.ZIP_DEFLATED
+        info.external_attr = 0o644 << 16
+        with open(os.path.join(source, name), "rb") as handle:
+            kit.writestr(info, handle.read())
+os.replace(temporary, destination)
+PYEOF
+log_info "Contenu du kit : $(python3 -I -c 'import sys, zipfile; print(", ".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$OUTPUT_DIR/$KIT")"
+
 # --- 6. Dernier contrôle du contenu de l'archive d'installation -----------------------------------------------
 if tar tzf "$OUTPUT_DIR/$NAME.tar.gz" | grep -E '/tests/|/banc-ldap/|\.pyc$|/\.git/|\.env$|\.sqlite3$' >&2; then
     die "L'archive contient des fichiers qui n'ont rien à y faire (voir ci-dessus)."
@@ -389,6 +454,7 @@ log_info "Pièces juridiques présentes dans les deux archives : LICENSE, THIRD-
 log_info "Archive d'installation : $OUTPUT_DIR/$NAME.tar.gz ($(du -h "$OUTPUT_DIR/$NAME.tar.gz" | cut -f1))"
 log_info "Archive source         : $OUTPUT_DIR/$SRC_NAME.tar.gz ($(du -h "$OUTPUT_DIR/$SRC_NAME.tar.gz" | cut -f1))"
 log_info "Empreintes             : $OUTPUT_DIR/SHA256SUMS"
+log_info "Kit d'installation     : $OUTPUT_DIR/$KIT ($(du -h "$OUTPUT_DIR/$KIT" | cut -f1))"
 if [[ -n "$SIGNING_KEY" ]]; then
     log_info "Signature              : $OUTPUT_DIR/SHA256SUMS.sig (clé $SIGNING_FINGERPRINT)"
 else
