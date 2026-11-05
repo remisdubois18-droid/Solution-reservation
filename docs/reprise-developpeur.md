@@ -346,10 +346,12 @@ sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/te
   ne part. En `dev`, les e-mails sont écrits dans `var/mail/`.
 - Les tests citent les identifiants d'exigences (`EF-xx`, `ENF-xx`) dans leurs noms ou docstrings : cherchez-les
   avec `grep -rn "EF-13" */tests`.
-- **Scénarios navigateur sans serveur** : `e2e/session.cjs` (avertissement avant la déconnexion). Playwright sert
-  des pages d'essai et simule les réponses (et l'horloge) : aucun serveur Django. Le test
-  `core/tests/test_session_js.py` le lance quand Node, Playwright et Chromium sont installés ; sinon il est ignoré.
-  À la main : `node e2e/session.cjs` (code 0 si tout va bien).
+- **Scénarios navigateur sans serveur** : `e2e/session.cjs` (avertissement avant la déconnexion), `e2e/antirobot.cjs`
+  (calcul anti-robot), `e2e/saisie.cjs` (saisie des familles gardée d'une page à l'autre) et `e2e/integre.cjs`
+  (version intégrable). Playwright sert des pages d'essai et simule les réponses (et l'horloge) : aucun serveur
+  Django. Les tests `core/tests/test_session_js.py`, `core/tests/test_antirobot_js.py`,
+  `public/tests/test_saisie_js.py` et `public/tests/test_integre_js.py` les lancent quand Node, Playwright et
+  Chromium sont installés ; sinon ils sont ignorés. À la main : `node e2e/session.cjs` (code 0 si tout va bien).
 - Pour reproduire l'intégration continue dans l'environnement exact de production :
   `docker run --rm -it -v "$PWD":/src -w /src debian:trixie bash`, puis les commandes de `.github/workflows/ci.yml`.
 
