@@ -16,6 +16,14 @@ La commande crée le dossier avec les droits `0700` et chaque fichier avec les d
 dans un dossier existant accessible à d'autres utilisateurs, et elle n'écrase jamais un fichier existant.
 Chaque exécution est inscrite dans le journal de sécurité (`export_all`, `via: export_data`).
 
+**Tout ou rien.** Pendant l'écriture, chaque fichier porte un nom provisoire caché, `.en-cours-<nom définitif>` (les
+outils de copie de sauvegarde excluent les fichiers cachés). Les fichiers ne prennent leur nom définitif qu'une fois
+**tous** terminés. Si l'export échoue (base de données qui redémarre, disque plein, Ctrl+C, arrêt du processus,
+fenêtre SSH fermée), la commande supprime les fichiers de cet export et dit en français ce qui s'est passé et quoi
+faire ; il suffit de la relancer. Lancée avec `nohup`, elle continue même si la fenêtre SSH se ferme. Seul un arrêt
+brutal (`kill -9`, coupure de courant) peut laisser un fichier `.en-cours-…` : la commande suivante dans le même
+dossier le signale, pour qu'il soit supprimé (il contient des données personnelles).
+
 ## Ce qui est exporté, et ce qui ne l'est jamais
 
 Exporté : paramètres du service, professeurs, listes d'instruments et de classes, comptes des agents (nom, e-mail,
