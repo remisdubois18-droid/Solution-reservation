@@ -58,7 +58,7 @@
   {% if rows %}
     <section class="panel table-panel" aria-label="Liste des rendez-vous">
       <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des rendez-vous, défilement horizontal possible">
-        <table>
+        <table class="print-without-contacts">
           <caption class="sr-only">Rendez-vous, {{ page.paginator.count }} résultat{{ page.paginator.count|pluralize }}, triés par date {% if descending %}décroissante{% else %}croissante{% endif %}</caption>
           <thead>
             <tr>

@@ -3031,8 +3031,9 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 
 /* --- Impression -------------------------------------------------------------------------------------------------
    Une page imprimée ne garde que son contenu : ni bandeau, ni en-tête, ni menus, ni filtres, ni boutons. Les tableaux
-   prennent toute la largeur, sans zone de défilement, et les mots ne sont plus coupés au milieu. Les coordonnées des
-   familles ne s'impriment pas (elles ne doivent pas être gardées sur papier) : une ligne le dit. L'agenda
+   prennent toute la largeur, sans zone de défilement, et les mots ne sont plus coupés au milieu. Sur la liste des
+   réservations (tableau .print-without-contacts), les coordonnées des familles ne s'impriment pas (elles ne doivent
+   pas être gardées sur papier) : une ligne le dit. Les autres tableaux s'impriment avec toutes leurs colonnes. L'agenda
    s'imprime sous forme de liste par jour (jours vides retirés), avec une case « Présent » à cocher à la main : une
    feuille d'émargement sans aucune coordonnée. La présence se note ensuite dans l'application. */
 .print-only {
@@ -3062,8 +3063,8 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   .button,
   .button-row,
   .table-actions,
-  .contact-cell,
-  .contact-col,
+  .print-without-contacts .contact-cell,
+  .print-without-contacts .contact-col,
   .form-note,
   dialog {
     display:none !important;

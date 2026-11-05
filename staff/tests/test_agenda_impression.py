@@ -8,7 +8,9 @@
 """
 
 import pathlib
+import re
 
+from django.conf import settings
 from django.contrib.staticfiles import finders
 
 from staff.tests.helpers import FAMILY_EMAIL, StaffTestCase, far
@@ -47,7 +49,7 @@ class PrintTests(StaffTestCase):
             with self.subTest(selector=selector):
                 self.assertIn(selector, rules)
         self.assertIn(".table-actions", rules)  # colonne « Gérer » qui était coupée
-        self.assertIn(".contact-cell", rules)  # coordonnées des familles : jamais sur papier
+        self.assertIn(".print-without-contacts .contact-cell", rules)  # coordonnées des familles des réservations
         self.assertIn("overflow:visible", rules)  # tableau entier, sans zone de défilement
         self.assertIn("word-break:normal", rules)  # adresses et mots plus coupés au milieu
         self.assertIn('content:"☐ Présent"', rules)  # case de présence de la feuille d'émargement
@@ -60,6 +62,29 @@ class PrintTests(StaffTestCase):
         self.assertIn('<th scope="col" class="contact-col">Coordonnées</th>', page)
         self.assertIn("Coordonnées des familles non imprimées", page)
         self.assertIn('class="print-only"', page)
+
+    def test_seuls_les_tableaux_marques_perdent_leurs_coordonnees_a_l_impression(self):
+        # Relecture 1 : la règle masquait toutes les cellules .contact-cell, mais seule la liste des réservations
+        # masquait aussi l'en-tête : sur la file des e-mails, l'annulation en masse et l'aperçu des données
+        # personnelles, les colonnes imprimées étaient décalées (« Destinataire » au-dessus de l'état).
+        rules = print_rules()
+        self.assertIsNone(re.search(r"(^|,)\s*\.contact-(cell|col)\b", rules, re.M), "règle non limitée")
+
+    def test_chaque_colonne_de_coordonnees_a_son_en_tete_marque(self):
+        # Une cellule .contact-cell va avec un en-tête .contact-col (même colonne) ; un tableau dont les coordonnées
+        # ne s'impriment pas dit pourquoi sur la feuille (ligne .print-only).
+        root = pathlib.Path(settings.BASE_DIR)
+        checked = 0
+        for path in sorted(root.glob("*/templates/**/*.html")):
+            text = path.read_text(encoding="utf-8")
+            if 'class="contact-cell"' not in text:
+                continue
+            checked += 1
+            with self.subTest(gabarit=str(path.relative_to(root))):
+                self.assertRegex(text, r'<th scope="col" class="contact-col">')
+                if "print-without-contacts" in text:
+                    self.assertIn("Coordonnées des familles non imprimées", text)
+        self.assertGreaterEqual(checked, 4)
 
     def test_bouton_imprimer_la_liste_de_l_agenda(self):
         self.login(self.prof_alice)
