@@ -17,8 +17,10 @@ RESCO_ANTIROBOT_MAX=1000 pour ne pas mesurer le calcul de la preuve de travail c
 
 Usage :
     python loadtest/run.py --base http://127.0.0.1:8802 --slots slots.json --db resco_load
-où slots.json est produit par loadtest/prepare.py (créneaux libres + comptes d'agents de charge). Relancez
-prepare.py avant CHAQUE passage : les réservations du passage précédent occupent des créneaux.
+où slots.json est produit par loadtest/prepare.py (créneaux libres, adresses, mot de passe et secret de double
+authentification des comptes d'agents de charge : tirés au hasard en recette, fixes en développement). Relancez
+prepare.py avant CHAQUE passage : les réservations du passage précédent occupent des créneaux. Un ancien fichier qui
+ne contient que la liste des créneaux reste accepté (valeurs fixes de seed_demo, développement seulement).
 """
 
 import argparse
@@ -40,8 +42,21 @@ import requests
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # secret de démonstration (manage.py seed_demo)
+# Valeurs fixes de manage.py seed_demo (développement) : utilisées seulement si le fichier --slots ne donne pas les
+# siennes (ancien format, simple liste de créneaux).
+TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 DEMO_PASSWORD = "Demonstration-2026!"
+AGENT_EMAILS = [f"loadagent{i:02d}@demo.invalid" for i in range(20)]
+
+
+def read_slots(path):
+    """(créneaux, adresses des agents, mot de passe, secret) lus dans le fichier écrit par loadtest/prepare.py."""
+    with open(path) as handle:
+        data = json.load(handle)
+    if isinstance(data, list):  # ancien format : créneaux seulement
+        return data, AGENT_EMAILS, DEMO_PASSWORD, TOTP_SECRET
+    agents = data["agents"]
+    return data["creneaux"], agents["emails"], agents["mot_de_passe"], agents["secret_totp"]
 
 LOCK = threading.Lock()
 SAMPLES = defaultdict(list)  # nom de requête -> [secondes]
@@ -171,19 +186,19 @@ def book(client, slot, n, barrier=None):
     return f"autre:{r.status_code}"
 
 
-def agent_session(base, n, email, rounds):
+def agent_session(base, n, email, rounds, password=DEMO_PASSWORD, totp_secret=TOTP_SECRET):
     from accounts import totp
 
     c = Client(base, 5000 + n)
     r = c.get("GET connexion", "/gestion/connexion")
     if r is None:
         return
-    r = c.post("POST connexion", "/gestion/connexion", {"csrfmiddlewaretoken": hidden(r.text, "csrfmiddlewaretoken"), "email": email, "password": DEMO_PASSWORD})
+    r = c.post("POST connexion", "/gestion/connexion", {"csrfmiddlewaretoken": hidden(r.text, "csrfmiddlewaretoken"), "email": email, "password": password})
     if r is None or r.status_code not in (302, 303):
         ERRORS.append(f"connexion agent {email}: {getattr(r, 'status_code', None)}")
         return
     r = c.get("GET double authentification", "/gestion/double-authentification")
-    code = totp.current_code(TOTP_SECRET)
+    code = totp.current_code(totp_secret)
     r = c.post("POST code TOTP", "/gestion/double-authentification", {"csrfmiddlewaretoken": hidden(r.text, "csrfmiddlewaretoken"), "code": code})
     if r is None or r.status_code not in (302, 303):
         ERRORS.append(f"TOTP agent {email}: {getattr(r, 'status_code', None)}")
@@ -245,7 +260,7 @@ def main():
     ap.add_argument("--rounds", type=int, default=10)
     ap.add_argument("--agents", type=int, default=12, help="au plus 20 (un compte par agent)")
     args = ap.parse_args()
-    slots = json.load(open(args.slots))
+    slots, emails, password, totp_secret = read_slots(args.slots)
     random.seed()  # créneaux différents à chaque passage
     failures = 0
 
@@ -311,11 +326,13 @@ def main():
     # ---------------------------------------------------------------- C. mixte familles + agents
     reset()
     clients = [Client(args.base, 2000 + i) for i in range(args.users)]
-    emails = [f"loadagent{i:02d}@demo.invalid" for i in range(20)]
     t0 = time.perf_counter()
     with cf.ThreadPoolExecutor(args.users + args.agents) as pool:
         fam = [pool.submit(browse, c, slots, args.rounds) for c in clients]
-        ags = [pool.submit(agent_session, args.base, i, emails[i % len(emails)], args.rounds) for i in range(args.agents)]
+        ags = [
+            pool.submit(agent_session, args.base, i, emails[i % len(emails)], args.rounds, password, totp_secret)
+            for i in range(args.agents)
+        ]
         for f in fam + ags:
             f.result()
     failures += report(f"C. {args.users} familles + {args.agents} agents connectés, en même temps", time.perf_counter() - t0)
