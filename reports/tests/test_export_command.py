@@ -198,6 +198,31 @@ class ExportCommandFailureTests(ReportsTestCase):
         # La demande reste inscrite au journal de sécurité, même si l'écriture a échoué.
         self.assertEqual(SecurityEvent.objects.filter(kind="export_all").count(), 2)
 
+    def test_base_qui_ne_repond_pas_des_le_lancement(self):
+        """La base ne répond pas au lancement (premier accès : le journal de sécurité) : message en français qui dit
+        quoi faire, aucun fichier écrit, et le dossier que la commande venait de créer est retiré."""
+        refused = OperationalError('connection failed: connection to server at "127.0.0.1", port 5432 failed: '
+                                   "Connection refused\n\tIs the server running on that host?")
+        existing = Path(self.tmp.name) / "deja-la"
+        existing.mkdir(mode=0o700)
+        for target, created in ((self.target, True), (existing, False)):
+            with self.subTest(target=target.name):
+                with mock.patch.object(SecurityEvent.objects, "create", side_effect=refused):
+                    with self.assertRaises(CommandError) as raised:
+                        self.run_command("--format", "json", "--output", str(target))
+                message = str(raised.exception)
+                self.assertTrue(message.startswith("L'export n'a pas commencé"), message)
+                self.assertIn("la base de données ne répond pas", message)
+                self.assertIn("Connection refused).", message)
+                self.assertIn("Aucun fichier n'a été écrit", message)
+                self.assertIn("puis relancez la commande", message)
+                self.assertNotIn("Is the server running", message)
+                if created:
+                    self.assertFalse(target.exists())
+                else:
+                    self.assertEqual(sorted(target.iterdir()), [])
+        self.assertFalse(SecurityEvent.objects.filter(kind="export_all").exists())
+
     def test_disque_plein(self):
         real = csvutil.write_csv
         calls = []

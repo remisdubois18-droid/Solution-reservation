@@ -76,11 +76,21 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         export_format = options["format"]
-        directory = self.prepare_directory(Path(options["output"]).expanduser())
+        target = Path(options["output"]).expanduser()
+        created = not os.path.lexists(target)
+        directory = self.prepare_directory(target)
         leftovers = self.unfinished_files(directory)
 
-        # Journal d'abord : la demande est tracée même si l'écriture échoue ensuite.
-        security.log_event("export_all", None, format=export_format, via="export_data")
+        # Journal d'abord : la demande est tracée même si l'écriture échoue ensuite. C'est aussi le premier accès à la
+        # base : si elle ne répond pas dès le lancement, la commande s'arrête ici, sur un message en français, sans
+        # aucun fichier écrit (et sans le dossier qu'elle venait de créer).
+        try:
+            security.log_event("export_all", None, format=export_format, via="export_data")
+        except DatabaseError as error:
+            if created:
+                with contextlib.suppress(OSError):
+                    directory.rmdir()  # vide : rien n'a encore été écrit
+            raise CommandError(self.database_unavailable(error)) from error
         stamp = fulldump.stamp()
 
         written = []  # (nom provisoire, nom définitif) des fichiers de cet export
@@ -243,6 +253,19 @@ class Command(BaseCommand):
                 remaining.append(path)
         return remaining
 
+    def database_unavailable(self, error):
+        """Message quand la base ne répond pas au lancement : rien n'a commencé, aucun fichier n'est écrit."""
+        return (
+            f"L'export n'a pas commencé\u00a0: la base de données ne répond pas{self.database_cause(error)}. "
+            "Aucun fichier n'a été écrit. Vérifiez que la base de données fonctionne (elle redémarre peut-être après "
+            "une mise à jour), puis relancez la commande."
+        )
+
+    def database_cause(self, error):
+        """Première ligne du message de la base, entre parenthèses (le détail technique reste dans --traceback)."""
+        detail = str(error).strip().splitlines()
+        return f" ({detail[0].strip()})" if detail else ""
+
     def explain(self, error, directory, started, remaining):
         """Message d'échec en français : ce qui s'est passé, ce qui reste sur le disque, quoi faire."""
         if remaining:
@@ -260,11 +283,9 @@ class Command(BaseCommand):
         if isinstance(error, KeyboardInterrupt):
             what, todo = "L'export a été interrompu.", "Relancez la commande pour faire un nouvel export."
         elif isinstance(error, DatabaseError):
-            detail = str(error).strip().splitlines()
-            cause = f" ({detail[0].strip()})" if detail else ""
             what = (
                 "L'export n'a pas abouti\u00a0: la base de données a cessé de répondre ou a renvoyé une erreur"
-                f"{cause}."
+                f"{self.database_cause(error)}."
             )
             todo = (
                 "Vérifiez que la base de données fonctionne (elle redémarre peut-être après une mise à jour), "
