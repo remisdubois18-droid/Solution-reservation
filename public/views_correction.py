@@ -7,7 +7,9 @@ vient de réserver : la réservation est retrouvée comme pour la page elle-mêm
 sa référence.
 
 Une adresse déjà prouvée (réservation confirmée depuis le lien reçu, voir family_email_verified) ne se corrige plus
-en ligne : le bloc n'est plus affiché, et un envoi tardif est refusé avec les coordonnées du conservatoire.
+en ligne : le bloc n'est plus affiché, et un envoi tardif est refusé avec les coordonnées du conservatoire. Une
+réservation en attente dont l'échéance de confirmation est passée ne se corrige plus non plus, même avant le passage
+du minuteur : elle est annulée aussitôt et la page dit « Le délai de confirmation est dépassé ».
 
 Comme le nouvel envoi de la demande de confirmation (views_confirmation.py) : POST seulement, contrôle CSRF en page
 autonome, contrôle de l'origine et jeton de la page dans la version intégrable. Limites : RESEND_IP_LIMIT corrections
@@ -22,11 +24,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_POST
 
-from core import security
+from core import security, timeutils
 from core.models import Booking
+from core.services import confirmation
 from core.services.booking import (
     AddressBlocked,
     BookingError,
+    ConfirmationOverdue,
     CorrectionRefused,
     EmailAlreadyVerified,
     LimitReached,
@@ -43,6 +47,14 @@ from .views_confirmation import RESEND_IP_LIMIT, RESEND_IP_WINDOW, recipient_all
 
 def _back(request, result, token):
     return HttpResponseRedirect(booking_page_url(request, {"adresse": result}, token))
+
+
+def _overdue(request, booking, token):
+    """Échéance de confirmation passée, minuteur pas encore passé : la réservation est annulée tout de suite (le
+    créneau redevient réservable) et la page dit « Le délai de confirmation est dépassé », avec « Réserver de
+    nouveau ». La correction n'est pas faite : elle aurait prolongé l'échéance."""
+    confirmation.expire_if_overdue(booking_id=booking.pk)
+    return HttpResponseRedirect(booking_page_url(request, token=token))
 
 
 def _correct(request):
@@ -62,6 +74,9 @@ def _correct(request):
         # Adresse déjà prouvée (réservation confirmée depuis le lien reçu) : seul le conservatoire peut la changer.
         # Refus avant tout compteur : une page restée ouverte n'entame pas les limites de la famille.
         return _back(request, "verifiee", token)
+    if booking.status == Booking.Status.PENDING and confirmation.is_overdue(booking, timeutils.now()):
+        # Échéance passée : pas de correction (elle prolongerait l'échéance), ni aucun compteur entamé.
+        return _overdue(request, booking, token)
     if not security.allow(f"public:correct:ip:{protection._ip(request)}", RESEND_IP_LIMIT, RESEND_IP_WINDOW):
         protection.log_throttled(request, "public_rate_limited", scope="correction_adresse")
         return _back(request, "limite", token)
@@ -79,6 +94,9 @@ def _correct(request):
     except EmailAlreadyVerified:
         # Confirmée entre la lecture de la page et l'enregistrement.
         return _back(request, "verifiee", token)
+    except ConfirmationOverdue:
+        # Échéance passée entre la lecture de la page et l'enregistrement (vérifiée sous le verrou).
+        return _overdue(request, booking, token)
     except VersionConflict:
         return _back(request, "conflit", token)
     except (LimitReached, AddressBlocked):

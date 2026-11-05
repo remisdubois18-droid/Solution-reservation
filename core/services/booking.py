@@ -85,6 +85,15 @@ class EmailAlreadyVerified(CorrectionRefused):
     message = "Cette adresse a déjà été vérifiée. Pour la changer, contactez le conservatoire."
 
 
+class ConfirmationOverdue(InvalidStatus):
+    """Réservation en attente dont l'échéance de confirmation est passée, alors que le minuteur ne l'a pas encore
+    annulée. Une correction d'adresse ne la prolonge pas (deadline_after_correction redonnerait un délai court) : la
+    page appelle confirmation.expire_if_overdue et affiche « Le délai de confirmation est dépassé »."""
+
+    code = "confirmation_overdue"
+    message = "Le délai de confirmation est dépassé. Vous pouvez réserver de nouveau."
+
+
 class AddressBlocked(BookingError):
     """Adresse ou domaine de la liste de blocage (EF-24). Le message ne dit pas que l'adresse est bloquée."""
 
@@ -790,6 +799,8 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
     - Au plus MAX_FAMILY_EMAIL_CORRECTIONS corrections par réservation (compte durable, dans l'historique).
     - Jamais une adresse déjà prouvée (family_email_verified, EmailAlreadyVerified) : une fois la réservation
       confirmée depuis le lien reçu, seul le conservatoire peut changer l'adresse.
+    - Jamais une réservation en attente dont l'échéance de confirmation est passée, même si le minuteur ne l'a pas
+      encore annulée (ConfirmationOverdue) : la correction ne prolonge pas un créneau que la famille n'a pas confirmé.
     - Les e-mails pas encore partis vers l'ancienne adresse sont retirés ; l'ancien lien personnel est révoqué ; la
       nouvelle adresse reçoit la confirmation (ou la demande de confirmation) avec un nouveau lien (update_booking).
       Une réservation en attente garde son échéance (au plus un délai court de plus, deadline_after_correction).
@@ -812,6 +823,9 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
             raise InvalidStatus()
         if family_email_verified(booking):
             raise EmailAlreadyVerified()
+        if booking.status == Booking.Status.PENDING and confirmation.is_overdue(booking, now):
+            # Vérifié sous le verrou : l'échéance a pu passer pendant que la famille tapait la nouvelle adresse.
+            raise ConfirmationOverdue()
         old_email = booking.email
         if new_email == old_email:
             return booking, False

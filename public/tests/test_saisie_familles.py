@@ -15,7 +15,12 @@ from django.test import Client, SimpleTestCase
 from core import timeutils
 from core.models import BlockedEmail, Booking, BookingEvent, OutboundEmail, PersonalLink
 from core.services import confirmation, tokens
-from core.services.booking import EmailAlreadyVerified, correct_family_email, family_email_verified
+from core.services.booking import (
+    ConfirmationOverdue,
+    EmailAlreadyVerified,
+    correct_family_email,
+    family_email_verified,
+)
 from core.validators import check_no_contact_details, check_person_name, clean_phone, suggest_email
 from public.forms import BookingForm
 from staff.forms import StudentForm
@@ -406,6 +411,45 @@ class PendingEmailCorrectionTests(EmailCorrectionMixin, PublicTestCase):
         self.assertGreater(remaining, timedelta(minutes=25))
         self.assertLessEqual(remaining, timedelta(minutes=30))
 
+    def test_echeance_passee_correction_refusee(self):
+        """Échéance de confirmation passée, minuteur pas encore passé : la correction ne prolonge pas l'échéance. La
+        réservation est annulée tout de suite et la page dit « Le délai de confirmation est dépassé »."""
+        booking, response = self.book()
+        page = self.page(response)
+        deadline = timeutils.now() - timedelta(minutes=1)
+        Booking.objects.filter(pk=booking.pk).update(confirm_by=deadline)
+        mails = OutboundEmail.objects.count()
+        answer = self.correct(page, "parent@gmail.com")
+        self.assertEqual(answer.status_code, 302)
+        self.assertNotIn("adresse=", answer["Location"])
+        booking.refresh_from_db()
+        self.assertEqual((booking.email, booking.confirm_by), ("parent@gmial.con", deadline))
+        self.assertEqual(booking.status, Booking.Status.CANCELLED)
+        self.assertEqual(OutboundEmail.objects.count(), mails)
+        self.assertFalse(OutboundEmail.objects.filter(to_address="parent@gmail.com").exists())
+        shown = self.client.get(answer["Location"])
+        self.assertShows(shown, "Le délai de confirmation est dépassé")
+        self.assertShows(shown, "Réserver de nouveau")
+
+    def test_echeance_passee_pendant_la_saisie(self):
+        """L'échéance passe entre le contrôle de la page et l'enregistrement : le service refuse sous le verrou."""
+        from public import views_correction
+
+        booking, response = self.book()
+        page = self.page(response)
+        deadline = timeutils.now() - timedelta(seconds=1)
+        Booking.objects.filter(pk=booking.pk).update(confirm_by=deadline)
+        mails = OutboundEmail.objects.count()
+        before = mock.Mock(now=mock.Mock(return_value=deadline - timedelta(minutes=1)))
+        with mock.patch.object(views_correction, "timeutils", before):
+            answer = self.correct(page, "parent@gmail.com")
+        self.assertNotIn("adresse=", answer["Location"])
+        booking.refresh_from_db()
+        self.assertEqual((booking.email, booking.confirm_by), ("parent@gmial.con", deadline))
+        self.assertEqual(booking.status, Booking.Status.CANCELLED)
+        self.assertEqual(OutboundEmail.objects.count(), mails)
+        self.assertShows(self.client.get(answer["Location"]), "Le délai de confirmation est dépassé")
+
     def test_adresse_deja_verifiee_plus_corrigeable(self):
         """Relecture : une fois la réservation confirmée depuis le lien reçu, la page « merci » restée ouverte ne permet
         plus de basculer vers une adresse jamais vérifiée."""
@@ -467,6 +511,23 @@ class FamilyEmailServiceTests(PublicTestCase):
         with self.assertRaises(EmailAlreadyVerified):
             correct_family_email(booking_id=booking.pk, expected_version=booking.version, new_email="x@gmail.com")
         self.assertTrue(family_email_verified(booking))
+
+    def test_echeance_passee_refusee(self):
+        self.site.require_email_confirmation = True
+        self.site.save()
+        self.assertEqual(self.post_booking().status_code, 302)
+        booking = Booking.objects.get()
+        email, deadline, mails = booking.email, booking.confirm_by, OutboundEmail.objects.count()
+        with self.assertRaises(ConfirmationOverdue):
+            correct_family_email(
+                booking_id=booking.pk,
+                expected_version=booking.version,
+                new_email="x@gmail.com",
+                now=deadline + timedelta(seconds=1),
+            )
+        booking.refresh_from_db()
+        self.assertEqual((booking.email, booking.confirm_by, booking.status), (email, deadline, Booking.Status.PENDING))
+        self.assertEqual(OutboundEmail.objects.count(), mails)
 
     def test_reservation_sans_confirmation_reste_corrigeable(self):
         self.assertEqual(self.post_booking().status_code, 302)
