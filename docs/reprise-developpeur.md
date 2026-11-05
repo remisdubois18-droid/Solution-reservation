@@ -92,6 +92,10 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   nouvelle opération sensible. Exception : « Changer de téléphone » (`accounts/views_security.mfa_change_phone`)
   n'utilise PAS la preuve récente de la connexion : un code (application actuelle, ou code de secours) est saisi sur
   la page à chaque fois, même juste après la connexion.
+- **Liste de blocage, date du retrait annoncée** : `notifications.services.blocklist_removal_day` refait le calcul
+  de `purge_old_data` (seuil `months_before` pris à l'heure de la purge de nuit, `PURGE_TIME`, 03 h 15 comme
+  `deploy/systemd/resco-purge.timer`). Si l'heure du minuteur change, changez aussi `PURGE_TIME` ; un test compare la
+  date affichée au retrait effectif.
 - **Reçus** (`PrivacyRequest`) : jamais purgés automatiquement ; ni nom ni coordonnée, mais des données pseudonymes
   (numéro de dossier, références).
 ### Durcissement technique (chantier F : CSP sans attribut `style`, sessions simultanées, journal d'erreurs nginx, ZAP)
@@ -130,7 +134,10 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
 - **Données de démonstration** (`seed_demo`) : mot de passe et secret de double authentification **fixes** seulement
   en `dev` et `test` (tests de bout en bout, poste du développeur) ; en recette, tirés au hasard et affichés une fois,
   et refus d'une base contenant des rendez-vous de vraies familles ; `--retirer-comptes` supprime les comptes
-  `@demo.invalid` (`core/tests/test_seed_demo.py`).
+  `@demo.invalid` (`core/tests/test_seed_demo.py`). La préparation du test de charge (`loadtest/prepare.py`) suit la
+  même règle : hors `dev` et `test`, mot de passe et secret des 20 comptes `loadagentNN` tirés au hasard à chaque
+  passage et écrits dans le fichier `--slots` (droits 0600) que relit `loadtest/run.py`, refus d'une base avec de
+  vraies familles (`core/tests/test_preparation_charge.py`).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
