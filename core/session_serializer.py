@@ -3,8 +3,9 @@
 Pourquoi : les sessions sont gardées en base (table django_session), signées mais PAS chiffrées : leur contenu se lit
 sans aucune clé. Deux pages gardent un instant dans la session le secret qui deviendra celui de l'agent :
 
-- l'activation d'un téléphone (page mfa_setup, 5 minutes au plus), clé « pre_mfa_secret »
-  (accounts.authentication.SESSION_SECRET) ;
+- l'activation d'un téléphone (page mfa_setup : étape de 20 minutes au plus, ENROLLMENT_SECONDS ; après une étape
+  expirée, la clé reste dans la session du même navigateur, pour le même compte, afin que le code QR déjà scanné
+  revienne à la reconnexion), clé « pre_mfa_secret » (accounts.authentication.SESSION_SECRET) ;
 - le changement de téléphone de l'agent connecté (page mfa_change_phone, 15 minutes au plus), clé
   « phone_change_secret » (accounts.views_security.PHONE_SECRET ; relecture 1 du chantier administration).
 
