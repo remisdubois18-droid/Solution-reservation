@@ -8,7 +8,10 @@
 """
 
 import html
+import re
 
+from django.contrib.staticfiles import finders
+from django.test import SimpleTestCase
 from django.urls import reverse
 
 from administration.tests.admin_helpers import AdminTestCase, make_mail, url
@@ -78,3 +81,24 @@ class TechnicalTextTests(AdminTestCase):
         page = page_text(self.client.get(reverse("third_party")))
         self.assertNotIn("THIRD-PARTY-NOTICES", page)
         self.assertIn("fichier des mentions de licences des composants tiers", page)
+
+
+class ServedStaticFilesTests(SimpleTestCase):
+    """Feuilles de style et scripts servis : leur texte (commentaires compris) est lisible par n'importe quel visiteur.
+    Aucune référence de constat ni d'exigence n'y figure (elles restent dans le code Python et les gabarits)."""
+
+    PATTERN = re.compile(
+        r"(ux-agents|ux-familles|bugs-fonctionnels|complement-parcours|complement-securite|securite-applicative|"
+        r"securite-exploitation|rgpd-donnees|ui-accessibilite|qualite-code)#\d+|\b(EF|ENF)-\d\d\b"
+    )
+
+    def test_aucune_reference_interne(self):
+        found = []
+        for finder in finders.get_finders():
+            for path, storage in finder.list(["*.min.*"]):
+                if not path.endswith((".css", ".js")):
+                    continue
+                with storage.open(path) as handle:
+                    content = handle.read().decode("utf-8", "replace")
+                found += [f"{path} : {match.group(0)}" for match in self.PATTERN.finditer(content)]
+        self.assertEqual(found, [])

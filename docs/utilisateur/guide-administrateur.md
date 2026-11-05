@@ -101,18 +101,21 @@ Administration → **Professeurs** → **Ajouter un professeur**. Quatre groupes
 - **Identité** : nom affiché (« Alice Martin », tel que les familles le voient) et discipline (« Violon »).
 - **Rendez-vous et affichage** : **durée par défaut** d'un rendez-vous (de 5 à 240 minutes ; c'est aussi la durée des
   créneaux proposés), **couleur** dans l'agenda (assez foncée pour que le texte blanc reste lisible), ordre
-  d'affichage, et la case **« Proposé aux familles pour la réservation »**.
+  d'affichage, et la case **« Proposé aux familles pour la réservation »**. À l'ajout, elle est **décochée** : un
+  professeur sans horaire apparaîtrait aux familles sans aucun créneau. Cochez-la tout de suite si vous voulez qu'il
+  soit visible aussitôt (par exemple pour être joint par téléphone) ; sinon, une fois ses horaires ajoutés, cliquez sur
+  **« Proposer … aux familles »** en haut de la page de ses disponibilités.
 - **Compte de l'espace agents** (à l'ajout seulement) : **adresse e-mail professionnelle** du professeur
-  (obligatoire), case **« Voir aussi les agendas des autres professeurs »** (décochée : il ne voit que son agenda)
+  (obligatoire), case **« Voir aussi les agendas de tous ses collègues »** (décochée : il ne voit que son agenda)
   et accès aux **coordonnées des familles** de ses rendez-vous. Le compte (rôle Professeur, relié à ce professeur) est
   créé en même temps et reçoit une **invitation** pour choisir son mot de passe : sans compte, le professeur ne peut
   ni confirmer, ni déplacer, ni annuler ses rendez-vous. Adresse déjà utilisée par un compte : ouvrez ce compte dans
   « Comptes » et donnez-lui le rôle Professeur.
 - **Notifications** : adresse e-mail de notification (laissée vide à l'ajout : celle du compte est reprise, si elle
-  est dans les domaines autorisés des paramètres) (sans adresse, aucun e-mail n'est envoyé au professeur), « Un
-  e-mail à chaque rendez-vous pris, déplacé ou annulé », « Un récapitulatif quotidien » et son heure. Aucun e-mail ne
-  part vers une adresse hors des domaines autorisés, ni après le départ du professeur (son compte Professeur
-  désactivé), même un e-mail resté en file après une panne : la fiche le signale, et la file des e-mails le marque
+  est dans les domaines autorisés des paramètres ; vidée plus tard sur sa fiche, aucun e-mail n'est envoyé au
+  professeur), « Un e-mail à chaque rendez-vous pris, déplacé ou annulé », « Un récapitulatif quotidien » et son
+  heure. Aucun e-mail ne part vers une adresse hors des domaines autorisés, ni après le départ du professeur (son
+  compte Professeur désactivé), même un e-mail resté en file après une panne : la fiche le signale, et la file des e-mails le marque
   « Plus à jour ». Un professeur sans compte Professeur reste prévenu, même si le compte d'un
   gestionnaire qui lui est rattaché est désactivé. Une adresse déjà enregistrée hors des domaines autorisés n'empêche
   pas d'enregistrer les autres champs de la fiche. Quand un professeur change lui-même son adresse, le journal de
@@ -121,11 +124,21 @@ Administration → **Professeurs** → **Ajouter un professeur**. Quatre groupes
 **Passer de 1 à plusieurs professeurs** ne demande rien d'autre que d'ajouter ces fiches (EF-21).
 
 La liste signale **« Sans compte »** un professeur ajouté avant cette règle. Sa fiche propose alors **« Créer son
-compte »** : le formulaire « Nouveau compte » s'ouvre, déjà rempli (rôle Professeur, ce professeur, son nom).
+compte »** : le formulaire « Nouveau compte » s'ouvre, déjà rempli (rôle Professeur, ce professeur, son nom, son
+agenda seulement et les coordonnées des familles de ses rendez-vous, comme à l'ajout).
 
-Un professeur qui a des rendez-vous ou des comptes associés **ne peut pas être supprimé** : décochez « Proposé aux
-familles » pour ne plus le proposer (ses rendez-vous restent). Il n'est supprimable que s'il n'a ni rendez-vous ni
-compte.
+La liste signale aussi **« Aucun horaire »** un professeur qui n'a ni horaire de la semaine en cours ou à venir, ni
+ouverture ponctuelle à venir : aucun créneau n'est proposé pour lui (le badge mène à ses disponibilités). L'accueil de
+l'administration compte les professeurs proposés aux familles sans aucun horaire, et la page de ses disponibilités le
+dit en haut.
+
+Un professeur qui a des rendez-vous **ne peut pas être supprimé** : décochez « Proposé aux familles » pour ne plus
+le proposer (ses rendez-vous restent). **Professeur ajouté par erreur** (faute de frappe, doublon) : tant qu'il n'a
+aucun rendez-vous et que son compte n'a jamais servi (invitation en attente, aucune connexion), sa fiche propose
+**« Supprimer ce professeur et son compte… »** ; l'invitation déjà envoyée cesse de fonctionner, et le journal de
+sécurité garde le nom et l'adresse du compte supprimé. Un compte qui a déjà servi ne se supprime jamais : désactivez-le.
+Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé : la suppression du
+professeur devient alors possible.
 
 ### 1.5 Les disponibilités
 

@@ -69,7 +69,7 @@
               <th scope="col">Instrument · classe</th>
               <th scope="col">Professeur</th>
               <th scope="col">Statut</th>
-              {% if show_contacts_column %}<th scope="col">Coordonnées</th>{% endif %}
+              {% if show_contacts_column %}<th scope="col" class="contact-col">Coordonnées</th>{% endif %}
               <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -104,6 +104,7 @@
           </tbody>
         </table>
       </div>
+      {% if show_contacts_column %}<p class="print-only">Coordonnées des familles non imprimées&nbsp;: consultez-les dans l'application.</p>{% endif %}
       <div class="table-footer">
         <span>{{ page.paginator.count }} rendez-vous trouvé{{ page.paginator.count|pluralize }}, affichés de {{ page.start_index }} à {{ page.end_index }}</span>
         <span>Les coordonnées ne sont affichées qu'aux agents habilités.</span>

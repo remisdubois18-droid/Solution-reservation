@@ -91,8 +91,16 @@
           <div><dt>Rendez-vous au total (annulés compris)</dt><dd>{{ bookings_total }}</dd></div>
           <div><dt>Comptes d'agents associés</dt><dd>{{ accounts_total }}</dd></div>
         </dl>
-        {% if bookings_total or accounts_total %}
-          <p class="form-note">Ce professeur ne peut pas être supprimé{% if bookings_total %} parce qu'il a des rendez-vous{% else %} parce que des comptes y sont associés{% endif %}. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus.</p>
+        {% comment %}Audit ux-agents#12 : un professeur ajouté par erreur (compte jamais utilisé) se supprime avec son compte ; sinon la note dit comment faire.{% endcomment %}
+        {% if bookings_total %}
+          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'il a des rendez-vous. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus&nbsp;: ses rendez-vous et leur historique restent intacts.</p>
+        {% elif unused_accounts %}
+          <p>Ce professeur n'a aucun rendez-vous et son compte n'a jamais été utilisé (invitation en attente)&nbsp;: s'il a été ajouté par erreur, vous pouvez le supprimer définitivement, avec son compte.</p>
+          <div class="button-row">
+            <a class="button danger-quiet" href="{% url 'administration:teacher_delete' pk=teacher.pk %}">Supprimer ce professeur et son compte&hellip;</a>
+          </div>
+        {% elif accounts_total %}
+          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'un compte associé a déjà servi. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus, et désactivez son compte si la personne est partie (bouton «&nbsp;Voir le compte&nbsp;»). Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé&nbsp;: le bouton de suppression apparaîtra alors ici.</p>
         {% else %}
           <p>Ce professeur n'a ni rendez-vous ni compte associé&nbsp;: il peut être supprimé définitivement.</p>
           <div class="button-row">

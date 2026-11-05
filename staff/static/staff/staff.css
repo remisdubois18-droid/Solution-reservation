@@ -380,3 +380,24 @@
 .agenda-event {
   --event-color:var(--teacher-color,var(--plum));
 }
+
+/* Bouton « N rendez-vous plus bas dans la grille », ajouté par le script de l'agenda. */
+.agenda-more-below {
+  display:block;
+  margin:8px auto 0;
+}
+.agenda-more-below[hidden] {
+  display:none;
+}
+.agenda-as-list .agenda-more-below {
+  display:none;
+}
+@media(max-width:800px) {
+  .agenda-more-below {
+    display:none;
+  }
+}
+/* Bouton « Imprimer la liste » de l'agenda : affiché seulement par le script de l'agenda. */
+[data-action="print-agenda"][hidden] {
+  display:none;
+}

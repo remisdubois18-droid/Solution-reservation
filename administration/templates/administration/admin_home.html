@@ -15,7 +15,7 @@
       <div class="stat-card">
         <h3 class="stat-label">Professeurs proposés aux familles</h3>
         <p class="stat-number">{{ teachers_active }}</p>
-        <p class="stat-context">Sur {{ teachers_total }} professeur{{ teachers_total|pluralize }} enregistré{{ teachers_total|pluralize }}.</p>
+        <p class="stat-context">Sur {{ teachers_total }} professeur{{ teachers_total|pluralize }} enregistré{{ teachers_total|pluralize }}.{% if teachers_without_schedule %} Dont {{ teachers_without_schedule }} sans aucun horaire&nbsp;: à compléter.{% endif %}</p>
         <a class="text-button" href="{% url 'administration:teachers' %}">Gérer les professeurs</a>
       </div>
       <div class="stat-card">

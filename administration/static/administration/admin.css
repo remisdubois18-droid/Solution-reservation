@@ -446,7 +446,7 @@
 }
 
 /* --- Aide de « Voir les agendas de tous les professeurs » : une phrase par rôle ---------------------- */
-/* (audit ux-agents#7) Le script de la page ne garde que la phrase du rôle choisi ; sans script, les trois
+/* Le script de la page ne garde que la phrase du rôle choisi ; sans script, les trois
  * phrases s'affichent l'une sous l'autre. */
 .admin-page main .role-help {
   display:block;

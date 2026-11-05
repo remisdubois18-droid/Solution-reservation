@@ -43,8 +43,20 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
     <p>Planning de <strong>{{ teacher.display_name }}</strong>{% if teacher.discipline %} · {{ teacher.discipline }}{% endif %}</p>
     <a class="text-button" href="{% url 'staff:agenda' %}?prof={{ teacher.pk }}">Voir son agenda</a>
   </div>
+  {# Audit ux-agents#13 : un professeur sans horaire, ou prêt mais pas encore proposé, est signalé ici, avec quoi faire. #}
+  {% if not has_schedule %}
+    <div class="inline-warning" role="note">{% icon "info" %}<span><strong>Aucun horaire n'est défini pour {{ teacher.display_name }}&nbsp;:</strong> aucun créneau n'est proposé aux familles.{% if teacher.active %} Elles le voient pourtant dans la liste des professeurs, sans pouvoir réserver.{% endif %} Ajoutez ci-dessous un horaire de la semaine ou une ouverture ponctuelle.</span></div>
+  {% endif %}
   {% if not teacher.active %}
-    <div class="inline-warning" role="note">{% icon "info" %} Ce professeur n'est pas proposé au public pour le moment : les familles ne voient pas ses créneaux.</div>
+    <div class="inline-warning publish-note" role="note">
+      <p>{% icon "info" %}<span>Ce professeur n'est pas proposé au public pour le moment&nbsp;: les familles ne voient pas ses créneaux.{% if not can_publish %} Quand ses horaires sont prêts, demandez à un administrateur de le proposer aux familles.{% endif %}</span></p>
+      {% if can_publish %}
+        <form method="post" action="{{ publish_url }}">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ main_url }}"><input type="hidden" name="active" value="1">
+          <button class="button secondary small-button" type="submit">Proposer {{ teacher.display_name }} aux familles</button>
+        </form>
+      {% endif %}
+    </div>
   {% endif %}
 
   <div class="section-stack">

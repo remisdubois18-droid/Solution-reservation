@@ -18,6 +18,8 @@
         <a class="button quiet small-button" href="{% url 'staff:notifications' %}">{% icon "mail" %} Mes notifications</a>
       {% endif %}
       <a class="button secondary small-button" href="{{ refresh_url }}">{% icon "refresh" %} Actualiser</a>
+      {# Feuille de la semaine à imprimer (liste par jour, case « Présent », sans coordonnées) : bouton affiché par staff/agenda.js. #}
+      <button class="button secondary small-button" type="button" data-action="print-agenda" hidden>{% icon "print" %} Imprimer la liste</button>
       {% if can_create %}
         <a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>
       {% endif %}
@@ -61,6 +63,8 @@
     </form>
   </section>
 
+  {# Sur papier, les filtres ne s'impriment pas : la semaine et le professeur choisis sont rappelés ici. #}
+  <p class="print-only agenda-print-title"><strong>{{ week_title }}</strong>{% for teacher in teachers %}{% if teacher.pk == selected_teacher %} · {{ teacher.display_name }}{% endif %}{% endfor %}</p>
   <div class="agenda-caption">
     <span>{{ grid.event_count }} rendez-vous affiché{{ grid.event_count|pluralize }}</span>
     <span>{% if not show_cancelled %}Les annulations sont masquées.{% else %}Les annulations sont affichées.{% endif %}</span>

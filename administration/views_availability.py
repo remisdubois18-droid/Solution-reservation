@@ -24,6 +24,7 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -46,6 +47,26 @@ from core.services.booking import Actor, BookingError, bookings_in_period, creat
 
 Kind = AvailabilityException.Kind
 Role = StaffUser.Role
+
+
+def schedule_annotations(now=None):
+    """Annotations d'une requête sur les professeurs : `has_weekly` (horaire hebdomadaire en cours ou à venir) et
+    `has_opening` (ouverture ponctuelle à venir). Sans l'un ni l'autre, aucun créneau n'est proposé aux familles
+    (audit ux-agents#13 : un professeur sans horaire n'était signalé nulle part)."""
+    now = now or timeutils.now()
+    today = timeutils.local_today(now)
+    weekly = WeeklyAvailability.objects.filter(teacher=OuterRef("pk")).filter(
+        Q(valid_until__isnull=True) | Q(valid_until__gte=today)
+    )
+    opening = AvailabilityException.objects.filter(teacher=OuterRef("pk"), kind=Kind.OPEN, ends_at__gt=now)
+    return {"has_weekly": Exists(weekly), "has_opening": Exists(opening)}
+
+
+def has_schedule(teacher, now=None):
+    """Vrai si ce professeur a au moins un horaire en cours ou à venir (voir schedule_annotations)."""
+    rows = Teacher.objects.filter(pk=teacher.pk).annotate(**schedule_annotations(now))
+    row = rows.values("has_weekly", "has_opening").first()
+    return bool(row and (row["has_weekly"] or row["has_opening"]))
 
 NBSP = "\u00a0"
 
@@ -463,6 +484,11 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
         "add_opening_url": reverse("administration:availability_open_add", args=[teacher.pk]),
         "add_closure_url": reverse("administration:availability_closure_add", args=[teacher.pk]),
         "duration_url": reverse("administration:availability_duration", args=[teacher.pk]),
+        # Audit ux-agents#13 : aucun horaire = aucun créneau pour les familles ; dit en haut de la page.
+        "has_schedule": has_schedule(teacher, now),
+        "can_publish": permissions.is_admin(request.user),
+        "publish_url": reverse("administration:teacher_toggle", args=[teacher.pk]),
+        "main_url": main_url(teacher.pk),
     }
     return page(
         request,

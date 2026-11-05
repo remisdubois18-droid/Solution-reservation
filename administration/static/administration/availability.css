@@ -105,6 +105,18 @@
   flex:0 0 auto;
   margin-top:2px;
 }
+/* Professeur pas encore proposé aux familles : le texte, puis le bouton « Proposer … aux familles » (administrateur). */
+.availability-page main .publish-note {
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+}
+.availability-page main .publish-note p {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  margin:0;
+}
 .availability-page main .form-panel,
 .availability-page main .confirm-panel {
   max-width:760px;

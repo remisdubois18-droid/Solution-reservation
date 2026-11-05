@@ -51,6 +51,7 @@ from administration.forms_admin import (
     snapshot_changes,
     teacher_snapshot,
 )
+from administration.views_availability import has_schedule, schedule_annotations
 from core import access_log, security, timeutils
 from core.francais import de
 from core.models import (
@@ -238,6 +239,11 @@ def home(request):
         "accounts_locked": active_accounts.filter(locked_filter(now)).count(),
         "teachers_active": Teacher.objects.filter(active=True).count(),
         "teachers_total": Teacher.objects.count(),
+        # Audit ux-agents#13 : professeurs proposés aux familles sans aucun horaire (aucun créneau à réserver).
+        "teachers_without_schedule": Teacher.objects.filter(active=True)
+        .annotate(**schedule_annotations(now))
+        .filter(has_weekly=False, has_opening=False)
+        .count(),
         "mail_pending": mails.filter(status=OutboundEmail.Status.PENDING).count(),
         "mail_late": mails.filter(
             status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=15)
@@ -1125,12 +1131,14 @@ def teachers(request):
             bookings_total=Count("bookings", distinct=True),
             bookings_upcoming=Count("bookings", filter=upcoming, distinct=True),
             accounts_total=Count("accounts", distinct=True),
+            **schedule_annotations(now),
         ).order_by("position", "display_name")
     )
     rows = [
         {
             "teacher": teacher,
             "color": safe_color(teacher.color),
+            "has_schedule": teacher.has_weekly or teacher.has_opening,
             "is_first": index == 0,
             "is_last": index == len(teachers_list) - 1,
         }
@@ -1142,7 +1150,7 @@ def teachers(request):
         "teachers",
         "Professeurs",
         "Pour proposer un nouveau professeur, ajoutez-le ici avec son adresse e-mail (son compte de l'espace agents "
-        "est créé en même temps), puis définissez ses disponibilités.",
+        "est créé en même temps), définissez ses disponibilités, puis proposez-le aux familles.",
         rows=rows,
     )
 
@@ -1182,12 +1190,17 @@ def teacher_create(request):
                 log(request, "admin_teacher_created", teacher=teacher.pk, name=teacher.display_name)
                 rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
                 log_about(request, "admin_user_created", account, **rights)
+                next_step = (
+                    "Il reste à définir ses disponibilités avec le bouton «\u00a0Gérer ses disponibilités\u00a0», "
+                    "pour que des créneaux soient proposés aux familles."
+                    if teacher.active
+                    else "Il reste à définir ses disponibilités avec le bouton «\u00a0Gérer ses disponibilités\u00a0», "
+                    "puis à le proposer aux familles (bouton en haut de la page de ses disponibilités)."
+                )
                 messages.success(
                     request,
                     f"{teacher.display_name} est ajouté, avec son compte\u00a0: une invitation est envoyée à "
-                    f"{account.email} pour choisir son mot de passe. Il reste à définir ses disponibilités avec "
-                    "le bouton «\u00a0Gérer ses disponibilités\u00a0», pour que des créneaux soient proposés aux "
-                    "familles.",
+                    f"{account.email} pour choisir son mot de passe. {next_step}",
                 )
                 if not teacher.notification_email:
                     messages.info(
@@ -1261,28 +1274,51 @@ def notification_block(teacher):
     return ""
 
 
+def account_never_used(account):
+    """Compte Professeur créé avec le professeur et jamais utilisé : invitation (ou activation) en attente, aucune
+    connexion, aucun téléphone. Seul ce cas permet de supprimer le compte avec le professeur (audit ux-agents#12 :
+    professeur ajouté par erreur, faute de frappe, doublon). Un compte qui a servi se désactive, il ne se supprime
+    jamais (traçabilité)."""
+    return (
+        account.role == Role.PROFESSOR
+        and account.last_login is None
+        and not account.has_mfa
+        and account.is_invited
+    )
+
+
 def teacher_usage(teacher):
     """Ce qui rattache un professeur au reste de l'application (et empêche de le supprimer)."""
     now = timeutils.now()
     bookings = teacher.bookings.all()
+    accounts = list(teacher.accounts.order_by("full_name"))
     return {
         "bookings_total": bookings.count(),
         "bookings_upcoming": bookings.filter(starts_at__gte=now).exclude(status=Booking.Status.CANCELLED).count(),
-        "accounts_total": teacher.accounts.count(),
+        "accounts_total": len(accounts),
+        # Comptes jamais utilisés, supprimables avec le professeur (liste vide si l'un d'eux a servi).
+        "unused_accounts": accounts if accounts and all(account_never_used(item) for item in accounts) else [],
     }
 
 
 @administrator_required
 @require_POST
 def teacher_toggle(request, pk):
-    """Désactive (ne plus proposer aux familles) ou réactive un professeur."""
+    """Désactive (ne plus proposer aux familles) ou réactive un professeur.
+
+    Le champ « active » (« 1 » ou « 0 »), envoyé par les boutons, dit l'état voulu : un double clic ou un second
+    onglet ne défait pas l'action. Sans ce champ (ancien formulaire), l'état est inversé, comme avant."""
+    wanted = request.POST.get("active")
     with transaction.atomic():
         teacher = get_object_or_404(Teacher.objects.select_for_update(), pk=pk)
-        teacher.active = not teacher.active
+        teacher.active = (wanted == "1") if wanted in ("0", "1") else not teacher.active
         teacher.save(update_fields=["active"])
     log(request, "admin_teacher_activation", teacher=teacher.pk, name=teacher.display_name, active=teacher.active)
     if teacher.active:
-        messages.success(request, f"{teacher.display_name} est de nouveau proposé aux familles.")
+        text = f"{teacher.display_name} est proposé aux familles."
+        if not has_schedule(teacher):
+            text += " Il n'a encore aucun horaire\u00a0: ajoutez-en depuis «\u00a0Gérer ses disponibilités\u00a0»."
+        messages.success(request, text)
     else:
         usage = teacher_usage(teacher)
         text = f"{teacher.display_name} n'est plus proposé aux familles."
@@ -1309,7 +1345,8 @@ def teacher_move(request, pk):
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def teacher_delete(request, pk):
-    """Suppression définitive : seulement pour un professeur sans rendez-vous ni compte associé."""
+    """Suppression définitive : seulement pour un professeur sans rendez-vous, et sans compte associé ou avec un
+    compte jamais utilisé (invitation en attente, aucune connexion), supprimé avec lui (audit ux-agents#12)."""
     teacher = get_object_or_404(Teacher, pk=pk)
     edit_url = reverse("administration:teacher_edit", kwargs={"pk": pk})
     usage = teacher_usage(teacher)
@@ -1321,35 +1358,69 @@ def teacher_delete(request, pk):
             "et son historique reste intact.",
         )
         return redirect(edit_url)
-    if usage["accounts_total"]:
+    accounts = usage["unused_accounts"]
+    if usage["accounts_total"] and not accounts:
         messages.error(
             request,
-            f"Des comptes d'agents sont associés à {teacher.display_name}\u00a0: modifiez-les avant de le supprimer, "
-            "ou désactivez simplement ce professeur.",
+            f"Un compte associé à {teacher.display_name} a déjà servi\u00a0: il ne peut pas être supprimé. Pour ne "
+            "plus proposer ce professeur, décochez «\u00a0Proposé aux familles\u00a0»\u00a0; pour arrêter le "
+            "compte, désactivez-le. Si le compte doit servir à autre chose, changez son rôle ou retirez-lui ce "
+            "professeur associé\u00a0: vous pourrez alors supprimer le professeur.",
         )
         return redirect(edit_url)
     if request.method == "POST":
         name = teacher.display_name
         try:
             with transaction.atomic():
-                teacher.delete()
+                locked = Teacher.objects.select_for_update().get(pk=pk)
+                fresh_accounts = list(StaffUser.objects.select_for_update().filter(teacher=locked).order_by("pk"))
+                if {item.pk for item in fresh_accounts} != {item.pk for item in accounts} or not all(
+                    account_never_used(item) for item in fresh_accounts
+                ):
+                    raise ProtectedError("compte utilisé entre-temps", fresh_accounts)
+                for account in fresh_accounts:
+                    # L'invitation (ou l'e-mail d'activation) qui n'est pas encore partie ne partira plus.
+                    mail_service.cancel_unsent(
+                        OutboundEmail.objects.filter(kind__startswith="staff_", to_address__iexact=account.email)
+                    )
+                    log(request, "admin_user_deleted", name=account.full_name, email=account.email, teacher=pk)
+                    account.delete()
+                locked.delete()
         except ProtectedError:
-            # Un rendez-vous vient d'être pris entre la page de confirmation et le clic : la base refuse.
-            messages.error(request, f"{name} vient de recevoir un rendez-vous\u00a0: il ne peut plus être supprimé.")
+            # Un rendez-vous vient d'être pris, ou le compte vient d'être activé, entre la confirmation et le clic.
+            messages.error(
+                request,
+                f"{name} vient de recevoir un rendez-vous, ou son compte vient d'être activé\u00a0: il ne peut plus "
+                "être supprimé. Désactivez-le plutôt.",
+            )
             return redirect(edit_url)
+        except Teacher.DoesNotExist:
+            messages.info(request, f"{name} a déjà été supprimé.")
+            return redirect("administration:teachers")
         log(request, "admin_teacher_deleted", teacher=pk, name=name)
-        messages.success(request, f"{name} est supprimé.")
+        if accounts:
+            messages.success(
+                request, f"{name} et son compte sont supprimés\u00a0; l'invitation envoyée ne fonctionne plus."
+            )
+        else:
+            messages.success(request, f"{name} est supprimé.")
         return redirect("administration:teachers")
+    points = ["Ses horaires, ouvertures et fermetures sont supprimés avec lui."]
+    if accounts:
+        emails = ", ".join(item.email for item in accounts)
+        points.append(
+            f"Son compte de l'espace agents ({emails}), jamais utilisé, est supprimé aussi\u00a0: le lien de "
+            "l'invitation déjà envoyée ne fonctionnera plus. Pour un professeur à garder sous un autre nom ou une "
+            "autre adresse, corrigez plutôt sa fiche et son compte."
+        )
+    points.append("Cette action est irréversible. Pour simplement ne plus le proposer, désactivez-le.")
     return confirmation_page(
         request,
-        f"Supprimer {teacher.display_name}\u00a0?",
+        f"Supprimer {teacher.display_name}{' et son compte' if accounts else ''}\u00a0?",
         "Ce professeur n'a aucun rendez-vous\u00a0: il peut être supprimé définitivement.",
         "Supprimer définitivement",
         edit_url,
-        points=[
-            "Ses horaires, ouvertures et fermetures sont supprimés avec lui.",
-            "Cette action est irréversible. Pour simplement ne plus le proposer, désactivez-le.",
-        ],
+        points=points,
         danger=True,
     )
 

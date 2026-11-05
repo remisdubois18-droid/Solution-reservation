@@ -71,3 +71,86 @@
     opener = null;
   });
 })();
+
+/* Grille de la semaine : ouverture sur le premier rendez-vous, et rendez-vous cachés plus bas signalés.
+ *
+ * La grille défile dans son propre cadre (72 % de la hauteur de l'écran) et commence à la première heure
+ * d'ouverture : seule la matinée était visible, et les rendez-vous de l'après-midi, fréquents après l'école,
+ * passaient inaperçus. Au chargement, le cadre défile jusqu'au premier rendez-vous de la semaine (s'il n'est pas
+ * déjà visible) ; sous la grille, un bouton dit combien de rendez-vous restent plus bas et y mène. Sans ce script,
+ * la grille reste telle quelle (et la vue « Liste » montre tout).
+ */
+(function () {
+  'use strict';
+
+  var box = document.querySelector('.agenda-scroll');
+  if (!box) return;
+  var head = box.querySelector('.agenda-grid-head');
+  var events = Array.prototype.slice.call(box.querySelectorAll('.agenda-event'));
+  if (!events.length) return;
+
+  function topOf(element) {
+    // Position dans le contenu du cadre, quelle que soit la position de défilement actuelle.
+    return element.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  }
+  function headHeight() {
+    return head ? head.offsetHeight : 0;
+  }
+
+  // 1. Ouverture sur le premier rendez-vous de la semaine, s'il est sous la partie visible.
+  var tops = events.map(topOf);
+  var first = Math.min.apply(null, tops);
+  if (box.scrollHeight > box.clientHeight + 1 && first > box.clientHeight - 40) {
+    box.scrollTop = Math.max(0, first - headHeight() - 16);
+  }
+
+  // 2. Bouton « N rendez-vous plus bas » sous la grille, mis à jour pendant le défilement.
+  var more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'button secondary small-button agenda-more-below';
+  more.hidden = true;
+  box.parentNode.insertBefore(more, box.nextSibling);
+
+  function below() {
+    var limit = box.scrollTop + box.clientHeight;
+    return events.filter(function (event) { return topOf(event) + 12 > limit; });
+  }
+  function update() {
+    var hidden = below();
+    more.hidden = hidden.length === 0;
+    if (hidden.length) {
+      more.textContent = hidden.length === 1
+        ? '1 rendez-vous plus bas dans la grille ↓'
+        : hidden.length + ' rendez-vous plus bas dans la grille ↓';
+    }
+  }
+  more.addEventListener('click', function () {
+    var hidden = below();
+    if (!hidden.length) return;
+    var next = Math.min.apply(null, hidden.map(topOf));
+    box.scrollTop = Math.max(0, next - headHeight() - 16);
+    hidden.sort(function (a, b) { return topOf(a) - topOf(b); })[0].focus();
+  });
+  var pending = false;
+  box.addEventListener('scroll', function () {
+    if (pending) return;
+    pending = true;
+    window.requestAnimationFrame(function () {
+      pending = false;
+      update();
+    });
+  });
+  window.addEventListener('resize', update);
+  update();
+})();
+
+/* Bouton « Imprimer la liste » de l'agenda : la feuille d'impression (règles d'impression de la feuille de style
+ * commune) présente la semaine en liste par jour, avec une case « Présent », sans coordonnées. Sans script, l'impression du navigateur
+ * donne la même feuille. */
+(function () {
+  'use strict';
+  var button = document.querySelector('[data-action="print-agenda"]');
+  if (!button || typeof window.print !== 'function') return;
+  button.hidden = false;
+  button.addEventListener('click', function () { window.print(); });
+})();

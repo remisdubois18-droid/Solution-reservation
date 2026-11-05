@@ -267,6 +267,10 @@ L'agenda est la page d'accueil. Les heures sont celles de Paris.
 | Ne voir qu'un professeur | Choisissez-le dans **« Professeur »** (ou laissez « Tous les professeurs »), puis **« Afficher »**. Si vous ne voyez que votre agenda, la liste ne propose que lui. |
 | Voir les annulations | Cochez **« Afficher les annulations »**, puis **« Afficher »**. Elles sont masquées par défaut. |
 | Mettre à jour | Cliquez sur **« Actualiser »**. |
+| Imprimer la semaine | Cliquez sur **« Imprimer la liste »** (ou utilisez l'impression du navigateur) : la feuille présente les rendez-vous jour par jour, avec une case « Présent » à cocher à la main, **sans les coordonnées des familles**. Notez ensuite la présence dans l'application (« Noter la présence », plus bas). |
+
+La grille de la semaine s'ouvre sur le premier rendez-vous de la semaine (par exemple l'après-midi) ; si d'autres
+rendez-vous restent plus bas dans la grille, un bouton **« N rendez-vous plus bas dans la grille ↓ »** y mène.
 
 Chaque professeur a sa couleur. Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
 aucun ne cache l'autre. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :

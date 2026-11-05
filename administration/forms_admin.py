@@ -902,6 +902,15 @@ class TeacherCreateForm(TeacherForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Audit ux-agents#13 : un nouveau professeur n'a encore aucun horaire. Proposé aussitôt aux familles, il
+        # apparaissait sur la page publique sans aucun créneau. La case reste là : cochée, il est proposé tout de
+        # suite (par exemple pour être joint par téléphone) ; sinon, un bouton le propose depuis ses disponibilités.
+        self.initial.setdefault("active", False)
+        self.fields["active"].help_text = (
+            "Laissez décoché tant que ses horaires ne sont pas définis\u00a0: les familles le verraient sans aucun "
+            "créneau. Une fois ses horaires ajoutés, un bouton «\u00a0Proposer aux familles\u00a0» apparaît en "
+            "haut de la page de ses disponibilités."
+        )
         # Audit ux-agents#8 : à la création, un champ vide n'empêche pas les e-mails, l'adresse du compte est recopiée
         # (views_admin.teacher_create). L'aide de la fiche d'un professeur existant (« Sans adresse, aucun e-mail… »)
         # serait fausse ici ; c'est cette aide-ci, reliée au champ, qu'entend un lecteur d'écran.
