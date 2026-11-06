@@ -148,6 +148,9 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   rendez-vous garde le **libellé en texte** (`Booking.instrument`) : renommer, désactiver ou supprimer un instrument ne
   touche jamais aux rendez-vous. Dans le formulaire des agents, l'instrument actuel d'un rendez-vous hors de la liste
   (« ocarina » saisi librement autrefois) reste proposé, marqué « (hors liste) » (`staff.forms.OUTSIDE_LIST_SUFFIX`).
+  Écrit autrement qu'un instrument de la liste (« piano » pour « Piano », même comparaison `comparable_label` que la
+  liste de départ), il n'est pas « hors liste » : il prend la place de cet instrument dans la liste déroulante, tel
+  qu'il est enregistré, sans option en double (`staff.forms._list_choices`), et n'est pas réécrit à l'enregistrement.
 - **Liste de départ** : `core/instruments.py` (`DEFAULT_INSTRUMENTS`, `add_default_instruments`, comparaison
   `comparable_label` sans majuscules ni accents) ; inscrite par la migration `core.0018_instruments_liste_de_depart`
   (copie figée de la liste, marque `from_default_list`) ; son retour arrière ne retire que les instruments qu'elle a

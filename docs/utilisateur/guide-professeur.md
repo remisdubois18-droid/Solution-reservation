@@ -310,7 +310,8 @@ Les boutons apparaissent **seulement pour vos rendez-vous** (ceux des collègues
 
 **« Modifier »** : corrigez le nom, le prénom, l'instrument. L'e-mail et le téléphone ne sont modifiables
 que si vous avez le droit « coordonnées ». Cliquez sur **« Enregistrer »**. Si l'instrument d'un ancien rendez-vous
-n'est pas dans la liste, il reste proposé, marqué « (hors liste) » : vous pouvez le garder.
+n'est pas dans la liste, il reste proposé, marqué « (hors liste) » : vous pouvez le garder. S'il est seulement écrit
+autrement (« piano » pour « Piano »), il est déjà choisi à sa place dans la liste, tel qu'il a été saisi.
 
 ### Déplacer
 

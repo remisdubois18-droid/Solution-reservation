@@ -363,3 +363,49 @@ class EditInstrumentAndClassTests(ActionTestCase):
         self.assertEqual(self.refresh(b).instrument, "Violon")
         # L'ancienne valeur n'est plus proposée ensuite : elle n'est ni dans la liste ni sur le rendez-vous.
         self.assertNotContains(self.client.get(self.url("staff:booking_edit", b.pk)), "ocarina")
+
+    def test_instrument_de_la_liste_ecrit_autrement_n_est_pas_hors_liste(self):
+        # « piano » saisi librement avant la liste, « Piano » dans la liste : même instrument. Une seule option, à sa
+        # place dans la liste, déjà choisie, sans la mention « (hors liste) ».
+        b = self.future_booking(instrument="piano")
+        response = self.client.get(self.url("staff:booking_edit", b.pk))
+        self.assertNotContains(response, "hors liste")
+        self.assertContains(response, '<option value="piano" selected>piano</option>', html=True)
+        self.assertNotContains(response, '<option value="Piano">', html=False)
+        options = response.context["form"].fields["instrument"].choices
+        self.assertEqual(options, [("", "Choisir un instrument"), ("piano", "piano"), ("Violon", "Violon")])
+
+    def test_corriger_le_nom_garde_l_instrument_ecrit_autrement_tel_quel(self):
+        b = self.future_booking(instrument="piano")
+        values = dict(NEW_VALUES, instrument="piano", email=FAMILY_EMAIL, phone=FAMILY_PHONE)
+        response = self.post("staff:booking_edit", b, **values)
+        self.assertRedirects(response, self.detail_url(b), fetch_redirect_response=False)
+        b = self.refresh(b)
+        self.assertEqual((b.student_last_name, b.instrument), ("Durand", "piano"))
+        changes = b.events.get(action=BookingEvent.Action.UPDATED).changes
+        self.assertNotIn("instrument", changes)  # l'instrument enregistré n'est pas réécrit
+
+    def test_instrument_supprime_puis_rajoute_avec_une_autre_casse(self):
+        # « Violoncelle » supprimé alors qu'il était utilisé, puis rajouté en tapant « violoncelle ».
+        Instrument.objects.create(name="violoncelle", position=3)
+        b = self.future_booking(instrument="Violoncelle")
+        response = self.client.get(self.url("staff:booking_edit", b.pk))
+        self.assertNotContains(response, "hors liste")
+        self.assertContains(response, '<option value="Violoncelle" selected>Violoncelle</option>', html=True)
+        self.assertEqual(response.content.decode().lower().count('value="violoncelle"'), 1)
+
+    def test_accents_et_espaces_comptent_comme_le_meme_instrument(self):
+        Instrument.objects.create(name="Flûte traversière", position=3)
+        b = self.future_booking(instrument="flute  traversiere")
+        response = self.client.get(self.url("staff:booking_edit", b.pk))
+        self.assertNotContains(response, "hors liste")
+        self.assertNotContains(response, "Flûte traversière")
+        options = [value for value, _label in response.context["form"].fields["instrument"].choices]
+        self.assertEqual(options, ["", "Piano", "Violon", "flute  traversiere"])
+
+    def test_un_instrument_desactive_ecrit_autrement_reste_hors_liste(self):
+        # Seules les valeurs proposées comptent : « cor » face à « Cor » désactivé est bien hors de la liste.
+        Instrument.objects.create(name="Cor", position=3, active=False)
+        b = self.future_booking(instrument="cor")
+        response = self.client.get(self.url("staff:booking_edit", b.pk))
+        self.assertContains(response, '<option value="cor" selected>cor (hors liste)</option>', html=True)

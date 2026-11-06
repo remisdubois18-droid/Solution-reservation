@@ -13,6 +13,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from core import timeutils
+from core.instruments import comparable_label
 from core.models import Booking, Instrument
 from core.services import blocklist, mail
 from core.services.booking import EDITABLE_FIELDS
@@ -185,12 +186,21 @@ def _list_choices(model, current, blank_label):
     """Liste déroulante des valeurs actives d'un référentiel (les instruments).
 
     La valeur actuelle du rendez-vous est toujours proposée, telle qu'elle est enregistrée, même si elle n'est pas
-    dans la liste (« ocarina » saisi librement avant la liste, valeur désactivée depuis) : l'agent corrige les autres
-    champs sans être obligé de changer l'instrument. Elle est marquée « (hors liste) » pour qu'il le voie.
+    dans la liste : l'agent corrige les autres champs sans être obligé de changer l'instrument.
+    - Écrite autrement qu'une valeur de la liste (« piano » saisi librement, « Piano » dans la liste ; même comparaison
+      que la liste de départ, sans majuscules ni accents) : c'est le même instrument. Elle prend la place de cette
+      valeur dans la liste, sans mention ni option en double, et reste enregistrée telle quelle.
+    - Absente de la liste (« ocarina » saisi librement avant la liste, valeur désactivée ou supprimée depuis) : elle est
+      ajoutée à la fin, marquée « (hors liste) » pour que l'agent le voie.
     """
     names = list(model.objects.filter(active=True).values_list("name", flat=True))
     if not names:
         return None
+    if current and current not in names:
+        key = comparable_label(current)
+        same = next((index for index, name in enumerate(names) if comparable_label(name) == key), None)
+        if same is not None:
+            names[same] = current
     choices = [("", blank_label)] + [(name, name) for name in names]
     if current and current not in names:
         choices.append((current, f"{current}{OUTSIDE_LIST_SUFFIX}"))
