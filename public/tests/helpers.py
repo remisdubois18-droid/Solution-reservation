@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from django.test import TestCase
 
 from core import antirobot, timeutils
-from core.models import Instrument, SchoolClass, SiteSettings
+from core.models import Instrument, SiteSettings
 from core.tests.factories import make_teacher, next_weekday
 from public import protection
 
@@ -28,7 +28,6 @@ def student_data(**overrides):
         "student_first_name": "Camille",
         "email": "Famille.Dupont@Example.invalid",
         "instrument": "Piano",
-        "class_name": "",
         "phone": "",
     }
     data.update(overrides)
@@ -97,11 +96,9 @@ class PublicTestCase(TestCase):
             booking_post(slot_start, **overrides),
         )
 
-    def use_lists(self, instruments=("Piano", "Violon"), classes=("Cycle 1", "Cycle 2")):
+    def use_lists(self, instruments=("Piano", "Violon")):
         for position, name in enumerate(instruments):
             Instrument.objects.create(name=name, position=position)
-        for position, name in enumerate(classes):
-            SchoolClass.objects.create(name=name, position=position)
 
 
 class PageParser(HTMLParser):

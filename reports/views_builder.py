@@ -77,8 +77,11 @@ def _save_form(request, config, saved):
     return SaveReportForm(initial=initial, owner=request.user, report=owned)
 
 
-def _render(request, *, form, config, saved=None, save_form=None, problem="", status=200):
-    """Exécute la configuration (si elle est valide) et affiche la page du générateur."""
+def _render(request, *, form, config, saved=None, save_form=None, problem="", status=200, retired_notes=()):
+    """Exécute la configuration (si elle est valide) et affiche la page du générateur.
+
+    `retired_notes` : phrases qui disent quels anciens choix liés à la classe ont été retirés (builder.retire_class).
+    """
     output = None
     run_error = ""
     if config is not None:
@@ -110,6 +113,9 @@ def _render(request, *, form, config, saved=None, save_form=None, problem="", st
         "owns": saved is not None and saved.owner_id == request.user.pk,
         "csv_url": csv_url,
         "save_form": save_form,
+        "retired_notes": list(retired_notes) + list(getattr(form, "retired_notes", [])),
+        # Rapport enregistré avec d'anciens choix : son auteur le met à jour pour ne plus voir le message.
+        "retired_update_hint": bool(retired_notes) and saved is not None and saved.owner_id == request.user.pk,
     }
     return page(request, "reports/builder.html", "saved" if saved is not None else "builder", context, status=status)
 
@@ -121,6 +127,7 @@ def _show(request, saved=None):
         form = BuilderForm(request.GET, teacher_ids=teacher_ids)
         return _render(request, form=form, config=form.config if form.is_valid() else None, saved=saved)
     problem = ""
+    retired_notes = []
     config = builder.DEFAULT_CONFIG
     if saved is not None:
         try:
@@ -128,9 +135,11 @@ def _show(request, saved=None):
         except builder.ConfigError:
             config = None
             problem = INVALID_SAVED_MESSAGE
+        else:
+            retired_notes = builder.retire_class(saved.config)[1]
     initial = config_to_data(config) if config is not None else default_builder_data()
     form = BuilderForm(initial=initial, teacher_ids=teacher_ids)
-    return _render(request, form=form, config=config, saved=saved, problem=problem)
+    return _render(request, form=form, config=config, saved=saved, problem=problem, retired_notes=retired_notes)
 
 
 # ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ est restreinte à ce même ensemble, quoi que contienne l'adresse.
 
 from urllib.parse import urlencode
 
+from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -93,6 +94,13 @@ def _find(slug):
     return report
 
 
+def _retired(request, slug):
+    """Adresse d'un rapport qui n'existe plus (favori) : accueil des rapports, même période, avec une explication."""
+    messages.info(request, standard.RETIRED_REPORTS[slug])
+    query = request.GET.urlencode()
+    return redirect(f"{reverse('reports:home')}?{query}" if query else reverse("reports:home"))
+
+
 def _build(request, report, form):
     """Calcule le rapport, ou renvoie une réponse 429 si l'agent en demande trop (rapport lourd)."""
     if report.slug == "remplissage":
@@ -115,6 +123,8 @@ def _build(request, report, form):
 @require_safe
 def report_page(request, slug):
     """Un rapport standard : tableau accessible, barres, totaux, définitions, lien vers l'export CSV."""
+    if slug in standard.RETIRED_REPORTS:
+        return _retired(request, slug)
     report = _find(slug)
     form = _period_form(request, report)
     context = _context(form, report)
@@ -137,6 +147,8 @@ def report_page(request, slug):
 @require_safe
 def report_csv(request, slug):
     """Export CSV du rapport (tableau le plus détaillé, ligne « Total » comprise)."""
+    if slug in standard.RETIRED_REPORTS:
+        return _retired(request, slug)
     report = _find(slug)
     form = _period_form(request, report)
     if not form.is_valid():

@@ -13,7 +13,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from core import timeutils
-from core.models import Booking, Instrument, SchoolClass
+from core.models import Booking, Instrument
 from core.services import blocklist, mail
 from core.services.booking import EDITABLE_FIELDS
 
@@ -176,22 +176,29 @@ class DayChoiceForm(ErrorSummaryMixin, forms.Form):
 # ---------------------------------------------------------------------------
 
 
-def _list_choices(model, current, blank_label):
-    """Liste déroulante des valeurs actives d'un référentiel (instruments, classes).
+# Libellé ajouté, dans la liste déroulante, à l'instrument actuel d'un rendez-vous quand il n'est pas (ou plus) dans
+# la liste de l'administrateur : saisie libre d'avant la liste, instrument désactivé, retiré ou renommé depuis.
+OUTSIDE_LIST_SUFFIX = " (hors liste)"
 
-    La valeur actuelle du rendez-vous est toujours proposée, même si l'administrateur
-    l'a désactivée depuis : sinon on ne pourrait plus corriger les autres champs.
+
+def _list_choices(model, current, blank_label):
+    """Liste déroulante des valeurs actives d'un référentiel (les instruments).
+
+    La valeur actuelle du rendez-vous est toujours proposée, telle qu'elle est enregistrée, même si elle n'est pas
+    dans la liste (« ocarina » saisi librement avant la liste, valeur désactivée depuis) : l'agent corrige les autres
+    champs sans être obligé de changer l'instrument. Elle est marquée « (hors liste) » pour qu'il le voie.
     """
     names = list(model.objects.filter(active=True).values_list("name", flat=True))
     if not names:
         return None
+    choices = [("", blank_label)] + [(name, name) for name in names]
     if current and current not in names:
-        names.append(current)
-    return [("", blank_label)] + [(name, name) for name in names]
+        choices.append((current, f"{current}{OUTSIDE_LIST_SUFFIX}"))
+    return choices
 
 
 class StudentForm(ErrorSummaryMixin, forms.Form):
-    """Nom, instrument, classe et (selon les droits) coordonnées de l'élève (EF-03, EF-13)."""
+    """Nom, instrument et (selon les droits) coordonnées de l'élève (EF-03, EF-13). La classe n'est plus demandée."""
 
     student_last_name = OneLineField(
         label="Nom de l'élève", max_length=120, error_messages={"required": "Indiquez le nom de l'élève."}
@@ -202,7 +209,6 @@ class StudentForm(ErrorSummaryMixin, forms.Form):
     instrument = OneLineField(
         label="Instrument", max_length=80, error_messages={"required": "Indiquez l'instrument de l'élève."}
     )
-    class_name = OneLineField(label="Classe", max_length=80, required=False)
     email = forms.EmailField(
         label="E-mail de contact",
         max_length=254,
@@ -224,7 +230,7 @@ class StudentForm(ErrorSummaryMixin, forms.Form):
     def __init__(self, *args, with_contacts=True, current=None, **kwargs):
         """`with_contacts=False` : les champs e-mail et téléphone n'existent pas du tout.
 
-        `current` : valeurs actuelles (instrument, classe) à conserver dans les listes déroulantes.
+        `current` : valeurs actuelles (l'instrument) à conserver dans la liste déroulante.
         """
         super().__init__(*args, **kwargs)
         current = current or {}
@@ -232,7 +238,6 @@ class StudentForm(ErrorSummaryMixin, forms.Form):
             for name in self.CONTACT_FIELDS:
                 del self.fields[name]
         self._use_list_if_any("instrument", Instrument, current.get("instrument", ""), "Choisir un instrument")
-        self._use_list_if_any("class_name", SchoolClass, current.get("class_name", ""), "Non précisée")
 
     def _use_list_if_any(self, name, model, current, blank_label):
         choices = _list_choices(model, current, blank_label)

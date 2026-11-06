@@ -13,7 +13,7 @@ from reports.tests.helpers import (
     url,
 )
 
-SLUGS = ("periode", "professeurs", "instruments", "classes", "presence", "annulations", "remplissage")
+SLUGS = ("periode", "professeurs", "instruments", "presence", "annulations", "remplissage")
 
 
 class AccesTests(ReportsTestCase):
@@ -155,7 +155,7 @@ class DonneesPersonnellesTests(ReportsTestCase):
             responses.append(self.report_csv(slug))
         responses.append(self.report("periode", par="week"))
         responses.append(self.report("periode", par="month"))
-        for dims in ("teacher", "instrument", "class", "status", "source", "day"):
+        for dims in ("teacher", "instrument", "status", "source", "day"):
             query = {"dim1": dims, "mesure": "count", "periode": "custom", "du": "2026-03-01", "au": "2026-04-30",
                      "tri": "dimension", "sens": "asc"}
             responses.append(self.get("builder", **query))

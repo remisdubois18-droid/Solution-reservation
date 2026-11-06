@@ -18,7 +18,6 @@ VALID = {
     "student_first_name": "Camille",
     "email": "famille@example.invalid",
     "instrument": "Piano",
-    "class_name": "",
     "phone": "",
 }
 
@@ -28,12 +27,12 @@ class BookingFormTests(TestCase):
         return BookingForm({**VALID, **overrides})
 
     def test_donnees_valides(self):
-        form = self.form(class_name="Cycle 1", phone="04 70 00 00 00")
+        form = self.form(phone="04 70 00 00 00")
         self.assertTrue(form.is_valid(), form.errors)
         student = form.student_input()
         self.assertEqual(student.student_last_name, "Dupont")
         self.assertEqual(student.email, "famille@example.invalid")
-        self.assertEqual(student.class_name, "Cycle 1")
+        self.assertEqual(student.class_name, "")
         self.assertEqual(student.phone, "04 70 00 00 00")
 
     def test_espaces_et_espaces_insecables(self):
@@ -82,11 +81,19 @@ class BookingFormTests(TestCase):
         self.assertTrue(self.form(instrument="Piano").is_valid())
         self.assertIn("instrument", self.form(instrument="Harpe").errors)
 
-    def test_liste_de_classes(self):
+    def test_instrument_retire_jamais_propose(self):
+        Instrument.objects.create(name="Piano")
+        Instrument.objects.create(name="Ocarina", active=False, retired=True)
+        self.assertEqual([name for name, _ in self.form().fields["instrument"].choices], ["", "Piano"])
+        self.assertIn("instrument", self.form(instrument="Ocarina").errors)
+
+    def test_la_classe_n_est_plus_demandee(self):
+        # Même avec l'ancienne liste des classes en base : pas de champ, une valeur envoyée est ignorée.
         SchoolClass.objects.create(name="Cycle 1")
-        self.assertTrue(self.form(class_name="").is_valid())
-        self.assertTrue(self.form(class_name="Cycle 1").is_valid())
-        self.assertIn("class_name", self.form(class_name="Cycle 8").errors)
+        form = self.form(class_name="Cycle 8")
+        self.assertNotIn("class_name", form.fields)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.student_input().class_name, "")
 
     def test_liaison_des_erreurs_aux_champs(self):
         form = self.form(student_last_name="", email="x")

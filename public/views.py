@@ -661,7 +661,6 @@ def prefill_data(booking, *, all_fields=False):
             student_last_name=booking.student_last_name,
             student_first_name=booking.student_first_name,
             instrument=booking.instrument,
-            class_name=booking.class_name,
         )
     return data
 

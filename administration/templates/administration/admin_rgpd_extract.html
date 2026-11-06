@@ -28,7 +28,8 @@ imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (
         <div><dt>Réservé par</dt><dd>{{ item.origine }}</dd></div>
         <div><dt>Élève</dt><dd>{{ item.prenom_eleve }} {{ item.nom_eleve }}</dd></div>
         <div><dt>Instrument</dt><dd>{{ item.instrument }}</dd></div>
-        <div><dt>Classe</dt><dd>{{ item.classe|default:"non renseignée" }}</dd></div>
+        {% comment %}La classe n'est plus demandée : seulement pour un ancien rendez-vous qui en a une.{% endcomment %}
+        {% if item.classe %}<div><dt>Classe</dt><dd>{{ item.classe }}</dd></div>{% endif %}
         <div><dt>E-mail de contact</dt><dd class="break-anywhere">{{ item.email }}</dd></div>
         <div><dt>Téléphone</dt><dd>{{ item.telephone|default:"non renseigné" }}</dd></div>
         <div><dt>Créé le</dt><dd>{{ item.cree_le }}</dd></div>

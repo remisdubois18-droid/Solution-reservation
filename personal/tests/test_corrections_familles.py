@@ -199,9 +199,10 @@ class RebookTests(PersonalTestCase):
         new = Booking.objects.exclude(pk=self.booking.pk).get()
         self.assertEqual(new.status, Booking.Status.CONFIRMED)
         self.assertEqual(
-            (new.student_last_name, new.student_first_name, new.email, new.phone, new.instrument, new.class_name),
-            ("Martin", "Léa", "lea.martin@example.fr", "0612345678", "Violon", "Cycle 1"),
+            (new.student_last_name, new.student_first_name, new.email, new.phone, new.instrument),
+            ("Martin", "Léa", "lea.martin@example.fr", "0612345678", "Violon"),
         )
+        self.assertEqual(new.class_name, "")  # la classe n'est plus demandée : elle n'est pas recopiée
         self.assertEqual(new.starts_at, self.start)
         self.assertIsNone(new.confirm_by)
         # La page montre maintenant la nouvelle réservation, confirmée ; l'e-mail porte son nouveau lien.

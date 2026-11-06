@@ -906,12 +906,17 @@ def teacher_snapshot(teacher):
 
 
 # ---------------------------------------------------------------------------
-# Listes : instruments et classes
+# Liste des instruments
 # ---------------------------------------------------------------------------
 
 
 class ListItemForm(AccessibleFormMixin, forms.Form):
-    """Ajout (libellé seul) ou modification (libellé + actif) d'un instrument ou d'une classe."""
+    """Ajout (libellé seul) ou modification (libellé + actif) d'un instrument.
+
+    Un instrument retiré de la liste (champ `retired`, caché de la page) ne compte pas comme un doublon : ajouter
+    son libellé le remet dans la liste (la vue le retrouve avec `retired_match`), et renommer un autre instrument
+    avec ce libellé le remplace.
+    """
 
     name = forms.CharField(
         label="Libellé",
@@ -942,9 +947,16 @@ class ListItemForm(AccessibleFormMixin, forms.Form):
         same = self.model.objects.filter(name__iexact=name)
         if self.instance is not None:
             same = same.exclude(pk=self.instance.pk)
-        if same.exists():
+        if same.filter(retired=False).exists():
             raise ValidationError("Ce libellé existe déjà dans la liste.")
         return name
+
+    def retired_match(self):
+        """Instrument retiré de la liste qui porte déjà ce libellé (sans tenir compte des majuscules), ou None."""
+        same = self.model.objects.filter(name__iexact=self.cleaned_data["name"], retired=True)
+        if self.instance is not None:
+            same = same.exclude(pk=self.instance.pk)
+        return same.order_by("pk").first()
 
 
 # ---------------------------------------------------------------------------

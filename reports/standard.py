@@ -178,10 +178,6 @@ def report_instruments(ctx):
     return _report_by_text(ctx, "instrument", "Instrument", "Rendez-vous par instrument")
 
 
-def report_classes(ctx):
-    return _report_by_text(ctx, "class", "Classe", "Rendez-vous par classe")
-
-
 def report_attendance(ctx):
     """Honorés, absents, à renseigner, par professeur."""
     rows_by_teacher = {row["keys"][0]: row for row in _aggregate(ctx, ["teacher"])}
@@ -361,13 +357,6 @@ STANDARD_REPORTS = [
         report_instruments,
     ),
     StandardReport(
-        "classes",
-        "Par classe",
-        "La répartition des rendez-vous selon la classe de l'élève.",
-        (COMMON_DEFINITION, STATUS_DEFINITION),
-        report_classes,
-    ),
-    StandardReport(
         "presence",
         "Présence",
         "Rendez-vous honorés, absences et présences restant à renseigner.",
@@ -411,6 +400,14 @@ STANDARD_REPORTS = [
 ]
 
 BY_SLUG = {report.slug: report for report in STANDARD_REPORTS}
+
+# Rapports standard qui n'existent plus : leur adresse (favori) ramène à l'accueil des rapports avec ce message.
+RETIRED_REPORTS = {
+    "classes": (
+        "Le rapport «\u00a0Par classe\u00a0» n'existe plus\u00a0: la classe n'est plus demandée lors de la "
+        "réservation. Les classes saisies pour les anciens rendez-vous restent dans l'export complet des données."
+    ),
+}
 
 
 def overview(filters, now):

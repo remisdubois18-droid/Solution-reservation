@@ -20,7 +20,7 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
       <div class="success-body">
         <p>Vous pouvez réserver de nouveau&nbsp;: les informations de l'élève seront déjà remplies. Il faudra ensuite confirmer la réservation depuis l'e-mail que vous recevrez.</p>
         <div class="button-row">
-          <a class="button" href="{{ rebook_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}" data-prefill-class="{{ prefill.class_name }}">Réserver de nouveau</a>
+          <a class="button" href="{{ rebook_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}">Réserver de nouveau</a>
           {% if multiple_teachers %}<a class="text-button" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
         </div>
         <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>

@@ -143,6 +143,8 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "resco.wsgi.application"
+# `manage.py test` : lanceur de Django, avec une liste d'instruments vide au départ (voir resco/test_runner.py).
+TEST_RUNNER = "resco.test_runner.RescoTestRunner"
 
 DATABASES = {
     "default": {

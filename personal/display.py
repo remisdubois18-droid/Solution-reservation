@@ -117,7 +117,6 @@ def booking_summary(booking, now=None):
         "ends_at": booking.ends_at,
         "duration": booking.duration,
         "instrument": booking.instrument,
-        "class_name": booking.class_name,
         "status_key": booking.status_key(now),
         "status_label": status_label(booking, now),
         "masked_email": mask_email(booking.email),

@@ -171,7 +171,6 @@ def book(client, slot, n, barrier=None):
         "student_first_name": "Test",
         "email": f"charge{n}@example.invalid",
         "instrument": instrument,
-        "class_name": "",
         "phone": "",
     }
     if barrier is not None:

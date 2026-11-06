@@ -352,7 +352,10 @@ class PreremplissageTests(SavedTestCase):
         self.assertRegex(html, r'<input type="checkbox" name="profs" value="%d"[^>]* checked' % self.alice.id)
         self.assertRegex(html, r'<input type="checkbox" name="statuts" value="absent"[^>]* checked')
         self.assertNotRegex(html, r'<input type="checkbox" name="profs" value="%d"[^>]* checked' % self.bruno.id)
-        self.assertEqual(self.rows_of(response), {"Alice Martin": 3})  # Alice, violon, Cycle 1, honorés ou absents
+        # Le filtre sur la classe (n'est plus demandée) est retiré : Alice, violon, honorés ou absents.
+        self.assertEqual(self.rows_of(response), {"Alice Martin": 6})
+        self.assertEqual(len(response.context["retired_notes"]), 1)
+        self.assertContains(response, "le filtre sur les classes (Cycle 1) est retiré de ce rapport")
 
     def test_instrument_supprime_des_listes_ne_bloque_pas_la_reouverture(self):
         report = self.make_report(raw=config(filters={"teachers": [], "instruments": ["Basson"], "classes": [],
@@ -361,3 +364,57 @@ class PreremplissageTests(SavedTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.rows_of(response), {})  # aucun rendez-vous au basson : tableau vide, pas d'erreur
         self.assertContains(response, "Aucun rendez-vous à afficher")
+
+
+class AncienRapportAvecLaClasseTests(SavedTestCase):
+    """La classe n'est plus demandée : un rapport enregistré qui l'utilisait s'ouvre encore, sans elle, et le dit."""
+
+    def old_report(self, **kwargs):
+        raw = config(
+            dimensions=["class"],
+            filters={"teachers": [], "instruments": [], "classes": ["Cycle 1", "Cycle 2"], "statuses": []},
+        )
+        return self.make_report(raw=raw, **kwargs)
+
+    def test_s_ouvre_regroupe_par_mois_avec_un_message_clair(self):
+        report = self.old_report()
+        response = self.client.get(url("saved_open", report.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["problem"], "")
+        self.assertEqual(response.context["form"]["dim1"].value(), "month")
+        notes = response.context["retired_notes"]
+        self.assertEqual(len(notes), 2)
+        self.assertIn("le regroupement par classe est retiré de ce rapport, regroupé par mois", notes[0])
+        self.assertIn("(Cycle 1, Cycle 2)", notes[1])
+        self.assertContains(response, "Mettre à jour ce rapport")
+        self.assertContains(response, "Pour ne plus voir ce message")
+        self.assertIsNotNone(response.context["output"])
+        # La configuration enregistrée n'est pas modifiée tant que l'auteur ne la met pas à jour.
+        report.refresh_from_db()
+        self.assertEqual(report.config["dimensions"], ["class"])
+
+    def test_export_csv_de_l_ancien_rapport(self):
+        response = self.client.get(url("saved_csv", self.old_report().pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"].split(";")[0], "text/csv")
+
+    def test_mise_a_jour_par_l_auteur_retire_la_classe_pour_de_bon(self):
+        report = self.old_report()
+        page = self.client.get(url("saved_open", report.pk))
+        config_json = page.context["save_form"]["config_json"].value()
+        response = self.client.post(
+            url("saved_update", report.pk), {"name": report.name, "config_json": config_json}
+        )
+        self.assertRedirects(response, url("saved_open", report.pk), fetch_redirect_response=False)
+        report.refresh_from_db()
+        self.assertEqual(report.config["dimensions"], ["month"])
+        self.assertNotIn("classes", report.config["filters"])
+        self.assertEqual(self.client.get(url("saved_open", report.pk)).context["retired_notes"], [])
+
+    def test_rapport_partage_ouvert_par_un_autre_agent(self):
+        report = self.old_report(shared=True)
+        other = self.second_client(self.restricted_manager(self.bruno))
+        response = other.get(url("saved_open", report.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["retired_notes"]), 2)
+        self.assertNotContains(response, "Pour ne plus voir ce message")  # seul l'auteur peut le mettre à jour

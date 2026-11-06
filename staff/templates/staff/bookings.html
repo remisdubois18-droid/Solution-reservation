@@ -66,7 +66,7 @@
                 <a href="{{ sort_url }}">Date et horaire <span aria-hidden="true">{% if descending %}↓{% else %}↑{% endif %}</span><span class="sr-only">(changer le sens du tri)</span></a>
               </th>
               <th scope="col">Élève</th>
-              <th scope="col">Instrument · classe</th>
+              <th scope="col">Instrument</th>
               <th scope="col">Professeur</th>
               <th scope="col">Statut</th>
               {% if show_contacts_column %}<th scope="col" class="contact-col">Coordonnées</th>{% endif %}
@@ -81,7 +81,7 @@
                   <div class="cell-secondary">{{ row.starts_at|local_time }} – {{ row.ends_at|local_time }}</div>
                 </td>
                 <td><div class="cell-primary">{{ row.student_name }}</div></td>
-                <td><div class="cell-primary">{{ row.instrument }}</div>{% if row.class_name %}<div class="cell-secondary">{{ row.class_name }}</div>{% endif %}</td>
+                <td><div class="cell-primary">{{ row.instrument }}</div></td>
                 <td><div class="cell-primary">{{ row.teacher_name }}</div><div class="cell-secondary">{{ row.duration }}&nbsp;minutes</div></td>
                 <td><span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span></td>
                 {% if show_contacts_column %}

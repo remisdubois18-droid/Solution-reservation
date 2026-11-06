@@ -18,7 +18,7 @@ Les vues fournissent `page_title`, `page_intro` et `admin_section` (voir views_a
     <a href="{% url 'administration:home' %}"{% if admin_section == 'home' %} aria-current="page"{% endif %}>Accueil</a>
     <a href="{% url 'administration:users' %}"{% if admin_section == 'users' %} aria-current="page"{% endif %}>Comptes</a>
     <a href="{% url 'administration:teachers' %}"{% if admin_section == 'teachers' %} aria-current="page"{% endif %}>Professeurs</a>
-    <a href="{% url 'administration:lists' %}"{% if admin_section == 'lists' %} aria-current="page"{% endif %}>Instruments et classes</a>
+    <a href="{% url 'administration:lists' %}"{% if admin_section == 'lists' %} aria-current="page"{% endif %}>Instruments</a>
     <a href="{% url 'administration:settings' %}"{% if admin_section == 'settings' %} aria-current="page"{% endif %}>Paramètres</a>
     <a href="{% url 'administration:embed' %}"{% if admin_section == 'embed' %} aria-current="page"{% endif %}>Intégration</a>
     <a href="{% url 'administration:mail' %}"{% if admin_section == 'mail' %} aria-current="page"{% endif %}>E-mails</a>

@@ -69,7 +69,6 @@ class LibellesTests(SimpleTestCase):
         self.assertEqual(dimensions.month_label(dt.date(2026, 12, 1)), "décembre 2026")
 
     def test_valeurs_vides(self):
-        self.assertEqual(dimensions.label_of("class", "", {}), "Non précisée")
         self.assertEqual(dimensions.label_of("instrument", "", {}), "Non précisé")
         self.assertEqual(dimensions.label_of("teacher", 99, {}), "Professeur inconnu")
 

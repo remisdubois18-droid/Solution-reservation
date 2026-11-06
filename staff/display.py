@@ -18,6 +18,7 @@ FIELD_LABELS = {
     "student_last_name": "Nom de l'élève",
     "student_first_name": "Prénom de l'élève",
     "instrument": "Instrument",
+    # La classe n'est plus demandée ; le libellé reste pour l'historique des anciens rendez-vous.
     "class_name": "Classe",
     "email": "E-mail",
     "phone": "Téléphone",
@@ -38,7 +39,6 @@ class BookingRow:
     reference: str
     student_name: str
     instrument: str
-    class_name: str
     teacher_id: int
     teacher_name: str
     teacher_color: str
@@ -60,11 +60,6 @@ class BookingRow:
     phone: str = ""
 
     @property
-    def instrument_class(self):
-        """« Violon · Cycle 1 » (ou « Violon » sans classe)."""
-        return f"{self.instrument} · {self.class_name}" if self.class_name else self.instrument
-
-    @property
     def short_status_label(self):
         """Statut écrit dans la case de la vue Semaine (« En attente » pour « En attente de confirmation »)."""
         return SHORT_STATUS_LABELS.get(self.status_key, self.status_label)
@@ -74,7 +69,7 @@ class BookingRow:
         """Phrase lue par les lecteurs d'écran pour un rendez-vous de l'agenda."""
         return (
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · "
-            f"{self.student_name} · {self.instrument_class} · {self.teacher_name} · {self.status_label}"
+            f"{self.student_name} · {self.instrument} · {self.teacher_name} · {self.status_label}"
         )
 
     @property
@@ -102,7 +97,6 @@ def make_row(booking, snapshot, now, with_contacts=False):
         reference=booking.reference,
         student_name=booking.student_name,
         instrument=booking.instrument,
-        class_name=booking.class_name,
         teacher_id=booking.teacher_id,
         teacher_name=booking.teacher.display_name,
         teacher_color=safe_color(booking.teacher.color),
@@ -169,6 +163,7 @@ def _lines_created(changes, show_contacts):
     name = f"{changes.get('student_first_name', '')} {changes.get('student_last_name', '')}".strip()
     if name:
         lines.append(f"Élève{NBSP}: {name}")
+    # Classe : seulement dans l'historique des rendez-vous pris quand elle était encore demandée.
     for key in ("instrument", "class_name"):
         if changes.get(key):
             lines.append(f"{FIELD_LABELS[key]}{NBSP}: {changes[key]}")

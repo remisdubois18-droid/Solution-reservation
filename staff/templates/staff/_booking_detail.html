@@ -15,7 +15,6 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
   <div><dt>Horaire</dt><dd>{{ row.starts_at|local_time }} – {{ row.ends_at|local_time }}</dd></div>
   <div><dt>Durée</dt><dd>{{ row.duration }}&nbsp;minutes</dd></div>
   <div><dt>Instrument</dt><dd>{{ row.instrument }}</dd></div>
-  <div><dt>Classe</dt><dd>{{ row.class_name|default:"Non précisée" }}</dd></div>
   {% if row.can_view_contacts %}
     <div><dt>E-mail</dt><dd>{{ row.email|default:"Non renseigné" }}</dd></div>
     <div><dt>Téléphone</dt><dd>{{ row.phone|default:"Non renseigné" }}</dd></div>

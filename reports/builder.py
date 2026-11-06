@@ -7,7 +7,7 @@ Une configuration est un dictionnaire JSON (c'est aussi ce qu'on enregistre dans
       "dimensions": ["month", "teacher"],              # 1 ou 2 regroupements (liste blanche)
       "measure": "count",                              # count | hours | presence_rate | cancel_rate
       "period": {"preset": "last_30_days"},            # ou "custom", avec "from" et "to" (AAAA-MM-JJ)
-      "filters": {"teachers": [1, 2], "instruments": ["Violon"], "classes": [], "statuses": []},
+      "filters": {"teachers": [1, 2], "instruments": ["Violon"], "statuses": []},
       "sort": "dimension",                             # dimension | value
       "direction": "asc"                               # asc | desc
     }
@@ -19,6 +19,11 @@ SÉCURITÉ
   données est celle du code, jamais une chaîne venue de la configuration.
 - À l'exécution, le périmètre est celui de l'agent QUI OUVRE le rapport (core.permissions) : une
   configuration partagée ne donne jamais accès à plus que ce que l'ouvrant peut voir.
+
+CLASSE : elle n'est plus demandée lors de la réservation. Un rapport enregistré avant pouvait regrouper par classe
+(« class ») ou filtrer sur les classes (« classes ») : il s'ouvre encore. `retire_class` enlève ces choix (la
+validation l'applique d'abord) et donne les phrases qui le disent à l'agent ; la configuration enregistrée n'est pas
+modifiée tant que son auteur ne la met pas à jour.
 """
 
 import dataclasses
@@ -51,13 +56,13 @@ DEFAULT_CONFIG = {
     "dimensions": ["month"],
     "measure": "count",
     "period": {"preset": "last_30_days"},
-    "filters": {"teachers": [], "instruments": [], "classes": [], "statuses": []},
+    "filters": {"teachers": [], "instruments": [], "statuses": []},
     "sort": "dimension",
     "direction": "asc",
 }
 
 _TOP_KEYS = {"version", "dimensions", "measure", "period", "filters", "sort", "direction"}
-_FILTER_KEYS = {"teachers", "instruments", "classes", "statuses"}
+_FILTER_KEYS = {"teachers", "instruments", "statuses"}
 _DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -103,8 +108,59 @@ def _string_list(value, label):
     return result
 
 
+# Anciens choix liés à la classe (voir l'en-tête).
+RETIRED_DIMENSION = "class"
+RETIRED_FILTER = "classes"
+CLASS_NOT_ASKED = "La classe n'est plus demandée lors de la réservation"
+
+
+def retired_grouping_note(kept):
+    """Phrase affichée quand le regroupement par classe est retiré ; `kept` : regroupements qui restent."""
+    labels = " et par ".join(DIMENSIONS[key].label.lower() for key in kept if key in DIMENSIONS)
+    return f"{CLASS_NOT_ASKED}\u00a0: le regroupement par classe est retiré de ce rapport, regroupé par {labels}."
+
+
+def retired_filter_note(names):
+    """Phrase affichée quand le filtre sur les classes est retiré ; `names` : classes qui étaient choisies."""
+    # Au plus dix noms, de 80 caractères au plus (même borne que les filtres) : une adresse altérée reste lisible.
+    shown = ", ".join(str(name)[:MAX_TEXT_LENGTH] for name in names[:10]) + (", …" if len(names) > 10 else "")
+    return (
+        f"{CLASS_NOT_ASKED}\u00a0: le filtre sur les classes ({shown}) est retiré de ce rapport, qui compte "
+        "les rendez-vous de toutes les classes."
+    )
+
+
+def retire_class(raw):
+    """(configuration sans regroupement ni filtre de classe, phrases à afficher). Ne modifie pas `raw`.
+
+    Sans regroupement restant, le rapport est regroupé par mois (comme un nouveau rapport). Une configuration
+    illisible est rendue telle quelle : validate_config la refusera.
+    """
+    if not isinstance(raw, dict):
+        return raw, []
+    config = dict(raw)
+    notes = []
+    chosen = raw.get("dimensions")
+    if isinstance(chosen, list) and RETIRED_DIMENSION in chosen:
+        kept = [key for key in chosen if key != RETIRED_DIMENSION] or list(DEFAULT_CONFIG["dimensions"])
+        config["dimensions"] = kept
+        notes.append(retired_grouping_note(kept))
+    filters = raw.get("filters")
+    if isinstance(filters, dict) and RETIRED_FILTER in filters:
+        filters = dict(filters)
+        removed = filters.pop(RETIRED_FILTER)
+        config["filters"] = filters
+        if isinstance(removed, list) and removed:
+            notes.append(retired_filter_note(removed))
+    return config, notes
+
+
 def validate_config(raw):
-    """Renvoie la configuration normalisée, ou lève ConfigError. Ne fait aucun accès à la base."""
+    """Renvoie la configuration normalisée, ou lève ConfigError. Ne fait aucun accès à la base.
+
+    Les anciens choix liés à la classe sont d'abord retirés (retire_class) : un rapport enregistré avant s'ouvre.
+    """
+    raw, _notes = retire_class(raw)
     if not isinstance(raw, dict):
         raise ConfigError("La configuration du rapport est illisible.")
     if set(raw) - _TOP_KEYS:
@@ -177,7 +233,6 @@ def validate_config(raw):
         "filters": {
             "teachers": sorted(set(teachers)),
             "instruments": _string_list(filters.get("instruments", []), "instruments"),
-            "classes": _string_list(filters.get("classes", []), "classes"),
             "statuses": [key for key in STATUS_ORDER if key in statuses],
         },
         "sort": sort,
@@ -247,8 +302,6 @@ def describe(config, filters, teacher_names):
         lines.append("Professeurs\u00a0: " + (", ".join(n for n in names if n) or "aucun") + ".")
     if filters.instruments:
         lines.append("Instruments\u00a0: " + ", ".join(filters.instruments) + ".")
-    if filters.classes:
-        lines.append("Classes\u00a0: " + ", ".join(filters.classes) + ".")
     if config["measure"] == "cancel_rate":
         lines.append("Statuts\u00a0: tous, annulés compris.")
     elif filters.statuses:
@@ -282,7 +335,6 @@ def run_config(config, user, now=None):
         last_day=last,
         teacher_ids=frozenset(allowed),
         instruments=tuple(config["filters"]["instruments"]),
-        classes=tuple(config["filters"]["classes"]),
         statuses=tuple(config["filters"]["statuses"]),
     )
     measure = config["measure"]

@@ -28,8 +28,11 @@ class DetailPageTests(StaffTestCase):
         self.assertEqual(response.status_code, 200)
         html = self.html(response)
         self.assertIn("<!doctype html>", html)
-        for text in ("Léa Martin", "Alice Martin", "Violon", "Cycle 1", "30&nbsp;minutes", self.b.reference):
+        for text in ("Léa Martin", "Alice Martin", "Violon", "30&nbsp;minutes", self.b.reference):
             self.assertIn(text, html)
+        # La classe n'est plus affichée (le rendez-vous en garde une ancienne valeur, sans historique ici).
+        self.assertNotIn("Cycle 1", html)
+        self.assertNotIn("<dt>Classe</dt>", html)
         self.assertContains(response, "À venir")
         self.assertContains(response, "Historique")
 
@@ -50,9 +53,33 @@ class DetailPageTests(StaffTestCase):
     def test_fragment_et_page_donnent_le_meme_contenu_de_detail(self):
         full = self.html(self.detail())
         fragment = self.html(self.detail(fragment="1"))
-        for text in ("Léa Martin", "Alice Martin", self.b.reference, "Cycle 1"):
+        for text in ("Léa Martin", "Alice Martin", self.b.reference, "Violon"):
             self.assertIn(text, full)
             self.assertIn(text, fragment)
+        self.assertNotIn("Cycle 1", fragment)
+
+    def test_l_historique_garde_la_classe_d_un_ancien_rendez_vous(self):
+        from core.models import BookingEvent
+
+        BookingEvent.objects.create(
+            booking=self.b,
+            actor_type=BookingEvent.ActorType.FAMILY,
+            action=BookingEvent.Action.CREATED,
+            changes={"student_first_name": "Léa", "student_last_name": "Martin", "instrument": "Violon",
+                     "class_name": "Cycle 1"},
+        )
+        BookingEvent.objects.create(
+            booking=self.b,
+            actor_type=BookingEvent.ActorType.STAFF,
+            actor=self.admin,
+            action=BookingEvent.Action.UPDATED,
+            changes={"class_name": ["Cycle 1", "Cycle 2"]},
+        )
+        for response in (self.detail(), self.detail(fragment="1")):
+            text = self.html(response).replace("&nbsp;", "\u00a0")
+            self.assertIn("Classe\u00a0: Cycle 1", text)
+            self.assertIn("Classe\u00a0: «\u00a0Cycle 1\u00a0» → «\u00a0Cycle 2\u00a0»", text)
+            self.assertNotIn("<dt>Classe</dt>", text)
 
     def test_boutons_d_action_d_un_rendez_vous_a_venir(self):
         html = self.html(self.detail())

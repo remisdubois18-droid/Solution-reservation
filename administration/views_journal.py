@@ -202,6 +202,7 @@ DETAIL_LABELS = {
     "name": "Nom",
     "item": "Valeur",
     "list": "Liste",
+    "used": "Rendez-vous qui l'utilisent",
     "active": "Actif",
     "mail": "E-mail n°",
     "mail_kind": "Type d'e-mail",

@@ -37,7 +37,10 @@ from core.services.booking_common import Actor, BookingError, lock_booking, queu
 _lock = lock_booking
 _family_email = queue_family_email
 
-EDITABLE_FIELDS = ("student_last_name", "student_first_name", "instrument", "class_name", "email", "phone")
+# Champs que les agents (et la famille, pour son adresse) peuvent modifier ; c'est aussi ce qui est historisé.
+# La classe n'en fait plus partie : elle n'est plus demandée ni modifiable (Booking.class_name garde les anciennes
+# valeurs, visibles dans l'historique et les exports).
+EDITABLE_FIELDS = ("student_last_name", "student_first_name", "instrument", "email", "phone")
 CONTACT_FIELDS = ("email", "phone")
 
 
@@ -111,6 +114,9 @@ class StudentInput:
     student_first_name: str
     email: str
     instrument: str
+    # Classe : n'est plus demandée et n'est plus enregistrée (create_booking l'ignore). Le champ reste à sa place
+    # pour les appels par position, StudentInput(nom, prénom, e-mail, instrument, classe, téléphone) : sans lui, le
+    # téléphone passé en sixième position deviendrait la classe.
     class_name: str = ""
     phone: str = ""
 
@@ -214,7 +220,6 @@ def _snapshot(booking):
         "student_last_name": booking.student_last_name,
         "student_first_name": booking.student_first_name,
         "instrument": booking.instrument,
-        "class_name": booking.class_name,
         "email": booking.email,
         "phone": booking.phone,
     }
@@ -268,7 +273,6 @@ def create_booking(
                 student_first_name=student.student_first_name.strip(),
                 email=email,
                 instrument=student.instrument.strip(),
-                class_name=student.class_name.strip(),
                 phone=student.phone.strip(),
                 idempotency_key=idempotency_key or None,
                 source=Booking.Source.PUBLIC if actor.type == BookingEvent.ActorType.FAMILY else Booking.Source.STAFF,
@@ -513,7 +517,6 @@ def rebook_after_expiry(*, booking_id, now=None):
             student_first_name=old.student_first_name,
             email=old.email,
             instrument=old.instrument,
-            class_name=old.class_name,
             phone=old.phone,
         ),
         idempotency_key=key,

@@ -376,3 +376,38 @@ class AnnuaireTests(ExportTestCase):
             lookups = {lookup for _, lookup, _ in fields}
             for sensitive in ("external_id", "ldap_failures", "ldap_locked_until"):
                 self.assertNotIn(sensitive, lookups)
+
+
+class ClasseEtInstrumentsTests(ExportTestCase):
+    """La classe n'est plus demandée, mais ses anciennes valeurs restent dans l'export, avec un en-tête clair ; les
+    instruments retirés de la liste y figurent, marqués."""
+
+    def test_anciennes_classes_gardees_avec_un_en_tete_comprehensible(self):
+        from core.models import SchoolClass
+
+        SchoolClass.objects.create(name="Cycle 1", position=1)
+        archive, _ = self.zip_export()
+        bookings = list(csv.reader(io.StringIO(archive.read("rendez-vous.csv").decode("utf-8-sig")), delimiter=";"))
+        header = bookings[0]
+        self.assertIn("Classe (n'est plus demandée)", header)
+        self.assertNotIn("Classe", header)
+        column = header.index("Classe (n'est plus demandée)")
+        self.assertIn("Cycle 1", [row[column] for row in bookings[1:]])  # données de test : classes d'avant
+        self.assertIn("Cycle 1", archive.read("classes.csv").decode("utf-8-sig"))
+        readme = archive.read("LISEZMOI.txt").decode("utf-8")
+        self.assertIn("Classe : elle n'est plus demandée lors de la réservation", readme)
+
+    def test_json_garde_la_cle_et_les_instruments_retires(self):
+        from core.models import Instrument
+
+        Instrument.objects.create(name="Piano", position=1)
+        Instrument.objects.create(name="Ocarina", position=2, active=False, retired=True)
+        data, _ = self.json_export()
+        self.assertEqual(data["format_version"], 1)  # format inchangé : colonne ajoutée à la fin
+        self.assertIn("class_name", data["bookings"][0])
+        rows = {row["name"]: row for row in data["instruments"]}
+        self.assertEqual((rows["Piano"]["retired"], rows["Ocarina"]["retired"]), (False, True))
+        self.assertNotIn("from_default_list", rows["Piano"])  # marque interne de la migration, jamais exportée
+        archive, _ = self.zip_export()
+        header = archive.read("instruments.csv").decode("utf-8-sig").split("\r\n")[0].split(";")
+        self.assertEqual(header[-1], "Retiré de la liste (gardé pour les anciens rendez-vous)")

@@ -78,7 +78,7 @@ class FlowChecks:
 
     def test_enregistrement_complet(self):
         response = self.post_booking(
-            phone="04 70 00 00 00", class_name="", instrument="Piano", student_last_name="  Dupont  "
+            phone="04 70 00 00 00", instrument="Piano", student_last_name="  Dupont  "
         )
         self.assertEqual(response.status_code, 302)
         booking = Booking.objects.get()
@@ -99,7 +99,7 @@ class FlowChecks:
         self.assertEqual(event.detail, {"booking": booking.pk, "teacher": self.teacher.pk})
 
     def test_la_page_de_confirmation_affiche_le_recapitulatif(self):
-        response = self.post_booking(class_name="Cycle 1", instrument="Piano")
+        response = self.post_booking(instrument="Piano")
         booking = Booking.objects.get()
         page = self.client.get(response["Location"])
         text = parse(page).text
@@ -111,11 +111,11 @@ class FlowChecks:
             "14:00 – 14:30",
             "30 min",
             "Piano",
-            "Cycle 1",
             "Un e-mail de confirmation contenant votre lien personnel vous a été envoyé à "
             "famille.dupont@example.invalid",
         ):
             self.assertIn(expected, text)
+        self.assertNotIn("Classe", text)  # la classe n'est plus demandée
         self.assertIn("no-store", page["Cache-Control"])
 
     # --- Double soumission ---------------------------------------------------------------------
@@ -469,7 +469,6 @@ class FlowChecks:
         self.assertRejected(self.post_booking(student_last_name="D" * 121), "student_last_name")
         self.assertRejected(self.post_booking(student_first_name="C" * 121), "student_first_name")
         self.assertRejected(self.post_booking(instrument="P" * 81), "instrument")
-        self.assertRejected(self.post_booking(class_name="C" * 81), "class_name")
         self.assertRejected(self.post_booking(phone="0" * 41), "phone")
         self.assertRejected(self.post_booking(email="a" * 250 + "@exemple.fr"), "email")
         # Les longueurs exactes sont acceptées.
@@ -478,13 +477,12 @@ class FlowChecks:
     def test_espaces_superflus_retires(self):
         self.post_booking(
             student_last_name="  de   la   Fontaine ", student_first_name=" Jean  Paul ", instrument=" Piano  ",
-            class_name="  Cycle   2 ", phone="  04   70 00 00 00 ",
+            phone="  04   70 00 00 00 ",
         )
         booking = Booking.objects.get()
         self.assertEqual(booking.student_last_name, "de la Fontaine")
         self.assertEqual(booking.student_first_name, "Jean Paul")
         self.assertEqual(booking.instrument, "Piano")
-        self.assertEqual(booking.class_name, "Cycle 2")
         self.assertEqual(booking.phone, "04 70 00 00 00")
 
     def test_telephone(self):
@@ -502,51 +500,67 @@ class FlowChecks:
         self.assertEqual(Booking.objects.get().phone, "0470 000000")
 
     def test_champs_facultatifs_vides(self):
-        self.post_booking(class_name="", phone="")
+        self.post_booking(phone="")
         booking = Booking.objects.get()
         self.assertEqual((booking.class_name, booking.phone), ("", ""))
+
+    def test_une_classe_envoyee_est_ignoree(self):
+        # Ancienne page restée ouverte, ou envoi forgé : la classe n'est plus demandée ni enregistrée.
+        response = self.post_booking(class_name="Cycle 1")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Booking.objects.get().class_name, "")
+        event = BookingEvent.objects.get(action=BookingEvent.Action.CREATED)
+        self.assertNotIn("class_name", event.changes)
+
+    def test_le_formulaire_ne_demande_plus_la_classe(self):
+        html = self.client.get(self.booking_url(self.slot())).content.decode()
+        self.assertNotIn('name="class_name"', html)
+        self.assertNotIn("Classe", html)
+        self.assertNotIn("la classe", html)
 
     def test_balises_html_enregistrees_telles_quelles_et_echappees_a_l_affichage(self):
         """Pas de nettoyage destructif : le texte est stocké tel quel et Django l'échappe partout.
 
         Le nom de l'élève n'accepte que des lettres et les signes d'un nom (audit securite-applicative#4) : les
-        balises sont essayées dans l'instrument et la classe, saisis librement.
+        balises sont essayées dans l'instrument, saisi librement (sans liste de l'administrateur).
         """
-        response = self.post_booking(
-            student_last_name="O'Brien", instrument="Piano & <i>voix</i>", class_name="<b>gras</b>"
-        )
+        response = self.post_booking(student_last_name="O'Brien", instrument="Piano & <i>voix</i>")
         self.assertEqual(response.status_code, 302)
         page = self.client.get(response["Location"])
-        self.assertNotContains(page, "<b>gras</b>")
         self.assertContains(page, "O&#x27;Brien")
-        self.assertContains(page, "&lt;b&gt;gras&lt;/b&gt;")
+        self.assertContains(page, "Piano &amp; &lt;i&gt;voix&lt;/i&gt;")
         self.assertNotContains(page, "<i>voix</i>")
 
-    # --- Listes d'instruments et de classes ----------------------------------------------------
+    # --- Liste des instruments ----------------------------------------------------------------
 
-    def test_listes_deroulantes_quand_les_listes_existent(self):
+    def test_liste_deroulante_quand_la_liste_existe(self):
         self.use_lists()
         Instrument.objects.create(name="Harpe (désactivé)", active=False)
+        Instrument.objects.create(name="Ocarina (retiré)", active=False, retired=True)
         response = self.client.get(self.booking_url(self.slot()))
         html = response.content.decode()
         self.assertIn('<select name="instrument"', html)
-        self.assertIn('<select name="class_name"', html)
         self.assertIn(">Violon</option>", html)
-        self.assertIn(">Cycle 2</option>", html)
         self.assertNotIn("Harpe", html)
+        self.assertNotIn("Ocarina", html)
         self.assertIn("Choisir un instrument", html)
+        self.assertNotIn('name="class_name"', html)
 
     def test_valeur_hors_liste_refusee(self):
         self.use_lists()
         self.assertRejected(self.post_booking(instrument="Tuba"), "instrument")
-        self.assertRejected(self.post_booking(instrument="Piano", class_name="Cycle 9"), "class_name")
+        self.assertRejected(self.post_booking(instrument="piano"), "instrument")  # la valeur exacte de la liste
         self.assertRejected(self.post_booking(instrument=""), "instrument")
-        self.assertEqual(self.post_booking(instrument="Violon", class_name="Cycle 2").status_code, 302)
-        self.assertEqual(Booking.objects.get().class_name, "Cycle 2")
+        self.assertEqual(self.post_booking(instrument="Violon").status_code, 302)
+        self.assertEqual(Booking.objects.get().instrument, "Violon")
 
-    def test_classe_facultative_avec_liste(self):
+    def test_saisie_libre_quand_tous_les_instruments_sont_desactives(self):
+        # Aucun cul-de-sac : sans instrument proposé, la famille écrit l'instrument.
         self.use_lists()
-        self.assertEqual(self.post_booking(instrument="Piano", class_name="").status_code, 302)
+        Instrument.objects.update(active=False)
+        html = self.client.get(self.booking_url(self.slot())).content.decode()
+        self.assertIn('<input type="text" name="instrument"', html)
+        self.assertEqual(self.post_booking(instrument="Ocarina").status_code, 302)
 
     def test_saisie_libre_sans_liste(self):
         html = self.client.get(self.booking_url(self.slot())).content.decode()

@@ -85,11 +85,26 @@ class ListItem(models.Model):
 
 
 class Instrument(ListItem):
+    # Instrument « supprimé » par l'administrateur alors que des rendez-vous l'utilisent, ou ancien libellé d'un
+    # instrument renommé : la ligne reste en base, inactive et cachée de la page « Instruments ». Le rendez-vous garde
+    # son libellé en texte ; cette ligne sert à l'anonymisation (notifications.services._anonymize_booking), qui ne
+    # garde pour les statistiques qu'un instrument connu de la liste. Toujours inactif (jamais proposé).
+    retired = models.BooleanField("retiré de la liste", default=False, db_default=False)
+    # Ajouté par la migration 0018 (liste de départ, core/instruments.py) : son retour arrière retire ceux-là
+    # seulement, et seulement s'ils ne servent à aucun rendez-vous.
+    from_default_list = models.BooleanField(
+        "inscrit avec la liste de départ", default=False, db_default=False, editable=False
+    )
+
     class Meta(ListItem.Meta):
         verbose_name = "instrument"
 
 
 class SchoolClass(ListItem):
+    """Ancienne liste des classes. La classe n'est plus demandée (ni aux familles, ni aux agents) et la liste n'est
+    plus gérée dans l'administration : la table reste, avec ses valeurs, pour l'export complet et l'anonymisation
+    des anciens rendez-vous (Booking.class_name)."""
+
     class Meta(ListItem.Meta):
         verbose_name = "classe"
 
@@ -420,6 +435,8 @@ class Booking(models.Model):
     student_last_name = models.CharField("nom de l'élève", max_length=120)
     student_first_name = models.CharField("prénom de l'élève", max_length=120)
     instrument = models.CharField("instrument", max_length=80)
+    # Classe : n'est plus demandée. La colonne garde les valeurs saisies avant ; elles ne s'affichent plus que dans
+    # l'historique du rendez-vous et les exports (export complet, extrait RGPD). Aucun nouveau rendez-vous n'en a.
     class_name = models.CharField("classe", max_length=80, blank=True)
     email = models.EmailField("e-mail de contact", max_length=254)
     phone = models.CharField("téléphone", max_length=40, blank=True)

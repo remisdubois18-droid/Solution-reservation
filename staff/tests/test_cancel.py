@@ -118,7 +118,7 @@ class CancelPostTests(ActionTestCase):
             booking_id=self.b.pk,
             expected_version=shown_version,
             actor=Actor.staff(self.manager),
-            changes={"class_name": "Cycle 3"},
+            changes={"instrument": "Alto"},
             allow_contacts=True,
         )
         before = self.snapshot(self.b)

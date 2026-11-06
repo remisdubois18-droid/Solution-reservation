@@ -7,7 +7,7 @@ Les règles de saisie sont dans core/validators.py, communes avec le formulaire 
 from django import forms
 from django.core.exceptions import ValidationError
 
-from core.models import Instrument, SchoolClass
+from core.models import Instrument
 from core.services.booking import StudentInput
 from core.validators import (  # noqa: F401 (noms réexportés : anciens chemins d'import)
     EMAIL_ERROR,
@@ -57,9 +57,9 @@ class EmailTypoMixin:
 class BookingForm(EmailTypoMixin, forms.Form):
     """Informations de l'élève (EF-03).
 
-    Instrument et classe sont des listes déroulantes alimentées par les
-    listes paramétrables de l'administrateur. S'il n'existe aucun instrument
-    (ou aucune classe) actif, le champ devient une saisie libre.
+    L'instrument est une liste déroulante alimentée par la liste de l'administrateur (Administration →
+    Instruments). S'il n'existe aucun instrument actif, le champ devient une saisie libre : jamais de formulaire
+    impossible à remplir. La classe n'est plus demandée (un champ « class_name » envoyé est ignoré).
     """
 
     student_last_name = OneLineField(
@@ -93,7 +93,6 @@ class BookingForm(EmailTypoMixin, forms.Form):
         max_length=80,
         error_messages={"required": "Indiquez l'instrument de l'élève."},
     )
-    class_name = OneLineField(label="Classe", max_length=80, required=False)
     phone = forms.CharField(
         label="Téléphone",
         max_length=40,
@@ -106,7 +105,6 @@ class BookingForm(EmailTypoMixin, forms.Form):
         self._use_list_if_any(
             "instrument", Instrument, "Choisir un instrument", "Choisissez l'instrument de l'élève."
         )
-        self._use_list_if_any("class_name", SchoolClass, "Non précisée", "")
 
     def _use_list_if_any(self, field_name, model, blank_label, required_message):
         """Remplace un champ libre par une liste déroulante des valeurs actives, s'il y en a."""
@@ -133,8 +131,8 @@ class BookingForm(EmailTypoMixin, forms.Form):
         return check_person_name(self.cleaned_data["student_first_name"])
 
     def _free_text(self, name):
-        """Valeur d'un champ instrument ou classe ; en saisie libre (sans liste de l'administrateur), ni lien ni
-        coordonnées, car elle est recopiée dans les e-mails."""
+        """Valeur de l'instrument ; en saisie libre (sans liste de l'administrateur), ni lien ni coordonnées, car elle
+        est recopiée dans les e-mails."""
         value = self.cleaned_data.get(name, "")
         if isinstance(self.fields[name], OneLineField):
             check_no_contact_details(value)
@@ -142,9 +140,6 @@ class BookingForm(EmailTypoMixin, forms.Form):
 
     def clean_instrument(self):
         return self._free_text("instrument")
-
-    def clean_class_name(self):
-        return self._free_text("class_name")
 
     def clean_email(self):
         return clean_email_address(self.cleaned_data["email"], self.fields["email"].error_messages["invalid"])
@@ -193,7 +188,6 @@ class BookingForm(EmailTypoMixin, forms.Form):
             student_first_name=data["student_first_name"],
             email=data["email"],
             instrument=data["instrument"],
-            class_name=data.get("class_name", ""),
             phone=data.get("phone", ""),
         )
 

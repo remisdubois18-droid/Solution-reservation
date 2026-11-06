@@ -29,10 +29,7 @@
           {% include "staff/_field.html" with field=form.student_first_name %}
         </div>
         {% include "staff/_field.html" with field=form.email %}
-        <div class="form-grid">
-          {% include "staff/_field.html" with field=form.instrument %}
-          {% include "staff/_field.html" with field=form.class_name %}
-        </div>
+        {% include "staff/_field.html" with field=form.instrument %}
         {% include "staff/_field.html" with field=form.phone %}
         <div class="button-row end">
           <a class="button secondary" href="{{ back_url }}">Annuler la saisie</a>

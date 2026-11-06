@@ -105,7 +105,7 @@
                   {# Statut sur la première ligne, à côté de l'heure : visible même dans la case d'un rendez-vous de 30 minutes (l'heure de fin s'efface seulement si elle ne tient pas à côté, staff.css ; libellé court, le complet est dans title et aria-label). #}
                   <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status">{{ event.row.short_status_label|default:event.row.status_label }}</span></span>
                   <strong>{{ event.row.student_name }}</strong>
-                  <span>{{ event.row.instrument_class }}</span>
+                  <span>{{ event.row.instrument }}</span>
                   <span class="event-teacher">{{ event.row.teacher_name }}</span>
                 </a>
               {% endfor %}
@@ -123,7 +123,7 @@
                 <span class="agenda-list-time">{{ event.row.starts_at|local_time }}<small>{{ event.row.ends_at|local_time }}</small></span>
                 <span class="agenda-list-description">
                   <strong>{{ event.row.student_name }}</strong>
-                  <span>{{ event.row.instrument_class }}</span>
+                  <span>{{ event.row.instrument }}</span>
                   <span>{{ event.row.teacher_name }} · {{ event.row.duration }}&nbsp;min</span>
                 </span>
                 <span class="status-badge {{ event.row.status_key }}">{{ event.row.status_label }}</span>

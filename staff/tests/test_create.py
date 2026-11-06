@@ -4,7 +4,7 @@ import datetime as dt
 import uuid
 
 from core import timeutils
-from core.models import Booking, BookingEvent, Instrument, OutboundEmail, PersonalLink, SchoolClass, SiteSettings
+from core.models import Booking, BookingEvent, Instrument, OutboundEmail, PersonalLink, SiteSettings
 from core.tests.factories import next_weekday
 from staff.tests.helpers import ActionTestCase
 
@@ -21,7 +21,6 @@ class CreateTestCase(ActionTestCase):
             "student_first_name": "Camille",
             "email": "Famille.Dupont@example.fr",
             "instrument": "Piano",
-            "class_name": "Cycle 1",
             "phone": "06 12 34 56 78",
         }
         data.update(extra)
@@ -249,18 +248,28 @@ class CreatePostTests(CreateTestCase):
             self.assertContains(response, 'id="error-summary"')
         self.assertFalse(Booking.objects.exists())
 
-    def test_instrument_et_classe_pris_dans_les_listes_parametrees(self):
+    def test_instrument_pris_dans_la_liste_parametree(self):
         Instrument.objects.create(name="Piano")
         Instrument.objects.create(name="Violon")
-        SchoolClass.objects.create(name="Cycle 1")
+        Instrument.objects.create(name="Ocarina", active=False, retired=True)
         self.login(self.admin)
         response = self.client.get(self.url("staff:booking_create", prof=self.alice.pk, jour=self.day.isoformat()))
         self.assertContains(response, '<option value="Violon">')
+        self.assertNotContains(response, "Ocarina")
+        self.assertNotContains(response, "hors liste")  # nouveau rendez-vous : aucune valeur actuelle à garder
         response = self.submit(instrument="Trombone")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Choisissez une valeur dans la liste proposée")
-        response = self.submit(instrument="Piano", class_name="Cycle 1")
+        response = self.submit(instrument="Piano")
         self.assertEqual(response.status_code, 302)
+
+    def test_la_classe_n_est_plus_demandee(self):
+        self.login(self.admin)
+        response = self.client.get(self.url("staff:booking_create", prof=self.alice.pk, jour=self.day.isoformat()))
+        self.assertNotContains(response, 'name="class_name"')
+        self.assertNotContains(response, "Classe")
+        self.assertEqual(self.submit(class_name="Cycle 1").status_code, 302)  # une valeur envoyée est ignorée
+        self.assertEqual(Booking.objects.get(student_last_name="Dupont").class_name, "")
 
     def test_double_envoi_ne_cree_qu_un_rendez_vous(self):
         self.login(self.admin)

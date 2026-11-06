@@ -100,6 +100,11 @@ from administration.views_journal import (  # noqa: F401 (ancien chemin d'import
 )
 from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     LIST_KINDS,
+    RETIRED_KINDS,
+    RetiredList,
+    _next_position,
+    _put_back,
+    known_list,
     list_config,
     list_item_delete,
     list_item_edit,
@@ -107,6 +112,7 @@ from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     list_item_toggle,
     lists,
     lists_url,
+    shown_items,
     usage_counts,
 )
 from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)

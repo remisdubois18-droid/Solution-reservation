@@ -45,7 +45,6 @@ class Filters:
     last_day: dt.date
     teacher_ids: frozenset
     instruments: tuple = ()
-    classes: tuple = ()
     # Clés de statut (voir dimensions.STATUS_ORDER). Vide = tous les statuts sauf « Annulé ».
     statuses: tuple = ()
 
@@ -76,8 +75,6 @@ def filtered_bookings(filters, now, *, all_statuses=False):
     queryset = queryset.exclude(confirm_by__isnull=False, confirmed_at__isnull=True)
     if filters.instruments:
         queryset = queryset.filter(instrument__in=filters.instruments)
-    if filters.classes:
-        queryset = queryset.filter(class_name__in=filters.classes)
     if all_statuses:
         return queryset
     if filters.statuses:

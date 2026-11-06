@@ -97,9 +97,9 @@ rendez-vous » au lieu de « Réserver de nouveau » ou d'un autre créneau.
             <input type="hidden" name="reference" value="{{ summary.reference }}">
             <button type="submit" class="button">Réserver de nouveau ce créneau</button>
           </form>
-          <a class="button secondary" href="{{ availability_url }}"{% if state == "expired" %} data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}" data-prefill-class="{{ prefill.class_name }}"{% endif %}>Choisir un autre créneau</a>
+          <a class="button secondary" href="{{ availability_url }}"{% if state == "expired" %} data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}"{% endif %}>Choisir un autre créneau</a>
         {% else %}
-          <a class="button" href="{{ availability_url }}"{% if state == "expired" %} data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}" data-prefill-class="{{ prefill.class_name }}"{% endif %}>Choisir un créneau</a>
+          <a class="button" href="{{ availability_url }}"{% if state == "expired" %} data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}"{% endif %}>Choisir un créneau</a>
         {% endif %}
       </div>
     {% endif %}

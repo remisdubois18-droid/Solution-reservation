@@ -126,7 +126,6 @@ def unconfirmed_home(request, link):
             "student_last_name": booking.student_last_name,
             "student_first_name": booking.student_first_name,
             "instrument": booking.instrument,
-            "class_name": booking.class_name,
         },
     }
     return render(request, "personal/unconfirmed.html", context)

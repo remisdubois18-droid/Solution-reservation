@@ -13,7 +13,7 @@ class PagesTests(ReportsTestCase):
         response = self.get("home")
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        for slug in ("periode", "professeurs", "instruments", "classes", "presence", "annulations", "remplissage"):
+        for slug in ("periode", "professeurs", "instruments", "presence", "annulations", "remplissage"):
             self.assertIn(reverse("reports:report", args=[slug]), html)
         form = response.context["form"]
         today = dt.date.today()
@@ -22,7 +22,7 @@ class PagesTests(ReportsTestCase):
         self.assertEqual(form.cleaned_data["du"], today - dt.timedelta(days=29))
 
     def test_chaque_rapport_repond_et_enonce_sa_definition(self):
-        for slug in ("periode", "professeurs", "instruments", "classes", "presence", "annulations", "remplissage"):
+        for slug in ("periode", "professeurs", "instruments", "presence", "annulations", "remplissage"):
             response = self.report(slug)
             self.assertEqual(response.status_code, 200, slug)
             self.assertContains(response, "Ce que ce rapport compte")
@@ -65,12 +65,16 @@ class ChiffresTests(ReportsTestCase):
         # Les plus fréquents d'abord.
         self.assertEqual([row["label"] for row in table.rows][0], "Violon")
 
-    def test_par_classe(self):
-        rows, table = self.table_of(self.report("classes"))
-        self.assertEqual(
-            {label: row["total"] for label, row in rows.items()}, {"Cycle 1": 4, "Cycle 2": 2, "Non précisée": 4}
-        )
-        self.assertEqual(table.total["total"], 10)
+    def test_le_rapport_par_classe_n_existe_plus(self):
+        # La classe n'est plus demandée : l'ancienne adresse (favori) ramène à l'accueil, même période, avec un mot.
+        query = "du=2026-03-01&au=2026-03-31"
+        for name in ("reports:report", "reports:report_csv"):
+            response = self.client.get(f"{reverse(name, args=['classes'])}?{query}")
+            self.assertRedirects(response, f"{reverse('reports:home')}?{query}", fetch_redirect_response=False)
+        page = self.client.get(f"{reverse('reports:report', args=['classes'])}?{query}", follow=True)
+        self.assertContains(page, "n&#x27;existe plus")
+        self.assertNotContains(page, 'href="/gestion/rapports/classes/')
+        self.assertNotContains(self.client.get(reverse("reports:home")), "Par classe")
 
     def test_presence(self):
         response = self.report("presence")
@@ -102,7 +106,7 @@ class ChiffresTests(ReportsTestCase):
     def test_chiffres_coherents_entre_les_pages(self):
         """Même définition de « rendez-vous compté » partout : le total est identique dans tous les rapports."""
         totals = {}
-        for slug in ("periode", "professeurs", "instruments", "classes"):
+        for slug in ("periode", "professeurs", "instruments"):
             _, table = self.table_of(self.report(slug))
             totals[slug] = table.total["total"]
         self.assertEqual(set(totals.values()), {10}, totals)

@@ -54,7 +54,7 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
                   <th scope="row">{{ booking.reference }}</th>
                   <td class="cell-nowrap">{{ booking.starts_at|local_day }}<span class="cell-secondary">{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }}</span></td>
                   <td>{{ booking.teacher.display_name }}</td>
-                  <td>{{ booking.student_first_name }} {{ booking.student_last_name }}<span class="cell-secondary">{{ booking.instrument }}{% if booking.class_name %} · {{ booking.class_name }}{% endif %}</span></td>
+                  <td>{{ booking.student_first_name }} {{ booking.student_last_name }}<span class="cell-secondary">{{ booking.instrument }}</span></td>
                   <td class="contact-cell"><span class="break-anywhere">{{ booking.email }}</span>{% if booking.phone %}<span class="cell-secondary">{{ booking.phone }}</span>{% endif %}</td>
                   <td>{{ booking.display_status }}{% if booking in preview.upcoming %}<span class="cell-secondary">Sera annulé</span>{% endif %}</td>
                 </tr>

@@ -8,7 +8,7 @@ Nouvel horaire :{% elif event == "moved_in" %}Un rendez-vous a été déplacé d
 {% if event == "moved_out" %}Date : {{ previous_day_label|capfirst_fr }}
 Horaire : {{ previous_start_label }} – {{ previous_end_label }} ({{ booking.duration }} min){% else %}Date : {{ day_label|capfirst_fr }}
 Horaire : {{ start_label }} – {{ end_label }} ({{ booking.duration }} min){% endif %}
-Instrument : {{ booking.instrument }}{% if booking.class_name %} · Classe : {{ booking.class_name }}{% endif %}
+Instrument : {{ booking.instrument }}
 Référence : {{ booking.reference }}
 
 Agenda : {{ site_url }}{% url 'staff:agenda' %}

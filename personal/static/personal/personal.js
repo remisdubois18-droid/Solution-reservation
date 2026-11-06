@@ -16,7 +16,7 @@
 
   var PREFILL = {
     email: 'data-prefill-email', phone: 'data-prefill-phone', student_last_name: 'data-prefill-last-name',
-    student_first_name: 'data-prefill-first-name', instrument: 'data-prefill-instrument', class_name: 'data-prefill-class'
+    student_first_name: 'data-prefill-first-name', instrument: 'data-prefill-instrument'
   };
   document.querySelectorAll('a[data-prefill-email]').forEach(function (link) {
     link.addEventListener('click', function () {

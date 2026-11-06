@@ -214,8 +214,8 @@ class FamilyFormTests(PublicTestCase):
         self.assertEqual(Booking.objects.get().student_last_name, "Dupont/Martin")
 
     def test_la_liste_de_l_administrateur_n_est_pas_soumise_a_la_regle_libre(self):
-        self.use_lists(instruments=("Piano", "Cor 3 pistons"), classes=("2C1",))
-        response = self.post_booking(instrument="Cor 3 pistons", class_name="2C1")
+        self.use_lists(instruments=("Piano", "Cor 3 pistons"))
+        response = self.post_booking(instrument="Cor 3 pistons")
         self.assertEqual(response.status_code, 302)
 
     def test_adresse_mal_tapee_signalee_puis_gardee_si_la_famille_le_confirme(self):
@@ -241,7 +241,7 @@ class FamilyFormTests(PublicTestCase):
         """Toute valeur acceptée par le formulaire des familles passe le formulaire des agents."""
         values = {
             "student_last_name": "N'Diaye-Lefèvre", "student_first_name": "Zoë", "instrument": "Piano",
-            "class_name": "2C1", "email": "parent@gmial.con", "phone": "-06 12 34 56 78",
+            "email": "parent@gmial.con", "phone": "-06 12 34 56 78",
         }
         family = BookingForm({**values, "email_confirmed": "1"})
         self.assertTrue(family.is_valid(), family.errors)

@@ -20,7 +20,6 @@
         <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
         <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
         <div><dt>Instrument</dt><dd>{{ booking.instrument }}</dd></div>
-        <div><dt>Classe</dt><dd>{{ booking.class_name|default:"Non précisée" }}</dd></div>
       </dl>
       <hr class="summary-divider">
       <p class="subtle">Conservez cet e-mail&nbsp;: votre lien personnel permet de consulter, déplacer ou annuler ce rendez-vous{% if site.family_cutoff_hours %}, jusqu'à {{ site.family_cutoff_hours }} heure{{ site.family_cutoff_hours|pluralize }} avant le début{% endif %}.</p>

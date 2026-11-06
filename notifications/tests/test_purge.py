@@ -186,6 +186,21 @@ class AnonymizationTests(PurgeTestCase):
         self.assertEqual(statistics(), before)
         self.assertEqual(Booking.objects.filter(anonymized_at__isnull=False).count(), 4)
 
+    def test_instrument_supprime_ou_renomme_garde_aux_statistiques(self):
+        # L'administrateur a supprimé « Violon » (utilisé : il reste, retiré de la liste) et renommé « Piano » en
+        # « Piano classique » (l'ancien libellé reste, retiré) : les rendez-vous gardent leur instrument.
+        Instrument.objects.create(name="Violon", active=False, retired=True)
+        Instrument.objects.create(name="Piano", active=False, retired=True)
+        Instrument.objects.create(name="Piano classique")
+        violon = self.ended(13, instrument="Violon")
+        piano = self.ended(14, instrument="piano")
+        libre = self.ended(15, instrument="Ocarina de M. Durand")  # jamais dans la liste : texte libre
+        services.purge_old_data(now=NOW)
+        for booking, expected in ((violon, "Violon"), (piano, "piano"), (libre, services.UNKNOWN_VALUE)):
+            booking.refresh_from_db()
+            self.assertIsNotNone(booking.anonymized_at)
+            self.assertEqual(booking.instrument, expected)
+
     def test_seuls_les_rendez_vous_assez_anciens_sont_anonymises(self):
         old = self.ended(13)
         recent = self.ended(11)

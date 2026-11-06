@@ -297,13 +297,29 @@ class ModifyBookingTests(TestCase):
             booking_id=self.booking.pk,
             expected_version=1,
             actor=self.staff,
-            changes={"instrument": "Alto", "class_name": "Cycle 2"},
+            changes={"instrument": "Alto", "student_first_name": "Camilla"},
             allow_contacts=False,
         )
         self.assertEqual(diff["instrument"], ["Piano", "Alto"])
         self.assertEqual(booking.version, 2)
         event = booking.events.filter(action="updated").get()
-        self.assertEqual(event.changes["class_name"], ["Cycle 1", "Cycle 2"])
+        self.assertEqual(event.changes["student_first_name"], ["Camille", "Camilla"])
+
+    def test_la_classe_n_est_plus_enregistree_ni_modifiable(self):
+        # STUDENT passe encore une classe (cinquième position) : elle est ignorée, le téléphone reste à sa place.
+        self.assertEqual((self.booking.class_name, self.booking.phone), ("", "0600000000"))
+        created = self.booking.events.get(action="created")
+        self.assertNotIn("class_name", created.changes)
+        with self.assertRaises(BookingError):
+            update_booking(
+                booking_id=self.booking.pk,
+                expected_version=1,
+                actor=self.staff,
+                changes={"class_name": "Cycle 2"},
+                allow_contacts=True,
+            )
+        self.booking.refresh_from_db()
+        self.assertEqual((self.booking.class_name, self.booking.version), ("", 1))
 
     def test_modification_sans_changement(self):
         booking, diff = update_booking(

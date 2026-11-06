@@ -147,7 +147,8 @@ class MentionDuFormulaireTests(PublicTestCase):
         note = html.index("Vos données personnelles.")
         self.assertLess(note, html.index("Confirmer la réservation"))
         text = unescape(re.sub(r"\s+", " ", html))
-        self.assertIn("le professeur peut recevoir par e-mail le nom, le prénom, l'instrument et la classe", text)
+        self.assertIn("le professeur peut recevoir par e-mail le nom, le prénom et l'instrument de l'élève", text)
+        self.assertNotIn("classe", text)
         self.assertNotIn("délégué à la protection des données (", text)
         self.site.dpo_contact = "dpo@montlucon.fr"
         self.site.save()

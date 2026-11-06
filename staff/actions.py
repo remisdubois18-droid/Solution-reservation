@@ -75,7 +75,6 @@ def edit_initial(booking, with_contacts):
         "student_last_name": booking.student_last_name,
         "student_first_name": booking.student_first_name,
         "instrument": booking.instrument,
-        "class_name": booking.class_name,
         "version": booking.version,
     }
     if with_contacts:
@@ -96,7 +95,7 @@ def booking_edit(request, pk):
         return redirect(detail_url(booking.pk, next_url))
 
     allow_contacts = can_edit_contacts(request.user, booking)
-    current = {"instrument": booking.instrument, "class_name": booking.class_name}
+    current = {"instrument": booking.instrument}
     status = 200
 
     if request.method == "POST":
@@ -537,7 +536,6 @@ def booking_create(request):
                 student_first_name=values["student_first_name"],
                 email=values["email"],
                 instrument=values["instrument"],
-                class_name=values.get("class_name", ""),
                 phone=values.get("phone", ""),
             )
             try:

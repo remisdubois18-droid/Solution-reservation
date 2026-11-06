@@ -13,7 +13,7 @@ from django import forms
 from django.core.validators import MaxValueValidator, MinValueValidator
 
 from core.forms import AccessibleFormMixin as BaseAccessibleFormMixin
-from core.models import Booking, Instrument, SavedReport, SchoolClass, Teacher
+from core.models import Booking, Instrument, SavedReport, Teacher
 from reports import builder, dimensions, periods
 from reports.standard import GROUPINGS
 
@@ -166,12 +166,6 @@ class BuilderForm(AccessibleFormMixin, forms.Form):
         widget=forms.CheckboxSelectMultiple,
         help_text="Sans choix\u00a0: tous les instruments.",
     )
-    classes = forms.MultipleChoiceField(
-        label="Classes",
-        required=False,
-        widget=forms.CheckboxSelectMultiple,
-        help_text="Sans choix\u00a0: toutes les classes.",
-    )
     statuts = forms.MultipleChoiceField(
         label="Statuts",
         required=False,
@@ -183,32 +177,27 @@ class BuilderForm(AccessibleFormMixin, forms.Form):
     sens = forms.ChoiceField(label="Ordre", choices=list(builder.DIRECTIONS.items()))
 
     # Noms de champs de l'adresse : permet de savoir si l'adresse contient un choix du générateur.
+    # « classes » : ancien filtre (la classe n'est plus demandée), reconnu pour qu'une adresse d'avant s'ouvre encore.
     PARAMETERS = (
         "dim1", "dim2", "mesure", "periode", "du", "au", "profs", "instruments", "classes", "statuts", "tri", "sens"
     )
 
     def __init__(self, data=None, *, teacher_ids, initial=None):
+        data, self.retired_notes = _without_class(data)
         super().__init__(data, initial=initial)
         self.teacher_ids = frozenset(teacher_ids)
         self.config = None
         self.fields["dim1"].choices = [(key, d.label) for key, d in builder.DIMENSIONS.items()]
         self.fields["dim2"].choices = [("", "Aucun")] + self.fields["dim1"].choices
         self.fields["profs"].choices = visible_teacher_choices(self.teacher_ids)
-        instruments, classes = self._known_texts()
-        self.fields["instruments"].choices = _text_choices(instruments)
-        self.fields["classes"].choices = _text_choices(classes)
+        self.fields["instruments"].choices = _text_choices(self._known_instruments())
 
-    def _known_texts(self):
-        """Instruments et classes proposés : ceux des listes paramétrables et ceux déjà utilisés dans le périmètre."""
+    def _known_instruments(self):
+        """Instruments proposés : ceux de la liste de l'administrateur et ceux déjà utilisés dans le périmètre."""
         used = Booking.objects.filter(teacher_id__in=self.teacher_ids).order_by()
         instruments = set(Instrument.objects.values_list("name", flat=True))
         instruments |= set(used.values_list("instrument", flat=True).distinct())
-        classes = set(SchoolClass.objects.values_list("name", flat=True))
-        classes |= set(used.values_list("class_name", flat=True).distinct())
-        return (
-            sorted((i for i in instruments if i), key=dimensions.collation_key),
-            sorted((c for c in classes if c), key=dimensions.collation_key),
-        )
+        return sorted((i for i in instruments if i), key=dimensions.collation_key)
 
     def clean(self):
         cleaned = super().clean()
@@ -230,7 +219,6 @@ class BuilderForm(AccessibleFormMixin, forms.Form):
             "filters": {
                 "teachers": [int(value) for value in cleaned["profs"]],
                 "instruments": list(cleaned["instruments"]),
-                "classes": list(cleaned["classes"]),
                 "statuses": list(cleaned["statuts"]),
             },
             "sort": cleaned["tri"],
@@ -241,6 +229,34 @@ class BuilderForm(AccessibleFormMixin, forms.Form):
         except builder.ConfigError as error:
             self.add_error(CONFIG_TO_FIELD.get(error.field), error.message)
         return cleaned
+
+
+def _without_class(data):
+    """Adresse d'un aperçu d'avant (favori) qui regroupait par classe ou filtrait sur les classes.
+
+    Renvoie (données sans ces choix, phrases qui le disent). Mêmes règles que builder.retire_class pour un rapport
+    enregistré : sans regroupement restant, le rapport est regroupé par mois.
+    """
+    if data is None or not hasattr(data, "getlist"):
+        return data, []
+    dims = [data.get("dim1", ""), data.get("dim2", "")]
+    removed = [name for name in data.getlist(builder.RETIRED_FILTER) if name]
+    if builder.RETIRED_DIMENSION not in dims and builder.RETIRED_FILTER not in data:
+        return data, []
+    data = data.copy()
+    notes = []
+    if builder.RETIRED_DIMENSION in dims:
+        kept = [key for key in dims if key and key != builder.RETIRED_DIMENSION] or list(
+            builder.DEFAULT_CONFIG["dimensions"]
+        )
+        data["dim1"] = kept[0]
+        data["dim2"] = kept[1] if len(kept) > 1 else ""
+        notes.append(builder.retired_grouping_note(kept))
+    if builder.RETIRED_FILTER in data:
+        data.pop(builder.RETIRED_FILTER)
+        if removed:
+            notes.append(builder.retired_filter_note(removed))
+    return data, notes
 
 
 def config_to_data(config):
@@ -255,7 +271,6 @@ def config_to_data(config):
         "au": period.get("to", ""),
         "profs": [str(i) for i in config["filters"]["teachers"]],
         "instruments": list(config["filters"]["instruments"]),
-        "classes": list(config["filters"]["classes"]),
         "statuts": list(config["filters"]["statuses"]),
         "tri": config["sort"],
         "sens": config["direction"],

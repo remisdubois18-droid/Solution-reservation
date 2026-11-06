@@ -10,7 +10,7 @@ from core import timeutils
 from core.models import Booking
 from reports.tests.helpers import ReportsTestCase, url
 
-SLUGS = ("periode", "professeurs", "instruments", "classes", "presence", "annulations", "remplissage")
+SLUGS = ("periode", "professeurs", "instruments", "presence", "annulations", "remplissage")
 INSTRUMENTS = ["Violon", "Piano", "Flûte", "Guitare", "Chant"]
 STATUSES = ["attended", "attended", "absent", "cancelled", "confirmed"]
 

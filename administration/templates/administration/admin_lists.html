@@ -6,7 +6,7 @@
       <section class="list-section" id="liste-{{ section.kind }}" aria-labelledby="titre-{{ section.kind }}">
         <div class="view-title">
           <div>
-            <h2 id="titre-{{ section.kind }}">{{ section.title }}</h2>
+            <h2 id="titre-{{ section.kind }}">Liste des {{ section.title|lower }}</h2>
             <p>{{ section.intro }}</p>
           </div>
         </div>
@@ -53,9 +53,7 @@
                               <button class="button secondary small-button" type="submit">Réactiver<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></button>
                             {% endif %}
                           </form>
-                          {% if not row.used %}
-                            <a class="button danger-quiet small-button" href="{% url 'administration:list_item_delete' kind=section.kind pk=row.item.pk %}">Supprimer<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></a>
-                          {% endif %}
+                          <a class="button danger-quiet small-button" href="{% url 'administration:list_item_delete' kind=section.kind pk=row.item.pk %}">Supprimer<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></a>
                         </div>
                       </td>
                     </tr>

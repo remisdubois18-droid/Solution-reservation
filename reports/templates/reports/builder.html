@@ -10,6 +10,9 @@
 {% endblock %}
 {% block report_content %}
   {% include "reports/_error_summary.html" %}
+  {% for note in retired_notes %}
+    <div class="inline-notice" role="note">{{ note }}{% if retired_update_hint %} Pour ne plus voir ce message, cliquez sur «&nbsp;Mettre à jour ce rapport&nbsp;» plus bas.{% endif %}</div>
+  {% endfor %}
 
   <form method="get" action="{% if saved %}{% url 'reports:saved_open' saved.pk %}{% else %}{% url 'reports:builder' %}{% endif %}" class="panel panel-padded builder-form" aria-labelledby="builder-title">
     <h2 id="builder-title">Composer le rapport</h2>
@@ -36,7 +39,6 @@
       <h3 id="group-filters">3. Quels rendez-vous retenir&nbsp;?</h3>
       {% include "reports/_field.html" with field=form.profs %}
       {% include "reports/_field.html" with field=form.instruments %}
-      {% include "reports/_field.html" with field=form.classes %}
       {% include "reports/_field.html" with field=form.statuts %}
     </section>
 

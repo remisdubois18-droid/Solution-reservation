@@ -467,6 +467,15 @@ class ExtraitTests(RgpdTestCase):
         self.assertEqual(len(data["rendez_vous"]), 2)
         self.assertEqual(data["rendez_vous"][0]["email"], EMAIL)
 
+    def test_la_classe_d_un_ancien_rendez_vous_reste_dans_l_extrait(self):
+        # Donnée encore conservée : elle figure dans l'extrait (droit d'accès), seulement quand elle existe.
+        Booking.objects.filter(pk=self.past.pk).update(class_name="Cycle 2")
+        response = self.extract()
+        self.assertContains(response, "<dt>Classe</dt><dd>Cycle 2</dd>", count=1, html=True)
+        self.assertNotContains(response, "non renseignée")
+        data = json.loads(self.extract(output="json").content)
+        self.assertEqual(sorted(item["classe"] for item in data["rendez_vous"]), ["", "Cycle 2"])
+
     def test_extrait_journalise(self):
         self.extract()
         self.assertTrue(DataAccessLog.objects.filter(kind=DataAccessLog.Kind.ACCESS_EXTRACT).exists())

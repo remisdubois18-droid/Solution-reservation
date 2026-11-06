@@ -92,6 +92,12 @@ LIST_FIELDS = [
     ("active", "active", "Actif"),
     ("position", "position", "Ordre"),
 ]
+# Instruments : une colonne de plus, à la fin (format inchangé). Un instrument « supprimé » de la page alors que des
+# rendez-vous l'utilisent, ou l'ancien libellé d'un instrument renommé, reste en base, retiré de la liste.
+INSTRUMENT_FIELDS = [
+    *LIST_FIELDS,
+    ("retired", "retired", "Retiré de la liste (gardé pour les anciens rendez-vous)"),
+]
 # Comptes des agents : AUCUN mot de passe, AUCUN secret TOTP (ces champs ne sont jamais demandés à la base).
 # Annuaire : seul le mode de connexion (auth_source) est exporté. L'identifiant de l'entrée dans l'annuaire
 # (external_id) et les compteurs d'annuaire (ldap_failures, ldap_locked_until) ne le sont jamais
@@ -140,7 +146,8 @@ BOOKING_FIELDS = [
     ("student_last_name", "student_last_name", "Nom de l'élève"),
     ("student_first_name", "student_first_name", "Prénom de l'élève"),
     ("instrument", "instrument", "Instrument"),
-    ("class_name", "class_name", "Classe"),
+    # La classe n'est plus demandée : la colonne garde les valeurs saisies pour les anciens rendez-vous.
+    ("class_name", "class_name", "Classe (n'est plus demandée)"),
     ("email", "email", "E-mail de contact"),
     ("phone", "phone", "Téléphone"),
     ("version", "version", "Version"),
@@ -223,7 +230,7 @@ CSV_FILES_BY_KEY = [(key, filename) for filename, key in CSV_FILES]
 
 LABELS = {
     "teachers": TEACHER_FIELDS,
-    "instruments": LIST_FIELDS,
+    "instruments": INSTRUMENT_FIELDS,
     "classes": LIST_FIELDS,
     "staff_accounts": STAFF_FIELDS,
     "weekly_availabilities": WEEKLY_FIELDS,
@@ -247,6 +254,8 @@ README_TEXT = (
     "Comptes supprimés\u00a0: une case vide dans «\u00a0Créé par (compte)\u00a0» (ouvertures-et-fermetures.csv) ou "
     "dans «\u00a0Compte de l'auteur\u00a0» (historique.csv, quand l'auteur vaut staff) désigne un compte d'agent "
     "supprimé depuis. Dans l'historique, le nom de l'auteur reste dans la colonne «\u00a0Nom de l'auteur\u00a0».\r\n"
+    "Classe\u00a0: elle n'est plus demandée lors de la réservation. La colonne «\u00a0Classe (n'est plus demandée)"
+    "\u00a0» de rendez-vous.csv et le fichier classes.csv gardent les valeurs saisies pour les anciens rendez-vous.\r\n"
 )
 
 
@@ -290,7 +299,7 @@ def _staff_rows():
 # Listes de l'export, dans l'ordre du document : (clé JSON, modèle, champs). Les comptes des agents ont leur fonction.
 SECTIONS = [
     ("teachers", Teacher, TEACHER_FIELDS),
-    ("instruments", Instrument, LIST_FIELDS),
+    ("instruments", Instrument, INSTRUMENT_FIELDS),
     ("classes", SchoolClass, LIST_FIELDS),
     ("staff_accounts", StaffUser, STAFF_FIELDS),
     ("weekly_availabilities", WeeklyAvailability, WEEKLY_FIELDS),

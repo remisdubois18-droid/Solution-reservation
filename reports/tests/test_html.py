@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 from core.models import SavedReport
 from reports.tests.helpers import ReportsTestCase, Role, make_user, url
 
-SLUGS = ("periode", "professeurs", "instruments", "classes", "presence", "annulations", "remplissage")
+SLUGS = ("periode", "professeurs", "instruments", "presence", "annulations", "remplissage")
 BUILDER = {"dim1": "month", "dim2": "teacher", "mesure": "count", "periode": "custom", "du": "2026-03-01",
            "au": "2026-04-30", "tri": "dimension", "sens": "asc"}
 

@@ -1,7 +1,7 @@
 """Modifier un rendez-vous (staff:booking_edit) : champs, coordonnées, droits, conflits (EF-13)."""
 
-from core.models import Booking, BookingEvent, OutboundEmail, StaffUser
-from core.services.booking import Actor, update_booking
+from core.models import Booking, BookingEvent, Instrument, OutboundEmail, StaffUser
+from core.services.booking import Actor, BookingError, update_booking
 from core.tests.factories import make_user
 from staff.tests.helpers import FAMILY_EMAIL, FAMILY_PHONE, ActionTestCase, version_of
 
@@ -9,14 +9,13 @@ NEW_VALUES = {
     "student_last_name": "Durand",
     "student_first_name": "Camille",
     "instrument": "Piano",
-    "class_name": "Cycle 2",
 }
 
 
 class EditFormTests(ActionTestCase):
     def setUp(self):
         super().setUp()
-        self.b = self.future_booking(instrument="Violon", class_name="Cycle 1")
+        self.b = self.future_booking(instrument="Violon", class_name="Cycle 1")  # ancienne valeur de classe
 
     def get(self, user, booking=None):
         self.login(user)
@@ -61,20 +60,35 @@ class EditFormTests(ActionTestCase):
         self.assertContains(response, "(obligatoire)")
         self.assertContains(response, "(facultatif)")
 
+    def test_la_classe_n_est_plus_demandee(self):
+        response = self.get(self.admin)
+        self.assertNotContains(response, 'name="class_name"')
+        self.assertNotContains(response, "Classe")
+        self.assertNotContains(response, "Cycle 1")
+
+    def test_instrument_hors_liste_garde_tel_quel(self):
+        # Ancien rendez-vous saisi librement (« ocarina ») : il reste proposé, marqué, et déjà choisi.
+        Instrument.objects.create(name="Piano", position=1)
+        Instrument.objects.create(name="Violon", position=2)
+        old = self.future_booking(self.alice, instrument="ocarina", hour=16)
+        response = self.get(self.admin, old)
+        self.assertContains(response, '<select name="instrument"')
+        self.assertContains(response, '<option value="ocarina" selected>ocarina (hors liste)</option>', html=True)
+        self.assertContains(response, '<option value="Piano">Piano</option>', html=True)
+
 
 class EditPostTests(ActionTestCase):
     def setUp(self):
         super().setUp()
-        self.b = self.future_booking(instrument="Violon", class_name="Cycle 1")
+        self.b = self.future_booking(instrument="Violon", class_name="Cycle 1")  # ancienne valeur de classe
 
     def test_modification_des_informations_de_l_eleve(self):
         self.login(self.prof_alice)
         response = self.post("staff:booking_edit", self.b, email=FAMILY_EMAIL, phone=FAMILY_PHONE, **NEW_VALUES)
         self.assertRedirects(response, self.detail_url(self.b), fetch_redirect_response=False)
         b = self.refresh(self.b)
-        self.assertEqual(
-            (b.student_last_name, b.student_first_name, b.instrument, b.class_name), tuple(NEW_VALUES.values())
-        )
+        self.assertEqual((b.student_last_name, b.student_first_name, b.instrument), tuple(NEW_VALUES.values()))
+        self.assertEqual(b.class_name, "Cycle 1")  # l'ancienne classe n'est ni modifiée ni effacée
         self.assertEqual(b.version, 2)
         event = b.events.get(action=BookingEvent.Action.UPDATED)
         self.assertEqual(event.actor, self.prof_alice)
@@ -108,7 +122,6 @@ class EditPostTests(ActionTestCase):
             student_last_name="Martin",
             student_first_name="Léa",
             instrument="Violon",
-            class_name="Cycle 1",
             email=FAMILY_EMAIL,
             phone=FAMILY_PHONE,
         )
@@ -137,7 +150,6 @@ class EditPostTests(ActionTestCase):
             student_last_name="",
             student_first_name="Camille",
             instrument="Piano",
-            class_name="",
             email="pas-un-mail",
             phone="abc",
         )
@@ -188,12 +200,12 @@ class EditConflictTests(ActionTestCase):
     def test_modification_concurrente_detectee_sans_ecrasement(self):
         page = self.client.get(self.url("staff:booking_edit", self.b.pk))
         shown_version = version_of(page)
-        # Entre-temps, un collègue corrige la classe.
+        # Entre-temps, un collègue corrige l'instrument.
         update_booking(
             booking_id=self.b.pk,
             expected_version=shown_version,
             actor=Actor.staff(self.manager),
-            changes={"class_name": "Cycle 3"},
+            changes={"instrument": "Alto"},
             allow_contacts=True,
         )
         before = self.snapshot(self.b)
@@ -206,7 +218,7 @@ class EditConflictTests(ActionTestCase):
         self.assertContains(response, 'value="Durand"', status_code=409)  # la saisie reste à l'écran
         self.assertEqual(version_of(response), shown_version)  # la version périmée n'est pas « rafraîchie »
         self.assertUnchanged(self.b, before)
-        self.assertEqual(self.refresh(self.b).class_name, "Cycle 3")
+        self.assertEqual(self.refresh(self.b).instrument, "Alto")
 
     def test_version_absente_ou_invalide(self):
         before = self.snapshot(self.b)
@@ -292,3 +304,62 @@ class EditRightsTests(ActionTestCase):
         event = SecurityEvent.objects.get(kind="staff_booking_updated")
         self.assertEqual(event.detail["booking"], self.b.pk)
         self.assertNotIn("Durand", str(event.detail))  # pas de donnée personnelle dans le journal
+
+
+class EditInstrumentAndClassTests(ActionTestCase):
+    """La classe n'est plus modifiable ; un instrument hors de la liste reste modifiable sans être changé."""
+
+    def setUp(self):
+        super().setUp()
+        Instrument.objects.create(name="Piano", position=1)
+        Instrument.objects.create(name="Violon", position=2)
+        self.login(self.admin)
+
+    def test_la_classe_n_est_plus_modifiable_par_le_service(self):
+        b = self.future_booking(class_name="Cycle 1")
+        with self.assertRaises(BookingError):
+            update_booking(
+                booking_id=b.pk,
+                expected_version=b.version,
+                actor=Actor.staff(self.admin),
+                changes={"class_name": "Cycle 3"},
+                allow_contacts=True,
+            )
+        self.assertEqual(self.refresh(b).class_name, "Cycle 1")
+
+    def test_une_classe_envoyee_par_le_formulaire_est_ignoree(self):
+        b = self.future_booking(class_name="Cycle 1")
+        values = dict(NEW_VALUES, class_name="Cycle 3", email=FAMILY_EMAIL, phone=FAMILY_PHONE)
+        response = self.post("staff:booking_edit", b, **values)
+        self.assertEqual(response.status_code, 302)
+        b = self.refresh(b)
+        self.assertEqual((b.student_last_name, b.class_name), ("Durand", "Cycle 1"))
+        self.assertNotIn("class_name", b.events.get(action=BookingEvent.Action.UPDATED).changes)
+
+    def test_corriger_le_nom_sans_changer_un_instrument_hors_liste(self):
+        b = self.future_booking(instrument="ocarina")
+        values = dict(NEW_VALUES, instrument="ocarina", email=FAMILY_EMAIL, phone=FAMILY_PHONE)
+        response = self.post("staff:booking_edit", b, **values)
+        self.assertRedirects(response, self.detail_url(b), fetch_redirect_response=False)
+        b = self.refresh(b)
+        self.assertEqual((b.student_last_name, b.instrument), ("Durand", "ocarina"))
+        changes = b.events.get(action=BookingEvent.Action.UPDATED).changes
+        self.assertEqual(set(changes), {"student_last_name", "student_first_name"})  # l'instrument n'a pas bougé
+
+    def test_un_instrument_hors_liste_ne_s_invente_pas(self):
+        # Seule la valeur actuelle du rendez-vous est acceptée en plus de la liste : pas un autre texte libre.
+        b = self.future_booking(instrument="ocarina")
+        before = self.snapshot(b)
+        values = dict(NEW_VALUES, instrument="Guitare", email=FAMILY_EMAIL, phone=FAMILY_PHONE)
+        response = self.post("staff:booking_edit", b, **values)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choisissez une valeur dans la liste proposée.")
+        self.assertUnchanged(b, before)
+
+    def test_passer_d_un_instrument_hors_liste_a_un_instrument_de_la_liste(self):
+        b = self.future_booking(instrument="ocarina")
+        values = dict(NEW_VALUES, instrument="Violon", email=FAMILY_EMAIL, phone=FAMILY_PHONE)
+        self.post("staff:booking_edit", b, **values)
+        self.assertEqual(self.refresh(b).instrument, "Violon")
+        # L'ancienne valeur n'est plus proposée ensuite : elle n'est ni dans la liste ni sur le rendez-vous.
+        self.assertNotContains(self.client.get(self.url("staff:booking_edit", b.pk)), "ocarina")

@@ -152,14 +152,15 @@ def safe_color(value):
     return value if re.fullmatch(r"#[0-9a-fA-F]{6}", value or "") else DEFAULT_COLOR
 
 
-def move_item(model, pk, direction):
+def move_item(model, pk, direction, queryset=None):
     """Échange un élément avec son voisin (« up » ou « down »), puis renumérote 1, 2, 3…
 
     Renuméroter évite les égalités de position (plusieurs éléments à 0 au départ), qui rendraient
-    l'ordre imprévisible. Fonctionne pour les professeurs, les instruments et les classes.
+    l'ordre imprévisible. Fonctionne pour les professeurs et les instruments. `queryset` : les éléments affichés,
+    quand la page en cache certains (instruments retirés de la liste) ; sans lui, tous les éléments du modèle.
     """
     with transaction.atomic():
-        items = list(model.objects.select_for_update())
+        items = list((queryset if queryset is not None else model.objects.all()).select_for_update())
         ids = [item.pk for item in items]
         if pk not in ids:
             raise Http404

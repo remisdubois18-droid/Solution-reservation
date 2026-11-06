@@ -141,9 +141,10 @@ class CsvDonneesSaisiesTests(ReportsTestCase):
         text = self.report_csv("professeurs").content.decode("utf-8-sig")
         self.assertIn("'+cmd", text)
 
-    def test_classe_commencant_par_un_arobase(self):
-        book(self.alice, "2026-03-17", "14:00", class_name="@SUM(1+1)")
-        labels = [line[0] for line in csv_lines(self.report_csv("classes"))]
+    def test_instrument_commencant_par_un_arobase(self):
+        # Ancien instrument saisi librement (avant la liste) : la protection contre les formules s'applique.
+        book(self.alice, "2026-03-17", "14:00", instrument="@SUM(1+1)")
+        labels = [line[0] for line in csv_lines(self.report_csv("instruments"))]
         self.assertIn("'@SUM(1+1)", labels)
 
     def test_le_filtre_du_generateur_sert_aussi_de_titre_sans_danger(self):

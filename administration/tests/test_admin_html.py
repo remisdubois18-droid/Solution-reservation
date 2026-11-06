@@ -84,7 +84,7 @@ class PageQualityTests(AdminTestCase):
             ("embed", "Intégration"),
             ("mail", "E-mails"),
             ("security", "Journal de sécurité"),
-            ("lists", "Instruments et classes"),
+            ("lists", "Instruments"),
         ):
             with self.subTest(page=name):
                 html = self.client.get(url(name)).content.decode()

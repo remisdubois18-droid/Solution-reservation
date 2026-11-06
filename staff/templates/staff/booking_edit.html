@@ -14,10 +14,7 @@
       {% include "staff/_field.html" with field=form.student_last_name %}
       {% include "staff/_field.html" with field=form.student_first_name %}
     </div>
-    <div class="form-grid">
-      {% include "staff/_field.html" with field=form.instrument %}
-      {% include "staff/_field.html" with field=form.class_name %}
-    </div>
+    {% include "staff/_field.html" with field=form.instrument %}
     {% if allow_contacts %}
       <div class="form-grid">
         {% include "staff/_field.html" with field=form.email %}

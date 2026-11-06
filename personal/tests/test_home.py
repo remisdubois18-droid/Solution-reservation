@@ -80,16 +80,19 @@ class HomeContentTests(PersonalTestCase):
             "14:00 – 14:30",
             "30&nbsp;minutes",
             "Violon",
-            "Cycle 1",
             self.booking.reference,
             "Confirmé",
             timeutils.format_day(timeutils.to_local(self.start).date()).capitalize(),
         ):
             self.assertContains(response, expected)
 
-    def test_classe_non_precisee(self):
-        Booking.objects.filter(pk=self.booking.pk).update(class_name="")
-        self.assertContains(self.client.get(reverse("personal:home")), "Non précisée")
+    def test_la_classe_n_est_plus_affichee(self):
+        # Le rendez-vous de test garde une ancienne classe (« Cycle 1 ») : elle n'apparaît plus à la famille.
+        self.assertEqual(Booking.objects.get(pk=self.booking.pk).class_name, "Cycle 1")
+        response = self.client.get(reverse("personal:home"))
+        self.assertNotContains(response, "Cycle 1")
+        self.assertNotContains(response, "Classe")
+        self.assertNotContains(response, "Non précisée")
 
     def test_email_masque_et_telephone_absent(self):
         response = self.client.get(reverse("personal:home"))

@@ -14,7 +14,7 @@
 
   var KEY = 'rendevo-saisie';
   var MAX_AGE_MS = 10 * 60 * 1000;
-  var FIELDS = ['student_last_name', 'student_first_name', 'email', 'instrument', 'class_name', 'phone'];
+  var FIELDS = ['student_last_name', 'student_first_name', 'email', 'instrument', 'phone'];
 
   function read() {
     try {
@@ -40,9 +40,22 @@
     try { window.sessionStorage.removeItem(KEY); } catch (error) { /* rien à faire */ }
   }
 
-  function canTake(element, value) {
-    if (element.tagName !== 'SELECT') return true;
-    return Array.prototype.some.call(element.options, function (option) { return option.value === value; });
+  // Forme de comparaison d'un libellé : sans accents, sans majuscules, espaces réduites (« piano » = « Piano »).
+  function comparable(text) {
+    return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  // Valeur à mettre dans le champ, ou null. Une liste déroulante ne prend qu'une valeur qu'elle propose : la même, ou
+  // à défaut la même écrite autrement (instrument d'un ancien rendez-vous saisi en texte libre, « piano »).
+  function valueFor(element, value) {
+    if (element.tagName !== 'SELECT') return value;
+    var options = Array.prototype.slice.call(element.options);
+    var same = options.filter(function (option) { return option.value === value; })[0];
+    if (same) return same.value;
+    var alike = options.filter(function (option) {
+      return option.value && comparable(option.value) === comparable(value);
+    })[0];
+    return alike ? alike.value : null;
   }
 
   // Toute page du parcours : une saisie trop ancienne est effacée, même sans formulaire sur la page.
@@ -57,7 +70,8 @@
         var element = form.elements[name];
         var value = saved[name];
         if (!element || typeof value !== 'string' || !value || element.value) return;
-        if (canTake(element, value)) element.value = value;
+        var accepted = valueFor(element, value);
+        if (accepted !== null) element.value = accepted;
       });
     }
     var remember = function () {
@@ -76,7 +90,7 @@
   // coordonnées ; « Réserver de nouveau » (délai de confirmation dépassé) reprend toute la saisie.
   var PREFILL = {
     email: 'data-prefill-email', phone: 'data-prefill-phone', student_last_name: 'data-prefill-last-name',
-    student_first_name: 'data-prefill-first-name', instrument: 'data-prefill-instrument', class_name: 'data-prefill-class'
+    student_first_name: 'data-prefill-first-name', instrument: 'data-prefill-instrument'
   };
   var done = document.querySelector('[data-booking-done]');
   if (done) {

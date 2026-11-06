@@ -30,7 +30,7 @@ STATUS_LABELS = {
     "cancelled": "Annulé",
 }
 
-NO_VALUE = {"instrument": "Non précisé", "class": "Non précisée", "teacher": "Professeur inconnu"}
+NO_VALUE = {"instrument": "Non précisé", "teacher": "Professeur inconnu"}
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,7 @@ DIMENSIONS = {
     "month": Dimension("month", "Mois", True, lambda now: TruncMonth("starts_at", tzinfo=timeutils.PARIS)),
     "teacher": Dimension("teacher", "Professeur", False, lambda now: F("teacher_id")),
     "instrument": Dimension("instrument", "Instrument", False, lambda now: F("instrument")),
-    "class": Dimension("class", "Classe", False, lambda now: F("class_name")),
+    # Plus de regroupement « class » : la classe n'est plus demandée (anciens rapports : builder.retire_class).
     "status": Dimension("status", "Statut", False, _status_expression),
     "source": Dimension("source", "Origine de la réservation", False, lambda now: F("source")),
 }
@@ -103,7 +103,7 @@ def label_of(key, raw, teacher_names):
         return STATUS_LABELS.get(raw, str(raw))
     if key == "source":
         return dict(Booking.Source.choices).get(raw, str(raw))
-    if key in ("instrument", "class"):
+    if key == "instrument":
         return raw if raw else NO_VALUE[key]
     return str(raw)
 

@@ -41,6 +41,19 @@ class DevelopmentTests(TestCase):
         admin.refresh_from_db()
         self.assertTrue(admin.check_password(DEMO_PASSWORD))
 
+    def test_la_demonstration_utilise_la_liste_des_instruments(self):
+        from core.instruments import DEFAULT_INSTRUMENTS
+        from core.models import Instrument
+
+        run()
+        self.assertEqual(list(Instrument.objects.values_list("name", flat=True)), list(DEFAULT_INSTRUMENTS))
+        used = set(Booking.objects.values_list("instrument", flat=True))
+        self.assertTrue(used)
+        self.assertLessEqual(used, set(DEFAULT_INSTRUMENTS))  # rendez-vous fictifs pris dans la liste
+        self.assertEqual(set(Booking.objects.values_list("class_name", flat=True)), {""})  # plus de classe
+        run()  # relance : rien en double
+        self.assertEqual(Instrument.objects.count(), len(DEFAULT_INSTRUMENTS))
+
     @override_settings(RESCO_ENV="production")
     def test_interdite_en_production(self):
         with self.assertRaisesMessage(CommandError, "interdite en production"):

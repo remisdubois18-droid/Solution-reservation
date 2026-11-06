@@ -33,7 +33,6 @@ function form(values = {}, extra = '') {
 <label for="id_email">E-mail</label><input type="email" id="id_email" name="email"${v('email')}>
 <label for="id_instrument">Instrument</label><select id="id_instrument" name="instrument">
 <option value="">Choisir</option><option value="Piano">Piano</option><option value="Violon alto">Violon alto</option></select>
-<label for="id_class_name">Classe</label><input id="id_class_name" name="class_name"${v('class_name')}>
 <label for="id_phone">Téléphone</label><input type="tel" id="id_phone" name="phone"${v('phone')}>
 ${extra}
 <a href="/disponibilites" id="changer">Changer de créneau</a></form></main>
@@ -48,7 +47,11 @@ const PAGES = {
   '/merci': () => `<!doctype html><title>Merci</title><section data-booking-done>
 <a id="autre" href="/formulaire" data-prefill-email="parent@exemple.fr" data-prefill-phone="06 12 34 56 78">Réserver pour un autre élève</a>
 <a id="denouveau" href="/formulaire" data-prefill-email="parent@exemple.fr" data-prefill-phone="" data-prefill-last-name="N'Diaye-Lefèvre"
- data-prefill-first-name="Zoë" data-prefill-instrument="Violon alto" data-prefill-class="2C1">Réserver de nouveau</a>
+ data-prefill-first-name="Zoë" data-prefill-instrument="Violon alto">Réserver de nouveau</a>
+<a id="ancien" href="/formulaire" data-prefill-email="parent@exemple.fr" data-prefill-last-name="Martin"
+ data-prefill-first-name="Léa" data-prefill-instrument="violon ALTO">Réserver de nouveau (ancien instrument)</a>
+<a id="horsliste" href="/formulaire" data-prefill-email="parent@exemple.fr" data-prefill-last-name="Martin"
+ data-prefill-first-name="Léa" data-prefill-instrument="Ocarina">Réserver de nouveau (hors liste)</a>
 </section><script src="/static/public/form.js"></script>`,
   '/suggestion': () => form({ email: 'parent@gmial.con' },
     '<button type="button" id="utiliser" data-email-suggestion="parent@gmail.com" data-email-target="id_email" hidden>Utiliser parent@gmail.com</button>'),
@@ -76,7 +79,7 @@ async function open(browser) {
 }
 
 async function values(tab) {
-  return tab.evaluate(() => ['student_last_name', 'student_first_name', 'email', 'instrument', 'class_name', 'phone']
+  return tab.evaluate(() => ['student_last_name', 'student_first_name', 'email', 'instrument', 'phone']
     .map((name) => document.querySelector(`[name="${name}"]`).value));
 }
 
@@ -85,11 +88,10 @@ async function fillAll(tab) {
   await tab.fill('#id_student_first_name', 'Zoë');
   await tab.fill('#id_email', 'parent@exemple.fr');
   await tab.selectOption('#id_instrument', 'Violon alto');
-  await tab.fill('#id_class_name', '2C1');
   await tab.fill('#id_phone', '06 12 34 56 78');
 }
 
-const FULL = ["N'Diaye-Lefèvre", 'Zoë', 'parent@exemple.fr', 'Violon alto', '2C1', '06 12 34 56 78'];
+const FULL = ["N'Diaye-Lefèvre", 'Zoë', 'parent@exemple.fr', 'Violon alto', '06 12 34 56 78'];
 
 (async () => {
   const browser = await chromium.launch();
@@ -102,7 +104,7 @@ const FULL = ["N'Diaye-Lefèvre", 'Zoë', 'parent@exemple.fr', 'Violon alto', '2
       await tab.click('#changer');
       await tab.click('#creneau');
       await tab.waitForURL('**/formulaire');
-      expect(JSON.stringify(await values(tab)) === JSON.stringify(FULL), 'les six champs sont remplis');
+      expect(JSON.stringify(await values(tab)) === JSON.stringify(FULL), 'les cinq champs sont remplis');
       await tab.goto(ORIGIN + '/formulaire-serveur');
       expect((await values(tab))[0] === 'Valeur du serveur', 'une valeur affichée par le serveur n\'est jamais écrasée');
       await context.close();
@@ -118,7 +120,7 @@ const FULL = ["N'Diaye-Lefèvre", 'Zoë', 'parent@exemple.fr', 'Violon alto', '2
       await tab.waitForURL('**/formulaire');
       const got = await values(tab);
       expect(got[0] === '' && got[1] === '' && got[3] === '', 'le nom, le prénom et l\'instrument ne sont pas repris');
-      expect(got[2] === 'parent@exemple.fr' && got[5] === '06 12 34 56 78', 'l\'e-mail et le téléphone sont repris');
+      expect(got[2] === 'parent@exemple.fr' && got[4] === '06 12 34 56 78', 'l\'e-mail et le téléphone sont repris');
       await context.close();
     }
 
@@ -129,7 +131,22 @@ const FULL = ["N'Diaye-Lefèvre", 'Zoë', 'parent@exemple.fr', 'Violon alto', '2
       await tab.click('#denouveau');
       await tab.waitForURL('**/formulaire');
       const got = await values(tab);
-      expect(JSON.stringify(got) === JSON.stringify([...FULL.slice(0, 5), '']), 'les champs sont remplis : ' + JSON.stringify(got));
+      expect(JSON.stringify(got) === JSON.stringify([...FULL.slice(0, 4), '']), 'les champs sont remplis : ' + JSON.stringify(got));
+      await context.close();
+    }
+
+    console.log('3 bis. Instrument d\'un ancien rendez-vous écrit autrement, ou hors de la liste');
+    {
+      const { context, tab } = await open(browser);
+      await tab.goto(ORIGIN + '/merci');
+      await tab.click('#ancien');
+      await tab.waitForURL('**/formulaire');
+      expect((await values(tab))[3] === 'Violon alto', 'la même valeur écrite autrement est choisie dans la liste');
+      await tab.goto(ORIGIN + '/merci');
+      await tab.click('#horsliste');
+      await tab.waitForURL('**/formulaire');
+      const got = await values(tab);
+      expect(got[3] === '' && got[0] === 'Martin', 'une valeur absente de la liste n\'est pas choisie, le reste est repris');
       await context.close();
     }
 

@@ -3,7 +3,7 @@
 Usage : python manage.py seed_demo [--reset]
         python manage.py seed_demo --retirer-comptes
 
-Crée 3 professeurs fictifs avec leurs horaires, des listes d'instruments et de classes, quelques
+Crée 3 professeurs fictifs avec leurs horaires, la liste de départ des instruments (core/instruments.py), quelques
 rendez-vous fictifs et un compte par rôle (double authentification déjà activée) pour pouvoir tester les
 écrans sans rien configurer.
 
@@ -35,10 +35,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from core import timeutils
+from core.instruments import add_default_instruments
 from core.models import (
     Booking,
     Instrument,
-    SchoolClass,
     SiteSettings,
     StaffUser,
     Teacher,
@@ -116,10 +116,8 @@ class Command(BaseCommand):
         site.contact_email = "contact@conservatoire.example"
         site.contact_phone = "04 70 00 00 00"
         site.save()
-        for position, name in enumerate(["Violon", "Piano", "Flûte", "Clarinette", "Chant", "Violoncelle"]):
-            Instrument.objects.get_or_create(name=name, defaults={"position": position})
-        for position, name in enumerate(["Cycle 1", "Cycle 2", "Cycle 3", "Adulte"]):
-            SchoolClass.objects.get_or_create(name=name, defaults={"position": position})
+        # Même liste qu'une vraie installation (inscrite par la migration ; ajoutée ici si la base l'a perdue).
+        add_default_instruments(Instrument)
         teachers = {}
         for position, (name, discipline, duration, color, windows) in enumerate(TEACHERS):
             teacher, created = Teacher.objects.get_or_create(
@@ -263,11 +261,11 @@ class Command(BaseCommand):
         if Booking.objects.exists():
             return
         students = [
-            ("Laurent", "Emma", "Violon", "Cycle 1"),
-            ("Petit", "Noah", "Clarinette", "Cycle 2"),
-            ("Robert", "Lucas", "Flûte", "Cycle 1"),
-            ("Morel", "Lila", "Chant", "Cycle 2"),
-            ("Garcia", "Jules", "Violoncelle", "Cycle 3"),
+            ("Laurent", "Emma", "Violon"),
+            ("Petit", "Noah", "Clarinette"),
+            ("Robert", "Lucas", "Flûte traversière"),
+            ("Morel", "Lila", "Chant"),
+            ("Garcia", "Jules", "Piano"),
         ]
         today = timeutils.local_today()
         index = 0
@@ -277,11 +275,11 @@ class Command(BaseCommand):
                 day = first_day + dt.timedelta(days=offset)
                 slots = availability.free_slots(teacher, day)
                 if slots and index < len(students) * 3:
-                    last, first, instrument, class_name = students[index % len(students)]
+                    last, first, instrument = students[index % len(students)]
                     email = f"{first.lower()}.{last.lower()}@famille.invalid"
                     create_booking(
                         teacher_id=teacher.pk,
                         starts_at=slots[0].starts_at,
-                        student=StudentInput(last, first, email, instrument, class_name),
+                        student=StudentInput(last, first, email, instrument),
                     )
                     index += 1

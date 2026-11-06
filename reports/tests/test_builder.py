@@ -21,7 +21,7 @@ def valid_config(**changes):
         "dimensions": ["month"],
         "measure": "count",
         "period": {"preset": "last_30_days"},
-        "filters": {"teachers": [], "instruments": [], "classes": [], "statuses": []},
+        "filters": {"teachers": [], "instruments": [], "statuses": []},
         "sort": "dimension",
         "direction": "asc",
     }
@@ -44,7 +44,7 @@ class ConfigValidationTests(SimpleTestCase):
         del raw["sort"], raw["direction"], raw["filters"]
         config = builder.validate_config(raw)
         self.assertEqual((config["sort"], config["direction"]), ("dimension", "asc"))
-        self.assertEqual(config["filters"], {"teachers": [], "instruments": [], "classes": [], "statuses": []})
+        self.assertEqual(config["filters"], {"teachers": [], "instruments": [], "statuses": []})
 
     def test_la_configuration_normalisee_est_une_copie_propre(self):
         raw = valid_config(period={"preset": "custom", "from": "2026-03-01", "to": "2026-03-31"})
@@ -109,7 +109,7 @@ class ConfigValidationTests(SimpleTestCase):
             self.refused(valid_config(filters={"teachers": teachers}))
 
     def test_filtres_texte(self):
-        for key in ("instruments", "classes"):
+        for key in ("instruments",):
             for value in ("Piano", [1], [""], ["x" * 81], ["ligne\nsuivante"], [None], list("a" * 101), {"a": 1}):
                 self.refused(valid_config(filters={key: value}))
 
@@ -129,7 +129,7 @@ class ConfigValidationTests(SimpleTestCase):
         from reports.dimensions import DIMENSIONS
 
         self.assertEqual(
-            set(DIMENSIONS), {"day", "week", "month", "teacher", "instrument", "class", "status", "source"}
+            set(DIMENSIONS), {"day", "week", "month", "teacher", "instrument", "status", "source"}
         )
         for dimension in DIMENSIONS.values():
             self.assertTrue(callable(dimension.expression))
@@ -204,17 +204,30 @@ class AperçuTests(ReportsTestCase):
         rows, _ = self.rows(self.preview(dim1="source"))
         self.assertEqual({label: row["value"] for label, row in rows.items()}, {"Réservation en ligne": 10})
 
-    def test_par_instrument_et_par_classe(self):
+    def test_par_instrument(self):
         rows, _ = self.rows(self.preview(dim1="instrument"))
         self.assertEqual({k: r["value"] for k, r in rows.items()}, {"Flûte": 2, "Piano": 2, "Violon": 6})
-        rows, _ = self.rows(self.preview(dim1="class"))
-        self.assertEqual({k: r["value"] for k, r in rows.items()}, {"Cycle 1": 4, "Cycle 2": 2, "Non précisée": 4})
+
+    def test_adresse_d_un_ancien_apercu_par_classe(self):
+        # Favori d'avant : regroupement et filtre de classe retirés, le rapport s'affiche avec une explication.
+        response = self.preview(dim1="class", classes=["Cycle 1"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["form"].errors, {})
+        rows, _ = self.rows(response)
+        self.assertEqual(sum(r["value"] for r in rows.values()), 10)  # tous les rendez-vous : plus de filtre
+        notes = response.context["retired_notes"]
+        self.assertEqual(len(notes), 2)
+        self.assertIn("regroupé par mois", notes[0])
+        self.assertIn("(Cycle 1)", notes[1])
+        self.assertContains(response, "La classe n&#x27;est plus demandée lors de la réservation")
+        response = self.preview(dim1="teacher", dim2="class")
+        self.assertIn("regroupé par professeur", response.context["retired_notes"][0])
+        self.assertNotContains(response, 'name="classes"')
+        self.assertNotContains(response, '<option value="class"')
 
     def test_filtres(self):
         rows, _ = self.rows(self.preview(profs=[self.alice.id], instruments=["Violon"]))
         self.assertEqual({k: r["value"] for k, r in rows.items()}, {"Alice Martin": 6})
-        rows, _ = self.rows(self.preview(classes=["Cycle 1"]))
-        self.assertEqual({k: r["value"] for k, r in rows.items()}, {"Alice Martin": 3, "Bruno Petit": 1})
         rows, _ = self.rows(self.preview(statuts=["absent"]))
         self.assertEqual({k: r["value"] for k, r in rows.items()}, {"Alice Martin": 2, "Bruno Petit": 1})
         rows, _ = self.rows(self.preview(du="2026-03-04", au="2026-03-04"))
@@ -255,7 +268,7 @@ class AperçuTests(ReportsTestCase):
 
     def test_aucune_coordonnee_ni_nom_d_eleve(self):
         all_kinds = (
-            {}, {"dim1": "instrument", "dim2": "class"}, {"dim1": "status"}, {"dim1": "day", "mesure": "hours"}
+            {}, {"dim1": "instrument", "dim2": "teacher"}, {"dim1": "status"}, {"dim1": "day", "mesure": "hours"}
         )
         for params in all_kinds:
             assert_no_personal_data(self, self.preview(**params).content.decode())
@@ -283,7 +296,7 @@ class ListeBlancheTests(ReportsTestCase):
         ("profs", "1 OR 1=1"),
         ("profs", "99999999"),
         ("instruments", "x' OR 1=1 --"),
-        ("classes", "<script>alert(1)</script>"),
+        ("instruments", "<script>alert(1)</script>"),
         ("statuts", "confirmed' OR 1=1"),
         ("du", "2026-03-01'; DROP TABLE x; --"),
     ]
