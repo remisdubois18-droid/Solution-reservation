@@ -102,6 +102,7 @@ from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     LIST_KINDS,
     RETIRED_KINDS,
     RetiredList,
+    _labels_in_use,
     _next_position,
     _put_back,
     known_list,
@@ -112,8 +113,13 @@ from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     list_item_toggle,
     lists,
     lists_url,
+    other_spellings,
+    quoted,
+    renamed_note,
     shown_items,
+    spellings_note,
     usage_counts,
+    usage_of,
 )
 from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)
     MAIL_KIND_LABELS,
