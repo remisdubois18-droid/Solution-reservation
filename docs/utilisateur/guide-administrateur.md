@@ -92,6 +92,14 @@ réservation, pour les familles comme pour les agents. La liste est déjà rempl
 Flûte traversière, Hautbois, Basson, Saxophone, Clarinette, Trompette, Cor, Tuba, Trombone, Violon, Alto, Contrebasse,
 Percussions, Art dramatique, Piano, Chant. Un instrument que vous aviez déjà ajouté n'est pas ajouté une seconde fois.
 
+**Si vous aviez déjà une liste avant la mise à jour**, vos instruments gardent leur place et leur état, et les
+nouveaux sont ajoutés à la fin. Relisez donc la liste une fois :
+
+- réactivez ceux qui sont désactivés et que vous voulez proposer (**« Réactiver »**) : un instrument que vous aviez
+  désactivé le reste, même s'il fait partie de la liste ci-dessus ;
+- supprimez les doublons (par exemple « Flûte » à côté de « Flûte traversière ») ;
+- remettez l'ordre voulu avec **« Monter »** et **« Descendre »**.
+
 - **Ajouter** : saisissez le libellé (« Guitare ») sous la liste, puis **« Ajouter »**. Il apparaît à la fin.
 - **Monter / Descendre** : change l'ordre d'affichage dans la liste déroulante.
 - **Modifier** : corrige le libellé. Les rendez-vous déjà pris gardent l'ancien libellé.

@@ -124,7 +124,7 @@ Les flux vers l'annuaire et vers Microsoft n'existent que si la fonction corresp
 - La liste des sites autorisés à intégrer la page est réglée par l'administrateur (en-tête `frame-ancestors`).
 
 ### Rapports (EF-19)
-- Rapports standard (réservations par période, professeur, instrument, classe ; présence ; annulations).
+- Rapports standard (réservations par période, professeur, instrument ; présence ; annulations). La classe n'est plus demandée depuis la version 0.5.0 : son rapport est retiré, ses anciennes valeurs restent dans l'export complet.
 - Générateur de rapports pour la direction (période, filtres, regroupements, indicateurs), rapports enregistrés et réutilisables.
 - Export tableur (CSV lisible par Excel et LibreOffice). Aucune coordonnée dans les rapports.
 
