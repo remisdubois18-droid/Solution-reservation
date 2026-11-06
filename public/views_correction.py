@@ -67,14 +67,14 @@ def _correct(request):
         return page_gone(request)
     if booking is None:
         return redirect(url_for(request, "home"))
-    if booking.status not in Booking.UPCOMING_STATUSES:
+    if booking.status not in (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM):
         # Annulée entre-temps (délai de confirmation dépassé…) : la page « merci » explique où elle en est.
         return HttpResponseRedirect(booking_page_url(request, token=token))
     if family_email_verified(booking):
         # Adresse déjà prouvée (réservation confirmée depuis le lien reçu) : seul le conservatoire peut la changer.
         # Refus avant tout compteur : une page restée ouverte n'entame pas les limites de la famille.
         return _back(request, "verifiee", token)
-    if booking.status == Booking.Status.PENDING and confirmation.is_overdue(booking, timeutils.now()):
+    if booking.status in Booking.AWAITING_STATUSES and confirmation.is_overdue(booking, timeutils.now()):
         # Échéance passée : pas de correction (elle prolongerait l'échéance), ni aucun compteur entamé.
         return _overdue(request, booking, token)
     if not security.allow(f"public:correct:ip:{protection._ip(request)}", RESEND_IP_LIMIT, RESEND_IP_WINDOW):

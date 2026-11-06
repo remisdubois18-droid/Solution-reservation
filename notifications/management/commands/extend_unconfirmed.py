@@ -28,7 +28,8 @@ class Command(BaseCommand):
         parser.add_argument("--yes", action="store_true", help="Ne pas demander de confirmation.")
 
     def handle(self, *args, **options):
-        pending = Booking.objects.filter(status=Booking.Status.PENDING).count()
+        # Demandes prioritaires à confirmer comprises (confirmation.extend_after_restore les prolonge aussi).
+        pending = Booking.objects.filter(status__in=Booking.AWAITING_STATUSES).count()
         self.stdout.write(f"{pending} réservation(s) en attente de confirmation.")
         if pending == 0:
             return

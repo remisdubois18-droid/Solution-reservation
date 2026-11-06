@@ -175,6 +175,7 @@ def status_filter(value, now):
         "absent": Q(status=Booking.Status.ABSENT),
         "annule": Q(status=Booking.Status.CANCELLED),
         "en_attente": Q(status=Booking.Status.PENDING),
+        # Demande prioritaire (confirmation par e-mail) : n'occupe pas le créneau, à part dans le filtre.
         "demande": Q(status=Booking.Status.CLAIM),
     }
     return conditions.get(value)

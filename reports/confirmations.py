@@ -49,7 +49,8 @@ def confirmation_rows(filters):
             confirmed=Count("id", filter=Q(confirmed_at__isnull=False)),
             expired=Count("id", filter=never_confirmed & Q(was_expired=True)),
             cancelled=Count("id", filter=never_confirmed & Q(was_expired=False)),
-            pending=Count("id", filter=Q(status=Booking.Status.PENDING)),
+            # « En attente » : réservations et demandes prioritaires qui attendent encore la confirmation.
+            pending=Count("id", filter=Q(status__in=Booking.AWAITING_STATUSES)),
         )
     )
     return list(rows)

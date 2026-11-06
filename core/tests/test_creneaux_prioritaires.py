@@ -637,3 +637,42 @@ class ConcurrencyTests(TransactionTestCase):
     def test_contrainte_refuse_toujours_deux_rendez_vous(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             make_booking(self.teacher, self.start, email="x@example.invalid")
+
+
+class TeacherEmailAndDstTests(PriorityBase, TestCase):
+    def test_email_au_professeur_avec_la_reponse(self):
+        self.book(NON, "no")
+        body = OutboundEmail.objects.get(kind="teacher_event").body_text
+        self.assertIn("Créneau prioritaire (élèves qui préparent un examen)", body)
+        self.assertIn("L'élève prépare-t-il un examen prochainement ? Non.", body)
+        self.assertIn("Un élève prioritaire peut prendre cette place jusqu'au", body)
+
+    def test_creneaux_prioritaires_le_jour_du_passage_a_l_heure_d_hiver(self):
+        # Dimanche 31 octobre 2027 : l'heure de 2 h à 3 h existe deux fois.
+        day = dt.date(2027, 10, 31)
+        start = timeutils.aware(day, dt.time(1, 0))
+        end = timeutils.aware(day, dt.time(4, 0))
+        make_opening(self.teacher, start, end)
+        slots = availability.free_slots(
+            self.teacher, day, now=timeutils.aware(dt.date(2027, 10, 1), dt.time(9, 0)), enforce_horizon=False
+        )
+        self.assertEqual(len(slots), 8)  # 4 heures réelles
+        self.assertTrue(all(slot.priority for slot in slots))
+        deadline = priority.replace_deadline(slots[2].starts_at, 48)
+        utc = dt.timezone.utc
+        self.assertEqual((slots[2].starts_at.astimezone(utc) - deadline.astimezone(utc)), dt.timedelta(hours=48))
+
+    def test_message_de_date_limite_perime_non_envoye(self):
+        from notifications.services import skip_reason
+
+        booking = self.book(NON, "no")
+        after = replaceable_deadlines(self.teacher.pk, self.opening.starts_at, self.opening.ends_at, 24, self.now)
+        notify_postponed_deadlines({}, after)
+        email = OutboundEmail.objects.get(kind="family_priority_deadline")
+        self.assertIsNone(skip_reason(email, self.now))
+        update_booking(
+            booking_id=booking.pk, expected_version=None, actor=Actor.staff(make_user("admin")),
+            changes={"priority_answer": "yes"}, allow_contacts=False,
+        )
+        email.refresh_from_db()
+        self.assertIn("ne peut plus être remplacé", skip_reason(email, self.now))

@@ -755,6 +755,8 @@ def agenda_return(request):
     target = (request.POST.get("next") if request.method == "POST" else request.GET.get("next")) or ""
     if len(target) > 500 or "\\" in target or any(ord(char) < 32 or ord(char) == 127 for char in target):
         return ""
+    if ".." in target or "//" in target:
+        return ""
     allowed = url_has_allowed_host_and_scheme(
         target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
     )

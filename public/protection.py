@@ -182,7 +182,8 @@ def _page_cookie_path():
 
 def remember_in_cookie(request, response, booking):
     """Page autonome : cookie de secours pour une réservation en attente (voir PAGE_COOKIE_NAME), retiré sinon."""
-    if booking.status == Booking.Status.PENDING and booking.confirm_by is not None:
+    # Demande prioritaire à confirmer (Booking.CLAIM) comprise : elle attend la confirmation de la même façon.
+    if booking.status in Booking.AWAITING_STATUSES and booking.confirm_by is not None:
         response.set_cookie(
             PAGE_COOKIE_NAME,
             _signer(PAGE_COOKIE_SALT).sign(str(booking.pk)),
@@ -252,7 +253,7 @@ def awaiting_confirmation(booking):
 
     Confirmée par la famille ou par un agent : faux.
     """
-    return booking.never_confirmed and booking.status in (Booking.Status.PENDING, Booking.Status.CANCELLED)
+    return booking.never_confirmed and booking.status in (*Booking.AWAITING_STATUSES, Booking.Status.CANCELLED)
 
 
 # ---------------------------------------------------------------------------
