@@ -16,7 +16,8 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from core import access_log, security, teacher_colors, timeutils
 from core.models import Booking, PersonalLink, StaffUser, Teacher
-from core.services import mail
+from core.services import mail, priority
+from staff import prioritaires
 from staff.agenda import build_week, week_label
 from staff.common import (
     get_visible_booking,
@@ -86,12 +87,20 @@ def agenda(request):
         bookings = bookings.filter(teacher_id=teacher_id)
     if not show_cancelled:
         bookings = bookings.exclude(status=Booking.Status.CANCELLED)
+    # Une demande prioritaire à confirmer n'occupe pas le créneau : elle n'est pas dans la grille (le détail du
+    # rendez-vous qu'elle vise la signale).
+    bookings = bookings.exclude(status=Booking.Status.CLAIM)
     # L'agenda n'affiche aucune coordonnée : on ne les charge même pas.
-    bookings = bookings.select_related("teacher").defer("email", "phone").order_by("starts_at", "pk")
-    rows = [make_row(booking, snapshot, now) for booking in bookings]
-    grid = build_week(rows, monday, today)
+    bookings = list(bookings.select_related("teacher").defer("email", "phone").order_by("starts_at", "pk"))
+    # Créneaux prioritaires : marque « Prioritaire · Oui/Non » sur les rendez-vous, date limite d'un « Non » encore
+    # remplaçable, créneaux prioritaires libres et ouvertures de la semaine (staff/prioritaires.py).
+    states = priority.priorities_of(bookings, now)
+    rows = [make_row(booking, snapshot, now, priority=states.get(booking.pk)) for booking in bookings]
+    full_path = request.get_full_path()
+    free_slots, priority_openings = prioritaires.week_priority(snapshot, teachers, teacher_id, monday, now, full_path)
+    grid = build_week(rows + free_slots, monday, today)
 
-    shown_teacher_ids = {row.teacher_id for row in rows}
+    shown_teacher_ids = {row.teacher_id for row in rows} | {row.teacher_id for row in free_slots}
     # Couleur de chaque professeur : classe de la feuille /couleurs-professeurs.css (core/teacher_colors.py).
     legend = [(t.display_name, teacher_colors.class_name(t.pk)) for t in teachers if t.pk in shown_teacher_ids]
 
@@ -99,7 +108,6 @@ def agenda(request):
         return agenda_query(week, teacher_id, show_cancelled, mode_value)
 
     base = reverse("staff:agenda")
-    full_path = request.get_full_path()
     context = {
         "nav_section": "agenda",
         "form": form,
@@ -121,6 +129,8 @@ def agenda(request):
         "next_qs": urlencode({"next": full_path}),
         "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
         "has_own_notifications": user.role == StaffUser.Role.PROFESSOR and user.teacher_id is not None,
+        "priority_openings": priority_openings,
+        "add_priority_url": prioritaires.add_opening_url(snapshot, teachers, teacher_id, monday, today, full_path),
     }
     return render(request, "staff/agenda.html", context)
 
@@ -165,8 +175,32 @@ def status_filter(value, now):
         "absent": Q(status=Booking.Status.ABSENT),
         "annule": Q(status=Booking.Status.CANCELLED),
         "en_attente": Q(status=Booking.Status.PENDING),
+        "demande": Q(status=Booking.Status.CLAIM),
     }
     return conditions.get(value)
+
+
+def priority_filter(queryset, value, now):
+    """Filtre « Créneaux prioritaires » de la liste : réponse « Oui », « Non », ou « Non » encore remplaçable.
+
+    « Encore remplaçable » dépend de l'ouverture et de l'heure : la liste est filtrée ici, rendez-vous par rendez-vous
+    (seuls les rendez-vous « Non » à venir sont examinés).
+    """
+    if value == "tous":
+        return queryset.exclude(priority_reason="")
+    if value == "oui":
+        return queryset.exclude(priority_reason="").filter(priority_answer=priority.YES)
+    if value == "non":
+        return queryset.exclude(priority_reason="").filter(priority_answer=priority.NO)
+    if value == "remplacable":
+        candidates = list(
+            queryset.filter(
+                priority_answer=priority.NO, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now
+            ).select_related("teacher")
+        )
+        states = priority.priorities_of(candidates, now)
+        return queryset.filter(pk__in=[pk for pk, state in states.items() if state.replaceable])
+    return queryset
 
 
 @require_safe
@@ -203,6 +237,7 @@ def bookings(request):
     status_condition = status_filter(cleaned.get("statut"), now)
     if status_condition is not None:
         queryset = queryset.filter(status_condition)
+    queryset = priority_filter(queryset, cleaned.get("prioritaire"), now)
     text = (cleaned.get("q") or "").strip()
     if text:
         queryset = queryset.filter(search_filter(text, contact_ids))
@@ -212,7 +247,11 @@ def bookings(request):
         queryset = queryset.defer("email", "phone")  # jamais affichées : inutile de les charger
 
     page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
-    rows = [make_row(booking, snapshot, now, with_contacts=True) for booking in page.object_list]
+    states = priority.priorities_of(page.object_list, now)
+    rows = [
+        make_row(booking, snapshot, now, with_contacts=True, priority=states.get(booking.pk))
+        for booking in page.object_list
+    ]
     # Journal des consultations (core/access_log.py) : une ligne pour la page, si des coordonnées y sont affichées.
     access_log.record_rows(request, access_log.Kind.LIST, rows)
 
@@ -257,12 +296,19 @@ def action_flags(row, now):
     managed = row.can_manage and not row.anonymized
     # Une réservation en attente de confirmation par e-mail se déplace et s'annule comme une réservation confirmée.
     confirmed = row.status in Booking.UPCOMING_STATUSES
+    claim = row.status == Booking.Status.CLAIM
     return {
-        "edit": managed and row.is_editable,
+        "edit": managed and row.is_editable and not claim,
         "move": managed and confirmed and row.starts_at > now,
-        "cancel": managed and confirmed,
+        # Une demande prioritaire à confirmer s'annule aussi (sans e-mail, comme une réservation en attente).
+        "cancel": managed and (confirmed or claim),
+        # Rendez-vous « Non » encore remplaçable : un agent peut y placer lui-même un élève prioritaire.
+        "replace": managed and confirmed and row.replaceable_until is not None,
         # La présence ne se renseigne qu'une fois le rendez-vous commencé.
-        "attendance": managed and row.is_editable and row.status != Booking.Status.PENDING and row.starts_at <= now,
+        "attendance": managed
+        and row.is_editable
+        and row.status not in Booking.AWAITING_STATUSES
+        and row.starts_at <= now,
         "link": managed and row.is_editable,
     }
 
@@ -273,7 +319,11 @@ def booking_detail(request, pk):
     snapshot = permissions_of(request)
     booking = get_visible_booking(request, pk)
     now = timeutils.now()
-    row = make_row(booking, snapshot, now, with_contacts=True)
+    replaced_by = booking.replaced_by.reference if booking.replaced_by_id else ""
+    row = make_row(
+        booking, snapshot, now, with_contacts=True, priority=priority.priority_of(booking, now),
+        replaced_by_reference=replaced_by,
+    )
     access_log.record_rows(request, access_log.Kind.DETAIL, [row])  # seulement si les coordonnées sont affichées
     next_url = next_url_of(request)
     from_list = next_url.startswith(reverse("staff:bookings"))
@@ -282,10 +332,32 @@ def booking_detail(request, pk):
     link_active = False
     if flags["link"]:
         link_active = PersonalLink.objects.filter(booking_id=booking.pk, revoked_at__isnull=True).exists()
+    replace_url = ""
+    if flags["replace"]:
+        day = timeutils.to_local(booking.starts_at).date()
+        slot_start = timeutils.to_local(booking.starts_at).isoformat()
+        query = {"prof": booking.teacher_id, "jour": day.isoformat(), "creneau": slot_start, "reponse": "yes"}
+        if next_url:
+            query["next"] = next_url
+        replace_url = f"{reverse('staff:booking_create')}?{urlencode(query)}"
     context = {
         "nav_section": "bookings" if from_list else "agenda",
         "row": row,  # jamais l'objet Booking : il contient les coordonnées
         "flags": flags,
+        "replace_url": replace_url,
+        # Demandes prioritaires à confirmer qui visent ce rendez-vous « Non » (rien n'est remplacé avant leur
+        # confirmation par la famille) ; et rendez-vous remplacés par celui-ci (qui remplace qui).
+        "pending_claims": list(
+            Booking.objects.filter(
+                teacher_id=booking.teacher_id,
+                status=Booking.Status.CLAIM,
+                starts_at__lt=booking.ends_at,
+                ends_at__gt=booking.starts_at,
+            ).values_list("reference", flat=True)
+        )
+        if booking.status in Booking.UPCOMING_STATUSES
+        else [],
+        "replaced_references": list(booking.replaced.values_list("reference", flat=True)),
         "link_active": link_active,
         "history": history_items(list(booking.events.all()), row.can_view_contacts),
         "links": booking_links(booking.pk, next_url),

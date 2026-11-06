@@ -15,6 +15,7 @@ from django import forms
 from core import timeutils
 from core.forms import AccessibleFormMixin
 from core.models import WeeklyAvailability
+from core.services import priority as priority_rules
 
 NBSP = "\u00a0"
 
@@ -245,22 +246,127 @@ class WeeklyAvailabilityForm(AccessibleFormMixin, forms.ModelForm):
 # ---------------------------------------------------------------------------
 
 
+# Remplacement d'un rendez-vous « Non » sur une ouverture prioritaire (core/services/priority.py).
+REPLACE_WITH_DELAY = "delai"
+REPLACE_NEVER = "aucun"
+
+
 class OpeningForm(AccessibleFormMixin, forms.Form):
-    """Ouverture ponctuelle : un jour précis, de telle heure à telle heure."""
+    """Ouverture ponctuelle : un jour précis, de telle heure à telle heure ; éventuellement « prioritaire ».
+
+    Ouverture prioritaire (demande du propriétaire) : ses créneaux restent proposés à tous, avec une autre présentation
+    et une question à la famille. Le professeur (ou un gestionnaire) choisit, pour CETTE ouverture, jusqu'à quand un
+    élève prioritaire peut prendre la place d'un élève qui a répondu « Non » : N heures avant chaque rendez-vous
+    (pré-rempli avec le réglage de l'administrateur), ou pas de remplacement.
+    """
 
     date = date_field("Date")
     start_time = time_field("Heure de début")
     end_time = time_field("Heure de fin")
     reason = reason_field("Pour vous repérer dans la liste (200 caractères au plus).")
+    priority = forms.BooleanField(
+        label="Créneaux prioritaires",
+        required=False,
+        help_text=(
+            "Les créneaux restent proposés à tous les élèves, avec une autre couleur et la mention « Prioritaire ». "
+            "En réservant, la famille répond à une question (par exemple : l'élève prépare-t-il un examen ?)."
+        ),
+    )
+    priority_reason = forms.CharField(
+        label="Proposés en priorité aux",
+        required=False,
+        max_length=120,
+        help_text=(
+            "Complète la phrase « Ce créneau est proposé en priorité aux… », vue par les familles. Par "
+            f"exemple : {priority_rules.DEFAULT_REASON}."
+        ),
+        widget=forms.TextInput(attrs={"maxlength": 120, "autocomplete": "off"}),
+        error_messages={"max_length": "Ce texte est limité à 120 caractères."},
+    )
+    replacement = forms.ChoiceField(
+        label="Un élève prioritaire peut-il prendre la place d'un élève qui a répondu « Non » ?",
+        required=False,
+        choices=[
+            (REPLACE_WITH_DELAY, "Oui, jusqu'au délai indiqué ci-dessous"),
+            (REPLACE_NEVER, "Non, pas de remplacement"),
+        ],
+        widget=forms.RadioSelect,
+        help_text=(
+            "La famille qui répond « Non » en est prévenue avant de réserver, avec la date et l'heure "
+            "limites. Si sa place est prise, elle reçoit un e-mail pour choisir un autre créneau."
+        ),
+    )
+    replace_hours = forms.IntegerField(
+        label="Remplacement possible jusqu'à (heures avant le rendez-vous)",
+        required=False,
+        min_value=1,
+        max_value=720,
+        help_text=(
+            "Par exemple 48 : un rendez-vous du jeudi à 14:00 peut être remplacé jusqu'au mardi à 14:00. "
+            "Au-delà, plus de remplacement."
+        ),
+        error_messages={
+            "min_value": "Indiquez au moins 1 heure.",
+            "max_value": "Indiquez 720 heures (30 jours) au plus.",
+            "invalid": "Indiquez un nombre d'heures, par exemple 48.",
+        },
+    )
 
     starts_at = None
     ends_at = None
 
+    @classmethod
+    def initial_for(cls, site_settings, instance=None):
+        """Valeurs proposées : celles de l'ouverture modifiée, sinon le motif et le délai par défaut."""
+        if instance is None:
+            return {
+                "priority_reason": priority_rules.DEFAULT_REASON,
+                "replacement": REPLACE_WITH_DELAY,
+                "replace_hours": site_settings.priority_replace_hours,
+            }
+        local_start, local_end = timeutils.to_local(instance.starts_at), timeutils.to_local(instance.ends_at)
+        return {
+            "date": local_start.date(),
+            "start_time": local_start.time(),
+            "end_time": local_end.time(),
+            "reason": instance.reason,
+            "priority": instance.priority,
+            "priority_reason": instance.priority_reason or priority_rules.DEFAULT_REASON,
+            "replacement": (
+                REPLACE_NEVER if instance.priority and instance.replace_hours is None else REPLACE_WITH_DELAY
+            ),
+            "replace_hours": instance.replace_hours or site_settings.priority_replace_hours,
+        }
+
     def clean_reason(self):
         return _single_line(self.cleaned_data.get("reason"))
 
+    def clean_priority_reason(self):
+        return _single_line(self.cleaned_data.get("priority_reason"))
+
+    def priority_values(self):
+        """(priority, priority_reason, replace_hours) à enregistrer sur l'ouverture (formulaire valide)."""
+        data = self.cleaned_data
+        if not data.get("priority"):
+            return False, "", None
+        hours = data.get("replace_hours") if data.get("replacement") == REPLACE_WITH_DELAY else None
+        return True, data.get("priority_reason") or priority_rules.DEFAULT_REASON, hours
+
+    def _clean_priority(self, cleaned):
+        if not cleaned.get("priority"):
+            return
+        if not cleaned.get("priority_reason") and "priority_reason" not in self.errors:
+            self.add_error("priority_reason", "Indiquez à qui ces créneaux sont proposés en priorité.")
+        replacement = cleaned.get("replacement")
+        if replacement not in (REPLACE_WITH_DELAY, REPLACE_NEVER):
+            self.add_error("replacement", "Choisissez si un élève prioritaire peut prendre la place d'un autre.")
+        elif replacement == REPLACE_WITH_DELAY and cleaned.get("replace_hours") is None:
+            if "replace_hours" not in self.errors:
+                self.add_error("replace_hours", "Indiquez le délai en heures, par exemple 48.")
+
     def clean(self):
         cleaned = super().clean()
+        self._clean_priority(cleaned)
         day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
         if not (day and start and end):
             return cleaned

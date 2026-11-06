@@ -28,6 +28,7 @@ from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_safe
 
 from administration.forms_availability import (
@@ -41,9 +42,16 @@ from administration.forms_availability import (
     to_utc,
 )
 from core import permissions, security, timeutils
-from core.models import AvailabilityException, Booking, StaffUser, Teacher, WeeklyAvailability
-from core.services import availability
-from core.services.booking import Actor, BookingError, bookings_in_period, create_closure
+from core.models import AvailabilityException, Booking, SiteSettings, StaffUser, Teacher, WeeklyAvailability
+from core.services import availability, priority
+from core.services.booking import (
+    Actor,
+    BookingError,
+    bookings_in_period,
+    create_closure,
+    notify_postponed_deadlines,
+    replaceable_deadlines,
+)
 
 Kind = AvailabilityException.Kind
 Role = StaffUser.Role
@@ -309,6 +317,10 @@ class ExceptionRow:
     warning: str  # plage trop courte ou non multiple de la durée (ouvertures)
     remaining: int  # rendez-vous confirmés encore prévus pendant une fermeture
     delete_url: str
+    edit_url: str = ""  # ouvertures seulement
+    # Ouverture prioritaire : « Proposée en priorité aux … » et règle de remplacement (texte), sinon "".
+    priority_text: str = ""
+    replace_text: str = ""
 
 
 @dataclass
@@ -360,6 +372,16 @@ def weekly_groups(teacher, today):
     return groups
 
 
+def replace_rule_text(opening):
+    """Règle de remplacement d'une ouverture prioritaire, en français (liste, confirmation, journal lisible)."""
+    if opening.replace_hours is None:
+        return "Pas de remplacement d'un élève qui a répondu « Non »."
+    return (
+        "Un élève prioritaire peut prendre la place d'un élève qui a répondu « Non » jusqu'à "
+        f"{priority.hours_text(opening.replace_hours)} avant le rendez-vous."
+    )
+
+
 def opening_rows(teacher, now):
     """Ouvertures ponctuelles à venir (celles qui ne sont pas terminées)."""
     openings = AvailabilityException.objects.filter(teacher=teacher, kind=Kind.OPEN, ends_at__gt=now)
@@ -370,6 +392,11 @@ def opening_rows(teacher, now):
             warning=range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration),
             remaining=0,
             delete_url=reverse("administration:availability_open_delete", args=[item.pk]),
+            edit_url=reverse("administration:availability_open_edit", args=[item.pk]),
+            priority_text=f"Proposée en priorité aux {priority.reason_text(item.priority_reason)}."
+            if item.priority
+            else "",
+            replace_text=replace_rule_text(item) if item.priority else "",
         )
         for item in openings.order_by("starts_at")
     ]
@@ -719,54 +746,157 @@ def weekly_delete(request, pk):
 # ---------------------------------------------------------------------------
 
 
-@require_http_methods(ALLOWED_METHODS)
-@guarded
-def open_add(request, teacher_id):
-    teacher = get_managed_teacher(request, teacher_id)
-    if request.method == "POST":
-        check_rate(request)
-        form = OpeningForm(request.POST)
-        if form.is_valid():
-            item = AvailabilityException.objects.create(
-                teacher=teacher,
-                kind=Kind.OPEN,
-                starts_at=form.starts_at,
-                ends_at=form.ends_at,
-                reason=form.cleaned_data["reason"],
-                created_by=request.user,
-            )
-            log(
-                request,
-                "availability_open_added",
-                teacher=teacher.pk,
-                opening=item.pk,
-                starts_at=item.starts_at.isoformat(),
-                ends_at=item.ends_at.isoformat(),
-            )
-            messages.success(request, f"Ouverture ajoutée\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
-            warning = range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration)
-            if warning:
-                messages.warning(request, warning)
-            covered = AvailabilityException.objects.filter(
-                teacher=teacher, kind=Kind.CLOSED, starts_at__lt=item.ends_at, ends_at__gt=item.starts_at
-            ).exists()
-            if covered:
-                messages.warning(
-                    request,
-                    "Attention\u00a0: une fermeture recouvre cette ouverture, au moins en partie. Les fermetures "
-                    "sont prioritaires\u00a0: les créneaux concernés ne seront pas proposés.",
-                )
-            return redirect(main_url(teacher.pk))
-    else:
-        form = OpeningForm()
+def agenda_return(request):
+    """Adresse de l'agenda d'où vient l'agent (champ ou paramètre « next »), si elle est sûre ; sinon "".
+
+    Une ouverture se crée, se modifie et se supprime aussi depuis l'agenda : après l'action, l'agent y revient. Seule
+    une adresse de l'agenda de CE site est acceptée (pas de redirection ouverte).
+    """
+    target = (request.POST.get("next") if request.method == "POST" else request.GET.get("next")) or ""
+    if len(target) > 500 or "\\" in target or any(ord(char) < 32 or ord(char) == 127 for char in target):
+        return ""
+    allowed = url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    )
+    return target if allowed and target.startswith(reverse("staff:agenda")) else ""
+
+
+def opening_snapshot(item):
+    """Valeurs d'une ouverture pour le journal de sécurité."""
+    return {
+        "starts_at": item.starts_at.isoformat(),
+        "ends_at": item.ends_at.isoformat(),
+        "priority": item.priority,
+        "priority_reason": item.priority_reason,
+        "replace_hours": item.replace_hours,
+    }
+
+
+def opening_warnings(request, teacher, item):
+    """Avertissements après l'enregistrement d'une ouverture : plage mal découpée, fermeture qui la recouvre."""
+    warning = range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration)
+    if warning:
+        messages.warning(request, warning)
+    covered = AvailabilityException.objects.filter(
+        teacher=teacher, kind=Kind.CLOSED, starts_at__lt=item.ends_at, ends_at__gt=item.starts_at
+    ).exists()
+    if covered:
+        messages.warning(
+            request,
+            "Attention\u00a0: une fermeture recouvre cette ouverture, au moins en partie. Les fermetures "
+            "sont prioritaires\u00a0: les créneaux concernés ne seront pas proposés.",
+        )
+
+
+def opening_form_page(request, teacher, form, instance=None):
+    adding = instance is None
+    next_url = agenda_return(request)
     return page(
         request,
         "administration/availability_open_form.html",
-        "Ajouter une ouverture ponctuelle",
+        "Ajouter une ouverture ponctuelle" if adding else "Modifier une ouverture ponctuelle",
         form=form,
         teacher=teacher,
-        back_url=main_url(teacher.pk),
+        adding=adding,
+        next_url=next_url,
+        back_url=next_url or main_url(teacher.pk),
     )
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def open_add(request, teacher_id):
+    """Ajouter une ouverture ponctuelle, prioritaire ou non (depuis la page Disponibilités ou depuis l'agenda)."""
+    teacher = get_managed_teacher(request, teacher_id)
+    if request.method != "POST":
+        initial = OpeningForm.initial_for(SiteSettings.load())
+        day = timeutils.parse_iso_date(request.GET.get("jour"))
+        if day is not None:
+            initial["date"] = day
+        if request.GET.get("prioritaire") == "1":
+            initial["priority"] = True
+        return opening_form_page(request, teacher, OpeningForm(initial=initial))
+    check_rate(request)
+    form = OpeningForm(request.POST)
+    if not form.is_valid():
+        return opening_form_page(request, teacher, form)
+    is_priority, reason, hours = form.priority_values()
+    with transaction.atomic():
+        # Verrou du professeur : une réservation (même verrou) ne voit jamais une ouverture à moitié enregistrée.
+        lock_teacher(teacher)
+        item = AvailabilityException.objects.create(
+            teacher=teacher,
+            kind=Kind.OPEN,
+            starts_at=form.starts_at,
+            ends_at=form.ends_at,
+            reason=form.cleaned_data["reason"],
+            priority=is_priority,
+            priority_reason=reason,
+            replace_hours=hours,
+            created_by=request.user,
+        )
+    log(request, "availability_open_added", teacher=teacher.pk, opening=item.pk, **opening_snapshot(item))
+    kind = "Ouverture prioritaire ajoutée" if item.priority else "Ouverture ajoutée"
+    messages.success(request, f"{kind}\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
+    opening_warnings(request, teacher, item)
+    return redirect(agenda_return(request) or main_url(teacher.pk))
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def open_edit(request, pk):
+    """Modifier une ouverture : horaire, motif, créneaux prioritaires, date limite de remplacement.
+
+    La nouvelle date limite vaut aussi pour les rendez-vous « Non » déjà pris sur cette tranche : leur famille la voit
+    sur la page de son lien personnel. Si elle est repoussée (ou si le remplacement devient possible), chaque famille
+    concernée reçoit un e-mail ; avancée ou supprimée, aucun e-mail.
+    """
+    item = get_managed_object(request, AvailabilityException, pk, kind=Kind.OPEN)
+    teacher = item.teacher
+    if request.method != "POST":
+        return opening_form_page(
+            request, teacher, OpeningForm(initial=OpeningForm.initial_for(SiteSettings.load(), item)), item
+        )
+    check_rate(request)
+    form = OpeningForm(request.POST)
+    if not form.is_valid():
+        return opening_form_page(request, teacher, form, item)
+    is_priority, reason, hours = form.priority_values()
+    now = timeutils.now()
+    with transaction.atomic():
+        lock_teacher(teacher)
+        # Relue après le verrou : si un collègue l'a supprimée entre-temps, on ne la ressuscite pas.
+        item = AvailabilityException.objects.filter(pk=item.pk, kind=Kind.OPEN).first()
+        if item is None:
+            raise Http404("Ouverture introuvable.")
+        before = opening_snapshot(item)
+        deadlines_before = replaceable_deadlines(
+            teacher.pk, item.starts_at, item.ends_at, item.replace_hours if item.priority else None, now
+        )
+        item.starts_at, item.ends_at = form.starts_at, form.ends_at
+        item.reason = form.cleaned_data["reason"]
+        item.priority, item.priority_reason, item.replace_hours = is_priority, reason, hours
+        item.save(update_fields=["starts_at", "ends_at", "reason", "priority", "priority_reason", "replace_hours"])
+        deadlines_after = replaceable_deadlines(teacher.pk, item.starts_at, item.ends_at, hours, now)
+        notified = notify_postponed_deadlines(deadlines_before, deadlines_after)
+    log(
+        request,
+        "availability_open_updated",
+        teacher=teacher.pk,
+        opening=item.pk,
+        before=before,
+        after=opening_snapshot(item),
+        families_notified=notified,
+    )
+    messages.success(request, f"Ouverture modifiée\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
+    if notified:
+        messages.info(
+            request,
+            f"La date limite de remplacement est repoussée\u00a0: "
+            f"{plural(notified, 'famille concernée est prévenue', 'familles concernées sont prévenues')} par e-mail.",
+        )
+    opening_warnings(request, teacher, item)
+    return redirect(agenda_return(request) or main_url(teacher.pk))
 
 
 @require_http_methods(ALLOWED_METHODS)
@@ -775,24 +905,34 @@ def open_delete(request, pk):
     item = get_managed_object(request, AvailabilityException, pk, kind=Kind.OPEN)
     teacher = item.teacher
     description = describe_period(item.starts_at, item.ends_at)
+    next_url = agenda_return(request)
     if request.method == "POST":
         check_rate(request)
-        detail = {"starts_at": item.starts_at.isoformat(), "ends_at": item.ends_at.isoformat()}
-        item.delete()
+        with transaction.atomic():
+            lock_teacher(teacher)
+            detail = opening_snapshot(item)
+            AvailabilityException.objects.filter(pk=item.pk).delete()
         log(request, "availability_open_deleted", teacher=teacher.pk, opening=pk, **detail)
         messages.success(request, f"Ouverture supprimée\u00a0: {description}.")
-        return redirect(main_url(teacher.pk))
-    return confirmation_page(
+        return redirect(next_url or main_url(teacher.pk))
+    points = [
+        "Les créneaux de cette ouverture ne seront plus proposés aux familles.",
+        "Les rendez-vous déjà pris pendant cette ouverture ne sont pas modifiés.",
+    ]
+    if item.priority:
+        points.append(
+            "Ses créneaux ne seront plus prioritaires\u00a0: aucun rendez-vous déjà pris ne pourra plus être remplacé."
+        )
+    return page(
         request,
-        teacher,
+        "administration/availability_delete.html",
         "Supprimer cette ouverture\u00a0?",
-        f"{description}, pour {teacher.display_name}.",
-        [
-            "Les créneaux de cette ouverture ne seront plus proposés aux familles.",
-            "Les rendez-vous déjà pris pendant cette ouverture ne sont pas modifiés.",
-        ],
-        "Supprimer cette ouverture",
-        main_url(teacher.pk),
+        teacher=teacher,
+        lead=f"{description}, pour {teacher.display_name}.",
+        points=points,
+        submit_label="Supprimer cette ouverture",
+        cancel_url=next_url or main_url(teacher.pk),
+        next_url=next_url,
     )
 
 

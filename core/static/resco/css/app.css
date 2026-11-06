@@ -3149,3 +3149,195 @@ li a:not(.button):not(.text-button):not(.slot-button) {
     white-space:nowrap;
   }
 }
+
+/* --- Créneaux prioritaires --------------------------------------------------------------
+   Ils se reconnaissent par le TEXTE (« Prioritaire », « Déjà réservé ») : la couleur et le motif ne font que
+   l'appuyer. Contrastes : texte ambre foncé sur fond ambre clair (5:1 et plus), bordures de 3:1 au moins. */
+.priority-badge {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:2px 8px;
+  border:1px solid var(--amber);
+  border-radius:999px;
+  background:var(--amber-wash);
+  color:var(--amber);
+  font-size:.8125rem;
+  font-weight:700;
+  line-height:1.4;
+  white-space:nowrap;
+}
+.priority-badge svg,.slot-flag svg {
+  width:14px;
+  height:14px;
+}
+.replaceable-badge {
+  display:inline-flex;
+  padding:2px 8px;
+  border:1px dashed var(--muted);
+  border-radius:999px;
+  background:var(--white);
+  color:var(--ink);
+  font-size:.8125rem;
+  font-weight:650;
+}
+.status-badge.claim {
+  background:var(--amber-wash);
+  color:#8a5b1b;
+}
+.slot-button.slot-priority,.slot-button.slot-replaceable {
+  flex-wrap:wrap;
+  row-gap:2px;
+}
+.slot-button.slot-priority {
+  border:2px solid var(--amber);
+  background:var(--amber-wash);
+  color:#5f3d0e;
+}
+.slot-button.slot-priority:hover {
+  border-color:#5f3d0e;
+  background:#f6e6c8;
+}
+.slot-button.slot-replaceable {
+  border:2px dashed var(--muted);
+  background:repeating-linear-gradient(135deg,var(--white) 0 6px,#f1eff2 6px 12px);
+  color:var(--ink);
+}
+.slot-button.slot-replaceable:hover {
+  border-color:var(--ink);
+  background:#f1eff2;
+}
+.slot-flag {
+  flex-basis:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:3px;
+  font-size:.75rem;
+  font-weight:700;
+  line-height:1.2;
+}
+.slot-priority .slot-flag {
+  color:#5f3d0e;
+}
+.slot-replaceable .slot-flag {
+  color:#4f4c54;
+}
+.slot-radio:checked + .slot-button.slot-priority .slot-flag,
+.slot-radio:checked + .slot-button.slot-replaceable .slot-flag {
+  color:inherit;
+}
+.priority-legend {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 10px;
+  margin:0 0 12px;
+  font-size:.875rem;
+  color:var(--ink);
+}
+.replaceable-slots {
+  margin-top:18px;
+  padding-top:14px;
+  border-top:1px solid var(--line);
+}
+.replaceable-slots h4 {
+  margin:0 0 4px;
+  font-size:.9375rem;
+}
+.priority-question {
+  margin:18px 0;
+  padding:14px 16px;
+  border:2px solid var(--amber);
+  border-radius:10px;
+  background:var(--white);
+  min-width:0;
+}
+.priority-question legend {
+  padding:0 6px;
+  font-weight:700;
+  font-size:.9375rem;
+}
+.priority-question .priority-explain {
+  font-size:.875rem;
+  margin:4px 0 10px;
+}
+.priority-answers {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin-bottom:10px;
+}
+.priority-answer {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:44px;
+  min-width:96px;
+  padding:8px 16px;
+  border:1px solid var(--faint);
+  border-radius:8px;
+  background:var(--white);
+  font-weight:650;
+  cursor:pointer;
+}
+.priority-answer input {
+  width:20px;
+  height:20px;
+  margin:0;
+  accent-color:var(--plum);
+}
+.priority-answer:has(input:checked) {
+  border:2px solid var(--plum);
+  background:var(--plum-wash);
+}
+.priority-answer:has(input:focus-visible) {
+  outline:3px solid var(--focus);
+  outline-offset:3px;
+}
+.priority-question .priority-warning {
+  display:flex;
+  gap:8px;
+  align-items:flex-start;
+  margin:0;
+  font-size:.875rem;
+}
+.priority-question .priority-warning svg {
+  flex:0 0 auto;
+  margin-top:2px;
+}
+.priority-note {
+  margin:12px 0 0;
+}
+.summary-flag {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:8px;
+}
+.rule-kind.opening.priority {
+  color:var(--amber);
+  background:var(--amber-wash);
+}
+.priority-settings {
+  margin:18px 0;
+  padding:14px 16px;
+  border:1px solid var(--faint);
+  border-radius:10px;
+  min-width:0;
+}
+.priority-settings legend {
+  padding:0 6px;
+  font-weight:700;
+}
+@media (forced-colors:active) {
+  .slot-button.slot-priority,.priority-question,.priority-badge {
+    border-style:solid;
+  }
+  .slot-button.slot-replaceable,.replaceable-badge {
+    border-style:dashed;
+  }
+  .priority-answer:has(input:checked) {
+    border:3px solid Highlight;
+  }
+}

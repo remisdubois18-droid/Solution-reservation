@@ -32,10 +32,17 @@ rendez-vous » au lieu de « Réserver de nouveau » ou d'un autre créneau.
     </div>
     {% if state == "pending" %}
       <div class="personal-content">
-        <div class="inline-warning" role="note">
-          Ce créneau vous est réservé jusqu'au <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>.
-          Sans confirmation avant cette heure, la réservation sera annulée et le créneau proposé à d'autres familles.
-        </div>
+        {% if is_claim %}
+          <div class="inline-warning" role="note">
+            Ce créneau prioritaire est déjà réservé pour un élève qui n'est pas concerné. Votre réservation prendra sa place au moment où vous la confirmerez, si c'est encore possible&nbsp;; sinon, cette page vous proposera d'autres créneaux.
+            Confirmez avant le <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>&nbsp;: sans confirmation, la demande sera annulée.
+          </div>
+        {% else %}
+          <div class="inline-warning" role="note">
+            Ce créneau vous est réservé jusqu'au <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>.
+            Sans confirmation avant cette heure, la réservation sera annulée et le créneau proposé à d'autres familles.
+          </div>
+        {% endif %}
       </div>
       <form class="personal-actions confirm-first" method="post" action="{% url 'personal:confirm' %}">
         {% csrf_token %}

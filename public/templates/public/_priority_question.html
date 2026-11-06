@@ -1,0 +1,16 @@
+{% comment %}
+Question d'un créneau prioritaire, dans un formulaire POST (réservation, déplacement, nouveau créneau).
+Variables : slot (Slot prioritaire), answer (« yes », « no » ou ""), error (texte ou ""), warning (texte ou "").
+Les deux réponses permettent de réserver un créneau libre ; un créneau déjà réservé n'est possible qu'avec « Oui ».
+La phrase « warning » prévient AVANT la validation de ce que « Non » implique. Fonctionne sans JavaScript.
+{% endcomment %}
+<fieldset class="priority-question{% if error %} has-error{% endif %}" id="id_priority_answer" tabindex="-1" aria-describedby="priority-explain{% if error %} erreur-priority_answer{% endif %}{% if warning %} priority-warning{% endif %}">
+  <legend>{{ slot.priority_question }} <span aria-hidden="true">*</span><span class="sr-only"> (obligatoire)</span></legend>
+  <p class="priority-explain" id="priority-explain"><span class="priority-badge">{% icon "star" %}Prioritaire</span> {{ slot.priority_offered_to }}{% if slot.is_replaceable %} Il est déjà réservé&nbsp;: il reste possible seulement pour {{ slot.priority_someone }}.{% else %} Les deux réponses permettent de réserver.{% endif %}</p>
+  {% if error %}<p class="field-error" id="erreur-priority_answer"><span class="sr-only">Erreur&nbsp;: </span>{{ error }}</p>{% endif %}
+  <div class="priority-answers">
+    <label class="priority-answer" for="id_priority_answer_0"><input type="radio" id="id_priority_answer_0" name="priority_answer" value="yes" required{% if answer == "yes" %} checked{% endif %}><span>Oui</span></label>
+    <label class="priority-answer" for="id_priority_answer_1"><input type="radio" id="id_priority_answer_1" name="priority_answer" value="no"{% if answer == "no" %} checked{% endif %}><span>Non</span></label>
+  </div>
+  {% if warning %}<p class="inline-warning priority-warning" id="priority-warning">{% icon "info" %}<span>{{ warning }}</span></p>{% endif %}
+</fieldset>

@@ -30,6 +30,8 @@ imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (
         <div><dt>Instrument</dt><dd>{{ item.instrument }}</dd></div>
         {% comment %}La classe n'est plus demandée : seulement pour un ancien rendez-vous qui en a une.{% endcomment %}
         {% if item.classe %}<div><dt>Classe</dt><dd>{{ item.classe }}</dd></div>{% endif %}
+        {% if item.creneau_prioritaire %}<div><dt>Créneau prioritaire (proposé en priorité aux)</dt><dd>{{ item.creneau_prioritaire }}</dd></div>
+        <div><dt>Réponse à la question du créneau prioritaire</dt><dd>{{ item.reponse_question_prioritaire }}</dd></div>{% endif %}
         <div><dt>E-mail de contact</dt><dd class="break-anywhere">{{ item.email }}</dd></div>
         <div><dt>Téléphone</dt><dd>{{ item.telephone|default:"non renseigné" }}</dd></div>
         <div><dt>Créé le</dt><dd>{{ item.cree_le }}</dd></div>

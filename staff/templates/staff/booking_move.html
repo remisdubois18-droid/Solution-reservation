@@ -15,6 +15,10 @@
       <input type="hidden" name="jour" value="{{ picker.selected_day|date:'Y-m-d' }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       {% include "staff/_slot_radios.html" with duration=booking.duration chosen_slot="" %}
+      {% if picker.priority_slot %}
+        {% include "staff/_radio_group.html" with field=form.priority_answer %}
+        <p class="form-note">Pour un créneau prioritaire seulement. {{ picker.priority_slot.priority_question }} Avec «&nbsp;Non&nbsp;», un élève prioritaire pourra prendre la place jusqu'à la date limite de l'ouverture. Un créneau «&nbsp;Déjà réservé&nbsp;» ne peut être pris qu'avec «&nbsp;Oui&nbsp;».</p>
+      {% endif %}
       <div class="button-row end">
         <a class="button secondary" href="{{ detail_url }}">Conserver le rendez-vous</a>
         {% if picker.slots %}<button class="button" type="submit">Confirmer le déplacement</button>{% endif %}

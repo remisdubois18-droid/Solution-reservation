@@ -21,11 +21,12 @@ from django.views.decorators.http import require_http_methods
 from core import access_log, security, timeutils
 from core.models import Booking, PersonalLink, SiteSettings
 from core.permissions import can_edit_contacts
-from core.services import tokens
+from core.services import availability, priority, tokens
 from core.services.booking import (
     Actor,
     BookingError,
     LimitReached,
+    ReplacementRefused,
     SlotUnavailable,
     StudentInput,
     VersionConflict,
@@ -76,10 +77,30 @@ def edit_initial(booking, with_contacts):
         "student_first_name": booking.student_first_name,
         "instrument": booking.instrument,
         "version": booking.version,
+        "priority_answer": booking.priority_answer,
     }
     if with_contacts:
         initial.update(email=booking.email, phone=booking.phone)
     return initial
+
+
+# Réponse « Oui » exigée pour prendre un créneau prioritaire déjà réservé avec « Non » (message des agents).
+REPLACEMENT_REFUSED_MESSAGE = (
+    "Ce créneau prioritaire est déjà réservé avec la réponse «\u00a0Non\u00a0»\u00a0: il ne peut être pris que pour "
+    "un élève prioritaire. Répondez «\u00a0Oui\u00a0» à la question, ou choisissez un autre créneau."
+)
+
+
+def replacement_note(booking):
+    """(phrase, identifiant) quand le rendez-vous a pris la place d'un rendez-vous « Non » ; sinon ("", None)."""
+    replaced = booking.replaced.select_related("teacher").first()
+    if replaced is None:
+        return "", None
+    return (
+        f" Il remplace le rendez-vous {replaced.reference} ({replaced.student_name}), pris avec la réponse "
+        "«\u00a0Non\u00a0»\u00a0: sa famille est prévenue par e-mail et peut choisir un autre créneau.",
+        replaced.pk,
+    )
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -96,13 +117,17 @@ def booking_edit(request, pk):
 
     allow_contacts = can_edit_contacts(request.user, booking)
     current = {"instrument": booking.instrument}
+    # Rendez-vous pris sur un créneau prioritaire : la réponse à la question se corrige ici.
+    question = priority.question(booking.priority_reason) if booking.priority_reason else ""
     status = 200
 
     if request.method == "POST":
         limited = too_many_actions(request)
         if limited:
             return limited
-        form = BookingEditForm(request.POST, with_contacts=allow_contacts, current=current)
+        form = BookingEditForm(
+            request.POST, with_contacts=allow_contacts, current=current, priority_question=question
+        )
         if form.has_error("version"):
             messages.error(request, STALE_PAGE_MESSAGE)
             return redirect(detail_url(booking.pk, next_url))
@@ -134,7 +159,9 @@ def booking_edit(request, pk):
                 return finish(request, booking.pk, next_url)
     else:
         initial = edit_initial(booking, allow_contacts)
-        form = BookingEditForm(initial=initial, with_contacts=allow_contacts, current=current)
+        form = BookingEditForm(
+            initial=initial, with_contacts=allow_contacts, current=current, priority_question=question
+        )
 
     if allow_contacts and (booking.email or booking.phone):
         # Formulaire prérempli (ou réaffiché) avec les coordonnées : consultation (core/access_log.py).
@@ -187,7 +214,11 @@ def booking_move(request, pk):
         return redirect(detail_url(booking.pk, next_url))
 
     teachers = managed_teachers(request)
-    form = MoveForm(request.POST) if request.method == "POST" else MoveForm(initial={"version": booking.version})
+    form = (
+        MoveForm(request.POST)
+        if request.method == "POST"
+        else MoveForm(initial={"version": booking.version, "priority_answer": booking.priority_answer})
+    )
 
     if request.method == "POST":
         limited = too_many_actions(request)
@@ -222,6 +253,13 @@ def booking_move(request, pk):
                     actor=Actor.staff(request.user),
                     new_teacher_id=target_id,
                     now=now,
+                    priority_answer=form.priority_answer_value(),
+                )
+            except ReplacementRefused:
+                messages.error(request, REPLACEMENT_REFUSED_MESSAGE)
+                day = timeutils.to_local(starts_at).date().isoformat()
+                return redirect(
+                    url_with_query("staff:booking_move", booking.pk, prof=target_id, jour=day, next=next_url)
                 )
             except SlotUnavailable:
                 messages.error(
@@ -239,9 +277,12 @@ def booking_move(request, pk):
             except BookingError as error:
                 messages.error(request, error.message)
                 return redirect(detail_url(booking.pk, next_url))
-            log_action(request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id)
+            note, replaced = replacement_note(moved)
+            log_action(request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id, replaced=replaced)
             if not tokens.links_revoked(moved):
-                messages.success(request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail.")
+                messages.success(
+                    request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail." + note
+                )
             elif moved.status == Booking.Status.PENDING:
                 # Lien révoqué par un agent : il n'est pas recréé (audit bugs-fonctionnels#6), et une demande de
                 # confirmation sans lien ne servirait à rien.
@@ -281,6 +322,7 @@ def booking_move(request, pk):
         enforce_horizon=False,
         exclude_booking_id=booking.pk,
         hide_start=booking.starts_at if target.pk == booking.teacher_id else None,
+        include_replaceable=True,
     )
     context = {
         "nav_section": nav_section_for(next_url),
@@ -316,14 +358,15 @@ def booking_cancel(request, pk):
     if booking.anonymized_at is not None:
         messages.error(request, ANONYMIZED_MESSAGE)
         return redirect(detail_url(booking.pk, next_url))
-    if booking.status not in Booking.UPCOMING_STATUSES:
+    if booking.status not in (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM):
         messages.error(
             request, "Ce rendez-vous ne peut pas être annulé : il est déjà annulé ou sa présence est renseignée."
         )
         return redirect(detail_url(booking.pk, next_url))
     # Réservation en attente de confirmation par e-mail : l'adresse n'est pas vérifiée, personne n'est prévenu
     # (core.services.booking._apply_cancel), la case « prévenir la famille » n'est donc pas proposée.
-    pending = booking.status == Booking.Status.PENDING
+    # Une demande prioritaire à confirmer (CLAIM) se traite comme une réservation en attente de confirmation.
+    pending = booking.status in Booking.AWAITING_STATUSES
     # Rendez-vous déjà commencé (présence « À renseigner ») : l'annulation reste possible (famille qui avait prévenu
     # par téléphone, enregistrée après coup), mais l'e-mail « choisissez un autre créneau » n'est plus envoyé par
     # défaut, et la page propose plutôt « Absent » (audit bugs-fonctionnels#9).
@@ -516,7 +559,7 @@ def booking_create(request):
         limited = too_many_actions(request, "create")
         if limited:
             return limited
-        form = BookingCreateForm(request.POST)
+        form = BookingCreateForm(request.POST, priority_question=posted_priority_question(request.POST, teachers))
         if form.is_valid():
             teacher_id = form.cleaned_data["prof"]
             if teacher_id not in snapshot.managed or teacher_id not in {t.pk for t in teachers}:
@@ -545,19 +588,23 @@ def booking_create(request):
                     student=student,
                     idempotency_key=idempotency_key(request.user, request.POST.get("cle")),
                     actor=Actor.staff(request.user),
+                    priority_answer=values.get("priority_answer"),
                 )
+            except ReplacementRefused:
+                form.add_error(None, REPLACEMENT_REFUSED_MESSAGE)
             except (SlotUnavailable, LimitReached) as error:
                 # La saisie reste à l'écran ; la liste des créneaux ci-dessous est recalculée.
                 form.add_error(None, error.message)
             except BookingError as error:
                 form.add_error(None, error.message)
             else:
+                note, replaced = replacement_note(created)
                 if is_new:
-                    log_action(request, "staff_booking_created", created.pk, teacher=teacher_id)
+                    log_action(request, "staff_booking_created", created.pk, teacher=teacher_id, replaced=replaced)
                 messages.success(
                     request,
                     "Le rendez-vous a été enregistré. "
-                    "La famille reçoit un e-mail de confirmation avec son lien personnel.",
+                    "La famille reçoit un e-mail de confirmation avec son lien personnel." + note,
                 )
                 return redirect(detail_url(created.pk, next_url))
         source = request.POST
@@ -580,9 +627,17 @@ def booking_create(request):
             settings=SiteSettings.load(),
             query_for=picker_query(teacher.pk, next_url),
             enforce_horizon=True,  # comme pour les familles : create_booking applique l'horizon
+            include_replaceable=True,  # un agent peut placer un élève prioritaire sur un créneau « Non »
         )
     if form is None:
-        form = BookingCreateForm(initial={"prof": teacher.pk if teacher else ""})
+        # Arrivée depuis l'agenda (créneau prioritaire libre, « Remplacer par un élève prioritaire ») : le créneau et
+        # la réponse sont déjà choisis.
+        answer = request.GET.get("reponse", "")
+        answer = answer if answer in priority.ANSWERS else ""
+        form = BookingCreateForm(
+            initial={"prof": teacher.pk if teacher else "", "priority_answer": answer},
+            priority_question=picker.priority_slot.priority_question if picker and picker.priority_slot else "",
+        )
     context = {
         "nav_section": "bookings",
         "form": form,
@@ -594,7 +649,21 @@ def booking_create(request):
         "page_url": reverse("staff:booking_create"),
         "next_url": next_url,
         "key": uuid.uuid4().hex,
-        "chosen_slot": request.POST.get("creneau", "") if request.method == "POST" else "",
+        "chosen_slot": request.POST.get("creneau", "") if request.method == "POST" else request.GET.get("creneau", ""),
         "back_url": next_url or reverse("staff:agenda"),
     }
     return render(request, "staff/booking_create.html", context)
+
+
+def posted_priority_question(data, teachers):
+    """Question du créneau prioritaire envoyé (formulaire de saisie), ou "" si le créneau n'est pas prioritaire.
+
+    Le champ de la réponse n'existe dans le formulaire que pour un créneau prioritaire : il est relu ici, côté serveur,
+    à partir du professeur et du créneau envoyés.
+    """
+    teacher = next((t for t in teachers if str(t.pk) == (data.get("prof") or "")), None)
+    starts_at = timeutils.parse_iso_datetime(data.get("creneau") or "")
+    if teacher is None or starts_at is None:
+        return ""
+    slot = availability.find_slot(teacher, starts_at, include_replaceable=True)
+    return slot.priority_question if slot is not None and slot.priority else ""

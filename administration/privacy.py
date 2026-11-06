@@ -29,6 +29,7 @@ from core.models import (
     SecurityEvent,
     SiteSettings,
 )
+from core.services import priority
 from notifications.services import DIGEST_KIND, ERASURE_NOTICE_KIND, blocked_address_entries, erasure_queryset
 
 PENDING = OutboundEmail.Status.PENDING
@@ -183,6 +184,11 @@ CHANGE_LABELS = {
     "avant": "Avant",
     "après": "Après",
     "operation": "Annulation en masse n°",
+    # Créneaux prioritaires (core/services/priority.py).
+    "priority_answer": "Réponse à la question du créneau prioritaire (yes = oui, no = non)",
+    "remplace": "Remplace le rendez-vous",
+    "remplacé_par": "Remplacé par le rendez-vous",
+    "demande_non_aboutie": "Demande prioritaire non aboutie",
 }
 
 
@@ -289,6 +295,11 @@ def extract(criterion, request_number, now=None):
                 # Confirmation par e-mail (EF-27) : échéance et date du clic de la famille (vides sinon).
                 "a_confirmer_avant": _iso(booking.confirm_by),
                 "confirme_le": _iso(booking.confirmed_at),
+                # Créneau prioritaire : motif du créneau et réponse de la famille à la question (vides sinon).
+                "creneau_prioritaire": booking.priority_reason,
+                "reponse_question_prioritaire": priority.answer_label(booking.priority_answer)
+                if booking.priority_reason
+                else "",
                 "historique": events.get(booking.pk, []),
             }
             for booking in bookings

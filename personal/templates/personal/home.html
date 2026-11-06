@@ -20,6 +20,17 @@
     </div>
     <div class="personal-content">
       {% include "personal/_summary.html" %}
+      {% if priority %}
+        <dl class="summary-list priority-summary">
+          <div><dt>Créneau prioritaire</dt><dd><span class="priority-badge">{% icon "star" %}Prioritaire</span> {{ priority.offered_to }}</dd></div>
+          <div><dt>{{ priority.question }}</dt><dd>{{ priority.answer_label }}</dd></div>
+        </dl>
+        {% if priority.replaceable %}
+          <div class="inline-warning mt12" role="note">
+            Comme la réponse est «&nbsp;Non&nbsp;», {{ priority.someone }} peut prendre la place de ce rendez-vous jusqu'au <strong>{{ priority.deadline_label }}</strong>. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau sans rien ressaisir. Après cette date, votre rendez-vous est assuré.
+          </div>
+        {% endif %}
+      {% endif %}
       <hr class="summary-divider">
       {% if can_change %}
         <p class="subtle">

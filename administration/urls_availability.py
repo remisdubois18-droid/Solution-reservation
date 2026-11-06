@@ -21,6 +21,7 @@ urlpatterns = [
     path("disponibilites/horaires/<int:pk>/supprimer", views.weekly_delete, name="availability_weekly_delete"),
     # Ouvertures ponctuelles
     path("disponibilites/<int:teacher_id>/ouvertures/nouvelle", views.open_add, name="availability_open_add"),
+    path("disponibilites/ouvertures/<int:pk>", views.open_edit, name="availability_open_edit"),
     path("disponibilites/ouvertures/<int:pk>/supprimer", views.open_delete, name="availability_open_delete"),
     # Fermetures (aperçu des rendez-vous concernés, puis confirmation)
     path("disponibilites/<int:teacher_id>/fermetures/nouvelle", views.closure_add, name="availability_closure_add"),

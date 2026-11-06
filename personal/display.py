@@ -91,7 +91,7 @@ def change_blocked_reason(booking, site_settings, now):
     volontairement général : il ne révèle rien d'autre que l'état du rendez-vous
     que la famille consulte.
     """
-    if booking.status == Booking.Status.PENDING:
+    if booking.status in Booking.AWAITING_STATUSES:
         return "Cette réservation n'est pas encore confirmée\u00a0: confirmez-la ou annulez-la depuis cette page."
     if booking.status == Booking.Status.CANCELLED:
         return "Ce rendez-vous est annulé. Son créneau a été libéré."

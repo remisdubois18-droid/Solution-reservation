@@ -7,7 +7,7 @@ Les règles de saisie sont dans core/validators.py, communes avec le formulaire 
 from django import forms
 from django.core.exceptions import ValidationError
 
-from core.models import Instrument
+from core.models import Booking, Instrument
 from core.services.booking import StudentInput
 from core.validators import (  # noqa: F401 (noms réexportés : anciens chemins d'import)
     EMAIL_ERROR,
@@ -99,12 +99,28 @@ class BookingForm(EmailTypoMixin, forms.Form):
         required=False,
         widget=forms.TextInput(attrs={"type": "tel", "autocomplete": "tel", "inputmode": "tel"}),
     )
+    # Question d'un créneau prioritaire (core/services/priority.py) : obligatoire seulement sur un tel créneau ;
+    # ailleurs, une valeur envoyée est ignorée. Présentée par public/_priority_question.html.
+    priority_answer = forms.ChoiceField(
+        label="Réponse à la question du créneau prioritaire",
+        required=False,
+        choices=Booking.PriorityAnswer.choices,
+        widget=forms.RadioSelect,
+        error_messages={"invalid_choice": "Répondez « Oui » ou « Non »."},
+    )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, priority_slot=None, **kwargs):
         super().__init__(*args, **kwargs)
         self._use_list_if_any(
             "instrument", Instrument, "Choisir un instrument", "Choisissez l'instrument de l'élève."
         )
+        # Créneau prioritaire choisi : la question devient obligatoire, avec son libellé.
+        self.priority_slot = priority_slot if priority_slot is not None and priority_slot.priority else None
+        if self.priority_slot is not None:
+            field = self.fields["priority_answer"]
+            field.required = True
+            field.label = self.priority_slot.priority_question
+            field.error_messages["required"] = "Répondez à la question : « Oui » ou « Non »."
 
     def _use_list_if_any(self, field_name, model, blank_label, required_message):
         """Remplace un champ libre par une liste déroulante des valeurs actives, s'il y en a."""
@@ -141,6 +157,9 @@ class BookingForm(EmailTypoMixin, forms.Form):
     def clean_instrument(self):
         return self._free_text("instrument")
 
+    def clean_priority_answer(self):
+        return self.cleaned_data.get("priority_answer", "") if self.priority_slot is not None else ""
+
     def clean_email(self):
         return clean_email_address(self.cleaned_data["email"], self.fields["email"].error_messages["invalid"])
 
@@ -166,7 +185,8 @@ class BookingForm(EmailTypoMixin, forms.Form):
                 described_by.append(f"aide-{name}")
             if name in self.errors:
                 described_by.append(f"erreur-{name}")
-                field.widget.attrs["aria-invalid"] = "true"
+                if not isinstance(field.widget, forms.RadioSelect):
+                    field.widget.attrs["aria-invalid"] = "true"
             if described_by:
                 field.widget.attrs["aria-describedby"] = " ".join(described_by)
 
@@ -190,6 +210,10 @@ class BookingForm(EmailTypoMixin, forms.Form):
             instrument=data["instrument"],
             phone=data.get("phone", ""),
         )
+
+    def priority_answer_value(self):
+        """Réponse à transmettre au service (None hors créneau prioritaire)."""
+        return self.cleaned_data.get("priority_answer") or None if self.priority_slot is not None else None
 
 
 class EmailCorrectionForm(EmailTypoMixin, forms.Form):

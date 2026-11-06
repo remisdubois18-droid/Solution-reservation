@@ -162,6 +162,7 @@ EVENT_LABELS = {
     "availability_weekly_updated": "Horaire hebdomadaire modifié",
     "availability_weekly_deleted": "Horaire hebdomadaire supprimé",
     "availability_open_added": "Ouverture ponctuelle ajoutée",
+    "availability_open_updated": "Ouverture ponctuelle modifiée",
     "availability_open_deleted": "Ouverture ponctuelle supprimée",
     "availability_closure_created": "Fermeture ajoutée",
     "availability_closure_deleted": "Fermeture supprimée",
@@ -298,6 +299,14 @@ DETAIL_LABELS = {
     "email": "Adresse e-mail",
     "sensitive": "Domaines mis de côté pour vérification",
     "left": "Domaines mis de côté laissés autorisés",
+    # Créneaux prioritaires (core/services/priority.py)
+    "priority": "Créneaux prioritaires",
+    "priority_reason": "Proposés en priorité aux",
+    "replace_hours": "Remplacement d'un «\u00a0Non\u00a0» possible jusqu'à (heures avant le rendez-vous)",
+    "families_notified": "Familles prévenues d'une date limite repoussée",
+    "priority_answer": "Réponse à la question du créneau prioritaire",
+    "replaced": "Rendez-vous remplacé (identifiant)",
+    "claim": "Demande prioritaire à confirmer par la famille",
     # Suppression définitive d'un compte
     "saved_reports": "Rapports enregistrés supprimés",
     "notification_email_removed": "Adresse de notification du professeur retirée de sa fiche",
@@ -307,6 +316,7 @@ DETAIL_LABELS = {
 # « Action : annulation en masse »). Une valeur absente de ces tables s'affiche telle quelle : un nom, un domaine ou
 # une valeur nouvelle ne disparaissent jamais du journal.
 DETAIL_VALUE_LABELS = {
+    "priority_answer": {"yes": "Oui", "no": "Non", "": "non renseignée"},
     "action": {
         "bulk_cancel": "annulation en masse",
         "create": "saisie d'un rendez-vous",

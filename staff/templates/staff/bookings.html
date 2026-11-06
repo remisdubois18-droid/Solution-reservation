@@ -43,6 +43,10 @@
       {{ form.statut }}
     </div>
     <div class="field">
+      <label for="{{ form.prioritaire.id_for_label }}">Créneaux prioritaires</label>
+      {{ form.prioritaire }}
+    </div>
+    <div class="field">
       <label for="{{ form.q.id_for_label }}">Rechercher un élève</label>
       {{ form.q }}
       <span class="field-help" id="{{ form.q.auto_id }}_helptext">{{ form.q.help_text }}</span>
@@ -83,7 +87,7 @@
                 <td><div class="cell-primary">{{ row.student_name }}</div></td>
                 <td><div class="cell-primary">{{ row.instrument }}</div></td>
                 <td><div class="cell-primary">{{ row.teacher_name }}</div><div class="cell-secondary">{{ row.duration }}&nbsp;minutes</div></td>
-                <td><span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span></td>
+                <td><span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span>{% if row.is_priority %}<div class="cell-secondary event-priority">{% icon "star" %}{{ row.priority_mark }}</div>{% if row.replaceable_until %}<div class="cell-secondary">{{ row.replaceable_label }}</div>{% endif %}{% endif %}</td>
                 {% if show_contacts_column %}
                   <td class="contact-cell">
                     {% if row.can_view_contacts %}

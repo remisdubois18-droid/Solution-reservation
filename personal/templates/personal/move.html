@@ -84,16 +84,7 @@
 
     <h3 id="creneaux" tabindex="-1" class="slots-title">{{ selected_day|local_day|capfirst_fr }}</h3>
     {% if slots %}
-      <ul class="slot-grid slot-list">
-        {% for slot in slots %}
-          <li>
-            <a class="slot-button" href="{% url 'personal:move_confirm' %}?creneau={{ slot.iso|urlencode }}&amp;ref={{ reference }}">
-              <span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}</span>
-              <span class="sr-only">, {{ selected_day|local_day }}</span>
-            </a>
-          </li>
-        {% endfor %}
-      </ul>
+      <div class="slot-list">{% include "public/_slot_list.html" with slot_day=selected_day %}</div>
     {% else %}
       <div class="empty-state">
         <div class="empty-icon">{% icon "calendar" %}</div>

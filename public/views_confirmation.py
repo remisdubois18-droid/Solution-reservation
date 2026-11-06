@@ -74,7 +74,7 @@ def pending_booking(booking_id):
         .filter(
             pk=booking_id,
             source=Booking.Source.PUBLIC,
-            status=Booking.Status.PENDING,
+            status__in=Booking.AWAITING_STATUSES,
             anonymized_at__isnull=True,
         )
         .first()
@@ -87,7 +87,10 @@ def rebook_url(request, booking, now):
     if not teacher.active:
         return url_for(request, "home")
     if booking.starts_at > now:
-        slot = availability.find_slot(teacher, booking.starts_at, now=now)
+        # Demande prioritaire expirée : le créneau peut encore être occupé par un rendez-vous « Non » remplaçable.
+        slot = availability.find_slot(
+            teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes"
+        )
         if slot is not None:
             return url_for(request, "booking_form", {"debut": slot.iso}, teacher_id=teacher.pk)
     return url_for(request, "availability", teacher_id=teacher.pk)
@@ -105,7 +108,7 @@ def check_email_page(request, booking, *, correction_form=None, status=200):
     annulée tout de suite, comme à l'ouverture du lien personnel, pour que le créneau soit de nouveau réservable.
     """
     now = timeutils.now()
-    if booking.status == Booking.Status.PENDING and confirmation.is_overdue(booking, now):
+    if booking.status in Booking.AWAITING_STATUSES and confirmation.is_overdue(booking, now):
         booking = confirmation.expire_if_overdue(booking_id=booking.pk, now=now)
     state = confirmation.outcome_of(booking)
     if state == confirmation.CANCELLED:
@@ -152,7 +155,7 @@ def _resend(request):
         return page_gone(request)
     if booking is None:
         return redirect(url_for(request, "home"))
-    if booking.status != Booking.Status.PENDING:
+    if booking.status not in Booking.AWAITING_STATUSES:
         # Réservation confirmée ou annulée entre-temps : la page « merci » explique où elle en est.
         return HttpResponseRedirect(booking_page_url(request, token=token))
     if not security.allow(f"public:resend:ip:{protection._ip(request)}", RESEND_IP_LIMIT, RESEND_IP_WINDOW):

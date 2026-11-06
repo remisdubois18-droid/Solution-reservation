@@ -21,12 +21,14 @@ from django.views.decorators.http import require_POST
 
 from core import security, timeutils
 from core.models import Booking, PersonalLink
-from core.services import availability, confirmation
+from core.services import availability, confirmation, priority
 from core.services.booking import (
+    CLAIM_FAILED,
     AddressBlocked,
     BookingError,
     LimitReached,
     SlotUnavailable,
+    confirm_reservation,
     rebook_after_expiry,
     rebookings_of,
 )
@@ -62,6 +64,11 @@ REBOOKED_ELSEWHERE_MESSAGE = (
     "dans son e-mail de confirmation, ou contactez le conservatoire."
 )
 REBOOK_TAKEN_MESSAGE = "Ce créneau vient d'être pris. Choisissez un autre créneau."
+# Demande prioritaire confirmée trop tard (date limite de remplacement passée, autre élève prioritaire arrivé avant).
+CLAIM_FAILED_MESSAGE = (
+    "Ce créneau n'est plus disponible\u00a0: il ne peut plus être remplacé. Votre demande est annulée\u00a0; "
+    "choisissez un autre créneau ci-dessous, sans rien ressaisir."
+)
 # Plafond par adresse ou liste de blocage : même message neutre que la réservation en ligne.
 REBOOK_REFUSED_MESSAGE = "Réservation impossible en ligne pour le moment. Contactez le conservatoire."
 
@@ -71,7 +78,10 @@ def rebook_url(booking, now):
     teacher = booking.teacher
     if not teacher.active or booking.starts_at <= now:
         return None
-    slot = availability.find_slot(teacher, booking.starts_at, now=now)
+    # Demande prioritaire expirée (réponse « Oui ») : le créneau peut encore être pris à un rendez-vous « Non ».
+    slot = availability.find_slot(
+        teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes"
+    )
     if slot is None:
         return None
     url = reverse("public:booking_form", kwargs={"teacher_id": teacher.pk})
@@ -98,7 +108,7 @@ def unconfirmed_home(request, link):
     """
     booking = link.booking
     now = timeutils.now()
-    if booking.status == Booking.Status.PENDING and confirmation.is_overdue(booking, now):
+    if booking.status in Booking.AWAITING_STATUSES and confirmation.is_overdue(booking, now):
         # Échéance passée, minuteur pas encore passé : on libère le créneau tout de suite.
         booking = confirmation.expire_if_overdue(booking_id=booking.pk, now=now)
     state = confirmation.outcome_of(booking)
@@ -110,6 +120,8 @@ def unconfirmed_home(request, link):
     context = {
         "summary": display.booking_summary(booking, now),
         "state": state,
+        # Demande prioritaire à confirmer : le créneau n'est pas encore à elle (core/services/priority.py).
+        "is_claim": booking.status == Booking.Status.CLAIM,
         "deadline": booking.confirm_by,
         "can_cancel": family_can_cancel_pending(booking, now),
         "rebooked": rebooked,
@@ -141,10 +153,18 @@ def confirm(request, link):
         return mismatch
     if not security.allow(f"personal-change:{link.pk}", CHANGE_LIMIT, CHANGE_WINDOW_SECONDS):
         return too_many_attempts(request)
-    booking, outcome = confirmation.confirm(booking_id=link.booking_id)
+    try:
+        booking, outcome = confirm_reservation(booking_id=link.booking_id)
+    except BookingError:
+        messages.error(request, CLAIM_FAILED_MESSAGE)
+        return redirect("personal:home")
     if outcome == confirmation.CONFIRMED:
-        security.log_event("personal_confirm", request, booking=booking.pk)
+        # Demande prioritaire confirmée : le rendez-vous « Non » qu'elle remplace (qui remplace qui).
+        security.log_event("personal_confirm", request, booking=booking.pk, **priority.log_detail(booking))
         messages.success(request, CONFIRMED_MESSAGE)
+    elif outcome == CLAIM_FAILED:
+        # Demande prioritaire qui ne peut plus aboutir : la page propose d'autres créneaux (personal.views_priority).
+        messages.error(request, CLAIM_FAILED_MESSAGE)
     elif outcome == confirmation.ALREADY_CONFIRMED:
         # Double clic ou deuxième onglet : même résultat que si la confirmation venait de réussir.
         messages.success(request, "Votre réservation est déjà confirmée.")

@@ -133,6 +133,10 @@ EXCEPTION_FIELDS = [
     ("reason", "reason", "Motif"),
     ("created_by_id", "created_by_id", "Créé par (compte)"),
     ("created_at", "created_at", "Créé le"),
+    # Ouvertures prioritaires (core/services/priority.py) : colonnes ajoutées à la fin, format inchangé.
+    ("priority", "priority", "Créneaux prioritaires"),
+    ("priority_reason", "priority_reason", "Proposés en priorité aux"),
+    ("replace_hours", "replace_hours", "Remplacement d'un « Non » possible jusqu'à (heures avant ; vide = jamais)"),
 ]
 BOOKING_FIELDS = [
     ("id", "id", "Identifiant"),
@@ -141,7 +145,7 @@ BOOKING_FIELDS = [
     ("teacher_name", "teacher__display_name", "Professeur"),
     ("starts_at", "starts_at", "Début"),
     ("ends_at", "ends_at", "Fin"),
-    ("status", "status", "Statut (confirmed, attended, absent, cancelled, pending)"),
+    ("status", "status", "Statut (confirmed, attended, absent, cancelled, pending, claim)"),
     ("source", "source", "Origine (public, staff)"),
     ("student_last_name", "student_last_name", "Nom de l'élève"),
     ("student_first_name", "student_first_name", "Prénom de l'élève"),
@@ -159,6 +163,10 @@ BOOKING_FIELDS = [
     # Confirmation par e-mail (core/services/confirmation.py) : colonnes ajoutées à la fin, format inchangé.
     ("confirm_by", "confirm_by", "À confirmer avant"),
     ("confirmed_at", "confirmed_at", "Confirmé par la famille le"),
+    # Créneaux prioritaires : motif du créneau, réponse de la famille, rendez-vous qui a pris la place.
+    ("priority_reason", "priority_reason", "Créneau prioritaire (proposé en priorité aux)"),
+    ("priority_answer", "priority_answer", "Réponse à la question du créneau prioritaire (yes = oui, no = non)"),
+    ("replaced_by_id", "replaced_by_id", "Remplacé par le rendez-vous (identifiant)"),
 ]
 EVENT_FIELDS = [
     ("id", "id", "Identifiant"),
@@ -210,6 +218,8 @@ SETTINGS_FIELDS = [
     "accessibility_results",
     "accessibility_schema_url",
     "accessibility_plan_url",
+    # Créneaux prioritaires : délai de remplacement proposé par défaut.
+    "priority_replace_hours",
     "updated_at",
 ]
 

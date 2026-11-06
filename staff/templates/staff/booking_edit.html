@@ -15,6 +15,10 @@
       {% include "staff/_field.html" with field=form.student_first_name %}
     </div>
     {% include "staff/_field.html" with field=form.instrument %}
+    {% if form.priority_answer %}
+      {% include "staff/_radio_group.html" with field=form.priority_answer %}
+      <p class="form-note">Rendez-vous pris sur un créneau prioritaire. Avec «&nbsp;Non&nbsp;», un élève prioritaire peut prendre sa place jusqu'à la date limite de l'ouverture&nbsp;; avec «&nbsp;Oui&nbsp;», il n'est jamais remplacé.</p>
+    {% endif %}
     {% if allow_contacts %}
       <div class="form-grid">
         {% include "staff/_field.html" with field=form.email %}

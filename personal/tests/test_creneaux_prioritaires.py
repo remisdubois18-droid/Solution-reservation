@@ -1,0 +1,231 @@
+"""Créneaux prioritaires, côté lien personnel.
+
+- Rendez-vous « Non » : la page dit jusqu'à quand un élève prioritaire peut prendre la place (date toujours à jour).
+- Déplacement vers un créneau prioritaire : même question qu'à la réservation ; « Non » sur un créneau déjà réservé
+  invite à choisir un autre créneau ; « Oui » prend la place.
+- Rendez-vous remplacé : explication et « Choisir un autre créneau » chez le même professeur, sans rien ressaisir.
+- Demande prioritaire (confirmation par e-mail) : remplacement à la confirmation seulement ; trop tard, la page
+  propose d'autres créneaux.
+"""
+
+import datetime as dt
+from html import unescape
+from urllib.parse import urlencode
+
+from django.urls import reverse
+
+from core.models import AvailabilityException, Booking, PersonalLink, SiteSettings
+from core.services import priority, tokens
+from core.services.booking import Actor, StudentInput, create_booking, update_booking
+from personal.tests.helpers import PersonalTestCase, messages_of
+
+
+class PriorityPersonalBase(PersonalTestCase):
+    def setUp(self):
+        super().setUp()
+        # Ouverture prioritaire le mercredi suivant le rendez-vous, de 14 h à 15 h (deux créneaux).
+        self.wednesday = self.start + dt.timedelta(days=1)
+        self.opening = AvailabilityException.objects.create(
+            teacher=self.teacher,
+            kind="open",
+            starts_at=self.wednesday,
+            ends_at=self.wednesday + dt.timedelta(hours=1),
+            priority=True,
+            replace_hours=48,
+        )
+
+    def text(self, response):
+        return unescape(response.content.decode())
+
+    def book(self, email, answer, starts_at=None):
+        booking, _ = create_booking(
+            teacher_id=self.teacher.pk,
+            starts_at=starts_at or self.wednesday,
+            student=StudentInput("Durand", "Hugo", email, "Piano"),
+            priority_answer=answer,
+        )
+        return booking
+
+    def open_booking_link(self, booking):
+        token = tokens.issue_link(booking)
+        self.client.get(reverse("personal:open", kwargs={"token": token}))
+
+
+class HomeTests(PriorityPersonalBase):
+    def test_rendez_vous_non_affiche_la_date_limite(self):
+        booking = self.book("non@example.invalid", "no")
+        self.open_booking_link(booking)
+        page = self.text(self.client.get(reverse("personal:home")))
+        self.assertIn("L'élève prépare-t-il un examen prochainement ?", page)
+        deadline = priority.deadline_text(self.wednesday - dt.timedelta(hours=48))
+        self.assertIn(f"peut prendre la place de ce rendez-vous jusqu'au <strong>{deadline}</strong>", page)
+
+    def test_date_limite_a_jour_apres_modification(self):
+        booking = self.book("non@example.invalid", "no")
+        self.opening.replace_hours = 24
+        self.opening.save()
+        self.open_booking_link(booking)
+        page = self.text(self.client.get(reverse("personal:home")))
+        self.assertIn(priority.deadline_text(self.wednesday - dt.timedelta(hours=24)), page)
+
+    def test_rendez_vous_oui_sans_avertissement(self):
+        booking = self.book("oui@example.invalid", "yes")
+        self.open_booking_link(booking)
+        page = self.text(self.client.get(reverse("personal:home")))
+        self.assertIn("Oui", page)
+        self.assertNotIn("peut prendre la place", page)
+
+
+class MoveTests(PriorityPersonalBase):
+    def confirm_url(self, starts_at):
+        query = urlencode({"creneau": starts_at.isoformat(), "ref": self.booking.reference})
+        return f"{reverse('personal:move_confirm')}?{query}"
+
+    def post_move(self, starts_at, **extra):
+        data = {"creneau": starts_at.isoformat(), "version": self.booking.version, "reference": self.booking.reference}
+        data.update(extra)
+        return self.client.post(reverse("personal:move_confirm"), data)
+
+    def test_page_de_deplacement_marque_les_creneaux(self):
+        self.book("non@example.invalid", "no")
+        self.login_as_family()
+        day = self.wednesday.date().isoformat()
+        page = self.text(self.client.get(reverse("personal:move"), {"jour": day, "ref": self.booking.reference}))
+        self.assertIn("slot-button slot-priority", page)
+        self.assertIn("slot-button slot-replaceable", page)
+        self.assertIn("Déjà réservés : encore possibles pour un élève qui prépare un examen", page)
+
+    def test_confirmation_pose_la_question(self):
+        self.login_as_family()
+        page = self.text(self.client.get(self.confirm_url(self.wednesday)))
+        self.assertIn("L'élève prépare-t-il un examen prochainement ?", page)
+        self.assertIn("pourra prendre votre place jusqu'au", page)
+
+    def test_reponse_obligatoire(self):
+        self.login_as_family()
+        response = self.post_move(self.wednesday)
+        self.assertIn("Répondez à la question", " ".join(messages_of(response)))
+        self.assertEqual(self.booking_now().starts_at, self.start)
+
+    def test_deplacement_avec_la_reponse(self):
+        self.login_as_family()
+        self.post_move(self.wednesday, priority_answer="no")
+        booking = self.booking_now()
+        self.assertEqual((booking.starts_at, booking.priority_answer), (self.wednesday, "no"))
+
+    def test_non_sur_un_creneau_deja_reserve(self):
+        other = self.book("non@example.invalid", "no")
+        self.login_as_family()
+        response = self.post_move(self.wednesday, priority_answer="no")
+        self.assertIn("il reste possible seulement pour un élève qui prépare un examen", " ".join(messages_of(response)))
+        self.assertEqual(self.booking_now().starts_at, self.start)
+        other.refresh_from_db()
+        self.assertEqual(other.status, Booking.Status.CONFIRMED)
+
+    def test_oui_prend_la_place(self):
+        other = self.book("non@example.invalid", "no")
+        self.login_as_family()
+        self.post_move(self.wednesday, priority_answer="yes")
+        other.refresh_from_db()
+        self.assertEqual(other.replaced_by_id, self.booking.pk)
+        self.assertEqual(self.booking_now().starts_at, self.wednesday)
+
+
+class ReplacedTests(PriorityPersonalBase):
+    def setUp(self):
+        super().setUp()
+        self.old = self.book("non@example.invalid", "no")
+        self.new = self.book("oui@example.invalid", "yes")
+        self.old.refresh_from_db()
+        self.open_booking_link(self.old)
+
+    def choose_url(self, **query):
+        return f"{reverse('personal:choose')}?{urlencode({'ref': self.old.reference, **query})}"
+
+    def test_page_explique_et_propose_un_autre_creneau(self):
+        page = self.text(self.client.get(reverse("personal:home")))
+        self.assertIn("Votre rendez-vous est annulé", page)
+        self.assertIn("Un élève prioritaire a réservé ce créneau à votre place", page)
+        self.assertIn("Choisir un autre créneau", page)
+        self.assertIn(reverse("personal:choose"), page)
+
+    def test_choisir_un_autre_creneau(self):
+        slot = self.wednesday + dt.timedelta(minutes=30)
+        page = self.text(self.client.get(self.choose_url(creneau=slot.isoformat())))
+        self.assertIn("Créneau choisi", page)
+        self.assertIn("L'élève prépare-t-il un examen prochainement ?", page)
+        response = self.client.post(
+            reverse("personal:choose"),
+            {"creneau": slot.isoformat(), "reference": self.old.reference, "priority_answer": "no"},
+        )
+        self.assertRedirects(response, reverse("personal:home"), fetch_redirect_response=False)
+        booking = Booking.objects.get(idempotency_key=f"autre-{self.old.pk}")
+        self.assertEqual((booking.status, booking.student_first_name, booking.email), ("confirmed", "Hugo", "non@example.invalid"))
+        # La session suit désormais le nouveau rendez-vous.
+        page = self.text(self.client.get(reverse("personal:home")))
+        self.assertIn(booking.reference, page)
+
+    def test_creneau_ordinaire_sans_question(self):
+        tuesday = self.start + dt.timedelta(hours=1)
+        response = self.client.post(
+            reverse("personal:choose"), {"creneau": tuesday.isoformat(), "reference": self.old.reference}
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Booking.objects.filter(idempotency_key=f"autre-{self.old.pk}", starts_at=tuesday).exists())
+
+    def test_double_envoi(self):
+        tuesday = self.start + dt.timedelta(hours=1)
+        data = {"creneau": tuesday.isoformat(), "reference": self.old.reference}
+        self.client.post(reverse("personal:choose"), data)
+        self.open_booking_link(self.old)
+        response = self.client.post(reverse("personal:choose"), data)
+        self.assertRedirects(response, reverse("personal:home"), fetch_redirect_response=False)
+        self.assertEqual(Booking.objects.filter(idempotency_key__startswith=f"autre-{self.old.pk}").count(), 1)
+
+    def test_csrf_et_reference(self):
+        response = self.client.post(
+            reverse("personal:choose"), {"creneau": self.start.isoformat(), "reference": "AUTRE123"}
+        )
+        self.assertEqual(response.status_code, 409)
+
+    def test_rendez_vous_ordinaire_ne_propose_rien(self):
+        self.login_as_family()
+        response = self.client.get(reverse("personal:choose"), {"ref": self.booking.reference})
+        self.assertRedirects(response, reverse("personal:home"), fetch_redirect_response=False)
+
+
+class ClaimTests(PriorityPersonalBase):
+    def setUp(self):
+        super().setUp()
+        self.old = self.book("non@example.invalid", "no")
+        site = SiteSettings.load()
+        site.require_email_confirmation = True
+        site.save()
+        self.claim = self.book("oui@example.invalid", "yes")
+        self.open_booking_link(self.claim)
+
+    def test_page_de_confirmation_explique_la_demande(self):
+        page = self.text(self.client.get(reverse("personal:home")))
+        self.assertIn("Confirmer ma réservation", page)
+        self.assertIn("Votre réservation prendra sa place au moment où vous la confirmerez", page)
+
+    def test_confirmation_remplace(self):
+        response = self.client.post(reverse("personal:confirm"), {"reference": self.claim.reference})
+        self.assertRedirects(response, reverse("personal:home"), fetch_redirect_response=False)
+        self.old.refresh_from_db()
+        self.assertEqual(self.old.replaced_by_id, self.claim.pk)
+
+    def test_confirmation_trop_tard(self):
+        # Le rendez-vous « Non » est corrigé en « Oui » par un agent : il n'est plus remplaçable.
+        agent_actor = Actor.system("Test")
+        update_booking(
+            booking_id=self.old.pk, expected_version=None, actor=agent_actor,
+            changes={"priority_answer": "yes"}, allow_contacts=False,
+        )
+        response = self.client.post(reverse("personal:confirm"), {"reference": self.claim.reference}, follow=True)
+        page = self.text(response)
+        self.assertIn("Ce créneau n'est plus disponible", page)
+        self.assertIn("Choisir un autre créneau", page)
+        self.claim.refresh_from_db()
+        self.assertEqual(self.claim.status, Booking.Status.CANCELLED)
+        self.assertTrue(PersonalLink.objects.filter(booking=self.claim, revoked_at__isnull=True).exists())

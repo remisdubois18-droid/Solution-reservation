@@ -1,0 +1,55 @@
+{% extends "personal/base.html" %}
+{% block title %}{% if replaced %}Rendez-vous annulé : choisir un autre créneau{% else %}Créneau plus disponible{% endif %}{% endblock %}
+{% block content %}
+{% comment %}
+Rendez-vous remplacé par un élève prioritaire, ou demande prioritaire qui n'a pas abouti (personal/views_priority.py) :
+explication, puis « Choisir un autre créneau » chez le même professeur, sans rien ressaisir.
+{% endcomment %}
+<div class="page personal-layout">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
+      <h1>{% if replaced %}Votre rendez-vous est annulé{% else %}Ce créneau n'est plus disponible{% endif %}</h1>
+      <p>{% if replaced %}Un élève prioritaire a réservé ce créneau à votre place. Choisissez un autre créneau&nbsp;: vos informations sont déjà enregistrées.{% else %}Votre demande sur ce créneau prioritaire n'a pas pu aboutir. Choisissez un autre créneau&nbsp;: vos informations sont déjà enregistrées.{% endif %}</p>
+    </div>
+  </div>
+
+  <section class="panel personal-card" aria-labelledby="student-title">
+    <div class="panel-head">
+      <div>
+        <div class="overline">Référence {{ summary.reference }}</div>
+        <h2 id="student-title">{{ summary.student_name }}</h2>
+      </div>
+      <span class="status-badge cancelled"><span class="sr-only">Statut&nbsp;: </span>Annulé</span>
+    </div>
+    <div class="personal-content">
+      {% if replaced %}
+        <div class="inline-notice" role="note">Ce créneau était proposé en priorité&nbsp;: {{ someone }} l'a réservé jusqu'à la date limite prévue. Nous vous prions de nous excuser pour ce changement.</div>
+      {% else %}
+        <div class="inline-notice" role="note">Au moment de votre confirmation, ce créneau ne pouvait plus être remplacé (date limite passée, ou un autre élève prioritaire l'a pris avant vous). Rien n'a été réservé.</div>
+      {% endif %}
+      {% include "personal/_summary.html" %}
+      {% if rebooked %}
+        <div class="inline-notice mt12" role="note">
+          Vous avez déjà choisi un autre créneau&nbsp;: référence <strong>{{ rebooked.reference }}</strong>, le {{ rebooked.starts_at|local_day }} à {{ rebooked.starts_at|local_time }} avec {{ rebooked.teacher.display_name }}.
+        </div>
+        {% if rebooked_reachable %}
+          <p class="subtle">Pour consulter, déplacer ou annuler ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation.</p>
+        {% else %}
+          <p class="subtle">Pour consulter ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation, ou contactez le conservatoire.</p>
+          {% include "personal/_contact.html" %}
+        {% endif %}
+      {% elif not can_choose %}
+        <p class="subtle">Ce professeur ne propose plus de rendez-vous en ligne. Contactez le conservatoire pour organiser un autre rendez-vous.</p>
+        {% include "personal/_contact.html" %}
+      {% endif %}
+    </div>
+    <div class="personal-actions">
+      {% if can_choose %}
+        <a class="button" href="{{ choose_url }}">{% icon "calendar" %} Choisir un autre créneau</a>
+      {% endif %}
+      <a class="button secondary" href="{% url 'public:home' %}">Voir tous les professeurs</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

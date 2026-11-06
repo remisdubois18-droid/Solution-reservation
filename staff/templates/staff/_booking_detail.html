@@ -22,7 +22,24 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
     <div><dt>Coordonnées</dt><dd>{% icon "lock" %} Réservées aux agents habilités</dd></div>
   {% endif %}
   <div><dt>Origine</dt><dd>{{ row.source_label }}, le {{ row.created_at|local_day }}</dd></div>
+  {% if row.is_priority %}
+    <div><dt>Créneau prioritaire</dt><dd><span class="priority-badge">{% icon "star" %}Prioritaire</span> Proposé en priorité aux {{ row.priority_reason }}</dd></div>
+    <div><dt>{{ row.priority_question }}</dt><dd>{{ row.priority_answer_label }}</dd></div>
+  {% endif %}
 </dl>
+
+{% if row.replaceable_until %}
+  <div class="inline-warning mt12" role="note">Réponse «&nbsp;Non&nbsp;»&nbsp;: un élève prioritaire peut prendre la place de ce rendez-vous jusqu'au <strong>{{ row.replaceable_until|local_day }} à {{ row.replaceable_until|local_time }}</strong>. La famille le sait&nbsp;; elle serait prévenue par e-mail.</div>
+{% endif %}
+{% if pending_claims %}
+  <div class="inline-notice mt12" role="note">Demande prioritaire en attente de confirmation par une famille (référence{{ pending_claims|length|pluralize }} {{ pending_claims|join:", " }})&nbsp;: elle ne prendra la place de ce rendez-vous qu'une fois confirmée, si c'est encore possible.</div>
+{% endif %}
+{% if row.replaced_by_reference %}
+  <div class="inline-notice mt12" role="note">Remplacé par le rendez-vous {{ row.replaced_by_reference }} (élève prioritaire).</div>
+{% endif %}
+{% if replaced_references %}
+  <div class="inline-notice mt12" role="note">Ce rendez-vous a pris la place du rendez-vous {{ replaced_references|join:", " }} (réponse «&nbsp;Non&nbsp;»).</div>
+{% endif %}
 
 {% if row.status == "cancelled" and row.cancellation_reason %}
   <div class="inline-notice mt12">Motif de l'annulation&nbsp;: {{ row.cancellation_reason }}</div>
@@ -32,6 +49,13 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
   <div class="inline-notice mt12" role="note">Les données personnelles de ce rendez-vous ont été effacées (durée de conservation). Il n'est plus modifiable.</div>
 {% elif not row.can_manage %}
   <div class="inline-notice mt12" role="note">Lecture seule — ce rendez-vous est géré par {{ row.teacher_name }}.</div>
+{% endif %}
+
+{% if flags.replace %}
+  <hr class="summary-divider">
+  <h3>Élève prioritaire</h3>
+  <p class="subtle">Vous pouvez placer vous-même un élève prioritaire sur ce créneau&nbsp;: ce rendez-vous sera annulé et sa famille prévenue par e-mail, avec un lien pour choisir un autre créneau.</p>
+  <a class="button secondary small-button" href="{{ replace_url }}">{% icon "star" %} Remplacer par un élève prioritaire</a>
 {% endif %}
 
 {% if flags.attendance %}

@@ -251,6 +251,56 @@ def no_answer_warning(slot, now):
     )
 
 
+def form_warning(slot, now):
+    """Phrase sous la question d'un créneau prioritaire (réservation, déplacement, nouveau créneau), ou "".
+
+    Créneau déjà réservé avec « Non » : seule la réponse « Oui » permet de le prendre. Créneau libre : ce que la
+    réponse « Non » implique (no_answer_warning).
+    """
+    if slot is None or not slot.priority:
+        return ""
+    if slot.is_replaceable:
+        return (
+            "Si l'élève n'est pas concerné, choisissez un autre créneau\u00a0: avec la réponse «\u00a0Non\u00a0», "
+            "ce créneau déjà réservé ne peut pas être pris."
+        )
+    return no_answer_warning(slot, now)
+
+
+def slot_groups(slots, url_of):
+    """Créneaux d'une journée prêts à afficher (gabarit public/_slot_list.html) : libres, puis déjà réservés.
+
+    `url_of(slot)` donne l'adresse de chaque créneau. Renvoie {"free": [...], "replaceable": [...],
+    "priority_reason": motif du premier créneau prioritaire, "replaceable_someone": …}.
+    """
+    items = [{"slot": slot, "url": url_of(slot)} for slot in slots]
+    return {
+        "free": [item for item in items if not item["slot"].is_replaceable],
+        "replaceable": [item for item in items if item["slot"].is_replaceable],
+        "priority_reason": next((item["slot"].priority_reason for item in items if item["slot"].priority), ""),
+        "replaceable_someone": next(
+            (item["slot"].priority_someone for item in items if item["slot"].is_replaceable), ""
+        ),
+    }
+
+
+def log_detail(booking):
+    """Détails « créneau prioritaire » d'un événement du journal de sécurité (réservation, déplacement, confirmation).
+
+    Réponse donnée (créneau prioritaire seulement), rendez-vous « Non » remplacé (« replaced », numéro retiré du journal
+    du système pour une action de famille : core.security.FAMILY_BOOKING_KEYS) et demande prioritaire à confirmer.
+    """
+    detail = {}
+    if booking.priority_reason:
+        detail["priority_answer"] = booking.priority_answer
+    replaced = booking.replaced.values_list("pk", flat=True).first()
+    if replaced:
+        detail["replaced"] = replaced
+    if booking.status == Booking.Status.CLAIM:
+        detail["claim"] = True
+    return detail
+
+
 def claim_failed(booking):
     """Vrai si cette demande prioritaire a été annulée faute de place à sa confirmation."""
     return booking.events.filter(action="cancelled", changes__has_key=CLAIM_FAILED_KEY).exists()

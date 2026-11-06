@@ -35,13 +35,16 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from core import security, timeutils
 from core.models import Booking, BookingEvent, PersonalLink, SiteSettings
-from core.services import availability, blocklist, tokens
+from core.services import availability, blocklist, priority, tokens
 from core.services.booking import (
     Actor,
     AddressBlocked,
     BookingError,
+    PriorityAnswerRequired,
+    ReplacementRefused,
     SlotUnavailable,
     VersionConflict,
+    can_rebook_elsewhere,
     cancel_booking,
     family_can_change,
     move_booking,
@@ -68,6 +71,9 @@ TEACHER_INACTIVE_MESSAGE = (
 )
 # Adresse du rendez-vous sur la liste de blocage (EF-24) : message neutre, sans dire que l'adresse est bloquée.
 MOVE_BLOCKED_MESSAGE = "Modification impossible en ligne. Contactez le conservatoire."
+PRIORITY_ANSWER_MESSAGE = (
+    "Répondez à la question posée pour ce créneau prioritaire\u00a0: «\u00a0Oui\u00a0» ou «\u00a0Non\u00a0»."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -235,6 +241,12 @@ def open_link(request, token):
 def home(request, link):
     """GET /rendez-vous/ : « Mon rendez-vous », avec les actions possibles ou l'explication."""
     booking = link.booking
+    if can_rebook_elsewhere(booking):
+        # Rendez-vous remplacé par un élève prioritaire, ou demande prioritaire qui n'a pas abouti : explication et
+        # « Choisir un autre créneau » sans rien ressaisir (import ici : ce module importe celui-ci).
+        from personal.views_priority import elsewhere_home
+
+        return elsewhere_home(request, link)
     if booking.never_confirmed:
         # Confirmation par e-mail : réservation en attente, expirée ou annulée avant confirmation.
         from personal.views_confirmation import unconfirmed_home  # import ici : ce module importe celui-ci
@@ -251,6 +263,8 @@ def home(request, link):
         "blocked_reason": "" if can_change else display.change_blocked_reason(booking, site_settings, now),
         "deadline": display.family_deadline(booking, site_settings),
         "has_cutoff": site_settings.family_cutoff_hours > 0,
+        # Créneau prioritaire : réponse donnée, et date limite de remplacement d'un « Non » (toujours à jour).
+        "priority": priority.priority_of(booking, now),
     }
     return render(request, "personal/home.html", context)
 
@@ -274,6 +288,7 @@ def free_slot_for(booking, starts_at, now, site_settings):
         now=now,
         exclude_booking_id=booking.pk,
         settings=site_settings,
+        include_replaceable=True,
     )
 
 
@@ -302,6 +317,8 @@ def week_days(monday, selected_day, slots_by_day, today, last_day, reference="")
                 "is_today": day == today,
                 "is_selected": day == selected_day,
                 "count": count if in_range else 0,
+                # Créneaux prioritaires déjà réservés, encore possibles pour un élève prioritaire (lecteurs d'écran).
+                "replaceable": sum(1 for slot in slots_by_day[day] if slot.is_replaceable) if in_range else 0,
                 "text": text,
                 "selected": day == selected_day,
                 "today": day == today,
@@ -351,6 +368,7 @@ def move(request, link):
         now=now,
         exclude_booking_id=booking.pk,
         settings=site_settings,
+        include_replaceable=True,
     )
     free_by_day = {
         day: [slot for slot in slots if slot.starts_at != booking.starts_at] for day, slots in free_by_day.items()
@@ -363,11 +381,18 @@ def move(request, link):
 
     previous_week = monday - dt.timedelta(days=7)
     next_week = monday + dt.timedelta(days=7)
+    day_slots = free_by_day[selected_day] if today <= selected_day <= last_day else []
+    confirm_base = reverse("personal:move_confirm")
     context = {
         "summary": display.booking_summary(booking, now),
         "form": form,
         "week_title": display.week_label(monday),
         "days": week_days(monday, selected_day, free_by_day, today, last_day, reference),
+        # Créneaux du jour : libres (prioritaires marqués), puis déjà réservés mais encore possibles pour un élève
+        # prioritaire (public/_slot_list.html).
+        "shown": priority.slot_groups(
+            day_slots, lambda slot: f"{confirm_base}?{urlencode({'creneau': slot.iso, 'ref': reference})}"
+        ),
         "previous_url": move_url(max(previous_week, today), "disponibilites", reference)
         if previous_week + dt.timedelta(days=6) >= today
         else "",
@@ -422,6 +447,9 @@ def move_confirm(request, link):
         "slot": slot,
         "slot_day": timeutils.to_local(slot.starts_at).date(),
         "back_url": move_url(timeutils.to_local(slot.starts_at).date(), reference=reference),
+        # Créneau prioritaire : la question, et ce que la réponse « Non » implique, AVANT de valider.
+        "priority_warning": priority.form_warning(slot, now),
+        "answer": request.GET.get("reponse", "") if request.GET.get("reponse") in priority.ANSWERS else "",
     }
     return render(request, "personal/move_confirm.html", context)
 
@@ -443,14 +471,30 @@ def perform_move(request, link, now):
         messages.error(request, "Ce créneau est déjà celui de votre rendez-vous. Choisissez un autre horaire.")
         return redirect(move_url(timeutils.to_local(starts_at).date(), reference=reference))
 
+    answer = request.POST.get("priority_answer") or None
+    query = urlencode({"creneau": starts_at.isoformat(), "ref": reference})
+    confirm_again = f"{reverse('personal:move_confirm')}?{query}"
     try:
-        move_booking(
+        moved = move_booking(
             booking_id=booking.pk,
             new_starts_at=starts_at,
             expected_version=form.cleaned_data["version"],
             actor=Actor.family(),
             now=now,
+            priority_answer=answer,
         )
+    except PriorityAnswerRequired:
+        messages.error(request, PRIORITY_ANSWER_MESSAGE)
+        return redirect(confirm_again)
+    except ReplacementRefused:
+        # Créneau prioritaire déjà réservé, choisi avec « Non » : il faut un autre créneau.
+        messages.error(
+            request,
+            f"Ce créneau est déjà réservé\u00a0: il reste possible seulement pour "
+            f"{priority.someone(booking.priority_reason)}. Votre rendez-vous n'a pas été modifié\u00a0: choisissez "
+            "un autre créneau.",
+        )
+        return redirect(move_url(timeutils.to_local(starts_at).date(), reference=reference))
     except SlotUnavailable:
         messages.error(
             request,
@@ -478,7 +522,7 @@ def perform_move(request, link, now):
         messages.error(request, error.message)
         return redirect("personal:home")
 
-    security.log_event("personal_move", request, booking=booking.pk)
+    security.log_event("personal_move", request, booking=booking.pk, **priority.log_detail(moved))
     messages.success(request, "Votre rendez-vous a été déplacé. Un e-mail de confirmation vous a été envoyé.")
     return redirect("personal:home")
 
@@ -519,8 +563,9 @@ def cancel(request, link):
 
 
 def family_can_cancel_pending(booking, now):
-    """Vrai pour une réservation en attente de confirmation dont l'échéance n'est pas passée."""
-    return booking.status == Booking.Status.PENDING and not (booking.confirm_by and now >= booking.confirm_by)
+    """Vrai pour une réservation (ou une demande prioritaire) en attente de confirmation dont l'échéance n'est pas
+    passée."""
+    return booking.status in Booking.AWAITING_STATUSES and not (booking.confirm_by and now >= booking.confirm_by)
 
 
 def cancelled_by_family(booking):

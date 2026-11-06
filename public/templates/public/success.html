@@ -20,7 +20,11 @@
         <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
         <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
         <div><dt>Instrument</dt><dd>{{ booking.instrument }}</dd></div>
+        {% if priority %}<div><dt>Créneau prioritaire</dt><dd>{{ priority.question }} {{ priority.answer_label }}</dd></div>{% endif %}
       </dl>
+      {% if priority.replaceable %}
+        <p class="inline-warning" role="note">Comme la réponse est «&nbsp;Non&nbsp;», {{ priority.someone }} peut prendre la place de ce rendez-vous jusqu'au {{ priority.deadline_label }}. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau.</p>
+      {% endif %}
       <hr class="summary-divider">
       <p class="subtle">Conservez cet e-mail&nbsp;: votre lien personnel permet de consulter, déplacer ou annuler ce rendez-vous{% if site.family_cutoff_hours %}, jusqu'à {{ site.family_cutoff_hours }} heure{{ site.family_cutoff_hours|pluralize }} avant le début{% endif %}.</p>
       <p class="subtle">Vous ne le trouvez pas&nbsp;? Regardez dans vos courriers indésirables, vérifiez l'adresse ci-dessus, ou contactez le conservatoire.</p>

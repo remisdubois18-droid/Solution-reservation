@@ -1034,6 +1034,18 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "0 signifie qu'elle peut le faire jusqu'au dernier moment."
         ),
     )
+    priority_replace_hours = forms.IntegerField(
+        label="Créneaux prioritaires : délai de remplacement proposé (heures)",
+        min_value=1,
+        max_value=720,
+        required=False,
+        help_text=(
+            "Valeur proposée dans le formulaire d'une ouverture prioritaire : un élève prioritaire peut prendre la "
+            "place d'un élève qui a répondu « Non » jusqu'à N heures avant le rendez-vous (de 1 à 720 ; "
+            "laissé vide : 48). Le professeur ou le gestionnaire peut la changer pour chaque ouverture, ou choisir "
+            "« pas de remplacement ». Changer cette valeur ne modifie pas les ouvertures déjà enregistrées."
+        ),
+    )
     reminder_hours = forms.IntegerField(
         label="Rappel avant le rendez-vous (heures)",
         min_value=0,
@@ -1190,6 +1202,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 # Confirmation par e-mail (désactivée par défaut) : le professeur n'est prévenu qu'à la confirmation.
                 "require_email_confirmation",
                 "confirmation_minutes",
+                "priority_replace_hours",
             ],
         ),
         ("rappels", "Rappels", "", ["reminder_hours"]),
@@ -1256,6 +1269,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "accessibility_results",
             "accessibility_schema_url",
             "accessibility_plan_url",
+            "priority_replace_hours",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1376,6 +1390,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         """Champ laissé vide : la valeur conseillée (30 minutes)."""
         value = self.cleaned_data.get("confirmation_minutes")
         return 30 if value is None else value
+
+    def clean_priority_replace_hours(self):
+        """Champ laissé vide : la valeur proposée par défaut (48 heures)."""
+        value = self.cleaned_data.get("priority_replace_hours")
+        return 48 if value is None else value
 
     def clean_contact_phone(self):
         phone = " ".join(self.cleaned_data["contact_phone"].split())

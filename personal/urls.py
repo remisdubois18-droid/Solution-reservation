@@ -6,7 +6,7 @@ doit donc rester la dernière pour ne pas masquer les autres pages.
 
 from django.urls import path
 
-from personal import views, views_confirmation
+from personal import views, views_confirmation, views_priority
 
 app_name = "personal"
 urlpatterns = [
@@ -20,6 +20,9 @@ urlpatterns = [
     # Réserver de nouveau le même créneau après le délai de confirmation dépassé (formulaire POST, sans ressaisie).
     # Chemin court exprès : 20 caractères ou plus après /rendez-vous/ seraient pris pour un jeton (journaux, nginx).
     path("reserver/", views_confirmation.rebook, name="rebook"),
+    # Rendez-vous remplacé par un élève prioritaire (ou demande prioritaire non aboutie) : autre créneau chez le même
+    # professeur, sans rien ressaisir. Chemin court, comme « reserver/ ».
+    path("autre-creneau/", views_priority.choose, name="choose"),
     # Adresse envoyée par e-mail (core.services.tokens.link_url) : ne modifie rien, redirige vers « home ».
     path("<str:token>/", views.open_link, name="open"),
 ]

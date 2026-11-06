@@ -103,7 +103,7 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
       <div class="block-head">
         <div>
           <h2 id="open-title">Ouvertures ponctuelles</h2>
-          <p class="subtle">Des créneaux supplémentaires un jour précis, en plus des horaires de la semaine. Seules les ouvertures à venir sont affichées.</p>
+          <p class="subtle">Des créneaux supplémentaires un jour précis, en plus des horaires de la semaine. Une ouverture peut être «&nbsp;prioritaire&nbsp;», par exemple pour les élèves qui préparent un examen&nbsp;: ses créneaux restent proposés à tous. Seules les ouvertures à venir sont affichées.</p>
         </div>
         <a class="button small-button" href="{{ add_opening_url }}">{% icon "plus" %} Ajouter une ouverture</a>
       </div>
@@ -111,13 +111,15 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
         <ul class="rule-list">
           {% for row in openings %}
             <li class="rule-row">
-              <div class="rule-kind opening" aria-hidden="true">{% icon "plus" %}</div>
+              <div class="rule-kind opening{% if row.priority_text %} priority{% endif %}" aria-hidden="true">{% if row.priority_text %}{% icon "star" %}{% else %}{% icon "plus" %}{% endif %}</div>
               <div class="rule-description">
-                <p class="rule-title"><strong>{{ row.period }}</strong></p>
+                <p class="rule-title"><strong>{{ row.period }}</strong>{% if row.priority_text %} <span class="priority-badge">Prioritaire</span>{% endif %}</p>
+                {% if row.priority_text %}<p>{{ row.priority_text }} {{ row.replace_text }}</p>{% endif %}
                 {% if row.reason %}<p>Motif&nbsp;: {{ row.reason }}</p>{% endif %}
                 {% if row.warning %}<p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.warning }}</span></p>{% endif %}
               </div>
               <div class="rule-actions">
+                <a class="button secondary small-button" href="{{ row.edit_url }}">{% icon "edit" %}Modifier<span class="sr-only"> l'ouverture&nbsp;: {{ row.period }}</span></a>
                 <a class="button danger-quiet small-button" href="{{ row.delete_url }}">{% icon "trash" %}Supprimer<span class="sr-only"> l'ouverture&nbsp;: {{ row.period }}</span></a>
               </div>
             </li>

@@ -41,13 +41,20 @@
         <div><dt>Confirmation par e-mail à</dt><dd>{{ summary.masked_email }}</dd></div>
       </dl>
     </div>
-    <form class="personal-actions" method="post" action="{% url 'personal:move_confirm' %}">
+    <form method="post" action="{% url 'personal:move_confirm' %}">
       {% csrf_token %}
       <input type="hidden" name="creneau" value="{{ slot.iso }}">
       <input type="hidden" name="version" value="{{ summary.version }}">
       <input type="hidden" name="reference" value="{{ summary.reference }}">
-      <a class="button quiet" href="{{ back_url }}">{% icon "left" %} Choisir un autre créneau</a>
-      <button type="submit" class="button">Confirmer le déplacement {% icon "check" %}</button>
+      {% if slot.priority %}
+        <div class="personal-content">
+          {% include "public/_priority_question.html" with answer=answer error="" warning=priority_warning %}
+        </div>
+      {% endif %}
+      <div class="personal-actions">
+        <a class="button quiet" href="{{ back_url }}">{% icon "left" %} Choisir un autre créneau</a>
+        <button type="submit" class="button">Confirmer le déplacement {% icon "check" %}</button>
+      </div>
     </form>
   </section>
 </div>

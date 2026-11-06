@@ -432,3 +432,68 @@
 [data-action="print-agenda"][hidden] {
   display:none;
 }
+
+/* --- Créneaux prioritaires dans l'agenda --------------------------------------------------
+   Rendez-vous pris sur un créneau prioritaire : mention « Prioritaire · Oui/Non » (texte, avec une étoile décorative).
+   Créneau prioritaire encore libre : case à part, bordure en tirets et motif rayé, mention « Prioritaire · libre » :
+   la couleur n'est jamais seule à le distinguer. */
+.agenda-event .event-priority,
+.agenda-list-event .event-priority,
+.cell-secondary.event-priority {
+  display:flex;
+  align-items:center;
+  gap:3px;
+  color:#5f3d0e;
+  font-weight:650;
+}
+.event-priority svg {
+  width:12px;
+  height:12px;
+  flex:0 0 auto;
+}
+.agenda-event.is-priority {
+  border-top:2px solid var(--amber);
+}
+.agenda-event.is-replaceable {
+  border-right:2px dashed var(--amber);
+}
+.agenda-event.agenda-free-slot {
+  border:2px dashed var(--amber);
+  background:repeating-linear-gradient(135deg,var(--amber-wash) 0 6px,#f6e6c8 6px 12px);
+  color:#3d2708;
+}
+.agenda-event.agenda-free-slot .event-teacher {
+  color:#5f3d0e;
+}
+a.agenda-event.agenda-free-slot:hover {
+  border-style:solid;
+}
+.agenda-list-event.agenda-free-slot {
+  border:2px dashed var(--amber);
+  background:var(--amber-wash);
+}
+.priority-openings {
+  margin-bottom:16px;
+}
+.priority-openings h3 {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  font-size:.9375rem;
+}
+.priority-opening {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px 16px;
+  padding:10px 0;
+  border-top:1px solid var(--line);
+}
+@media print {
+  .agenda-free-slot,
+  .priority-openings {
+    display:none !important;
+  }
+}

@@ -37,6 +37,8 @@ MAIL_KIND_LABELS = {
     "family_confirmation": "Confirmation à la famille",
     "family_moved": "Déplacement (famille)",
     "family_cancelled": "Annulation (famille)",
+    "family_replaced": "Place prise par un élève prioritaire (famille)",
+    "family_priority_deadline": "Date limite de remplacement repoussée (famille)",
     "family_reminder": "Rappel à la famille",
     "family_new_link": "Nouveau lien personnel (famille)",
     "family_erasure": "Effacement des données (famille)",

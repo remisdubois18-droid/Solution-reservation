@@ -89,7 +89,8 @@
   var box = document.querySelector('.agenda-scroll');
   if (!box) return;
   var head = box.querySelector('.agenda-grid-head');
-  var events = Array.prototype.slice.call(box.querySelectorAll('.agenda-event'));
+  // Rendez-vous seulement : les créneaux prioritaires libres (.agenda-free-slot) ne sont pas comptés.
+  var events = Array.prototype.slice.call(box.querySelectorAll('.agenda-event:not(.agenda-free-slot)'));
   if (!events.length) return;
 
   function topOf(element) {
@@ -148,7 +149,7 @@
   var days = [];
   columns.forEach(function (column, index) {
     var heading = headings[index];
-    var own = Array.prototype.slice.call(column.querySelectorAll('.agenda-event'));
+    var own = Array.prototype.slice.call(column.querySelectorAll('.agenda-event:not(.agenda-free-slot)'));
     if (!heading || !own.length) return;
     var marker = document.createElement('button');
     marker.type = 'button';

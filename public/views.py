@@ -27,10 +27,12 @@ from django.views.decorators.http import require_http_methods, require_safe
 from core import antirobot, security, timeutils
 from core.models import Booking, SiteSettings, Teacher
 from core.services import availability as availability_service
+from core.services import priority
 from core.services.booking import (
     AddressBlocked,
     BookingError,
     LimitReached,
+    PriorityAnswerRequired,
     SlotUnavailable,
     create_booking,
     family_email_verified,
@@ -110,6 +112,25 @@ NOTICE_PICK_SLOT = {
     "title": "Aucun créneau choisi",
     "text": "Sélectionnez l'un des créneaux proposés, puis validez.",
 }
+
+
+def priority_only_notice(slot):
+    """Créneau prioritaire déjà réservé, choisi avec la réponse « Non » : il faut choisir un autre créneau."""
+    return {
+        "title": "Ce créneau n'est possible que pour un élève prioritaire",
+        "text": f"Il est déjà réservé\u00a0; il reste possible seulement pour {slot.priority_someone}. "
+        "Vos informations sont conservées\u00a0: choisissez un autre créneau ci-dessous.",
+    }
+
+
+def priority_warning(slot, now=None):
+    """Phrase sous la question d'un créneau prioritaire (core.services.priority.form_warning)."""
+    return priority.form_warning(slot, now or timeutils.now())
+
+
+def slot_items(slots, url_of):
+    """Créneaux d'une journée prêts à afficher (core.services.priority.slot_groups)."""
+    return priority.slot_groups(slots, url_of)
 
 
 # ---------------------------------------------------------------------------
@@ -228,10 +249,14 @@ def availability(request, teacher_id):
 
     week_start = planning.requested_week(request.GET, today, last_day)
     week_days = [week_start + dt.timedelta(days=offset) for offset in range(7)]
-    # Une seule passe de calcul pour toute la semaine (trois requêtes SQL en tout).
-    slots_by_day = availability_service.free_slots_by_day(teacher, week_days[0], week_days[-1], settings=site_settings)
+    # Une seule passe de calcul pour toute la semaine (trois requêtes SQL en tout). Les créneaux prioritaires déjà
+    # réservés avec « Non » et encore remplaçables sont proposés aussi, présentés à part (core/services/priority.py).
+    slots_by_day = availability_service.free_slots_by_day(
+        teacher, week_days[0], week_days[-1], settings=site_settings, include_replaceable=True
+    )
     # Hors période réservable (jours passés, au-delà de l'horizon) il n'y a jamais de créneau.
     counts = {day: len(slots_by_day[day]) if today <= day <= last_day else 0 for day in week_days}
+    replaceable_counts = {day: sum(1 for slot in slots_by_day[day] if slot.is_replaceable) for day in week_days}
 
     selected_day = planning.requested_day(request.GET, week_start)
     if selected_day is not None and not today <= selected_day <= last_day:
@@ -251,6 +276,7 @@ def availability(request, teacher_id):
             "long": timeutils.format_day(day, with_year=False),
             "number": day.day,
             "count": counts[day],
+            "replaceable": replaceable_counts[day] if counts[day] else 0,
             "is_today": day == today,
             "is_selected": day == selected_day,
             "url": day_url(day) if counts[day] else None,
@@ -260,10 +286,8 @@ def availability(request, teacher_id):
 
     slots = []
     if selected_day is not None and counts[selected_day]:
-        for slot in slots_by_day[selected_day]:
-            slots.append(
-                {"slot": slot, "url": url_for(request, "booking_form", {"debut": slot.iso}, teacher_id=teacher.pk)}
-            )
+        slots = slots_by_day[selected_day]
+    shown = slot_items(slots, lambda slot: url_for(request, "booking_form", {"debut": slot.iso}, teacher_id=teacher.pk))
 
     first_monday = timeutils.monday_of(today)
     is_current_week = week_start == first_monday
@@ -295,7 +319,8 @@ def availability(request, teacher_id):
         week_title=f"Semaine du {planning.week_label(week_start)}",
         days=days,
         selected_day=selected_day,
-        slots=slots,
+        slots=shown["free"] + shown["replaceable"],
+        shown=shown,
         duration=teacher.default_duration,
         previous_url=previous_url,
         next_url=next_url,
@@ -332,7 +357,7 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
     """
     slot = None
     if starts_at is not None:
-        slot = availability_service.find_slot(teacher, starts_at, settings=site_settings)
+        slot = availability_service.find_slot(teacher, starts_at, settings=site_settings, include_replaceable=True)
         if slot is None:
             lost_start, notice = starts_at, NOTICE_SLOT_TAKEN
     if lost_start is not None and notice is NOTICE_SLOT_TAKEN and _own_recent_booking(request, teacher, lost_start):
@@ -367,6 +392,9 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
         token=protection.new_form_token(),
         honeypot_field=HONEYPOT_FIELD,
         back_url=back_url,
+        priority_warning=priority_warning(slot),
+        priority_answer=form["priority_answer"].value() or "",
+        priority_error=form.errors.get("priority_answer", [""])[0],
     )
     response = render(request, "public/booking_form.html", context, status=status)
     # Avec « Referrer-Policy: no-referrer », les navigateurs envoient « Origin: null » à l'envoi
@@ -501,10 +529,18 @@ def _submit_booking_form(request, teacher):
         response["Retry-After"] = str(protection.BOOKING_WINDOW)
         return response
 
-    # 7. Validation des champs.
-    form = BookingForm(post)
+    # 7. Validation des champs (sur un créneau prioritaire, la question est obligatoire).
+    chosen_slot = availability_service.find_slot(
+        teacher, starts_at, settings=site_settings, include_replaceable=True
+    )
+    form = BookingForm(post, priority_slot=chosen_slot)
     if not form.is_valid():
         return _render_form(request, teacher, form, site_settings, starts_at=starts_at)
+    if chosen_slot is not None and chosen_slot.is_replaceable and form.cleaned_data["priority_answer"] != priority.YES:
+        # Créneau prioritaire déjà réservé, choisi avec « Non » : d'autres créneaux, saisies gardées.
+        return _render_form(
+            request, teacher, form, site_settings, lost_start=starts_at, notice=priority_only_notice(chosen_slot)
+        )
 
     # 8. Enregistrement (revérifie le créneau dans une transaction).
     try:
@@ -513,7 +549,17 @@ def _submit_booking_form(request, teacher):
             starts_at=starts_at,
             student=form.student_input(),
             idempotency_key=protection.idempotency_key(form_key),
+            priority_answer=form.priority_answer_value(),
         )
+    except PriorityAnswerRequired as error:
+        # Le créneau est devenu prioritaire pendant la saisie : la question s'affiche, rien n'est enregistré.
+        form = BookingForm(post, priority_slot=availability_service.find_slot(
+            teacher, starts_at, settings=site_settings, include_replaceable=True
+        ))
+        form.is_valid()
+        if "priority_answer" not in form.errors:
+            form.add_error("priority_answer", error.message)
+        return _render_form(request, teacher, form, site_settings, starts_at=starts_at)
     except SlotUnavailable:
         # Deux envois simultanés du même formulaire : si l'autre a gagné, c'est un succès.
         twin = _booking_by_key(form_key)
@@ -532,7 +578,10 @@ def _submit_booking_form(request, teacher):
         return _render_form(request, teacher, form, site_settings, starts_at=starts_at, notice=NOTICE_GENERIC)
 
     if created:
-        security.log_event("public_booking_created", request, booking=booking.pk, teacher=teacher.pk)
+        # Créneau prioritaire : réponse, rendez-vous « Non » remplacé (qui remplace qui), demande à confirmer.
+        security.log_event(
+            "public_booking_created", request, booking=booking.pk, teacher=teacher.pk, **priority.log_detail(booking)
+        )
     return _booking_done(request, booking)
 
 
@@ -683,7 +732,7 @@ def correction_context(request, booking, correction_form=None):
 
 def render_booking_page(request, booking, *, correction_form=None, status=200):
     """Page « merci » d'une réservation à venir : enregistrée, à confirmer, ou délai de confirmation dépassé."""
-    if booking.status == Booking.Status.PENDING or booking.never_confirmed:
+    if booking.status in Booking.AWAITING_STATUSES or booking.never_confirmed:
         # Confirmation par e-mail exigée : « Vérifiez votre boîte e-mail » (import ici : ce module importe celui-ci).
         from .views_confirmation import check_email_page
 
@@ -693,6 +742,7 @@ def render_booking_page(request, booking, *, correction_form=None, status=200):
         booking=booking,
         teacher=booking.teacher,
         multiple_teachers=has_several_teachers(),
+        priority=priority.priority_of(booking),
         new_booking_url=url_for(request, "availability", teacher_id=booking.teacher_id),
         prefill=prefill_data(booking),
         **correction_context(request, booking, correction_form),

@@ -112,6 +112,22 @@ class AgendaFilterForm(ErrorSummaryMixin, forms.Form):
         return "liste" if self.cleaned_data["vue"] == "liste" else "semaine"
 
 
+# Réponse à la question d'un créneau prioritaire, saisie par un agent : facultative (« Non renseignée »).
+PRIORITY_ANSWER_CHOICES = [("yes", "Oui"), ("no", "Non"), ("", "Non renseignée")]
+PRIORITY_ANSWER_ERROR = "Choisissez «\u00a0Oui\u00a0», «\u00a0Non\u00a0» ou «\u00a0Non renseignée\u00a0»."
+
+
+def priority_answer_field(help_text=""):
+    return forms.ChoiceField(
+        label="Créneau prioritaire\u00a0: réponse à la question",
+        required=False,
+        choices=PRIORITY_ANSWER_CHOICES,
+        widget=forms.RadioSelect,
+        help_text=help_text,
+        error_messages={"invalid_choice": PRIORITY_ANSWER_ERROR},
+    )
+
+
 class BookingFilterForm(ErrorSummaryMixin, forms.Form):
     """Filtres de la liste des réservations."""
 
@@ -123,13 +139,23 @@ class BookingFilterForm(ErrorSummaryMixin, forms.Form):
         ("absent", "Absent"),
         ("annule", "Annulé"),
         ("en_attente", "En attente de confirmation"),
+        ("demande", "Demande prioritaire à confirmer"),
     ]
     SORT_CHOICES = [("date", "Du plus ancien au plus récent"), ("-date", "Du plus récent au plus ancien")]
+    # Créneaux prioritaires (core/services/priority.py) : réponse de la famille, rendez-vous encore remplaçables.
+    PRIORITY_CHOICES = [
+        ("", "Tous les rendez-vous"),
+        ("tous", "Sur un créneau prioritaire"),
+        ("oui", "Créneau prioritaire, réponse «\u00a0Oui\u00a0»"),
+        ("non", "Créneau prioritaire, réponse «\u00a0Non\u00a0»"),
+        ("remplacable", "Réponse «\u00a0Non\u00a0», encore remplaçables"),
+    ]
 
     du = date_field("Du")
     au = date_field("Au")
     prof = forms.ChoiceField(label="Professeur", required=False)
     statut = forms.ChoiceField(label="Statut", required=False, choices=STATUS_CHOICES)
+    prioritaire = forms.ChoiceField(label="Créneaux prioritaires", required=False, choices=PRIORITY_CHOICES)
     q = forms.CharField(
         label="Rechercher un élève",
         required=False,
@@ -238,10 +264,15 @@ class StudentForm(ErrorSummaryMixin, forms.Form):
 
     CONTACT_FIELDS = ("email", "phone")
 
-    def __init__(self, *args, with_contacts=True, current=None, **kwargs):
+    # Réponse à la question d'un créneau prioritaire : seulement pour un rendez-vous pris sur un tel créneau
+    # (formulaire « Modifier ») ou un créneau prioritaire à choisir (saisie). Retirée sinon.
+    priority_answer = priority_answer_field()
+
+    def __init__(self, *args, with_contacts=True, current=None, priority_question="", **kwargs):
         """`with_contacts=False` : les champs e-mail et téléphone n'existent pas du tout.
 
         `current` : valeurs actuelles (l'instrument) à conserver dans la liste déroulante.
+        `priority_question` : question du créneau prioritaire ; vide, le champ de la réponse n'existe pas.
         """
         super().__init__(*args, **kwargs)
         current = current or {}
@@ -249,6 +280,10 @@ class StudentForm(ErrorSummaryMixin, forms.Form):
             for name in self.CONTACT_FIELDS:
                 del self.fields[name]
         self._use_list_if_any("instrument", Instrument, current.get("instrument", ""), "Choisir un instrument")
+        if priority_question:
+            self.fields["priority_answer"].label = f"Créneau prioritaire\u00a0: {priority_question}"
+        else:
+            del self.fields["priority_answer"]
 
     def _use_list_if_any(self, name, model, current, blank_label):
         choices = _list_choices(model, current, blank_label)
@@ -306,10 +341,15 @@ class BookingCreateForm(StudentForm):
 
 
 class MoveForm(ErrorSummaryMixin, VersionedForm):
-    """Déplacement : professeur d'arrivée, créneau choisi, version affichée."""
+    """Déplacement : professeur d'arrivée, créneau choisi, version affichée ; réponse si le créneau est prioritaire."""
 
     prof = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
     creneau = forms.CharField(max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."})
+    priority_answer = priority_answer_field()
+
+    def priority_answer_value(self):
+        """Réponse à transmettre au service : None si la question n'était pas posée (la réponse actuelle est gardée)."""
+        return self.cleaned_data.get("priority_answer", "") if "priority_answer" in self.data else None
 
     def clean_creneau(self):
         starts_at = timeutils.parse_iso_datetime(self.cleaned_data["creneau"])

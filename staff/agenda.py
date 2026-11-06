@@ -149,7 +149,13 @@ class DayColumn:
 
     @property
     def count(self):
-        return len(self.events)
+        """Nombre de RENDEZ-VOUS du jour (les créneaux prioritaires libres, FreeSlotRow, ne comptent pas)."""
+        return sum(1 for event in self.events if not getattr(event.row, "is_free_slot", False))
+
+    @property
+    def free_count(self):
+        """Créneaux prioritaires libres montrés ce jour-là."""
+        return len(self.events) - self.count
 
 
 @dataclass
@@ -175,6 +181,10 @@ class WeekGrid:
     @property
     def event_count(self):
         return sum(day.count for day in self.days)
+
+    @property
+    def free_count(self):
+        return sum(day.free_count for day in self.days)
 
 
 def format_minute(minute):

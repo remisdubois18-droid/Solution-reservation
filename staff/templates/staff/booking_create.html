@@ -31,6 +31,10 @@
         {% include "staff/_field.html" with field=form.email %}
         {% include "staff/_field.html" with field=form.instrument %}
         {% include "staff/_field.html" with field=form.phone %}
+        {% if form.priority_answer %}
+          {% include "staff/_radio_group.html" with field=form.priority_answer %}
+          <p class="form-note">Pour un créneau prioritaire seulement (la réponse est ignorée sur un autre créneau). Avec «&nbsp;Non&nbsp;», un élève prioritaire pourra prendre la place jusqu'à la date limite de l'ouverture&nbsp;: la famille en est prévenue dans son e-mail. Un créneau «&nbsp;Déjà réservé&nbsp;» ne peut être pris qu'avec «&nbsp;Oui&nbsp;»&nbsp;: l'autre famille est alors prévenue par e-mail et peut choisir un autre créneau.</p>
+        {% endif %}
         <div class="button-row end">
           <a class="button secondary" href="{{ back_url }}">Annuler la saisie</a>
           <button class="button" type="submit">Enregistrer le rendez-vous {% icon "check" %}</button>

@@ -41,6 +41,11 @@ class SlotPicker:
     previous_query: str = ""
     next_query: str = ""
 
+    @property
+    def priority_slot(self):
+        """Premier créneau prioritaire du jour choisi (sa question est posée dans le formulaire), ou None."""
+        return next((slot for slot in self.slots if slot.priority), None)
+
 
 def count_label(count):
     if count == 0:
@@ -60,13 +65,16 @@ def build_slot_picker(
     enforce_horizon,
     exclude_booking_id=None,
     hide_start=None,
+    include_replaceable=False,
 ):
     """Prépare la semaine et la liste des créneaux libres d'un professeur.
 
     - chosen_day : le jour demandé par l'agent (ou None) ;
     - default_day : le jour affiché quand rien n'est demandé ;
     - query_for(jour) : paramètres d'adresse (sans « ? ») qui affichent ce jour ;
-    - hide_start : un créneau à ne pas proposer (celui du rendez-vous qu'on déplace).
+    - hide_start : un créneau à ne pas proposer (celui du rendez-vous qu'on déplace) ;
+    - include_replaceable : proposer aussi les créneaux prioritaires réservés avec « Non » et encore remplaçables
+      (un agent peut y placer un élève prioritaire, core/services/priority.py).
     """
     today = timeutils.local_today(now)
     last_day = today + dt.timedelta(days=MAX_DAYS_AHEAD)
@@ -84,6 +92,7 @@ def build_slot_picker(
         exclude_booking_id=exclude_booking_id,
         enforce_horizon=enforce_horizon,
         settings=settings,
+        include_replaceable=include_replaceable,
     )
     if hide_start is not None:
         by_day = {day: [s for s in slots if s.starts_at != hide_start] for day, slots in by_day.items()}

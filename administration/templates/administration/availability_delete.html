@@ -4,7 +4,7 @@ Confirmation d'une suppression. Un GET affiche seulement cette page ; la suppres
 (POST protégé par le jeton CSRF).
 {% endcomment %}
 {% block availability_content %}
-  <a class="back-link" href="{{ cancel_url }}">{% icon "left" %} Retour aux disponibilités</a>
+  <a class="back-link" href="{{ cancel_url }}">{% icon "left" %} {% if next_url %}Retour à l'agenda{% else %}Retour aux disponibilités{% endif %}</a>
   <section class="panel panel-padded confirm-panel" aria-labelledby="confirm-title">
     <h2 id="confirm-title">Avant de confirmer</h2>
     <p><strong>{{ lead }}</strong></p>
@@ -13,6 +13,7 @@ Confirmation d'une suppression. Un GET affiche seulement cette page ; la suppres
     </ul>
     <form method="post">
       {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       <div class="button-row">
         <button class="button danger" type="submit">{{ submit_label }}</button>
         <a class="button secondary" href="{{ cancel_url }}">Annuler</a>

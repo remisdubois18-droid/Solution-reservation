@@ -111,11 +111,12 @@ def log_event(kind, request=None, user=None, **detail):
     logger.info("security %s user=%s ip=%s %s", kind, getattr(user, "pk", None), ip, system_log_detail(user, detail))
 
 
-# Clés du détail d'un événement qui portent un numéro de rendez-vous : « booking » (le rendez-vous concerné) et
-# « previous » (l'ancien rendez-vous d'une réservation refaite, personal/views_confirmation.py). Toute nouvelle clé
+# Clés du détail d'un événement qui portent un numéro de rendez-vous : « booking » (le rendez-vous concerné),
+# « previous » (l'ancien rendez-vous d'une réservation refaite, personal/views_confirmation.py) et « replaced » (le
+# rendez-vous « Non » remplacé par un élève prioritaire, core/services/priority.py). Toute nouvelle clé
 # qui désigne un rendez-vous dans un événement sans compte d'agent doit être ajoutée ici (le test
 # administration/tests/test_donnees_personnelles_conformite.py relit les appels des espaces publics et familles).
-FAMILY_BOOKING_KEYS = frozenset({"booking", "previous"})
+FAMILY_BOOKING_KEYS = frozenset({"booking", "previous", "replaced"})
 
 
 def system_log_detail(user, detail):

@@ -9,6 +9,7 @@ afficher par erreur, même s'il est mal écrit ou modifié plus tard (EF-11).
 from dataclasses import dataclass, field
 
 from core import timeutils
+from core.services import priority as priority_rules
 from staff.agenda import safe_color
 
 NBSP = " "
@@ -22,13 +23,16 @@ FIELD_LABELS = {
     "class_name": "Classe",
     "email": "E-mail",
     "phone": "Téléphone",
+    "priority_answer": "Réponse à la question du créneau prioritaire",
 }
+# Valeurs de la réponse à la question d'un créneau prioritaire, écrites en clair dans l'historique.
+ANSWER_LABELS = {"yes": "Oui", "no": "Non", "": "non renseignée"}
 # Libellés d'un statut enregistré (la valeur « confirmed » remise après une présence = « À renseigner »).
 ATTENDANCE_LABELS = {"confirmed": "À renseigner", "attended": "Honoré", "absent": "Absent"}
 # Statut écrit dans la case de la vue Semaine, où la place manque (relecture 1 du constat ui-accessibilite#10) :
 # « En attente de confirmation » y était coupé (« En attente de co… »). Le libellé complet reste dans l'info-bulle,
 # le nom lu par les lecteurs d'écran, la vue Liste, la liste des réservations et le détail.
-SHORT_STATUS_LABELS = {"pending": "En attente"}
+SHORT_STATUS_LABELS = {"pending": "En attente", "claim": "Demande prioritaire"}
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,36 @@ class BookingRow:
     # Renseignés seulement si can_view_contacts : sinon ils restent vides et ne sont jamais lus.
     email: str = ""
     phone: str = ""
+    # Créneau prioritaire (core/services/priority.py) : motif, question, réponse, et date limite si le rendez-vous
+    # « Non » peut encore être remplacé par un élève prioritaire. Vides pour un créneau ordinaire.
+    priority_reason: str = ""
+    priority_question: str = ""
+    priority_answer: str = ""
+    priority_answer_label: str = ""
+    replaceable_until: object = None
+    # Rendez-vous remplacé : référence de celui qui a pris sa place.
+    replaced_by_reference: str = ""
+
+    # Les cases de l'agenda mêlent rendez-vous et créneaux prioritaires libres (FreeSlotRow).
+    is_free_slot = False
+
+    @property
+    def is_priority(self):
+        return bool(self.priority_reason)
+
+    @property
+    def priority_mark(self):
+        """« Prioritaire · Non » : texte court écrit dans la case de l'agenda et la liste des réservations."""
+        if not self.is_priority:
+            return ""
+        return f"Prioritaire · {self.priority_answer_label}"
+
+    @property
+    def replaceable_label(self):
+        """« Remplaçable jusqu'au jeudi 12 novembre 2026 à 14:00 » (vide si le rendez-vous n'est pas remplaçable)."""
+        if self.replaceable_until is None:
+            return ""
+        return f"Remplaçable jusqu'au {priority_rules.deadline_text(self.replaceable_until)}"
 
     @property
     def short_status_label(self):
@@ -67,10 +101,15 @@ class BookingRow:
     @property
     def summary(self):
         """Phrase lue par les lecteurs d'écran pour un rendez-vous de l'agenda."""
-        return (
+        text = (
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · "
             f"{self.student_name} · {self.instrument} · {self.teacher_name} · {self.status_label}"
         )
+        if self.is_priority:
+            text += f" · créneau prioritaire, réponse{NBSP}: {self.priority_answer_label.lower()}"
+            if self.replaceable_until is not None:
+                text += f", {self.replaceable_label[:1].lower()}{self.replaceable_label[1:]}"
+        return text
 
     @property
     def is_future(self):
@@ -82,11 +121,50 @@ class BookingRow:
         return self.status != "cancelled" and not self.anonymized
 
 
-def make_row(booking, snapshot, now, with_contacts=False):
+@dataclass(frozen=True)
+class FreeSlotRow:
+    """Créneau prioritaire encore libre, montré dans l'agenda (couleur ET mention « Créneau prioritaire libre »).
+
+    `create_url` : saisie d'un rendez-vous sur ce créneau (agent qui gère ce professeur), sinon "".
+    """
+
+    teacher_id: int
+    teacher_name: str
+    teacher_color: str
+    starts_at: object
+    ends_at: object
+    reason: str
+    create_url: str = ""
+
+    is_free_slot = True
+
+    @property
+    def summary(self):
+        return (
+            f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · créneau prioritaire "
+            f"libre, proposé en priorité aux {self.reason} · {self.teacher_name}"
+        )
+
+
+def priority_fields(booking, state):
+    """Champs « créneau prioritaire » d'une BookingRow (state : core.services.priority.BookingPriority ou None)."""
+    if state is None:
+        return {}
+    return {
+        "priority_reason": state.reason,
+        "priority_question": state.question,
+        "priority_answer": state.answer,
+        "priority_answer_label": state.answer_label,
+        "replaceable_until": state.deadline if state.replaceable else None,
+    }
+
+
+def make_row(booking, snapshot, now, with_contacts=False, priority=None, replaced_by_reference=""):
     """Fabrique la BookingRow d'un rendez-vous pour l'agent décrit par `snapshot`.
 
     `with_contacts=False` (agenda, par exemple) ne lit jamais les coordonnées, même
     si l'agent y a droit : elles ne servent qu'au détail et à la liste.
+    `priority` : état « créneau prioritaire » du rendez-vous (core.services.priority.priorities_of), ou None.
     """
     contacts_allowed = snapshot.can_view_contacts(booking)
     email = phone = ""
@@ -115,6 +193,8 @@ def make_row(booking, snapshot, now, with_contacts=False):
         can_view_contacts=with_contacts and contacts_allowed,
         email=email,
         phone=phone,
+        replaced_by_reference=replaced_by_reference,
+        **priority_fields(booking, priority),
     )
 
 
@@ -171,6 +251,23 @@ def _lines_created(changes, show_contacts):
         for key in CONTACT_FIELDS:
             if changes.get(key):
                 lines.append(f"{FIELD_LABELS[key]}{NBSP}: {changes[key]}")
+    lines += _lines_priority(changes)
+    return lines
+
+
+def _lines_priority(changes):
+    """Créneau prioritaire : réponse donnée, rendez-vous remplacé ou qui a pris la place (qui remplace qui)."""
+    lines = []
+    if "priority_answer" in changes and isinstance(changes["priority_answer"], str):
+        answer = ANSWER_LABELS.get(changes["priority_answer"], changes["priority_answer"])
+        lines.append(f"Créneau prioritaire, réponse{NBSP}: {answer}")
+    if isinstance(changes.get(priority_rules.REPLACES_KEY), str):
+        reference = changes[priority_rules.REPLACES_KEY]
+        lines.append(f"Remplace le rendez-vous {reference} (élève qui avait répondu «{NBSP}Non{NBSP}»)")
+    if isinstance(changes.get(priority_rules.REPLACED_BY_KEY), str):
+        lines.append(f"Remplacé par le rendez-vous {changes[priority_rules.REPLACED_BY_KEY]} (élève prioritaire)")
+    if changes.get(priority_rules.CLAIM_FAILED_KEY) is True:
+        lines.append("Demande prioritaire non aboutie (créneau plus remplaçable à sa confirmation)")
     return lines
 
 
@@ -183,6 +280,9 @@ def _lines_updated(changes, show_contacts):
         if key in CONTACT_FIELDS and not show_contacts:
             # Les anciennes et nouvelles valeurs sont des coordonnées : on ne signale que la modification.
             lines.append(f"{label}{NBSP}: modifié (valeurs réservées aux agents habilités)")
+        elif key == "priority_answer":
+            old, new = (ANSWER_LABELS.get(value, value) for value in pair)
+            lines.append(f"{label}{NBSP}: {_quoted(old)} → {_quoted(new)}")
         else:
             lines.append(f"{label}{NBSP}: {_quoted(pair[0])} → {_quoted(pair[1])}")
     return lines
@@ -194,7 +294,7 @@ def _lines_moved(changes):
         text = _slot_text(changes.get(key))
         if text:
             lines.append(f"{label}{NBSP}: {text}")
-    return lines
+    return lines + _lines_priority(changes)
 
 
 def _lines_attendance(changes):
@@ -224,6 +324,9 @@ def describe_event(event, show_contacts):
         lines = [f"Motif{NBSP}: {changes['motif']}"] if changes.get("motif") else []
         if isinstance(changes.get("operation"), int):
             lines.append(f"Annulation en masse n°{changes['operation']}")
+        lines += _lines_priority(changes)
+    elif action == "confirmed":
+        lines = _lines_priority(changes)
     else:
         lines = []
     # Compte de l'agent supprimé depuis : actor_label vaut « Prénom Nom (compte supprimé) » (accounts.services).

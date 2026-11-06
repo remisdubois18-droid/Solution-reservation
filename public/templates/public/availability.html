@@ -73,16 +73,7 @@
             <h3 id="slots-title">Créneaux du {{ selected_day|local_day }}</h3>
             <span class="duration-pill">{{ slots|length }} créneau{{ slots|length|pluralize:"x" }} · {{ duration }} min</span>
           </div>
-          <ul class="slot-grid" role="list">
-            {% for item in slots %}
-              <li>
-                <a class="slot-button" href="{{ item.url }}">
-                  <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}</span>
-                  <span class="sr-only">, {{ item.slot.duration }} minutes, réserver ce créneau</span>
-                </a>
-              </li>
-            {% endfor %}
-          </ul>
+          {% include "public/_slot_list.html" %}
         {% else %}
           <div class="empty-state">
             <div class="empty-icon" aria-hidden="true">{% icon "calendar" %}</div>

@@ -64,6 +64,14 @@ DYNAMIC_DETAIL_KEYS = set(PurgeReport().counters()) | {
     "search_by",
     "notification_domain",  # staff/views.py
     "fingerprint",
+    # Créneaux prioritaires : ouverture (administration/views_availability.py, opening_snapshot) et réservation en
+    # ligne (public/views.py).
+    "priority",
+    "priority_reason",
+    "replace_hours",
+    "priority_answer",
+    "replaced",
+    "claim",
 }
 
 
