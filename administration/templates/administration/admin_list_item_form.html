@@ -6,7 +6,9 @@
     {% include "administration/admin_errors.html" %}
     {% include "administration/admin_field.html" with field=form.name %}
     {% include "administration/admin_field.html" with field=form.active %}
-    {% if used %}
+    {% if used == 1 %}
+      <p class="form-note">1 rendez-vous utilise déjà cette valeur. Si vous la renommez, il garde le libellé saisi à l'époque&nbsp;; seuls les nouveaux rendez-vous utilisent le nouveau libellé.</p>
+    {% elif used %}
       <p class="form-note">{{ used }} rendez-vous utilisent déjà cette valeur. Si vous la renommez, ils gardent le libellé saisi à l'époque&nbsp;; seuls les nouveaux rendez-vous utilisent le nouveau libellé.</p>
     {% endif %}
     <div class="button-row">

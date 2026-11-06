@@ -14,7 +14,6 @@ Supprimer un instrument :
 Renommer un instrument utilisé garde, de la même façon, son ancien libellé dans une ligne retirée.
 """
 
-
 import functools
 
 from django.contrib import messages
@@ -52,6 +51,7 @@ LIST_KINDS = {
         "booking_field": "instrument",
         "title": "Instruments",
         "singular": "instrument",
+        "the_singular": "l'instrument",  # titre de la page de modification : « Modifier l'instrument … »
         "new_label": "Nouvel instrument",
         "intro": (
             "Valeurs proposées dans le champ «\u00a0Instrument\u00a0» du formulaire de réservation, dans cet ordre. "
@@ -233,10 +233,17 @@ def list_item_edit(request, kind, pk):
             log(request, "admin_list_item_updated", list=kind, item=item.pk, changes=changes)
             text = f"«\u00a0{new_name}\u00a0» est enregistré."
             if "name" in changes and used:
-                text += (
-                    f" Les {used} rendez-vous déjà pris gardent l'ancien libellé «\u00a0{item.name}\u00a0»\u00a0: "
-                    "ils restent tels que la famille les a saisis."
-                )
+                old_label = f"«\u00a0{item.name}\u00a0»"
+                if used == 1:  # accord selon le nombre
+                    text += (
+                        f" Le rendez-vous déjà pris garde l'ancien libellé {old_label}\u00a0: il reste tel qu'il a "
+                        "été saisi."
+                    )
+                else:
+                    text += (
+                        f" Les {used} rendez-vous déjà pris gardent l'ancien libellé {old_label}\u00a0: ils restent "
+                        "tels qu'ils ont été saisis."
+                    )
             messages.success(request, text)
         else:
             messages.info(request, "Aucune modification à enregistrer.")
@@ -245,7 +252,7 @@ def list_item_edit(request, kind, pk):
         request,
         "administration/admin_list_item_form.html",
         "lists",
-        f"Modifier {config['singular']} «\u00a0{item.name}\u00a0»",
+        f"Modifier {config['the_singular']} «\u00a0{item.name}\u00a0»",
         form=form,
         item=item,
         config=config,
@@ -305,17 +312,23 @@ def list_item_delete(request, kind, pk):
         log(request, "admin_list_item_deleted", list=kind, item=name, used=used)
         text = f"«\u00a0{name}\u00a0» est supprimé de la liste."
         if used:
-            text += (
-                f" Les {used} rendez-vous qui l'utilisent gardent ce libellé. Pour le proposer de nouveau, "
-                "ajoutez-le à la liste."
-            )
+            if used == 1:  # accord selon le nombre
+                text += " Le rendez-vous qui l'utilise garde ce libellé."
+            else:
+                text += f" Les {used} rendez-vous qui l'utilisent gardent ce libellé."
+            text += " Pour le proposer de nouveau, ajoutez-le à la liste."
         messages.success(request, text)
         return redirect(lists_url(kind))
     if used:
-        lead = (
-            f"{used} rendez-vous utilisent «\u00a0{item.name}\u00a0». Ils gardent ce libellé, dans leur fiche, les "
-            "rapports et les exports. Il ne sera plus proposé aux familles ni aux agents."
-        )
+        label = f"«\u00a0{item.name}\u00a0»"
+        if used == 1:  # accord selon le nombre
+            lead = f"1 rendez-vous utilise {label}. Il garde ce libellé, dans sa fiche, les rapports et les exports."
+        else:
+            lead = (
+                f"{used} rendez-vous utilisent {label}. Ils gardent ce libellé, dans leur fiche, les rapports et "
+                "les exports."
+            )
+        lead += " L'instrument ne sera plus proposé aux familles ni aux agents."
         points = [
             "Pour le retirer seulement pour un temps, choisissez plutôt «\u00a0Désactiver\u00a0» dans la liste.",
             "Pour le proposer de nouveau plus tard, ajoutez-le à la liste avec le même libellé.",

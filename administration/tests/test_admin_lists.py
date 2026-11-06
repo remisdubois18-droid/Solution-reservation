@@ -138,7 +138,11 @@ class ListEditTests(AdminTestCase):
         booking = make_booking(make_teacher(), next_weekday(1), instrument="Violon")
         version = booking.version
         response = self.edit({"name": "Alto", "active": "on"})
-        self.assertTrue(any("gardent l'ancien libellé" in text for text in messages_of(response)))
+        self.assertIn(
+            "«\u00a0Alto\u00a0» est enregistré. Le rendez-vous déjà pris garde l'ancien libellé «\u00a0Violon\u00a0»\u00a0: "
+            "il reste tel qu'il a été saisi.",
+            messages_of(response),
+        )
         self.assertEqual(Instrument.objects.get(pk=self.instrument.pk).name, "Alto")
         booking.refresh_from_db()
         self.assertEqual((booking.instrument, booking.version), ("Violon", version))
@@ -148,6 +152,31 @@ class ListEditTests(AdminTestCase):
         self.assertFalse(kept.active)
         shown = [r["item"].name for s in self.client.get(url("lists")).context["sections"] for r in s["rows"]]
         self.assertEqual(shown, ["Alto"])
+
+    def test_renommer_une_valeur_utilisee_par_plusieurs_rendez_vous_accorde_au_pluriel(self):
+        teacher = make_teacher()
+        make_booking(teacher, next_weekday(1), instrument="Violon")
+        make_booking(teacher, next_weekday(1, hour=15), instrument="violon")
+        response = self.edit({"name": "Alto", "active": "on"})
+        self.assertIn(
+            "«\u00a0Alto\u00a0» est enregistré. Les 2 rendez-vous déjà pris gardent l'ancien libellé "
+            "«\u00a0Violon\u00a0»\u00a0: ils restent tels qu'ils ont été saisis.",
+            messages_of(response),
+        )
+
+    def test_page_de_modification_titre_et_nombre_de_rendez_vous_accordes(self):
+        page = self.client.get(url("list_item_edit", kind="instruments", pk=self.instrument.pk))
+        self.assertEqual(page.context["page_title"], "Modifier l'instrument «\u00a0Violon\u00a0»")
+        self.assertContains(page, "<h1>Modifier l&#x27;instrument «\u00a0Violon\u00a0»</h1>", html=True)
+        self.assertContains(page, "<title>Modifier l&#x27;instrument «\u00a0Violon\u00a0» · Administration")
+        self.assertNotContains(page, "utilise déjà cette valeur")
+        teacher = make_teacher()
+        make_booking(teacher, next_weekday(1), instrument="Violon")
+        page = self.client.get(url("list_item_edit", kind="instruments", pk=self.instrument.pk))
+        self.assertContains(page, "1 rendez-vous utilise déjà cette valeur. Si vous la renommez, il garde le libellé")
+        make_booking(teacher, next_weekday(1, hour=15), instrument="Violon")
+        page = self.client.get(url("list_item_edit", kind="instruments", pk=self.instrument.pk))
+        self.assertContains(page, "2 rendez-vous utilisent déjà cette valeur. Si vous la renommez, ils gardent")
 
     def test_changer_seulement_la_casse_ne_garde_pas_de_copie(self):
         make_booking(make_teacher(), next_weekday(1), instrument="Violon")
@@ -260,11 +289,19 @@ class ListToggleOrderDeleteTests(AdminTestCase):
         past = make_booking(teacher, next_weekday(1), instrument="Piano", status=Booking.Status.ATTENDED)
         upcoming = make_booking(teacher, next_weekday(2), instrument="piano")
         page = self.client.get(url("list_item_delete", kind="instruments", pk=self.piano.pk))
-        self.assertContains(page, "2 rendez-vous utilisent")
+        self.assertContains(
+            page,
+            "2 rendez-vous utilisent «\u00a0Piano\u00a0». Ils gardent ce libellé, dans leur fiche, les rapports et "
+            "les exports. L&#x27;instrument ne sera plus proposé aux familles ni aux agents.",
+        )
         self.assertContains(page, "Désactiver")
         response = self.client.post(url("list_item_delete", kind="instruments", pk=self.piano.pk))
         self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
-        self.assertTrue(any("gardent ce libellé" in text for text in messages_of(response)))
+        self.assertIn(
+            "«\u00a0Piano\u00a0» est supprimé de la liste. Les 2 rendez-vous qui l'utilisent gardent ce libellé. "
+            "Pour le proposer de nouveau, ajoutez-le à la liste.",
+            messages_of(response),
+        )
         # La ligne reste, retirée : cachée de la page, jamais proposée, toujours connue de l'anonymisation.
         self.piano.refresh_from_db()
         self.assertTrue(self.piano.retired)
@@ -281,6 +318,35 @@ class ListToggleOrderDeleteTests(AdminTestCase):
         self.assertEqual(
             self.client.post(url("list_item_delete", kind="instruments", pk=self.piano.pk)).status_code, 404
         )
+
+    def test_suppression_d_une_valeur_utilisee_par_un_seul_rendez_vous_accorde_au_singulier(self):
+        booking = make_booking(make_teacher(), next_weekday(1), instrument="Piano")
+        page = self.client.get(url("list_item_delete", kind="instruments", pk=self.piano.pk))
+        self.assertContains(
+            page,
+            "1 rendez-vous utilise «\u00a0Piano\u00a0». Il garde ce libellé, dans sa fiche, les rapports et les "
+            "exports. L&#x27;instrument ne sera plus proposé aux familles ni aux agents.",
+        )
+        self.assertNotContains(page, "utilisent")
+        response = self.client.post(url("list_item_delete", kind="instruments", pk=self.piano.pk))
+        self.assertIn(
+            "«\u00a0Piano\u00a0» est supprimé de la liste. Le rendez-vous qui l'utilise garde ce libellé. "
+            "Pour le proposer de nouveau, ajoutez-le à la liste.",
+            messages_of(response),
+        )
+        booking.refresh_from_db()
+        self.assertEqual(booking.instrument, "Piano")
+
+    def test_un_libelle_avec_des_accolades_s_affiche_tel_quel(self):
+        odd = Instrument.objects.create(name="Cor {anglais}", position=4)
+        make_booking(make_teacher(), next_weekday(1), instrument="Cor {anglais}")
+        page = self.client.get(url("list_item_delete", kind="instruments", pk=odd.pk))
+        self.assertContains(page, "1 rendez-vous utilise «\u00a0Cor {anglais}\u00a0»")
+        response = self.edit_name(odd, "Cor anglais")
+        self.assertTrue(any("«\u00a0Cor {anglais}\u00a0»" in text for text in messages_of(response)))
+
+    def edit_name(self, item, name):
+        return self.client.post(url("list_item_edit", kind="instruments", pk=item.pk), {"name": name, "active": "on"})
 
     def test_les_actions_sur_l_ancienne_liste_des_classes_ne_font_rien(self):
         school_class = SchoolClass.objects.create(name="Cycle 3", position=1)
