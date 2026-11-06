@@ -189,7 +189,8 @@
   outline:3px solid var(--focus);
   outline-offset:3px;
 }
-.personal-page main .slot-list {
+.personal-page main .slot-list,
+.personal-page main .slot-list .slot-grid {
   list-style:none;
   margin:0;
   padding:0;

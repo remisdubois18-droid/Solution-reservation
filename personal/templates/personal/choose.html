@@ -56,6 +56,11 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
         {% else %}
           <button class="button secondary" type="button" disabled>{% icon "left" %}<span>Semaine précédente</span></button>
         {% endif %}
+        {% if is_current_week %}
+          <button class="button secondary" type="button" disabled>Cette semaine</button>
+        {% else %}
+          <a class="button secondary" href="{{ current_week_url }}">Cette semaine</a>
+        {% endif %}
         {% if next_url %}
           <a class="button secondary" href="{{ next_url }}"><span>Semaine suivante</span>{% icon "right" %}</a>
         {% else %}

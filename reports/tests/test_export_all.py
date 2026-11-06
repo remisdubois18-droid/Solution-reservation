@@ -411,3 +411,28 @@ class ClasseEtInstrumentsTests(ExportTestCase):
         archive, _ = self.zip_export()
         header = archive.read("instruments.csv").decode("utf-8-sig").split("\r\n")[0].split(";")
         self.assertEqual(header[-1], "Retiré de la liste (gardé pour les anciens rendez-vous)")
+
+
+class CreneauxPrioritairesTests(ExportTestCase):
+    """Créneaux prioritaires : motif et réponse de la famille sur chaque rendez-vous, règle de chaque ouverture."""
+
+    def test_reponse_et_ouverture_exportees(self):
+        import datetime as dt
+
+        from core.models import AvailabilityException, Booking
+
+        booking = Booking.objects.order_by("pk").first()
+        Booking.objects.filter(pk=booking.pk).update(priority_reason="élèves qui préparent un examen", priority_answer="no")
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="open", starts_at=booking.starts_at, ends_at=booking.starts_at + dt.timedelta(hours=1),
+            priority=True, priority_reason="élèves qui préparent un examen", replace_hours=24,
+        )
+        data, _ = self.json_export()
+        row = next(item for item in data["bookings"] if item["id"] == booking.pk)
+        self.assertEqual((row["priority_reason"], row["priority_answer"], row["replaced_by_id"]),
+                         ("élèves qui préparent un examen", "no", None))
+        opening = next(item for item in data["availability_exceptions"] if item["priority"])
+        self.assertEqual(opening["replace_hours"], 24)
+        archive, _ = self.zip_export()
+        header = archive.read("rendez-vous.csv").decode("utf-8-sig").split("\r\n")[0].split(";")
+        self.assertIn("Réponse à la question du créneau prioritaire (yes = oui, no = non)", header)

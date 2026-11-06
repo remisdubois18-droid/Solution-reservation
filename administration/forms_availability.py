@@ -265,7 +265,7 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
     end_time = time_field("Heure de fin")
     reason = reason_field("Pour vous repérer dans la liste (200 caractères au plus).")
     priority = forms.BooleanField(
-        label="Créneaux prioritaires",
+        label="Proposer ces créneaux en priorité",
         required=False,
         help_text=(
             "Les créneaux restent proposés à tous les élèves, avec une autre couleur et la mention « Prioritaire ». "
@@ -281,16 +281,20 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
             f"exemple : {priority_rules.DEFAULT_REASON}."
         ),
         widget=forms.TextInput(attrs={"maxlength": 120, "autocomplete": "off"}),
-        error_messages={"max_length": "Ce texte est limité à 120 caractères."},
+        error_messages={
+            "max_length": "Ce texte est limité à 120 caractères.",
+            "required": "Indiquez à qui ces créneaux sont proposés en priorité.",
+        },
     )
     replacement = forms.ChoiceField(
         label="Un élève prioritaire peut-il prendre la place d'un élève qui a répondu « Non » ?",
         required=False,
         choices=[
-            (REPLACE_WITH_DELAY, "Oui, jusqu'au délai indiqué ci-dessous"),
-            (REPLACE_NEVER, "Non, pas de remplacement"),
+            (REPLACE_WITH_DELAY, "Remplacement possible, jusqu'au délai indiqué ci-dessous"),
+            (REPLACE_NEVER, "Pas de remplacement"),
         ],
         widget=forms.RadioSelect,
+        error_messages={"required": "Choisissez si un élève prioritaire peut prendre la place d'un autre."},
         help_text=(
             "La famille qui répond « Non » en est prévenue avant de réserver, avec la date et l'heure "
             "limites. Si sa place est prise, elle reçoit un e-mail pour choisir un autre créneau."
@@ -309,11 +313,26 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
             "min_value": "Indiquez au moins 1 heure.",
             "max_value": "Indiquez 720 heures (30 jours) au plus.",
             "invalid": "Indiquez un nombre d'heures, par exemple 48.",
+            "required": "Indiquez le délai en heures, par exemple 48.",
         },
     )
 
     starts_at = None
     ends_at = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Les réglages d'une ouverture prioritaire ne sont obligatoires que si la case est cochée (et le délai, que si
+        # le remplacement est possible). Page affichée (formulaire non envoyé) : ils sont présentés comme obligatoires,
+        # sans la mention « facultatif » qui tromperait l'agent.
+        if self.is_bound:
+            checked = bool(self.data.get("priority"))
+            self.fields["priority_reason"].required = checked
+            self.fields["replacement"].required = checked
+            self.fields["replace_hours"].required = checked and self.data.get("replacement") == REPLACE_WITH_DELAY
+        else:
+            for name in ("priority_reason", "replacement", "replace_hours"):
+                self.fields[name].required = True
 
     @classmethod
     def initial_for(cls, site_settings, instance=None):

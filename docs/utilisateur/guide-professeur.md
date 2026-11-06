@@ -292,6 +292,20 @@ n'a pas encore confirmée apparaît **« En attente de confirmation »** (écrit
 « Semaine ») : le créneau est pris, mais la réservation n'est pas définitive. Vous n'êtes prévenu (e-mail, récapitulatif quotidien) qu'une fois la réservation confirmée. Sans
 confirmation dans le délai (30 minutes en général), elle est annulée automatiquement et le créneau redevient libre.
 
+### Créneaux prioritaires dans l'agenda
+
+Une **ouverture prioritaire** propose ses créneaux d'abord à certains élèves (par défaut, ceux qui préparent un
+examen), mais **tous les élèves peuvent les réserver** : la famille répond à une question (« Oui » / « Non »).
+
+- Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille, avec leur règle de remplacement :
+  **« Modifier »** et **« Supprimer »** pour celles que vous gérez. **« Ajouter une ouverture prioritaire »** ouvre le
+  formulaire (voir « Vos disponibilités »), puis vous ramène à l'agenda.
+- Un créneau prioritaire encore libre apparaît dans la grille, avec une bordure en tirets, des rayures et la mention
+  **« Prioritaire · libre »**. Cliquez dessus pour y saisir un rendez-vous (le créneau est déjà choisi).
+- Un rendez-vous pris sur un créneau prioritaire porte la mention **« Prioritaire · Oui »** ou **« Prioritaire · Non »**.
+  Un rendez-vous « Non » qui peut encore être remplacé porte aussi **« remplaçable »** ; son détail donne la date
+  limite.
+
 ## 4. Ouvrir un rendez-vous
 
 Cliquez sur un rendez-vous dans l'agenda ou dans la liste **« Réservations »** : son détail s'affiche. Vous y voyez
@@ -348,10 +362,22 @@ Cliquez sur **« Nouveau rendez-vous »** (dans l'agenda ou la liste des réserv
 créneau et renseignez l'élève. La famille reçoit la confirmation avec son lien personnel si une adresse e-mail est
 saisie.
 
+Sur un **créneau prioritaire**, indiquez la réponse de la famille à la question (« Oui », « Non », ou « Non
+renseignée » si vous ne la connaissez pas). Les règles sont celles du site : avec « Non », un élève prioritaire peut
+prendre la place jusqu'à la date limite de l'ouverture ; avec « Oui », jamais.
+
+**Placer un élève prioritaire sur un créneau déjà réservé avec « Non »** : ouvrez ce rendez-vous, puis **« Remplacer
+par un élève prioritaire »** (tant que la date limite n'est pas passée). Saisissez l'élève avec la réponse « Oui » :
+le rendez-vous « Non » est annulé, sa famille reçoit un e-mail avec un lien pour choisir un autre créneau, et
+l'historique des deux rendez-vous garde la trace (qui remplace qui). La réponse se corrige aussi dans
+**« Modifier »** (par exemple si la famille vous dit au téléphone que l'élève prépare un examen : un rendez-vous
+corrigé en « Oui » n'est plus remplaçable).
+
 ## 7. La liste « Réservations »
 
 Un tableau de tous les rendez-vous de votre périmètre. Filtres : **période** (« Du » / « Au »), **professeur**,
-**statut**, **recherche d'un élève**, **tri par date** (cliquez sur l'en-tête « Date et horaire »). **« Toute la
+**statut**, **créneaux prioritaires** (réponse « Oui », « Non », ou rendez-vous « Non » encore remplaçables),
+**recherche d'un élève**, **tri par date** (cliquez sur l'en-tête « Date et horaire »). **« Toute la
 période »** supprime le filtre de dates. Pour retrouver un ancien rendez-vous, élargissez la période.
 
 ## 8. Vos disponibilités
@@ -362,7 +388,16 @@ Menu **« Disponibilités »**. Choisissez votre planning, puis :
   celle des créneaux proposés. Elle ne change pas celle des rendez-vous déjà pris.
 - **Horaires de la semaine** : les plages qui se répètent chaque semaine. **« Ajouter un horaire »**, ou modifier /
   supprimer une plage. Chaque plage est découpée en créneaux de la durée choisie, à partir de son heure de début.
-- **Ouvertures ponctuelles** : des créneaux en plus, un jour précis. **« Ajouter une ouverture »**.
+- **Ouvertures ponctuelles** : des créneaux en plus, un jour précis. **« Ajouter une ouverture »**, ou
+  **« Modifier »** / **« Supprimer »** une ouverture à venir.
+  - Cochez **« Proposer ces créneaux en priorité »** pour une **ouverture prioritaire**, puis complétez la phrase
+    « Ce créneau est proposé en priorité aux… » (par défaut : élèves qui préparent un examen). N'y écrivez jamais
+    une information de santé ou de handicap : les familles lisent ce texte et y répondent.
+  - **Remplacement** : choisissez jusqu'à combien d'heures avant chaque rendez-vous un élève prioritaire peut prendre
+    la place d'un élève qui a répondu « Non » (48 heures proposées par défaut), ou **« Pas de remplacement »**.
+  - Changer ce délai vaut aussi pour les rendez-vous « Non » déjà pris : leurs familles voient la nouvelle date sur
+    la page de leur lien personnel. Si la date limite est **repoussée**, elles reçoivent un e-mail ; avancée ou
+    supprimée, aucun e-mail.
 - **Fermetures** : absences, vacances, jours fériés. Aucun créneau n'est proposé pendant une fermeture.
   **« Ajouter une fermeture »** : indiquez la période (cochez **« Journée entière »** au besoin) et un motif facultatif.
 

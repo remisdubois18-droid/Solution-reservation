@@ -227,7 +227,8 @@ def teacher_usage(teacher):
     accounts = list(teacher.accounts.order_by("full_name"))
     return {
         "bookings_total": bookings.count(),
-        "bookings_upcoming": bookings.filter(starts_at__gte=now).exclude(status=Booking.Status.CANCELLED).count(),
+        # Une demande prioritaire à confirmer n'est pas un rendez-vous (elle n'occupe aucun créneau).
+        "bookings_upcoming": bookings.filter(starts_at__gte=now).exclude(status__in=Booking.FREEING_STATUSES).count(),
         "accounts_total": len(accounts),
         # Comptes jamais utilisés, supprimables avec le professeur (liste vide si l'un d'eux a servi).
         "unused_accounts": accounts if accounts and all(account_never_used(item) for item in accounts) else [],

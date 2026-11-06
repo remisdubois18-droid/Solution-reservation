@@ -38,6 +38,20 @@ Vous voyez la semaine en cours.
 
 Aucun créneau cette semaine ? Le site vous indique la prochaine semaine où un créneau est libre.
 
+**Créneaux « Prioritaire »** (marqués d'une étoile et du mot « Prioritaire ») : le conservatoire les propose d'abord à
+certains élèves, par exemple ceux qui préparent un examen. **Tout le monde peut les réserver.** En réservant, vous
+répondez à une question (par exemple « L'élève prépare-t-il un examen prochainement ? ») par « Oui » ou « Non » ;
+les deux réponses permettent de réserver.
+
+- Avec **« Non »**, un élève qui prépare un examen peut prendre votre place **jusqu'à une date limite**, écrite sous
+  la question avant que vous validiez (par exemple « jusqu'au mardi 10 novembre à 14:00 »). Si cela arrive, vous
+  recevez un e-mail et vous choisissez un autre créneau avec le même professeur, **sans rien ressaisir**. Après cette
+  date, votre rendez-vous est assuré.
+- Avec **« Oui »**, votre rendez-vous n'est jamais remplacé.
+- Certains créneaux prioritaires sont marqués **« Déjà réservé »** : ils ont été réservés avec la réponse « Non » et
+  sont encore possibles **seulement pour un élève qui prépare un examen**. Si votre enfant n'est pas concerné, le site
+  vous propose d'autres créneaux, sans perdre ce que vous avez saisi.
+
 ### 3. Renseigner les informations de l'élève
 
 Remplissez le formulaire. Les champs marqués d'un astérisque (\*) sont obligatoires :
@@ -131,6 +145,15 @@ modifie rien**.
 
 Le calendrier est le même que pour réserver : un jour marqué « – » n'a aucun créneau libre. Votre rendez-vous actuel
 est conservé tant que vous n'avez pas confirmé. Vous recevez un e-mail qui rappelle l'ancien et le nouvel horaire.
+Vers un créneau « Prioritaire », la même question qu'à la réservation vous est posée avant de confirmer.
+
+### Si un élève prioritaire a pris votre place
+
+Si vous avez répondu « Non » sur un créneau prioritaire, un élève qui prépare un examen peut prendre votre place
+jusqu'à la date limite indiquée sur la page « Mon rendez-vous » et dans l'e-mail de confirmation. Vous recevez alors
+un e-mail. Ouvrez votre lien personnel, puis **« Choisir un autre créneau »** : choisissez un jour et un horaire avec
+le même professeur, puis **« Réserver ce créneau »**. Vos informations sont déjà enregistrées ; le nouveau rendez-vous
+est confirmé tout de suite et vous recevez un e-mail avec son lien personnel.
 
 ### Annuler le rendez-vous
 

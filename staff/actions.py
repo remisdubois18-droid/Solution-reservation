@@ -91,6 +91,11 @@ REPLACEMENT_REFUSED_MESSAGE = (
 )
 
 
+def replaced_detail(replaced):
+    """Détail du journal de sécurité : le rendez-vous « Non » remplacé, seulement s'il y en a un."""
+    return {"replaced": replaced} if replaced else {}
+
+
 def replacement_note(booking):
     """(phrase, identifiant) quand le rendez-vous a pris la place d'un rendez-vous « Non » ; sinon ("", None)."""
     replaced = booking.replaced.select_related("teacher").first()
@@ -278,7 +283,9 @@ def booking_move(request, pk):
                 messages.error(request, error.message)
                 return redirect(detail_url(booking.pk, next_url))
             note, replaced = replacement_note(moved)
-            log_action(request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id, replaced=replaced)
+            log_action(
+                request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id, **replaced_detail(replaced)
+            )
             if not tokens.links_revoked(moved):
                 messages.success(
                     request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail." + note
@@ -600,7 +607,9 @@ def booking_create(request):
             else:
                 note, replaced = replacement_note(created)
                 if is_new:
-                    log_action(request, "staff_booking_created", created.pk, teacher=teacher_id, replaced=replaced)
+                    log_action(
+                        request, "staff_booking_created", created.pk, teacher=teacher_id, **replaced_detail(replaced)
+                    )
                 messages.success(
                     request,
                     "Le rendez-vous a été enregistré. "

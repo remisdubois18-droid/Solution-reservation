@@ -79,6 +79,7 @@ Administration → **Paramètres**.
 | Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard (il reprend les durées réglées ici et celles de l'installation : sauvegardes, journal du serveur). Paragraphes séparés par une ligne vide. |
 | Déclaration d'accessibilité, section du même nom | État « non conforme » tant qu'aucun audit n'a été fait | Après un audit : choisissez l'état qu'il donne, la date, collez les résultats (taux, contenus non accessibles, dérogations) et les adresses du schéma pluriannuel et du plan d'action de la collectivité. La page « Accessibilité » et la mention « Accessibilité : … » du pied de page suivent aussitôt. |
 | Exiger la confirmation par e-mail des réservations en ligne | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
+| Créneaux prioritaires : délai de remplacement proposé (heures) | 48 (de 1 à 720 ; vide = 48) | Valeur proposée dans le formulaire d'une **ouverture prioritaire** : un élève prioritaire peut prendre la place d'un élève qui a répondu « Non » jusqu'à ce nombre d'heures avant le rendez-vous. Le professeur ou le gestionnaire la règle pour chaque ouverture (ou choisit « Pas de remplacement ») ; la changer ici ne modifie pas les ouvertures déjà enregistrées. |
 | Délai de confirmation (minutes) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
 | Déconnexion après inactivité (minutes), section « Sécurité de l'espace agents » | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». Deux minutes avant, une fenêtre le prévient et lui propose « Rester connecté(e) » ; s'il était en train de remplir un formulaire, sa saisie lui est remise après sa reconnexion. À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
 | Sessions simultanées par agent, section « Sécurité de l'espace agents » | 3 (de 1 à 10 ; vide = 3) | Nombre d'appareils sur lesquels un même agent peut être connecté en même temps. À la connexion de trop, la session la plus ancienne est fermée (l'agent n'est jamais empêché de se connecter). Chaque agent voit et ferme ses sessions depuis « Mon compte → Mes sessions » (en haut à droite). 1 = un seul poste à la fois ; à valider avec le RSSI. |
@@ -172,6 +173,12 @@ Pour chaque professeur : bouton **« Gérer ses disponibilités »** (ou menu **
 [guide du professeur, §8](guide-professeur.md#8-vos-disponibilités) pour le détail : horaires de la semaine, ouvertures
 ponctuelles, fermetures. Contrôlez ensuite en bas de page les **créneaux libres des 4 prochaines semaines** : c'est ce
 que verront les familles. Un professeur sans horaire n'a aucun créneau.
+
+**Ouvertures prioritaires** (par exemple pour les élèves qui préparent un examen) : voir le guide du professeur, §8.
+Elles se créent, se modifient et se suppriment aussi depuis l'agenda. Le texte « proposé en priorité aux… » est lu
+par les familles : il ne doit jamais désigner une donnée sensible (santé, handicap…). La réponse des familles est une
+donnée personnelle : elle figure dans l'extrait remis à une famille, et l'anonymisation comme l'effacement à la
+demande l'effacent (registre des traitements à jour).
 
 ### 1.6 Les comptes des agents
 

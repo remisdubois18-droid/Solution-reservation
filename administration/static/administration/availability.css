@@ -32,7 +32,8 @@
   font-size:1rem; /* 16 px minimum : évite le zoom automatique des navigateurs sur téléphone */
   min-height:44px;
 }
-.availability-page main input[type=checkbox] {
+.availability-page main input[type=checkbox],
+.availability-page main input[type=radio] {
   width:24px;
   height:24px;
   min-height:24px;

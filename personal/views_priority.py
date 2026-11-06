@@ -181,6 +181,8 @@ def choose(request, link):
         if previous_week + dt.timedelta(days=6) >= today
         else "",
         "next_url": choose_url(reference, next_week) if next_week <= last_day else "",
+        "is_current_week": monday == timeutils.monday_of(today),
+        "current_week_url": choose_url(reference, today),
         "selected_day": selected_day,
         "shown": priority.slot_groups(day_slots, lambda slot: choose_url(reference, slot=slot)),
         "has_slots": bool(day_slots),

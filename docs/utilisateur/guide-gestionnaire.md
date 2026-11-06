@@ -121,6 +121,18 @@ l'adresse ou le nouveau lien envoie une nouvelle **demande de confirmation** ; s
 réservation en attente et saisissez le rendez-vous vous-même (une saisie par un agent est toujours confirmée). Si tous les e-mails sont concernés, prévenez l'administrateur : il voit la
 file des e-mails (rubrique « E-mails » de l'administration).
 
+### Créneaux prioritaires (élèves qui préparent un examen, par exemple)
+
+Mêmes écrans que les professeurs (voir le guide du professeur, « Créneaux prioritaires dans l'agenda ») : vous
+créez, modifiez et supprimez les ouvertures prioritaires des professeurs que vous gérez, depuis l'agenda ou la page
+**Disponibilités**, et vous réglez pour chacune la date limite de remplacement (ou « Pas de remplacement »). Dans la
+liste **« Réservations »**, le filtre **« Créneaux prioritaires »** retrouve les rendez-vous « Oui », « Non », ou
+« Non » encore remplaçables. Pour placer vous-même un élève prioritaire à la place d'un rendez-vous « Non » :
+détail du rendez-vous, **« Remplacer par un élève prioritaire »**. Si la confirmation par e-mail est exigée, une
+famille prioritaire qui réserve un créneau « Déjà réservé » fait une **demande** : rien n'est retiré à l'autre
+famille avant sa confirmation (statut « Demande prioritaire à confirmer » dans la liste ; le détail du rendez-vous
+visé la signale).
+
 ## Gérer les plannings des professeurs
 
 Menu **« Disponibilités »**. Choisissez le professeur dans **« Planning du professeur »** puis **« Afficher ce

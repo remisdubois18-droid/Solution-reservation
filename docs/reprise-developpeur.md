@@ -185,6 +185,45 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   migrations de la base de test, pour que chaque test parte d'une liste vide (saisie libre) quel que soit l'ordre ;
   un test qui veut la liste la crée. La migration est vérifiée par `core/tests/test_instruments_depart.py`.
 
+### Créneaux prioritaires (version 0.5.0)
+
+- **Données** (migration `core.0019_creneaux_prioritaires`, réversible) : `AvailabilityException.priority`,
+  `priority_reason` (complète « proposé en priorité aux… » ; vide = `priority.DEFAULT_REASON`), `replace_hours`
+  (remplacement d'un « Non » jusqu'à N heures avant CHAQUE rendez-vous ; `None` = pas de remplacement) ;
+  `Booking.priority_reason` (motif au moment de la réservation, vide = créneau ordinaire), `priority_answer`
+  (`yes` / `no` / vide), `replaced_by` (rendez-vous qui a pris la place) ; `SiteSettings.priority_replace_hours` (48,
+  valeur proposée dans le formulaire). Le retour arrière annule d'abord les demandes prioritaires (`claim`).
+- **Règles** : `core/services/priority.py` (textes, ouverture qui contient un instant, date limite en heures RÉELLES,
+  `is_replaceable`, `priorities_of` pour une liste, `slot_groups` et `form_warning` pour les gabarits, `log_detail`).
+  Un créneau est prioritaire si son DÉBUT tombe dans une ouverture prioritaire. Moteur :
+  `availability.free_slots_by_day(..., include_replaceable=True)` ajoute les créneaux occupés par UN SEUL rendez-vous
+  « Non » encore remplaçable (`Slot.replaces`, `Slot.replace_until`) ; sans ce choix (rapports, aperçu), rien ne change.
+- **Écritures** (toutes dans `core.services.booking`) : `create_booking` et `move_booking` prennent
+  `priority_answer` (obligatoire pour une famille sur un créneau prioritaire : `PriorityAnswerRequired` ; « Non » sur
+  un créneau remplaçable : `ReplacementRefused`, sous-classe de `SlotUnavailable`). Verrous : professeur, puis le
+  rendez-vous « Non » (`_take_over`, revérifié sous verrou), puis l'adresse (même ordre que `correct_family_email`).
+  `_replace_locked` annule le « Non » AVANT d'écrire le nouveau rendez-vous (contrainte `booking_no_overlap`), e-mail
+  `family_replaced`, professeur prévenu (« cancelled » avec `replaced`, puis « created »), historique `remplacé_par` /
+  `remplace`. Un « Oui » n'est jamais remplacé ; un rendez-vous remplacé ne revient jamais.
+- **Confirmation par e-mail exigée** : un « Oui » sur un créneau remplaçable crée une **demande** (`Booking.Status.CLAIM`)
+  qui N'OCCUPE PAS le créneau (la contrainte et le moteur la laissent de côté : `Booking.FREEING_STATUSES`) ; le « Non »
+  reste. `confirm_reservation` choisit : `confirm_claim` (verrous professeur → demande → « Non », remplacement si encore
+  possible, sinon annulation `CLAIM_FAILED`) ou `confirmation.confirm`. Les demandes expirent comme les réservations en
+  attente (`Booking.AWAITING_STATUSES` dans `confirmation.py`, `skip_reason`, effacement, extension après
+  restauration). Elles n'apparaissent pas dans la grille de l'agenda ; le détail du « Non » les signale.
+- **Familles** : `public/_slot_list.html` (créneaux du jour : « Prioritaire », puis « Déjà réservé » à part) et
+  `public/_priority_question.html` (question, avertissement « Non » AVANT la validation) servent aussi au lien
+  personnel. Rendez-vous remplacé ou demande non aboutie : `personal/views_priority.py` (« Choisir un autre créneau »,
+  `rebook_elsewhere`, clé `autre-<id>`, adresse prouvée par le lien).
+- **Agents** : `staff/prioritaires.py` (créneaux prioritaires libres `FreeSlotRow` dans la grille, ouvertures de la
+  semaine, liens vers `administration:availability_open_add` / `_edit` / `_delete` avec `next` vers l'agenda, accepté
+  par `views_availability.agenda_return`). `DayColumn.count` ne compte que les rendez-vous ; le script de l'agenda
+  ignore `.agenda-free-slot`. Modifier une ouverture : `replaceable_deadlines` avant / après, puis
+  `notify_postponed_deadlines` (e-mail `family_priority_deadline` seulement si la date limite est repoussée).
+- **Données personnelles** : la réponse est effacée par `_anonymize_booking` (et des clés de l'historique, non sûres),
+  figure dans l'extrait RGPD et l'export complet ; la clé `replaced` du journal de sécurité est retirée du journal du
+  système pour une action de famille (`core.security.FAMILY_BOOKING_KEYS`).
+
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
 Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître avant de toucher à la connexion :
@@ -398,6 +437,7 @@ sans autre réglage. `administration:user_ldap_link` et `administration:user_lda
 | EF-25 | `administration/views_rgpd.py`, `administration/privacy.py`, `accounts/recent_proof.py`, `notifications/services.py` (`erase_personal_data`) |
 | EF-26 | `core/access_log.py`, modèle `DataAccessLog`, `administration/views_rgpd.py` (page du journal) |
 | EF-27 | `core/services/confirmation.py` (tout le cycle), `public/views_confirmation.py`, `personal/views_confirmation.py`, étape 0 de `run_scheduled`, `reports/confirmations.py` |
+| EF-28 | `core/services/priority.py`, `core/services/booking.py` (remplacement, `confirm_claim`, `rebook_elsewhere`), `personal/views_priority.py`, `staff/prioritaires.py`, `administration/views_availability.py` (`open_add`, `open_edit`) |
 | ENF-04 | `core/middleware.py`, `core/security.py`, `resco/settings.py`, `deploy/` |
 | ENF-05 | `core/models.py` (contrainte `booking_no_overlap`) |
 | ENF-07 | gabarits, `core/static/resco/css/app.css`, déclaration d'accessibilité |
@@ -743,6 +783,7 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Jeton dans les journaux** | Les adresses à jeton (`/rendez-vous/<jeton>/`, invitation, réinitialisation, activation d'un compte de l'annuaire) sont masquées dans le journal d'accès nginx (table `$resco_uri_masque`) et dans le journal de l'application (filtre `core/logging.py`, branché sur le gestionnaire `console` de `LOGGING`). **Toute nouvelle route à jeton** doit être ajoutée aux deux listes : `core/tests/test_masquage_jetons.py` parcourt les routes qui ont un paramètre `token` et échoue sinon. Journal d'**erreurs** nginx : il cite la requête brute ; la route doit aussi être servie par un emplacement « crit » de `resco-locations.inc` (`core/tests/test_nginx_journal_erreurs.py`). | `core/logging.py`, `deploy/nginx/resco-http.inc`, `deploy/nginx/resco-locations.inc`, `resco/settings.py` |
 | **Secret TOTP chiffré** | `StaffUser.totp_secret` est chiffré de façon transparente avec `RESCO_TOTP_KEY` (hors base). Un `UPDATE` en SQL brut ou une restauration manuelle doivent passer par `core.totp_key.encrypt` : une valeur en clair est refusée (échec fermé). Les tests posent des secrets en clair sur l'objet Python : c'est le champ qui chiffre. Ne reliez jamais un secret à une valeur de `SECRET_KEY` en production. | `core/totp_key.py`, `core/models.py` |
 | **Réservation en attente de confirmation (EF-27)** | Statut `pending` : il **bloque** le créneau (la contrainte ne met de côté que `cancelled`) mais n'est pas `confirmed`. Une requête qui cherche les rendez-vous « à venir » doit choisir : `status__in=Booking.UPCOMING_STATUSES` (occupe le créneau, annulable par un agent : fermeture, annulation en masse, effacement) ou `status=CONFIRMED` (annoncé au professeur : rappels, présence). Une réservation jamais confirmée (`confirm_by` renseigné, `confirmed_at` vide) n'est pas un rendez-vous : `reports/queries.filtered_bookings` l'exclut, le récapitulatif des professeurs aussi. Confirmation et expiration ne verrouillent **que** la ligne du rendez-vous (`core/services/confirmation.py`) : n'y ajoutez jamais un verrou de professeur après, l'ordre « professeur puis rendez-vous » serait inversé. L'expiration passe par l'étape 0 de `run_scheduled` (appel direct, pas une étape de `STEPS`). Après une restauration, `restore.sh` lance `extend_unconfirmed` (24 heures de plus pour toutes les réservations en attente) **avant** de relancer les minuteurs : une réservation confirmée après la sauvegarde y est de nouveau en attente, échéance passée. Le compteur de renvoi par adresse destinataire (`public/views_confirmation.py`) n'est entamé qu'au moment d'un envoi réel : gardez les refus gratuits avant lui. | `core/services/confirmation.py`, `core/models.py` |
+| **Demande prioritaire (`claim`)** | Statut qui n'occupe PAS le créneau (`Booking.FREEING_STATUSES`, contrainte `booking_no_overlap` modifiée par la migration 0019) : une requête qui exclut seulement `cancelled` pour trouver les créneaux occupés est fausse ; utilisez `exclude(status__in=Booking.FREEING_STATUSES)`. Elle attend sa confirmation comme `pending` (`Booking.AWAITING_STATUSES`). Sa confirmation prend le verrou du **professeur** d'abord (`booking.confirm_claim`), contrairement à `confirmation.confirm` : ne la confirmez jamais par `confirmation.confirm`, passez par `booking.confirm_reservation`. | `core/services/booking.py`, `core/models.py` |
 | **Export complet** | Écrit au fil de l'eau (`reports/fulldump.py` : `write_json_export`, `write_zip_export`, base lue par paquets dans une même photographie, `snapshot`) : dans un fichier temporaire anonyme pour la page (`tempfile.TemporaryFile`, puis envoi par morceaux avec `FileResponse` ; fichier effacé à la fin de l'envoi), dans les fichiers définitifs pour la commande `export_data`. Ne revenez pas à `collect()` + `build_json()` pour la page ou la commande : tout l'export serait en mémoire (628 Mo pour 78 000 rendez-vous à l'audit) ; elles restent disponibles (même résultat, en mémoire). | `reports/fulldump.py`, `reports/views_export.py` |
 | **Retour arrière de la migration 0004** | Elle chiffre les secrets ; l'annuler les déchiffre (clé nécessaire). `rollback.sh --ignorer-migrations` vers 0.3.0 casserait la double authentification de tous les agents. | `core/migrations/0004_securite_comptes.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |

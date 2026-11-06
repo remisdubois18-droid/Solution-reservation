@@ -451,6 +451,16 @@
   height:12px;
   flex:0 0 auto;
 }
+/* Liste et tableau : la mention peut passer sur plusieurs lignes ; l'étoile reste devant le premier mot. */
+.agenda-list-event .event-priority,
+.cell-secondary.event-priority {
+  display:block;
+}
+.agenda-list-event .event-priority svg,
+.cell-secondary.event-priority svg {
+  margin-right:3px;
+  vertical-align:-1px;
+}
 .agenda-event.is-priority {
   border-top:2px solid var(--amber);
 }
