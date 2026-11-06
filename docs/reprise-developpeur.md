@@ -140,6 +140,36 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   passage et écrits dans le fichier `--slots` (droits 0600) que relit `loadtest/run.py`, refus d'une base avec de
   vraies familles (`core/tests/test_preparation_charge.py`).
 
+### Instruments et classe (version 0.5.0)
+
+- **Liste des instruments** (`core.Instrument`, page Administration → Instruments, `administration/views_lists.py`) :
+  dès qu'un instrument actif existe, le champ « Instrument » des familles (`public/forms.py`) et des agents
+  (`staff/forms.py`) est une liste déroulante ; sans aucun, une saisie libre (jamais de formulaire impossible). Le
+  rendez-vous garde le **libellé en texte** (`Booking.instrument`) : renommer, désactiver ou supprimer un instrument ne
+  touche jamais aux rendez-vous. Dans le formulaire des agents, l'instrument actuel d'un rendez-vous hors de la liste
+  (« ocarina » saisi librement autrefois) reste proposé, marqué « (hors liste) » (`staff.forms.OUTSIDE_LIST_SUFFIX`).
+- **Liste de départ** : `core/instruments.py` (`DEFAULT_INSTRUMENTS`, `add_default_instruments`, comparaison
+  `comparable_label` sans majuscules ni accents) ; inscrite par la migration `core.0018_instruments_liste_de_depart`
+  (copie figée de la liste, marque `from_default_list`) ; son retour arrière ne retire que les instruments qu'elle a
+  ajoutés, au libellé inchangé, non retirés et inutilisés. `seed_demo` utilise la même liste.
+- **Instrument retiré** (`Instrument.retired`, migration 0017) : « Supprimer » un instrument utilisé, ou renommer un
+  instrument utilisé, garde une ligne cachée (inactive, retirée) avec l'ancien libellé. L'anonymisation
+  (`notifications.services._anonymize_booking`) ne garde pour les statistiques qu'un instrument connu de la table :
+  sans cette ligne, l'instrument des anciens rendez-vous deviendrait « Non précisé ». Ajouter de nouveau le même
+  libellé remet la ligne dans la liste (`_put_back`). La page et l'ordre (`move_item(..., queryset=)`) ne voient que
+  les instruments non retirés (`shown_items`).
+- **Classe retirée** : plus demandée ni modifiable (`EDITABLE_FIELDS`, `create_booking` l'ignore ; `StudentInput`
+  garde le champ pour les appels par position). La colonne `Booking.class_name` et la table `SchoolClass` restent
+  (aucune donnée effacée) : historique du rendez-vous (`staff/display.py`, `FIELD_LABELS`), export complet (colonne
+  « Classe (n'est plus demandée) »), extrait RGPD (seulement si elle existe), anonymisation. Les adresses de
+  l'ancienne liste (`listes/classes/…`) et du rapport « Par classe » ramènent à la page avec un message
+  (`RETIRED_KINDS`, `reports.standard.RETIRED_REPORTS`). Un rapport enregistré qui regroupait ou filtrait par classe
+  s'ouvre encore : `reports.builder.retire_class` (appliquée par `validate_config`) retire ces choix et
+  `retired_notes` le dit à l'écran.
+- **Tests** : le lanceur `resco/test_runner.py` (réglage `TEST_RUNNER`) vide la liste des instruments juste après les
+  migrations de la base de test, pour que chaque test parte d'une liste vide (saisie libre) quel que soit l'ordre ;
+  un test qui veut la liste la crée. La migration est vérifiée par `core/tests/test_instruments_depart.py`.
+
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
 Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître avant de toucher à la connexion :
@@ -705,6 +735,7 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Variables CSS héritées dans l'agenda** | Les classes `ag-*` ne posent que des variables (`--ag-h`…), et les variables CSS **s'héritent** : un élément placé dans un rendez-vous ou dans le corps de la grille voit les valeurs de son parent. Les règles de position ne s'appliquent qu'à `.agenda-event`, `.agenda-hours>span` et aux grilles : n'utilisez pas ces variables ailleurs. | `staff/agenda.py`, `staff/static/staff/agenda-grille.css` |
 | **Fichiers statiques sans empreinte** | Les noms de fichiers ne changent pas d'une version à l'autre ; nginx les met en cache un jour. Après une mise à jour, un navigateur peut garder l'ancien CSS jusqu'à 24 h. Amélioration : `ManifestStaticFilesStorage`. | `deploy/nginx/resco-locations.inc` |
 | **Migrations** | Une migration non réversible empêche le retour automatique de `upgrade.sh`. Procédez en deux temps (ajouter puis supprimer) et signalez-la dans le `CHANGELOG.md`. | [mise-a-jour.md](exploitation/mise-a-jour.md) |
+| **Instruments dans les tests** | La migration 0018 remplit la liste des instruments, mais le lanceur des tests (`resco/test_runner.py`) la vide après les migrations : un test part toujours d'une liste vide (champ en saisie libre). Créez les instruments dont le test a besoin ; ne comptez pas sur ceux de la migration. | `resco/test_runner.py`, `core/tests/test_instruments_depart.py` |
 | **Tests et parallélisme** | `--parallel 1` obligatoire (voir §3). Les bases de test portent le nom `test_<RESCO_DB_NAME>` : donnez à chaque développeur ou agent en parallèle son propre `RESCO_DB_NAME`. | |
 | **Environnement Python de production** | Un `venv` contient des chemins en dur : on ne le déplace pas, on le reconstruit (`install.sh` / `upgrade.sh` le font depuis `wheelhouse/`). Le wheelhouse est construit pour **CPython 3.13, Linux x86-64** (Debian 13) ; pour une autre architecture, adaptez `--platform` dans `scripts/build_release.sh`. | `scripts/build_release.sh` |
 | **Bibliothèque `ldap3`** | Vingt pièges relevés et neutralisés, chacun couvert par un test : tableau ci-dessous. Ne modifiez la fabrique de connexion qu'en les relisant. | `accounts/directory.py` |

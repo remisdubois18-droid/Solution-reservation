@@ -16,7 +16,7 @@
 
 | Élément | Description |
 |---|---|
-| Données | Noms et prénoms d'élèves (mineurs), instrument, classe, e-mail et téléphone des familles ; comptes d'agents (nom, e-mail, rôle) ; rendez-vous et historique. Pas de donnée sensible au sens de l'article 9 du RGPD, pas de paiement. |
+| Données | Noms et prénoms d'élèves (mineurs), instrument, e-mail et téléphone des familles (classe : plus demandée, anciennes valeurs gardées) ; comptes d'agents (nom, e-mail, rôle) ; rendez-vous et historique. Pas de donnée sensible au sens de l'article 9 du RGPD, pas de paiement. |
 | Exposition | Service accessible depuis Internet, pour les familles (sans compte) et pour les agents (avec double authentification). |
 | Volume | Environ 2 000 réservations par an ; une vingtaine d'agents ; pics à l'ouverture des créneaux. |
 | Principaux risques | Accès non autorisé aux données de mineurs ; compromission d'un compte d'agent ; réservations parasites (robots) ; fuite par sauvegarde, export ou journal ; indisponibilité ; perte de données ; maintenance abandonnée (un seul porteur, sans suppléant). |
@@ -137,7 +137,7 @@ pas de quota par e-mail ni de délai minimal (décisions du 15/10/2026).
 **Texte saisi recopié dans les e-mails** : le nom et le prénom de l'élève apparaissent dans la confirmation envoyée à
 l'adresse saisie (qui peut être celle d'un tiers) et dans l'e-mail du professeur. Le formulaire des familles n'y
 accepte que des lettres (toutes langues, accents compris) et les signes d'un nom (espace, apostrophe, tiret, point
-d'abréviation…, barre oblique entre deux lettres pour un nom double) : ni chiffre, ni adresse web, ni adresse e-mail. L'instrument et la classe saisis librement refusent
+d'abréviation…, barre oblique entre deux lettres pour un nom double) : ni chiffre, ni adresse web, ni adresse e-mail. L'instrument saisi librement (liste vide) refuse
 les adresses web, les adresses e-mail et les numéros de téléphone. Le service ne peut donc pas servir à envoyer, au
 nom du conservatoire, un lien ou un numéro choisi par un inconnu (`core/validators.py`, règles communes aux familles
 et aux agents ; les agents ne sont jamais plus contraints que les familles).
@@ -286,7 +286,7 @@ d'exclusion comprise).
 
 | Exigence | Mesure | État |
 |---|---|---|
-| Minimisation | Obligatoires : nom, prénom de l'élève, e-mail, instrument. Facultatifs : classe, téléphone. Pas de compte famille | F |
+| Minimisation | Obligatoires : nom, prénom de l'élève, e-mail, instrument. Facultatif : téléphone. La classe n'est plus demandée. Pas de compte famille | F |
 | Information | Mentions accessibles depuis le formulaire, placées avant le bouton de confirmation (elles citent l'e-mail au professeur) ; texte modifiable par l'administrateur ; responsable de traitement et contact affichés ; **contact du délégué à la protection des données** réglable (Paramètres), repris sur la page « Confidentialité », sous le formulaire et en bas des e-mails ; durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation | F |
 | Conservation limitée | Anonymisation/purge **automatique** chaque nuit à l'échéance réglée (12 mois par défaut, à valider avec le DPO) ; journaux purgés ; **adresses de la liste de blocage** retirées après une durée réglable (12 mois par défaut ; les domaines restent) ; statistiques anonymes conservées | F |
 | Droits des personnes | Rectification : modification du rendez-vous ; accès : consultation par lien, **extrait des données d'une personne** (page lisible ou JSON) ; **effacement avant l'échéance depuis l'administration** (page « Données personnelles (RGPD) ») ou par la commande `erase_personal_data`, même service. Page réservée aux administrateurs ayant toutes les coordonnées ; recherche en POST (l'adresse n'apparaît ni dans l'URL ni dans les journaux nginx), 30 recherches par heure ; aperçu sans effet ; confirmation (numéro de dossier au format contraint : lettres facultatives puis chiffres, moins de 10 chiffres, case cochée) ; **double authentification de moins de 5 minutes** (code ressaisi, anti-rejeu, 10 essais par quart d'heure) ; empreinte de l'aperçu revérifiée (rien n'est effacé si la situation a changé) ; **reçu** sans nom ni coordonnée (données pseudonymes : numéro de dossier, références) gardé pour le DPO ; journal de sécurité (numéro de dossier, nombres) | F |

@@ -295,7 +295,7 @@ confirmation dans le délai (30 minutes en général), elle est annulée automat
 ## 4. Ouvrir un rendez-vous
 
 Cliquez sur un rendez-vous dans l'agenda ou dans la liste **« Réservations »** : son détail s'affiche. Vous y voyez
-la référence, l'élève, le professeur, la date, l'horaire, la durée, l'instrument, la classe, l'origine (réservé par la
+la référence, l'élève, le professeur, la date, l'horaire, la durée, l'instrument, l'origine (réservé par la
 famille ou saisi par un agent) et l'**historique** de toutes les modifications (qui, quand, quoi).
 
 Selon vos droits, vous voyez aussi l'e-mail et le téléphone de la famille.
@@ -308,8 +308,9 @@ Les boutons apparaissent **seulement pour vos rendez-vous** (ceux des collègues
 
 ### Modifier
 
-**« Modifier »** : corrigez le nom, le prénom, l'instrument, la classe. L'e-mail et le téléphone ne sont modifiables
-que si vous avez le droit « coordonnées ». Cliquez sur **« Enregistrer »**.
+**« Modifier »** : corrigez le nom, le prénom, l'instrument. L'e-mail et le téléphone ne sont modifiables
+que si vous avez le droit « coordonnées ». Cliquez sur **« Enregistrer »**. Si l'instrument d'un ancien rendez-vous
+n'est pas dans la liste, il reste proposé, marqué « (hors liste) » : vous pouvez le garder.
 
 ### Déplacer
 
@@ -398,7 +399,7 @@ rendez-vous à venir sont annulés et vous en êtes prévenu, sans le nom de l'�
 
 ## 10. Les rapports
 
-Menu **« Rapports »** : rendez-vous par période, professeur, instrument, classe ; taux de présence ; annulations.
+Menu **« Rapports »** : rendez-vous par période, professeur, instrument ; taux de présence ; annulations.
 Les chiffres sont limités à votre périmètre. **Aucun nom d'élève ni coordonnée** n'y figure.
 
 ## 11. Bonnes pratiques de sécurité

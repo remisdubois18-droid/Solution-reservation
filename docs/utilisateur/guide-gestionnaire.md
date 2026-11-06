@@ -37,7 +37,7 @@ site : c'est précisément ce que ce droit sépare.
 
 1. **« Nouveau rendez-vous »**.
 2. Choisissez le **professeur** et un **créneau libre** (seuls les créneaux libres sont proposés).
-3. Renseignez l'élève : nom, prénom, instrument, classe (facultative), e-mail et téléphone si la famille les donne.
+3. Renseignez l'élève : nom, prénom, instrument (dans la liste), e-mail et téléphone si la famille les donne.
 4. Enregistrez. Si une adresse e-mail est saisie, la famille reçoit la confirmation avec son **lien personnel**.
 
 ### Déplacer, modifier, annuler
@@ -162,7 +162,7 @@ Menu **« Rapports »**. Vous disposez de :
 
 - **Vue d'ensemble** : chiffres de la période choisie (rendez-vous, présence, annulations), limités à votre
   périmètre ;
-- **Rapports prêts à l'emploi** : par période, par professeur, par instrument, par classe, taux de présence,
+- **Rapports prêts à l'emploi** : par période, par professeur, par instrument, taux de présence,
   annulations ;
 - **Générateur de rapports** (gestionnaire et administrateur) : composez un rapport en quatre étapes —
   *1. Que voulez-vous calculer ? 2. Sur quelle période ? 3. Quels rendez-vous retenir ? 4. Comment trier ?* —

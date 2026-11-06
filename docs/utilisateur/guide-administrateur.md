@@ -28,7 +28,7 @@ Avant d'ouvrir le service au public, faites ces huit étapes **dans cet ordre**.
 |---|---|---|---|
 | 1 | Vous connecter et activer la double authentification | Page de connexion | ☐ |
 | 2 | Régler les paramètres du site | Administration → **Paramètres** | ☐ |
-| 3 | Remplir les listes d'instruments et de classes | Administration → **Instruments et classes** | ☐ |
+| 3 | Relire la liste des instruments | Administration → **Instruments** | ☐ |
 | 4 | Ajouter les professeurs | Administration → **Professeurs** | ☐ |
 | 5 | Saisir les disponibilités de chaque professeur | Administration → **Professeurs** → « Gérer ses disponibilités » (ou menu **Disponibilités**) | ☐ |
 | 6 | Créer les comptes des agents | Administration → **Comptes** | ☐ |
@@ -85,15 +85,25 @@ Administration → **Paramètres**.
 
 Cliquez sur **« Enregistrer les paramètres »**. Les changements sont immédiats.
 
-### 1.3 Instruments et classes
+### 1.3 Instruments
 
-Administration → **Instruments et classes**. Ce sont les choix proposés dans le formulaire de réservation.
+Administration → **Instruments**. Ce sont les choix de la liste déroulante « Instrument » du formulaire de
+réservation, pour les familles comme pour les agents. La liste est déjà remplie à l'installation, dans cet ordre :
+Flûte traversière, Hautbois, Basson, Saxophone, Clarinette, Trompette, Cor, Tuba, Trombone, Violon, Alto, Contrebasse,
+Percussions, Art dramatique, Piano, Chant. Un instrument que vous aviez déjà ajouté n'est pas ajouté une seconde fois.
 
-- **Ajouter** : saisissez le libellé (« Violon ») dans la liste voulue, puis **« Ajouter »**.
-- **Monter / Descendre** : change l'ordre d'affichage.
-- **Modifier** : corrige le libellé.
-- **Désactiver** : retire la valeur du formulaire sans toucher aux rendez-vous existants (préférable à la suppression).
-- **Supprimer** : possible seulement pour une valeur **jamais utilisée**.
+- **Ajouter** : saisissez le libellé (« Guitare ») sous la liste, puis **« Ajouter »**. Il apparaît à la fin.
+- **Monter / Descendre** : change l'ordre d'affichage dans la liste déroulante.
+- **Modifier** : corrige le libellé. Les rendez-vous déjà pris gardent l'ancien libellé.
+- **Désactiver** : retire l'instrument du formulaire pour un temps (**« Réactiver »** le remet).
+- **Supprimer** : retire l'instrument de la liste. S'il est déjà utilisé, les rendez-vous qui l'ont gardent leur
+  libellé (fiche, rapports, exports) ; pour le proposer de nouveau, ajoutez-le avec le même libellé.
+
+Les rendez-vous ne changent jamais quand vous modifiez la liste. Si vous désactivez ou supprimez tous les
+instruments, le champ redevient une zone de texte libre (la réservation reste possible).
+
+La **classe** n'est plus demandée, ni aux familles, ni aux agents. Les classes saisies pour les anciens rendez-vous
+restent dans leur historique et dans l'export complet des données.
 
 ### 1.4 Les professeurs
 
@@ -821,7 +831,7 @@ jour.
 **Ce que l'application fait seule** (chaque nuit) : à l'échéance de la durée de conservation réglée dans les
 paramètres, elle **efface les noms, e-mails et téléphones** des rendez-vous terminés, ainsi que les liens personnels
 et les e-mails liés ; elle supprime les anciens journaux. Les **statistiques anonymes** (nombre de rendez-vous par
-période, instrument, classe, présence) restent disponibles dans les rapports.
+période, instrument, présence) restent disponibles dans les rapports.
 
 **Ce qui vous incombe** (avec le DPO) :
 
@@ -867,8 +877,8 @@ l'habilitation « Toutes les coordonnées » (rubrique **Données personnelles (
    nom ni coordonnée de la famille (références et numéro de dossier restent des données pseudonymes). Imprimez-le ou enregistrez-le en PDF (Ctrl+P) pour le dossier du DPO. Les reçus restent
    consultables depuis la même rubrique (« Demandes traitées »).
 
-Ce qui est effacé : nom, prénom, e-mail, téléphone et motif d'annulation sont remplacés ; l'instrument et la classe ne
-sont conservés que s'ils figurent dans vos listes officielles ; l'historique, les liens personnels et les e-mails liés
+Ce qui est effacé : nom, prénom, e-mail, téléphone et motif d'annulation sont remplacés ; l'instrument (et la classe
+d'un ancien rendez-vous) n'est conservé que s'il figure dans la liste ; l'historique, les liens personnels et les e-mails liés
 sont nettoyés. Les **statistiques anonymes** restent.
 
 Les **sauvegardes** déjà faites contiennent encore les données jusqu'à leur expiration (au plus 35 jours ; copie
@@ -913,6 +923,6 @@ défaut, à valider avec le DPO).
 | Chaque semaine | Journal de sécurité ; page d'accueil de l'administration (e-mails en échec, comptes verrouillés). |
 | Chaque mois | Coup d'œil au journal des consultations (volumes inhabituels, agent qui consulte hors de son activité). |
 | À chaque arrivée ou départ d'un agent | Créer ou désactiver son compte (compte de l'annuaire compris : §2.6). |
-| À chaque rentrée / changement de planning | Horaires, ouvertures, fermetures des professeurs ; instruments et classes. |
+| À chaque rentrée / changement de planning | Horaires, ouvertures, fermetures des professeurs ; liste des instruments. |
 | Chaque trimestre | Revue des comptes et des habilitations ; revue de la liste de blocage ; vérifier avec la DSI que l'exercice de restauration a été fait. Si des comptes sont reliés à l'annuaire : revue des départs (`ldap_check --comptes`) et exercice du compte de secours (§2.6). |
 | Chaque année | Relecture des mentions d'information, de la durée de conservation et du registre avec le DPO ; mise à jour de la liste des sites autorisés. |

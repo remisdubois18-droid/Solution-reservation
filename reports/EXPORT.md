@@ -26,7 +26,8 @@ dossier le signale, pour qu'il soit supprimé (il contient des données personne
 
 ## Ce qui est exporté, et ce qui ne l'est jamais
 
-Exporté : paramètres du service, professeurs, listes d'instruments et de classes, comptes des agents (nom, e-mail,
+Exporté : paramètres du service, professeurs, liste des instruments (avec la colonne « retiré de la liste »), ancienne
+liste des classes (la classe n'est plus demandée ; colonne « Classe (n'est plus demandée) » des rendez-vous), comptes des agents (nom, e-mail,
 rôle, habilitations, périmètre, mode de connexion), horaires hebdomadaires, ouvertures et fermetures, **rendez-vous
 avec noms des élèves et coordonnées**, historique des rendez-vous, rapports enregistrés.
 
@@ -58,7 +59,7 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
   "counts": {"teachers": 3, "bookings": 1520, "...": 0},
   "settings": {"organization_name": "...", "booking_horizon_days": 180, "...": "..."},
   "teachers": [{"id": 1, "display_name": "Alice Martin", "default_duration": 30, "active": true, "...": "..."}],
-  "instruments": [{"id": 1, "name": "Violon", "active": true, "position": 0}],
+  "instruments": [{"id": 1, "name": "Violon", "active": true, "position": 0, "retired": false}],
   "classes": [{"id": 1, "name": "Cycle 1", "active": true, "position": 0}],
   "staff_accounts": [{"id": 1, "email": "...", "role": "admin", "auth_source": "local", "perimeter_teacher_ids": [],
                       "...": "..."}],

@@ -46,8 +46,7 @@ Remplissez le formulaire. Les champs marqués d'un astérisque (\*) sont obligat
 |---|---|
 | Nom et prénom de l'élève | oui |
 | Adresse e-mail de contact (c'est là que nous envoyons la confirmation) | oui |
-| Instrument | oui |
-| Classe | non |
+| Instrument (à choisir dans la liste) | oui |
 | Téléphone | non |
 
 Vous pouvez réserver **plusieurs rendez-vous avec la même adresse e-mail** (par exemple pour des frères et sœurs).
@@ -185,7 +184,7 @@ Non, la réservation en ligne est gratuite.
 
 ## Vos données personnelles
 
-Les informations que vous saisissez (nom et prénom de l'élève, instrument, classe, adresse e-mail, téléphone)
+Les informations que vous saisissez (nom et prénom de l'élève, instrument, adresse e-mail, téléphone)
 servent **uniquement** à organiser et à gérer le rendez-vous. Elles sont réservées aux agents habilités du
 conservatoire, conservées **[12 mois]** après le rendez-vous, puis supprimées ou rendues anonymes. Elles ne sont ni
 vendues ni transmises à des tiers.
