@@ -26,8 +26,9 @@ from core.models import (
     OutboundEmail,
     SiteSettings,
     Teacher,
+    new_reference,
 )
-from core.services import availability, blocklist, confirmation, mail, tokens
+from core.services import availability, blocklist, confirmation, mail, priority, tokens
 
 # Socle partagé avec core/services/confirmation.py (une seule copie, sans boucle d'imports). Les noms restent
 # importables d'ici : « from core.services.booking import Actor, BookingError, record_event ».
@@ -40,13 +41,35 @@ _family_email = queue_family_email
 # Champs que les agents (et la famille, pour son adresse) peuvent modifier ; c'est aussi ce qui est historisé.
 # La classe n'en fait plus partie : elle n'est plus demandée ni modifiable (Booking.class_name garde les anciennes
 # valeurs, visibles dans l'historique et les exports).
-EDITABLE_FIELDS = ("student_last_name", "student_first_name", "instrument", "email", "phone")
+# La réponse à la question d'un créneau prioritaire (« Oui » / « Non ») se corrige aussi par un agent (la famille a
+# téléphoné) : un rendez-vous « Non » corrigé en « Oui » n'est plus remplaçable.
+EDITABLE_FIELDS = ("student_last_name", "student_first_name", "instrument", "email", "phone", "priority_answer")
 CONTACT_FIELDS = ("email", "phone")
 
 
 class SlotUnavailable(BookingError):
     code = "slot_unavailable"
     message = "Ce créneau n'est plus disponible. Choisissez-en un autre."
+
+
+class ReplacementRefused(SlotUnavailable):
+    """Créneau prioritaire déjà réservé avec la réponse « Non » : seul un élève prioritaire (« Oui ») peut le prendre.
+
+    Sous-classe de SlotUnavailable : un appelant qui ne la distingue pas propose simplement d'autres créneaux.
+    """
+
+    code = "replacement_refused"
+    message = (
+        "Ce créneau est déjà réservé : il reste possible seulement pour un élève prioritaire. "
+        "Choisissez un autre créneau."
+    )
+
+
+class PriorityAnswerRequired(BookingError):
+    """Créneau prioritaire réservé par une famille sans réponse à la question (formulaire modifié ou ancien)."""
+
+    code = "priority_answer_required"
+    message = "Répondez à la question posée pour ce créneau prioritaire."
 
 
 class VersionConflict(BookingError):
@@ -160,7 +183,7 @@ def _family_email_or_confirmation_request(kind, booking, key_suffix, **extra):
     Une réservation en attente n'a pas d'adresse vérifiée : on ne lui envoie que la demande de confirmation
     (core/services/confirmation.py), jamais une confirmation, un déplacement ou un nouveau lien.
     """
-    if booking.status == Booking.Status.PENDING:
+    if booking.status in Booking.AWAITING_STATUSES:
         return confirmation.queue_request(booking, key_suffix)
     return _family_email(kind, booking, key_suffix, **extra)
 
@@ -198,7 +221,8 @@ def _lock_address(email):
 def upcoming_for_address(email, now, exclude_pk=None):
     """Rendez-vous à venir d'une même boîte aux lettres, variantes « +… » comprises (jean+1@x.fr = jean@x.fr).
 
-    Les réservations en attente de confirmation comptent aussi : elles bloquent un créneau.
+    Les réservations en attente de confirmation comptent aussi : elles bloquent un créneau. Une demande prioritaire à
+    confirmer compte aussi : confirmée, elle deviendrait un rendez-vous de plus.
     """
     canonical = blocklist.canonical_address(email)
     if canonical:
@@ -206,14 +230,16 @@ def upcoming_for_address(email, now, exclude_pk=None):
         same = Q(email=canonical) | Q(email__startswith=f"{local}+", email__endswith=f"@{domain}")
     else:
         same = Q(email=email)
-    queryset = Booking.objects.filter(same, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now)
+    queryset = Booking.objects.filter(
+        same, status__in=(*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM), starts_at__gt=now
+    )
     if exclude_pk is not None:
         queryset = queryset.exclude(pk=exclude_pk)
     return queryset.count()
 
 
 def _snapshot(booking):
-    return {
+    values = {
         "teacher": booking.teacher.display_name,
         "starts_at": booking.starts_at.isoformat(),
         "ends_at": booking.ends_at.isoformat(),
@@ -223,6 +249,94 @@ def _snapshot(booking):
         "email": booking.email,
         "phone": booking.phone,
     }
+    if booking.priority_reason:
+        # Réponse de la famille : clé non sûre, effacée par l'anonymisation comme les noms.
+        values["priority_answer"] = booking.priority_answer
+    return values
+
+
+# ---------------------------------------------------------------------------
+# Créneaux prioritaires : réponse, remplacement d'un rendez-vous « Non » (core/services/priority.py)
+# ---------------------------------------------------------------------------
+
+
+def _checked_answer(slot, answer, by_family):
+    """Réponse gardée sur le rendez-vous pour ce créneau : « yes », « no » ou "".
+
+    Créneau ordinaire : aucune réponse. Créneau prioritaire : la famille doit répondre (PriorityAnswerRequired) ;
+    un agent peut laisser la réponse vide.
+    """
+    if not slot.priority:
+        return ""
+    answer = (answer or "").strip()
+    if answer in priority.ANSWERS:
+        return answer
+    if by_family:
+        raise PriorityAnswerRequired()
+    return ""
+
+
+def _take_over(slot, now):
+    """Verrouille et revérifie le rendez-vous « Non » que `slot` peut remplacer. Le professeur est DÉJÀ verrouillé.
+
+    Renvoie ce rendez-vous, ou None s'il a été annulé entre-temps (le créneau est alors simplement libre : aucun autre
+    rendez-vous ne peut s'y glisser tant que le verrou du professeur est tenu). Refuse (ReplacementRefused) s'il n'est
+    plus remplaçable : réponse corrigée en « Oui », date limite passée, rendez-vous effacé…
+    """
+    old = _lock(slot.replaces)
+    if old.status in Booking.FREEING_STATUSES:
+        return None
+    still_there = old.starts_at < slot.ends_at and slot.starts_at < old.ends_at
+    if not still_there or not priority.is_replaceable(old, slot.replace_hours, now):
+        raise ReplacementRefused()
+    return old
+
+
+def _replace_locked(old, *, by_reference, actor, now):
+    """Annule le rendez-vous « Non » DÉJÀ verrouillé et revérifié (_take_over) : un élève prioritaire prend sa place.
+
+    Même annulation que celle d'un agent (historique, rappels retirés, professeur prévenu), avec le motif
+    REPLACED_REASON et la référence du rendez-vous qui le remplace ; la famille reçoit l'e-mail « family_replaced »
+    (lien pour choisir un autre créneau chez le même professeur) au lieu de l'annulation ordinaire. Une réservation en
+    attente de confirmation (adresse jamais vérifiée) est annulée sans e-mail, comme toute annulation. À appeler AVANT
+    d'enregistrer le rendez-vous prioritaire : la contrainte booking_no_overlap refuse deux rendez-vous à la même heure.
+    """
+    unverified = old.status == Booking.Status.PENDING
+    _apply_cancel(
+        old,
+        actor,
+        priority.REPLACED_REASON,
+        now,
+        notify_family=False,
+        changes={priority.REPLACED_BY_KEY: by_reference},
+        teacher_extra={"replaced": True},
+    )
+    if not unverified:
+        _family_email(
+            "family_replaced",
+            old,
+            f"v{old.version}",
+            priority_someone=priority.someone(old.priority_reason),
+            priority_offered_to=priority.offered_to(old.priority_reason),
+        )
+    return old
+
+
+def _link_replacement(old, new):
+    """« Qui remplace qui » : le rendez-vous remplacé garde la trace de celui qui a pris sa place."""
+    if old is not None:
+        Booking.objects.filter(pk=old.pk).update(replaced_by=new)
+        old.replaced_by = new
+
+
+def _replacing_actor(actor):
+    """Auteur noté dans l'historique du rendez-vous remplacé : l'agent, ou « Réservation d'un élève prioritaire ».
+
+    Jamais « Famille (lien personnel) » : ce n'est pas la famille de ce rendez-vous qui l'a annulé.
+    """
+    if actor.type == BookingEvent.ActorType.STAFF:
+        return actor
+    return Actor.system("Réservation d'un élève prioritaire")
 
 
 # ---------------------------------------------------------------------------
@@ -231,7 +345,15 @@ def _snapshot(booking):
 
 
 def create_booking(
-    *, teacher_id, starts_at, student, idempotency_key=None, actor=None, now=None, email_verified=False
+    *,
+    teacher_id,
+    starts_at,
+    student,
+    idempotency_key=None,
+    actor=None,
+    now=None,
+    email_verified=False,
+    priority_answer=None,
 ):
     """Réserve un créneau. Renvoie (booking, created).
 
@@ -239,6 +361,11 @@ def create_booking(
     créer une autre (double clic, renvoi du formulaire).
     `email_verified` : l'adresse vient d'être prouvée (la famille a ouvert le lien reçu à cette adresse, voir
     rebook_after_expiry) ; la confirmation par e-mail n'est alors pas redemandée.
+    `priority_answer` (« yes » / « no ») : réponse à la question d'un créneau prioritaire, obligatoire pour une
+    famille sur un tel créneau. Créneau prioritaire déjà réservé avec « Non » et encore remplaçable : seul « yes » est
+    accepté ; le rendez-vous « Non » est alors annulé et remplacé dans la même transaction (sous le verrou du
+    professeur, puis celui de ce rendez-vous). Si la confirmation par e-mail est exigée, rien n'est retiré à la première
+    famille : une demande prioritaire (statut CLAIM, sans occuper le créneau) attend la confirmation (confirm_claim).
     """
     now = now or timeutils.now()
     actor = actor or Actor.family()
@@ -254,9 +381,16 @@ def create_booking(
             teacher = Teacher.objects.select_for_update().filter(pk=teacher_id, active=True).first()
             if teacher is None:
                 raise SlotUnavailable("Ce professeur ne propose plus de rendez-vous en ligne.")
-            slot = availability.find_slot(teacher, starts_at, now=now, settings=settings)
+            slot = availability.find_slot(teacher, starts_at, now=now, settings=settings, include_replaceable=True)
             if slot is None:
                 raise SlotUnavailable()
+            answer = _checked_answer(slot, priority_answer, actor.type == BookingEvent.ActorType.FAMILY)
+            old = None
+            if slot.replaces is not None:
+                if answer != priority.YES:
+                    raise ReplacementRefused()
+                # Verrou du rendez-vous « Non » AVANT celui de l'adresse : même ordre que correct_family_email.
+                old = _take_over(slot, now)
             email = blocklist.normalize_email(student.email)
             if settings.max_active_bookings_per_email:
                 _lock_address(email)
@@ -265,7 +399,17 @@ def create_booking(
             # Confirmation par e-mail (si l'administrateur l'exige) : réservations en ligne seulement, jamais
             # celles saisies par un agent. Le créneau est bloqué tout de suite, comme une réservation confirmée.
             needs_confirmation = confirmation.required_for(actor, settings) and not email_verified
+            # Remplacement à confirmer par e-mail : demande prioritaire, le rendez-vous « Non » reste en place.
+            claim = old is not None and needs_confirmation
+            if claim:
+                status = Booking.Status.CLAIM
+            else:
+                status = Booking.Status.PENDING if needs_confirmation else Booking.Status.CONFIRMED
+            reference = new_reference()
+            if old is not None and not claim:
+                _replace_locked(old, by_reference=reference, actor=_replacing_actor(actor), now=now)
             booking = Booking.objects.create(
+                reference=reference,
                 teacher=teacher,
                 starts_at=slot.starts_at,
                 ends_at=slot.ends_at,
@@ -276,11 +420,18 @@ def create_booking(
                 phone=student.phone.strip(),
                 idempotency_key=idempotency_key or None,
                 source=Booking.Source.PUBLIC if actor.type == BookingEvent.ActorType.FAMILY else Booking.Source.STAFF,
-                status=Booking.Status.PENDING if needs_confirmation else Booking.Status.CONFIRMED,
+                status=status,
                 confirm_by=confirmation.deadline_for(now, slot.starts_at, settings) if needs_confirmation else None,
+                priority_reason=slot.priority_reason if slot.priority else "",
+                priority_answer=answer,
             )
+            if not claim:
+                _link_replacement(old, booking)
             tokens.issue_link(booking)
-            record_event(booking, actor, BookingEvent.Action.CREATED, _snapshot(booking))
+            changes = _snapshot(booking)
+            if old is not None and not claim:
+                changes[priority.REPLACES_KEY] = old.reference
+            record_event(booking, actor, BookingEvent.Action.CREATED, changes)
             if needs_confirmation:
                 # Demande de confirmation seulement : le professeur ne sera prévenu qu'à la confirmation.
                 confirmation.queue_request(booking, "v1")
@@ -304,8 +455,16 @@ def create_booking(
 # ---------------------------------------------------------------------------
 
 
-def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teacher_id=None, now=None):
-    """Déplace un rendez-vous vers un créneau libre, en conservant sa durée."""
+def move_booking(
+    *, booking_id, new_starts_at, expected_version, actor, new_teacher_id=None, now=None, priority_answer=None
+):
+    """Déplace un rendez-vous vers un créneau libre, en conservant sa durée.
+
+    Créneau prioritaire : `priority_answer` (« yes » / « no ») est obligatoire pour la famille ; un agent peut la
+    laisser vide (None garde la réponse déjà donnée si le rendez-vous était sur un créneau prioritaire). Créneau
+    prioritaire déjà réservé avec « Non » et encore remplaçable : seul « yes » est accepté, et le rendez-vous « Non »
+    est annulé et remplacé dans la même transaction.
+    """
     now = now or timeutils.now()
     by_family = actor.type == BookingEvent.ActorType.FAMILY
     try:
@@ -343,9 +502,19 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
                 now=now,
                 exclude_booking_id=booking.pk,
                 enforce_horizon=by_family,
+                include_replaceable=True,
             )
             if slot is None:
                 raise SlotUnavailable()
+            if slot.priority and priority_answer is None and not by_family and booking.priority_reason:
+                answer = booking.priority_answer  # agent : la réponse déjà donnée est gardée
+            else:
+                answer = _checked_answer(slot, priority_answer, by_family)
+            replaced = None
+            if slot.replaces is not None:
+                if answer != priority.YES:
+                    raise ReplacementRefused()
+                replaced = _take_over(slot, now)
             before = {
                 "teacher": booking.teacher.display_name,
                 "starts_at": booking.starts_at.isoformat(),
@@ -354,27 +523,33 @@ def move_booking(*, booking_id, new_starts_at, expected_version, actor, new_teac
             # Ancien horaire, rappelé dans l'e-mail à la famille : elle sait quel horaire oublier.
             previous = mail.previous_labels(booking.starts_at, booking.ends_at, booking.teacher.display_name)
             old_teacher = booking.teacher
+            if replaced is not None:
+                # Avant l'enregistrement : la contrainte booking_no_overlap refuse deux rendez-vous à la même heure.
+                _replace_locked(replaced, by_reference=booking.reference, actor=_replacing_actor(actor), now=now)
             booking.teacher = target
             booking.starts_at = slot.starts_at
             booking.ends_at = slot.ends_at
+            booking.priority_reason = slot.priority_reason if slot.priority else ""
+            booking.priority_answer = answer
             if pending:
                 # L'échéance de confirmation ne dépasse jamais le début du rendez-vous.
                 booking.confirm_by = min(booking.confirm_by, slot.starts_at)
             booking.version += 1
             booking.save()
-            record_event(
-                booking,
-                actor,
-                BookingEvent.Action.MOVED,
-                {
-                    "avant": before,
-                    "après": {
-                        "teacher": target.display_name,
-                        "starts_at": slot.starts_at.isoformat(),
-                        "ends_at": slot.ends_at.isoformat(),
-                    },
+            _link_replacement(replaced, booking)
+            changes = {
+                "avant": before,
+                "après": {
+                    "teacher": target.display_name,
+                    "starts_at": slot.starts_at.isoformat(),
+                    "ends_at": slot.ends_at.isoformat(),
                 },
-            )
+            }
+            if slot.priority:
+                changes["priority_answer"] = answer
+            if replaced is not None:
+                changes[priority.REPLACES_KEY] = replaced.reference
+            record_event(booking, actor, BookingEvent.Action.MOVED, changes)
             _cancel_pending_reminders(booking)
             if pending:
                 # Adresse non vérifiée : pas d'e-mail de déplacement, et rien au professeur (jamais prévenu).
@@ -412,13 +587,15 @@ def _apply_cancel(
     changes=None,
     hide_reason=False,
     withdraw_teacher_notices=True,
+    teacher_extra=None,
 ):
     """Annule un rendez-vous DÉJÀ verrouillé et vérifié (statut, version) : historique, rappels, e-mails.
 
     `withdraw_teacher_notices` : retirer ici les annonces au professeur encore en file ; l'annulation en masse le fait
     une seule fois pour tout le lot (une requête au lieu d'une par rendez-vous).
+    `teacher_extra` : précisions pour l'e-mail au professeur (remplacement par un élève prioritaire).
     """
-    if booking.status == Booking.Status.PENDING:
+    if booking.status in Booking.AWAITING_STATUSES:
         # Réservation jamais confirmée : l'adresse n'est pas vérifiée et le professeur n'a jamais été prévenu.
         # Personne n'est donc averti, et la demande de confirmation qui n'est pas encore partie est retirée.
         notify_family = notify_teacher = False
@@ -437,7 +614,7 @@ def _apply_cancel(
         # personne dont l'adresse a peut-être été usurpée).
         _family_email("family_cancelled", booking, f"v{booking.version}", hide_reason=hide_reason)
     if notify_teacher:
-        mail.notify_teacher(booking, "cancelled", actor=actor.user)
+        mail.notify_teacher(booking, "cancelled", actor=actor.user, extra=teacher_extra)
     if withdraw_teacher_notices:
         # Annonce au professeur (« Nouveau rendez-vous », « déplacé ») encore en file : elle ne part plus, même quand
         # aucun e-mail d'annulation ne la remplace (professeur auteur de l'annulation, effacement…).
@@ -451,9 +628,10 @@ def cancel_booking(*, booking_id, expected_version, actor, reason="", notify_fam
         booking = _lock(booking_id)
         _check_version(booking, expected_version)
         by_family = actor.type == BookingEvent.ActorType.FAMILY
-        if booking.status not in Booking.UPCOMING_STATUSES:
+        if booking.status not in (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM):
             raise InvalidStatus()
-        if booking.status == Booking.Status.PENDING:
+        if booking.status in Booking.AWAITING_STATUSES:
+            # Demande prioritaire à confirmer (CLAIM) : traitée comme une réservation en attente de confirmation.
             # Réservation en attente de confirmation : un agent (ou une fermeture) peut l'annuler, et la famille aussi
             # depuis le lien reçu, avant l'échéance (une famille qui s'est trompée de créneau le libère tout de suite
             # au lieu de le bloquer jusqu'à l'échéance). Personne n'est prévenu (_apply_cancel). Pas de délai limite :
@@ -523,7 +701,226 @@ def rebook_after_expiry(*, booking_id, now=None):
         actor=Actor.family(),
         now=now,
         email_verified=True,
+        # Même créneau : la réponse déjà donnée à la question d'un créneau prioritaire est reprise.
+        priority_answer=old.priority_answer or None,
     )
+
+
+# ---------------------------------------------------------------------------
+# Créneaux prioritaires : confirmation d'une demande, autre créneau après un remplacement, date limite modifiée
+# ---------------------------------------------------------------------------
+
+# Clé d'idempotence d'un rendez-vous pris depuis le lien d'un rendez-vous remplacé (ou d'une demande prioritaire qui
+# n'a pas abouti) : « autre-<identifiant>[-n] ».
+ELSEWHERE_KEY_PREFIX = "autre-"
+
+
+def confirm_reservation(*, booking_id, now=None):
+    """« Confirmer ma réservation » (lien personnel) : réservation en attente, ou demande prioritaire (confirm_claim).
+
+    Renvoie (booking, résultat), comme confirmation.confirm. Le statut lu avant les verrous suffit à choisir : une
+    réservation ne devient jamais une demande prioritaire, et confirm_claim revérifie tout sous ses verrous.
+    """
+    status = Booking.objects.filter(pk=booking_id).values_list("status", flat=True).first()
+    if status == Booking.Status.CLAIM:
+        return confirm_claim(booking_id=booking_id, now=now)
+    return confirmation.confirm(booking_id=booking_id, now=now)
+
+
+def _fail_claim(claim, now):
+    """Demande prioritaire DÉJÀ verrouillée qui ne peut plus aboutir : elle est annulée, personne n'est prévenu.
+
+    La famille est sur la page de son lien personnel quand cela arrive : la page explique et propose d'autres créneaux.
+    """
+    claim.status = Booking.Status.CANCELLED
+    claim.cancelled_at = now
+    claim.cancellation_reason = priority.CLAIM_FAILED_REASON
+    claim.version += 1
+    claim.save(update_fields=["status", "cancelled_at", "cancellation_reason", "version", "updated_at"])
+    record_event(
+        claim,
+        Actor.system("Demande prioritaire"),
+        BookingEvent.Action.CANCELLED,
+        {"motif": priority.CLAIM_FAILED_REASON, priority.CLAIM_FAILED_KEY: True},
+    )
+    confirmation.cancel_queued_requests(claim)
+
+
+def confirm_claim(*, booking_id, now=None):
+    """La famille prioritaire confirme sa demande : le remplacement a lieu maintenant, s'il est encore possible.
+
+    Verrous : PROFESSEUR, puis la demande, puis le rendez-vous « Non » (ordre de toute l'application). Sous ces
+    verrous, le créneau est recalculé :
+    - libre (le rendez-vous « Non » a été annulé ou déplacé entre-temps) : la demande devient un rendez-vous ;
+    - encore occupé par un rendez-vous « Non » remplaçable : il est annulé (famille et professeur prévenus), puis la
+      demande devient un rendez-vous, dans la même transaction ;
+    - sinon (date limite passée, autre élève prioritaire arrivé avant, fermeture…) : la demande est annulée, résultat
+      CLAIM_FAILED ; la page du lien personnel propose d'autres créneaux.
+    Échéance de confirmation passée : expiration, comme une réservation en attente. Renvoie (booking, résultat).
+    """
+    now = now or timeutils.now()
+    teacher_id = Booking.objects.filter(pk=booking_id).values_list("teacher_id", flat=True).first()
+    if teacher_id is None:
+        raise BookingError("Rendez-vous introuvable.")
+    try:
+        with transaction.atomic():
+            teacher = Teacher.objects.select_for_update().filter(pk=teacher_id).first()
+            claim = _lock(booking_id)
+            if claim.status != Booking.Status.CLAIM:
+                return claim, confirmation.outcome_of(claim)
+            if claim.anonymized_at is not None:
+                return claim, confirmation.CANCELLED
+            if confirmation.is_overdue(claim, now):
+                confirmation.expire_locked(claim, now)
+                return claim, confirmation.EXPIRED
+            slot = availability.find_slot(
+                teacher,
+                claim.starts_at,
+                duration=claim.duration,
+                now=now,
+                enforce_horizon=False,
+                include_replaceable=True,
+            )
+            old = None
+            if slot is not None and slot.replaces is not None:
+                try:
+                    old = _take_over(slot, now)
+                except ReplacementRefused:
+                    slot = None
+            if slot is None:
+                _fail_claim(claim, now)
+                return claim, CLAIM_FAILED
+            if old is not None:
+                _replace_locked(old, by_reference=claim.reference, actor=_replacing_actor(Actor.family()), now=now)
+            claim.status = Booking.Status.CONFIRMED
+            claim.confirmed_at = now
+            if slot.priority:
+                claim.priority_reason = slot.priority_reason
+            claim.version += 1
+            claim.save(update_fields=["status", "confirmed_at", "priority_reason", "version", "updated_at"])
+            _link_replacement(old, claim)
+            record_event(
+                claim,
+                Actor.family(),
+                BookingEvent.Action.CONFIRMED,
+                {priority.REPLACES_KEY: old.reference} if old is not None else {},
+            )
+            confirmation.cancel_queued_requests(claim)
+            _family_email("family_confirmation", claim, "confirmed")
+            mail.notify_teacher(claim, "created")
+            return claim, confirmation.CONFIRMED
+    except IntegrityError as exc:
+        # Garde-fou : la contrainte booking_no_overlap refuse le rendez-vous (cas imprévu) ; rien n'est modifié.
+        if _constraint_name(exc) == "booking_no_overlap":
+            raise SlotUnavailable() from exc
+        raise
+
+
+# Résultat de confirm_claim : la demande prioritaire n'a pas abouti (créneau plus remplaçable).
+CLAIM_FAILED = "claim_failed"
+
+
+def rebookings_elsewhere_of(booking):
+    """Rendez-vous pris depuis le lien de ce rendez-vous remplacé (ou de cette demande non aboutie), le plus récent
+    d'abord."""
+    key = f"{ELSEWHERE_KEY_PREFIX}{booking.pk}"
+    return (
+        Booking.objects.select_related("teacher")
+        .filter(Q(idempotency_key=key) | Q(idempotency_key__startswith=f"{key}-"))
+        .order_by("-created_at", "-pk")
+    )
+
+
+def can_rebook_elsewhere(booking):
+    """Vrai si ce rendez-vous annulé permet de choisir un autre créneau sans rien ressaisir (lien personnel).
+
+    Rendez-vous remplacé par un élève prioritaire, ou demande prioritaire qui n'a pas abouti à sa confirmation.
+    """
+    return (
+        booking.status == Booking.Status.CANCELLED
+        and booking.anonymized_at is None
+        and (priority.was_replaced(booking) or priority.claim_failed(booking))
+    )
+
+
+def rebook_elsewhere(*, booking_id, starts_at, priority_answer=None, now=None):
+    """Nouveau rendez-vous, chez le même professeur, depuis le lien d'un rendez-vous remplacé ou d'une demande
+    prioritaire qui n'a pas abouti. Renvoie (rendez-vous, créé ?).
+
+    Mêmes élève et adresse, sans rien ressaisir. Ouvrir le lien reçu à cette adresse vient de la prouver : le
+    rendez-vous est confirmé tout de suite (comme rebook_after_expiry). Toutes les règles d'une réservation en ligne
+    s'appliquent (créneau revérifié, question d'un créneau prioritaire, liste de blocage, plafond par adresse). Un
+    rendez-vous déjà pris depuis ce lien et toujours actif (double clic) est renvoyé tel quel, « créé ? » faux.
+    """
+    now = now or timeutils.now()
+    old = Booking.objects.select_related("teacher").filter(pk=booking_id).first()
+    if old is None or not can_rebook_elsewhere(old):
+        raise InvalidStatus()
+    previous = list(rebookings_elsewhere_of(old))
+    if previous and previous[0].status != Booking.Status.CANCELLED:
+        return previous[0], False
+    key = f"{ELSEWHERE_KEY_PREFIX}{old.pk}" + (f"-{len(previous) + 1}" if previous else "")
+    return create_booking(
+        teacher_id=old.teacher_id,
+        starts_at=starts_at,
+        student=StudentInput(
+            student_last_name=old.student_last_name,
+            student_first_name=old.student_first_name,
+            email=old.email,
+            instrument=old.instrument,
+            phone=old.phone,
+        ),
+        idempotency_key=key,
+        actor=Actor.family(),
+        now=now,
+        email_verified=True,
+        priority_answer=priority_answer,
+    )
+
+
+def replaceable_deadlines(teacher_id, starts_at, ends_at, replace_hours, now):
+    """{rendez-vous: date limite} des rendez-vous « Non » à venir qui commencent dans [starts_at, ends_at) et qu'un
+    élève prioritaire pourrait remplacer avec ce délai (None : aucun)."""
+    if replace_hours is None:
+        return {}
+    candidates = Booking.objects.filter(
+        teacher_id=teacher_id,
+        starts_at__gte=starts_at,
+        starts_at__lt=ends_at,
+        priority_answer=priority.NO,
+        status__in=Booking.UPCOMING_STATUSES,
+        anonymized_at__isnull=True,
+    )
+    return {
+        booking.pk: priority.replace_deadline(booking.starts_at, replace_hours)
+        for booking in candidates
+        if priority.is_replaceable(booking, replace_hours, now)
+    }
+
+
+def notify_postponed_deadlines(before, after):
+    """Prévient les familles « Non » dont la date limite de remplacement est repoussée (ou vient d'apparaître).
+
+    `before` et `after` : replaceable_deadlines avant et après la modification d'une ouverture prioritaire. Une date
+    limite avancée ou supprimée ne demande aucun e-mail (la famille le voit sur la page de son lien personnel) ; une
+    réservation en attente de confirmation (adresse jamais vérifiée) n'en reçoit pas. Renvoie le nombre d'e-mails.
+    """
+    postponed = [pk for pk, deadline in after.items() if pk not in before or deadline > before[pk]]
+    queued = 0
+    for booking in Booking.objects.select_related("teacher").filter(
+        pk__in=postponed, status=Booking.Status.CONFIRMED
+    ).order_by("pk"):
+        deadline = after[booking.pk]
+        email = _family_email(
+            "family_priority_deadline",
+            booking,
+            f"deadline:{deadline.isoformat()}",
+            new_deadline=priority.deadline_text(deadline),
+            priority_someone=priority.someone(booking.priority_reason),
+            priority_offered_to=priority.offered_to(booking.priority_reason),
+        )
+        queued += email is not None
+    return queued
 
 
 # ---------------------------------------------------------------------------
@@ -732,6 +1129,8 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
             if field in CONTACT_FIELDS and not allow_contacts:
                 raise BookingError("Vous n'êtes pas habilité à modifier les coordonnées.")
             value = (value or "").strip()
+            if field == "priority_answer" and value not in ("", *priority.ANSWERS):
+                raise BookingError("Réponse non valable.")
             if field == "email":
                 # Même forme que l'adresse saisie à la réservation (minuscules, Unicode normalisé, domaine accentué en
                 # ASCII) : sinon la recherche d'effacement par adresse ne la retrouve pas (audit rgpd-donnees#7).
@@ -754,10 +1153,10 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
                 ),
                 mail.ADDRESS_CHANGED_REASON,
             )
-        if "email" in diff and booking.status in Booking.UPCOMING_STATUSES:
+        if "email" in diff and booking.status in (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM):
             # Un rappel déjà en attente partirait à l'ANCIENNE adresse avec un lien désormais révoqué.
             _cancel_pending_reminders(booking)
-            if booking.status == Booking.Status.PENDING:
+            if booking.status in Booking.AWAITING_STATUSES:
                 # Idem pour une demande de confirmation pas encore partie ; la nouvelle adresse a droit au délai entier.
                 confirmation.cancel_queued_requests(booking)
                 site_settings = SiteSettings.load()
@@ -788,7 +1187,7 @@ def family_email_verified(booking):
     return (
         booking.confirmed_at is not None
         or (booking.confirm_by is not None and booking.status == Booking.Status.CONFIRMED)
-        or (booking.idempotency_key or "").startswith(REBOOK_KEY_PREFIX)
+        or (booking.idempotency_key or "").startswith((REBOOK_KEY_PREFIX, ELSEWHERE_KEY_PREFIX))
     )
 
 
@@ -818,7 +1217,7 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
         booking = _lock(booking_id)
         _check_version(booking, expected_version)
         if (
-            booking.status not in Booking.UPCOMING_STATUSES
+            booking.status not in (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM)
             or booking.anonymized_at
             or booking.source != Booking.Source.PUBLIC
             or booking.starts_at <= now
@@ -826,7 +1225,7 @@ def correct_family_email(*, booking_id, expected_version, new_email, now=None):
             raise InvalidStatus()
         if family_email_verified(booking):
             raise EmailAlreadyVerified()
-        if booking.status == Booking.Status.PENDING and confirmation.is_overdue(booking, now):
+        if booking.status in Booking.AWAITING_STATUSES and confirmation.is_overdue(booking, now):
             # Vérifié sous le verrou : l'échéance a pu passer pendant que la famille tapait la nouvelle adresse.
             raise ConfirmationOverdue()
         old_email = booking.email
@@ -881,7 +1280,7 @@ def set_attendance(*, booking_id, expected_version, actor, status, now=None):
         booking = _lock(booking_id)
         _check_version(booking, expected_version)
         # Une réservation en attente n'a jamais été confirmée : « À renseigner » la confirmerait en douce.
-        if booking.status in (Booking.Status.CANCELLED, Booking.Status.PENDING):
+        if booking.status in (Booking.Status.CANCELLED, *Booking.AWAITING_STATUSES):
             raise InvalidStatus()
         if booking.starts_at > now:
             raise InvalidStatus("La présence se renseigne une fois le rendez-vous commencé.")
@@ -904,7 +1303,7 @@ def revoke_link(*, booking_id, actor, send_new=False):
             tokens.issue_link(booking)
             record_event(booking, actor, BookingEvent.Action.LINK_SENT)
             nonce = BookingEvent.objects.filter(booking=booking).count()
-            if booking.status == Booking.Status.PENDING:
+            if booking.status in Booking.AWAITING_STATUSES:
                 # L'ancienne demande de confirmation contient le lien révoqué : on ne l'envoie plus.
                 confirmation.cancel_queued_requests(booking)
             _family_email_or_confirmation_request("family_new_link", booking, f"link{nonce}")

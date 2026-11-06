@@ -2,14 +2,15 @@ Bonjour {{ teacher.display_name }},
 
 {% if event == "created" %}Un nouveau rendez-vous a été réservé.{% elif event == "moved" and unchanged %}Un rendez-vous de votre agenda a été déplacé, puis remis à son horaire : rien ne change pour vous. Si vous avez reçu un message qui annonçait un autre horaire ou son retrait de votre agenda, ne le prenez pas en compte.{% elif event == "moved" %}Un rendez-vous a été déplacé.{% if previous_day_label %}
 Ancien horaire, annulé : {{ previous_day_label|capfirst_fr }}, {{ previous_start_label }} – {{ previous_end_label }}.{% endif %}
-Nouvel horaire :{% elif event == "moved_in" %}Un rendez-vous a été déplacé dans votre agenda{% if previous_teacher %} depuis celui {{ previous_teacher|de }}{% endif %}. C'est un nouveau rendez-vous pour vous.{% elif event == "moved_out" and unannounced %}Un rendez-vous placé dans votre agenda a été déplacé vers un autre professeur ({{ booking.teacher.display_name }}) avant que vous en soyez prévenu. Vous n'avez pas ce rendez-vous : ce créneau n'est pas réservé. Si vous avez reçu l'annonce de ce rendez-vous, ne la prenez pas en compte.{% elif event == "moved_out" %}Un rendez-vous de votre agenda a été déplacé vers un autre professeur ({{ booking.teacher.display_name }}). Vous n'avez plus ce rendez-vous : ce créneau n'est plus réservé.{% else %}Un rendez-vous a été annulé.{% endif %}
+Nouvel horaire :{% elif event == "moved_in" %}Un rendez-vous a été déplacé dans votre agenda{% if previous_teacher %} depuis celui {{ previous_teacher|de }}{% endif %}. C'est un nouveau rendez-vous pour vous.{% elif event == "moved_out" and unannounced %}Un rendez-vous placé dans votre agenda a été déplacé vers un autre professeur ({{ booking.teacher.display_name }}) avant que vous en soyez prévenu. Vous n'avez pas ce rendez-vous : ce créneau n'est pas réservé. Si vous avez reçu l'annonce de ce rendez-vous, ne la prenez pas en compte.{% elif event == "moved_out" %}Un rendez-vous de votre agenda a été déplacé vers un autre professeur ({{ booking.teacher.display_name }}). Vous n'avez plus ce rendez-vous : ce créneau n'est plus réservé.{% elif replaced %}Un rendez-vous a été annulé : un élève prioritaire a réservé ce créneau prioritaire à sa place. Vous recevez l'annonce de son rendez-vous dans un autre message.{% else %}Un rendez-vous a été annulé.{% endif %}
 
 Élève : {{ booking.student_first_name }} {{ booking.student_last_name }}
 {% if event == "moved_out" %}Date : {{ previous_day_label|capfirst_fr }}
 Horaire : {{ previous_start_label }} – {{ previous_end_label }} ({{ booking.duration }} min){% else %}Date : {{ day_label|capfirst_fr }}
 Horaire : {{ start_label }} – {{ end_label }} ({{ booking.duration }} min){% endif %}
 Instrument : {{ booking.instrument }}
-Référence : {{ booking.reference }}
+Référence : {{ booking.reference }}{% if priority %}
+Créneau prioritaire ({{ priority.reason }}) : {{ priority.question }} {{ priority.answer_label }}.{% if priority.replaceable %} Un élève prioritaire peut prendre cette place jusqu'au {{ priority.deadline_label }}.{% endif %}{% endif %}
 
 Agenda : {{ site_url }}{% url 'staff:agenda' %}
 

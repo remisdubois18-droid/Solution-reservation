@@ -383,6 +383,22 @@ class AvailabilityException(models.Model):
     starts_at = models.DateTimeField("début")
     ends_at = models.DateTimeField("fin")
     reason = models.CharField("motif", max_length=200, blank=True)
+    # Ouverture « prioritaire » (core/services/priority.py) : ses créneaux restent proposés à tous, mais en priorité aux
+    # élèves décrits par priority_reason (« élèves qui préparent un examen » par défaut). La famille répond à une
+    # question en réservant ; sa réponse est gardée sur le rendez-vous (Booking.priority_answer).
+    priority = models.BooleanField("créneaux prioritaires", default=False, db_default=False)
+    priority_reason = models.CharField(
+        "proposés en priorité aux", max_length=120, blank=True, default="", db_default=""
+    )
+    # Remplacement d'un rendez-vous pris avec la réponse « Non » par celui d'un élève prioritaire : possible jusqu'à
+    # ce nombre d'heures avant le début de chaque rendez-vous de la tranche. Vide : pas de remplacement. Réglé par
+    # l'agent pour chaque ouverture (pré-rempli avec SiteSettings.priority_replace_hours).
+    replace_hours = models.PositiveSmallIntegerField(
+        "remplacement possible jusqu'à (heures avant le rendez-vous)",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(720)],
+    )
     created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -416,9 +432,26 @@ class Booking(models.Model):
         # (la contrainte booking_no_overlap ne laisse de côté que les annulés), mais le professeur n'est
         # pas prévenu et aucun rappel ne part. Sans confirmation à temps, le rendez-vous est annulé.
         PENDING = "pending", "En attente de confirmation"
+        # Demande d'un élève prioritaire (réponse « Oui ») sur un créneau prioritaire déjà réservé avec la réponse
+        # « Non », quand la confirmation par e-mail est exigée (core/services/priority.py). Elle N'OCCUPE PAS le
+        # créneau (la contrainte booking_no_overlap la laisse de côté, comme un rendez-vous annulé) : le rendez-vous
+        # « Non » reste en place tant que la famille prioritaire n'a pas confirmé. À la confirmation, le remplacement
+        # se fait s'il est encore possible ; sinon la demande est annulée. Sans confirmation à temps, elle expire.
+        CLAIM = "claim", "Demande prioritaire à confirmer"
 
     # Statuts d'un rendez-vous à venir qui occupe son créneau (annulable par un agent, une fermeture…).
     UPCOMING_STATUSES = (Status.CONFIRMED, Status.PENDING)
+    # Statuts qui n'occupent PAS le créneau : la contrainte booking_no_overlap et le calcul des disponibilités les
+    # laissent de côté.
+    FREEING_STATUSES = (Status.CANCELLED, Status.CLAIM)
+    # Réservations en ligne qui attendent la confirmation de la famille par e-mail (échéance confirm_by).
+    AWAITING_STATUSES = (Status.PENDING, Status.CLAIM)
+
+    class PriorityAnswer(models.TextChoices):
+        """Réponse de la famille (ou de l'agent) à la question d'un créneau prioritaire."""
+
+        YES = "yes", "Oui"
+        NO = "no", "Non"
 
     class Source(models.TextChoices):
         PUBLIC = "public", "Réservation en ligne"
@@ -453,6 +486,25 @@ class Booking(models.Model):
     # jamais confirmée (en attente, ou annulée avant confirmation) : elle est comptée à part dans les rapports.
     confirm_by = models.DateTimeField("à confirmer avant", null=True, blank=True, editable=False)
     confirmed_at = models.DateTimeField("confirmé par la famille le", null=True, blank=True, editable=False)
+    # Créneau prioritaire (core/services/priority.py) : motif de l'ouverture au moment de la réservation (vide : créneau
+    # ordinaire) et réponse à la question (« yes », « no », ou vide si personne n'a répondu : rendez-vous saisi par un
+    # agent sans réponse, ou créneau ordinaire). La réponse est une donnée de la famille : effacée par l'anonymisation.
+    priority_reason = models.CharField(
+        "créneau prioritaire (proposé en priorité aux)", max_length=120, blank=True, default="", db_default=""
+    )
+    priority_answer = models.CharField(
+        "réponse à la question du créneau prioritaire",
+        max_length=3,
+        choices=PriorityAnswer.choices,
+        blank=True,
+        default="",
+        db_default="",
+    )
+    # Rendez-vous « Non » annulé parce qu'un élève prioritaire a pris sa place : le rendez-vous qui l'a remplacé
+    # (historique « qui remplace qui », page du lien personnel). Un rendez-vous remplacé ne revient jamais tout seul.
+    replaced_by = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replaced", editable=False
+    )
 
     class Meta:
         ordering = ["starts_at"]
@@ -467,13 +519,16 @@ class Booking(models.Model):
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="booking_end_after_start"),
             # Garantie physique : jamais deux rendez-vous actifs qui se chevauchent
             # pour un même professeur (ENF-05). Intervalles semi-ouverts [début, fin).
+            # Une demande prioritaire à confirmer (« claim ») n'occupe pas le créneau : elle est laissée de côté,
+            # comme un rendez-vous annulé. Elle ne devient un rendez-vous qu'après l'annulation de celui qu'elle
+            # remplace, dans la même transaction (core/services/priority.py).
             ExclusionConstraint(
                 name="booking_no_overlap",
                 expressions=[
                     ("teacher", RangeOperators.EQUAL),
                     (TsTzRange("starts_at", "ends_at", RangeBoundary()), RangeOperators.OVERLAPS),
                 ],
-                condition=~Q(status="cancelled"),
+                condition=~Q(status__in=["cancelled", "claim"]),
             ),
         ]
         verbose_name = "rendez-vous"
@@ -500,6 +555,11 @@ class Booking(models.Model):
     @property
     def student_name(self):
         return f"{self.student_first_name} {self.student_last_name}".strip()
+
+    @property
+    def on_priority_slot(self):
+        """Vrai si le rendez-vous a été pris (ou déplacé) sur un créneau prioritaire."""
+        return bool(self.priority_reason)
 
     def display_status(self, now=None):
         """Libellé affiché : un rendez-vous passé sans présence saisie est « À renseigner »."""
@@ -823,6 +883,14 @@ class SiteSettings(models.Model):
         "sessions simultanées par agent",
         default=3,
         validators=[MinValueValidator(1), MaxValueValidator(10)],
+    )
+    # Créneaux prioritaires (core/services/priority.py) : délai proposé par défaut dans le formulaire d'une ouverture
+    # prioritaire, pour le remplacement d'un rendez-vous « Non » (chaque ouverture garde son propre réglage).
+    priority_replace_hours = models.PositiveSmallIntegerField(
+        "délai de remplacement proposé par défaut (heures avant le rendez-vous)",
+        default=48,
+        db_default=48,
+        validators=[MinValueValidator(1), MaxValueValidator(720)],
     )
     # Déclaration d'accessibilité (loi n° 2005-102, article 47 ; décret n° 2019-768) : état de conformité au RGAA,
     # affiché sur la page « Accessibilité » et dans le pied de chaque page. Sans audit, l'état est « non conforme ».

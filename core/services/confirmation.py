@@ -160,6 +160,10 @@ def _expire_locked(booking, now):
     cancel_queued_requests(booking)
 
 
+# Nom public : core/services/booking.py s'en sert pour une demande prioritaire dont l'échéance est passée.
+expire_locked = _expire_locked
+
+
 def confirm(*, booking_id, now=None):
     """La famille confirme sa réservation (bouton de la page du lien personnel). Renvoie (booking, résultat).
 
@@ -168,6 +172,8 @@ def confirm(*, booking_id, now=None):
     - Échéance atteinte mais minuteur pas encore passé : on annule tout de suite (même résultat que l'expiration).
     - Déjà confirmée (double clic) : rien ne change, résultat ALREADY_CONFIRMED ; confirmée puis annulée : CANCELLED
       (aucun message de réussite, la page du rendez-vous explique l'annulation).
+    Une demande prioritaire (statut CLAIM) n'est jamais confirmée ici : elle passe par booking.confirm_claim, qui
+    prend d'abord le verrou du professeur (core.services.booking.confirm_reservation choisit).
     """
     now = now or timeutils.now()
     with transaction.atomic():
@@ -199,7 +205,7 @@ def expire_if_overdue(*, booking_id, now=None):
     now = now or timeutils.now()
     with transaction.atomic():
         booking = lock_booking(booking_id)
-        if booking.status == Booking.Status.PENDING and is_overdue(booking, now):
+        if booking.status in Booking.AWAITING_STATUSES and is_overdue(booking, now):
             _expire_locked(booking, now)
         return booking
 
@@ -214,7 +220,7 @@ def resend_request(*, booking_id, now=None):
     now = now or timeutils.now()
     with transaction.atomic():
         booking = lock_booking(booking_id)
-        if booking.status != Booking.Status.PENDING or is_overdue(booking, now) or booking.anonymized_at:
+        if booking.status not in Booking.AWAITING_STATUSES or is_overdue(booking, now) or booking.anonymized_at:
             return False
         if tokens.links_revoked(booking):
             # Lien révoqué par un agent : la page ne le recrée pas (seul un agent envoie un nouveau lien).
@@ -245,7 +251,8 @@ def expire_overdue(*, now=None, dry_run=False):
     touchée). Renvoie le nombre de réservations annulées. En mode essai (`dry_run`), compte sans rien modifier.
     """
     now = now or timeutils.now()
-    overdue = Booking.objects.filter(status=Booking.Status.PENDING, confirm_by__lte=now)
+    # Demandes prioritaires à confirmer comprises : sans confirmation à temps, elles expirent de la même façon.
+    overdue = Booking.objects.filter(status__in=Booking.AWAITING_STATUSES, confirm_by__lte=now)
     if dry_run:
         return overdue.count()
     expired = 0
@@ -280,7 +287,9 @@ def extend_after_restore(*, now=None):
     """
     now = now or timeutils.now()
     deadline = models.Value(now + dt.timedelta(hours=RESTORE_GRACE_HOURS), output_field=models.DateTimeField())
-    count = Booking.objects.filter(status=Booking.Status.PENDING).update(confirm_by=Least(deadline, "starts_at"))
+    count = Booking.objects.filter(status__in=Booking.AWAITING_STATUSES).update(
+        confirm_by=Least(deadline, "starts_at")
+    )
     if count:
         logger.info("extend_unconfirmed : %s réservation(s) en attente avec une nouvelle échéance", count)
         security.log_event("booking_confirmation_extended", count=count)

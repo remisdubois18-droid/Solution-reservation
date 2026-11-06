@@ -2,7 +2,7 @@ Bonjour,
 
 Votre rendez-vous d'accompagnement musical est confirmé.
 
-{% include "emails/_details.txt" %}
+{% include "emails/_details.txt" %}{% include "emails/_priority.txt" %}
 
 {% if link %}Pour consulter, déplacer ou annuler ce rendez-vous, utilisez ce lien personnel (ne le transmettez pas) :
 {{ link }}

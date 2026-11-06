@@ -55,7 +55,7 @@ from core.models import (
     UsedChallenge,
 )
 from core.security import log_event
-from core.services import blocklist, mail, tokens
+from core.services import blocklist, mail, priority, tokens
 from core.services.booking import (
     Actor,
     cancel_before_erasure,
@@ -205,9 +205,10 @@ def skip_reason(email, now):
             return reason
     if email.kind == "family_confirm_request":
         # Demande de confirmation par e-mail : inutile si la réservation n'attend plus (confirmée, annulée,
-        # expirée) ou si son échéance est passée (le minuteur l'annule à la minute).
+        # expirée) ou si son échéance est passée (le minuteur l'annule à la minute). Une demande prioritaire à
+        # confirmer (CLAIM) attend de la même façon.
         booking = email.booking
-        if booking is None or booking.status != Booking.Status.PENDING or booking.anonymized_at:
+        if booking is None or booking.status not in Booking.AWAITING_STATUSES or booking.anonymized_at:
             return "Réservation confirmée ou annulée : demande de confirmation non envoyée."
         if booking.confirm_by is not None and booking.confirm_by <= now:
             return "Délai de confirmation dépassé : demande de confirmation non envoyée."
@@ -216,8 +217,17 @@ def skip_reason(email, now):
         if mail.superseded(email):
             return mail.SUPERSEDED_REASON
         return None
-    if email.kind in mail.FAMILY_STATE_KINDS or email.kind == mail.FAMILY_CANCELLED_KIND:
+    if email.kind in mail.FAMILY_STATE_KINDS or email.kind in mail.FAMILY_CANCELLATION_KINDS:
         return _stale_family_reason(email, now)
+    if email.kind == mail.FAMILY_PRIORITY_DEADLINE_KIND:
+        # Date limite de remplacement repoussée : inutile si le rendez-vous n'est plus remplaçable à l'envoi.
+        reason = _stale_family_reason(email, now)
+        if reason:
+            return reason
+        state = priority.priority_of(email.booking, now)
+        if state is None or not state.replaceable:
+            return "Rendez-vous qui ne peut plus être remplacé : message périmé, non envoyé."
+        return None
     if email.kind == mail.TEACHER_EVENT_KIND:
         return _stale_teacher_reason(email, now)
     if email.kind != "family_reminder":
@@ -245,7 +255,7 @@ def _stale_family_reason(email, now):
         return mail.ADDRESS_CHANGED_REASON
     if mail.superseded(email):
         return mail.SUPERSEDED_REASON
-    if email.kind != mail.FAMILY_CANCELLED_KIND:
+    if email.kind not in mail.FAMILY_CANCELLATION_KINDS:
         if booking.status == Booking.Status.CANCELLED:
             return mail.CANCELLED_BOOKING_REASON
         if booking.starts_at <= now:
@@ -691,8 +701,9 @@ def _digest_context(teacher, site, now, today):
     _, end_tomorrow = timeutils.day_bounds(tomorrow)
     bookings = list(
         Booking.objects.filter(teacher=teacher, starts_at__gte=start_today, starts_at__lt=end_tomorrow)
-        # Une réservation en attente de confirmation par e-mail n'est pas encore annoncée au professeur.
-        .exclude(status__in=[Booking.Status.CANCELLED, Booking.Status.PENDING])
+        # Une réservation en attente de confirmation par e-mail n'est pas encore annoncée au professeur (ni une
+        # demande prioritaire à confirmer).
+        .exclude(status__in=[Booking.Status.CANCELLED, *Booking.AWAITING_STATUSES])
         .order_by("starts_at", "pk")
     )
 
@@ -1002,6 +1013,9 @@ def _anonymize_booking(booking, report, now, retention_months):
         booking.class_name = ""
     # Le motif d'annulation est un texte libre saisi par un agent : il peut citer l'élève ou sa situation.
     booking.cancellation_reason = ""
+    # Réponse à la question d'un créneau prioritaire (« prépare un examen ») : donnée de la famille. Le motif de
+    # l'ouverture (texte de l'administration) reste, comme le lien vers le rendez-vous qui l'a remplacé (aucun nom).
+    booking.priority_answer = ""
     booking.anonymized_at = now
     booking.version += 1  # un écran resté ouvert chez un agent sera refusé (modification concurrente)
     booking.save(
@@ -1013,6 +1027,7 @@ def _anonymize_booking(booking, report, now, retention_months):
             "instrument",
             "class_name",
             "cancellation_reason",
+            "priority_answer",
             "anonymized_at",
             "version",
             "updated_at",
@@ -1137,11 +1152,12 @@ def erase_personal_data(
             booking = Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
             if booking.anonymized_at is not None:  # anonymisé entre la sélection et le verrou (purge, autre agent)
                 continue
-            # Rendez-vous à venir : confirmé, ou en attente de confirmation par e-mail (EF-27) ; tous deux annulés.
-            if booking.status in Booking.UPCOMING_STATUSES and booking.ends_at > now:
+            # Rendez-vous à venir : confirmé, ou en attente de confirmation par e-mail (EF-27), ou demande
+            # prioritaire à confirmer ; tous annulés.
+            if booking.status in (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM) and booking.ends_at > now:
                 # Réservation en attente de confirmation : adresse jamais vérifiée, aucun e-mail (comme une annulation
                 # par un agent, core.services.booking), et le professeur n'en a jamais été prévenu.
-                unverified = booking.status == Booking.Status.PENDING
+                unverified = booking.status in Booking.AWAITING_STATUSES
                 # Même annulation que celle d'un agent (core.services.booking), sans e-mail rattaché au rendez-vous.
                 cancel_before_erasure(booking, Actor.system("Effacement à la demande"), now)
                 report.cancelled += 1

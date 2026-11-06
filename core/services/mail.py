@@ -37,6 +37,7 @@ from django.template import engines
 
 from core import timeutils
 from core.models import BookingEvent, OutboundEmail, SiteSettings, StaffUser
+from core.services import priority
 
 # Texte qui remplace celui d'un message parti (notifications.services.SENT_BODY garde son ancien nom).
 ERASED_BODY = "[Contenu effacé après envoi : protection des données personnelles]\n"
@@ -52,6 +53,12 @@ FAMILY_STATE_KINDS = ("family_confirmation", "family_moved", "family_new_link")
 # Messages à la famille qui lui donnent l'horaire du rendez-vous : une fois partis, elle connaît cet horaire.
 FAMILY_SCHEDULE_KINDS = FAMILY_STATE_KINDS + ("family_reminder", "family_confirm_request")
 FAMILY_CANCELLED_KIND = "family_cancelled"
+# Annulation parce qu'un élève prioritaire a pris la place (core.services.booking._replace_locked) : une annulation,
+# avec un lien pour choisir un autre créneau. Elle se traite partout comme FAMILY_CANCELLED_KIND.
+FAMILY_REPLACED_KIND = "family_replaced"
+FAMILY_CANCELLATION_KINDS = (FAMILY_CANCELLED_KIND, FAMILY_REPLACED_KIND)
+# Date limite de remplacement repoussée par un agent (ouverture prioritaire modifiée).
+FAMILY_PRIORITY_DEADLINE_KIND = "family_priority_deadline"
 TEACHER_EVENT_KIND = "teacher_event"
 # Notifications au professeur qui annoncent un rendez-vous de son agenda ou son horaire : fausses dès que le rendez-vous
 # est annulé, effacé, parti chez un collègue ou commencé. « cancelled » et « moved_out » restent vraies.
@@ -79,7 +86,10 @@ SUPERSEDES = {
     "family_moved": FAMILY_STATE_KINDS,
     "family_new_link": FAMILY_STATE_KINDS,
     FAMILY_CANCELLED_KIND: FAMILY_STATE_KINDS + ("family_reminder", "family_confirm_request"),
+    FAMILY_REPLACED_KIND: FAMILY_STATE_KINDS
+    + ("family_reminder", "family_confirm_request", FAMILY_PRIORITY_DEADLINE_KIND),
     "family_confirm_request": ("family_confirm_request",),
+    FAMILY_PRIORITY_DEADLINE_KIND: (FAMILY_PRIORITY_DEADLINE_KIND,),
 }
 
 SUPERSEDED_REASON = "Un message plus récent sur ce rendez-vous le remplace : non envoyé."
@@ -212,6 +222,8 @@ def booking_context(booking, **extra):
         "day_label": timeutils.format_day(local_start.date()),
         "start_label": timeutils.format_time(booking.starts_at),
         "end_label": timeutils.format_time(booking.ends_at),
+        # Créneau prioritaire (core/services/priority.py) : motif, réponse, date limite de remplacement d'un « Non ».
+        "priority": priority.priority_of(booking),
     }
     context.update(extra)
     return context

@@ -5,7 +5,12 @@ Règles :
 - chaque plage est découpée en créneaux consécutifs de la durée demandée
   (par défaut, la durée du professeur), à partir du début de la plage ;
 - un créneau est retiré s'il chevauche une fermeture ou un rendez-vous actif,
-  s'il commence dans le passé ou au-delà de l'horizon de réservation.
+  s'il commence dans le passé ou au-delà de l'horizon de réservation ;
+- un créneau dont le début tombe dans une ouverture prioritaire est marqué « prioritaire » (motif, délai de
+  remplacement : core/services/priority.py) ; il reste proposé à tous ;
+- avec `include_replaceable`, un créneau prioritaire occupé par UN SEUL rendez-vous pris avec la réponse « Non », et
+  encore remplaçable, est aussi proposé, marqué `replaces` (le rendez-vous qu'un élève prioritaire peut remplacer).
+  Sans ce choix (réglage par défaut : rapports, aperçu de l'administration…), seuls les créneaux libres sont rendus.
 """
 
 import datetime as dt
@@ -13,12 +18,38 @@ from dataclasses import dataclass
 
 from core import timeutils
 from core.models import AvailabilityException, Booking, SiteSettings, WeeklyAvailability
+from core.services import priority
 
 
 @dataclass(frozen=True)
 class Slot:
     starts_at: dt.datetime
     ends_at: dt.datetime
+    # Créneau prioritaire : motif (jamais vide) et délai de remplacement de l'ouverture (None : pas de remplacement).
+    priority: bool = False
+    priority_reason: str = ""
+    replace_hours: int | None = None
+    # Créneau déjà réservé avec la réponse « Non », encore remplaçable par un élève prioritaire : identifiant de ce
+    # rendez-vous et dernier instant du remplacement. None pour un créneau libre.
+    replaces: int | None = None
+    replace_until: dt.datetime | None = None
+
+    @property
+    def is_replaceable(self):
+        return self.replaces is not None
+
+    @property
+    def priority_someone(self):
+        """« un élève qui prépare un examen » : à qui ce créneau prioritaire est d'abord proposé."""
+        return priority.someone(self.priority_reason)
+
+    @property
+    def priority_offered_to(self):
+        return priority.offered_to(self.priority_reason)
+
+    @property
+    def priority_question(self):
+        return priority.question(self.priority_reason)
 
     @property
     def duration(self):
@@ -52,14 +83,16 @@ def _by_day(intervals, first_day, last_day):
     plusieurs secondes de calcul par professeur). Un intervalle de plusieurs jours (fermeture d'une semaine,
     rendez-vous qui passe minuit) est rangé sous chacun de ses jours, bornés à la période demandée.
     Un jour de trop (intervalle qui finit pile à minuit) est sans effet : le chevauchement est toujours vérifié.
+    Chaque élément commence par (début, fin) ; il est rangé tel quel (il peut porter d'autres informations).
     """
     days = {}
     one_day = dt.timedelta(days=1)
-    for start, end in intervals:
+    for item in intervals:
+        start, end = item[0], item[1]
         day = max(timeutils.to_local(start).date(), first_day)
         last = min(timeutils.to_local(end).date(), last_day)
         while day <= last:
-            days.setdefault(day, []).append((start, end))
+            days.setdefault(day, []).append(item)
             day += one_day
     return days
 
@@ -74,11 +107,14 @@ def free_slots_by_day(
     exclude_booking_id=None,
     enforce_horizon=True,
     settings=None,
+    include_replaceable=False,
 ):
     """Créneaux libres de first_day à last_day inclus : {date: [Slot, …]}.
 
     Toutes les données nécessaires sont chargées en trois requêtes. Chaque créneau n'est comparé qu'aux fermetures
     et aux rendez-vous de SA journée (_by_day) : le temps de calcul suit le nombre de jours, pas son carré.
+    `include_replaceable` : ajoute les créneaux prioritaires déjà réservés avec « Non » et encore remplaçables
+    (Slot.replaces), à leur place dans la journée.
     """
     now = now or timeutils.now()
     duration = duration or teacher.default_duration
@@ -96,11 +132,12 @@ def free_slots_by_day(
             teacher=teacher, starts_at__lt=range_end, ends_at__gt=range_start
         )
     )
+    # Rendez-vous qui occupent leur créneau : ni annulés, ni demandes prioritaires à confirmer (Booking.CLAIM).
     busy = list(
         Booking.objects.filter(teacher=teacher, starts_at__lt=range_end, ends_at__gt=range_start)
-        .exclude(status=Booking.Status.CANCELLED)
+        .exclude(status__in=Booking.FREEING_STATUSES)
         .exclude(pk=exclude_booking_id)
-        .values_list("starts_at", "ends_at")
+        .values_list("starts_at", "ends_at", "pk", "priority_answer", "status", "anonymized_at")
     )
     closures = _by_day(
         [(e.starts_at, e.ends_at) for e in exceptions if e.kind == AvailabilityException.Kind.CLOSED],
@@ -109,6 +146,11 @@ def free_slots_by_day(
     )
     openings = _by_day(
         [(e.starts_at, e.ends_at) for e in exceptions if e.kind == AvailabilityException.Kind.OPEN],
+        first_day,
+        last_day,
+    )
+    priority_openings = _by_day(
+        [(e.starts_at, e.ends_at, e) for e in exceptions if e.kind == AvailabilityException.Kind.OPEN and e.priority],
         first_day,
         last_day,
     )
@@ -135,6 +177,7 @@ def free_slots_by_day(
 
         day_closures = closures.get(day, ())
         day_busy = busy.get(day, ())
+        day_priority = priority_openings.get(day, ())
         seen = set()
         slots = []
         if not (enforce_horizon and day > horizon_day):
@@ -151,17 +194,47 @@ def free_slots_by_day(
                         cursor not in seen
                         and cursor > now
                         and not any(_overlaps(cursor, candidate_end, s, e) for s, e in day_closures)
-                        and not any(_overlaps(cursor, candidate_end, s, e) for s, e in day_busy)
                     ):
-                        seen.add(cursor)
-                        # Même instant, exprimé en heure de Paris (affichage, adresses des créneaux).
-                        slots.append(Slot(timeutils.to_local(cursor), timeutils.to_local(candidate_end)))
+                        taken = [item for item in day_busy if _overlaps(cursor, candidate_end, item[0], item[1])]
+                        slot = _slot(cursor, candidate_end, day_priority, taken, now, include_replaceable)
+                        if slot is not None:
+                            seen.add(cursor)
+                            slots.append(slot)
                     cursor = candidate_end
         # Tri sur l'INSTANT (UTC) : entre deux heures du même fuseau, Python compare l'heure murale, et l'heure répétée
         # d'octobre mettait « 02:00 (+01:00) » avant « 02:30 (+02:00) ».
         result[day] = sorted(slots, key=lambda slot: slot.starts_at.astimezone(dt.timezone.utc))
         day += dt.timedelta(days=1)
     return result
+
+
+def _slot(start, end, day_priority, taken, now, include_replaceable):
+    """Créneau [start, end) (instants UTC) à proposer, ou None.
+
+    - libre (`taken` vide) : proposé, marqué prioritaire si son début tombe dans une ouverture prioritaire ;
+    - occupé : proposé seulement avec `include_replaceable`, s'il est prioritaire et que le SEUL rendez-vous qui
+      l'occupe a été pris avec la réponse « Non » et peut encore être remplacé (priority.is_replaceable).
+    """
+    opening = next((item[2] for item in day_priority if item[0] <= start < item[1]), None)
+    values = {}
+    if opening is not None:
+        values = {
+            "priority": True,
+            "priority_reason": priority.reason_text(opening.priority_reason),
+            "replace_hours": opening.replace_hours,
+        }
+    if taken:
+        if not (include_replaceable and opening is not None and len(taken) == 1):
+            return None
+        booking_start, _end, pk, answer, status, anonymized_at = taken[0]
+        if answer != priority.NO or status not in Booking.UPCOMING_STATUSES or anonymized_at is not None:
+            return None
+        deadline = priority.replace_deadline(booking_start, opening.replace_hours)
+        if deadline is None or now >= deadline:
+            return None
+        values.update(replaces=pk, replace_until=deadline)
+    # Même instant, exprimé en heure de Paris (affichage, adresses des créneaux).
+    return Slot(timeutils.to_local(start), timeutils.to_local(end), **values)
 
 
 def free_slots(teacher, day, **kwargs):

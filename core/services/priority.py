@@ -1,0 +1,264 @@
+"""Créneaux prioritaires : textes montrés aux familles, ouvertures concernées, remplacement d'un rendez-vous « Non ».
+
+Demande du propriétaire
+-----------------------
+Une ouverture ponctuelle peut être « prioritaire » (AvailabilityException.priority), par exemple pour les élèves qui
+préparent un examen. Ses créneaux restent visibles et réservables par TOUS : ils ont une autre présentation (couleur
+ET mention « Prioritaire ») et la famille répond à une question (« L'élève prépare-t-il un examen
+prochainement ? ») ; les deux réponses permettent de réserver. La réponse est gardée sur le rendez-vous
+(Booking.priority_answer) et montrée aux agents.
+
+Un rendez-vous pris avec la réponse « Non » peut être remplacé par celui d'un élève qui répond « Oui », jusqu'à une
+date limite réglée pour chaque ouverture (replace_hours : N heures avant le début de chaque rendez-vous ; vide : pas de
+remplacement). Au-delà, plus de remplacement. Un rendez-vous pris avec « Oui » n'est jamais remplacé, et un rendez-vous
+remplacé ne revient jamais tout seul.
+
+Ce module ne modifie rien : il calcule. Les écritures (remplacement, demande prioritaire à confirmer, nouveau créneau
+après un remplacement) sont dans core/services/booking.py, comme toute écriture de rendez-vous.
+
+Un créneau est « prioritaire » quand son DÉBUT tombe dans une ouverture prioritaire du professeur (même si un horaire
+hebdomadaire couvre aussi ce moment) : c'est la règle du calcul des créneaux (core/services/availability.py) et de
+l'affichage des rendez-vous.
+"""
+
+import datetime as dt
+from dataclasses import dataclass
+
+from core import timeutils
+from core.models import AvailabilityException, Booking
+
+# Motif proposé par défaut (modifiable pour chaque ouverture). Il complète la phrase « proposé en priorité aux … ».
+DEFAULT_REASON = "élèves qui préparent un examen"
+# Motifs d'annulation écrits dans le rendez-vous (vus par la famille et les agents).
+REPLACED_REASON = "Place prise par un élève prioritaire"
+CLAIM_FAILED_REASON = "Créneau plus disponible pour cette demande prioritaire"
+# Clés de l'historique (BookingEvent.changes) : « qui remplace qui ». Ce ne sont pas des clés sûres pour
+# l'anonymisation (notifications.services.SAFE_CHANGE_KEYS) : les références sont effacées avec le reste.
+REPLACED_BY_KEY = "remplacé_par"
+REPLACES_KEY = "remplace"
+CLAIM_FAILED_KEY = "demande_non_aboutie"
+
+YES = Booking.PriorityAnswer.YES
+NO = Booking.PriorityAnswer.NO
+ANSWERS = (YES, NO)
+
+
+# ---------------------------------------------------------------------------
+# Textes (une seule rédaction, reprise par les pages, les e-mails et les exports)
+# ---------------------------------------------------------------------------
+
+
+def reason_text(reason):
+    """Motif à afficher : celui de l'ouverture, ou le motif par défaut s'il est vide."""
+    return (reason or "").strip() or DEFAULT_REASON
+
+
+def is_default(reason):
+    return reason_text(reason) == DEFAULT_REASON
+
+
+def question(reason):
+    """Question posée à la famille (et à l'agent) sur un créneau prioritaire."""
+    if is_default(reason):
+        return "L'élève prépare-t-il un examen prochainement ?"
+    return f"L'élève fait-il partie des {reason_text(reason)} ?"
+
+
+def someone(reason):
+    """« un élève qui prépare un examen » (ou « un élève prioritaire (élèves en fin de cycle) »)."""
+    if is_default(reason):
+        return "un élève qui prépare un examen"
+    return f"un élève prioritaire ({reason_text(reason)})"
+
+
+def offered_to(reason):
+    """« Ce créneau est proposé en priorité aux élèves qui préparent un examen. »"""
+    return f"Ce créneau est proposé en priorité aux {reason_text(reason)}."
+
+
+def answer_label(answer):
+    """« Oui », « Non » ou « Non renseignée »."""
+    return {YES: "Oui", NO: "Non"}.get(answer, "Non renseignée")
+
+
+def deadline_text(moment):
+    """« mardi 10 novembre 2026 à 14:00 » (heure de Paris)."""
+    return f"{timeutils.format_day(timeutils.to_local(moment).date())} à {timeutils.format_time(moment)}"
+
+
+def hours_text(hours):
+    """« 1 heure », « 48 heures »."""
+    return "1 heure" if hours == 1 else f"{hours} heures"
+
+
+# ---------------------------------------------------------------------------
+# Ouvertures prioritaires et date limite de remplacement
+# ---------------------------------------------------------------------------
+
+
+def openings_between(teacher_ids, start, end):
+    """Ouvertures prioritaires des professeurs `teacher_ids` qui touchent [start, end), triées par début."""
+    return list(
+        AvailabilityException.objects.filter(
+            teacher_id__in=list(teacher_ids),
+            kind=AvailabilityException.Kind.OPEN,
+            priority=True,
+            starts_at__lt=end,
+            ends_at__gt=start,
+        ).order_by("starts_at", "pk")
+    )
+
+
+def opening_at(openings, teacher_id, moment):
+    """Ouverture prioritaire du professeur dont la plage contient l'instant `moment` (début du créneau), ou None."""
+    for opening in openings:
+        if opening.teacher_id == teacher_id and opening.starts_at <= moment < opening.ends_at:
+            return opening
+    return None
+
+
+def opening_for(teacher_id, moment):
+    """Ouverture prioritaire du professeur qui contient l'instant `moment` (une requête), ou None."""
+    return (
+        AvailabilityException.objects.filter(
+            teacher_id=teacher_id,
+            kind=AvailabilityException.Kind.OPEN,
+            priority=True,
+            starts_at__lte=moment,
+            ends_at__gt=moment,
+        )
+        .order_by("starts_at", "pk")
+        .first()
+    )
+
+
+def replace_deadline(starts_at, replace_hours):
+    """Dernier instant où un rendez-vous « Non » qui commence à `starts_at` peut être remplacé (None : jamais).
+
+    En heures réelles (UTC) : « 48 heures avant » reste exactement 48 heures, même un week-end de changement d'heure
+    (l'heure affichée peut alors différer d'une heure de celle du rendez-vous : c'est elle qui est écrite partout).
+    """
+    if replace_hours is None:
+        return None
+    utc = dt.timezone.utc
+    return (starts_at.astimezone(utc) - dt.timedelta(hours=replace_hours)).astimezone(timeutils.PARIS)
+
+
+def is_replaceable(booking, replace_hours, now):
+    """Vrai si ce rendez-vous peut encore être remplacé par celui d'un élève prioritaire.
+
+    `replace_hours` : réglage de l'ouverture prioritaire qui contient le rendez-vous (None : pas d'ouverture
+    prioritaire, ou pas de remplacement). Seul un rendez-vous à venir pris avec la réponse « Non » est remplaçable,
+    jusqu'à la date limite (exclue).
+    """
+    if booking.priority_answer != NO or booking.anonymized_at is not None:
+        return False
+    if booking.status not in Booking.UPCOMING_STATUSES:
+        return False
+    deadline = replace_deadline(booking.starts_at, replace_hours)
+    return deadline is not None and now < deadline
+
+
+@dataclass(frozen=True)
+class BookingPriority:
+    """Ce que les écrans disent d'un rendez-vous pris sur un créneau prioritaire."""
+
+    reason: str  # motif (jamais vide)
+    answer: str  # « yes », « no » ou ""
+    answer_label: str  # « Oui », « Non », « Non renseignée »
+    replaceable: bool
+    deadline: object = None  # date limite de remplacement, si le rendez-vous est encore remplaçable
+    still_priority: bool = True  # l'ouverture prioritaire existe encore
+
+    @property
+    def question(self):
+        return question(self.reason)
+
+    @property
+    def someone(self):
+        return someone(self.reason)
+
+    @property
+    def offered_to(self):
+        return offered_to(self.reason)
+
+    @property
+    def deadline_label(self):
+        return deadline_text(self.deadline) if self.deadline else ""
+
+
+def booking_priority(booking, opening, now):
+    """BookingPriority d'un rendez-vous, ou None s'il n'a pas été pris sur un créneau prioritaire.
+
+    `opening` : ouverture prioritaire qui contient aujourd'hui le rendez-vous (opening_at), ou None.
+    """
+    if not booking.priority_reason and opening is None:
+        return None
+    reason = reason_text(booking.priority_reason or (opening.priority_reason if opening else ""))
+    hours = opening.replace_hours if opening is not None else None
+    replaceable = is_replaceable(booking, hours, now)
+    return BookingPriority(
+        reason=reason,
+        answer=booking.priority_answer,
+        answer_label=answer_label(booking.priority_answer),
+        replaceable=replaceable,
+        deadline=replace_deadline(booking.starts_at, hours) if replaceable else None,
+        still_priority=opening is not None,
+    )
+
+
+def priority_of(booking, now=None):
+    """booking_priority d'un seul rendez-vous (une requête pour l'ouverture)."""
+    now = now or timeutils.now()
+    if booking.status == Booking.Status.CLAIM:
+        opening = opening_for(booking.teacher_id, booking.starts_at)
+    elif booking.priority_reason or booking.status in Booking.UPCOMING_STATUSES:
+        opening = opening_for(booking.teacher_id, booking.starts_at)
+    else:
+        opening = None
+    return booking_priority(booking, opening, now)
+
+
+def priorities_of(bookings, now=None):
+    """{identifiant du rendez-vous: BookingPriority} pour une liste de rendez-vous, en une requête."""
+    now = now or timeutils.now()
+    bookings = list(bookings)
+    if not bookings:
+        return {}
+    start = min(booking.starts_at for booking in bookings)
+    end = max(booking.ends_at for booking in bookings)
+    openings = openings_between({booking.teacher_id for booking in bookings}, start, end)
+    result = {}
+    for booking in bookings:
+        state = booking_priority(booking, opening_at(openings, booking.teacher_id, booking.starts_at), now)
+        if state is not None:
+            result[booking.pk] = state
+    return result
+
+
+def no_answer_warning(slot, now):
+    """Phrase qui prévient la famille, AVANT de valider, de ce que la réponse « Non » implique sur ce créneau.
+
+    Vide si un rendez-vous « Non » pris maintenant ne pourrait pas être remplacé (pas de remplacement pour cette
+    ouverture, ou date limite déjà passée).
+    """
+    deadline = replace_deadline(slot.starts_at, slot.replace_hours)
+    if deadline is None or now >= deadline:
+        return ""
+    return (
+        f"Si vous répondez « Non », {someone(slot.priority_reason)} pourra prendre votre place jusqu'au "
+        f"{deadline_text(deadline)}. Vous seriez alors prévenu par e-mail et pourriez choisir un autre créneau."
+    )
+
+
+def claim_failed(booking):
+    """Vrai si cette demande prioritaire a été annulée faute de place à sa confirmation."""
+    return booking.events.filter(action="cancelled", changes__has_key=CLAIM_FAILED_KEY).exists()
+
+
+def was_replaced(booking):
+    """Vrai si ce rendez-vous a été annulé parce qu'un élève prioritaire a pris sa place."""
+    return booking.status == Booking.Status.CANCELLED and (
+        booking.replaced_by_id is not None
+        or booking.events.filter(action="cancelled", changes__has_key=REPLACED_BY_KEY).exists()
+    )

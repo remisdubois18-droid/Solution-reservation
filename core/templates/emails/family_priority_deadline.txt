@@ -1,0 +1,11 @@
+Bonjour,
+
+{{ priority_offered_to }} Lors de la réservation du rendez-vous ci-dessous, la réponse à la question posée a été « Non ».
+
+La date limite a changé : {{ priority_someone }} peut désormais prendre la place de ce rendez-vous jusqu'au {{ new_deadline }}. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau. Après cette date, votre rendez-vous est assuré.
+
+{% include "emails/_details.txt" %}
+{% if link %}Pour consulter, déplacer ou annuler ce rendez-vous, utilisez votre lien personnel (ne le transmettez pas) :
+{{ link }}{% else %}Pour toute question, contactez le conservatoire{% if site.contact_phone %} au {{ site.contact_phone }}{% endif %}{% if site.contact_email %} ({{ site.contact_email }}){% endif %}.{% endif %}
+
+{% include "emails/_footer.txt" %}
