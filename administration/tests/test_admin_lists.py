@@ -5,9 +5,13 @@ sans effet). Supprimer ou renommer un instrument déjà utilisé ne modifie jama
 libellé, et l'ancien libellé reste connu de la liste, caché (« retiré »), pour l'anonymisation.
 """
 
+import datetime as dt
+
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
+from core import timeutils
 from core.models import Booking, Instrument, SchoolClass, SecurityEvent, StaffUser
 from core.tests.factories import make_booking, make_teacher, make_user, next_weekday
+from notifications import services as notifications
 from public.forms import BookingForm
 
 LISTS_ANCHOR = url("lists") + "#liste-instruments"
@@ -32,6 +36,18 @@ class ListPageTests(AdminTestCase):
         row = next(r for s in response.context["sections"] for r in s["rows"] if r["item"] == self.instrument)
         self.assertEqual(row["used"], 2)
         self.assertContains(response, url("list_item_delete", kind="instruments", pk=self.instrument.pk))
+
+    def test_un_instrument_ecrit_autrement_compte_pour_l_instrument_de_la_liste(self):
+        # Même comparaison que le formulaire des agents et l'anonymisation : sans majuscules, accents ni espaces.
+        flute = Instrument.objects.create(name="Flûte", position=2)
+        traversiere = Instrument.objects.create(name="Flûte traversière", position=3)
+        teacher = make_teacher()
+        for hour, label in enumerate(("Flûte", "flute", "FLUTE", "flute traversiere", "Flûte  Traversière")):
+            make_booking(teacher, next_weekday(1, hour=9 + hour), instrument=label)
+        response = self.client.get(url("lists"))
+        used = {r["item"].pk: r["used"] for s in response.context["sections"] for r in s["rows"]}
+        self.assertEqual((used[flute.pk], used[traversiere.pk], used[self.instrument.pk]), (3, 2, 0))
+        self.assertContains(response, "3 rendez-vous")
 
     def test_une_valeur_jamais_utilisee_peut_etre_supprimee(self):
         self.assertContains(
@@ -84,6 +100,21 @@ class ListAddTests(AdminTestCase):
         self.assertContains(response, 'id="error-summary"')
         self.assertEqual(Instrument.objects.count(), 1)
 
+    def test_doublon_ecrit_autrement_refuse_avec_l_ecriture_de_la_liste(self):
+        Instrument.objects.create(name="Flûte traversière", position=2)
+        for typed in ("Flute traversiere", "FLÛTE  TRAVERSIÈRE", "flûte traversière"):
+            with self.subTest(typed=typed):
+                response = self.add(typed)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(
+                    response,
+                    "Ce libellé existe déjà dans la liste, écrit «\u00a0Flûte traversière\u00a0»\u00a0: pour changer "
+                    "son écriture, choisissez «\u00a0Modifier\u00a0» sur sa ligne.",
+                )
+        response = self.add("Flûte traversière")
+        self.assertContains(response, "Ce libellé existe déjà dans la liste.")
+        self.assertEqual(Instrument.objects.count(), 2)
+
     def test_libelle_vide_ou_trop_long_refuse(self):
         for name in ("", "   ", "x" * 81):
             with self.subTest(name=name):
@@ -118,6 +149,16 @@ class ListAddTests(AdminTestCase):
         self.assertFalse(ocarina.retired)
         self.assertEqual(ocarina.position, 3)  # à la fin de la liste
         self.assertEqual(Instrument.objects.filter(name__iexact="ocarina").count(), 1)
+
+
+    def test_ajouter_un_instrument_retire_ecrit_autrement_le_remet_dans_la_liste(self):
+        flute = Instrument.objects.create(name="Flûte", position=1, active=False, retired=True)
+        Instrument.objects.create(name="flute", position=1, active=False, retired=True)  # doublon caché
+        response = self.add("Flute")
+        self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
+        flute.refresh_from_db()
+        self.assertEqual((flute.name, flute.active, flute.retired), ("Flute", True, False))
+        self.assertEqual(list(Instrument.objects.values_list("name", flat=True).order_by("pk")), ["Violon", "Flute"])
 
 
 class ListEditTests(AdminTestCase):
@@ -158,6 +199,18 @@ class ListEditTests(AdminTestCase):
         make_booking(teacher, next_weekday(1), instrument="Violon")
         make_booking(teacher, next_weekday(1, hour=15), instrument="violon")
         response = self.edit({"name": "Alto", "active": "on"})
+        # Écrit de deux façons : chacun garde le sien, les deux sont cités.
+        self.assertIn(
+            "«\u00a0Alto\u00a0» est enregistré. Les 2 rendez-vous déjà pris gardent leur libellé "
+            "(«\u00a0Violon\u00a0», «\u00a0violon\u00a0»)\u00a0: ils restent tels qu'ils ont été saisis.",
+            messages_of(response),
+        )
+
+    def test_renommer_une_valeur_utilisee_par_plusieurs_rendez_vous_ecrits_pareil(self):
+        teacher = make_teacher()
+        make_booking(teacher, next_weekday(1), instrument="Violon")
+        make_booking(teacher, next_weekday(1, hour=15), instrument="Violon")
+        response = self.edit({"name": "Alto", "active": "on"})
         self.assertIn(
             "«\u00a0Alto\u00a0» est enregistré. Les 2 rendez-vous déjà pris gardent l'ancien libellé "
             "«\u00a0Violon\u00a0»\u00a0: ils restent tels qu'ils ont été saisis.",
@@ -177,6 +230,75 @@ class ListEditTests(AdminTestCase):
         make_booking(teacher, next_weekday(1, hour=15), instrument="Violon")
         page = self.client.get(url("list_item_edit", kind="instruments", pk=self.instrument.pk))
         self.assertContains(page, "2 rendez-vous utilisent déjà cette valeur. Si vous la renommez, ils gardent")
+
+    def test_page_de_modification_compte_et_montre_les_ecritures_differentes(self):
+        teacher = make_teacher()
+        make_booking(teacher, next_weekday(1), instrument="violon")
+        page = self.client.get(url("list_item_edit", kind="instruments", pk=self.instrument.pk))
+        self.assertContains(page, "1 rendez-vous utilise déjà cette valeur.")
+        self.assertContains(page, "Libellé enregistré dans ce rendez-vous\u00a0: «\u00a0violon\u00a0».")
+        make_booking(teacher, next_weekday(1, hour=15), instrument="Violon")
+        make_booking(teacher, next_weekday(1, hour=16), instrument="VIOLON")
+        page = self.client.get(url("list_item_edit", kind="instruments", pk=self.instrument.pk))
+        self.assertContains(page, "3 rendez-vous utilisent déjà cette valeur.")
+        self.assertContains(
+            page,
+            "Libellés enregistrés dans ces rendez-vous\u00a0: «\u00a0VIOLON\u00a0», «\u00a0Violon\u00a0», "
+            "«\u00a0violon\u00a0».",
+        )
+
+    def test_page_de_modification_sans_ecriture_differente_ne_liste_pas_les_libelles(self):
+        make_booking(make_teacher(), next_weekday(1), instrument="Violon")
+        page = self.client.get(url("list_item_edit", kind="instruments", pk=self.instrument.pk))
+        self.assertNotContains(page, "Libellé enregistré")
+
+    def test_renommer_une_valeur_utilisee_seulement_ecrite_autrement_garde_l_ancien_libelle(self):
+        flute = Instrument.objects.create(name="Flûte", position=2)
+        booking = make_booking(make_teacher(), next_weekday(1), instrument="flute")
+        version = booking.version
+        response = self.edit({"name": "Flûte traversière", "active": "on"}, pk=flute.pk)
+        self.assertIn(
+            "«\u00a0Flûte traversière\u00a0» est enregistré. Le rendez-vous déjà pris garde son libellé "
+            "«\u00a0flute\u00a0»\u00a0: il reste tel qu'il a été saisi.",
+            messages_of(response),
+        )
+        booking.refresh_from_db()
+        self.assertEqual((booking.instrument, booking.version), ("flute", version))
+        # L'ancien libellé « Flûte » reste connu (caché) : il couvre « flute » à l'anonymisation.
+        self.assertTrue(Instrument.objects.get(name="Flûte").retired)
+
+    def test_changer_seulement_les_accents_ne_garde_pas_de_copie(self):
+        flute = Instrument.objects.create(name="Flute", position=2)
+        make_booking(make_teacher(), next_weekday(1), instrument="Flute")
+        self.edit({"name": "Flûte", "active": "on"}, pk=flute.pk)
+        self.assertEqual(list(Instrument.objects.values_list("name", flat=True).order_by("pk")), ["Violon", "Flûte"])
+
+    def test_prendre_le_libelle_d_un_instrument_retire_ecrit_autrement_le_remplace(self):
+        Instrument.objects.create(name="flute", position=5, active=False, retired=True)
+        response = self.edit({"name": "Flûte", "active": "on"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(list(Instrument.objects.values_list("name", "retired")), [("Flûte", False)])
+
+    def test_nom_deja_pris_par_une_autre_valeur_ecrite_autrement(self):
+        Instrument.objects.create(name="Flûte", position=2)
+        response = self.edit({"name": "flute", "active": "on"})
+        self.assertContains(response, "Ce libellé existe déjà dans la liste, écrit «\u00a0Flûte\u00a0»")
+        self.instrument.refresh_from_db()
+        self.assertEqual(self.instrument.name, "Violon")
+
+    def test_doublon_d_une_ancienne_version_reste_modifiable(self):
+        # « Flute » et « Flûte » ajoutés avant que la comparaison tienne compte des accents : chacun reste modifiable
+        # (désactiver, changer la casse), sans devenir exactement l'autre.
+        old = Instrument.objects.create(name="Flute", position=2)
+        Instrument.objects.create(name="Flûte", position=3)
+        self.assertEqual(self.edit({"name": "Flute"}, pk=old.pk).status_code, 302)
+        old.refresh_from_db()
+        self.assertFalse(old.active)
+        self.assertEqual(self.edit({"name": "FLUTE", "active": "on"}, pk=old.pk).status_code, 302)
+        response = self.edit({"name": "flûte", "active": "on"}, pk=old.pk)
+        self.assertContains(response, "Ce libellé existe déjà dans la liste, écrit «\u00a0Flûte\u00a0»")
+        old.refresh_from_db()
+        self.assertEqual(old.name, "FLUTE")
 
     def test_changer_seulement_la_casse_ne_garde_pas_de_copie(self):
         make_booking(make_teacher(), next_weekday(1), instrument="Violon")
@@ -289,16 +411,18 @@ class ListToggleOrderDeleteTests(AdminTestCase):
         past = make_booking(teacher, next_weekday(1), instrument="Piano", status=Booking.Status.ATTENDED)
         upcoming = make_booking(teacher, next_weekday(2), instrument="piano")
         page = self.client.get(url("list_item_delete", kind="instruments", pk=self.piano.pk))
+        # « piano » est le même instrument écrit autrement : compté, et chacun garde son libellé.
         self.assertContains(
             page,
-            "2 rendez-vous utilisent «\u00a0Piano\u00a0». Ils gardent ce libellé, dans leur fiche, les rapports et "
-            "les exports. L&#x27;instrument ne sera plus proposé aux familles ni aux agents.",
+            "2 rendez-vous utilisent «\u00a0Piano\u00a0». Ils gardent leur libellé, dans leur fiche, les rapports "
+            "et les exports. L&#x27;instrument ne sera plus proposé aux familles ni aux agents.",
         )
+        self.assertContains(page, "Libellés enregistrés dans ces rendez-vous\u00a0: «\u00a0Piano\u00a0», «\u00a0piano\u00a0».")
         self.assertContains(page, "Désactiver")
         response = self.client.post(url("list_item_delete", kind="instruments", pk=self.piano.pk))
         self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
         self.assertIn(
-            "«\u00a0Piano\u00a0» est supprimé de la liste. Les 2 rendez-vous qui l'utilisent gardent ce libellé. "
+            "«\u00a0Piano\u00a0» est supprimé de la liste. Les 2 rendez-vous qui l'utilisent gardent leur libellé. "
             "Pour le proposer de nouveau, ajoutez-le à la liste.",
             messages_of(response),
         )
@@ -336,6 +460,41 @@ class ListToggleOrderDeleteTests(AdminTestCase):
         )
         booking.refresh_from_db()
         self.assertEqual(booking.instrument, "Piano")
+
+    def test_suppression_d_un_instrument_utilise_seulement_ecrit_autrement(self):
+        # Le seul rendez-vous écrit « flute » : « Flûte » est bien utilisé, il est retiré (pas effacé) de la liste.
+        flute = Instrument.objects.create(name="Flûte", position=4)
+        booking = make_booking(make_teacher(), next_weekday(1), instrument="flute")
+        page = self.client.get(url("list_item_delete", kind="instruments", pk=flute.pk))
+        self.assertContains(
+            page,
+            "1 rendez-vous utilise «\u00a0Flûte\u00a0». Il garde son libellé, dans sa fiche, les rapports et les "
+            "exports.",
+        )
+        self.assertContains(page, "Libellé enregistré dans ce rendez-vous\u00a0: «\u00a0flute\u00a0».")
+        self.assertNotContains(page, "Aucun rendez-vous")
+        self.assertNotContains(page, "irréversible")
+        response = self.client.post(url("list_item_delete", kind="instruments", pk=flute.pk))
+        self.assertIn(
+            "«\u00a0Flûte\u00a0» est supprimé de la liste. Le rendez-vous qui l'utilise garde son libellé. "
+            "Pour le proposer de nouveau, ajoutez-le à la liste.",
+            messages_of(response),
+        )
+        flute.refresh_from_db()
+        self.assertEqual((flute.active, flute.retired), (False, True))
+        booking.refresh_from_db()
+        self.assertEqual(booking.instrument, "flute")
+        self.assertEqual(SecurityEvent.objects.get(kind="admin_list_item_deleted").detail["used"], 1)
+
+    def test_instrument_ecrit_autrement_et_supprime_reste_aux_statistiques_a_l_anonymisation(self):
+        flute = Instrument.objects.create(name="Flûte", position=4)
+        start = timeutils.aware(dt.date(2025, 1, 7), dt.time(10, 0))
+        booking = make_booking(make_teacher(), start, instrument="flute", status=Booking.Status.ATTENDED)
+        self.client.post(url("list_item_delete", kind="instruments", pk=flute.pk))
+        notifications.purge_old_data(now=start + dt.timedelta(days=400))  # au-delà de la durée de conservation
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.anonymized_at)
+        self.assertEqual(booking.instrument, "flute")
 
     def test_un_libelle_avec_des_accolades_s_affiche_tel_quel(self):
         odd = Instrument.objects.create(name="Cor {anglais}", position=4)

@@ -12,6 +12,10 @@ Supprimer un instrument :
   statistiques qu'un instrument connu de la liste (notifications.services._anonymize_booking). Ajouter de nouveau le
   même libellé le remet dans la liste.
 Renommer un instrument utilisé garde, de la même façon, son ancien libellé dans une ligne retirée.
+
+Un libellé écrit autrement (« flute » pour « Flûte » : majuscules, accents, espaces) est le même instrument, ici
+comme partout (core.instruments.comparable_label) : il compte dans le nombre de rendez-vous de « Flûte », empêche
+d'ajouter « Flute » en double, et la ligne cachée « Flûte » le garde à l'anonymisation.
 """
 
 import functools
@@ -34,6 +38,7 @@ from administration.common import (
 )
 from administration.decorators import administrator_required
 from administration.forms_admin import ListItemForm
+from core.instruments import comparable_label, same_label
 from core.models import (
     Booking,
     Instrument,
@@ -103,14 +108,57 @@ def shown_items(config):
     return config["model"].objects.filter(retired=False)
 
 
-def usage_counts(config):
-    """{libellé en minuscules: nombre de rendez-vous} pour une liste (le rendez-vous garde le libellé en texte)."""
+def _labels_in_use(config):
+    """[(libellé tel qu'enregistré dans les rendez-vous, nombre de rendez-vous)] pour une liste."""
     field = config["booking_field"]
+    rows = Booking.objects.exclude(**{field: ""}).values(field).annotate(total=Count("id")).order_by()
+    return [(row[field], row["total"]) for row in rows]
+
+
+def usage_counts(config):
+    """{forme comparable du libellé: nombre de rendez-vous} pour une liste (le rendez-vous garde le libellé en texte).
+
+    Même comparaison que partout ailleurs (core.instruments.comparable_label) : un rendez-vous « flute » compte pour
+    l'instrument « Flûte ». Lire le nombre d'une valeur avec `counts.get(comparable_label(nom), 0)`.
+    """
     counts = {}
-    for row in Booking.objects.exclude(**{field: ""}).values(field).annotate(total=Count("id")).order_by():
-        key = row[field].lower()
-        counts[key] = counts.get(key, 0) + row["total"]
+    for label, total in _labels_in_use(config):
+        key = comparable_label(label)
+        counts[key] = counts.get(key, 0) + total
     return counts
+
+
+def usage_of(config, name):
+    """(nombre de rendez-vous, libellés enregistrés) d'une valeur : « flute » compte pour « Flûte ».
+
+    Les libellés (triés, sans doublon) servent à dire à l'administrateur comment les rendez-vous l'écrivent quand
+    ce n'est pas exactement le libellé de la liste.
+    """
+    key = comparable_label(name)
+    total, labels = 0, set()
+    for label, count in _labels_in_use(config):
+        if comparable_label(label) == key:
+            total += count
+            labels.add(label)
+    return total, sorted(labels, key=lambda label: (comparable_label(label), label))
+
+
+def other_spellings(name, labels):
+    """Vrai si un rendez-vous écrit la valeur autrement que la liste (« flute » pour « Flûte »)."""
+    return any(label != name for label in labels)
+
+
+def quoted(labels):
+    return ", ".join(f"«\u00a0{label}\u00a0»" for label in labels)
+
+
+def spellings_note(used, labels):
+    """Phrase qui donne les libellés enregistrés dans les rendez-vous (quand l'un d'eux s'écrit autrement)."""
+    if len(labels) == 1:
+        start = "Libellé enregistré dans ce rendez-vous" if used == 1 else "Libellé enregistré dans ces rendez-vous"
+    else:
+        start = "Libellés enregistrés dans ces rendez-vous"
+    return f"{start}\u00a0: {quoted(labels)}."
 
 
 def lists_url(kind):
@@ -124,7 +172,7 @@ def _next_position(model):
 
 def _put_back(model, retired, name):
     """Remet dans la liste un instrument retiré (même libellé), sous le libellé saisi, à la fin de la liste."""
-    duplicates = model.objects.filter(name__iexact=name, retired=True).exclude(pk=retired.pk)
+    duplicates = same_label(model.objects.filter(retired=True).exclude(pk=retired.pk), name)
     duplicates.delete()  # lignes cachées en double : le libellé remis dans la liste les couvre (même comparaison)
     retired.name, retired.active, retired.retired = name, True, False
     retired.position = _next_position(model)
@@ -177,7 +225,7 @@ def lists(request):
                 "rows": [
                     {
                         "item": item,
-                        "used": counts.get(item.name.lower(), 0),
+                        "used": counts.get(comparable_label(item.name), 0),
                         "is_first": index == 0,
                         "is_last": index == len(items) - 1,
                     }
@@ -197,6 +245,20 @@ def lists(request):
     )
 
 
+def renamed_note(old_name, used, labels):
+    """Suite du message après le renommage d'une valeur utilisée : les rendez-vous gardent le libellé enregistré."""
+    if other_spellings(old_name, labels):  # « flute » pour « Flûte » : chacun garde SON libellé
+        singular = f"Le rendez-vous déjà pris garde son libellé {quoted(labels)}"
+        plural = f"Les {used} rendez-vous déjà pris gardent leur libellé ({quoted(labels)})"
+    else:
+        old_label = f"«\u00a0{old_name}\u00a0»"
+        singular = f"Le rendez-vous déjà pris garde l'ancien libellé {old_label}"
+        plural = f"Les {used} rendez-vous déjà pris gardent l'ancien libellé {old_label}"
+    if used == 1:  # accord selon le nombre
+        return f" {singular}\u00a0: il reste tel qu'il a été saisi."
+    return f" {plural}\u00a0: ils restent tels qu'ils ont été saisis."
+
+
 @administrator_required
 @require_http_methods(["GET", "POST"])
 @known_list
@@ -205,7 +267,7 @@ def list_item_edit(request, kind, pk):
     item = get_object_or_404(shown_items(config), pk=pk)  # affichage
     editable = config["model"].objects.get(pk=pk)
     form = ListItemForm(posted_data(request), model=config["model"], instance=editable)
-    used = usage_counts(config).get(item.name.lower(), 0)
+    used, labels = usage_of(config, item.name)
     if request.method == "POST" and form.is_valid():
         new_name, new_active = form.cleaned_data["name"], form.cleaned_data["active"]
         changes = {}
@@ -218,14 +280,14 @@ def list_item_edit(request, kind, pk):
             with transaction.atomic():
                 if "name" in changes:
                     # Lignes retirées qui portent le nouveau libellé : il les couvre désormais (même comparaison).
-                    model.objects.filter(name__iexact=new_name, retired=True).exclude(pk=pk).delete()
+                    same_label(model.objects.filter(retired=True).exclude(pk=pk), new_name).delete()
                 editable.name, editable.active = new_name, new_active
                 editable.save(update_fields=["name", "active"])
                 keep_old_name = (
                     "name" in changes
                     and used
-                    and item.name.lower() != new_name.lower()
-                    and not model.objects.filter(name__iexact=item.name).exists()
+                    and comparable_label(item.name) != comparable_label(new_name)
+                    and not same_label(model.objects.exclude(pk=pk), item.name).exists()
                 )
                 if keep_old_name:
                     # Les rendez-vous gardent l'ancien libellé : il reste connu de la liste, caché (anonymisation).
@@ -233,17 +295,7 @@ def list_item_edit(request, kind, pk):
             log(request, "admin_list_item_updated", list=kind, item=item.pk, changes=changes)
             text = f"«\u00a0{new_name}\u00a0» est enregistré."
             if "name" in changes and used:
-                old_label = f"«\u00a0{item.name}\u00a0»"
-                if used == 1:  # accord selon le nombre
-                    text += (
-                        f" Le rendez-vous déjà pris garde l'ancien libellé {old_label}\u00a0: il reste tel qu'il a "
-                        "été saisi."
-                    )
-                else:
-                    text += (
-                        f" Les {used} rendez-vous déjà pris gardent l'ancien libellé {old_label}\u00a0: ils restent "
-                        "tels qu'ils ont été saisis."
-                    )
+                text += renamed_note(item.name, used, labels)
             messages.success(request, text)
         else:
             messages.info(request, "Aucune modification à enregistrer.")
@@ -258,6 +310,7 @@ def list_item_edit(request, kind, pk):
         config=config,
         kind=kind,
         used=used,
+        spellings=spellings_note(used, labels) if other_spellings(item.name, labels) else "",
     )
 
 
@@ -298,12 +351,12 @@ def list_item_delete(request, kind, pk):
     """Suppression d'une valeur. Jamais utilisée : supprimée. Utilisée : retirée de la liste (voir l'en-tête)."""
     config = list_config(kind)
     item = get_object_or_404(shown_items(config), pk=pk)
-    used = usage_counts(config).get(item.name.lower(), 0)
+    used, labels = usage_of(config, item.name)
     if request.method == "POST":
         name = item.name
         with transaction.atomic():
             locked = get_object_or_404(shown_items(config).select_for_update(), pk=pk)
-            used = usage_counts(config).get(locked.name.lower(), 0)
+            used, labels = usage_of(config, locked.name)
             if used:
                 locked.active, locked.retired = False, True
                 locked.save(update_fields=["active", "retired"])
@@ -312,24 +365,30 @@ def list_item_delete(request, kind, pk):
         log(request, "admin_list_item_deleted", list=kind, item=name, used=used)
         text = f"«\u00a0{name}\u00a0» est supprimé de la liste."
         if used:
+            exact = not other_spellings(name, labels)
             if used == 1:  # accord selon le nombre
-                text += " Le rendez-vous qui l'utilise garde ce libellé."
+                text += f" Le rendez-vous qui l'utilise garde {'ce' if exact else 'son'} libellé."
             else:
-                text += f" Les {used} rendez-vous qui l'utilisent gardent ce libellé."
+                text += f" Les {used} rendez-vous qui l'utilisent gardent {'ce' if exact else 'leur'} libellé."
             text += " Pour le proposer de nouveau, ajoutez-le à la liste."
         messages.success(request, text)
         return redirect(lists_url(kind))
     if used:
         label = f"«\u00a0{item.name}\u00a0»"
+        exact = not other_spellings(item.name, labels)
         if used == 1:  # accord selon le nombre
-            lead = f"1 rendez-vous utilise {label}. Il garde ce libellé, dans sa fiche, les rapports et les exports."
+            lead = (
+                f"1 rendez-vous utilise {label}. Il garde {'ce' if exact else 'son'} libellé, dans sa fiche, les "
+                "rapports et les exports."
+            )
         else:
             lead = (
-                f"{used} rendez-vous utilisent {label}. Ils gardent ce libellé, dans leur fiche, les rapports et "
-                "les exports."
+                f"{used} rendez-vous utilisent {label}. Ils gardent {'ce' if exact else 'leur'} libellé, dans leur "
+                "fiche, les rapports et les exports."
             )
         lead += " L'instrument ne sera plus proposé aux familles ni aux agents."
-        points = [
+        points = [] if exact else [spellings_note(used, labels)]
+        points += [
             "Pour le retirer seulement pour un temps, choisissez plutôt «\u00a0Désactiver\u00a0» dans la liste.",
             "Pour le proposer de nouveau plus tard, ajoutez-le à la liste avec le même libellé.",
         ]

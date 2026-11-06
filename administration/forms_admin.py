@@ -20,6 +20,7 @@ from django.utils.html import format_html
 
 from accounts import services as account_services
 from core.forms import AccessibleFormMixin
+from core.instruments import comparable_label, same_label
 from core.models import OutboundEmail, SecurityEvent, SiteSettings, StaffUser, Teacher
 from core.services import mail as mail_service
 
@@ -941,22 +942,39 @@ class ListItemForm(AccessibleFormMixin, forms.Form):
             self.initial.setdefault("active", instance.active)
 
     def clean_name(self):
+        """Libellé sans espaces en trop, refusé s'il est déjà dans la liste, même écrit autrement.
+
+        Même comparaison que partout (core.instruments.comparable_label) : « Flute » est refusé à côté de « Flûte ».
+        Changer seulement l'écriture d'une valeur (« Flute » → « FLUTE ») reste permis même si une autre ligne s'écrit
+        presque pareil (« Flûte », doublon laissé par une ancienne version) : ce n'est pas un nouveau doublon. Seul
+        le même libellé à la casse près est alors refusé, comme avant.
+        """
         name = " ".join(self.cleaned_data["name"].split())
         if not name:
             raise ValidationError("Indiquez un libellé.")
-        same = self.model.objects.filter(name__iexact=name)
+        others = self.model.objects.filter(retired=False)
         if self.instance is not None:
-            same = same.exclude(pk=self.instance.pk)
-        if same.filter(retired=False).exists():
+            others = others.exclude(pk=self.instance.pk)
+        if self.instance is not None and comparable_label(name) == comparable_label(self.instance.name):
+            candidates = others.filter(name__iexact=name)
+        else:
+            candidates = same_label(others, name)
+        same = candidates.order_by("position", "pk").first()
+        if same is None:
+            return name
+        if same.name == name:
             raise ValidationError("Ce libellé existe déjà dans la liste.")
-        return name
+        raise ValidationError(
+            f"Ce libellé existe déjà dans la liste, écrit «\u00a0{same.name}\u00a0»\u00a0: pour changer son "
+            "écriture, choisissez «\u00a0Modifier\u00a0» sur sa ligne."
+        )
 
     def retired_match(self):
-        """Instrument retiré de la liste qui porte déjà ce libellé (sans tenir compte des majuscules), ou None."""
-        same = self.model.objects.filter(name__iexact=self.cleaned_data["name"], retired=True)
+        """Instrument retiré de la liste qui porte déjà ce libellé (même écrit autrement), ou None."""
+        same = self.model.objects.filter(retired=True)
         if self.instance is not None:
             same = same.exclude(pk=self.instance.pk)
-        return same.order_by("pk").first()
+        return same_label(same, self.cleaned_data["name"]).order_by("pk").first()
 
 
 # ---------------------------------------------------------------------------

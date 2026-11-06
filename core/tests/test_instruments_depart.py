@@ -58,6 +58,18 @@ class DefaultListTests(TestCase):
         for text in ("Flûte traversière", "ÉCOLE  d'Art", "Cor"):
             self.assertEqual(MIGRATION.comparable(text), same(text))
 
+    def test_meme_libelle_ecrit_autrement_retrouve_dans_une_liste(self):
+        # Comparaison commune à la page Instruments, au formulaire des agents et à l'anonymisation.
+        flute = Instrument.objects.create(name="Flûte", position=1)
+        Instrument.objects.create(name="Flûte traversière", position=2)
+        retired = Instrument.objects.create(name="Violon", position=3, active=False, retired=True)
+        self.assertEqual(list(instruments.same_label(Instrument.objects.all(), "  FLUTE ")), [flute])
+        self.assertEqual(list(instruments.same_label(Instrument.objects.all(), "violon")), [retired])
+        self.assertFalse(instruments.same_label(Instrument.objects.filter(retired=False), "violon").exists())
+        self.assertTrue(instruments.has_label(Instrument.objects.all(), "flute traversiere"))
+        self.assertFalse(instruments.has_label(Instrument.objects.all(), "Flûtiste"))
+        self.assertFalse(instruments.has_label(Instrument.objects.all(), ""))
+
     def test_liste_vide_les_seize_instruments_dans_l_ordre(self):
         added = instruments.add_default_instruments(Instrument)
         self.assertEqual(added, EXPECTED)

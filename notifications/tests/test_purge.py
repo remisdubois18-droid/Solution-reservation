@@ -201,6 +201,27 @@ class AnonymizationTests(PurgeTestCase):
             self.assertIsNotNone(booking.anonymized_at)
             self.assertEqual(booking.instrument, expected)
 
+    def test_instrument_ecrit_autrement_que_la_liste_garde_aux_statistiques(self):
+        # Même comparaison que la page Instruments et le formulaire des agents : majuscules, accents et espaces ne
+        # comptent pas. Le libellé gardé est celui du rendez-vous, tel qu'il a été saisi.
+        Instrument.objects.create(name="Flûte")
+        Instrument.objects.create(name="Flûte traversière", active=False, retired=True)  # supprimé depuis
+        SchoolClass.objects.create(name="Cycle 1")
+        flute = self.ended(13, instrument="flute", class_name="cycle  1")
+        capitales = self.ended(14, instrument="FLÛTE", class_name="")
+        traversiere = self.ended(15, instrument="flute  traversiere", class_name="CYCLE 1")
+        libre = self.ended(16, instrument="Flûtiste du dimanche", class_name="Cycle 1 bis")
+        services.purge_old_data(now=NOW)
+        for booking, instrument, class_name in (
+            (flute, "flute", "cycle  1"),
+            (capitales, "FLÛTE", ""),
+            (traversiere, "flute  traversiere", "CYCLE 1"),
+            (libre, services.UNKNOWN_VALUE, ""),
+        ):
+            booking.refresh_from_db()
+            self.assertIsNotNone(booking.anonymized_at)
+            self.assertEqual((booking.instrument, booking.class_name), (instrument, class_name))
+
     def test_seuls_les_rendez_vous_assez_anciens_sont_anonymises(self):
         old = self.ended(13)
         recent = self.ended(11)

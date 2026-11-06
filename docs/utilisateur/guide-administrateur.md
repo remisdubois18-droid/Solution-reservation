@@ -100,12 +100,18 @@ nouveaux sont ajoutés à la fin. Relisez donc la liste une fois :
 - supprimez les doublons (par exemple « Flûte » à côté de « Flûte traversière ») ;
 - remettez l'ordre voulu avec **« Monter »** et **« Descendre »**.
 
-- **Ajouter** : saisissez le libellé (« Guitare ») sous la liste, puis **« Ajouter »**. Il apparaît à la fin.
+- **Ajouter** : saisissez le libellé (« Guitare ») sous la liste, puis **« Ajouter »**. Il apparaît à la fin. Un
+  instrument déjà dans la liste n'est pas accepté une seconde fois, même écrit autrement (« Flute » à côté de
+  « Flûte ») : pour changer son écriture, utilisez **« Modifier »** sur sa ligne.
 - **Monter / Descendre** : change l'ordre d'affichage dans la liste déroulante.
 - **Modifier** : corrige le libellé. Les rendez-vous déjà pris gardent l'ancien libellé.
 - **Désactiver** : retire l'instrument du formulaire pour un temps (**« Réactiver »** le remet).
 - **Supprimer** : retire l'instrument de la liste. S'il est déjà utilisé, les rendez-vous qui l'ont gardent leur
   libellé (fiche, rapports, exports) ; pour le proposer de nouveau, ajoutez-le avec le même libellé.
+
+La colonne « Utilisation » compte aussi les rendez-vous où l'instrument est écrit autrement, par exemple saisi
+librement autrefois sans accent ni majuscule (« flute » compte pour « Flûte ») : c'est le même instrument. Les pages
+« Modifier » et « Supprimer » donnent alors les libellés tels qu'ils sont enregistrés dans ces rendez-vous.
 
 Les rendez-vous ne changent jamais quand vous modifiez la liste. Si vous désactivez ou supprimez tous les
 instruments, le champ redevient une zone de texte libre (la réservation reste possible).
@@ -886,7 +892,7 @@ l'habilitation « Toutes les coordonnées » (rubrique **Données personnelles (
    consultables depuis la même rubrique (« Demandes traitées »).
 
 Ce qui est effacé : nom, prénom, e-mail, téléphone et motif d'annulation sont remplacés ; l'instrument (et la classe
-d'un ancien rendez-vous) n'est conservé que s'il figure dans la liste ; l'historique, les liens personnels et les e-mails liés
+d'un ancien rendez-vous) n'est conservé que s'il figure dans la liste, même écrit autrement (« flute » pour « Flûte ») ; l'historique, les liens personnels et les e-mails liés
 sont nettoyés. Les **statistiques anonymes** restent.
 
 Les **sauvegardes** déjà faites contiennent encore les données jusqu'à leur expiration (au plus 35 jours ; copie

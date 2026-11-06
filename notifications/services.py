@@ -37,6 +37,7 @@ from django.db import connection, transaction
 from django.db.models import F, Max, Q
 
 from core import access_log, timeutils
+from core.instruments import has_label
 from core.models import (
     BlockedEmail,
     Booking,
@@ -992,9 +993,12 @@ def _anonymize_booking(booking, report, now, retention_months):
     booking.phone = ""
     # Instrument et classe sont conservés pour les statistiques SEULEMENT s'ils figurent dans les listes
     # officielles : en saisie libre (listes vides), la famille a pu écrire n'importe quoi (un nom, une situation).
-    if not Instrument.objects.filter(name__iexact=booking.instrument).exists():
+    # Même comparaison que partout (core.instruments.comparable_label) : « flute » est gardé si la liste a « Flûte »,
+    # y compris un instrument retiré de la liste (supprimé ou renommé depuis). Le libellé gardé est celui du
+    # rendez-vous, tel qu'il a été saisi.
+    if not has_label(Instrument.objects.all(), booking.instrument):
         booking.instrument = UNKNOWN_VALUE
-    if booking.class_name and not SchoolClass.objects.filter(name__iexact=booking.class_name).exists():
+    if booking.class_name and not has_label(SchoolClass.objects.all(), booking.class_name):
         booking.class_name = ""
     # Le motif d'annulation est un texte libre saisi par un agent : il peut citer l'élève ou sa situation.
     booking.cancellation_reason = ""

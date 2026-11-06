@@ -5,6 +5,8 @@ migration core 0018 (qui en garde sa propre copie : une migration ne doit pas ch
 l'administrateur la modifie librement (Administration → Instruments). `seed_demo` l'utilise aussi, pour que la
 démonstration ressemble à une vraie installation. core/tests/test_instruments_depart.py vérifie que les deux copies
 sont identiques.
+
+`comparable_label` est LA comparaison des libellés d'instruments, partout dans le site (voir `same_label`).
 """
 
 import unicodedata
@@ -38,6 +40,26 @@ def comparable_label(text):
     decomposed = unicodedata.normalize("NFKD", str(text))
     without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
     return " ".join(without_accents.casefold().split())
+
+
+# Une seule comparaison partout : deux libellés de même forme `comparable_label` sont le même instrument pour le site.
+# Utilisée par la liste de départ (ci-dessous), la page Administration → Instruments (doublon refusé, nombre de
+# rendez-vous, instrument retiré remis dans la liste, ancien libellé gardé au renommage), le formulaire « Modifier »
+# des agents (staff.forms._list_choices) et l'anonymisation (notifications.services._anonymize_booking). Les listes
+# sont courtes : la comparaison se fait en Python, sans extension de la base (unaccent).
+
+
+def same_label(queryset, label):
+    """Les lignes de `queryset` (champ `name`) dont le libellé est le même que `label` : « flute » pour « Flûte »."""
+    key = comparable_label(label)
+    ids = [pk for pk, name in queryset.values_list("pk", "name") if comparable_label(name) == key]
+    return queryset.filter(pk__in=ids)
+
+
+def has_label(queryset, label):
+    """Vrai si une ligne de `queryset` (champ `name`) a le même libellé que `label`, écrit autrement ou non."""
+    key = comparable_label(label)
+    return any(comparable_label(name) == key for name in queryset.values_list("name", flat=True))
 
 
 def add_default_instruments(instrument_model):

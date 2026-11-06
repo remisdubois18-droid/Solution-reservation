@@ -188,8 +188,9 @@ def _list_choices(model, current, blank_label):
     La valeur actuelle du rendez-vous est toujours proposée, telle qu'elle est enregistrée, même si elle n'est pas
     dans la liste : l'agent corrige les autres champs sans être obligé de changer l'instrument.
     - Écrite autrement qu'une valeur de la liste (« piano » saisi librement, « Piano » dans la liste ; même comparaison
-      que la liste de départ, sans majuscules ni accents) : c'est le même instrument. Elle prend la place de cette
-      valeur dans la liste, sans mention ni option en double, et reste enregistrée telle quelle.
+      que partout, core.instruments.comparable_label : sans majuscules ni accents) : c'est le même instrument, compté
+      sous « Piano » par la page Instruments et gardé à l'anonymisation. Elle prend la place de cette valeur dans la
+      liste, sans mention ni option en double, et reste enregistrée telle quelle.
     - Absente de la liste (« ocarina » saisi librement avant la liste, valeur désactivée ou supprimée depuis) : elle est
       ajoutée à la fin, marquée « (hors liste) » pour que l'agent le voie.
     """

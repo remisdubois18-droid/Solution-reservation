@@ -148,19 +148,31 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   rendez-vous garde le **libellé en texte** (`Booking.instrument`) : renommer, désactiver ou supprimer un instrument ne
   touche jamais aux rendez-vous. Dans le formulaire des agents, l'instrument actuel d'un rendez-vous hors de la liste
   (« ocarina » saisi librement autrefois) reste proposé, marqué « (hors liste) » (`staff.forms.OUTSIDE_LIST_SUFFIX`).
-  Écrit autrement qu'un instrument de la liste (« piano » pour « Piano », même comparaison `comparable_label` que la
-  liste de départ), il n'est pas « hors liste » : il prend la place de cet instrument dans la liste déroulante, tel
-  qu'il est enregistré, sans option en double (`staff.forms._list_choices`), et n'est pas réécrit à l'enregistrement.
+  Écrit autrement qu'un instrument de la liste (« piano » pour « Piano »), il n'est pas « hors liste » : il prend la
+  place de cet instrument dans la liste déroulante, tel qu'il est enregistré, sans option en double
+  (`staff.forms._list_choices`), et n'est pas réécrit à l'enregistrement.
+- **Une seule comparaison des libellés** : `core.instruments.comparable_label` (sans majuscules, sans accents, espaces
+  réduites ; « flute  traversiere » = « Flûte traversière »), avec `same_label` (lignes d'une liste au même libellé)
+  et `has_label`. Elle sert partout : liste de départ, formulaire « Modifier » des agents, page Instruments (nombre de
+  rendez-vous `usage_counts` / `usage_of`, doublon refusé à l'ajout et au renommage `ListItemForm.clean_name`,
+  instrument retiré remis dans la liste `retired_match` / `_put_back`, ancien libellé gardé au renommage),
+  anonymisation (`_anonymize_booking`, instrument et classe), reprise de la saisie côté navigateur
+  (`public/static/public/form.js`, `comparable`). Ne pas réintroduire de `name__iexact` ou de `.lower()` sur un
+  libellé d'instrument : un rendez-vous « flute » serait compté hors de « Flûte », « Supprimer » effacerait la ligne
+  comme inutilisée et l'anonymisation le remplacerait par « Non précisé ». Seule exception : renommer une ligne sans
+  changer sa forme comparable (« Flute » → « FLUTE ») ne compare qu'à la casse près, pour qu'un doublon laissé par
+  une ancienne version (« Flute » à côté de « Flûte ») reste modifiable.
 - **Liste de départ** : `core/instruments.py` (`DEFAULT_INSTRUMENTS`, `add_default_instruments`, comparaison
   `comparable_label` sans majuscules ni accents) ; inscrite par la migration `core.0018_instruments_liste_de_depart`
   (copie figée de la liste, marque `from_default_list`) ; son retour arrière ne retire que les instruments qu'elle a
   ajoutés, au libellé inchangé, non retirés et inutilisés. `seed_demo` utilise la même liste.
 - **Instrument retiré** (`Instrument.retired`, migration 0017) : « Supprimer » un instrument utilisé, ou renommer un
   instrument utilisé, garde une ligne cachée (inactive, retirée) avec l'ancien libellé. L'anonymisation
-  (`notifications.services._anonymize_booking`) ne garde pour les statistiques qu'un instrument connu de la table :
-  sans cette ligne, l'instrument des anciens rendez-vous deviendrait « Non précisé ». Ajouter de nouveau le même
-  libellé remet la ligne dans la liste (`_put_back`). La page et l'ordre (`move_item(..., queryset=)`) ne voient que
-  les instruments non retirés (`shown_items`).
+  (`notifications.services._anonymize_booking`) ne garde pour les statistiques qu'un instrument connu de la table
+  (même écrit autrement, retirés compris), sous le libellé du rendez-vous : sans cette ligne, l'instrument des
+  anciens rendez-vous deviendrait « Non précisé ». Ajouter de nouveau le même libellé remet la ligne dans la liste
+  (`_put_back`). La page et l'ordre (`move_item(..., queryset=)`) ne voient que les instruments non retirés
+  (`shown_items`).
 - **Classe retirée** : plus demandée ni modifiable (`EDITABLE_FIELDS`, `create_booking` l'ignore ; `StudentInput`
   garde le champ pour les appels par position). La colonne `Booking.class_name` et la table `SchoolClass` restent
   (aucune donnée effacée) : historique du rendez-vous (`staff/display.py`, `FIELD_LABELS`), export complet (colonne
