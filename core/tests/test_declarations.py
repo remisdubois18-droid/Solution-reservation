@@ -85,6 +85,15 @@ class ConfidentialiteTests(TestCase):
             "écrire au délégué à la protection des données de la collectivité : dpo@montlucon.fr — Hôtel de ville", text
         )
 
+    def test_la_classe_des_anciens_rendez_vous_est_mentionnee(self):
+        # La classe n'est plus demandée, mais celle des anciens rendez-vous est gardée jusqu'à leur anonymisation.
+        text = text_of(self.client.get(reverse("privacy")))
+        self.assertIn(
+            "Pour un rendez-vous plus ancien, la classe de l'élève, si elle avait été indiquée : elle n'est plus "
+            "demandée.",
+            text,
+        )
+
     def test_plus_de_promesse_inexacte(self):
         text = text_of(self.client.get(reverse("privacy")))
         self.assertNotIn("hors de l'Union européenne", text)
