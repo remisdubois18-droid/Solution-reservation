@@ -480,7 +480,11 @@ class PasswordResetCancelTests(AccountsTestCase):
     def request_reset(self):
         # E-mail envoyé « il y a une minute » : les jetons comptent en secondes, et la page compare l'heure d'envoi à
         # celle d'un changement de mot de passe ou d'une annulation (faits ici dans la même seconde).
-        sent = dt.datetime.now() - dt.timedelta(minutes=1)
+        # L'heure du jeton est l'heure de Paris sans fuseau (générateur de Django) : elle se calcule depuis l'instant
+        # réel d'il y a une minute. Retirer une minute à l'heure sans fuseau donnait, de 3 h à 3 h 01 le jour du
+        # passage à l'heure d'été, une heure qui n'existe pas (2 h 59) : la page croyait l'e-mail envoyé une heure
+        # plus tard, après le changement de mot de passe, et quatre tests échouaient.
+        sent = timezone.localtime(timezone.now() - dt.timedelta(minutes=1)).replace(tzinfo=None)
         with mock.patch.object(default_token_generator, "_now", return_value=sent):
             self.client.post(reverse("accounts:password_reset_request"), {"email": self.user.email})
         body = OutboundEmail.objects.filter(to_address=self.user.email).order_by("-pk").first().body_text
