@@ -309,7 +309,10 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
   - **« Fermer ce créneau ce jour-là »** ou **« Fermer toute la journée »** (vous voyez les rendez-vous concernés avant
     de valider) ; sur des heures fermées, **« Rouvrir ce créneau seulement »** (le reste de la fermeture est gardé),
     **« Rouvrir toute la période fermée »** (la période est écrite dessous : c'est toute cette fermeture qui sera
-    rouverte), ou **« Rouvrir ce créneau »** quand la fermeture ne couvre que ce créneau ;
+    rouverte), ou **« Rouvrir ce créneau »** quand la fermeture ne couvre que ce créneau. L'aide sous chaque lien dit
+    si les créneaux seront vraiment proposés aux familles : pas s'ils restent occupés par un rendez-vous (il est
+    gardé), par un créneau personnel qui bloque les réservations, ou fermés par une autre fermeture (à rouvrir aussi).
+    Quand deux fermetures couvrent la même heure, chaque lien porte la période de sa fermeture ;
   - **« Ajouter une ouverture ponctuelle »** ou **« Ajouter une ouverture prioritaire »** à partir de cette heure ;
     **« Modifier »** ou **« Supprimer »** l'ouverture de ce moment ;
   - **« Ajouter un créneau personnel »** à cette heure.
@@ -318,6 +321,12 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
   créneau ou la période fermée), jour sans horaire (ajoutez d'abord une ouverture ponctuelle), jour trop lointain (les
   réservations ne sont ouvertes que jusqu'à une certaine date, pour les familles comme pour vous : la fenêtre donne
   cette date et le jour où ce jour-là pourra être réservé ; l'agenda de ces semaines le rappelle aussi).
+- **Un créneau qui finit à minuit** (par exemple de 23:30 à 00:00) se ferme comme les autres : la fermeture va
+  jusqu'à la fin de la journée.
+- **La nuit du passage à l'heure d'hiver** (fin octobre), les heures de 02:00 à 02:59 reviennent deux fois : la
+  fenêtre précise « (heure d'été) » ou « (heure d'hiver) ». Ces heures-là ne peuvent pas être préremplies dans une
+  fermeture, une ouverture ou un créneau personnel : la fenêtre propose alors l'action « ce jour-là », et vous
+  choisissez l'heure dans le formulaire.
 - **Une heure bloquée par un créneau personnel** : **« Ajouter un rendez-vous sur ce créneau (confirmation
   demandée) »** ouvre la saisie avec ce créneau déjà choisi ; cochez la case de confirmation pour l'enregistrer.
 - **Au clavier ou sans souris** : le lien **« Ajouter »** à côté du nombre de rendez-vous de chaque jour ouvre la même

@@ -151,6 +151,10 @@ commandes. Les horaires de chaque semaine restent sur la page **Disponibilités*
 Le **motif** d'une fermeture ou d'une ouverture n'est montré qu'aux agents qui gèrent cet agenda : les lecteurs et
 les professeurs qui consultent un collègue lisent seulement « Fermé » ou « Ouverture ». Sur un jour fermé ou trop
 lointain (au-delà de la date jusqu'à laquelle les réservations sont ouvertes), la fenêtre dit quoi faire d'abord.
+Avant de rouvrir, l'aide sous chaque lien « Rouvrir » dit si les créneaux seront vraiment proposés aux familles (un
+rendez-vous gardé, un créneau personnel qui bloque les réservations ou une autre fermeture peut encore les occuper).
+Si vous ne gérez qu'un seul agenda, la fenêtre ouverte sur un autre professeur vous propose de choisir le moment dans
+le vôtre.
 
 ### Créneaux personnels de l'agenda (réunion, concert, simple note)
 

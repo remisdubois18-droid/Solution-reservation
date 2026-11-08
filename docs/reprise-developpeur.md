@@ -377,8 +377,12 @@ fermeture » est nouvelle.
 - **Rouvrir** (`_reopen_actions`) : « Rouvrir ce créneau » seulement si le créneau cliqué EST la fermeture (mêmes
   instants) ; fermeture plus grande : « Rouvrir ce créneau seulement » (`closure_reopen`) et « Rouvrir toute la période
   fermée » (avec la période, aussi dans `ActionLink.sr_suffix` pour les lecteurs d'écran) ; heure hors des horaires
-  (pas de créneau) : « Rouvrir toute la période fermée » seule. `closure_reopen` dit si un rendez-vous gardé ou un
-  créneau personnel bloquant occupe encore le créneau (`reopened_text`).
+  (pas de créneau) : « Rouvrir toute la période fermée » seule. Ce que deviennent les créneaux rouverts se calcule à
+  UN endroit, `core.services.availability.reopen_obstacles` (rendez-vous gardés, créneaux personnels bloquants,
+  AUTRES fermetures et si elles couvrent toute la période ; la fermeture rouverte mise à part) : aides de la fenêtre
+  (`_slot_outcome`, `_period_outcome`), confirmation et message de `closure_reopen` (`reopened_text`), confirmation de
+  `closure_delete` (`deleted_closure_text`). Plusieurs fermetures à la même heure : chaque lien « Rouvrir » porte la
+  période de sa fermeture (aide écrite et `sr_suffix`).
 - **Périodes sans « 00:00 »** : `prioritaires.period_text` / `period_phrase`, `agenda_edit._period` et
   `administration.views_availability.describe_period` écrivent jour par jour (« de 09:30 à la fin de la journée »,
   « du début de la journée à 09:00 », « (journée entière) »). Une fermeture qui ne touche aucune heure d'ouverture de
@@ -386,14 +390,24 @@ fermeture » est nouvelle.
   tous les professeurs affichés en UNE requête, `availability.opening_hours_by_day(..., rules=)`).
 - **Changement d'heure** : la vue Liste trie les lignes d'un jour par INSTANT (UTC) avant `list_entries` (la grille
   les range par heure affichée). Pas de fermeture, d'ouverture ni de créneau personnel prérempli avec une heure prise
-  dans le changement d'heure (`_plain_wall_clock` : les formulaires saisissent « jour + heure » et ne sauraient pas
-  laquelle des deux 02:30 ; attention à `fold=1`, que `.time()` garde).
+  dans le changement d'heure (`_wall_clock`, `_form_hours` : les formulaires saisissent « jour + heure » et ne
+  sauraient pas laquelle des deux 02:30 ; attention à `fold=1`, que `.time()` garde) ; le libellé dit alors « ce
+  jour-là » au lieu d'annoncer une heure non préremplie, et la phrase « tombe pendant le changement d'heure » est
+  réservée à ce cas. Un créneau qui finit à minuit (23:30 – 00:00) se ferme avec `jour_fin=` (lendemain, 00:00 ;
+  `closure_initial` remplit la date de fin). Dans les textes, `_hm_text` précise « (heure d'été) » / « (heure
+  d'hiver) » pour une heure qui existe deux fois (`_hm` reste la valeur « HH:MM » des adresses).
+- **Adresses modifiées à la main** : `prof` n'est lu comme numéro que s'il est fait de chiffres ordinaires
+  (`re.fullmatch(r"[0-9]{1,9}")` : `"²".isdigit()` est vrai mais `int("²")` échoue) ; `timeutils.parse_iso_datetime`
+  refuse un instant hors de `EARLIEST_DATE` – `LATEST_DATE` (1900 – 2999), dont la conversion de fuseau ou le calcul
+  de la journée lèverait `OverflowError` (`creneau`, `debut`, `fin` : valeur ignorée, ou « Ce créneau n'est plus
+  valable »).
 - **Page des actions** : identifiants `moment_prof`, `moment_jour`, `moment_heure` (`AgendaActionsForm`,
   `auto_id="moment_%s"`), distincts de ceux des filtres de l'agenda (`id_prof`) dans la boîte de dialogue ; erreur
-  « prof » écrite en texte simple quand la liste n'est pas affichée (un seul agenda géré) ; champ caché `choisir=1`
-  dans son formulaire : « Voir les actions » sans professeur répond « Choisissez un professeur. ». Refus noté
-  `staff_action_refused`, `action="agenda_actions"` (libellé dans `DETAIL_VALUE_LABELS`), `teacher` = professeur
-  demandé.
+  « prof » écrite en texte simple quand la liste n'est pas affichée (un seul agenda géré : titres « Choisissez le
+  moment » / « Choisir le moment », et `choice_intro` dit sur quel agenda « Voir les actions » ouvre la page) ; champ
+  caché `choisir=1` dans son formulaire : « Voir les actions » sans professeur répond « Choisissez un professeur. ».
+  Refus noté `staff_action_refused`, `action="agenda_actions"` (libellé dans `DETAIL_VALUE_LABELS`), `teacher` =
+  professeur demandé.
 - **Semaine passée** (`can_add_here` : la semaine compte un jour d'aujourd'hui ou à venir) : ni grille vide, ni
   consigne « Ajouter », ni clic sur les heures. Dans la semaine en cours, les colonnes des jours passés portent
   `is-past` et le script n'y ouvre rien ; il retrouve le lien « Ajouter » d'une colonne par sa date
@@ -401,7 +415,10 @@ fermeture » est nouvelle.
 - **Tests** : `staff/tests/test_agenda_modifiable.py` (grille, droits par rôle, page des actions, fermer et rouvrir,
   changement d'heure, parcours de bout en bout : un rendez-vous ajouté depuis l'agenda disparaît du site des familles) ;
   `staff/tests/test_agenda_modifiable_relecture.py` (motifs par rôle, jour fermé, horizon, noms des actions
-  « Rouvrir », périodes, focus, semaine passée, journal, erreurs, créneau personnel, nuit du changement d'heure).
+  « Rouvrir », périodes, focus, semaine passée, journal, erreurs, créneau personnel, nuit du changement d'heure) ;
+  `staff/tests/test_agenda_modifiable_relecture2.py` (adresses modifiées à la main sans erreur 500, aides de
+  « Rouvrir » et fermetures qui se chevauchent, créneau qui finit à minuit, heures d'été et d'hiver, agent d'un seul
+  agenda).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
