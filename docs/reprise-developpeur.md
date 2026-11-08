@@ -265,9 +265,14 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   gèrent (`managed`) ; jamais des familles.
 - **Écritures** : `core/services/personal.py` (`add`, `update`, `delete`), sous le verrou du **professeur** (même verrou
   que la réservation), puis du créneau. Un créneau bloquant posé sur des rendez-vous à venir (`bookings_under` :
-  `UPCOMING_STATUSES`, pas `claim`) lève `BookingsUnderSlot` tant que l'agent n'a pas confirmé CETTE liste
-  (`confirmed_ids`, revérifiée sous verrou ; à la modification, seuls les rendez-vous nouvellement couverts comptent).
-  Jamais d'annulation. `update` refuse une version périmée (`expected_updated_at`, `SlotChanged`).
+  `STATUSES_UNDER` = `UPCOMING_STATUSES` + `claim`) lève `BookingsUnderSlot` tant que l'agent n'a pas confirmé CETTE
+  liste (`confirmed_ids`, revérifiée sous verrou ; à la modification, seuls les rendez-vous nouvellement couverts
+  comptent). Jamais d'annulation. Une **demande prioritaire** (`claim`, `is_claim`, `split_under`) est listée à part :
+  elle n'occupe pas le créneau et `confirm_claim` recalcule le créneau SANS `include_personal` ; si les heures sont
+  encore bloquées quand la famille confirme, elle n'aboutit pas (`CLAIM_FAILED`, autre créneau proposé). C'est voulu
+  (les heures bloquées ne sont plus proposées aux familles) ; l'agent en est prévenu dans la liste, le détail, le
+  message après l'enregistrement et le journal (`claims_under`). `update` refuse une version périmée
+  (`expected_updated_at`, `SlotChanged`).
 - **Moteur** : `availability.free_slots_by_day` retire les créneaux qui chevauchent un créneau personnel bloquant,
   comme une fermeture (familles, rapports, aperçu). Avec `include_personal=True` (saisie et déplacement par un agent
   seulement : `staff/actions.py`, `staff/slots.py`), ils restent, marqués `Slot.personal` (`PersonalBlock`).
@@ -276,12 +281,31 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   « Remplissage » lit les blocs de tous les professeurs en une requête (`blocking_personal_slots`, `personal_blocks=`).
 - **Pages** : `staff/personnels.py` (`personal_slot_add`, `_detail` avec `?fragment=1` pour la boîte de dialogue de
   l'agenda, `_edit`, `_delete`), adresses `/gestion/agenda/personnel/…`. Formulaire `staff.forms.PersonalSlotForm`
-  (heures de Paris sur une journée ; heure inexistante au passage à l'heure d'été refusée). Confirmation d'un créneau
-  bloquant dans la saisie et le déplacement : case `malgre_personnel` (`staff/_personal_confirm.html`), message
-  `staff.actions.personal_conflict_message` relié à la case. Agenda : `staff.display.PersonalSlotRow` (texte
-  « Personnel · bloqué » / « Personnel · note », icône, motif ; nom du professeur seulement en vue « Tous les
-  professeurs »), `DayColumn.personal_count` (ne compte pas comme rendez-vous), `agenda.js` (`data-dialog-label`,
-  « plus bas » sur les rendez-vous seulement). Masqués à l'impression.
+  (heures de Paris sur une journée). **Changement d'heure** : `timeutils.clock_change(jour, heure)` (« missing » : heure
+  qui n'existe pas, « repeated » : heure qui existe deux fois) et `clock_change_hours` ; toute heure de début ou de fin
+  prise dedans est refusée (`staff.forms.clock_change_message` : « avant 02:00 ou à partir de 03:00 »), un créneau qui
+  ENJAMBE le changement garde sa durée réelle. **Modification** (`slot=`) : si la date et les heures saisies sont
+  celles du créneau (à la minute), ses instants enregistrés sont repris tels quels (`_same_moment`), sans contrôle du
+  passé ni du changement d'heure : on corrige le titre, la note ou le blocage d'un créneau terminé. Confirmation d'un
+  créneau bloquant dans la saisie et le déplacement : case `malgre_personnel` (`staff/_personal_confirm.html`), message
+  `staff.actions.personal_conflict_message`, relié à la case, qui cite le bouton de la page (`CREATE_BUTTON`,
+  `MOVE_BUTTON` : à garder identiques aux gabarits). Agenda : `staff.display.PersonalSlotRow` (« Bloqué » / « Note »
+  avec icône sur la première ligne de la case, comme le statut d'un rendez-vous, `short_mark` ; puis le titre et
+  « Personnel » ; « Personnel · bloqué » / « Personnel · note » dans le détail, `mark` ; motif ; nom du professeur
+  seulement en vue « Tous les professeurs »), `DayColumn.personal_count` (ne compte pas comme rendez-vous, mais dit
+  dans le nom de la colonne), `agenda.js` (`data-dialog-label` ; ouverture sur le premier rendez-vous OU créneau
+  personnel ; « plus bas » pour les deux, avec le détail « 1 rendez-vous et 1 créneau personnel »). Masqués à
+  l'impression. Le bouton de retour du détail dit « Retour à la page précédente » quand `next` n'est pas l'agenda
+  (`comes_from_agenda`).
+- **Disponibilités** (`administration/views_availability.py`) : l'aperçu des créneaux libres lit les blocs une fois
+  (`blocking_personal_slots`, passés à `free_slots_by_day(personal_blocks=…)`), marque les jours touchés
+  (`CalendarDay.personal`, `days_touched`) et liste les heures bloquées du jour choisi (`personal_block_rows`, lien vers
+  le détail avec `next` vers la page). La page n'est ouverte qu'aux agents qui gèrent le planning, qui voient donc cet
+  agenda.
+- **Exercice des droits** : ni l'anonymisation ni l'effacement ne touchent aux créneaux personnels (textes libres).
+  L'aperçu RGPD (`administration.privacy.personal_slots_citing`) liste ceux de l'agenda des professeurs concernés dont
+  le titre ou la note contient le prénom ou le nom d'un élève (3 lettres au moins, sans tenir compte des majuscules,
+  30 au plus) : l'administrateur les corrige avant d'effacer. La commande `erase_personal_data` le rappelle.
 - **Journal** : `staff_personal_slot_added` / `_updated` / `_deleted` / `_refused` ; détails `personal_slot`,
   `starts_at`, `ends_at`, `blocks_bookings`, `bookings_under`, `fields` — **jamais le titre ni la note** (textes libres
   gardés moins longtemps que le journal). `over_personal_slot` sur `staff_booking_created` / `_moved` quand l'agent a

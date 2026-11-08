@@ -324,14 +324,26 @@ gestionnaires et les lecteurs de votre périmètre, les collègues qui voient to
   pour une **simple note** (les familles peuvent toujours réserver ces heures).
 - S'il y a **déjà des rendez-vous** sur ces heures, la page les liste avant d'enregistrer : ils **restent en place**,
   rien n'est annulé. Confirmez avec **« Ajouter quand même »**, ou changez les heures. Pour déplacer ou annuler l'un
-  de ces rendez-vous, ouvrez-le ensuite depuis l'agenda.
-- Dans l'agenda, la case porte le titre et la mention **« Personnel · bloqué »** (cadenas, bordure pleine, fond
-  hachuré) ou **« Personnel · note »** (crayon, bordure en pointillés). Cliquez dessus pour voir le détail,
-  **« Modifier »** ou **« Supprimer »**. Un collègue qui ne gère pas votre agenda le voit en lecture seule.
+  de ces rendez-vous, ouvrez-le ensuite depuis l'agenda. La liste cite aussi les **demandes prioritaires** qui
+  attendent la confirmation d'une famille sur ces heures : si elles sont encore bloquées quand la famille confirme, la
+  demande n'aboutit pas et la famille est invitée à choisir un autre créneau. Pour la laisser aboutir, décochez
+  « Bloquer les réservations » ou changez les heures.
+- Les deux nuits de **changement d'heure**, les heures de 02:00 à 02:59 n'existent pas (fin mars) ou reviennent deux
+  fois (fin octobre) : la page les refuse ; choisissez une heure avant 02:00 ou à partir de 03:00.
+- Dans l'agenda, la case porte, à côté de l'heure, **« Bloqué »** (cadenas, bordure pleine, fond hachuré) ou
+  **« Note »** (crayon, bordure en pointillés), puis le titre et, si la case est assez haute, « Personnel ». Cliquez
+  dessus pour voir le détail, **« Modifier »** ou **« Supprimer »**. Un collègue qui ne gère pas votre agenda le voit
+  en lecture seule. Si un créneau personnel est plus bas dans la grille, le bouton au-dessus de l'agenda le signale
+  (« 1 créneau personnel plus bas dans la grille »), comme un rendez-vous.
+- Un créneau **déjà terminé** se modifie encore : gardez sa date et ses heures pour corriger son titre, sa note ou le
+  blocage (pour retirer un nom de la note, par exemple).
 - Le nom du professeur n'est écrit dans la case qu'en vue **« Tous les professeurs »**.
 - Pour **saisir ou déplacer un rendez-vous** sur des heures bloquées : le créneau est proposé avec la mention
   **« Personnel »** ; cochez **« Je confirme : placer le rendez-vous sur un créneau marqué « Personnel » »** puis
-  enregistrez. Sans la case, la page vous prévient et ne change rien.
+  cliquez de nouveau sur « Enregistrer le rendez-vous » (ou « Confirmer le déplacement »). Sans la case, la page vous
+  prévient et ne change rien.
+- La page **Disponibilités** (aperçu des créneaux libres) signale les jours où un créneau personnel bloque des heures
+  et, pour le jour choisi, les heures bloquées avec un lien vers le créneau.
 - Un créneau personnel est supprimé automatiquement quand il est terminé depuis la durée de conservation des données
   (12 mois par défaut).
 

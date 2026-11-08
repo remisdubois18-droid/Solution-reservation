@@ -147,7 +147,9 @@ dans le formulaire), puis **« Modifier »** ou **« Supprimer »** depuis son d
 accès à cet agenda, **jamais des familles**. Avec **« Bloquer les réservations »** (cochée d'avance), ces heures ne
 sont plus proposées aux familles ; les rendez-vous déjà pris restent en place (la page les liste et vous confirmez).
 Pour placer quand même un rendez-vous sur ces heures (saisie ou déplacement), cochez la case de confirmation sous la
-liste des créneaux. Un lecteur voit ces créneaux sans pouvoir les modifier.
+liste des créneaux. Un lecteur voit ces créneaux sans pouvoir les modifier. Dans **Disponibilités**, l'aperçu des
+créneaux libres signale les jours où un créneau personnel bloque des heures, et le jour choisi donne ces heures avec
+un lien vers le créneau : c'est souvent la raison d'une heure qui n'est pas proposée aux familles.
 
 ## Gérer les plannings des professeurs
 

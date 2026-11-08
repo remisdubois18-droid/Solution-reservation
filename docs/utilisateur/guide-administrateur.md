@@ -909,6 +909,14 @@ Ce qui est effacé : nom, prénom, e-mail, téléphone et motif d'annulation son
 d'un ancien rendez-vous) n'est conservé que s'il figure dans la liste, même écrit autrement (« flute » pour « Flûte ») ; l'historique, les liens personnels et les e-mails liés
 sont nettoyés. Les **statistiques anonymes** restent.
 
+**Créneaux personnels de l'agenda** : leur titre et leur note sont écrits librement par les agents et peuvent citer la
+personne (« Rendez-vous avec la maman de Léa ») ; l'effacement **ne les modifie pas**. **Avant d'effacer**, regardez
+dans l'aperçu la liste « Créneaux personnels de l'agenda à vérifier » : ceux de l'agenda des professeurs concernés dont
+le titre ou la note contient le prénom ou le nom de l'élève. Ouvrez chacun ; s'il concerne cette personne, corrigez-le
+(« Modifier », même s'il est terminé) ou supprimez-le, puis refaites la recherche. Cette liste n'est qu'un indice : un
+surnom ou une autre orthographe lui échappe, et après l'effacement le nom de l'élève n'est plus connu de
+l'application. En cas de doute, parcourez l'agenda des professeurs concernés.
+
 Les **sauvegardes** déjà faites contiennent encore les données jusqu'à leur expiration (au plus 35 jours ; copie
 externe selon la durée fixée avec la DSI) : dites-le à la famille. Si une sauvegarde est **restaurée**, les effacements
 faits depuis sa date sont perdus, **et leurs reçus aussi** : c'est pourquoi le reçu imprimé ou enregistré en PDF doit
@@ -932,6 +940,10 @@ annulation) avec l'adresse IP enregistrée au journal de sécurité, durées de 
 formats : une **page lisible** (à imprimer ou enregistrer en PDF) ou un **fichier JSON**. Rien n'est modifié ; un reçu
 est gardé. L'extrait contient des données personnelles : envoyez-le seulement au demandeur, ne le laissez pas sur un
 poste partagé et supprimez votre copie après l'envoi.
+
+L'extrait ne reprend pas les **créneaux personnels de l'agenda** (textes libres des agents). L'aperçu signale ceux qui
+contiennent le prénom ou le nom de l'élève (§7.1) : si l'un d'eux concerne la personne, joignez son titre et sa note à
+votre réponse, ou corrigez-le s'il n'avait pas à la citer.
 
 ### 7.3 Le journal des consultations
 
