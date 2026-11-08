@@ -32,6 +32,8 @@ class PickerDay:
     query: str  # paramètres d'adresse pour afficher ce jour
     # Créneaux prioritaires « Déjà réservé » (réponse « Non », encore remplaçables) : comptés à part du chiffre visible.
     replaceable: int = 0
+    # Créneaux bloqués par un créneau personnel (proposés aux agents seulement, avec confirmation) : à part aussi.
+    personal: int = 0
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,9 @@ class SlotPicker:
     @property
     def free_priority_slot(self):
         """Premier créneau prioritaire LIBRE du jour choisi, ou None (légende « Prioritaire »)."""
-        return next((slot for slot in self.slots if slot.priority and not slot.is_replaceable), None)
+        return next(
+            (slot for slot in self.slots if slot.priority and not slot.is_replaceable and not slot.personal), None
+        )
 
     @property
     def replaceable_slot(self):
@@ -73,6 +77,16 @@ class SlotPicker:
     def has_replaceable(self):
         """Vrai si un jour de la semaine affichée a un créneau « Déjà réservé » (légende sous la semaine)."""
         return any(day.replaceable for day in self.days)
+
+    @property
+    def personal_slot(self):
+        """Premier créneau du jour choisi bloqué par un créneau personnel, ou None (case de confirmation)."""
+        return next((slot for slot in self.slots if slot.personal), None)
+
+    @property
+    def has_personal(self):
+        """Vrai si un jour de la semaine affichée a un créneau bloqué par un créneau personnel (légende)."""
+        return any(day.personal for day in self.days)
 
     @property
     def entries(self):
@@ -141,6 +155,12 @@ def count_label(count):
     return "1 créneau libre" if count == 1 else f"{count} créneaux libres"
 
 
+def personal_label(count):
+    """« 1 créneau bloqué par un créneau personnel » (compté à part des créneaux libres)."""
+    noun = "1 créneau bloqué" if count == 1 else f"{count} créneaux bloqués"
+    return f"{noun} par un créneau personnel"
+
+
 def replaceable_label(count):
     """« 1 créneau prioritaire déjà réservé avec la réponse « Non » » (compté à part des créneaux libres)."""
     noun = "1 créneau prioritaire déjà réservé" if count == 1 else f"{count} créneaux prioritaires déjà réservés"
@@ -160,6 +180,7 @@ def build_slot_picker(
     exclude_booking_id=None,
     hide_start=None,
     include_replaceable=False,
+    include_personal=False,
 ):
     """Prépare la semaine et la liste des créneaux libres d'un professeur.
 
@@ -168,7 +189,9 @@ def build_slot_picker(
     - query_for(jour) : paramètres d'adresse (sans « ? ») qui affichent ce jour ;
     - hide_start : un créneau à ne pas proposer (celui du rendez-vous qu'on déplace) ;
     - include_replaceable : proposer aussi les créneaux prioritaires réservés avec « Non » et encore remplaçables
-      (un agent peut y placer un élève prioritaire, core/services/priority.py).
+      (un agent peut y placer un élève prioritaire, core/services/priority.py) ;
+    - include_personal : proposer aussi les créneaux bloqués par un créneau personnel, marqués (l'agent confirme son
+      choix, core.services.booking.PersonalSlotConflict).
     """
     today = timeutils.local_today(now)
     last_day = today + dt.timedelta(days=MAX_DAYS_AHEAD)
@@ -187,24 +210,37 @@ def build_slot_picker(
         enforce_horizon=enforce_horizon,
         settings=settings,
         include_replaceable=include_replaceable,
+        include_personal=include_personal,
     )
     if hide_start is not None:
         by_day = {day: [s for s in slots if s.starts_at != hide_start] for day, slots in by_day.items()}
 
     selected_day = start_day
     if chosen_day is None:
-        selected_day = next((day for day in sorted(by_day) if day >= start_day and by_day[day]), start_day)
+        # Premier jour qui a un créneau vraiment libre (un créneau bloqué par un créneau personnel ne compte pas).
+        selected_day = next(
+            (
+                day
+                for day in sorted(by_day)
+                if day >= start_day and any(not slot.personal for slot in by_day[day])
+            ),
+            start_day,
+        )
         monday = timeutils.monday_of(selected_day)
     week = [monday + dt.timedelta(days=offset) for offset in range(7)]
 
     days = []
     for day in week:
         enabled = today <= day <= last_day
-        replaceable = sum(1 for slot in by_day.get(day, []) if slot.is_replaceable)
-        count = len(by_day.get(day, [])) - replaceable
+        day_slots = by_day.get(day, [])
+        personal = sum(1 for slot in day_slots if slot.personal)
+        replaceable = sum(1 for slot in day_slots if slot.is_replaceable and not slot.personal)
+        count = len(day_slots) - replaceable - personal
         text = f"{timeutils.format_day(day)}, {count_label(count)}"
         if replaceable:
             text += f", et {replaceable_label(replaceable)}"
+        if personal:
+            text += f", et {personal_label(personal)}"
         if day == today:
             text += " (aujourd'hui)"
         days.append(
@@ -218,6 +254,7 @@ def build_slot_picker(
                 enabled=enabled,
                 query=query_for(day) if enabled else "",
                 replaceable=replaceable,
+                personal=personal,
             )
         )
 

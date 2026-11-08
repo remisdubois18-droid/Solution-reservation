@@ -23,6 +23,9 @@
       {% if add_priority_url %}
         <a class="button secondary small-button" href="{{ add_priority_url }}">{% icon "star" %} Ajouter une ouverture prioritaire</a>
       {% endif %}
+      {% if add_personal_url %}
+        <a class="button secondary small-button" href="{{ add_personal_url }}">{% icon "lock" %} Ajouter un créneau personnel</a>
+      {% endif %}
       {% if can_create %}
         <a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>
       {% endif %}
@@ -92,11 +95,11 @@
   {% endif %}
 
   <div class="agenda-caption">
-    <span>{{ grid.event_count }} rendez-vous affiché{{ grid.event_count|pluralize }}{% if grid.free_count %} · {{ grid.free_count }} créneau{{ grid.free_count|pluralize:"x" }} prioritaire{{ grid.free_count|pluralize }} libre{{ grid.free_count|pluralize }}{% endif %}</span>
+    <span>{{ grid.event_count }} rendez-vous affiché{{ grid.event_count|pluralize }}{% if grid.free_count %} · {{ grid.free_count }} créneau{{ grid.free_count|pluralize:"x" }} prioritaire{{ grid.free_count|pluralize }} libre{{ grid.free_count|pluralize }}{% endif %}{% if grid.personal_count %} · {{ grid.personal_count }} créneau{{ grid.personal_count|pluralize:"x" }} personnel{{ grid.personal_count|pluralize }}{% endif %}</span>
     <span>{% if not show_cancelled %}Les annulations sont masquées.{% else %}Les annulations sont affichées.{% endif %}</span>
   </div>
 
-  {% if grid.event_count == 0 and not grid.free_count %}
+  {% if grid.event_count == 0 and not grid.free_count and not grid.personal_count %}
     <div class="empty-state">
       <div class="empty-icon">{% icon "calendar" %}</div>
       <h3>Aucun rendez-vous cette semaine</h3>
@@ -125,7 +128,15 @@
           {% for day in grid.days %}
             <div class="agenda-day-column" role="group" aria-label="{{ day.long_label }}, {{ day.count }} rendez-vous">
               {% for event in day.events %}
-                {% if event.row.is_free_slot %}
+                {% if event.row.is_personal %}
+                  {# Créneau personnel : mention « Personnel · bloqué » ou « Personnel · note » écrite dans la case, icône, bordure et motif propres (jamais la couleur seule). Vu seulement des agents. #}
+                  <a class="agenda-event agenda-personal {{ event.css_class }}{% if event.row.blocks %} is-blocking{% endif %}{% if event.compact %} compact-event{% endif %}" href="{% url 'staff:personal_slot_detail' event.row.pk %}?{{ next_qs }}" data-booking-link data-dialog-label="Détail du créneau personnel" title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}">
+                    <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span></span>
+                    <strong>{{ event.row.title }}</strong>
+                    <span class="event-personal">{% if event.row.blocks %}{% icon "lock" %}{% else %}{% icon "edit" %}{% endif %}{{ event.row.mark }}</span>
+                    {% if show_teacher_names %}<span class="event-teacher">{{ event.row.teacher_name }}</span>{% endif %}
+                  </a>
+                {% elif event.row.is_free_slot %}
                   {# Créneau prioritaire libre : texte « Prioritaire · libre », bordure en tirets et motif (jamais la couleur seule). #}
                   {% if event.row.create_url %}
                     <a class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.compact %} compact-event{% endif %}" href="{{ event.row.create_url }}" title="{{ event.row.summary }}, saisir un rendez-vous" aria-label="{{ event.row.summary }}, saisir un rendez-vous">
@@ -162,7 +173,16 @@
           <section class="agenda-list-day" aria-labelledby="jour-{{ day.date|date:'Y-m-d' }}">
             <h3 id="jour-{{ day.date|date:'Y-m-d' }}">{{ day.name }} {{ day.short_label }}{% if day.is_today %} (aujourd'hui){% endif %} <span class="count-pill">{{ day.count }} RDV</span></h3>
             {% for event in day.events %}
-              {% if event.row.is_free_slot %}
+              {% if event.row.is_personal %}
+                <a class="agenda-list-event agenda-personal{% if event.row.blocks %} is-blocking{% endif %}" href="{% url 'staff:personal_slot_detail' event.row.pk %}?{{ next_qs }}" data-booking-link data-dialog-label="Détail du créneau personnel" aria-label="{{ event.row.summary }}">
+                  <span class="agenda-list-time">{{ event.row.starts_at|local_time }}<small>{{ event.row.ends_at|local_time }}</small></span>
+                  <span class="agenda-list-description">
+                    <strong>{{ event.row.title }}</strong>
+                    <span class="event-personal">{% if event.row.blocks %}{% icon "lock" %}{% else %}{% icon "edit" %}{% endif %}{% if event.row.blocks %}Créneau personnel · bloque les réservations{% else %}Créneau personnel · simple note{% endif %}</span>
+                    {% if show_teacher_names %}<span>{{ event.row.teacher_name }}</span>{% endif %}
+                  </span>
+                </a>
+              {% elif event.row.is_free_slot %}
                 {% if event.row.create_url %}<a class="agenda-list-event agenda-free-slot" href="{{ event.row.create_url }}" aria-label="{{ event.row.summary }}, saisir un rendez-vous">{% else %}<div class="agenda-list-event agenda-free-slot">{% endif %}
                   <span class="agenda-list-time">{{ event.row.starts_at|local_time }}<small>{{ event.row.ends_at|local_time }}</small></span>
                   <span class="agenda-list-description">

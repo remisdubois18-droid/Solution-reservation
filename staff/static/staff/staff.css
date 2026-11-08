@@ -545,3 +545,141 @@ a.agenda-event.agenda-free-slot:hover {
   color:#5f3d0e;
   font-weight:600;
 }
+
+/* --- Créneaux personnels de l'agenda --------------------------------------------------------
+   Vus seulement des agents. Ils se reconnaissent par le TEXTE (« Personnel · bloqué », « Personnel · note ») et par
+   une icône ; la couleur (bleu ardoise, distincte des professeurs et des créneaux prioritaires) et le motif ne font
+   que l'appuyer : bloquant = bordure pleine et fond hachuré, simple note = bordure en pointillés et fond uni.
+   Contrastes : texte #1f3344 sur les fonds clairs (10:1 et plus), bordures #3c5a73 (5,7:1 et plus). */
+.agenda-event.agenda-personal {
+  --event-color:#3c5a73;
+  border:1px dotted #3c5a73;
+  border-left:3px dotted #3c5a73;
+  background:#f7f9fb;
+  color:#1f3344;
+}
+.agenda-event.agenda-personal.is-blocking {
+  border-style:solid;
+  border-left-width:4px;
+  background:repeating-linear-gradient(135deg,#eef3f7 0 6px,#dfe7ee 6px 12px);
+}
+.agenda-event.agenda-personal:hover,
+.agenda-event.agenda-personal:focus-visible {
+  border-color:#1f3344;
+}
+.agenda-event .event-personal,
+.agenda-list-event .event-personal {
+  display:flex;
+  align-items:center;
+  gap:3px;
+  color:#1f3344;
+  font-weight:650;
+}
+.event-personal svg {
+  width:12px;
+  height:12px;
+  flex:0 0 auto;
+}
+.agenda-list-event .event-personal {
+  display:block;
+}
+.agenda-list-event .event-personal svg {
+  margin-right:3px;
+  vertical-align:-1px;
+}
+.agenda-list-event.agenda-personal {
+  border:2px dotted #3c5a73;
+  background:#f7f9fb;
+}
+.agenda-list-event.agenda-personal.is-blocking {
+  border-style:solid;
+  background:#eef3f7;
+}
+.personal-badge-row {
+  margin:0 0 10px;
+}
+.personal-badge {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:2px 8px;
+  border:1px dotted #3c5a73;
+  border-radius:999px;
+  background:#f7f9fb;
+  color:#1f3344;
+  font-size:.8125rem;
+  font-weight:700;
+}
+.personal-badge.is-blocking {
+  border-style:solid;
+  background:#eef3f7;
+}
+.personal-badge svg {
+  width:14px;
+  height:14px;
+}
+.personal-note {
+  overflow-wrap:anywhere;
+}
+.personal-conflict {
+  border:2px solid var(--amber);
+  background:var(--amber-wash);
+}
+.personal-conflict h2 {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:1rem;
+}
+.personal-conflict:focus {
+  outline:3px solid var(--focus);
+  outline-offset:2px;
+}
+/* Choix d'un créneau (saisie, déplacement) : créneau bloqué par un créneau personnel, proposé seulement aux agents. */
+.slot-button.slot-personal {
+  flex-wrap:wrap;
+  row-gap:2px;
+  border:2px solid #3c5a73;
+  background:repeating-linear-gradient(135deg,#eef3f7 0 6px,#dfe7ee 6px 12px);
+  color:#1f3344;
+}
+.slot-button.slot-personal:hover {
+  border-color:#1f3344;
+  background:#dfe7ee;
+}
+/* Créneau coché : même présentation que les autres créneaux choisis (coche et fond plein), même sous la souris. */
+.slot-radio:checked + .slot-button.slot-personal,
+.slot-radio:checked + .slot-button.slot-personal:hover {
+  border-color:var(--green);
+  background:var(--green);
+  color:#fff;
+}
+.slot-personal .slot-flag {
+  color:#1f3344;
+}
+.slot-radio:checked + .slot-button.slot-personal .slot-flag {
+  color:inherit;
+}
+.day-personal svg {
+  width:12px;
+  height:12px;
+  vertical-align:-1px;
+}
+@media print {
+  .agenda-personal {
+    display:none !important;
+  }
+}
+@media (forced-colors:active) {
+  .agenda-event.agenda-personal,
+  .agenda-list-event.agenda-personal,
+  .personal-badge {
+    border-style:dotted;
+  }
+  .agenda-event.agenda-personal.is-blocking,
+  .agenda-list-event.agenda-personal.is-blocking,
+  .personal-badge.is-blocking,
+  .slot-button.slot-personal {
+    border-style:solid;
+  }
+}

@@ -149,13 +149,27 @@ class DayColumn:
 
     @property
     def count(self):
-        """Nombre de RENDEZ-VOUS du jour (les créneaux prioritaires libres, FreeSlotRow, ne comptent pas)."""
-        return sum(1 for event in self.events if not getattr(event.row, "is_free_slot", False))
+        """Nombre de RENDEZ-VOUS du jour (ni les créneaux prioritaires libres, FreeSlotRow, ni les créneaux personnels,
+        PersonalSlotRow, ne comptent)."""
+        return sum(1 for event in self.events if not _is_free(event) and not _is_personal(event))
 
     @property
     def free_count(self):
         """Créneaux prioritaires libres montrés ce jour-là."""
-        return len(self.events) - self.count
+        return sum(1 for event in self.events if _is_free(event))
+
+    @property
+    def personal_count(self):
+        """Créneaux personnels montrés ce jour-là."""
+        return sum(1 for event in self.events if _is_personal(event))
+
+
+def _is_free(event):
+    return getattr(event.row, "is_free_slot", False)
+
+
+def _is_personal(event):
+    return getattr(event.row, "is_personal", False)
 
 
 @dataclass
@@ -185,6 +199,10 @@ class WeekGrid:
     @property
     def free_count(self):
         return sum(day.free_count for day in self.days)
+
+    @property
+    def personal_count(self):
+        return sum(day.personal_count for day in self.days)
 
 
 def format_minute(minute):

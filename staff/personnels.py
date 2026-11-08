@@ -1,0 +1,395 @@
+"""Créneaux personnels de l'agenda : ajouter, voir, modifier, supprimer (demande du propriétaire).
+
+Un créneau personnel (réunion, concert, répétition, simple note…) est posé dans l'agenda d'un professeur :
+- il n'est vu QUE des agents qui voient cet agenda (core.permissions.visible_teacher_ids), en lecture seule pour
+  ceux qui ne le gèrent pas ; un créneau d'un agenda hors du périmètre de l'agent est « introuvable » (404) ;
+- seuls les agents qui GÈRENT cet agenda (managed_teacher_ids) l'ajoutent, le modifient ou le suppriment (sinon 403,
+  rien ne change) ; toute modification passe par POST + jeton CSRF et est écrite dans le journal de sécurité ;
+- « Bloquer les réservations » (coché par défaut) : ses heures ne sont plus proposées aux familles. Posé sur des
+  rendez-vous déjà pris, il ne les annule jamais : la page les liste d'abord et l'agent confirme (deuxième envoi du
+  même formulaire, avec la liste vue). Les écritures sont dans core/services/personal.py.
+Chaque page fonctionne sans JavaScript ; le détail s'ouvre aussi dans la boîte de dialogue de l'agenda
+(?fragment=1, staff/static/staff/agenda.js), comme celui d'un rendez-vous.
+"""
+
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+from django.contrib import messages
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods, require_safe
+
+from core import security, timeutils
+from core.models import Booking, PersonalSlot, StaffUser
+from core.services import personal
+from staff.common import managed_teachers, message_page, next_url_of, permissions_of, too_many_actions
+from staff.display import personal_row
+from staff.forms import PersonalSlotForm
+from staff.links import url_with_query
+
+NBSP = " "
+
+
+# ---------------------------------------------------------------------------
+# Outils
+# ---------------------------------------------------------------------------
+
+
+def period_text(starts_at, ends_at):
+    """« jeudi 12 novembre 2026, de 14:00 à 15:30 » (heure de Paris)."""
+    start, end = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
+    return f"{timeutils.format_day(start.date())}, de {start:%H:%M} à {end:%H:%M}"
+
+
+def agenda_url(slot):
+    """L'agenda de la semaine du créneau, sur l'agenda de son professeur."""
+    monday = timeutils.monday_of(timeutils.to_local(slot.starts_at).date())
+    return f"{reverse('staff:agenda')}?{urlencode({'semaine': monday.isoformat(), 'prof': slot.teacher_id})}"
+
+
+def agenda_after(next_url, slot):
+    """Où revenir après un ajout ou une modification : l'agenda d'où vient l'agent, sur la semaine du créneau.
+
+    Les autres choix de l'agent (professeur affiché, vue Liste, annulations) sont gardés ; si l'agenda montrait un
+    autre professeur, celui du créneau est affiché (sinon l'agent ne verrait pas ce qu'il vient d'enregistrer).
+    """
+    if not next_url:
+        return agenda_url(slot)
+    parts = urlsplit(next_url)
+    if parts.path != reverse("staff:agenda"):
+        return next_url
+    params = dict(parse_qsl(parts.query, keep_blank_values=True))
+    params["semaine"] = timeutils.monday_of(timeutils.to_local(slot.starts_at).date()).isoformat()
+    if params.get("prof") and params["prof"] != str(slot.teacher_id):
+        params["prof"] = str(slot.teacher_id)
+    return f"{parts.path}?{urlencode(params)}"
+
+
+def get_visible_slot(request, pk):
+    """Créneau personnel demandé, s'il est dans un agenda que l'agent voit ; sinon 404 (son existence n'est pas
+    révélée)."""
+    snapshot = permissions_of(request)
+    slot = (
+        PersonalSlot.objects.select_related("teacher", "created_by")
+        .filter(pk=pk, teacher_id__in=snapshot.visible)
+        .first()
+    )
+    if slot is None:
+        if PersonalSlot.objects.filter(pk=pk).exists():
+            security.log_event("staff_personal_slot_refused", request, user=request.user, personal_slot=pk)
+        raise Http404("Créneau introuvable.")
+    return slot
+
+
+def refuse_unless_manager(request, slot, action):
+    """Page 403 si l'agent ne gère pas l'agenda de ce créneau ; sinon None."""
+    if slot.teacher_id in permissions_of(request).managed:
+        return None
+    security.log_event(
+        "staff_action_refused", request, user=request.user, personal_slot=slot.pk, action=action
+    )
+    return message_page(
+        request,
+        403,
+        "Lecture seule",
+        f"Ce créneau personnel est dans l'agenda de {slot.teacher.display_name}. Vous pouvez le consulter, mais vous "
+        "n'avez pas le droit de le modifier.",
+    )
+
+
+def booking_items(bookings, now):
+    """Rendez-vous sous un créneau personnel, pour la liste montrée à l'agent (sans coordonnées)."""
+    return [
+        {
+            "pk": booking.pk,
+            "period": period_text(booking.starts_at, booking.ends_at),
+            "student_name": booking.student_name,
+            "status": booking.display_status(now),
+            "pending": booking.status == Booking.Status.PENDING,
+        }
+        for booking in bookings
+    ]
+
+
+def slot_links(slot_id, next_url):
+    return {
+        "detail": url_with_query("staff:personal_slot_detail", slot_id, next=next_url),
+        "edit": url_with_query("staff:personal_slot_edit", slot_id, next=next_url),
+        "delete": url_with_query("staff:personal_slot_delete", slot_id, next=next_url),
+    }
+
+
+def form_page(request, form, *, slot=None, teachers=(), next_url="", conflict=None, status=200):
+    """Formulaire d'ajout ou de modification, avec, s'il le faut, la liste des rendez-vous à laisser en place."""
+    now = timeutils.now()
+    adding = slot is None
+    context = {
+        "nav_section": "agenda",
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else [],
+        "adding": adding,
+        "slot": slot,
+        "teacher": slot.teacher if slot is not None else None,
+        "single_teacher": teachers[0] if adding and len(teachers) == 1 else None,
+        "next_url": next_url,
+        "back_url": (
+            url_with_query("staff:personal_slot_detail", slot.pk, next=next_url)
+            if slot is not None
+            else (next_url or reverse("staff:agenda"))
+        ),
+        "conflict": booking_items(conflict.bookings, now) if conflict is not None else [],
+        "conflict_changed": bool(conflict is not None and conflict.changed),
+        "conflict_ids": ",".join(str(booking.pk) for booking in conflict.bookings) if conflict is not None else "",
+    }
+    return render(request, "staff/personal_slot_form.html", context, status=status)
+
+
+def values_of(form):
+    data = form.cleaned_data
+    return personal.SlotValues(
+        starts_at=form.starts_at,
+        ends_at=form.ends_at,
+        title=data["title"],
+        note=data["note"],
+        blocks_bookings=bool(data["blocks_bookings"]),
+    )
+
+
+def confirmed_ids(request, form):
+    """Rendez-vous que l'agent a vus et accepte de laisser sous le créneau (bouton « … quand même »), sinon None."""
+    return form.cleaned_data["rdv_vus"] if request.POST.get("confirmer") == "1" else None
+
+
+def left_in_place_message(request, under):
+    """Message après l'enregistrement d'un créneau bloquant posé sur des rendez-vous : ils restent en place."""
+    if not under:
+        return
+    if len(under) == 1:
+        text = (
+            "1 rendez-vous déjà pris sur ce créneau reste en place\u00a0: rien n'est annulé. Ouvrez-le depuis l'agenda "
+            "pour le déplacer ou l'annuler si besoin."
+        )
+    else:
+        text = (
+            f"{len(under)}{NBSP}rendez-vous déjà pris sur ce créneau restent en place\u00a0: rien n'est annulé. "
+            "Ouvrez-les depuis l'agenda pour les déplacer ou les annuler si besoin."
+        )
+    messages.info(request, text)
+
+
+# ---------------------------------------------------------------------------
+# Pages
+# ---------------------------------------------------------------------------
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def personal_slot_add(request):
+    """Ajouter un créneau personnel dans l'agenda d'un professeur que l'agent gère.
+
+    GET : formulaire (professeur, jour et heures éventuellement donnés par l'adresse : ?prof=3&jour=2026-11-12&
+    debut=14:00&fin=15:00, depuis l'agenda). POST : enregistrement, ou liste des rendez-vous déjà pris à confirmer.
+    """
+    snapshot = permissions_of(request)
+    teachers = managed_teachers(request)
+    next_url = next_url_of(request)
+    if not teachers:
+        security.log_event("staff_action_refused", request, user=request.user, action="personal_slot_add")
+        return message_page(
+            request,
+            403,
+            "Ajout non autorisé",
+            "Votre compte permet de consulter l'agenda, pas d'y ajouter des créneaux.",
+        )
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        form = PersonalSlotForm(request.POST, teachers=teachers)
+        if form.is_valid():
+            teacher_id = form.teacher_id()
+            if teacher_id not in snapshot.managed:  # garde-fou : la liste ne propose que les agendas gérés
+                security.log_event("staff_action_refused", request, user=request.user, action="personal_slot_add")
+                return message_page(
+                    request, 403, "Ajout non autorisé", "Vous ne pouvez pas ajouter de créneau dans cet agenda."
+                )
+            values = values_of(form)
+            try:
+                slot, under = personal.add(
+                    teacher_id, values, user=request.user, confirmed_ids=confirmed_ids(request, form)
+                )
+            except personal.BookingsUnderSlot as conflict:
+                return form_page(request, form, teachers=teachers, next_url=next_url, conflict=conflict)
+            except personal.PersonalSlotError as error:
+                form.add_error(None, error.message)
+            else:
+                security.log_event(
+                    "staff_personal_slot_added",
+                    request,
+                    user=request.user,
+                    teacher=teacher_id,
+                    personal_slot=slot.pk,
+                    starts_at=personal.journal_moment(slot.starts_at),
+                    ends_at=personal.journal_moment(slot.ends_at),
+                    blocks_bookings=slot.blocks_bookings,
+                    bookings_under=len(under),
+                )
+                messages.success(
+                    request,
+                    f"Créneau personnel ajouté : « {slot.title} », "
+                    f"{period_text(slot.starts_at, slot.ends_at)}.",
+                )
+                left_in_place_message(request, under)
+                return redirect(agenda_after(next_url, slot))
+    else:
+        form = PersonalSlotForm(initial=add_initial(request, teachers, snapshot), teachers=teachers)
+    return form_page(request, form, teachers=teachers, next_url=next_url)
+
+
+def add_initial(request, teachers, snapshot):
+    """Valeurs proposées : professeur et jour de l'agenda d'où vient l'agent, heures éventuelles, blocage coché."""
+    initial = {"blocks_bookings": True}
+    managed = {str(teacher.pk) for teacher in teachers}
+    wanted = request.GET.get("prof") or ""
+    user = request.user
+    if wanted in managed:
+        initial["prof"] = wanted
+    elif len(teachers) == 1:
+        initial["prof"] = str(teachers[0].pk)
+    elif user.role == StaffUser.Role.PROFESSOR and str(user.teacher_id) in managed:
+        initial["prof"] = str(user.teacher_id)
+    day = timeutils.parse_iso_date(request.GET.get("jour"))
+    initial["date"] = day if day is not None and day >= timeutils.local_today() else timeutils.local_today()
+    for name, key in (("start_time", "debut"), ("end_time", "fin")):
+        value = (request.GET.get(key) or "")[:5]
+        if len(value) == 5 and value[2] == ":" and value.replace(":", "").isdigit():
+            initial[name] = value
+    return initial
+
+
+@require_safe
+def personal_slot_detail(request, pk):
+    """Détail d'un créneau personnel (page complète, ou contenu seul avec ?fragment=1 pour la boîte de dialogue)."""
+    snapshot = permissions_of(request)
+    slot = get_visible_slot(request, pk)
+    now = timeutils.now()
+    row = personal_row(slot, snapshot)
+    next_url = next_url_of(request)
+    under = []
+    if slot.blocks_bookings and slot.ends_at > now:
+        under = booking_items(personal.bookings_under(slot.teacher_id, slot.starts_at, slot.ends_at, now), now)
+    context = {
+        "nav_section": "agenda",
+        "row": row,
+        "period": period_text(slot.starts_at, slot.ends_at),
+        "under": under,
+        "links": slot_links(slot.pk, next_url),
+        "next_url": next_url,
+        "back_url": next_url or agenda_url(slot),
+    }
+    if request.GET.get("fragment") == "1":
+        return render(request, "staff/personal_slot_fragment.html", context)
+    return render(request, "staff/personal_slot_detail.html", context)
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def personal_slot_edit(request, pk):
+    """Modifier un créneau personnel : jour, heures, titre, note, blocage (le professeur ne change pas)."""
+    slot = get_visible_slot(request, pk)
+    next_url = next_url_of(request)
+    refused = refuse_unless_manager(request, slot, "personal_slot_edit")
+    if refused:
+        return refused
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        form = PersonalSlotForm(request.POST, teachers=[], fixed_teacher=slot.teacher)
+        if form.is_valid():
+            try:
+                saved, before, under, fields = personal.update(
+                    slot.pk,
+                    values_of(form),
+                    expected_updated_at=form.cleaned_data["modifie"],
+                    confirmed_ids=confirmed_ids(request, form),
+                )
+            except personal.BookingsUnderSlot as conflict:
+                return form_page(request, form, slot=slot, next_url=next_url, conflict=conflict)
+            except personal.SlotChanged as error:
+                messages.error(request, error.message)
+                return redirect(url_with_query("staff:personal_slot_detail", slot.pk, next=next_url))
+            except personal.SlotGone as error:
+                messages.error(request, error.message)
+                return redirect(next_url or agenda_url(slot))
+            except personal.PersonalSlotError as error:
+                form.add_error(None, error.message)
+            else:
+                if not fields:
+                    messages.info(request, "Aucune modification à enregistrer.")
+                    return redirect(agenda_after(next_url, saved))
+                security.log_event(
+                    "staff_personal_slot_updated",
+                    request,
+                    user=request.user,
+                    teacher=saved.teacher_id,
+                    personal_slot=saved.pk,
+                    before=before,
+                    after=personal.snapshot(saved),
+                    fields=fields,
+                    bookings_under=len(under),
+                )
+                messages.success(
+                    request,
+                    f"Créneau personnel modifié : « {saved.title} », "
+                    f"{period_text(saved.starts_at, saved.ends_at)}.",
+                )
+                left_in_place_message(request, under)
+                return redirect(agenda_after(next_url, saved))
+    else:
+        form = PersonalSlotForm(initial=PersonalSlotForm.initial_for(slot), teachers=[], fixed_teacher=slot.teacher)
+    return form_page(request, form, slot=slot, next_url=next_url)
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def personal_slot_delete(request, pk):
+    """Supprimer un créneau personnel : page de confirmation (GET), puis suppression (POST)."""
+    slot = get_visible_slot(request, pk)
+    next_url = next_url_of(request)
+    refused = refuse_unless_manager(request, slot, "personal_slot_delete")
+    if refused:
+        return refused
+    period = period_text(slot.starts_at, slot.ends_at)
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        try:
+            values = personal.delete(slot.pk, expected_teacher_id=slot.teacher_id)
+        except personal.PersonalSlotError as error:
+            messages.info(request, error.message)
+            return redirect(next_url or agenda_url(slot))
+        security.log_event(
+            "staff_personal_slot_deleted",
+            request,
+            user=request.user,
+            teacher=slot.teacher_id,
+            personal_slot=slot.pk,
+            starts_at=values["starts_at"],
+            ends_at=values["ends_at"],
+            blocks_bookings=values["blocks_bookings"],
+        )
+        text = f"Créneau personnel supprimé : « {slot.title} », {period}."
+        if slot.blocks_bookings and slot.ends_at > timeutils.now():
+            text += (
+                " Ces heures sont de nouveau proposées aux familles, si elles font partie des horaires du professeur."
+            )
+        messages.success(request, text)
+        return redirect(next_url or agenda_url(slot))
+    context = {
+        "nav_section": "agenda",
+        "row": personal_row(slot, permissions_of(request)),
+        "period": period,
+        "next_url": next_url,
+        "back_url": url_with_query("staff:personal_slot_detail", slot.pk, next=next_url),
+    }
+    return render(request, "staff/personal_slot_delete.html", context)

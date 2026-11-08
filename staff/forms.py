@@ -8,6 +8,7 @@ la valeur par défaut est utilisée.
 
 import datetime as dt
 import re
+import unicodedata
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -613,3 +614,159 @@ class BulkCancelForm(ErrorSummaryMixin, forms.Form):
         if self.is_fraud:
             return f"{self.FRAUD_LABEL} ({precision})" if precision else self.FRAUD_LABEL
         return precision
+
+
+# ---------------------------------------------------------------------------
+# Créneaux personnels de l'agenda (staff/personnels.py, core/services/personal.py)
+# ---------------------------------------------------------------------------
+
+# Formats d'heure acceptés : celui du navigateur (<input type="time"> envoie HH:MM) et une saisie à la main.
+TIME_FORMATS = ["%H:%M", "%H:%M:%S", "%Hh%M", "%Hh"]
+# Une date plus lointaine est presque sûrement une faute de frappe (2062 au lieu de 2026).
+PERSONAL_MAX_YEARS_AHEAD = 5
+# Note d'un créneau personnel : plusieurs lignes permises, mais aucun autre caractère de contrôle.
+NOTE_ALLOWED_CONTROLS = {"\n", "\t"}
+
+
+def time_field(label):
+    return forms.TimeField(
+        label=label,
+        input_formats=TIME_FORMATS,
+        widget=forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+        error_messages={"required": "Indiquez une heure.", "invalid": "Cette heure n'est pas valide. Exemple : 14:30."},
+    )
+
+
+def _ids_from_text(text):
+    """« 12,15 » → {12, 15} : identifiants de rendez-vous renvoyés par un champ caché (chiffres ordinaires)."""
+    parts = (part.strip() for part in (text or "").split(","))
+    return {int(part) for part in parts if re.fullmatch(r"[0-9]{1,18}", part)}
+
+
+class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
+    """Ajout ou modification d'un créneau personnel : professeur, jour, heures, titre, note, blocage des réservations.
+
+    Le professeur ne peut être choisi que parmi ceux dont l'agent gère l'agenda (liste donnée par la vue) ; à la
+    modification, il ne change pas (champ retiré). Les heures sont des heures de Paris, sur une seule journée.
+    Champs cachés : `modifie` (date de dernière modification lue, pour ne rien écraser) et `rdv_vus` (rendez-vous déjà
+    pris sur ce créneau, que l'agent a vus et accepte de laisser en place).
+    """
+
+    prof = forms.ChoiceField(
+        label="Agenda du professeur",
+        error_messages={
+            "required": "Choisissez le professeur dont l'agenda reçoit ce créneau.",
+            "invalid_choice": "Vous ne pouvez pas ajouter de créneau dans l'agenda de ce professeur.",
+        },
+    )
+    date = date_field("Date", required=True)
+    start_time = time_field("Heure de début")
+    end_time = time_field("Heure de fin")
+    title = OneLineField(
+        label="Titre",
+        max_length=80,
+        allow_formula_start=True,
+        help_text="Court, par exemple « Réunion » ou « Concert des élèves ». Vu seulement des "
+        "agents, jamais des familles.",
+        error_messages={
+            "required": "Indiquez un titre court, par exemple « Réunion ».",
+            "max_length": "Le titre est limité à 80 caractères.",
+        },
+        widget=forms.TextInput(attrs={"maxlength": 80, "autocomplete": "off"}),
+    )
+    note = forms.CharField(
+        label="Note",
+        required=False,
+        max_length=500,
+        help_text="500 caractères au plus. Évitez d'y écrire des informations sur la santé ou la vie privée d'une "
+        "personne.",
+        widget=forms.Textarea(attrs={"rows": 3, "maxlength": 500}),
+        error_messages={"max_length": "La note est limitée à 500 caractères."},
+    )
+    blocks_bookings = forms.BooleanField(
+        label="Bloquer les réservations",
+        required=False,
+        initial=True,
+        help_text="Cochée : ces heures ne sont plus proposées aux familles (les rendez-vous déjà pris restent en "
+        "place). Décochée : une simple note dans l'agenda.",
+    )
+    modifie = forms.CharField(required=False, max_length=64, widget=forms.HiddenInput)
+    rdv_vus = forms.CharField(required=False, max_length=2000, widget=forms.HiddenInput)
+
+    starts_at = None
+    ends_at = None
+
+    def __init__(self, *args, teachers, fixed_teacher=None, **kwargs):
+        """`teachers` : professeurs dont l'agent gère l'agenda ; `fixed_teacher` : modification (professeur gardé)."""
+        super().__init__(*args, **kwargs)
+        self.fixed_teacher = fixed_teacher
+        if fixed_teacher is not None:
+            del self.fields["prof"]
+        else:
+            self.fields["prof"].choices = _teacher_choices(teachers, "Choisir un professeur")
+
+    @classmethod
+    def initial_for(cls, slot):
+        """Valeurs d'un créneau existant, pour le formulaire « Modifier »."""
+        start, end = timeutils.to_local(slot.starts_at), timeutils.to_local(slot.ends_at)
+        return {
+            "date": start.date(),
+            "start_time": start.time(),
+            "end_time": end.time(),
+            "title": slot.title,
+            "note": slot.note,
+            "blocks_bookings": slot.blocks_bookings,
+            "modifie": slot.updated_at.isoformat(),
+        }
+
+    def clean_note(self):
+        text = (self.cleaned_data.get("note") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        for char in text:
+            if char not in NOTE_ALLOWED_CONTROLS and unicodedata.category(char) in FORBIDDEN_CATEGORIES:
+                raise ValidationError("La note contient un caractère non autorisé.", code="forbidden_character")
+        return text
+
+    def clean_date(self):
+        day = self.cleaned_data.get("date")
+        if day is None:
+            return day
+        _check_date_range(day)
+        limit = timeutils.local_today() + dt.timedelta(days=365 * PERSONAL_MAX_YEARS_AHEAD)
+        if day > limit:
+            raise ValidationError(f"Cette date est trop éloignée (au plus {PERSONAL_MAX_YEARS_AHEAD} ans à l'avance).")
+        return day
+
+    def clean_modifie(self):
+        return timeutils.parse_iso_datetime(self.cleaned_data.get("modifie") or "")
+
+    def clean_rdv_vus(self):
+        return _ids_from_text(self.cleaned_data.get("rdv_vus"))
+
+    def clean(self):
+        cleaned = super().clean()
+        day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
+        if not (day and start and end):
+            return cleaned
+        if end <= start:
+            self.add_error(
+                "end_time",
+                "La fin doit être après le début, le même jour. Pour un créneau qui passe minuit, ajoutez-en un "
+                "second pour le jour suivant.",
+            )
+            return cleaned
+        starts_at, ends_at = timeutils.aware(day, start), timeutils.aware(day, end)
+        utc = dt.timezone.utc
+        if ends_at.astimezone(utc) <= starts_at.astimezone(utc):
+            # Heure qui n'existe pas (passage à l'heure d'été : 02:00 → 03:00) : la fin tombe avant le début réel.
+            self.add_error(
+                "end_time", "Ces heures n'existent pas ce jour-là (changement d'heure). Choisissez-en d'autres."
+            )
+            return cleaned
+        if ends_at.astimezone(utc) <= timeutils.now():
+            self.add_error("date", "Ce créneau est déjà passé : choisissez un moment à venir.")
+            return cleaned
+        self.starts_at, self.ends_at = starts_at, ends_at
+        return cleaned
+
+    def teacher_id(self):
+        return self.fixed_teacher.pk if self.fixed_teacher is not None else int(self.cleaned_data["prof"])

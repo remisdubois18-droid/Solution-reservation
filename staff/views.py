@@ -16,7 +16,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from core import access_log, security, teacher_colors, timeutils
 from core.models import Booking, PersonalLink, StaffUser, Teacher
-from core.services import mail, priority
+from core.services import mail, personal, priority
 from staff import prioritaires
 from staff.agenda import build_week, week_label
 from staff.common import (
@@ -27,7 +27,7 @@ from staff.common import (
     too_many_actions,
     visible_teachers,
 )
-from staff.display import history_items, make_row
+from staff.display import history_items, make_row, personal_row
 from staff.forms import AgendaFilterForm, BookingFilterForm, NotificationForm
 from staff.links import booking_links
 
@@ -98,9 +98,19 @@ def agenda(request):
     rows = [make_row(booking, snapshot, now, priority=states.get(booking.pk)) for booking in bookings]
     full_path = request.get_full_path()
     free_slots, priority_openings = prioritaires.week_priority(snapshot, teachers, teacher_id, monday, now, full_path)
-    grid = build_week(rows + free_slots, monday, today)
+    # Créneaux personnels : vus de tous les agents qui voient l'agenda (lecture seule s'ils ne le gèrent pas), jamais
+    # des familles (staff/personnels.py).
+    personal_rows = [
+        personal_row(slot, snapshot)
+        for slot in personal.between([teacher_id] if teacher_id else snapshot.visible, start, end)
+    ]
+    grid = build_week(rows + free_slots + personal_rows, monday, today)
 
-    shown_teacher_ids = {row.teacher_id for row in rows} | {row.teacher_id for row in free_slots}
+    shown_teacher_ids = (
+        {row.teacher_id for row in rows}
+        | {row.teacher_id for row in free_slots}
+        | {row.teacher_id for row in personal_rows}
+    )
     # Couleur de chaque professeur : classe de la feuille /couleurs-professeurs.css (core/teacher_colors.py).
     legend = [(t.display_name, teacher_colors.class_name(t.pk)) for t in teachers if t.pk in shown_teacher_ids]
 
@@ -131,8 +141,26 @@ def agenda(request):
         "has_own_notifications": user.role == StaffUser.Role.PROFESSOR and user.teacher_id is not None,
         "priority_openings": priority_openings,
         "add_priority_url": prioritaires.add_opening_url(snapshot, teachers, teacher_id, monday, today, full_path),
+        "add_personal_url": add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
+        # Sur les cases d'un créneau personnel, le nom du professeur n'est écrit que si plusieurs agendas sont
+        # superposés (« Tous les professeurs ») : dans l'agenda d'un professeur, il serait répété partout.
+        "show_teacher_names": teacher_id is None and len(teachers) > 1,
     }
     return render(request, "staff/agenda.html", context)
+
+
+def add_personal_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
+    """« Ajouter un créneau personnel » : pour le professeur affiché (s'il le gère), ou au choix dans le formulaire.
+
+    Pas de bouton si l'agent ne gère aucun des agendas qu'il voit, ou si le professeur affiché n'est pas le sien.
+    """
+    managed = [teacher for teacher in teachers if teacher.pk in snapshot.managed]
+    if not managed or (teacher_id is not None and teacher_id not in snapshot.managed):
+        return ""
+    query = {"jour": max(monday, today).isoformat(), "next": agenda_url}
+    if teacher_id is not None:
+        query["prof"] = teacher_id
+    return f"{reverse('staff:personal_slot_add')}?{urlencode(query)}"
 
 
 # ---------------------------------------------------------------------------

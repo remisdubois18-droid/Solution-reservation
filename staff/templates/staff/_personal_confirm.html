@@ -1,0 +1,15 @@
+{% comment %}
+Case de confirmation d'un créneau bloqué par un créneau personnel (saisie et déplacement d'un rendez-vous).
+Affichée seulement si le jour choisi a un tel créneau. Le serveur refuse ce créneau sans la case cochée et le dit
+(erreur reliée à la case). Variables : picker, personal_error, personal_confirmed.
+{% endcomment %}
+{% if picker.personal_slot %}
+  <div class="field personal-confirm{% if personal_error %} has-error{% endif %}">
+    {% if personal_error %}<ul class="errorlist" id="personal-confirm-error"><li>{{ personal_error }}</li></ul>{% endif %}
+    <div class="checkbox-row">
+      <input type="checkbox" name="malgre_personnel" value="1" id="id_malgre_personnel"{% if personal_confirmed %} checked{% endif %}{% if personal_error %} aria-invalid="true" aria-describedby="personal-confirm-error personal-confirm-help"{% else %} aria-describedby="personal-confirm-help"{% endif %}>
+      <label for="id_malgre_personnel">Je confirme&nbsp;: placer le rendez-vous sur un créneau marqué «&nbsp;Personnel&nbsp;»</label>
+    </div>
+    <div class="field-help checkbox-help" id="personal-confirm-help">À cocher seulement si vous choisissez un créneau marqué «&nbsp;Personnel&nbsp;» (bloqué par un créneau personnel de l'agenda). Le créneau personnel reste dans l'agenda.</div>
+  </div>
+{% endif %}

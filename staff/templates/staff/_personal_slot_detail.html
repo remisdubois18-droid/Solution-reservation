@@ -1,0 +1,26 @@
+{% comment %}
+Contenu du détail d'un créneau personnel, partagé par la page complète et la boîte de dialogue de l'agenda.
+Variables : row (PersonalSlotRow), period, under (rendez-vous déjà pris sous un créneau bloquant), next_url.
+{% endcomment %}
+<p class="personal-badge-row"><span class="personal-badge{% if row.blocks %} is-blocking{% endif %}">{% if row.blocks %}{% icon "lock" %}{% else %}{% icon "edit" %}{% endif %}{{ row.mark }}</span></p>
+<dl class="summary-list">
+  <div><dt>Titre</dt><dd>{{ row.title }}</dd></div>
+  <div><dt>Agenda de</dt><dd>{{ row.teacher_name }}</dd></div>
+  <div><dt>Date</dt><dd>{{ row.starts_at|local_day|capfirst_fr }}</dd></div>
+  <div><dt>Horaire</dt><dd>{{ row.starts_at|local_time }} – {{ row.ends_at|local_time }}</dd></div>
+  <div><dt>Réservations</dt><dd>{{ row.blocking_label }}</dd></div>
+  {% if row.note %}<div><dt>Note</dt><dd class="personal-note">{{ row.note|linebreaksbr }}</dd></div>{% endif %}
+  {% if row.author %}<div><dt>Ajouté par</dt><dd>{{ row.author }}, le {{ row.created_at|local_day }}</dd></div>{% endif %}
+</dl>
+{% if under %}
+  <div class="inline-warning mt12" role="note">
+    <p class="mb0">{% if under|length == 1 %}Un rendez-vous déjà pris sur ces heures reste en place&nbsp;:{% else %}{{ under|length }} rendez-vous déjà pris sur ces heures restent en place&nbsp;:{% endif %}</p>
+    <ul class="plain-list">
+      {% for item in under %}<li><a href="{% url 'staff:booking_detail' item.pk %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}">{{ item.period }} · {{ item.student_name }}</a> ({{ item.status|lower }})</li>{% endfor %}
+    </ul>
+  </div>
+{% endif %}
+<p class="subtle small mt12">Visible seulement des agents qui ont accès à cet agenda, jamais des familles.</p>
+{% if not row.can_manage %}
+  <div class="inline-notice mt12" role="note">Lecture seule — ce créneau est dans l'agenda de {{ row.teacher_name }}.</div>
+{% endif %}

@@ -1,0 +1,25 @@
+{% extends "staff/base.html" %}
+{% block title %}Supprimer le créneau personnel{% endblock %}
+{% block staff_title %}Supprimer le créneau personnel{% endblock %}
+{% block staff_intro %}<p>Vérifiez le créneau, puis confirmez la suppression.</p>{% endblock %}
+{% block staff_content %}
+  <form class="panel panel-padded" method="post" action="{% url 'staff:personal_slot_delete' row.pk %}">
+    {% csrf_token %}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <h2>«&nbsp;{{ row.title }}&nbsp;»</h2>
+    <dl class="summary-list">
+      <div><dt>Agenda de</dt><dd>{{ row.teacher_name }}</dd></div>
+      <div><dt>Date et horaire</dt><dd>{{ period|capfirst_fr }}</dd></div>
+      <div><dt>Réservations</dt><dd>{{ row.blocking_label }}</dd></div>
+    </dl>
+    <ul class="mt12">
+      <li>Le créneau disparaît de l'agenda pour tous les agents.</li>
+      {% if row.blocks %}<li>Ces heures sont de nouveau proposées aux familles, si elles font partie des horaires du professeur.</li>{% endif %}
+      <li>Aucun rendez-vous n'est modifié.</li>
+    </ul>
+    <div class="button-row end mt20">
+      <a class="button secondary" href="{{ back_url }}">Conserver le créneau</a>
+      <button class="button danger" type="submit">Supprimer ce créneau</button>
+    </div>
+  </form>
+{% endblock %}

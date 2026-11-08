@@ -21,12 +21,13 @@ from django.views.decorators.http import require_http_methods
 from core import access_log, security, timeutils
 from core.models import Booking, PersonalLink, SiteSettings
 from core.permissions import can_edit_contacts
-from core.services import availability, priority, tokens
+from core.services import availability, personal, priority, tokens
 from core.services.booking import (
     Actor,
     BookingError,
     LimitReached,
     PendingCannotReplace,
+    PersonalSlotConflict,
     ReplacementRefused,
     SlotUnavailable,
     StudentInput,
@@ -90,6 +91,25 @@ REPLACEMENT_REFUSED_MESSAGE = (
     "Ce créneau prioritaire est déjà réservé avec la réponse «\u00a0Non\u00a0»\u00a0: il ne peut être pris que pour "
     "un élève prioritaire. Répondez «\u00a0Oui\u00a0» à la question, ou choisissez un autre créneau."
 )
+
+
+def personal_conflict_message(error, starts_at):
+    """Message : créneau bloqué par un créneau personnel, choisi sans la case de confirmation."""
+    periods = ", ".join(block.period_label for block in error.blocks)
+    return (
+        f"Le créneau de {timeutils.format_time(starts_at)} est bloqué par le créneau personnel "
+        f"{availability.personal_titles(error.blocks)} ({periods}). Pour y placer quand même le rendez-vous, cochez "
+        "«\u00a0Je confirme\u00a0» sous la liste des créneaux, puis enregistrez de nouveau. Sinon, choisissez un "
+        "autre créneau."
+    )
+
+
+def personal_error_list(form, message):
+    """Résumé des erreurs, avec celle de la case de confirmation (lien vers la case) s'il y en a une."""
+    entries = form.error_list() if form.is_bound else []
+    if message:
+        entries.append(("id_malgre_personnel", "Créneau personnel", message))
+    return entries
 
 
 def replaced_detail(replaced):
@@ -234,6 +254,9 @@ def booking_move(request, pk):
         if request.method == "POST"
         else MoveForm(initial={"version": booking.version, "priority_answer": booking.priority_answer})
     )
+    # Créneau bloqué par un créneau personnel : l'agent confirme avec une case (sinon, message et page réaffichée).
+    allow_personal = request.method == "POST" and request.POST.get("malgre_personnel") == "1"
+    personal_error = ""
 
     if request.method == "POST":
         limited = too_many_actions(request)
@@ -269,7 +292,12 @@ def booking_move(request, pk):
                     new_teacher_id=target_id,
                     now=now,
                     priority_answer=form.priority_answer_value(),
+                    allow_personal=allow_personal,
                 )
+            except PersonalSlotConflict as error:
+                # Rien n'est modifié : la page est réaffichée avec le créneau choisi et la case de confirmation.
+                personal_error = personal_conflict_message(error, starts_at)
+                moved = None
             except ReplacementRefused as error:
                 # Réservation pas encore confirmée (PendingCannotReplace) : son propre message ; sinon, « Oui » exigé.
                 text = error.message if isinstance(error, PendingCannotReplace) else REPLACEMENT_REFUSED_MESSAGE
@@ -294,36 +322,48 @@ def booking_move(request, pk):
             except BookingError as error:
                 messages.error(request, error.message)
                 return redirect(detail_url(booking.pk, next_url))
-            note, replaced = replacement_note(moved)
-            log_action(
-                request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id, **replaced_detail(replaced)
-            )
-            if not tokens.links_revoked(moved):
-                messages.success(
-                    request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail." + note
-                )
-            elif moved.status == Booking.Status.PENDING:
-                # Lien révoqué par un agent : il n'est pas recréé (audit bugs-fonctionnels#6), et une demande de
-                # confirmation sans lien ne servirait à rien.
-                messages.success(
-                    request,
-                    "Le rendez-vous a été déplacé. La famille n'a plus de lien personnel actif\u00a0: aucun e-mail ne "
-                    "lui est envoyé. Pour qu'elle puisse confirmer, envoyez-lui un nouveau lien depuis la fiche du "
-                    "rendez-vous.",
-                )
-            else:
-                messages.success(
-                    request,
-                    "Le rendez-vous a été déplacé. La famille en est informée par e-mail, sans lien personnel (son "
-                    "lien a été révoqué)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
-                    "lien\u00a0» sur la fiche du rendez-vous.",
-                )
-            return finish(request, booking.pk, next_url)
-        # Formulaire invalide (créneau non choisi) : on réaffiche la page avec les erreurs.
+            if moved is not None:
+                return moved_page(request, booking, moved, next_url, over_personal=allow_personal)
+        # Formulaire invalide (créneau non choisi) ou créneau personnel à confirmer : on réaffiche la page.
         source = request.POST
     else:
         source = request.GET
+    return move_page(request, booking, form, snapshot, teachers, next_url, now, source, personal_error)
 
+
+def moved_page(request, booking, moved, next_url, over_personal=False):
+    """Après un déplacement réussi : journal, message selon le lien de la famille, puis retour."""
+    note, replaced = replacement_note(moved)
+    # Rendez-vous placé (après confirmation) sur un créneau personnel qui bloque les réservations : noté au journal.
+    over = {}
+    if over_personal and personal.blocks_between(moved.teacher_id, moved.starts_at, moved.ends_at):
+        over = {"over_personal_slot": True}
+    log_action(
+        request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id, **replaced_detail(replaced), **over
+    )
+    if not tokens.links_revoked(moved):
+        messages.success(request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail." + note)
+    elif moved.status == Booking.Status.PENDING:
+        # Lien révoqué par un agent : il n'est pas recréé (audit bugs-fonctionnels#6), et une demande de
+        # confirmation sans lien ne servirait à rien.
+        messages.success(
+            request,
+            "Le rendez-vous a été déplacé. La famille n'a plus de lien personnel actif\u00a0: aucun e-mail ne "
+            "lui est envoyé. Pour qu'elle puisse confirmer, envoyez-lui un nouveau lien depuis la fiche du "
+            "rendez-vous.",
+        )
+    else:
+        messages.success(
+            request,
+            "Le rendez-vous a été déplacé. La famille en est informée par e-mail, sans lien personnel (son "
+            "lien a été révoqué)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
+            "lien\u00a0» sur la fiche du rendez-vous.",
+        )
+    return finish(request, booking.pk, next_url)
+
+
+def move_page(request, booking, form, snapshot, teachers, next_url, now, source, personal_error=""):
+    """Page « Déplacer » : semaine, créneaux du jour choisi (créneaux personnels marqués), formulaire."""
     day_form = DayChoiceForm(source, teachers=teachers)
     day_form.is_valid()
     target = next((t for t in teachers if str(t.pk) == (day_form.cleaned_data.get("prof") or "")), None)
@@ -345,14 +385,18 @@ def booking_move(request, pk):
         # Réservation en attente de confirmation : elle ne prend la place de personne (core.services.booking,
         # PendingCannotReplace), les créneaux « Déjà réservé » ne lui sont donc pas proposés.
         include_replaceable=not awaiting,
+        # Créneaux bloqués par un créneau personnel : proposés, marqués, avec une case de confirmation.
+        include_personal=True,
     )
+    posted = request.method == "POST"
+    chosen_slot = request.POST.get("creneau", "") if posted else ""
     context = {
         "nav_section": nav_section_for(next_url),
         "booking": booking_header(booking, now),
         "awaiting_confirmation": awaiting,
         "booking_id": booking.pk,
         "form": form,
-        "error_list": form.error_list() if form.is_bound else day_form.error_list(),
+        "error_list": personal_error_list(form, personal_error) if form.is_bound else day_form.error_list(),
         "day_form": day_form,
         "picker": picker,
         "target": target,
@@ -362,7 +406,10 @@ def booking_move(request, pk):
         "version": booking.version,
         "detail_url": detail_url(booking.pk, next_url),
         # Ce que la réponse « Non » implique, avec la date limite (staff/slots.py, SlotPicker.answer_note).
-        "answer_note": picker.answer_note(request.POST.get("creneau", "") if request.method == "POST" else ""),
+        "answer_note": picker.answer_note(chosen_slot),
+        "chosen_slot": chosen_slot,
+        "personal_error": personal_error,
+        "personal_confirmed": posted and request.POST.get("malgre_personnel") == "1",
     }
     return render(request, "staff/booking_move.html", context)
 
@@ -580,6 +627,9 @@ def booking_create(request):
         )
 
     form = None
+    # Créneau bloqué par un créneau personnel : l'agent confirme avec une case (sinon, message et saisie gardée).
+    allow_personal = request.method == "POST" and request.POST.get("malgre_personnel") == "1"
+    personal_error = ""
     if request.method == "POST":
         limited = too_many_actions(request, "create")
         if limited:
@@ -614,7 +664,11 @@ def booking_create(request):
                     idempotency_key=idempotency_key(request.user, request.POST.get("cle")),
                     actor=Actor.staff(request.user),
                     priority_answer=values.get("priority_answer"),
+                    allow_personal=allow_personal,
                 )
+            except PersonalSlotConflict as error:
+                # Rien n'est enregistré : la saisie reste à l'écran, avec le créneau choisi et la case à cocher.
+                personal_error = personal_conflict_message(error, form.cleaned_data["creneau"])
             except ReplacementRefused:
                 form.add_error(None, REPLACEMENT_REFUSED_MESSAGE)
             except (SlotUnavailable, LimitReached) as error:
@@ -625,8 +679,17 @@ def booking_create(request):
             else:
                 note, replaced = replacement_note(created)
                 if is_new:
+                    # Placé (après confirmation) sur un créneau personnel qui bloque les réservations : noté au journal.
+                    over = {}
+                    if allow_personal and personal.blocks_between(teacher_id, created.starts_at, created.ends_at):
+                        over = {"over_personal_slot": True}
                     log_action(
-                        request, "staff_booking_created", created.pk, teacher=teacher_id, **replaced_detail(replaced)
+                        request,
+                        "staff_booking_created",
+                        created.pk,
+                        teacher=teacher_id,
+                        **replaced_detail(replaced),
+                        **over,
                     )
                 messages.success(
                     request,
@@ -655,6 +718,7 @@ def booking_create(request):
             query_for=picker_query(teacher.pk, next_url),
             enforce_horizon=True,  # comme pour les familles : create_booking applique l'horizon
             include_replaceable=True,  # un agent peut placer un élève prioritaire sur un créneau « Non »
+            include_personal=True,  # créneaux bloqués par un créneau personnel : marqués, confirmation demandée
         )
     if form is None:
         # Arrivée depuis l'agenda (créneau prioritaire libre, « Remplacer par un élève prioritaire ») : le créneau et
@@ -669,12 +733,14 @@ def booking_create(request):
     context = {
         "nav_section": "bookings",
         "form": form,
-        "error_list": form.error_list() if form.is_bound else day_form.error_list(),
+        "error_list": personal_error_list(form, personal_error) if form.is_bound else day_form.error_list(),
         "day_form": day_form,
         "picker": picker,
         "target": teacher,
         "teachers": teachers,
         "page_url": reverse("staff:booking_create"),
+        "personal_error": personal_error,
+        "personal_confirmed": allow_personal,
         "next_url": next_url,
         "key": uuid.uuid4().hex,
         "chosen_slot": chosen_slot,
@@ -695,5 +761,5 @@ def posted_priority_question(data, teachers):
     starts_at = timeutils.parse_iso_datetime(data.get("creneau") or "")
     if teacher is None or starts_at is None:
         return ""
-    slot = availability.find_slot(teacher, starts_at, include_replaceable=True)
+    slot = availability.find_slot(teacher, starts_at, include_replaceable=True, include_personal=True)
     return slot.priority_question if slot is not None and slot.priority else ""

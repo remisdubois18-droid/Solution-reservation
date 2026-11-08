@@ -6,12 +6,17 @@ les gabarits communs : ne pas les renommer.
 
 from django.urls import path
 
-from staff import actions, bulk, views
+from staff import actions, bulk, personnels, views
 
 app_name = "staff"
 urlpatterns = [
     path("", views.home, name="home"),
     path("agenda", views.agenda, name="agenda"),
+    # Créneaux personnels de l'agenda (vus seulement des agents) : ajouter, voir, modifier, supprimer.
+    path("agenda/personnel/ajouter/", personnels.personal_slot_add, name="personal_slot_add"),
+    path("agenda/personnel/<int:pk>/", personnels.personal_slot_detail, name="personal_slot_detail"),
+    path("agenda/personnel/<int:pk>/modifier/", personnels.personal_slot_edit, name="personal_slot_edit"),
+    path("agenda/personnel/<int:pk>/supprimer/", personnels.personal_slot_delete, name="personal_slot_delete"),
     path("reservations", views.bookings, name="bookings"),
     path("reservations/nouveau/", actions.booking_create, name="booking_create"),
     path("reservations/<int:pk>/", views.booking_detail, name="booking_detail"),

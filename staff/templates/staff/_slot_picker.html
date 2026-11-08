@@ -49,7 +49,7 @@ Cette partie ne contient QUE des formulaires et des liens en GET : elle ne modif
         <a class="day-button{% if day.selected %} selected{% endif %}{% if day.today %} today{% endif %}" href="{{ page_url }}?{{ day.query }}"{% if day.selected %} aria-current="true"{% endif %}>
           <span class="day-name" aria-hidden="true">{{ day.short_name }}</span>
           <span class="day-number" aria-hidden="true">{{ day.date.day }}</span>
-          <span class="day-count" aria-hidden="true">{{ day.count }}{% if day.replaceable %} <span class="day-replaceable">+{% icon "star" %}</span>{% endif %}</span>
+          <span class="day-count" aria-hidden="true">{{ day.count }}{% if day.replaceable %} <span class="day-replaceable">+{% icon "star" %}</span>{% endif %}{% if day.personal %} <span class="day-personal">+{% icon "lock" %}</span>{% endif %}</span>
           <span class="sr-only">{{ day.text }}</span>
         </a>
       {% else %}
@@ -62,5 +62,5 @@ Cette partie ne contient QUE des formulaires et des liens en GET : elle ne modif
       {% endif %}
     {% endfor %}
   </div>
-  <p class="availability-legend subtle">Le chiffre sous chaque jour indique le nombre de créneaux libres{% if picker.has_replaceable %}&nbsp;; une étoile (<span class="day-replaceable">+{% icon "star" %}</span>) signale en plus un créneau prioritaire «&nbsp;Déjà réservé&nbsp;», où un élève prioritaire peut encore être placé{% endif %}.</p>
+  <p class="availability-legend subtle">Le chiffre sous chaque jour indique le nombre de créneaux libres{% if picker.has_replaceable %}&nbsp;; une étoile (<span class="day-replaceable">+{% icon "star" %}</span>) signale en plus un créneau prioritaire «&nbsp;Déjà réservé&nbsp;», où un élève prioritaire peut encore être placé{% endif %}{% if picker.has_personal %}&nbsp;; un cadenas (<span class="day-personal">+{% icon "lock" %}</span>) signale des heures bloquées par un créneau personnel, où un rendez-vous peut quand même être placé après confirmation{% endif %}.</p>
 {% endif %}

@@ -17,7 +17,8 @@
       <input type="hidden" name="prof" value="{{ target.pk }}">
       <input type="hidden" name="jour" value="{{ picker.selected_day|date:'Y-m-d' }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-      {% include "staff/_slot_radios.html" with duration=booking.duration chosen_slot="" %}
+      {% include "staff/_slot_radios.html" with duration=booking.duration %}
+      {% include "staff/_personal_confirm.html" %}
       {% if picker.priority_slot %}
         {% include "staff/_radio_group.html" with field=form.priority_answer %}
         <p class="form-note">Pour un créneau prioritaire seulement. {{ picker.priority_slot.priority_question }}</p>

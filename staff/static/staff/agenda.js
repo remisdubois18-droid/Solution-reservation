@@ -19,11 +19,15 @@
     return;
   }
   var opener = null;
+  // Nom de la boîte lu par les lecteurs d'écran : celui du lien ouvert (data-dialog-label : créneau personnel), sinon
+  // celui écrit dans la page (« Détail du rendez-vous »).
+  var defaultLabel = dialog.getAttribute('aria-label') || '';
 
   function openBooking(link) {
     var url = new URL(link.href, window.location.href);
     url.searchParams.set('fragment', '1');
     opener = link;
+    dialog.setAttribute('aria-label', link.getAttribute('data-dialog-label') || defaultLabel);
     fetch(url.toString(), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
       .then(function (response) {
         // Session expirée (redirection vers la connexion) ou erreur : on laisse la page complète s'en charger.
@@ -89,9 +93,13 @@
   var box = document.querySelector('.agenda-scroll');
   if (!box) return;
   var head = box.querySelector('.agenda-grid-head');
-  // Rendez-vous seulement : les créneaux prioritaires libres (.agenda-free-slot) ne sont pas comptés.
-  var events = Array.prototype.slice.call(box.querySelectorAll('.agenda-event:not(.agenda-free-slot)'));
-  if (!events.length) return;
+  // Rendez-vous seulement : ni les créneaux prioritaires libres (.agenda-free-slot) ni les créneaux personnels
+  // (.agenda-personal) ne sont comptés.
+  var ONLY_BOOKINGS = '.agenda-event:not(.agenda-free-slot):not(.agenda-personal)';
+  var events = Array.prototype.slice.call(box.querySelectorAll(ONLY_BOOKINGS));
+  // Semaine sans rendez-vous mais avec des créneaux personnels : la grille s'ouvre sur le premier d'entre eux.
+  var anchors = events.length ? events : Array.prototype.slice.call(box.querySelectorAll('.agenda-personal'));
+  if (!anchors.length) return;
 
   function topOf(element) {
     // Position dans le contenu du cadre, quelle que soit la position de défilement actuelle.
@@ -123,11 +131,12 @@
 
   // 1. Ouverture sur le premier rendez-vous de la semaine, s'il est sous la partie visible.
   if (gridShown()) {
-    var first = Math.min.apply(null, events.map(topOf));
+    var first = Math.min.apply(null, anchors.map(topOf));
     if (box.scrollHeight > box.clientHeight + 1 && first > box.clientHeight - 40) {
       box.scrollTop = Math.max(0, first - headHeight() - 16);
     }
   }
+  if (!events.length) return;
 
   // 2. Bouton « N rendez-vous plus bas » à côté du nombre de rendez-vous affichés (au-dessus de la grille).
   var more = document.createElement('button');
@@ -149,7 +158,7 @@
   var days = [];
   columns.forEach(function (column, index) {
     var heading = headings[index];
-    var own = Array.prototype.slice.call(column.querySelectorAll('.agenda-event:not(.agenda-free-slot)'));
+    var own = Array.prototype.slice.call(column.querySelectorAll(ONLY_BOOKINGS));
     if (!heading || !own.length) return;
     var marker = document.createElement('button');
     marker.type = 'button';

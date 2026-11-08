@@ -6,6 +6,7 @@ Ils reçoivent une BookingRow, fabriquée ici, qui ne contient les coordonnées
 afficher par erreur, même s'il est mal écrit ou modifié plus tard (EF-11).
 """
 
+import datetime as dt
 from dataclasses import dataclass, field
 
 from core import timeutils
@@ -72,8 +73,10 @@ class BookingRow:
     # Rendez-vous remplacé : référence de celui qui a pris sa place.
     replaced_by_reference: str = ""
 
-    # Les cases de l'agenda mêlent rendez-vous et créneaux prioritaires libres (FreeSlotRow).
+    # Les cases de l'agenda mêlent rendez-vous, créneaux prioritaires libres (FreeSlotRow) et créneaux personnels
+    # (PersonalSlotRow).
     is_free_slot = False
+    is_personal = False
 
     @property
     def is_priority(self):
@@ -147,6 +150,7 @@ class FreeSlotRow:
     create_url: str = ""
 
     is_free_slot = True
+    is_personal = False
 
     @property
     def summary(self):
@@ -154,6 +158,77 @@ class FreeSlotRow:
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · créneau prioritaire "
             f"libre, proposé en priorité aux {self.reason} · {self.teacher_name}"
         )
+
+
+@dataclass(frozen=True)
+class PersonalSlotRow:
+    """Créneau personnel de l'agenda (core.models.PersonalSlot), tel que les agents qui voient cet agenda le lisent.
+
+    Il se reconnaît par le TEXTE (« Personnel », puis « bloque les réservations » ou « note ») : la couleur et le motif
+    ne font que l'appuyer. `can_manage` : l'agent peut le modifier et le supprimer (il gère cet agenda).
+    """
+
+    pk: int
+    teacher_id: int
+    teacher_name: str
+    teacher_color: str
+    starts_at: object
+    ends_at: object
+    title: str
+    note: str
+    blocks: bool
+    can_manage: bool
+    author: str = ""
+    created_at: object = None
+    updated_at: object = None
+
+    is_free_slot = False
+    is_personal = True
+
+    @property
+    def mark(self):
+        """Mention courte écrite dans la case de l'agenda (« Personnel · bloqué » ou « Personnel · note »)."""
+        return "Personnel · bloqué" if self.blocks else "Personnel · note"
+
+    @property
+    def blocking_label(self):
+        """Phrase complète sur le blocage, pour le détail et la vue Liste."""
+        if self.blocks:
+            return "Bloque les réservations\u00a0: ces heures ne sont pas proposées aux familles."
+        return "Simple note\u00a0: les familles peuvent réserver ces heures."
+
+    @property
+    def duration(self):
+        utc = dt.timezone.utc
+        return int((self.ends_at.astimezone(utc) - self.starts_at.astimezone(utc)).total_seconds() // 60)
+
+    @property
+    def summary(self):
+        """Phrase lue par les lecteurs d'écran (et info-bulle) pour la case de l'agenda."""
+        blocking = "bloque les réservations" if self.blocks else "simple note, réservations possibles"
+        return (
+            f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · créneau personnel "
+            f"«{NBSP}{self.title}{NBSP}» · {blocking} · {self.teacher_name}"
+        )
+
+
+def personal_row(slot, snapshot):
+    """PersonalSlotRow d'un créneau personnel pour l'agent décrit par `snapshot` (PermissionSnapshot)."""
+    return PersonalSlotRow(
+        pk=slot.pk,
+        teacher_id=slot.teacher_id,
+        teacher_name=slot.teacher.display_name,
+        teacher_color=safe_color(slot.teacher.color),
+        starts_at=slot.starts_at,
+        ends_at=slot.ends_at,
+        title=slot.title,
+        note=slot.note,
+        blocks=slot.blocks_bookings,
+        can_manage=slot.teacher_id in snapshot.managed,
+        author=slot.created_by_label,
+        created_at=slot.created_at,
+        updated_at=slot.updated_at,
+    )
 
 
 def priority_fields(booking, state):
