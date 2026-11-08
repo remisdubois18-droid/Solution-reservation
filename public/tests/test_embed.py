@@ -189,7 +189,11 @@ class EmbedWithoutCookiesTests(PublicTestCase):
         self.assertEqual(self.client.get(location).status_code, 200)
         # Sans jeton, jeton falsifié, jeton d'un autre usage : retour à l'accueil de la version intégrée.
         token = location.split("r=")[1]
-        for bad in ("", "n-importe-quoi", token[:-3] + "xyz", "a" * 300, protection.new_form_token()):
+        # Fin du jeton remplacée par trois caractères qu'elle n'a pas déjà (sinon, une fois sur 262 144 tirages, le
+        # jeton « falsifié » serait le vrai).
+        forged = token[:-3] + ("xyz" if not token.endswith("xyz") else "abc")
+        self.assertNotEqual(forged, token)
+        for bad in ("", "n-importe-quoi", forged, "a" * 300, protection.new_form_token()):
             with self.subTest(token=bad[:10]):
                 response = self.client.get("/integre/merci/", {"r": bad})
                 self.assertRedirects(response, "/integre/", fetch_redirect_response=False)
