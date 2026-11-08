@@ -44,7 +44,7 @@ from administration.forms_availability import (
 )
 from core import permissions, security, timeutils
 from core.models import AvailabilityException, Booking, SiteSettings, StaffUser, Teacher, WeeklyAvailability
-from core.services import availability, priority
+from core.services import availability, personal, priority
 from core.services.booking import (
     Actor,
     BookingError,
@@ -249,20 +249,44 @@ def day_label(day):
 
 
 def describe_period(starts_at, ends_at):
-    """Période en français, en heure de Paris : journée(s) entière(s), quelques heures, ou plusieurs jours."""
+    """Période en français, en heure de Paris : journée(s) entière(s), quelques heures, ou plusieurs jours.
+
+    Écrite jour par jour, sans « 00:00 » : « Jeudi 12 novembre 2026, de 09:30 à la fin de la journée » plutôt que
+    « Du jeudi 12 novembre 2026 à 09:30 au vendredi 13 novembre 2026 à 00:00 » (morceau d'une fermeture coupée par
+    « Rouvrir ce créneau seulement » dans l'agenda).
+    """
     start, end = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
     midnight = dt.time(0, 0)
-    if start.time() == midnight and end.time() == midnight:
-        last_day = end.date() - dt.timedelta(days=1)
+    from_start, to_end = start.time() == midnight, end.time() == midnight
+    last_day = end.date() - dt.timedelta(days=1) if to_end and end.date() > start.date() else end.date()
+    if from_start and to_end:
         if last_day <= start.date():
             return f"{day_label(start.date())} (journée entière)"
         return f"Du {timeutils.format_day(start.date())} au {timeutils.format_day(last_day)} (journées entières)"
-    if start.date() == end.date():
+    if last_day == start.date():
+        if from_start:
+            return f"{day_label(start.date())}, du début de la journée à {end:%H:%M}"
+        if to_end:
+            return f"{day_label(start.date())}, de {start:%H:%M} à la fin de la journée"
         return f"{day_label(start.date())}, de {start:%H:%M} à {end:%H:%M}"
+    if to_end:
+        return (
+            f"Du {timeutils.format_day(start.date())} à {start:%H:%M} jusqu'à la fin du "
+            f"{timeutils.format_day(last_day)}"
+        )
+    if from_start:
+        return f"Du {timeutils.format_day(start.date())} au {timeutils.format_day(last_day)} à {end:%H:%M}"
     return (
         f"Du {timeutils.format_day(start.date())} à {start:%H:%M} "
         f"au {timeutils.format_day(end.date())} à {end:%H:%M}"
     )
+
+
+def period_in_sentence(starts_at, ends_at):
+    """describe_period au milieu d'une phrase : sans majuscule (« jeudi 12 novembre 2026 (journée entière) »,
+    « du lundi … au vendredi … (journées entières) »)."""
+    text = describe_period(starts_at, ends_at)
+    return text[:1].lower() + text[1:]
 
 
 def minutes_of(starts_at, ends_at):
@@ -1338,9 +1362,12 @@ def closure_reopen(request, pk):
         return redirect(back)
     if request.method != "POST":
         starts_at, ends_at = max(wanted_start, item.starts_at, key=to_utc), min(wanted_end, item.ends_at, key=to_utc)
-        points = ["Ce créneau sera de nouveau proposé aux familles, s'il fait partie des horaires du professeur."]
+        points = [reopened_text(teacher, starts_at, ends_at)]
         if to_utc(item.starts_at) < to_utc(starts_at) or to_utc(ends_at) < to_utc(item.ends_at):
-            points.append(f"Le reste de la fermeture est gardé ({describe_period(item.starts_at, item.ends_at)}).")
+            points.append(
+                "Le reste de la fermeture est gardé. Fermeture actuelle\u00a0: "
+                f"{period_in_sentence(item.starts_at, item.ends_at)}."
+            )
         points.append("Les rendez-vous annulés à la création de la fermeture ne sont pas rétablis.")
         return page(
             request,
@@ -1402,7 +1429,26 @@ def closure_reopen(request, pk):
     kept = " Le reste de la fermeture est gardé." if pieces else ""
     messages.success(
         request,
-        f"Créneau rouvert\u00a0: {describe_period(starts_at, ends_at)}. Il peut de nouveau être réservé par les "
-        f"familles.{kept}",
+        f"Créneau rouvert\u00a0: {describe_period(starts_at, ends_at)}. {reopened_text(teacher, starts_at, ends_at)}"
+        f"{kept}",
     )
     return redirect(back)
+
+
+def reopened_text(teacher, starts_at, ends_at):
+    """Ce que devient un créneau rouvert : proposé aux familles, sauf si un rendez-vous gardé ou un créneau personnel
+    qui bloque les réservations l'occupe encore (la confirmation et le message le disent, au lieu de promettre)."""
+    taken = Booking.objects.filter(teacher=teacher, starts_at__lt=ends_at, ends_at__gt=starts_at).exclude(
+        status__in=Booking.FREEING_STATUSES
+    )
+    if taken.exists():
+        return (
+            "Un rendez-vous occupe ce créneau\u00a0: il est gardé, et le créneau ne sera proposé aux familles que si "
+            "ce rendez-vous est annulé ou déplacé."
+        )
+    if personal.blocks_between(teacher.pk, starts_at, ends_at):
+        return (
+            "Un créneau personnel qui bloque les réservations occupe ce créneau\u00a0: il ne sera proposé aux familles "
+            "qu'une fois ce créneau personnel supprimé, ou modifié pour ne plus bloquer."
+        )
+    return "Ce créneau sera de nouveau proposé aux familles, s'il fait partie des horaires du professeur."

@@ -13,7 +13,9 @@
  *   - les liens de la boîte s'y ouvrent aussi, et son petit formulaire « Choisir un autre moment » (data-dialog-form)
  *     y affiche sa réponse ;
  *   - le focus reste dans la boîte (natif avec showModal), la touche Échap la ferme (natif), et à la fermeture le
- *     focus revient sur l'élément qui l'avait ouverte (pour un clic dans la grille : le lien « Ajouter » du jour).
+ *     focus revient sur l'élément qui l'avait ouverte (pour un clic dans la grille : le lien « Ajouter » du jour
+ *     cliqué, retrouvé par sa date ; à défaut, le cadre de la grille). Un clic sur une heure d'un jour passé ne fait
+ *     rien : on n'y ajoute plus rien (ses rendez-vous restent cliquables).
  * Aucune donnée n'est construite ici : le contenu vient du serveur, qui a déjà vérifié les droits de l'agent et
  * échappé les textes.
  */
@@ -76,12 +78,22 @@
   // Clic sur une heure vide de la grille : « Que voulez-vous faire ? » pour ce jour, au quart d'heure près.
   var body = document.querySelector('.agenda-grid-body[data-actions-url]');
   if (body) {
-    var addLinks = Array.prototype.slice.call(document.querySelectorAll('.agenda-day-heading a[data-day-add]'));
-    var columns = Array.prototype.slice.call(body.querySelectorAll('.agenda-day-column'));
+    var frame = body.closest('.agenda-scroll');
+    // Lien « Ajouter » d'un jour, retrouvé par sa date (data-day-add="AAAA-MM-JJ") : les jours passés n'en ont pas,
+    // la position dans la semaine ne suffit donc pas.
+    var addLinkOf = function (day) {
+      var links = document.querySelectorAll('.agenda-day-heading a[data-day-add]');
+      for (var index = 0; index < links.length; index += 1) {
+        if (links[index].getAttribute('data-day-add') === day) return links[index];
+      }
+      return null;
+    };
     body.addEventListener('click', function (event) {
       if (event.defaultPrevented || event.button !== 0 || event.target.closest('.agenda-event')) return;
       var column = event.target.closest('.agenda-day-column');
       if (!column) return;
+      var addLink = addLinkOf(column.getAttribute('data-day'));
+      if (!addLink) return; // jour passé : rien à y ajouter
       var startMinute = parseInt(body.getAttribute('data-start-minute'), 10);
       var perMinute = parseFloat(body.getAttribute('data-pixels-per-minute'));
       if (!(perMinute > 0) || isNaN(startMinute)) return;
@@ -93,7 +105,7 @@
       var url = new URL(body.getAttribute('data-actions-url'), window.location.href);
       url.searchParams.set('jour', column.getAttribute('data-day'));
       url.searchParams.set('heure', (hours < 10 ? '0' : '') + hours + ':' + (minutes < 10 ? '0' : '') + minutes);
-      openFragment(url.toString(), 'Que voulez-vous faire ?', addLinks[columns.indexOf(column)] || body);
+      openFragment(url.toString(), 'Que voulez-vous faire ?', addLink || frame);
     });
   }
 

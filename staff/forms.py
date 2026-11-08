@@ -697,6 +697,9 @@ class AgendaActionsForm(ErrorSummaryMixin, forms.Form):
     creneau = forms.CharField(required=False, max_length=40, widget=forms.HiddenInput)
 
     def __init__(self, *args, teachers, **kwargs):
+        # Identifiants propres (« moment_prof »…) : dans la boîte de dialogue, ce formulaire côtoie celui des filtres de
+        # l'agenda (« id_prof ») ; un identifiant en double rattacherait l'étiquette au mauvais champ.
+        kwargs.setdefault("auto_id", "moment_%s")
         super().__init__(*args, **kwargs)
         self.fields["prof"].choices = _teacher_choices(teachers, "Choisir un professeur")
 

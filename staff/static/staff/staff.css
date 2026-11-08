@@ -751,11 +751,12 @@ a.agenda-event.agenda-free-slot:hover {
   align-items:center;
   gap:4px;
 }
-/* Clic sur une heure vide de la grille (agent qui peut modifier l'agenda) : fenêtre des actions. */
-.agenda-grid-body[data-actions-url] .agenda-day-column {
+/* Clic sur une heure vide de la grille (agent qui peut modifier l'agenda) : fenêtre des actions. Rien à ajouter un
+   jour passé : pas de pointeur ni de survol. */
+.agenda-grid-body[data-actions-url] .agenda-day-column:not(.is-past) {
   cursor:pointer;
 }
-.agenda-grid-body[data-actions-url] .agenda-day-column:hover {
+.agenda-grid-body[data-actions-url] .agenda-day-column:not(.is-past):hover {
   background-color:#faf8fa;
 }
 /* « Ajouter » à côté du nombre de rendez-vous de chaque jour (grille) et du titre du jour (liste) : cible de 44 px. */

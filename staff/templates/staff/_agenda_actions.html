@@ -7,7 +7,7 @@ weekly_url.
 {% if content %}
   {% if content.clock_message %}<div class="inline-warning" role="note">{% icon "info" %} {{ content.clock_message }}</div>{% endif %}
   {% if content.past %}
-    <div class="inline-notice" role="note">Ce moment est passé&nbsp;: vous pouvez voir ce qui s'y trouve, mais plus rien y ajouter.</div>
+    <div class="inline-notice" role="note">Ce moment est passé&nbsp;: vous pouvez voir ce qui s'y trouve, mais vous ne pouvez plus rien y ajouter.</div>
   {% endif %}
 
   <section class="moment-section" aria-labelledby="moment-state-title">
@@ -64,6 +64,8 @@ weekly_url.
   {% include "staff/_error_summary.html" %}
   <form method="get" action="{% url 'staff:agenda_actions' %}" class="moment-form" data-dialog-form>
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    {# Marque l'envoi de ce formulaire : sans professeur choisi, la page le demande par un message. #}
+    <input type="hidden" name="choisir" value="1">
     <div class="form-grid">
       {% if teachers|length > 1 %}
         <div class="field">

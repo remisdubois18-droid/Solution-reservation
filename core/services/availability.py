@@ -288,17 +288,19 @@ def _day_ranges(day, rules, day_openings):
     return ranges
 
 
-def opening_hours_by_day(teacher, first_day, last_day, openings=None):
+def opening_hours_by_day(teacher, first_day, last_day, openings=None, rules=None):
     """Heures d'ouverture du professeur, jour par jour, AVANT fermetures et rendez-vous : {date: [(début, fin), …]}.
 
     Horaires hebdomadaires et ouvertures ponctuelles, plages qui se touchent ou se chevauchent fusionnées, instants
     en UTC. Sert à l'agenda des agents : une fermeture n'y est dessinée que sur ces heures-là (« fermé » n'a de sens
     que là où des créneaux auraient été proposés). Deux requêtes, une seule si `openings` (ouvertures ponctuelles de ce
-    professeur sur la période, déjà lues) est donné.
+    professeur sur la période, déjà lues) est donné, aucune si `rules` (ses horaires hebdomadaires, déjà lus pour
+    plusieurs professeurs en une requête) l'est aussi.
     """
     range_start, _ = timeutils.day_bounds(first_day)
     _, range_end = timeutils.day_bounds(last_day)
-    rules = list(WeeklyAvailability.objects.filter(teacher=teacher).order_by("weekday", "start_time"))
+    if rules is None:
+        rules = list(WeeklyAvailability.objects.filter(teacher=teacher).order_by("weekday", "start_time"))
     if openings is None:
         openings = AvailabilityException.objects.filter(
             teacher=teacher, kind=AvailabilityException.Kind.OPEN, starts_at__lt=range_end, ends_at__gt=range_start

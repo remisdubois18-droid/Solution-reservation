@@ -39,24 +39,49 @@ class OpeningItem:
     delete_url: str = ""
 
 
-def period_text(starts_at, ends_at):
-    """« Jeudi 12 novembre, de 14:00 à 17:00 » (en tête de ligne : majuscule)."""
+def _period_words(starts_at, ends_at):
+    """(premier jour, suite) d'une période, écrite jour par jour (heure de Paris) :
+    ("jeudi 12 novembre", ", de 14:00 à 17:00"), (…, " (journée entière)"), (…, ", de 09:30 à la fin de la journée"),
+    (…, ", du début de la journée à 09:00"), ("lundi 9 novembre", " au vendredi 13 novembre (journées entières)"),
+    ("jeudi 12 novembre", " à 09:30 jusqu'à la fin du vendredi 13 novembre"), (…, " à 14:00 au vendredi 13 novembre
+    à 10:00"). Minuit n'est jamais écrit « 00:00 » : une fermeture coupée en morceaux (« Rouvrir ce créneau
+    seulement ») se lit sans calcul."""
     start, end = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
+    midnight = dt.time(0, 0)
+    from_start, to_end = start.time() == midnight, end.time() == midnight
+    last_day = end.date() - dt.timedelta(days=1) if to_end and end.date() > start.date() else end.date()
     day = timeutils.format_day(start.date(), with_year=False)
-    if start.date() == end.date():
-        return f"{day[:1].upper()}{day[1:]}, de {start:%H:%M} à {end:%H:%M}"
-    last = timeutils.format_day(end.date(), with_year=False)
-    return f"Du {day} à {start:%H:%M} au {last} à {end:%H:%M}"
+    if last_day == start.date():
+        if from_start and to_end:
+            return day, " (journée entière)"
+        if from_start:
+            return day, f", du début de la journée à {end:%H:%M}"
+        if to_end:
+            return day, f", de {start:%H:%M} à la fin de la journée"
+        return day, f", de {start:%H:%M} à {end:%H:%M}"
+    last = timeutils.format_day(last_day, with_year=False)
+    if from_start and to_end:
+        return day, f" au {last} (journées entières)"
+    if to_end:
+        return day, f" à {start:%H:%M} jusqu'à la fin du {last}"
+    if from_start:
+        return day, f" au {last} à {end:%H:%M}"
+    return day, f" à {start:%H:%M} au {last} à {end:%H:%M}"
+
+
+def period_text(starts_at, ends_at):
+    """« Jeudi 12 novembre, de 14:00 à 17:00 » (en tête de ligne : majuscule) ; « Du lundi 9 novembre au vendredi
+    13 novembre (journées entières) » sur plusieurs jours. Voir _period_words."""
+    day, rest = _period_words(starts_at, ends_at)
+    if rest.startswith(" au ") or rest.startswith(" à "):
+        return f"Du {day}{rest}"
+    return f"{day[:1].upper()}{day[1:]}{rest}"
 
 
 def period_phrase(starts_at, ends_at):
     """« du jeudi 12 novembre, de 14:00 à 17:00 » : la période au milieu d'une phrase, sans majuscule."""
-    start, end = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
-    day = timeutils.format_day(start.date(), with_year=False)
-    if start.date() == end.date():
-        return f"du {day}, de {start:%H:%M} à {end:%H:%M}"
-    last = timeutils.format_day(end.date(), with_year=False)
-    return f"du {day} à {start:%H:%M} au {last} à {end:%H:%M}"
+    day, rest = _period_words(starts_at, ends_at)
+    return f"du {day}{rest}"
 
 
 def rule_text(opening):

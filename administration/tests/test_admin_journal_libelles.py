@@ -111,7 +111,31 @@ def literal_detail_keys():
     return keys
 
 
+def literal_action_values():
+    """Valeurs écrites en toutes lettres pour le détail « action » (« bulk_cancel », « agenda_actions »…)."""
+    values = set()
+    for _path, node in log_calls():
+        for keyword in node.keywords:
+            if keyword.arg == "action" and isinstance(keyword.value, ast.Constant) and isinstance(
+                keyword.value.value, str
+            ):
+                values.add(keyword.value.value)
+    return values
+
+
 class LabelCoverageTests(SimpleTestCase):
+    def test_chaque_action_refusee_a_un_libelle(self):
+        """« Action : agenda_actions » s'affichait tel quel : chaque action notée a son libellé en français."""
+        values = literal_action_values()
+        self.assertIn("agenda_actions", values)  # garde-fou : l'analyse trouve bien ces valeurs
+        self.assertIn("bulk_cancel", values)
+        missing = sorted(values - set(views_admin.DETAIL_VALUE_LABELS["action"]))
+        self.assertEqual(missing, [], "Actions sans libellé dans DETAIL_VALUE_LABELS['action']")
+        for value, label in views_admin.DETAIL_VALUE_LABELS["action"].items():
+            with self.subTest(value=value):
+                self.assertNotIn("_", label)
+
+
     def test_l_analyse_trouve_bien_les_appels(self):
         kinds = literal_kinds()
         # Garde-fou : si l'analyse ne trouvait plus rien, les tests suivants passeraient sans rien prouver.
@@ -165,14 +189,17 @@ class SecurityPageTests(AdminTestCase):
 
     def test_action_refusee_lisible(self):
         security.log_event("staff_action_refused", None, user=self.agent, action="bulk_cancel")
+        security.log_event("staff_action_refused", None, user=self.agent, action="agenda_actions", teacher=3)
         security.log_event("availability_refused", None, user=self.agent, path="/gestion/administration/disponibilites")
         security.log_event("reports_access_denied", None, user=self.agent, path="/gestion/rapports/")
         page = self.security_page()
         self.assertIn("Action refusée à un agent (droits insuffisants)", page)
         self.assertIn(f"Action{NBSP}: annulation en masse", page)
+        self.assertIn(f"Action{NBSP}: actions sur l'agenda d'un professeur qu'il ne gère pas", page)
         self.assertIn("Accès refusé aux disponibilités", page)
         self.assertIn("Accès refusé aux rapports", page)
-        for code in ("staff_action_refused", "bulk_cancel", "availability_refused", "reports_access_denied"):
+        for code in ("staff_action_refused", "bulk_cancel", "agenda_actions", "availability_refused",
+                     "reports_access_denied"):
             with self.subTest(code=code):
                 self.assertNotIn(code, page)
 

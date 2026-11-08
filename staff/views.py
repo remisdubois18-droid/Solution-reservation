@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core import access_log, security, teacher_colors, timeutils
-from core.models import Booking, PersonalLink, SiteSettings, StaffUser, Teacher
+from core.models import AvailabilityException, Booking, PersonalLink, SiteSettings, StaffUser, Teacher
 from core.services import mail, personal, priority
 from staff import agenda_edit, prioritaires
 from staff.agenda import PIXELS_PER_MINUTE, build_week, week_label
@@ -36,6 +36,7 @@ PAGE_SIZE = 25
 DEFAULT_PAST_DAYS = 7
 DEFAULT_FUTURE_DAYS = 90
 MAX_SEARCH_WORDS = 5
+UTC = dt.timezone.utc
 
 
 # ---------------------------------------------------------------------------
@@ -108,8 +109,13 @@ def agenda(request):
     ]
     full_path = request.get_full_path()
     shown = [single] if single is not None else teachers
-    # Ouvertures ponctuelles et fermetures de la semaine : une requête pour toute la page.
+    # Ouvertures ponctuelles et fermetures de la semaine : une requête pour toute la page. Heures d'ouverture de la
+    # semaine (une requête de plus, seulement s'il y a des fermetures) : pour dessiner les fermetures, et dire dans la
+    # liste de la semaine qu'une fermeture n'en touche aucune.
     exceptions = agenda_edit.week_exceptions([teacher.pk for teacher in shown], monday)
+    hours = {}
+    if any(item.kind == AvailabilityException.Kind.CLOSED for item in exceptions):
+        hours = agenda_edit.week_hours(shown, monday, exceptions)
     # Créneaux personnels : vus de tous les agents qui voient l'agenda (lecture seule s'ils ne le gèrent pas), jamais
     # des familles (staff/personnels.py).
     personal_slots = personal.between([teacher_id] if teacher_id else snapshot.visible, start, end)
@@ -129,7 +135,12 @@ def agenda(request):
             personal_slots=[slot for slot in personal_slots if slot.teacher_id == single.pk],
         )
         closures = agenda_edit.closure_rows(
-            single, monday, can_manage=can_edit_single, agenda_url=full_path, exceptions=exceptions
+            single,
+            monday,
+            can_manage=can_edit_single,
+            agenda_url=full_path,
+            exceptions=exceptions,
+            hours=hours.get(single.pk),
         )
         _free, priority_openings = prioritaires.week_priority(
             snapshot, teachers, single.pk, monday, now, full_path, with_free=False, exceptions=exceptions
@@ -149,9 +160,27 @@ def agenda(request):
     can_edit_shown = can_edit_single if single is not None else any(t.pk in snapshot.managed for t in teachers)
     actions_teacher = single.pk if single is not None else ""
     for day in grid.days:
-        day.entries = list_entries([event.row for event in day.events])
+        # Vue Liste : lignes dans l'ordre des INSTANTS (UTC). La grille range les cases par heure affichée ; la nuit du
+        # passage à l'heure d'hiver, « 02:30 (+02:00) » viendrait après « 02:00 (+01:00) » et couperait les créneaux
+        # libres consécutifs en plusieurs lignes dans le désordre.
+        rows_by_instant = sorted((event.row for event in day.events), key=lambda row: row.starts_at.astimezone(UTC))
+        day.entries = list_entries(rows_by_instant)
         if can_edit_shown and day.date >= today:  # rien ne s'ajoute à un jour passé
             day.add_url = agenda_edit.actions_url(actions_teacher, day.date, full_path)
+    # Semaine où l'on peut encore ajouter quelque chose (un jour d'aujourd'hui ou à venir) : grille vide affichée,
+    # consigne « Ajouter » et clic sur les heures. Une semaine passée n'offre rien de tout cela.
+    can_add_here = can_edit_shown and monday + dt.timedelta(days=6) >= today
+    # Au-delà de l'horizon de réservation, aucun créneau n'est proposé, ni aux familles ni dans l'agenda : la page dit
+    # jusqu'à quand les réservations sont ouvertes.
+    if not hasattr(request, "_resco_site"):
+        request._resco_site = SiteSettings.load()  # relu par le gabarit (core.context_processors) : une seule requête
+    horizon_day = today + dt.timedelta(days=request._resco_site.booking_horizon_days)
+    horizon_note = ""
+    if monday + dt.timedelta(days=6) > horizon_day:
+        horizon_note = (
+            f"Les réservations sont ouvertes jusqu'au {timeutils.format_day(horizon_day)}, pour les familles comme "
+            "dans l'agenda\u00a0: aucun créneau libre n'est montré après cette date."
+        )
 
     shown_teacher_ids = (
         {row.teacher_id for row in rows}
@@ -166,7 +195,7 @@ def agenda(request):
 
     base = reverse("staff:agenda")
     grid_actions_url = ""
-    if can_edit_shown:
+    if can_add_here:
         actions_query = urlencode({"prof": actions_teacher, "next": full_path})
         grid_actions_url = f"{reverse('staff:agenda_actions')}?{actions_query}"
     weekly_url = ""
@@ -196,7 +225,7 @@ def agenda(request):
         "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
         "has_own_notifications": user.role == StaffUser.Role.PROFESSOR and user.teacher_id is not None,
         "priority_openings": priority_openings,
-        "changes": agenda_edit.week_changes(snapshot, shown, exceptions, full_path),
+        "changes": agenda_edit.week_changes(snapshot, shown, exceptions, full_path, hours=hours or None),
         "add_priority_url": prioritaires.add_opening_url(snapshot, teachers, teacher_id, monday, today, full_path),
         "add_personal_url": add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
         # Nom du professeur sur les cases : seulement quand plusieurs agendas sont superposés (« Tous les
@@ -204,6 +233,8 @@ def agenda(request):
         "show_teacher_names": several,
         "single_teacher": single,
         "can_edit_shown": can_edit_shown,
+        "can_add_here": can_add_here,
+        "horizon_note": horizon_note,
         # Clic sur une heure de la grille (staff/static/staff/agenda.js) : fenêtre des actions de ce moment.
         "grid_actions_url": grid_actions_url,
         "pixels_per_minute": f"{PIXELS_PER_MINUTE:g}",

@@ -394,6 +394,7 @@ DETAIL_VALUE_LABELS = {
         "personal_slot_add": "ajout d'un créneau personnel",
         "personal_slot_edit": "modification d'un créneau personnel",
         "personal_slot_delete": "suppression d'un créneau personnel",
+        "agenda_actions": "actions sur l'agenda d'un professeur qu'il ne gère pas",
     },
     "reason": {
         "unknown_account": "aucun compte avec cette adresse",
