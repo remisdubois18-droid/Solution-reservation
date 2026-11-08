@@ -139,6 +139,12 @@ place d'un rendez-vous « Non » : attendez sa confirmation, ou choisissez un cr
 ouverture prioritaire sur des horaires où des rendez-vous « Non » sont déjà pris prévient par e-mail les familles
 dont la date limite est repoussée (ou qui redeviennent remplaçables), comme une modification.
 
+**La réponse « Oui » n'est pas vérifiée** : une famille qui la donne prend la place d'un rendez-vous « Non » encore
+remplaçable. Pour repérer un abus et y répondre (historique « Remplace le rendez-vous … » / « Remplacé par le
+rendez-vous … », réponse corrigée, rendez-vous annulé puis l'autre élève replacé, « Pas de remplacement » pour une
+ouverture, liste de blocage tenue par l'administrateur) : guide du professeur, « Créneaux prioritaires dans
+l'agenda ».
+
 ### Modifier l'agenda directement
 
 Mêmes écrans que les professeurs (voir le guide du professeur, « Modifier l'agenda directement ») : choisissez un

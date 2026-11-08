@@ -320,7 +320,8 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
     Quand deux fermetures couvrent la même heure, chaque lien porte la période de sa fermeture ;
   - **« Ajouter une ouverture ponctuelle »** ou **« Ajouter une ouverture prioritaire »** à partir de cette heure ;
     **« Modifier »** ou **« Supprimer »** l'ouverture de ce moment ;
-  - **« Ajouter un créneau personnel »** à cette heure.
+  - **« Ajouter un créneau personnel »** à cette heure (une heure proposée ; depuis un créneau libre, il finit avec
+    ce créneau, et jamais après le début du rendez-vous suivant).
   Chaque action ouvre la page habituelle, déjà remplie, puis vous ramène à l'agenda.
 - **Quand rien ne peut être ajouté**, la fenêtre dit pourquoi et quoi faire d'abord : jour fermé (rouvrez d'abord le
   créneau ou la période fermée), jour sans horaire (ajoutez d'abord une ouverture ponctuelle), jour trop lointain (les
@@ -373,6 +374,17 @@ examen), mais **tous les élèves peuvent les réserver** : la famille répond �
 - Le détail d'un rendez-vous signale les **demandes prioritaires** qui attendent la confirmation d'une famille sur le
   même créneau : elles ne peuvent prendre la place que d'un rendez-vous « Non » encore remplaçable ; sinon, le détail
   dit qu'elles ne le peuvent pas (la famille qui confirme se voit proposer d'autres créneaux).
+- **La réponse de la famille n'est pas vérifiée.** L'application ne peut pas savoir si un élève prépare vraiment un
+  examen : une famille qui répond « Oui » prend la place d'un rendez-vous « Non » encore remplaçable (l'autre famille
+  est prévenue par e-mail et choisit un autre créneau). Une famille déjà inscrite qui déplace son rendez-vous par son
+  lien personnel prend aussi la place, sans nouvelle confirmation. Pour repérer un abus : la case porte
+  **« Prioritaire · Oui »**, et l'historique du détail dit **« Remplace le rendez-vous … »** (et, sur l'autre rendez-vous,
+  **« Remplacé par le rendez-vous … »**) ; la liste **« Réservations »**, filtre **« Créneaux prioritaires »**, les
+  regroupe. Si un élève a pris une place sans y avoir droit : contactez sa famille, corrigez sa réponse
+  (**« Modifier »**) ou annulez son rendez-vous, puis replacez l'autre élève (un rendez-vous remplacé ne revient pas
+  tout seul). Pour une ouverture où ce risque n'est pas acceptable, choisissez **« Pas de remplacement »** : les
+  créneaux restent prioritaires, mais personne ne perd sa place. En cas d'abus répété, l'administrateur peut bloquer
+  l'adresse e-mail de la famille (liste de blocage).
 
 ### Créneaux personnels dans l'agenda
 
@@ -411,7 +423,8 @@ gestionnaires et les lecteurs de votre périmètre, les collègues qui voient to
 - Sur la **feuille imprimée** de la semaine, les créneaux personnels n'apparaissent pas (ni dans la liste, ni dans le
   nombre au-dessus).
 - La page **Disponibilités** (aperçu des créneaux libres) signale les jours où un créneau personnel bloque des heures
-  et, pour le jour choisi, les heures bloquées avec un lien vers le créneau.
+  et, pour le jour choisi, les heures bloquées avec un lien vers le créneau. Elle marque aussi **« Prioritaire »** les
+  jours et les créneaux libres d'une ouverture prioritaire, comme les familles les voient.
 - Un créneau personnel est supprimé automatiquement quand il est terminé depuis la durée de conservation des données
   (12 mois par défaut).
 
@@ -424,8 +437,8 @@ collègues gardent leur propre affichage, et rien ne change pour les familles.
 | Vous pouvez choisir… | Comment |
 |---|---|
 | La couleur des rendez-vous | **« La couleur de chaque professeur »** (au départ) ou **« Une couleur par statut du rendez-vous »** : à venir, en attente de confirmation, à renseigner, honoré, absent, annulé, chacun avec sa couleur (des couleurs claires sont proposées, changez celles que vous voulez). Changer la couleur d'un statut choisit aussi « Une couleur par statut du rendez-vous » ; si votre navigateur ne le fait pas, un message vous le rappelle après l'enregistrement. |
-| La couleur des autres cases | Créneau libre, créneau prioritaire libre, créneau personnel, heures fermées : cochez **« Utiliser ma couleur »** et choisissez-la. Sans cette case, la case garde son apparence de départ. Choisir une couleur coche aussi « Utiliser ma couleur » ; si votre navigateur ne le fait pas, un message vous dit après l'enregistrement que la couleur choisie n'est pas utilisée. |
-| Ce qui est écrit dans les cases | Heure, nom de l'élève, instrument, statut, mention « Prioritaire » et réponse à la question, nom du professeur (proposé seulement si vous pouvez afficher plusieurs agendas ensemble), titre d'un créneau personnel : décochez ce que vous ne voulez pas voir. |
+| La couleur des autres cases | Créneau libre, créneau prioritaire libre, créneau personnel, heures fermées : cochez **« Utiliser ma couleur »** et choisissez-la. Sans cette case, la case garde son apparence de départ. Même avec une couleur foncée, les bordures en tirets (créneau libre) ou en pointillés (créneau personnel) restent visibles. Choisir une couleur coche aussi « Utiliser ma couleur » ; si votre navigateur ne le fait pas, un message vous dit après l'enregistrement que la couleur choisie n'est pas utilisée. |
+| Ce qui est écrit dans les cases | Heure, nom de l'élève, instrument, statut, mention « Prioritaire » et réponse à la question, nom du professeur (proposé seulement si vous pouvez afficher plusieurs agendas ensemble ; décoché, seule la couleur de chaque professeur le distingue dans la grille, et la vue « Liste » ne l'écrit pas), titre d'un créneau personnel : décochez ce que vous ne voulez pas voir. |
 | Les heures de la grille | De 08:00 à 19:00 au départ ; par exemple de 13:00 à 21:00 si vous recevez l'après-midi. Vos créneaux libres et vos heures fermées en dehors de ces heures ne sont alors pas dessinés dans la grille : une phrase sous le titre de l'agenda les nomme (« 16 créneaux libres en dehors de vos heures… »), avec le lien **« Afficher toutes les heures »** (puis **« Revenir à vos heures »**). Un rendez-vous ou un créneau personnel en dehors de vos heures agrandit toujours la grille. Avec 08:00 – 19:00, la grille s'agrandit pour tout montrer, comme au départ. La vue « Liste » et le téléphone, qui n'ont pas de grille, montrent toujours toutes les heures. |
 | Les jours affichés | Toute la semaine au départ ; décochez par exemple le dimanche. L'agenda nomme les jours non affichés, avec un lien vers « Personnaliser mon agenda » pour les cocher de nouveau. |
 | La présentation à l'ouverture | Vue « Semaine » ou « Liste », annulations affichées ou non, hauteur des heures (normale, grande, très grande : plus de place pour lire les rendez-vous courts). |
@@ -510,7 +523,8 @@ recommencez. Rien n'est perdu.
 ## 6. Créer un rendez-vous
 
 Cliquez sur **« Nouveau rendez-vous »** (dans l'agenda ou la liste des réservations). Choisissez le professeur, le
-créneau et renseignez l'élève. La famille reçoit la confirmation avec son lien personnel si une adresse e-mail est
+créneau et renseignez l'élève. Depuis l'agenda d'un professeur que vous gérez, la page s'ouvre déjà sur ce professeur
+et sur la semaine affichée (à partir d'aujourd'hui pour la semaine en cours). La famille reçoit la confirmation avec son lien personnel si une adresse e-mail est
 saisie.
 
 Sur un **créneau prioritaire**, indiquez la réponse de la famille à la question (« Oui », « Non », ou « Non

@@ -73,7 +73,10 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   sélection, `erasure_queryset` (aperçu, extrait, exécution). Ordre des verrous inchangé (professeurs puis rendez-vous)
   ; la page passe `expected_references` (rendez-vous montrés à l'aperçu), comparés **sous verrou**. Les rendez-vous à
   venir sont annulés par `core.services.booking.cancel_before_erasure` (la règle « toute écriture de rendez-vous
-  passe par `core.services.booking` » vaut donc ici aussi) ; leurs professeurs sont prévenus par
+  passe par `core.services.booking` » vaut donc ici aussi). « À venir » = `notifications.services.
+  ERASURE_UPCOMING_STATUSES` (confirmé, en attente, **demande prioritaire**), un seul ensemble pour le garde-fou
+  (`cancel_future`), la boucle et l'aperçu (`administration.privacy._upcoming`, « Sera annulé ») ; la phrase sur les
+  professeurs prévenus n'apparaît que pour un rendez-vous confirmé (`Preview.teachers_notified`). Leurs professeurs sont prévenus par
   `booking.notify_teachers_of_erasure` (e-mail `teacher_erasure_cancelled`, rattaché à aucun rendez-vous, sans nom
   d'élève ni référence). `erasure_queryset(email=…)` cherche la forme normalisée de l'adresse
   (`blocklist.normalize_email`, celle de la réservation) **et** l'ancienne forme en minuscules ; `update_booking`
@@ -211,10 +214,20 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   possible, sinon annulation `CLAIM_FAILED`) ou `confirmation.confirm`. Les demandes expirent comme les réservations en
   attente (`Booking.AWAITING_STATUSES` dans `confirmation.py`, `skip_reason`, effacement, extension après
   restauration). Elles n'apparaissent pas dans la grille de l'agenda ; le détail du « Non » les signale.
+- **Ce que lit la famille** (`BookingPriority.for_family`, `has_answer`, `booked`) : un rendez-vous ordinaire qu'une
+  ouverture prioritaire couvre après coup (`priority_reason` vide) a un état pour les agents (détail, agenda), mais
+  le lien personnel, la page « merci » et les e-mails (`emails/_priority.txt`) n'en parlent pas ; une réponse vide
+  (saisie d'un agent) n'affiche jamais « Non renseignée » côté famille. Les agents gardent tout.
 - **Familles** : `public/_slot_list.html` (créneaux du jour : « Prioritaire », puis « Déjà réservé » à part) et
   `public/_priority_question.html` (question, avertissement « Non » AVANT la validation) servent aussi au lien
   personnel. Rendez-vous remplacé ou demande non aboutie : `personal/views_priority.py` (« Choisir un autre créneau »,
-  `rebook_elsewhere`, clé `autre-<id>`, adresse prouvée par le lien).
+  `rebook_elsewhere`, clé `autre-<id>`, adresse prouvée par le lien). Envoi sans réponse (déplacement, « Choisir un
+  autre créneau ») : redirection avec `erreur=reponse`, la page passe `answer_error` à `_priority_question.html`
+  (groupe en erreur, relié au message) et préfixe le titre par « Erreur : » ; le bandeau reste. Résumé d'erreurs du
+  formulaire de réservation (`public.forms.BookingForm.error_list`) : pour un groupe de boutons radio,
+  `id_for_label` est vide dans Django 5.2, le lien vise `auto_id` (`#id_priority_answer`, le `<fieldset>`).
+- **Réponse non vérifiée** : la réponse « Oui » est déclarative ; risque accepté et parades écrits dans
+  [mesures.md](securite/mesures.md) (§3.6, point 36 du §5, décision 6 ter) et dans les guides.
 - **Agents** : `staff/prioritaires.py` (créneaux prioritaires libres `FreeSlotRow` dans la grille, ouvertures de la
   semaine, liens vers `administration:availability_open_add` / `_edit` / `_delete` avec `next` vers l'agenda, accepté
   par `views_availability.agenda_return`). En vue « Tous les professeurs », un agent qui gère plusieurs plannings passe
@@ -304,13 +317,17 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   « Déjà réservé ») porte les deux mentions, et `SlotPicker.free_priority_slot` le compte pour la légende.
 - **Disponibilités** (`administration/views_availability.py`) : l'aperçu des créneaux libres lit les blocs une fois
   (`blocking_personal_slots`, passés à `free_slots_by_day(personal_blocks=…)`), marque les jours touchés
-  (`CalendarDay.personal`, `days_touched`) et liste les heures bloquées du jour choisi (`personal_block_rows`, lien vers
+  (`CalendarDay.personal`, `days_touched`), marque « Prioritaire » les jours (`CalendarDay.priority`) et les créneaux
+  libres d'une ouverture prioritaire, et liste les heures bloquées du jour choisi (`personal_block_rows`, lien vers
   le détail avec `next` vers la page). La page n'est ouverte qu'aux agents qui gèrent le planning, qui voient donc cet
   agenda.
 - **Exercice des droits** : ni l'anonymisation ni l'effacement ne touchent aux créneaux personnels (textes libres).
   L'aperçu RGPD (`administration.privacy.personal_slots_citing`) liste ceux de l'agenda des professeurs concernés dont
   le titre ou la note contient le prénom ou le nom d'un élève (3 lettres au moins, sans tenir compte des majuscules,
   30 au plus) : l'administrateur les corrige avant d'effacer. La commande `erase_personal_data` le rappelle.
+- **Agenda demandé hors du périmètre** (requête forgée sur `personal_slot_add`, ou droits retirés depuis l'affichage) :
+  `staff.personnels.refused_teacher` note `staff_action_refused` (`action=personal_slot_add`, `teacher` si ce sont des
+  chiffres ordinaires) ; le formulaire refuse ensuite la valeur (200, saisie gardée), rien n'est créé.
 - **Journal** : `staff_personal_slot_added` / `_updated` / `_deleted` / `_refused` ; détails `personal_slot`,
   `starts_at`, `ends_at`, `blocks_bookings`, `bookings_under`, `fields` — **jamais le titre ni la note** (textes libres
   gardés moins longtemps que le journal). `over_personal_slot` sur `staff_booking_created` / `_moved` quand l'agent a
@@ -360,8 +377,14 @@ fermeture » est nouvelle.
 - **Script** (`staff/static/staff/agenda.js`) : `openFragment` charge tout lien `data-booking-link` dans le `<dialog>`
   (rendez-vous, créneau personnel, créneau libre, heures fermées, « Ajouter ») ; clic sur une heure vide : quart d'heure
   calculé depuis `data-start-minute` et l'échelle ; formulaires `data-dialog-form` (GET) affichés dans la boîte ; focus
-  sur le titre quand le contenu change, retour au lien « Ajouter » du jour (retrouvé par sa date) à la fermeture. Sans
-  script, les mêmes liens ouvrent les pages complètes.
+  sur le résumé d'erreurs s'il y en a un (`[data-focus-on-load]`), sinon sur le titre quand le contenu change, retour
+  au lien « Ajouter » du jour (retrouvé par sa date) à la fermeture. Sans script, les mêmes liens ouvrent les pages
+  complètes.
+- **« Nouveau rendez-vous »** de la barre d'outils (`staff.views.new_booking_url`) : dans l'agenda d'un seul professeur
+  géré, `prof` et `jour` (premier jour à venir de la semaine affichée) ; sinon `next` seul.
+- **Créneau personnel depuis un créneau précis** (`creneau=`, `build_moment_actions(..., exact=True)`) :
+  `agenda_edit._personal_end` préremplit la fin à la fin de ce créneau, jamais après le début du rendez-vous suivant ;
+  un clic sur une heure (`heure=`) ou « Ajouter » d'un jour gardent une heure (`PERSONAL_DEFAULT_MINUTES`).
 - **Feuille de style** : `.agenda-free-slot` (vert, tirets) et `.is-priority-free` (ambre, rayures), `.agenda-closure`,
   `.agenda-day-add`, légende `.legend-kind`, page des actions `.moment-*`. Rien de tout cela à l'impression.
 - **Motifs** (texte libre d'une fermeture ou d'une ouverture ordinaire : « arrêt maladie »…) : montrés seulement aux
@@ -444,13 +467,17 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   (une règle de variables `--ag-fill`, `--ag-fill-alt`, `--ag-ink`, `--ag-edge` par sorte colorée, aucun commentaire),
   `stylesheet_url` (vide sans couleur : aucune requête de plus). Couleurs calculées par
   `core.teacher_colors.case_colors` : texte blanc, sombre ou **noir** (`readable_ink`, 4,5:1 garanti, y compris sur la
-  teinte des motifs), bordure à 3:1 sur le blanc. Feuille servie par `staff:agenda_display_css`
+  teinte des motifs), bordure à 3:1 sur le fond le plus sombre où une case ou une pastille de légende peut se trouver
+  (`PAGE_BACKGROUND`, #f7f6f2, donc aussi sur le blanc et la colonne du jour). Couleur foncée : bordure de la couleur
+  du fond ; `background-clip:padding-box` (fin de `staff.css`) garde visibles les vides des tirets et des pointillés. Feuille servie par `staff:agenda_display_css`
   (`/gestion/agenda/mes-couleurs.css`, propre à l'agent connecté, `no-store` comme tout `/gestion/`, `Vary: Cookie`).
   Règles qui utilisent ces variables : fin de `staff/static/staff/staff.css` (`@media screen` : rien à l'impression).
   La forme des cases (tirets, pointillés, motifs, texte barré, mots) ne change jamais.
 - **Gabarit** (`staff/agenda.html`, `{% load agenda_affichage %}`) : filtres `case_look` (ligne) et `kind_look` (nom de
   sorte, légende) de `staff/templatetags/agenda_affichage.py` ; `case_kind` sur chaque ligne de `staff/display.py`.
-  Une information masquée n'est jamais retirée du nom lu (`aria-label` = `summary`) ni de l'info-bulle ; dans la vue
+  Le nom lu (`summary`) reprend les mots écrits dans la case (« bloqué », « jusqu'au 09/11 14:30 », puis la date
+  complète) pour la commande vocale ; en lecture seule (case sans lien), le texte visible porte `aria-hidden` et seule
+  la phrase `sr-only` est lue. Une information masquée n'est jamais retirée du nom lu (`aria-label` = `summary`) ni de l'info-bulle ; dans la vue
   Liste, elle reste imprimée (`print-only` : feuille d'émargement complète) et l'heure reste écrite. **Statut masqué**
   : icône par statut (`display.STATUS_ICONS`, `BookingRow.status_icon`) dans une étiquette blanche, et légende des
   statuts présents (`legend_statuses`) dès qu'une couleur ou une icône remplace le mot. Chaque icône de statut ne sert
@@ -501,6 +528,16 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   le rôle, confirmation du retour à l'origine ; après la relecture 2 : retour à l'agenda après « Enregistrer », couleur
   d'une autre case non gardée et message, phrases du script, une seule erreur par couleur, vue Liste avec toutes les
   heures (nuit du passage à l'heure d'hiver comprise), lien de la phrase des jours non affichés).
+
+### Revue finale de la 0.5.0 (tests)
+
+Corrections après la revue finale, chacune avec ses tests : `administration/tests/test_rgpd_demande_prioritaire.py`
+(demande prioritaire annoncée à l'aperçu RGPD et annulée seulement sur choix), `core/tests/test_revue_finale_050.py`,
+`public/tests/test_revue_finale_050.py`, `personal/tests/test_revue_finale_050.py` (ce que lit la famille, résumé
+d'erreurs, question en erreur), `staff/tests/test_revue_finale_050.py` (refus noté, « Nouveau rendez-vous », fin du
+créneau personnel, fenêtre, couleurs, noms lus, lecture seule) et `administration/tests/test_revue_finale_050.py`
+(aperçu des Disponibilités). `e2e/run.cjs` vérifie à 320 et 640 px le détail, la fenêtre et « Modifier » d'un
+rendez-vous prioritaire « Non ».
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 

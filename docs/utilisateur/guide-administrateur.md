@@ -900,8 +900,9 @@ l'habilitation « Toutes les coordonnées » (rubrique **Données personnelles (
 3. **Confirmer** : numéro du dossier (sans nom ni adresse : il figure sur le reçu et dans le journal de sécurité),
    choix pour les rendez-vous **à venir** (annulés **sans** prévenir, ou annulés **avec** un e-mail récapitulatif qui
    cite la date, l'heure et le professeur, jamais le nom de l'élève ; une réservation encore **en attente de
-   confirmation par e-mail** est comptée parmi les rendez-vous à venir mais n'est jamais citée dans cet e-mail, son
-   adresse n'ayant pas été vérifiée), case de confirmation. Dans les deux cas, le **professeur** de chaque rendez-vous
+   confirmation par e-mail**, comme une **demande prioritaire à confirmer**, est comptée parmi les rendez-vous à venir
+   (« Sera annulé » dans l'aperçu) mais n'est jamais citée dans cet e-mail, son adresse n'ayant pas été vérifiée, et
+   son professeur, qui n'en avait jamais été prévenu, ne l'est pas non plus), case de confirmation. Dans les deux cas, le **professeur** de chaque rendez-vous
    à venir annulé est prévenu (s'il reçoit un e-mail à chaque événement) par un e-mail qui cite la date et l'heure,
    jamais le nom de l'élève ; son récapitulatif quotidien signale aussi l'annulation (« élève (données effacées à la
    demande de la famille) »). Si l'adresse est dans la

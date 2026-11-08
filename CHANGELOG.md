@@ -14,7 +14,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
-## [0.5.0] - 2026-11-06
+## [0.5.0] - 2026-11-08
 
 > **Version de fonctionnalités, demandée par le conservatoire.** L'instrument se choisit dans une liste que
 > l'administrateur gère ; le champ « Classe » est retiré partout (les classes déjà saisies sont gardées dans
@@ -45,6 +45,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     - Si le conservatoire demande de confirmer chaque réservation par e-mail, choisir un créneau « Déjà réservé »
       fait une **demande** : rien n'est retiré à l'autre famille tant que la demande n'est pas confirmée.
     - Mêmes règles sur la version intégrée dans un autre site et pour un déplacement par le lien personnel.
+    - La famille ne lit sa réponse que si elle en a donné une (jamais « Non renseignée » pour un rendez-vous saisi
+      par le conservatoire sans réponse) ; un rendez-vous pris sur un créneau ordinaire n'est jamais présenté comme
+      prioritaire, même si une ouverture prioritaire est ajoutée ensuite sur ces heures.
 - **Agents : l'agenda modifiable** (`/gestion/agenda`)
   - Dans l'agenda d'un professeur, les **créneaux libres** proposés aux familles sont dessinés (« Libre »,
     « Prioritaire · libre »), ainsi que les **heures fermées** (« Fermé »), avec une légende ; le nombre de créneaux
@@ -63,6 +66,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   - Un rendez-vous ajouté depuis l'agenda **disparaît aussitôt** des créneaux proposés sur le site des familles ; un
     créneau fermé n'y est plus proposé, un créneau rouvert l'est de nouveau.
   - Lecteurs et collègues en lecture seule voient les créneaux libres et les heures fermées, sans aucune commande.
+  - **« Nouveau rendez-vous »** s'ouvre sur le professeur et la semaine affichés ; un créneau personnel ajouté depuis
+    un créneau libre finit avec ce créneau (jamais après le début du rendez-vous suivant).
 - **Agents : créneaux prioritaires**
   - Une **ouverture ponctuelle peut être prioritaire** (page Disponibilités ou agenda) : case « Proposer ces créneaux
     en priorité », texte « Proposés en priorité aux… » (prérempli « élèves qui préparent un examen »), et
@@ -77,6 +82,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   - Liste « Réservations » : filtre **« Créneaux prioritaires »** (Oui, Non, « Non » encore remplaçables) et statut
     « Demande prioritaire à confirmer ». Les e-mails au professeur donnent la réponse.
   - Administrateur : réglage **« Créneaux prioritaires : délai de remplacement proposé »** dans Paramètres (48 heures).
+  - Page Disponibilités : l'aperçu des créneaux libres écrit **« Prioritaire »** sur les jours et les créneaux d'une
+    ouverture prioritaire, comme les familles les voient.
+  - La réponse « Oui » n'est pas vérifiable : les guides disent comment repérer un abus (« Prioritaire · Oui »,
+    historique « remplace / remplacé par ») et y répondre (réponse corrigée, « Pas de remplacement », liste de
+    blocage).
 - **Agents : créneaux personnels**
   - **« Ajouter un créneau personnel »** dans l'agenda (réunion, concert, simple note) : date, heures, titre court,
     note facultative, et case **« Bloquer les réservations »**, cochée d'avance (décochée : simple note). Modifier et
@@ -108,12 +118,20 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
     montrent l'instrument tel qu'il est enregistré.
   - Export complet : fichier `creneaux-personnels.csv` (et liste `personal_slots` du JSON).
   - Effacement et extrait à la demande : l'aperçu signale les créneaux personnels dont le titre ou la note contient
-    le prénom ou le nom de l'élève, à corriger avant d'effacer ; l'extrait donne la réponse à la question d'un créneau
-    prioritaire.
+    le prénom ou le nom de l'élève, à corriger avant d'effacer ; une **demande prioritaire** en attente de
+    confirmation y est annoncée (« Sera annulé ») et n'est annulée que si l'administrateur le choisit, comme une
+    réservation en attente ; l'extrait donne la réponse à la question d'un créneau prioritaire.
   - Journal de sécurité : créneaux personnels ajoutés, modifiés, supprimés ou refusés ; ouverture ponctuelle modifiée ;
     créneau rouvert dans une fermeture ; rendez-vous placé sur un créneau personnel qui bloque les réservations ;
     autre créneau choisi par une famille après un remplacement ; affichage de l'agenda personnalisé ou remis à
     l'origine.
+- **Accessibilité des nouveaux écrans** : le résumé d'erreurs du formulaire des familles mène à la question d'un
+  créneau prioritaire ; sur le lien personnel, une question laissée sans réponse est marquée en erreur ; le détail
+  d'un rendez-vous prioritaire tient à 320 px ; la fenêtre de l'agenda donne le focus à ses erreurs ; tirets et
+  pointillés restent visibles avec une couleur foncée, et les bordures des couleurs claires se voient aussi sur le
+  fond des pages ; les noms lus des cases reprennent les mots écrits (« Bloqué », date limite courte) et ne sont plus
+  lus deux fois en lecture seule ; aide sous « Nom du professeur » dans « Personnaliser mon agenda » ; bordure des
+  boutons « Ajouter » plus foncée ; légende de l'étoile en phrase complète sur téléphone.
 
 ### Modifié
 
@@ -165,7 +183,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 ### Sécurité
 
 - Créneaux personnels : droits vérifiés par le serveur à chaque requête ; un agent qui ne voit pas l'agenda reçoit
-  « introuvable », et la tentative est notée au journal de sécurité. Le **titre et la note** (textes libres qui
+  « introuvable », et la tentative est notée au journal de sécurité, comme un ajout demandé dans un agenda que
+  l'agent ne gère pas. Le **titre et la note** (textes libres qui
   peuvent citer quelqu'un) ne sont **jamais** écrits dans les journaux.
 - La **réponse « Oui » / « Non »** d'une famille n'est jamais écrite dans le journal de sécurité ni dans le journal du
   système ; pour une action de famille, le journal du système ne contient pas non plus le numéro du rendez-vous
