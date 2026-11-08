@@ -71,6 +71,8 @@ TEACHER_INACTIVE_MESSAGE = (
 )
 # Adresse du rendez-vous sur la liste de blocage (EF-24) : message neutre, sans dire que l'adresse est bloquée.
 MOVE_BLOCKED_MESSAGE = "Modification impossible en ligne. Contactez le conservatoire."
+# Paramètre « erreur » de la page de confirmation après un envoi sans réponse à la question d'un créneau prioritaire.
+ANSWER_ERROR = "reponse"
 PRIORITY_ANSWER_MESSAGE = (
     "Répondez à la question posée pour ce créneau prioritaire\u00a0: «\u00a0Oui\u00a0» ou «\u00a0Non\u00a0»."
 )
@@ -458,6 +460,9 @@ def move_confirm(request, link):
         # Créneau prioritaire : la question, et ce que la réponse « Non » implique, AVANT de valider.
         "priority_warning": priority.form_warning(slot, now),
         "answer": request.GET.get("reponse", "") if request.GET.get("reponse") in priority.ANSWERS else "",
+        # Envoi sans réponse : le message s'affiche aussi DANS la question (groupe marqué en erreur et relié au
+        # message), en plus du bandeau d'erreur ; le titre de la page commence par « Erreur : ».
+        "answer_error": PRIORITY_ANSWER_MESSAGE if slot.priority and request.GET.get("erreur") == ANSWER_ERROR else "",
     }
     return render(request, "personal/move_confirm.html", context)
 
@@ -480,7 +485,8 @@ def perform_move(request, link, now):
         return redirect(move_url(timeutils.to_local(starts_at).date(), reference=reference))
 
     answer = request.POST.get("priority_answer") or None
-    query = urlencode({"creneau": starts_at.isoformat(), "ref": reference})
+    # Sans réponse à la question : retour à la même page, l'erreur affichée dans la question (« erreur=reponse »).
+    query = urlencode({"creneau": starts_at.isoformat(), "ref": reference, "erreur": ANSWER_ERROR})
     confirm_again = f"{reverse('personal:move_confirm')}?{query}"
     try:
         moved = move_booking(

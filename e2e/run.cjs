@@ -265,6 +265,19 @@ async function shot(page, name, full = true) {
     '/gestion/administration/liste-de-blocage', '/gestion/administration/securite', '/gestion/administration/consultations',
     '/gestion/administration/donnees-personnelles', '/gestion/administration/disponibilites', '/gestion/rapports/',
     '/gestion/rapports/generateur/', '/gestion/mes-sessions'];
+  // Rendez-vous pris sur un créneau prioritaire avec la réponse « Non » : la question (intitulé long) passe à la ligne,
+  // la réponse reste à l'écran (détail, fenêtre de l'agenda, « Modifier »).
+  const priorityBooking = py([
+    "import os,django,datetime as dt;os.environ['DJANGO_SETTINGS_MODULE']='resco.settings';django.setup()",
+    'from core import timeutils;from core.models import AvailabilityException,Booking,Teacher',
+    'from core.services.booking import StudentInput,create_booking',
+    't=Teacher.objects.filter(active=True).order_by(\'pk\').first();d=timeutils.local_today()+dt.timedelta(days=9)',
+    's=timeutils.aware(d,dt.time(7,0));AvailabilityException.objects.get_or_create(teacher=t,kind=\'open\',starts_at=s,ends_at=s+dt.timedelta(hours=1),defaults=dict(priority=True,replace_hours=1))',
+    'b=Booking.objects.filter(teacher=t,starts_at=s).exclude(status=\'cancelled\').first() or create_booking(teacher_id=t.pk,starts_at=s,student=StudentInput(\'Essai\',\'Prioritaire\',\'prioritaire.e2e@example.invalid\',\'Piano\'),priority_answer=\'no\')[0]',
+    'print(b.pk)',
+  ].join(';'));
+  narrowPages.push(`/gestion/reservations/${priorityBooking}/`, `/gestion/reservations/${priorityBooking}/modifier/`,
+    `/gestion/reservations/${priorityBooking}/?fragment=1`);
   for (const width of [320, 640]) {
     const ctxN = await browser.newContext({ viewport: { width, height: 700 }, locale: 'fr-FR', timezoneId: 'Europe/Paris', storageState: adminState });
     const n = await ctxN.newPage(); await watch(n, `${width} px`);

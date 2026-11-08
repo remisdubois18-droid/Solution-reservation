@@ -166,7 +166,7 @@ class ErasureTeacherNoticeTests(TestCase):
         login(self.client, admin)
         response = self.client.post(url("rgpd"), {"email": "famille@example.invalid"}, follow=True)
         self.assertContains(response, "Prévenus par e-mail de l'annulation")
-        self.assertContains(response, "le professeur est prévenu de l&#x27;annulation")
+        self.assertContains(response, "le professeur d&#x27;un rendez-vous confirmé est prévenu de l&#x27;annulation")
 
 
 class ReceiptCountTests(TestCase):

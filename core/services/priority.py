@@ -175,6 +175,25 @@ class BookingPriority:
     replaceable: bool
     deadline: object = None  # date limite de remplacement, si le rendez-vous est encore remplaçable
     still_priority: bool = True  # l'ouverture prioritaire existe encore
+    # Pris sur un créneau prioritaire (Booking.priority_reason renseigné). Faux pour un rendez-vous ordinaire qu'une
+    # ouverture prioritaire, ajoutée APRÈS la réservation, couvre aujourd'hui : les agents le voient, pas la famille.
+    booked: bool = True
+
+    @property
+    def for_family(self):
+        """Vrai si les pages et les e-mails de la famille parlent du créneau prioritaire.
+
+        Seulement pour un rendez-vous pris sur un créneau prioritaire, ou qui a une réponse (un « Non » remplaçable est
+        toujours annoncé) : un rendez-vous ordinaire ne devient pas « prioritaire » aux yeux de la famille parce qu'un
+        agent a ajouté une ouverture prioritaire sur ces heures après coup.
+        """
+        return self.booked or bool(self.answer)
+
+    @property
+    def has_answer(self):
+        """Vrai si la question a reçu une réponse. Un agent peut laisser la réponse vide : la famille ne lit alors pas
+        « Non renseignée » à une question qu'on ne lui a jamais posée."""
+        return self.answer in ANSWERS
 
     @property
     def question(self):
@@ -194,9 +213,12 @@ class BookingPriority:
 
 
 def booking_priority(booking, opening, now):
-    """BookingPriority d'un rendez-vous, ou None s'il n'a pas été pris sur un créneau prioritaire.
+    """BookingPriority d'un rendez-vous, ou None s'il n'a pas été pris sur un créneau prioritaire et qu'aucune
+    ouverture prioritaire ne le contient aujourd'hui.
 
-    `opening` : ouverture prioritaire qui contient aujourd'hui le rendez-vous (opening_at), ou None.
+    `opening` : ouverture prioritaire qui contient aujourd'hui le rendez-vous (opening_at), ou None. Un rendez-vous
+    ordinaire couvert après coup par une ouverture prioritaire a donc un état (`booked` faux) : les agents le voient ;
+    les pages et les e-mails de la famille n'en parlent pas (`for_family`).
     """
     if not booking.priority_reason and opening is None:
         return None
@@ -210,6 +232,7 @@ def booking_priority(booking, opening, now):
         replaceable=replaceable,
         deadline=replace_deadline(booking.starts_at, hours) if replaceable else None,
         still_priority=opening is not None,
+        booked=bool(booking.priority_reason),
     )
 
 

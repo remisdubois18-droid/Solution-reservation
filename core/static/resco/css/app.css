@@ -968,6 +968,9 @@ input[type=color] {
 .summary-list dt {
   color:var(--muted);
   flex-shrink:0;
+  /* Intitulé long (question d'un créneau prioritaire) : il passe à la ligne au lieu de pousser la valeur hors de
+     l'écran à 320 px. Les intitulés courts ne changent pas. */
+  max-width:60%;
 }
 .summary-list dd {
   margin:0;
@@ -3372,9 +3375,11 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 .day-button.selected .day-replaceable {
   color:inherit;
 }
+/* Légende de l'étoile : un simple paragraphe, l'étoile dans le texte, sur la première ligne (et non centrée à côté
+   d'un texte de plusieurs lignes sur téléphone). */
 .day-legend {
-  display:flex;
-  align-items:center;
-  gap:4px;
   margin:8px 0 0;
+}
+.day-legend .day-replaceable {
+  vertical-align:-2px;
 }

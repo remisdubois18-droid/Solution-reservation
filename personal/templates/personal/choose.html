@@ -1,5 +1,5 @@
 {% extends "personal/base.html" %}
-{% block title %}Choisir un autre créneau{% endblock %}
+{% block title %}{% if answer_error %}Erreur&nbsp;: {% endif %}Choisir un autre créneau{% endblock %}
 {% block content %}
 {% comment %}
 Nouveau créneau chez le même professeur après un remplacement (ou une demande prioritaire non aboutie), sans rien
@@ -36,7 +36,7 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
             <div><dt>Confirmation par e-mail à</dt><dd>{{ summary.masked_email }}</dd></div>
           </dl>
           {% if chosen.priority %}
-            {% include "public/_priority_question.html" with slot=chosen answer=answer error="" warning=priority_warning %}
+            {% include "public/_priority_question.html" with slot=chosen answer=answer error=answer_error warning=priority_warning %}
           {% endif %}
         </div>
         <div class="personal-actions">

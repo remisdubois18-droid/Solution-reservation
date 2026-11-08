@@ -305,6 +305,14 @@
   width:16px;
   height:16px;
 }
+/* Jour qui a des créneaux libres prioritaires : « Prioritaire » écrit, avec l'étoile, en ambre foncé (5:1 et plus). */
+.availability-page main .calendar-flag.is-priority {
+  color:var(--amber);
+}
+/* Créneau libre prioritaire dans la liste du jour : la mention « Prioritaire » le dit ; bordure ambre (3:1). */
+.availability-page main .time-list li.is-priority {
+  border-color:var(--amber);
+}
 /* Jour où un créneau personnel de l'agenda bloque des heures : texte et cadenas, couleur de ces créneaux (12:1). */
 .availability-page main .calendar-flag.is-personal {
   color:#1f3344;

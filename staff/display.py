@@ -148,7 +148,10 @@ class BookingRow:
         if self.is_priority:
             text += f" · créneau prioritaire, réponse{NBSP}: {self.priority_answer_label.lower()}"
             if self.replaceable_until is not None:
-                text += f", {self.replaceable_label[:1].lower()}{self.replaceable_label[1:]}"
+                # Les mots écrits dans la case (« remplaçable », « jusqu'au 09/11 14:30 ») sont repris tels quels, pour
+                # la commande vocale ; la date complète suit.
+                full = priority_rules.deadline_text(self.replaceable_until)
+                text += f", remplaçable {self.replaceable_short} ({full})"
         return text
 
     @property
@@ -406,7 +409,8 @@ class PersonalSlotRow:
     @property
     def summary(self):
         """Phrase lue par les lecteurs d'écran (et info-bulle) pour la case de l'agenda."""
-        blocking = "bloque les réservations" if self.blocks else "simple note, réservations possibles"
+        # Le mot écrit dans la case (« Bloqué », « Note ») figure dans le nom lu, pour la commande vocale.
+        blocking = "bloqué (bloque les réservations)" if self.blocks else "note (simple note, réservations possibles)"
         teacher = f" · {self.teacher_name}" if self.show_teacher else ""
         return (
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · créneau personnel "

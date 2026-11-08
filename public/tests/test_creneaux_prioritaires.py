@@ -64,7 +64,7 @@ class PriorityPublicTests(PublicTestCase):
             response, "1 créneau libre, 1 créneau déjà réservé et encore possible pour un élève prioritaire"
         )
         self.assertShows(response, '<span class="count-number">1</span>')
-        self.assertShows(response, "sous un jour\u00a0: créneau prioritaire déjà réservé")
+        self.assertShows(response, "L'étoile sous un jour signale un créneau prioritaire déjà réservé")
         # Un créneau prioritaire reste libre (10:30) : la légende « Tous les élèves peuvent le réserver » vaut.
         self.assertShows(response, "Tous les élèves peuvent le réserver")
 
@@ -95,7 +95,7 @@ class PriorityPublicTests(PublicTestCase):
 
     def test_semaine_sans_deja_reserve_sans_legende_de_l_etoile(self):
         response = self.availability(self.wednesday)
-        self.assertNotShows(response, "sous un jour\u00a0: créneau prioritaire déjà réservé")
+        self.assertNotShows(response, "L'étoile sous un jour signale un créneau prioritaire déjà réservé")
         self.assertShows(response, '<span class="duration-pill">2 créneaux · 30 min</span>')
 
     def test_journal_sans_la_reponse(self):

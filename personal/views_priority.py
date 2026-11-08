@@ -63,6 +63,7 @@ PRIORITY_ONLY_MESSAGE = (
     "Ce créneau est déjà réservé : il reste possible seulement pour {someone}. Choisissez un autre créneau."
 )
 ANSWER_MESSAGE = "Répondez à la question posée pour ce créneau prioritaire : « Oui » ou « Non »."
+ANSWER_ERROR = "reponse"  # paramètre « erreur » de la page après un envoi sans réponse
 REFUSED_MESSAGE = "Réservation impossible en ligne pour le moment. Contactez le conservatoire."
 
 
@@ -194,6 +195,10 @@ def choose(request, link):
         "priority_warning": priority.form_warning(chosen, now),
         # Demande prioritaire qui n'a pas abouti : la famille avait répondu « Oui » ; sa réponse est reprise.
         "answer": booking.priority_answer if chosen is not None and chosen.priority else "",
+        # Envoi sans réponse : l'erreur s'affiche aussi dans la question, et le titre commence par « Erreur : ».
+        "answer_error": ANSWER_MESSAGE
+        if chosen is not None and chosen.priority and request.GET.get("erreur") == ANSWER_ERROR
+        else "",
     }
     return render(request, "personal/choose.html", context)
 
@@ -215,7 +220,9 @@ def perform_choose(request, link):
         new, created = rebook_elsewhere(booking_id=booking.pk, starts_at=starts_at, priority_answer=answer)
     except PriorityAnswerRequired:
         messages.error(request, ANSWER_MESSAGE)
-        return redirect(f"{choose_url(reference)}&{urlencode({'creneau': starts_at.isoformat()})}#confirmer")
+        # « erreur=reponse » : la page affiche aussi l'erreur dans la question (voir choose).
+        query = urlencode({"creneau": starts_at.isoformat(), "erreur": ANSWER_ERROR})
+        return redirect(f"{choose_url(reference)}&{query}#confirmer")
     except ReplacementRefused:
         messages.error(request, PRIORITY_ONLY_MESSAGE.format(someone=priority.someone(booking.priority_reason)))
         return redirect(choose_url(reference, day))

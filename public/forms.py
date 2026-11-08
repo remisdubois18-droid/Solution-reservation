@@ -197,7 +197,11 @@ class BookingForm(EmailTypoMixin, forms.Form):
             if name not in self.fields:
                 continue
             for message in messages:
-                entries.append((self[name].id_for_label, self.fields[name].label, message))
+                # Groupe de boutons radio (question d'un créneau prioritaire) : pas d'identifiant de libellé
+                # (id_for_label vide dans Django 5.2) ; le lien vise le <fieldset> du groupe (« id_priority_answer »,
+                # public/_priority_question.html), focalisable. Sans cela, le lien « # » ne mènerait nulle part.
+                target = self[name].id_for_label or self[name].auto_id
+                entries.append((target, self.fields[name].label, message))
         return entries
 
     def student_input(self):

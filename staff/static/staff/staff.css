@@ -776,7 +776,8 @@ a.agenda-event.agenda-free-slot:hover {
   min-height:44px;
   min-width:44px;
   padding:0 8px;
-  border:1px solid var(--line);
+  /* Bordure à 3:1 au moins sur le blanc, comme celle des champs : le contour du bouton se voit. */
+  border:1px solid var(--faint);
   border-radius:6px;
   background:var(--white);
   color:var(--plum);
@@ -801,6 +802,9 @@ a.agenda-event.agenda-free-slot:hover {
 .agenda-list-add {
   margin-left:auto;
   min-height:44px;
+}
+.button.quiet.agenda-list-add {
+  border-color:var(--faint);
 }
 .agenda-list-cue {
   flex:0 0 auto;
@@ -973,6 +977,9 @@ a.agenda-event.agenda-free-slot:hover {
     background:var(--ag-fill,#fff);
     color:var(--ag-ink,var(--ink));
     border-color:var(--ag-edge,var(--muted));
+    /* Le fond s'arrête sous la bordure : avec une couleur foncée (bordure de la même couleur que le fond), les vides
+       des tirets et des pointillés laissent voir la grille, et la forme de la case reste reconnaissable. */
+    background-clip:padding-box;
   }
   /* Cases à motif d'origine (créneau prioritaire libre, créneau personnel qui bloque, heures fermées) : le motif reste,
      dans les deux teintes de la couleur choisie. */
@@ -980,6 +987,7 @@ a.agenda-event.agenda-free-slot:hover {
   .agenda-surface .agenda-event.has-own-color.agenda-personal.is-blocking,
   .agenda-surface .agenda-event.has-own-color.agenda-closure {
     background:repeating-linear-gradient(135deg,var(--ag-fill,#fff) 0 6px,var(--ag-fill-alt,#eee) 6px 12px);
+    background-clip:padding-box;
   }
   /* Tout le texte de la case prend la couleur lisible sur ce fond ; les étiquettes à fond blanc (statut, « Libre »,
      « Bloqué », « Fermé », icône du statut, « Ajouter… ») gardent le texte sombre du site. */

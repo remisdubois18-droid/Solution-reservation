@@ -66,6 +66,10 @@ BLACK = (0, 0, 0)
 SITE_INK = "#28262a"
 MIN_TEXT_CONTRAST = 4.5
 MIN_EDGE_CONTRAST = 3.0
+# Fond le plus sombre sur lequel une case ou une pastille de légende peut se trouver : le fond des pages (variable
+# --paper, où est posée la légende). La grille est blanche, la colonne du jour #faf8fa : une bordure à 3:1 sur ce fond
+# l'est aussi sur eux (ils sont plus clairs).
+PAGE_BACKGROUND = (0xF7, 0xF6, 0xF2)
 
 
 def _rgb(color):
@@ -106,7 +110,11 @@ def case_colors(color):
     - ink : le texte (readable_ink) ;
     - fill_alt : seconde teinte des cases à motif rayé (fermeture, créneau personnel qui bloque, créneau prioritaire),
       un peu plus proche du texte, ou un peu plus éloignée si le contraste du texte devait passer sous 4,5:1 ;
-    - edge : la bordure, assez foncée pour se voir sur le blanc de la grille (3:1), sinon la couleur elle-même.
+    - edge : la bordure, assez foncée pour se voir sur le fond le plus sombre où la case peut se trouver (3:1 sur le
+      fond des pages, donc aussi sur le blanc de la grille et la colonne du jour), sinon la couleur elle-même.
+
+    Couleur foncée : la bordure a la couleur du fond. Les tirets et les pointillés restent visibles parce que le fond
+    de la case s'arrête sous la bordure (staff.css, `background-clip`) : leurs vides laissent voir la grille.
     """
     fill = safe_color(color).lower()
     rgb = _rgb(fill)
@@ -117,7 +125,7 @@ def case_colors(color):
         alt = _mix(rgb, BLACK if ink == "#ffffff" else WHITE, 0.15)
     edge = rgb
     share = 0.0
-    while _contrast(edge, WHITE) < MIN_EDGE_CONTRAST and share < 1:
+    while _contrast(edge, PAGE_BACKGROUND) < MIN_EDGE_CONTRAST and share < 1:
         share = min(1.0, share + 0.05)
         edge = _mix(rgb, BLACK, share)
     return {"fill": fill, "fill_alt": _hex(alt), "ink": ink, "edge": _hex(edge)}

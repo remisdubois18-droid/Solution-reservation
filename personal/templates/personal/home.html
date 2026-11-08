@@ -20,10 +20,10 @@
     </div>
     <div class="personal-content">
       {% include "personal/_summary.html" %}
-      {% if priority %}
+      {% if priority.for_family %}
         <dl class="summary-list priority-summary">
           <div><dt>Créneau prioritaire</dt><dd><span class="priority-badge">{% icon "star" %}Prioritaire</span> {{ priority.offered_to }}</dd></div>
-          <div><dt>{{ priority.question }}</dt><dd>{{ priority.answer_label }}</dd></div>
+          {% if priority.has_answer %}<div><dt>{{ priority.question }}</dt><dd>{{ priority.answer_label }}</dd></div>{% endif %}
         </dl>
         {% if priority.replaceable %}
           <div class="inline-warning mt12" role="note">

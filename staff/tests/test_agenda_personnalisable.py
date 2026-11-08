@@ -64,7 +64,8 @@ def settings_for(user, **values):
 
 class CouleursLisiblesTests(SimpleTestCase):
     def test_texte_lisible_et_bordure_visible_pour_toutes_les_couleurs(self):
-        """Grille de 4 913 couleurs : texte à 4,5:1 sur le fond et sur la teinte du motif, bordure à 3:1 sur le blanc."""
+        """Grille de 4 913 couleurs : texte à 4,5:1 sur le fond et sur la teinte du motif, bordure à 3:1 sur le blanc
+        de la grille, sur la colonne du jour et sur le fond des pages (légende)."""
         for red, green, blue in itertools.product(range(0, 256, 16), repeat=3):
             color = f"#{red:02x}{green:02x}{blue:02x}"
             colors = teacher_colors.case_colors(color)
@@ -72,6 +73,8 @@ class CouleursLisiblesTests(SimpleTestCase):
                 self.assertGreaterEqual(teacher_colors.contrast_ratio(colors["fill"], colors["ink"]), 4.5)
                 self.assertGreaterEqual(teacher_colors.contrast_ratio(colors["fill_alt"], colors["ink"]), 4.5)
                 self.assertGreaterEqual(teacher_colors.contrast_ratio(colors["edge"], "#ffffff"), 3.0)
+                self.assertGreaterEqual(teacher_colors.contrast_ratio(colors["edge"], "#faf8fa"), 3.0)
+                self.assertGreaterEqual(teacher_colors.contrast_ratio(colors["edge"], "#f7f6f2"), 3.0)
 
     def test_gris_moyen_texte_noir(self):
         # Ni le texte du site ni le blanc n'atteignent 4,5:1 sur #777777 : le noir pur, si.

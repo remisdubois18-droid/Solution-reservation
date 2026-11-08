@@ -1,4 +1,4 @@
-{% if priority %}
-{{ priority.offered_to }} Réponse à la question « {{ priority.question }} » : {{ priority.answer_label }}.{% if priority.replaceable %}
+{% if priority.for_family %}
+{{ priority.offered_to }}{% if priority.has_answer %} Réponse à la question « {{ priority.question }} » : {{ priority.answer_label }}.{% endif %}{% if priority.replaceable %}
 Comme la réponse est « Non », {{ priority.someone }} peut prendre la place de ce rendez-vous jusqu'au {{ priority.deadline_label }}. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau.{% endif %}
 {% endif %}

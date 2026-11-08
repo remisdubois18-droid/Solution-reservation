@@ -51,8 +51,13 @@
         dialog.innerHTML = html;
         if (!wasOpen) {
           dialog.showModal();
-        } else {
-          // Nouveau contenu dans une boîte déjà ouverte : le focus va sur son titre, lu par les lecteurs d'écran.
+        }
+        // Résumé d'erreurs (formulaire « Voir les actions » envoyé incomplet) : il reçoit le focus et il est lu, comme
+        // au chargement d'une page. Sinon, nouveau contenu dans une boîte déjà ouverte : le focus va sur son titre.
+        var summary = dialog.querySelector('[data-focus-on-load]');
+        if (summary) {
+          summary.focus();
+        } else if (wasOpen) {
           var title = dialog.querySelector('h2[tabindex]');
           if (title) title.focus();
         }

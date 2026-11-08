@@ -305,7 +305,8 @@ class ActionsPageTests(AgendaEditBase):
         find(reverse("administration:availability_closure_add", args=[self.alice.pk]), journee="1")
         find(reverse("administration:availability_open_add", args=[self.alice.pk]), debut="14:00", fin="14:30")
         find(reverse("administration:availability_open_add", args=[self.alice.pk]), prioritaire="1")
-        find(reverse("staff:personal_slot_add"), prof=str(self.alice.pk), debut="14:00", fin="15:00", next=agenda)
+        # Créneau personnel lancé depuis ce créneau libre de 30 minutes : il finit avec lui (revue finale de la 0.5.0).
+        find(reverse("staff:personal_slot_add"), prof=str(self.alice.pk), debut="14:00", fin="14:30", next=agenda)
         find(reverse("administration:availability"), prof=str(self.alice.pk))
         self.assertContains(response, "<title>Que voulez-vous faire")
 

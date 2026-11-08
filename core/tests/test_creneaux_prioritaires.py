@@ -425,10 +425,13 @@ class ClaimTests(PriorityBase, TestCase):
         self.assertEqual(self.old.replaced_by, booking)
 
     def test_effacement_annule_la_demande(self):
-        from notifications.services import erase_personal_data
+        from notifications.services import ErasureError, erase_personal_data
 
         claim = self.book(OUI, "yes")
-        erase_personal_data(reference=claim.reference)
+        # Demande à venir : comme une réservation en attente, elle n'est annulée que sur demande explicite.
+        with self.assertRaises(ErasureError):
+            erase_personal_data(reference=claim.reference)
+        erase_personal_data(reference=claim.reference, cancel_future=True)
         claim.refresh_from_db()
         self.assertEqual(claim.status, Booking.Status.CANCELLED)
         self.assertIsNotNone(claim.anonymized_at)

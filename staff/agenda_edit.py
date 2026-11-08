@@ -478,11 +478,14 @@ def _form_hours(moment, minutes, day):
     return params
 
 
-def build_moment_actions(snapshot, teacher, day, moment, agenda_url, now, clock_message="", settings=None):
+def build_moment_actions(
+    snapshot, teacher, day, moment, agenda_url, now, clock_message="", settings=None, *, exact=False
+):
     """Ce qui se trouve à ce moment (ou ce jour-là) dans l'agenda de `teacher`, et ce que l'agent peut y faire.
 
-    `moment` : instant choisi (heure de Paris), ou None pour la journée entière. L'agent gère cet agenda (vérifié par
-    la vue). Aucune écriture.
+    `moment` : instant choisi (heure de Paris), ou None pour la journée entière. `exact` : le moment est le début d'un
+    créneau précis (paramètre « creneau » : clic sur un créneau libre de la grille), et non une heure cliquée. L'agent
+    gère cet agenda (vérifié par la vue). Aucune écriture.
     """
     result = MomentActions(teacher=teacher, day=day, moment=moment, clock_message=clock_message)
     day_start, day_end = timeutils.day_bounds(day)
@@ -521,6 +524,7 @@ def build_moment_actions(snapshot, teacher, day, moment, agenda_url, now, clock_
     )
     rules = _weekly_rules_of(teacher, day)
     free, personal_free, closures = day_free, day_personal_free, day_closures
+    day_bookings = bookings
 
     if moment is not None:
         free = [slot for slot in free if _contains(slot.starts_at, slot.ends_at, moment)]
@@ -560,8 +564,23 @@ def build_moment_actions(snapshot, teacher, day, moment, agenda_url, now, clock_
         _booking_actions(result, *context)
         _closure_actions(result, *context)
         _opening_actions(result, *context, now)
-        _personal_action(result, teacher, day, moment, agenda_url)
+        end = _personal_end(moment, day_free + day_personal_free, day_bookings) if exact else None
+        _personal_action(result, teacher, day, moment, agenda_url, end=end)
     return result
+
+
+def _personal_end(moment, slots, bookings):
+    """Fin proposée pour un créneau personnel lancé depuis un créneau précis : la fin de ce créneau (30 minutes pour
+    un créneau de 30 minutes, et non une heure qui déborderait sur le rendez-vous suivant), sinon une heure ; jamais
+    après le début du rendez-vous suivant. None si le moment n'est pas connu."""
+    if moment is None:
+        return None
+    slot = next((item for item in slots if _utc(item.starts_at) == _utc(moment)), None)
+    end = slot.ends_at if slot is not None else moment + dt.timedelta(minutes=PERSONAL_DEFAULT_MINUTES)
+    following = [
+        booking.starts_at for booking in bookings if _utc(moment) < _utc(booking.starts_at) < _utc(end)
+    ]
+    return min(following, key=_utc) if following else end
 
 
 @dataclass(frozen=True)
@@ -980,9 +999,13 @@ def _opening_actions(result, teacher, day, moment, found, agenda_url, now):
     actions.append(ActionLink("ouvertures", f"Ajouter une ouverture prioritaire{start_text}", url, hint, "star"))
 
 
-def _personal_action(result, teacher, day, moment, agenda_url):
-    """Ajouter un créneau personnel à cette heure (une heure par défaut) ou ce jour-là."""
-    hours = _form_hours(moment, PERSONAL_DEFAULT_MINUTES, day)
+def _personal_action(result, teacher, day, moment, agenda_url, end=None):
+    """Ajouter un créneau personnel à cette heure (une heure par défaut, ou jusqu'à `end`) ou ce jour-là."""
+    minutes = PERSONAL_DEFAULT_MINUTES
+    if moment is not None and end is not None and _utc(end) > _utc(moment):
+        # Durée réelle (UTC) : _form_hours retrouve l'heure de fin affichée, même la nuit d'un changement d'heure.
+        minutes = int((_utc(end) - _utc(moment)).total_seconds() // 60)
+    hours = _form_hours(moment, minutes, day)
     params = {"prof": teacher.pk, "jour": day.isoformat(), **hours}
     label = f"Ajouter un créneau personnel à {_hm_text(moment)}" if hours else "Ajouter un créneau personnel ce jour-là"
     hint = (
@@ -1064,7 +1087,9 @@ def agenda_actions(request):
             clock_message = clock_change_message(day, time)
             if not clock_message:
                 moment = timeutils.aware(day, time)
-        content = build_moment_actions(snapshot, teacher, day, moment, next_url, now, clock_message=clock_message)
+        content = build_moment_actions(
+            snapshot, teacher, day, moment, next_url, now, clock_message=clock_message, exact=exact is not None
+        )
     error_list = form.error_list()
     if len(managed) <= 1:
         # Un seul agenda géré : la liste des professeurs n'est pas affichée ; son erreur s'écrit en texte simple (un

@@ -1103,6 +1103,11 @@ def erasure_queryset(*, reference=None, email=None):
 # Il n'est lié à aucun rendez-vous (ceux-ci vont être anonymisés) et la purge nocturne le supprime dès qu'il
 # n'est plus en attente (`_delete_old_logs`) : l'adresse ne survit pas à l'effacement plus que nécessaire.
 ERASURE_NOTICE_KIND = "family_erasure"
+# Rendez-vous « à venir » pour l'effacement : confirmé, en attente de confirmation par e-mail (EF-27) ou demande
+# prioritaire à confirmer. Tous sont annulés avant l'anonymisation, et seulement si l'administrateur l'a choisi
+# (`cancel_future`). Un seul ensemble pour le garde-fou, la boucle d'effacement et l'aperçu de l'administration
+# (administration.privacy) : une demande prioritaire oubliée de l'aperçu serait annulée sans avoir été annoncée.
+ERASURE_UPCOMING_STATUSES = (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM)
 
 
 def erase_personal_data(
@@ -1138,7 +1143,7 @@ def erase_personal_data(
     if not ids:
         raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
     upcoming = list(
-        Booking.objects.filter(pk__in=ids, status__in=Booking.UPCOMING_STATUSES, ends_at__gt=now).values_list(
+        Booking.objects.filter(pk__in=ids, status__in=ERASURE_UPCOMING_STATUSES, ends_at__gt=now).values_list(
             "reference", flat=True
         )
     )
@@ -1170,7 +1175,7 @@ def erase_personal_data(
                 continue
             # Rendez-vous à venir : confirmé, ou en attente de confirmation par e-mail (EF-27), ou demande
             # prioritaire à confirmer ; tous annulés.
-            if booking.status in (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM) and booking.ends_at > now:
+            if booking.status in ERASURE_UPCOMING_STATUSES and booking.ends_at > now:
                 # Réservation en attente de confirmation : adresse jamais vérifiée, aucun e-mail (comme une annulation
                 # par un agent, core.services.booking), et le professeur n'en a jamais été prévenu.
                 unverified = booking.status in Booking.AWAITING_STATUSES

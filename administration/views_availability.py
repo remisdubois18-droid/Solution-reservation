@@ -373,6 +373,9 @@ class CalendarDay:
     url: str
     # Un créneau personnel de l'agenda bloque des heures ce jour-là (détail sous le calendrier, jour choisi).
     personal: bool = False
+    # Créneaux libres de ce jour proposés en priorité (ouverture prioritaire) : « Prioritaire » écrit, comme chez les
+    # familles.
+    priority: int = 0
 
 
 @dataclass(frozen=True)
@@ -555,6 +558,7 @@ def build_calendar(teacher, today, selected_day, closures, blocks):
                     is_selected=day == selected_day,
                     url=main_url(teacher.pk, jour=day.isoformat()) + "#creneaux-du-jour",
                     personal=day in personal_days,
+                    priority=sum(1 for slot in free[day] if slot.priority),
                 )
             )
         weeks.append(CalendarWeek(title=f"Semaine du {timeutils.format_day(monday, with_year=False)}", days=days))

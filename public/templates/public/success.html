@@ -20,7 +20,7 @@
         <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
         <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
         <div><dt>Instrument</dt><dd>{{ booking.instrument }}</dd></div>
-        {% if priority %}<div><dt>Créneau prioritaire</dt><dd>{{ priority.question }} {{ priority.answer_label }}</dd></div>{% endif %}
+        {% if priority.for_family %}<div><dt>Créneau prioritaire</dt><dd>{% if priority.has_answer %}{{ priority.question }} {{ priority.answer_label }}{% else %}{{ priority.offered_to }}{% endif %}</dd></div>{% endif %}
       </dl>
       {% if priority.replaceable %}
         <p class="inline-warning" role="note">Comme la réponse est «&nbsp;Non&nbsp;», {{ priority.someone }} peut prendre la place de ce rendez-vous jusqu'au {{ priority.deadline_label }}. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau.</p>

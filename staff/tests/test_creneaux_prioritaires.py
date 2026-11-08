@@ -86,9 +86,10 @@ class AgendaTests(PriorityStaffBase):
         self.assertIn("<span>Non · remplaçable</span><span>", page)
         self.assertRegex(page, r"<span>Non · remplaçable</span><span><svg[^>]*>.*?</svg>Prioritaire ·</span>")
         deadline = priority.deadline_text(self.thursday - dt.timedelta(hours=48))
-        self.assertIn(f"remplaçable jusqu'au {deadline}", page)
         # La date limite est aussi écrite dans la case de la vue Semaine, en court.
         short = priority.short_deadline_text(self.thursday - dt.timedelta(hours=48))
+        # Nom lu de la case : les mots écrits dans la case, puis la date complète (revue finale de la 0.5.0).
+        self.assertIn(f"remplaçable jusqu'au {short} ({deadline})", page)
         self.assertIn(f'<span class="event-replaceable">jusqu\'au {short}</span>', page)
         self.assertRegex(short, r"^\d\d/\d\d \d\d:\d\d$")
 

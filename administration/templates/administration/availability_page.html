@@ -186,6 +186,7 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
                       <span class="calendar-count">{{ item.count_label }}</span>
                       {% if item.closed == "all" %}<span class="calendar-flag">{% icon "block" %}Fermé</span>
                       {% elif item.closed == "part" %}<span class="calendar-flag">{% icon "block" %}Fermé en partie</span>{% endif %}
+                      {% if item.priority %}<span class="calendar-flag is-priority">{% icon "star" %}Prioritaire</span>{% endif %}
                       {% if item.personal %}<span class="calendar-flag is-personal">{% icon "lock" %}Créneau personnel</span>{% endif %}
                       {% if item.is_today %}<span class="calendar-flag">Aujourd'hui</span>{% endif %}
                     </a>
@@ -204,7 +205,7 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
           <h3>Créneaux libres du {{ selected_day_label }}</h3>
           {% if selected_slots %}
             <ul class="time-list">
-              {% for slot in selected_slots %}<li>{{ slot.start_label }}&nbsp;–&nbsp;{{ slot.end_label }}</li>{% endfor %}
+              {% for slot in selected_slots %}<li{% if slot.priority %} class="is-priority"{% endif %}>{{ slot.start_label }}&nbsp;–&nbsp;{{ slot.end_label }}{% if slot.priority %} <span class="priority-badge">{% icon "star" %}Prioritaire</span>{% endif %}</li>{% endfor %}
             </ul>
           {% else %}
             <p class="subtle">Aucun créneau libre ce jour-là&nbsp;: pas d'horaire prévu, jour de fermeture, heures bloquées par un créneau personnel, ou tous les créneaux sont déjà réservés.</p>

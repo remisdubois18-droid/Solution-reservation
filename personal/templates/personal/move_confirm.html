@@ -1,5 +1,5 @@
 {% extends "personal/base.html" %}
-{% block title %}Confirmer le déplacement{% endblock %}
+{% block title %}{% if answer_error %}Erreur&nbsp;: {% endif %}Confirmer le déplacement{% endblock %}
 {% block content %}
 <div class="page personal-layout">
   <div class="page-heading">
@@ -48,7 +48,7 @@
       <input type="hidden" name="reference" value="{{ summary.reference }}">
       {% if slot.priority %}
         <div class="personal-content">
-          {% include "public/_priority_question.html" with answer=answer error="" warning=priority_warning %}
+          {% include "public/_priority_question.html" with answer=answer error=answer_error warning=priority_warning %}
         </div>
       {% endif %}
       <div class="personal-actions">

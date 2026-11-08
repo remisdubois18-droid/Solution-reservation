@@ -31,7 +31,13 @@ from core.models import (
     SiteSettings,
 )
 from core.services import priority
-from notifications.services import DIGEST_KIND, ERASURE_NOTICE_KIND, blocked_address_entries, erasure_queryset
+from notifications.services import (
+    DIGEST_KIND,
+    ERASURE_NOTICE_KIND,
+    ERASURE_UPCOMING_STATUSES,
+    blocked_address_entries,
+    erasure_queryset,
+)
 
 PENDING = OutboundEmail.Status.PENDING
 
@@ -82,6 +88,13 @@ class Preview:
         return [booking.reference for booking in self.bookings]
 
     @property
+    def teachers_notified(self):
+        """Vrai si un rendez-vous à venir CONFIRMÉ sera annulé : son professeur en est prévenu. Une réservation en
+        attente ou une demande prioritaire n'a jamais été annoncée au professeur (erase_personal_data, `unverified`).
+        """
+        return any(booking.status not in Booking.AWAITING_STATUSES for booking in self.upcoming)
+
+    @property
     def personal_slots_shown(self):
         return self.personal_slots[:PERSONAL_SLOTS_SHOWN]
 
@@ -92,9 +105,10 @@ class Preview:
 
 
 def _upcoming(bookings, now):
-    # Même règle que erase_personal_data : confirmé, ou en attente de confirmation par e-mail (EF-27), et pas encore
-    # terminé. Une réservation en attente oubliée ici ferait refuser l'effacement à chaque essai.
-    return [b for b in bookings if b.status in Booking.UPCOMING_STATUSES and b.ends_at > now]
+    # Même règle que erase_personal_data (même ensemble de statuts) : confirmé, en attente de confirmation par e-mail
+    # (EF-27) ou demande prioritaire à confirmer, et pas encore terminé. Une réservation en attente oubliée ici ferait
+    # refuser l'effacement à chaque essai ; une demande prioritaire oubliée serait annulée sans avoir été annoncée.
+    return [b for b in bookings if b.status in ERASURE_UPCOMING_STATUSES and b.ends_at > now]
 
 
 # Au-delà, la liste des créneaux personnels à vérifier est coupée (la page le dit) : un prénom courant peut en citer

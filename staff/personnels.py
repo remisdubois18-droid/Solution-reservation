@@ -12,6 +12,7 @@ Chaque page fonctionne sans JavaScript ; le détail s'ouvre aussi dans la boîte
 (?fragment=1, staff/static/staff/agenda.js), comme celui d'un rendez-vous.
 """
 
+import re
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from django.contrib import messages
@@ -304,6 +305,7 @@ def personal_slot_add(request):
         if limited:
             return limited
         form = PersonalSlotForm(request.POST, teachers=teachers)
+        refused_teacher(request, teachers)
         if form.is_valid():
             teacher_id = form.teacher_id()
             if teacher_id not in snapshot.managed:  # garde-fou : la liste ne propose que les agendas gérés
@@ -342,6 +344,20 @@ def personal_slot_add(request):
     else:
         form = PersonalSlotForm(initial=add_initial(request, teachers, snapshot), teachers=teachers)
     return form_page(request, form, teachers=teachers, next_url=next_url)
+
+
+def refused_teacher(request, teachers):
+    """Agenda demandé hors de ceux que l'agent gère (requête forgée, ou droits retirés depuis l'affichage) : noté au
+    journal, comme la saisie d'un rendez-vous et la page des actions. Le formulaire le refuse ensuite lui-même
+    (« Vous ne pouvez pas ajouter de créneau dans l'agenda de ce professeur. ») : rien n'est créé, la saisie reste.
+    """
+    wanted = request.POST.get("prof") or ""
+    if not wanted or wanted in {str(teacher.pk) for teacher in teachers}:
+        return
+    # Numéro du professeur demandé seulement s'il est fait de chiffres ordinaires (« ² ».isdigit() est vrai, mais
+    # int(« ² ») échouerait).
+    asked = {"teacher": int(wanted)} if re.fullmatch(r"[0-9]{1,9}", wanted) else {}
+    security.log_event("staff_action_refused", request, user=request.user, action="personal_slot_add", **asked)
 
 
 def add_initial(request, teachers, snapshot):

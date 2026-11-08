@@ -109,7 +109,9 @@ class MoveTests(PriorityPersonalBase):
         self.assertIn("4 créneaux libres, 2 créneaux déjà réservés et encore possibles pour un élève prioritaire", page)
         self.assertNotIn('<span class="count-number">6</span>', page)
         self.assertIn(
-            "sous un jour\u00a0: créneau prioritaire déjà réservé, encore possible pour un élève prioritaire", page
+            "L'étoile sous un jour signale un créneau prioritaire déjà réservé, encore possible pour un élève "
+            "prioritaire",
+            page,
         )
 
     def test_confirmation_pose_la_question(self):

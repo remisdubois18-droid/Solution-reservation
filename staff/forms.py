@@ -979,7 +979,11 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
         label="Mention «\u00a0Prioritaire\u00a0» et réponse à la question", required=False
     )
     show_teacher = forms.BooleanField(
-        label="Nom du professeur, quand plusieurs agendas sont affichés ensemble", required=False
+        label="Nom du professeur, quand plusieurs agendas sont affichés ensemble",
+        required=False,
+        help_text="Non coché : dans la grille, seule la couleur de chaque professeur le distingue, et la vue "
+        "« Liste » ne l'écrit pas. Son nom reste dans le détail, dans la bulle au survol et pour les lecteurs "
+        "d'écran.",
     )
     show_personal_title = forms.BooleanField(label="Titre d'un créneau personnel", required=False)
     start_hour = forms.TypedChoiceField(

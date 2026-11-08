@@ -253,6 +253,7 @@ def agenda(request):
         "changes": agenda_edit.week_changes(snapshot, shown, exceptions, full_path, hours=hours or None),
         "add_priority_url": prioritaires.add_opening_url(snapshot, teachers, teacher_id, monday, today, full_path),
         "add_personal_url": add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
+        "new_booking_url": new_booking_url(snapshot, single, monday, today, full_path),
         # Nom du professeur sur les cases : seulement quand plusieurs agendas sont superposés (« Tous les
         # professeurs ») ; dans l'agenda d'un professeur, il serait répété partout.
         "show_teacher_names": several,
@@ -292,6 +293,19 @@ def add_personal_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
     if teacher_id is not None:
         query["prof"] = teacher_id
     return f"{reverse('staff:personal_slot_add')}?{urlencode(query)}"
+
+
+def new_booking_url(snapshot, single, monday, today, agenda_url):
+    """« Nouveau rendez-vous » de l'agenda : dans l'agenda d'un seul professeur que l'agent gère, la saisie s'ouvre
+    sur ce professeur et sur le premier jour à venir de la semaine affichée (aujourd'hui pour une semaine passée),
+    comme « Ajouter un créneau personnel ». Sinon (plusieurs agendas, ou agenda en lecture seule), le professeur se
+    choisit dans la page de saisie. Retour à l'agenda par `next` dans tous les cas.
+    """
+    query = {}
+    if single is not None and single.active and single.pk in snapshot.managed:
+        query = {"prof": single.pk, "jour": max(monday, today).isoformat()}
+    query["next"] = agenda_url
+    return f"{reverse('staff:booking_create')}?{urlencode(query)}"
 
 
 # ---------------------------------------------------------------------------
