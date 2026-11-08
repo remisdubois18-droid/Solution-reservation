@@ -125,7 +125,10 @@ file des e-mails (rubrique « E-mails » de l'administration).
 
 Mêmes écrans que les professeurs (voir le guide du professeur, « Créneaux prioritaires dans l'agenda ») : vous
 créez, modifiez et supprimez les ouvertures prioritaires des professeurs que vous gérez, depuis l'agenda ou la page
-**Disponibilités**, et vous réglez pour chacune la date limite de remplacement (ou « Pas de remplacement »). Dans la
+**Disponibilités**, et vous réglez pour chacune la date limite de remplacement (ou « Pas de remplacement »). En vue
+**« Tous les professeurs »**, **« Ajouter une ouverture prioritaire »** vous demande d'abord le professeur. Passer la
+réponse d'une famille à « Non » dans **« Modifier »** lui envoie un e-mail avec la date limite, si son rendez-vous
+peut encore être remplacé. Dans la
 liste **« Réservations »**, le filtre **« Créneaux prioritaires »** retrouve les rendez-vous « Oui », « Non », ou
 « Non » encore remplaçables. Pour placer vous-même un élève prioritaire à la place d'un rendez-vous « Non » :
 détail du rendez-vous, **« Remplacer par un élève prioritaire »**. Si la confirmation par e-mail est exigée, une

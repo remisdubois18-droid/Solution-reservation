@@ -50,7 +50,8 @@ les deux réponses permettent de réserver.
 - Avec **« Oui »**, votre rendez-vous n'est jamais remplacé.
 - Certains créneaux prioritaires sont marqués **« Déjà réservé »** : ils ont été réservés avec la réponse « Non » et
   sont encore possibles **seulement pour un élève qui prépare un examen**. Si votre enfant n'est pas concerné, le site
-  vous propose d'autres créneaux, sans perdre ce que vous avez saisi.
+  vous propose d'autres créneaux, sans perdre ce que vous avez saisi. Le chiffre sous chaque jour ne compte que les
+  créneaux libres ; une étoile à côté signale un créneau « Déjà réservé » ce jour-là.
 
 ### 3. Renseigner les informations de l'élève
 
@@ -150,8 +151,10 @@ Vers un créneau « Prioritaire », la même question qu'à la réservation vous
 ### Si un élève prioritaire a pris votre place
 
 Si vous avez répondu « Non » sur un créneau prioritaire, un élève qui prépare un examen peut prendre votre place
-jusqu'à la date limite indiquée sur la page « Mon rendez-vous » et dans l'e-mail de confirmation. Vous recevez alors
-un e-mail. Ouvrez votre lien personnel, puis **« Choisir un autre créneau »** : choisissez un jour et un horaire avec
+jusqu'à la date limite indiquée sur la page « Mon rendez-vous » et dans l'e-mail de confirmation. Si c'est le
+conservatoire qui enregistre la réponse « Non » après votre réservation (par exemple après un appel), vous recevez un
+e-mail qui vous l'annonce, avec la date limite ; si la réponse est inexacte, contactez le conservatoire. Si votre place
+est prise, vous recevez un e-mail. Ouvrez votre lien personnel, puis **« Choisir un autre créneau »** : choisissez un jour et un horaire avec
 le même professeur, puis **« Réserver ce créneau »**. Vos informations sont déjà enregistrées ; le nouveau rendez-vous
 est confirmé tout de suite et vous recevez un e-mail avec son lien personnel.
 

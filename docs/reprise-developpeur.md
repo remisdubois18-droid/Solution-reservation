@@ -217,9 +217,26 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   `rebook_elsewhere`, clé `autre-<id>`, adresse prouvée par le lien).
 - **Agents** : `staff/prioritaires.py` (créneaux prioritaires libres `FreeSlotRow` dans la grille, ouvertures de la
   semaine, liens vers `administration:availability_open_add` / `_edit` / `_delete` avec `next` vers l'agenda, accepté
-  par `views_availability.agenda_return`). `DayColumn.count` ne compte que les rendez-vous ; le script de l'agenda
-  ignore `.agenda-free-slot`. Modifier une ouverture : `replaceable_deadlines` avant / après, puis
+  par `views_availability.agenda_return`). En vue « Tous les professeurs », un agent qui gère plusieurs plannings passe
+  d'abord par `administration:availability_open_add_choose` (formulaire GET, `TeacherChoiceForm`, seulement les
+  professeurs gérés ; un seul : redirection directe). `DayColumn.count` ne compte que les rendez-vous ; le script de
+  l'agenda ignore `.agenda-free-slot`. Modifier une ouverture : `replaceable_deadlines` avant / après, puis
   `notify_postponed_deadlines` (e-mail `family_priority_deadline` seulement si la date limite est repoussée).
+- **Réponse passée à « Non » par un agent** (`update_booking`, champ `priority_answer` de `EDITABLE_FIELDS`) :
+  `warn_answer_no` envoie le même e-mail `family_priority_deadline` (variante `answer_changed`) si le rendez-vous est
+  confirmé et encore remplaçable (`priority.deadline_if_no`) ; `booking.answer_warning` donne la date annoncée au
+  message de `staff.actions.booking_edit`, et `prioritaires.edit_answer_note` la phrase du formulaire. Adresse changée
+  en même temps : la nouvelle confirmation le dit déjà. La réponse d'une demande (`CLAIM`) ne se modifie pas.
+- **Phrases des agents** : `staff/slots.py` (`slot_note`, `SlotPicker.answer_note`, attribut `data-priority-note`
+  recopié par `staff/staff.js` sous la question) donne la date limite du créneau choisi ; chiffre du jour = créneaux
+  libres seulement (`PickerDay.replaceable` à part, étoile expliquée sous la semaine), comme côté familles
+  (`d.free`, `public/_day_label.html`, `public/_day_legend.html`) ; `priority.slot_groups` ne donne la légende
+  « Tous les élèves peuvent le réserver » que s'il reste un créneau prioritaire libre.
+- **Journal** : `priority.log_detail` n'écrit JAMAIS la réponse (donnée de la famille, qui resterait 12 mois après
+  l'effacement) : seulement `replaced` et `claim`. Autre créneau choisi après un remplacement : événement
+  `personal_rebook_elsewhere` (et non `personal_rebook`). Ouvertures : `opening_snapshot` en ISO heure de Paris ;
+  `views_journal.detail_value` écrit `starts_at` / `ends_at` (`MOMENT_KEYS`) « 11/11/2026 10:00 » quelle que soit la
+  forme enregistrée, et les sous-clés des valeurs « Avant » / « Après » en français (`NESTED_LABELS`).
 - **Données personnelles** : la réponse est effacée par `_anonymize_booking` (et des clés de l'historique, non sûres),
   figure dans l'extrait RGPD et l'export complet ; la clé `replaced` du journal de sécurité est retirée du journal du
   système pour une action de famille (`core.security.FAMILY_BOOKING_KEYS`).

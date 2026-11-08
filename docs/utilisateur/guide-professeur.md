@@ -299,12 +299,17 @@ examen), mais **tous les élèves peuvent les réserver** : la famille répond �
 
 - Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille, avec leur règle de remplacement :
   **« Modifier »** et **« Supprimer »** pour celles que vous gérez. **« Ajouter une ouverture prioritaire »** ouvre le
-  formulaire (voir « Vos disponibilités »), puis vous ramène à l'agenda.
+  formulaire (voir « Vos disponibilités »), puis vous ramène à l'agenda. En vue **« Tous les professeurs »**, si vous
+  gérez plusieurs plannings, le bouton vous demande d'abord pour quel professeur.
 - Un créneau prioritaire encore libre apparaît dans la grille, avec une bordure en tirets, des rayures et la mention
   **« Prioritaire · libre »**. Cliquez dessus pour y saisir un rendez-vous (le créneau est déjà choisi).
 - Un rendez-vous pris sur un créneau prioritaire porte la mention **« Prioritaire · Oui »** ou **« Prioritaire · Non »**.
-  Un rendez-vous « Non » qui peut encore être remplacé porte aussi **« remplaçable »** ; son détail donne la date
-  limite.
+  Un rendez-vous « Non » qui peut encore être remplacé porte **« Non · remplaçable »** et, dessous, la date limite en
+  court (**« jusqu'au 09/11 10:30 »**) dans la case de la vue « Semaine », avec une bordure en tirets ; la date entière
+  est dans la vue « Liste » et dans son détail.
+- Le détail d'un rendez-vous signale les **demandes prioritaires** qui attendent la confirmation d'une famille sur le
+  même créneau : elles ne peuvent prendre la place que d'un rendez-vous « Non » encore remplaçable ; sinon, le détail
+  dit qu'elles ne le peuvent pas (la famille qui confirme se voit proposer d'autres créneaux).
 
 ## 4. Ouvrir un rendez-vous
 
@@ -364,14 +369,19 @@ saisie.
 
 Sur un **créneau prioritaire**, indiquez la réponse de la famille à la question (« Oui », « Non », ou « Non
 renseignée » si vous ne la connaissez pas). Les règles sont celles du site : avec « Non », un élève prioritaire peut
-prendre la place jusqu'à la date limite de l'ouverture ; avec « Oui », jamais.
+prendre la place jusqu'à la date limite, écrite sous la question pour le créneau coché (« jusqu'au lundi 9 novembre
+2026 à 10:00 ») ; avec « Oui », jamais. Le chiffre sous chaque jour compte les créneaux libres ; une étoile signale
+en plus un créneau « Déjà réservé ».
 
 **Placer un élève prioritaire sur un créneau déjà réservé avec « Non »** : ouvrez ce rendez-vous, puis **« Remplacer
 par un élève prioritaire »** (tant que la date limite n'est pas passée). Saisissez l'élève avec la réponse « Oui » :
 le rendez-vous « Non » est annulé, sa famille reçoit un e-mail avec un lien pour choisir un autre créneau, et
 l'historique des deux rendez-vous garde la trace (qui remplace qui). La réponse se corrige aussi dans
 **« Modifier »** (par exemple si la famille vous dit au téléphone que l'élève prépare un examen : un rendez-vous
-corrigé en « Oui » n'est plus remplaçable).
+corrigé en « Oui » n'est plus remplaçable). Le formulaire donne la date limite de CE rendez-vous. Si vous passez la
+réponse à **« Non »** alors qu'il peut encore être remplacé, **la famille reçoit un e-mail** qui le lui annonce, avec
+la date limite : elle ne perd jamais sa place sans avoir été prévenue. La réponse d'une demande prioritaire à
+confirmer ne se modifie pas.
 
 ## 7. La liste « Réservations »
 
