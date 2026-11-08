@@ -295,8 +295,13 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   seulement en vue « Tous les professeurs »), `DayColumn.personal_count` (ne compte pas comme rendez-vous, mais dit
   dans le nom de la colonne), `agenda.js` (`data-dialog-label` ; ouverture sur le premier rendez-vous OU créneau
   personnel ; « plus bas » pour les deux, avec le détail « 1 rendez-vous et 1 créneau personnel »). Masqués à
-  l'impression. Le bouton de retour du détail dit « Retour à la page précédente » quand `next` n'est pas l'agenda
-  (`comes_from_agenda`).
+  l'impression, comme leur nombre au-dessus de la grille (classe `.screen-only`, masquée par la feuille d'impression
+  commune) et les jours qui n'ont qu'eux. Le bouton de retour du détail dit « Retour à la page précédente » quand
+  `next` n'est pas l'agenda (`comes_from_agenda`). Créneau introuvable (supprimé entre-temps, ou hors du périmètre :
+  même texte, rien n'est révélé) : `visible_slot` renvoie None et `slot_gone_page` répond une page 404 propre, avec
+  la saisie envoyée (`typed_values`, jamais mise dans une adresse) et un lien d'ajout qui reprend la date et les
+  heures. Dans le choix d'un créneau (`staff/_slot_radios.html`), un créneau à la fois bloqué et prioritaire (ou
+  « Déjà réservé ») porte les deux mentions, et `SlotPicker.free_priority_slot` le compte pour la légende.
 - **Disponibilités** (`administration/views_availability.py`) : l'aperçu des créneaux libres lit les blocs une fois
   (`blocking_personal_slots`, passés à `free_slots_by_day(personal_blocks=…)`), marque les jours touchés
   (`CalendarDay.personal`, `days_touched`) et liste les heures bloquées du jour choisi (`personal_block_rows`, lien vers

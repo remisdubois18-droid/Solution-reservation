@@ -341,7 +341,12 @@ gestionnaires et les lecteurs de votre périmètre, les collègues qui voient to
 - Pour **saisir ou déplacer un rendez-vous** sur des heures bloquées : le créneau est proposé avec la mention
   **« Personnel »** ; cochez **« Je confirme : placer le rendez-vous sur un créneau marqué « Personnel » »** puis
   cliquez de nouveau sur « Enregistrer le rendez-vous » (ou « Confirmer le déplacement »). Sans la case, la page vous
-  prévient et ne change rien.
+  prévient et ne change rien. Si ces heures sont aussi un créneau **prioritaire**, le créneau porte les deux mentions,
+  « Personnel » et « Prioritaire » (ou « Déjà réservé »), et la question sur l'examen le concerne aussi.
+- Si un collègue supprime le créneau pendant que vous le modifiez, la page vous le dit (« Créneau personnel
+  introuvable »), rappelle ce que vous aviez saisi et propose de l'ajouter de nouveau.
+- Sur la **feuille imprimée** de la semaine, les créneaux personnels n'apparaissent pas (ni dans la liste, ni dans le
+  nombre au-dessus).
 - La page **Disponibilités** (aperçu des créneaux libres) signale les jours où un créneau personnel bloque des heures
   et, pour le jour choisi, les heures bloquées avec un lien vers le créneau.
 - Un créneau personnel est supprimé automatiquement quand il est terminé depuis la durée de conservation des données
