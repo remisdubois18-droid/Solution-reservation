@@ -135,13 +135,13 @@ class SearchTests(BulkTestCase):
         sub = self.future_booking(hour=12, email="x@mail.spam.example")
         response = self.search(domaine="@Spam.Example")
         self.assertContains(response, "5 rendez-vous trouvés")
-        self.assertContains(response, f'value="{sub.pk}"')
+        self.assertContains(response, f'name="rdv" value="{sub.pk}"')
         self.assertContains(response, "spam.example (et ses sous-domaines)")
 
     def test_criteres_combines(self):
         response = self.search(email=SPAM, prof=str(self.bruno.pk))
         self.assertContains(response, "1 rendez-vous trouvé")
-        self.assertContains(response, f'value="{self.spam_bruno.pk}"')
+        self.assertContains(response, f'name="rdv" value="{self.spam_bruno.pk}"')
 
     def test_periode_de_creation(self):
         # Réservé le 15 juin 2020 à 10 h (heure fixe). Avant, la date de création réelle était ramenée en 2020 par
@@ -151,7 +151,7 @@ class SearchTests(BulkTestCase):
         Booking.objects.filter(pk=self.spam[0].pk).update(created_at=created_2020)
         response = self.search(email=SPAM, cree_du="2021-01-01")
         self.assertContains(response, "3 rendez-vous trouvés")
-        self.assertNotContains(response, f'value="{self.spam[0].pk}"')
+        self.assertNotContains(response, f'name="rdv" value="{self.spam[0].pk}"')
         response = self.search(cree_au="2020-12-31")
         self.assertContains(response, "1 rendez-vous trouvé")
 
@@ -167,7 +167,7 @@ class SearchTests(BulkTestCase):
         self.spam[1].save()
         response = self.search(email=SPAM)
         self.assertContains(response, "3 rendez-vous trouvés")
-        self.assertNotContains(response, f'value="{past.pk}"')
+        self.assertNotContains(response, f'name="rdv" value="{past.pk}"')
         response = self.search(email=SPAM, statut="annule")
         self.assertContains(response, "1 rendez-vous trouvé")
         self.assertNotContains(response, 'name="rdv"')  # consultation seulement
@@ -198,7 +198,7 @@ class PerimeterAndContactsTests(BulkTestCase):
         self.login(self.manager_alice)
         response = self.search(email=SPAM)
         self.assertContains(response, "3 rendez-vous trouvés")
-        self.assertNotContains(response, f'value="{self.spam_bruno.pk}"')
+        self.assertNotContains(response, f'name="rdv" value="{self.spam_bruno.pk}"')
         self.assertNotContains(response, "Bruno Durand")  # pas même dans la liste des professeurs
         # Un rendez-vous de Bruno ajouté à la main dans la requête est ignoré.
         review = self.review([self.spam[0].pk, self.spam_bruno.pk])
