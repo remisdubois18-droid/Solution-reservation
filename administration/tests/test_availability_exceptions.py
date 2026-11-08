@@ -1,6 +1,7 @@
 """Ouvertures ponctuelles (EF-14) : ajout, validations, suppression."""
 
 import datetime as dt
+from unittest import mock
 
 from administration.tests.test_availability_helpers import (
     AvailabilityTestCase,
@@ -77,15 +78,19 @@ class OpeningAddTests(AvailabilityTestCase):
                 self.assertEqual(self.openings().get().starts_at, expected)
 
     def test_ouverture_le_jour_meme_encore_a_venir(self):
-        now = timeutils.to_local(timeutils.now())
-        if now.hour >= 22:
-            self.skipTest("Trop tard dans la journée pour ce test.")
-        end = (now + dt.timedelta(hours=1)).strftime("%H:%M")
-        start = (now - dt.timedelta(minutes=30)).strftime("%H:%M")
-        if now.hour == 0 and now.minute < 30:
-            self.skipTest("Début de journée : l'heure de début serait la veille.")
-        response = self.post_add(opening_data(now.date(), start_time=start, end_time=end))
+        # Heure figée, un mercredi à 10 h 17 : avant, le test partait de l'heure réelle et se sautait lui-même de 22 h
+        # à 0 h 30 (heure de Paris) ; il tourne maintenant à chaque fois, sur la même journée.
+        wednesday = dt.date(2026, 11, 4)
+        with mock.patch.object(timeutils, "now", return_value=paris(wednesday, 10, 17)):
+            response = self.post_add(opening_data(wednesday, start_time="09:47", end_time="11:17"))
+            # Le même jour, une ouverture qui finit à l'instant même est déjà passée.
+            ended = self.post_add(opening_data(wednesday, start_time="08:00", end_time="10:17"))
         self.assertEqual(response.status_code, 302)
+        item = self.openings().get()
+        self.assertEqual((item.starts_at, item.ends_at), (paris(wednesday, 9, 47), paris(wednesday, 11, 17)))
+        self.assertEqual(ended.status_code, 200)
+        self.assertIn("déjà passée", " ".join(ended.context["form"].errors["date"]))
+        self.assertEqual(self.openings().count(), 1)
 
 
 class OpeningValidationTests(AvailabilityTestCase):
