@@ -1,0 +1,5 @@
+{# Une action de « Que voulez-vous faire ? » : lien vers la page qui la fait, avec une phrase qui dit ce qui va se passer. #}
+<li class="moment-action">
+  <a class="button{% if action.danger %} danger-quiet{% elif not action.primary %} secondary{% endif %} small-button" href="{{ action.url }}">{% icon action.icon %} {{ action.label }}</a>
+  {% if action.hint %}<p class="field-help">{{ action.hint }}</p>{% endif %}
+</li>

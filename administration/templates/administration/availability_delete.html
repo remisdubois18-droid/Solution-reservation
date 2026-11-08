@@ -1,7 +1,8 @@
 {% extends "administration/availability_base.html" %}
 {% comment %}
-Confirmation d'une suppression. Un GET affiche seulement cette page ; la suppression a lieu à l'envoi du formulaire
-(POST protégé par le jeton CSRF).
+Confirmation d'une suppression (ou de la réouverture d'un créneau fermé). Un GET affiche seulement cette page ; la
+modification a lieu à l'envoi du formulaire (POST protégé par le jeton CSRF). `hidden_values` : valeurs renvoyées avec
+le formulaire (revérifiées par le serveur) ; `submit_safe` : bouton ordinaire plutôt que rouge.
 {% endcomment %}
 {% block availability_content %}
   <a class="back-link" href="{{ cancel_url }}">{% icon "left" %} {% if next_url %}Retour à l'agenda{% else %}Retour aux disponibilités{% endif %}</a>
@@ -14,8 +15,9 @@ Confirmation d'une suppression. Un GET affiche seulement cette page ; la suppres
     <form method="post">
       {% csrf_token %}
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+      {% for name, value in hidden_values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
       <div class="button-row">
-        <button class="button danger" type="submit">{{ submit_label }}</button>
+        <button class="button{% if not submit_safe %} danger{% endif %}" type="submit">{{ submit_label }}</button>
         <a class="button secondary" href="{{ cancel_url }}">Annuler</a>
       </div>
     </form>

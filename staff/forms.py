@@ -671,6 +671,59 @@ def clock_change_message(day, value):
     )
 
 
+class AgendaActionsForm(ErrorSummaryMixin, forms.Form):
+    """Moment choisi dans l'agenda (GET) : professeur, jour, heure facultative, et créneau exact facultatif.
+
+    ?prof=3&jour=2026-11-12&heure=14:00 (clic sur une heure de la grille, ou formulaire de la page), ou
+    ?prof=3&creneau=2026-11-12T14:00:00+01:00 (clic sur un créneau libre ou une fermeture : l'instant exact, sans
+    ambiguïté même dans l'heure qui revient deux fois en octobre). Seuls les professeurs dont l'agent gère l'agenda
+    sont proposés et acceptés.
+    """
+
+    prof = forms.ChoiceField(
+        label="Agenda du professeur",
+        required=False,
+        error_messages={"invalid_choice": "Vous ne pouvez pas modifier l'agenda de ce professeur."},
+    )
+    jour = date_field("Date")
+    heure = forms.TimeField(
+        label="Heure (facultative)",
+        required=False,
+        input_formats=TIME_FORMATS,
+        widget=forms.TimeInput(format="%H:%M", attrs={"type": "time", "step": 900}),
+        help_text="Laissez vide pour voir ce que vous pouvez faire sur toute la journée.",
+        error_messages={"invalid": "Cette heure n'est pas valide. Exemple : 14:30."},
+    )
+    creneau = forms.CharField(required=False, max_length=40, widget=forms.HiddenInput)
+
+    def __init__(self, *args, teachers, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["prof"].choices = _teacher_choices(teachers, "Choisir un professeur")
+
+    def clean_jour(self):
+        return _check_date_range(self.cleaned_data["jour"])
+
+    def clean_creneau(self):
+        """Instant exact (avec fuseau) ; une valeur illisible est ignorée (le jour et l'heure restent valables)."""
+        moment = timeutils.parse_iso_datetime(self.cleaned_data.get("creneau") or "")
+        if moment is None or not MIN_DATE <= timeutils.to_local(moment).date() <= MAX_DATE:
+            return None
+        return moment
+
+    def clean(self):
+        cleaned = super().clean()
+        moment = cleaned.get("creneau")
+        if moment is not None:
+            # L'instant exact l'emporte : le jour et l'heure affichés sont les siens.
+            local = timeutils.to_local(moment)
+            cleaned["jour"], cleaned["heure"] = local.date(), local.time().replace(second=0, microsecond=0)
+            self._errors.pop("jour", None)
+            self._errors.pop("heure", None)
+        elif cleaned.get("jour") is None and "jour" not in self._errors:
+            self.add_error("jour", "Indiquez une date.")
+        return cleaned
+
+
 def _ids_from_text(text):
     """« 12,15 » → {12, 15} : identifiants de rendez-vous renvoyés par un champ caché (chiffres ordinaires)."""
     parts = (part.strip() for part in (text or "").split(","))

@@ -228,6 +228,17 @@ def parse_int(value):
         return None
 
 
+def parse_hour(value):
+    """Heure « HH:MM » lue dans une adresse (pré-remplissage depuis l'agenda) ; None si elle n'est pas valable."""
+    value = (value or "")[:5]
+    if len(value) != 5 or value[2] != ":" or not value.replace(":", "").isdigit():
+        return None
+    try:
+        return dt.time(int(value[:2]), int(value[3:]))
+    except ValueError:
+        return None
+
+
 def capitalize(text):
     return text[:1].upper() + text[1:]
 
@@ -887,6 +898,11 @@ def open_add(request, teacher_id):
             initial["date"] = day
         if request.GET.get("prioritaire") == "1":
             initial["priority"] = True
+        # Depuis une heure de l'agenda : début (et fin) déjà remplis.
+        for name, key in (("start_time", "debut"), ("end_time", "fin")):
+            hour = parse_hour(request.GET.get(key))
+            if hour is not None:
+                initial[name] = hour
         return opening_form_page(request, teacher, OpeningForm(initial=initial))
     check_rate(request)
     form = OpeningForm(request.POST)
@@ -1107,6 +1123,7 @@ def open_delete(request, pk):
 
 
 def closure_form_page(request, teacher, form):
+    next_url = agenda_return(request)
     return page(
         request,
         "administration/availability_closure_form.html",
@@ -1114,8 +1131,21 @@ def closure_form_page(request, teacher, form):
         "Absence, vacances, jour férié… Vous verrez les rendez-vous concernés avant de valider.",
         form=form,
         teacher=teacher,
-        back_url=main_url(teacher.pk),
+        next_url=next_url,
+        back_url=next_url or main_url(teacher.pk),
     )
+
+
+def closure_initial(request):
+    """Valeurs proposées : journée entière, ou le jour et les heures choisis dans l'agenda (?jour=…&debut=…&fin=…)."""
+    initial = {"all_day": True}
+    day = timeutils.parse_iso_date(request.GET.get("jour"))
+    if day is not None:
+        initial["start_date"] = day
+    start, end = parse_hour(request.GET.get("debut")), parse_hour(request.GET.get("fin"))
+    if day is not None and start is not None and end is not None and request.GET.get("journee") != "1":
+        initial.update(all_day=False, start_time=start, end_time=end)
+    return initial
 
 
 def closure_preview_page(request, teacher, form, affected, changed=False):
@@ -1143,7 +1173,8 @@ def closure_preview_page(request, teacher, form, affected, changed=False):
         affected_ids=",".join(str(booking.pk) for booking in affected),
         hidden_values=form.hidden_values(),
         changed=changed,
-        back_url=main_url(teacher.pk),
+        next_url=agenda_return(request),
+        back_url=agenda_return(request) or main_url(teacher.pk),
         form_url=reverse("administration:availability_closure_add", args=[teacher.pk]),
     )
 
@@ -1178,7 +1209,7 @@ def confirm_closure(request, teacher, form, choice):
     except BookingError as error:
         # La transaction est annulée : ni fermeture, ni annulation, ni e-mail.
         messages.error(request, f"La fermeture n'a pas pu être enregistrée, rien n'a été modifié. {error.message}")
-        return redirect(main_url(teacher.pk))
+        return redirect(agenda_return(request) or main_url(teacher.pk))
     if changed:
         return closure_preview_page(request, teacher, form, affected, changed=True)
 
@@ -1205,7 +1236,8 @@ def confirm_closure(request, teacher, form, choice):
     else:
         text = "La fermeture est enregistrée. Aucun rendez-vous n'était concerné."
     messages.success(request, text)
-    return redirect(main_url(teacher.pk))
+    # Fermeture ajoutée depuis l'agenda (un créneau, une journée) : retour à l'agenda.
+    return redirect(agenda_return(request) or main_url(teacher.pk))
 
 
 @require_http_methods(ALLOWED_METHODS)
@@ -1219,8 +1251,9 @@ def closure_add(request, teacher_id):
     """
     teacher = get_managed_teacher(request, teacher_id)
     if request.method != "POST":
-        # « Journée entière » est le cas le plus courant : on la coche d'office (les heures sont alors masquées).
-        return closure_form_page(request, teacher, ClosureForm(initial={"all_day": True}))
+        # « Journée entière » est le cas le plus courant : on la coche d'office (les heures sont alors masquées),
+        # sauf pour un créneau choisi dans l'agenda (jour et heures déjà remplis).
+        return closure_form_page(request, teacher, ClosureForm(initial=closure_initial(request)))
 
     check_rate(request)
     form = ClosureForm(request.POST)
@@ -1238,9 +1271,11 @@ def closure_add(request, teacher_id):
 @require_http_methods(ALLOWED_METHODS)
 @guarded
 def closure_delete(request, pk):
+    """Supprimer une fermeture (« Rouvrir » dans l'agenda) : toute sa période peut de nouveau être réservée."""
     item = get_managed_object(request, AvailabilityException, pk, kind=Kind.CLOSED)
     teacher = item.teacher
     description = describe_period(item.starts_at, item.ends_at)
+    next_url = agenda_return(request)
     if request.method == "POST":
         check_rate(request)
         detail = {"starts_at": item.starts_at.isoformat(), "ends_at": item.ends_at.isoformat()}
@@ -1251,17 +1286,123 @@ def closure_delete(request, pk):
             f"Fermeture supprimée\u00a0: {description}. Les créneaux de cette période peuvent de nouveau être "
             "réservés. Les rendez-vous déjà annulés ne sont pas rétablis.",
         )
-        return redirect(main_url(teacher.pk))
-    return confirmation_page(
+        return redirect(next_url or main_url(teacher.pk))
+    return page(
         request,
-        teacher,
+        "administration/availability_delete.html",
         "Supprimer cette fermeture\u00a0?",
-        f"{description}, pour {teacher.display_name}.",
-        [
+        teacher=teacher,
+        lead=f"{description}, pour {teacher.display_name}.",
+        points=[
             "Les créneaux de cette période pourront de nouveau être réservés par les familles.",
             "Cette suppression ne rétablit PAS les rendez-vous qui ont été annulés lors de la création de la "
             "fermeture\u00a0: les familles ne sont pas prévenues et devront réserver à nouveau.",
         ],
-        "Supprimer cette fermeture",
-        main_url(teacher.pk),
+        submit_label="Supprimer cette fermeture",
+        cancel_url=next_url or main_url(teacher.pk),
+        next_url=next_url,
     )
+
+
+def reopen_problem(item, starts_at, ends_at, now):
+    """Pourquoi la partie [starts_at, ends_at) de la fermeture `item` ne peut pas être rouverte ("" : elle le peut)."""
+    if starts_at is None or ends_at is None or to_utc(ends_at) <= to_utc(starts_at):
+        return "Ce créneau n'est plus valable. Rouvrez-le de nouveau depuis l'agenda."
+    if to_utc(ends_at) <= to_utc(item.starts_at) or to_utc(item.ends_at) <= to_utc(starts_at):
+        return "Ce créneau n'est pas dans cette fermeture\u00a0: rien n'a été modifié."
+    if to_utc(min(ends_at, item.ends_at, key=to_utc)) <= now:
+        return "Ce créneau est déjà passé\u00a0: rien n'a été modifié."
+    return ""
+
+
+@require_http_methods(ALLOWED_METHODS)
+@guarded
+def closure_reopen(request, pk):
+    """Rouvrir une partie d'une fermeture (un créneau, depuis l'agenda) ; le reste de la fermeture est gardé.
+
+    ?debut=<instant ISO>&fin=<instant ISO> (limités à la fermeture). GET : page de confirmation, sans effet. POST :
+    sous le verrou du professeur (comme toute modification du planning), la fermeture relue est raccourcie, coupée en
+    deux, ou supprimée si rien ne reste. Les rendez-vous annulés à la création de la fermeture ne sont pas rétablis.
+    """
+    item = get_managed_object(request, AvailabilityException, pk, kind=Kind.CLOSED)
+    teacher = item.teacher
+    next_url = agenda_return(request)
+    back = next_url or main_url(teacher.pk)
+    source = request.POST if request.method == "POST" else request.GET
+    wanted_start = timeutils.parse_iso_datetime(source.get("debut"))
+    wanted_end = timeutils.parse_iso_datetime(source.get("fin"))
+    now = timeutils.now()
+    problem = reopen_problem(item, wanted_start, wanted_end, now)
+    if problem:
+        messages.error(request, problem)
+        return redirect(back)
+    if request.method != "POST":
+        starts_at, ends_at = max(wanted_start, item.starts_at, key=to_utc), min(wanted_end, item.ends_at, key=to_utc)
+        points = ["Ce créneau sera de nouveau proposé aux familles, s'il fait partie des horaires du professeur."]
+        if to_utc(item.starts_at) < to_utc(starts_at) or to_utc(ends_at) < to_utc(item.ends_at):
+            points.append(f"Le reste de la fermeture est gardé ({describe_period(item.starts_at, item.ends_at)}).")
+        points.append("Les rendez-vous annulés à la création de la fermeture ne sont pas rétablis.")
+        return page(
+            request,
+            "administration/availability_delete.html",
+            "Rouvrir ce créneau\u00a0?",
+            teacher=teacher,
+            lead=f"{describe_period(starts_at, ends_at)}, pour {teacher.display_name}.",
+            points=points,
+            submit_label="Rouvrir ce créneau",
+            submit_safe=True,
+            cancel_url=back,
+            next_url=next_url,
+            hidden_values=[("debut", source.get("debut")), ("fin", source.get("fin"))],
+        )
+    check_rate(request)
+    with transaction.atomic():
+        # Verrou du professeur, puis la fermeture relue : un collègue a pu la modifier ou la supprimer entre-temps.
+        lock_teacher(teacher)
+        item = AvailabilityException.objects.filter(pk=item.pk, kind=Kind.CLOSED).first()
+        if item is None:
+            raise Http404("Fermeture introuvable.")
+        problem = reopen_problem(item, wanted_start, wanted_end, now)
+        if not problem:
+            before = {"starts_at": journal_moment(item.starts_at), "ends_at": journal_moment(item.ends_at)}
+            starts_at = max(wanted_start, item.starts_at, key=to_utc)
+            ends_at = min(wanted_end, item.ends_at, key=to_utc)
+            pieces = []
+            if to_utc(item.starts_at) < to_utc(starts_at):
+                pieces.append((item.starts_at, starts_at))
+            if to_utc(ends_at) < to_utc(item.ends_at):
+                pieces.append((ends_at, item.ends_at))
+            if not pieces:
+                item.delete()
+            else:
+                item.starts_at, item.ends_at = pieces[0]
+                item.save(update_fields=["starts_at", "ends_at"])
+                if len(pieces) == 2:
+                    AvailabilityException.objects.create(
+                        teacher=teacher,
+                        kind=Kind.CLOSED,
+                        starts_at=pieces[1][0],
+                        ends_at=pieces[1][1],
+                        reason=item.reason,
+                        created_by=request.user,
+                    )
+    if problem:
+        messages.error(request, problem)
+        return redirect(back)
+    log(
+        request,
+        "availability_closure_reopened",
+        teacher=teacher.pk,
+        closure=pk,
+        starts_at=journal_moment(starts_at),
+        ends_at=journal_moment(ends_at),
+        before=before,
+        closures_kept=len(pieces),
+    )
+    kept = " Le reste de la fermeture est gardé." if pieces else ""
+    messages.success(
+        request,
+        f"Créneau rouvert\u00a0: {describe_period(starts_at, ends_at)}. Il peut de nouveau être réservé par les "
+        f"familles.{kept}",
+    )
+    return redirect(back)

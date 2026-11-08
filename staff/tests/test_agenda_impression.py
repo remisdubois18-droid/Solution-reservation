@@ -44,7 +44,8 @@ class AgendaScrollTests(StaffTestCase):
         self.assertIn("' plus bas dans la grille ↓'", script)
         # Relecture 1 des créneaux personnels : un créneau personnel caché plus bas est signalé aussi, en texte
         # (« 1 rendez-vous et 1 créneau personnel plus bas »), au bouton et dans l'en-tête du jour.
-        self.assertIn("var SIGNALED = '.agenda-event:not(.agenda-free-slot)';", script)
+        # Agenda modifiable : les heures fermées (.agenda-closure) ne sont pas signalées non plus.
+        self.assertIn("var SIGNALED = '.agenda-event:not(.agenda-free-slot):not(.agenda-closure)';", script)
         self.assertIn("'1 créneau personnel'", script)
         self.assertIn("' créneaux personnels'", script)
         # Relecture 1 : le bouton était placé sous le cadre, hors de l'écran au chargement d'un portable. Il est
@@ -168,7 +169,8 @@ class PrintTests(StaffTestCase):
         staff_css = static_text("staff/staff.css")
         staff_print = staff_css[staff_css.index("@media print {\n  .agenda-personal") :]
         self.assertIn(
-            ".agenda-list-day:not(:has(.agenda-list-event:not(.agenda-personal):not(.agenda-free-slot))) {\n"
+            ".agenda-list-day:not(:has(.agenda-list-event:not(.agenda-personal):not(.agenda-free-slot)"
+            ":not(.agenda-closure))) {\n"
             "    display:none;",
             staff_print,
         )

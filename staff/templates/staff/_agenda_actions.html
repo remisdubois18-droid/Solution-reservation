@@ -1,0 +1,94 @@
+{% comment %}
+Contenu de « Que voulez-vous faire ? » (staff/agenda_edit.py), partagé par la page complète et la boîte de dialogue de
+l'agenda. Chaque action est un lien vers la page qui la fait (formulaire, confirmation) : rien n'est modifié ici.
+Variables : content (MomentActions, ou None si le professeur n'est pas encore choisi), form, teachers, next_url,
+weekly_url.
+{% endcomment %}
+{% if content %}
+  {% if content.clock_message %}<div class="inline-warning" role="note">{% icon "info" %} {{ content.clock_message }}</div>{% endif %}
+  {% if content.past %}
+    <div class="inline-notice" role="note">Ce moment est passé&nbsp;: vous pouvez voir ce qui s'y trouve, mais plus rien y ajouter.</div>
+  {% endif %}
+
+  <section class="moment-section" aria-labelledby="moment-state-title">
+    <h3 id="moment-state-title">{% if content.moment %}À cette heure{% else %}Ce jour-là{% endif %}</h3>
+    {% if content.states %}
+      <ul class="plain-list moment-states">
+        {% for state in content.states %}
+          <li class="moment-state moment-{{ state.kind }}">
+            {% if state.kind == "booking" %}{% icon "user" %}{% elif state.kind == "personal" %}{% icon "lock" %}{% elif state.kind == "closure" %}{% icon "block" %}{% elif state.kind == "priority" %}{% icon "star" %}{% elif state.kind == "weekly" %}{% icon "clock" %}{% elif state.kind == "opening" %}{% icon "plus" %}{% else %}{% icon "calendar" %}{% endif %}
+            <span>{% if state.url %}{{ state.text }}&nbsp;: <a href="{{ state.url }}" data-booking-link data-dialog-label="{{ state.dialog_label }}">{{ state.link_text }}</a>{% else %}{{ state.text }}{% endif %}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% elif not content.free_slots %}
+      <p class="subtle">Rien n'est prévu ce jour-là dans cet agenda.</p>
+    {% endif %}
+    {% if content.free_slots %}
+      <p class="mb0">Créneaux libres ce jour-là{% if not content.past %}, à choisir pour voir ce que vous pouvez y faire{% endif %}&nbsp;:</p>
+      <ul class="plain-list moment-free-slots">
+        {% for label, url in content.free_slots %}<li><a class="button secondary small-button" href="{{ url }}" data-booking-link data-dialog-label="Que voulez-vous faire ?">{{ label }}</a></li>{% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+  {% if not content.past %}
+    <section class="moment-section" aria-labelledby="moment-actions-title">
+      <h3 id="moment-actions-title">Que voulez-vous faire&nbsp;?</h3>
+      {% for note in content.notes %}<p class="inline-notice" role="note">{{ note }}</p>{% endfor %}
+      {% if content.booking_actions %}
+        <h4>Rendez-vous</h4>
+        <ul class="plain-list moment-actions">{% for action in content.booking_actions %}{% include "staff/_agenda_action.html" %}{% endfor %}</ul>
+      {% endif %}
+      {% if content.closure_actions %}
+        <h4>Fermer ou rouvrir</h4>
+        <ul class="plain-list moment-actions">{% for action in content.closure_actions %}{% include "staff/_agenda_action.html" %}{% endfor %}</ul>
+      {% endif %}
+      {% if content.opening_actions %}
+        <h4>Ouvertures ponctuelles</h4>
+        <ul class="plain-list moment-actions">{% for action in content.opening_actions %}{% include "staff/_agenda_action.html" %}{% endfor %}</ul>
+      {% endif %}
+      {% if content.personal_actions %}
+        <h4>Créneau personnel</h4>
+        <ul class="plain-list moment-actions">{% for action in content.personal_actions %}{% include "staff/_agenda_action.html" %}{% endfor %}</ul>
+      {% endif %}
+    </section>
+  {% endif %}
+  {% if weekly_url %}
+    <p class="subtle small">Les horaires de chaque semaine se modifient sur la page Disponibilités&nbsp;: <a href="{{ weekly_url }}">modifier les horaires habituels</a>.</p>
+  {% endif %}
+{% endif %}
+
+<section class="moment-section" aria-labelledby="moment-choice-title">
+  <h3 id="moment-choice-title">{% if content %}Choisir un autre moment{% else %}Choisir l'agenda et le moment{% endif %}</h3>
+  {% include "staff/_error_summary.html" %}
+  <form method="get" action="{% url 'staff:agenda_actions' %}" class="moment-form" data-dialog-form>
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <div class="form-grid">
+      {% if teachers|length > 1 %}
+        <div class="field">
+          <label for="{{ form.prof.id_for_label }}">{{ form.prof.label }}</label>
+          <select id="{{ form.prof.id_for_label }}" name="prof"{% if form.prof.errors %} aria-invalid="true" aria-describedby="{{ form.prof.id_for_label }}-erreur"{% endif %}>
+            <option value="">Choisir un professeur</option>
+            {% for item in teachers %}<option value="{{ item.pk }}"{% if teacher and item.pk == teacher.pk %} selected{% endif %}>{{ item.display_name }}</option>{% endfor %}
+          </select>
+          {% for error in form.prof.errors %}<p class="field-error" id="{{ form.prof.id_for_label }}-erreur">{{ error }}</p>{% endfor %}
+        </div>
+      {% elif teacher %}
+        <input type="hidden" name="prof" value="{{ teacher.pk }}">
+      {% endif %}
+      <div class="field">
+        <label for="{{ form.jour.id_for_label }}">{{ form.jour.label }}</label>
+        <input type="date" id="{{ form.jour.id_for_label }}" name="jour" value="{% if content %}{{ content.day|date:'Y-m-d' }}{% else %}{{ form.jour.value|default_if_none:'' }}{% endif %}"{% if form.jour.errors %} aria-invalid="true" aria-describedby="{{ form.jour.id_for_label }}-erreur"{% endif %}>
+        {% for error in form.jour.errors %}<p class="field-error" id="{{ form.jour.id_for_label }}-erreur">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="field">
+        <label for="{{ form.heure.id_for_label }}">{{ form.heure.label }}</label>
+        <input type="time" step="900" id="{{ form.heure.id_for_label }}" name="heure" value="{% if content.moment %}{{ content.moment|local_time }}{% elif not content and form.heure.value %}{{ form.heure.value|time:'H:i'|default:form.heure.value }}{% endif %}" aria-describedby="{{ form.heure.id_for_label }}-aide{% if form.heure.errors %} {{ form.heure.id_for_label }}-erreur{% endif %}"{% if form.heure.errors %} aria-invalid="true"{% endif %}>
+        <p class="field-help" id="{{ form.heure.id_for_label }}-aide">{{ form.heure.help_text }}</p>
+        {% for error in form.heure.errors %}<p class="field-error" id="{{ form.heure.id_for_label }}-erreur">{{ error }}</p>{% endfor %}
+      </div>
+    </div>
+    <button class="button secondary" type="submit">Voir les actions</button>
+  </form>
+</section>

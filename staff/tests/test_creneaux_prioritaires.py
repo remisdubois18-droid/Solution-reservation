@@ -102,7 +102,8 @@ class AgendaTests(PriorityStaffBase):
     def test_ouvertures_de_la_semaine_modifiables_depuis_l_agenda(self):
         self.login(self.prof_alice)
         page = self.text(self.agenda())
-        self.assertIn("Ouvertures prioritaires de la semaine", page)
+        # Liste des ouvertures (prioritaires ou non) et des fermetures de la semaine, au-dessus de la grille.
+        self.assertIn("Ouvertures et fermetures de la semaine", page)
         self.assertIn("jusqu'à 48 heures avant le rendez-vous", page)
         self.assertIn(reverse("administration:availability_open_edit", args=[self.opening.pk]), page)
         self.assertIn(reverse("administration:availability_open_delete", args=[self.opening.pk]), page)
@@ -114,7 +115,7 @@ class AgendaTests(PriorityStaffBase):
         self.login(prof)
         page = self.text(self.client.get(reverse("staff:agenda"), {"semaine": self.week.isoformat()}))
         self.assertNotIn("Prioritaire · libre", page)
-        self.assertNotIn("Ouvertures prioritaires de la semaine", page)
+        self.assertNotIn("Ouvertures et fermetures de la semaine", page)
 
     def test_demande_prioritaire_hors_de_la_grille(self):
         self.book("no", email_verified=True)

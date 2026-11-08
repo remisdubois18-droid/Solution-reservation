@@ -5,7 +5,7 @@ Les valeurs saisies à l'étape 1 reviennent dans des champs cachés ; le serveu
 familles n'est affichée ici : seulement le nom de l'élève, la date et l'heure.
 {% endcomment %}
 {% block availability_content %}
-  <a class="back-link" href="{{ back_url }}">{% icon "left" %} Retour aux disponibilités</a>
+  <a class="back-link" href="{{ back_url }}">{% icon "left" %} {% if next_url %}Retour à l'agenda{% else %}Retour aux disponibilités{% endif %}</a>
 
   {% if changed %}
     <div class="inline-warning" role="alert">{% icon "info" %} La liste des rendez-vous concernés a changé depuis l'écran précédent (une famille a réservé, déplacé ou annulé entre-temps). Rien n'a été enregistré&nbsp;: vérifiez la liste à jour ci-dessous avant de confirmer.</div>
@@ -48,6 +48,7 @@ familles n'est affichée ici : seulement le nom de l'élève, la date et l'heure
       {% csrf_token %}
       {% for name, value in hidden_values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
       <input type="hidden" name="affected" value="{{ affected_ids }}">
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       {% if rows %}
         <div class="choice-list">
           <div class="choice-card">

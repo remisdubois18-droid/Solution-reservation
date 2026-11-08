@@ -15,10 +15,10 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core import access_log, security, teacher_colors, timeutils
-from core.models import Booking, PersonalLink, StaffUser, Teacher
+from core.models import Booking, PersonalLink, SiteSettings, StaffUser, Teacher
 from core.services import mail, personal, priority
-from staff import prioritaires
-from staff.agenda import build_week, week_label
+from staff import agenda_edit, prioritaires
+from staff.agenda import PIXELS_PER_MINUTE, build_week, week_label
 from staff.common import (
     get_visible_booking,
     message_page,
@@ -27,7 +27,7 @@ from staff.common import (
     too_many_actions,
     visible_teachers,
 )
-from staff.display import history_items, make_row, personal_row
+from staff.display import history_items, list_entries, make_row, personal_row
 from staff.forms import AgendaFilterForm, BookingFilterForm, NotificationForm
 from staff.links import booking_links
 
@@ -80,6 +80,14 @@ def agenda(request):
     show_cancelled = bool(cleaned.get("annules"))
     mode = cleaned.get("vue") or "semaine"
 
+    # Plusieurs agendas superposés (« Tous les professeurs ») ou l'agenda d'un seul professeur : dans ce dernier cas,
+    # le nom du professeur n'est pas répété sur chaque case, et ses créneaux libres et ses heures fermées sont dessinés.
+    several = teacher_id is None and len(teachers) > 1
+    single = None
+    if not several:
+        single = next((t for t in teachers if t.pk == teacher_id), None) if teacher_id else (teachers or [None])[0]
+    can_edit_single = single is not None and single.pk in snapshot.managed
+
     start, _ = timeutils.day_bounds(monday)
     _, end = timeutils.day_bounds(monday + dt.timedelta(days=6))
     bookings = Booking.objects.filter(starts_at__gte=start, starts_at__lt=end, teacher_id__in=snapshot.visible)
@@ -95,16 +103,55 @@ def agenda(request):
     # Créneaux prioritaires : marque « Prioritaire · Oui/Non » sur les rendez-vous, date limite d'un « Non » encore
     # remplaçable, créneaux prioritaires libres et ouvertures de la semaine (staff/prioritaires.py).
     states = priority.priorities_of(bookings, now)
-    rows = [make_row(booking, snapshot, now, priority=states.get(booking.pk)) for booking in bookings]
+    rows = [
+        make_row(booking, snapshot, now, priority=states.get(booking.pk), show_teacher=several) for booking in bookings
+    ]
     full_path = request.get_full_path()
-    free_slots, priority_openings = prioritaires.week_priority(snapshot, teachers, teacher_id, monday, now, full_path)
+    shown = [single] if single is not None else teachers
+    # Ouvertures ponctuelles et fermetures de la semaine : une requête pour toute la page.
+    exceptions = agenda_edit.week_exceptions([teacher.pk for teacher in shown], monday)
     # Créneaux personnels : vus de tous les agents qui voient l'agenda (lecture seule s'ils ne le gèrent pas), jamais
     # des familles (staff/personnels.py).
-    personal_rows = [
-        personal_row(slot, snapshot)
-        for slot in personal.between([teacher_id] if teacher_id else snapshot.visible, start, end)
-    ]
-    grid = build_week(rows + free_slots + personal_rows, monday, today)
+    personal_slots = personal.between([teacher_id] if teacher_id else snapshot.visible, start, end)
+    if single is not None:
+        # Agenda d'un professeur : tous ses créneaux libres (ordinaires et prioritaires), tels que les familles les
+        # voient, et ses heures habituelles fermées (staff/agenda_edit.py). Paramètres du site et créneaux personnels
+        # déjà lus : pas de requête de plus.
+        request._resco_site = SiteSettings.load()
+        free_slots = agenda_edit.free_slot_rows(
+            single,
+            monday,
+            now,
+            can_manage=can_edit_single,
+            agenda_url=full_path,
+            show_teacher=False,
+            settings=request._resco_site,
+            personal_slots=[slot for slot in personal_slots if slot.teacher_id == single.pk],
+        )
+        closures = agenda_edit.closure_rows(
+            single, monday, can_manage=can_edit_single, agenda_url=full_path, exceptions=exceptions
+        )
+        _free, priority_openings = prioritaires.week_priority(
+            snapshot, teachers, single.pk, monday, now, full_path, with_free=False, exceptions=exceptions
+        )
+    else:
+        # Agendas superposés : seuls les créneaux PRIORITAIRES libres sont dessinés (tous les créneaux libres de tous
+        # les professeurs rendraient la grille illisible) ; il suffit de choisir un professeur pour voir les autres.
+        free_slots, priority_openings = prioritaires.week_priority(
+            snapshot, teachers, teacher_id, monday, now, full_path, exceptions=exceptions
+        )
+        closures = []
+    personal_rows = [personal_row(slot, snapshot, show_teacher=several) for slot in personal_slots]
+    grid = build_week(rows + free_slots + personal_rows + closures, monday, today)
+
+    # Ajouter depuis l'agenda : agent qui gère l'agenda affiché (ou, en vue « Tous les professeurs », au moins un
+    # agenda ; le professeur se choisit alors dans la fenêtre des actions).
+    can_edit_shown = can_edit_single if single is not None else any(t.pk in snapshot.managed for t in teachers)
+    actions_teacher = single.pk if single is not None else ""
+    for day in grid.days:
+        day.entries = list_entries([event.row for event in day.events])
+        if can_edit_shown and day.date >= today:  # rien ne s'ajoute à un jour passé
+            day.add_url = agenda_edit.actions_url(actions_teacher, day.date, full_path)
 
     shown_teacher_ids = (
         {row.teacher_id for row in rows}
@@ -118,6 +165,15 @@ def agenda(request):
         return agenda_query(week, teacher_id, show_cancelled, mode_value)
 
     base = reverse("staff:agenda")
+    grid_actions_url = ""
+    if can_edit_shown:
+        actions_query = urlencode({"prof": actions_teacher, "next": full_path})
+        grid_actions_url = f"{reverse('staff:agenda_actions')}?{actions_query}"
+    weekly_url = ""
+    if can_edit_single:
+        weekly_url = agenda_edit.weekly_link(single)
+    elif single is None and can_edit_shown:
+        weekly_url = reverse("administration:availability")
     context = {
         "nav_section": "agenda",
         "form": form,
@@ -140,11 +196,18 @@ def agenda(request):
         "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
         "has_own_notifications": user.role == StaffUser.Role.PROFESSOR and user.teacher_id is not None,
         "priority_openings": priority_openings,
+        "changes": agenda_edit.week_changes(snapshot, shown, exceptions, full_path),
         "add_priority_url": prioritaires.add_opening_url(snapshot, teachers, teacher_id, monday, today, full_path),
         "add_personal_url": add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
-        # Sur les cases d'un créneau personnel, le nom du professeur n'est écrit que si plusieurs agendas sont
-        # superposés (« Tous les professeurs ») : dans l'agenda d'un professeur, il serait répété partout.
-        "show_teacher_names": teacher_id is None and len(teachers) > 1,
+        # Nom du professeur sur les cases : seulement quand plusieurs agendas sont superposés (« Tous les
+        # professeurs ») ; dans l'agenda d'un professeur, il serait répété partout.
+        "show_teacher_names": several,
+        "single_teacher": single,
+        "can_edit_shown": can_edit_shown,
+        # Clic sur une heure de la grille (staff/static/staff/agenda.js) : fenêtre des actions de ce moment.
+        "grid_actions_url": grid_actions_url,
+        "pixels_per_minute": f"{PIXELS_PER_MINUTE:g}",
+        "weekly_url": weekly_url,
     }
     return render(request, "staff/agenda.html", context)
 

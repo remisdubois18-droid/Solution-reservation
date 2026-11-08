@@ -467,18 +467,18 @@
 .agenda-event.is-replaceable {
   border-right:2px dashed var(--amber);
 }
-.agenda-event.agenda-free-slot {
+.agenda-event.agenda-free-slot.is-priority-free {
   border:2px dashed var(--amber);
   background:repeating-linear-gradient(135deg,var(--amber-wash) 0 6px,#f6e6c8 6px 12px);
   color:#3d2708;
 }
-.agenda-event.agenda-free-slot .event-teacher {
+.agenda-event.agenda-free-slot.is-priority-free .event-teacher {
   color:#5f3d0e;
 }
 a.agenda-event.agenda-free-slot:hover {
   border-style:solid;
 }
-.agenda-list-event.agenda-free-slot {
+.agenda-list-event.agenda-free-slot.is-priority-free {
   border:2px dashed var(--amber);
   background:var(--amber-wash);
 }
@@ -682,7 +682,7 @@ a.agenda-event.agenda-free-slot:hover {
   }
   /* Un jour qui n'a que des créneaux personnels ou prioritaires libres (non imprimés) est retiré de la feuille,
      comme un jour vide : sinon son titre s'imprimerait au-dessus d'une liste vide. */
-  .agenda-list-day:not(:has(.agenda-list-event:not(.agenda-personal):not(.agenda-free-slot))) {
+  .agenda-list-day:not(:has(.agenda-list-event:not(.agenda-personal):not(.agenda-free-slot):not(.agenda-closure))) {
     display:none;
   }
 }
@@ -697,5 +697,263 @@ a.agenda-event.agenda-free-slot:hover {
   .personal-badge.is-blocking,
   .slot-button.slot-personal {
     border-style:solid;
+  }
+}
+
+/* --- Agenda modifiable : créneaux libres, heures fermées, « Ajouter » -----------------------
+   Créneau libre ordinaire : mot « Libre » sur la première ligne, bordure verte en tirets, fond clair uni (le créneau
+   prioritaire libre garde l'ambre, l'étoile et le motif rayé). Heures fermées : mot « Fermé » et icône, bordure grise
+   pleine, fond hachuré gris. Jamais la couleur seule : le texte dit toujours de quoi il s'agit.
+   Contrastes : texte #1d3d31 sur #f3f8f4 (11:1), bordure #326652 (6:1) ; texte #28262a sur les gris (12:1 et plus),
+   bordure #68656d (5:1). */
+.agenda-event.agenda-free-slot {
+  border:2px dashed var(--green);
+  background:#f3f8f4;
+  color:#1d3d31;
+}
+.agenda-event .event-status.event-free {
+  border-color:var(--green);
+  color:#1d3d31;
+}
+.agenda-list-event.agenda-free-slot {
+  border:2px dashed var(--green);
+  background:#f3f8f4;
+}
+.agenda-list-event .event-free {
+  color:#1d3d31;
+}
+.agenda-event.agenda-closure,
+.agenda-list-event.agenda-closure {
+  border:1px solid var(--muted);
+  border-left:3px solid var(--muted);
+  background:repeating-linear-gradient(135deg,#f4f3f5 0 6px,#e7e5e9 6px 12px);
+  color:var(--ink);
+}
+.agenda-event.agenda-closure:hover,
+.agenda-event.agenda-closure:focus-visible {
+  border-color:var(--ink);
+}
+.agenda-event .event-status.event-closed {
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  border-color:var(--muted);
+  overflow:visible;
+}
+.event-closed svg,
+.agenda-list-event .event-closed svg {
+  width:12px;
+  height:12px;
+  flex:0 0 auto;
+}
+.agenda-list-event .event-closed {
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+/* Clic sur une heure vide de la grille (agent qui peut modifier l'agenda) : fenêtre des actions. */
+.agenda-grid-body[data-actions-url] .agenda-day-column {
+  cursor:pointer;
+}
+.agenda-grid-body[data-actions-url] .agenda-day-column:hover {
+  background-color:#faf8fa;
+}
+/* « Ajouter » à côté du nombre de rendez-vous de chaque jour (grille) et du titre du jour (liste) : cible de 44 px. */
+.agenda-day-tools {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:2px 6px;
+}
+.agenda-day-add {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:3px;
+  min-height:44px;
+  min-width:44px;
+  padding:0 8px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--white);
+  color:var(--plum);
+  font-size:.75rem;
+  font-weight:650;
+  text-decoration:none;
+}
+.agenda-day-add:hover {
+  border-color:var(--plum);
+  text-decoration:underline;
+}
+.agenda-day-add:focus-visible,
+.agenda-list-add:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:2px;
+}
+.agenda-day-add svg,
+.agenda-list-add svg {
+  width:14px;
+  height:14px;
+}
+.agenda-list-add {
+  margin-left:auto;
+  min-height:44px;
+}
+.agenda-list-cue {
+  flex:0 0 auto;
+  padding:2px 8px;
+  border:1px solid var(--muted);
+  border-radius:999px;
+  background:var(--white);
+  color:var(--ink);
+  font-size:.8125rem;
+  font-weight:650;
+}
+/* Légende : une pastille par sorte de case, dessinée comme la case elle-même (bordure, fond) et nommée. */
+.agenda-legend .legend-teachers {
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px 15px;
+}
+.agenda-legend .legend-kind {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:1px 8px;
+  border-radius:5px;
+  font-weight:650;
+}
+.legend-kind svg {
+  width:12px;
+  height:12px;
+}
+.legend-free {
+  border:2px dashed var(--green);
+  background:#f3f8f4;
+  color:#1d3d31;
+}
+.legend-priority {
+  border:2px dashed var(--amber);
+  background:var(--amber-wash);
+  color:#3d2708;
+}
+.legend-personal {
+  border:1px solid #3c5a73;
+  background:#eef3f7;
+  color:#1f3344;
+}
+.legend-closure {
+  border:1px solid var(--muted);
+  background:#ecebee;
+  color:var(--ink);
+}
+/* Liste des ouvertures et fermetures de la semaine. */
+.closure-badge,
+.opening-badge {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:1px 8px;
+  border-radius:999px;
+  font-size:.8125rem;
+  font-weight:700;
+}
+.closure-badge {
+  border:1px solid var(--muted);
+  background:#ecebee;
+  color:var(--ink);
+}
+.opening-badge {
+  border:1px dashed var(--green);
+  background:#f3f8f4;
+  color:#1d3d31;
+}
+.closure-badge svg,
+.opening-badge svg {
+  width:13px;
+  height:13px;
+}
+.empty-state.empty-state-compact {
+  padding:16px 20px;
+  margin-bottom:12px;
+}
+.empty-state.empty-state-compact .empty-icon {
+  display:none;
+}
+/* « Que voulez-vous faire ? » (page complète et boîte de dialogue). */
+.moment-states,
+.moment-actions,
+.moment-free-slots,
+.priority-openings .plain-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.moment-section + .moment-section {
+  margin-top:18px;
+  padding-top:14px;
+  border-top:1px solid var(--line);
+}
+.moment-section h3 {
+  font-size:.9375rem;
+  margin-bottom:8px;
+}
+.moment-section h4 {
+  font-size:.875rem;
+  margin:14px 0 6px;
+}
+.moment-state {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  padding:4px 0;
+}
+.moment-state svg {
+  width:16px;
+  height:16px;
+  flex:0 0 auto;
+  margin-top:2px;
+}
+.moment-action {
+  padding:5px 0;
+}
+.moment-action .button {
+  max-width:100%;
+  white-space:normal;
+  text-align:left;
+}
+.moment-action .field-help {
+  margin:4px 0 0;
+}
+.moment-free-slots {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:6px;
+}
+.moment-form .form-grid {
+  margin-bottom:10px;
+}
+@media print {
+  .agenda-closure,
+  .agenda-day-add,
+  .agenda-list-add,
+  .agenda-legend .legend-kind {
+    display:none !important;
+  }
+}
+@media (forced-colors:active) {
+  .agenda-event.agenda-free-slot,
+  .agenda-list-event.agenda-free-slot,
+  .legend-free,
+  .legend-priority {
+    border-style:dashed;
+  }
+  .agenda-event.agenda-closure,
+  .agenda-list-event.agenda-closure,
+  .legend-closure {
+    border-style:double;
+    border-width:3px;
   }
 }

@@ -1,15 +1,21 @@
-/* Rendevo — détail d'un rendez-vous dans une boîte de dialogue, sans quitter l'agenda.
+/* Rendevo — détail d'un rendez-vous, d'un créneau personnel, ou « Que voulez-vous faire ? », dans une boîte de
+ * dialogue, sans quitter l'agenda.
  *
- * Amélioration progressive : sans ce script (ou si le navigateur ne connaît pas <dialog>),
- * le lien d'un rendez-vous ouvre simplement la page de détail complète.
+ * Amélioration progressive : sans ce script (ou si le navigateur ne connaît pas <dialog>), chaque lien marqué
+ * data-booking-link ouvre simplement sa page complète, et la grille se lit sans clic sur les heures (les liens
+ * « Ajouter » sous le nom de chaque jour mènent à la même page).
  *
- * Avec le script, un clic sur un rendez-vous (lien marqué data-booking-link) charge le contenu du
- * détail (adresse + ?fragment=1) puis l'affiche dans l'élément <dialog> natif :
- *   - le focus reste piégé dans la boîte (comportement natif de showModal) ;
- *   - la touche Échap la ferme (natif) ;
- *   - à la fermeture, le focus revient sur le rendez-vous qui l'avait ouverte.
- * Aucune donnée n'est construite ici : le contenu vient du serveur, qui a déjà vérifié les droits
- * de l'agent et échappé les textes.
+ * Avec le script :
+ *   - un clic sur un lien marqué data-booking-link (rendez-vous, créneau personnel, créneau libre, heures fermées,
+ *     « Ajouter ») charge le contenu de sa page (adresse + ?fragment=1) dans l'élément <dialog> natif ;
+ *   - un clic sur une heure vide de la grille (agent qui peut modifier l'agenda : attribut data-actions-url) ouvre
+ *     « Que voulez-vous faire ? » pour ce jour et ce quart d'heure ;
+ *   - les liens de la boîte s'y ouvrent aussi, et son petit formulaire « Choisir un autre moment » (data-dialog-form)
+ *     y affiche sa réponse ;
+ *   - le focus reste dans la boîte (natif avec showModal), la touche Échap la ferme (natif), et à la fermeture le
+ *     focus revient sur l'élément qui l'avait ouverte (pour un clic dans la grille : le lien « Ajouter » du jour).
+ * Aucune donnée n'est construite ici : le contenu vient du serveur, qui a déjà vérifié les droits de l'agent et
+ * échappé les textes.
  */
 (function () {
   'use strict';
@@ -19,15 +25,17 @@
     return;
   }
   var opener = null;
-  // Nom de la boîte lu par les lecteurs d'écran : celui du lien ouvert (data-dialog-label : créneau personnel), sinon
-  // celui écrit dans la page (« Détail du rendez-vous »).
+  // Nom de la boîte lu par les lecteurs d'écran : celui du lien ouvert (data-dialog-label), sinon celui écrit dans la
+  // page (« Détail du rendez-vous »).
   var defaultLabel = dialog.getAttribute('aria-label') || '';
 
-  function openBooking(link) {
-    var url = new URL(link.href, window.location.href);
+  function openFragment(address, label, from) {
+    var url = new URL(address, window.location.href);
     url.searchParams.set('fragment', '1');
-    opener = link;
-    dialog.setAttribute('aria-label', link.getAttribute('data-dialog-label') || defaultLabel);
+    if (from) {
+      opener = from;
+    }
+    dialog.setAttribute('aria-label', label || defaultLabel);
     fetch(url.toString(), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
       .then(function (response) {
         // Session expirée (redirection vers la connexion) ou erreur : on laisse la page complète s'en charger.
@@ -37,17 +45,23 @@
         return response.text();
       })
       .then(function (html) {
+        var wasOpen = dialog.open;
         dialog.innerHTML = html;
-        if (!dialog.open) {
+        if (!wasOpen) {
           dialog.showModal();
+        } else {
+          // Nouveau contenu dans une boîte déjà ouverte : le focus va sur son titre, lu par les lecteurs d'écran.
+          var title = dialog.querySelector('h2[tabindex]');
+          if (title) title.focus();
         }
       })
       .catch(function () {
-        window.location.href = link.href;
+        url.searchParams.delete('fragment');
+        window.location.href = url.toString();
       });
   }
 
-  // Clic sur un rendez-vous : on garde le comportement normal (nouvel onglet, etc.) avec une touche modificatrice.
+  // Clic sur un lien de l'agenda : on garde le comportement normal (nouvel onglet, etc.) avec une touche modificatrice.
   document.addEventListener('click', function (event) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
@@ -55,8 +69,44 @@
     var link = event.target.closest('a[data-booking-link]');
     if (link) {
       event.preventDefault();
-      openBooking(link);
+      openFragment(link.href, link.getAttribute('data-dialog-label'), dialog.contains(link) ? null : link);
     }
+  });
+
+  // Clic sur une heure vide de la grille : « Que voulez-vous faire ? » pour ce jour, au quart d'heure près.
+  var body = document.querySelector('.agenda-grid-body[data-actions-url]');
+  if (body) {
+    var addLinks = Array.prototype.slice.call(document.querySelectorAll('.agenda-day-heading a[data-day-add]'));
+    var columns = Array.prototype.slice.call(body.querySelectorAll('.agenda-day-column'));
+    body.addEventListener('click', function (event) {
+      if (event.defaultPrevented || event.button !== 0 || event.target.closest('.agenda-event')) return;
+      var column = event.target.closest('.agenda-day-column');
+      if (!column) return;
+      var startMinute = parseInt(body.getAttribute('data-start-minute'), 10);
+      var perMinute = parseFloat(body.getAttribute('data-pixels-per-minute'));
+      if (!(perMinute > 0) || isNaN(startMinute)) return;
+      var offset = event.clientY - column.getBoundingClientRect().top;
+      var minute = startMinute + Math.floor(offset / perMinute / 15) * 15;
+      if (minute < 0 || minute >= 24 * 60) return;
+      var hours = Math.floor(minute / 60);
+      var minutes = minute % 60;
+      var url = new URL(body.getAttribute('data-actions-url'), window.location.href);
+      url.searchParams.set('jour', column.getAttribute('data-day'));
+      url.searchParams.set('heure', (hours < 10 ? '0' : '') + hours + ':' + (minutes < 10 ? '0' : '') + minutes);
+      openFragment(url.toString(), 'Que voulez-vous faire ?', addLinks[columns.indexOf(column)] || body);
+    });
+  }
+
+  // Formulaire « Choisir un autre moment » de la boîte : sa réponse s'affiche dans la boîte.
+  dialog.addEventListener('submit', function (event) {
+    var form = event.target.closest('form[data-dialog-form]');
+    if (!form || (form.getAttribute('method') || 'get').toLowerCase() !== 'get') return;
+    event.preventDefault();
+    var url = new URL(form.getAttribute('action') || window.location.href, window.location.href);
+    new FormData(form).forEach(function (value, key) {
+      url.searchParams.append(key, value);
+    });
+    openFragment(url.toString(), dialog.getAttribute('aria-label'), null);
   });
 
   // Fermeture : boutons « Fermer » du contenu, ou clic sur le fond assombri.
@@ -95,10 +145,13 @@
   var box = document.querySelector('.agenda-scroll');
   if (!box) return;
   var head = box.querySelector('.agenda-grid-head');
-  // Rendez-vous et créneaux personnels ; les créneaux prioritaires libres (.agenda-free-slot) ne sont pas signalés.
-  var SIGNALED = '.agenda-event:not(.agenda-free-slot)';
+  // Rendez-vous et créneaux personnels ; les créneaux libres (.agenda-free-slot) et les heures fermées
+  // (.agenda-closure) ne sont pas signalés.
+  var SIGNALED = '.agenda-event:not(.agenda-free-slot):not(.agenda-closure)';
   var events = Array.prototype.slice.call(box.querySelectorAll(SIGNALED));
-  if (!events.length) return;
+  // Semaine sans rendez-vous ni créneau personnel : la grille s'ouvre quand même sur le premier créneau libre.
+  var anchors = events.length ? events : Array.prototype.slice.call(box.querySelectorAll('.agenda-event'));
+  if (!anchors.length) return;
 
   function isPersonal(element) {
     return element.classList.contains('agenda-personal');
@@ -142,11 +195,13 @@
 
   // 1. Ouverture sur le premier rendez-vous ou créneau personnel de la semaine, s'il est sous la partie visible.
   if (gridShown()) {
-    var first = Math.min.apply(null, events.map(topOf));
+    var first = Math.min.apply(null, anchors.map(topOf));
     if (box.scrollHeight > box.clientHeight + 1 && first > box.clientHeight - 40) {
       box.scrollTop = Math.max(0, first - headHeight() - 16);
     }
   }
+
+  if (!events.length) return;
 
   // 2. Bouton « N rendez-vous plus bas » à côté du nombre de rendez-vous affichés (au-dessus de la grille).
   var more = document.createElement('button');

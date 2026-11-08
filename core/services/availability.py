@@ -226,19 +226,7 @@ def free_slots_by_day(
     result = {}
     day = first_day
     while day <= last_day:
-        day_start, day_end = timeutils.day_bounds(day)
-        ranges = []
-        for rule in rules:
-            if rule.weekday != day.weekday():
-                continue
-            if rule.valid_from and day < rule.valid_from:
-                continue
-            if rule.valid_until and day > rule.valid_until:
-                continue
-            ranges.append((timeutils.aware(day, rule.start_time), timeutils.aware(day, rule.end_time)))
-        for start, end in openings.get(day, ()):
-            if _overlaps(start, end, day_start, day_end):
-                ranges.append((max(start, day_start), min(end, day_end)))
+        ranges = _day_ranges(day, rules, openings.get(day, ()))
 
         day_closures = closures.get(day, ())
         day_personal = personal.get(day, ())
@@ -277,6 +265,61 @@ def free_slots_by_day(
         # Tri sur l'INSTANT (UTC) : entre deux heures du même fuseau, Python compare l'heure murale, et l'heure répétée
         # d'octobre mettait « 02:00 (+01:00) » avant « 02:30 (+02:00) ».
         result[day] = sorted(slots, key=lambda slot: slot.starts_at.astimezone(dt.timezone.utc))
+        day += dt.timedelta(days=1)
+    return result
+
+
+def _day_ranges(day, rules, day_openings):
+    """Plages proposées le jour `day` (heure de Paris), avant fermetures et rendez-vous : horaires hebdomadaires en
+    vigueur ce jour-là et ouvertures ponctuelles (bornées à la journée). Liste de (début, fin), non fusionnées."""
+    day_start, day_end = timeutils.day_bounds(day)
+    ranges = []
+    for rule in rules:
+        if rule.weekday != day.weekday():
+            continue
+        if rule.valid_from and day < rule.valid_from:
+            continue
+        if rule.valid_until and day > rule.valid_until:
+            continue
+        ranges.append((timeutils.aware(day, rule.start_time), timeutils.aware(day, rule.end_time)))
+    for start, end in day_openings:
+        if _overlaps(start, end, day_start, day_end):
+            ranges.append((max(start, day_start), min(end, day_end)))
+    return ranges
+
+
+def opening_hours_by_day(teacher, first_day, last_day, openings=None):
+    """Heures d'ouverture du professeur, jour par jour, AVANT fermetures et rendez-vous : {date: [(début, fin), …]}.
+
+    Horaires hebdomadaires et ouvertures ponctuelles, plages qui se touchent ou se chevauchent fusionnées, instants
+    en UTC. Sert à l'agenda des agents : une fermeture n'y est dessinée que sur ces heures-là (« fermé » n'a de sens
+    que là où des créneaux auraient été proposés). Deux requêtes, une seule si `openings` (ouvertures ponctuelles de ce
+    professeur sur la période, déjà lues) est donné.
+    """
+    range_start, _ = timeutils.day_bounds(first_day)
+    _, range_end = timeutils.day_bounds(last_day)
+    rules = list(WeeklyAvailability.objects.filter(teacher=teacher).order_by("weekday", "start_time"))
+    if openings is None:
+        openings = AvailabilityException.objects.filter(
+            teacher=teacher, kind=AvailabilityException.Kind.OPEN, starts_at__lt=range_end, ends_at__gt=range_start
+        )
+    openings = _by_day(
+        [(item.starts_at, item.ends_at) for item in openings if item.kind == AvailabilityException.Kind.OPEN],
+        first_day,
+        last_day,
+    )
+    result = {}
+    day = first_day
+    utc = dt.timezone.utc
+    while day <= last_day:
+        merged = []
+        ranges = _day_ranges(day, rules, openings.get(day, ()))
+        for start, end in sorted((start.astimezone(utc), end.astimezone(utc)) for start, end in ranges):
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((start, end))
+        result[day] = merged
         day += dt.timedelta(days=1)
     return result
 

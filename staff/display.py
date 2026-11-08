@@ -72,11 +72,15 @@ class BookingRow:
     replaceable_until: object = None
     # Rendez-vous remplacé : référence de celui qui a pris sa place.
     replaced_by_reference: str = ""
+    # Nom du professeur dans le texte lu de la case : seulement quand l'agenda superpose plusieurs professeurs (dans
+    # l'agenda d'un seul professeur, il serait répété sur chaque case).
+    show_teacher: bool = True
 
-    # Les cases de l'agenda mêlent rendez-vous, créneaux prioritaires libres (FreeSlotRow) et créneaux personnels
-    # (PersonalSlotRow).
+    # Les cases de l'agenda mêlent rendez-vous, créneaux libres (FreeSlotRow), créneaux personnels (PersonalSlotRow)
+    # et fermetures (ClosureRow).
     is_free_slot = False
     is_personal = False
+    is_closure = False
 
     @property
     def is_priority(self):
@@ -114,9 +118,10 @@ class BookingRow:
     @property
     def summary(self):
         """Phrase lue par les lecteurs d'écran pour un rendez-vous de l'agenda."""
+        teacher = f" · {self.teacher_name}" if self.show_teacher else ""
         text = (
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · "
-            f"{self.student_name} · {self.instrument} · {self.teacher_name} · {self.status_label}"
+            f"{self.student_name} · {self.instrument}{teacher} · {self.status_label}"
         )
         if self.is_priority:
             text += f" · créneau prioritaire, réponse{NBSP}: {self.priority_answer_label.lower()}"
@@ -136,9 +141,14 @@ class BookingRow:
 
 @dataclass(frozen=True)
 class FreeSlotRow:
-    """Créneau prioritaire encore libre, montré dans l'agenda (couleur ET mention « Prioritaire · libre »).
+    """Créneau libre proposé aux familles, montré dans l'agenda des agents.
 
-    `create_url` : saisie d'un rendez-vous sur ce créneau (agent qui gère ce professeur), sinon "".
+    - Créneau ordinaire (`reason` vide) : mention « Libre », bordure en tirets verte, fond clair ;
+    - créneau prioritaire (`reason` : « élèves qui préparent un examen ») : mention « Prioritaire · libre », étoile,
+      bordure en tirets ambre et motif rayé.
+    Jamais la couleur seule : le texte dit toujours de quoi il s'agit.
+    `actions_url` : fenêtre (ou page) des actions possibles sur ce créneau, pour un agent qui gère ce professeur ;
+    `create_url` : saisie directe d'un rendez-vous sur ce créneau. Vides pour un agent en lecture seule.
     """
 
     teacher_id: int
@@ -148,15 +158,155 @@ class FreeSlotRow:
     ends_at: object
     reason: str
     create_url: str = ""
+    actions_url: str = ""
+    show_teacher: bool = True
 
     is_free_slot = True
     is_personal = False
+    is_closure = False
+    is_free_range = False
+
+    @property
+    def is_priority(self):
+        return bool(self.reason)
+
+    @property
+    def link_url(self):
+        """Adresse ouverte par la case : les actions possibles, sinon la saisie directe."""
+        return self.actions_url or self.create_url
 
     @property
     def summary(self):
+        teacher = f" · {self.teacher_name}" if self.show_teacher else ""
+        period = f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)}"
+        if self.is_priority:
+            return f"{period} · créneau prioritaire libre, proposé en priorité aux {self.reason}{teacher}"
+        return f"{period} · créneau libre, proposé aux familles{teacher}"
+
+
+@dataclass(frozen=True)
+class FreeRange:
+    """Créneaux libres consécutifs regroupés sur une ligne de la vue Liste (« 6 créneaux libres de 14:00 à 17:00 »).
+
+    Sur téléphone, une ligne par créneau rendait la liste interminable. `actions_url` : actions sur le premier
+    créneau (le choix d'une autre heure y reste possible).
+    """
+
+    teacher_id: int
+    teacher_name: str
+    starts_at: object
+    ends_at: object
+    reason: str
+    count: int
+    actions_url: str = ""
+    show_teacher: bool = True
+
+    is_free_slot = True
+    is_personal = False
+    is_closure = False
+    is_free_range = True
+
+    @property
+    def is_priority(self):
+        return bool(self.reason)
+
+    @property
+    def count_label(self):
+        """« 1 créneau libre », « 6 créneaux libres », « 2 créneaux prioritaires libres »."""
+        if self.count == 1:
+            return f"1{NBSP}créneau prioritaire libre" if self.is_priority else f"1{NBSP}créneau libre"
+        kind = "créneaux prioritaires libres" if self.is_priority else "créneaux libres"
+        return f"{self.count}{NBSP}{kind}"
+
+    @property
+    def summary(self):
+        teacher = f" · {self.teacher_name}" if self.show_teacher else ""
+        text = (
+            f"{self.count_label}, de {timeutils.format_time(self.starts_at)} à {timeutils.format_time(self.ends_at)}"
+        )
+        if self.is_priority:
+            offered = "proposés" if self.count > 1 else "proposé"
+            text += f", {offered} en priorité aux {self.reason}"
+        return text + teacher
+
+
+def list_entries(rows):
+    """Lignes de la vue Liste d'un jour : les créneaux libres consécutifs d'un même professeur (et de même nature,
+    ordinaires ou prioritaires) sont regroupés en une FreeRange ; les autres lignes restent telles quelles."""
+    entries = []
+    pending = []
+
+    def flush():
+        if not pending:
+            return
+        first, last = pending[0], pending[-1]
+        entries.append(
+            FreeRange(
+                teacher_id=first.teacher_id,
+                teacher_name=first.teacher_name,
+                starts_at=first.starts_at,
+                ends_at=last.ends_at,
+                reason=first.reason,
+                count=len(pending),
+                actions_url=first.link_url,
+                show_teacher=first.show_teacher,
+            )
+        )
+        pending.clear()
+
+    for row in rows:
+        if getattr(row, "is_free_slot", False) and not getattr(row, "is_free_range", False):
+            previous = pending[-1] if pending else None
+            # Instants comparés en UTC : entre deux heures de Paris, Python compare l'heure affichée, fausse dans
+            # l'heure répétée d'octobre.
+            if previous is not None and not (
+                previous.teacher_id == row.teacher_id
+                and previous.reason == row.reason
+                and previous.ends_at.astimezone(dt.timezone.utc) == row.starts_at.astimezone(dt.timezone.utc)
+            ):
+                flush()
+            pending.append(row)
+            continue
+        flush()
+        entries.append(row)
+    flush()
+    return entries
+
+
+@dataclass(frozen=True)
+class ClosureRow:
+    """Heures habituelles fermées un jour donné (fermeture : absence, vacances, créneau fermé depuis l'agenda).
+
+    Seule la partie de la fermeture qui tombe dans les horaires du professeur (horaires habituels et ouvertures) est
+    dessinée : une fermeture d'une semaine ne remplit pas la grille de minuit à minuit. Mention « Fermé » avec une
+    icône, fond hachuré gris : jamais la couleur seule. `closure_starts_at` / `closure_ends_at` : la fermeture entière.
+    `actions_url` : actions possibles (rouvrir ce créneau, supprimer la fermeture…), vide en lecture seule.
+    """
+
+    pk: int
+    teacher_id: int
+    teacher_name: str
+    teacher_color: str
+    starts_at: object
+    ends_at: object
+    closure_starts_at: object
+    closure_ends_at: object
+    reason: str
+    actions_url: str = ""
+    show_teacher: bool = True
+
+    is_free_slot = False
+    is_personal = False
+    is_closure = True
+    is_free_range = False
+
+    @property
+    def summary(self):
+        teacher = f" · {self.teacher_name}" if self.show_teacher else ""
+        reason = f", motif{NBSP}: {self.reason}" if self.reason else ""
         return (
-            f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · créneau prioritaire "
-            f"libre, proposé en priorité aux {self.reason} · {self.teacher_name}"
+            f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · fermé, aucun créneau "
+            f"proposé aux familles{reason}{teacher}"
         )
 
 
@@ -181,9 +331,12 @@ class PersonalSlotRow:
     author: str = ""
     created_at: object = None
     updated_at: object = None
+    show_teacher: bool = True
 
     is_free_slot = False
     is_personal = True
+    is_closure = False
+    is_free_range = False
 
     @property
     def mark(self):
@@ -212,14 +365,17 @@ class PersonalSlotRow:
     def summary(self):
         """Phrase lue par les lecteurs d'écran (et info-bulle) pour la case de l'agenda."""
         blocking = "bloque les réservations" if self.blocks else "simple note, réservations possibles"
+        teacher = f" · {self.teacher_name}" if self.show_teacher else ""
         return (
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · créneau personnel "
-            f"«{NBSP}{self.title}{NBSP}» · {blocking} · {self.teacher_name}"
+            f"«{NBSP}{self.title}{NBSP}» · {blocking}{teacher}"
         )
 
 
-def personal_row(slot, snapshot):
-    """PersonalSlotRow d'un créneau personnel pour l'agent décrit par `snapshot` (PermissionSnapshot)."""
+def personal_row(slot, snapshot, show_teacher=True):
+    """PersonalSlotRow d'un créneau personnel pour l'agent décrit par `snapshot` (PermissionSnapshot).
+
+    `show_teacher=False` : agenda d'un seul professeur (son nom n'est pas répété dans le texte lu de la case)."""
     return PersonalSlotRow(
         pk=slot.pk,
         teacher_id=slot.teacher_id,
@@ -234,6 +390,7 @@ def personal_row(slot, snapshot):
         author=slot.created_by_label,
         created_at=slot.created_at,
         updated_at=slot.updated_at,
+        show_teacher=show_teacher,
     )
 
 
@@ -250,12 +407,13 @@ def priority_fields(booking, state):
     }
 
 
-def make_row(booking, snapshot, now, with_contacts=False, priority=None, replaced_by_reference=""):
+def make_row(booking, snapshot, now, with_contacts=False, priority=None, replaced_by_reference="", show_teacher=True):
     """Fabrique la BookingRow d'un rendez-vous pour l'agent décrit par `snapshot`.
 
     `with_contacts=False` (agenda, par exemple) ne lit jamais les coordonnées, même
     si l'agent y a droit : elles ne servent qu'au détail et à la liste.
     `priority` : état « créneau prioritaire » du rendez-vous (core.services.priority.priorities_of), ou None.
+    `show_teacher=False` : agenda d'un seul professeur (son nom n'est pas répété dans le texte lu de la case).
     """
     contacts_allowed = snapshot.can_view_contacts(booking)
     email = phone = ""
@@ -285,6 +443,7 @@ def make_row(booking, snapshot, now, with_contacts=False, priority=None, replace
         email=email,
         phone=phone,
         replaced_by_reference=replaced_by_reference,
+        show_teacher=show_teacher,
         **priority_fields(booking, priority),
     )
 

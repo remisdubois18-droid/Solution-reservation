@@ -177,6 +177,8 @@ EVENT_LABELS = {
     "availability_open_deleted": "Ouverture ponctuelle supprimée",
     "availability_closure_created": "Fermeture ajoutée",
     "availability_closure_deleted": "Fermeture supprimée",
+    # Rouvrir un créneau dans une fermeture, depuis l'agenda (views_availability.closure_reopen).
+    "availability_closure_reopened": "Créneau rouvert dans une fermeture",
     "public_rate_limited": "Réservation en ligne : limite de débit atteinte",
     "public_honeypot": "Réservation en ligne refusée (envoi automatique d'un robot)",
     "public_antirobot_failed": "Réservation en ligne refusée (vérification anti-robot non faite)",
@@ -361,6 +363,7 @@ DETAIL_LABELS = {
     "priority_reason": "Proposés en priorité aux",
     "replace_hours": "Remplacement d'un «\u00a0Non\u00a0» par un élève prioritaire",
     "families_notified": "Familles prévenues d'une date limite repoussée",
+    "closures_kept": "Parties de la fermeture gardées",
     "replaced": "Rendez-vous remplacé (identifiant)",
     "claim": "Demande prioritaire à confirmer par la famille",
     # Créneaux personnels de l'agenda

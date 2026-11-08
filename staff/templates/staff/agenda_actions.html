@@ -1,0 +1,15 @@
+{% extends "staff/base.html" %}
+{% comment %}
+« Que voulez-vous faire ? » à un moment de l'agenda, en page complète (sans JavaScript, ou adresse ouverte
+directement). Avec JavaScript, le même contenu s'ouvre dans la boîte de dialogue de l'agenda.
+{% endcomment %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Que voulez-vous faire&nbsp;?{% endblock %}
+{% block staff_title %}Que voulez-vous faire&nbsp;?{% endblock %}
+{% block staff_intro %}<p>{{ agenda_name }}{% if content %} · {{ content.title }}{% endif %}</p>{% endblock %}
+{% block staff_content %}
+  <p><a class="button quiet small-button" href="{{ back_url }}">{% icon "left" %} Retour à l'agenda</a></p>
+  <section class="panel panel-padded detail-panel moment-panel" aria-labelledby="moment-title">
+    <h2 id="moment-title">{% if content %}{{ content.title }}{% else %}Choisissez l'agenda{% endif %}</h2>
+    {% include "staff/_agenda_actions.html" %}
+  </section>
+{% endblock %}

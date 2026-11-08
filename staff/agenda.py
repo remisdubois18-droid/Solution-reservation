@@ -146,30 +146,56 @@ class DayColumn:
     long_label: str  # « lundi 12 octobre 2026 »
     is_today: bool
     events: list = field(default_factory=list)
+    # Posés par la vue : actions de ce jour (« Ajouter », agent qui peut modifier l'agenda affiché) et lignes de la
+    # vue Liste (créneaux libres consécutifs regroupés, staff.display.list_entries).
+    add_url: str = ""
+    entries: list = field(default_factory=list)
 
     @property
     def count(self):
-        """Nombre de RENDEZ-VOUS du jour (ni les créneaux prioritaires libres, FreeSlotRow, ni les créneaux personnels,
-        PersonalSlotRow, ne comptent)."""
-        return sum(1 for event in self.events if not _is_free(event) and not _is_personal(event))
+        """Nombre de RENDEZ-VOUS du jour (ni les créneaux libres, FreeSlotRow, ni les créneaux personnels,
+        PersonalSlotRow, ni les fermetures, ClosureRow, ne comptent)."""
+        return sum(1 for event in self.events if _is_booking(event))
 
     @property
     def free_count(self):
+        """Créneaux libres ORDINAIRES montrés ce jour-là (les prioritaires sont comptés à part)."""
+        return sum(1 for event in self.events if _is_free(event) and not _is_priority_free(event))
+
+    @property
+    def priority_free_count(self):
         """Créneaux prioritaires libres montrés ce jour-là."""
-        return sum(1 for event in self.events if _is_free(event))
+        return sum(1 for event in self.events if _is_priority_free(event))
 
     @property
     def personal_count(self):
         """Créneaux personnels montrés ce jour-là."""
         return sum(1 for event in self.events if _is_personal(event))
 
+    @property
+    def closure_count(self):
+        """Heures fermées montrées ce jour-là."""
+        return sum(1 for event in self.events if _is_closure(event))
+
 
 def _is_free(event):
     return getattr(event.row, "is_free_slot", False)
 
 
+def _is_priority_free(event):
+    return _is_free(event) and getattr(event.row, "is_priority", False)
+
+
 def _is_personal(event):
     return getattr(event.row, "is_personal", False)
+
+
+def _is_closure(event):
+    return getattr(event.row, "is_closure", False)
+
+
+def _is_booking(event):
+    return not (_is_free(event) or _is_personal(event) or _is_closure(event))
 
 
 @dataclass
@@ -201,8 +227,21 @@ class WeekGrid:
         return sum(day.free_count for day in self.days)
 
     @property
+    def priority_free_count(self):
+        return sum(day.priority_free_count for day in self.days)
+
+    @property
     def personal_count(self):
         return sum(day.personal_count for day in self.days)
+
+    @property
+    def closure_count(self):
+        return sum(day.closure_count for day in self.days)
+
+    @property
+    def is_empty(self):
+        """Rien à montrer : ni rendez-vous, ni créneau libre, ni créneau personnel, ni fermeture."""
+        return not any(day.events for day in self.days)
 
 
 def format_minute(minute):

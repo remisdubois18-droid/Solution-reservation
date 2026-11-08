@@ -28,4 +28,6 @@ urlpatterns = [
     # Fermetures (aperçu des rendez-vous concernés, puis confirmation)
     path("disponibilites/<int:teacher_id>/fermetures/nouvelle", views.closure_add, name="availability_closure_add"),
     path("disponibilites/fermetures/<int:pk>/supprimer", views.closure_delete, name="availability_closure_delete"),
+    # Rouvrir une partie d'une fermeture (un créneau, depuis l'agenda) : le reste de la fermeture est gardé.
+    path("disponibilites/fermetures/<int:pk>/rouvrir", views.closure_reopen, name="availability_closure_reopen"),
 ]

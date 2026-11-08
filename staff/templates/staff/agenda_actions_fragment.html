@@ -1,0 +1,15 @@
+{% comment %}
+Contenu seul de « Que voulez-vous faire ? » (sans page autour), affiché dans la boîte de dialogue de l'agenda
+(staff/static/staff/agenda.js). Sans JavaScript, le lien ouvre la page complète.
+{% endcomment %}
+<div class="dialog-head">
+  <h2 id="booking-dialog-title" tabindex="-1">{% if content %}{{ content.title }}{% else %}Que voulez-vous faire&nbsp;?{% endif %}</h2>
+  <button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">{% icon "close" %}</button>
+</div>
+<div class="dialog-body moment-panel">
+  <p class="subtle small">{{ agenda_name }}</p>
+  {% include "staff/_agenda_actions.html" %}
+</div>
+<div class="dialog-actions">
+  <button class="button quiet action-left" type="button" data-action="close-dialog">Fermer</button>
+</div>

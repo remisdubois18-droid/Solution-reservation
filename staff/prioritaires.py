@@ -68,15 +68,23 @@ def rule_text(opening):
     )
 
 
-def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url):
+def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_free=True, exceptions=None):
     """(créneaux prioritaires libres de la semaine, ouvertures prioritaires de la semaine) pour l'agenda.
 
     `teachers` : professeurs visibles par l'agent ; `teacher_id` : professeur choisi (None : tous).
+    `with_free=False` : ouvertures seulement (l'agenda d'un seul professeur dessine déjà TOUS ses créneaux libres,
+    staff/agenda_edit.py). `exceptions` : ouvertures et fermetures de la semaine déjà lues (staff.agenda_edit.
+    week_exceptions, une requête pour toute la page) ; None : les ouvertures prioritaires sont lues ici.
     """
     start, _ = timeutils.day_bounds(monday)
     _, end = timeutils.day_bounds(monday + dt.timedelta(days=6))
     shown = {teacher.pk: teacher for teacher in teachers if teacher_id in (None, teacher.pk)}
-    openings = priority.openings_between(shown, start, end)
+    if exceptions is None:
+        openings = priority.openings_between(shown, start, end)
+    else:
+        openings = [
+            item for item in exceptions if item.kind == "open" and item.priority and item.teacher_id in shown
+        ]
     if not openings:
         return [], []
     items = []
@@ -96,6 +104,8 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url):
             )
         )
     free = []
+    if not with_free:
+        return free, items
     for teacher_pk in sorted({opening.teacher_id for opening in openings}):
         teacher = shown[teacher_pk]
         if not teacher.active:
@@ -115,6 +125,7 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url):
                         ends_at=slot.ends_at,
                         reason=slot.priority_reason,
                         create_url=create_url(teacher.pk, day, slot, agenda_url) if can_create else "",
+                        actions_url=moment_url(teacher.pk, day, slot, agenda_url) if can_create else "",
                     )
                 )
     return free, items
@@ -122,6 +133,12 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url):
 
 def _with_next(name, pk, agenda_url):
     return f"{reverse(name, args=[pk])}?{urlencode({'next': agenda_url})}"
+
+
+def moment_url(teacher_id, day, slot, agenda_url):
+    """Fenêtre « Que voulez-vous faire ? » sur ce créneau (staff/agenda_edit.py, adresse staff:agenda_actions)."""
+    query = {"prof": teacher_id, "jour": day.isoformat(), "creneau": slot.iso, "next": agenda_url}
+    return f"{reverse('staff:agenda_actions')}?{urlencode(query)}"
 
 
 def create_url(teacher_id, day, slot, agenda_url, answer=""):

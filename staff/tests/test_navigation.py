@@ -120,7 +120,10 @@ class NavigationTests(ActionTestCase):
         self.assertEqual(self.refresh(self.b).status, Booking.Status.CANCELLED)
         after = self.client.get(response["Location"])
         self.assertContains(after, "Le rendez-vous a été annulé")
-        self.assertContains(after, "Aucun rendez-vous cette semaine")
+        # La semaine ne compte plus de rendez-vous ; son créneau est de nouveau dessiné comme libre (agenda d'un seul
+        # professeur : créneaux libres proposés aux familles).
+        self.assertContains(after, "0 rendez-vous affiché")
+        self.assertNotContains(after, f"/gestion/reservations/{self.b.pk}/")
 
     def test_agenda_vers_deplacement(self):
         detail = self.page(self.page(self.agenda_url).link(f"/gestion/reservations/{self.b.pk}/"))
