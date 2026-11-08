@@ -424,7 +424,8 @@
 }
 @media(max-width:800px) {
   .agenda-more-below,
-  .agenda-day-more {
+  .agenda-day-more,
+  .agenda-grid-note {
     display:none;
   }
 }

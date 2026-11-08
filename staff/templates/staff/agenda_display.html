@@ -15,15 +15,17 @@
       {% include "staff/_radio_group.html" with field=form.booking_colors %}
       <fieldset class="plain-fieldset status-colors" aria-describedby="{{ status_colors_help_id }}">
         <legend>Couleur de chaque statut</legend>
-        <p class="field-help" id="{{ status_colors_help_id }}">Utilisées seulement si vous choisissez «&nbsp;Une couleur par statut du rendez-vous&nbsp;». Le statut reste écrit dans la case (ou montré par une icône)&nbsp;: la couleur n'est jamais le seul repère.</p>
+        {# La phrase marquée data-script-only n'est montrée que par staff/affichage.js, qui fait ce qu'elle dit : sans script, elle serait fausse (elle est alors masquée, et non lue). #}
+        <p class="field-help" id="{{ status_colors_help_id }}">Utilisées seulement si vous choisissez «&nbsp;Une couleur par statut du rendez-vous&nbsp;».<span data-script-only hidden> Changer la couleur d'un statut fait aussi ce choix.</span> Le statut reste écrit dans la case (ou montré par une icône)&nbsp;: la couleur n'est jamais le seul repère.</p>
         <div class="color-grid">
           {% for field in status_fields %}{% include "staff/_color_field.html" %}{% endfor %}
         </div>
       </fieldset>
       <h3>Autres cases</h3>
+      <p class="field-help" id="{{ other_colors_help_id }}">Une couleur n'est gardée que si «&nbsp;Utiliser ma couleur&nbsp;» est cochée.<span data-script-only hidden> Choisir une couleur coche aussi cette case.</span></p>
       <div class="color-grid kinds-grid">
         {% for own, color, label in other_kinds %}
-          <fieldset class="plain-fieldset display-kind">
+          <fieldset class="plain-fieldset display-kind" aria-describedby="{{ other_colors_help_id }}">
             <legend>{{ label }}</legend>
             {% include "staff/_checkbox.html" with field=own %}
             {% include "staff/_color_field.html" with field=color %}
@@ -56,7 +58,7 @@
         {% include "staff/_field.html" with field=form.start_hour %}
         {% include "staff/_field.html" with field=form.end_hour %}
       </div>
-      <p class="field-help" id="{{ hours_help_id }}">Heure de Paris. Un rendez-vous ou un créneau personnel en dehors de ces heures agrandit toujours la grille. Les créneaux libres et les heures fermées en dehors de ces heures ne sont pas dessinés&nbsp;: l'agenda dit lesquels, avec un lien pour afficher toutes les heures. Avec 08:00 – 19:00 (l'affichage d'origine), la grille s'agrandit aussi pour eux.</p>
+      <p class="field-help" id="{{ hours_help_id }}">Heure de Paris. Un rendez-vous ou un créneau personnel en dehors de ces heures agrandit toujours la grille. Les créneaux libres et les heures fermées en dehors de ces heures ne sont pas dessinés dans la grille&nbsp;: l'agenda dit lesquels, avec un lien pour afficher toutes les heures. Avec 08:00 – 19:00 (l'affichage d'origine), la grille s'agrandit aussi pour eux. La vue «&nbsp;Liste&nbsp;» et le téléphone montrent toujours toutes les heures.</p>
       {% include "staff/_radio_group.html" with field=form.weekdays %}
     </section>
 
@@ -67,6 +69,8 @@
       {% include "staff/_checkbox.html" with field=form.show_cancelled %}
     </section>
 
+    {# Annonce aux lecteurs d'écran d'une case cochée ou d'un choix fait par staff/affichage.js (vide sans script). #}
+    <p class="sr-only" id="annonce-affichage" role="status"></p>
     <div class="button-row end mt20">
       <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
       <button class="button" type="submit">{% icon "check" %} Enregistrer</button>

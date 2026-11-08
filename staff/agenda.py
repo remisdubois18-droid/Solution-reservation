@@ -150,56 +150,67 @@ class DayColumn:
     long_label: str  # « lundi 12 octobre 2026 »
     is_today: bool
     events: list = field(default_factory=list)
+    # Créneaux libres et heures fermées de ce jour non dessinés dans la grille, parce qu'ils tombent en dehors des
+    # heures choisies par l'agent (build_week, `fixed_hours`) : lignes d'origine. La vue Liste, elle, les montre (elle
+    # n'a pas de grille), et les nombres ci-dessous les comptent.
+    outside_hours: list = field(default_factory=list)
     # Posés par la vue : actions de ce jour (« Ajouter », agent qui peut modifier l'agenda affiché) et lignes de la
     # vue Liste (créneaux libres consécutifs regroupés, staff.display.list_entries).
     add_url: str = ""
     entries: list = field(default_factory=list)
 
     @property
+    def rows(self):
+        """Toutes les lignes du jour : celles dessinées dans la grille, puis celles en dehors des heures choisies."""
+        return [event.row for event in self.events] + self.outside_hours
+
+    @property
     def count(self):
         """Nombre de RENDEZ-VOUS du jour (ni les créneaux libres, FreeSlotRow, ni les créneaux personnels,
         PersonalSlotRow, ni les fermetures, ClosureRow, ne comptent)."""
-        return sum(1 for event in self.events if _is_booking(event))
+        return sum(1 for event in self.events if _is_booking(event.row))
 
     @property
     def free_count(self):
-        """Créneaux libres ORDINAIRES montrés ce jour-là (les prioritaires sont comptés à part)."""
-        return sum(1 for event in self.events if _is_free(event) and not _is_priority_free(event))
+        """Créneaux libres ORDINAIRES du jour (les prioritaires sont comptés à part), y compris ceux en dehors des
+        heures choisies : la vue Liste les montre, et la phrase sous le titre de l'agenda dit lesquels la grille ne
+        dessine pas."""
+        return sum(1 for row in self.rows if _is_free(row) and not _is_priority_free(row))
 
     @property
     def priority_free_count(self):
-        """Créneaux prioritaires libres montrés ce jour-là."""
-        return sum(1 for event in self.events if _is_priority_free(event))
+        """Créneaux prioritaires libres du jour (y compris en dehors des heures choisies)."""
+        return sum(1 for row in self.rows if _is_priority_free(row))
 
     @property
     def personal_count(self):
-        """Créneaux personnels montrés ce jour-là."""
-        return sum(1 for event in self.events if _is_personal(event))
+        """Créneaux personnels du jour (toujours dessinés)."""
+        return sum(1 for event in self.events if _is_personal(event.row))
 
     @property
     def closure_count(self):
-        """Heures fermées montrées ce jour-là."""
-        return sum(1 for event in self.events if _is_closure(event))
+        """Heures fermées du jour (y compris en dehors des heures choisies)."""
+        return sum(1 for row in self.rows if _is_closure(row))
 
 
-def _is_free(event):
-    return getattr(event.row, "is_free_slot", False)
+def _is_free(row):
+    return getattr(row, "is_free_slot", False)
 
 
-def _is_priority_free(event):
-    return _is_free(event) and getattr(event.row, "is_priority", False)
+def _is_priority_free(row):
+    return _is_free(row) and getattr(row, "is_priority", False)
 
 
-def _is_personal(event):
-    return getattr(event.row, "is_personal", False)
+def _is_personal(row):
+    return getattr(row, "is_personal", False)
 
 
-def _is_closure(event):
-    return getattr(event.row, "is_closure", False)
+def _is_closure(row):
+    return getattr(row, "is_closure", False)
 
 
-def _is_booking(event):
-    return not (_is_free(event) or _is_personal(event) or _is_closure(event))
+def _is_booking(row):
+    return not (_is_free(row) or _is_personal(row) or _is_closure(row))
 
 
 @dataclass
@@ -222,7 +233,8 @@ class WeekGrid:
     forced_days: list = field(default_factory=list)
     hidden_days: list = field(default_factory=list)
     # Créneaux libres et heures fermées des jours affichés, non dessinés parce qu'ils tombent en dehors des heures
-    # choisies par l'agent (build_week, `fixed_hours`) : la page les nomme sous le titre. Lignes d'origine.
+    # choisies par l'agent (build_week, `fixed_hours`) : la page les nomme sous le titre. Lignes d'origine (aussi
+    # rangées par jour : DayColumn.outside_hours, que la vue Liste montre).
     outside_hours: list = field(default_factory=list)
 
     @property
@@ -251,13 +263,14 @@ class WeekGrid:
 
     @property
     def is_empty(self):
-        """Rien à montrer : ni rendez-vous, ni créneau libre, ni créneau personnel, ni fermeture."""
-        return not any(day.events for day in self.days)
+        """Rien à montrer : ni rendez-vous, ni créneau libre, ni créneau personnel, ni fermeture (même en dehors des
+        heures choisies : la vue Liste les montre)."""
+        return not any(day.rows for day in self.days)
 
     @property
     def booking_rows(self):
         """Lignes des rendez-vous affichés (légende des statuts)."""
-        return [event.row for day in self.days for event in day.events if _is_booking(event)]
+        return [event.row for day in self.days for event in day.events if _is_booking(event.row)]
 
 
 def format_minute(minute):
@@ -434,9 +447,10 @@ def build_week(
       un rendez-vous ;
     - `fixed_hours` : faux (origine, et heures d'origine 8 h – 19 h) : la plage s'élargit aussi aux créneaux libres
       et aux heures fermées. Vrai (l'agent a choisi d'autres heures) : un créneau libre ou des heures fermées
-      entièrement en dehors de la plage ne sont pas dessinés (`WeekGrid.outside_hours`, que la page nomme) ; à cheval
-      sur une limite, ils sont dessinés dans la plage (le texte de la case garde leurs vraies heures). Sinon,
-      choisir « à partir de 13:00 » n'aurait aucun effet pour un professeur qui reçoit aussi le matin ;
+      entièrement en dehors de la plage ne sont pas dessinés (`WeekGrid.outside_hours`, que la page nomme, et
+      `DayColumn.outside_hours`, que la vue Liste montre : elle n'a pas de grille) ; à cheval sur une limite, ils
+      sont dessinés dans la plage (le texte de la case garde leurs vraies heures). Sinon, choisir « à partir de
+      13:00 » n'aurait aucun effet pour un professeur qui reçoit aussi le matin ;
     - `weekdays` : jours affichés (0 = lundi) ; None = toute la semaine. Un jour masqué qui compte un rendez-vous ou
       un créneau personnel est affiché quand même (`WeekGrid.forced_days`) : un réglage d'affichage ne cache jamais
       un rendez-vous ;
@@ -491,6 +505,7 @@ def build_week(
                 if _must_show(row):
                     kept.append((row, start, end))
                 elif end <= start_minute or start >= end_minute:
+                    day.outside_hours.append(row)
                     outside_hours.append(row)
                 else:
                     kept.append((row, max(start, start_minute), min(end, end_minute)))

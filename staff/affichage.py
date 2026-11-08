@@ -22,7 +22,8 @@ Règles à garder :
 - Heures de la grille : les heures d'origine (8 h – 19 h) restent un minimum, comme avant. Des heures choisies par
   l'agent (AgendaLook.fixed_hours) sont tenues pour les créneaux libres et les heures fermées : ceux qui tombent en
   dehors ne sont pas dessinés, et la page les nomme (outside_hours_notes) avec un lien « Afficher toutes les heures »
-  (paramètre « heures=toutes » de l'agenda). Un rendez-vous ou un créneau personnel agrandit toujours la grille.
+  (paramètre « heures=toutes » de l'agenda). Un rendez-vous ou un créneau personnel agrandit toujours la grille. La vue
+  Liste, qui n'a pas de grille (et que le téléphone montre toujours), garde toutes les heures.
 """
 
 import datetime as dt

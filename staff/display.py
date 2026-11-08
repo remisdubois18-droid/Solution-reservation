@@ -260,6 +260,16 @@ class FreeRange:
         return text + teacher
 
 
+def day_entries(rows):
+    """Lignes de la vue Liste d'un jour (staff.agenda.DayColumn.rows : y compris les créneaux libres et les heures
+    fermées en dehors des heures choisies par l'agent, que la grille ne dessine pas), dans l'ordre des INSTANTS (UTC).
+
+    La grille range les cases par heure affichée ; la nuit du passage à l'heure d'hiver, « 02:30 (+02:00) » viendrait
+    après « 02:00 (+01:00) » et couperait les créneaux libres consécutifs en plusieurs lignes dans le désordre.
+    """
+    return list_entries(sorted(rows, key=lambda row: row.starts_at.astimezone(dt.timezone.utc)))
+
+
 def list_entries(rows):
     """Lignes de la vue Liste d'un jour : les créneaux libres consécutifs d'un même professeur (et de même nature,
     ordinaires ou prioritaires) sont regroupés en une FreeRange ; les autres lignes restent telles quelles."""

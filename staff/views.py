@@ -27,7 +27,7 @@ from staff.common import (
     too_many_actions,
     visible_teachers,
 )
-from staff.display import history_items, list_entries, make_row, personal_row
+from staff.display import day_entries, history_items, make_row, personal_row
 from staff.forms import AgendaFilterForm, BookingFilterForm, NotificationForm
 from staff.links import booking_links
 
@@ -36,7 +36,6 @@ PAGE_SIZE = 25
 DEFAULT_PAST_DAYS = 7
 DEFAULT_FUTURE_DAYS = 90
 MAX_SEARCH_WORDS = 5
-UTC = dt.timezone.utc
 
 
 # ---------------------------------------------------------------------------
@@ -187,11 +186,10 @@ def agenda(request):
     can_edit_shown = can_edit_single if single is not None else any(t.pk in snapshot.managed for t in teachers)
     actions_teacher = single.pk if single is not None else ""
     for day in grid.days:
-        # Vue Liste : lignes dans l'ordre des INSTANTS (UTC). La grille range les cases par heure affichée ; la nuit du
-        # passage à l'heure d'hiver, « 02:30 (+02:00) » viendrait après « 02:00 (+01:00) » et couperait les créneaux
-        # libres consécutifs en plusieurs lignes dans le désordre.
-        rows_by_instant = sorted((event.row for event in day.events), key=lambda row: row.starts_at.astimezone(UTC))
-        day.entries = list_entries(rows_by_instant)
+        # Vue Liste : lignes dans l'ordre des instants. Elle montre aussi les créneaux libres et les heures fermées en
+        # dehors des heures choisies par l'agent (day.rows) : sans grille, ces heures n'y ont pas de raison d'être, et
+        # le téléphone montre toujours la liste.
+        day.entries = day_entries(day.rows)
         if can_edit_shown and day.date >= today:  # rien ne s'ajoute à un jour passé
             day.add_url = agenda_edit.actions_url(actions_teacher, day.date, full_path)
     # Semaine où l'on peut encore ajouter quelque chose (un jour d'aujourd'hui ou à venir) : grille vide affichée,

@@ -11,9 +11,14 @@
   montre d'abord une page de confirmation (GET), qui marche sans script ; seul son POST efface.
 - Un agent qui ne voit qu'un agenda (professeur limité au sien…) ne se voit pas proposer « Nom du professeur, quand
   plusieurs agendas sont affichés ensemble » : ce cas ne se produit jamais pour lui. Sa valeur enregistrée est gardée.
+- « Enregistrer » ramène toujours à l'agenda, où l'agent voit le résultat : celui d'où il venait (`next`), sinon son
+  agenda (page ouverte depuis le menu « Mon compte »). Le guide du professeur le promet.
 - Couleurs de statut changées alors que l'agent garde « La couleur de chaque professeur » : enregistrées, mais
   invisibles dans l'agenda ; un message le dit après l'enregistrement (le script de la page, lui, coche « Une couleur
-  par statut du rendez-vous » dès qu'une couleur de statut change).
+  par statut du rendez-vous » dès qu'une couleur de statut change, et l'annonce aux lecteurs d'écran).
+- Couleur choisie pour une autre case (créneau libre…) sans « Utiliser ma couleur » : non gardée (apparence
+  d'origine) ; un message le dit après l'enregistrement (AgendaDisplayForm.unused_other_colors). Le script coche la
+  case dès qu'une couleur est choisie : ce cas n'arrive que sans script, ou si l'agent l'a décochée ensuite.
 - Feuille de style du compte (agenda_display_css) : les couleurs choisies, en variables CSS calculées à partir de
   couleurs revérifiées ; servie à l'agent connecté seulement (sous /gestion/), jamais gardée en cache.
 """
@@ -40,6 +45,22 @@ UNSEEN_STATUS_COLORS_MESSAGE = (
 )
 
 
+def unused_colors_message(labels):
+    """Couleurs choisies pour d'autres cases sans «\u00a0Utiliser ma couleur\u00a0» : non gardées, et la page le dit."""
+    names = [f"«\u00a0{label}\u00a0»" for label in labels]
+    if len(names) == 1:
+        start = f"La couleur choisie pour {names[0]} n'est pas utilisée"
+        rest = "cette case garde son apparence d'origine"
+    else:
+        start = f"Les couleurs choisies pour {', '.join(names[:-1])} et {names[-1]} ne sont pas utilisées"
+        rest = "ces cases gardent leur apparence d'origine"
+    return (
+        f"{start}, parce que «\u00a0Utiliser ma couleur\u00a0» n'était pas cochée\u00a0: {rest}. Pour utiliser une "
+        "couleur, cochez «\u00a0Utiliser ma couleur\u00a0» dans «\u00a0Personnaliser mon agenda\u00a0», puis "
+        "choisissez la couleur."
+    )
+
+
 def _with_next(name, next_url):
     """Adresse d'une page de « Personnaliser mon agenda », avec l'adresse de retour à l'agenda s'il y en a une."""
     url = reverse(name)
@@ -60,13 +81,17 @@ def agenda_display(request):
         form = AgendaDisplayForm(request.POST, several_agendas=several_agendas)
         if form.is_valid():
             unseen = form.unseen_status_colors(settings)
+            unused = form.unused_other_colors(settings)
             AgendaDisplay.objects.update_or_create(user=request.user, defaults=form.values())
             security.log_event("staff_agenda_display_saved", request, user=request.user)
             messages.success(request, SAVED_MESSAGE)
             if unseen:
                 messages.info(request, UNSEEN_STATUS_COLORS_MESSAGE)
-            # Retour à l'agenda d'où l'agent venait (il y voit tout de suite le résultat), sinon à cette page.
-            return redirect(next_url or reverse("staff:agenda_display"))
+            if unused:
+                messages.info(request, unused_colors_message(unused))
+            # Retour à l'agenda, où l'agent voit tout de suite le résultat : celui d'où il venait (même semaine, même
+            # professeur), sinon son agenda (page ouverte depuis le menu « Mon compte »).
+            return redirect(next_url or reverse("staff:agenda"))
     else:
         form = AgendaDisplayForm(
             initial=AgendaDisplayForm.initial_from(settings or AgendaDisplay()), several_agendas=several_agendas
@@ -80,6 +105,7 @@ def agenda_display(request):
         "hours_help_id": AgendaDisplayForm.HOURS_HELP_ID,
         "content_help_id": AgendaDisplayForm.CONTENT_HELP_ID,
         "status_colors_help_id": AgendaDisplayForm.STATUS_COLORS_HELP_ID,
+        "other_colors_help_id": AgendaDisplayForm.OTHER_COLORS_HELP_ID,
         "reset_url": _with_next("staff:agenda_display_reset", next_url),
         "next_url": next_url,
         "back_url": next_url or reverse("staff:agenda"),

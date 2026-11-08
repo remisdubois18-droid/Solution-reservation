@@ -959,6 +959,7 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
     HOURS_HELP_ID = "aide-heures"
     CONTENT_HELP_ID = "aide-contenu"
     STATUS_COLORS_HELP_ID = "aide-couleurs-statuts"
+    OTHER_COLORS_HELP_ID = "aide-autres-cases"
 
     booking_colors = forms.ChoiceField(
         label="Couleur des rendez-vous",
@@ -1076,10 +1077,19 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
                     cleaned[name] = _clean_color(cleaned[name])
                 except ValidationError as error:
                     self.add_error(name, error)
+        self._unused_colors = {}
         for kind in AGENDA_OTHER_KINDS:
             name = f"color_{kind}"
+            if name in self.errors:
+                continue  # valeur déjà refusée (trop longue…) : une seule erreur sur le champ, la sienne
             if not cleaned.get(f"own_{kind}"):
-                cleaned[name] = ""  # apparence d'origine : la couleur affichée dans le sélecteur n'est pas gardée
+                # Apparence d'origine : la couleur affichée dans le sélecteur n'est pas gardée. Notée pour
+                # unused_other_colors() (la vue prévient l'agent si c'est une couleur qu'il vient de choisir).
+                try:
+                    self._unused_colors[kind] = _clean_color(cleaned.get(name))
+                except ValidationError:
+                    pass  # couleur illisible, et non utilisée : rien à garder ni à signaler
+                cleaned[name] = ""
                 continue
             try:
                 cleaned[name] = _clean_color(cleaned.get(name))
@@ -1122,6 +1132,26 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
             return False
         before = {kind: valid_color(previous.color_of(kind)) if previous else "" for kind in AGENDA_STATUS_KINDS}
         return any(values[f"color_{kind}"] != before[kind] for kind in AGENDA_STATUS_KINDS)
+
+    def unused_other_colors(self, previous):
+        """Libellés des autres sortes de case (créneau libre, heures fermées…) pour lesquelles l'agent vient de choisir
+        une couleur sans cocher «\u00a0Utiliser ma couleur\u00a0» : cette couleur n'est pas gardée (la case garde son
+        apparence d'origine), et la vue le lui dit. Le script de la page coche la case dès qu'une couleur est choisie :
+        ce cas n'arrive que sans script, ou si l'agent l'a décochée ensuite.
+
+        « Vient de choisir » : la couleur envoyée n'est pas celle que la page montrait (couleur enregistrée, ou couleur
+        proposée OTHER_SWATCHES) ; décocher «\u00a0Utiliser ma couleur\u00a0» sans toucher à la couleur est un retour
+        voulu à l'apparence d'origine, sans message. `previous` : réglages avant l'enregistrement (None : origine).
+        Après is_valid()."""
+        unused = []
+        for kind in AGENDA_OTHER_KINDS:
+            color = getattr(self, "_unused_colors", {}).get(kind)
+            if not color:
+                continue
+            shown = (valid_color(previous.color_of(kind)) if previous else "") or OTHER_SWATCHES[kind]
+            if color != shown:
+                unused.append(OTHER_LABELS[kind])
+        return unused
 
     def color_fields(self, kinds):
         return [self[f"color_{kind}"] for kind in kinds]
