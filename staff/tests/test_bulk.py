@@ -1,10 +1,12 @@
 """Annulation en masse (EF-23) : pages de l'espace agents, droits, périmètre, coordonnées, idempotence."""
 
+import datetime as dt
 import re
 from html import unescape
 
 from django.test import Client
 
+from core import timeutils
 from core.models import Booking, BookingEvent, BulkCancellation, OutboundEmail, SecurityEvent
 from core.services import tokens
 from staff.tests.helpers import FAMILY_EMAIL, StaffTestCase
@@ -142,7 +144,11 @@ class SearchTests(BulkTestCase):
         self.assertContains(response, f'value="{self.spam_bruno.pk}"')
 
     def test_periode_de_creation(self):
-        Booking.objects.filter(pk=self.spam[0].pk).update(created_at=self.spam[0].created_at.replace(year=2020))
+        # Réservé le 15 juin 2020 à 10 h (heure fixe). Avant, la date de création réelle était ramenée en 2020 par
+        # replace(year=2020) sur l'heure UTC : le 31 décembre de 23 h à minuit UTC, cela donnait le 1er janvier 2021
+        # à Paris, et le test échouait (4 rendez-vous trouvés au lieu de 3).
+        created_2020 = timeutils.aware(dt.date(2020, 6, 15), dt.time(10, 0))
+        Booking.objects.filter(pk=self.spam[0].pk).update(created_at=created_2020)
         response = self.search(email=SPAM, cree_du="2021-01-01")
         self.assertContains(response, "3 rendez-vous trouvés")
         self.assertNotContains(response, f'value="{self.spam[0].pk}"')
