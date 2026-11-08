@@ -139,6 +139,16 @@ place d'un rendez-vous « Non » : attendez sa confirmation, ou choisissez un cr
 ouverture prioritaire sur des horaires où des rendez-vous « Non » sont déjà pris prévient par e-mail les familles
 dont la date limite est repoussée (ou qui redeviennent remplaçables), comme une modification.
 
+### Modifier l'agenda directement
+
+Mêmes écrans que les professeurs (voir le guide du professeur, « Modifier l'agenda directement ») : choisissez un
+professeur dans l'agenda pour voir ses **créneaux libres** (« Libre ») et ses **heures fermées** (« Fermé »). Un clic
+sur une heure vide, un créneau libre ou des heures fermées ouvre **« Que voulez-vous faire ? »** : ajouter un
+rendez-vous (heure et professeur déjà choisis), fermer ou rouvrir un créneau, ajouter, modifier ou supprimer une
+ouverture ponctuelle (ordinaire ou prioritaire), ajouter un créneau personnel. En vue **« Tous les professeurs »**, la
+fenêtre vous demande d'abord le professeur (seulement ceux que vous gérez). Un lecteur ne voit aucune de ces
+commandes. Les horaires de chaque semaine restent sur la page **Disponibilités** (bouton « Horaires habituels »).
+
 ### Créneaux personnels de l'agenda (réunion, concert, simple note)
 
 Mêmes écrans que les professeurs (voir le guide du professeur, « Créneaux personnels dans l'agenda ») : depuis

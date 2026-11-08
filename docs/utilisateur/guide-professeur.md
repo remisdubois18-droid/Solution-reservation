@@ -277,7 +277,8 @@ rendez-vous restent plus bas dans la grille, un bouton **« N rendez-vous plus b
 nombre de rendez-vous affichés, y mène, et l'en-tête de chaque jour concerné l'indique (**« 1 plus bas ↓ »**).
 
 Chaque professeur a sa couleur. Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
-aucun ne cache l'autre. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :
+aucun ne cache l'autre. Le nom du professeur n'est écrit dans les cases qu'en vue **« Tous les professeurs »** (quand
+plusieurs agendas sont affichés ensemble) ; dans l'agenda d'un seul professeur, il serait répété partout. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :
 à venir, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
 notée.
 
@@ -292,17 +293,53 @@ n'a pas encore confirmée apparaît **« En attente de confirmation »** (écrit
 « Semaine ») : le créneau est pris, mais la réservation n'est pas définitive. Vous n'êtes prévenu (e-mail, récapitulatif quotidien) qu'une fois la réservation confirmée. Sans
 confirmation dans le délai (30 minutes en général), elle est annulée automatiquement et le créneau redevient libre.
 
+### Modifier l'agenda directement
+
+Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ceux qu'on vous a confiés) :
+
+- **Les créneaux libres** proposés aux familles sont dessinés dans l'agenda d'un professeur : mot **« Libre »**,
+  bordure verte en tirets (ou **« Prioritaire · libre »**, étoile et rayures, pour un créneau prioritaire). Ils ne
+  comptent pas comme des rendez-vous. En vue « Tous les professeurs », seuls les créneaux prioritaires libres sont
+  dessinés : choisissez un professeur pour voir tous ses créneaux libres.
+- **Les heures fermées** un jour donné (absence, créneau fermé) portent le mot **« Fermé »**, avec un fond hachuré gris.
+- **Cliquez sur une heure vide** de la grille, sur un **créneau libre** ou sur des **heures fermées** : une fenêtre
+  **« Que voulez-vous faire ? »** dit ce qui se trouve à ce moment et propose ce que vous pouvez y faire :
+  - **« Ajouter un rendez-vous sur ce créneau »** (le professeur, le jour et l'heure sont déjà choisis ; s'il n'y a
+    pas de créneau libre à cette heure, « Ajouter un rendez-vous ce jour-là » propose les autres créneaux du jour) ;
+  - **« Fermer ce créneau ce jour-là »** ou **« Fermer toute la journée »** (vous voyez les rendez-vous concernés avant
+    de valider) ; sur des heures fermées, **« Rouvrir ce créneau seulement »** (le reste de la fermeture est gardé) ou
+    **« Rouvrir toute la période fermée »** ;
+  - **« Ajouter une ouverture ponctuelle »** ou **« Ajouter une ouverture prioritaire »** à partir de cette heure ;
+    **« Modifier »** ou **« Supprimer »** l'ouverture de ce moment ;
+  - **« Ajouter un créneau personnel »** à cette heure.
+  Chaque action ouvre la page habituelle, déjà remplie, puis vous ramène à l'agenda.
+- **Au clavier ou sans souris** : le lien **« Ajouter »** à côté du nombre de rendez-vous de chaque jour ouvre la même
+  fenêtre pour la journée (la liste de ses créneaux libres, et un petit formulaire pour choisir une heure).
+- **Un rendez-vous** : cliquez dessus pour **Modifier**, **Déplacer** ou **Annuler** (voir plus bas). **Un créneau
+  personnel** : cliquez dessus pour **Modifier** ou **Supprimer**.
+- Les **horaires habituels** (chaque semaine) se modifient sur la page **Disponibilités** : bouton **« Horaires
+  habituels »** au-dessus de l'agenda.
+- La liste **« Ouvertures et fermetures de la semaine »**, au-dessus de la grille, permet aussi de modifier ou
+  supprimer une ouverture, et de rouvrir une fermeture.
+- Un rendez-vous ajouté depuis l'agenda **disparaît aussitôt** des créneaux proposés aux familles sur le site.
+- Sur **téléphone**, la semaine est présentée en liste : les créneaux libres qui se suivent sont regroupés sur une
+  ligne (« 6 créneaux libres, de 14:00 à 17:00 ») ; touchez-la, ou **« Ajouter »** à côté du jour.
+- Un collègue qui ne gère pas votre agenda (ou un lecteur) voit les créneaux libres et les heures fermées, sans aucun
+  bouton pour les modifier.
+
 ### Créneaux prioritaires dans l'agenda
 
 Une **ouverture prioritaire** propose ses créneaux d'abord à certains élèves (par défaut, ceux qui préparent un
 examen), mais **tous les élèves peuvent les réserver** : la famille répond à une question (« Oui » / « Non »).
 
-- Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille, avec leur règle de remplacement :
+- Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille (liste « Ouvertures et fermetures de
+  la semaine »), avec leur règle de remplacement :
   **« Modifier »** et **« Supprimer »** pour celles que vous gérez. **« Ajouter une ouverture prioritaire »** ouvre le
   formulaire (voir « Vos disponibilités »), puis vous ramène à l'agenda. En vue **« Tous les professeurs »**, si vous
   gérez plusieurs plannings, le bouton vous demande d'abord pour quel professeur.
 - Un créneau prioritaire encore libre apparaît dans la grille, avec une bordure en tirets, des rayures et la mention
-  **« Prioritaire · libre »**. Cliquez dessus pour y saisir un rendez-vous (le créneau est déjà choisi).
+  **« Prioritaire · libre »**. Cliquez dessus : la fenêtre « Que voulez-vous faire ? » propose d'y saisir un
+  rendez-vous (le créneau est déjà choisi).
 - Un rendez-vous pris sur un créneau prioritaire porte la mention **« Prioritaire · Oui »** ou **« Prioritaire · Non »**.
   Un rendez-vous « Non » qui peut encore être remplacé porte **« Non · remplaçable »** et, dessous, la date limite en
   court (**« jusqu'au 09/11 10:30 »**) dans la case de la vue « Semaine », avec une bordure en tirets ; la date entière

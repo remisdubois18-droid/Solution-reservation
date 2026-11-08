@@ -41,7 +41,7 @@ fonctionne sans JavaScript (amélioration progressive).
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) | `views.py`, `display.py`, `views_confirmation.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
-| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda, réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `personnels.py` |
+| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? »), réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `personnels.py`, `agenda_edit.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`), `views_accounts_delete.py` (suppression définitive d'un compte, `user_delete`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
@@ -317,6 +317,55 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   confirmé un créneau bloqué.
 - **Conservation et export** : `notifications.services._delete_old_personal_slots` (même seuil que l'anonymisation des
   rendez-vous, compteur `personal_slots` de la purge) ; export complet `personal_slots` / `creneaux-personnels.csv`.
+
+### Agenda modifiable (version 0.5.0)
+
+Demande du propriétaire : tout se fait depuis l'agenda (ajouter, modifier, supprimer un créneau ou un rendez-vous).
+Aucune nouvelle écriture : l'agenda mène aux pages existantes (saisie d'un rendez-vous, ouverture, fermeture, créneau
+personnel), qui revérifient les droits et reviennent à l'agenda par `next` ; seule « rouvrir une partie d'une
+fermeture » est nouvelle.
+
+- **`staff/agenda_edit.py`** : `free_slot_rows` (créneaux libres de la semaine, MÊME calcul que les familles :
+  `availability.free_slots_by_day` sans `include_replaceable` ni `include_personal`, horizon compris ; professeur
+  inactif : aucun ; paramètres du site et créneaux personnels déjà lus par la vue, pas de requête de plus),
+  `closure_rows` (fermetures coupées aux heures d'ouverture du jour, `availability.opening_hours_by_day`, pour qu'une
+  fermeture d'une semaine ne remplisse pas la grille de minuit à minuit), `week_exceptions` (une requête pour les
+  ouvertures et fermetures de la semaine, partagée avec `prioritaires.week_priority(..., exceptions=)`),
+  `week_changes` (liste « Ouvertures et fermetures de la semaine »), et la page **`agenda_actions`**
+  (`staff:agenda_actions`, `/gestion/agenda/actions/`, GET seulement) : `?prof=&jour=&heure=` ou `?prof=&creneau=<instant
+  ISO>` (créneau exact, sans ambiguïté dans l'heure répétée d'octobre), `&fragment=1` pour la boîte de dialogue,
+  `&next=` pour le retour. Elle dit ce qui se trouve à ce moment (`StateLine`) et propose des liens (`ActionLink`) ;
+  réservée aux professeurs GÉRÉS par l'agent (`AgendaActionsForm.prof` ne propose qu'eux ; aucun : page 403 ; professeur
+  demandé hors de ses agendas gérés : erreur du formulaire ; les deux notés `staff_action_refused`). Heure prise dans
+  un changement d'heure : `staff.forms.clock_change_message`, seules les actions de la journée restent.
+- **Vue `staff.views.agenda`** : `several` (plusieurs agendas superposés) ou `single` (un seul professeur, choisi ou
+  seul visible). Nom du professeur sur les cases et dans le texte lu (`show_teacher` des lignes) seulement si
+  `several`. Créneaux libres ordinaires et heures fermées seulement en vue `single` (en vue superposée : créneaux
+  prioritaires libres comme avant, et une phrase pour choisir un professeur). « Ajouter » par jour (`DayColumn.add_url`,
+  jours à venir) et attributs `data-actions-url`, `data-start-minute`, `data-pixels-per-minute`, `data-day` pour le
+  clic sur une heure, seulement pour un agent qui gère l'agenda affiché. Semaine vide : la grille reste affichée pour
+  lui (on doit pouvoir y ajouter). Nombre de requêtes fixe, quel que soit le nombre de rendez-vous, de créneaux et
+  de fermetures (`AgendaPerformanceTests`, `SingleAgendaQueriesTests`).
+- **Lignes** (`staff/display.py`) : `FreeSlotRow` sert aux créneaux ordinaires (`reason` vide) et prioritaires
+  (`is_priority`), avec `actions_url` / `link_url` ; `FreeRange` et `list_entries` regroupent les créneaux libres
+  consécutifs dans la vue Liste (téléphone) ; `ClosureRow` ; `show_teacher` sur toutes les lignes. `staff/agenda.py` :
+  `DayColumn.count` ne compte que les rendez-vous, `free_count` (ordinaires), `priority_free_count`, `closure_count`,
+  `WeekGrid.is_empty`.
+- **Disponibilités** (`administration/views_availability.py`) : `closure_add` pré-remplie (`jour`, `debut`, `fin`,
+  `journee=1`, `closure_initial`) et `next` gardé par le formulaire, l'aperçu et la confirmation (`agenda_return`) ;
+  `closure_delete` avec `next` ; **`closure_reopen`** (`availability_closure_reopen`, `debut` / `fin` en instants ISO,
+  GET = confirmation sans effet, POST sous le verrou du professeur, fermeture relue : raccourcie, coupée en deux ou
+  supprimée ; événement `availability_closure_reopened`, détail `closures_kept`) ; `open_add` pré-remplie (`debut`,
+  `fin`). `availability_delete.html` accepte `hidden_values` et `submit_safe`.
+- **Script** (`staff/static/staff/agenda.js`) : `openFragment` charge tout lien `data-booking-link` dans le `<dialog>`
+  (rendez-vous, créneau personnel, créneau libre, heures fermées, « Ajouter ») ; clic sur une heure vide : quart d'heure
+  calculé depuis `data-start-minute` et l'échelle ; formulaires `data-dialog-form` (GET) affichés dans la boîte ; focus
+  sur le titre quand le contenu change, retour au lien « Ajouter » du jour à la fermeture. Sans script, les mêmes liens
+  ouvrent les pages complètes.
+- **Feuille de style** : `.agenda-free-slot` (vert, tirets) et `.is-priority-free` (ambre, rayures), `.agenda-closure`,
+  `.agenda-day-add`, légende `.legend-kind`, page des actions `.moment-*`. Rien de tout cela à l'impression.
+- **Tests** : `staff/tests/test_agenda_modifiable.py` (grille, droits par rôle, page des actions, fermer et rouvrir,
+  changement d'heure, parcours de bout en bout : un rendez-vous ajouté depuis l'agenda disparaît du site des familles).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
