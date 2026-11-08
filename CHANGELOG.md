@@ -14,6 +14,205 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.5.0] - 2026-11-06
+
+> **Version de fonctionnalités, demandée par le conservatoire.** L'instrument se choisit dans une liste que
+> l'administrateur gère ; le champ « Classe » est retiré partout (les classes déjà saisies sont gardées dans
+> l'historique et les exports) ; des créneaux **prioritaires** (élèves qui préparent un examen, par exemple), visibles
+> et réservables par tous ; des créneaux **personnels** dans l'agenda, vus seulement des agents ; un agenda où l'on
+> fait tout (ajouter, modifier, supprimer un rendez-vous ou un créneau) et que chaque agent peut **personnaliser**
+> pour lui-même. Rien d'autre n'est retiré : pages, adresses, commandes et réglages existants sont tous là. Cinq
+> migrations, toutes réversibles (`0017` à `0021`, voir « Mise à jour »).
+
+### Ajouté
+
+- **Familles**
+  - **Instrument choisi dans une liste déroulante** : Flûte traversière, Hautbois, Basson, Saxophone, Clarinette,
+    Trompette, Cor, Tuba, Trombone, Violon, Alto, Contrebasse, Percussions, Art dramatique, Piano, Chant (liste
+    modifiable par l'administrateur). Si l'administrateur désactive ou supprime tous les instruments, le champ
+    redevient une zone de texte : la réservation reste toujours possible.
+  - **Créneaux « Prioritaire »** : marqués d'une étoile et du mot « Prioritaire » (pas seulement par la couleur),
+    avec une phrase qui explique à qui ils sont proposés en priorité. **Tout le monde peut les réserver** : la famille
+    répond à une question (« L'élève prépare-t-il un examen prochainement ? »), « Oui » ou « Non ».
+    - Avec « Non », la famille lit **avant de valider** jusqu'à quand un élève prioritaire peut prendre sa place ;
+      cette date est aussi dans l'e-mail de confirmation, sur la page « merci » et sur la page « Mon rendez-vous ».
+    - Un créneau déjà réservé avec « Non » et encore remplaçable est montré à part, « Déjà réservé » : seul un élève
+      qui répond « Oui » peut le prendre ; avec « Non », d'autres créneaux proches sont proposés, sans rien perdre de
+      la saisie.
+    - **Place prise par un élève prioritaire** : la famille reçoit un e-mail poli, puis **« Choisir un autre
+      créneau »** depuis son lien personnel, avec le même professeur, sans rien ressaisir (le nouveau rendez-vous est
+      confirmé tout de suite). Un rendez-vous « Oui » n'est jamais remplacé.
+    - Si le conservatoire demande de confirmer chaque réservation par e-mail, choisir un créneau « Déjà réservé »
+      fait une **demande** : rien n'est retiré à l'autre famille tant que la demande n'est pas confirmée.
+    - Mêmes règles sur la version intégrée dans un autre site et pour un déplacement par le lien personnel.
+- **Agents : l'agenda modifiable** (`/gestion/agenda`)
+  - Dans l'agenda d'un professeur, les **créneaux libres** proposés aux familles sont dessinés (« Libre »,
+    « Prioritaire · libre »), ainsi que les **heures fermées** (« Fermé »), avec une légende ; le nombre de créneaux
+    libres est donné au-dessus de la grille.
+  - Un clic sur une heure vide, un créneau libre ou des heures fermées ouvre **« Que voulez-vous faire ? »** :
+    ajouter un rendez-vous (professeur, jour et heure déjà choisis), fermer ce créneau ou toute la journée,
+    **rouvrir ce créneau seulement** (nouveau : le reste de la fermeture est gardé) ou toute la période fermée,
+    ajouter, modifier ou supprimer une ouverture ponctuelle ou prioritaire, ajouter un créneau personnel. Chaque action
+    ouvre la page habituelle déjà remplie, puis ramène à l'agenda. Un rendez-vous se modifie, se déplace et s'annule
+    toujours depuis son détail.
+  - **Au clavier** : un lien « Ajouter » à côté de chaque jour à venir ouvre la même fenêtre ; Échap la ferme et rend
+    le focus. **Sans JavaScript**, les mêmes liens ouvrent une page complète qui fait la même chose. **Sur
+    téléphone**, les créneaux libres qui se suivent sont regroupés sur une ligne.
+  - Liste **« Ouvertures et fermetures de la semaine »** au-dessus de la grille (modifier, supprimer, rouvrir) et
+    bouton **« Horaires habituels »** vers la page Disponibilités.
+  - Un rendez-vous ajouté depuis l'agenda **disparaît aussitôt** des créneaux proposés sur le site des familles ; un
+    créneau fermé n'y est plus proposé, un créneau rouvert l'est de nouveau.
+  - Lecteurs et collègues en lecture seule voient les créneaux libres et les heures fermées, sans aucune commande.
+- **Agents : créneaux prioritaires**
+  - Une **ouverture ponctuelle peut être prioritaire** (page Disponibilités ou agenda) : case « Proposer ces créneaux
+    en priorité », texte « Proposés en priorité aux… » (prérempli « élèves qui préparent un examen »), et
+    remplacement possible jusqu'à un nombre d'heures avant chaque rendez-vous (48 proposé) ou « Pas de
+    remplacement ». Nouvelle page **« Modifier »** une ouverture ponctuelle. Quand la date limite d'un rendez-vous
+    « Non » déjà pris est repoussée (ou réapparaît), sa famille reçoit un e-mail.
+  - Dans l'agenda et la liste : « Prioritaire · Oui », « Prioritaire · Non », « Non · remplaçable » avec la date
+    limite ; le détail d'un rendez-vous dit tout (réponse, date limite, demandes en attente, « remplacé par ») et
+    propose **« Remplacer par un élève prioritaire »**.
+  - Saisie, déplacement et modification d'un rendez-vous : l'agent indique la réponse (« Oui », « Non » ou « Non
+    renseignée ») ; passer la réponse à « Non » sur un rendez-vous encore remplaçable prévient la famille par e-mail.
+  - Liste « Réservations » : filtre **« Créneaux prioritaires »** (Oui, Non, « Non » encore remplaçables) et statut
+    « Demande prioritaire à confirmer ». Les e-mails au professeur donnent la réponse.
+  - Administrateur : réglage **« Créneaux prioritaires : délai de remplacement proposé »** dans Paramètres (48 heures).
+- **Agents : créneaux personnels**
+  - **« Ajouter un créneau personnel »** dans l'agenda (réunion, concert, simple note) : date, heures, titre court,
+    note facultative, et case **« Bloquer les réservations »**, cochée d'avance (décochée : simple note). Modifier et
+    supprimer depuis son détail, même un créneau terminé (pour corriger un titre ou retirer un nom de la note).
+  - **Vu seulement des agents** qui ont accès à cet agenda (lecteurs et collègues en lecture seule), **jamais des
+    familles** ; modifiable seulement par les agents qui gèrent l'agenda.
+  - Heures bloquées : plus proposées aux familles ; un agent peut encore y placer un rendez-vous en cochant une case de
+    confirmation. Les rendez-vous déjà pris sur ces heures restent en place : la page les liste avant d'enregistrer.
+  - Dans la case : « Bloqué » (cadenas, fond hachuré) ou « Note » (crayon, pointillés), puis le titre. La page
+    Disponibilités signale les jours où des heures sont bloquées. Supprimés automatiquement quand ils sont terminés
+    depuis la durée de conservation des données (12 mois par défaut). Ils ne s'impriment pas sur la feuille de la
+    semaine.
+- **Agents : « Personnaliser mon agenda »** (bouton au-dessus de l'agenda et menu « Mon compte »), pour tous les
+  rôles. Chaque agent règle **son** affichage ; rien ne change pour ses collègues ni pour les familles :
+  - couleur des rendez-vous (celle de chaque professeur, ou une couleur par statut) et des autres cases (libre,
+    prioritaire libre, personnel, fermé) ;
+  - ce qui est écrit dans les cases (heure, élève, instrument, statut, mention « Prioritaire », professeur, titre
+    d'un créneau personnel) ; une information masquée reste dans le détail, la bulle et pour les lecteurs d'écran ;
+  - heures et jours de la grille, vue à l'ouverture (Semaine ou Liste), annulations affichées, hauteur des heures ;
+  - **« Revenir à l'affichage d'origine »**, après confirmation.
+  Le texte reste toujours lisible (blanc, foncé ou noir selon la couleur choisie) ; la couleur n'est jamais le seul
+  repère (mots, bordures, motifs, et une icône quand le statut est masqué) ; la feuille imprimée ne change pas. Sans
+  réglage, l'agenda est exactement celui d'avant.
+- **Administrateurs**
+  - Page **« Instruments »** : la liste de départ est remplie à l'installation et à la mise à jour ; **supprimer un
+    instrument déjà utilisé** est maintenant possible (il quitte la liste et les formulaires, les rendez-vous gardent
+    leur instrument dans leur fiche, les rapports et les exports). Sur cette page, « Flute » et « Flûte » sont le
+    même instrument (doublon refusé, rendez-vous comptés ensemble), comme pour l'anonymisation ; les rapports
+    montrent l'instrument tel qu'il est enregistré.
+  - Export complet : fichier `creneaux-personnels.csv` (et liste `personal_slots` du JSON).
+  - Effacement et extrait à la demande : l'aperçu signale les créneaux personnels dont le titre ou la note contient
+    le prénom ou le nom de l'élève, à corriger avant d'effacer ; l'extrait donne la réponse à la question d'un créneau
+    prioritaire.
+  - Journal de sécurité : créneaux personnels ajoutés, modifiés, supprimés ou refusés ; ouverture ponctuelle modifiée ;
+    créneau rouvert dans une fermeture ; rendez-vous placé sur un créneau personnel qui bloque les réservations ;
+    autre créneau choisi par une famille après un remplacement ; affichage de l'agenda personnalisé ou remis à
+    l'origine.
+
+### Modifié
+
+- Agenda : le **nom du professeur** n'est plus écrit sur les cases dans l'agenda d'un seul professeur ; il reste
+  quand plusieurs agendas sont affichés ensemble (« Tous les professeurs »).
+- Agenda : la liste « Ouvertures prioritaires de la semaine » s'appelle « Ouvertures et fermetures de la semaine » et
+  contient aussi les ouvertures ordinaires et les fermetures ; un clic sur un créneau prioritaire libre ouvre
+  « Que voulez-vous faire ? » (la saisie d'un rendez-vous y est la première action).
+- Agenda : le motif d'une fermeture ou d'une ouverture n'est montré qu'aux agents qui gèrent cet agenda (comme sur la
+  page Disponibilités) ; lecteurs et collègues lisent « Fermé » ou « Ouverture ».
+- Fermetures écrites jour par jour, sans « 00:00 » (« jeudi 12 novembre, de 09:30 à la fin de la journée »), dans
+  l'agenda et sur la page Disponibilités ; la confirmation de la suppression d'une fermeture dit quels créneaux
+  resteront occupés (rendez-vous gardé, créneau personnel, autre fermeture).
+- Administration : l'écran « Instruments et classes » s'appelle « Instruments » (même adresse).
+- Rapport « Remplissage » : les heures bloquées par un créneau personnel ne comptent plus comme proposées.
+- Suppression définitive d'un compte d'agent : son affichage personnalisé de l'agenda part avec lui (la page de
+  confirmation le dit).
+- Résumés d'erreurs des formulaires : liens plus hauts, plus faciles à toucher ; le champ du créneau s'appelle
+  « Créneau » (et non plus « creneau ») dans « Nouveau rendez-vous » et « Déplacer ».
+- Démonstration (`seed_demo`) : liste des seize instruments, rendez-vous sans classe, deux créneaux personnels
+  d'exemple.
+- Documentation : guides de la famille, du professeur, du gestionnaire et de l'administrateur ; exigences (créneaux
+  prioritaires, créneaux personnels, rapports sans la classe) ; registre RGPD et mesures de sécurité ; guide de
+  reprise ; guide de mise à jour (§16) ; nom de l'archive et du kit (`resco-0.5.0.tar.gz`,
+  `Rendevo-kit-installation-0.5.0.zip`) dans les guides d'installation et de mise à jour.
+
+### Corrigé
+
+- Une adresse modifiée à la main avec une date hors du calendrier ne provoque plus d'erreur du serveur : saisie d'un
+  rendez-vous par un agent, déplacement par la famille depuis son lien personnel (la page répond normalement ou
+  refuse poliment).
+
+### Retiré
+
+- **Le champ « Classe »**, à la demande du conservatoire, **partout** : formulaire des familles (page du site et
+  version intégrée), page « merci », pages du lien personnel, formulaires des agents (nouveau rendez-vous,
+  modification), agenda, liste et recherche des réservations, annulation en masse, e-mails, page « Confidentialité »,
+  administration (la liste des classes n'est plus gérée), rapport « Par classe » et regroupement ou filtre par classe
+  du générateur de rapports.
+  - **Aucune donnée n'est effacée** : les classes déjà saisies restent dans l'historique de chaque rendez-vous, dans
+    l'export complet (colonne « Classe (n'est plus demandée) », fichier `classes.csv`) et dans l'extrait remis à une
+    famille, jusqu'à l'anonymisation habituelle.
+  - Les anciens liens continuent de répondre : l'adresse du rapport « Par classe » ramène à l'accueil des rapports,
+    celles de l'ancienne liste des classes à la page « Instruments », chacune avec une explication ; un rapport
+    enregistré qui regroupait ou filtrait par classe s'ouvre encore, regroupé autrement, avec un message (« Mettre à
+    jour ce rapport » pour ne plus le voir). Une classe envoyée par une page restée ouverte est ignorée ; un e-mail
+    déjà en file avant la mise à jour part normalement.
+
+### Sécurité
+
+- Créneaux personnels : droits vérifiés par le serveur à chaque requête ; un agent qui ne voit pas l'agenda reçoit
+  « introuvable », et la tentative est notée au journal de sécurité. Le **titre et la note** (textes libres qui
+  peuvent citer quelqu'un) ne sont **jamais** écrits dans les journaux.
+- La **réponse « Oui » / « Non »** d'une famille n'est jamais écrite dans le journal de sécurité ni dans le journal du
+  système ; pour une action de famille, le journal du système ne contient pas non plus le numéro du rendez-vous
+  remplacé.
+- Couleurs personnalisées : vérifiées par le serveur et par la base (« #rrggbb » seulement), servies par une feuille de
+  style propre à l'agent connecté (`/gestion/agenda/mes-couleurs.css`, jamais gardée en cache) : la politique de
+  sécurité du contenu reste stricte (aucun style dans la page).
+- Page « Que voulez-vous faire ? » en lecture seule, réservée aux agents qui gèrent l'agenda (sinon page « Lecture
+  seule », tentative notée au journal) ; toutes les modifications passent par les formulaires existants (POST, jeton
+  CSRF, journal) ; le remplacement d'un élève « Non » se fait en une seule transaction, sous verrou, sans jamais deux
+  rendez-vous à la même heure.
+
+### Mise à jour
+
+- **Migrations**, toutes **réversibles**, appliquées par `upgrade.sh` (site arrêté quelques secondes, comme
+  d'habitude) :
+  - `core.0017_instruments_retires_et_liste_de_depart` : deux colonnes aux instruments (« retiré de la liste »,
+    « inscrit avec la liste de départ »), fausses pour toutes les lignes existantes ; ajout instantané. Retour
+    arrière : les colonnes sont supprimées ; un instrument « supprimé » entre-temps alors qu'il était utilisé
+    redevient un instrument désactivé, visible dans l'administration (rien n'est perdu).
+  - `core.0018_instruments_liste_de_depart` : ajoute à la fin de la liste les instruments de la liste du conservatoire
+    qui manquent, sans toucher aux instruments déjà présents (libellé, ordre, état) ni ajouter un instrument déjà là
+    sous une autre écriture (« flute traversiere »). Retour arrière : retire seulement les instruments qu'elle a
+    ajoutés, s'ils n'ont pas été modifiés et qu'aucun rendez-vous ne les utilise.
+  - `core.0019_creneaux_prioritaires` : colonnes des ouvertures prioritaires, des rendez-vous (motif, réponse,
+    rendez-vous qui a pris la place) et des paramètres (délai proposé : 48 heures), nouveau statut « Demande
+    prioritaire à confirmer » ; la contrainte qui empêche deux rendez-vous à la même heure est recréée (quelques
+    secondes au plus). Aucune donnée existante n'est modifiée. Retour arrière : les demandes prioritaires encore à
+    confirmer sont annulées (leur lien le dit à la famille), puis les colonnes sont retirées : réponses, motifs et
+    dates limites saisis depuis sont perdus ; les rendez-vous restent, comme des rendez-vous ordinaires, et les
+    ouvertures prioritaires deviennent des ouvertures ordinaires.
+  - `core.0020_creneaux_personnels` : nouvelle table, aucune table existante modifiée. Retour arrière : la table est
+    supprimée, donc **les créneaux personnels saisis depuis la mise à jour sont perdus**, et les heures qu'ils
+    bloquaient sont de nouveau proposées aux familles. L'export complet (fichier `creneaux-personnels.csv`) en garde
+    une copie si vous le faites avant.
+  - `core.0021_affichage_agenda` : nouvelle table, aucune table existante modifiée. Retour arrière : la table est
+    supprimée ; chaque agent retrouve l'affichage d'origine de l'agenda.
+- Aucune nouvelle variable dans `/etc/resco/resco.env`, aucun fichier nginx ni unité systemd modifié, aucune nouvelle
+  commande ni tâche planifiée (les créneaux personnels anciens sont supprimés par la purge de chaque nuit, déjà en
+  place). Les e-mails en file au moment de la mise à jour partent normalement.
+- **Après la mise à jour, si l'installation avait déjà une liste d'instruments**, l'administrateur la relit une fois
+  (Administration → Instruments) : les nouveaux instruments sont ajoutés à la fin ; réactivez ceux qui sont
+  désactivés, supprimez les doublons (« Flûte » à côté de « Flûte traversière »), remettez l'ordre voulu avec
+  « Monter » / « Descendre » (`docs/exploitation/mise-a-jour.md`, §16). Le délai de remplacement proposé (48 heures)
+  se change, si besoin, dans Paramètres.
+- **Rien d'autre à faire pour l'exploitant.**
+
 ## [0.4.1] - 2026-11-05
 
 > **Petite version.** Deux décisions du porteur du projet : un compte d'agent désactivé est gardé sans limite de
