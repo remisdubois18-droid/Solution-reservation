@@ -10,6 +10,7 @@
 - CommandTests : totp_key (état, --rechiffrer après une rotation, secrets illisibles, --generer).
 """
 
+import base64
 import io
 from importlib import import_module
 from unittest import mock
@@ -44,12 +45,28 @@ def set_raw_secret(user, value):
         cursor.execute("UPDATE core_staffuser SET totp_secret = %s WHERE id = %s", [value, user.pk])
 
 
+B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+
 def flip(value, position):
-    """Change un caractère base64url de la partie chiffrée (altération)."""
+    """Change un caractère base64url de la partie chiffrée (altération) : le bit de poids fort de ses six bits.
+
+    Ce bit compte toujours dans les octets décodés. Le dernier caractère porte aussi des bits de remplissage
+    (80 octets = 106 caractères et 4 bits, puis 2 bits nuls) que le décodage ignore. L'ancienne altération
+    (« A » ↔ autre lettre) changeait « A » en « B » : seulement les bits de remplissage, même valeur décodée, aucune
+    erreur. Le test échouait donc une fois sur seize (étiquette tirée au hasard qui finit par quatre bits nuls),
+    à n'importe quelle heure.
+    """
     head, kid, blob = value.split(":", 2)
-    char = blob[position]
-    blob = blob[:position] + ("A" if char != "A" else "B") + blob[position + 1 :]
+    char = B64URL[B64URL.index(blob[position]) ^ 0b100000]
+    blob = blob[:position] + char + blob[position + 1 :]
     return f"{head}:{kid}:{blob}"
+
+
+def decoded(value):
+    """Octets de la partie chiffrée (nonce, texte chiffré, étiquette), tels que decrypt() les lit."""
+    encoded = value.split(":", 2)[2]
+    return base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
 
 
 @override_settings(RESCO_TOTP_KEY=KEY_A, RESCO_TOTP_OLD_KEYS=[])
@@ -70,8 +87,29 @@ class CipherTests(SimpleTestCase):
         blob_length = len(value.split(":", 2)[2])
         # Nonce (début), texte chiffré (milieu), étiquette (fin).
         for position in (0, 10, 25, 30, blob_length - 5, blob_length - 1):
-            with self.subTest(position=position), self.assertRaises(ValueError):
-                totp_key.decrypt(flip(value, position))
+            with self.subTest(position=position):
+                altered = flip(value, position)
+                self.assertNotEqual(decoded(altered), decoded(value))  # l'altération touche bien les octets
+                with self.assertRaises(ValueError):
+                    totp_key.decrypt(altered)
+
+    def test_dernier_caractere_altere_meme_s_il_vaut_a(self):
+        # Cas qui faisait échouer le test précédent une fois sur seize : étiquette qui finit par quatre bits nuls,
+        # dernier caractère « A ». Nonces fixés : la valeur est toujours la même, le cas est rejoué à chaque fois.
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+        for number in range(256):
+            nonce = bytes([number]) * totp_key.NONCE_BYTES
+            with mock.patch.object(totp_key.secrets, "token_bytes", return_value=nonce):
+                value = totp_key.encrypt(secret)
+            if value.endswith("A"):
+                break
+        else:
+            self.fail("aucune valeur chiffrée ne finit par « A »")
+        self.assertEqual(totp_key.decrypt(value), secret)
+        last = len(value.split(":", 2)[2]) - 1
+        self.assertEqual(flip(value, last)[-1], "g")  # « A » (0) devient « g » (32) : un bit significatif
+        with self.assertRaises(ValueError):
+            totp_key.decrypt(flip(value, last))
 
     def test_valeur_tronquee_ou_mal_formee(self):
         value = totp_key.encrypt(totp.generate_secret())
