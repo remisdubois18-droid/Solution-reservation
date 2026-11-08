@@ -139,6 +139,16 @@ place d'un rendez-vous « Non » : attendez sa confirmation, ou choisissez un cr
 ouverture prioritaire sur des horaires où des rendez-vous « Non » sont déjà pris prévient par e-mail les familles
 dont la date limite est repoussée (ou qui redeviennent remplaçables), comme une modification.
 
+### Créneaux personnels de l'agenda (réunion, concert, simple note)
+
+Mêmes écrans que les professeurs (voir le guide du professeur, « Créneaux personnels dans l'agenda ») : depuis
+l'agenda, **« Ajouter un créneau personnel »** dans l'agenda d'un professeur que vous gérez (choisissez le professeur
+dans le formulaire), puis **« Modifier »** ou **« Supprimer »** depuis son détail. Il n'est vu que des agents qui ont
+accès à cet agenda, **jamais des familles**. Avec **« Bloquer les réservations »** (cochée d'avance), ces heures ne
+sont plus proposées aux familles ; les rendez-vous déjà pris restent en place (la page les liste et vous confirmez).
+Pour placer quand même un rendez-vous sur ces heures (saisie ou déplacement), cochez la case de confirmation sous la
+liste des créneaux. Un lecteur voit ces créneaux sans pouvoir les modifier.
+
 ## Gérer les plannings des professeurs
 
 Menu **« Disponibilités »**. Choisissez le professeur dans **« Planning du professeur »** puis **« Afficher ce

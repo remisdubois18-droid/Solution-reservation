@@ -828,7 +828,14 @@ connecté depuis plus de 5 minutes, la page demande le code de votre application
 téléchargement : un poste resté ouvert ne suffit pas pour tout emporter. Un compte supprimé (§2.4 bis) n'est plus
 dans la liste des comptes de l'export : la case « Créé par (compte) » des ouvertures et fermetures, ou « Compte de
 l'auteur » de l'historique, est alors vide ; dans l'historique, son nom reste dans « Nom de l'auteur » (le fichier
-LISEZMOI.txt de l'export CSV le rappelle).
+LISEZMOI.txt de l'export CSV le rappelle). L'export contient aussi les **créneaux personnels** de l'agenda (fichier
+« creneaux-personnels » : titre, note, heures, blocage des réservations, agent qui l'a ajouté).
+
+**Créneaux personnels de l'agenda** : les agents qui gèrent un agenda y ajoutent des réunions, concerts ou simples
+notes, vus seulement des agents (voir le guide du professeur, « Créneaux personnels dans l'agenda »). Vous les voyez
+et les gérez dans tous les agendas. Ils sont supprimés automatiquement quand ils sont terminés depuis la durée
+« Conservation des données personnelles » (comme les rendez-vous anciens sont anonymisés). Le journal de sécurité
+note chaque ajout, modification et suppression (heures et blocage, jamais le titre ni la note).
 
 ## 6. Afficher la réservation sur le site de la ville
 

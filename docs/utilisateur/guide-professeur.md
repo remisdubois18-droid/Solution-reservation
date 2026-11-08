@@ -311,6 +311,30 @@ examen), mais **tous les élèves peuvent les réserver** : la famille répond �
   même créneau : elles ne peuvent prendre la place que d'un rendez-vous « Non » encore remplaçable ; sinon, le détail
   dit qu'elles ne le peuvent pas (la famille qui confirme se voit proposer d'autres créneaux).
 
+### Créneaux personnels dans l'agenda
+
+Un **créneau personnel** note dans votre agenda une réunion, un concert, une répétition ou une simple information.
+**Les familles ne le voient jamais** : seuls les agents qui ont accès à votre agenda le voient (l'administrateur, les
+gestionnaires et les lecteurs de votre périmètre, les collègues qui voient tous les agendas).
+
+- **« Ajouter un créneau personnel »** (au-dessus de l'agenda) : date, heure de début et de fin (une seule journée),
+  **titre court** (obligatoire, par exemple « Réunion »), note facultative. N'y écrivez rien sur la santé ou la vie
+  privée d'une personne.
+- **« Bloquer les réservations »** est cochée d'avance : ces heures ne sont plus proposées aux familles. Décochez-la
+  pour une **simple note** (les familles peuvent toujours réserver ces heures).
+- S'il y a **déjà des rendez-vous** sur ces heures, la page les liste avant d'enregistrer : ils **restent en place**,
+  rien n'est annulé. Confirmez avec **« Ajouter quand même »**, ou changez les heures. Pour déplacer ou annuler l'un
+  de ces rendez-vous, ouvrez-le ensuite depuis l'agenda.
+- Dans l'agenda, la case porte le titre et la mention **« Personnel · bloqué »** (cadenas, bordure pleine, fond
+  hachuré) ou **« Personnel · note »** (crayon, bordure en pointillés). Cliquez dessus pour voir le détail,
+  **« Modifier »** ou **« Supprimer »**. Un collègue qui ne gère pas votre agenda le voit en lecture seule.
+- Le nom du professeur n'est écrit dans la case qu'en vue **« Tous les professeurs »**.
+- Pour **saisir ou déplacer un rendez-vous** sur des heures bloquées : le créneau est proposé avec la mention
+  **« Personnel »** ; cochez **« Je confirme : placer le rendez-vous sur un créneau marqué « Personnel » »** puis
+  enregistrez. Sans la case, la page vous prévient et ne change rien.
+- Un créneau personnel est supprimé automatiquement quand il est terminé depuis la durée de conservation des données
+  (12 mois par défaut).
+
 ## 4. Ouvrir un rendez-vous
 
 Cliquez sur un rendez-vous dans l'agenda ou dans la liste **« Réservations »** : son détail s'affiche. Vous y voyez
