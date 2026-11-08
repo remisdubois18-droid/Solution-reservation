@@ -243,7 +243,9 @@ def occupancy_rows(filters, now):
     Approximation assumée : les créneaux déjà réservés ne sont pas recalculés un par un (le service ne
     sait pas les lister) ; on les ajoute aux créneaux libres. Conséquences :
     - un rendez-vous pris hors des horaires habituels (saisie par un agent) compte comme un créneau proposé ;
-    - les horaires sont ceux d'AUJOURD'HUI appliqués au passé (ils ne sont pas historisés).
+    - les horaires sont ceux d'AUJOURD'HUI appliqués au passé (ils ne sont pas historisés) ;
+    - les heures bloquées par un créneau personnel de l'agenda ne sont pas proposées aux familles : elles ne comptent
+      pas comme créneaux libres (comme une fermeture).
     Le taux est donc toujours compris entre 0 et 100 %.
     """
     site = SiteSettings.load()
@@ -260,6 +262,13 @@ def occupancy_rows(filters, now):
     for row in booked_qs:
         booked[(row["teacher_id"], normalize_date(row["week"]))] = row["n"]
 
+    # Créneaux personnels bloquants de tous les professeurs, lus en une seule requête (heures non proposées).
+    personal = availability.blocking_personal_slots(
+        [teacher.pk for teacher in teachers],
+        timeutils.day_bounds(filters.first_day)[0],
+        timeutils.day_bounds(filters.last_day)[1],
+    )
+
     rows = []
     for teacher in teachers:
         free = defaultdict(int)
@@ -270,6 +279,7 @@ def occupancy_rows(filters, now):
             now=LONG_AGO,
             enforce_horizon=False,
             settings=site,
+            personal_blocks=personal.get(teacher.pk, []),
         )
         for day, slots in slots_by_day.items():
             free[timeutils.monday_of(day)] += len(slots)

@@ -10,15 +10,41 @@ Règles :
   remplacement : core/services/priority.py) ; il reste proposé à tous ;
 - avec `include_replaceable`, un créneau prioritaire occupé par UN SEUL rendez-vous pris avec la réponse « Non », et
   encore remplaçable, est aussi proposé, marqué `replaces` (le rendez-vous qu'un élève prioritaire peut remplacer).
-  Sans ce choix (réglage par défaut : rapports, aperçu de l'administration…), seuls les créneaux libres sont rendus.
+  Sans ce choix (réglage par défaut : rapports, aperçu de l'administration…), seuls les créneaux libres sont rendus ;
+- un créneau qui chevauche un créneau personnel « bloquant » (core.models.PersonalSlot) n'est jamais proposé aux
+  familles. Avec `include_personal` (agents seulement : saisie et déplacement d'un rendez-vous), il est rendu quand
+  même, marqué `personal` (les créneaux personnels qui le bloquent) : l'agent est prévenu et confirme son choix.
 """
 
 import datetime as dt
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core import timeutils
-from core.models import AvailabilityException, Booking, SiteSettings, WeeklyAvailability
+from core.models import AvailabilityException, Booking, PersonalSlot, SiteSettings, WeeklyAvailability
 from core.services import priority
+
+
+@dataclass(frozen=True)
+class PersonalBlock:
+    """Créneau personnel bloquant qui chevauche un créneau proposé à un agent (titre et horaires, pour le prévenir)."""
+
+    pk: int
+    title: str
+    starts_at: dt.datetime
+    ends_at: dt.datetime
+
+    @property
+    def period_label(self):
+        """« 14:00 – 15:30 » (heure de Paris)."""
+        return f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)}"
+
+
+def personal_titles(blocks):
+    """Titres des créneaux personnels (PersonalBlock) entre guillemets : « Réunion », ou « A », « B » et « C »."""
+    titles = [f"«\u00a0{block.title}\u00a0»" for block in blocks]
+    if len(titles) <= 1:
+        return "".join(titles)
+    return f"{', '.join(titles[:-1])} et {titles[-1]}"
 
 
 @dataclass(frozen=True)
@@ -33,10 +59,22 @@ class Slot:
     # rendez-vous et dernier instant du remplacement. None pour un créneau libre.
     replaces: int | None = None
     replace_until: dt.datetime | None = None
+    # Créneaux personnels bloquants qui chevauchent ce créneau (PersonalBlock), rendus seulement avec include_personal :
+    # un agent peut y placer un rendez-vous s'il le confirme. Vide pour un créneau ordinaire.
+    personal: tuple = ()
 
     @property
     def is_replaceable(self):
         return self.replaces is not None
+
+    @property
+    def blocked_by_personal(self):
+        return bool(self.personal)
+
+    @property
+    def personal_titles(self):
+        """« Réunion », « Réunion » et « Concert »… : titres des créneaux personnels qui bloquent ce créneau."""
+        return personal_titles(self.personal)
 
     @property
     def priority_someone(self):
@@ -69,6 +107,21 @@ class Slot:
     @property
     def iso(self):
         return self.starts_at.isoformat()
+
+
+def blocking_personal_slots(teacher_ids, range_start, range_end):
+    """Créneaux personnels bloquants qui touchent [range_start, range_end) : {professeur: [(début, fin, bloc), …]}.
+
+    Une seule requête pour tous les professeurs donnés (le rapport « Remplissage » calcule tous les professeurs).
+    """
+    result = {}
+    queryset = PersonalSlot.objects.filter(
+        teacher_id__in=teacher_ids, blocks_bookings=True, starts_at__lt=range_end, ends_at__gt=range_start
+    ).order_by("starts_at", "pk")
+    for item in queryset:
+        block = PersonalBlock(item.pk, item.title, item.starts_at, item.ends_at)
+        result.setdefault(item.teacher_id, []).append((item.starts_at, item.ends_at, block))
+    return result
 
 
 def _overlaps(start, end, other_start, other_end):
@@ -108,13 +161,20 @@ def free_slots_by_day(
     enforce_horizon=True,
     settings=None,
     include_replaceable=False,
+    include_personal=False,
+    personal_blocks=None,
 ):
     """Créneaux libres de first_day à last_day inclus : {date: [Slot, …]}.
 
-    Toutes les données nécessaires sont chargées en trois requêtes. Chaque créneau n'est comparé qu'aux fermetures
-    et aux rendez-vous de SA journée (_by_day) : le temps de calcul suit le nombre de jours, pas son carré.
+    Toutes les données nécessaires sont chargées en quatre requêtes. Chaque créneau n'est comparé qu'aux fermetures,
+    aux créneaux personnels bloquants et aux rendez-vous de SA journée (_by_day) : le temps de calcul suit le nombre
+    de jours, pas son carré.
     `include_replaceable` : ajoute les créneaux prioritaires déjà réservés avec « Non » et encore remplaçables
     (Slot.replaces), à leur place dans la journée.
+    `include_personal` (agents seulement) : garde les créneaux bloqués par un créneau personnel, marqués
+    Slot.personal. Sans ce choix, ils sont retirés comme ceux d'une fermeture (familles, rapports…).
+    `personal_blocks` : créneaux personnels bloquants de CE professeur déjà lus (blocking_personal_slots, une requête
+    pour plusieurs professeurs, rapport « Remplissage ») ; None : ils sont lus ici.
     """
     now = now or timeutils.now()
     duration = duration or teacher.default_duration
@@ -139,6 +199,11 @@ def free_slots_by_day(
         .exclude(pk=exclude_booking_id)
         .values_list("starts_at", "ends_at", "pk", "priority_answer", "status", "anonymized_at")
     )
+    # Créneaux personnels « Bloquer les réservations » : leurs heures ne sont pas proposées aux familles. Une simple
+    # note (non bloquante) ne change rien aux créneaux.
+    if personal_blocks is None:
+        personal_blocks = blocking_personal_slots([teacher.pk], range_start, range_end).get(teacher.pk, [])
+    personal = _by_day(personal_blocks, first_day, last_day)
     closures = _by_day(
         [(e.starts_at, e.ends_at) for e in exceptions if e.kind == AvailabilityException.Kind.CLOSED],
         first_day,
@@ -176,6 +241,7 @@ def free_slots_by_day(
                 ranges.append((max(start, day_start), min(end, day_end)))
 
         day_closures = closures.get(day, ())
+        day_personal = personal.get(day, ())
         day_busy = busy.get(day, ())
         day_priority = priority_openings.get(day, ())
         seen = set()
@@ -195,9 +261,16 @@ def free_slots_by_day(
                         and cursor > now
                         and not any(_overlaps(cursor, candidate_end, s, e) for s, e in day_closures)
                     ):
+                        blocks = tuple(
+                            item[2] for item in day_personal if _overlaps(cursor, candidate_end, item[0], item[1])
+                        )
                         taken = [item for item in day_busy if _overlaps(cursor, candidate_end, item[0], item[1])]
-                        slot = _slot(cursor, candidate_end, day_priority, taken, now, include_replaceable)
+                        slot = None
+                        if include_personal or not blocks:
+                            slot = _slot(cursor, candidate_end, day_priority, taken, now, include_replaceable)
                         if slot is not None:
+                            if blocks:
+                                slot = replace(slot, personal=blocks)
                             seen.add(cursor)
                             slots.append(slot)
                     cursor = candidate_end

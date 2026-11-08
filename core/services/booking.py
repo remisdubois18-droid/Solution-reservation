@@ -80,6 +80,22 @@ class PendingCannotReplace(ReplacementRefused):
     )
 
 
+class PersonalSlotConflict(SlotUnavailable):
+    """Un agent place un rendez-vous sur un créneau bloqué par un créneau personnel, sans l'avoir confirmé.
+
+    Rien n'est enregistré : la page de l'agent le prévient (titres et horaires dans `blocks`) et lui propose de
+    confirmer (allow_personal=True). Sous-classe de SlotUnavailable : un appelant qui ne la distingue pas propose
+    simplement d'autres créneaux. Une famille ne voit jamais ces créneaux (core/services/availability.py).
+    """
+
+    code = "personal_slot"
+    message = "Ce créneau est bloqué dans l'agenda par un créneau personnel."
+
+    def __init__(self, blocks, message=None):
+        super().__init__(message)
+        self.blocks = blocks
+
+
 class PriorityAnswerRequired(BookingError):
     """Créneau prioritaire réservé par une famille sans réponse à la question (formulaire modifié ou ancien)."""
 
@@ -369,6 +385,7 @@ def create_booking(
     now=None,
     email_verified=False,
     priority_answer=None,
+    allow_personal=False,
 ):
     """Réserve un créneau. Renvoie (booking, created).
 
@@ -381,6 +398,8 @@ def create_booking(
     accepté ; le rendez-vous « Non » est alors annulé et remplacé dans la même transaction (sous le verrou du
     professeur, puis celui de ce rendez-vous). Si la confirmation par e-mail est exigée, rien n'est retiré à la première
     famille : une demande prioritaire (statut CLAIM, sans occuper le créneau) attend la confirmation (confirm_claim).
+    Créneau bloqué par un créneau personnel : jamais pour une famille (il ne lui est pas proposé : SlotUnavailable) ;
+    un agent y place le rendez-vous seulement avec `allow_personal` (sinon PersonalSlotConflict, rien n'est créé).
     """
     now = now or timeutils.now()
     actor = actor or Actor.family()
@@ -396,9 +415,14 @@ def create_booking(
             teacher = Teacher.objects.select_for_update().filter(pk=teacher_id, active=True).first()
             if teacher is None:
                 raise SlotUnavailable("Ce professeur ne propose plus de rendez-vous en ligne.")
-            slot = availability.find_slot(teacher, starts_at, now=now, settings=settings, include_replaceable=True)
+            by_staff = actor.type == BookingEvent.ActorType.STAFF
+            slot = availability.find_slot(
+                teacher, starts_at, now=now, settings=settings, include_replaceable=True, include_personal=by_staff
+            )
             if slot is None:
                 raise SlotUnavailable()
+            if slot.personal and not allow_personal:
+                raise PersonalSlotConflict(slot.personal)
             answer = _checked_answer(slot, priority_answer, actor.type == BookingEvent.ActorType.FAMILY)
             old = None
             if slot.replaces is not None:
@@ -471,7 +495,15 @@ def create_booking(
 
 
 def move_booking(
-    *, booking_id, new_starts_at, expected_version, actor, new_teacher_id=None, now=None, priority_answer=None
+    *,
+    booking_id,
+    new_starts_at,
+    expected_version,
+    actor,
+    new_teacher_id=None,
+    now=None,
+    priority_answer=None,
+    allow_personal=False,
 ):
     """Déplace un rendez-vous vers un créneau libre, en conservant sa durée.
 
@@ -479,7 +511,8 @@ def move_booking(
     laisser vide (None garde la réponse déjà donnée si le rendez-vous était sur un créneau prioritaire). Créneau
     prioritaire déjà réservé avec « Non » et encore remplaçable : seul « yes » est accepté, et le rendez-vous « Non »
     est annulé et remplacé dans la même transaction. Une réservation en attente de confirmation (déplacée par un
-    agent) ne remplace jamais personne : PendingCannotReplace.
+    agent) ne remplace jamais personne : PendingCannotReplace. Créneau bloqué par un créneau personnel : jamais pour
+    la famille ; un agent seulement avec `allow_personal` (sinon PersonalSlotConflict, rien n'est modifié).
     """
     now = now or timeutils.now()
     by_family = actor.type == BookingEvent.ActorType.FAMILY
@@ -519,9 +552,12 @@ def move_booking(
                 exclude_booking_id=booking.pk,
                 enforce_horizon=by_family,
                 include_replaceable=True,
+                include_personal=not by_family,
             )
             if slot is None:
                 raise SlotUnavailable()
+            if slot.personal and not allow_personal:
+                raise PersonalSlotConflict(slot.personal)
             if slot.priority and priority_answer is None and not by_family and booking.priority_reason:
                 answer = booking.priority_answer  # agent : la réponse déjà donnée est gardée
             else:

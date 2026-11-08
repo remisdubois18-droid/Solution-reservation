@@ -15,7 +15,8 @@ Fichier JSON unique (UTF-8) :
       "settings": {…},
       "teachers": […], "instruments": […], "classes": […], "staff_accounts": […],
       "weekly_availabilities": […], "availability_exceptions": […],
-      "bookings": […], "booking_events": […], "saved_reports": […]
+      "bookings": […], "booking_events": […], "saved_reports": […],
+      "personal_slots": […]
     }
 
 - les dates et heures sont en ISO 8601 avec décalage horaire (heure de Paris) ;
@@ -57,6 +58,7 @@ from core.models import (
     Booking,
     BookingEvent,
     Instrument,
+    PersonalSlot,
     SavedReport,
     SchoolClass,
     SiteSettings,
@@ -188,6 +190,21 @@ REPORT_FIELDS = [
     ("created_at", "created_at", "Créé le"),
     ("updated_at", "updated_at", "Modifié le"),
 ]
+# Créneaux personnels de l'agenda des agents (core.models.PersonalSlot) : liste ajoutée à la fin (format inchangé).
+# Titre et note sont des textes libres d'un agent. Le nom de l'auteur n'est exporté que si son compte a été supprimé.
+PERSONAL_SLOT_FIELDS = [
+    ("id", "id", "Identifiant"),
+    ("teacher_id", "teacher_id", "Professeur"),
+    ("starts_at", "starts_at", "Début"),
+    ("ends_at", "ends_at", "Fin"),
+    ("title", "title", "Titre"),
+    ("note", "note", "Note"),
+    ("blocks_bookings", "blocks_bookings", "Bloque les réservations"),
+    ("created_by_id", "created_by_id", "Ajouté par (compte)"),
+    ("created_by_name", "created_by_name", "Ajouté par (nom, si le compte a été supprimé)"),
+    ("created_at", "created_at", "Ajouté le"),
+    ("updated_at", "updated_at", "Modifié le"),
+]
 SETTINGS_FIELDS = [
     "organization_name",
     "service_name",
@@ -234,6 +251,7 @@ CSV_FILES = [
     ("rendez-vous", "bookings"),
     ("historique", "booking_events"),
     ("rapports-enregistres", "saved_reports"),
+    ("creneaux-personnels", "personal_slots"),
 ]
 
 CSV_FILES_BY_KEY = [(key, filename) for filename, key in CSV_FILES]
@@ -248,6 +266,7 @@ LABELS = {
     "bookings": BOOKING_FIELDS,
     "booking_events": EVENT_FIELDS,
     "saved_reports": REPORT_FIELDS,
+    "personal_slots": PERSONAL_SLOT_FIELDS,
 }
 
 README_TEXT = (
@@ -266,6 +285,8 @@ README_TEXT = (
     "supprimé depuis. Dans l'historique, le nom de l'auteur reste dans la colonne «\u00a0Nom de l'auteur\u00a0».\r\n"
     "Classe\u00a0: elle n'est plus demandée lors de la réservation. La colonne «\u00a0Classe (n'est plus demandée)"
     "\u00a0» de rendez-vous.csv et le fichier classes.csv gardent les valeurs saisies pour les anciens rendez-vous.\r\n"
+    "Créneaux personnels de l'agenda (creneaux-personnels.csv)\u00a0: vus seulement des agents, jamais des familles. "
+    "Le titre et la note sont des textes libres saisis par un agent.\r\n"
 )
 
 
@@ -317,6 +338,7 @@ SECTIONS = [
     ("bookings", Booking, BOOKING_FIELDS),
     ("booking_events", BookingEvent, EVENT_FIELDS),
     ("saved_reports", SavedReport, REPORT_FIELDS),
+    ("personal_slots", PersonalSlot, PERSONAL_SLOT_FIELDS),
 ]
 
 

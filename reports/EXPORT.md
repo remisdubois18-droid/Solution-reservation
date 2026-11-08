@@ -29,7 +29,8 @@ dossier le signale, pour qu'il soit supprimé (il contient des données personne
 Exporté : paramètres du service, professeurs, liste des instruments (avec la colonne « retiré de la liste »), ancienne
 liste des classes (la classe n'est plus demandée ; colonne « Classe (n'est plus demandée) » des rendez-vous), comptes des agents (nom, e-mail,
 rôle, habilitations, périmètre, mode de connexion), horaires hebdomadaires, ouvertures et fermetures, **rendez-vous
-avec noms des élèves et coordonnées**, historique des rendez-vous, rapports enregistrés.
+avec noms des élèves et coordonnées**, historique des rendez-vous, rapports enregistrés, créneaux personnels de
+l'agenda (titre, note, horaires, blocage des réservations ; vus seulement des agents, jamais des familles).
 
 **Jamais exporté** : mots de passe (même hachés), secrets de double authentification, compteurs de verrouillage,
 jetons et empreintes des liens personnels des familles, clés d'idempotence, file d'e-mails (leur texte contient des
@@ -68,7 +69,9 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
   "bookings": [{"id": 1, "reference": "K7M2XQ4P", "teacher_id": 1, "starts_at": "...", "status": "attended",
                 "student_last_name": "...", "email": "...", "phone": "...", "...": "..."}],
   "booking_events": [{"id": 1, "booking_id": 1, "at": "...", "action": "created", "changes": {}, "...": "..."}],
-  "saved_reports": [{"id": 1, "name": "...", "owner_id": 1, "shared": false, "config": {}}]
+  "saved_reports": [{"id": 1, "name": "...", "owner_id": 1, "shared": false, "config": {}}],
+  "personal_slots": [{"id": 1, "teacher_id": 1, "starts_at": "...", "ends_at": "...", "title": "Réunion",
+                      "note": "", "blocks_bookings": true, "created_by_id": 2, "...": "..."}]
 }
 ```
 
@@ -83,6 +86,8 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
 | `booking_events[].action` | `created`, `updated`, `moved`, `cancelled`, `attendance`, `link_revoked`, `link_sent`, `anonymized`, `confirmed` (confirmation par la famille), `expired` (annulation faute de confirmation), `confirm_sent` (nouvel envoi de la demande de confirmation) |
 | `availability_exceptions[].kind` | `open` (ouverture ponctuelle), `closed` (fermeture) |
 | `weekly_availabilities[].weekday` | 0 = lundi … 6 = dimanche |
+| `personal_slots[].blocks_bookings` | `true` : ces heures ne sont pas proposées aux familles ; `false` : simple note dans l'agenda |
+| `personal_slots[].created_by_id`, `created_by_name` | compte de l'agent qui a ajouté le créneau ; s'il a été supprimé depuis, identifiant vide et nom gardé |
 | `staff_accounts[].role` | `reader`, `professor`, `manager`, `admin` |
 | `staff_accounts[].contacts_scope` | `none`, `own`, `all` |
 | `staff_accounts[].auth_source` | `local` (compte local : mot de passe propre à l'application), `ldap` (annuaire de la collectivité : le mot de passe est vérifié par l'annuaire, l'application n'en a aucun) |
@@ -98,7 +103,7 @@ exporté : après une reprise des données, il faut le relier de nouveau à l'an
 Une archive ZIP `rendevo-export-complet_<date-heure>_csv.zip` (page web) ou plusieurs fichiers
 `rendevo-export-<date-heure>-<nom>.csv` (ligne de commande), un fichier par type d'élément :
 `professeurs`, `instruments`, `classes`, `comptes-agents`, `horaires-hebdomadaires`, `ouvertures-et-fermetures`,
-`rendez-vous`, `historique`, `rapports-enregistres`, `parametres`, plus un fichier `LISEZMOI`.
+`rendez-vous`, `historique`, `rapports-enregistres`, `creneaux-personnels`, `parametres`, plus un fichier `LISEZMOI`.
 
 - UTF-8 **avec BOM**, séparateur **point-virgule**, fin de ligne `CRLF`, première ligne = en-têtes en français ;
 - dates `JJ/MM/AAAA HH:MM` (heure de Paris), heures `HH:MM`, booléens `oui` / `non` ;

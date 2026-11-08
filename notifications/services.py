@@ -46,6 +46,7 @@ from core.models import (
     Instrument,
     OutboundEmail,
     PersonalLink,
+    PersonalSlot,
     RateLimitBucket,
     SchoolClass,
     SecurityEvent,
@@ -849,6 +850,7 @@ class PurgeReport:
     old_emails: int = 0  # anciens e-mails de la file supprimés
     access_logs: int = 0  # entrées du journal des consultations supprimées (core/access_log.py)
     blocked_addresses: int = 0  # adresses de la liste de blocage retirées après leur durée de conservation
+    personal_slots: int = 0  # créneaux personnels de l'agenda supprimés (terminés depuis la durée de conservation)
     references: list = field(default_factory=list)  # références des rendez-vous anonymisés (option --verbose)
     # Effacement à la demande seulement (erase_personal_data) :
     cancelled: int = 0  # rendez-vous à venir annulés avant l'anonymisation
@@ -872,6 +874,7 @@ class PurgeReport:
             "old_emails": self.old_emails,
             "access_logs": self.access_logs,
             "blocked_addresses": self.blocked_addresses,
+            "personal_slots": self.personal_slots,
         }
 
 
@@ -933,6 +936,7 @@ def purge_old_data(*, dry_run=False, now=None):
     - Les rendez-vous terminés depuis plus de `retention_months` mois sont ANONYMISÉS, pas supprimés : on
       garde l'instrument, la classe, le statut et les dates pour les statistiques, mais plus aucune
       donnée qui identifie l'élève ou sa famille.
+    - Les créneaux personnels de l'agenda terminés depuis plus de `retention_months` mois sont SUPPRIMÉS.
     - Le journal de sécurité est supprimé après `log_retention_months` mois.
     - Les compteurs de limitation de débit, les défis anti-robot expirés et les anciens e-mails de la file
       sont supprimés.
@@ -950,6 +954,7 @@ def purge_old_data(*, dry_run=False, now=None):
         with dry_run_guard(dry_run):
             _anonymize_old_bookings(report, now, site.retention_months)
             _anonymize_unconfirmed_bookings(report, now, site.retention_months)
+            _delete_old_personal_slots(report, now, site.retention_months)
             _delete_old_logs(report, now, site)
         if not dry_run:
             # Sessions expirées : identifiants de session, secrets d'activation de double authentification abandonnés.
@@ -975,6 +980,16 @@ def _anonymize_old_bookings(report, now, retention_months):
             if booking is None:  # déjà anonymisé par une exécution concurrente
                 continue
             _anonymize_booking(booking, report, now, retention_months)
+
+
+def _delete_old_personal_slots(report, now, retention_months):
+    """Créneaux personnels de l'agenda terminés depuis plus de `retention_months` mois : supprimés.
+
+    Même durée que les rendez-vous anciens (anonymisés au même seuil) : leur titre et leur note sont des textes libres
+    d'un agent, qui peuvent citer une personne (« Rendez-vous avec la maman de Léa »). Rien n'en est gardé pour les
+    statistiques : ils ne comptent dans aucun rapport.
+    """
+    report.personal_slots = PersonalSlot.objects.filter(ends_at__lt=months_before(now, retention_months)).delete()[0]
 
 
 def _anonymize_unconfirmed_bookings(report, now, retention_months):

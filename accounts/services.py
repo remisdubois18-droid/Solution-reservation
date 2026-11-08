@@ -55,6 +55,7 @@ from core.models import (
     BulkCancellation,
     DataAccessLog,
     OutboundEmail,
+    PersonalSlot,
     SecurityEvent,
     SiteSettings,
     StaffUser,
@@ -352,6 +353,7 @@ KEPT_NAMES = [
     (DataAccessLog, "user", "user_name", "user_email"),
     (BulkCancellation, "created_by", "created_by_name", None),
     (BlockedEmail, "created_by", "created_by_name", None),
+    (PersonalSlot, "created_by", "created_by_name", None),
 ]
 # Liens vers un compte dont le nom est déjà gardé autrement, ou qui ne sont jamais affichés. Tout nouveau lien vers
 # StaffUser va dans KEPT_NAMES ou ici (accounts/tests/test_suppression_compte.py le vérifie).

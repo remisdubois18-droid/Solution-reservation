@@ -14,7 +14,10 @@ from notifications.management.base import NotificationCommand
 
 
 class Command(NotificationCommand):
-    help = "Anonymise les anciens rendez-vous et supprime les journaux et files périmés."
+    help = (
+        "Anonymise les anciens rendez-vous, supprime les anciens créneaux personnels de l'agenda et les journaux et "
+        "files périmés."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -39,6 +42,7 @@ class Command(NotificationCommand):
         self.say(f"  historique expurgé : {report.events} ligne(s)")
         self.say(f"  liens personnels supprimés : {report.links}")
         self.say(f"  e-mails liés supprimés : {report.family_emails}")
+        self.say(f"Créneaux personnels de l'agenda : {report.personal_slots} supprimé(s)")
         self.say(f"Journal de sécurité : {report.security_events} entrée(s) supprimée(s)")
         self.say(f"Journal des consultations : {report.access_logs} entrée(s) supprimée(s)")
         self.say(f"Liste de blocage : {report.blocked_addresses} adresse(s) retirée(s)")

@@ -410,6 +410,54 @@ class AvailabilityException(models.Model):
         verbose_name = "ouverture ou fermeture"
 
 
+class PersonalSlot(models.Model):
+    """Créneau personnel d'un agenda : réunion, concert, répétition, simple note…
+
+    - Vu SEULEMENT par les agents qui voient l'agenda de ce professeur (core.permissions.visible_teacher_ids) ; jamais
+      par les familles (pages publiques, version intégrée, lien personnel, e-mails, exports qui leur sont remis).
+    - Ajouté, modifié et supprimé par un agent qui gère cet agenda (managed_teacher_ids) : core/services/personal.py
+      (écritures, sous le verrou du professeur) et staff/personnels.py (pages, ouvertes depuis l'agenda).
+    - « Bloquer les réservations » (coché par défaut) : ses heures ne sont plus proposées aux familles
+      (core/services/availability.py). Un agent qui place quand même un rendez-vous dessus le confirme
+      (core.services.booking.PersonalSlotConflict). Les rendez-vous déjà pris ne sont JAMAIS annulés : l'agent qui
+      ajoute le créneau en est seulement prévenu. Non bloquant : une simple note dans l'agenda.
+    - Titre et note sont des textes libres d'un agent (ils peuvent citer une personne) : le créneau est supprimé par la
+      purge quand il est terminé depuis plus de SiteSettings.retention_months mois, comme les rendez-vous anciens sont
+      anonymisés (notifications.services.purge_old_data). Il figure dans l'export complet de l'administrateur.
+    """
+
+    teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="personal_slots")
+    starts_at = models.DateTimeField("début")
+    ends_at = models.DateTimeField("fin")
+    title = models.CharField("titre", max_length=80)
+    note = models.CharField("note", max_length=500, blank=True, default="", db_default="")
+    blocks_bookings = models.BooleanField("bloque les réservations", default=True, db_default=True)
+    created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Nom de l'auteur recopié si son compte est supprimé (accounts.services.keep_names_of_deleted_account).
+    created_by_name = kept_name_field("ajouté par (compte supprimé)")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["starts_at", "pk"]
+        indexes = [models.Index(fields=["teacher", "starts_at"])]
+        constraints = [
+            models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="personal_slot_end_after_start"),
+        ]
+        verbose_name = "créneau personnel"
+        verbose_name_plural = "créneaux personnels"
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def created_by_label(self):
+        """Auteur affiché : son nom, « Prénom Nom (compte supprimé) », ou "" (inconnu)."""
+        if self.created_by is not None:
+            return self.created_by.full_name or self.created_by.email
+        return deleted_account_label(self.created_by_name) if self.created_by_name else ""
+
+
 # ---------------------------------------------------------------------------
 # Réservations
 # ---------------------------------------------------------------------------

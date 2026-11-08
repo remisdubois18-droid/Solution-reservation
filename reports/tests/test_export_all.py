@@ -141,7 +141,7 @@ class JsonTests(ExportTestCase):
             set(data),
             {"format", "format_version", "exported_at", "exported_by", "timezone", "contains_personal_data", "counts",
              "settings", "teachers", "instruments", "classes", "staff_accounts", "weekly_availabilities",
-             "availability_exceptions", "bookings", "booking_events", "saved_reports"},
+             "availability_exceptions", "bookings", "booking_events", "saved_reports", "personal_slots"},
         )
         self.assertEqual(data["counts"]["bookings"], 12)
         self.assertEqual(len(data["bookings"]), 12)
@@ -232,7 +232,7 @@ class CsvZipTests(ExportTestCase):
             set(archive.namelist()),
             {"LISEZMOI.txt", "professeurs.csv", "instruments.csv", "classes.csv", "comptes-agents.csv",
              "horaires-hebdomadaires.csv", "ouvertures-et-fermetures.csv", "rendez-vous.csv", "historique.csv",
-             "rapports-enregistres.csv", "parametres.csv"},
+             "rapports-enregistres.csv", "creneaux-personnels.csv", "parametres.csv"},
         )
 
     def test_rendez_vous_csv(self):

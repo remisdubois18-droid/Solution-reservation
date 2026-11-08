@@ -161,6 +161,11 @@ EVENT_LABELS = {
     "staff_booking_attendance": "Présence notée par un agent",
     "staff_link_revoked": "Lien personnel d'une famille révoqué par un agent",
     "staff_notifications_updated": "Notifications d'un professeur modifiées (par lui-même)",
+    # Créneaux personnels de l'agenda (staff/personnels.py, core/services/personal.py)
+    "staff_personal_slot_added": "Créneau personnel ajouté dans un agenda",
+    "staff_personal_slot_updated": "Créneau personnel modifié",
+    "staff_personal_slot_deleted": "Créneau personnel supprimé",
+    "staff_personal_slot_refused": "Accès refusé à un créneau personnel (hors de ses agendas)",
     "availability_refused": "Accès refusé aux disponibilités",
     "availability_rate_limited": "Disponibilités : trop de modifications en peu de temps",
     "availability_duration_changed": "Durée des rendez-vous d'un professeur modifiée",
@@ -196,6 +201,7 @@ EVENT_DETAIL_LABELS = {
         "old_emails": "Anciens e-mails de la file supprimés",
         "access_logs": "Entrées du journal des consultations supprimées",
         "blocked_addresses": "Adresses retirées de la liste de blocage",
+        "personal_slots": "Créneaux personnels de l'agenda supprimés",
     },
     "mail_queue_neutralized": {"count": "E-mails annulés"},
     # Plages hebdomadaires : « rule » est le numéro de la plage (ailleurs, une règle de la liste de blocage).
@@ -217,13 +223,19 @@ BOOKING_FIELD_LABELS = {
     "email": "adresse e-mail",
     "phone": "téléphone",
     "priority_answer": "réponse à la question du créneau prioritaire",
+    # Créneau personnel (staff_personal_slot_updated) : le titre et la note eux-mêmes ne sont jamais au journal.
+    "title": "titre",
+    "note": "note",
+    "starts_at": "début",
+    "ends_at": "fin",
+    "blocks_bookings": "blocage des réservations",
 }
 
 # Ordre d'affichage des sous-clés d'une valeur composée (le journal, en base, ne garde pas l'ordre d'écriture) :
 # début avant fin, jour avant les heures, réglages prioritaires à la fin. Les autres sous-clés suivent, dans leur ordre.
 NESTED_ORDER = (
     "weekday", "start", "end", "valid_from", "valid_until",
-    "starts_at", "ends_at", "priority", "priority_reason", "replace_hours",
+    "starts_at", "ends_at", "priority", "priority_reason", "replace_hours", "blocks_bookings",
 )
 
 # Détails affichés dans cet ordre, quel que soit l'ordre relu en base (le reste de l'ordre ne change pas).
@@ -351,6 +363,11 @@ DETAIL_LABELS = {
     "families_notified": "Familles prévenues d'une date limite repoussée",
     "replaced": "Rendez-vous remplacé (identifiant)",
     "claim": "Demande prioritaire à confirmer par la famille",
+    # Créneaux personnels de l'agenda
+    "personal_slot": "Créneau personnel n°",
+    "blocks_bookings": "Bloque les réservations",
+    "bookings_under": "Rendez-vous déjà pris sur ce créneau, laissés en place",
+    "over_personal_slot": "Placé sur un créneau personnel qui bloque les réservations",
     # Suppression définitive d'un compte
     "saved_reports": "Rapports enregistrés supprimés",
     "notification_email_removed": "Adresse de notification du professeur retirée de sa fiche",
@@ -370,6 +387,9 @@ DETAIL_VALUE_LABELS = {
         "attendance": "présence",
         "link": "lien personnel de la famille",
         "notifications": "réglage des notifications d'un professeur",
+        "personal_slot_add": "ajout d'un créneau personnel",
+        "personal_slot_edit": "modification d'un créneau personnel",
+        "personal_slot_delete": "suppression d'un créneau personnel",
     },
     "reason": {
         "unknown_account": "aucun compte avec cette adresse",

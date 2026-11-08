@@ -39,6 +39,7 @@ from core.instruments import add_default_instruments
 from core.models import (
     Booking,
     Instrument,
+    PersonalSlot,
     SiteSettings,
     StaffUser,
     Teacher,
@@ -165,6 +166,7 @@ class Command(BaseCommand):
                 user.save()
                 changed.append(email)
         self._demo_bookings(teachers)
+        self._demo_personal_slots(teachers)
         self.stdout.write(self.style.SUCCESS("Données de démonstration prêtes."))
         emails = ", ".join(account[0] for account in ACCOUNTS)
         self.stdout.write(f"Comptes : {emails}")
@@ -256,6 +258,27 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS(message))
         else:
             self.stdout.write("Aucun compte de démonstration à supprimer.")
+
+    def _demo_personal_slots(self, teachers):
+        """Deux créneaux personnels d'exemple (vus des agents seulement) : une réunion qui bloque les réservations et
+        une simple note, sur les prochains jours où le premier professeur a des créneaux libres."""
+        if PersonalSlot.objects.exists() or not teachers:
+            return
+        teacher = next(iter(teachers.values()))
+        today = timeutils.local_today()
+        examples = [("Réunion pédagogique", "", True), ("Prévoir la salle 12", "Pupitres et métronome.", False)]
+        for offset in range(1, 21):
+            if not examples:
+                break
+            slots = availability.free_slots(teacher, today + dt.timedelta(days=offset))
+            if len(slots) < 3:
+                continue
+            title, note, blocks = examples.pop(0)
+            start = slots[1].starts_at
+            PersonalSlot.objects.create(
+                teacher=teacher, starts_at=start, ends_at=start + dt.timedelta(hours=1), title=title, note=note,
+                blocks_bookings=blocks,
+            )
 
     def _demo_bookings(self, teachers):
         if Booking.objects.exists():
