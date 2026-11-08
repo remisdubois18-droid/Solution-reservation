@@ -7,7 +7,7 @@
   {% if conflict %}
     {% with kept=conflict_counts.kept_count claims=conflict_counts.claim_count %}
     <section class="panel panel-padded personal-conflict mb12" aria-labelledby="conflict-title" tabindex="-1" data-focus-on-load>
-      <h2 id="conflict-title">{% icon "info" %} {% if kept %}Des rendez-vous sont déjà pris sur ces heures{% elif claims == 1 %}Une demande prioritaire attend sa confirmation sur ces heures{% else %}Des demandes prioritaires attendent leur confirmation sur ces heures{% endif %}</h2>
+      <h2 id="conflict-title">{% icon "info" %} {% if kept == 1 %}Un rendez-vous est déjà pris{% elif kept %}Des rendez-vous sont déjà pris{% endif %}{% if kept and claims %} et {% endif %}{% if claims == 1 %}{% if kept %}une{% else %}Une{% endif %} demande prioritaire attend sa confirmation{% elif claims %}{% if kept %}des{% else %}Des{% endif %} demandes prioritaires attendent leur confirmation{% endif %} sur ces heures</h2>
       {% if conflict_changed %}<p><strong>La liste a changé depuis votre confirmation</strong> (rendez-vous pris entre-temps, ou heures modifiées)&nbsp;: vérifiez-la de nouveau avant de confirmer.</p>{% endif %}
       <ul>
         {% for item in conflict %}<li>{{ item.period|capfirst_fr }} · {{ item.student_name }} ({{ item.status|lower }})</li>{% endfor %}

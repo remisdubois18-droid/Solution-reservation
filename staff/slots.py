@@ -63,10 +63,13 @@ class SlotPicker:
 
     @property
     def free_priority_slot(self):
-        """Premier créneau prioritaire LIBRE du jour choisi, ou None (légende « Prioritaire »)."""
-        return next(
-            (slot for slot in self.slots if slot.priority and not slot.is_replaceable and not slot.personal), None
-        )
+        """Premier créneau prioritaire LIBRE du jour choisi (pas déjà réservé), ou None (légende « Prioritaire »).
+
+        Un créneau prioritaire bloqué par un créneau personnel compte aussi : il est proposé à l'agent (avec
+        confirmation), porte les deux mentions « Personnel » et « Prioritaire », et la question posée plus bas le
+        concerne. Sans lui, la question s'affichait sans aucun créneau marqué « Prioritaire » ni légende.
+        """
+        return next((slot for slot in self.slots if slot.priority and not slot.is_replaceable), None)
 
     @property
     def replaceable_slot(self):

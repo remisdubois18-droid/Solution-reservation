@@ -1,0 +1,30 @@
+{% extends "staff/base.html" %}
+{% comment %}
+Page 404 d'un créneau personnel introuvable : supprimé entre-temps par un autre agent, ou dans un agenda que l'agent
+ne voit pas. Même texte dans les deux cas (l'existence du créneau n'est pas révélée). Variables : typed (saisie
+envoyée avec le formulaire de modification, ou None), deleting (envoi du bouton « Supprimer »), can_add, back_url,
+back_label.
+{% endcomment %}
+{% block title %}Créneau personnel introuvable{% endblock %}
+{% block staff_title %}Créneau personnel introuvable{% endblock %}
+{% block staff_content %}
+  <section class="panel panel-padded message-page" aria-labelledby="gone-title">
+    <h2 id="gone-title">Ce créneau n'est plus disponible</h2>
+    <p>Ce créneau personnel n'existe plus (il a peut-être été supprimé entre-temps) ou ne fait pas partie des agendas que vous pouvez consulter.</p>
+    {% if deleting %}<p>S'il a été supprimé entre-temps, vous n'avez plus rien à faire.</p>{% endif %}
+    {% if typed %}
+      <p>Vos modifications n'ont pas été enregistrées. Voici ce que vous aviez saisi{% if can_add %}, pour ajouter de nouveau le créneau si besoin (la date et les heures sont reprises, recopiez le titre et la note){% endif %}&nbsp;:</p>
+      <dl class="summary-list">
+        {% if typed.title %}<div><dt>Titre</dt><dd>{{ typed.title }}</dd></div>{% endif %}
+        {% if typed.day %}<div><dt>Date</dt><dd>{{ typed.day|local_day|capfirst_fr }}</dd></div>{% endif %}
+        {% if typed.hours %}<div><dt>Horaire</dt><dd>{{ typed.hours }}</dd></div>{% endif %}
+        <div><dt>Bloquer les réservations</dt><dd>{% if typed.blocks %}Oui{% else %}Non (simple note){% endif %}</dd></div>
+        {% if typed.note %}<div><dt>Note</dt><dd class="personal-note">{{ typed.note|linebreaksbr }}</dd></div>{% endif %}
+      </dl>
+    {% endif %}
+    <div class="button-row mt20">
+      <a class="button secondary" href="{{ back_url }}">{% icon "left" %} {{ back_label }}</a>
+      {% if can_add %}<a class="button" href="{% url 'staff:personal_slot_add' %}?{{ typed.add_query }}">{% icon "plus" %} Ajouter un créneau personnel</a>{% endif %}
+    </div>
+  </section>
+{% endblock %}

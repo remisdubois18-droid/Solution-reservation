@@ -332,7 +332,10 @@ class BookingCreateForm(StudentForm):
     """Saisie d'un rendez-vous par un agent : élève + professeur + créneau choisis."""
 
     prof = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
-    creneau = forms.CharField(max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."})
+    # Libellé lu dans le résumé des erreurs (« Créneau : Choisissez… ») ; les boutons radio ont leurs propres libellés.
+    creneau = forms.CharField(
+        label="Créneau", max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."}
+    )
 
     def clean_creneau(self):
         starts_at = timeutils.parse_iso_datetime(self.cleaned_data["creneau"])
@@ -345,7 +348,10 @@ class MoveForm(ErrorSummaryMixin, VersionedForm):
     """Déplacement : professeur d'arrivée, créneau choisi, version affichée ; réponse si le créneau est prioritaire."""
 
     prof = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
-    creneau = forms.CharField(max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."})
+    # Libellé lu dans le résumé des erreurs (« Créneau : Choisissez… ») ; les boutons radio ont leurs propres libellés.
+    creneau = forms.CharField(
+        label="Créneau", max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."}
+    )
     priority_answer = priority_answer_field()
 
     def priority_answer_value(self):

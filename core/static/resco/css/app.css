@@ -2891,6 +2891,16 @@ dialog::backdrop {
   font-size:.9375rem;
   color:var(--red);
 }
+/* Chaque lien du résumé mène au champ en erreur : une cible d'au moins 24 px de haut, espacée de la suivante, même
+   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). */
+.error-summary li a {
+  display:inline-block;
+  min-height:24px;
+  padding:3px 0;
+}
+.error-summary li + li {
+  margin-top:4px;
+}
 .honeypot {
   position:absolute !important;
   left:-10000px;
@@ -3037,7 +3047,8 @@ li a:not(.button):not(.text-button):not(.slot-button) {
    réservations (tableau .print-without-contacts), les coordonnées des familles ne s'impriment pas (elles ne doivent
    pas être gardées sur papier) : une ligne le dit. Les autres tableaux s'impriment avec toutes leurs colonnes. L'agenda
    s'imprime sous forme de liste par jour (jours vides retirés), avec une case « Présent » à cocher à la main : une
-   feuille d'émargement sans aucune coordonnée. La présence se note ensuite dans l'application. */
+   feuille d'émargement sans aucune coordonnée. La présence se note ensuite dans l'application. Ce qui n'a de sens qu'à
+   l'écran (classe .screen-only, par exemple le nombre de créneaux qui ne sont pas imprimés) disparaît de la feuille. */
 .print-only {
   display:none;
 }
@@ -3068,6 +3079,7 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   .print-without-contacts .contact-cell,
   .print-without-contacts .contact-col,
   .form-note,
+  .screen-only,
   dialog {
     display:none !important;
   }

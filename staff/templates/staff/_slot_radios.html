@@ -5,7 +5,8 @@ Chaque créneau porte dans data-priority-note la phrase qui dit ce que la répon
 remplacement d'un « Non » comprise) : staff/staff.js la recopie sous la question quand l'agent coche le créneau.
 La légende « Prioritaire » n'est écrite que s'il y a un créneau prioritaire libre, et la phrase « Déjà réservé » que
 s'il y a un tel créneau ce jour-là. Un créneau bloqué par un créneau personnel (agents seulement) porte la mention
-« Personnel » et son titre ; la case de confirmation est dans le formulaire (staff/_personal_confirm.html).
+« Personnel » et son titre ; la case de confirmation est dans le formulaire (staff/_personal_confirm.html). S'il est
+aussi prioritaire (ou « Déjà réservé »), il porte les DEUX mentions : la question posée plus bas le concerne aussi.
 {% endcomment %}
 <fieldset class="slot-fieldset">
   <legend>Créneaux libres le {{ picker.selected_day|local_day }} <span class="subtle">(durée&nbsp;: {{ duration }}&nbsp;minutes)</span></legend>
@@ -25,7 +26,7 @@ s'il y a un tel créneau ce jour-là. Un créneau bloqué par un créneau person
         <li>
           <label class="slot-choice">
             <input class="slot-radio sr-only" type="radio" name="creneau" value="{{ slot.iso }}"{% if forloop.first %} id="id_creneau"{% endif %}{% if slot.iso == chosen_slot %} checked{% endif %} data-priority-note="{{ entry.note }}" required>
-            <span class="slot-button{% if slot.personal %} slot-personal{% elif slot.is_replaceable %} slot-replaceable{% elif slot.priority %} slot-priority{% endif %}"><span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}</span>{% if slot.personal %}<span class="slot-flag">{% icon "lock" %}Personnel</span>{% elif slot.is_replaceable %}<span class="slot-flag">Déjà réservé («&nbsp;Non&nbsp;»)</span>{% elif slot.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}<span class="sr-only">, {{ picker.selected_day|local_day }}{% if slot.personal %}, bloqué par le créneau personnel {{ slot.personal_titles }}&nbsp;: confirmation demandée{% endif %}{% if slot.is_replaceable %}, créneau prioritaire déjà réservé avec la réponse «&nbsp;Non&nbsp;»&nbsp;: un élève prioritaire peut prendre sa place jusqu'au {{ slot.replace_until|local_day }} à {{ slot.replace_until|local_time }}{% elif slot.priority %}, créneau prioritaire{% endif %}</span></span>
+            <span class="slot-button{% if slot.personal %} slot-personal{% elif slot.is_replaceable %} slot-replaceable{% elif slot.priority %} slot-priority{% endif %}"><span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}</span>{% if slot.personal %}<span class="slot-flag">{% icon "lock" %}Personnel</span>{% endif %}{% if slot.is_replaceable %}<span class="slot-flag">Déjà réservé («&nbsp;Non&nbsp;»)</span>{% elif slot.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}<span class="sr-only">, {{ picker.selected_day|local_day }}{% if slot.personal %}, bloqué par le créneau personnel {{ slot.personal_titles }}&nbsp;: confirmation demandée{% endif %}{% if slot.is_replaceable %}, créneau prioritaire déjà réservé avec la réponse «&nbsp;Non&nbsp;»&nbsp;: un élève prioritaire peut prendre sa place jusqu'au {{ slot.replace_until|local_day }} à {{ slot.replace_until|local_time }}{% elif slot.priority %}, créneau prioritaire{% endif %}</span></span>
           </label>
         </li>
         {% endwith %}

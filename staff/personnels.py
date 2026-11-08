@@ -15,7 +15,6 @@ Chaque page fonctionne sans JavaScript ; le détail s'ouvre aussi dans la boîte
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from django.contrib import messages
-from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
@@ -72,20 +71,77 @@ def comes_from_agenda(next_url):
     return not next_url or urlsplit(next_url).path == reverse("staff:agenda")
 
 
-def get_visible_slot(request, pk):
-    """Créneau personnel demandé, s'il est dans un agenda que l'agent voit ; sinon 404 (son existence n'est pas
-    révélée)."""
+def visible_slot(request, pk):
+    """Créneau personnel demandé, s'il est dans un agenda que l'agent voit ; sinon None.
+
+    None vaut pour un créneau supprimé comme pour un créneau d'un agenda hors du périmètre : la vue répond par la même
+    page « introuvable » (slot_gone_page), qui ne révèle pas son existence. La tentative hors périmètre est notée au
+    journal de sécurité.
+    """
     snapshot = permissions_of(request)
     slot = (
         PersonalSlot.objects.select_related("teacher", "created_by")
         .filter(pk=pk, teacher_id__in=snapshot.visible)
         .first()
     )
-    if slot is None:
-        if PersonalSlot.objects.filter(pk=pk).exists():
-            security.log_event("staff_personal_slot_refused", request, user=request.user, personal_slot=pk)
-        raise Http404("Créneau introuvable.")
+    if slot is None and PersonalSlot.objects.filter(pk=pk).exists():
+        security.log_event("staff_personal_slot_refused", request, user=request.user, personal_slot=pk)
     return slot
+
+
+def typed_values(request):
+    """Ce que l'agent avait saisi dans le formulaire de modification (pour qu'il ne le perde pas), sinon None.
+
+    Seulement des valeurs qu'il vient lui-même d'envoyer, coupées aux longueurs du formulaire et jamais mises dans
+    une adresse (le titre et la note sont des textes libres).
+    """
+    post = request.POST
+    title = (post.get("title") or "").strip()[:80]
+    note = (post.get("note") or "").strip()[:500]
+    day = timeutils.parse_iso_date((post.get("date") or "").strip())
+    start = (post.get("start_time") or "").strip()[:5]
+    end = (post.get("end_time") or "").strip()[:5]
+    if not (title or note or day or start or end):
+        return None
+    hours = f"de {start} à {end}" if start and end else start or end
+    return {
+        "title": title,
+        "note": note,
+        "day": day,
+        "hours": hours,
+        "blocks": bool(post.get("blocks_bookings")),
+        "add_query": urlencode(
+            {
+                key: value
+                for key, value in (
+                    ("jour", day.isoformat() if day else ""),
+                    ("debut", start),
+                    ("fin", end),
+                    ("next", next_url_of(request)),
+                )
+                if value
+            }
+        ),
+    }
+
+
+def slot_gone_page(request, *, typed=None, deleting=False):
+    """Page 404 d'un créneau personnel introuvable (supprimé entre-temps, ou hors des agendas de l'agent).
+
+    Même texte dans les deux cas : l'existence d'un créneau d'un autre agenda n'est pas révélée. Elle ramène à la page
+    d'où vient l'agent (adresse de retour) ou à l'agenda. Après l'envoi du formulaire de modification, elle redonne
+    ce qu'il avait saisi (`typed`) et, s'il gère un agenda, propose de l'ajouter de nouveau (jour et heures repris).
+    """
+    next_url = next_url_of(request)
+    context = {
+        "nav_section": "agenda",
+        "typed": typed,
+        "deleting": deleting,
+        "can_add": bool(typed) and bool(permissions_of(request).managed),
+        "back_url": next_url or reverse("staff:agenda"),
+        "back_label": "Retour à l'agenda" if comes_from_agenda(next_url) else "Retour à la page précédente",
+    }
+    return render(request, "staff/personal_slot_gone.html", context, status=404)
 
 
 def refuse_unless_manager(request, slot, action):
@@ -313,7 +369,9 @@ def add_initial(request, teachers, snapshot):
 def personal_slot_detail(request, pk):
     """Détail d'un créneau personnel (page complète, ou contenu seul avec ?fragment=1 pour la boîte de dialogue)."""
     snapshot = permissions_of(request)
-    slot = get_visible_slot(request, pk)
+    slot = visible_slot(request, pk)
+    if slot is None:
+        return slot_gone_page(request)
     now = timeutils.now()
     row = personal_row(slot, snapshot)
     next_url = next_url_of(request)
@@ -340,7 +398,11 @@ def personal_slot_detail(request, pk):
 @require_http_methods(["GET", "HEAD", "POST"])
 def personal_slot_edit(request, pk):
     """Modifier un créneau personnel : jour, heures, titre, note, blocage (le professeur ne change pas)."""
-    slot = get_visible_slot(request, pk)
+    slot = visible_slot(request, pk)
+    if slot is None:
+        # Supprimé pendant que le formulaire était ouvert (ou hors des agendas de l'agent) : page claire, et la
+        # saisie envoyée est redonnée pour ne pas la perdre.
+        return slot_gone_page(request, typed=typed_values(request) if request.method == "POST" else None)
     next_url = next_url_of(request)
     refused = refuse_unless_manager(request, slot, "personal_slot_edit")
     if refused:
@@ -398,7 +460,9 @@ def personal_slot_edit(request, pk):
 @require_http_methods(["GET", "HEAD", "POST"])
 def personal_slot_delete(request, pk):
     """Supprimer un créneau personnel : page de confirmation (GET), puis suppression (POST)."""
-    slot = get_visible_slot(request, pk)
+    slot = visible_slot(request, pk)
+    if slot is None:
+        return slot_gone_page(request, deleting=request.method == "POST")
     next_url = next_url_of(request)
     refused = refuse_unless_manager(request, slot, "personal_slot_delete")
     if refused:

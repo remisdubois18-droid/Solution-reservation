@@ -7,12 +7,16 @@
   adresses e-mail coupées, coordonnées des familles sur papier sans le signaler, aucune case pour la présence.
 """
 
+import datetime as dt
 import pathlib
 import re
 
 from django.conf import settings
 from django.contrib.staticfiles import finders
 
+from core import timeutils
+from core.models import AvailabilityException, PersonalSlot
+from core.tests.factories import next_weekday
 from staff.tests.helpers import FAMILY_EMAIL, StaffTestCase, far
 
 
@@ -130,3 +134,41 @@ class PrintTests(StaffTestCase):
         self.login(self.admin)
         page = self.html(self.client.get(self.url("staff:agenda", semaine="2035-03-05", prof=self.alice.pk)))
         self.assertRegex(page, r'<p class="print-only agenda-print-title"><strong>[^<]*2035</strong> · Alice Martin</p>')
+
+    def test_la_feuille_ne_compte_pas_les_creneaux_qu_elle_n_imprime_pas(self):
+        """Relecture 2 des créneaux personnels : les créneaux personnels et les créneaux prioritaires libres ne
+        s'impriment pas, mais la ligne au-dessus de la grille annonçait encore « · 2 créneaux personnels » sur la
+        feuille. Ces nombres sont maintenant à l'écran seulement (.screen-only, masqué à l'impression), et un jour qui
+        n'a que de tels créneaux est retiré de la feuille comme un jour vide (vérifié en PDF dans Chromium)."""
+        # Semaine proche : les créneaux prioritaires libres ne sont montrés que dans l'horizon de réservation.
+        tuesday = next_weekday(1, hour=15, weeks_ahead=2)
+        PersonalSlot.objects.create(
+            teacher=self.alice, starts_at=tuesday, ends_at=tuesday + dt.timedelta(hours=1), title="Réunion",
+            blocks_bookings=True, created_by=self.admin,
+        )
+        opening = tuesday + dt.timedelta(days=1, hours=-5)  # mercredi, 10:00
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="open", starts_at=opening, ends_at=opening + dt.timedelta(hours=1), priority=True,
+            replace_hours=48,
+        )
+        self.booking(self.alice, tuesday - dt.timedelta(hours=5))
+        monday = timeutils.monday_of(timeutils.to_local(tuesday).date())
+        self.login(self.admin)
+        page = self.html(self.client.get(self.url("staff:agenda", semaine=monday.isoformat(), prof=self.alice.pk)))
+        caption = re.search(r'<div class="agenda-caption">\s*<span>(.*?)</span>\s*<span>', page, re.S)
+        self.assertIsNotNone(caption)
+        text = caption.group(1)
+        self.assertTrue(text.startswith("1 rendez-vous affiché<span"), text)
+        self.assertIn('<span class="screen-only"> · 1 créneau personnel</span>', text)
+        self.assertRegex(text, r'<span class="screen-only"> · \d+ créneaux? prioritaires? libres?</span>')
+        # Le texte imprimé (sans les éléments .screen-only) ne cite plus ces créneaux.
+        printed = re.sub(r'<span class="screen-only">.*?</span>', "", text)
+        self.assertEqual(printed, "1 rendez-vous affiché")
+        self.assertIn(".screen-only,", print_rules())
+        staff_css = static_text("staff/staff.css")
+        staff_print = staff_css[staff_css.index("@media print {\n  .agenda-personal") :]
+        self.assertIn(
+            ".agenda-list-day:not(:has(.agenda-list-event:not(.agenda-personal):not(.agenda-free-slot))) {\n"
+            "    display:none;",
+            staff_print,
+        )

@@ -680,6 +680,11 @@ a.agenda-event.agenda-free-slot:hover {
   .agenda-personal {
     display:none !important;
   }
+  /* Un jour qui n'a que des créneaux personnels ou prioritaires libres (non imprimés) est retiré de la feuille,
+     comme un jour vide : sinon son titre s'imprimerait au-dessus d'une liste vide. */
+  .agenda-list-day:not(:has(.agenda-list-event:not(.agenda-personal):not(.agenda-free-slot))) {
+    display:none;
+  }
 }
 @media (forced-colors:active) {
   .agenda-event.agenda-personal,

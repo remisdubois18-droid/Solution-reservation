@@ -95,7 +95,8 @@
   {% endif %}
 
   <div class="agenda-caption">
-    <span>{{ grid.event_count }} rendez-vous affiché{{ grid.event_count|pluralize }}{% if grid.free_count %} · {{ grid.free_count }} créneau{{ grid.free_count|pluralize:"x" }} prioritaire{{ grid.free_count|pluralize }} libre{{ grid.free_count|pluralize }}{% endif %}{% if grid.personal_count %} · {{ grid.personal_count }} créneau{{ grid.personal_count|pluralize:"x" }} personnel{{ grid.personal_count|pluralize }}{% endif %}</span>
+    {# Créneaux prioritaires libres et créneaux personnels : comptés à l'écran seulement (.screen-only), car la feuille imprimée ne les montre pas. #}
+    <span>{{ grid.event_count }} rendez-vous affiché{{ grid.event_count|pluralize }}{% if grid.free_count %}<span class="screen-only"> · {{ grid.free_count }} créneau{{ grid.free_count|pluralize:"x" }} prioritaire{{ grid.free_count|pluralize }} libre{{ grid.free_count|pluralize }}</span>{% endif %}{% if grid.personal_count %}<span class="screen-only"> · {{ grid.personal_count }} créneau{{ grid.personal_count|pluralize:"x" }} personnel{{ grid.personal_count|pluralize }}</span>{% endif %}</span>
     <span>{% if not show_cancelled %}Les annulations sont masquées.{% else %}Les annulations sont affichées.{% endif %}</span>
   </div>
 
