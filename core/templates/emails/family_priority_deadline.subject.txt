@@ -1,1 +1,1 @@
-Votre rendez-vous du {{ day_label }} à {{ start_label }} : nouvelle date limite
+Votre rendez-vous du {{ day_label }} à {{ start_label }} : {% if answer_changed %}un élève prioritaire peut prendre cette place{% else %}nouvelle date limite{% endif %}

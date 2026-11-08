@@ -3341,3 +3341,28 @@ li a:not(.button):not(.text-button):not(.slot-button) {
     border:3px solid Highlight;
   }
 }
+/* Étoile sous un jour de la semaine : ce jour a un créneau prioritaire « Déjà réservé » (le chiffre ne compte que
+   les créneaux libres ; la phrase lue par les lecteurs d'écran dit tout). Sur un jour choisi, elle prend la couleur
+   du texte du bouton. */
+.day-replaceable {
+  display:inline-flex;
+  align-items:center;
+  vertical-align:middle;
+  color:var(--amber);
+}
+.day-replaceable svg {
+  width:14px;
+  height:14px;
+}
+.day-button .day-count .day-replaceable {
+  margin-left:2px;
+}
+.day-button.selected .day-replaceable {
+  color:inherit;
+}
+.day-legend {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  margin:8px 0 0;
+}

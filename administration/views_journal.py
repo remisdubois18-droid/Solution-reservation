@@ -19,12 +19,14 @@ from administration.forms_admin import (
     security_kinds,
 )
 from administration.views_mail import MAIL_KIND_LABELS
+from core import timeutils
 from core.models import (
     Booking,
     SecurityEvent,
     StaffUser,
     deleted_account_label,
 )
+from core.services import priority
 
 # ---------------------------------------------------------------------------
 # Journal de sécurité
@@ -132,6 +134,10 @@ EVENT_LABELS = {
     # Parcours des familles : page « merci » et lien personnel
     "public_email_corrected": "Adresse e-mail corrigée par la famille (page de réservation)",
     "personal_rebook": "Réservation refaite par la famille après le délai de confirmation",
+    "personal_rebook_elsewhere": (
+        "Autre créneau choisi par la famille après un remplacement par un élève prioritaire "
+        "ou une demande prioritaire non aboutie"
+    ),
     "personal_other_booking": "Page d'un autre rendez-vous envoyée (lien personnel) : rien n'a été modifié",
     # Audit ux-agents#2 : tous les autres événements écrits par le code. Sans libellé, le journal montrait le code
     # informatique (« export_all », « staff_action_refused »…). Le test test_admin_journal_libelles relève dans le
@@ -192,6 +198,45 @@ EVENT_DETAIL_LABELS = {
         "blocked_addresses": "Adresses retirées de la liste de blocage",
     },
     "mail_queue_neutralized": {"count": "E-mails annulés"},
+    # Plages hebdomadaires : « rule » est le numéro de la plage (ailleurs, une règle de la liste de blocage).
+    "availability_weekly_added": {"rule": "Horaire n°"},
+    "availability_weekly_updated": {"rule": "Horaire n°"},
+    "availability_weekly_deleted": {"rule": "Horaire n°"},
+}
+
+# Instants enregistrés en ISO 8601 (ouvertures, fermetures) : affichés en heure de Paris, « 11/11/2026 10:00 ».
+MOMENT_KEYS = frozenset({"starts_at", "ends_at"})
+
+# Champs d'un rendez-vous modifiés par un agent (« fields » de staff_booking_updated), écrits en français. La valeur
+# elle-même n'est jamais au journal (une réponse « examen », par exemple, reste sur le rendez-vous).
+BOOKING_FIELD_LABELS = {
+    "student_last_name": "nom de l'élève",
+    "student_first_name": "prénom de l'élève",
+    "instrument": "instrument",
+    "class_name": "classe",
+    "email": "adresse e-mail",
+    "phone": "téléphone",
+    "priority_answer": "réponse à la question du créneau prioritaire",
+}
+
+# Ordre d'affichage des sous-clés d'une valeur composée (le journal, en base, ne garde pas l'ordre d'écriture) :
+# début avant fin, jour avant les heures, réglages prioritaires à la fin. Les autres sous-clés suivent, dans leur ordre.
+NESTED_ORDER = (
+    "weekday", "start", "end", "valid_from", "valid_until",
+    "starts_at", "ends_at", "priority", "priority_reason", "replace_hours",
+)
+
+# Détails affichés dans cet ordre, quel que soit l'ordre relu en base (le reste de l'ordre ne change pas).
+DISPLAY_PAIRS = (("before", "after"), ("starts_at", "ends_at"))
+
+# Sous-clés d'une valeur composée (« Avant » et « Après » d'un horaire hebdomadaire ou d'une ouverture ponctuelle),
+# écrites en français ; les autres sous-clés prennent le libellé de DETAIL_LABELS, ou restent telles quelles.
+NESTED_LABELS = {
+    "weekday": "Jour",
+    "start": "Début",
+    "end": "Fin",
+    "valid_from": "Valable à partir du",
+    "valid_until": "Valable jusqu'au",
 }
 
 DETAIL_LABELS = {
@@ -302,9 +347,8 @@ DETAIL_LABELS = {
     # Créneaux prioritaires (core/services/priority.py)
     "priority": "Créneaux prioritaires",
     "priority_reason": "Proposés en priorité aux",
-    "replace_hours": "Remplacement d'un «\u00a0Non\u00a0» possible jusqu'à (heures avant le rendez-vous)",
+    "replace_hours": "Remplacement d'un «\u00a0Non\u00a0» par un élève prioritaire",
     "families_notified": "Familles prévenues d'une date limite repoussée",
-    "priority_answer": "Réponse à la question du créneau prioritaire",
     "replaced": "Rendez-vous remplacé (identifiant)",
     "claim": "Demande prioritaire à confirmer par la famille",
     # Suppression définitive d'un compte
@@ -316,7 +360,6 @@ DETAIL_LABELS = {
 # « Action : annulation en masse »). Une valeur absente de ces tables s'affiche telle quelle : un nom, un domaine ou
 # une valeur nouvelle ne disparaissent jamais du journal.
 DETAIL_VALUE_LABELS = {
-    "priority_answer": {"yes": "Oui", "no": "Non", "": "non renseignée"},
     "action": {
         "bulk_cancel": "annulation en masse",
         "create": "saisie d'un rendez-vous",
@@ -492,7 +535,35 @@ def format_value(value):
 
 
 def detail_value(key, value):
-    """Valeur d'un détail, écrite en clair si c'est un code connu (DETAIL_VALUE_LABELS), sinon telle quelle."""
+    """Valeur d'un détail, écrite en clair si c'est un code connu (DETAIL_VALUE_LABELS), sinon telle quelle.
+
+    Une valeur composée (« Avant », « Après ») est écrite sous-clé par sous-clé, avec des libellés en français
+    (NESTED_LABELS, DETAIL_LABELS). Début et fin (MOMENT_KEYS) : « 11/11/2026 10:00 », toujours en heure de Paris,
+    quelle que soit la forme enregistrée (UTC dans les anciennes entrées). Délai de remplacement d'une ouverture
+    prioritaire : « jusqu'à 48 heures avant le rendez-vous », ou « pas de remplacement ». Jour d'un horaire
+    hebdomadaire : son nom.
+    """
+    if isinstance(value, dict):
+        rank = {sub: position for position, sub in enumerate(NESTED_ORDER)}
+        items = sorted(value.items(), key=lambda pair: rank.get(pair[0], len(NESTED_ORDER)))
+        text = ", ".join(
+            f"{NESTED_LABELS.get(sub, DETAIL_LABELS.get(sub, sub))}{NBSP}: {detail_value(sub, item)}"
+            for sub, item in items
+        )
+        return text if len(text) <= MAX_VALUE_LENGTH * 2 else text[: MAX_VALUE_LENGTH * 2 - 1] + "…"
+    if key in MOMENT_KEYS and isinstance(value, str):
+        moment = timeutils.parse_iso_datetime(value)
+        if moment is not None:
+            return f"{timeutils.to_local(moment):%d/%m/%Y %H:%M}"
+    if key == "fields" and isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return format_value([BOOKING_FIELD_LABELS.get(item, item) for item in value])
+    if key == "replace_hours" and (value is None or isinstance(value, int)):
+        return "pas de remplacement" if value is None else f"jusqu'à {priority.hours_text(value)} avant le rendez-vous"
+    if key == "weekday" and isinstance(value, int) and 0 <= value < len(timeutils.WEEKDAY_NAMES):
+        return timeutils.WEEKDAY_NAMES[value].lower()
+    if key in ("valid_from", "valid_until") and isinstance(value, str):
+        day = timeutils.parse_iso_date(value)
+        return f"{day:%d/%m/%Y}" if day is not None else value
     if isinstance(value, str):
         value = DETAIL_VALUE_LABELS.get(key, {}).get(value, value)
     return format_value(value)
@@ -516,7 +587,14 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
         return [format_value(detail)]
     labels = {**DETAIL_LABELS, **EVENT_DETAIL_LABELS.get(kind, {})}
     lines = []
-    for key, value in detail.items():
+    keys = list(detail)
+    for earlier, later in DISPLAY_PAIRS:
+        if earlier in keys and later in keys and keys.index(later) < keys.index(earlier):
+            # Le journal, en base, ne garde pas l'ordre d'écriture : « Avant » avant « Après », le début avant la fin.
+            first, second = keys.index(later), keys.index(earlier)
+            keys[first], keys[second] = keys[second], keys[first]
+    for key in keys:
+        value = detail[key]
         if key == "changes" and isinstance(value, dict):
             for field, change in value.items():
                 old = change.get("old") if isinstance(change, dict) else None

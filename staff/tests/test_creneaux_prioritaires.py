@@ -81,9 +81,16 @@ class AgendaTests(PriorityStaffBase):
         self.login(self.manager)
         page = self.text(self.agenda())
         self.assertIn("is-priority is-replaceable", page)
-        self.assertIn("Prioritaire · Non · remplaçable", page)
+        # Case de la vue Semaine : « ★ Prioritaire · Non · remplaçable » (« ★ Prioritaire · » s'efface si la place
+        # manque), puis la date limite en court.
+        self.assertIn("<span>Non · remplaçable</span><span>", page)
+        self.assertRegex(page, r"<span>Non · remplaçable</span><span><svg[^>]*>.*?</svg>Prioritaire ·</span>")
         deadline = priority.deadline_text(self.thursday - dt.timedelta(hours=48))
         self.assertIn(f"remplaçable jusqu'au {deadline}", page)
+        # La date limite est aussi écrite dans la case de la vue Semaine, en court.
+        short = priority.short_deadline_text(self.thursday - dt.timedelta(hours=48))
+        self.assertIn(f'<span class="event-replaceable">jusqu\'au {short}</span>', page)
+        self.assertRegex(short, r"^\d\d/\d\d \d\d:\d\d$")
 
     def test_rendez_vous_oui_marque(self):
         self.book("yes")

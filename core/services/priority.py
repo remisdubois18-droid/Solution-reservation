@@ -236,6 +236,28 @@ def priorities_of(bookings, now=None):
     return result
 
 
+def deadline_if_no(booking, now):
+    """Date limite de remplacement qu'aurait ce rendez-vous avec la réponse « Non », si elle est encore à venir.
+
+    None : avec « Non », il ne serait pas remplaçable (rendez-vous annulé ou passé, plus d'ouverture prioritaire, pas
+    de remplacement pour cette ouverture, date limite déjà passée). Sert à prévenir l'agent qui change la réponse, et
+    la famille quand la réponse devient « Non » (core.services.booking.update_booking).
+    """
+    if booking.anonymized_at is not None or booking.status not in Booking.UPCOMING_STATUSES:
+        return None
+    opening = opening_for(booking.teacher_id, booking.starts_at)
+    if opening is None:
+        return None
+    deadline = replace_deadline(booking.starts_at, opening.replace_hours)
+    return deadline if deadline is not None and now < deadline else None
+
+
+def short_deadline_text(moment):
+    """« 09/11 10:30 » (heure de Paris) : date limite écrite dans une case de l'agenda, où la place manque."""
+    local = timeutils.to_local(moment)
+    return f"{local:%d/%m} {timeutils.format_time(moment)}"
+
+
 def no_answer_warning(slot, now):
     """Phrase qui prévient la famille, AVANT de valider, de ce que la réponse « Non » implique sur ce créneau.
 
@@ -248,6 +270,21 @@ def no_answer_warning(slot, now):
     return (
         f"Si vous répondez « Non », {someone(slot.priority_reason)} pourra prendre votre place jusqu'au "
         f"{deadline_text(deadline)}. Vous seriez alors prévenu par e-mail et pourriez choisir un autre créneau."
+    )
+
+
+def staff_no_answer_warning(slot, now):
+    """Même règle que no_answer_warning, écrite pour l'agent qui saisit ou déplace un rendez-vous sur ce créneau.
+
+    Vide si un rendez-vous « Non » pris maintenant ne pourrait pas être remplacé.
+    """
+    deadline = replace_deadline(slot.starts_at, slot.replace_hours)
+    if deadline is None or now >= deadline:
+        return ""
+    return (
+        f"Avec la réponse «\u00a0Non\u00a0», {someone(slot.priority_reason)} pourra prendre la place de ce "
+        f"rendez-vous jusqu'au {deadline_text(deadline)}\u00a0: la famille le lira dans son e-mail et serait prévenue "
+        "par e-mail si cela arrivait."
     )
 
 
@@ -271,13 +308,15 @@ def slot_groups(slots, url_of):
     """Créneaux d'une journée prêts à afficher (gabarit public/_slot_list.html) : libres, puis déjà réservés.
 
     `url_of(slot)` donne l'adresse de chaque créneau. Renvoie {"free": [...], "replaceable": [...],
-    "priority_reason": motif du premier créneau prioritaire, "replaceable_someone": …}.
+    "priority_reason": motif du premier créneau prioritaire ENCORE LIBRE ("" s'il n'y en a pas : la légende « Tous
+    les élèves peuvent le réserver » ne vaut pas pour un créneau déjà réservé), "replaceable_someone": …}.
     """
     items = [{"slot": slot, "url": url_of(slot)} for slot in slots]
+    free = [item for item in items if not item["slot"].is_replaceable]
     return {
-        "free": [item for item in items if not item["slot"].is_replaceable],
+        "free": free,
         "replaceable": [item for item in items if item["slot"].is_replaceable],
-        "priority_reason": next((item["slot"].priority_reason for item in items if item["slot"].priority), ""),
+        "priority_reason": next((item["slot"].priority_reason for item in free if item["slot"].priority), ""),
         "replaceable_someone": next(
             (item["slot"].priority_someone for item in items if item["slot"].is_replaceable), ""
         ),
@@ -287,12 +326,14 @@ def slot_groups(slots, url_of):
 def log_detail(booking):
     """Détails « créneau prioritaire » d'un événement du journal de sécurité (réservation, déplacement, confirmation).
 
-    Réponse donnée (créneau prioritaire seulement), rendez-vous « Non » remplacé (« replaced », numéro retiré du journal
-    du système pour une action de famille : core.security.FAMILY_BOOKING_KEYS) et demande prioritaire à confirmer.
+    Rendez-vous « Non » remplacé (« replaced », numéro retiré du journal du système pour une action de famille :
+    core.security.FAMILY_BOOKING_KEYS) et demande prioritaire à confirmer (« claim »). La RÉPONSE de la famille n'y
+    est jamais écrite : c'est une donnée de la famille, effacée du rendez-vous par l'anonymisation et l'effacement à
+    la demande, alors que le journal la garderait toute sa durée de conservation (et le journal du système avec
+    l'adresse IP). « replaced » et « claim » suffisent à la traçabilité ; la réponse reste sur le rendez-vous et dans
+    son historique, qui sont effacés avec lui.
     """
     detail = {}
-    if booking.priority_reason:
-        detail["priority_answer"] = booking.priority_answer
     replaced = booking.replaced.values_list("pk", flat=True).first()
     if replaced:
         detail["replaced"] = replaced

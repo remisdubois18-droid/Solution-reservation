@@ -49,6 +49,7 @@
           </li>
         {% endfor %}
       </ul>
+      {% include "public/_day_legend.html" %}
 
       <div class="availability-caption">
         <span>{% icon "check" %} Uniquement les créneaux disponibles</span>
@@ -71,7 +72,7 @@
         {% elif slots %}
           <div class="slots-head">
             <h3 id="slots-title">Créneaux du {{ selected_day|local_day }}</h3>
-            <span class="duration-pill">{{ slots|length }} créneau{{ slots|length|pluralize:"x" }} · {{ duration }} min</span>
+            <span class="duration-pill">{% if shown.free %}{{ shown.free|length }} créneau{{ shown.free|length|pluralize:"x" }} · {% endif %}{{ duration }} min</span>
           </div>
           {% include "public/_slot_list.html" %}
         {% else %}

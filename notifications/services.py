@@ -220,7 +220,8 @@ def skip_reason(email, now):
     if email.kind in mail.FAMILY_STATE_KINDS or email.kind in mail.FAMILY_CANCELLATION_KINDS:
         return _stale_family_reason(email, now)
     if email.kind == mail.FAMILY_PRIORITY_DEADLINE_KIND:
-        # Date limite de remplacement repoussée : inutile si le rendez-vous n'est plus remplaçable à l'envoi.
+        # Date limite de remplacement repoussée, ou réponse passée à « Non » par un agent : inutile si le rendez-vous
+        # n'est plus remplaçable à l'envoi (réponse corrigée en « Oui », date limite passée…).
         reason = _stale_family_reason(email, now)
         if reason:
             return reason

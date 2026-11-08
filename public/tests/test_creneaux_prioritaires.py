@@ -8,7 +8,7 @@ avec « Non » et encore remplaçable reste affiché (« Déjà réservé ») et
 
 import datetime as dt
 
-from core.models import AvailabilityException, Booking, OutboundEmail
+from core.models import AvailabilityException, Booking, OutboundEmail, SecurityEvent
 from core.services import priority
 from core.services.booking import StudentInput, create_booking
 from public.tests.helpers import PublicTestCase
@@ -58,8 +58,54 @@ class PriorityPublicTests(PublicTestCase):
         self.book_no()
         response = self.availability(self.wednesday)
         self.assertShows(response, "slot-button slot-replaceable")
-        self.assertShows(response, "Déjà réservés : encore possibles pour un élève qui prépare un examen")
-        self.assertShows(response, "dont 1 déjà réservé et encore possible pour un élève prioritaire")
+        self.assertShows(response, "Déjà réservés\u00a0: encore possibles pour un élève qui prépare un examen")
+        # Le chiffre du jour et la phrase des lecteurs d'écran comptent à part le créneau « Déjà réservé ».
+        self.assertShows(
+            response, "1 créneau libre, 1 créneau déjà réservé et encore possible pour un élève prioritaire"
+        )
+        self.assertShows(response, '<span class="count-number">1</span>')
+        self.assertShows(response, "sous un jour\u00a0: créneau prioritaire déjà réservé")
+        # Un créneau prioritaire reste libre (10:30) : la légende « Tous les élèves peuvent le réserver » vaut.
+        self.assertShows(response, "Tous les élèves peuvent le réserver")
+
+    def book_no_at(self, starts_at, email):
+        booking, _ = create_booking(
+            teacher_id=self.teacher.pk,
+            starts_at=starts_at,
+            student=StudentInput("Martin", "Léa", email, "Violon"),
+            priority_answer="no",
+        )
+        return booking
+
+    def test_jour_sans_creneau_libre_seulement_deja_reserve(self):
+        """Légende « libre » et chiffre du jour seulement pour des créneaux vraiment libres."""
+        self.book_no()
+        self.book_no_at(self.prio + dt.timedelta(minutes=30), "non2@example.invalid")
+        response = self.availability(self.wednesday)
+        self.assertNotShows(response, "Tous les élèves peuvent le réserver")
+        self.assertNotShows(response, '<span class="count-number">2</span>')
+        self.assertShows(
+            response, "aucun créneau libre, 2 créneaux déjà réservés et encore possibles pour un élève prioritaire"
+        )
+        # Le jour reste un lien (un élève prioritaire peut encore y réserver) et ses créneaux sont à part.
+        self.assertShows(response, "Déjà réservés\u00a0: encore possibles pour un élève qui prépare un examen")
+        self.assertShows(response, "slot-button slot-replaceable")
+        self.assertNotShows(response, "slot-button slot-priority")
+        self.assertShows(response, '<span class="duration-pill">30 min</span>')
+
+    def test_semaine_sans_deja_reserve_sans_legende_de_l_etoile(self):
+        response = self.availability(self.wednesday)
+        self.assertNotShows(response, "sous un jour\u00a0: créneau prioritaire déjà réservé")
+        self.assertShows(response, '<span class="duration-pill">2 créneaux · 30 min</span>')
+
+    def test_journal_sans_la_reponse(self):
+        """La réponse « examen » n'entre ni dans le journal de sécurité ni dans le journal du système."""
+        with self.assertLogs("resco.security", "INFO") as logs:
+            self.post_booking(self.prio, priority_answer="no")
+        event = SecurityEvent.objects.get(kind="public_booking_created")
+        self.assertNotIn("priority_answer", event.detail)
+        self.assertNotIn("no", event.detail.values())
+        self.assertNotIn("priority_answer", " ".join(logs.output))
 
     def test_creneau_oui_n_est_plus_affiche(self):
         create_booking(

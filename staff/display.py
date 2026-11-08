@@ -94,6 +94,16 @@ class BookingRow:
         return f"Remplaçable jusqu'au {priority_rules.deadline_text(self.replaceable_until)}"
 
     @property
+    def replaceable_short(self):
+        """« jusqu'au 09/11 10:30 » : date limite écrite dans la case de la vue Semaine, où la place manque.
+
+        Elle suit la ligne « Prioritaire · Non · remplaçable » (staff/agenda.html).
+        """
+        if self.replaceable_until is None:
+            return ""
+        return f"jusqu'au {priority_rules.short_deadline_text(self.replaceable_until)}"
+
+    @property
     def short_status_label(self):
         """Statut écrit dans la case de la vue Semaine (« En attente » pour « En attente de confirmation »)."""
         return SHORT_STATUS_LABELS.get(self.status_key, self.status_label)
@@ -123,7 +133,7 @@ class BookingRow:
 
 @dataclass(frozen=True)
 class FreeSlotRow:
-    """Créneau prioritaire encore libre, montré dans l'agenda (couleur ET mention « Créneau prioritaire libre »).
+    """Créneau prioritaire encore libre, montré dans l'agenda (couleur ET mention « Prioritaire · libre »).
 
     `create_url` : saisie d'un rendez-vous sur ce créneau (agent qui gère ce professeur), sinon "".
     """

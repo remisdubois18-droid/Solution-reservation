@@ -333,6 +333,16 @@ def booking_detail(request, pk):
     link_active = False
     if flags["link"]:
         link_active = PersonalLink.objects.filter(booking_id=booking.pk, revoked_at__isnull=True).exists()
+    pending_claims = []
+    if booking.status in Booking.UPCOMING_STATUSES and booking.ends_at > now:
+        pending_claims = list(
+            Booking.objects.filter(
+                teacher_id=booking.teacher_id,
+                status=Booking.Status.CLAIM,
+                starts_at__lt=booking.ends_at,
+                ends_at__gt=booking.starts_at,
+            ).values_list("reference", flat=True)
+        )
     replace_url = ""
     if flags["replace"]:
         day = timeutils.to_local(booking.starts_at).date()
@@ -346,18 +356,12 @@ def booking_detail(request, pk):
         "row": row,  # jamais l'objet Booking : il contient les coordonnées
         "flags": flags,
         "replace_url": replace_url,
-        # Demandes prioritaires à confirmer qui visent ce rendez-vous « Non » (rien n'est remplacé avant leur
-        # confirmation par la famille) ; et rendez-vous remplacés par celui-ci (qui remplace qui).
-        "pending_claims": list(
-            Booking.objects.filter(
-                teacher_id=booking.teacher_id,
-                status=Booking.Status.CLAIM,
-                starts_at__lt=booking.ends_at,
-                ends_at__gt=booking.starts_at,
-            ).values_list("reference", flat=True)
-        )
-        if booking.status in Booking.UPCOMING_STATUSES
-        else [],
+        # Demandes prioritaires à confirmer sur le créneau de ce rendez-vous (rien n'est remplacé avant leur
+        # confirmation par la famille). Elles ne peuvent prendre sa place que s'il est encore remplaçable
+        # (« Non », date limite à venir) : sinon (« Oui », date limite passée…), le détail le dit autrement.
+        "pending_claims": pending_claims,
+        "claims_can_replace": row.replaceable_until is not None,
+        # Rendez-vous remplacés par celui-ci (qui remplace qui).
         "replaced_references": list(booking.replaced.values_list("reference", flat=True)),
         "link_active": link_active,
         "history": history_items(list(booking.events.all()), row.can_view_contacts),

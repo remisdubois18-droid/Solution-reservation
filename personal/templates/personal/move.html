@@ -64,6 +64,7 @@
         </li>
       {% endfor %}
     </ul>
+    {% include "public/_day_legend.html" %}
 
     <form class="move-date-row date-search" method="get" action="{% url 'personal:move' %}#disponibilites">
       <input type="hidden" name="ref" value="{{ reference }}">

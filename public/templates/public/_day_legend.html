@@ -1,0 +1,8 @@
+{% comment %}
+Sous la bande des jours, seulement si un jour de la semaine a un créneau prioritaire « Déjà réservé » : explique
+l'étoile de public/_day_label.html (texte visible ; les lecteurs d'écran ont déjà la phrase complète de chaque jour).
+Variable : week_has_replaceable.
+{% endcomment %}
+{% if week_has_replaceable %}
+  <p class="day-legend subtle small"><span class="day-replaceable">{% icon "star" %}</span><span class="sr-only">Étoile</span> sous un jour&nbsp;: créneau prioritaire déjà réservé, encore possible pour un élève prioritaire.</p>
+{% endif %}

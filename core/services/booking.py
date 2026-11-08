@@ -1111,11 +1111,40 @@ def notify_teachers_of_erasure(bookings):
     return queued
 
 
+def warn_answer_no(booking, now):
+    """Un agent vient de passer la réponse à « Non » : prévient la famille si le rendez-vous devient remplaçable.
+
+    Sans cet e-mail, la famille perdrait sa place sans avoir été avertie : son e-mail de confirmation ne parlait pas de
+    remplacement (la réponse n'était pas « Non »). Le même principe que notify_postponed_deadlines : e-mail
+    `family_priority_deadline`, avec la date limite écrite, seulement pour un rendez-vous CONFIRMÉ et encore
+    remplaçable. Une réservation en attente de confirmation (adresse jamais vérifiée) n'en reçoit pas : l'e-mail de
+    confirmation, envoyé quand la famille confirme, le dit déjà (emails/_priority.txt), comme la page de son lien.
+    Renvoie la date limite annoncée, ou None si aucun e-mail n'est parti.
+    """
+    if booking.status != Booking.Status.CONFIRMED or booking.priority_answer != priority.NO:
+        return None
+    deadline = priority.deadline_if_no(booking, now)
+    if deadline is None:
+        return None
+    email = _family_email(
+        mail.FAMILY_PRIORITY_DEADLINE_KIND,
+        booking,
+        f"answer:v{booking.version}",
+        answer_changed=True,
+        new_deadline=priority.deadline_text(deadline),
+        priority_someone=priority.someone(booking.priority_reason),
+        priority_offered_to=priority.offered_to(booking.priority_reason),
+    )
+    return deadline if email is not None else None
+
+
 def update_booking(*, booking_id, expected_version, actor, changes, allow_contacts, keep_deadline=False):
     """Modifie les informations de l'élève (et les coordonnées si l'agent y est habilité).
 
     `keep_deadline` (correction d'adresse par la famille) : une réservation en attente garde son échéance de
     confirmation (confirmation.deadline_after_correction) au lieu de recevoir le délai entier.
+    Réponse d'un créneau prioritaire passée à « Non » sur un rendez-vous encore remplaçable : la famille en est
+    prévenue par e-mail (warn_answer_no) ; `booking.answer_warning` donne alors la date limite annoncée (None sinon).
     """
     with transaction.atomic():
         booking = _lock(booking_id)
@@ -1131,6 +1160,14 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
             value = (value or "").strip()
             if field == "priority_answer" and value not in ("", *priority.ANSWERS):
                 raise BookingError("Réponse non valable.")
+            claim = booking.status == Booking.Status.CLAIM
+            if field == "priority_answer" and claim and value != booking.priority_answer:
+                # Une demande prioritaire n'existe que par sa réponse « Oui » : changée, elle prendrait la place d'un
+                # rendez-vous « Non » à sa confirmation sans y avoir droit.
+                raise BookingError(
+                    "La réponse d'une demande prioritaire à confirmer ne se modifie pas. Annulez la demande et "
+                    "saisissez le rendez-vous si besoin."
+                )
             if field == "email":
                 # Même forme que l'adresse saisie à la réservation (minuscules, Unicode normalisé, domaine accentué en
                 # ASCII) : sinon la recherche d'effacement par adresse ne la retrouve pas (audit rgpd-donnees#7).
@@ -1139,11 +1176,16 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
             if value != old:
                 diff[field] = [old, value]
                 setattr(booking, field, value)
+        booking.answer_warning = None
         if not diff:
             return booking, {}
         booking.version += 1
         booking.save()
         record_event(booking, actor, BookingEvent.Action.UPDATED, diff)
+        if "priority_answer" in diff and "email" not in diff:
+            # Adresse changée en même temps : la nouvelle confirmation, envoyée plus bas, le dit déjà
+            # (emails/_priority.txt).
+            booking.answer_warning = warn_answer_no(booking, timeutils.now())
         if "email" in diff:
             # Aucun message pas encore parti (en attente, ou en échec qu'un administrateur pourrait renvoyer) ne doit
             # plus partir vers l'ANCIENNE adresse : faute de frappe, adresse d'un tiers (audit bugs-fonctionnels#5).

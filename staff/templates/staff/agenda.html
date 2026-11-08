@@ -71,7 +71,7 @@
   {% if priority_openings %}
     <section class="panel panel-padded priority-openings" aria-labelledby="priority-openings-title">
       <h3 id="priority-openings-title"><span class="priority-badge">{% icon "star" %}Prioritaire</span> Ouvertures prioritaires de la semaine</h3>
-      <p class="subtle small">Leurs créneaux restent proposés à tous les élèves. Les créneaux encore libres sont signalés dans l'agenda («&nbsp;Créneau prioritaire libre&nbsp;»).</p>
+      <p class="subtle small">Leurs créneaux restent proposés à tous les élèves. Les créneaux encore libres sont signalés dans l'agenda par la mention «&nbsp;Prioritaire · libre&nbsp;».</p>
       <ul class="plain-list">
         {% for item in priority_openings %}
           <li class="priority-opening">
@@ -81,8 +81,8 @@
             </div>
             {% if item.edit_url %}
               <div class="button-row">
-                <a class="button secondary small-button" href="{{ item.edit_url }}">{% icon "edit" %} Modifier<span class="sr-only"> l'ouverture prioritaire du {{ item.period }}</span></a>
-                <a class="button danger-quiet small-button" href="{{ item.delete_url }}">{% icon "trash" %} Supprimer<span class="sr-only"> l'ouverture prioritaire du {{ item.period }}</span></a>
+                <a class="button secondary small-button" href="{{ item.edit_url }}">{% icon "edit" %} Modifier<span class="sr-only"> l'ouverture prioritaire {{ item.period_phrase }}</span></a>
+                <a class="button danger-quiet small-button" href="{{ item.delete_url }}">{% icon "trash" %} Supprimer<span class="sr-only"> l'ouverture prioritaire {{ item.period_phrase }}</span></a>
               </div>
             {% endif %}
           </li>
@@ -144,7 +144,9 @@
                   {# Statut sur la première ligne, à côté de l'heure : visible même dans la case d'un rendez-vous de 30 minutes (l'heure de fin s'efface seulement si elle ne tient pas à côté, staff.css ; libellé court, le complet est dans title et aria-label). #}
                   <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status">{{ event.row.short_status_label|default:event.row.status_label }}</span></span>
                   <strong>{{ event.row.student_name }}</strong>
-                  {% if event.row.is_priority %}<span class="event-priority">{% icon "star" %}{{ event.row.priority_mark }}{% if event.row.replaceable_until %} · remplaçable{% endif %}</span>{% endif %}
+                  {# « Non » encore remplaçable : « ★ Prioritaire · Non · remplaçable » (« ★ Prioritaire · » s'efface si la ligne est trop étroite : staff.css), puis la date limite en court sur la ligne suivante. #}
+                  {% if event.row.replaceable_until %}<span class="event-priority event-priority-adaptive"><span class="event-priority-parts"><span>Non · remplaçable</span><span>{% icon "star" %}Prioritaire ·</span></span></span>
+                  <span class="event-replaceable">{{ event.row.replaceable_short }}</span>{% elif event.row.is_priority %}<span class="event-priority">{% icon "star" %}{{ event.row.priority_mark }}</span>{% endif %}
                   <span>{{ event.row.instrument }}</span>
                   <span class="event-teacher">{{ event.row.teacher_name }}</span>
                 </a>
@@ -164,7 +166,7 @@
                 {% if event.row.create_url %}<a class="agenda-list-event agenda-free-slot" href="{{ event.row.create_url }}" aria-label="{{ event.row.summary }}, saisir un rendez-vous">{% else %}<div class="agenda-list-event agenda-free-slot">{% endif %}
                   <span class="agenda-list-time">{{ event.row.starts_at|local_time }}<small>{{ event.row.ends_at|local_time }}</small></span>
                   <span class="agenda-list-description">
-                    <strong class="event-priority">{% icon "star" %}Créneau prioritaire libre</strong>
+                    <strong class="event-priority">{% icon "star" %}Prioritaire · libre</strong>
                     <span>Proposé en priorité aux {{ event.row.reason }}</span>
                     <span>{{ event.row.teacher_name }}</span>
                   </span>

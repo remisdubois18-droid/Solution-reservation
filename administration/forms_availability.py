@@ -523,3 +523,25 @@ class DurationForm(AccessibleFormMixin, forms.Form):
         },
     )
 
+
+class TeacherChoiceForm(AccessibleFormMixin, forms.Form):
+    """Choix du professeur avant d'ajouter une ouverture depuis l'agenda en vue « Tous les professeurs ».
+
+    Seuls les professeurs dont l'agent gère le planning sont proposés (la vue revérifie les droits).
+    """
+
+    prof = forms.TypedChoiceField(
+        label="Professeur",
+        coerce=int,
+        help_text="L'ouverture sera ajoutée au planning de ce professeur.",
+        error_messages={
+            "required": "Choisissez un professeur.",
+            "invalid_choice": "Choisissez un professeur de la liste.",
+        },
+    )
+
+    def __init__(self, *args, teachers=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["prof"].choices = [("", "Choisir un professeur")] + [
+            (teacher.pk, teacher.display_name) for teacher in teachers
+        ]

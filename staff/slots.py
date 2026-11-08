@@ -9,8 +9,10 @@ import datetime as dt
 from dataclasses import dataclass
 
 from core import timeutils
-from core.services import availability
+from core.services import availability, priority
 from staff.agenda import week_label
+
+NBSP = "\u00a0"
 
 # Un agent peut déplacer un rendez-vous plus loin que l'horizon des familles, mais pas à l'infini.
 MAX_DAYS_AHEAD = 730
@@ -22,12 +24,22 @@ LOOKAHEAD_DAYS = 28
 class PickerDay:
     date: dt.date
     short_name: str  # « Lun »
-    count: int
+    count: int  # créneaux LIBRES (chiffre visible)
     text: str  # phrase lue par les lecteurs d'écran
     selected: bool
     today: bool
     enabled: bool
     query: str  # paramètres d'adresse pour afficher ce jour
+    # Créneaux prioritaires « Déjà réservé » (réponse « Non », encore remplaçables) : comptés à part du chiffre visible.
+    replaceable: int = 0
+
+
+@dataclass(frozen=True)
+class SlotEntry:
+    """Un créneau de la liste, avec la phrase qui dit à l'agent ce que la réponse implique sur CE créneau."""
+
+    slot: object
+    note: str
 
 
 @dataclass
@@ -40,17 +52,99 @@ class SlotPicker:
     last_day: dt.date
     previous_query: str = ""
     next_query: str = ""
+    now: object = None  # instant du calcul (dates limites de remplacement)
 
     @property
     def priority_slot(self):
         """Premier créneau prioritaire du jour choisi (sa question est posée dans le formulaire), ou None."""
         return next((slot for slot in self.slots if slot.priority), None)
 
+    @property
+    def free_priority_slot(self):
+        """Premier créneau prioritaire LIBRE du jour choisi, ou None (légende « Prioritaire »)."""
+        return next((slot for slot in self.slots if slot.priority and not slot.is_replaceable), None)
+
+    @property
+    def replaceable_slot(self):
+        """Premier créneau « Déjà réservé » du jour choisi, ou None (sa phrase n'est écrite que s'il y en a un)."""
+        return next((slot for slot in self.slots if slot.is_replaceable), None)
+
+    @property
+    def has_replaceable(self):
+        """Vrai si un jour de la semaine affichée a un créneau « Déjà réservé » (légende sous la semaine)."""
+        return any(day.replaceable for day in self.days)
+
+    @property
+    def entries(self):
+        """Créneaux du jour avec leur phrase (staff/_slot_radios.html : attribut lu par staff/staff.js)."""
+        return [SlotEntry(slot, slot_note(slot, self.now)) for slot in self.slots]
+
+    def answer_note(self, chosen_iso=""):
+        """Phrase sous la question d'un créneau prioritaire, avec la date limite exacte.
+
+        Créneau déjà choisi (arrivée depuis l'agenda, formulaire réaffiché) : sa phrase, date limite comprise. Sinon,
+        la règle des créneaux prioritaires libres du jour, avec la date limite du premier en exemple (« jusqu'à
+        48 heures avant son début (pour 10:00, jusqu'au lundi 9 novembre 2026 à 10:00) ») : une liste
+        de toutes les dates serait trop longue pour une journée de seize créneaux. Le script de la page
+        (staff/staff.js) la remplace par la phrase du créneau coché.
+        """
+        now = self.now or timeutils.now()
+        chosen = next((slot for slot in self.slots if slot.iso == chosen_iso), None) if chosen_iso else None
+        if chosen is not None:
+            return slot_note(chosen, now)
+        if self.free_priority_slot is None and self.replaceable_slot is not None:
+            # Seuls des créneaux « Déjà réservé » ce jour-là : la règle qui vaut est la leur (« Oui » exigé).
+            return slot_note(self.replaceable_slot, now)
+        examples = {}  # délai en heures -> premier créneau dont la date limite est encore à venir
+        for slot in self.slots:
+            if slot.priority and not slot.is_replaceable and slot.replace_hours is not None:
+                deadline = priority.replace_deadline(slot.starts_at, slot.replace_hours)
+                if now < deadline and slot.replace_hours not in examples:
+                    examples[slot.replace_hours] = (slot, deadline)
+        if not examples:
+            return no_replacement_note()
+        rules = " ; ".join(
+            f"jusqu'à {priority.hours_text(hours)} avant son début (pour {slot.start_label}, jusqu'au "
+            f"{priority.deadline_text(deadline)})"
+            for hours, (slot, deadline) in examples.items()
+        )
+        first = next(iter(examples.values()))[0]
+        return (
+            f"Avec la réponse «{NBSP}Non{NBSP}», {priority.someone(first.priority_reason)} pourra prendre la place "
+            f"du rendez-vous {rules}. La famille le lira dans son e-mail et serait prévenue par e-mail si cela "
+            "arrivait."
+        )
+
+
+def no_replacement_note():
+    return (
+        f"Avec la réponse «{NBSP}Non{NBSP}», ce rendez-vous ne pourra pas être remplacé (pas de remplacement prévu "
+        "pour ce créneau, ou date limite passée)."
+    )
+
+
+def slot_note(slot, now):
+    """Ce que la réponse implique sur ce créneau, pour l'agent (même règle que les familles, avec la date)."""
+    if slot.is_replaceable:
+        return (
+            f"Créneau déjà réservé avec la réponse «{NBSP}Non{NBSP}»{NBSP}: il ne peut être pris qu'avec "
+            f"«{NBSP}Oui{NBSP}». L'autre famille est alors prévenue par e-mail et peut choisir un autre créneau."
+        )
+    if slot.priority:
+        return priority.staff_no_answer_warning(slot, now or timeutils.now()) or no_replacement_note()
+    return "Créneau ordinaire\u00a0: la réponse n'est pas demandée."
+
 
 def count_label(count):
     if count == 0:
         return "aucun créneau libre"
     return "1 créneau libre" if count == 1 else f"{count} créneaux libres"
+
+
+def replaceable_label(count):
+    """« 1 créneau prioritaire déjà réservé avec la réponse « Non » » (compté à part des créneaux libres)."""
+    noun = "1 créneau prioritaire déjà réservé" if count == 1 else f"{count} créneaux prioritaires déjà réservés"
+    return f"{noun} avec la réponse «{NBSP}Non{NBSP}»"
 
 
 def build_slot_picker(
@@ -106,8 +200,11 @@ def build_slot_picker(
     days = []
     for day in week:
         enabled = today <= day <= last_day
-        count = len(by_day.get(day, []))
+        replaceable = sum(1 for slot in by_day.get(day, []) if slot.is_replaceable)
+        count = len(by_day.get(day, [])) - replaceable
         text = f"{timeutils.format_day(day)}, {count_label(count)}"
+        if replaceable:
+            text += f", et {replaceable_label(replaceable)}"
         if day == today:
             text += " (aujourd'hui)"
         days.append(
@@ -120,6 +217,7 @@ def build_slot_picker(
                 today=day == today,
                 enabled=enabled,
                 query=query_for(day) if enabled else "",
+                replaceable=replaceable,
             )
         )
 
@@ -135,4 +233,5 @@ def build_slot_picker(
         last_day=last_day,
         previous_query=query_for(max(previous_monday, today)) if has_previous else "",
         next_query=query_for(next_monday) if next_monday <= last_day else "",
+        now=now,
     )

@@ -80,6 +80,7 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
         </li>
       {% endfor %}
     </ul>
+    {% include "public/_day_legend.html" %}
 
     <form class="move-date-row date-search" method="get" action="{% url 'personal:choose' %}#creneaux">
       <input type="hidden" name="ref" value="{{ reference }}">

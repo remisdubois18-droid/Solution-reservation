@@ -69,7 +69,6 @@ DYNAMIC_DETAIL_KEYS = set(PurgeReport().counters()) | {
     "priority",
     "priority_reason",
     "replace_hours",
-    "priority_answer",
     "replaced",
     "claim",
 }

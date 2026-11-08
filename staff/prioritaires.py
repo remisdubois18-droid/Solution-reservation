@@ -1,7 +1,7 @@
 """Créneaux prioritaires dans l'agenda des agents (core/services/priority.py).
 
 - Les créneaux prioritaires encore LIBRES de la semaine sont montrés dans la grille et la liste (FreeSlotRow), avec
-  une présentation propre (couleur, bordure en tirets, mention « Créneau prioritaire libre ») : un agent qui gère le
+  une présentation propre (couleur, bordure en tirets, mention « Prioritaire · libre ») : un agent qui gère le
   professeur y saisit un rendez-vous en un clic.
 - Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille, avec leur règle de remplacement et,
   pour l'agent qui gère le professeur, « Modifier » et « Supprimer » (pages de la rubrique Disponibilités, retour à
@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 from django.urls import reverse
 
 from core import timeutils
+from core.models import Booking
 from core.services import availability, priority
 from staff.agenda import safe_color
 from staff.display import FreeSlotRow
@@ -29,6 +30,9 @@ class OpeningItem:
 
     teacher_name: str
     period: str  # « Jeudi 12 novembre, de 14:00 à 17:00 »
+    # Même période, à placer dans une phrase après « l'ouverture prioritaire » (texte des lecteurs d'écran) :
+    # « du jeudi 12 novembre, de 14:00 à 17:00 », « du jeudi 12 novembre à 14:00 au vendredi 13 novembre à 10:00 ».
+    period_phrase: str
     offered_to: str  # « Proposée en priorité aux élèves qui préparent un examen. »
     rule: str  # règle de remplacement en français
     edit_url: str = ""  # vides si l'agent ne gère pas ce professeur
@@ -36,12 +40,23 @@ class OpeningItem:
 
 
 def period_text(starts_at, ends_at):
+    """« Jeudi 12 novembre, de 14:00 à 17:00 » (en tête de ligne : majuscule)."""
     start, end = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
     day = timeutils.format_day(start.date(), with_year=False)
     if start.date() == end.date():
         return f"{day[:1].upper()}{day[1:]}, de {start:%H:%M} à {end:%H:%M}"
     last = timeutils.format_day(end.date(), with_year=False)
     return f"Du {day} à {start:%H:%M} au {last} à {end:%H:%M}"
+
+
+def period_phrase(starts_at, ends_at):
+    """« du jeudi 12 novembre, de 14:00 à 17:00 » : la période au milieu d'une phrase, sans majuscule."""
+    start, end = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
+    day = timeutils.format_day(start.date(), with_year=False)
+    if start.date() == end.date():
+        return f"du {day}, de {start:%H:%M} à {end:%H:%M}"
+    last = timeutils.format_day(end.date(), with_year=False)
+    return f"du {day} à {start:%H:%M} au {last} à {end:%H:%M}"
 
 
 def rule_text(opening):
@@ -71,6 +86,7 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url):
             OpeningItem(
                 teacher_name=shown[opening.teacher_id].display_name,
                 period=period_text(opening.starts_at, opening.ends_at),
+                period_phrase=period_phrase(opening.starts_at, opening.ends_at),
                 offered_to=f"Proposée en priorité aux {priority.reason_text(opening.priority_reason)}.",
                 rule=rule_text(opening),
                 edit_url=_with_next("administration:availability_open_edit", opening.pk, agenda_url) if managed else "",
@@ -117,13 +133,49 @@ def create_url(teacher_id, day, slot, agenda_url, answer=""):
 
 
 def add_opening_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
-    """« Ajouter une ouverture prioritaire » depuis l'agenda : pour le professeur choisi (ou le seul géré)."""
+    """« Ajouter une ouverture prioritaire » depuis l'agenda : pour le professeur choisi (ou le seul géré).
+
+    Vue « Tous les professeurs » d'un agent qui en gère plusieurs : le bouton mène d'abord au choix du professeur
+    (administration:availability_open_add_choose). Professeur choisi que l'agent ne gère pas : pas de bouton.
+    """
     managed = [teacher for teacher in teachers if teacher.pk in snapshot.managed]
     target = next((teacher for teacher in managed if teacher.pk == teacher_id), None)
     if target is None and teacher_id is None and len(managed) == 1:
         target = managed[0]
-    if target is None:
-        return ""
     day = max(monday, today)
     query = {"prioritaire": "1", "jour": day.isoformat(), "next": agenda_url}
+    if target is None:
+        if teacher_id is None and managed:
+            return f"{reverse('administration:availability_open_add_choose')}?{urlencode(query)}"
+        return ""
     return f"{reverse('administration:availability_open_add', args=[target.pk])}?{urlencode(query)}"
+
+
+def edit_answer_note(booking, now):
+    """Phrase sous la réponse, dans « Modifier » : ce que « Non » et « Oui » impliquent pour CE rendez-vous.
+
+    Avec la date limite exacte, et ce que reçoit la famille si l'agent passe la réponse à « Non » (e-mail envoyé par
+    core.services.booking.warn_answer_no pour un rendez-vous confirmé ; pour une réservation en attente, l'e-mail de
+    confirmation le dira quand la famille confirmera).
+    """
+    deadline = priority.deadline_if_no(booking, now)
+    someone = priority.someone(booking.priority_reason)
+    never = f"Avec «{NBSP}Oui{NBSP}», il n'est jamais remplacé."
+    if deadline is None:
+        return (
+            f"Quelle que soit la réponse, ce rendez-vous ne peut plus être remplacé par {someone} (pas de "
+            "remplacement prévu pour ce créneau, ou date limite passée)."
+        )
+    rule = f"Avec «{NBSP}Non{NBSP}», {someone} peut prendre la place de ce rendez-vous jusqu'au " + (
+        f"{priority.deadline_text(deadline)}."
+    )
+    if booking.priority_answer == priority.NO:
+        return f"{rule} {never}"
+    if booking.status == Booking.Status.CONFIRMED:
+        told = f"Si vous passez la réponse à «{NBSP}Non{NBSP}», la famille en est prévenue par e-mail, avec cette date."
+    else:
+        told = (
+            f"Si vous passez la réponse à «{NBSP}Non{NBSP}», la famille le lira dans l'e-mail envoyé quand elle "
+            "confirmera sa réservation, et sur la page de son lien personnel."
+        )
+    return f"{rule} {told} {never}"

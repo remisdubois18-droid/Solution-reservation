@@ -303,7 +303,10 @@ def week_days(monday, selected_day, slots_by_day, today, last_day, reference="")
         day = monday + dt.timedelta(days=offset)
         count = len(slots_by_day[day])
         in_range = today <= day <= last_day
-        text = f"{timeutils.format_day(day)}, {display.count_label(count)}"
+        replaceable = sum(1 for slot in slots_by_day[day] if slot.is_replaceable) if in_range else 0
+        text = f"{timeutils.format_day(day)}, {display.count_label(count - replaceable)}"
+        if replaceable:
+            text += f", {display.replaceable_label(replaceable)}"
         if day == today:
             text += " (aujourd'hui)"
         days.append(
@@ -317,8 +320,10 @@ def week_days(monday, selected_day, slots_by_day, today, last_day, reference="")
                 "is_today": day == today,
                 "is_selected": day == selected_day,
                 "count": count if in_range else 0,
-                # Créneaux prioritaires déjà réservés, encore possibles pour un élève prioritaire (lecteurs d'écran).
-                "replaceable": sum(1 for slot in slots_by_day[day] if slot.is_replaceable) if in_range else 0,
+                # Créneaux prioritaires déjà réservés, encore possibles pour un élève prioritaire : à part du chiffre
+                # visible (« free », créneaux libres seulement) et dits aux lecteurs d'écran.
+                "replaceable": replaceable,
+                "free": count - replaceable if in_range else 0,
                 "text": text,
                 "selected": day == selected_day,
                 "today": day == today,
@@ -383,11 +388,14 @@ def move(request, link):
     next_week = monday + dt.timedelta(days=7)
     day_slots = free_by_day[selected_day] if today <= selected_day <= last_day else []
     confirm_base = reverse("personal:move_confirm")
+    days = week_days(monday, selected_day, free_by_day, today, last_day, reference)
     context = {
         "summary": display.booking_summary(booking, now),
         "form": form,
         "week_title": display.week_label(monday),
-        "days": week_days(monday, selected_day, free_by_day, today, last_day, reference),
+        "days": days,
+        # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine.
+        "week_has_replaceable": any(day["replaceable"] for day in days),
         # Créneaux du jour : libres (prioritaires marqués), puis déjà réservés mais encore possibles pour un élève
         # prioritaire (public/_slot_list.html).
         "shown": priority.slot_groups(

@@ -277,6 +277,9 @@ def availability(request, teacher_id):
             "number": day.day,
             "count": counts[day],
             "replaceable": replaceable_counts[day] if counts[day] else 0,
+            # Chiffre visible sous le jour : créneaux libres seulement (un créneau « Déjà réservé » n'est possible
+            # que pour un élève prioritaire ; public/_day_label.html le signale à part).
+            "free": counts[day] - replaceable_counts[day] if counts[day] else 0,
             "is_today": day == today,
             "is_selected": day == selected_day,
             "url": day_url(day) if counts[day] else None,
@@ -328,6 +331,8 @@ def availability(request, teacher_id):
         is_current_week=is_current_week,
         next_week=next_week,
         week_has_slots=any(counts.values()),
+        # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine.
+        week_has_replaceable=any(day["replaceable"] for day in days),
         date_min=today.isoformat(),
         date_max=last_day.isoformat(),
         horizon_label=timeutils.format_day(last_day),

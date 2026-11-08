@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 from django.urls import reverse
 
-from core.models import AvailabilityException, Booking, PersonalLink, SiteSettings
+from core.models import AvailabilityException, Booking, PersonalLink, SecurityEvent, SiteSettings
 from core.services import priority, tokens
 from core.services.booking import Actor, StudentInput, create_booking, update_booking
 from personal.tests.helpers import PersonalTestCase, messages_of
@@ -95,6 +95,23 @@ class MoveTests(PriorityPersonalBase):
         self.assertIn("slot-button slot-replaceable", page)
         self.assertIn("Déjà réservés : encore possibles pour un élève qui prépare un examen", page)
 
+    def test_jour_dont_les_creneaux_prioritaires_sont_deja_reserves(self):
+        """Légende « Tous les élèves peuvent le réserver » et chiffre du jour : seulement pour des créneaux libres."""
+        self.book("non@example.invalid", "no")
+        self.book("non2@example.invalid", "no", starts_at=self.wednesday + dt.timedelta(minutes=30))
+        self.login_as_family()
+        day = self.wednesday.date().isoformat()
+        page = self.text(self.client.get(reverse("personal:move"), {"jour": day, "ref": self.booking.reference}))
+        self.assertIn("slot-button slot-replaceable", page)
+        self.assertNotIn("Tous les élèves peuvent le réserver", page)
+        self.assertNotIn("slot-button slot-priority", page)
+        # Les créneaux ordinaires du jour restent comptés ; les deux « Déjà réservé » sont dits à part.
+        self.assertIn("4 créneaux libres, 2 créneaux déjà réservés et encore possibles pour un élève prioritaire", page)
+        self.assertNotIn('<span class="count-number">6</span>', page)
+        self.assertIn(
+            "sous un jour\u00a0: créneau prioritaire déjà réservé, encore possible pour un élève prioritaire", page
+        )
+
     def test_confirmation_pose_la_question(self):
         self.login_as_family()
         page = self.text(self.client.get(self.confirm_url(self.wednesday)))
@@ -161,6 +178,11 @@ class ReplacedTests(PriorityPersonalBase):
         self.assertRedirects(response, reverse("personal:home"), fetch_redirect_response=False)
         booking = Booking.objects.get(idempotency_key=f"autre-{self.old.pk}")
         self.assertEqual((booking.status, booking.student_first_name, booking.email), ("confirmed", "Hugo", "non@example.invalid"))
+        # Journal : événement propre (pas « réservation refaite après le délai de confirmation »), sans la réponse.
+        event = SecurityEvent.objects.get(kind="personal_rebook_elsewhere")
+        self.assertEqual((event.detail["booking"], event.detail["previous"]), (booking.pk, self.old.pk))
+        self.assertNotIn("priority_answer", event.detail)
+        self.assertFalse(SecurityEvent.objects.filter(kind="personal_rebook").exists())
         # La session suit désormais le nouveau rendez-vous.
         page = self.text(self.client.get(reverse("personal:home")))
         self.assertIn(booking.reference, page)

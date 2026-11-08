@@ -57,7 +57,8 @@ FAMILY_CANCELLED_KIND = "family_cancelled"
 # avec un lien pour choisir un autre créneau. Elle se traite partout comme FAMILY_CANCELLED_KIND.
 FAMILY_REPLACED_KIND = "family_replaced"
 FAMILY_CANCELLATION_KINDS = (FAMILY_CANCELLED_KIND, FAMILY_REPLACED_KIND)
-# Date limite de remplacement repoussée par un agent (ouverture prioritaire modifiée).
+# Date limite de remplacement repoussée par un agent (ouverture prioritaire modifiée), ou réponse passée à « Non » par
+# un agent sur un rendez-vous encore remplaçable (core.services.booking.warn_answer_no).
 FAMILY_PRIORITY_DEADLINE_KIND = "family_priority_deadline"
 TEACHER_EVENT_KIND = "teacher_event"
 # Notifications au professeur qui annoncent un rendez-vous de son agenda ou son horaire : fausses dès que le rendez-vous

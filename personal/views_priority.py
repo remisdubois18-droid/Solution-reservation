@@ -169,6 +169,7 @@ def choose(request, link):
     for day in days:
         day["url"] = day_link(day["date"])
         day["replaceable"] = sum(1 for slot in by_day[day["date"]] if slot.is_replaceable) if day["count"] else 0
+        day["free"] = day["count"] - day["replaceable"]
     previous_week, next_week = monday - dt.timedelta(days=7), monday + dt.timedelta(days=7)
     context = {
         "summary": display.booking_summary(booking, now),
@@ -177,6 +178,7 @@ def choose(request, link):
         "form": form,
         "week_title": display.week_label(monday),
         "days": days,
+        "week_has_replaceable": any(day["replaceable"] for day in days),
         "previous_url": choose_url(reference, max(previous_week, today))
         if previous_week + dt.timedelta(days=6) >= today
         else "",
@@ -231,8 +233,10 @@ def perform_choose(request, link):
         return redirect("personal:home")
     request.session[SESSION_KEY] = new_link.pk
     if created:
+        # Événement propre (et non « personal_rebook », réservation refaite après le délai de confirmation) : autre
+        # créneau choisi après un remplacement ou une demande prioritaire qui n'a pas abouti.
         security.log_event(
-            "personal_rebook", request, booking=new.pk, previous=booking.pk, **priority.log_detail(new)
+            "personal_rebook_elsewhere", request, booking=new.pk, previous=booking.pk, **priority.log_detail(new)
         )
         messages.success(request, CHOSEN_MESSAGE)
     else:

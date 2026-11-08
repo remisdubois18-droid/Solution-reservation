@@ -507,3 +507,41 @@ a.agenda-event.agenda-free-slot:hover {
     display:none !important;
   }
 }
+/* Rendez-vous « Non » encore remplaçable, dans la case de la vue Semaine : « ★ Prioritaire · Non · remplaçable » si
+   la ligne est assez large, sinon « Non · remplaçable » (l'étoile et « Prioritaire · », seconds dans le code mais
+   affichés à gauche, passent sur une deuxième ligne cachée ; la bordure en tirets reste). La ligne suivante donne la
+   date limite en court (« jusqu'au 09/11 10:30 ») ; la date complète est dans l'info-bulle, le nom lu par les
+   lecteurs d'écran, la vue Liste et le détail. */
+.agenda-event > span.event-priority-adaptive:not(.sr-only) {
+  display:flex;
+}
+.agenda-event .event-priority-parts svg {
+  width:12px;
+  height:12px;
+  margin-right:3px;
+  vertical-align:-1px;
+}
+.agenda-event .event-priority-parts {
+  display:flex;
+  flex-direction:row-reverse;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  column-gap:.25em;
+  flex:1 1 auto;
+  min-width:0;
+  height:1.25em;
+  height:1lh;
+  overflow:hidden;
+}
+.agenda-event .event-priority-parts > span {
+  white-space:nowrap;
+}
+.agenda-event .event-priority-parts > span:first-child {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.agenda-event .event-replaceable {
+  color:#5f3d0e;
+  font-weight:600;
+}

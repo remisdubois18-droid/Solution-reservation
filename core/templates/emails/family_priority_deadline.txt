@@ -1,8 +1,10 @@
 Bonjour,
 
-{{ priority_offered_to }} Lors de la réservation du rendez-vous ci-dessous, la réponse à la question posée a été « Non ».
+{% if answer_changed %}{{ priority_offered_to }} Pour le rendez-vous ci-dessous, la réponse à la question posée est maintenant « Non » : le conservatoire l'a enregistrée ainsi.
 
-La date limite a changé : {{ priority_someone }} peut désormais prendre la place de ce rendez-vous jusqu'au {{ new_deadline }}. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau. Après cette date, votre rendez-vous est assuré.
+{{ priority_someone|capfirst_fr }} peut donc prendre la place de ce rendez-vous jusqu'au {{ new_deadline }}. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau. Après cette date, votre rendez-vous est assuré. Si cette réponse est inexacte, contactez le conservatoire pour la corriger.{% else %}{{ priority_offered_to }} Pour le rendez-vous ci-dessous, la réponse enregistrée à la question posée est « Non ».
+
+La date limite a changé : {{ priority_someone }} peut désormais prendre la place de ce rendez-vous jusqu'au {{ new_deadline }}. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau. Après cette date, votre rendez-vous est assuré.{% endif %}
 
 {% include "emails/_details.txt" %}
 {% if link %}Pour consulter, déplacer ou annuler ce rendez-vous, utilisez votre lien personnel (ne le transmettez pas) :

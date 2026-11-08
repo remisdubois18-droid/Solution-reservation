@@ -1,0 +1,17 @@
+{% extends "administration/availability_base.html" %}
+{% comment %}Choix du professeur avant d'ajouter une ouverture depuis l'agenda en vue « Tous les professeurs ». Formulaire GET : rien n'est modifié ici.{% endcomment %}
+{% block availability_content %}
+  <a class="back-link" href="{{ back_url }}">{% icon "left" %} {% if next_url %}Retour à l'agenda{% else %}Retour aux disponibilités{% endif %}</a>
+  <section class="panel panel-padded form-panel" aria-labelledby="choose-title">
+    <h2 id="choose-title">Pour quel professeur&nbsp;?</h2>
+    <form method="get" action="{% url 'administration:availability_open_add_choose' %}" novalidate>
+      {% for name, value in params.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      {% include "administration/availability_errors.html" %}
+      {% include "administration/availability_field.html" with field=form.prof %}
+      <div class="button-row">
+        <button class="button" type="submit">Continuer {% icon "right" %}</button>
+        <a class="button secondary" href="{{ back_url }}">Annuler</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

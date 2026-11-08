@@ -1,21 +1,30 @@
 {% comment %}
 Liste des créneaux libres du jour choisi, sous forme de boutons radio (fonctionne sans JavaScript).
 À placer DANS le formulaire POST. Variables : picker, duration, chosen_slot.
+Chaque créneau porte dans data-priority-note la phrase qui dit ce que la réponse implique sur lui (date limite de
+remplacement d'un « Non » comprise) : staff/staff.js la recopie sous la question quand l'agent coche le créneau.
+La légende « Prioritaire » n'est écrite que s'il y a un créneau prioritaire libre, et la phrase « Déjà réservé » que
+s'il y a un tel créneau ce jour-là.
 {% endcomment %}
 <fieldset class="slot-fieldset">
   <legend>Créneaux libres le {{ picker.selected_day|local_day }} <span class="subtle">(durée&nbsp;: {{ duration }}&nbsp;minutes)</span></legend>
-  {% if picker.priority_slot %}
-    <p class="priority-legend"><span class="priority-badge">{% icon "star" %}Prioritaire</span> {{ picker.priority_slot.priority_offered_to }} «&nbsp;Déjà réservé&nbsp;»&nbsp;: réservé avec la réponse «&nbsp;Non&nbsp;», un élève prioritaire peut encore y être placé (l'autre famille est prévenue).</p>
+  {% if picker.free_priority_slot %}
+    <p class="priority-legend"><span class="priority-badge">{% icon "star" %}Prioritaire</span> {{ picker.free_priority_slot.priority_offered_to }} Tous les élèves peuvent y être placés&nbsp;: la question est posée plus bas.</p>
+  {% endif %}
+  {% if picker.replaceable_slot %}
+    <p class="priority-legend"><span class="replaceable-badge">Déjà réservé</span> Créneau prioritaire réservé avec la réponse «&nbsp;Non&nbsp;»&nbsp;: {{ picker.replaceable_slot.priority_someone }} peut encore y être placé (l'autre famille est prévenue).</p>
   {% endif %}
   {% if picker.slots %}
     <ul class="slot-grid slot-list">
-      {% for slot in picker.slots %}
+      {% for entry in picker.entries %}
+        {% with slot=entry.slot %}
         <li>
           <label class="slot-choice">
-            <input class="slot-radio sr-only" type="radio" name="creneau" value="{{ slot.iso }}"{% if forloop.first %} id="id_creneau"{% endif %}{% if slot.iso == chosen_slot %} checked{% endif %} required>
+            <input class="slot-radio sr-only" type="radio" name="creneau" value="{{ slot.iso }}"{% if forloop.first %} id="id_creneau"{% endif %}{% if slot.iso == chosen_slot %} checked{% endif %} data-priority-note="{{ entry.note }}" required>
             <span class="slot-button{% if slot.is_replaceable %} slot-replaceable{% elif slot.priority %} slot-priority{% endif %}"><span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}</span>{% if slot.is_replaceable %}<span class="slot-flag">Déjà réservé («&nbsp;Non&nbsp;»)</span>{% elif slot.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}<span class="sr-only">, {{ picker.selected_day|local_day }}{% if slot.is_replaceable %}, créneau prioritaire déjà réservé avec la réponse «&nbsp;Non&nbsp;»&nbsp;: un élève prioritaire peut prendre sa place jusqu'au {{ slot.replace_until|local_day }} à {{ slot.replace_until|local_time }}{% elif slot.priority %}, créneau prioritaire{% endif %}</span></span>
           </label>
         </li>
+        {% endwith %}
       {% endfor %}
     </ul>
   {% else %}

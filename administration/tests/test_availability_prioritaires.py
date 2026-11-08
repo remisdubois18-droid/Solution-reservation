@@ -167,6 +167,8 @@ class PriorityOpeningTests(TestCase):
         mails = OutboundEmail.objects.filter(kind="family_priority_deadline")
         self.assertEqual(mails.count(), 2)
         self.assertIn("nouvelle date limite", mails.get(booking=first).subject)
+        # Vrai aussi quand c'est un agent qui a enregistré la réponse « Non » après la réservation.
+        self.assertIn("la réponse enregistrée à la question posée est « Non »", mails.get(booking=first).body_text)
         event = SecurityEvent.objects.get(kind="availability_open_updated")
         self.assertEqual(event.detail["families_notified"], 2)
         self.assertEqual(event.detail["before"]["replace_hours"], 48)

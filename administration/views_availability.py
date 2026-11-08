@@ -35,6 +35,7 @@ from administration.forms_availability import (
     ClosureForm,
     DurationForm,
     OpeningForm,
+    TeacherChoiceForm,
     WeeklyAvailabilityForm,
     minutes_between,
     plural,
@@ -763,15 +764,30 @@ def agenda_return(request):
     return target if allowed and target.startswith(reverse("staff:agenda")) else ""
 
 
+def journal_moment(moment):
+    """Instant écrit dans le journal de sécurité : ISO 8601 en heure de Paris (« 2026-11-11T10:00:00+01:00 »).
+
+    Relue en base, une date est en UTC ; venue du formulaire, en heure de Paris. Écrites telles quelles, les valeurs
+    « Avant » et « Après » d'une ouverture semblaient changer d'heure alors qu'elles étaient identiques. La page du
+    journal l'affiche « 11/11/2026 10:00 » (views_journal.detail_value, qui convertit aussi les anciennes valeurs).
+    """
+    return timeutils.to_local(moment).isoformat()
+
+
 def opening_snapshot(item):
-    """Valeurs d'une ouverture pour le journal de sécurité."""
-    return {
-        "starts_at": item.starts_at.isoformat(),
-        "ends_at": item.ends_at.isoformat(),
+    """Valeurs d'une ouverture pour le journal de sécurité (heures de Paris ; libellés : views_journal).
+
+    Motif et délai de remplacement seulement pour une ouverture prioritaire (sans objet sinon).
+    """
+    snapshot = {
+        "starts_at": journal_moment(item.starts_at),
+        "ends_at": journal_moment(item.ends_at),
         "priority": item.priority,
-        "priority_reason": item.priority_reason,
-        "replace_hours": item.replace_hours,
     }
+    if item.priority:
+        snapshot["priority_reason"] = item.priority_reason
+        snapshot["replace_hours"] = item.replace_hours
+    return snapshot
 
 
 def opening_warnings(request, teacher, item):
@@ -842,6 +858,52 @@ def open_add(request, teacher_id):
     messages.success(request, f"{kind}\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
     opening_warnings(request, teacher, item)
     return redirect(agenda_return(request) or main_url(teacher.pk))
+
+
+@require_safe
+@guarded
+def open_add_choose(request):
+    """« Ajouter une ouverture prioritaire » depuis l'agenda en vue « Tous les professeurs » : choisir le professeur.
+
+    Formulaire GET (rien n'est modifié ici) : le professeur choisi mène au formulaire habituel (open_add), avec le
+    jour, la case « prioritaire » et le retour à l'agenda conservés. Seuls les professeurs dont l'agent gère le
+    planning sont proposés ; un professeur demandé hors de ses droits donne 404 ou 403 (get_managed_teacher). Un
+    agent qui ne gère qu'un professeur va directement au formulaire.
+    """
+    managed_ids = permissions.managed_teacher_ids(request.user)
+    if not managed_ids:
+        refuse(request, "Votre compte permet de consulter l'agenda, pas de modifier les disponibilités.")
+    teachers = list(Teacher.objects.filter(pk__in=managed_ids))
+    next_url = agenda_return(request)
+    params = {}
+    if request.GET.get("prioritaire") == "1":
+        params["prioritaire"] = "1"
+    day = timeutils.parse_iso_date(request.GET.get("jour"))
+    if day is not None:
+        params["jour"] = day.isoformat()
+    if next_url:
+        params["next"] = next_url
+
+    def form_url(teacher):
+        url = reverse("administration:availability_open_add", args=[teacher.pk])
+        return f"{url}?{urlencode(params)}" if params else url
+
+    form = TeacherChoiceForm(request.GET if "prof" in request.GET else None, teachers=teachers)
+    if form.is_bound and form.is_valid():
+        return redirect(form_url(get_managed_teacher(request, form.cleaned_data["prof"])))
+    if len(teachers) == 1 and not form.is_bound:
+        return redirect(form_url(teachers[0]))
+    priority_wanted = params.get("prioritaire") == "1"
+    return page(
+        request,
+        "administration/availability_open_choose.html",
+        "Ajouter une ouverture prioritaire" if priority_wanted else "Ajouter une ouverture ponctuelle",
+        "Choisissez d'abord le professeur dont le planning reçoit l'ouverture.",
+        form=form,
+        params=params,
+        next_url=next_url,
+        back_url=next_url or reverse("administration:availability"),
+    )
 
 
 @require_http_methods(ALLOWED_METHODS)

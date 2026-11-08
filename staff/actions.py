@@ -37,7 +37,7 @@ from core.services.booking import (
     set_attendance,
     update_booking,
 )
-from staff import slots
+from staff import prioritaires, slots
 from staff.common import (
     ANONYMIZED_MESSAGE,
     STALE_PAGE_MESSAGE,
@@ -158,6 +158,13 @@ def booking_edit(request, pk):
                     text = "Les modifications ont été enregistrées."
                     if "email" in diff:
                         text += " La famille reçoit une nouvelle confirmation, avec un nouveau lien personnel."
+                    if getattr(_booking, "answer_warning", None) is not None:
+                        # Réponse passée à « Non » : la famille est prévenue qu'elle peut perdre sa place
+                        # (core.services.booking.warn_answer_no).
+                        text += (
+                            f" La famille est prévenue par e-mail qu'{priority.someone(_booking.priority_reason)} "
+                            f"peut prendre sa place jusqu'au {priority.deadline_text(_booking.answer_warning)}."
+                        )
                     messages.success(request, text)
                 else:
                     messages.info(request, "Aucune modification à enregistrer.")
@@ -180,6 +187,8 @@ def booking_edit(request, pk):
         "allow_contacts": allow_contacts,
         "next_url": next_url,
         "detail_url": detail_url(booking.pk, next_url),
+        # Ce que « Non » et « Oui » impliquent pour CE rendez-vous, avec la date limite exacte.
+        "answer_note": prioritaires.edit_answer_note(booking, timeutils.now()) if question else "",
     }
     return render(request, "staff/booking_edit.html", context, status=status)
 
@@ -345,6 +354,8 @@ def booking_move(request, pk):
         "next_url": next_url,
         "version": booking.version,
         "detail_url": detail_url(booking.pk, next_url),
+        # Ce que la réponse « Non » implique, avec la date limite (staff/slots.py, SlotPicker.answer_note).
+        "answer_note": picker.answer_note(request.POST.get("creneau", "") if request.method == "POST" else ""),
     }
     return render(request, "staff/booking_move.html", context)
 
@@ -647,6 +658,7 @@ def booking_create(request):
             initial={"prof": teacher.pk if teacher else "", "priority_answer": answer},
             priority_question=picker.priority_slot.priority_question if picker and picker.priority_slot else "",
         )
+    chosen_slot = request.POST.get("creneau", "") if request.method == "POST" else request.GET.get("creneau", "")
     context = {
         "nav_section": "bookings",
         "form": form,
@@ -658,7 +670,9 @@ def booking_create(request):
         "page_url": reverse("staff:booking_create"),
         "next_url": next_url,
         "key": uuid.uuid4().hex,
-        "chosen_slot": request.POST.get("creneau", "") if request.method == "POST" else request.GET.get("creneau", ""),
+        "chosen_slot": chosen_slot,
+        # Ce que la réponse « Non » implique, avec la date limite (staff/slots.py, SlotPicker.answer_note).
+        "answer_note": picker.answer_note(chosen_slot) if picker else "",
         "back_url": next_url or reverse("staff:agenda"),
     }
     return render(request, "staff/booking_create.html", context)

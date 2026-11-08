@@ -10,4 +10,16 @@
   if (summary) {
     summary.focus();
   }
+
+  // Saisie ou déplacement d'un rendez-vous : sous la question d'un créneau prioritaire, la phrase du créneau coché
+  // (ce que la réponse « Non » implique, avec la date limite). Sans script, la page donne celles de tous les créneaux.
+  var note = document.querySelector('[data-priority-note-target]');
+  if (note) {
+    document.addEventListener('change', function (event) {
+      var input = event.target;
+      if (input && input.name === 'creneau' && input.hasAttribute('data-priority-note')) {
+        note.textContent = input.getAttribute('data-priority-note');
+      }
+    });
+  }
 })();

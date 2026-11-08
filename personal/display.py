@@ -59,6 +59,13 @@ def count_label(count):
     return f"{count} créneaux libres"
 
 
+def replaceable_label(count):
+    """« 1 créneau déjà réservé, encore possible pour un élève prioritaire » (créneaux « Déjà réservé »)."""
+    if count == 1:
+        return "1 créneau déjà réservé, encore possible pour un élève prioritaire"
+    return f"{count} créneaux déjà réservés, encore possibles pour un élève prioritaire"
+
+
 def hours_label(hours):
     return "1 heure" if hours == 1 else f"{hours} heures"
 

@@ -32,7 +32,11 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
   <div class="inline-warning mt12" role="note">Réponse «&nbsp;Non&nbsp;»&nbsp;: un élève prioritaire peut prendre la place de ce rendez-vous jusqu'au <strong>{{ row.replaceable_until|local_day }} à {{ row.replaceable_until|local_time }}</strong>. La famille le sait&nbsp;; elle serait prévenue par e-mail.</div>
 {% endif %}
 {% if pending_claims %}
-  <div class="inline-notice mt12" role="note">Demande prioritaire en attente de confirmation par une famille (référence{{ pending_claims|length|pluralize }} {{ pending_claims|join:", " }})&nbsp;: elle ne prendra la place de ce rendez-vous qu'une fois confirmée, si c'est encore possible.</div>
+  {% if claims_can_replace %}
+    <div class="inline-notice mt12" role="note">Demande{{ pending_claims|length|pluralize }} prioritaire{{ pending_claims|length|pluralize }} en attente de confirmation (référence{{ pending_claims|length|pluralize }} {{ pending_claims|join:", " }})&nbsp;: {% if pending_claims|length > 1 %}la première confirmée prendra{% else %}elle ne prendra{% endif %} la place de ce rendez-vous {% if pending_claims|length > 1 %}si c'est encore possible à ce moment-là{% else %}qu'une fois confirmée, si c'est encore possible{% endif %}.</div>
+  {% else %}
+    <div class="inline-notice mt12" role="note">Demande{{ pending_claims|length|pluralize }} prioritaire{{ pending_claims|length|pluralize }} en attente de confirmation sur ce créneau (référence{{ pending_claims|length|pluralize }} {{ pending_claims|join:", " }})&nbsp;: {% if pending_claims|length > 1 %}elles ne peuvent pas{% else %}elle ne peut pas{% endif %} prendre la place de ce rendez-vous. {% if pending_claims|length > 1 %}Si l'une de ces familles confirme{% else %}Si la famille confirme{% endif %}, d'autres créneaux lui sont proposés.</div>
+  {% endif %}
 {% endif %}
 {% if row.replaced_by_reference %}
   <div class="inline-notice mt12" role="note">Remplacé par le rendez-vous {{ row.replaced_by_reference }} (élève prioritaire).</div>

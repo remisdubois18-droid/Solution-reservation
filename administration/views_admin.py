@@ -84,12 +84,17 @@ from administration.views_accounts_delete import (  # noqa: F401 (suppression d'
 )
 from administration.views_availability import schedule_annotations
 from administration.views_journal import (  # noqa: F401 (ancien chemin d'import)
+    BOOKING_FIELD_LABELS,
     DETAIL_LABELS,
     DETAIL_VALUE_LABELS,
+    DISPLAY_PAIRS,
     EVENT_DETAIL_LABELS,
     EVENT_LABELS,
     FIELD_LABELS,
     MAX_VALUE_LENGTH,
+    MOMENT_KEYS,
+    NESTED_LABELS,
+    NESTED_ORDER,
     SOURCE_LABELS,
     author_label,
     detail_lines,

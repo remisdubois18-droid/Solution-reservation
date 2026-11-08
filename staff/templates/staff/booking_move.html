@@ -17,7 +17,9 @@
       {% include "staff/_slot_radios.html" with duration=booking.duration chosen_slot="" %}
       {% if picker.priority_slot %}
         {% include "staff/_radio_group.html" with field=form.priority_answer %}
-        <p class="form-note">Pour un créneau prioritaire seulement. {{ picker.priority_slot.priority_question }} Avec «&nbsp;Non&nbsp;», un élève prioritaire pourra prendre la place jusqu'à la date limite de l'ouverture. Un créneau «&nbsp;Déjà réservé&nbsp;» ne peut être pris qu'avec «&nbsp;Oui&nbsp;».</p>
+        <p class="form-note">Pour un créneau prioritaire seulement. {{ picker.priority_slot.priority_question }}</p>
+        {# Phrase du créneau coché (date limite comprise) : recopiée par staff/staff.js quand l'agent en coche un autre. #}
+        <p class="form-note" data-priority-note-target aria-live="polite">{{ answer_note }}</p>
       {% endif %}
       <div class="button-row end">
         <a class="button secondary" href="{{ detail_url }}">Conserver le rendez-vous</a>
