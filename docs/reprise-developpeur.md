@@ -466,9 +466,13 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   (`affichage.outside_hours_notes`, créneaux consécutifs regroupés par jour) avec « Afficher toutes les heures »
   (paramètre `heures=toutes` de l'agenda, `AgendaFilterForm.heures`, gardé par `agenda_query` et le formulaire des
   filtres, seulement pour un agent qui a choisi ses heures) puis « Revenir à vos heures ». Sans cela, choisir « 13:00 »
-  était sans effet pour un professeur qui reçoit aussi le matin. Un jour masqué qui compte un rendez-vous ou un
+  était sans effet pour un professeur qui reçoit aussi le matin. **La vue Liste n'a pas de grille** : elle montre
+  aussi ces cases (`DayColumn.outside_hours`, `DayColumn.rows`, `display.day_entries`, ordre des instants) ; les
+  nombres (`free_count`, `closure_count`…), la légende et `is_empty` les comptent. Les deux phrases des heures sont
+  propres à la grille : absentes en vue Liste, cachées sur téléphone (classe `agenda-grid-note`, `staff.css`, sous
+  800 px, là où la liste remplace la grille). Un jour masqué qui compte un rendez-vous ou un
   créneau personnel est **affiché quand même** (`WeekGrid.forced_days`, phrase sous le titre), les autres sont dans
-  `hidden_days` (phrase). Ces phrases sont `screen-only` : la feuille imprimée ne change pas. Moins de 7 jours : classe `ag-cols<n>` ; hauteur : classe `agenda-scale-<nom>` (variable
+  `hidden_days` (phrase, avec un lien vers la page de réglage, `display_url`). Ces phrases sont `screen-only` : la feuille imprimée ne change pas. Moins de 7 jours : classe `ag-cols<n>` ; hauteur : classe `agenda-scale-<nom>` (variable
   `--ag-ppm`, quadrillage) ; `SCALES` ; tout dans la feuille produite `agenda-grille.css` (à régénérer).
 - **Vue** (`staff.views.agenda`) : `annules` et `vue` de l'adresse priment ; absents, ceux de l'agent.
   `agenda_query(..., look)` n'écrit `annules` / `vue` que s'ils diffèrent de l'ouverture de l'agent (`annules=0` quand
@@ -478,16 +482,25 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   `len(permissions_of(request).visible) <= 1`) retire la case « Nom du professeur… » ; `values()` ne la donne plus et
   la valeur enregistrée reste. Aides communes reliées : `aide-heures` sur les deux listes d'heures (aria-describedby
   posé par `_link_hours_help`, avec l'identifiant de leur erreur après validation), `aide-contenu` et
-  `aide-couleurs-statuts` sur leur `<fieldset>`. Couleur de statut changée alors que « La couleur de chaque professeur »
-  reste choisie (`unseen_status_colors`) : message d'information après l'enregistrement ; `affichage.js` coche « Une
-  couleur par statut du rendez-vous » dès qu'une couleur de statut change.
+  `aide-couleurs-statuts` sur leur `<fieldset>`, `aide-autres-cases` sur chaque groupe « Autres cases ». Couleur de
+  statut changée alors que « La couleur de chaque professeur » reste choisie (`unseen_status_colors`) : message
+  d'information après l'enregistrement. Couleur choisie pour une autre case sans « Utiliser ma couleur »
+  (`unused_other_colors` : couleur envoyée différente de celle que la page montrait ; décocher sans toucher à la
+  couleur est un retour voulu à l'origine) : non gardée, message d'information. `affichage.js` coche « Une couleur par
+  statut du rendez-vous » ou « Utiliser ma couleur » dès qu'une couleur change, l'annonce aux lecteurs d'écran (zone
+  `annonce-affichage`, `role="status"`) et montre les phrases d'aide qui le disent (`data-script-only`, `hidden` sans
+  script : sans lui elles seraient fausses). `clean()` ne revérifie pas une couleur déjà refusée par le champ (trop
+  longue) : une seule erreur. **« Enregistrer » ramène à l'agenda** (`next`, sinon `staff:agenda`) ; le retour à
+  l'origine, sans `next`, revient à la page de réglage.
 - **Journal** : `staff_agenda_display_saved` et `staff_agenda_display_reset`, sans détail (préférences d'affichage).
 - **Tests** : `staff/tests/test_agenda_personnalisable.py` (lisibilité de 4 913 couleurs, base, page et rôles, CSRF,
   adresses de retour, feuille du compte, agenda : origine inchangée, couleurs, contenu masqué mais lu et imprimé,
   statut par icône, heures, jours forcés, présentation, annulations, hauteur, requêtes, nuits du changement d'heure,
   suppression du compte ; après la relecture 1 : heures choisies tenues et « Afficher toutes les heures », phrases
   non imprimées, aides reliées, message des couleurs de statut, icônes propres aux statuts, case du professeur selon
-  le rôle, confirmation du retour à l'origine).
+  le rôle, confirmation du retour à l'origine ; après la relecture 2 : retour à l'agenda après « Enregistrer », couleur
+  d'une autre case non gardée et message, phrases du script, une seule erreur par couleur, vue Liste avec toutes les
+  heures (nuit du passage à l'heure d'hiver comprise), lien de la phrase des jours non affichés).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 

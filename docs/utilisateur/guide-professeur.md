@@ -420,13 +420,14 @@ collègues gardent leur propre affichage, et rien ne change pour les familles.
 | Vous pouvez choisir… | Comment |
 |---|---|
 | La couleur des rendez-vous | **« La couleur de chaque professeur »** (au départ) ou **« Une couleur par statut du rendez-vous »** : à venir, en attente de confirmation, à renseigner, honoré, absent, annulé, chacun avec sa couleur (des couleurs claires sont proposées, changez celles que vous voulez). Changer la couleur d'un statut choisit aussi « Une couleur par statut du rendez-vous » ; si votre navigateur ne le fait pas, un message vous le rappelle après l'enregistrement. |
-| La couleur des autres cases | Créneau libre, créneau prioritaire libre, créneau personnel, heures fermées : cochez **« Utiliser ma couleur »** et choisissez-la. Sans cette case, la case garde son apparence de départ. |
+| La couleur des autres cases | Créneau libre, créneau prioritaire libre, créneau personnel, heures fermées : cochez **« Utiliser ma couleur »** et choisissez-la. Sans cette case, la case garde son apparence de départ. Choisir une couleur coche aussi « Utiliser ma couleur » ; si votre navigateur ne le fait pas, un message vous dit après l'enregistrement que la couleur choisie n'est pas utilisée. |
 | Ce qui est écrit dans les cases | Heure, nom de l'élève, instrument, statut, mention « Prioritaire » et réponse à la question, nom du professeur (proposé seulement si vous pouvez afficher plusieurs agendas ensemble), titre d'un créneau personnel : décochez ce que vous ne voulez pas voir. |
-| Les heures de la grille | De 08:00 à 19:00 au départ ; par exemple de 13:00 à 21:00 si vous recevez l'après-midi. Vos créneaux libres et vos heures fermées en dehors de ces heures ne sont alors pas dessinés : une phrase sous le titre de l'agenda les nomme (« 16 créneaux libres en dehors de vos heures… »), avec le lien **« Afficher toutes les heures »** (puis **« Revenir à vos heures »**). Un rendez-vous ou un créneau personnel en dehors de vos heures agrandit toujours la grille. Avec 08:00 – 19:00, la grille s'agrandit pour tout montrer, comme au départ. |
-| Les jours affichés | Toute la semaine au départ ; décochez par exemple le dimanche. |
+| Les heures de la grille | De 08:00 à 19:00 au départ ; par exemple de 13:00 à 21:00 si vous recevez l'après-midi. Vos créneaux libres et vos heures fermées en dehors de ces heures ne sont alors pas dessinés dans la grille : une phrase sous le titre de l'agenda les nomme (« 16 créneaux libres en dehors de vos heures… »), avec le lien **« Afficher toutes les heures »** (puis **« Revenir à vos heures »**). Un rendez-vous ou un créneau personnel en dehors de vos heures agrandit toujours la grille. Avec 08:00 – 19:00, la grille s'agrandit pour tout montrer, comme au départ. La vue « Liste » et le téléphone, qui n'ont pas de grille, montrent toujours toutes les heures. |
+| Les jours affichés | Toute la semaine au départ ; décochez par exemple le dimanche. L'agenda nomme les jours non affichés, avec un lien vers « Personnaliser mon agenda » pour les cocher de nouveau. |
 | La présentation à l'ouverture | Vue « Semaine » ou « Liste », annulations affichées ou non, hauteur des heures (normale, grande, très grande : plus de place pour lire les rendez-vous courts). |
 
-Cliquez sur **« Enregistrer »** : vous revenez à l'agenda, déjà affiché à votre façon. Le bouton **« Revenir à
+Cliquez sur **« Enregistrer »** : vous revenez à l'agenda (à la même semaine si vous veniez de l'agenda), déjà
+affiché à votre façon. Le bouton **« Revenir à
 l'affichage d'origine… »**, en bas de la page, efface tous vos choix, après une confirmation : **« Oui, revenir à
 l'origine »**, ou **« Garder mes choix »** pour ne rien effacer.
 
@@ -441,9 +442,9 @@ Ce qui reste toujours vrai, quels que soient vos choix :
 - **Rien n'est caché** : une information que vous ne faites pas écrire dans la case reste dans le détail (cliquez sur
   la case), dans la bulle qui s'affiche au survol et pour les lecteurs d'écran. La grille s'agrandit d'elle-même si un
   rendez-vous ou un créneau personnel tombe en dehors de vos heures ; les créneaux libres et les heures fermées en
-  dehors sont nommés sous le titre, avec « Afficher toutes les heures ». Un jour que vous avez masqué reste affiché la
-  semaine où il compte un rendez-vous ou un créneau personnel (la page le dit). Dans la vue « Liste », l'heure reste
-  écrite.
+  dehors sont nommés sous le titre, avec « Afficher toutes les heures », et la vue « Liste » les montre toujours. Un
+  jour que vous avez masqué reste affiché la semaine où il compte un rendez-vous ou un créneau personnel (la page le
+  dit). Dans la vue « Liste », l'heure reste écrite.
 - **La feuille imprimée ne change pas** : couleurs de départ, et toutes les informations (nom de l'élève, statut…) ;
   les phrases sur les jours ou les heures que vous avez masqués ne s'impriment pas.
 - Sur téléphone, la semaine est toujours présentée en liste.
