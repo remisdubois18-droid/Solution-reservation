@@ -134,7 +134,10 @@ liste **« Réservations »**, le filtre **« Créneaux prioritaires »** retrou
 détail du rendez-vous, **« Remplacer par un élève prioritaire »**. Si la confirmation par e-mail est exigée, une
 famille prioritaire qui réserve un créneau « Déjà réservé » fait une **demande** : rien n'est retiré à l'autre
 famille avant sa confirmation (statut « Demande prioritaire à confirmer » dans la liste ; le détail du rendez-vous
-visé la signale).
+visé la signale). De même, une réservation **en attente de confirmation** que vous déplacez ne peut pas prendre la
+place d'un rendez-vous « Non » : attendez sa confirmation, ou choisissez un créneau libre. Ajouter ou supprimer une
+ouverture prioritaire sur des horaires où des rendez-vous « Non » sont déjà pris prévient par e-mail les familles
+dont la date limite est repoussée (ou qui redeviennent remplaçables), comme une modification.
 
 ## Gérer les plannings des professeurs
 

@@ -52,6 +52,11 @@ les deux réponses permettent de réserver.
   sont encore possibles **seulement pour un élève qui prépare un examen**. Si votre enfant n'est pas concerné, le site
   vous propose d'autres créneaux, sans perdre ce que vous avez saisi. Le chiffre sous chaque jour ne compte que les
   créneaux libres ; une étoile à côté signale un créneau « Déjà réservé » ce jour-là.
+- Si le conservatoire demande de confirmer chaque réservation par e-mail, choisir un créneau « Déjà réservé » fait
+  une **demande** : rien n'est réservé pour vous, et rien n'est retiré à l'autre élève, tant que vous n'avez pas
+  cliqué sur « Confirmer ma réservation ». Sans confirmation à temps, la demande est annulée ; si le créneau est
+  encore possible, la page propose de le réserver de nouveau, ce qui prend alors la place de l'autre élève (sa
+  famille est prévenue).
 
 ### 3. Renseigner les informations de l'élève
 

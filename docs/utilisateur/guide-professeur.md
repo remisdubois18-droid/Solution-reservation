@@ -338,6 +338,10 @@ autrement (« piano » pour « Piano »), il est déjà choisi à sa place dans 
 2. Choisissez le **nouveau créneau** (la durée est conservée).
 3. **« Confirmer le déplacement »**. La famille est prévenue par e-mail.
 
+Une réservation **en attente de confirmation** par la famille ne peut pas prendre la place d'un rendez-vous « Non » :
+les créneaux prioritaires « Déjà réservé » ne lui sont pas proposés (elle pourrait encore expirer, et l'autre famille
+aurait perdu sa place pour rien). Attendez sa confirmation, ou choisissez un créneau libre.
+
 ### Annuler
 
 1. **« Annuler le rendez-vous »**.
@@ -407,7 +411,10 @@ Menu **« Disponibilités »**. Choisissez votre planning, puis :
     la place d'un élève qui a répondu « Non » (48 heures proposées par défaut), ou **« Pas de remplacement »**.
   - Changer ce délai vaut aussi pour les rendez-vous « Non » déjà pris : leurs familles voient la nouvelle date sur
     la page de leur lien personnel. Si la date limite est **repoussée**, elles reçoivent un e-mail ; avancée ou
-    supprimée, aucun e-mail.
+    supprimée, aucun e-mail. Il en va de même quand vous **ajoutez** (ou supprimez) une ouverture prioritaire sur
+    des horaires où des rendez-vous « Non » sont déjà pris, par exemple après avoir supprimé puis recréé une
+    ouverture : les familles qui peuvent de nouveau être remplacées, ou plus tard qu'annoncé, reçoivent un e-mail
+    avec la date limite. Le message affiché après l'enregistrement dit combien de familles sont prévenues.
 - **Fermetures** : absences, vacances, jours fériés. Aucun créneau n'est proposé pendant une fermeture.
   **« Ajouter une fermeture »** : indiquez la période (cochez **« Journée entière »** au besoin) et un motif facultatif.
 

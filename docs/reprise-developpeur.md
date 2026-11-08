@@ -220,8 +220,23 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   par `views_availability.agenda_return`). En vue « Tous les professeurs », un agent qui gère plusieurs plannings passe
   d'abord par `administration:availability_open_add_choose` (formulaire GET, `TeacherChoiceForm`, seulement les
   professeurs gérés ; un seul : redirection directe). `DayColumn.count` ne compte que les rendez-vous ; le script de
-  l'agenda ignore `.agenda-free-slot`. Modifier une ouverture : `replaceable_deadlines` avant / après, puis
-  `notify_postponed_deadlines` (e-mail `family_priority_deadline` seulement si la date limite est repoussée).
+  l'agenda ignore `.agenda-free-slot`. Ajouter, modifier ou supprimer une ouverture (`open_add`, `open_edit`,
+  `open_delete`) : `booking.current_deadlines` avant / après, sous le verrou du professeur (dates limites qui
+  s'appliquent VRAIMENT : ouverture qui contient le rendez-vous selon `priority.opening_at`, ouvertures qui se
+  chevauchent comprises ; pour une modification, ancienne ET nouvelle plage), puis `notify_postponed_deadlines`
+  (e-mail `family_priority_deadline` seulement si la date limite est repoussée ou réapparaît ; nombre dans le
+  message et dans le journal, `families_notified`). `replaceable_deadlines` (un délai donné) reste pour les anciens
+  appels. Si l'e-mail « réponse passée à « Non » » (clé `…:answer:…`) n'est pas encore parti, le nouvel e-mail le
+  remplace (`mail.SUPERSEDES`) et reprend `answer_changed` (`_answer_change_unsent`).
+- **Réservation en attente déplacée par un agent** : `move_booking` refuse le remplacement d'un « Non » quand la
+  réservation déplacée est `PENDING` (`PendingCannotReplace`, sous-classe de `ReplacementRefused`, message pour
+  l'agent) ; `staff.actions.booking_move` ne lui propose pas les créneaux « Déjà réservé » et le dit. Seule une
+  demande prioritaire (`CLAIM`, confirmée par `confirm_claim`) prend la place à la confirmation.
+- **Demande prioritaire annulée** (expirée, annulée par la famille ou un agent) : clé `priority.CLAIM_KEY`
+  (« demande_prioritaire ») dans l'événement `expired` / `cancelled` ; `priority.was_claim` choisit les textes des
+  pages de la famille (`personal/unconfirmed.html`, `cancel.html`, `cancelled.html`, `public/check_email.html`) :
+  jamais « créneau libéré ». `views_confirmation.rebook_slot` : si le même créneau est encore « Déjà réservé »
+  (`rebook_replaces`), la page dit que le réserver de nouveau prend la place de l'autre élève.
 - **Réponse passée à « Non » par un agent** (`update_booking`, champ `priority_answer` de `EDITABLE_FIELDS`) :
   `warn_answer_no` envoie le même e-mail `family_priority_deadline` (variante `answer_changed`) si le rendez-vous est
   confirmé et encore remplaçable (`priority.deadline_if_no`) ; `booking.answer_warning` donne la date annoncée au
