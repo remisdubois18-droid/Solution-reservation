@@ -9,7 +9,7 @@ directement). Avec JavaScript, le même contenu s'ouvre dans la boîte de dialog
 {% block staff_content %}
   <p><a class="button quiet small-button" href="{{ back_url }}">{% icon "left" %} Retour à l'agenda</a></p>
   <section class="panel panel-padded detail-panel moment-panel" aria-labelledby="moment-title">
-    <h2 id="moment-title">{% if content %}{{ content.title }}{% else %}Choisissez l'agenda{% endif %}</h2>
+    <h2 id="moment-title">{% if content %}{{ content.title }}{% elif teachers|length > 1 %}Choisissez l'agenda{% else %}Choisissez le moment{% endif %}</h2>
     {% include "staff/_agenda_actions.html" %}
   </section>
 {% endblock %}

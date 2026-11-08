@@ -369,3 +369,44 @@ def find_slot(teacher, starts_at, *, duration=None, **kwargs):
         if slot.starts_at.astimezone(dt.timezone.utc) == wanted:
             return slot
     return None
+
+
+@dataclass(frozen=True)
+class ReopenObstacles:
+    """Ce qui occupera encore [début, fin) une fois une fermeture rouverte (reopen_obstacles).
+
+    Sert à dire juste, avant et après la réouverture, si ces heures seront de nouveau proposées aux familles : la page
+    de confirmation et le message de « Rouvrir ce créneau », et la fenêtre « Que voulez-vous faire ? » de l'agenda
+    utilisent ce même calcul.
+    """
+
+    bookings: int = 0  # rendez-vous gardés (ni annulés ni libérés) qui chevauchent la période
+    personal_blocks: int = 0  # créneaux personnels « Bloquer les réservations » qui la chevauchent
+    closures: tuple = ()  # AUTRES fermetures qui la chevauchent (AvailabilityException), dans l'ordre
+    covered: bool = False  # ces autres fermetures couvrent toute la période
+
+    @property
+    def none(self):
+        return not (self.bookings or self.personal_blocks or self.closures)
+
+
+def reopen_obstacles(teacher_id, starts_at, ends_at, *, closure_pk=None):
+    """Rendez-vous gardés, créneaux personnels bloquants et autres fermetures sur [starts_at, ends_at) chez ce
+    professeur, la fermeture `closure_pk` (celle qu'on rouvre) mise à part. Trois requêtes."""
+    utc = dt.timezone.utc
+    overlapping = {"teacher_id": teacher_id, "starts_at__lt": ends_at, "ends_at__gt": starts_at}
+    bookings = Booking.objects.filter(**overlapping).exclude(status__in=Booking.FREEING_STATUSES).count()
+    personal_blocks = PersonalSlot.objects.filter(blocks_bookings=True, **overlapping).count()
+    closures = tuple(
+        AvailabilityException.objects.filter(kind=AvailabilityException.Kind.CLOSED, **overlapping)
+        .exclude(pk=closure_pk)
+        .order_by("starts_at", "pk")
+    )
+    # Couverture complète : les autres fermetures, mises bout à bout, vont du début à la fin de la période.
+    reached = starts_at.astimezone(utc)
+    for item in sorted(closures, key=lambda item: item.starts_at):
+        if item.starts_at.astimezone(utc) > reached:
+            break
+        reached = max(reached, item.ends_at.astimezone(utc))
+    covered = bool(closures) and reached >= ends_at.astimezone(utc)
+    return ReopenObstacles(bookings, personal_blocks, closures, covered)

@@ -86,8 +86,19 @@ def parse_iso_date(value, default=None):
         return default
 
 
+# Dates acceptées dans un horodatage lu (adresse, formulaire) : bien au-delà de tout ce que l'application manipule, et
+# loin des limites du calendrier de Python, où « jour + 1 » ou la conversion de fuseau lèveraient OverflowError.
+EARLIEST_DATE = dt.date(1900, 1, 1)
+LATEST_DATE = dt.date(2999, 12, 31)
+
+
 def parse_iso_datetime(value):
-    """Lit un horodatage ISO 8601 avec fuseau ; renvoie None si invalide ou sans fuseau."""
+    """Lit un horodatage ISO 8601 avec fuseau ; renvoie None si invalide, sans fuseau, ou hors des dates acceptées.
+
+    Une adresse modifiée à la main peut porter « 9999-12-31T23:59:59-14:00 » : l'instant existe, mais sa conversion
+    tombe en l'an 10000, et « 9999-12-31T22:00:00+00:00 » ferait déborder le calcul de sa journée (erreur 500 plus
+    loin). Ils sont refusés ici, comme une valeur illisible.
+    """
     if not value:
         return None
     try:
@@ -95,6 +106,13 @@ def parse_iso_datetime(value):
     except ValueError:
         return None
     if parsed.tzinfo is None:
+        return None
+    try:
+        parsed.astimezone(dt.timezone.utc)
+        local_day = to_local(parsed).date()
+    except OverflowError:
+        return None
+    if not EARLIEST_DATE <= local_day <= LATEST_DATE:
         return None
     return parsed
 

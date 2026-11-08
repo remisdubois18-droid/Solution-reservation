@@ -240,7 +240,7 @@ class ReopenNamesTests(Base):
         self.assertNotIn("Rouvrir ce créneau", labels)
         self.assertIn("Rouvrir toute la période fermée", labels)
         self.assertIn(reverse("administration:availability_closure_delete", args=[closure.pk]), page)
-        self.assertIn("Fermeture de 09:30 à la fin de la journée", page)
+        self.assertIn("Fermeture : de 09:30 à la fin de la journée.", page)
         self.assertIn('<span class="sr-only"> (de 09:30 à la fin de la journée)</span>', page)
 
     def test_creneau_dans_une_fermeture_plus_grande(self):
@@ -262,7 +262,7 @@ class ReopenNamesTests(Base):
         labels, page = self.labels(self.actions(self.alice, heure="14:00"))
         self.assertNotIn("Rouvrir ce créneau", labels)
         self.assertIn("Rouvrir toute la période fermée", labels)
-        self.assertIn("Fermeture de 14:00 à 14:15", page)
+        self.assertIn("Fermeture : de 14:00 à 14:15.", page)
 
     def test_journee_fermee_en_deux_morceaux(self):
         day_start, day_end = timeutils.day_bounds(self.day)

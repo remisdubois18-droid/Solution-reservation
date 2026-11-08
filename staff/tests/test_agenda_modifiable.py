@@ -369,7 +369,7 @@ class ActionsPageTests(AgendaEditBase):
         closure = self.closure(self.at(9), self.at(18), reason="Stage")
         self.login(self.prof_alice)
         page = self.text(self.actions(self.alice, heure="14:00")).replace("&amp;", "&")
-        self.assertIn("Fermé de 09:00 à 18:00", page)
+        self.assertIn("Fermé\u00a0: de 09:00 à 18:00. Aucun créneau n'est proposé aux familles.", page)
         self.assertIn("Motif : Stage.", page)
         reopen = reverse("administration:availability_closure_reopen", args=[closure.pk])
         self.assertIn(reopen + "?debut=", page)
@@ -510,7 +510,8 @@ class ClockChangeActionsTests(AgendaEditBase):
         self.assertEqual(len(second), 2)
         later = second[1]
         page = self.text(self.client.get(later.actions_url))
-        self.assertIn("Créneau libre, de 02:00 à 02:30", page)
+        # L'heure qui revient deux fois est précisée : « de 02:30 à 02:00 » semblerait sinon remonter le temps.
+        self.assertIn("Créneau libre, de 02:00 (heure d'hiver) à 02:30 (heure d'hiver)", page)
         self.assertIn(later.starts_at.isoformat(), unescape(page).replace("%3A", ":").replace("%2B", "+"))
 
 

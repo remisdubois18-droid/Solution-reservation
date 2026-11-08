@@ -44,7 +44,7 @@ from administration.forms_availability import (
 )
 from core import permissions, security, timeutils
 from core.models import AvailabilityException, Booking, SiteSettings, StaffUser, Teacher, WeeklyAvailability
-from core.services import availability, personal, priority
+from core.services import availability, priority
 from core.services.booking import (
     Actor,
     BookingError,
@@ -1161,7 +1161,11 @@ def closure_form_page(request, teacher, form):
 
 
 def closure_initial(request):
-    """Valeurs proposées : journée entière, ou le jour et les heures choisis dans l'agenda (?jour=…&debut=…&fin=…)."""
+    """Valeurs proposées : journée entière, ou le jour et les heures choisis dans l'agenda (?jour=…&debut=…&fin=…).
+
+    &jour_fin=AAAA-MM-JJ : jour de fin, quand il n'est pas celui du début (créneau de 23:30 à minuit : fin le lendemain
+    à 00:00, c'est-à-dire à la fin de la journée).
+    """
     initial = {"all_day": True}
     day = timeutils.parse_iso_date(request.GET.get("jour"))
     if day is not None:
@@ -1169,6 +1173,9 @@ def closure_initial(request):
     start, end = parse_hour(request.GET.get("debut")), parse_hour(request.GET.get("fin"))
     if day is not None and start is not None and end is not None and request.GET.get("journee") != "1":
         initial.update(all_day=False, start_time=start, end_time=end)
+        end_day = timeutils.parse_iso_date(request.GET.get("jour_fin"))
+        if end_day is not None and end_day > day:
+            initial["end_date"] = end_day
     return initial
 
 
@@ -1318,7 +1325,7 @@ def closure_delete(request, pk):
         teacher=teacher,
         lead=f"{description}, pour {teacher.display_name}.",
         points=[
-            "Les créneaux de cette période pourront de nouveau être réservés par les familles.",
+            deleted_closure_text(item),
             "Cette suppression ne rétablit PAS les rendez-vous qui ont été annulés lors de la création de la "
             "fermeture\u00a0: les familles ne sont pas prévenues et devront réserver à nouveau.",
         ],
@@ -1362,7 +1369,7 @@ def closure_reopen(request, pk):
         return redirect(back)
     if request.method != "POST":
         starts_at, ends_at = max(wanted_start, item.starts_at, key=to_utc), min(wanted_end, item.ends_at, key=to_utc)
-        points = [reopened_text(teacher, starts_at, ends_at)]
+        points = [reopened_text(teacher, starts_at, ends_at, closure_pk=item.pk)]
         if to_utc(item.starts_at) < to_utc(starts_at) or to_utc(ends_at) < to_utc(item.ends_at):
             points.append(
                 "Le reste de la fermeture est gardé. Fermeture actuelle\u00a0: "
@@ -1429,24 +1436,75 @@ def closure_reopen(request, pk):
     kept = " Le reste de la fermeture est gardé." if pieces else ""
     messages.success(
         request,
-        f"Créneau rouvert\u00a0: {describe_period(starts_at, ends_at)}. {reopened_text(teacher, starts_at, ends_at)}"
+        f"Créneau rouvert\u00a0: {describe_period(starts_at, ends_at)}. "
+        f"{reopened_text(teacher, starts_at, ends_at, closure_pk=pk)}"
         f"{kept}",
     )
     return redirect(back)
 
 
-def reopened_text(teacher, starts_at, ends_at):
-    """Ce que devient un créneau rouvert : proposé aux familles, sauf si un rendez-vous gardé ou un créneau personnel
-    qui bloque les réservations l'occupe encore (la confirmation et le message le disent, au lieu de promettre)."""
-    taken = Booking.objects.filter(teacher=teacher, starts_at__lt=ends_at, ends_at__gt=starts_at).exclude(
-        status__in=Booking.FREEING_STATUSES
-    )
-    if taken.exists():
+def deleted_closure_text(item):
+    """Ce que deviennent les créneaux d'une fermeture supprimée : de nouveau réservables, sauf ceux qu'occupent encore
+    des rendez-vous gardés ou des créneaux personnels qui bloquent les réservations, ou que couvrent d'autres
+    fermetures (même calcul que reopened_text, sur toute la période)."""
+    obstacles = availability.reopen_obstacles(item.teacher_id, item.starts_at, item.ends_at, closure_pk=item.pk)
+    others = obstacles.closures
+    other = period_in_sentence(others[0].starts_at, others[0].ends_at) if others else ""
+    if obstacles.covered:
+        if len(others) == 1:
+            return (
+                f"Une autre fermeture couvre aussi toute cette période ({other})\u00a0: ses créneaux resteront fermés "
+                "tant qu'elle n'est pas supprimée aussi."
+            )
+        return (
+            "D'autres fermetures couvrent aussi toute cette période\u00a0: ses créneaux resteront fermés tant "
+            "qu'elles ne sont pas supprimées aussi."
+        )
+    kept = []
+    if obstacles.bookings == 1:
+        kept.append("le créneau du rendez-vous déjà pris (il est gardé)")
+    elif obstacles.bookings:
+        kept.append(f"les créneaux des {obstacles.bookings}\u00a0rendez-vous déjà pris (ils sont gardés)")
+    if obstacles.personal_blocks == 1:
+        kept.append("les heures du créneau personnel qui bloque les réservations")
+    elif obstacles.personal_blocks:
+        kept.append(
+            f"les heures des {obstacles.personal_blocks}\u00a0créneaux personnels qui bloquent les réservations"
+        )
+    if len(others) == 1:
+        kept.append(f"les heures que couvre aussi une autre fermeture ({other})")
+    elif others:
+        kept.append("les heures que couvrent aussi d'autres fermetures")
+    text = "Les créneaux de cette période pourront de nouveau être réservés par les familles"
+    if not kept:
+        return f"{text}."
+    joined = kept[0] if len(kept) == 1 else f"{', '.join(kept[:-1])} et {kept[-1]}"
+    return f"{text}, sauf {joined}."
+
+
+def reopened_text(teacher, starts_at, ends_at, closure_pk=None):
+    """Ce que devient un créneau rouvert : proposé aux familles, sauf si une autre fermeture le couvre encore, ou si un
+    rendez-vous gardé ou un créneau personnel qui bloque les réservations l'occupe (la confirmation et le message le
+    disent, au lieu de promettre). `closure_pk` : la fermeture qu'on rouvre, mise à part. Même calcul que la fenêtre
+    « Que voulez-vous faire ? » de l'agenda (core.services.availability.reopen_obstacles)."""
+    obstacles = availability.reopen_obstacles(teacher.pk, starts_at, ends_at, closure_pk=closure_pk)
+    if len(obstacles.closures) == 1:
+        other = period_in_sentence(obstacles.closures[0].starts_at, obstacles.closures[0].ends_at)
+        return (
+            f"Une autre fermeture couvre aussi ce créneau ({other})\u00a0: il ne sera proposé aux familles qu'une fois "
+            "celle-ci rouverte aussi."
+        )
+    if obstacles.closures:
+        return (
+            "D'autres fermetures couvrent aussi ce créneau\u00a0: il ne sera proposé aux familles qu'une fois "
+            "celles-ci rouvertes aussi."
+        )
+    if obstacles.bookings:
         return (
             "Un rendez-vous occupe ce créneau\u00a0: il est gardé, et le créneau ne sera proposé aux familles que si "
             "ce rendez-vous est annulé ou déplacé."
         )
-    if personal.blocks_between(teacher.pk, starts_at, ends_at):
+    if obstacles.personal_blocks:
         return (
             "Un créneau personnel qui bloque les réservations occupe ce créneau\u00a0: il ne sera proposé aux familles "
             "qu'une fois ce créneau personnel supprimé, ou modifié pour ne plus bloquer."

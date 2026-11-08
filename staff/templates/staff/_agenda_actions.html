@@ -2,7 +2,7 @@
 Contenu de « Que voulez-vous faire ? » (staff/agenda_edit.py), partagé par la page complète et la boîte de dialogue de
 l'agenda. Chaque action est un lien vers la page qui la fait (formulaire, confirmation) : rien n'est modifié ici.
 Variables : content (MomentActions, ou None si le professeur n'est pas encore choisi), form, teachers, next_url,
-weekly_url.
+weekly_url, choice_intro (agent d'un seul agenda : sur quel agenda « Voir les actions » ouvre la page).
 {% endcomment %}
 {% if content %}
   {% if content.clock_message %}<div class="inline-warning" role="note">{% icon "info" %} {{ content.clock_message }}</div>{% endif %}
@@ -60,8 +60,9 @@ weekly_url.
 {% endif %}
 
 <section class="moment-section" aria-labelledby="moment-choice-title">
-  <h3 id="moment-choice-title">{% if content %}Choisir un autre moment{% else %}Choisir l'agenda et le moment{% endif %}</h3>
+  <h3 id="moment-choice-title">{% if content %}Choisir un autre moment{% elif teachers|length > 1 %}Choisir l'agenda et le moment{% else %}Choisir le moment{% endif %}</h3>
   {% include "staff/_error_summary.html" %}
+  {% if choice_intro %}<p>{{ choice_intro }}</p>{% endif %}
   <form method="get" action="{% url 'staff:agenda_actions' %}" class="moment-form" data-dialog-form>
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
     {# Marque l'envoi de ce formulaire : sans professeur choisi, la page le demande par un message. #}
