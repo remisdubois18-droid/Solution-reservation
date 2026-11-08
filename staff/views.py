@@ -50,11 +50,13 @@ def home(request):
     return redirect("staff:agenda")
 
 
-def agenda_query(monday, teacher_id, show_cancelled, mode, look=None):
+def agenda_query(monday, teacher_id, show_cancelled, mode, look=None, all_hours=False):
     """Paramètres d'adresse de l'agenda. « prof » est toujours présent : vide = tous les professeurs.
 
     « annules » et « vue » ne sont écrits que s'ils diffèrent de ce que l'agent voit à l'ouverture (`look` : ses
-    réglages, staff/affichage.py ; sans réglage, annulations masquées et vue Semaine, comme avant).
+    réglages, staff/affichage.py ; sans réglage, annulations masquées et vue Semaine, comme avant). « heures=toutes »
+    (« Afficher toutes les heures ») n'est écrit que pour un agent qui a choisi ses heures : il garde ce choix d'une
+    semaine à l'autre, jusqu'à « Revenir à vos heures ».
     """
     default_cancelled = look.show_cancelled if look is not None else False
     default_mode = look.default_view if look is not None else "semaine"
@@ -63,12 +65,14 @@ def agenda_query(monday, teacher_id, show_cancelled, mode, look=None):
         params["annules"] = "1" if show_cancelled else "0"
     if mode != default_mode:
         params["vue"] = mode
+    if all_hours and look is not None and look.fixed_hours:
+        params["heures"] = "toutes"
     return urlencode(params)
 
 
 @require_safe
 def agenda(request):
-    """Agenda hebdomadaire : ?semaine=AAAA-MM-JJ&prof=<id>&annules=1&vue=semaine|liste."""
+    """Agenda hebdomadaire : ?semaine=AAAA-MM-JJ&prof=<id>&annules=1&vue=semaine|liste&heures=toutes."""
     snapshot = permissions_of(request)
     teachers = visible_teachers(request)
     user = request.user
@@ -91,6 +95,9 @@ def agenda(request):
     # Annulations et présentation : celles de l'adresse si elle les donne, sinon celles choisies par l'agent.
     show_cancelled = bool(cleaned.get("annules")) if "annules" in data else look.show_cancelled
     mode = (cleaned.get("vue") or "semaine") if data.get("vue") else look.default_view
+    # Heures choisies par l'agent : tenues pour les créneaux libres et les heures fermées, sauf « Afficher toutes les
+    # heures » (heures=toutes). Sans heures choisies : la grille s'agrandit pour tout montrer, comme avant.
+    all_hours = look.fixed_hours and cleaned.get("heures") == "toutes"
 
     # Plusieurs agendas superposés (« Tous les professeurs ») ou l'agenda d'un seul professeur : dans ce dernier cas,
     # le nom du professeur n'est pas répété sur chaque case, et ses créneaux libres et ses heures fermées sont dessinés.
@@ -172,6 +179,7 @@ def agenda(request):
         end_minute=look.end_minute,
         weekdays=look.weekdays,
         pixels_per_minute=look.pixels_per_minute,
+        fixed_hours=look.fixed_hours and not all_hours,
     )
 
     # Ajouter depuis l'agenda : agent qui gère l'agenda affiché (ou, en vue « Tous les professeurs », au moins un
@@ -209,8 +217,8 @@ def agenda(request):
     # Couleur de chaque professeur : classe de la feuille /couleurs-professeurs.css (core/teacher_colors.py).
     legend = [(t.display_name, teacher_colors.class_name(t.pk)) for t in teachers if t.pk in shown_teacher_ids]
 
-    def query(week, mode_value=mode):
-        return agenda_query(week, teacher_id, show_cancelled, mode_value, look)
+    def query(week, mode_value=mode, all_hours_value=all_hours):
+        return agenda_query(week, teacher_id, show_cancelled, mode_value, look, all_hours=all_hours_value)
 
     base = reverse("staff:agenda")
     grid_actions_url = ""
@@ -263,6 +271,12 @@ def agenda(request):
         "legend_statuses": look.legend_statuses(grid.booking_rows) if look.status_legend else [],
         "forced_days": ", ".join(day.name.lower() for day in grid.forced_days),
         "hidden_days": ", ".join(day.name.lower() for day in grid.hidden_days),
+        # Créneaux libres et heures fermées en dehors des heures choisies par l'agent : nommés sous le titre, avec
+        # « Afficher toutes les heures » ; puis « Revenir à vos heures ».
+        "outside_hours_notes": affichage.outside_hours_notes(grid.outside_hours, look),
+        "all_hours": all_hours,
+        "all_hours_url": f"{base}?{query(monday, all_hours_value=True)}",
+        "own_hours_url": f"{base}?{query(monday, all_hours_value=False)}",
         "display_url": f"{reverse('staff:agenda_display')}?{urlencode({'next': full_path})}",
     }
     return render(request, "staff/agenda.html", context)

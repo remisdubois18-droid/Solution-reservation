@@ -221,6 +221,9 @@ class WeekGrid:
     # comptent un rendez-vous ou un créneau personnel (forced_days), ou non affichés (hidden_days). DayColumn.
     forced_days: list = field(default_factory=list)
     hidden_days: list = field(default_factory=list)
+    # Créneaux libres et heures fermées des jours affichés, non dessinés parce qu'ils tombent en dehors des heures
+    # choisies par l'agent (build_week, `fixed_hours`) : la page les nomme sous le titre. Lignes d'origine.
+    outside_hours: list = field(default_factory=list)
 
     @property
     def events(self):
@@ -404,8 +407,8 @@ def write_grid_stylesheet():
 
 
 def _must_show(row):
-    """Une case qui fait afficher son jour même si l'agent l'a masqué : un rendez-vous ou un créneau personnel (un
-    créneau libre ou une fermeture, non)."""
+    """Une case qui fait afficher son jour même si l'agent l'a masqué, et qui agrandit la grille en dehors des heures
+    qu'il a choisies : un rendez-vous ou un créneau personnel (un créneau libre ou une fermeture, non)."""
     return not (getattr(row, "is_free_slot", False) or getattr(row, "is_closure", False))
 
 
@@ -418,6 +421,7 @@ def build_week(
     end_minute=DEFAULT_END_MINUTE,
     weekdays=None,
     pixels_per_minute=PIXELS_PER_MINUTE,
+    fixed_hours=False,
 ):
     """Construit la grille de la semaine qui commence le lundi `monday`.
 
@@ -425,8 +429,14 @@ def build_week(
     teacher_color). Ceux qui tombent hors de la semaine sont ignorés.
 
     Réglages de l'agent (« Personnaliser mon agenda », staff/affichage.py), aux valeurs d'origine par défaut :
-    - `start_minute`, `end_minute` : plage affichée au moins (heure de Paris) ; elle s'élargit toujours à l'heure
-      pleine qui englobe les cases du jour affichés, pour ne jamais cacher un rendez-vous ;
+    - `start_minute`, `end_minute` : plage affichée (heure de Paris). Elle s'élargit toujours à l'heure pleine qui
+      englobe les rendez-vous et les créneaux personnels des jours affichés : un réglage d'affichage ne cache jamais
+      un rendez-vous ;
+    - `fixed_hours` : faux (origine, et heures d'origine 8 h – 19 h) : la plage s'élargit aussi aux créneaux libres
+      et aux heures fermées. Vrai (l'agent a choisi d'autres heures) : un créneau libre ou des heures fermées
+      entièrement en dehors de la plage ne sont pas dessinés (`WeekGrid.outside_hours`, que la page nomme) ; à cheval
+      sur une limite, ils sont dessinés dans la plage (le texte de la case garde leurs vraies heures). Sinon,
+      choisir « à partir de 13:00 » n'aurait aucun effet pour un professeur qui reçoit aussi le matin ;
     - `weekdays` : jours affichés (0 = lundi) ; None = toute la semaine. Un jour masqué qui compte un rendez-vous ou
       un créneau personnel est affiché quand même (`WeekGrid.forced_days`) : un réglage d'affichage ne cache jamais
       un rendez-vous ;
@@ -468,10 +478,23 @@ def build_week(
         days = shown
 
     # 2. Plage horaire : 8 h – 19 h (ou celle choisie par l'agent), élargie à l'heure pleine qui englobe les cases des
-    # jours affichés.
+    # jours affichés (seulement les rendez-vous et les créneaux personnels si l'agent a choisi ses heures).
     all_items = [item for day in days for item in per_day[day.date]]
-    start_minute = min([start_minute] + [item[1] // 60 * 60 for item in all_items])
-    end_minute = max([end_minute] + [-(-item[2] // 60) * 60 for item in all_items])
+    stretching = [item for item in all_items if _must_show(item[0])] if fixed_hours else all_items
+    start_minute = min([start_minute] + [item[1] // 60 * 60 for item in stretching])
+    end_minute = max([end_minute] + [-(-item[2] // 60) * 60 for item in stretching])
+    outside_hours = []
+    if fixed_hours:
+        for day in days:
+            kept = []
+            for row, start, end in per_day[day.date]:
+                if _must_show(row):
+                    kept.append((row, start, end))
+                elif end <= start_minute or start >= end_minute:
+                    outside_hours.append(row)
+                else:
+                    kept.append((row, max(start, start_minute), min(end, end_minute)))
+            per_day[day.date] = kept
 
     # 3. Couloirs et position de chaque rendez-vous.
     for day in days:
@@ -531,4 +554,5 @@ def build_week(
         body_classes=body_classes,
         forced_days=forced_days,
         hidden_days=hidden_days,
+        outside_hours=outside_hours,
     )

@@ -40,10 +40,10 @@ SHORT_STATUS_LABELS = {"pending": "En attente", "claim": "Demande prioritaire"}
 STATUS_ICONS = {
     "confirmed": "clock",
     "pending": "mail",
-    "unrecorded": "edit",
+    "unrecorded": "question",  # pas le crayon : c'est déjà celui d'un créneau personnel « Note »
     "attended": "check",
     "absent": "close",
-    "cancelled": "block",
+    "cancelled": "calendar-x",  # pas le cercle barré : c'est déjà celui des heures « Fermé »
     "claim": "star",
 }
 

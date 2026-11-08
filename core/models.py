@@ -1099,7 +1099,9 @@ class AgendaDisplay(models.Model):
       « status » (vide = couleur proposée pour ce statut). Autres cases (`color_free`, `color_priority`,
       `color_personal`, `color_closure`) : vide = apparence d'origine.
     - Heures de la grille : de `start_hour` à `end_hour` (heures de Paris, 24 = minuit) ; la grille s'agrandit
-      d'elle-même si une case tombe en dehors.
+      d'elle-même pour un rendez-vous ou un créneau personnel en dehors. Avec d'autres heures que celles d'origine
+      (8 h – 19 h), un créneau libre ou des heures fermées en dehors ne sont pas dessinés : l'agenda les nomme, avec un
+      lien pour afficher toutes les heures. Avec les heures d'origine, la grille s'agrandit aussi pour eux.
     """
 
     class BookingColors(models.TextChoices):

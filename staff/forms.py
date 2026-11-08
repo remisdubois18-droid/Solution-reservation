@@ -93,13 +93,17 @@ def _check_date_range(value):
 
 
 class AgendaFilterForm(ErrorSummaryMixin, forms.Form):
-    """Paramètres de l'agenda : ?semaine=AAAA-MM-JJ&prof=<id>&annules=1&vue=semaine|liste."""
+    """Paramètres de l'agenda : ?semaine=AAAA-MM-JJ&prof=<id>&annules=1&vue=semaine|liste&heures=toutes."""
 
     semaine = date_field("Aller à la semaine du")
     prof = forms.ChoiceField(label="Professeur", required=False)
     annules = forms.BooleanField(label="Afficher les annulations", required=False, widget=StrictCheckbox)
     # Pas de ChoiceField : une valeur inconnue revient simplement à la vue « semaine » (aucun champ visible à corriger).
     vue = forms.CharField(label="Présentation", required=False, max_length=20)
+    # « toutes » : la grille montre toutes les heures, y compris les créneaux libres et les heures fermées en dehors
+    # des heures choisies par l'agent (« Afficher toutes les heures », staff/affichage.py). Une autre valeur est
+    # ignorée (aucun champ visible à corriger, donc aucune erreur possible : pas de longueur maximale).
+    heures = forms.CharField(label="Heures", required=False)
 
     def __init__(self, *args, teachers, **kwargs):
         super().__init__(*args, **kwargs)
@@ -112,6 +116,9 @@ class AgendaFilterForm(ErrorSummaryMixin, forms.Form):
 
     def clean_vue(self):
         return "liste" if self.cleaned_data["vue"] == "liste" else "semaine"
+
+    def clean_heures(self):
+        return "toutes" if self.cleaned_data["heures"] == "toutes" else ""
 
 
 # Réponse à la question d'un créneau prioritaire, saisie par un agent : facultative (« Non renseignée »).
@@ -939,7 +946,19 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
     Couleurs : pour un statut de rendez-vous, la couleur proposée (staff.affichage.STATUS_DEFAULTS) est enregistrée
     vide, pour rester « la couleur proposée » ; pour une autre sorte de case, la couleur n'est gardée que si
     « Utiliser ma couleur » est cochée (sinon : apparence d'origine).
+
+    `several_agendas` : faux pour un agent qui ne voit qu'un agenda (professeur limité au sien…). La case « Nom du
+    professeur, quand plusieurs agendas sont affichés ensemble » ne lui servirait à rien : elle n'est pas proposée, et
+    sa valeur enregistrée n'est pas touchée (values() ne la donne pas).
+
+    Aides des heures de la grille et des informations des cases : un paragraphe commun (HOURS_HELP_ID,
+    CONTENT_HELP_ID dans le gabarit), relié aux deux listes d'heures par aria-describedby (avec leur erreur), et au
+    groupe des cases à cocher par le <fieldset>.
     """
+
+    HOURS_HELP_ID = "aide-heures"
+    CONTENT_HELP_ID = "aide-contenu"
+    STATUS_COLORS_HELP_ID = "aide-couleurs-statuts"
 
     booking_colors = forms.ChoiceField(
         label="Couleur des rendez-vous",
@@ -998,8 +1017,11 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
     )
     show_cancelled = forms.BooleanField(label="Afficher les annulations à l'ouverture de l'agenda", required=False)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, several_agendas=True, **kwargs):
         super().__init__(*args, **kwargs)
+        if not several_agendas:
+            del self.fields["show_teacher"]
+        self._link_hours_help()
         # Une couleur par statut (utilisées seulement avec « Une couleur par statut »).
         for kind in AGENDA_STATUS_KINDS:
             self.fields[f"color_{kind}"] = _color_field(STATUS_LABELS[kind])
@@ -1030,6 +1052,20 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
             initial[f"own_{kind}"] = bool(color)
             initial[f"color_{kind}"] = color or OTHER_SWATCHES[kind]
         return initial
+
+    def _link_hours_help(self):
+        """Relie les deux listes d'heures à l'aide commune (et à leur erreur, s'il y en a une) : Django ne relie que
+        l'aide propre à un champ (help_text)."""
+        errors = self._errors or {}
+        for name in ("start_hour", "end_hour"):
+            described_by = [self.HOURS_HELP_ID]
+            if name in errors:
+                described_by.append(f"{self[name].auto_id}_error")
+            self.fields[name].widget.attrs["aria-describedby"] = " ".join(described_by)
+
+    def full_clean(self):
+        super().full_clean()
+        self._link_hours_help()
 
     def clean(self):
         cleaned = super().clean()
@@ -1067,6 +1103,7 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
                 "show_teacher", "show_personal_title", "start_hour", "end_hour", "default_view", "scale",
                 "show_cancelled",
             )
+            if name in self.fields  # « Nom du professeur » non proposé : la valeur enregistrée reste
         }
         values["weekdays"] = "".join(str(day) for day in sorted(set(data["weekdays"])))
         for kind in AGENDA_STATUS_KINDS:
@@ -1075,6 +1112,16 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
         for kind in AGENDA_OTHER_KINDS:
             values[f"color_{kind}"] = data.get(f"color_{kind}", "")
         return values
+
+    def unseen_status_colors(self, previous):
+        """Vrai si l'agent vient de changer une couleur de statut tout en gardant « La couleur de chaque professeur » :
+        ces couleurs sont enregistrées mais ne se voient pas dans l'agenda (la vue le lui dit). `previous` : ses
+        réglages avant l'enregistrement (None : affichage d'origine). Après is_valid()."""
+        values = self.values()
+        if values["booking_colors"] != AgendaDisplay.BookingColors.TEACHER:
+            return False
+        before = {kind: valid_color(previous.color_of(kind)) if previous else "" for kind in AGENDA_STATUS_KINDS}
+        return any(values[f"color_{kind}"] != before[kind] for kind in AGENDA_STATUS_KINDS)
 
     def color_fields(self, kinds):
         return [self[f"color_{kind}"] for kind in kinds]

@@ -70,6 +70,7 @@
         Afficher les annulations
       </label>
       {% if mode != look.default_view %}<input type="hidden" name="vue" value="{{ mode }}">{% endif %}
+      {% if all_hours %}<input type="hidden" name="heures" value="toutes">{% endif %}
       <button class="button secondary" type="submit">Afficher</button>
       <nav class="agenda-view-switch" aria-label="Présentation de l'agenda">
         <a class="button small-button{% if mode != 'semaine' %} secondary{% endif %}" href="{{ week_mode_url }}"{% if mode == "semaine" %} aria-current="true"{% endif %}>Semaine</a>
@@ -131,8 +132,11 @@
     <p class="subtle small screen-only">Pour voir les créneaux libres d'un professeur et en ajouter, choisissez-le dans la liste «&nbsp;Professeur&nbsp;».</p>
   {% endif %}
   {% if horizon_note %}<p class="subtle small screen-only">{{ horizon_note }}</p>{% endif %}
-  {% if forced_days %}<p class="subtle small">{% if grid.forced_days|length == 1 %}Jour affiché bien que vous l'ayez masqué, parce qu'il compte un rendez-vous ou un créneau personnel{% else %}Jours affichés bien que vous les ayez masqués, parce qu'ils comptent un rendez-vous ou un créneau personnel{% endif %}&nbsp;: {{ forced_days }}.</p>{% endif %}
+  {% if forced_days %}<p class="subtle small screen-only">{% if grid.forced_days|length == 1 %}Jour affiché bien que vous l'ayez masqué, parce qu'il compte un rendez-vous ou un créneau personnel{% else %}Jours affichés bien que vous les ayez masqués, parce qu'ils comptent un rendez-vous ou un créneau personnel{% endif %}&nbsp;: {{ forced_days }}.</p>{% endif %}
   {% if hidden_days %}<p class="subtle small screen-only">{% if grid.hidden_days|length == 1 %}Jour non affiché, selon vos réglages{% else %}Jours non affichés, selon vos réglages{% endif %}&nbsp;: {{ hidden_days }}. Pour {% if grid.hidden_days|length == 1 %}l'afficher{% else %}les afficher{% endif %}, choisissez «&nbsp;Personnaliser mon agenda&nbsp;».</p>{% endif %}
+  {# Heures choisies par l'agent : créneaux libres et heures fermées en dehors, non dessinés mais nommés ici, avec le moyen de les voir. #}
+  {% if outside_hours_notes %}<p class="subtle small screen-only">{% for note in outside_hours_notes %}{{ note }} {% endfor %}<a href="{{ all_hours_url }}">Afficher toutes les heures</a></p>{% endif %}
+  {% if all_hours %}<p class="subtle small screen-only">Toutes les heures sont affichées, y compris en dehors de vos heures ({{ look.hours_label }}). <a href="{{ own_hours_url }}">Revenir à vos heures</a></p>{% endif %}
 
   {% if grid.is_empty %}
     <div class="empty-state{% if can_add_here %} empty-state-compact{% endif %}">

@@ -42,6 +42,11 @@ ICON_PATHS = {
     "print": "M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z",
     "user": "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1",
     "phone": "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2m3 16h2",
+    # Statut d'un rendez-vous quand l'agent masque le mot dans les cases de l'agenda (staff.display.STATUS_ICONS) :
+    # « À renseigner » (point d'interrogation) et « Annulé » (calendrier barré d'une croix), deux formes qui ne servent
+    # à rien d'autre dans l'agenda (le crayon est celui d'une « Note », le cercle barré celui de « Fermé »).
+    "question": "M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 3-2.9 3m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    "calendar-x": "M8 3v4m8-4v4M4 10h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2m4 8 4 4m0-4-4 4",
     # Créneau prioritaire (toujours accompagné du mot « Prioritaire » : l'icône est décorative).
     "star": "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z",
 }

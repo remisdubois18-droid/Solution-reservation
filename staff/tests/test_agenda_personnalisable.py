@@ -23,7 +23,7 @@ from django.urls import reverse
 
 from accounts import services as account_services
 from core import teacher_colors, timeutils
-from core.models import AgendaDisplay, Booking, PersonalSlot, SecurityEvent, StaffUser
+from core.models import AgendaDisplay, AvailabilityException, Booking, PersonalSlot, SecurityEvent, StaffUser
 from core.tests.factories import make_user
 from core.tests.test_feuilles_servies_sans_trace import internal_traces
 from staff import affichage, agenda
@@ -357,12 +357,54 @@ class PageTests(StaffTestCase):
         self.assertIn("Votre agenda a déjà son affichage d'origine.", self.messages_of(response))
         self.assertEqual(SecurityEvent.objects.filter(kind="staff_agenda_display_reset").count(), 1)
 
-    def test_retour_a_l_origine_en_post_seulement(self):
-        settings_for(self.manager)
+    def test_retour_a_l_origine_demande_une_confirmation(self):
+        """Un seul clic effaçait tout, sans retour possible : la page dit ce qui sera effacé et demande de confirmer
+        (sans script). Seul le POST de cette page efface."""
+        settings_for(self.manager, booking_colors="status", color_free="#225522")
         self.login(self.manager)
-        response = self.client.get(reverse("staff:agenda_display_reset"))
-        self.assertEqual(response.status_code, 405)
+        agenda_url = f"{reverse('staff:agenda')}?semaine=2035-03-05&prof="
+        # La page de réglage mène à la confirmation par un lien (GET) : plus de formulaire qui efface d'un clic.
+        page = self.html(self.client.get(self.page_url(next=agenda_url)))
+        reset = reverse("staff:agenda_display_reset")
+        self.assertNotIn(f'action="{reset}"', page)
+        self.assertIn(f'href="{reset}?next=%2Fgestion%2Fagenda%3Fsemaine%3D2035-03-05%26prof%3D"', page)
+        self.assertIn("seront effacés", page)
+        # Confirmation : rien n'est effacé ; elle dit ce qui le sera, et propose de garder ses choix.
+        for method in ("head", "get"):
+            response = getattr(self.client, method)(f"{reset}?next={agenda_url.replace('&', '%26')}")
+            with self.subTest(method=method):
+                self.assertEqual(response.status_code, 200)
         self.assertTrue(AgendaDisplay.objects.filter(user=self.manager).exists())
+        page = self.html(response)
+        self.assertIn("<h1>Revenir à l'affichage d'origine&nbsp;?</h1>", page)
+        self.assertIn("Vos couleurs et vos choix seront effacés", page)
+        self.assertIn(f'<form class="panel panel-padded" method="post" action="{reset}">', page)
+        self.assertIn('name="csrfmiddlewaretoken"', page)
+        self.assertIn(f'name="next" value="{agenda_url.replace("&", "&amp;")}"', page)
+        self.assertIn("Oui, revenir à l'origine", page)
+        self.assertRegex(
+            page,
+            r'<a class="button secondary" href="/gestion/agenda/personnaliser/\?next=[^"]+">Garder mes choix</a>',
+        )
+        self.assertFalse(SecurityEvent.objects.filter(kind="staff_agenda_display_reset").exists())
+        # Le POST de la confirmation efface et ramène à l'agenda.
+        response = self.client.post(reset, {"next": agenda_url})
+        self.assertRedirects(response, agenda_url, fetch_redirect_response=False)
+        self.assertFalse(AgendaDisplay.objects.filter(user=self.manager).exists())
+        # Déjà à l'origine : rien à confirmer.
+        page = self.html(self.client.get(reset))
+        self.assertIn("Votre agenda a déjà son affichage d'origine", page)
+        self.assertNotIn("Oui, revenir à l'origine", page)
+        self.assertNotIn('method="post"', page.split("<main", 1)[1].split("</main>", 1)[0])
+
+    def test_confirmation_du_retour_a_l_origine_pour_chaque_role(self):
+        for user in (self.admin, self.manager, self.manager_alice, self.reader, self.prof_alice, self.prof_bruno):
+            settings_for(user, scale="large")
+            self.login(user)
+            response = self.client.get(reverse("staff:agenda_display_reset"))
+            with self.subTest(role=user.role):
+                self.assertContains(response, "Oui, revenir à l'origine")
+                self.assertTrue(AgendaDisplay.objects.filter(user=user).exists())
 
     def test_trop_d_actions(self):
         from unittest import mock
@@ -785,3 +827,398 @@ class SuppressionDuCompteTests(TestCase):
         self.assertNotContains(client.get(url), "affichage personnalisé de l")
         settings_for(agent)
         self.assertContains(client.get(url), "Son affichage personnalisé de l&#x27;agenda")
+
+
+# ---------------------------------------------------------------------------
+# Après la relecture 1 : heures choisies tenues, phrases et aides, icônes, cases proposées, confirmation
+# ---------------------------------------------------------------------------
+
+
+class HeuresChoisiesGrilleTests(SimpleTestCase):
+    """Heures choisies par l'agent (fixed_hours) : seuls les rendez-vous et les créneaux personnels agrandissent la
+    grille ; un créneau libre ou des heures fermées entièrement en dehors ne sont pas dessinés (outside_hours)."""
+
+    def build(self, rows, **options):
+        values = {"start_minute": 13 * 60, "end_minute": 21 * 60, "fixed_hours": True}
+        values.update(options)
+        return agenda.build_week(rows, FAR_MONDAY, FAR_MONDAY, **values)
+
+    def test_creneaux_libres_et_fermetures_du_matin_non_dessines(self):
+        morning = _Row(far(1, 9), is_free_slot=True)
+        afternoon = _Row(far(1, 14), is_free_slot=True)
+        closed = _Row(far(2, 9), minutes=180, is_closure=True)
+        grid = self.build([morning, afternoon, closed])
+        self.assertEqual((grid.start_minute, grid.end_minute), (13 * 60, 21 * 60))
+        self.assertEqual([event.row for event in grid.events], [afternoon])
+        self.assertEqual(grid.outside_hours, [morning, closed])
+        self.assertEqual(grid.hour_marks[0][0], "13:00")
+        # Sans heures choisies (affichage d'origine) : la grille s'agrandit pour eux, comme avant.
+        grid = self.build([morning, afternoon, closed], fixed_hours=False)
+        self.assertEqual(grid.start_minute, 9 * 60)
+        self.assertEqual(len(grid.events), 3)
+        self.assertEqual(grid.outside_hours, [])
+
+    def test_rendez_vous_et_creneau_personnel_agrandissent_toujours_la_grille(self):
+        booking = _Row(far(1, 10))
+        personal = _Row(far(3, 22), is_personal=True)
+        free = _Row(far(1, 9), is_free_slot=True)
+        free_after = _Row(far(1, 10, 30), is_free_slot=True)
+        grid = self.build([booking, personal, free, free_after])
+        self.assertEqual((grid.start_minute, grid.end_minute), (10 * 60, 23 * 60))
+        # La plage agrandie par le rendez-vous montre aussi le créneau libre de 10:30 ; celui de 09:00 reste dehors.
+        self.assertEqual({event.row for event in grid.events}, {booking, personal, free_after})
+        self.assertEqual(grid.outside_hours, [free])
+
+    def test_a_cheval_sur_une_limite_dessine_dans_la_plage(self):
+        closed = _Row(far(2, 12), minutes=120, is_closure=True)  # 12:00 – 14:00
+        late = _Row(far(2, 20, 30), minutes=60, is_free_slot=True)  # 20:30 – 21:30
+        grid = self.build([closed, late])
+        self.assertEqual((grid.start_minute, grid.end_minute), (13 * 60, 21 * 60))
+        self.assertEqual(grid.outside_hours, [])
+        placed = {event.row: (event.start_minute, event.end_minute) for event in grid.events}
+        self.assertEqual(placed[closed], (13 * 60, 14 * 60))
+        self.assertEqual(placed[late], (20 * 60 + 30, 21 * 60))
+        self.assertTrue(all("top:-" not in event.style for event in grid.events))
+
+    def test_phrase_des_heures_fermees_seules(self):
+        closed = _Row(far(2, 9), minutes=180, is_closure=True, teacher_name="Alice Martin", show_teacher=False)
+        look = affichage.AgendaLook(AgendaDisplay(start_hour=13, end_hour=24), saved=True)
+        self.assertEqual(look.hours_label, "13:00 – minuit")
+        self.assertEqual(
+            affichage.outside_hours_notes([closed], look),
+            [f"Heures fermées en dehors de vos heures (13:00 – minuit), non affichées{NBSP}: mercredi 09:00 – 12:00."],
+        )
+        self.assertEqual(affichage.outside_hours_notes([], look), [])
+
+    def test_heures_choisies_ou_d_origine(self):
+        self.assertFalse(affichage.AgendaLook(AgendaDisplay(), saved=False).fixed_hours)
+        self.assertFalse(affichage.AgendaLook(AgendaDisplay(show_student=False), saved=True).fixed_hours)
+        self.assertTrue(affichage.AgendaLook(AgendaDisplay(start_hour=7), saved=True).fixed_hours)
+        self.assertTrue(affichage.AgendaLook(AgendaDisplay(end_hour=20), saved=True).fixed_hours)
+
+    def test_nuit_du_passage_a_l_heure_d_hiver(self):
+        """Dimanche 25 octobre 2026 : un créneau libre à 02:30 (heure d'hiver, la seconde fois) tombe en dehors de
+        09:00 – 19:00 choisi par l'agent ; la phrase donne son heure affichée sur l'horloge."""
+        monday = dt.date(2026, 10, 19)
+        sunday = dt.date(2026, 10, 25)
+        repeated = timeutils.aware(sunday, dt.time(2, 30)).replace(fold=1)
+        free = _Row(repeated, is_free_slot=True, teacher_id=1, teacher_name="Alice", reason="", show_teacher=False)
+        free.link_url = ""
+        grid = agenda.build_week(
+            [free, _Row(timeutils.aware(sunday, dt.time(10)))], monday, monday, start_minute=9 * 60,
+            end_minute=19 * 60, fixed_hours=True,
+        )
+        self.assertEqual(grid.start_minute, 9 * 60)
+        self.assertEqual(grid.outside_hours, [free])
+        look = affichage.AgendaLook(AgendaDisplay(start_hour=9, end_hour=19), saved=True)
+        self.assertEqual(
+            affichage.outside_hours_notes(grid.outside_hours, look),
+            [f"1{NBSP}créneau libre en dehors de vos heures (09:00 – 19:00), non affiché{NBSP}: dimanche 02:30 – 03:00."],
+        )
+
+
+class HeuresChoisiesAgendaTests(StaffTestCase):
+    """Dans l'agenda d'un professeur : ses créneaux libres et ses heures fermées en dehors des heures choisies ne
+    sont pas dessinés ; une phrase les nomme, avec « Afficher toutes les heures » puis « Revenir à vos heures »."""
+
+    def setUp(self):
+        super().setUp()
+        # Semaine prochaine : dans l'horizon des réservations, les créneaux libres d'Alice (mardi et mercredi, 9 h – 18 h)
+        # sont dessinés.
+        self.monday = timeutils.monday_of(timeutils.local_today()) + dt.timedelta(days=7)
+
+    def at(self, day, hour, minute=0):
+        return far(day, hour, minute, monday=self.monday)
+
+    def agenda(self, user, **query):
+        self.login(user)
+        params = {"semaine": self.monday.isoformat(), "prof": str(self.alice.pk)}
+        params.update(query)
+        return self.client.get(self.url("staff:agenda", **params))
+
+    def test_heures_d_origine_la_grille_s_agrandit_comme_avant(self):
+        # Ouverture ponctuelle le mardi de 19:00 à 20:00 : en dehors de 08:00 – 19:00.
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="open", starts_at=self.at(1, 19), ends_at=self.at(1, 20)
+        )
+        for values in ({}, {"show_student": False}):  # sans réglage, ou heures d'origine gardées
+            AgendaDisplay.objects.filter(user=self.prof_alice).delete()
+            if values:
+                settings_for(self.prof_alice, **values)
+            response = self.agenda(self.prof_alice)
+            with self.subTest(values=values):
+                grid = response.context["grid"]
+                self.assertEqual((grid.start_minute, grid.end_minute), (8 * 60, 20 * 60))
+                self.assertEqual(grid.outside_hours, [])
+                self.assertEqual(response.context["outside_hours_notes"], [])
+                self.assertNotContains(response, "Afficher toutes les heures")
+                self.assertNotIn("heures=", response.context["next_url"])
+
+    def test_creneaux_libres_hors_des_heures_choisies(self):
+        settings_for(self.prof_alice, start_hour=13, end_hour=21)
+        response = self.agenda(self.prof_alice)
+        grid = response.context["grid"]
+        self.assertEqual((grid.start_minute, grid.end_minute), (13 * 60, 21 * 60))
+        self.assertEqual(response.context["grid"].hour_marks[0][0], "13:00")
+        starts = sorted(timeutils.format_time(event.row.starts_at) for event in grid.events if event.row.is_free_slot)
+        self.assertEqual(starts[0], "13:00")
+        self.assertEqual(len(grid.outside_hours), 16)  # 9 h – 13 h, mardi et mercredi, créneaux de 30 minutes
+        page = self.html(response)
+        notes = (
+            f"16{NBSP}créneaux libres en dehors de vos heures (13:00 – 21:00), non affichés{NBSP}: "
+            "mardi 09:00 – 13:00, mercredi 09:00 – 13:00."
+        )
+        self.assertEqual(response.context["outside_hours_notes"], [notes])
+        all_hours = f"/gestion/agenda?semaine={self.monday.isoformat()}&amp;prof={self.alice.pk}&amp;heures=toutes"
+        self.assertIn(
+            f'<p class="subtle small screen-only">{notes} <a href="{all_hours}">Afficher toutes les heures</a></p>', page
+        )
+        # Vue Liste : les mêmes créneaux (pas de créneau du matin).
+        self.assertNotIn('<span class="agenda-list-time">09:00', page)
+
+    def test_afficher_toutes_les_heures_puis_revenir(self):
+        settings_for(self.prof_alice, start_hour=13, end_hour=21)
+        response = self.agenda(self.prof_alice, heures="toutes")
+        grid = response.context["grid"]
+        # Les heures choisies, agrandies à toutes les cases (créneaux libres dès 09:00).
+        self.assertEqual((grid.start_minute, grid.end_minute), (9 * 60, 21 * 60))
+        self.assertEqual(grid.outside_hours, [])
+        self.assertTrue(response.context["all_hours"])
+        page = self.html(response)
+        own = f"/gestion/agenda?semaine={self.monday.isoformat()}&amp;prof={self.alice.pk}"
+        self.assertIn(
+            '<p class="subtle small screen-only">Toutes les heures sont affichées, y compris en dehors de vos heures '
+            f'(13:00 – 21:00). <a href="{own}">Revenir à vos heures</a></p>',
+            page,
+        )
+        # Le choix suit la navigation d'une semaine à l'autre et le formulaire des filtres.
+        for name in ("next_url", "previous_url", "today_url", "week_mode_url", "list_mode_url"):
+            self.assertIn("heures=toutes", response.context[name], name)
+        self.assertIn('<input type="hidden" name="heures" value="toutes">', page)
+        # Valeur inconnue : ignorée, sans erreur.
+        response = self.agenda(self.prof_alice, heures="x" * 300)
+        self.assertEqual(response.context["grid"].start_minute, 13 * 60)
+        self.assertEqual(response.context["error_list"], [])
+        # Sans heures choisies, le paramètre ne change rien et n'est pas recopié.
+        response = self.agenda(self.manager, heures="toutes")
+        self.assertFalse(response.context["all_hours"])
+        self.assertNotIn("heures=", response.context["next_url"])
+        self.assertNotContains(response, "Revenir à vos heures")
+
+    def test_heures_fermees_hors_des_heures_choisies(self):
+        settings_for(self.prof_alice, start_hour=13, end_hour=21)
+        # Tout le mercredi fermé : la fermeture (09:00 – 18:00, heures d'ouverture) est à cheval sur 13:00 ; elle est
+        # dessinée dans la plage, de 13:00 à 18:00, et n'est pas nommée.
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="closed", starts_at=self.at(2, 0), ends_at=self.at(3, 0)
+        )
+        response = self.agenda(self.prof_alice)
+        closures = [event for event in response.context["grid"].events if event.row.is_closure]
+        self.assertEqual([(event.start_minute, event.end_minute) for event in closures], [(13 * 60, 18 * 60)])
+        self.assertContains(response, '<span class="event-time">09:00<span class="event-end"> – 18:00</span></span>')
+        self.assertEqual(
+            response.context["outside_hours_notes"],
+            [f"8{NBSP}créneaux libres en dehors de vos heures (13:00 – 21:00), non affichés{NBSP}: mardi 09:00 – 13:00."],
+        )
+        # Fermeture du seul matin : entièrement en dehors, nommée après les créneaux libres.
+        AvailabilityException.objects.all().delete()
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="closed", starts_at=self.at(2, 9), ends_at=self.at(2, 12), reason="Concert"
+        )
+        response = self.agenda(self.prof_alice)
+        self.assertEqual(
+            response.context["outside_hours_notes"],
+            [
+                f"10{NBSP}créneaux libres en dehors de vos heures (13:00 – 21:00), non affichés{NBSP}: "
+                "mardi 09:00 – 13:00, mercredi 12:00 – 13:00.",
+                f"Heures fermées en dehors de vos heures, non affichées{NBSP}: mercredi 09:00 – 12:00.",
+            ],
+        )
+        self.assertFalse([event for event in response.context["grid"].events if event.row.is_closure])
+
+    def test_rendez_vous_du_matin_toujours_dessine(self):
+        settings_for(self.prof_alice, start_hour=13, end_hour=21)
+        booking = self.booking(self.alice, self.at(1, 10), confirm_by=None)
+        response = self.agenda(self.prof_alice)
+        grid = response.context["grid"]
+        self.assertEqual(grid.start_minute, 10 * 60)
+        self.assertIn(booking.pk, [event.row.pk for event in grid.events if not event.row.is_free_slot])
+
+    def test_vue_tous_les_professeurs(self):
+        """Créneaux prioritaires libres en dehors des heures choisies : nommés avec leur professeur."""
+        settings_for(self.admin, start_hour=13, end_hour=21)
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="open", starts_at=self.at(4, 9), ends_at=self.at(4, 10), priority=True,
+            replace_hours=48,
+        )
+        response = self.agenda(self.admin, prof="")
+        self.assertEqual(
+            response.context["outside_hours_notes"],
+            [
+                f"2{NBSP}créneaux libres en dehors de vos heures (13:00 – 21:00), non affichés{NBSP}: "
+                "vendredi 09:00 – 10:00 (prioritaire, Alice Martin)."
+            ],
+        )
+
+    def test_nombre_de_requetes_inchange(self):
+        def count(**values):
+            AgendaDisplay.objects.filter(user=self.prof_alice).delete()
+            if values:
+                settings_for(self.prof_alice, **values)
+            self.login(self.prof_alice)
+            url = self.url("staff:agenda", semaine=self.monday.isoformat(), prof=str(self.alice.pk))
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(self.client.get(url).status_code, 200)
+            return len(queries)
+
+        count()
+        self.assertEqual(count(show_student=False), count(start_hour=13, end_hour=21))
+
+
+class PhrasesEtAidesTests(StaffTestCase):
+    def test_phrase_des_jours_forces_pas_imprimee(self):
+        settings_for(self.admin, weekdays="012345")
+        self.booking(self.alice, far(6, 10))
+        self.login(self.admin)
+        page = self.html(self.client.get(self.url("staff:agenda", semaine=FAR_MONDAY.isoformat(), prof="")))
+        self.assertIn('<p class="subtle small screen-only">Jour affiché bien que vous l\'ayez masqué', page)
+        self.assertNotRegex(page, r'<p class="(?![^"]*screen-only)[^"]*">Jours? affichés? bien que')
+
+    def test_aides_reliees_aux_champs(self):
+        self.login(self.manager)
+        page = self.html(self.client.get(reverse("staff:agenda_display")))
+        # Heures : une aide commune, lue avec chacune des deux listes.
+        self.assertIn('<p class="field-help" id="aide-heures">Heure de Paris.', page)
+        for name in ("start_hour", "end_hour"):
+            self.assertRegex(page, rf'<select name="{name}"[^>]*aria-describedby="aide-heures"')
+        # Informations des cases : aide du groupe, reliée au <fieldset>.
+        self.assertIn('<fieldset class="plain-fieldset" aria-describedby="aide-contenu">', page)
+        self.assertIn('<p class="field-help" id="aide-contenu">Une information non cochée reste dans le détail', page)
+        # Couleurs des statuts : de même.
+        self.assertIn('<fieldset class="plain-fieldset status-colors" aria-describedby="aide-couleurs-statuts">', page)
+        self.assertIn('id="aide-couleurs-statuts">Utilisées seulement si', page)
+        # Avec une erreur : l'aide ET l'erreur.
+        data = dict(ORIGIN_POST, start_hour="18", end_hour="9")
+        page = self.html(self.client.post(reverse("staff:agenda_display"), data))
+        self.assertRegex(
+            page, r'<select name="end_hour"[^>]*aria-describedby="aide-heures id_end_hour_error"[^>]*aria-invalid="true"'
+        )
+        self.assertIn('id="id_end_hour_error"', page)
+        self.assertRegex(page, r'<select name="start_hour"[^>]*aria-describedby="aide-heures"')
+
+    def test_aide_des_heures_dit_ce_qui_agrandit_la_grille(self):
+        self.login(self.manager)
+        response = self.client.get(reverse("staff:agenda_display"))
+        self.assertContains(response, "Un rendez-vous ou un créneau personnel en dehors de ces heures agrandit toujours")
+        self.assertContains(response, "Les créneaux libres et les heures fermées en dehors de ces heures ne sont pas")
+
+
+class CouleursDeStatutTests(StaffTestCase):
+    MESSAGE = "Les couleurs des statuts sont enregistrées, mais votre agenda garde la couleur de chaque professeur."
+
+    def post(self, **changes):
+        self.login(self.manager)
+        return self.client.post(reverse("staff:agenda_display"), dict(ORIGIN_POST, **changes))
+
+    def test_message_si_une_couleur_de_statut_change_sans_effet(self):
+        response = self.post(color_absent="#aa0000")
+        messages = self.messages_of(response)
+        self.assertIn("Votre affichage de l'agenda est enregistré.", messages)
+        self.assertTrue(any(message.startswith(self.MESSAGE) for message in messages))
+        self.assertEqual(AgendaDisplay.objects.get().color_absent, "#aa0000")
+        self.client.get(reverse("staff:agenda_display"))  # messages lus
+        # Rien de changé ensuite : plus de message (le choix de garder ces couleurs pour plus tard est respecté).
+        response = self.post(color_absent="#aa0000")
+        self.assertFalse(any(message.startswith(self.MESSAGE) for message in self.messages_of(response)))
+
+    def test_pas_de_message_sans_changement_ou_avec_une_couleur_par_statut(self):
+        for changes in ({}, {"scale": "large"}, {"booking_colors": "status", "color_absent": "#aa0000"}):
+            AgendaDisplay.objects.all().delete()
+            response = self.post(**changes)
+            self.client.get(reverse("staff:agenda_display"))  # messages lus
+            with self.subTest(changes=changes):
+                self.assertFalse(any(message.startswith(self.MESSAGE) for message in self.messages_of(response)))
+
+    def test_script_de_la_page(self):
+        """Le script coche « Une couleur par statut du rendez-vous » quand une couleur de statut change."""
+        self.login(self.manager)
+        page = self.html(self.client.get(reverse("staff:agenda_display")))
+        self.assertIn('<input type="radio" name="booking_colors" value="status"', page)
+        self.assertIn('class="plain-fieldset status-colors"', page)
+        script = (Path(agenda.__file__).parent / "static" / "staff" / "affichage.js").read_text(encoding="utf-8")
+        self.assertIn('.status-colors input[name^="color_"]', script)
+        self.assertIn('input[type="radio"][name="booking_colors"][value="status"]', script)
+        self.assertIn("byStatus.checked = true", script)
+
+
+class IconesDesStatutsTests(StaffTestCase):
+    # Repères visuels des autres cases de l'agenda : jamais aussi celui d'un statut.
+    OTHER_CASE_ICONS = {"edit", "lock", "block", "star"}
+
+    def test_une_icone_propre_a_chaque_statut(self):
+        from staff.display import STATUS_ICONS
+
+        icons = [STATUS_ICONS[kind] for kind in affichage.AGENDA_STATUS_KINDS]
+        self.assertEqual(len(set(icons)), len(icons))
+        self.assertFalse(set(icons) & self.OTHER_CASE_ICONS)
+        self.assertEqual(STATUS_ICONS["unrecorded"], "question")
+        self.assertEqual(STATUS_ICONS["cancelled"], "calendar-x")
+
+    def test_a_renseigner_n_a_pas_le_crayon_de_la_note(self):
+        from core.templatetags.resco import ICON_PATHS
+
+        past = timeutils.now() - dt.timedelta(days=2)
+        booking = self.booking(self.alice, past.replace(minute=0, second=0, microsecond=0))
+        settings_for(self.admin, show_status=False)
+        self.login(self.admin)
+        monday = timeutils.monday_of(timeutils.to_local(booking.starts_at).date())
+        response = self.client.get(self.url("staff:agenda", semaine=monday.isoformat(), prof=""))
+        page = self.html(response)
+        self.assertEqual([key for key, *_ in response.context["legend_statuses"]], ["unrecorded"])
+        self.assertIn(f'<path d="{ICON_PATHS["question"]}"/>', page)
+        self.assertNotIn(f'<path d="{ICON_PATHS["edit"]}"/>', page.split("agenda-surface", 1)[1])
+
+
+class CaseNomDuProfesseurTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        # Professeur limité à son agenda (sans « Tous les professeurs »), et professeur qui en gère un second.
+        self.prof_only = make_user(Role.PROFESSOR, teacher=self.bruno, all_teachers=False)
+        self.prof_two = make_user(Role.PROFESSOR, teacher=self.carla, all_teachers=False)
+        self.prof_two.extra_managed.add(self.alice)
+
+    def test_proposee_seulement_a_qui_peut_voir_plusieurs_agendas(self):
+        cases = {
+            self.admin: True,
+            self.manager: True,
+            self.reader: True,
+            self.prof_alice: True,  # « Tous les professeurs »
+            self.prof_two: True,  # son agenda et celui d'Alice
+            self.manager_alice: False,
+            self.reader_alice: False,
+            self.prof_only: False,
+        }
+        for user, expected in cases.items():
+            self.login(user)
+            page = self.html(self.client.get(reverse("staff:agenda_display")))
+            with self.subTest(user=user.email, role=user.role):
+                self.assertEqual('name="show_teacher"' in page, expected)
+                self.assertEqual("Nom du professeur, quand plusieurs agendas" in page, expected)
+                self.assertIn('name="show_personal_title"', page)
+
+    def test_valeur_enregistree_gardee(self):
+        settings_for(self.prof_only, show_teacher=False)
+        self.login(self.prof_only)
+        self.client.post(reverse("staff:agenda_display"), dict(ORIGIN_POST, scale="large"))
+        saved = AgendaDisplay.objects.get(user=self.prof_only)
+        self.assertEqual(saved.scale, "large")
+        self.assertFalse(saved.show_teacher)  # « on » envoyé à la main : ignoré, la case n'est pas proposée
+        # Premier enregistrement : la valeur d'origine.
+        self.login(self.reader_alice)
+        data = {key: value for key, value in ORIGIN_POST.items() if key != "show_teacher"}
+        self.client.post(reverse("staff:agenda_display"), data)
+        self.assertTrue(AgendaDisplay.objects.get(user=self.reader_alice).show_teacher)
+        # Qui voit plusieurs agendas peut la décocher.
+        self.login(self.prof_two)
+        self.client.post(reverse("staff:agenda_display"), data)
+        self.assertFalse(AgendaDisplay.objects.get(user=self.prof_two).show_teacher)

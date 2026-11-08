@@ -13,9 +13,9 @@
     <section class="display-section" aria-labelledby="titre-couleurs">
       <h2 id="titre-couleurs">Couleur des cases</h2>
       {% include "staff/_radio_group.html" with field=form.booking_colors %}
-      <fieldset class="plain-fieldset">
+      <fieldset class="plain-fieldset status-colors" aria-describedby="{{ status_colors_help_id }}">
         <legend>Couleur de chaque statut</legend>
-        <p class="field-help">Utilisées seulement si vous choisissez «&nbsp;Une couleur par statut du rendez-vous&nbsp;». Le statut reste écrit dans la case (ou montré par une icône)&nbsp;: la couleur n'est jamais le seul repère.</p>
+        <p class="field-help" id="{{ status_colors_help_id }}">Utilisées seulement si vous choisissez «&nbsp;Une couleur par statut du rendez-vous&nbsp;». Le statut reste écrit dans la case (ou montré par une icône)&nbsp;: la couleur n'est jamais le seul repère.</p>
         <div class="color-grid">
           {% for field in status_fields %}{% include "staff/_color_field.html" %}{% endfor %}
         </div>
@@ -35,26 +35,28 @@
 
     <section class="display-section" aria-labelledby="titre-contenu">
       <h2 id="titre-contenu">Informations écrites dans les cases</h2>
-      <fieldset class="plain-fieldset">
+      <fieldset class="plain-fieldset" aria-describedby="{{ content_help_id }}">
         <legend>Écrire dans chaque case</legend>
+        <p class="field-help" id="{{ content_help_id }}">Une information non cochée reste dans le détail (cliquez sur la case), dans la bulle qui s'affiche au survol et pour les lecteurs d'écran. Dans la vue «&nbsp;Liste&nbsp;», l'heure reste toujours écrite.</p>
         {% include "staff/_checkbox.html" with field=form.show_time %}
         {% include "staff/_checkbox.html" with field=form.show_student %}
         {% include "staff/_checkbox.html" with field=form.show_instrument %}
         {% include "staff/_checkbox.html" with field=form.show_status %}
         {% include "staff/_checkbox.html" with field=form.show_priority %}
-        {% include "staff/_checkbox.html" with field=form.show_teacher %}
+        {# Seulement pour un agent qui peut voir plusieurs agendas ensemble («&nbsp;Tous les professeurs&nbsp;») ; sa valeur enregistrée est gardée sinon. #}
+        {% if several_agendas %}{% include "staff/_checkbox.html" with field=form.show_teacher %}{% endif %}
         {% include "staff/_checkbox.html" with field=form.show_personal_title %}
       </fieldset>
-      <p class="field-help">Une information non cochée reste dans le détail (cliquez sur la case), dans la bulle qui s'affiche au survol et pour les lecteurs d'écran. Dans la vue «&nbsp;Liste&nbsp;», l'heure reste toujours écrite.</p>
     </section>
 
     <section class="display-section" aria-labelledby="titre-heures">
       <h2 id="titre-heures">Heures et jours de la grille</h2>
+      {# Aide commune aux deux listes d'heures, reliée à chacune par aria-describedby (staff.forms.AgendaDisplayForm). #}
       <div class="form-grid">
         {% include "staff/_field.html" with field=form.start_hour %}
         {% include "staff/_field.html" with field=form.end_hour %}
       </div>
-      <p class="field-help">Heure de Paris. La grille s'agrandit d'elle-même si un rendez-vous ou un créneau tombe en dehors de ces heures.</p>
+      <p class="field-help" id="{{ hours_help_id }}">Heure de Paris. Un rendez-vous ou un créneau personnel en dehors de ces heures agrandit toujours la grille. Les créneaux libres et les heures fermées en dehors de ces heures ne sont pas dessinés&nbsp;: l'agenda dit lesquels, avec un lien pour afficher toutes les heures. Avec 08:00 – 19:00 (l'affichage d'origine), la grille s'agrandit aussi pour eux.</p>
       {% include "staff/_radio_group.html" with field=form.weekdays %}
     </section>
 
@@ -74,12 +76,8 @@
   <section class="panel panel-padded mt20" aria-labelledby="titre-origine">
     <h2 id="titre-origine">Affichage d'origine</h2>
     {% if saved %}
-      <p>Vos choix sont effacés et l'agenda reprend son affichage de départ&nbsp;: couleur de chaque professeur, toutes les informations dans les cases, grille de 08:00 à 19:00 du lundi au dimanche, vue «&nbsp;Semaine&nbsp;».</p>
-      <form method="post" action="{% url 'staff:agenda_display_reset' %}">
-        {% csrf_token %}
-        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-        <button class="button secondary" type="submit">{% icon "refresh" %} Revenir à l'affichage d'origine</button>
-      </form>
+      <p>Tous vos choix (couleurs, informations des cases, heures, jours, présentation) seront effacés et l'agenda reprendra son affichage de départ&nbsp;: couleur de chaque professeur, toutes les informations dans les cases, grille de 08:00 à 19:00 du lundi au dimanche, vue «&nbsp;Semaine&nbsp;». Une confirmation vous sera demandée.</p>
+      <a class="button secondary" href="{{ reset_url }}">{% icon "refresh" %} Revenir à l'affichage d'origine…</a>
     {% else %}
       <p class="mb0">Votre agenda a son affichage d'origine. Rien n'est changé tant que vous n'enregistrez pas d'autres choix.</p>
     {% endif %}

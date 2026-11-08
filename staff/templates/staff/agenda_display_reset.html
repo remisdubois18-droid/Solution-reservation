@@ -1,0 +1,29 @@
+{% extends "staff/base.html" %}
+{% block title %}Revenir à l'affichage d'origine{% endblock %}
+{% block staff_title %}Revenir à l'affichage d'origine{% if saved %}&nbsp;?{% endif %}{% endblock %}
+{% block staff_intro %}<p>{% if saved %}Vérifiez, puis confirmez.{% else %}Rien à effacer.{% endif %}</p>{% endblock %}
+{% block staff_content %}
+  {% if saved %}
+    <form class="panel panel-padded" method="post" action="{% url 'staff:agenda_display_reset' %}">
+      {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+      <h2>Vos couleurs et vos choix seront effacés</h2>
+      <ul class="mt12">
+        <li>Couleurs des cases, informations écrites dans les cases, heures et jours de la grille, présentation à l'ouverture&nbsp;: tout ce que vous avez choisi sur la page «&nbsp;Personnaliser mon agenda&nbsp;» est effacé.</li>
+        <li>Votre agenda reprend son affichage de départ&nbsp;: couleur de chaque professeur, toutes les informations dans les cases, grille de 08:00 à 19:00 du lundi au dimanche, vue «&nbsp;Semaine&nbsp;», annulations masquées.</li>
+        <li>L'affichage de vos collègues ne change pas. Aucun rendez-vous ni aucun créneau n'est modifié.</li>
+      </ul>
+      <div class="button-row end mt20">
+        <a class="button secondary" href="{{ back_url }}">Garder mes choix</a>
+        <button class="button danger" type="submit">{% icon "refresh" %} Oui, revenir à l'origine</button>
+      </div>
+    </form>
+  {% else %}
+    <section class="panel panel-padded">
+      <p>Votre agenda a déjà son affichage d'origine&nbsp;: il n'y a aucun choix à effacer.</p>
+      <div class="button-row end mt20">
+        <a class="button secondary" href="{{ back_url }}">Revenir à «&nbsp;Personnaliser mon agenda&nbsp;»</a>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

@@ -19,17 +19,24 @@ Règles à garder :
   staff/static/staff/staff.css (classe `has-own-color`) ; la forme des cases (tirets, pointillés, motif, texte barré,
   mots « Libre », « Fermé »…) ne change jamais : la couleur n'est jamais le seul repère.
 - Statut masqué dans les cases : une icône par statut le remplace (BookingRow.status_icon), expliquée par la légende.
+- Heures de la grille : les heures d'origine (8 h – 19 h) restent un minimum, comme avant. Des heures choisies par
+  l'agent (AgendaLook.fixed_hours) sont tenues pour les créneaux libres et les heures fermées : ceux qui tombent en
+  dehors ne sont pas dessinés, et la page les nomme (outside_hours_notes) avec un lien « Afficher toutes les heures »
+  (paramètre « heures=toutes » de l'agenda). Un rendez-vous ou un créneau personnel agrandit toujours la grille.
 """
 
+import datetime as dt
 import hashlib
 import re
 
 from django.urls import reverse
 
-from core import teacher_colors
+from core import teacher_colors, timeutils
 from core.models import AGENDA_OTHER_KINDS, AGENDA_STATUS_KINDS, AgendaDisplay
 from staff.agenda import DEFAULT_END_MINUTE, DEFAULT_START_MINUTE, SCALES
-from staff.display import STATUS_ICONS
+from staff.display import STATUS_ICONS, list_entries
+
+NBSP = "\u00a0"
 
 COLOR = re.compile(r"^#[0-9a-f]{6}$")
 
@@ -126,6 +133,20 @@ class AgendaLook:
         self.default_view = "liste" if settings.default_view == AgendaDisplay.View.LIST else "semaine"
         self.show_cancelled = bool(settings.show_cancelled)
 
+    # --- Heures de la grille ------------------------------------------------------------------
+
+    @property
+    def fixed_hours(self):
+        """Vrai si l'agent a choisi d'autres heures que celles d'origine (08:00 – 19:00) : les créneaux libres et les
+        heures fermées en dehors de ces heures ne sont alors pas dessinés (staff.agenda.build_week). Avec les heures
+        d'origine, la grille s'agrandit pour eux, comme avant."""
+        return (self.start_minute, self.end_minute) != (DEFAULT_START_MINUTE, DEFAULT_END_MINUTE)
+
+    @property
+    def hours_label(self):
+        """« 13:00 – 21:00 » (« minuit » pour la fin de la journée), comme dans les listes de la page de réglage."""
+        return f"{hour_label(self.start_minute // 60)} – {hour_label(self.end_minute // 60)}"
+
     # --- Couleurs ------------------------------------------------------------------------------
 
     def case_classes(self, kind):
@@ -175,6 +196,59 @@ class AgendaLook:
         """Statuts présents parmi les rendez-vous affichés, dans l'ordre de la liste : [(clé, libellé, icône), …]."""
         present = {getattr(row, "status_key", "") for row in rows}
         return [(kind, STATUS_LABELS[kind], STATUS_ICONS[kind]) for kind in AGENDA_STATUS_KINDS if kind in present]
+
+
+def hour_label(hour):
+    """13 → « 13:00 » ; 24 → « minuit »."""
+    return "minuit" if hour == 24 else f"{hour:02d}:00"
+
+
+def _period(row, extras=()):
+    """« lundi 09:00 – 10:30 », avec des précisions entre parenthèses (« prioritaire », nom du professeur)."""
+    start = timeutils.to_local(row.starts_at)
+    text = (
+        f"{timeutils.WEEKDAY_NAMES[start.weekday()].lower()} {timeutils.format_time(row.starts_at)} – "
+        f"{timeutils.format_time(row.ends_at)}"
+    )
+    extras = [extra for extra in extras if extra]
+    return f"{text} ({', '.join(extras)})" if extras else text
+
+
+def outside_hours_notes(rows, look):
+    """Phrases qui nomment les créneaux libres et les heures fermées non dessinés parce qu'ils tombent en dehors des
+    heures choisies par l'agent (staff.agenda.WeekGrid.outside_hours) ; [] s'il n'y en a pas.
+
+    Les créneaux libres consécutifs d'un même jour sont regroupés (« lundi 09:00 – 10:30 »), comme dans la vue Liste.
+    """
+
+    def instant(row):
+        return row.starts_at.astimezone(dt.timezone.utc)
+
+    free = sorted((row for row in rows if getattr(row, "is_free_slot", False)), key=instant)
+    closures = sorted((row for row in rows if getattr(row, "is_closure", False)), key=instant)
+    notes = []
+    if free:
+        by_day = {}
+        for row in free:
+            by_day.setdefault(timeutils.to_local(row.starts_at).date(), []).append(row)
+        periods = []
+        for day_rows in by_day.values():
+            for entry in list_entries(day_rows):
+                teacher = entry.teacher_name if getattr(entry, "show_teacher", False) else ""
+                periods.append(_period(entry, ("prioritaire" if entry.is_priority else "", teacher)))
+        count = len(free)
+        if count == 1:
+            start = f"1{NBSP}créneau libre en dehors de vos heures ({look.hours_label}), non affiché"
+        else:
+            start = f"{count}{NBSP}créneaux libres en dehors de vos heures ({look.hours_label}), non affichés"
+        notes.append(f"{start}{NBSP}: {', '.join(periods)}.")
+    if closures:
+        periods = [
+            _period(row, (row.teacher_name if getattr(row, "show_teacher", False) else "",)) for row in closures
+        ]
+        hours = "" if notes else f" ({look.hours_label})"
+        notes.append(f"Heures fermées en dehors de vos heures{hours}, non affichées{NBSP}: {', '.join(periods)}.")
+    return notes
 
 
 def settings_of(user):
