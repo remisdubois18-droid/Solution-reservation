@@ -525,8 +525,8 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
     if found.day_free:
         count = len(found.day_free)
         choice = (
-            f"{count}{NBSP}créneau{'x' if count > 1 else ''} libre{'s' if count > 1 else ''} ce jour-là{NBSP}: vous le "
-            "choisirez à l'étape suivante."
+            f"{count}{NBSP}créneau{'x' if count > 1 else ''} libre{'s' if count > 1 else ''} ce jour-là{NBSP}: vous "
+            "choisirez l'heure à l'étape suivante."
         )
         hint = f"Aucun créneau libre à {_hm(moment)}. {choice}" if moment is not None else _capitalized(choice)
         url = _with_next("staff:booking_create", [], agenda_url, prof=teacher.pk, jour=day_iso)
