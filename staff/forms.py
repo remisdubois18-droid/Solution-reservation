@@ -637,6 +637,34 @@ def time_field(label):
     )
 
 
+def _to_minute(value):
+    return value.replace(second=0, microsecond=0)
+
+
+def clock_change_message(day, value):
+    """Message d'erreur si l'heure `value` du jour `day` est prise dans un changement d'heure ; sinon "".
+
+    Les deux nuits de changement d'heure, certaines heures n'existent pas (heure d'été) ou existent deux fois (heure
+    d'hiver) : core.timeutils.clock_change. L'agent choisit une heure en dehors de cette plage.
+    """
+    kind = timeutils.clock_change(day, value)
+    if not kind:
+        return ""
+    first, after = timeutils.clock_change_hours(day, kind)
+    day_text = timeutils.format_day(day)
+    choice = f"Choisissez une heure avant {first:%H:%M} ou à partir de {after:%H:%M}."
+    if kind == "missing":
+        return (
+            f"Cette heure n'existe pas le {day_text}\u00a0: à {first:%H:%M}, les horloges passent directement à "
+            f"{after:%H:%M} (heure d'été). {choice}"
+        )
+    last = (dt.datetime.combine(day, after) - dt.timedelta(minutes=1)).time()
+    return (
+        f"Le {day_text}, les heures de {first:%H:%M} à {last:%H:%M} reviennent deux fois (retour à l'heure "
+        f"d'hiver). {choice}"
+    )
+
+
 def _ids_from_text(text):
     """« 12,15 » → {12, 15} : identifiants de rendez-vous renvoyés par un champ caché (chiffres ordinaires)."""
     parts = (part.strip() for part in (text or "").split(","))
@@ -696,9 +724,13 @@ class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
     starts_at = None
     ends_at = None
 
-    def __init__(self, *args, teachers, fixed_teacher=None, **kwargs):
-        """`teachers` : professeurs dont l'agent gère l'agenda ; `fixed_teacher` : modification (professeur gardé)."""
+    def __init__(self, *args, teachers, fixed_teacher=None, slot=None, **kwargs):
+        """`teachers` : professeurs dont l'agent gère l'agenda ; `slot` : créneau modifié (son professeur est gardé :
+        `fixed_teacher`, qui vaut celui du créneau s'il n'est pas donné)."""
         super().__init__(*args, **kwargs)
+        self.slot = slot
+        if fixed_teacher is None and slot is not None:
+            fixed_teacher = slot.teacher
         self.fixed_teacher = fixed_teacher
         if fixed_teacher is not None:
             del self.fields["prof"]
@@ -747,6 +779,12 @@ class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
         day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
         if not (day and start and end):
             return cleaned
+        if self._same_moment(day, start, end):
+            # Modification qui garde le jour et les heures : les instants enregistrés sont repris tels quels. On peut
+            # ainsi corriger le titre, la note ou le blocage d'un créneau terminé (retirer un nom de la note d'hier,
+            # par exemple), sans être renvoyé vers « un moment à venir ».
+            self.starts_at, self.ends_at = self.slot.starts_at, self.slot.ends_at
+            return cleaned
         if end <= start:
             self.add_error(
                 "end_time",
@@ -754,19 +792,41 @@ class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
                 "second pour le jour suivant.",
             )
             return cleaned
+        for name, value in (("start_time", start), ("end_time", end)):
+            message = clock_change_message(day, value)
+            if message:
+                # Une heure qui n'existe pas serait décalée d'une heure, une heure qui existe deux fois serait la
+                # première des deux : dans les deux cas, le créneau ne serait pas celui que l'agent a lu à l'écran.
+                self.add_error(name, message)
+                return cleaned
         starts_at, ends_at = timeutils.aware(day, start), timeutils.aware(day, end)
-        utc = dt.timezone.utc
-        if ends_at.astimezone(utc) <= starts_at.astimezone(utc):
-            # Heure qui n'existe pas (passage à l'heure d'été : 02:00 → 03:00) : la fin tombe avant le début réel.
-            self.add_error(
-                "end_time", "Ces heures n'existent pas ce jour-là (changement d'heure). Choisissez-en d'autres."
-            )
-            return cleaned
-        if ends_at.astimezone(utc) <= timeutils.now():
-            self.add_error("date", "Ce créneau est déjà passé : choisissez un moment à venir.")
+        if ends_at.astimezone(dt.timezone.utc) <= timeutils.now():
+            self.add_error("date", self._past_message())
             return cleaned
         self.starts_at, self.ends_at = starts_at, ends_at
         return cleaned
+
+    def _same_moment(self, day, start, end):
+        """Vrai en modification si le jour et les heures saisis sont ceux du créneau (à la minute près)."""
+        if self.slot is None:
+            return False
+        old_start, old_end = timeutils.to_local(self.slot.starts_at), timeutils.to_local(self.slot.ends_at)
+        return (old_start.date(), _to_minute(old_start.time()), _to_minute(old_end.time())) == (
+            day,
+            _to_minute(start),
+            _to_minute(end),
+        )
+
+    def _past_message(self):
+        """Moment déjà passé : à l'ajout, choisir un moment à venir ; pour un créneau terminé, garder ses horaires."""
+        if self.slot is None or self.slot.ends_at > timeutils.now():
+            return "Ce créneau est déjà passé\u00a0: choisissez un moment à venir."
+        start, end = timeutils.to_local(self.slot.starts_at), timeutils.to_local(self.slot.ends_at)
+        return (
+            "Ce moment est déjà passé. Pour corriger seulement le titre, la note ou le blocage, gardez la date et les "
+            f"heures du créneau ({timeutils.format_day(start.date())}, de {start:%H:%M} à {end:%H:%M}). Pour le "
+            "déplacer, choisissez un moment à venir."
+        )
 
     def teacher_id(self):
         return self.fixed_teacher.pk if self.fixed_teacher is not None else int(self.cleaned_data["prof"])

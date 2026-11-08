@@ -37,7 +37,12 @@ class AgendaScrollTests(StaffTestCase):
     def test_le_script_ouvre_sur_le_premier_rendez_vous_et_signale_les_suivants(self):
         script = static_text("staff/agenda.js")
         self.assertIn("box.scrollTop = Math.max(0, first", script)
-        self.assertIn("rendez-vous plus bas dans la grille", script)
+        self.assertIn("' plus bas dans la grille ↓'", script)
+        # Relecture 1 des créneaux personnels : un créneau personnel caché plus bas est signalé aussi, en texte
+        # (« 1 rendez-vous et 1 créneau personnel plus bas »), au bouton et dans l'en-tête du jour.
+        self.assertIn("var SIGNALED = '.agenda-event:not(.agenda-free-slot)';", script)
+        self.assertIn("'1 créneau personnel'", script)
+        self.assertIn("' créneaux personnels'", script)
         # Relecture 1 : le bouton était placé sous le cadre, hors de l'écran au chargement d'un portable. Il est
         # maintenant à côté du nombre de rendez-vous affichés (au-dessus de la grille), et chaque jour concerné le
         # dit dans son en-tête, qui reste visible pendant le défilement (vérifié dans Chromium en 1366 × 768).

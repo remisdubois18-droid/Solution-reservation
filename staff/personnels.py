@@ -21,6 +21,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core import security, timeutils
+from core.francais import de
 from core.models import Booking, PersonalSlot, StaffUser
 from core.services import personal
 from staff.common import managed_teachers, message_page, next_url_of, permissions_of, too_many_actions
@@ -66,6 +67,11 @@ def agenda_after(next_url, slot):
     return f"{parts.path}?{urlencode(params)}"
 
 
+def comes_from_agenda(next_url):
+    """Vrai si l'adresse de retour est l'agenda (ou s'il n'y en a pas : le retour se fait alors vers l'agenda)."""
+    return not next_url or urlsplit(next_url).path == reverse("staff:agenda")
+
+
 def get_visible_slot(request, pk):
     """Créneau personnel demandé, s'il est dans un agenda que l'agent voit ; sinon 404 (son existence n'est pas
     révélée)."""
@@ -93,13 +99,17 @@ def refuse_unless_manager(request, slot, action):
         request,
         403,
         "Lecture seule",
-        f"Ce créneau personnel est dans l'agenda de {slot.teacher.display_name}. Vous pouvez le consulter, mais vous "
+        f"Ce créneau personnel est dans l'agenda {de(slot.teacher.display_name)}. Vous pouvez le consulter, mais vous "
         "n'avez pas le droit de le modifier.",
     )
 
 
 def booking_items(bookings, now):
-    """Rendez-vous sous un créneau personnel, pour la liste montrée à l'agent (sans coordonnées)."""
+    """Rendez-vous sous un créneau personnel, pour la liste montrée à l'agent (sans coordonnées).
+
+    `claim` : demande prioritaire à confirmer (personal.is_claim) ; elle n'occupe pas le créneau et n'aboutira pas si
+    ces heures sont encore bloquées quand la famille la confirmera.
+    """
     return [
         {
             "pk": booking.pk,
@@ -107,9 +117,25 @@ def booking_items(bookings, now):
             "student_name": booking.student_name,
             "status": booking.display_status(now),
             "pending": booking.status == Booking.Status.PENDING,
+            "claim": personal.is_claim(booking),
         }
         for booking in bookings
     ]
+
+
+def under_counts(items):
+    """Nombre de rendez-vous laissés en place et de demandes prioritaires à confirmer, pour les gabarits."""
+    claims = sum(1 for item in items if item["claim"])
+    return {"kept_count": len(items) - claims, "claim_count": claims}
+
+
+def journal_counts(under):
+    """Détails du journal : rendez-vous laissés en place, et demandes prioritaires à confirmer s'il y en a."""
+    kept, claims = personal.split_under(under)
+    detail = {"bookings_under": len(kept)}
+    if claims:
+        detail["claims_under"] = len(claims)
+    return detail
 
 
 def slot_links(slot_id, next_url):
@@ -124,12 +150,15 @@ def form_page(request, form, *, slot=None, teachers=(), next_url="", conflict=No
     """Formulaire d'ajout ou de modification, avec, s'il le faut, la liste des rendez-vous à laisser en place."""
     now = timeutils.now()
     adding = slot is None
+    items = booking_items(conflict.bookings, now) if conflict is not None else []
     context = {
         "nav_section": "agenda",
         "form": form,
         "error_list": form.error_list() if form.is_bound else [],
         "adding": adding,
         "slot": slot,
+        # Créneau terminé : on peut encore corriger son titre, sa note ou le blocage (jour et heures gardés).
+        "slot_over": slot is not None and slot.ends_at <= now,
         "teacher": slot.teacher if slot is not None else None,
         "single_teacher": teachers[0] if adding and len(teachers) == 1 else None,
         "next_url": next_url,
@@ -138,7 +167,8 @@ def form_page(request, form, *, slot=None, teachers=(), next_url="", conflict=No
             if slot is not None
             else (next_url or reverse("staff:agenda"))
         ),
-        "conflict": booking_items(conflict.bookings, now) if conflict is not None else [],
+        "conflict": items,
+        "conflict_counts": under_counts(items),
         "conflict_changed": bool(conflict is not None and conflict.changed),
         "conflict_ids": ",".join(str(booking.pk) for booking in conflict.bookings) if conflict is not None else "",
     }
@@ -162,20 +192,32 @@ def confirmed_ids(request, form):
 
 
 def left_in_place_message(request, under):
-    """Message après l'enregistrement d'un créneau bloquant posé sur des rendez-vous : ils restent en place."""
-    if not under:
-        return
-    if len(under) == 1:
-        text = (
+    """Message après l'enregistrement d'un créneau bloquant posé sur des rendez-vous : ils restent en place ; les
+    demandes prioritaires à confirmer sur ces heures n'aboutiront pas si le blocage reste."""
+    kept, claims = personal.split_under(under)
+    texts = []
+    if len(kept) == 1:
+        texts.append(
             "1 rendez-vous déjà pris sur ce créneau reste en place\u00a0: rien n'est annulé. Ouvrez-le depuis l'agenda "
             "pour le déplacer ou l'annuler si besoin."
         )
-    else:
-        text = (
-            f"{len(under)}{NBSP}rendez-vous déjà pris sur ce créneau restent en place\u00a0: rien n'est annulé. "
+    elif kept:
+        texts.append(
+            f"{len(kept)}{NBSP}rendez-vous déjà pris sur ce créneau restent en place\u00a0: rien n'est annulé. "
             "Ouvrez-les depuis l'agenda pour les déplacer ou les annuler si besoin."
         )
-    messages.info(request, text)
+    if len(claims) == 1:
+        texts.append(
+            "1 demande prioritaire attend la confirmation de sa famille sur ces heures\u00a0: elle n'aboutira pas si "
+            "elles sont encore bloquées quand la famille confirmera."
+        )
+    elif claims:
+        texts.append(
+            f"{len(claims)}{NBSP}demandes prioritaires attendent la confirmation de leur famille sur ces heures\u00a0: "
+            "elles n'aboutiront pas si ces heures sont encore bloquées quand les familles confirmeront."
+        )
+    if texts:
+        messages.info(request, " ".join(texts))
 
 
 # ---------------------------------------------------------------------------
@@ -232,7 +274,7 @@ def personal_slot_add(request):
                     starts_at=personal.journal_moment(slot.starts_at),
                     ends_at=personal.journal_moment(slot.ends_at),
                     blocks_bookings=slot.blocks_bookings,
-                    bookings_under=len(under),
+                    **journal_counts(under),
                 )
                 messages.success(
                     request,
@@ -283,9 +325,12 @@ def personal_slot_detail(request, pk):
         "row": row,
         "period": period_text(slot.starts_at, slot.ends_at),
         "under": under,
+        "under_counts": under_counts(under),
         "links": slot_links(slot.pk, next_url),
         "next_url": next_url,
         "back_url": next_url or agenda_url(slot),
+        # Venu d'une autre page que l'agenda (Disponibilités, par exemple) : le bouton y ramène et le dit.
+        "back_label": "Retour à l'agenda" if comes_from_agenda(next_url) else "Retour à la page précédente",
     }
     if request.GET.get("fragment") == "1":
         return render(request, "staff/personal_slot_fragment.html", context)
@@ -304,7 +349,7 @@ def personal_slot_edit(request, pk):
         limited = too_many_actions(request)
         if limited:
             return limited
-        form = PersonalSlotForm(request.POST, teachers=[], fixed_teacher=slot.teacher)
+        form = PersonalSlotForm(request.POST, teachers=[], slot=slot)
         if form.is_valid():
             try:
                 saved, before, under, fields = personal.update(
@@ -336,7 +381,7 @@ def personal_slot_edit(request, pk):
                     before=before,
                     after=personal.snapshot(saved),
                     fields=fields,
-                    bookings_under=len(under),
+                    **journal_counts(under),
                 )
                 messages.success(
                     request,
@@ -346,7 +391,7 @@ def personal_slot_edit(request, pk):
                 left_in_place_message(request, under)
                 return redirect(agenda_after(next_url, saved))
     else:
-        form = PersonalSlotForm(initial=PersonalSlotForm.initial_for(slot), teachers=[], fixed_teacher=slot.teacher)
+        form = PersonalSlotForm(initial=PersonalSlotForm.initial_for(slot), teachers=[], slot=slot)
     return form_page(request, form, slot=slot, next_url=next_url)
 
 

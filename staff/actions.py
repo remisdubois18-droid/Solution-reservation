@@ -93,14 +93,23 @@ REPLACEMENT_REFUSED_MESSAGE = (
 )
 
 
-def personal_conflict_message(error, starts_at):
-    """Message : créneau bloqué par un créneau personnel, choisi sans la case de confirmation."""
+# Bouton qui envoie la saisie ou le déplacement (staff/booking_create.html, staff/booking_move.html) : le message d'un
+# créneau personnel bloquant le nomme, pour que la consigne corresponde à ce que l'agent voit.
+CREATE_BUTTON = "Enregistrer le rendez-vous"
+MOVE_BUTTON = "Confirmer le déplacement"
+
+
+def personal_conflict_message(error, starts_at, button=CREATE_BUTTON):
+    """Message : créneau bloqué par un créneau personnel, choisi sans la case de confirmation.
+
+    `button` : libellé du bouton de la page (CREATE_BUTTON ou MOVE_BUTTON), cité dans la consigne.
+    """
     periods = ", ".join(block.period_label for block in error.blocks)
     return (
         f"Le créneau de {timeutils.format_time(starts_at)} est bloqué par le créneau personnel "
         f"{availability.personal_titles(error.blocks)} ({periods}). Pour y placer quand même le rendez-vous, cochez "
-        "«\u00a0Je confirme\u00a0» sous la liste des créneaux, puis enregistrez de nouveau. Sinon, choisissez un "
-        "autre créneau."
+        f"«\u00a0Je confirme\u00a0» sous la liste des créneaux, puis cliquez de nouveau sur «\u00a0{button}\u00a0». "
+        "Sinon, choisissez un autre créneau."
     )
 
 
@@ -296,7 +305,7 @@ def booking_move(request, pk):
                 )
             except PersonalSlotConflict as error:
                 # Rien n'est modifié : la page est réaffichée avec le créneau choisi et la case de confirmation.
-                personal_error = personal_conflict_message(error, starts_at)
+                personal_error = personal_conflict_message(error, starts_at, MOVE_BUTTON)
                 moved = None
             except ReplacementRefused as error:
                 # Réservation pas encore confirmée (PendingCannotReplace) : son propre message ; sinon, « Oui » exigé.
@@ -668,7 +677,7 @@ def booking_create(request):
                 )
             except PersonalSlotConflict as error:
                 # Rien n'est enregistré : la saisie reste à l'écran, avec le créneau choisi et la case à cocher.
-                personal_error = personal_conflict_message(error, form.cleaned_data["creneau"])
+                personal_error = personal_conflict_message(error, form.cleaned_data["creneau"], CREATE_BUTTON)
             except ReplacementRefused:
                 form.add_error(None, REPLACEMENT_REFUSED_MESSAGE)
             except (SlotUnavailable, LimitReached) as error:

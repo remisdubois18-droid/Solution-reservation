@@ -8,7 +8,7 @@
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
     <h2>«&nbsp;{{ row.title }}&nbsp;»</h2>
     <dl class="summary-list">
-      <div><dt>Agenda de</dt><dd>{{ row.teacher_name }}</dd></div>
+      <div><dt>Agenda</dt><dd>{{ row.teacher_name }}</dd></div>
       <div><dt>Date et horaire</dt><dd>{{ period|capfirst_fr }}</dd></div>
       <div><dt>Réservations</dt><dd>{{ row.blocking_label }}</dd></div>
     </dl>

@@ -31,6 +31,40 @@ def aware(day, time):
     return dt.datetime.combine(day, time, tzinfo=PARIS)
 
 
+def clock_change(day, time):
+    """Heure de Paris prise dans un changement d'heure, ce jour-là.
+
+    - « missing » : elle n'existe pas (passage à l'heure d'été : les horloges sautent de 02:00 à 03:00) ; aware()
+      la place une heure plus tard, à l'insu de l'utilisateur ;
+    - « repeated » : elle existe deux fois (passage à l'heure d'hiver : de 02:00 à 02:59, deux fois) ; aware() prend
+      la première, sans que l'utilisateur sache laquelle il voulait ;
+    - "" : heure ordinaire.
+    """
+    moment = aware(day, time)
+    back = to_local(moment.astimezone(dt.timezone.utc))
+    if back.replace(tzinfo=None) != dt.datetime.combine(day, time):
+        return "missing"
+    if moment.replace(fold=1).utcoffset() != moment.utcoffset():
+        return "repeated"
+    return ""
+
+
+def clock_change_hours(day, kind):
+    """Plage des heures de Paris « missing » ou « repeated » de ce jour (voir clock_change) : (première heure touchée,
+    première heure qui ne l'est plus), par exemple (02:00, 03:00) ; None si ce jour n'a pas de changement d'heure.
+
+    Calculée minute par minute (seulement quand une saisie tombe dans un changement d'heure) : rien n'est supposé sur
+    l'heure du changement.
+    """
+    minutes = [
+        minute for minute in range(24 * 60) if clock_change(day, dt.time(minute // 60, minute % 60)) == kind
+    ]
+    if not minutes:
+        return None
+    first, after = minutes[0], minutes[-1] + 1
+    return dt.time(first // 60, first % 60), dt.time(after // 60 % 24, after % 60)
+
+
 def day_bounds(day):
     """Début et fin (exclue) d'une journée locale, en datetimes avec fuseau."""
     start = aware(day, dt.time(0, 0))

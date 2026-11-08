@@ -336,6 +336,17 @@ class CalendarDay:
     is_today: bool
     is_selected: bool
     url: str
+    # Un créneau personnel de l'agenda bloque des heures ce jour-là (détail sous le calendrier, jour choisi).
+    personal: bool = False
+
+
+@dataclass(frozen=True)
+class PersonalBlockRow:
+    """Créneau personnel qui bloque des heures du jour choisi : il explique les heures absentes de l'aperçu."""
+
+    period: str  # « 10:00 – 11:00 »
+    title: str
+    url: str  # détail du créneau personnel (espace agents), avec retour à cette page
 
 
 @dataclass
@@ -437,15 +448,55 @@ def closure_state(day, closures):
     return state
 
 
-def build_calendar(teacher, today, selected_day, closures):
+def days_touched(blocks):
+    """Jours (heure de Paris) touchés par des créneaux personnels bloquants (début, fin, bloc)."""
+    days = set()
+    for start, end, _block in blocks:
+        day, last = timeutils.to_local(start).date(), timeutils.to_local(end - dt.timedelta(microseconds=1)).date()
+        while day <= last:
+            days.add(day)
+            day += dt.timedelta(days=1)
+    return days
+
+
+def personal_block_rows(teacher, day, blocks):
+    """Créneaux personnels qui bloquent des heures du jour `day` (PersonalBlockRow), dans l'ordre.
+
+    Seuls les agents qui gèrent ce planning ouvrent cette page : ils voient aussi l'agenda de ce professeur, donc ses
+    créneaux personnels (core.permissions : les agendas gérés font partie des agendas vus).
+    """
+    day_start, day_end = timeutils.day_bounds(day)
+    back = urlencode({"next": main_url(teacher.pk, jour=day.isoformat())})
+    rows = []
+    for start, end, block in blocks:
+        if not (start < day_end and end > day_start):
+            continue
+        local_start, local_end = timeutils.to_local(start), timeutils.to_local(end)
+        if local_start.date() == local_end.date() == day:
+            period = f"{local_start:%H:%M}{NBSP}–{NBSP}{local_end:%H:%M}"
+        else:
+            period = f"du {describe_moment(local_start)} au {describe_moment(local_end)}"
+        url = f"{reverse('staff:personal_slot_detail', args=[block.pk])}?{back}"
+        rows.append(PersonalBlockRow(period=period, title=block.title, url=url))
+    return rows
+
+
+def describe_moment(moment):
+    """« lundi 9 novembre à 18:00 » (heure de Paris)."""
+    return f"{timeutils.format_day(moment.date(), with_year=False)} à {moment:%H:%M}"
+
+
+def build_calendar(teacher, today, selected_day, closures, blocks):
     """Petit calendrier des 4 prochaines semaines : nombre de créneaux libres par jour.
 
     Les créneaux sont ceux que les FAMILLES pourraient réserver (même calcul que le parcours public :
-    core.services.availability), donc l'agent voit l'effet réel de ses réglages.
+    core.services.availability), donc l'agent voit l'effet réel de ses réglages. `blocks` : créneaux personnels
+    bloquants de la période (availability.blocking_personal_slots), signalés sur leurs jours.
     """
     first_day = today
     last_day = today + dt.timedelta(days=PREVIEW_DAYS - 1)
-    free = availability.free_slots_by_day(teacher, first_day, last_day)
+    free = availability.free_slots_by_day(teacher, first_day, last_day, personal_blocks=list(blocks))
+    personal_days = days_touched(blocks)
     weeks = []
     monday = timeutils.monday_of(first_day)
     while monday <= last_day:
@@ -468,6 +519,7 @@ def build_calendar(teacher, today, selected_day, closures):
                     is_today=day == today,
                     is_selected=day == selected_day,
                     url=main_url(teacher.pk, jour=day.isoformat()) + "#creneaux-du-jour",
+                    personal=day in personal_days,
                 )
             )
         weeks.append(CalendarWeek(title=f"Semaine du {timeutils.format_day(monday, with_year=False)}", days=days))
@@ -492,7 +544,8 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
             teacher=teacher, kind=Kind.CLOSED, starts_at__lt=range_end, ends_at__gt=range_start
         )
     )
-    weeks, free = build_calendar(teacher, today, selected_day, closures)
+    blocks = availability.blocking_personal_slots([teacher.pk], range_start, range_end).get(teacher.pk, [])
+    weeks, free = build_calendar(teacher, today, selected_day, closures, blocks)
 
     current_closures = AvailabilityException.objects.filter(teacher=teacher, kind=Kind.CLOSED, ends_at__gt=now)
     context = {
@@ -508,6 +561,7 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
         "selected_day": selected_day,
         "selected_day_label": timeutils.format_day(selected_day) if selected_day else "",
         "selected_slots": free[selected_day] if selected_day else [],
+        "selected_blocks": personal_block_rows(teacher, selected_day, blocks) if selected_day else [],
         "add_weekly_url": reverse("administration:availability_weekly_add", args=[teacher.pk]),
         "add_opening_url": reverse("administration:availability_open_add", args=[teacher.pk]),
         "add_closure_url": reverse("administration:availability_closure_add", args=[teacher.pk]),

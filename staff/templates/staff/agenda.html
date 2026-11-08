@@ -126,14 +126,14 @@
             {% for label, classes in grid.hour_marks %}<span class="{{ classes }}">{{ label }}</span>{% endfor %}
           </div>
           {% for day in grid.days %}
-            <div class="agenda-day-column" role="group" aria-label="{{ day.long_label }}, {{ day.count }} rendez-vous">
+            <div class="agenda-day-column" role="group" aria-label="{{ day.long_label }}, {{ day.count }} rendez-vous{% if day.personal_count %}, {{ day.personal_count }} créneau{{ day.personal_count|pluralize:"x" }} personnel{{ day.personal_count|pluralize }}{% endif %}">
               {% for event in day.events %}
                 {% if event.row.is_personal %}
-                  {# Créneau personnel : mention « Personnel · bloqué » ou « Personnel · note » écrite dans la case, icône, bordure et motif propres (jamais la couleur seule). Vu seulement des agents. #}
+                  {# Créneau personnel : « Bloqué » ou « Note » (avec icône) sur la première ligne, à côté de l'heure, comme le statut d'un rendez-vous : lisible même dans une case de 15 minutes, jamais coupé (il passe à la ligne s'il ne tient pas). Puis le titre, puis « Personnel ». Bordure et motif propres : jamais la couleur seule. Vu seulement des agents. #}
                   <a class="agenda-event agenda-personal {{ event.css_class }}{% if event.row.blocks %} is-blocking{% endif %}{% if event.compact %} compact-event{% endif %}" href="{% url 'staff:personal_slot_detail' event.row.pk %}?{{ next_qs }}" data-booking-link data-dialog-label="Détail du créneau personnel" title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}">
-                    <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span></span>
+                    <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status event-personal">{% if event.row.blocks %}{% icon "lock" %}{% else %}{% icon "edit" %}{% endif %}{{ event.row.short_mark }}</span></span>
                     <strong>{{ event.row.title }}</strong>
-                    <span class="event-personal">{% if event.row.blocks %}{% icon "lock" %}{% else %}{% icon "edit" %}{% endif %}{{ event.row.mark }}</span>
+                    <span class="event-kind">Personnel</span>
                     {% if show_teacher_names %}<span class="event-teacher">{{ event.row.teacher_name }}</span>{% endif %}
                   </a>
                 {% elif event.row.is_free_slot %}

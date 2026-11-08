@@ -3,7 +3,7 @@
 {% block staff_title %}Créneau personnel{% endblock %}
 {% block staff_intro %}<p>{{ row.title }} · {{ period }}</p>{% endblock %}
 {% block staff_content %}
-  <p><a class="button quiet small-button" href="{{ back_url }}">{% icon "left" %} Retour à l'agenda</a></p>
+  <p><a class="button quiet small-button" href="{{ back_url }}">{% icon "left" %} {{ back_label }}</a></p>
   <section class="panel panel-padded detail-panel" aria-labelledby="detail-title">
     <h2 id="detail-title">«&nbsp;{{ row.title }}&nbsp;»</h2>
     {% include "staff/_personal_slot_detail.html" %}

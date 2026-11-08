@@ -367,6 +367,7 @@ DETAIL_LABELS = {
     "personal_slot": "Créneau personnel n°",
     "blocks_bookings": "Bloque les réservations",
     "bookings_under": "Rendez-vous déjà pris sur ce créneau, laissés en place",
+    "claims_under": "Demandes prioritaires à confirmer sur ce créneau (n'aboutiront pas s'il bloque encore)",
     "over_personal_slot": "Placé sur un créneau personnel qui bloque les réservations",
     # Suppression définitive d'un compte
     "saved_reports": "Rapports enregistrés supprimés",

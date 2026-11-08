@@ -167,7 +167,7 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
       <div class="block-head">
         <div>
           <h2 id="preview-title">Créneaux libres des 4 prochaines semaines</h2>
-          <p class="subtle">Voici ce que les familles peuvent réserver, jusqu'au {{ preview_last_day|local_day }}. Les rendez-vous déjà pris, les fermetures et l'horizon de réservation sont pris en compte. Choisissez un jour pour voir ses horaires.</p>
+          <p class="subtle">Voici ce que les familles peuvent réserver, jusqu'au {{ preview_last_day|local_day }}. Les rendez-vous déjà pris, les fermetures, les créneaux personnels de l'agenda qui bloquent les réservations et l'horizon de réservation sont pris en compte. Choisissez un jour pour voir ses horaires.</p>
         </div>
       </div>
       <div class="calendar" role="group" aria-label="Nombre de créneaux libres par jour">
@@ -186,6 +186,7 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
                       <span class="calendar-count">{{ item.count_label }}</span>
                       {% if item.closed == "all" %}<span class="calendar-flag">{% icon "block" %}Fermé</span>
                       {% elif item.closed == "part" %}<span class="calendar-flag">{% icon "block" %}Fermé en partie</span>{% endif %}
+                      {% if item.personal %}<span class="calendar-flag is-personal">{% icon "lock" %}Créneau personnel</span>{% endif %}
                       {% if item.is_today %}<span class="calendar-flag">Aujourd'hui</span>{% endif %}
                     </a>
                   </li>
@@ -206,7 +207,13 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
               {% for slot in selected_slots %}<li>{{ slot.start_label }}&nbsp;–&nbsp;{{ slot.end_label }}</li>{% endfor %}
             </ul>
           {% else %}
-            <p class="subtle">Aucun créneau libre ce jour-là&nbsp;: pas d'horaire prévu, jour de fermeture, ou tous les créneaux sont déjà réservés.</p>
+            <p class="subtle">Aucun créneau libre ce jour-là&nbsp;: pas d'horaire prévu, jour de fermeture, heures bloquées par un créneau personnel, ou tous les créneaux sont déjà réservés.</p>
+          {% endif %}
+          {% if selected_blocks %}
+            <p class="mt12 mb0">{% icon "lock" %} Heures bloquées par un créneau personnel de l'agenda, non proposées aux familles&nbsp;:</p>
+            <ul class="plain-list">
+              {% for block in selected_blocks %}<li>{{ block.period }}&nbsp;: <a href="{{ block.url }}">«&nbsp;{{ block.title }}&nbsp;»</a></li>{% endfor %}
+            </ul>
           {% endif %}
         {% else %}
           <p class="subtle">Aucun jour choisi.</p>

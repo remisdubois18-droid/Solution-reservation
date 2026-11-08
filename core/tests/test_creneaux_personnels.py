@@ -10,20 +10,23 @@ import datetime as dt
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 
 from core import timeutils
 from core.models import Booking, PersonalSlot, SiteSettings
-from core.services import availability, personal
+from core.services import availability, confirmation, personal
 from core.services.booking import (
+    CLAIM_FAILED,
     Actor,
     PersonalSlotConflict,
     SlotUnavailable,
     StudentInput,
+    confirm_reservation,
     create_booking,
     move_booking,
 )
 from core.tests.factories import make_booking, make_teacher, make_user, next_weekday
+from core.tests.test_creneaux_prioritaires import NON, OUI, PriorityBase
 
 ELEVE = StudentInput("Martin", "Léa", "famille@example.invalid", "Violon")
 
@@ -160,10 +163,14 @@ class ServiceTests(PersonalBase, TestCase):
     def test_rendez_vous_pris_en_compte(self):
         pending = make_booking(self.teacher, self.at(14), status=Booking.Status.PENDING)
         make_booking(self.teacher, self.at(14, 30), status=Booking.Status.CANCELLED)
-        make_booking(self.teacher, self.at(15), status=Booking.Status.CLAIM, email="claim@example.invalid")
+        claim = make_booking(self.teacher, self.at(15), status=Booking.Status.CLAIM, email="claim@example.invalid")
         make_booking(self.other, self.at(15, 30))
         under = personal.bookings_under(self.teacher.pk, self.at(14), self.at(17))
-        self.assertEqual([item.pk for item in under], [pending.pk])
+        # Relecture 1 : la demande prioritaire à confirmer est listée aussi (elle n'aboutira pas si le blocage reste).
+        self.assertEqual([item.pk for item in under], [pending.pk, claim.pk])
+        kept, claims = personal.split_under(under)
+        self.assertEqual(([item.pk for item in kept], [item.pk for item in claims]), ([pending.pk], [claim.pk]))
+        self.assertTrue(personal.is_claim(claims[0]))
 
     def test_rendez_vous_passes_ignores(self):
         now = timeutils.now()
@@ -406,3 +413,78 @@ class PersonalSlotMigrationTests(TransactionTestCase):
         start = next_weekday(1, hour=15)
         PersonalSlot.objects.create(teacher=teacher, starts_at=start, ends_at=start + dt.timedelta(hours=1), title="X")
         self.assertEqual(PersonalSlot.objects.get().blocks_bookings, True)
+
+
+class ClaimUnderPersonalSlotTests(PriorityBase, TestCase):
+    """Relecture 1 : demande prioritaire à confirmer sous un créneau personnel bloquant.
+
+    Choix : l'agent est prévenu (la demande est dans la liste à confirmer) ; tant que les heures sont bloquées, la
+    confirmation de la famille n'aboutit pas (les heures bloquées ne sont plus proposées aux familles), et la famille
+    choisit un autre créneau ; si le blocage est retiré avant, la demande aboutit normalement.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.old = self.book(NON, "no", email_verified=True)
+        site = SiteSettings.load()
+        site.require_email_confirmation = True
+        site.save()
+        self.claim = self.book(OUI, "yes")
+        self.agent = make_user("manager")
+        self.end = self.start + dt.timedelta(minutes=30)
+
+    def test_demande_listee_avant_d_enregistrer(self):
+        with self.assertRaises(personal.BookingsUnderSlot) as caught:
+            personal.add(self.teacher.pk, values(self.start, self.end), user=self.agent)
+        self.assertEqual([item.pk for item in caught.exception.bookings], [self.old.pk, self.claim.pk])
+        self.assertFalse(PersonalSlot.objects.exists())
+        with self.assertRaises(personal.BookingsUnderSlot):  # la demande n'a pas été vue : nouvelle confirmation
+            personal.add(self.teacher.pk, values(self.start, self.end), user=self.agent, confirmed_ids={self.old.pk})
+
+    def test_confirmation_de_la_famille_n_aboutit_pas_tant_que_le_blocage_reste(self):
+        personal.add(
+            self.teacher.pk, values(self.start, self.end), user=self.agent, confirmed_ids={self.old.pk, self.claim.pk}
+        )
+        booking, outcome = confirm_reservation(booking_id=self.claim.pk)
+        self.assertEqual(outcome, CLAIM_FAILED)
+        self.assertEqual(booking.status, Booking.Status.CANCELLED)
+        self.old.refresh_from_db()
+        self.assertEqual(self.old.status, Booking.Status.CONFIRMED)  # le rendez-vous « Non » reste en place
+
+    def test_blocage_retire_avant_la_confirmation(self):
+        slot, _ = personal.add(
+            self.teacher.pk, values(self.start, self.end), user=self.agent, confirmed_ids={self.old.pk, self.claim.pk}
+        )
+        personal.delete(slot.pk)
+        booking, outcome = confirm_reservation(booking_id=self.claim.pk)
+        self.assertEqual(outcome, confirmation.CONFIRMED)
+
+    def test_simple_note_ne_gene_pas_la_demande(self):
+        personal.add(self.teacher.pk, values(self.start, self.end, blocks=False), user=self.agent)
+        self.assertEqual(confirm_reservation(booking_id=self.claim.pk)[1], confirmation.CONFIRMED)
+
+
+class ClockChangeTests(SimpleTestCase):
+    """Heures de Paris prises dans un changement d'heure (core.timeutils.clock_change), dates fixes du passé."""
+
+    def test_heure_d_ete(self):
+        day = dt.date(2026, 3, 29)
+        self.assertEqual(timeutils.clock_change(day, dt.time(1, 59)), "")
+        self.assertEqual(timeutils.clock_change(day, dt.time(2, 0)), "missing")
+        self.assertEqual(timeutils.clock_change(day, dt.time(2, 59)), "missing")
+        self.assertEqual(timeutils.clock_change(day, dt.time(3, 0)), "")
+        self.assertEqual(timeutils.clock_change_hours(day, "missing"), (dt.time(2, 0), dt.time(3, 0)))
+
+    def test_heure_d_hiver(self):
+        day = dt.date(2026, 10, 25)
+        self.assertEqual(timeutils.clock_change(day, dt.time(1, 59)), "")
+        self.assertEqual(timeutils.clock_change(day, dt.time(2, 0)), "repeated")
+        self.assertEqual(timeutils.clock_change(day, dt.time(2, 30)), "repeated")
+        self.assertEqual(timeutils.clock_change(day, dt.time(3, 0)), "")
+        self.assertEqual(timeutils.clock_change_hours(day, "repeated"), (dt.time(2, 0), dt.time(3, 0)))
+
+    def test_jour_ordinaire(self):
+        day = dt.date(2026, 10, 24)
+        self.assertEqual(timeutils.clock_change(day, dt.time(2, 30)), "")
+        self.assertIsNone(timeutils.clock_change_hours(day, "repeated"))
+        self.assertIsNone(timeutils.clock_change_hours(day, "missing"))

@@ -547,9 +547,10 @@ a.agenda-event.agenda-free-slot:hover {
 }
 
 /* --- Créneaux personnels de l'agenda --------------------------------------------------------
-   Vus seulement des agents. Ils se reconnaissent par le TEXTE (« Personnel · bloqué », « Personnel · note ») et par
-   une icône ; la couleur (bleu ardoise, distincte des professeurs et des créneaux prioritaires) et le motif ne font
-   que l'appuyer : bloquant = bordure pleine et fond hachuré, simple note = bordure en pointillés et fond uni.
+   Vus seulement des agents. Ils se reconnaissent par le TEXTE (« Bloqué » ou « Note » sur la première ligne de la
+   case, « Personnel » plus bas ; « Personnel · bloqué », « Personnel · note » dans le détail) et par une icône ; la
+   couleur (bleu ardoise, distincte des professeurs et des créneaux prioritaires) et le motif ne font que l'appuyer :
+   bloquant = bordure pleine et fond hachuré, simple note = bordure en pointillés et fond uni.
    Contrastes : texte #1f3344 sur les fonds clairs (10:1 et plus), bordures #3c5a73 (5,7:1 et plus). */
 .agenda-event.agenda-personal {
   --event-color:#3c5a73;
@@ -579,6 +580,16 @@ a.agenda-event.agenda-free-slot:hover {
   width:12px;
   height:12px;
   flex:0 0 auto;
+}
+/* « Bloqué » ou « Note » à côté de l'heure, comme le statut d'un rendez-vous (.event-status) : le mot passe avant
+   l'heure de fin et va à la ligne plutôt que d'être coupé. Bordure #3c5a73 sur blanc : 7:1. */
+.agenda-event .event-status.event-personal {
+  display:inline-flex;
+  border-color:#3c5a73;
+  overflow:visible;
+}
+.agenda-event .event-kind {
+  color:#1f3344;
 }
 .agenda-list-event .event-personal {
   display:block;

@@ -187,8 +187,14 @@ class PersonalSlotRow:
 
     @property
     def mark(self):
-        """Mention courte écrite dans la case de l'agenda (« Personnel · bloqué » ou « Personnel · note »)."""
+        """Mention du détail (« Personnel · bloqué » ou « Personnel · note »)."""
         return "Personnel · bloqué" if self.blocks else "Personnel · note"
+
+    @property
+    def short_mark(self):
+        """Mention écrite sur la première ligne de la case de l'agenda, où la place manque : « Bloqué » ou « Note »
+        (la case dit aussi « Personnel » sur une ligne suivante, quand elle est assez haute)."""
+        return "Bloqué" if self.blocks else "Note"
 
     @property
     def blocking_label(self):

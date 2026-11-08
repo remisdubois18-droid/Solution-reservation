@@ -305,6 +305,10 @@
   width:16px;
   height:16px;
 }
+/* Jour où un créneau personnel de l'agenda bloque des heures : texte et cadenas, couleur de ces créneaux (12:1). */
+.availability-page main .calendar-flag.is-personal {
+  color:#1f3344;
+}
 .availability-page main .calendar-day.is-outside {
   display:none;
 }

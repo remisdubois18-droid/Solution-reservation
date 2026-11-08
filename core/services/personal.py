@@ -7,7 +7,9 @@ Règles (demande du propriétaire) :
 - « Bloquer les réservations » (coché par défaut) : ses heures ne sont plus proposées aux familles
   (core/services/availability.py). Posé sur des rendez-vous déjà pris, il ne les annule JAMAIS : l'agent voit d'abord
   la liste de ces rendez-vous et confirme (BookingsUnderSlot). La liste est revérifiée sous le verrou du professeur :
-  un rendez-vous pris entre l'affichage et la confirmation est montré à son tour, rien n'est enregistré sans lui ;
+  un rendez-vous pris entre l'affichage et la confirmation est montré à son tour, rien n'est enregistré sans lui. Les
+  demandes prioritaires à confirmer sur ces heures sont dans la même liste : elles n'aboutiront pas tant que le
+  blocage reste (STATUSES_UNDER) ;
 - non bloquant : une simple note, qui ne change rien aux créneaux.
 
 Chaque écriture se fait dans une transaction, sous le verrou du professeur (même verrou que la réservation d'un
@@ -77,17 +79,22 @@ class BookingsUnderSlot(PersonalSlotError):
         self.changed = changed
 
 
-def bookings_under(teacher_id, starts_at, ends_at, now=None):
-    """Rendez-vous à venir (ou en cours) d'un professeur qui chevauchent [starts_at, ends_at).
+# Ce que l'agent doit voir avant de bloquer des heures : les rendez-vous qui occupent leur créneau (confirmés ou en
+# attente de confirmation : ils restent en place) et les demandes prioritaires qui attendent la confirmation de la
+# famille. Une demande n'occupe pas le créneau, mais sa confirmation recalcule le créneau comme pour une famille
+# (core.services.booking.confirm_claim, sans include_personal) : tant que ces heures sont bloquées, elle n'aboutit pas
+# et la famille choisit un autre créneau. L'agent en est donc prévenu, comme des rendez-vous.
+STATUSES_UNDER = (*Booking.UPCOMING_STATUSES, Booking.Status.CLAIM)
 
-    Ceux qui occupent leur créneau seulement (Booking.UPCOMING_STATUSES : confirmés ou en attente de confirmation) ;
-    une demande prioritaire à confirmer n'occupe pas le créneau. Les coordonnées ne sont pas lues.
-    """
+
+def bookings_under(teacher_id, starts_at, ends_at, now=None):
+    """Rendez-vous à venir (ou en cours) d'un professeur qui chevauchent [starts_at, ends_at), demandes prioritaires
+    à confirmer comprises (STATUSES_UNDER ; `is_claim` les distingue). Les coordonnées ne sont pas lues."""
     now = now or timeutils.now()
     return list(
         Booking.objects.filter(
             teacher_id=teacher_id,
-            status__in=Booking.UPCOMING_STATUSES,
+            status__in=STATUSES_UNDER,
             starts_at__lt=ends_at,
             ends_at__gt=max(starts_at, now),
         )
@@ -95,6 +102,16 @@ def bookings_under(teacher_id, starts_at, ends_at, now=None):
         .defer("email", "phone")
         .order_by("starts_at", "pk")
     )
+
+
+def is_claim(booking):
+    """Demande prioritaire à confirmer : elle n'aboutira pas tant qu'un créneau personnel bloque ses heures."""
+    return booking.status == Booking.Status.CLAIM
+
+
+def split_under(under):
+    """(rendez-vous laissés en place, demandes prioritaires qui n'aboutiront pas si le blocage reste)."""
+    return [booking for booking in under if not is_claim(booking)], [booking for booking in under if is_claim(booking)]
 
 
 def journal_moment(moment):

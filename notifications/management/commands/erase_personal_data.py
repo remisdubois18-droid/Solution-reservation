@@ -39,4 +39,8 @@ class Command(NotificationCommand):
         self.say(f"  historique expurgé : {report.events} ligne(s)")
         self.say(f"  liens personnels supprimés : {report.links}")
         self.say(f"  e-mails liés supprimés : {report.family_emails}")
+        self.say(
+            "Les créneaux personnels de l'agenda ne sont pas modifiés : s'ils citent cette personne (titre ou note), "
+            "corrigez-les ou supprimez-les depuis l'agenda."
+        )
         self.say("Pensez à informer le DPO et à tenir à jour le registre des demandes d'exercice des droits.")

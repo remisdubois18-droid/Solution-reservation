@@ -26,6 +26,7 @@ from core.models import (
     DataAccessLog,
     OutboundEmail,
     PersonalLink,
+    PersonalSlot,
     SecurityEvent,
     SiteSettings,
 )
@@ -64,6 +65,9 @@ class Preview:
     blocked: list = field(default_factory=list)  # entrées « adresse » de la liste de blocage (recherche par adresse)
     bulk_operations: int = 0  # annulations en masse dont un critère cite l'adresse (recherche par adresse)
     same_address: int = 0  # recherche par référence : AUTRES rendez-vous de la même adresse (non effacés)
+    # Créneaux personnels de l'agenda de ces professeurs dont le titre ou la note contiennent le prénom ou le nom d'un
+    # élève : l'effacement ne les touche pas (textes libres des agents), l'administrateur les vérifie (simple indice).
+    personal_slots: list = field(default_factory=list)
 
     @property
     def found(self):
@@ -77,11 +81,55 @@ class Preview:
     def references(self):
         return [booking.reference for booking in self.bookings]
 
+    @property
+    def personal_slots_shown(self):
+        return self.personal_slots[:PERSONAL_SLOTS_SHOWN]
+
+    @property
+    def more_personal_slots(self):
+        """Vrai si d'autres créneaux personnels contiennent ces noms (liste coupée à PERSONAL_SLOTS_SHOWN)."""
+        return len(self.personal_slots) > PERSONAL_SLOTS_SHOWN
+
 
 def _upcoming(bookings, now):
     # Même règle que erase_personal_data : confirmé, ou en attente de confirmation par e-mail (EF-27), et pas encore
     # terminé. Une réservation en attente oubliée ici ferait refuser l'effacement à chaque essai.
     return [b for b in bookings if b.status in Booking.UPCOMING_STATUSES and b.ends_at > now]
+
+
+# Au-delà, la liste des créneaux personnels à vérifier est coupée (la page le dit) : un prénom courant peut en citer
+# beaucoup, et la recherche n'est qu'un indice.
+PERSONAL_SLOTS_SHOWN = 30
+# Un prénom ou un nom plus court (« Al ») se retrouverait dans presque tous les textes.
+NAME_MIN_LENGTH = 3
+
+
+def personal_slots_citing(bookings):
+    """Créneaux personnels de l'agenda des professeurs de ces rendez-vous dont le titre ou la note contiennent le
+    prénom ou le nom d'un élève (sans tenir compte des majuscules).
+
+    Le titre et la note sont des textes libres des agents (« Rendez-vous avec la maman de Léa ») : ni l'anonymisation
+    ni l'effacement à la demande ne les modifient. La page de l'aperçu les signale, pour que l'administrateur les
+    corrige ou les supprime AVANT l'effacement (après, le nom de l'élève n'est plus connu). Simple indice : un nom
+    courant peut désigner quelqu'un d'autre, et une autre orthographe (sans accent) échappe à la recherche.
+    """
+    words = {
+        word
+        for booking in bookings
+        for word in (booking.student_first_name.strip(), booking.student_last_name.strip())
+        if len(word) >= NAME_MIN_LENGTH
+    }
+    if not words:
+        return []
+    matches = Q()
+    for word in sorted(words):
+        matches |= Q(title__icontains=word) | Q(note__icontains=word)
+    teacher_ids = {booking.teacher_id for booking in bookings}
+    return list(
+        PersonalSlot.objects.filter(matches, teacher_id__in=teacher_ids)
+        .select_related("teacher")
+        .order_by("starts_at", "pk")[: PERSONAL_SLOTS_SHOWN + 1]
+    )
 
 
 def preview(criterion, now=None):
@@ -109,6 +157,7 @@ def preview(criterion, now=None):
     result.links = links.count()
     result.active_links = links.filter(revoked_at__isnull=True).count()
     result.events = BookingEvent.objects.filter(booking_id__in=ids).count()
+    result.personal_slots = personal_slots_citing(bookings)
     if criterion.email:
         result.blocked = list(blocked_address_entries(criterion.email))
         line = BulkCancellation.EMAIL_CRITERION + criterion.email

@@ -5,15 +5,18 @@
 {% block staff_content %}
   {% include "staff/_error_summary.html" %}
   {% if conflict %}
+    {% with kept=conflict_counts.kept_count claims=conflict_counts.claim_count %}
     <section class="panel panel-padded personal-conflict mb12" aria-labelledby="conflict-title" tabindex="-1" data-focus-on-load>
-      <h2 id="conflict-title">{% icon "info" %} Des rendez-vous sont déjà pris sur ces heures</h2>
+      <h2 id="conflict-title">{% icon "info" %} {% if kept %}Des rendez-vous sont déjà pris sur ces heures{% elif claims == 1 %}Une demande prioritaire attend sa confirmation sur ces heures{% else %}Des demandes prioritaires attendent leur confirmation sur ces heures{% endif %}</h2>
       {% if conflict_changed %}<p><strong>La liste a changé depuis votre confirmation</strong> (rendez-vous pris entre-temps, ou heures modifiées)&nbsp;: vérifiez-la de nouveau avant de confirmer.</p>{% endif %}
       <ul>
         {% for item in conflict %}<li>{{ item.period|capfirst_fr }} · {{ item.student_name }} ({{ item.status|lower }})</li>{% endfor %}
       </ul>
-      <p>{% if conflict|length == 1 %}Ce rendez-vous reste en place{% else %}Ces rendez-vous restent en place{% endif %}&nbsp;: rien n'est annulé. Le créneau personnel empêche seulement de nouvelles réservations sur ces heures. Pour {% if conflict|length == 1 %}le{% else %}les{% endif %} déplacer ou {% if conflict|length == 1 %}l'{% else %}les {% endif %}annuler, ouvrez-{% if conflict|length == 1 %}le{% else %}les{% endif %} ensuite depuis l'agenda.</p>
+      {% if kept %}<p>{% if kept == 1 %}Ce rendez-vous reste en place{% else %}Ces rendez-vous restent en place{% endif %}&nbsp;: rien n'est annulé. Le créneau personnel empêche seulement de nouvelles réservations sur ces heures. Pour {% if kept == 1 %}le{% else %}les{% endif %} déplacer ou {% if kept == 1 %}l'{% else %}les {% endif %}annuler, ouvrez-{% if kept == 1 %}le{% else %}les{% endif %} ensuite depuis l'agenda.</p>{% endif %}
+      {% if claims %}<p>{% if claims == 1 %}La demande prioritaire attend la confirmation de sa famille. Si ces heures sont encore bloquées quand la famille confirmera, la demande n'aboutira pas et la famille sera invitée à choisir un autre créneau. Pour la laisser aboutir{% else %}Les demandes prioritaires attendent la confirmation de leur famille. Si ces heures sont encore bloquées quand une famille confirmera, sa demande n'aboutira pas et la famille sera invitée à choisir un autre créneau. Pour les laisser aboutir{% endif %}, décochez «&nbsp;Bloquer les réservations&nbsp;» ou changez les heures.</p>{% endif %}
       <p class="mb0">Confirmez avec le bouton «&nbsp;{% if adding %}Ajouter quand même{% else %}Enregistrer quand même{% endif %}&nbsp;» en bas du formulaire, ou changez les heures, ou décochez «&nbsp;Bloquer les réservations&nbsp;».</p>
     </section>
+    {% endwith %}
   {% endif %}
   <form class="panel panel-padded" method="post" action="{% if adding %}{% url 'staff:personal_slot_add' %}{% else %}{% url 'staff:personal_slot_edit' slot.pk %}{% endif %}">
     {% csrf_token %}
@@ -24,12 +27,13 @@
     {% if adding %}
       {% if single_teacher %}
         <input type="hidden" name="prof" value="{{ single_teacher.pk }}">
-        <p><strong>Agenda de {{ single_teacher.display_name }}</strong></p>
+        <p><strong>Agenda {{ single_teacher.display_name|de }}</strong></p>
       {% else %}
         {% include "staff/_field.html" with field=form.prof %}
       {% endif %}
     {% else %}
-      <p><strong>Agenda de {{ teacher.display_name }}</strong></p>
+      <p><strong>Agenda {{ teacher.display_name|de }}</strong></p>
+      {% if slot_over %}<div class="inline-notice mb12" role="note">Ce créneau est terminé. Vous pouvez encore corriger son titre, sa note ou le blocage&nbsp;: gardez sa date et ses heures. Pour le déplacer, choisissez un moment à venir.</div>{% endif %}
     {% endif %}
     {% include "staff/_field.html" with field=form.date %}
     <div class="form-grid">
