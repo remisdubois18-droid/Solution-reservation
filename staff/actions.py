@@ -26,6 +26,7 @@ from core.services.booking import (
     Actor,
     BookingError,
     LimitReached,
+    PendingCannotReplace,
     ReplacementRefused,
     SlotUnavailable,
     StudentInput,
@@ -269,8 +270,10 @@ def booking_move(request, pk):
                     now=now,
                     priority_answer=form.priority_answer_value(),
                 )
-            except ReplacementRefused:
-                messages.error(request, REPLACEMENT_REFUSED_MESSAGE)
+            except ReplacementRefused as error:
+                # Réservation pas encore confirmée (PendingCannotReplace) : son propre message ; sinon, « Oui » exigé.
+                text = error.message if isinstance(error, PendingCannotReplace) else REPLACEMENT_REFUSED_MESSAGE
+                messages.error(request, text)
                 day = timeutils.to_local(starts_at).date().isoformat()
                 return redirect(
                     url_with_query("staff:booking_move", booking.pk, prof=target_id, jour=day, next=next_url)
@@ -327,6 +330,7 @@ def booking_move(request, pk):
     target = target or next((t for t in teachers if t.pk == booking.teacher_id), booking.teacher)
     chosen_day = day_form.cleaned_data.get("jour")
     booking_day = timeutils.to_local(booking.starts_at).date()
+    awaiting = booking.status == Booking.Status.PENDING
     picker = slots.build_slot_picker(
         target,
         chosen_day=chosen_day,
@@ -338,11 +342,14 @@ def booking_move(request, pk):
         enforce_horizon=False,
         exclude_booking_id=booking.pk,
         hide_start=booking.starts_at if target.pk == booking.teacher_id else None,
-        include_replaceable=True,
+        # Réservation en attente de confirmation : elle ne prend la place de personne (core.services.booking,
+        # PendingCannotReplace), les créneaux « Déjà réservé » ne lui sont donc pas proposés.
+        include_replaceable=not awaiting,
     )
     context = {
         "nav_section": nav_section_for(next_url),
         "booking": booking_header(booking, now),
+        "awaiting_confirmation": awaiting,
         "booking_id": booking.pk,
         "form": form,
         "error_list": form.error_list() if form.is_bound else day_form.error_list(),

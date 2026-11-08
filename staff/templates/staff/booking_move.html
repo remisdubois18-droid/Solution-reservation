@@ -7,6 +7,9 @@
   {% include "staff/_error_summary.html" %}
   <section class="panel panel-padded" aria-labelledby="move-title">
     <h2 id="move-title">Nouveau créneau</h2>
+    {% if awaiting_confirmation %}
+      <p class="form-note">Cette réservation attend la confirmation de la famille&nbsp;: elle ne peut pas prendre la place d'un rendez-vous «&nbsp;Non&nbsp;». Les créneaux prioritaires déjà réservés ne sont donc pas proposés.</p>
+    {% endif %}
     {% include "staff/_slot_picker.html" %}
     <form method="post" action="{{ page_url }}" class="move-form">
       {% csrf_token %}

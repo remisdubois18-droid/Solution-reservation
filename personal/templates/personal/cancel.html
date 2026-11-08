@@ -22,7 +22,11 @@
       <hr class="summary-divider">
       {% if pending %}
         <div class="inline-warning" role="note">
-          La réservation, pas encore confirmée, sera annulée et son créneau sera libéré pour d'autres familles. Cette action est définitive.
+          {% if is_claim %}
+            Votre demande, pas encore confirmée, sera annulée. Rien n'avait encore été réservé pour vous. Cette action est définitive.
+          {% else %}
+            La réservation, pas encore confirmée, sera annulée et son créneau sera libéré pour d'autres familles. Cette action est définitive.
+          {% endif %}
         </div>
         <p class="subtle mb0">Vous pourrez ensuite réserver un autre créneau depuis le site du conservatoire.</p>
       {% else %}

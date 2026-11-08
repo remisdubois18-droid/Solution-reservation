@@ -1,5 +1,5 @@
 {% extends "personal/base.html" %}
-{% block title %}{% if state == "pending" %}Confirmer ma réservation{% else %}Réservation non confirmée{% endif %}{% endblock %}
+{% block title %}{% if state == "pending" %}Confirmer ma réservation{% elif was_claim %}Demande non confirmée{% else %}Réservation non confirmée{% endif %}{% endblock %}
 {% block content %}
 {% comment %}
 Réservation en ligne soumise à la confirmation par e-mail et pas (ou plus) confirmable
@@ -8,6 +8,9 @@ Réservation en ligne soumise à la confirmation par e-mail et pas (ou plus) con
 vient juste après l'échéance, avant le récapitulatif : il est visible à l'ouverture du lien, même sur téléphone.
 Délai dépassé et réservation déjà refaite depuis ce lien (`rebooked_active`) : la page l'annonce et propose « Voir ce
 rendez-vous » au lieu de « Réserver de nouveau » ou d'un autre créneau.
+Demande prioritaire (`is_claim` en attente, `was_claim` ensuite) : elle n'occupe pas le créneau, toujours réservé par
+un élève « Non » ; la page ne dit donc jamais que le créneau est « libéré ». `rebook_replaces` : le même créneau est
+encore « Déjà réservé », le réserver de nouveau prend la place de cet élève (la page le dit avant le bouton).
 {% endcomment %}
 <div class="page personal-layout">
   <div class="page-heading">
@@ -16,6 +19,8 @@ rendez-vous » au lieu de « Réserver de nouveau » ou d'un autre créneau.
       {% if state == "pending" %}
         <h1>Confirmer ma réservation</h1>
         <p>Dernière étape&nbsp;: confirmez la réservation pour qu'elle soit définitive.</p>
+      {% elif was_claim %}
+        <h1>Demande non confirmée</h1>
       {% else %}
         <h1>Réservation non confirmée</h1>
       {% endif %}
@@ -52,18 +57,26 @@ rendez-vous » au lieu de « Réserver de nouveau » ou d'un autre créneau.
       <div class="personal-content">
         {% include "personal/_summary.html" %}
         <hr class="summary-divider">
-        <p class="subtle">Vous vous êtes trompé de créneau, ou vous n'êtes pas à l'origine de cette réservation&nbsp;? Annulez-la&nbsp;: le créneau est libéré tout de suite. Sans rien faire, elle sera annulée automatiquement à l'échéance.</p>
+        {% if is_claim %}
+          <p class="subtle">Vous vous êtes trompé de créneau, ou vous n'êtes pas à l'origine de cette demande&nbsp;? Annulez-la&nbsp;: rien n'est réservé tant que vous n'avez pas confirmé. Sans rien faire, elle sera annulée automatiquement à l'échéance.</p>
+        {% else %}
+          <p class="subtle">Vous vous êtes trompé de créneau, ou vous n'êtes pas à l'origine de cette réservation&nbsp;? Annulez-la&nbsp;: le créneau est libéré tout de suite. Sans rien faire, elle sera annulée automatiquement à l'échéance.</p>
+        {% endif %}
       </div>
       {% if can_cancel %}
         <div class="personal-actions">
-          <a class="button danger-quiet" href="{% url 'personal:cancel' %}?ref={{ summary.reference }}">Annuler cette réservation</a>
+          <a class="button danger-quiet" href="{% url 'personal:cancel' %}?ref={{ summary.reference }}">{% if is_claim %}Annuler cette demande{% else %}Annuler cette réservation{% endif %}</a>
         </div>
       {% endif %}
     {% else %}
       <div class="personal-content">
         {% if state == "expired" %}
           <div class="inline-warning" role="note">
-            Le délai pour confirmer cette réservation est dépassé (il fallait la confirmer avant le {{ deadline|local_day }} à {{ deadline|local_time }}). Elle a été annulée et son créneau a été libéré.
+            {% if was_claim %}
+              Votre demande n'a pas été confirmée à temps (il fallait la confirmer avant le {{ deadline|local_day }} à {{ deadline|local_time }})&nbsp;: elle est annulée.
+            {% else %}
+              Le délai pour confirmer cette réservation est dépassé (il fallait la confirmer avant le {{ deadline|local_day }} à {{ deadline|local_time }}). Elle a été annulée et son créneau a été libéré.
+            {% endif %}
           </div>
           {% if rebooked_active %}
             <div class="inline-notice" role="note">
@@ -75,6 +88,8 @@ rendez-vous » au lieu de « Réserver de nouveau » ou d'un autre créneau.
               <p class="subtle">Pour consulter ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation, ou contactez le conservatoire.</p>
               {% include "personal/_contact.html" %}
             {% endif %}
+          {% elif rebook_url and rebook_replaces %}
+            <p class="subtle">Ce créneau est encore possible pour un élève prioritaire&nbsp;: en le réservant de nouveau, vous prenez la place de l'élève qui l'avait réservé (sa famille est prévenue par e-mail). Rien à ressaisir&nbsp;: la réservation sera confirmée tout de suite, et vous recevrez un e-mail avec un nouveau lien personnel.</p>
           {% elif rebook_url %}
             <p class="subtle">Bonne nouvelle&nbsp;: ce créneau est encore libre. Vous pouvez le réserver de nouveau en un clic, sans rien ressaisir&nbsp;: la réservation sera confirmée tout de suite, et vous recevrez un e-mail avec un nouveau lien personnel.</p>
           {% else %}

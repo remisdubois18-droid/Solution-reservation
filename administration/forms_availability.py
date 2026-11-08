@@ -251,6 +251,30 @@ REPLACE_WITH_DELAY = "delai"
 REPLACE_NEVER = "aucun"
 
 
+class _ServerChecked:
+    """Champ obligatoire seulement selon un autre (case « prioritaire », choix du remplacement).
+
+    Le serveur le vérifie (OpeningForm._clean_priority, avec des messages rédigés) ; le navigateur, lui, ne voit pas
+    le lien entre les champs : l'attribut required ferait annoncer « obligatoire » par les lecteurs d'écran (et
+    bloquerait l'envoi sans l'attribut novalidate du formulaire) pour un champ sans objet. Il n'est donc jamais écrit.
+    """
+
+    def use_required_attribute(self, initial):
+        return False
+
+
+class ServerCheckedTextInput(_ServerChecked, forms.TextInput):
+    pass
+
+
+class ServerCheckedNumberInput(_ServerChecked, forms.NumberInput):
+    pass
+
+
+class ServerCheckedRadioSelect(_ServerChecked, forms.RadioSelect):
+    pass
+
+
 class OpeningForm(AccessibleFormMixin, forms.Form):
     """Ouverture ponctuelle : un jour précis, de telle heure à telle heure ; éventuellement « prioritaire ».
 
@@ -280,7 +304,7 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
             "Complète la phrase « Ce créneau est proposé en priorité aux… », vue par les familles. Par "
             f"exemple : {priority_rules.DEFAULT_REASON}."
         ),
-        widget=forms.TextInput(attrs={"maxlength": 120, "autocomplete": "off"}),
+        widget=ServerCheckedTextInput(attrs={"maxlength": 120, "autocomplete": "off"}),
         error_messages={
             "max_length": "Ce texte est limité à 120 caractères.",
             "required": "Indiquez à qui ces créneaux sont proposés en priorité.",
@@ -293,7 +317,7 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
             (REPLACE_WITH_DELAY, "Remplacement possible, jusqu'au délai indiqué ci-dessous"),
             (REPLACE_NEVER, "Pas de remplacement"),
         ],
-        widget=forms.RadioSelect,
+        widget=ServerCheckedRadioSelect,
         error_messages={"required": "Choisissez si un élève prioritaire peut prendre la place d'un autre."},
         help_text=(
             "La famille qui répond « Non » en est prévenue avant de réserver, avec la date et l'heure "
@@ -305,6 +329,7 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
         required=False,
         min_value=1,
         max_value=720,
+        widget=ServerCheckedNumberInput,
         help_text=(
             "Par exemple 48 : un rendez-vous du jeudi à 14:00 peut être remplacé jusqu'au mardi à 14:00. "
             "Au-delà, plus de remplacement."
@@ -324,7 +349,7 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
         super().__init__(*args, **kwargs)
         # Les réglages d'une ouverture prioritaire ne sont obligatoires que si la case est cochée (et le délai, que si
         # le remplacement est possible). Page affichée (formulaire non envoyé) : ils sont présentés comme obligatoires,
-        # sans la mention « facultatif » qui tromperait l'agent.
+        # sans la mention « facultatif » qui tromperait l'agent, mais sans l'attribut required (ServerChecked…).
         if self.is_bound:
             checked = bool(self.data.get("priority"))
             self.fields["priority_reason"].required = checked

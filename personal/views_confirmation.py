@@ -73,19 +73,30 @@ CLAIM_FAILED_MESSAGE = (
 REBOOK_REFUSED_MESSAGE = "Réservation impossible en ligne pour le moment. Contactez le conservatoire."
 
 
-def rebook_url(booking, now):
-    """Adresse du formulaire de réservation pour le même créneau s'il est encore libre, sinon None."""
+def rebook_slot(booking, now):
+    """Le même créneau s'il peut encore être réservé, sinon None.
+
+    Réponse « Oui » (demande prioritaire expirée, par exemple) : le créneau peut aussi être « Déjà réservé » par un
+    rendez-vous « Non » encore remplaçable (slot.is_replaceable) ; le réserver de nouveau prend alors sa place.
+    """
     teacher = booking.teacher
     if not teacher.active or booking.starts_at <= now:
         return None
-    # Demande prioritaire expirée (réponse « Oui ») : le créneau peut encore être pris à un rendez-vous « Non ».
-    slot = availability.find_slot(
+    return availability.find_slot(
         teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes"
     )
-    if slot is None:
-        return None
-    url = reverse("public:booking_form", kwargs={"teacher_id": teacher.pk})
+
+
+def slot_form_url(teacher_id, slot):
+    """Adresse du formulaire de réservation pour ce créneau du professeur."""
+    url = reverse("public:booking_form", kwargs={"teacher_id": teacher_id})
     return f"{url}?{urlencode({'debut': slot.iso})}"
+
+
+def rebook_url(booking, now):
+    """Adresse du formulaire de réservation pour le même créneau s'il peut encore être réservé, sinon None."""
+    slot = rebook_slot(booking, now)
+    return slot_form_url(booking.teacher_id, slot) if slot is not None else None
 
 
 def rebooked_link(old, rebooked):
@@ -117,17 +128,22 @@ def unconfirmed_home(request, link):
         return redirect("personal:cancelled")
     rebooked = rebookings_of(booking).first() if state == confirmation.EXPIRED else None
     rebooked_active = rebooked is not None and rebooked.status != Booking.Status.CANCELLED
+    slot = rebook_slot(booking, now) if state == confirmation.EXPIRED and not rebooked_active else None
     context = {
         "summary": display.booking_summary(booking, now),
         "state": state,
         # Demande prioritaire à confirmer : le créneau n'est pas encore à elle (core/services/priority.py).
         "is_claim": booking.status == Booking.Status.CLAIM,
+        # … ou demande prioritaire expirée : elle n'a jamais occupé le créneau, qui n'a donc pas été « libéré ».
+        "was_claim": priority.was_claim(booking),
         "deadline": booking.confirm_by,
         "can_cancel": family_can_cancel_pending(booking, now),
         "rebooked": rebooked,
         "rebooked_active": rebooked_active,
         "rebooked_reachable": rebooked_active and rebooked_link(booking, rebooked) is not None,
-        "rebook_url": rebook_url(booking, now) if state == confirmation.EXPIRED and not rebooked_active else None,
+        "rebook_url": slot_form_url(booking.teacher_id, slot) if slot is not None else None,
+        # Créneau « Déjà réservé » par un élève « Non » : le réserver de nouveau prend sa place (la page le dit).
+        "rebook_replaces": slot is not None and slot.is_replaceable,
         "availability_url": reverse("public:availability", kwargs={"teacher_id": booking.teacher_id})
         if booking.teacher.active
         else reverse("public:home"),

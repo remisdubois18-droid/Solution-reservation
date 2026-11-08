@@ -27,7 +27,7 @@ from django.views.decorators.http import require_POST
 
 from core import security, timeutils
 from core.models import Booking
-from core.services import availability, confirmation
+from core.services import availability, confirmation, priority
 
 from . import protection
 from .views import (
@@ -111,12 +111,16 @@ def check_email_page(request, booking, *, correction_form=None, status=200):
     if booking.status in Booking.AWAITING_STATUSES and confirmation.is_overdue(booking, now):
         booking = confirmation.expire_if_overdue(booking_id=booking.pk, now=now)
     state = confirmation.outcome_of(booking)
+    # Demande prioritaire : elle n'a jamais occupé le créneau, son annulation ne l'a donc pas « libéré ».
+    was_claim = priority.was_claim(booking)
     if state == confirmation.CANCELLED:
         return show_message(
             request,
             200,
-            "Cette réservation est annulée",
-            "Le créneau a été libéré. Vous pouvez choisir un autre créneau quand vous le souhaitez.",
+            "Cette demande est annulée" if was_claim else "Cette réservation est annulée",
+            "Vous pouvez choisir un autre créneau quand vous le souhaitez."
+            if was_claim
+            else "Le créneau a été libéré. Vous pouvez choisir un autre créneau quand vous le souhaitez.",
         )
     if state == confirmation.ALREADY_CONFIRMED:
         return render_booking_page(request, booking, correction_form=correction_form, status=status)
@@ -129,6 +133,7 @@ def check_email_page(request, booking, *, correction_form=None, status=200):
         multiple_teachers=has_several_teachers(),
         deadline=booking.confirm_by,
         overdue=expired,
+        was_claim=was_claim,
         resends_left=0 if expired else confirmation.resends_left(booking),
         notice_ok=bool(notice and notice[0]),
         notice_text=notice[1] if notice else "",

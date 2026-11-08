@@ -65,6 +65,21 @@ class ReplacementRefused(SlotUnavailable):
     )
 
 
+class PendingCannotReplace(ReplacementRefused):
+    """Un agent déplace une réservation EN ATTENTE de confirmation vers un créneau « Déjà réservé » avec « Oui ».
+
+    Refusé : la famille « Non » perdrait sa place tout de suite, alors que la réservation déplacée peut encore expirer
+    faute de confirmation (et un rendez-vous remplacé ne revient jamais). Une famille prioritaire qui réserve en ligne
+    passe par une demande prioritaire (statut CLAIM), qui ne prend la place qu'à sa confirmation.
+    """
+
+    code = "pending_cannot_replace"
+    message = (
+        "Cette réservation n'est pas encore confirmée par la famille : elle ne peut pas prendre la place d'un "
+        "rendez-vous « Non ». Attendez sa confirmation ou choisissez un créneau libre."
+    )
+
+
 class PriorityAnswerRequired(BookingError):
     """Créneau prioritaire réservé par une famille sans réponse à la question (formulaire modifié ou ancien)."""
 
@@ -463,7 +478,8 @@ def move_booking(
     Créneau prioritaire : `priority_answer` (« yes » / « no ») est obligatoire pour la famille ; un agent peut la
     laisser vide (None garde la réponse déjà donnée si le rendez-vous était sur un créneau prioritaire). Créneau
     prioritaire déjà réservé avec « Non » et encore remplaçable : seul « yes » est accepté, et le rendez-vous « Non »
-    est annulé et remplacé dans la même transaction.
+    est annulé et remplacé dans la même transaction. Une réservation en attente de confirmation (déplacée par un
+    agent) ne remplace jamais personne : PendingCannotReplace.
     """
     now = now or timeutils.now()
     by_family = actor.type == BookingEvent.ActorType.FAMILY
@@ -515,6 +531,10 @@ def move_booking(
                 if answer != priority.YES:
                     raise ReplacementRefused()
                 replaced = _take_over(slot, now)
+                if replaced is not None and pending:
+                    # Réservation pas encore confirmée : elle ne retire pas sa place à une famille « Non » (elle peut
+                    # encore expirer, et un rendez-vous remplacé ne revient jamais). Rien n'est modifié.
+                    raise PendingCannotReplace()
             before = {
                 "teacher": booking.teacher.display_name,
                 "starts_at": booking.starts_at.isoformat(),
@@ -600,6 +620,9 @@ def _apply_cancel(
         # Personne n'est donc averti, et la demande de confirmation qui n'est pas encore partie est retirée.
         notify_family = notify_teacher = False
         confirmation.cancel_queued_requests(booking)
+    if booking.status == Booking.Status.CLAIM:
+        # Demande prioritaire : elle n'occupait pas le créneau (historique et pages de la famille, priority.was_claim).
+        changes = {**(changes or {}), priority.CLAIM_KEY: True}
     booking.status = Booking.Status.CANCELLED
     booking.cancelled_at = now
     booking.cancellation_reason = (reason or "").strip()[:300]
@@ -880,7 +903,11 @@ def rebook_elsewhere(*, booking_id, starts_at, priority_answer=None, now=None):
 
 def replaceable_deadlines(teacher_id, starts_at, ends_at, replace_hours, now):
     """{rendez-vous: date limite} des rendez-vous « Non » à venir qui commencent dans [starts_at, ends_at) et qu'un
-    élève prioritaire pourrait remplacer avec ce délai (None : aucun)."""
+    élève prioritaire pourrait remplacer avec ce délai (None : aucun).
+
+    Ne regarde que le délai donné, pas l'ouverture qui s'applique vraiment : pour l'ajout, la modification ou la
+    suppression d'une ouverture, utilisez current_deadlines (ouvertures qui se chevauchent comprises).
+    """
     if replace_hours is None:
         return {}
     candidates = Booking.objects.filter(
@@ -898,12 +925,68 @@ def replaceable_deadlines(teacher_id, starts_at, ends_at, replace_hours, now):
     }
 
 
+def current_deadlines(teacher_id, ranges, now):
+    """{rendez-vous: date limite} des rendez-vous « Non » à venir de ce professeur qui commencent dans une des plages
+    `ranges` ([(début, fin), …]) et qu'un élève prioritaire peut remplacer MAINTENANT.
+
+    La date limite est celle de l'ouverture prioritaire qui contient le rendez-vous (priority.opening_at : même règle
+    que le calcul des créneaux et les écrans, ouvertures qui se chevauchent comprises). À calculer avant puis après
+    l'ajout, la modification ou la suppression d'une ouverture, sous le verrou du professeur, pour
+    notify_postponed_deadlines.
+    """
+    if not ranges:
+        return {}
+    query = Q()
+    for start, end in ranges:
+        query |= Q(starts_at__gte=start, starts_at__lt=end)
+    candidates = list(
+        Booking.objects.filter(
+            query,
+            teacher_id=teacher_id,
+            priority_answer=priority.NO,
+            status__in=Booking.UPCOMING_STATUSES,
+            anonymized_at__isnull=True,
+        )
+    )
+    if not candidates:
+        return {}
+    openings = priority.openings_between(
+        {teacher_id}, min(b.starts_at for b in candidates), max(b.ends_at for b in candidates)
+    )
+    deadlines = {}
+    for booking in candidates:
+        opening = priority.opening_at(openings, teacher_id, booking.starts_at)
+        hours = opening.replace_hours if opening is not None else None
+        if priority.is_replaceable(booking, hours, now):
+            deadlines[booking.pk] = priority.replace_deadline(booking.starts_at, hours)
+    return deadlines
+
+
+def _answer_change_unsent(booking):
+    """Vrai si l'e-mail « réponse passée à « Non » » (warn_answer_no) de ce rendez-vous n'est pas encore parti.
+
+    Un nouvel e-mail de date limite le remplace (mail.SUPERSEDES) : il doit alors le dire aussi, sinon la famille, qui
+    avait répondu « Oui », lirait « La date limite a changé » sans savoir que sa réponse est devenue « Non ». Les clés
+    de ces e-mails commencent par « answer: » (warn_answer_no, et notify_postponed_deadlines quand il le reprend).
+    """
+    kind = mail.FAMILY_PRIORITY_DEADLINE_KIND
+    return OutboundEmail.objects.filter(
+        booking=booking,
+        kind=kind,
+        status__in=mail.UNSENT_STATUSES,
+        to_address__iexact=booking.email,
+        dedupe_key__startswith=f"{kind}:{booking.pk}:answer:",
+    ).exists()
+
+
 def notify_postponed_deadlines(before, after):
     """Prévient les familles « Non » dont la date limite de remplacement est repoussée (ou vient d'apparaître).
 
-    `before` et `after` : replaceable_deadlines avant et après la modification d'une ouverture prioritaire. Une date
-    limite avancée ou supprimée ne demande aucun e-mail (la famille le voit sur la page de son lien personnel) ; une
-    réservation en attente de confirmation (adresse jamais vérifiée) n'en reçoit pas. Renvoie le nombre d'e-mails.
+    `before` et `after` : current_deadlines avant et après l'ajout, la modification ou la suppression d'une ouverture
+    prioritaire. Une date limite avancée ou supprimée ne demande aucun e-mail (la famille le voit sur la page de son
+    lien personnel) ; une réservation en attente de confirmation (adresse jamais vérifiée) n'en reçoit pas. Si
+    l'e-mail « réponse passée à « Non » » n'est pas encore parti, celui-ci le remplace et le dit aussi
+    (answer_changed). Renvoie le nombre d'e-mails.
     """
     postponed = [pk for pk, deadline in after.items() if pk not in before or deadline > before[pk]]
     queued = 0
@@ -911,10 +994,12 @@ def notify_postponed_deadlines(before, after):
         pk__in=postponed, status=Booking.Status.CONFIRMED
     ).order_by("pk"):
         deadline = after[booking.pk]
+        answer_changed = _answer_change_unsent(booking)
         email = _family_email(
-            "family_priority_deadline",
+            mail.FAMILY_PRIORITY_DEADLINE_KIND,
             booking,
-            f"deadline:{deadline.isoformat()}",
+            f"{'answer:' if answer_changed else ''}deadline:{deadline.isoformat()}",
+            answer_changed=answer_changed,
             new_deadline=priority.deadline_text(deadline),
             priority_someone=priority.someone(booking.priority_reason),
             priority_offered_to=priority.offered_to(booking.priority_reason),

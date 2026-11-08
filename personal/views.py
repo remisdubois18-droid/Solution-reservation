@@ -566,7 +566,12 @@ def cancel(request, link):
     if request.method == "POST":
         return perform_cancel(request, link, now)
 
-    context = {"summary": display.booking_summary(booking, now), "pending": pending}
+    context = {
+        "summary": display.booking_summary(booking, now),
+        "pending": pending,
+        # Demande prioritaire : elle n'occupe pas le créneau, son annulation ne « libère » donc rien.
+        "is_claim": booking.status == Booking.Status.CLAIM,
+    }
     return render(request, "personal/cancel.html", context)
 
 
@@ -629,5 +634,9 @@ def cancelled(request, link):
     never_confirmed = booking.never_confirmed
     if never_confirmed and not cancelled_by_family(booking):
         return redirect("personal:home")
-    context = {"summary": display.booking_summary(booking), "email_sent": not never_confirmed}
+    context = {
+        "summary": display.booking_summary(booking),
+        "email_sent": not never_confirmed,
+        "was_claim": never_confirmed and priority.was_claim(booking),
+    }
     return render(request, "personal/cancelled.html", context)

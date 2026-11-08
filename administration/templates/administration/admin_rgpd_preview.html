@@ -12,7 +12,7 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
       {% if not preview.found %}
         <p>Aucun rendez-vous avec des données personnelles ne correspond à cette recherche (déjà anonymisé, ou inconnu). Vérifiez l'orthographe exacte de l'adresse.</p>
       {% else %}
-        <p>Voici ce que l'effacement traitera. Les rendez-vous ne sont pas supprimés&nbsp;: ils sont <strong>anonymisés</strong> (nom, prénom, e-mail, téléphone et motif d'annulation remplacés), les statistiques anonymes restent disponibles.</p>
+        <p>Voici ce que l'effacement traitera. Les rendez-vous ne sont pas supprimés&nbsp;: ils sont <strong>anonymisés</strong> (nom, prénom, e-mail, téléphone et motif d'annulation remplacés, réponse à la question d'un créneau prioritaire effacée), les statistiques anonymes restent disponibles.</p>
         <dl class="summary-list">
           <div><dt>Rendez-vous</dt><dd>{{ preview.bookings|length }} (dont {{ preview.past|length }} passé{{ preview.past|length|pluralize }} ou annulé{{ preview.past|length|pluralize }}, {{ preview.upcoming|length }} à venir)</dd></div>
           <div><dt>Historique</dt><dd>{{ preview.events }} ligne{{ preview.events|pluralize }}&nbsp;: les valeurs personnelles seront remplacées par «&nbsp;[effacé]&nbsp;»</dd></div>

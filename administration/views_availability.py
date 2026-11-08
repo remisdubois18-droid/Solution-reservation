@@ -50,8 +50,8 @@ from core.services.booking import (
     BookingError,
     bookings_in_period,
     create_closure,
+    current_deadlines,
     notify_postponed_deadlines,
-    replaceable_deadlines,
 )
 
 Kind = AvailabilityException.Kind
@@ -839,9 +839,14 @@ def open_add(request, teacher_id):
     if not form.is_valid():
         return opening_form_page(request, teacher, form)
     is_priority, reason, hours = form.priority_values()
+    now = timeutils.now()
     with transaction.atomic():
         # Verrou du professeur : une réservation (même verrou) ne voit jamais une ouverture à moitié enregistrée.
         lock_teacher(teacher)
+        # Rendez-vous « Non » déjà pris sur cette plage (ouverture supprimée puis recréée, ou ajoutée par-dessus) :
+        # ils redeviennent remplaçables, ou leur date limite change. Repoussée : leur famille est prévenue.
+        ranges = [(form.starts_at, form.ends_at)]
+        deadlines_before = current_deadlines(teacher.pk, ranges, now)
         item = AvailabilityException.objects.create(
             teacher=teacher,
             kind=Kind.OPEN,
@@ -853,9 +858,22 @@ def open_add(request, teacher_id):
             replace_hours=hours,
             created_by=request.user,
         )
-    log(request, "availability_open_added", teacher=teacher.pk, opening=item.pk, **opening_snapshot(item))
+        notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher.pk, ranges, now))
+    detail = opening_snapshot(item)
+    if item.priority:
+        # Familles « Non » prévenues d'une date limite (une ouverture ordinaire ne change aucune date limite).
+        detail["families_notified"] = notified
+    log(request, "availability_open_added", teacher=teacher.pk, opening=item.pk, **detail)
     kind = "Ouverture prioritaire ajoutée" if item.priority else "Ouverture ajoutée"
     messages.success(request, f"{kind}\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
+    if notified:
+        messages.info(
+            request,
+            "Des rendez-vous déjà pris sur cette plage avec la réponse «\u00a0Non\u00a0» peuvent maintenant être "
+            "remplacés par un élève prioritaire\u00a0: "
+            f"{plural(notified, 'famille concernée est prévenue', 'familles concernées sont prévenues')} par "
+            "e-mail, avec la date limite.",
+        )
     opening_warnings(request, teacher, item)
     return redirect(agenda_return(request) or main_url(teacher.pk))
 
@@ -934,15 +952,15 @@ def open_edit(request, pk):
         if item is None:
             raise Http404("Ouverture introuvable.")
         before = opening_snapshot(item)
-        deadlines_before = replaceable_deadlines(
-            teacher.pk, item.starts_at, item.ends_at, item.replace_hours if item.priority else None, now
-        )
+        # Ancienne et nouvelle plage : un rendez-vous « Non » peut sortir de l'une et entrer dans l'autre. Les dates
+        # limites sont celles qui s'appliquent vraiment (ouvertures qui se chevauchent comprises).
+        ranges = [(item.starts_at, item.ends_at), (form.starts_at, form.ends_at)]
+        deadlines_before = current_deadlines(teacher.pk, ranges, now)
         item.starts_at, item.ends_at = form.starts_at, form.ends_at
         item.reason = form.cleaned_data["reason"]
         item.priority, item.priority_reason, item.replace_hours = is_priority, reason, hours
         item.save(update_fields=["starts_at", "ends_at", "reason", "priority", "priority_reason", "replace_hours"])
-        deadlines_after = replaceable_deadlines(teacher.pk, item.starts_at, item.ends_at, hours, now)
-        notified = notify_postponed_deadlines(deadlines_before, deadlines_after)
+        notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher.pk, ranges, now))
     log(
         request,
         "availability_open_updated",
@@ -972,21 +990,50 @@ def open_delete(request, pk):
     next_url = agenda_return(request)
     if request.method == "POST":
         check_rate(request)
+        now = timeutils.now()
         with transaction.atomic():
             lock_teacher(teacher)
             detail = opening_snapshot(item)
+            # Une autre ouverture prioritaire qui couvre les mêmes horaires s'applique ensuite : si sa date limite est
+            # plus tardive, les familles « Non » concernées sont prévenues (comme pour une modification).
+            ranges = [(item.starts_at, item.ends_at)]
+            deadlines_before = current_deadlines(teacher.pk, ranges, now)
             AvailabilityException.objects.filter(pk=item.pk).delete()
+            notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher.pk, ranges, now))
+        if notified:
+            detail["families_notified"] = notified
         log(request, "availability_open_deleted", teacher=teacher.pk, opening=pk, **detail)
         messages.success(request, f"Ouverture supprimée\u00a0: {description}.")
+        if notified:
+            families = plural(notified, "famille concernée est prévenue", "familles concernées sont prévenues")
+            messages.info(
+                request,
+                "Une autre ouverture prioritaire couvre ces horaires, avec une date limite de remplacement plus "
+                f"tardive\u00a0: {families} par e-mail.",
+            )
         return redirect(next_url or main_url(teacher.pk))
     points = [
         "Les créneaux de cette ouverture ne seront plus proposés aux familles.",
         "Les rendez-vous déjà pris pendant cette ouverture ne sont pas modifiés.",
     ]
     if item.priority:
-        points.append(
-            "Ses créneaux ne seront plus prioritaires\u00a0: aucun rendez-vous déjà pris ne pourra plus être remplacé."
+        covered = (
+            AvailabilityException.objects.filter(
+                teacher=teacher, kind=Kind.OPEN, priority=True, starts_at__lt=item.ends_at, ends_at__gt=item.starts_at
+            )
+            .exclude(pk=item.pk)
+            .exists()
         )
+        if covered:
+            points.append(
+                "Ses créneaux ne seront plus prioritaires, sauf aux horaires couverts par une autre ouverture "
+                "prioritaire\u00a0: là, ce sont les réglages de cette autre ouverture qui s'appliquent."
+            )
+        else:
+            points.append(
+                "Ses créneaux ne seront plus prioritaires\u00a0: aucun rendez-vous déjà pris ne pourra plus être "
+                "remplacé."
+            )
     return page(
         request,
         "administration/availability_delete.html",

@@ -1,13 +1,13 @@
 {% extends "personal/base.html" %}
-{% block title %}Rendez-vous annulé{% endblock %}
+{% block title %}{% if was_claim %}Demande annulée{% else %}Rendez-vous annulé{% endif %}{% endblock %}
 {% block content %}
 <div class="page">
   <section class="panel success-layout" aria-labelledby="cancelled-title">
     <div class="success-banner">
       <div class="success-icon">{% icon "check" %}</div>
-      <h1 id="cancelled-title">Votre rendez-vous est annulé</h1>
+      <h1 id="cancelled-title">{% if was_claim %}Votre demande est annulée{% else %}Votre rendez-vous est annulé{% endif %}</h1>
       <p>
-        Le créneau a été libéré.{% if email_sent %} Une confirmation est envoyée à l'adresse de contact ({{ summary.masked_email }}).{% endif %}
+        {% if was_claim %}Rien n'avait encore été réservé pour vous.{% else %}Le créneau a été libéré.{% endif %}{% if email_sent %} Une confirmation est envoyée à l'adresse de contact ({{ summary.masked_email }}).{% endif %}
       </p>
     </div>
     <div class="success-body">

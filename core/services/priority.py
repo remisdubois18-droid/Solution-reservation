@@ -24,6 +24,8 @@ l'affichage des rendez-vous.
 import datetime as dt
 from dataclasses import dataclass
 
+from django.db.models import Q
+
 from core import timeutils
 from core.models import AvailabilityException, Booking
 
@@ -37,6 +39,10 @@ CLAIM_FAILED_REASON = "Créneau plus disponible pour cette demande prioritaire"
 REPLACED_BY_KEY = "remplacé_par"
 REPLACES_KEY = "remplace"
 CLAIM_FAILED_KEY = "demande_non_aboutie"
+# Demande prioritaire annulée avant sa confirmation (par la famille, par un agent ou faute de confirmation à temps) :
+# elle n'a jamais occupé le créneau ni pris la place de personne (core.services.booking._apply_cancel,
+# core.services.confirmation.expire_locked).
+CLAIM_KEY = "demande_prioritaire"
 
 YES = Booking.PriorityAnswer.YES
 NO = Booking.PriorityAnswer.NO
@@ -345,6 +351,19 @@ def log_detail(booking):
 def claim_failed(booking):
     """Vrai si cette demande prioritaire a été annulée faute de place à sa confirmation."""
     return booking.events.filter(action="cancelled", changes__has_key=CLAIM_FAILED_KEY).exists()
+
+
+def was_claim(booking):
+    """Vrai si ce rendez-vous est, ou était, une demande prioritaire (statut CLAIM) : il n'a jamais occupé le créneau.
+
+    Une demande annulée (expirée, annulée par la famille ou un agent, ou non aboutie) le garde dans son historique.
+    """
+    if booking.status == Booking.Status.CLAIM:
+        return True
+    return booking.events.filter(
+        Q(changes__has_key=CLAIM_KEY) | Q(changes__has_key=CLAIM_FAILED_KEY),
+        action__in=("cancelled", "expired"),
+    ).exists()
 
 
 def was_replaced(booking):

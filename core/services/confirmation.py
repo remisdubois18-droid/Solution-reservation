@@ -39,7 +39,7 @@ from django.db.models.functions import Least
 
 from core import security, timeutils
 from core.models import Booking, BookingEvent, OutboundEmail
-from core.services import mail, tokens
+from core.services import mail, priority, tokens
 from core.services.booking_common import Actor, lock_booking, queue_family_email, record_event
 
 logger = logging.getLogger("resco.notifications")
@@ -145,18 +145,20 @@ def outcome_of(booking):
 
 
 def _expire_locked(booking, now):
-    """Annule une réservation en attente DÉJÀ verrouillée dont l'échéance est passée. Personne n'est prévenu."""
+    """Annule une réservation en attente DÉJÀ verrouillée dont l'échéance est passée. Personne n'est prévenu.
+
+    Demande prioritaire (CLAIM) : l'historique le garde (priority.CLAIM_KEY), pour que la page de la famille ne dise
+    pas que « son créneau a été libéré » (il est resté réservé par l'autre élève).
+    """
+    changes = {"échéance": booking.confirm_by.isoformat()}
+    if booking.status == Booking.Status.CLAIM:
+        changes[priority.CLAIM_KEY] = True
     booking.status = Booking.Status.CANCELLED
     booking.cancelled_at = now
     booking.cancellation_reason = EXPIRED_REASON
     booking.version += 1
     booking.save(update_fields=["status", "cancelled_at", "cancellation_reason", "version", "updated_at"])
-    record_event(
-        booking,
-        Actor.system("Confirmation non reçue"),
-        BookingEvent.Action.EXPIRED,
-        {"échéance": booking.confirm_by.isoformat()},
-    )
+    record_event(booking, Actor.system("Confirmation non reçue"), BookingEvent.Action.EXPIRED, changes)
     cancel_queued_requests(booking)
 
 

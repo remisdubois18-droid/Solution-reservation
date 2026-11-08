@@ -278,6 +278,8 @@ def _lines_priority(changes):
         lines.append(f"Remplacé par le rendez-vous {changes[priority_rules.REPLACED_BY_KEY]} (élève prioritaire)")
     if changes.get(priority_rules.CLAIM_FAILED_KEY) is True:
         lines.append("Demande prioritaire non aboutie (créneau plus remplaçable à sa confirmation)")
+    elif changes.get(priority_rules.CLAIM_KEY) is True:
+        lines.append("Demande prioritaire annulée avant sa confirmation\u00a0: elle n'a pris la place de personne")
     return lines
 
 
@@ -335,7 +337,7 @@ def describe_event(event, show_contacts):
         if isinstance(changes.get("operation"), int):
             lines.append(f"Annulation en masse n°{changes['operation']}")
         lines += _lines_priority(changes)
-    elif action == "confirmed":
+    elif action in ("confirmed", "expired"):
         lines = _lines_priority(changes)
     else:
         lines = []

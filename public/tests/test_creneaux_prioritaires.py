@@ -211,3 +211,56 @@ class PriorityEmbedTests(PriorityPublicTests):
     """Mêmes règles dans la version intégrable (/integre/)."""
 
     base = "/integre"
+
+
+class PriorityClaimCheckPageTests(PublicTestCase):
+    """Page « Vérifiez votre boîte e-mail » d'une demande prioritaire : elle n'a jamais occupé le créneau."""
+
+    def setUp(self):
+        super().setUp()
+        # Même ouverture prioritaire que PriorityPublicTests (le mercredi, de 10 h à 11 h), sans relancer ses tests.
+        self.wednesday = self.tuesday + dt.timedelta(days=1)
+        AvailabilityException.objects.create(
+            teacher=self.teacher,
+            kind="open",
+            starts_at=self.wednesday.replace(hour=10),
+            ends_at=self.wednesday.replace(hour=11),
+            priority=True,
+            replace_hours=48,
+        )
+        self.prio = self.wednesday.replace(hour=10)
+
+    book_no = PriorityPublicTests.book_no
+
+    def claim_page(self):
+        self.book_no()
+        self.site.require_email_confirmation = True
+        self.site.save()
+        response = self.post_booking(self.prio, priority_answer="yes", email="oui@example.invalid")
+        claim = Booking.objects.get(email="oui@example.invalid")
+        self.assertEqual(claim.status, Booking.Status.CLAIM)
+        return claim, response["Location"]
+
+    def test_delai_depasse(self):
+        from core.services import confirmation
+
+        claim, location = self.claim_page()
+        confirmation.expire_overdue(now=claim.confirm_by)
+        page = self.client.get(location)
+        self.assertShows(page, "Votre demande n'a pas été confirmée avant le")
+        self.assertShows(page, "elle est annulée.")
+        self.assertNotShows(page, "le créneau a été libéré")
+        self.assertShows(page, "Réserver de nouveau")
+
+    def test_demande_annulee(self):
+        from core.services.booking import Actor, cancel_booking
+
+        claim, location = self.claim_page()
+        cancel_booking(booking_id=claim.pk, expected_version=claim.version, actor=Actor.system("Test"))
+        page = self.client.get(location)
+        self.assertShows(page, "Cette demande est annulée")
+        self.assertNotShows(page, "Le créneau a été libéré")
+
+
+class PriorityClaimCheckPageEmbedTests(PriorityClaimCheckPageTests):
+    base = "/integre"

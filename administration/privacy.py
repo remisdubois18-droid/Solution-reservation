@@ -185,14 +185,28 @@ CHANGE_LABELS = {
     "après": "Après",
     "operation": "Annulation en masse n°",
     # Créneaux prioritaires (core/services/priority.py).
-    "priority_answer": "Réponse à la question du créneau prioritaire (yes = oui, no = non)",
+    "priority_answer": "Réponse à la question du créneau prioritaire",
     "remplace": "Remplace le rendez-vous",
     "remplacé_par": "Remplacé par le rendez-vous",
     "demande_non_aboutie": "Demande prioritaire non aboutie",
+    "demande_prioritaire": "Demande prioritaire annulée avant sa confirmation",
 }
 
 
+def _answer_text(value):
+    """Réponse à la question d'un créneau prioritaire en clair : « Oui », « Non », « Non renseignée ».
+
+    Le fichier JSON garde la valeur enregistrée (« yes », « no ») ; la page lisible l'écrit comme le haut de l'extrait.
+    Une modification ([ancienne, nouvelle]) s'écrit « Oui → Non ».
+    """
+    if isinstance(value, (list, tuple)):
+        return " → ".join(_answer_text(item) for item in value)
+    return priority.answer_label(value) if isinstance(value, str) else _change_text(value)
+
+
 def _change_text(value):
+    if isinstance(value, bool):
+        return "oui" if value else "non"
     if isinstance(value, dict):
         return " → ".join(_change_text(value[key]) for key in ("avant", "après") if key in value) or ", ".join(
             f"{CHANGE_LABELS.get(key, key)}\u00a0: {_change_text(item)}" for key, item in value.items()
@@ -206,7 +220,11 @@ def change_lines(changes):
     """Lignes « Libellé : valeur » d'une entrée d'historique (page lisible de l'extrait)."""
     if not isinstance(changes, dict):
         return [_change_text(changes)] if changes else []
-    return [f"{CHANGE_LABELS.get(key, key)}\u00a0: {_change_text(value)}" for key, value in changes.items()]
+    return [
+        f"{CHANGE_LABELS.get(key, key)}\u00a0: "
+        f"{_answer_text(value) if key == 'priority_answer' else _change_text(value)}"
+        for key, value in changes.items()
+    ]
 
 
 def extract(criterion, request_number, now=None):

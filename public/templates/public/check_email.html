@@ -15,7 +15,11 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
       <div class="success-banner pending-banner">
         <div class="success-icon" aria-hidden="true">{% icon "info" %}</div>
         <h1 id="check-title">Le délai de confirmation est dépassé</h1>
-        <p>Cette réservation n'a pas été confirmée avant le {{ deadline|local_day }} à {{ deadline|local_time }}. Elle est annulée et le créneau a été libéré.</p>
+        {% if was_claim %}
+          <p>Votre demande n'a pas été confirmée avant le {{ deadline|local_day }} à {{ deadline|local_time }}&nbsp;: elle est annulée.</p>
+        {% else %}
+          <p>Cette réservation n'a pas été confirmée avant le {{ deadline|local_day }} à {{ deadline|local_time }}. Elle est annulée et le créneau a été libéré.</p>
+        {% endif %}
       </div>
       <div class="success-body">
         <p>Vous pouvez réserver de nouveau&nbsp;: les informations de l'élève seront déjà remplies. Il faudra ensuite confirmer la réservation depuis l'e-mail que vous recevrez.</p>
