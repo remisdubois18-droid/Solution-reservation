@@ -161,6 +161,9 @@ EVENT_LABELS = {
     "staff_booking_attendance": "Présence notée par un agent",
     "staff_link_revoked": "Lien personnel d'une famille révoqué par un agent",
     "staff_notifications_updated": "Notifications d'un professeur modifiées (par lui-même)",
+    # « Personnaliser mon agenda » (staff/personnaliser.py) : affichage propre à l'agent, aucun autre compte touché.
+    "staff_agenda_display_saved": "Affichage de son agenda personnalisé (par l'agent lui-même)",
+    "staff_agenda_display_reset": "Affichage de son agenda remis à l'origine (par l'agent lui-même)",
     # Créneaux personnels de l'agenda (staff/personnels.py, core/services/personal.py)
     "staff_personal_slot_added": "Créneau personnel ajouté dans un agenda",
     "staff_personal_slot_updated": "Créneau personnel modifié",

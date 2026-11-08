@@ -50,6 +50,7 @@ from accounts.tokens import cancel_token_generator, link_token_generator
 from core import security, timeutils
 from core.models import (
     DELETED_ACCOUNT_TEXT,
+    AgendaDisplay,
     BlockedEmail,
     BookingEvent,
     BulkCancellation,
@@ -393,6 +394,8 @@ def deletion_counts(account):
         "reports": reports.count(),
         "shared_reports": reports.filter(shared=True).count(),
         "recovery_codes": account.recovery_codes.count(),
+        # Affichage de l'agenda choisi par l'agent (« Personnaliser mon agenda ») : supprimé avec le compte.
+        "agenda_display": AgendaDisplay.objects.filter(user=account).exists(),
         "pending_mails": OutboundEmail.objects.filter(
             kind__startswith="staff_", to_address__iexact=account.email, status__in=mail.UNSENT_STATUSES
         ).count(),
@@ -415,11 +418,11 @@ def delete_account(account, by, request=None):
     """Supprime définitivement un compte DÉSACTIVÉ (administration, « Supprimer définitivement ce compte »).
 
     Partent avec lui : mot de passe, double authentification et codes de secours, sessions (fermées d'abord, étape
-    intermédiaire comprise) et donc appareils reconnus, rapports enregistrés, droits et périmètre, e-mails de compte
-    pas encore partis. Restent : les rendez-vous, le professeur associé, l'historique et les journaux, où son nom est
-    recopié (keep_names_of_deleted_account). Son adresse e-mail et son identifiant d'annuaire ou Microsoft peuvent
-    resservir pour un nouveau compte ; les liens déjà envoyés ne mènent plus à rien (ils désignent ce compte, dont le
-    numéro n'est jamais réattribué).
+    intermédiaire comprise) et donc appareils reconnus, rapports enregistrés, affichage personnalisé de l'agenda,
+    droits et périmètre, e-mails de compte pas encore partis. Restent : les rendez-vous, le professeur associé,
+    l'historique et les journaux, où son nom est recopié (keep_names_of_deleted_account). Son adresse e-mail et son
+    identifiant d'annuaire ou Microsoft peuvent resservir pour un nouveau compte ; les liens déjà envoyés ne mènent
+    plus à rien (ils désignent ce compte, dont le numéro n'est jamais réattribué).
 
     Jamais son propre compte, jamais un compte actif : un administrateur actif n'est donc jamais supprimé, et le site
     garde toujours au moins l'administrateur qui agit. Lève ValueError (message affichable) en cas de refus. Renvoie

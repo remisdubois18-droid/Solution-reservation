@@ -56,6 +56,73 @@ def color_variables(color):
     return f"--teacher-color:{color};--teacher-ink:{ink}"
 
 
+# ---------------------------------------------------------------------------
+# Couleur d'une case de l'agenda choisie par un agent (page « Personnaliser mon agenda », staff/affichage.py)
+# ---------------------------------------------------------------------------
+# La case prend la couleur choisie comme FOND : le texte doit rester lisible quelle qu'elle soit (contraste WCAG de
+# 4,5:1 au moins), et la case doit se détacher du blanc de la grille (bordure à 3:1 au moins). Tout est calculé ici,
+# côté serveur, à partir d'une couleur revérifiée : la page ne reçoit que des valeurs « #rrggbb ».
+BLACK = (0, 0, 0)
+SITE_INK = "#28262a"
+MIN_TEXT_CONTRAST = 4.5
+MIN_EDGE_CONTRAST = 3.0
+
+
+def _rgb(color):
+    return tuple(int(color[i : i + 2], 16) for i in (1, 3, 5))
+
+
+def _hex(rgb):
+    return "#" + "".join(f"{value:02x}" for value in rgb)
+
+
+def _mix(rgb, target, share):
+    """Couleur `rgb` rapprochée de `target` (share = 0 : inchangée ; 1 : `target`), arrondie : les contrastes sont
+    vérifiés sur la couleur réellement écrite dans la feuille de style."""
+    return tuple(round(value + (goal - value) * share) for value, goal in zip(rgb, target))
+
+
+def contrast_ratio(first, second):
+    """Rapport de contraste WCAG entre deux couleurs « #rrggbb » (de 1 à 21)."""
+    return _contrast(_rgb(safe_color(first)), _rgb(safe_color(second)))
+
+
+def readable_ink(color):
+    """Couleur du texte posé sur le fond `color` : le texte sombre du site ou le blanc (le plus lisible des deux), et le
+    noir pur quand aucun des deux n'atteint 4,5:1 (fond de luminosité moyenne, gris #777777 par exemple). Entre le noir
+    et le blanc, l'un des deux dépasse toujours 4,5:1 : le texte reste lisible quelle que soit la couleur choisie."""
+    rgb = _rgb(safe_color(color))
+    candidates = sorted(((_contrast(rgb, _rgb(SITE_INK)), SITE_INK), (_contrast(rgb, WHITE), "#ffffff")), reverse=True)
+    best_ratio, best = candidates[0]
+    if best_ratio >= MIN_TEXT_CONTRAST:
+        return best
+    return "#000000" if _contrast(rgb, BLACK) >= _contrast(rgb, WHITE) else "#ffffff"
+
+
+def case_colors(color):
+    """Couleurs d'une case de l'agenda dont le fond est `color` (revérifiée) :
+
+    - fill : le fond choisi ;
+    - ink : le texte (readable_ink) ;
+    - fill_alt : seconde teinte des cases à motif rayé (fermeture, créneau personnel qui bloque, créneau prioritaire),
+      un peu plus proche du texte, ou un peu plus éloignée si le contraste du texte devait passer sous 4,5:1 ;
+    - edge : la bordure, assez foncée pour se voir sur le blanc de la grille (3:1), sinon la couleur elle-même.
+    """
+    fill = safe_color(color).lower()
+    rgb = _rgb(fill)
+    ink = readable_ink(fill)
+    ink_rgb = _rgb(ink)
+    alt = _mix(rgb, ink_rgb, 0.12)
+    if _contrast(alt, ink_rgb) < MIN_TEXT_CONTRAST:
+        alt = _mix(rgb, BLACK if ink == "#ffffff" else WHITE, 0.15)
+    edge = rgb
+    share = 0.0
+    while _contrast(edge, WHITE) < MIN_EDGE_CONTRAST and share < 1:
+        share = min(1.0, share + 0.05)
+        edge = _mix(rgb, BLACK, share)
+    return {"fill": fill, "fill_alt": _hex(alt), "ink": ink, "edge": _hex(edge)}
+
+
 def class_name(teacher_id):
     """Classe CSS de la couleur d'un professeur (« teacher-color-12 »), ou chaîne vide si l'identifiant manque."""
     try:

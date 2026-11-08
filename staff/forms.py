@@ -15,7 +15,7 @@ from django.core.exceptions import ValidationError
 
 from core import timeutils
 from core.instruments import comparable_label
-from core.models import Booking, Instrument
+from core.models import AGENDA_OTHER_KINDS, AGENDA_STATUS_KINDS, AgendaDisplay, Booking, Instrument
 from core.services import blocklist, mail
 from core.services.booking import EDITABLE_FIELDS
 
@@ -31,6 +31,7 @@ from core.validators import (  # noqa: F401 (noms réexportés : anciens chemins
     clean_email_address,
     clean_phone,
 )
+from staff.affichage import ORIGIN_LOOKS, OTHER_LABELS, OTHER_SWATCHES, STATUS_DEFAULTS, STATUS_LABELS, valid_color
 
 # Les dates des filtres restent dans une plage raisonnable (évite les dépassements de calcul).
 MIN_DATE = dt.date(2000, 1, 1)
@@ -892,3 +893,188 @@ class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
 
     def teacher_id(self):
         return self.fixed_teacher.pk if self.fixed_teacher is not None else int(self.cleaned_data["prof"])
+
+
+# ---------------------------------------------------------------------------
+# Personnaliser mon agenda (affichage choisi par chaque agent pour lui-même)
+# ---------------------------------------------------------------------------
+
+COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
+COLOR_ERROR = "Choisissez une couleur dans la palette (ou écrivez-la sous la forme #2c6e49)."
+
+
+class ColorInput(forms.TextInput):
+    """Sélecteur de couleur du navigateur ; un ancien navigateur affiche à la place une zone de texte (#rrggbb)."""
+
+    input_type = "color"
+
+
+def _color_field(label, help_text=""):
+    return forms.CharField(
+        label=label,
+        required=False,
+        max_length=7,
+        help_text=help_text,
+        widget=ColorInput,
+        error_messages={"max_length": COLOR_ERROR},
+    )
+
+
+def _clean_color(value):
+    """Couleur « #rrggbb » en minuscules, ou "" si rien n'est saisi ; ValidationError sinon."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if not COLOR_PATTERN.match(value):
+        raise ValidationError(COLOR_ERROR, code="invalid")
+    return value.lower()
+
+
+class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
+    """« Personnaliser mon agenda » : couleurs des cases, informations écrites dans les cases, heures et jours de la
+    grille, présentation à l'ouverture. Chaque agent ne règle que son propre affichage (la vue enregistre pour
+    request.user, jamais pour un autre compte). Toutes les valeurs sont revérifiées ici : couleurs « #rrggbb »,
+    heures entières de 0 à 24 dans le bon ordre, au moins un jour.
+
+    Couleurs : pour un statut de rendez-vous, la couleur proposée (staff.affichage.STATUS_DEFAULTS) est enregistrée
+    vide, pour rester « la couleur proposée » ; pour une autre sorte de case, la couleur n'est gardée que si
+    « Utiliser ma couleur » est cochée (sinon : apparence d'origine).
+    """
+
+    booking_colors = forms.ChoiceField(
+        label="Couleur des rendez-vous",
+        choices=AgendaDisplay.BookingColors.choices,
+        widget=forms.RadioSelect,
+        error_messages={"required": "Choisissez la couleur des rendez-vous.", "invalid_choice": "Choix inconnu."},
+    )
+    show_time = forms.BooleanField(label="Heure", required=False)
+    show_student = forms.BooleanField(label="Nom de l'élève", required=False)
+    show_instrument = forms.BooleanField(label="Instrument", required=False)
+    show_status = forms.BooleanField(
+        label="Statut du rendez-vous (à venir, honoré…)",
+        required=False,
+        help_text="Non coché\u00a0: une petite icône par statut le remplace, expliquée sous la grille.",
+    )
+    show_priority = forms.BooleanField(
+        label="Mention «\u00a0Prioritaire\u00a0» et réponse à la question", required=False
+    )
+    show_teacher = forms.BooleanField(
+        label="Nom du professeur, quand plusieurs agendas sont affichés ensemble", required=False
+    )
+    show_personal_title = forms.BooleanField(label="Titre d'un créneau personnel", required=False)
+    start_hour = forms.TypedChoiceField(
+        label="La grille commence à",
+        coerce=int,
+        choices=[(hour, f"{hour:02d}:00") for hour in range(24)],
+        error_messages={"invalid_choice": "Choisissez une heure dans la liste."},
+    )
+    end_hour = forms.TypedChoiceField(
+        label="La grille finit à",
+        coerce=int,
+        choices=[(hour, f"{hour:02d}:00") for hour in range(1, 24)] + [(24, "minuit")],
+        error_messages={"invalid_choice": "Choisissez une heure dans la liste."},
+    )
+    weekdays = forms.TypedMultipleChoiceField(
+        label="Jours affichés",
+        coerce=int,
+        choices=[(number, name) for number, name in enumerate(timeutils.WEEKDAY_NAMES)],
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Un jour non coché reste affiché la semaine où il compte un rendez-vous ou un créneau personnel.",
+        error_messages={"required": "Cochez au moins un jour.", "invalid_choice": "Choisissez des jours de la liste."},
+    )
+    default_view = forms.ChoiceField(
+        label="Présentation à l'ouverture de l'agenda",
+        choices=AgendaDisplay.View.choices,
+        widget=forms.RadioSelect,
+        help_text="Sur téléphone, la semaine est toujours présentée en liste.",
+        error_messages={"required": "Choisissez une présentation.", "invalid_choice": "Choix inconnu."},
+    )
+    scale = forms.ChoiceField(
+        label="Hauteur des heures dans la grille",
+        choices=AgendaDisplay.Scale.choices,
+        widget=forms.RadioSelect,
+        help_text="Plus grande\u00a0: plus de place pour lire les rendez-vous courts.",
+        error_messages={"required": "Choisissez une hauteur.", "invalid_choice": "Choix inconnu."},
+    )
+    show_cancelled = forms.BooleanField(label="Afficher les annulations à l'ouverture de l'agenda", required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Une couleur par statut (utilisées seulement avec « Une couleur par statut »).
+        for kind in AGENDA_STATUS_KINDS:
+            self.fields[f"color_{kind}"] = _color_field(STATUS_LABELS[kind])
+        # Autres sortes de cases : case « Utiliser ma couleur » et couleur.
+        for kind in AGENDA_OTHER_KINDS:
+            self.fields[f"own_{kind}"] = forms.BooleanField(label="Utiliser ma couleur", required=False)
+            self.fields[f"color_{kind}"] = _color_field(
+                f"Ma couleur pour «\u00a0{OTHER_LABELS[kind]}\u00a0»",
+                help_text=f"Sans «\u00a0Utiliser ma couleur\u00a0»\u00a0: apparence d'origine ({ORIGIN_LOOKS[kind]}).",
+            )
+
+    @staticmethod
+    def initial_from(settings):
+        """Valeurs proposées à l'ouverture de la page : les réglages de l'agent (ou ceux d'origine)."""
+        initial = {
+            name: getattr(settings, name)
+            for name in (
+                "booking_colors", "show_time", "show_student", "show_instrument", "show_status", "show_priority",
+                "show_teacher", "show_personal_title", "start_hour", "end_hour", "default_view", "scale",
+                "show_cancelled",
+            )
+        }
+        initial["weekdays"] = sorted(settings.weekday_set)
+        for kind in AGENDA_STATUS_KINDS:
+            initial[f"color_{kind}"] = valid_color(settings.color_of(kind)) or STATUS_DEFAULTS[kind]
+        for kind in AGENDA_OTHER_KINDS:
+            color = valid_color(settings.color_of(kind))
+            initial[f"own_{kind}"] = bool(color)
+            initial[f"color_{kind}"] = color or OTHER_SWATCHES[kind]
+        return initial
+
+    def clean(self):
+        cleaned = super().clean()
+        for kind in AGENDA_STATUS_KINDS:
+            name = f"color_{kind}"
+            if name in cleaned:
+                try:
+                    cleaned[name] = _clean_color(cleaned[name])
+                except ValidationError as error:
+                    self.add_error(name, error)
+        for kind in AGENDA_OTHER_KINDS:
+            name = f"color_{kind}"
+            if not cleaned.get(f"own_{kind}"):
+                cleaned[name] = ""  # apparence d'origine : la couleur affichée dans le sélecteur n'est pas gardée
+                continue
+            try:
+                cleaned[name] = _clean_color(cleaned.get(name))
+            except ValidationError as error:
+                self.add_error(name, error)
+                continue
+            if not cleaned[name]:
+                self.add_error(name, "Choisissez votre couleur, ou décochez «\u00a0Utiliser ma couleur\u00a0».")
+        start, end = cleaned.get("start_hour"), cleaned.get("end_hour")
+        if start is not None and end is not None and end <= start:
+            self.add_error("end_hour", "L'heure de fin de la grille doit être après son heure de début.")
+        return cleaned
+
+    def values(self):
+        """Champs de core.models.AgendaDisplay à enregistrer (après is_valid())."""
+        data = self.cleaned_data
+        values = {
+            name: data[name]
+            for name in (
+                "booking_colors", "show_time", "show_student", "show_instrument", "show_status", "show_priority",
+                "show_teacher", "show_personal_title", "start_hour", "end_hour", "default_view", "scale",
+                "show_cancelled",
+            )
+        }
+        values["weekdays"] = "".join(str(day) for day in sorted(set(data["weekdays"])))
+        for kind in AGENDA_STATUS_KINDS:
+            color = data.get(f"color_{kind}", "")
+            values[f"color_{kind}"] = "" if color == STATUS_DEFAULTS[kind] else color
+        for kind in AGENDA_OTHER_KINDS:
+            values[f"color_{kind}"] = data.get(f"color_{kind}", "")
+        return values
+
+    def color_fields(self, kinds):
+        return [self[f"color_{kind}"] for kind in kinds]

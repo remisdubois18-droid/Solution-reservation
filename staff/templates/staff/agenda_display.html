@@ -1,0 +1,87 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Personnaliser mon agenda{% endblock %}
+{% block page_scripts %}<script src="{% static 'staff/affichage.js' %}" defer></script>{% endblock %}
+{% block staff_title %}Personnaliser mon agenda{% endblock %}
+{% block staff_intro %}<p>Choisissez comment votre agenda s'affiche&nbsp;: couleur des cases, informations écrites dedans, heures et jours de la grille. Ces choix ne valent que pour vous&nbsp;: chaque collègue règle son propre affichage.</p>{% endblock %}
+{% block staff_content %}
+  {% include "staff/_error_summary.html" %}
+  <form class="panel panel-padded display-form" method="post" action="{% url 'staff:agenda_display' %}">
+    {% csrf_token %}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires.</p>
+
+    <section class="display-section" aria-labelledby="titre-couleurs">
+      <h2 id="titre-couleurs">Couleur des cases</h2>
+      {% include "staff/_radio_group.html" with field=form.booking_colors %}
+      <fieldset class="plain-fieldset">
+        <legend>Couleur de chaque statut</legend>
+        <p class="field-help">Utilisées seulement si vous choisissez «&nbsp;Une couleur par statut du rendez-vous&nbsp;». Le statut reste écrit dans la case (ou montré par une icône)&nbsp;: la couleur n'est jamais le seul repère.</p>
+        <div class="color-grid">
+          {% for field in status_fields %}{% include "staff/_color_field.html" %}{% endfor %}
+        </div>
+      </fieldset>
+      <h3>Autres cases</h3>
+      <div class="color-grid kinds-grid">
+        {% for own, color, label in other_kinds %}
+          <fieldset class="plain-fieldset display-kind">
+            <legend>{{ label }}</legend>
+            {% include "staff/_checkbox.html" with field=own %}
+            {% include "staff/_color_field.html" with field=color %}
+          </fieldset>
+        {% endfor %}
+      </div>
+      <p class="field-help">Le texte de chaque case s'écrit de lui-même en blanc ou en foncé, pour rester lisible sur la couleur choisie. Les bordures en tirets ou en pointillés, les motifs et les mots («&nbsp;Libre&nbsp;», «&nbsp;Fermé&nbsp;», «&nbsp;Bloqué&nbsp;»…) restent les mêmes.</p>
+    </section>
+
+    <section class="display-section" aria-labelledby="titre-contenu">
+      <h2 id="titre-contenu">Informations écrites dans les cases</h2>
+      <fieldset class="plain-fieldset">
+        <legend>Écrire dans chaque case</legend>
+        {% include "staff/_checkbox.html" with field=form.show_time %}
+        {% include "staff/_checkbox.html" with field=form.show_student %}
+        {% include "staff/_checkbox.html" with field=form.show_instrument %}
+        {% include "staff/_checkbox.html" with field=form.show_status %}
+        {% include "staff/_checkbox.html" with field=form.show_priority %}
+        {% include "staff/_checkbox.html" with field=form.show_teacher %}
+        {% include "staff/_checkbox.html" with field=form.show_personal_title %}
+      </fieldset>
+      <p class="field-help">Une information non cochée reste dans le détail (cliquez sur la case), dans la bulle qui s'affiche au survol et pour les lecteurs d'écran. Dans la vue «&nbsp;Liste&nbsp;», l'heure reste toujours écrite.</p>
+    </section>
+
+    <section class="display-section" aria-labelledby="titre-heures">
+      <h2 id="titre-heures">Heures et jours de la grille</h2>
+      <div class="form-grid">
+        {% include "staff/_field.html" with field=form.start_hour %}
+        {% include "staff/_field.html" with field=form.end_hour %}
+      </div>
+      <p class="field-help">Heure de Paris. La grille s'agrandit d'elle-même si un rendez-vous ou un créneau tombe en dehors de ces heures.</p>
+      {% include "staff/_radio_group.html" with field=form.weekdays %}
+    </section>
+
+    <section class="display-section" aria-labelledby="titre-presentation">
+      <h2 id="titre-presentation">Présentation</h2>
+      {% include "staff/_radio_group.html" with field=form.default_view %}
+      {% include "staff/_radio_group.html" with field=form.scale %}
+      {% include "staff/_checkbox.html" with field=form.show_cancelled %}
+    </section>
+
+    <div class="button-row end mt20">
+      <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
+      <button class="button" type="submit">{% icon "check" %} Enregistrer</button>
+    </div>
+  </form>
+
+  <section class="panel panel-padded mt20" aria-labelledby="titre-origine">
+    <h2 id="titre-origine">Affichage d'origine</h2>
+    {% if saved %}
+      <p>Vos choix sont effacés et l'agenda reprend son affichage de départ&nbsp;: couleur de chaque professeur, toutes les informations dans les cases, grille de 08:00 à 19:00 du lundi au dimanche, vue «&nbsp;Semaine&nbsp;».</p>
+      <form method="post" action="{% url 'staff:agenda_display_reset' %}">
+        {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        <button class="button secondary" type="submit">{% icon "refresh" %} Revenir à l'affichage d'origine</button>
+      </form>
+    {% else %}
+      <p class="mb0">Votre agenda a son affichage d'origine. Rien n'est changé tant que vous n'enregistrez pas d'autres choix.</p>
+    {% endif %}
+  </section>
+{% endblock %}

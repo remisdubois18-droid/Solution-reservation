@@ -1069,6 +1069,120 @@ class SavedReport(models.Model):
 
 
 # ---------------------------------------------------------------------------
+# Affichage de l'agenda choisi par chaque agent (« Personnaliser mon agenda »)
+# ---------------------------------------------------------------------------
+
+# Couleur d'une case : « #rrggbb » en minuscules, ou vide (apparence d'origine, ou couleur proposée pour un statut).
+AGENDA_COLOR_PATTERN = r"^#[0-9a-f]{6}$"
+# Jours affichés : chiffres des jours (0 = lundi … 6 = dimanche), chacun une fois au plus, dans l'ordre.
+AGENDA_WEEKDAYS_PATTERN = r"^0?1?2?3?4?5?6?$"
+AGENDA_STATUS_KINDS = ("confirmed", "pending", "unrecorded", "attended", "absent", "cancelled")
+AGENDA_OTHER_KINDS = ("free", "priority", "personal", "closure")
+
+
+def _agenda_color_field(verbose_name):
+    return models.CharField(verbose_name, max_length=7, blank=True, default="")
+
+
+class AgendaDisplay(models.Model):
+    """Affichage de l'agenda choisi par un agent POUR LUI-MÊME (page « Personnaliser mon agenda », staff/affichage.py).
+
+    - Rien n'est partagé : chaque agent règle son propre affichage, il n'existe aucun réglage commun. Ces réglages ne
+      changent que la présentation de l'agenda de cet agent (couleurs, informations écrites dans les cases, heures et
+      jours de la grille, présentation à l'ouverture) : jamais ce que l'agent a le droit de voir ou de faire.
+    - Pas de ligne (ou ligne supprimée par « Revenir à l'affichage d'origine ») : l'agenda garde son affichage
+      d'origine. La ligne est supprimée avec le compte de l'agent (CASCADE).
+    - Couleurs (`color_<sorte de case>`) : « #rrggbb » ou vide, vérifiées par le formulaire ET par la base
+      (contraintes ci-dessous). Elles n'arrivent dans la page que par la feuille de style du compte, jamais par un
+      attribut « style » (CSP) ; la couleur du texte y est calculée pour rester lisible (core/teacher_colors.py).
+      Statuts des rendez-vous (`color_confirmed`… `color_cancelled`) : utilisés seulement si `booking_colors` vaut
+      « status » (vide = couleur proposée pour ce statut). Autres cases (`color_free`, `color_priority`,
+      `color_personal`, `color_closure`) : vide = apparence d'origine.
+    - Heures de la grille : de `start_hour` à `end_hour` (heures de Paris, 24 = minuit) ; la grille s'agrandit
+      d'elle-même si une case tombe en dehors.
+    """
+
+    class BookingColors(models.TextChoices):
+        TEACHER = "teacher", "La couleur de chaque professeur (affichage d'origine)"
+        STATUS = "status", "Une couleur par statut du rendez-vous"
+
+    class View(models.TextChoices):
+        WEEK = "semaine", "Semaine"
+        LIST = "liste", "Liste"
+
+    class Scale(models.TextChoices):
+        NORMAL = "normal", "Normale (affichage d'origine)"
+        LARGE = "large", "Grande"
+        XLARGE = "xlarge", "Très grande"
+
+    user = models.OneToOneField(StaffUser, on_delete=models.CASCADE, related_name="agenda_display")
+    booking_colors = models.CharField(
+        "couleur des rendez-vous", max_length=10, choices=BookingColors.choices, default=BookingColors.TEACHER
+    )
+    color_confirmed = _agenda_color_field("couleur « à venir »")
+    color_pending = _agenda_color_field("couleur « en attente de confirmation »")
+    color_unrecorded = _agenda_color_field("couleur « à renseigner »")
+    color_attended = _agenda_color_field("couleur « honoré »")
+    color_absent = _agenda_color_field("couleur « absent »")
+    color_cancelled = _agenda_color_field("couleur « annulé »")
+    color_free = _agenda_color_field("couleur des créneaux libres")
+    color_priority = _agenda_color_field("couleur des créneaux prioritaires libres")
+    color_personal = _agenda_color_field("couleur des créneaux personnels")
+    color_closure = _agenda_color_field("couleur des heures fermées")
+    show_time = models.BooleanField("heure", default=True)
+    show_student = models.BooleanField("élève", default=True)
+    show_instrument = models.BooleanField("instrument", default=True)
+    show_status = models.BooleanField("statut", default=True)
+    show_priority = models.BooleanField("mention prioritaire et réponse", default=True)
+    show_teacher = models.BooleanField("professeur (plusieurs agendas affichés)", default=True)
+    show_personal_title = models.BooleanField("titre d'un créneau personnel", default=True)
+    start_hour = models.PositiveSmallIntegerField("début de la grille", default=8)
+    end_hour = models.PositiveSmallIntegerField("fin de la grille", default=19)
+    weekdays = models.CharField("jours affichés", max_length=7, default="0123456")
+    default_view = models.CharField(
+        "présentation à l'ouverture", max_length=10, choices=View.choices, default=View.WEEK
+    )
+    show_cancelled = models.BooleanField("annulations affichées à l'ouverture", default=False)
+    scale = models.CharField("hauteur des heures", max_length=10, choices=Scale.choices, default=Scale.NORMAL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "affichage de l'agenda d'un agent"
+        verbose_name_plural = "affichages de l'agenda des agents"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(start_hour__lte=23) & Q(end_hour__gte=1) & Q(end_hour__lte=24)
+                & Q(end_hour__gt=F("start_hour")),
+                name="agenda_display_hours",
+            ),
+            models.CheckConstraint(
+                condition=Q(weekdays__regex=AGENDA_WEEKDAYS_PATTERN) & ~Q(weekdays=""), name="agenda_display_weekdays"
+            ),
+        ] + [
+            models.CheckConstraint(
+                condition=Q(**{f"color_{kind}": ""}) | Q(**{f"color_{kind}__regex": AGENDA_COLOR_PATTERN}),
+                name=f"agenda_display_color_{kind}",
+            )
+            for kind in AGENDA_STATUS_KINDS + AGENDA_OTHER_KINDS
+        ]
+
+    def __str__(self):
+        return f"Affichage de l'agenda de {self.user_id}"
+
+    def color_of(self, kind):
+        """Couleur enregistrée pour une sorte de case (« free », « confirmed »…), ou "" (aucune, ou sorte inconnue)."""
+        if kind not in AGENDA_STATUS_KINDS + AGENDA_OTHER_KINDS:
+            return ""
+        return getattr(self, f"color_{kind}", "") or ""
+
+    @property
+    def weekday_set(self):
+        """Jours affichés, en numéros Python (0 = lundi) ; tous si la valeur enregistrée est illisible."""
+        days = {int(char) for char in self.weekdays or "" if char in "0123456"}
+        return days or set(range(7))
+
+
+# ---------------------------------------------------------------------------
 # Protection des données : consultations et demandes des personnes (RGPD)
 # ---------------------------------------------------------------------------
 

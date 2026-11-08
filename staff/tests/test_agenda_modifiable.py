@@ -863,4 +863,5 @@ class SingleAgendaQueriesTests(AgendaEditBase):
         many = count()
         # Rendez-vous : leur état « prioritaire » (1 requête) ; fermetures : horaires habituels lus une fois (1 requête).
         self.assertLessEqual(many, few + 2)
-        self.assertLessEqual(many, 17)
+        # 18 : une requête de plus pour l'affichage choisi par l'agent (« Personnaliser mon agenda »).
+        self.assertLessEqual(many, 18)

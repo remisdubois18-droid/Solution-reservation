@@ -1,8 +1,18 @@
 /* Agenda hebdomadaire : position des rendez-vous, sans attribut style (CSP). Fichier produit. */
 .agenda-grid-head,.agenda-grid-body{grid-template-columns:54px minmax(var(--ag-d1),1fr) minmax(var(--ag-d2),1fr) minmax(var(--ag-d3),1fr) minmax(var(--ag-d4),1fr) minmax(var(--ag-d5),1fr) minmax(var(--ag-d6),1fr) minmax(var(--ag-d7),1fr);min-width:calc(54px + var(--ag-d1) + var(--ag-d2) + var(--ag-d3) + var(--ag-d4) + var(--ag-d5) + var(--ag-d6) + var(--ag-d7))}
-.agenda-grid-body{height:calc(var(--ag-dh,0) * 144px)}
-.agenda-hours>span{top:calc(var(--ag-h,0) * 144px)}
-.agenda-event{--ag-h:0;--ag-m:0;--ag-dh:0;--ag-dm:0;--ag-lane:0;--ag-lanes:1;top:calc((var(--ag-h,0) * 60 + var(--ag-m,0)) * 2.4px);height:calc((var(--ag-dh,0) * 60 + var(--ag-dm,0)) * 2.4px);left:calc(var(--ag-lane,0) * 100% / var(--ag-lanes,1) + 2px);width:calc(100% / var(--ag-lanes,1) - 4px)}
+.agenda-grid-body{height:calc(var(--ag-dh,0) * 60 * var(--ag-ppm,2.4px))}
+.agenda-hours>span{top:calc(var(--ag-h,0) * 60 * var(--ag-ppm,2.4px))}
+.agenda-event{--ag-h:0;--ag-m:0;--ag-dh:0;--ag-dm:0;--ag-lane:0;--ag-lanes:1;top:calc((var(--ag-h,0) * 60 + var(--ag-m,0)) * var(--ag-ppm,2.4px));height:calc((var(--ag-dh,0) * 60 + var(--ag-dm,0)) * var(--ag-ppm,2.4px));left:calc(var(--ag-lane,0) * 100% / var(--ag-lanes,1) + 2px);width:calc(100% / var(--ag-lanes,1) - 4px)}
+.ag-cols1>.agenda-grid-head,.ag-cols1>.agenda-grid-body{grid-template-columns:54px minmax(var(--ag-d1),1fr);min-width:calc(54px + var(--ag-d1))}
+.ag-cols2>.agenda-grid-head,.ag-cols2>.agenda-grid-body{grid-template-columns:54px minmax(var(--ag-d1),1fr) minmax(var(--ag-d2),1fr);min-width:calc(54px + var(--ag-d1) + var(--ag-d2))}
+.ag-cols3>.agenda-grid-head,.ag-cols3>.agenda-grid-body{grid-template-columns:54px minmax(var(--ag-d1),1fr) minmax(var(--ag-d2),1fr) minmax(var(--ag-d3),1fr);min-width:calc(54px + var(--ag-d1) + var(--ag-d2) + var(--ag-d3))}
+.ag-cols4>.agenda-grid-head,.ag-cols4>.agenda-grid-body{grid-template-columns:54px minmax(var(--ag-d1),1fr) minmax(var(--ag-d2),1fr) minmax(var(--ag-d3),1fr) minmax(var(--ag-d4),1fr);min-width:calc(54px + var(--ag-d1) + var(--ag-d2) + var(--ag-d3) + var(--ag-d4))}
+.ag-cols5>.agenda-grid-head,.ag-cols5>.agenda-grid-body{grid-template-columns:54px minmax(var(--ag-d1),1fr) minmax(var(--ag-d2),1fr) minmax(var(--ag-d3),1fr) minmax(var(--ag-d4),1fr) minmax(var(--ag-d5),1fr);min-width:calc(54px + var(--ag-d1) + var(--ag-d2) + var(--ag-d3) + var(--ag-d4) + var(--ag-d5))}
+.ag-cols6>.agenda-grid-head,.ag-cols6>.agenda-grid-body{grid-template-columns:54px minmax(var(--ag-d1),1fr) minmax(var(--ag-d2),1fr) minmax(var(--ag-d3),1fr) minmax(var(--ag-d4),1fr) minmax(var(--ag-d5),1fr) minmax(var(--ag-d6),1fr);min-width:calc(54px + var(--ag-d1) + var(--ag-d2) + var(--ag-d3) + var(--ag-d4) + var(--ag-d5) + var(--ag-d6))}
+.agenda-scale-large{--ag-ppm:3.2px}
+.agenda-scale-large .agenda-day-column{background:repeating-linear-gradient(to bottom,transparent 0,transparent 95px,#f0edf0 95px,#f0edf0 96px,transparent 96px,transparent 191px,var(--line) 191px,var(--line) 192px)}
+.agenda-scale-xlarge{--ag-ppm:4px}
+.agenda-scale-xlarge .agenda-day-column{background:repeating-linear-gradient(to bottom,transparent 0,transparent 119px,#f0edf0 119px,#f0edf0 120px,transparent 120px,transparent 239px,var(--line) 239px,var(--line) 240px)}
 .ag-h0{--ag-h:0}
 .ag-h1{--ag-h:1}
 .ag-h2{--ag-h:2}

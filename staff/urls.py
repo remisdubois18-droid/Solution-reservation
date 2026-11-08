@@ -6,7 +6,7 @@ les gabarits communs : ne pas les renommer.
 
 from django.urls import path
 
-from staff import actions, agenda_edit, bulk, personnels, views
+from staff import actions, agenda_edit, bulk, personnaliser, personnels, views
 
 app_name = "staff"
 urlpatterns = [
@@ -20,6 +20,11 @@ urlpatterns = [
     path("agenda/personnel/<int:pk>/", personnels.personal_slot_detail, name="personal_slot_detail"),
     path("agenda/personnel/<int:pk>/modifier/", personnels.personal_slot_edit, name="personal_slot_edit"),
     path("agenda/personnel/<int:pk>/supprimer/", personnels.personal_slot_delete, name="personal_slot_delete"),
+    # « Personnaliser mon agenda » : l'affichage de l'agenda choisi par chaque agent pour lui-même (couleurs, contenu
+    # des cases, heures et jours), le retour à l'affichage d'origine, et la feuille de style de ses couleurs.
+    path("agenda/personnaliser/", personnaliser.agenda_display, name="agenda_display"),
+    path("agenda/personnaliser/origine/", personnaliser.agenda_display_reset, name="agenda_display_reset"),
+    path("agenda/mes-couleurs.css", personnaliser.agenda_display_css, name="agenda_display_css"),
     path("reservations", views.bookings, name="bookings"),
     path("reservations/nouveau/", actions.booking_create, name="booking_create"),
     path("reservations/<int:pk>/", views.booking_detail, name="booking_detail"),

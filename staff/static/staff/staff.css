@@ -958,3 +958,118 @@ a.agenda-event.agenda-free-slot:hover {
     border-width:3px;
   }
 }
+
+/* --- Agenda personnalisé (« Personnaliser mon agenda ») -------------------------------------
+   Sorte de case dont l'agent a choisi la couleur : fond de cette couleur, texte blanc, sombre ou noir selon ce qui se
+   lit le mieux (4,5:1 au moins), bordure assez foncée pour se voir sur le blanc de la grille (3:1). Les quatre
+   variables viennent de la feuille de style du compte de l'agent ; sans elle, un fond blanc et le texte du site. La
+   forme de la case ne change pas (tirets, pointillés, motif rayé, texte barré, mots « Libre », « Fermé », « Bloqué »,
+   statut) : la couleur n'est jamais le seul repère. Écran seulement : la feuille imprimée garde sa présentation. */
+@media screen {
+  .agenda-surface .agenda-event.has-own-color,
+  .agenda-surface .agenda-list-event.has-own-color,
+  .agenda-legend .legend-kind.has-own-color {
+    background:var(--ag-fill,#fff);
+    color:var(--ag-ink,var(--ink));
+    border-color:var(--ag-edge,var(--muted));
+  }
+  /* Cases à motif d'origine (créneau prioritaire libre, créneau personnel qui bloque, heures fermées) : le motif reste,
+     dans les deux teintes de la couleur choisie. */
+  .agenda-surface .agenda-event.has-own-color.is-priority-free,
+  .agenda-surface .agenda-event.has-own-color.agenda-personal.is-blocking,
+  .agenda-surface .agenda-event.has-own-color.agenda-closure {
+    background:repeating-linear-gradient(135deg,var(--ag-fill,#fff) 0 6px,var(--ag-fill-alt,#eee) 6px 12px);
+  }
+  /* Tout le texte de la case prend la couleur lisible sur ce fond ; les étiquettes à fond blanc (statut, « Libre »,
+     « Bloqué », « Fermé », icône du statut, « Ajouter… ») gardent le texte sombre du site. */
+  .agenda-surface .has-own-color :not(.event-status):not(.event-status-icon):not(.status-badge):not(.agenda-list-cue) {
+    color:inherit;
+  }
+  .agenda-surface .has-own-color .event-status,
+  .agenda-surface .has-own-color .event-status-icon,
+  .agenda-surface .has-own-color .agenda-list-cue {
+    color:var(--ink);
+  }
+  /* Rendez-vous pris sur un créneau prioritaire : le trait ambre du haut (et celui de droite, en tirets, pour un
+     « Non » encore remplaçable) reste ambre sur la couleur choisie. */
+  .agenda-surface .agenda-event.has-own-color.is-priority {
+    border-top-color:var(--amber);
+  }
+  .agenda-surface .agenda-event.has-own-color.is-replaceable {
+    border-right-color:var(--amber);
+  }
+}
+/* Statut masqué dans les cases par l'agent : une icône par statut, dans une petite étiquette blanche (lisible sur
+   toutes les couleurs), expliquée par la légende. Le statut en toutes lettres reste dans l'info-bulle, le nom lu par
+   les lecteurs d'écran et le détail. */
+.agenda-event .event-status-icon {
+  display:inline-flex;
+  align-items:center;
+  flex:0 0 auto;
+  padding:0 3px;
+  border:1px solid var(--muted);
+  border-radius:4px;
+  background:#fff;
+  color:var(--ink);
+  line-height:1.2;
+}
+.agenda-event .event-status-icon svg,
+.status-badge.status-icon-only svg,
+.legend-status svg {
+  width:12px;
+  height:12px;
+}
+.status-badge.status-icon-only {
+  padding:4px 6px;
+}
+.agenda-legend .legend-status {
+  border:1px solid var(--muted);
+  background:var(--white);
+  color:var(--ink);
+}
+/* Page « Personnaliser mon agenda ». */
+.display-section + .display-section {
+  margin-top:22px;
+  padding-top:18px;
+  border-top:1px solid var(--line);
+}
+.display-section h2 {
+  font-size:1.0625rem;
+}
+.display-section h3 {
+  font-size:.9375rem;
+  margin:16px 0 8px;
+}
+.color-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));
+  gap:4px 16px;
+  margin-top:8px;
+}
+.color-grid.kinds-grid {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));
+  gap:12px 16px;
+}
+.display-kind {
+  border:1px solid var(--line);
+  border-radius:8px;
+  padding:10px 12px 0;
+  margin:0;
+}
+.color-field input[type=color] {
+  width:min(100%,120px);
+  min-height:44px;
+  cursor:pointer;
+}
+/* Vue Liste : information que l'agent a choisi de ne pas afficher, imprimée quand même (feuille d'émargement). */
+.agenda-list-event .print-only {
+  display:none;
+}
+@media print {
+  .agenda-list-event .print-only {
+    display:block !important;
+  }
+  .agenda-list-description > span > .print-only {
+    display:inline !important;
+  }
+}

@@ -18,6 +18,10 @@ from core import timeutils
 # Échelle verticale : 2,4 px par minute, soit 144 px par heure. Elle correspond au
 # quadrillage dessiné par core/static/resco/css/app.css (.agenda-day-column).
 PIXELS_PER_MINUTE = 2.4
+# Hauteur des heures choisie par un agent (« Personnaliser mon agenda », staff/affichage.py) : pixels par minute.
+# « normal » est l'échelle d'origine ; les autres posent la classe « agenda-scale-<nom> » sur le cadre de la grille,
+# qui change la variable --ag-ppm et le quadrillage (feuille produite agenda-grille.css).
+SCALES = {"normal": PIXELS_PER_MINUTE, "large": 3.2, "xlarge": 4.0}
 MINUTES_PER_DAY = 24 * 60
 # Plage affichée par défaut ; élargie si un rendez-vous sort de ces limites.
 DEFAULT_START_MINUTE = 8 * 60
@@ -213,6 +217,10 @@ class WeekGrid:
     hour_marks: list = field(default_factory=list)  # [(« 08:00 », classes), …]
     scroll_classes: str = ""
     body_classes: str = ""
+    # Jours que l'agent a choisi de ne pas afficher (« Personnaliser mon agenda ») : affichés quand même parce qu'ils
+    # comptent un rendez-vous ou un créneau personnel (forced_days), ou non affichés (hidden_days). DayColumn.
+    forced_days: list = field(default_factory=list)
+    hidden_days: list = field(default_factory=list)
 
     @property
     def events(self):
@@ -242,6 +250,11 @@ class WeekGrid:
     def is_empty(self):
         """Rien à montrer : ni rendez-vous, ni créneau libre, ni créneau personnel, ni fermeture."""
         return not any(day.events for day in self.days)
+
+    @property
+    def booking_rows(self):
+        """Lignes des rendez-vous affichés (légende des statuts)."""
+        return [event.row for day in self.days for event in day.events if _is_booking(event)]
 
 
 def format_minute(minute):
@@ -328,16 +341,23 @@ def grid_stylesheet():
     core/tests/test_csp_sans_style.py vérifie qu'il est à jour. Le commentaire placé en tête du fichier ne cite ni
     cette commande ni un chemin du dépôt : le fichier est servi à tous les visiteurs (constat complement-securite#5).
     """
-    pixels = f"{PIXELS_PER_MINUTE:g}px"
-    hour = f"{60 * PIXELS_PER_MINUTE:g}px"
-    columns = " ".join(f"minmax(var(--ag-d{n}),1fr)" for n in range(1, 8))
-    total = " + ".join(f"var(--ag-d{n})" for n in range(1, 8))
+    # Pixels par minute : variable --ag-ppm, posée par la classe de hauteur choisie par l'agent (agenda-scale-<nom>)
+    # sur le cadre de la grille, et héritée par la grille et ses cases ; l'échelle d'origine sans classe.
+    pixels = f"var(--ag-ppm,{PIXELS_PER_MINUTE:g}px)"
+
+    def columns_rule(selectors, count):
+        columns = " ".join(f"minmax(var(--ag-d{n}),1fr)" for n in range(1, count + 1))
+        total = " + ".join(f"var(--ag-d{n})" for n in range(1, count + 1))
+        return (
+            f"{selectors}{{grid-template-columns:{HOURS_COLUMN_WIDTH}px {columns};"
+            f"min-width:calc({HOURS_COLUMN_WIDTH}px + {total})}}"
+        )
+
     lines = [
         "/* Agenda hebdomadaire : position des rendez-vous, sans attribut style (CSP). Fichier produit. */",
-        f".agenda-grid-head,.agenda-grid-body{{grid-template-columns:{HOURS_COLUMN_WIDTH}px {columns};"
-        f"min-width:calc({HOURS_COLUMN_WIDTH}px + {total})}}",
-        f".agenda-grid-body{{height:calc(var(--ag-dh,0) * {hour})}}",
-        f".agenda-hours>span{{top:calc(var(--ag-h,0) * {hour})}}",
+        columns_rule(".agenda-grid-head,.agenda-grid-body", 7),
+        f".agenda-grid-body{{height:calc(var(--ag-dh,0) * 60 * {pixels})}}",
+        f".agenda-hours>span{{top:calc(var(--ag-h,0) * 60 * {pixels})}}",
         # Variables remises à zéro sur chaque rendez-vous avant ses classes (règles suivantes) : sans cela, il
         # hériterait de celles de la grille (--ag-dh du corps) si l'une de ses classes manquait un jour.
         f".agenda-event{{--ag-h:0;--ag-m:0;--ag-dh:0;--ag-dm:0;--ag-lane:0;--ag-lanes:1;"
@@ -346,6 +366,23 @@ def grid_stylesheet():
         "left:calc(var(--ag-lane,0) * 100% / var(--ag-lanes,1) + 2px);"
         "width:calc(100% / var(--ag-lanes,1) - 4px)}",
     ]
+    # Moins de sept jours affichés (jours choisis par l'agent) : autant de colonnes que de jours.
+    lines += [
+        columns_rule(f".ag-cols{count}>.agenda-grid-head,.ag-cols{count}>.agenda-grid-body", count)
+        for count in range(1, 7)
+    ]
+    # Hauteur des heures choisie par l'agent : échelle et quadrillage (trait léger à la demi-heure, trait plein à
+    # l'heure, comme la règle d'origine de .agenda-day-column).
+    for name, per_minute in SCALES.items():
+        if name == "normal":
+            continue
+        half, full = round(30 * per_minute), round(60 * per_minute)
+        lines.append(f".agenda-scale-{name}{{--ag-ppm:{per_minute:g}px}}")
+        lines.append(
+            f".agenda-scale-{name} .agenda-day-column{{background:repeating-linear-gradient(to bottom,transparent 0,"
+            f"transparent {half - 1}px,#f0edf0 {half - 1}px,#f0edf0 {half}px,transparent {half}px,"
+            f"transparent {full - 1}px,var(--line) {full - 1}px,var(--line) {full}px)}}"
+        )
     lines += [f".ag-h{n}{{--ag-h:{n}}}" for n in range(25)]
     lines += [f".ag-m{n}{{--ag-m:{n}}}" for n in range(60)]
     lines += [f".ag-dh{n}{{--ag-dh:{n}}}" for n in range(25)]
@@ -366,11 +403,34 @@ def write_grid_stylesheet():
     return path
 
 
-def build_week(rows, monday, today):
+def _must_show(row):
+    """Une case qui fait afficher son jour même si l'agent l'a masqué : un rendez-vous ou un créneau personnel (un
+    créneau libre ou une fermeture, non)."""
+    return not (getattr(row, "is_free_slot", False) or getattr(row, "is_closure", False))
+
+
+def build_week(
+    rows,
+    monday,
+    today,
+    *,
+    start_minute=DEFAULT_START_MINUTE,
+    end_minute=DEFAULT_END_MINUTE,
+    weekdays=None,
+    pixels_per_minute=PIXELS_PER_MINUTE,
+):
     """Construit la grille de la semaine qui commence le lundi `monday`.
 
     `rows` : les rendez-vous de la semaine (objets avec starts_at, ends_at,
     teacher_color). Ceux qui tombent hors de la semaine sont ignorés.
+
+    Réglages de l'agent (« Personnaliser mon agenda », staff/affichage.py), aux valeurs d'origine par défaut :
+    - `start_minute`, `end_minute` : plage affichée au moins (heure de Paris) ; elle s'élargit toujours à l'heure
+      pleine qui englobe les cases du jour affichés, pour ne jamais cacher un rendez-vous ;
+    - `weekdays` : jours affichés (0 = lundi) ; None = toute la semaine. Un jour masqué qui compte un rendez-vous ou
+      un créneau personnel est affiché quand même (`WeekGrid.forced_days`) : un réglage d'affichage ne cache jamais
+      un rendez-vous ;
+    - `pixels_per_minute` : hauteur des heures (staff.agenda.SCALES).
     """
     days = []
     for offset in range(7):
@@ -392,18 +452,34 @@ def build_week(rows, monday, today):
         if day in per_day:
             per_day[day].append((row, *_local_minutes(row)))
 
-    # 2. Plage horaire : 8 h – 19 h, élargie à l'heure pleine qui englobe les rendez-vous.
-    all_items = [item for items in per_day.values() for item in items]
-    start_minute = min([DEFAULT_START_MINUTE] + [item[1] // 60 * 60 for item in all_items])
-    end_minute = max([DEFAULT_END_MINUTE] + [-(-item[2] // 60) * 60 for item in all_items])
+    # Jours affichés : ceux choisis par l'agent, plus ceux qui comptent un rendez-vous ou un créneau personnel.
+    forced_days = []
+    hidden_days = []
+    if weekdays is not None:
+        shown = []
+        for day in days:
+            if day.date.weekday() in weekdays:
+                shown.append(day)
+            elif any(_must_show(row) for row, _start, _end in per_day[day.date]):
+                shown.append(day)
+                forced_days.append(day)
+            else:
+                hidden_days.append(day)
+        days = shown
+
+    # 2. Plage horaire : 8 h – 19 h (ou celle choisie par l'agent), élargie à l'heure pleine qui englobe les cases des
+    # jours affichés.
+    all_items = [item for day in days for item in per_day[day.date]]
+    start_minute = min([start_minute] + [item[1] // 60 * 60 for item in all_items])
+    end_minute = max([end_minute] + [-(-item[2] // 60) * 60 for item in all_items])
 
     # 3. Couloirs et position de chaque rendez-vous.
     for day in days:
         items = sorted(per_day[day.date], key=lambda item: (item[1], item[2]))
         placement = assign_lanes([(start, end) for _row, start, end in items])
         for (row, start, end), (lane, lanes) in zip(items, placement):
-            top = round((start - start_minute) * PIXELS_PER_MINUTE)
-            height = round((end - start) * PIXELS_PER_MINUTE)
+            top = round((start - start_minute) * pixels_per_minute)
+            height = round((end - start) * pixels_per_minute)
             day.events.append(
                 PlacedEvent(
                     row=row,
@@ -426,13 +502,15 @@ def build_week(rows, monday, today):
     min_width = HOURS_COLUMN_WIDTH + sum(widths)
     scroll_style = f"--agenda-columns:{HOURS_COLUMN_WIDTH}px {columns};--agenda-min-width:{min_width}px"
     hours = [
-        (format_minute(minute), f"top:{round((minute - start_minute) * PIXELS_PER_MINUTE)}px")
+        (format_minute(minute), f"top:{round((minute - start_minute) * pixels_per_minute)}px")
         for minute in range(start_minute, end_minute, 60)
     ]
-    body_style = f"height:{round((end_minute - start_minute) * PIXELS_PER_MINUTE)}px"
+    body_style = f"height:{round((end_minute - start_minute) * pixels_per_minute)}px"
     # Mêmes informations en classes (agenda-grille.css).
     day_lanes = [min(max(event.lanes for event in day.events), LANES_MAX) if day.events else 0 for day in days]
     scroll_classes = " ".join(f"ag-d{number}-w{lanes}" for number, lanes in enumerate(day_lanes, start=1))
+    if len(days) < 7:
+        scroll_classes += f" ag-cols{len(days)}"
     hour_marks = [
         (format_minute(minute), f"ag-h{(minute - start_minute) // 60}")
         for minute in range(start_minute, end_minute, 60)
@@ -451,4 +529,6 @@ def build_week(rows, monday, today):
         hour_marks=hour_marks,
         scroll_classes=scroll_classes,
         body_classes=body_classes,
+        forced_days=forced_days,
+        hidden_days=hidden_days,
     )

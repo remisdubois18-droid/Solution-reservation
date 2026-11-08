@@ -1,0 +1,10 @@
+{% comment %}
+Choix d'une couleur (sélecteur du navigateur ; un ancien navigateur affiche une zone de texte « #rrggbb »).
+Libellé relié au champ, erreur et aide reliées au champ par Django. Variable : field.
+{% endcomment %}
+<div class="field color-field{% if field.errors %} has-error{% endif %}">
+  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {{ field.errors }}
+  {{ field }}
+  {% if field.help_text %}<div class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+</div>

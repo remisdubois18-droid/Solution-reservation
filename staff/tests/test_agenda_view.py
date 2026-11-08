@@ -424,7 +424,9 @@ class AgendaPerformanceTests(StaffTestCase):
             self.booking(self.alice if index % 2 else self.bruno, far(1, 9) + dt.timedelta(minutes=30 * index))
         for user in (self.admin, self.manager, self.manager_alice, self.reader, self.prof_alice, self.prof_carla):
             count = self.count_queries(user, semaine=FAR_MONDAY.isoformat(), prof="")
-            self.assertLessEqual(count, 14, user.role)
+            # 15 : la première page crée les paramètres du site, et chaque page lit l'affichage choisi par l'agent
+            # (« Personnaliser mon agenda ») en une requête.
+            self.assertLessEqual(count, 15, user.role)
 
     def test_un_seul_calcul_de_droits_par_requete(self):
         self.login(self.admin)

@@ -35,14 +35,21 @@ class RelationsTests(TestCase):
                 self.assertIn(key, kept | declared)
 
     def test_ce_qui_part_avec_le_compte(self):
-        """Seuls les éléments propres au compte partent avec lui (CASCADE) : codes de secours, sessions, rapports."""
+        """Seuls les éléments propres au compte partent avec lui (CASCADE) : codes de secours, sessions, rapports,
+        affichage personnalisé de l'agenda."""
         cascade = {
             (relation.related_model._meta.model_name, relation.field.name)
             for relation in StaffUser._meta.related_objects
             if not relation.many_to_many and relation.on_delete is models.CASCADE
         }
         self.assertEqual(
-            cascade, {("staffrecoverycode", "user"), ("staffsession", "user"), ("savedreport", "owner")}
+            cascade,
+            {
+                ("staffrecoverycode", "user"),
+                ("staffsession", "user"),
+                ("savedreport", "owner"),
+                ("agendadisplay", "user"),
+            },
         )
 
 

@@ -17,8 +17,8 @@ from django.views.decorators.http import require_http_methods, require_safe
 from core import access_log, security, teacher_colors, timeutils
 from core.models import AvailabilityException, Booking, PersonalLink, SiteSettings, StaffUser, Teacher
 from core.services import mail, personal, priority
-from staff import agenda_edit, prioritaires
-from staff.agenda import PIXELS_PER_MINUTE, build_week, week_label
+from staff import affichage, agenda_edit, prioritaires
+from staff.agenda import build_week, week_label
 from staff.common import (
     get_visible_booking,
     message_page,
@@ -50,13 +50,19 @@ def home(request):
     return redirect("staff:agenda")
 
 
-def agenda_query(monday, teacher_id, show_cancelled, mode):
-    """Paramètres d'adresse de l'agenda. « prof » est toujours présent : vide = tous les professeurs."""
+def agenda_query(monday, teacher_id, show_cancelled, mode, look=None):
+    """Paramètres d'adresse de l'agenda. « prof » est toujours présent : vide = tous les professeurs.
+
+    « annules » et « vue » ne sont écrits que s'ils diffèrent de ce que l'agent voit à l'ouverture (`look` : ses
+    réglages, staff/affichage.py ; sans réglage, annulations masquées et vue Semaine, comme avant).
+    """
+    default_cancelled = look.show_cancelled if look is not None else False
+    default_mode = look.default_view if look is not None else "semaine"
     params = {"semaine": monday.isoformat(), "prof": teacher_id or ""}
-    if show_cancelled:
-        params["annules"] = "1"
-    if mode == "liste":
-        params["vue"] = "liste"
+    if show_cancelled != default_cancelled:
+        params["annules"] = "1" if show_cancelled else "0"
+    if mode != default_mode:
+        params["vue"] = mode
     return urlencode(params)
 
 
@@ -69,6 +75,10 @@ def agenda(request):
     now = timeutils.now()
     today = timeutils.local_today(now)
 
+    # Affichage choisi par l'agent pour lui-même (« Personnaliser mon agenda », staff/affichage.py) : couleurs, contenu
+    # des cases, heures et jours de la grille, présentation et annulations à l'ouverture. Sans réglage : l'origine.
+    look = affichage.look_for(user)
+
     data = request.GET.copy()
     if "prof" not in data and user.role == StaffUser.Role.PROFESSOR and user.teacher_id in snapshot.visible:
         # Un professeur arrive sur son propre agenda ; « Tous les professeurs » reste un choix.
@@ -78,8 +88,9 @@ def agenda(request):
     cleaned = form.cleaned_data
     monday = timeutils.monday_of(cleaned.get("semaine") or today)
     teacher_id = int(cleaned["prof"]) if cleaned.get("prof") else None
-    show_cancelled = bool(cleaned.get("annules"))
-    mode = cleaned.get("vue") or "semaine"
+    # Annulations et présentation : celles de l'adresse si elle les donne, sinon celles choisies par l'agent.
+    show_cancelled = bool(cleaned.get("annules")) if "annules" in data else look.show_cancelled
+    mode = (cleaned.get("vue") or "semaine") if data.get("vue") else look.default_view
 
     # Plusieurs agendas superposés (« Tous les professeurs ») ou l'agenda d'un seul professeur : dans ce dernier cas,
     # le nom du professeur n'est pas répété sur chaque case, et ses créneaux libres et ses heures fermées sont dessinés.
@@ -153,7 +164,15 @@ def agenda(request):
         )
         closures = []
     personal_rows = [personal_row(slot, snapshot, show_teacher=several) for slot in personal_slots]
-    grid = build_week(rows + free_slots + personal_rows + closures, monday, today)
+    grid = build_week(
+        rows + free_slots + personal_rows + closures,
+        monday,
+        today,
+        start_minute=look.start_minute,
+        end_minute=look.end_minute,
+        weekdays=look.weekdays,
+        pixels_per_minute=look.pixels_per_minute,
+    )
 
     # Ajouter depuis l'agenda : agent qui gère l'agenda affiché (ou, en vue « Tous les professeurs », au moins un
     # agenda ; le professeur se choisit alors dans la fenêtre des actions).
@@ -191,7 +210,7 @@ def agenda(request):
     legend = [(t.display_name, teacher_colors.class_name(t.pk)) for t in teachers if t.pk in shown_teacher_ids]
 
     def query(week, mode_value=mode):
-        return agenda_query(week, teacher_id, show_cancelled, mode_value)
+        return agenda_query(week, teacher_id, show_cancelled, mode_value, look)
 
     base = reverse("staff:agenda")
     grid_actions_url = ""
@@ -237,8 +256,14 @@ def agenda(request):
         "horizon_note": horizon_note,
         # Clic sur une heure de la grille (staff/static/staff/agenda.js) : fenêtre des actions de ce moment.
         "grid_actions_url": grid_actions_url,
-        "pixels_per_minute": f"{PIXELS_PER_MINUTE:g}",
+        "pixels_per_minute": f"{look.pixels_per_minute:g}",
         "weekly_url": weekly_url,
+        # Affichage choisi par l'agent (staff/affichage.py) et lien vers la page où il le règle.
+        "look": look,
+        "legend_statuses": look.legend_statuses(grid.booking_rows) if look.status_legend else [],
+        "forced_days": ", ".join(day.name.lower() for day in grid.forced_days),
+        "hidden_days": ", ".join(day.name.lower() for day in grid.hidden_days),
+        "display_url": f"{reverse('staff:agenda_display')}?{urlencode({'next': full_path})}",
     }
     return render(request, "staff/agenda.html", context)
 

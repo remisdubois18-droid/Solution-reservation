@@ -1,9 +1,12 @@
 {% extends "staff/base.html" %}
+{% load agenda_affichage %}
 {% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Agenda de la semaine{% endblock %}
 {% block extra_head %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'staff/agenda-grille.css' %}">
   {% teacher_colors_stylesheet %}
+  {# Couleurs choisies par l'agent (« Personnaliser mon agenda ») : feuille de son compte, seulement s'il en a choisi. #}
+  {% if look.stylesheet_url %}<link rel="stylesheet" href="{{ look.stylesheet_url }}">{% endif %}
 {% endblock %}
 {% block page_scripts %}<script src="{% static 'staff/agenda.js' %}" defer></script>{% endblock %}
 {% block staff_title %}Agenda{% endblock %}
@@ -29,6 +32,7 @@
       {% if add_personal_url %}
         <a class="button secondary small-button" href="{{ add_personal_url }}">{% icon "lock" %} Ajouter un créneau personnel</a>
       {% endif %}
+      <a class="button secondary small-button" href="{{ display_url }}">{% icon "settings" %} Personnaliser mon agenda</a>
       {% if can_create %}
         <a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>
       {% endif %}
@@ -59,11 +63,13 @@
           {% endfor %}
         </select>
       </div>
+      {# Annulations affichées à l'ouverture (réglage de l'agent) : « 0 » envoyé quand la case est décochée. #}
+      {% if look.show_cancelled %}<input type="hidden" name="annules" value="0">{% endif %}
       <label class="agenda-check" for="{{ form.annules.id_for_label }}">
         <input type="checkbox" id="{{ form.annules.id_for_label }}" name="annules" value="1"{% if show_cancelled %} checked{% endif %}>
         Afficher les annulations
       </label>
-      {% if mode == "liste" %}<input type="hidden" name="vue" value="liste">{% endif %}
+      {% if mode != look.default_view %}<input type="hidden" name="vue" value="{{ mode }}">{% endif %}
       <button class="button secondary" type="submit">Afficher</button>
       <nav class="agenda-view-switch" aria-label="Présentation de l'agenda">
         <a class="button small-button{% if mode != 'semaine' %} secondary{% endif %}" href="{{ week_mode_url }}"{% if mode == "semaine" %} aria-current="true"{% endif %}>Semaine</a>
@@ -125,6 +131,8 @@
     <p class="subtle small screen-only">Pour voir les créneaux libres d'un professeur et en ajouter, choisissez-le dans la liste «&nbsp;Professeur&nbsp;».</p>
   {% endif %}
   {% if horizon_note %}<p class="subtle small screen-only">{{ horizon_note }}</p>{% endif %}
+  {% if forced_days %}<p class="subtle small">{% if grid.forced_days|length == 1 %}Jour affiché bien que vous l'ayez masqué, parce qu'il compte un rendez-vous ou un créneau personnel{% else %}Jours affichés bien que vous les ayez masqués, parce qu'ils comptent un rendez-vous ou un créneau personnel{% endif %}&nbsp;: {{ forced_days }}.</p>{% endif %}
+  {% if hidden_days %}<p class="subtle small screen-only">{% if grid.hidden_days|length == 1 %}Jour non affiché, selon vos réglages{% else %}Jours non affichés, selon vos réglages{% endif %}&nbsp;: {{ hidden_days }}. Pour {% if grid.hidden_days|length == 1 %}l'afficher{% else %}les afficher{% endif %}, choisissez «&nbsp;Personnaliser mon agenda&nbsp;».</p>{% endif %}
 
   {% if grid.is_empty %}
     <div class="empty-state{% if can_add_here %} empty-state-compact{% endif %}">
@@ -135,17 +143,20 @@
   {% endif %}
   {% if not grid.is_empty or can_add_here %}
     <div class="agenda-legend" role="group" aria-label="Légende de l'agenda">
-      {% if show_teacher_names %}
+      {# Couleurs des professeurs : seulement quand les rendez-vous en ont (pas avec une couleur par statut, choisie par l'agent). #}
+      {% if show_teacher_names and not look.by_status %}
         <span class="legend-teachers" role="group" aria-label="Légende des professeurs">{% for name, color_class in legend %}<span><i class="{{ color_class }}" aria-hidden="true"></i>{{ name }}</span>{% endfor %}</span>
       {% endif %}
+      {# Statuts : quand l'agent leur a donné une couleur, ou quand une icône remplace le mot dans les cases. #}
+      {% for key, label, icon_name in legend_statuses %}<span class="legend-kind legend-status{{ key|kind_look:look }}">{% if not look.show_status %}{% icon icon_name %}{% endif %}{{ label }}</span>{% endfor %}
       {# Seulement les sortes de cases présentes cette semaine. #}
-      {% if grid.free_count %}<span class="legend-kind legend-free">Libre</span>{% endif %}
-      {% if grid.priority_free_count %}<span class="legend-kind legend-priority">{% icon "star" %}Prioritaire · libre</span>{% endif %}
-      {% if grid.personal_count %}<span class="legend-kind legend-personal">{% icon "lock" %}Personnel</span>{% endif %}
-      {% if grid.closure_count %}<span class="legend-kind legend-closure">{% icon "block" %}Fermé</span>{% endif %}
+      {% if grid.free_count %}<span class="legend-kind legend-free{{ "free"|kind_look:look }}">Libre</span>{% endif %}
+      {% if grid.priority_free_count %}<span class="legend-kind legend-priority{{ "priority"|kind_look:look }}">{% icon "star" %}Prioritaire · libre</span>{% endif %}
+      {% if grid.personal_count %}<span class="legend-kind legend-personal{{ "personal"|kind_look:look }}">{% icon "lock" %}Personnel</span>{% endif %}
+      {% if grid.closure_count %}<span class="legend-kind legend-closure{{ "closure"|kind_look:look }}">{% icon "block" %}Fermé</span>{% endif %}
     </div>
     <div class="panel agenda-surface{% if mode == 'liste' %} agenda-as-list{% endif %}">
-      <div class="agenda-scroll {{ grid.scroll_classes }}" tabindex="0" role="region" aria-label="Agenda hebdomadaire, défilement horizontal et vertical possible">
+      <div class="agenda-scroll {{ grid.scroll_classes }}{% if look.scale_class %} {{ look.scale_class }}{% endif %}" tabindex="0" role="region" aria-label="Agenda hebdomadaire, défilement horizontal et vertical possible">
         <div class="agenda-grid-head">
           <span class="agenda-corner">Heure</span>
           {% for day in grid.days %}
@@ -165,43 +176,43 @@
               {% for event in day.events %}
                 {% if event.row.is_personal %}
                   {# Créneau personnel : « Bloqué » ou « Note » (avec icône) sur la première ligne, à côté de l'heure, comme le statut d'un rendez-vous : lisible même dans une case de 15 minutes, jamais coupé (il passe à la ligne s'il ne tient pas). Puis le titre, puis « Personnel ». Bordure et motif propres : jamais la couleur seule. Vu seulement des agents. #}
-                  <a class="agenda-event agenda-personal {{ event.css_class }}{% if event.row.blocks %} is-blocking{% endif %}{% if event.compact %} compact-event{% endif %}" href="{% url 'staff:personal_slot_detail' event.row.pk %}?{{ next_qs }}" data-booking-link data-dialog-label="Détail du créneau personnel" title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}">
-                    <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status event-personal">{% if event.row.blocks %}{% icon "lock" %}{% else %}{% icon "edit" %}{% endif %}{{ event.row.short_mark }}</span></span>
-                    <strong>{{ event.row.title }}</strong>
+                  <a class="agenda-event agenda-personal {{ event.css_class }}{% if event.row.blocks %} is-blocking{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" href="{% url 'staff:personal_slot_detail' event.row.pk %}?{{ next_qs }}" data-booking-link data-dialog-label="Détail du créneau personnel" title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}">
+                    <span class="event-head">{% if look.show_time %}<span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> {% endif %}<span class="event-status event-personal">{% if event.row.blocks %}{% icon "lock" %}{% else %}{% icon "edit" %}{% endif %}{{ event.row.short_mark }}</span></span>
+                    {% if look.show_personal_title %}<strong>{{ event.row.title }}</strong>{% endif %}
                     <span class="event-kind">Personnel</span>
-                    {% if show_teacher_names %}<span class="event-teacher">{{ event.row.teacher_name }}</span>{% endif %}
+                    {% if show_teacher_names and look.show_teacher %}<span class="event-teacher">{{ event.row.teacher_name }}</span>{% endif %}
                   </a>
                 {% elif event.row.is_closure %}
                   {# Heures habituelles fermées ce jour-là : mot « Fermé » et icône, fond hachuré gris (jamais la couleur seule). #}
-                  {% if event.row.actions_url %}<a class="agenda-event agenda-closure {{ event.css_class }}{% if event.compact %} compact-event{% endif %}" href="{{ event.row.actions_url }}" data-booking-link data-dialog-label="Que voulez-vous faire ?" title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}, voir les actions possibles">{% else %}<span class="agenda-event agenda-closure {{ event.css_class }}{% if event.compact %} compact-event{% endif %}" title="{{ event.row.summary }}">{% endif %}
-                    <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status event-closed">{% icon "block" %}Fermé</span></span>
+                  {% if event.row.actions_url %}<a class="agenda-event agenda-closure {{ event.css_class }}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" href="{{ event.row.actions_url }}" data-booking-link data-dialog-label="Que voulez-vous faire ?" title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}, voir les actions possibles">{% else %}<span class="agenda-event agenda-closure {{ event.css_class }}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" title="{{ event.row.summary }}">{% endif %}
+                    <span class="event-head">{% if look.show_time %}<span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> {% endif %}<span class="event-status event-closed">{% icon "block" %}Fermé</span></span>
                     {% if event.row.reason %}<span>{{ event.row.reason }}</span>{% endif %}
                     {% if not event.row.actions_url %}<span class="sr-only">{{ event.row.summary }}</span>{% endif %}
                   {% if event.row.actions_url %}</a>{% else %}</span>{% endif %}
                 {% elif event.row.is_free_slot %}
                   {# Créneau libre proposé aux familles : « Libre » (bordure en tirets verte) ou « Prioritaire · libre » (étoile, bordure en tirets ambre et motif) : jamais la couleur seule. Clic : ce que l'agent peut y faire. #}
-                  {% if event.row.link_url %}<a class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.row.is_priority %} is-priority-free{% endif %}{% if event.compact %} compact-event{% endif %}" href="{{ event.row.link_url }}"{% if event.row.actions_url %} data-booking-link data-dialog-label="Que voulez-vous faire ?"{% endif %} title="{{ event.row.summary }}, saisir un rendez-vous ou voir les autres actions" aria-label="{{ event.row.summary }}, saisir un rendez-vous ou voir les autres actions">{% else %}<span class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.row.is_priority %} is-priority-free{% endif %}{% if event.compact %} compact-event{% endif %}" title="{{ event.row.summary }}">{% endif %}
+                  {% if event.row.link_url %}<a class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.row.is_priority %} is-priority-free{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" href="{{ event.row.link_url }}"{% if event.row.actions_url %} data-booking-link data-dialog-label="Que voulez-vous faire ?"{% endif %} title="{{ event.row.summary }}, saisir un rendez-vous ou voir les autres actions" aria-label="{{ event.row.summary }}, saisir un rendez-vous ou voir les autres actions">{% else %}<span class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.row.is_priority %} is-priority-free{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" title="{{ event.row.summary }}">{% endif %}
                     {% if event.row.is_priority %}
-                      <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span></span>
+                      {% if look.show_time %}<span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span></span>{% endif %}
                       <strong class="event-priority">{% icon "star" %}Prioritaire · libre</strong>
                     {% else %}
-                      <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status event-free">Libre</span></span>
+                      <span class="event-head">{% if look.show_time %}<span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> {% endif %}<span class="event-status event-free">Libre</span></span>
                     {% endif %}
-                    {% if show_teacher_names %}<span class="event-teacher">{{ event.row.teacher_name }}</span>{% endif %}
+                    {% if show_teacher_names and look.show_teacher %}<span class="event-teacher">{{ event.row.teacher_name }}</span>{% endif %}
                     {% if not event.row.link_url %}<span class="sr-only">{{ event.row.summary }}</span>{% endif %}
                   {% if event.row.link_url %}</a>{% else %}</span>{% endif %}
                 {% else %}
-                <a class="agenda-event {{ event.css_class }} {{ event.row.teacher_id|teacher_color_class }}{% if event.row.status == 'cancelled' %} is-cancelled{% endif %}{% if event.row.is_priority %} is-priority{% endif %}{% if event.row.replaceable_until %} is-replaceable{% endif %}{% if event.compact %} compact-event{% endif %}"
+                <a class="agenda-event {{ event.css_class }} {{ event.row.teacher_id|teacher_color_class }}{% if event.row.status == 'cancelled' %} is-cancelled{% endif %}{% if event.row.is_priority %} is-priority{% endif %}{% if event.row.replaceable_until %} is-replaceable{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}"
                    href="{% url 'staff:booking_detail' event.row.pk %}?{{ next_qs }}" data-booking-link
                    title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}">
-                  {# Statut sur la première ligne, à côté de l'heure : visible même dans la case d'un rendez-vous de 30 minutes (l'heure de fin s'efface seulement si elle ne tient pas à côté, staff.css ; libellé court, le complet est dans title et aria-label). #}
-                  <span class="event-head"><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> <span class="event-status">{{ event.row.short_status_label|default:event.row.status_label }}</span></span>
-                  <strong>{{ event.row.student_name }}</strong>
+                  {# Statut sur la première ligne, à côté de l'heure : visible même dans la case d'un rendez-vous de 30 minutes (l'heure de fin s'efface seulement si elle ne tient pas à côté, staff.css ; libellé court, le complet est dans title et aria-label). Statut masqué par l'agent : une icône par statut (légende), jamais la couleur seule. Une information masquée reste dans title, aria-label et le détail. #}
+                  <span class="event-head">{% if look.show_time %}<span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> {% endif %}{% if look.show_status %}<span class="event-status">{{ event.row.short_status_label|default:event.row.status_label }}</span>{% else %}<span class="event-status-icon">{% icon event.row.status_icon %}</span>{% endif %}</span>
+                  {% if look.show_student %}<strong>{{ event.row.student_name }}</strong>{% endif %}
                   {# « Non » encore remplaçable : « ★ Prioritaire · Non · remplaçable » (« ★ Prioritaire · » s'efface si la ligne est trop étroite : staff.css), puis la date limite en court sur la ligne suivante. #}
-                  {% if event.row.replaceable_until %}<span class="event-priority event-priority-adaptive"><span class="event-priority-parts"><span>Non · remplaçable</span><span>{% icon "star" %}Prioritaire ·</span></span></span>
-                  <span class="event-replaceable">{{ event.row.replaceable_short }}</span>{% elif event.row.is_priority %}<span class="event-priority">{% icon "star" %}{{ event.row.priority_mark }}</span>{% endif %}
-                  <span>{{ event.row.instrument }}</span>
-                  {% if show_teacher_names %}<span class="event-teacher">{{ event.row.teacher_name }}</span>{% endif %}
+                  {% if look.show_priority %}{% if event.row.replaceable_until %}<span class="event-priority event-priority-adaptive"><span class="event-priority-parts"><span>Non · remplaçable</span><span>{% icon "star" %}Prioritaire ·</span></span></span>
+                  <span class="event-replaceable">{{ event.row.replaceable_short }}</span>{% elif event.row.is_priority %}<span class="event-priority">{% icon "star" %}{{ event.row.priority_mark }}</span>{% endif %}{% endif %}
+                  {% if look.show_instrument %}<span>{{ event.row.instrument }}</span>{% endif %}
+                  {% if show_teacher_names and look.show_teacher %}<span class="event-teacher">{{ event.row.teacher_name }}</span>{% endif %}
                 </a>
                 {% endif %}
               {% endfor %}
@@ -216,16 +227,16 @@
             <h3 id="jour-{{ day.date|date:'Y-m-d' }}">{{ day.name }} {{ day.short_label }}{% if day.is_today %} (aujourd'hui){% endif %} <span class="count-pill">{{ day.count }} RDV</span>{% if day.add_url %} <a class="button quiet small-button agenda-list-add" href="{{ day.add_url }}" data-booking-link data-day-add="{{ day.date|date:'Y-m-d' }}" data-dialog-label="Ajouter dans l'agenda">{% icon "plus" %}Ajouter<span class="sr-only"> le {{ day.long_label }}</span></a>{% endif %}</h3>
             {% for row in day.entries %}
               {% if row.is_personal %}
-                <a class="agenda-list-event agenda-personal{% if row.blocks %} is-blocking{% endif %}" href="{% url 'staff:personal_slot_detail' row.pk %}?{{ next_qs }}" data-booking-link data-dialog-label="Détail du créneau personnel" aria-label="{{ row.summary }}">
+                <a class="agenda-list-event agenda-personal{% if row.blocks %} is-blocking{% endif %}{{ row|case_look:look }}" href="{% url 'staff:personal_slot_detail' row.pk %}?{{ next_qs }}" data-booking-link data-dialog-label="Détail du créneau personnel" aria-label="{{ row.summary }}">
                   <span class="agenda-list-time">{{ row.starts_at|local_time }}<small>{{ row.ends_at|local_time }}</small></span>
                   <span class="agenda-list-description">
-                    <strong>{{ row.title }}</strong>
+                    {% if look.show_personal_title %}<strong>{{ row.title }}</strong>{% endif %}
                     <span class="event-personal">{% if row.blocks %}{% icon "lock" %}{% else %}{% icon "edit" %}{% endif %}{% if row.blocks %}Créneau personnel · bloque les réservations{% else %}Créneau personnel · simple note{% endif %}</span>
-                    {% if show_teacher_names %}<span>{{ row.teacher_name }}</span>{% endif %}
+                    {% if show_teacher_names and look.show_teacher %}<span>{{ row.teacher_name }}</span>{% endif %}
                   </span>
                 </a>
               {% elif row.is_closure %}
-                {% if row.actions_url %}<a class="agenda-list-event agenda-closure" href="{{ row.actions_url }}" data-booking-link data-dialog-label="Que voulez-vous faire ?" aria-label="{{ row.summary }}, voir les actions possibles">{% else %}<div class="agenda-list-event agenda-closure">{% endif %}
+                {% if row.actions_url %}<a class="agenda-list-event agenda-closure{{ row|case_look:look }}" href="{{ row.actions_url }}" data-booking-link data-dialog-label="Que voulez-vous faire ?" aria-label="{{ row.summary }}, voir les actions possibles">{% else %}<div class="agenda-list-event agenda-closure{{ row|case_look:look }}">{% endif %}
                   <span class="agenda-list-time">{{ row.starts_at|local_time }}<small>{{ row.ends_at|local_time }}</small></span>
                   <span class="agenda-list-description">
                     <strong class="event-closed">{% icon "block" %}Fermé</strong>
@@ -235,26 +246,27 @@
                 {% if row.actions_url %}</a>{% else %}</div>{% endif %}
               {% elif row.is_free_slot %}
                 {# Créneaux libres consécutifs regroupés sur une ligne (FreeRange), pour que la liste reste courte sur téléphone. #}
-                {% if row.actions_url %}<a class="agenda-list-event agenda-free-slot{% if row.is_priority %} is-priority-free{% endif %}" href="{{ row.actions_url }}" data-booking-link data-dialog-label="Que voulez-vous faire ?" aria-label="{{ row.summary }}, saisir un rendez-vous ou voir les autres actions">{% else %}<div class="agenda-list-event agenda-free-slot{% if row.is_priority %} is-priority-free{% endif %}">{% endif %}
+                {% if row.actions_url %}<a class="agenda-list-event agenda-free-slot{% if row.is_priority %} is-priority-free{% endif %}{{ row|case_look:look }}" href="{{ row.actions_url }}" data-booking-link data-dialog-label="Que voulez-vous faire ?" aria-label="{{ row.summary }}, saisir un rendez-vous ou voir les autres actions">{% else %}<div class="agenda-list-event agenda-free-slot{% if row.is_priority %} is-priority-free{% endif %}{{ row|case_look:look }}">{% endif %}
                   <span class="agenda-list-time">{{ row.starts_at|local_time }}<small>{{ row.ends_at|local_time }}</small></span>
                   <span class="agenda-list-description">
                     {% if row.is_priority %}<strong class="event-priority">{% icon "star" %}Prioritaire · libre</strong>
                     <span>{{ row.count_label }}, proposé{{ row.count|pluralize }} en priorité aux {{ row.reason }}</span>{% else %}<strong class="event-free">Libre</strong>
                     <span>{{ row.count_label }}, proposé{{ row.count|pluralize }} aux familles</span>{% endif %}
-                    {% if show_teacher_names %}<span>{{ row.teacher_name }}</span>{% endif %}
+                    {% if show_teacher_names and look.show_teacher %}<span>{{ row.teacher_name }}</span>{% endif %}
                   </span>
                   {% if row.actions_url %}<span class="agenda-list-cue">Ajouter…</span>{% endif %}
                 {% if row.actions_url %}</a>{% else %}</div>{% endif %}
               {% else %}
-              <a class="agenda-list-event{% if row.is_priority %} is-priority{% endif %}" href="{% url 'staff:booking_detail' row.pk %}?{{ next_qs }}" data-booking-link aria-label="{{ row.summary }}">
+              <a class="agenda-list-event{% if row.is_priority %} is-priority{% endif %}{{ row|case_look:look }}" href="{% url 'staff:booking_detail' row.pk %}?{{ next_qs }}" data-booking-link aria-label="{{ row.summary }}">
                 <span class="agenda-list-time">{{ row.starts_at|local_time }}<small>{{ row.ends_at|local_time }}</small></span>
+                {# Information masquée par l'agent : absente de l'écran (le nom lu la garde), mais imprimée (print-only) : la feuille d'émargement reste complète. #}
                 <span class="agenda-list-description">
-                  <strong>{{ row.student_name }}</strong>
-                  <span>{{ row.instrument }}</span>
-                  <span>{% if show_teacher_names %}{{ row.teacher_name }} · {% endif %}{{ row.duration }}&nbsp;min</span>
-                  {% if row.is_priority %}<span class="event-priority">{% icon "star" %}{{ row.priority_mark }}{% if row.replaceable_until %} · {{ row.replaceable_label }}{% endif %}</span>{% endif %}
+                  <strong{% if not look.show_student %} class="print-only"{% endif %}>{{ row.student_name }}</strong>
+                  <span{% if not look.show_instrument %} class="print-only"{% endif %}>{{ row.instrument }}</span>
+                  <span>{% if show_teacher_names %}{% if look.show_teacher %}{{ row.teacher_name }} · {% else %}<span class="print-only">{{ row.teacher_name }} · </span>{% endif %}{% endif %}{{ row.duration }}&nbsp;min</span>
+                  {% if row.is_priority %}<span class="event-priority{% if not look.show_priority %} print-only{% endif %}">{% icon "star" %}{{ row.priority_mark }}{% if row.replaceable_until %} · {{ row.replaceable_label }}{% endif %}</span>{% endif %}
                 </span>
-                <span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span>
+                {% if look.show_status %}<span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span>{% else %}<span class="status-badge status-icon-only screen-only {{ row.status_key }}">{% icon row.status_icon %}</span><span class="status-badge print-only {{ row.status_key }}">{{ row.status_label }}</span>{% endif %}
               </a>
               {% endif %}
             {% empty %}

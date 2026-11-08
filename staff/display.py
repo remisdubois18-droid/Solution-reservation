@@ -34,6 +34,18 @@ ATTENDANCE_LABELS = {"confirmed": "À renseigner", "attended": "Honoré", "absen
 # « En attente de confirmation » y était coupé (« En attente de co… »). Le libellé complet reste dans l'info-bulle,
 # le nom lu par les lecteurs d'écran, la vue Liste, la liste des réservations et le détail.
 SHORT_STATUS_LABELS = {"pending": "En attente", "claim": "Demande prioritaire"}
+# Icône du statut, écrite dans la case de l'agenda à la place du mot quand l'agent a choisi de ne pas afficher le statut
+# (« Personnaliser mon agenda », staff/affichage.py) : une forme par statut, expliquée par la légende, pour que le
+# statut ne se reconnaisse jamais à la seule couleur. Le mot reste dans l'info-bulle, le nom lu et le détail.
+STATUS_ICONS = {
+    "confirmed": "clock",
+    "pending": "mail",
+    "unrecorded": "edit",
+    "attended": "check",
+    "absent": "close",
+    "cancelled": "block",
+    "claim": "star",
+}
 
 
 @dataclass(frozen=True)
@@ -116,6 +128,16 @@ class BookingRow:
         return SHORT_STATUS_LABELS.get(self.status_key, self.status_label)
 
     @property
+    def status_icon(self):
+        """Icône du statut (STATUS_ICONS), quand le mot n'est pas écrit dans la case."""
+        return STATUS_ICONS.get(self.status_key, "info")
+
+    @property
+    def case_kind(self):
+        """Sorte de case pour les couleurs choisies par l'agent (staff/affichage.py) : le statut affiché."""
+        return self.status_key
+
+    @property
     def summary(self):
         """Phrase lue par les lecteurs d'écran pour un rendez-vous de l'agenda."""
         teacher = f" · {self.teacher_name}" if self.show_teacher else ""
@@ -171,6 +193,10 @@ class FreeSlotRow:
         return bool(self.reason)
 
     @property
+    def case_kind(self):
+        return "priority" if self.is_priority else "free"
+
+    @property
     def link_url(self):
         """Adresse ouverte par la case : les actions possibles, sinon la saisie directe."""
         return self.actions_url or self.create_url
@@ -209,6 +235,10 @@ class FreeRange:
     @property
     def is_priority(self):
         return bool(self.reason)
+
+    @property
+    def case_kind(self):
+        return "priority" if self.is_priority else "free"
 
     @property
     def count_label(self):
@@ -299,6 +329,7 @@ class ClosureRow:
     is_personal = False
     is_closure = True
     is_free_range = False
+    case_kind = "closure"
 
     @property
     def summary(self):
@@ -337,6 +368,7 @@ class PersonalSlotRow:
     is_personal = True
     is_closure = False
     is_free_range = False
+    case_kind = "personal"
 
     @property
     def mark(self):
