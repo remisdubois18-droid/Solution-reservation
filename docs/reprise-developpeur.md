@@ -436,7 +436,9 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   élève, instrument, statut, mention prioritaire, professeur, titre d'un créneau personnel), `start_hour` /
   `end_hour` (0–23 / 1–24, heures de Paris), `weekdays` (« 0123456 », 0 = lundi), `default_view`, `show_cancelled`,
   `scale` (normal, large, xlarge). Contraintes de base sur les couleurs, les heures et les jours. **Pas de ligne =
-  affichage d'origine** ; « Revenir à l'affichage d'origine » (`agenda_display_reset`, POST) supprime la ligne.
+  affichage d'origine** ; « Revenir à l'affichage d'origine » (`agenda_display_reset`) : GET = page de confirmation
+  (`staff/agenda_display_reset.html`, « Oui, revenir à l'origine » / « Garder mes choix », sans script), POST =
+  supprime la ligne. La page de réglage y mène par un lien, plus par un formulaire qui effaçait d'un clic.
 - **`staff/affichage.py`** : `look_for(user)` → `AgendaLook` (valeurs illisibles → valeurs d'origine), palette proposée
   par statut (`STATUS_DEFAULTS`), libellés, `case_classes(sorte)` (« has-own-color ag-own-<sorte> »), `stylesheet()`
   (une règle de variables `--ag-fill`, `--ag-fill-alt`, `--ag-ink`, `--ag-edge` par sorte colorée, aucun commentaire),
@@ -451,23 +453,41 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   Une information masquée n'est jamais retirée du nom lu (`aria-label` = `summary`) ni de l'info-bulle ; dans la vue
   Liste, elle reste imprimée (`print-only` : feuille d'émargement complète) et l'heure reste écrite. **Statut masqué**
   : icône par statut (`display.STATUS_ICONS`, `BookingRow.status_icon`) dans une étiquette blanche, et légende des
-  statuts présents (`legend_statuses`) dès qu'une couleur ou une icône remplace le mot. En mode « une couleur par
+  statuts présents (`legend_statuses`) dès qu'une couleur ou une icône remplace le mot. Chaque icône de statut ne sert
+  à rien d'autre dans l'agenda (« À renseigner » : `question`, « Annulé » : `calendar-x` ; le crayon est celui d'une
+  « Note », le cercle barré celui de « Fermé » ; test `IconesDesStatutsTests`). En mode « une couleur par
   statut », la légende des couleurs des professeurs disparaît.
-- **Grille** (`staff.agenda.build_week(..., start_minute=, end_minute=, weekdays=, pixels_per_minute=)`, valeurs
-  d'origine par défaut) : la plage choisie est un minimum, élargie à toutes les cases des jours affichés (rendez-vous,
-  créneaux libres, fermetures, créneaux personnels : rien n'est caché) ; un jour masqué qui compte un rendez-vous ou un
+- **Grille** (`staff.agenda.build_week(..., start_minute=, end_minute=, weekdays=, pixels_per_minute=,
+  fixed_hours=)`, valeurs d'origine par défaut) : la plage s'élargit toujours aux rendez-vous et aux créneaux
+  personnels des jours affichés. Heures d'origine (8 h – 19 h, `AgendaLook.fixed_hours` faux) : elle s'élargit aussi
+  aux créneaux libres et aux fermetures, comme avant. **Heures choisies** (`fixed_hours` vrai) : un créneau libre ou
+  une fermeture entièrement en dehors n'est pas dessiné (`WeekGrid.outside_hours`), à cheval sur une limite il est
+  dessiné dans la plage (texte de la case : ses vraies heures) ; la vue nomme les absents sous le titre
+  (`affichage.outside_hours_notes`, créneaux consécutifs regroupés par jour) avec « Afficher toutes les heures »
+  (paramètre `heures=toutes` de l'agenda, `AgendaFilterForm.heures`, gardé par `agenda_query` et le formulaire des
+  filtres, seulement pour un agent qui a choisi ses heures) puis « Revenir à vos heures ». Sans cela, choisir « 13:00 »
+  était sans effet pour un professeur qui reçoit aussi le matin. Un jour masqué qui compte un rendez-vous ou un
   créneau personnel est **affiché quand même** (`WeekGrid.forced_days`, phrase sous le titre), les autres sont dans
-  `hidden_days` (phrase). Moins de 7 jours : classe `ag-cols<n>` ; hauteur : classe `agenda-scale-<nom>` (variable
+  `hidden_days` (phrase). Ces phrases sont `screen-only` : la feuille imprimée ne change pas. Moins de 7 jours : classe `ag-cols<n>` ; hauteur : classe `agenda-scale-<nom>` (variable
   `--ag-ppm`, quadrillage) ; `SCALES` ; tout dans la feuille produite `agenda-grille.css` (à régénérer).
 - **Vue** (`staff.views.agenda`) : `annules` et `vue` de l'adresse priment ; absents, ceux de l'agent.
   `agenda_query(..., look)` n'écrit `annules` / `vue` que s'ils diffèrent de l'ouverture de l'agent (`annules=0` quand
   l'agent les affiche d'habitude ; le formulaire envoie alors un champ caché `annules=0` avant la case, la dernière
   valeur compte) : sans réglage, les adresses sont celles d'avant. Une requête de plus par page (les réglages).
+- **Page de réglage** (`staff.forms.AgendaDisplayForm`) : `several_agendas=False` (agent qui ne voit qu'un agenda,
+  `len(permissions_of(request).visible) <= 1`) retire la case « Nom du professeur… » ; `values()` ne la donne plus et
+  la valeur enregistrée reste. Aides communes reliées : `aide-heures` sur les deux listes d'heures (aria-describedby
+  posé par `_link_hours_help`, avec l'identifiant de leur erreur après validation), `aide-contenu` et
+  `aide-couleurs-statuts` sur leur `<fieldset>`. Couleur de statut changée alors que « La couleur de chaque professeur »
+  reste choisie (`unseen_status_colors`) : message d'information après l'enregistrement ; `affichage.js` coche « Une
+  couleur par statut du rendez-vous » dès qu'une couleur de statut change.
 - **Journal** : `staff_agenda_display_saved` et `staff_agenda_display_reset`, sans détail (préférences d'affichage).
 - **Tests** : `staff/tests/test_agenda_personnalisable.py` (lisibilité de 4 913 couleurs, base, page et rôles, CSRF,
   adresses de retour, feuille du compte, agenda : origine inchangée, couleurs, contenu masqué mais lu et imprimé,
   statut par icône, heures, jours forcés, présentation, annulations, hauteur, requêtes, nuits du changement d'heure,
-  suppression du compte).
+  suppression du compte ; après la relecture 1 : heures choisies tenues et « Afficher toutes les heures », phrases
+  non imprimées, aides reliées, message des couleurs de statut, icônes propres aux statuts, case du professeur selon
+  le rôle, confirmation du retour à l'origine).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
