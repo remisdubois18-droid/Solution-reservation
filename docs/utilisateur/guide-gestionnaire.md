@@ -168,6 +168,15 @@ liste des créneaux. Un lecteur voit ces créneaux sans pouvoir les modifier. Da
 créneaux libres signale les jours où un créneau personnel bloque des heures, et le jour choisi donne ces heures avec
 un lien vers le créneau : c'est souvent la raison d'une heure qui n'est pas proposée aux familles.
 
+### Personnaliser l'affichage de votre agenda
+
+Comme les professeurs (voir le guide du professeur, « Personnaliser l'affichage de votre agenda ») : bouton
+**« Personnaliser mon agenda »** au-dessus de l'agenda, ou menu **« Mon compte »**. Couleur des rendez-vous (couleur de
+chaque professeur, ou une couleur par statut), couleur des autres cases, informations écrites dans les cases (le nom
+du professeur, utile en vue « Tous les professeurs », peut rester), heures et jours de la grille, présentation à
+l'ouverture. Ces choix ne valent que pour vous ; « Revenir à l'affichage d'origine » les efface. La feuille imprimée
+reste complète.
+
 ## Gérer les plannings des professeurs
 
 Menu **« Disponibilités »**. Choisissez le professeur dans **« Planning du professeur »** puis **« Afficher ce

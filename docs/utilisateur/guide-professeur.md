@@ -276,7 +276,8 @@ La grille de la semaine s'ouvre sur le premier rendez-vous de la semaine (par ex
 rendez-vous restent plus bas dans la grille, un bouton **« N rendez-vous plus bas dans la grille ↓ »**, à côté du
 nombre de rendez-vous affichés, y mène, et l'en-tête de chaque jour concerné l'indique (**« 1 plus bas ↓ »**).
 
-Chaque professeur a sa couleur. Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
+Chaque professeur a sa couleur (vous pouvez choisir à la place une couleur par statut : « Personnaliser l'affichage
+de votre agenda », plus bas). Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
 aucun ne cache l'autre. Le nom du professeur n'est écrit dans les cases qu'en vue **« Tous les professeurs »** (quand
 plusieurs agendas sont affichés ensemble) ; dans l'agenda d'un seul professeur, il serait répété partout. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :
 à venir, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
@@ -409,6 +410,38 @@ gestionnaires et les lecteurs de votre périmètre, les collègues qui voient to
   et, pour le jour choisi, les heures bloquées avec un lien vers le créneau.
 - Un créneau personnel est supprimé automatiquement quand il est terminé depuis la durée de conservation des données
   (12 mois par défaut).
+
+### Personnaliser l'affichage de votre agenda
+
+Le bouton **« Personnaliser mon agenda »** (au-dessus de l'agenda, et dans le menu **« Mon compte »** en haut à
+droite) ouvre une page où vous choisissez l'affichage de **votre** agenda. Ces choix ne valent que pour vous : vos
+collègues gardent leur propre affichage, et rien ne change pour les familles.
+
+| Vous pouvez choisir… | Comment |
+|---|---|
+| La couleur des rendez-vous | **« La couleur de chaque professeur »** (au départ) ou **« Une couleur par statut du rendez-vous »** : à venir, en attente de confirmation, à renseigner, honoré, absent, annulé, chacun avec sa couleur (des couleurs claires sont proposées, changez celles que vous voulez). |
+| La couleur des autres cases | Créneau libre, créneau prioritaire libre, créneau personnel, heures fermées : cochez **« Utiliser ma couleur »** et choisissez-la. Sans cette case, la case garde son apparence de départ. |
+| Ce qui est écrit dans les cases | Heure, nom de l'élève, instrument, statut, mention « Prioritaire » et réponse à la question, nom du professeur (quand plusieurs agendas sont affichés), titre d'un créneau personnel : décochez ce que vous ne voulez pas voir. |
+| Les heures de la grille | De 08:00 à 19:00 au départ ; par exemple de 13:00 à 21:00. |
+| Les jours affichés | Toute la semaine au départ ; décochez par exemple le dimanche. |
+| La présentation à l'ouverture | Vue « Semaine » ou « Liste », annulations affichées ou non, hauteur des heures (normale, grande, très grande : plus de place pour lire les rendez-vous courts). |
+
+Cliquez sur **« Enregistrer »** : vous revenez à l'agenda, déjà affiché à votre façon. Le bouton **« Revenir à
+l'affichage d'origine »**, en bas de la page, efface vos choix.
+
+Ce qui reste toujours vrai, quels que soient vos choix :
+
+- **Le texte reste lisible** : il s'écrit de lui-même en blanc ou en foncé selon la couleur choisie.
+- **La couleur n'est jamais le seul repère** : les mots « Libre », « Fermé », « Bloqué », « Note », les bordures en
+  tirets ou en pointillés et les motifs restent. Si vous masquez le statut, une petite icône le remplace dans chaque
+  case (horloge : à venir ; enveloppe : en attente ; crayon : à renseigner ; coche : honoré ; croix : absent ; cercle
+  barré : annulé), expliquée sous la grille.
+- **Rien n'est caché** : une information que vous ne faites pas écrire dans la case reste dans le détail (cliquez sur
+  la case), dans la bulle qui s'affiche au survol et pour les lecteurs d'écran. La grille s'agrandit d'elle-même si un
+  rendez-vous ou un créneau tombe en dehors de vos heures, et un jour que vous avez masqué reste affiché la semaine où il
+  compte un rendez-vous ou un créneau personnel (la page le dit). Dans la vue « Liste », l'heure reste écrite.
+- **La feuille imprimée ne change pas** : couleurs de départ, et toutes les informations (nom de l'élève, statut…).
+- Sur téléphone, la semaine est toujours présentée en liste.
 
 ## 4. Ouvrir un rendez-vous
 

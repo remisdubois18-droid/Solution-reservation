@@ -41,7 +41,7 @@ fonctionne sans JavaScript (amélioration progressive).
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) | `views.py`, `display.py`, `views_confirmation.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
-| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? »), réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `personnels.py`, `agenda_edit.py` |
+| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`), `views_accounts_delete.py` (suppression définitive d'un compte, `user_delete`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
@@ -419,6 +419,55 @@ fermeture » est nouvelle.
   `staff/tests/test_agenda_modifiable_relecture2.py` (adresses modifiées à la main sans erreur 500, aides de
   « Rouvrir » et fermetures qui se chevauchent, créneau qui finit à minuit, heures d'été et d'hiver, agent d'un seul
   agenda).
+
+### Agenda personnalisable (version 0.5.0)
+
+Demande du propriétaire : l'agenda doit être personnalisable (couleur des cases, contenu…), chaque agent pour
+lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:agenda_display`,
+`/gestion/agenda/personnaliser/`), liée depuis l'agenda (avec `next`) et depuis le menu « Mon compte »
+(`resco/_account_links.html`), ouverte à tous les rôles.
+
+- **Données** (migration `core.0021_affichage_agenda`, réversible : le retour arrière supprime la table, chaque agent
+  retrouve l'affichage d'origine) : `core.AgendaDisplay`, une ligne par agent (`OneToOneField`, **CASCADE** : supprimée
+  avec le compte ; `accounts.services.deletion_counts["agenda_display"]` et une phrase sur la page de confirmation).
+  Couleurs `color_<sorte>` (`AGENDA_STATUS_KINDS` : confirmed, pending, unrecorded, attended, absent, cancelled ;
+  `AGENDA_OTHER_KINDS` : free, priority, personal, closure) en « #rrggbb » minuscules ou vide, `booking_colors`
+  (« teacher » : couleur de chaque professeur, l'origine ; « status » : une couleur par statut), `show_*` (heure,
+  élève, instrument, statut, mention prioritaire, professeur, titre d'un créneau personnel), `start_hour` /
+  `end_hour` (0–23 / 1–24, heures de Paris), `weekdays` (« 0123456 », 0 = lundi), `default_view`, `show_cancelled`,
+  `scale` (normal, large, xlarge). Contraintes de base sur les couleurs, les heures et les jours. **Pas de ligne =
+  affichage d'origine** ; « Revenir à l'affichage d'origine » (`agenda_display_reset`, POST) supprime la ligne.
+- **`staff/affichage.py`** : `look_for(user)` → `AgendaLook` (valeurs illisibles → valeurs d'origine), palette proposée
+  par statut (`STATUS_DEFAULTS`), libellés, `case_classes(sorte)` (« has-own-color ag-own-<sorte> »), `stylesheet()`
+  (une règle de variables `--ag-fill`, `--ag-fill-alt`, `--ag-ink`, `--ag-edge` par sorte colorée, aucun commentaire),
+  `stylesheet_url` (vide sans couleur : aucune requête de plus). Couleurs calculées par
+  `core.teacher_colors.case_colors` : texte blanc, sombre ou **noir** (`readable_ink`, 4,5:1 garanti, y compris sur la
+  teinte des motifs), bordure à 3:1 sur le blanc. Feuille servie par `staff:agenda_display_css`
+  (`/gestion/agenda/mes-couleurs.css`, propre à l'agent connecté, `no-store` comme tout `/gestion/`, `Vary: Cookie`).
+  Règles qui utilisent ces variables : fin de `staff/static/staff/staff.css` (`@media screen` : rien à l'impression).
+  La forme des cases (tirets, pointillés, motifs, texte barré, mots) ne change jamais.
+- **Gabarit** (`staff/agenda.html`, `{% load agenda_affichage %}`) : filtres `case_look` (ligne) et `kind_look` (nom de
+  sorte, légende) de `staff/templatetags/agenda_affichage.py` ; `case_kind` sur chaque ligne de `staff/display.py`.
+  Une information masquée n'est jamais retirée du nom lu (`aria-label` = `summary`) ni de l'info-bulle ; dans la vue
+  Liste, elle reste imprimée (`print-only` : feuille d'émargement complète) et l'heure reste écrite. **Statut masqué**
+  : icône par statut (`display.STATUS_ICONS`, `BookingRow.status_icon`) dans une étiquette blanche, et légende des
+  statuts présents (`legend_statuses`) dès qu'une couleur ou une icône remplace le mot. En mode « une couleur par
+  statut », la légende des couleurs des professeurs disparaît.
+- **Grille** (`staff.agenda.build_week(..., start_minute=, end_minute=, weekdays=, pixels_per_minute=)`, valeurs
+  d'origine par défaut) : la plage choisie est un minimum, élargie à toutes les cases des jours affichés (rendez-vous,
+  créneaux libres, fermetures, créneaux personnels : rien n'est caché) ; un jour masqué qui compte un rendez-vous ou un
+  créneau personnel est **affiché quand même** (`WeekGrid.forced_days`, phrase sous le titre), les autres sont dans
+  `hidden_days` (phrase). Moins de 7 jours : classe `ag-cols<n>` ; hauteur : classe `agenda-scale-<nom>` (variable
+  `--ag-ppm`, quadrillage) ; `SCALES` ; tout dans la feuille produite `agenda-grille.css` (à régénérer).
+- **Vue** (`staff.views.agenda`) : `annules` et `vue` de l'adresse priment ; absents, ceux de l'agent.
+  `agenda_query(..., look)` n'écrit `annules` / `vue` que s'ils diffèrent de l'ouverture de l'agent (`annules=0` quand
+  l'agent les affiche d'habitude ; le formulaire envoie alors un champ caché `annules=0` avant la case, la dernière
+  valeur compte) : sans réglage, les adresses sont celles d'avant. Une requête de plus par page (les réglages).
+- **Journal** : `staff_agenda_display_saved` et `staff_agenda_display_reset`, sans détail (préférences d'affichage).
+- **Tests** : `staff/tests/test_agenda_personnalisable.py` (lisibilité de 4 913 couleurs, base, page et rôles, CSRF,
+  adresses de retour, feuille du compte, agenda : origine inchangée, couleurs, contenu masqué mais lu et imprimé,
+  statut par icône, heures, jours forcés, présentation, annulations, hauteur, requêtes, nuits du changement d'heure,
+  suppression du compte).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
@@ -986,7 +1035,7 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Retour arrière de la migration 0004** | Elle chiffre les secrets ; l'annuler les déchiffre (clé nécessaire). `rollback.sh --ignorer-migrations` vers 0.3.0 casserait la double authentification de tous les agents. | `core/migrations/0004_securite_comptes.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |
 | **CSP et JavaScript** | Un script, un style ou un **attribut `style`** en ligne est silencieusement bloqué par le navigateur. Après toute modification d'interface, ouvrez la console du navigateur, ou lancez `e2e/csp.cjs` : aucune violation CSP ne doit apparaître. | `core/middleware.py` |
-| **Variables CSS héritées dans l'agenda** | Les classes `ag-*` ne posent que des variables (`--ag-h`…), et les variables CSS **s'héritent** : un élément placé dans un rendez-vous ou dans le corps de la grille voit les valeurs de son parent. Les règles de position ne s'appliquent qu'à `.agenda-event`, `.agenda-hours>span` et aux grilles : n'utilisez pas ces variables ailleurs. | `staff/agenda.py`, `staff/static/staff/agenda-grille.css` |
+| **Variables CSS héritées dans l'agenda** | Les classes `ag-*` ne posent que des variables (`--ag-h`…), et les variables CSS **s'héritent** : un élément placé dans un rendez-vous ou dans le corps de la grille voit les valeurs de son parent. Les règles de position ne s'appliquent qu'à `.agenda-event`, `.agenda-hours>span` et aux grilles : n'utilisez pas ces variables ailleurs. `--ag-ppm` (hauteur des heures choisie par l'agent) est posée sur le cadre `.agenda-scroll` et volontairement héritée ; les couleurs choisies (`--ag-fill`…) sont posées sur la case elle-même. | `staff/agenda.py`, `staff/static/staff/agenda-grille.css`, `staff/affichage.py` |
 | **Fichiers statiques sans empreinte** | Les noms de fichiers ne changent pas d'une version à l'autre ; nginx les met en cache un jour. Après une mise à jour, un navigateur peut garder l'ancien CSS jusqu'à 24 h. Amélioration : `ManifestStaticFilesStorage`. | `deploy/nginx/resco-locations.inc` |
 | **Migrations** | Une migration non réversible empêche le retour automatique de `upgrade.sh`. Procédez en deux temps (ajouter puis supprimer) et signalez-la dans le `CHANGELOG.md`. | [mise-a-jour.md](exploitation/mise-a-jour.md) |
 | **Instruments dans les tests** | La migration 0018 remplit la liste des instruments, mais le lanceur des tests (`resco/test_runner.py`) la vide après les migrations : un test part toujours d'une liste vide (champ en saisie libre). Créez les instruments dont le test a besoin ; ne comptez pas sur ceux de la migration. | `resco/test_runner.py`, `core/tests/test_instruments_depart.py` |

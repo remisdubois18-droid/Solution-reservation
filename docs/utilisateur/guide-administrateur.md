@@ -301,7 +301,7 @@ servira plus jamais (départ définitif, doublon, compte créé par erreur), vou
 | Le compte, son mot de passe, son rôle, ses agendas accessibles et son accès aux coordonnées | Tous les rendez-vous et leur historique |
 | Sa double authentification et ses codes de secours | Le professeur associé, qui reste dans la liste des professeurs avec ses horaires |
 | Ses sessions et ses appareils reconnus | Le journal de sécurité et le journal des consultations : son nom (et son adresse) y restent affichés « Prénom Nom (compte supprimé) », pour savoir qui a fait quoi, jusqu'à l'effacement habituel de chaque ligne (12 mois après son écriture, par défaut) |
-| Ses rapports enregistrés (la page dit combien) | Son nom dans l'historique des rendez-vous, les annulations en masse, la liste de blocage et les reçus des demandes RGPD |
+| Ses rapports enregistrés (la page dit combien) et son affichage personnalisé de l'agenda (« Personnaliser mon agenda ») | Son nom dans l'historique des rendez-vous, les annulations en masse, la liste de blocage et les reçus des demandes RGPD |
 | Les liens déjà envoyés (invitation, mot de passe, activation) : ils ne mènent plus à rien ; les e-mails de compte pas encore partis sont annulés | |
 
 **Compte Professeur.** Si c'était le dernier compte Professeur du professeur, son adresse de notification est retirée
