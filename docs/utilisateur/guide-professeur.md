@@ -307,12 +307,19 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
   - **« Ajouter un rendez-vous sur ce créneau »** (le professeur, le jour et l'heure sont déjà choisis ; s'il n'y a
     pas de créneau libre à cette heure, « Ajouter un rendez-vous ce jour-là » propose les autres créneaux du jour) ;
   - **« Fermer ce créneau ce jour-là »** ou **« Fermer toute la journée »** (vous voyez les rendez-vous concernés avant
-    de valider) ; sur des heures fermées, **« Rouvrir ce créneau seulement »** (le reste de la fermeture est gardé) ou
-    **« Rouvrir toute la période fermée »** ;
+    de valider) ; sur des heures fermées, **« Rouvrir ce créneau seulement »** (le reste de la fermeture est gardé),
+    **« Rouvrir toute la période fermée »** (la période est écrite dessous : c'est toute cette fermeture qui sera
+    rouverte), ou **« Rouvrir ce créneau »** quand la fermeture ne couvre que ce créneau ;
   - **« Ajouter une ouverture ponctuelle »** ou **« Ajouter une ouverture prioritaire »** à partir de cette heure ;
     **« Modifier »** ou **« Supprimer »** l'ouverture de ce moment ;
   - **« Ajouter un créneau personnel »** à cette heure.
   Chaque action ouvre la page habituelle, déjà remplie, puis vous ramène à l'agenda.
+- **Quand rien ne peut être ajouté**, la fenêtre dit pourquoi et quoi faire d'abord : jour fermé (rouvrez d'abord le
+  créneau ou la période fermée), jour sans horaire (ajoutez d'abord une ouverture ponctuelle), jour trop lointain (les
+  réservations ne sont ouvertes que jusqu'à une certaine date, pour les familles comme pour vous : la fenêtre donne
+  cette date et le jour où ce jour-là pourra être réservé ; l'agenda de ces semaines le rappelle aussi).
+- **Une heure bloquée par un créneau personnel** : **« Ajouter un rendez-vous sur ce créneau (confirmation
+  demandée) »** ouvre la saisie avec ce créneau déjà choisi ; cochez la case de confirmation pour l'enregistrer.
 - **Au clavier ou sans souris** : le lien **« Ajouter »** à côté du nombre de rendez-vous de chaque jour ouvre la même
   fenêtre pour la journée (la liste de ses créneaux libres, et un petit formulaire pour choisir une heure).
 - **Un rendez-vous** : cliquez dessus pour **Modifier**, **Déplacer** ou **Annuler** (voir plus bas). **Un créneau
@@ -325,7 +332,12 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
 - Sur **téléphone**, la semaine est présentée en liste : les créneaux libres qui se suivent sont regroupés sur une
   ligne (« 6 créneaux libres, de 14:00 à 17:00 ») ; touchez-la, ou **« Ajouter »** à côté du jour.
 - Un collègue qui ne gère pas votre agenda (ou un lecteur) voit les créneaux libres et les heures fermées, sans aucun
-  bouton pour les modifier.
+  bouton pour les modifier. Il ne voit pas le **motif** d'une fermeture ou d'une ouverture : seulement « Fermé » ou
+  « Ouverture ». Le motif n'est lu que par les agents qui gèrent votre agenda (et par les familles, dans l'e-mail,
+  si vous annulez leurs rendez-vous en fermant).
+- Les fermetures sont écrites jour par jour (« jeudi 12 novembre, de 09:30 à la fin de la journée »). Une fermeture
+  qui ne touche aucune de vos heures d'ouverture de la semaine (par exemple le début de matinée qui reste après
+  « Rouvrir ce créneau seulement ») est signalée : « Aucune heure d'ouverture concernée cette semaine ».
 
 ### Créneaux prioritaires dans l'agenda
 
@@ -494,7 +506,8 @@ Menu **« Disponibilités »**. Choisissez votre planning, puis :
     ouverture : les familles qui peuvent de nouveau être remplacées, ou plus tard qu'annoncé, reçoivent un e-mail
     avec la date limite. Le message affiché après l'enregistrement dit combien de familles sont prévenues.
 - **Fermetures** : absences, vacances, jours fériés. Aucun créneau n'est proposé pendant une fermeture.
-  **« Ajouter une fermeture »** : indiquez la période (cochez **« Journée entière »** au besoin) et un motif facultatif.
+  **« Ajouter une fermeture »** : indiquez la période (cochez **« Journée entière »** au besoin) et un motif facultatif
+  (lu par les agents qui gèrent votre agenda ; vos collègues et les lecteurs ne voient que « Fermé »).
 
 ### Ajouter une fermeture quand des rendez-vous existent déjà
 

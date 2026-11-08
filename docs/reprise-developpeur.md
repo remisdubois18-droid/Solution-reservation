@@ -343,8 +343,8 @@ fermeture » est nouvelle.
   `several`. Créneaux libres ordinaires et heures fermées seulement en vue `single` (en vue superposée : créneaux
   prioritaires libres comme avant, et une phrase pour choisir un professeur). « Ajouter » par jour (`DayColumn.add_url`,
   jours à venir) et attributs `data-actions-url`, `data-start-minute`, `data-pixels-per-minute`, `data-day` pour le
-  clic sur une heure, seulement pour un agent qui gère l'agenda affiché. Semaine vide : la grille reste affichée pour
-  lui (on doit pouvoir y ajouter). Nombre de requêtes fixe, quel que soit le nombre de rendez-vous, de créneaux et
+  clic sur une heure, seulement pour un agent qui gère l'agenda affiché. Semaine vide à venir : la grille reste
+  affichée pour lui (on doit pouvoir y ajouter) ; semaine passée vide : non. Nombre de requêtes fixe, quel que soit le nombre de rendez-vous, de créneaux et
   de fermetures (`AgendaPerformanceTests`, `SingleAgendaQueriesTests`).
 - **Lignes** (`staff/display.py`) : `FreeSlotRow` sert aux créneaux ordinaires (`reason` vide) et prioritaires
   (`is_priority`), avec `actions_url` / `link_url` ; `FreeRange` et `list_entries` regroupent les créneaux libres
@@ -360,12 +360,48 @@ fermeture » est nouvelle.
 - **Script** (`staff/static/staff/agenda.js`) : `openFragment` charge tout lien `data-booking-link` dans le `<dialog>`
   (rendez-vous, créneau personnel, créneau libre, heures fermées, « Ajouter ») ; clic sur une heure vide : quart d'heure
   calculé depuis `data-start-minute` et l'échelle ; formulaires `data-dialog-form` (GET) affichés dans la boîte ; focus
-  sur le titre quand le contenu change, retour au lien « Ajouter » du jour à la fermeture. Sans script, les mêmes liens
-  ouvrent les pages complètes.
+  sur le titre quand le contenu change, retour au lien « Ajouter » du jour (retrouvé par sa date) à la fermeture. Sans
+  script, les mêmes liens ouvrent les pages complètes.
 - **Feuille de style** : `.agenda-free-slot` (vert, tirets) et `.is-priority-free` (ambre, rayures), `.agenda-closure`,
   `.agenda-day-add`, légende `.legend-kind`, page des actions `.moment-*`. Rien de tout cela à l'impression.
+- **Motifs** (texte libre d'une fermeture ou d'une ouverture ordinaire : « arrêt maladie »…) : montrés seulement aux
+  agents qui GÈRENT ce professeur (`closure_rows(can_manage=…)`, `week_changes` : `reason` vide sinon), comme sur la
+  page Disponibilités, réservée à ces agents. Ne pas les rendre à un lecteur ou à un collègue en lecture seule
+  (`ReasonsVisibilityTests`). La page des actions, réservée aux agents qui gèrent l'agenda, les montre.
+- **Ce qui empêche d'ajouter** (`Found`, calculé une fois par `build_moment_actions`) : `beyond_horizon` (jour au-delà
+  de `booking_horizon_days` : ni les familles ni les agents ne réservent ; la fenêtre et l'agenda donnent la date),
+  `whole_day_closed` et `hours_closed` (fermetures FUSIONNÉES, `_union` / `_covers` : une journée fermée en deux
+  morceaux l'est aussi), créneaux bloqués par un créneau personnel (`day_personal_free`, `include_personal=True` comme
+  la saisie : « Ajouter un rendez-vous sur ce créneau (confirmation demandée) »). L'aide des ouvertures ne promet des
+  créneaux aux familles que si rien ne les en empêche (`_opening_warning`).
+- **Rouvrir** (`_reopen_actions`) : « Rouvrir ce créneau » seulement si le créneau cliqué EST la fermeture (mêmes
+  instants) ; fermeture plus grande : « Rouvrir ce créneau seulement » (`closure_reopen`) et « Rouvrir toute la période
+  fermée » (avec la période, aussi dans `ActionLink.sr_suffix` pour les lecteurs d'écran) ; heure hors des horaires
+  (pas de créneau) : « Rouvrir toute la période fermée » seule. `closure_reopen` dit si un rendez-vous gardé ou un
+  créneau personnel bloquant occupe encore le créneau (`reopened_text`).
+- **Périodes sans « 00:00 »** : `prioritaires.period_text` / `period_phrase`, `agenda_edit._period` et
+  `administration.views_availability.describe_period` écrivent jour par jour (« de 09:30 à la fin de la journée »,
+  « du début de la journée à 09:00 », « (journée entière) »). Une fermeture qui ne touche aucune heure d'ouverture de
+  la semaine est signalée dans la liste (`ChangeItem.outside_hours`, heures de `week_hours` : horaires habituels de
+  tous les professeurs affichés en UNE requête, `availability.opening_hours_by_day(..., rules=)`).
+- **Changement d'heure** : la vue Liste trie les lignes d'un jour par INSTANT (UTC) avant `list_entries` (la grille
+  les range par heure affichée). Pas de fermeture, d'ouverture ni de créneau personnel prérempli avec une heure prise
+  dans le changement d'heure (`_plain_wall_clock` : les formulaires saisissent « jour + heure » et ne sauraient pas
+  laquelle des deux 02:30 ; attention à `fold=1`, que `.time()` garde).
+- **Page des actions** : identifiants `moment_prof`, `moment_jour`, `moment_heure` (`AgendaActionsForm`,
+  `auto_id="moment_%s"`), distincts de ceux des filtres de l'agenda (`id_prof`) dans la boîte de dialogue ; erreur
+  « prof » écrite en texte simple quand la liste n'est pas affichée (un seul agenda géré) ; champ caché `choisir=1`
+  dans son formulaire : « Voir les actions » sans professeur répond « Choisissez un professeur. ». Refus noté
+  `staff_action_refused`, `action="agenda_actions"` (libellé dans `DETAIL_VALUE_LABELS`), `teacher` = professeur
+  demandé.
+- **Semaine passée** (`can_add_here` : la semaine compte un jour d'aujourd'hui ou à venir) : ni grille vide, ni
+  consigne « Ajouter », ni clic sur les heures. Dans la semaine en cours, les colonnes des jours passés portent
+  `is-past` et le script n'y ouvre rien ; il retrouve le lien « Ajouter » d'une colonne par sa date
+  (`data-day-add="AAAA-MM-JJ"`) pour y rendre le focus, sinon le cadre de la grille (`.agenda-scroll`, focalisable).
 - **Tests** : `staff/tests/test_agenda_modifiable.py` (grille, droits par rôle, page des actions, fermer et rouvrir,
-  changement d'heure, parcours de bout en bout : un rendez-vous ajouté depuis l'agenda disparaît du site des familles).
+  changement d'heure, parcours de bout en bout : un rendez-vous ajouté depuis l'agenda disparaît du site des familles) ;
+  `staff/tests/test_agenda_modifiable_relecture.py` (motifs par rôle, jour fermé, horizon, noms des actions
+  « Rouvrir », périodes, focus, semaine passée, journal, erreurs, créneau personnel, nuit du changement d'heure).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 

@@ -148,6 +148,9 @@ rendez-vous (heure et professeur déjà choisis), fermer ou rouvrir un créneau,
 ouverture ponctuelle (ordinaire ou prioritaire), ajouter un créneau personnel. En vue **« Tous les professeurs »**, la
 fenêtre vous demande d'abord le professeur (seulement ceux que vous gérez). Un lecteur ne voit aucune de ces
 commandes. Les horaires de chaque semaine restent sur la page **Disponibilités** (bouton « Horaires habituels »).
+Le **motif** d'une fermeture ou d'une ouverture n'est montré qu'aux agents qui gèrent cet agenda : les lecteurs et
+les professeurs qui consultent un collègue lisent seulement « Fermé » ou « Ouverture ». Sur un jour fermé ou trop
+lointain (au-delà de la date jusqu'à laquelle les réservations sont ouvertes), la fenêtre dit quoi faire d'abord.
 
 ### Créneaux personnels de l'agenda (réunion, concert, simple note)
 
