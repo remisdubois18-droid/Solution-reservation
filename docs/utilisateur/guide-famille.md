@@ -215,8 +215,9 @@ Non, la réservation en ligne est gratuite.
 
 ## Vos données personnelles
 
-Les informations que vous saisissez (nom et prénom de l'élève, instrument, adresse e-mail, téléphone)
-servent **uniquement** à organiser et à gérer le rendez-vous. Elles sont réservées aux agents habilités du
+Les informations que vous saisissez (nom et prénom de l'élève, instrument, adresse e-mail, téléphone et, pour un
+créneau prioritaire, votre réponse à la question posée) servent **uniquement** à organiser et à gérer le rendez-vous.
+La classe de l'élève n'est plus demandée. Elles sont réservées aux agents habilités du
 conservatoire, conservées **[12 mois]** après le rendez-vous, puis supprimées ou rendues anonymes. Elles ne sont ni
 vendues ni transmises à des tiers.
 

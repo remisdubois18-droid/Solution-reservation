@@ -180,6 +180,12 @@ par les familles : il ne doit jamais désigner une donnée sensible (santé, han
 donnée personnelle : elle figure dans l'extrait remis à une famille, et l'anonymisation comme l'effacement à la
 demande l'effacent (registre des traitements à jour).
 
+**Depuis l'agenda**, vous pouvez aussi tout faire : un clic sur une heure, un créneau libre ou des heures fermées ouvre
+« Que voulez-vous faire ? » (ajouter un rendez-vous, fermer ou rouvrir un créneau, ajouter une ouverture ou un créneau
+personnel) ; voir le [guide du professeur, §3](guide-professeur.md#3-lagenda). L'affichage de l'agenda (couleurs,
+contenu des cases, heures et jours) se règle **par chaque agent pour lui-même** (« Personnaliser mon agenda ») : il
+n'y a aucun réglage commun à faire pour vos collègues.
+
 ### 1.6 Les comptes des agents
 
 Voir §2.
@@ -815,7 +821,10 @@ seul au bout du délai (30 minutes par défaut).
 
 Menu **Rapports** : rapports prêts à l'emploi, générateur (vous le partagez avec les gestionnaires), rapports
 enregistrés. **Aucune coordonnée ni nom d'élève** dans les rapports : vous pouvez les montrer à la direction sans
-risque.
+risque. Le rapport « Par classe » n'existe plus, la classe n'étant plus demandée : un ancien favori ramène à l'accueil
+des rapports, et un rapport enregistré qui regroupait ou filtrait par classe s'ouvre encore, regroupé autrement, avec
+un message (son auteur clique sur « Mettre à jour ce rapport » pour ne plus le voir). Les classes des anciens
+rendez-vous restent dans l'export complet.
 
 **Export complet** (réversibilité, EF-22) : Rapports → **Export complet des données** → **Télécharger**. Le fichier
 contient **tout** : noms d'élèves, e-mails, téléphones, historique, comptes (sans mots de passe). Il sert à changer

@@ -11,6 +11,10 @@
   note sous le menu vous dit lequel des deux cas est le vôtre.
 - Gérer **vos** rendez-vous : modifier, déplacer, annuler, noter la présence.
 - Créer un rendez-vous à la main (par exemple pour une famille qui téléphone).
+- **Tout faire depuis l'agenda** : ajouter un rendez-vous sur un créneau libre, fermer ou rouvrir un créneau, ajouter
+  une ouverture (ordinaire ou **prioritaire**, pour les élèves qui préparent un examen par exemple), noter un
+  **créneau personnel** (réunion, concert, simple note) que les familles ne voient pas (§3).
+- **Personnaliser l'affichage** de votre agenda : couleurs, contenu des cases, heures et jours (§3).
 - Gérer **vos disponibilités** : horaires de la semaine, ouvertures ponctuelles, fermetures.
 - Choisir **les e-mails** que vous recevez.
 - Consulter des rapports chiffrés (sans noms d'élèves).

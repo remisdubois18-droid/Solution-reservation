@@ -233,6 +233,10 @@ Menu **« Rapports »**. Vous disposez de :
 Les rapports ne contiennent **jamais** de noms d'élèves ni de coordonnées. Les rendez-vous annulés ne sont comptés
 que si vous choisissez le statut « Annulé » ou la mesure « Taux d'annulation ».
 
+La classe n'est plus demandée : le rapport « Par classe » et le regroupement par classe n'existent plus. Un rapport
+enregistré qui les utilisait s'ouvre encore, regroupé autrement, avec un message ; cliquez sur **« Mettre à jour ce
+rapport »** pour ne plus le voir.
+
 L'**export complet des données** est réservé à l'administrateur : il contient des données personnelles.
 
 ## Règles de bon usage
