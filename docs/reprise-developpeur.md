@@ -539,6 +539,10 @@ créneau personnel, fenêtre, couleurs, noms lus, lecture seule) et `administrat
 (aperçu des Disponibilités). `e2e/run.cjs` vérifie à 320 et 640 px le détail, la fenêtre et « Modifier » d'un
 rendez-vous prioritaire « Non ».
 
+**Maquette cliquable de la 0.5.0** : `docs/maquette/Rendevo-0.5.0-apercu.html` (un seul fichier, sans serveur ni
+Internet, données fictives, aucun envoi) permet de tester les nouveautés de la 0.5.0 par double-clic dans Edge ou
+Chrome ; sa page d'accueil « Comment tester » liste les parcours à essayer. Elle n'est pas livrée dans l'archive.
+
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
 Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître avant de toucher à la connexion :
