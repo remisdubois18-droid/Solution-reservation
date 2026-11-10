@@ -14,7 +14,8 @@
 # (/gestion/connexion-annuaire/activation/…) et des comptes Microsoft (/gestion/connexion-oidc/activation/…) ; le
 # code d'autorisation du retour de Microsoft (/gestion/connexion-oidc/retour?code=…) est masqué avec les autres
 # paramètres de l'espace agents ; le jeton signé de la page « merci » de la version intégrable
-# (/integre/merci/?r=…) est masqué avec tous ses paramètres. Le jeton est remplacé par ***. Toute nouvelle
+# (/integre/merci/?r=…) est masqué avec tous ses paramètres, comme celui de l'abonnement d'agenda d'un professeur
+# pour Outlook (/calendrier/<jeton>.ics). Le jeton est remplacé par ***. Toute nouvelle
 # adresse à jeton doit être ajoutée ici ET dans core/logging.py (core/tests/test_masquage_jetons.py le vérifie).
 # Les pages fixes (/rendez-vous/deplacer/, /rendez-vous/annuler/…) ne sont pas touchées : un jeton fait
 # 43 caractères, on ne masque que les segments d'au moins 20 caractères.
@@ -24,6 +25,9 @@ map $request_uri $resco_uri_masque {
         "${rv_debut}***${rv_fin}";
     "~^(?<mdp_debut>/gestion/(?:reinitialisation|invitation|connexion-annuaire/activation|connexion-oidc/activation)/)[^/?]+/[^/?]+(?<mdp_fin>.*)$"
         "${mdp_debut}***/***${mdp_fin}";
+    # Abonnement d'agenda d'un professeur pour Outlook (/calendrier/<jeton>.ics) : le jeton donne ses rendez-vous.
+    "~^(?<cal_debut>/calendrier/)[^/?]{20,}(?<cal_fin>.*)$"
+        "${cal_debut}***${cal_fin}";
     # Espace agents : la chaîne de requête contient les recherches (noms, prénoms, e-mails d'élèves). On garde le
     # chemin, on masque les paramètres. (La première expression qui correspond l'emporte : celle-ci vient après
     # les deux précédentes, qui masquent aussi les jetons.)

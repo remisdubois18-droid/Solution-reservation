@@ -197,6 +197,12 @@ EVENT_LABELS = {
     # Suppression définitive d'un compte désactivé (administration, views_accounts_delete.user_delete).
     "admin_account_deleted": "Compte supprimé",
     "mfa_phone_changed": "Téléphone de double authentification changé par l'agent",
+    # Lien avec Outlook (core/services/outlook.py, staff/outlook.py, fiche du professeur) : jamais l'adresse elle-même.
+    "outlook_feed_created": "Adresse d'abonnement d'agenda créée",
+    "outlook_feed_renewed": "Adresse d'abonnement d'agenda changée (l'ancienne ne fonctionne plus)",
+    "outlook_feed_revoked": "Adresse d'abonnement d'agenda désactivée",
+    "outlook_feed_updated": "Contenu de l'abonnement d'agenda modifié",
+    "calendar_feed_rate_limited": "Abonnement d'agenda : trop de lectures en peu de temps",
 }
 
 # Libellés propres à un événement, quand la même clé n'a pas le même sens ailleurs (« bookings » vaut « rendez-vous
@@ -328,6 +334,8 @@ DETAIL_LABELS = {
     "method": "Méthode",
     "context": "Page",
     "idle_minutes": "Délai d'inactivité (minutes)",
+    # Lien avec Outlook : créneaux personnels compris dans l'abonnement d'agenda.
+    "include_personal": "Créneaux personnels compris",
     "recovery_codes_deleted": "Codes de secours supprimés",
     "accounts": "Comptes",
     # Appareil reconnu (accounts/devices.py), clé de la double authentification (commande totp_key), connexion par le
@@ -408,6 +416,7 @@ DETAIL_LABELS = {
 DETAIL_VALUE_LABELS = {
     "action": {
         "bulk_cancel": "annulation en masse",
+        "outlook": "lien avec Outlook",
         "create": "saisie d'un rendez-vous",
         "edit": "modification d'un rendez-vous",
         "move": "déplacement d'un rendez-vous",
@@ -491,6 +500,9 @@ DETAIL_VALUE_LABELS = {
         "reservation": "réservation",
         "nouvel_envoi": "nouvel envoi de la demande de confirmation",
         "correction_adresse": "correction de l'adresse e-mail",
+        # Abonnement d'agenda pour Outlook (core/views_outlook.py) : limite par adresse IP, ou par adresse d'abonnement.
+        "ip": "lectures depuis une même adresse IP",
+        "abonnement": "lectures d'une même adresse d'abonnement",
     },
     "context": {
         "recovery_codes": "codes de secours",
@@ -572,6 +584,11 @@ FIELD_LABELS = {
     "accessibility_plan_url": "Plan d'action d'accessibilité",
     "auth_source": "Mode de connexion",
     "external_id": "Identifiant dans l'annuaire",
+    "priority_replace_hours": "Délai de remplacement proposé (heures)",
+    # Lien avec Outlook (version 0.6.0)
+    "outlook_feed_enabled": "Abonnement d'agenda pour Outlook",
+    "outlook_invitations_enabled": "Invitations jointes aux e-mails des professeurs",
+    "outlook_student_names": "Nom de l'élève dans Outlook",
 }
 
 # Valeurs du mode de connexion (« local », « ldap »), écrites en clair dans le journal.

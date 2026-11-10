@@ -89,7 +89,7 @@ class SettingsPageTests(AdminTestCase):
         ):
             self.assertContains(response, title)
         self.assertContains(response, "0 signifie sans limite")
-        self.assertEqual(len(response.context["form"].groups()), 7)
+        self.assertEqual(len(response.context["form"].groups()), 8)  # 0.6.0 : « Lien avec Outlook »
 
     def test_enregistrement_et_journal(self):
         response = self.client.post(

@@ -13,7 +13,11 @@ Référence : {{ booking.reference }}{% if priority %}
 Créneau prioritaire ({{ priority.reason }}) : {{ priority.question }} {{ priority.answer_label }}.{% if priority.replaceable %} Un élève prioritaire peut prendre cette place jusqu'au {{ priority.deadline_label }}.{% endif %}{% endif %}
 
 Agenda : {{ site_url }}{% url 'staff:agenda' %}
-
+{% if calendar_invitation == "REQUEST" %}
+Pour votre agenda Outlook : une invitation est jointe à ce message. Elle place ce rendez-vous dans votre agenda, ou met à jour son horaire.
+{% elif calendar_invitation == "CANCEL" %}
+Pour votre agenda Outlook : une annulation est jointe à ce message. Elle retire ce rendez-vous de votre agenda (bouton « Supprimer du calendrier »).
+{% endif %}
 Vous recevez ce message car vous avez demandé à être prévenu à chaque événement. Ce réglage se modifie dans l'espace agents.
 
 {% include "emails/_footer.txt" %}

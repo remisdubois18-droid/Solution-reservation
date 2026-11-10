@@ -209,6 +209,18 @@ location ~ ^/integre/merci/ {
     proxy_pass http://resco_app;
 }
 
+# Abonnement d'agenda d'un professeur pour Outlook (/calendrier/<jeton>.ics) : lu par Outlook ou Exchange, sans
+# connexion. Même traitement que les autres adresses à jeton (journal d'erreurs « crit », « referrer » réduit à
+# l'origine).
+location ~ ^/calendrier/ {
+    limit_req zone=resco_global burst=60 nodelay;
+    error_log /var/log/nginx/resco-error.log crit;
+    proxy_hide_header Referrer-Policy;
+    add_header Referrer-Policy "strict-origin" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;  # add_header ici annule ceux du bloc parent
+    proxy_pass http://resco_app;
+}
+
 # --- Pages sensibles : limitation de débit renforcée sur les envois de formulaires (POST) ---------------
 # Connexion des agents, double authentification, mot de passe oublié : 10 envois par minute et par adresse
 # (rafale de 5). La limite fine (par compte, par fenêtre de 10 minutes) est faite par l'application.

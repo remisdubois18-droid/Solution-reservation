@@ -876,6 +876,32 @@ Sur un site **non autorisé**, le cadre reste vide : c'est voulu, pour qu'on ne 
 un site malveillant. Si vous changez l'adresse de votre site (par exemple `www` ajouté ou retiré), mettez la liste à
 jour.
 
+## 6 bis. Le lien avec Outlook (facultatif)
+
+**Paramètres → « Lien avec Outlook »**. Rendevo envoie les rendez-vous de chaque professeur vers son agenda Outlook,
+dans un seul sens. Trois cases, **toutes décochées au départ** :
+
+- **Abonnement d'agenda** : chaque professeur obtient une adresse secrète qu'il ajoute dans Outlook (« Ajouter un
+  calendrier → À partir d'Internet ») ; Outlook la relit de lui-même, environ toutes les heures. **Décochée, toutes
+  les adresses cessent aussitôt de fonctionner** (elles reprennent si vous la cochez de nouveau). L'adresse doit être
+  joignable depuis le poste du professeur, ou depuis le serveur Exchange pour Outlook sur le Web : c'est l'adresse
+  publique du site.
+- **Invitations jointes aux e-mails des professeurs** : une invitation est jointe à l'e-mail que le professeur reçoit
+  déjà pour un nouveau rendez-vous, un déplacement (même fait « sans prévenir la famille ») ou une annulation. Seuls
+  les professeurs qui reçoivent un e-mail à chaque événement sont concernés ; aucun e-mail n'est ajouté.
+- **Nom de l'élève dans Outlook** : décochée, Outlook affiche seulement « Rendez-vous – instrument » et l'heure ;
+  cochée, aussi le prénom et le nom de l'élève. Jamais l'adresse e-mail ni le téléphone de la famille. Cochez-la
+  seulement si les agendas Outlook des professeurs restent dans la messagerie de la collectivité.
+
+Le professeur crée et gère son adresse depuis « Mon compte » → « Lien avec Outlook ». Vous pouvez aussi le faire depuis
+sa **fiche** (Professeurs → le professeur → section « Lien avec Outlook ») : créer l'adresse et la lui transmettre, la
+changer (si elle a été donnée par erreur : l'ancienne ne répond plus), la désactiver, ajouter ses créneaux personnels.
+Le journal de sécurité note chaque création, changement et désactivation, jamais l'adresse elle-même. Au départ d'un
+professeur (comptes Professeur désactivés), son adresse ne répond plus.
+
+Le professeur trouve une aide pas à pas dans « Lien avec Outlook ». Conseillez-lui **un seul** des deux moyens :
+avec les deux, chaque rendez-vous apparaît deux fois dans Outlook.
+
 ## 7. Données personnelles : ce que fait l'application, ce qui vous incombe
 
 **Ce que l'application fait seule** (chaque nuit) : à l'échéance de la durée de conservation réglée dans les

@@ -37,6 +37,10 @@ urlpatterns = [
     path("professeurs/<int:pk>/activation", views.teacher_toggle, name="teacher_toggle"),
     path("professeurs/<int:pk>/ordre", views.teacher_move, name="teacher_move"),
     path("professeurs/<int:pk>/supprimer", views.teacher_delete, name="teacher_delete"),
+    # Lien avec Outlook : adresse d'abonnement d'agenda du professeur (core/services/outlook.py)
+    path("professeurs/<int:pk>/outlook", views.teacher_outlook, name="teacher_outlook"),
+    path("professeurs/<int:pk>/outlook/changer", views.teacher_outlook_renew, name="teacher_outlook_renew"),
+    path("professeurs/<int:pk>/outlook/desactiver", views.teacher_outlook_revoke, name="teacher_outlook_revoke"),
     # Listes : instruments et classes (kind = « instruments » ou « classes »)
     path("listes", views.lists, name="lists"),
     path("listes/<slug:kind>/<int:pk>", views.list_item_edit, name="list_item_edit"),

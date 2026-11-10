@@ -84,6 +84,46 @@
         {% endif %}
       </section>
 
+      {% if outlook %}
+        <section class="panel panel-padded" id="lien-outlook" aria-labelledby="teacher-outlook-title">
+          <h2 id="teacher-outlook-title">Lien avec Outlook</h2>
+          {% if outlook.feed_enabled %}
+            {% if outlook.feed %}
+              <div class="field">
+                <label for="outlook-address">Adresse d'abonnement d'agenda</label>
+                <div class="field-help" id="outlook-address-help">À transmettre au professeur seulement&nbsp;: toute personne qui la connaît voit ses rendez-vous. Le professeur la retrouve aussi dans «&nbsp;Mon compte&nbsp;», «&nbsp;Lien avec Outlook&nbsp;».</div>
+                <input id="outlook-address" class="code-box" type="text" value="{{ outlook.feed_url }}" readonly spellcheck="false" autocomplete="off" aria-describedby="outlook-address-help">
+              </div>
+              <p class="subtle">{% if outlook.feed.last_used_at %}Dernière lecture par un agenda&nbsp;: {{ outlook.feed.last_used_at|local_day }} vers {{ outlook.feed.last_used_at|local_time }}.{% else %}Aucun agenda n'a encore lu cette adresse.{% endif %}</p>
+              <form method="post" action="{% url 'administration:teacher_outlook' pk=teacher.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="personnels">
+                <div class="field">
+                  <div class="checkbox-row"><label for="id_outlook_personal"><input type="checkbox" name="include_personal" id="id_outlook_personal"{% if outlook.feed.include_personal %} checked{% endif %} aria-describedby="aide-outlook-personal"><span>Ajouter aussi ses créneaux personnels</span></label></div>
+                  <div class="field-help" id="aide-outlook-personal">Seuls leur titre, leur catégorie et leur horaire apparaissent, jamais leur note.</div>
+                </div>
+                <div class="button-row"><button class="button secondary" type="submit">Enregistrer ce choix</button></div>
+              </form>
+              <div class="button-row">
+                <a class="button secondary" href="{% url 'administration:teacher_outlook_renew' pk=teacher.pk %}">Changer l'adresse&hellip;</a>
+                <a class="button danger-quiet" href="{% url 'administration:teacher_outlook_revoke' pk=teacher.pk %}">Désactiver l'adresse&hellip;</a>
+              </div>
+            {% else %}
+              <p>Ce professeur n'a pas d'adresse d'abonnement. Il peut la créer lui-même («&nbsp;Mon compte&nbsp;», «&nbsp;Lien avec Outlook&nbsp;»), ou vous pouvez la créer ici et la lui transmettre.</p>
+              <form method="post" action="{% url 'administration:teacher_outlook' pk=teacher.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="creer">
+                <div class="button-row"><button class="button secondary" type="submit">Créer son adresse d'abonnement</button></div>
+              </form>
+            {% endif %}
+          {% endif %}
+          {% if outlook.invitations_enabled %}
+            <p>{% if outlook.receives_invitations %}Invitations&nbsp;: une invitation est jointe à chaque e-mail qui lui annonce un nouveau rendez-vous, un déplacement ou une annulation.{% else %}Invitations&nbsp;: ce professeur n'en reçoit pas, car il ne reçoit pas d'e-mail à chaque événement (section «&nbsp;Notifications&nbsp;» ci-dessus).{% endif %}</p>
+          {% endif %}
+          <p><a href="{% url 'staff:outlook_help' %}">Aide pas à pas pour le professeur</a></p>
+        </section>
+      {% endif %}
+
       <section class="panel panel-padded" aria-labelledby="teacher-links-title">
         <h2 id="teacher-links-title">Rendez-vous et comptes associés</h2>
         <dl class="detail-list">

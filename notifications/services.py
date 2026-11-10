@@ -56,7 +56,7 @@ from core.models import (
     UsedChallenge,
 )
 from core.security import log_event
-from core.services import blocklist, mail, priority, tokens
+from core.services import blocklist, mail, outlook, priority, tokens
 from core.services.booking import (
     Actor,
     cancel_before_erasure,
@@ -442,13 +442,14 @@ def _claim_batch(size, now):
                 email.last_error = reason
                 # Jamais envoyé : son texte (données personnelles, lien personnel) n'a plus à être gardé.
                 email.body_text = mail.CANCELLED_BODY
+                email.calendar_text = ""
                 cancelled.append(email)
             else:
                 email.attempts += 1
                 email.next_attempt_at = now + CLAIM_DELAY
                 to_send.append(email)
         OutboundEmail.objects.bulk_update(to_send, ["attempts", "next_attempt_at"])
-        OutboundEmail.objects.bulk_update(cancelled, ["status", "last_error", "body_text"])
+        OutboundEmail.objects.bulk_update(cancelled, ["status", "last_error", "body_text", "calendar_text"])
     return to_send, cancelled
 
 
@@ -466,15 +467,7 @@ def _send_batch(emails, report, now):
     try:
         for email in emails:
             try:
-                message = EmailMessage(
-                    subject=email.subject,
-                    body=email.body_text,
-                    from_email=settings.DEFAULT_FROM_EMAIL,
-                    to=[email.to_address],
-                    # Indique aux robots de réponse automatique (absence du bureau…) de ne pas répondre.
-                    headers={"Auto-Submitted": "auto-generated"},
-                    connection=smtp,
-                )
+                message = _message_of(email, smtp)
                 if message.send() != 1:
                     raise RuntimeError("Le serveur de messagerie n'a accepté aucun message.")
             except Exception as exc:  # idem : l'échec d'un message ne doit jamais arrêter le lot
@@ -484,12 +477,32 @@ def _send_batch(emails, report, now):
                 # Le texte contient des données personnelles et parfois un lien secret (lien personnel,
                 # invitation, réinitialisation) : une fois le message parti, on ne le garde plus.
                 OutboundEmail.objects.filter(pk=email.pk).update(
-                    status=OutboundEmail.Status.SENT, sent_at=_now(now), last_error="", body_text=SENT_BODY
+                    status=OutboundEmail.Status.SENT,
+                    sent_at=_now(now),
+                    last_error="",
+                    body_text=SENT_BODY,
+                    calendar_text="",
                 )
                 report.sent += 1
     finally:
         _close_quietly(smtp)
     return True
+
+
+def _message_of(email, smtp):
+    """Message à envoyer : texte seul, ou texte et invitation d'agenda (lien avec Outlook, core/services/outlook.py)."""
+    options = {
+        "subject": email.subject,
+        "body": email.body_text,
+        "from_email": settings.DEFAULT_FROM_EMAIL,
+        "to": [email.to_address],
+        # Indique aux robots de réponse automatique (absence du bureau…) de ne pas répondre.
+        "headers": {"Auto-Submitted": "auto-generated"},
+        "connection": smtp,
+    }
+    if email.calendar_text:
+        return outlook.InvitationEmail(calendar_text=email.calendar_text, **options)
+    return EmailMessage(**options)
 
 
 def _close_quietly(smtp):

@@ -1239,6 +1239,14 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "",
             ["embed_allowed_origins"],
         ),
+        # Lien avec Outlook (core/services/outlook.py) : deux moyens activés séparément, désactivés par défaut.
+        (
+            "outlook",
+            "Lien avec Outlook",
+            "Les rendez-vous de chaque professeur peuvent apparaître dans son agenda Outlook. Rien n'est envoyé "
+            "d'Outlook vers ce site : un rendez-vous se déplace ou s'annule toujours ici.",
+            ["outlook_feed_enabled", "outlook_invitations_enabled", "outlook_student_names"],
+        ),
     ]
 
     class Meta:
@@ -1270,6 +1278,9 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "accessibility_schema_url",
             "accessibility_plan_url",
             "priority_replace_hours",
+            "outlook_feed_enabled",
+            "outlook_invitations_enabled",
+            "outlook_student_names",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1281,6 +1292,9 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "notification_domains": "Domaines autorisés pour les adresses de notification des professeurs",
             "dpo_contact": "Contact du délégué à la protection des données",
             "accessibility_results": "Résultats de l'audit et contenus non accessibles",
+            "outlook_feed_enabled": "Abonnement d'agenda",
+            "outlook_invitations_enabled": "Invitations jointes aux e-mails des professeurs",
+            "outlook_student_names": "Nom de l'élève dans Outlook",
         }
         help_texts = {
             "organization_name": "Par exemple «\u00a0Conservatoire de Montluçon\u00a0».",
@@ -1314,6 +1328,22 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "accessibility_results": (
                 "Après un audit : taux de conformité, liste des contenus non accessibles et dérogations. Séparez les "
                 "paragraphes par une ligne vide. Laissé vide, la page indique qu'aucun audit n'a encore été fait."
+            ),
+            "outlook_feed_enabled": (
+                "Chaque professeur peut obtenir une adresse secrète à ajouter dans Outlook (« Ajouter un "
+                "calendrier », « À partir d'Internet ») : Outlook y lit ses rendez-vous de lui-même, "
+                "environ toutes les heures. Décoché, toutes ces adresses cessent aussitôt de fonctionner (elles "
+                "reprennent si vous cochez de nouveau la case)."
+            ),
+            "outlook_invitations_enabled": (
+                "Une invitation est jointe à l'e-mail que le professeur reçoit pour un nouveau rendez-vous, un "
+                "déplacement ou une annulation : Outlook place le rendez-vous dans son agenda, le met à jour ou le "
+                "retire. Seuls les professeurs qui reçoivent un e-mail à chaque événement sont concernés."
+            ),
+            "outlook_student_names": (
+                "Décoché, Outlook affiche seulement « Rendez-vous – instrument » et l'heure. Coché, il "
+                "affiche aussi le prénom et le nom de l'élève. Jamais l'adresse e-mail ni le téléphone de la "
+                "famille."
             ),
         }
         widgets = {

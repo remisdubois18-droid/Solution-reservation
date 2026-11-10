@@ -43,10 +43,12 @@ from core.francais import de
 from core.models import (
     Booking,
     OutboundEmail,
+    SiteSettings,
     StaffUser,
     Teacher,
 )
 from core.services import mail as mail_service
+from core.services import outlook
 
 # ---------------------------------------------------------------------------
 # Professeurs
@@ -183,7 +185,119 @@ def teacher_edit(request, pk):
         + "?"
         + urlencode({"role": Role.PROFESSOR, "teacher": teacher.pk, "nom": teacher.display_name}),
         notification_block=notification_block(teacher),
+        outlook=outlook_block(teacher),
         **teacher_usage(teacher),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Lien avec Outlook d'un professeur (core/services/outlook.py)
+# ---------------------------------------------------------------------------
+
+
+def outlook_block(teacher):
+    """Ce que la fiche montre du lien avec Outlook de ce professeur (None si le lien n'est pas activé).
+
+    L'administrateur voit l'adresse d'abonnement (il peut la transmettre au professeur), la crée, la change ou la
+    désactive. Les invitations n'ont rien à régler ici : elles suivent les notifications du professeur.
+    """
+    site = SiteSettings.load()
+    if not outlook.any_enabled(site):
+        return None
+    feed = outlook.feed_of(teacher)
+    return {
+        "feed_enabled": outlook.feed_enabled(site),
+        "invitations_enabled": outlook.invitations_enabled(site),
+        "feed": feed,
+        "feed_url": outlook.feed_url(feed) if feed is not None else "",
+        "receives_invitations": teacher.notify_each_event and bool(mail_service.teacher_address(teacher, site)),
+    }
+
+
+@administrator_required
+@require_POST
+def teacher_outlook(request, pk):
+    """Créer l'adresse d'abonnement d'un professeur (« creer »), ou choisir d'y ajouter ses créneaux personnels."""
+    teacher = get_object_or_404(Teacher, pk=pk)
+    back = reverse("administration:teacher_edit", kwargs={"pk": pk}) + "#lien-outlook"
+    feed = outlook.feed_of(teacher)
+    if request.POST.get("action") == "personnels":
+        include = request.POST.get("include_personal") == "on"
+        if feed is None:
+            messages.error(request, "Créez d'abord l'adresse d'abonnement.")
+        elif feed.include_personal != include:
+            feed.include_personal = include
+            feed.save(update_fields=["include_personal"])
+            log(request, "outlook_feed_updated", teacher=teacher.pk, include_personal=include)
+            messages.success(request, "Le contenu de l'abonnement est enregistré.")
+        else:
+            messages.info(request, "Aucune modification à enregistrer.")
+        return redirect(back)
+    if not outlook.feed_enabled():
+        messages.error(request, "L'abonnement d'agenda n'est pas activé (Paramètres, « Lien avec Outlook »).")
+    elif feed is not None:
+        messages.info(request, "Ce professeur a déjà une adresse d'abonnement.")
+    else:
+        outlook.issue_feed(teacher)
+        log(request, "outlook_feed_created", teacher=teacher.pk)
+        messages.success(request, f"L'adresse d'abonnement {de(teacher.display_name)} est prête.")
+    return redirect(back)
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def teacher_outlook_renew(request, pk):
+    return teacher_outlook_confirmed(request, pk, renew=True)
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def teacher_outlook_revoke(request, pk):
+    return teacher_outlook_confirmed(request, pk, renew=False)
+
+
+def teacher_outlook_confirmed(request, pk, renew):
+    """Changer (nouvelle adresse) ou désactiver l'adresse d'abonnement : confirmation (GET), puis action (POST)."""
+    teacher = get_object_or_404(Teacher, pk=pk)
+    back = reverse("administration:teacher_edit", kwargs={"pk": pk}) + "#lien-outlook"
+    if request.method == "POST":
+        if outlook.feed_of(teacher) is None:
+            # Adresse désactivée entre-temps (par le professeur ou un autre administrateur) : rien à changer.
+            messages.info(request, "Ce professeur n'a pas d'adresse d'abonnement.")
+            return redirect(back)
+        if renew:
+            if not outlook.feed_enabled():
+                messages.error(request, "L'abonnement d'agenda n'est pas activé (Paramètres, « Lien avec Outlook »).")
+                return redirect(back)
+            outlook.issue_feed(teacher)
+            log(request, "outlook_feed_renewed", teacher=teacher.pk)
+            messages.success(
+                request,
+                "La nouvelle adresse est prête. Transmettez-la au professeur : il remplace l'ancien calendrier dans "
+                "Outlook.",
+            )
+        else:
+            outlook.revoke_feed(teacher)
+            log(request, "outlook_feed_revoked", teacher=teacher.pk)
+            messages.success(request, f"L'adresse d'abonnement {de(teacher.display_name)} est désactivée.")
+        return redirect(back)
+    if renew:
+        return confirmation_page(
+            request,
+            f"Changer l'adresse d'abonnement {de(teacher.display_name)}",
+            "L'adresse actuelle cessera aussitôt de fonctionner : le calendrier déjà ajouté dans Outlook ne se mettra "
+            "plus à jour. Le professeur devra ajouter la nouvelle adresse.",
+            "Changer l'adresse",
+            back,
+        )
+    return confirmation_page(
+        request,
+        f"Désactiver l'adresse d'abonnement {de(teacher.display_name)}",
+        "L'adresse cessera aussitôt de fonctionner : le calendrier ajouté dans Outlook ne se mettra plus à jour. "
+        "Une nouvelle adresse pourra être créée plus tard.",
+        "Désactiver l'adresse",
+        back,
+        danger=True,
     )
 
 

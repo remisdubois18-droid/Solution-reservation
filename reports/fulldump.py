@@ -238,6 +238,10 @@ SETTINGS_FIELDS = [
     # Créneaux prioritaires : délai de remplacement proposé par défaut.
     "priority_replace_hours",
     "updated_at",
+    # Lien avec Outlook (abonnement d'agenda, invitations, nom de l'élève).
+    "outlook_feed_enabled",
+    "outlook_invitations_enabled",
+    "outlook_student_names",
 ]
 
 # Fichiers CSV : (nom du fichier, clé dans le JSON, intitulés). Les « settings » sont traités à part.

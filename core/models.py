@@ -822,6 +822,10 @@ class OutboundEmail(models.Model):
     to_address = models.EmailField(max_length=254)
     subject = models.CharField(max_length=250)
     body_text = models.TextField()
+    # Invitation d'agenda (texte iCalendar, core/services/outlook.py) jointe à l'e-mail d'un professeur quand le
+    # réglage « invitations » du lien avec Outlook est activé ; vide sinon. Elle cite l'horaire et parfois le nom de
+    # l'élève : effacée en même temps que le texte du message (envoi, annulation : core.services.mail.cancel).
+    calendar_text = models.TextField(blank=True, default="", db_default="")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     attempts = models.PositiveSmallIntegerField(default=0)
     next_attempt_at = models.DateTimeField(default=timezone.now)
@@ -992,6 +996,7 @@ class SiteSettings(models.Model):
         db_default=48,
         validators=[MinValueValidator(1), MaxValueValidator(720)],
     )
+
     # Déclaration d'accessibilité (loi n° 2005-102, article 47 ; décret n° 2019-768) : état de conformité au RGAA,
     # affiché sur la page « Accessibilité » et dans le pied de chaque page. Sans audit, l'état est « non conforme ».
     # Modifiable par l'administrateur après un audit, sans développeur.
@@ -1021,6 +1026,15 @@ class SiteSettings(models.Model):
     accessibility_plan_url = models.URLField(
         "adresse du plan d'action de l'année", max_length=500, blank=True, default="", db_default=""
     )
+    # Lien avec Outlook (core/services/outlook.py), dans un seul sens (Rendevo vers Outlook). Désactivé par défaut,
+    # chaque partie séparément : l'abonnement d'agenda (adresse secrète de chaque professeur ; désactivé, toutes les
+    # adresses répondent « introuvable » aussitôt, sans être effacées) et les invitations jointes aux e-mails des
+    # professeurs. Le nom de l'élève n'y figure que si l'administrateur le choisit (sinon l'instrument et l'heure).
+    outlook_feed_enabled = models.BooleanField("abonnement d'agenda pour Outlook", default=False, db_default=False)
+    outlook_invitations_enabled = models.BooleanField(
+        "invitations jointes aux e-mails des professeurs", default=False, db_default=False
+    )
+    outlook_student_names = models.BooleanField("nom de l'élève dans Outlook", default=False, db_default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -1205,7 +1219,9 @@ class AgendaDisplay(models.Model):
         verbose_name_plural = "affichages de l'agenda des agents"
         constraints = [
             models.CheckConstraint(
-                condition=Q(start_hour__lte=23) & Q(end_hour__gte=1) & Q(end_hour__lte=24)
+                condition=Q(start_hour__lte=23)
+                & Q(end_hour__gte=1)
+                & Q(end_hour__lte=24)
                 & Q(end_hour__gt=F("start_hour")),
                 name="agenda_display_hours",
             ),
@@ -1357,6 +1373,29 @@ class AgendaReminder(models.Model):
                 name="agenda_reminder_exception_once",
             ),
         ]
+
+
+class CalendarFeed(models.Model):
+    """Abonnement d'agenda d'un professeur pour Outlook (adresse secrète, core/services/outlook.py).
+
+    Une seule adresse par professeur. Comme pour les liens personnels des familles, le jeton n'est pas stocké : il
+    est recalculé (HMAC) depuis le sel et une clé du serveur, pour que le professeur puisse revoir son adresse ; la
+    base garde son empreinte, qui sert à le retrouver. « Changer d'adresse » tire un nouveau sel (l'ancienne adresse
+    ne répond plus) ; « Désactiver » supprime la ligne. `last_used_at` (à l'heure près) montre au professeur que son
+    agenda lit bien l'adresse. Supprimé avec le professeur.
+    """
+
+    teacher = models.OneToOneField(Teacher, on_delete=models.CASCADE, related_name="calendar_feed")
+    salt = models.CharField(max_length=32)
+    token_hash = models.CharField(max_length=64, unique=True)
+    # Créneaux personnels de l'agenda ajoutés aux rendez-vous (titre seulement), si le professeur le choisit.
+    include_personal = models.BooleanField("créneaux personnels compris", default=False, db_default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "abonnement d'agenda"
+        verbose_name_plural = "abonnements d'agenda"
 
 
 # ---------------------------------------------------------------------------

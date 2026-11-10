@@ -667,6 +667,31 @@ Un rendez-vous déplacé puis remis à son horaire vous vaut « Rendez-vous main
 recevez pas d'e-mail pour ce que vous faites vous-même. Quand une famille demande l'effacement de ses données, ses
 rendez-vous à venir sont annulés et vous en êtes prévenu, sans le nom de l'élève.
 
+### Vos rendez-vous dans Outlook
+
+Si l'administrateur l'a activé, vos rendez-vous peuvent apparaître dans votre agenda Outlook. Rendevo envoie vers
+Outlook, jamais l'inverse : un rendez-vous se déplace et s'annule toujours dans Rendevo (la famille ne saurait rien
+d'un changement fait dans Outlook). Menu **« Mon compte » → « Lien avec Outlook »** ; la page **« Comment faire dans
+Outlook, pas à pas »** détaille chaque clic. Deux moyens, choisissez-en **un seul** (avec les deux, chaque rendez-vous
+apparaîtrait deux fois) :
+
+- **L'abonnement d'agenda (conseillé)**. Cliquez sur « Créer mon adresse d'abonnement », puis « Copier l'adresse ».
+  Dans Outlook : **Calendrier → Accueil → Ouvrir le calendrier (ou Ajouter un calendrier) → À partir d'Internet**,
+  collez l'adresse, **OK**, puis **Oui**. Le calendrier s'ajoute sous « Autres calendriers » ; Outlook le relit de
+  lui-même, environ toutes les heures (Envoi/réception → Envoyer/Recevoir tout pour voir tout de suite). Il suit tous
+  les changements, même ceux que vous faites vous-même ; un rendez-vous annulé disparaît. Case « Ajouter aussi mes
+  créneaux personnels » : leur titre, leur catégorie et leur horaire, jamais leur note. **Gardez l'adresse pour
+  vous** : toute personne qui la connaît voit vos rendez-vous. Donnée par erreur : « Changer d'adresse », puis
+  remplacez le calendrier dans Outlook. Pour arrêter : « Désactiver l'adresse ».
+- **Les invitations jointes aux e-mails**. Si vous recevez un e-mail à chaque événement (« Mes notifications »), une
+  invitation y est jointe : Outlook place le rendez-vous dans votre propre agenda (cliquez sur **Accepter**, puis
+  **Ne pas envoyer de réponse**), met à jour son horaire s'il est déplacé, et le retire s'il est annulé (**Supprimer
+  du calendrier**). Vous ne recevez pas d'e-mail pour ce que vous faites vous-même : dans ce cas, modifiez aussi
+  Outlook, ou préférez l'abonnement.
+
+Outlook affiche « Rendez-vous – instrument » et l'heure ; le prénom et le nom de l'élève seulement si l'administrateur
+l'a choisi. Jamais l'adresse e-mail ni le téléphone de la famille.
+
 ## 10. Les rapports
 
 Menu **« Rapports »** : rendez-vous par période, professeur, instrument ; taux de présence ; annulations.

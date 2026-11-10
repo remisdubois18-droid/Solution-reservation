@@ -1,9 +1,10 @@
 """Filtre de journalisation : masque les jetons secrets présents dans les adresses.
 
 Les adresses /rendez-vous/<jeton>/, /gestion/invitation/<uid>/<jeton>/,
-/gestion/reinitialisation/<uid>/<jeton>/ et /gestion/connexion-annuaire/activation/<uid>/<jeton>/
+/gestion/reinitialisation/<uid>/<jeton>/, /gestion/connexion-annuaire/activation/<uid>/<jeton>/
 (activation d'un compte de l'annuaire : avec le mot de passe de domaine, ce lien permet d'enregistrer
-un téléphone) donnent un pouvoir sur un rendez-vous ou un compte : on ne les écrit jamais telles
+un téléphone) et /calendrier/<jeton>.ics (abonnement d'agenda d'un professeur pour Outlook : ses rendez-vous)
+donnent un pouvoir sur un rendez-vous, un compte ou un agenda : on ne les écrit jamais telles
 quelles dans les journaux. Toute nouvelle adresse à jeton doit être ajoutée ici ET dans la table
 $resco_uri_masque de deploy/nginx/resco-http.inc (core/tests/test_masquage_jetons.py le vérifie).
 """
@@ -20,6 +21,8 @@ _PATTERNS = [
         ),
         r"\1***",
     ),
+    # Abonnement d'agenda d'un professeur pour Outlook (/calendrier/<jeton>.ics) : le jeton donne ses rendez-vous.
+    (re.compile(r"(/calendrier/)[A-Za-z0-9_\-]{20,}(?:\.ics)?"), r"\1***"),
     # Retour du fournisseur d'identité : le code d'autorisation et le « state » sont dans les paramètres.
     (re.compile(r"(/gestion/connexion-oidc/retour)\?\S*"), r"\1?***"),
     # Page « merci » de la version intégrable : jeton signé de la réservation (?r=…, 10 minutes), qui donne aussi

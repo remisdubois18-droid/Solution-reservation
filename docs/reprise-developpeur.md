@@ -37,11 +37,11 @@ fonctionne sans JavaScript (amélioration progressive).
 | Module | Rôle | Fichiers à connaître |
 |---|---|---|
 | `resco/` | Configuration : `settings.py` (tout vient de variables d'environnement `RESCO_*`), `urls.py`, `wsgi.py` | `settings.py` |
-| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) ; `forms.py` (`AccessibleFormMixin` : seule copie de l'outil qui relie chaque champ à son aide et à son erreur, utilisé par l'administration, les rapports et `accounts.forms.AccessibleForm`) ; `services/booking_common.py` (`Actor`, `record_event`, `lock_booking`, `queue_family_email`, `BookingError`, partagés par `booking.py` et `confirmation.py` sans boucle d'imports ; toujours importables depuis `core.services.booking`, `_lock` et `_family_email` compris) ; version 0.5.0 : `instruments.py` (liste de départ, comparaison des libellés), `services/priority.py` (créneaux prioritaires), `services/personal.py` (créneaux personnels de l'agenda), modèles `PersonalSlot` et `AgendaDisplay` (affichage de l'agenda propre à chaque agent), `teacher_colors.case_colors` (couleurs lisibles) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/priority.py`, `services/personal.py`, `services/openings.py`, `services/series.py`, `instruments.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py`, `forms.py`, `services/booking_common.py` |
+| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `icalendar.py` et `services/outlook.py` (lien avec Outlook, version 0.6.0) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) ; `forms.py` (`AccessibleFormMixin` : seule copie de l'outil qui relie chaque champ à son aide et à son erreur, utilisé par l'administration, les rapports et `accounts.forms.AccessibleForm`) ; `services/booking_common.py` (`Actor`, `record_event`, `lock_booking`, `queue_family_email`, `BookingError`, partagés par `booking.py` et `confirmation.py` sans boucle d'imports ; toujours importables depuis `core.services.booking`, `_lock` et `_family_email` compris) ; version 0.5.0 : `instruments.py` (liste de départ, comparaison des libellés), `services/priority.py` (créneaux prioritaires), `services/personal.py` (créneaux personnels de l'agenda), modèles `PersonalSlot` et `AgendaDisplay` (affichage de l'agenda propre à chaque agent), `teacher_colors.case_colors` (couleurs lisibles) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/priority.py`, `services/personal.py`, `services/openings.py`, `services/series.py`, `instruments.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py`, `forms.py`, `services/booking_common.py` |
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) ; « Choisir un autre créneau » après un remplacement par un élève prioritaire (EF-28) | `views.py`, `display.py`, `views_confirmation.py`, `views_priority.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
-| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py`, `categories.py`, `agenda_moves.py` |
+| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels, lien avec Outlook | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py`, `categories.py`, `agenda_moves.py`, `outlook.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`), `views_accounts_delete.py` (suppression définitive d'un compte, `user_delete`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
@@ -651,6 +651,53 @@ semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au
   jours, ouverture prioritaire et dates limites, séries des créneaux personnels et des ouvertures, attributs de la
   grille ; concurrence réelle : deux glissements vers la même heure, un seul aboutit).
 
+### Lien avec Outlook : abonnement d'agenda et invitations (version 0.6.0)
+
+Demande du propriétaire : la collectivité a Exchange 2013 sur site ; Rendevo envoie les rendez-vous d'un professeur
+vers Outlook, **dans un seul sens**, sans bibliothèque ni accès à Exchange. Deux moyens, activés séparément dans les
+Paramètres (rubrique « Lien avec Outlook », groupe `outlook` de `SiteSettingsForm`), **désactivés par défaut**.
+
+- **Données** (migration `core.0024_lien_outlook`, réversible) : `SiteSettings.outlook_feed_enabled`,
+  `outlook_invitations_enabled`, `outlook_student_names` (dans `reports.fulldump.SETTINGS_FIELDS` et `FIELD_LABELS`
+  du journal) ; `CalendarFeed` (un par professeur, `OneToOneField` : sel, empreinte du jeton, `include_personal`,
+  `created_at`, `last_used_at` à l'heure près) ; `OutboundEmail.calendar_text` (invitation jointe, vide le plus
+  souvent).
+- **Écriture iCalendar** : `core/icalendar.py` (RFC 5545, fonctions pures) : échappement des textes, repli à 75 octets
+  sans couper un caractère UTF-8, CRLF, heures en **UTC** (« …Z » : pas de VTIMEZONE, changement d'heure juste par
+  construction). `core/services/outlook.py` choisit le contenu : `booking_event` (UID
+  `rendez-vous-<rendez-vous>-<professeur>@<site>`, stable ; SEQUENCE = `Booking.version`), `personal_event` (titre et
+  catégorie, **jamais la note**, TRANSPARENT si le créneau ne bloque pas), `feed_text` (rendez-vous à venir et des
+  `FEED_PAST_DAYS` = 30 derniers jours, ni annulés, ni demandes prioritaires, ni anonymisés ; réservation en attente
+  TENTATIVE ; DTSTAMP = `updated_at` : texte identique d'une lecture à l'autre, d'où l'ETag), `invitation_text`
+  (METHOD REQUEST ou CANCEL selon `EVENT_METHODS`, ORGANIZER = `DEFAULT_FROM_EMAIL`, ATTENDEE = adresse de
+  notification, `RSVP=FALSE`). Nom de l'élève seulement si `outlook_student_names` ; jamais e-mail, téléphone ni
+  référence.
+- **Abonnement** : adresse publique `/calendrier/<jeton>.ics` (nom `calendar_feed`, `core/views_outlook.py`, GET/HEAD).
+  Jeton de 256 bits recalculé par HMAC (`RESCO_LINK_KEY` ou `SECRET_KEY`, préfixe propre) depuis le sel : le
+  professeur revoit son adresse, la base seule ne la donne pas. 404 identique (jeton inconnu, adresse désactivée,
+  réglage décoché, professeur parti : `mail.teacher_has_left`) ; limites `IP_LIMIT` (600/h) et `FEED_LIMIT` (120/h),
+  premier refus noté (`calendar_feed_rate_limited`) ; `Cache-Control: private, max-age=900`, ETag/304. Le jeton est
+  masqué par `core/logging.py` et `$resco_uri_masque` ; emplacement nginx `^/calendrier/` (journal d'erreurs « crit »,
+  `Referrer-Policy: strict-origin`) ; nouvelles empreintes dans `deploy/nginx/modeles-livres.sha256`.
+- **Invitations** : `mail.notify_teacher` prépare `calendar_text` (réglage lu à la mise en file) et le passe à
+  `enqueue` ; `previous_span` (début, fin d'avant) pour l'annulation jointe à « moved_out » (`move_booking`). Un
+  déplacement « sans prévenir la famille » prévient le professeur : l'invitation mise à jour part. Aucun e-mail en
+  plus : un professeur auteur de l'action, ou sans « e-mail à chaque événement », n'en reçoit pas (les guides
+  conseillent alors l'abonnement). L'annulation en masse et l'effacement (un seul récapitulatif) n'ont pas
+  d'invitation. Envoi : `notifications.services._message_of` → `outlook.InvitationEmail` (multipart/mixed :
+  multipart/alternative texte + `text/calendar; method=…` en base64, puis `invitation.ics` en `application/ics`).
+  `calendar_text` est effacé avec le texte (`mail.cancel`, envoi, `_claim_batch`) : **toute nouvelle façon d'effacer
+  `body_text` doit aussi vider `calendar_text`**.
+- **Pages** : `staff/outlook.py` — « Lien avec Outlook » (`staff:outlook`, menu « Mon compte » pour un compte rattaché à
+  un professeur quand un moyen est activé ; ouverte au professeur lui-même seulement, `mail.represents`),
+  `staff:outlook_renew` / `staff:outlook_revoke` (confirmation GET, action POST), aide pas à pas `staff:outlook_help`
+  (tous les agents). Fiche du professeur : section « Lien avec Outlook » (`administration.views_teachers.outlook_block`,
+  `teacher_outlook` en POST, `teacher_outlook_renew` / `_revoke` avec `confirmation_page`). Journal :
+  `outlook_feed_created`, `_renewed`, `_revoked`, `_updated` (`include_personal`), jamais l'adresse.
+- **Tests** : `core/tests/test_lien_outlook.py` (écriture, abonnement, adresse, invitations, forme MIME) avec un
+  validateur strict écrit pour eux (`core/tests/ical_validator.py`) ; `staff/tests/test_lien_outlook_pages.py`
+  (pages, droits par rôle, CSRF, fiche, Paramètres, aucune trace interne).
+
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
 Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître avant de toucher à la connexion :
@@ -843,7 +890,9 @@ Les gabarits communs et les autres modules s'appuient sur : `public:home`, `pers
 `staff:agenda_actions`, `staff:personal_slot_add` / `_detail` / `_edit` / `_delete`, `staff:agenda_display` (aussi
 dans le menu « Mon compte », `resco/_account_links.html`), `staff:agenda_display_css` (feuille chargée par l'agenda),
 `administration:availability_open_add` / `_open_add_choose` / `_open_edit` / `_open_delete`,
-`administration:availability_closure_add` / `_closure_delete` / `_closure_reopen` ; côté familles, `personal:choose`
+`administration:availability_closure_add` / `_closure_delete` / `_closure_reopen`. Depuis la version 0.6.0 :
+`calendar_feed` (adresse d'abonnement déjà copiée dans les agendas Outlook : ne jamais changer son chemin
+`/calendrier/<jeton>.ics`), `staff:outlook_help` (liée depuis les Paramètres et la fiche du professeur) ; côté familles, `personal:choose`
 (« Choisir un autre créneau » après un remplacement, depuis la page du lien personnel). Les espaces de noms `public` et `embed` pointent vers les **mêmes** `urls` (`public/urls.py`) :
 écrivez des vues et gabarits qui fonctionnent dans les deux, avec `{% url %}` (jamais de chemin en dur).
 
@@ -1009,7 +1058,7 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 - **Réglages de la page « Paramètres »** (`SiteSettings`) : tout nouveau réglage va aussi dans
   `reports/fulldump.SETTINGS_FIELDS` (export complet ; `core/tests/test_integration_efg.py` le vérifie). Derniers
   ajoutés : `notification_domains`, `dpo_contact`, `accessibility_*` (déclaration d'accessibilité),
-  `blocklist_retention_months`.
+  `blocklist_retention_months`, `outlook_*` (lien avec Outlook).
 
 **Sécurité** (données de mineurs, service exposé sur Internet)
 - **CSRF** sur tout `POST` ; **aucune modification de données en `GET`**.

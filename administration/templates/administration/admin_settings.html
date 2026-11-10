@@ -22,6 +22,9 @@
             <p>Les e-mails aux professeurs citent le nom des élèves. Si vous voulez qu'ils ne partent que vers la messagerie de la collectivité, indiquez son domaine dans le champ ci-dessus.</p>
           </div>
         {% endif %}
+        {% if group.id == "outlook" %}
+          <p class="form-note">Les adresses d'abonnement se créent depuis la fiche de chaque professeur (page Professeurs), ou par le professeur lui-même («&nbsp;Mon compte&nbsp;», «&nbsp;Lien avec Outlook&nbsp;»). <a href="{% url 'staff:outlook_help' %}">Aide pas à pas pour les professeurs</a>.</p>
+        {% endif %}
         {% if group.id == "integration" %}
           <p class="form-note">Pour obtenir le code à coller dans l'autre site, ouvrez la page <a href="{% url 'administration:embed' %}">Intégration</a>.</p>
         {% endif %}

@@ -37,7 +37,7 @@ from django.template import engines
 
 from core import timeutils
 from core.models import BookingEvent, OutboundEmail, SiteSettings, StaffUser
-from core.services import priority
+from core.services import outlook, priority
 
 # Texte qui remplace celui d'un message parti (notifications.services.SENT_BODY garde son ancien nom).
 ERASED_BODY = "[Contenu effacé après envoi : protection des données personnelles]\n"
@@ -230,8 +230,11 @@ def booking_context(booking, **extra):
     return context
 
 
-def enqueue(kind, to_address, context, dedupe_key, booking=None):
-    """Prépare un e-mail à partir des gabarits emails/<kind>.subject.txt et emails/<kind>.txt."""
+def enqueue(kind, to_address, context, dedupe_key, booking=None, calendar_text=""):
+    """Prépare un e-mail à partir des gabarits emails/<kind>.subject.txt et emails/<kind>.txt.
+
+    `calendar_text` : invitation d'agenda à joindre (core/services/outlook.py), vide le plus souvent.
+    """
     if not to_address:
         return None
     engine = engines["text"]
@@ -246,6 +249,7 @@ def enqueue(kind, to_address, context, dedupe_key, booking=None):
             "to_address": to_address,
             "subject": subject[:250],
             "body_text": body,
+            "calendar_text": calendar_text,
             "booking": booking,
         },
     )
@@ -258,7 +262,8 @@ def cancel(queryset, reason=None):
     L'appelant choisit les états visés (en attente seulement, ou en attente et en échec : `cancel_unsent`). Un
     message en cours d'envoi à cet instant part quand même (son texte est déjà lu) : il est alors noté « envoyé ».
     """
-    values = {"status": OutboundEmail.Status.CANCELLED, "body_text": CANCELLED_BODY}
+    # L'invitation d'agenda jointe (horaire, parfois nom de l'élève) part avec le texte.
+    values = {"status": OutboundEmail.Status.CANCELLED, "body_text": CANCELLED_BODY, "calendar_text": ""}
     if reason is not None:
         values["last_error"] = reason[:500]
     return queryset.update(**values)
@@ -445,6 +450,12 @@ def _same_person(account, teacher):
     return bool(address) and (getattr(account, "email", "") or "").strip().lower() == address
 
 
+def represents(account, teacher):
+    """Vrai si ce compte est celui du professeur lui-même (voir `_same_person`) : par exemple pour régler son lien
+    avec Outlook depuis « Mon compte »."""
+    return _same_person(account, teacher)
+
+
 def is_author(actor, teacher):
     """Vrai si l'action vient du professeur lui-même : il n'est pas prévenu de ce qu'il fait.
 
@@ -456,12 +467,15 @@ def is_author(actor, teacher):
     return actor is not None and getattr(actor, "is_active", True) and _same_person(actor, teacher)
 
 
-def notify_teacher(booking, event, actor=None, extra=None, teacher=None):
+def notify_teacher(booking, event, actor=None, extra=None, teacher=None, previous_span=None):
     """Prévient un professeur d'un événement, s'il l'a demandé et s'il n'en est pas l'auteur.
 
     `teacher` : le professeur à prévenir (par défaut celui du rendez-vous) ; un déplacement vers un autre professeur
     prévient aussi celui qui perd le rendez-vous (événement « moved_out »). L'identifiant du professeur entre dans la
     clé : les deux messages d'un même déplacement ne se confondent pas.
+    Lien avec Outlook activé (invitations) : l'invitation d'agenda est jointe (core/services/outlook.py) ;
+    `previous_span` (début, fin) : horaire que le professeur connaissait, pour l'annulation jointe à « moved_out ».
+    Un déplacement fait « sans prévenir la famille » prévient quand même le professeur : l'invitation mise à jour part.
     """
     teacher = teacher or booking.teacher
     if is_author(actor, teacher):
@@ -497,10 +511,12 @@ def notify_teacher(booking, event, actor=None, extra=None, teacher=None):
     elif event == "moved_out" and _unsent_announcement(booking, teacher, address):
         # L'annonce de ce rendez-vous ne lui est pas encore parvenue : l'avis de retrait le dit.
         extra["unannounced"] = True
-    context = booking_context(booking, event=event, **extra)
+    calendar_text = outlook.invitation_text(booking, teacher, event, address, previous_span=previous_span)
+    invitation = outlook.invitation_method(calendar_text)
+    context = booking_context(booking, event=event, calendar_invitation=invitation, **extra)
     context["teacher"] = teacher
     key = f"teacher:{event}:{booking.pk}:{teacher.pk}:v{booking.version}"
-    email = enqueue(TEACHER_EVENT_KIND, address, context, key, booking=booking)
+    email = enqueue(TEACHER_EVENT_KIND, address, context, key, booking=booking, calendar_text=calendar_text)
     supersede(email)
     return email
 

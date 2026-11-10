@@ -31,6 +31,8 @@ b5d170d8adad5b0425db86ba98e981998436df0130eee91e2701ae97744c03c2  maintenance.ht
 4cc0cc34c8d5d3c647d06226cef461c347a16ddddac26d48f93a0c73fab54338  resco-locations.inc  (0.4.0)
 3973193b42fcbcc6cc25c6b75227f0ce9738312d1415c18907ad3d74377c776a  maintenance.html  (0.4.0)
 cba9d680faa9b658e34364fbb2d5d217a9eede23d568b37b4bce59ae961430e8  resco-noms-inconnus.conf  (0.4.0)
+9420e433e363461ee29106a665c0583545bbabeb16ed4eb012b5a393e24e563d  resco-http.inc  (0.6.0)
+35dab2e27835d44815bbb4489570d9efc93365fc2bc9502c269910df4e23b2dd  resco-locations.inc  (0.6.0)
 02ec5cadf8861b5f7fa2f8ccb47a436c237640e2718027a37e33e39a997b2605  resco-locations.inc~sante-sans-reseaux  (2026-10-15)
 831f204fb6bcc1a374abe0f513fffc79779e8f914675553f07f53f19c7971ee1  resco-locations.inc~sante-sans-reseaux  (2026-10-16)
 23c000be72b8b0865edd6a9c5a919d76de7ccd21e79cc6d2c574eabe2e522224  resco-locations.inc~sante-sans-reseaux  (2026-10-17)
