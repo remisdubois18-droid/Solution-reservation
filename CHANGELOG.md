@@ -14,6 +14,99 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.6.0] - 2026-11-10
+
+> **Version de fonctionnalités, demandée par le conservatoire.** Des **catégories avec couleur** dans l'agenda ; un
+> agenda **« comme Outlook »** (glisser-déposer, étirer, copier-coller, répéter chaque semaine) ; des **rappels** dans
+> le navigateur ; un **lien avec Outlook** (abonnement d'agenda et invitations), désactivé tant que l'administrateur
+> ne l'active pas. Rien n'est retiré : les boutons et les pages habituels restent, et tout se fait encore au clavier
+> et sans JavaScript. Trois migrations, toutes réversibles (`0022` à `0024`, voir « Mise à jour »).
+
+### Ajouté
+
+- **Catégories et couleurs dans l'agenda**
+  - En ajoutant un créneau personnel, une ouverture ou un rendez-vous, on choisit une **catégorie**. « Libre » et
+    « Personnel » existent toujours ; chaque professeur crée les siennes pour son agenda (« Réunion », « Concert »…),
+    les agents qui gèrent cet agenda aussi, et l'administrateur crée des catégories **communes** à tous.
+  - Page **« Catégories »** (au-dessus de l'agenda) : créer, renommer, changer la couleur, supprimer. Un élément
+    d'une catégorie supprimée reprend sa catégorie de base : rien n'est perdu.
+  - La couleur d'une catégorie est la même pour tous ; **« Personnaliser mon agenda »** permet à chacun de la changer
+    pour lui seul. Un élément peut aussi avoir **sa propre couleur**. Le nom de la catégorie est toujours écrit dans
+    la case et dans la légende : la couleur n'est jamais le seul repère.
+  - Bouton **« Catégorie et rappel »** dans le détail d'un élément déjà enregistré.
+- **Agenda « comme Outlook »** (en plus des boutons, qui restent)
+  - **Glisser-déposer** un élément vers un autre jour ou une autre heure, et vers un autre professeur dans la vue
+    « Tous les professeurs ». Pour un **rendez-vous**, une fenêtre demande toujours confirmation (« Déplacer le
+    rendez-vous de Léa au jeudi 12 novembre à 14:00 ? »), avec la case **« Prévenir la famille »** cochée ; si l'on
+    change le jour, l'heure ou le professeur dans cette fenêtre, la question suit, et rien ne bouge sans avoir
+    confirmé la question affichée.
+  - **Étirer** un créneau personnel, une ouverture ou une fermeture en tirant le bas de sa case. La durée d'un
+    rendez-vous ne s'étire pas : c'est celle des créneaux du professeur.
+  - **Copier-coller** (Ctrl+C sur une case, Ctrl+V sur une heure), **clic droit** (« Déplacer… », « Dupliquer… »,
+    « Copier ») et pages **« Déplacer »** et **« Dupliquer »** pour le faire au clavier. Un rendez-vous ne se duplique
+    pas.
+  - **Répéter chaque semaine** jusqu'à une date (un an au plus) un créneau personnel ou une ouverture, même après un
+    changement d'heure ; ensuite, modifier ou supprimer **« Seulement ce créneau »** ou **« Toute la série »** (toutes
+    les dates à venir).
+  - Une ouverture prioritaire glissée qui préviendrait des familles (date limite repoussée) ouvre la fenêtre de
+    confirmation, qui le dit ; une ouverture déplacée ou copiée donne les mêmes avertissements que la page
+    « Modifier » (plage mal découpée, fermeture qui la recouvre). Lâcher une case hors de la grille ne déplace rien.
+- **Rappels dans le navigateur** : pour chaque élément, « Me prévenir » 5 minutes, 15 minutes, 1 heure ou 1 jour
+  avant. Une alerte s'affiche quand l'agenda est ouvert (« J'ai vu » la ferme, pour cet agent seulement). Rien sur le
+  téléphone, aucun e-mail.
+- **Lien avec Outlook** (Paramètres, rubrique « Lien avec Outlook », trois cases décochées au départ)
+  - **Abonnement d'agenda** : chaque professeur obtient une adresse secrète à ajouter dans Outlook (« À partir
+    d'Internet ») ; ses rendez-vous, et s'il le choisit ses créneaux personnels, s'y mettent à jour environ toutes les
+    heures. Gérée depuis « Mon compte » → « Lien avec Outlook » ou la fiche du professeur : créer, changer,
+    désactiver. Jamais l'adresse e-mail ni le téléphone de la famille.
+  - **Invitations** jointes à l'e-mail que le professeur reçoit pour un nouveau rendez-vous, un déplacement ou une
+    annulation : Outlook place, met à jour ou retire le rendez-vous. Quand le professeur déplace ou annule lui-même
+    un rendez-vous, il reçoit un e-mail court qui ne porte que cette mise à jour.
+  - **Nom de l'élève dans Outlook** : décochée, Outlook affiche « Rendez-vous – instrument » et l'heure.
+  - Page d'aide pas à pas pour le professeur.
+- **Export complet** : catégories (communes et par professeur), catégorie, couleur propre et série de chaque élément,
+  liste des abonnements d'agenda (professeur, adresse active ou non, créneaux personnels compris ou non, date de
+  création), sans l'adresse secrète. Le format reste `format_version` 1 (ajouts seulement).
+
+### Modifié
+
+- **Phrase des créneaux prioritaires** côté familles : « Créneau proposé en priorité aux élèves qui préparent un
+  examen. Tous les élèves peuvent le réserver. » Le motif reste celui de l'ouverture.
+- Déplacement **« sans prévenir la famille »** : si un e-mail à la famille attendait encore dans la file
+  (confirmation juste après la réservation, panne de messagerie), il part avec le nouvel horaire au lieu de l'ancien,
+  et l'agent en est informé.
+- **Journal de sécurité** : nouveaux événements (catégories, couleur et rappel d'un élément, fermeture déplacée,
+  adresses d'abonnement d'agenda), libellés en français ; jamais l'adresse secrète d'un abonnement.
+- **Registre RGPD** et mesures de sécurité : abonnement d'agenda, invitations, copies dans Outlook.
+
+### Sécurité
+
+- Adresse d'abonnement : jeton de 256 bits, jamais stocké en clair ni écrit dans les journaux (masqué aussi par
+  nginx), même réponse « introuvable » dans tous les cas de refus, limite de lectures par adresse et par adresse IP.
+  Une adresse changée a son propre compteur : la nouvelle répond tout de suite.
+
+### Mise à jour
+
+- **Migrations**, toutes **réversibles**, appliquées par `upgrade.sh` (site arrêté quelques secondes, comme
+  d'habitude) :
+  - `core.0022_categories_couleurs_rappels` : nouvelles tables (catégories, couleur d'une catégorie choisie par un
+    agent pour lui seul, rappels) et deux colonnes vides (« catégorie », « couleur propre ») sur les rendez-vous, les
+    créneaux personnels, les ouvertures et les fermetures. Aucune donnée existante n'est modifiée. Retour arrière :
+    les catégories, couleurs et rappels saisis depuis sont perdus ; aucun rendez-vous ni créneau n'est touché.
+  - `core.0023_series_repetees` : une colonne vide « série » sur les créneaux personnels, les ouvertures et les
+    fermetures. Retour arrière : la colonne est retirée ; les dates d'une série restent dans l'agenda, chacune devient
+    un élément seul.
+  - `core.0024_lien_outlook` : trois réglages dans les Paramètres (décochés), une colonne vide pour l'invitation
+    jointe à un e-mail, et la table des abonnements d'agenda. Retour arrière : les adresses d'abonnement sont
+    supprimées (les calendriers abonnés dans Outlook cessent de se mettre à jour) ; une invitation encore en file part
+    sans pièce jointe.
+- Aucune nouvelle variable dans `/etc/resco/resco.env`, aucune unité systemd ni tâche planifiée.
+- **Fichiers nginx** : `resco-http.inc` et `resco-locations.inc` changent (adresse d'abonnement masquée dans le
+  journal). `upgrade.sh` les remplace s'ils n'ont pas été adaptés à la main. **Si vous les avez adaptés à la main**,
+  il dépose les nouveaux modèles à côté (`.nouveau`) : reportez les deux ajouts avant d'activer l'abonnement, puis
+  `nginx -t && systemctl reload nginx` (`docs/exploitation/mise-a-jour.md`, §17).
+- **Rien d'autre à faire.** Le lien avec Outlook reste désactivé tant que l'administrateur ne l'active pas.
+
 ## [0.5.0] - 2026-11-08
 
 > **Version de fonctionnalités, demandée par le conservatoire.** L'instrument se choisit dans une liste que

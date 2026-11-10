@@ -567,7 +567,8 @@ dans le navigateur (aucun, 5 min, 15 min, 1 h, 1 jour). Phrase des créneaux pri
   l'ancien agenda (une commune reste). Formulaires : `core.forms.ItemLookFieldsMixin` (champs `category`,
   `own_color`, `color`, `reminder`) dans `PersonalSlotForm`, `OpeningForm` (avec `teacher=`) et `ItemLookForm`.
 - **Pages** (`staff/categories.py`) : « Catégories de l'agenda » (`category_list`, `_add`, `_edit`, `_delete` :
-  lecteur 403, catégorie d'un agenda non visible 404, commune non administrateur 403), « Catégorie, couleur et
+  lecteur 403, catégorie d'un agenda non visible 404 noté au journal comme pour un élément, commune non
+  administrateur 403), « Catégorie, couleur et
   rappel » d'un élément (`item_look`, `/gestion/agenda/apparence/<rendez-vous|personnel|ouverture|fermeture>/<n>/`,
   agenda géré seulement), feuille des teintes (`tints_css`, `?c=2c6e49-f0c808`, couleurs revérifiées, règles
   `.ag-tint-<hex>` calculées par `teacher_colors.case_colors`), rappels JSON (`agenda_reminders`). Journal :
@@ -582,8 +583,8 @@ dans le navigateur (aucun, 5 min, 15 min, 1 h, 1 jour). Phrase des créneaux pri
   `data-ends` (ISO, heure de Paris) et `data-can-edit` si l'agent gère cet élément.
 - **Rappels** (`staff/static/staff/rappels.js`, chargé seulement pour un agent qui gère un agenda) : liste relue toutes
   les 5 minutes, horloge corrigée par l'heure du serveur, alerte `role="alert"` en haut de l'agenda avec « Voir » et
-  « J'ai vu » (gardé dans `localStorage`, sans erreur si indisponible), titre de l'onglet préfixé. Aucune
-  notification système ni bibliothèque.
+  « J'ai vu » (gardé dans `localStorage`, clé propre au compte lu dans `data-user` de `#rappels` pour un poste
+  partagé, sans erreur si indisponible), titre de l'onglet préfixé. Aucune notification système ni bibliothèque.
 - **Personnaliser mon agenda** : partie « Couleur des catégories » (`cat_own_<n>`, `cat_color_<n>`) ; « Revenir à
   l'affichage d'origine » efface aussi ces couleurs. Suppression d'un compte : couleurs et rappels partent avec lui.
 - **Tests** : `staff/tests/test_categories_rappels.py` (services, droits par rôle, CSRF, pages, agenda, ouverture,
@@ -609,16 +610,27 @@ semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au
   fermetures) : `create_openings` (utilisé aussi par `administration.views_availability.open_add`), `reschedule`,
   `copy`, `update_series`, `delete_series` ; dates limites des « Non » avant / après sous le verrou
   (`current_deadlines`, `notify_postponed_deadlines`) ; une fermeture déplacée, étirée ou copiée **n'annule jamais**
-  de rendez-vous (`kept`, message à l'agent). `booking.move_booking(..., notify_family=False)` : pas d'e-mail
+  de rendez-vous (`kept`, message à l'agent). `openings.families_to_notify` : nombre de familles qu'un déplacement
+  ou une copie d'ouverture préviendrait (date limite repoussée), calculé dans une transaction annulée aussitôt (rien
+  n'est écrit). `booking.move_booking(..., notify_family=False)` : pas d'e-mail
   `family_moved` (le professeur est prévenu, l'historique porte `FAMILY_NOT_NOTIFIED_KEY`, affiché « Famille non
-  prévenue par e-mail ») ; une réservation en attente reçoit toujours sa nouvelle demande de confirmation.
+  prévenue par e-mail ») ; une réservation en attente reçoit toujours sa nouvelle demande de confirmation. Un e-mail
+  à la famille encore en file (`FAMILY_STATE_KINDS` : confirmation, déplacement précédent, nouveau lien) qui citait
+  l'ancien horaire part au nouvel horaire à sa place (`_refresh_unsent_family_email` ; le rendez-vous renvoyé porte
+  `family_email_refreshed`, que `staff.actions.moved_page` dit à l'agent et note au journal).
 - **Pages** (`staff/agenda_moves.py`) : `agenda_move` (`/gestion/agenda/deplacer/<sorte>/<n>/`, sortes `rendez-vous`,
   `personnel`, `ouverture`, `fermeture`) et `agenda_copy` (`/gestion/agenda/dupliquer/…`, rendez-vous : 409, il
   appartient à une famille). GET = formulaire `staff.forms.ItemMomentForm` (identifiants `nouveau_*`), prérempli par
   `?prof=&jour=&debut=` (décalage de l'élément ; `depuis` : début de la case glissée, pour un morceau de fermeture) ou
   `?jour_fin=&fin=` (étirer) ; rien n'est modifié. `?fragment=1` : boîte de dialogue. `?direct=1` : le formulaire porte
   `data-auto-submit` quand rien n'est à confirmer (jamais pour un rendez-vous, ni s'il y a des rendez-vous dessous, ni
-  en changeant de professeur). Rendez-vous : `booking_check` dit si l'heure est un créneau libre (sinon liens vers les
+  en changeant de professeur, ni pour une ouverture dont le déplacement préviendrait des familles : la fenêtre dit
+  combien). Rendez-vous : la question montrée (« Déplacer le rendez-vous de Léa au … chez … ? ») est renvoyée dans le
+  champ caché `vu` (« <professeur>|<AAAA-MM-JJTHH:MM> », `ItemMomentForm.shown_key`) ; en POST, si le professeur ou
+  le début envoyés diffèrent (ou si la question n'a jamais été montrée), rien ne bouge et la page repose la question
+  (`question_changed`). Avec le script, la fenêtre (`data-refresh-question`) se recharge à chaque changement de
+  professeur, de date ou d'heure (`?prevenir=0` garde la case décochée). Après le déplacement ou la copie d'une
+  ouverture : avertissements de la page « Modifier » (`administration.views_availability.opening_warnings`). Rendez-vous : `booking_check` dit si l'heure est un créneau libre (sinon liens vers les
   heures libres du jour), bloquée par un créneau personnel (case `malgre_personnel`) ou prise par un « Non »
   remplaçable (renvoi à la page « Déplacer »). Droits : élément hors des agendas vus = 404 noté
   (`staff_action_refused`, `action` = `agenda_move` / `agenda_copy`), non géré = 403, professeur d'arrivée non géré
@@ -639,7 +651,8 @@ semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au
   le doigt fait défiler, les boutons restent), poignée `.agenda-resize-handle` sur les cases `data-resizable`, Ctrl+C
   / Ctrl+V (copie gardée dans `sessionStorage`, et en mémoire si indisponible), « Coller ici » ajouté à la fenêtre
   « Que voulez-vous faire ? » (événement `agenda-loaded` de la boîte), menu du clic droit (`role="menu"`, flèches,
-  Échap). Il ne fait qu'ouvrir les pages ci-dessus (`window.rendevoAgenda.open`, avec envoi direct du formulaire
+  Échap ; ajouté dans `<main>`, en position fixe, fermé au défilement). Pointeur relâché hors de la grille : rien ne
+  bouge (« Déplacement annulé. »). Il ne fait qu'ouvrir les pages ci-dessus (`window.rendevoAgenda.open`, avec envoi direct du formulaire
   `data-auto-submit` lu par `DOMParser`). Cases : `data-copyable`, `data-resizable`, `data-label`, et pour une
   fermeture ou un créneau libre d'ouverture `data-shown-starts` / `data-shown-ends`. Liste de la semaine et détail
   d'un créneau personnel : boutons « Déplacer » et « Dupliquer » (`staff.links.item_move_url`, `item_copy_url`).
@@ -675,15 +688,18 @@ Paramètres (rubrique « Lien avec Outlook », groupe `outlook` de `SiteSettings
 - **Abonnement** : adresse publique `/calendrier/<jeton>.ics` (nom `calendar_feed`, `core/views_outlook.py`, GET/HEAD).
   Jeton de 256 bits recalculé par HMAC (`RESCO_LINK_KEY` ou `SECRET_KEY`, préfixe propre) depuis le sel : le
   professeur revoit son adresse, la base seule ne la donne pas. 404 identique (jeton inconnu, adresse désactivée,
-  réglage décoché, professeur parti : `mail.teacher_has_left`) ; limites `IP_LIMIT` (600/h) et `FEED_LIMIT` (120/h),
+  réglage décoché, professeur parti : `mail.teacher_has_left`) ; limites `IP_LIMIT` (600/h) et `FEED_LIMIT` (120/h,
+  comptée par adresse : clé `calendrier:<16 premiers caractères de l'empreinte>`, une adresse changée repart de zéro),
   premier refus noté (`calendar_feed_rate_limited`) ; `Cache-Control: private, max-age=900`, ETag/304. Le jeton est
   masqué par `core/logging.py` et `$resco_uri_masque` ; emplacement nginx `^/calendrier/` (journal d'erreurs « crit »,
   `Referrer-Policy: strict-origin`) ; nouvelles empreintes dans `deploy/nginx/modeles-livres.sha256`.
 - **Invitations** : `mail.notify_teacher` prépare `calendar_text` (réglage lu à la mise en file) et le passe à
   `enqueue` ; `previous_span` (début, fin d'avant) pour l'annulation jointe à « moved_out » (`move_booking`). Un
-  déplacement « sans prévenir la famille » prévient le professeur : l'invitation mise à jour part. Aucun e-mail en
-  plus : un professeur auteur de l'action, ou sans « e-mail à chaque événement », n'en reçoit pas (les guides
-  conseillent alors l'abonnement). L'annulation en masse et l'effacement (un seul récapitulatif) n'ont pas
+  déplacement « sans prévenir la famille » prévient le professeur : l'invitation mise à jour part. Professeur
+  **auteur** de l'action (`mail._notify_author_outlook`) : invitations activées et « e-mail à chaque événement » coché,
+  ou un avis sur ce rendez-vous déjà parti à son adresse, il reçoit un e-mail court (contexte `outlook_only` du gabarit
+  `teacher_event`) qui ne porte que la mise à jour (REQUEST) ou l'annulation (CANCEL) ; même type et même clé que les
+  autres avis (remplacement, retrait et vérification à l'envoi inchangés). Invitations désactivées : rien, comme avant. L'annulation en masse et l'effacement (un seul récapitulatif) n'ont pas
   d'invitation. Envoi : `notifications.services._message_of` → `outlook.InvitationEmail` (multipart/mixed :
   multipart/alternative texte + `text/calendar; method=…` en base64, puis `invitation.ics` en `application/ics`).
   `calendar_text` est effacé avec le texte (`mail.cancel`, envoi, `_claim_batch`) : **toute nouvelle façon d'effacer
@@ -694,6 +710,10 @@ Paramètres (rubrique « Lien avec Outlook », groupe `outlook` de `SiteSettings
   (tous les agents). Fiche du professeur : section « Lien avec Outlook » (`administration.views_teachers.outlook_block`,
   `teacher_outlook` en POST, `teacher_outlook_renew` / `_revoke` avec `confirmation_page`). Journal :
   `outlook_feed_created`, `_renewed`, `_revoked`, `_updated` (`include_personal`), jamais l'adresse.
+- **Export complet** (`reports/fulldump.py`) : listes `agenda_categories` et `calendar_feeds` (professeur, `active`
+  calculé, `include_personal`, `created_at` ; **jamais** `salt`, `token_hash` ni `last_used_at`), colonnes
+  `category_id`, `color`, `series` des éléments ; `format_version` reste 1 (ajouts seulement, `reports/EXPORT.md`).
+  Couleurs personnelles et rappels des agents : non exportés.
 - **Tests** : `core/tests/test_lien_outlook.py` (écriture, abonnement, adresse, invitations, forme MIME) avec un
   validateur strict écrit pour eux (`core/tests/ical_validator.py`) ; `staff/tests/test_lien_outlook_pages.py`
   (pages, droits par rôle, CSRF, fiche, Paramètres, aucune trace interne).
