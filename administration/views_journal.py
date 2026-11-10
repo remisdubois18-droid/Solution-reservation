@@ -209,7 +209,11 @@ EVENT_LABELS = {
 # anonymisés » pour la purge, « rendez-vous » pour un effacement à la demande).
 EVENT_DETAIL_LABELS = {
     # Déplacement fait avec la case « Prévenir la famille » décochée (valeur « non »).
-    "staff_booking_moved": {"family_notified": "Famille prévenue par e-mail"},
+    "staff_booking_moved": {
+        "family_notified": "Famille prévenue par e-mail",
+        # Case décochée, mais un e-mail à la famille attendait encore dans la file : il part au nouvel horaire.
+        "family_email_refreshed": "E-mail en attente envoyé à la famille avec le nouvel horaire",
+    },
     "purge_data": {
         "bookings": "Rendez-vous anonymisés",
         "events": "Lignes d'historique effacées",

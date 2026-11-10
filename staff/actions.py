@@ -349,6 +349,14 @@ def booking_move(request, pk):
     return move_page(request, booking, form, snapshot, teachers, next_url, now, source, personal_error)
 
 
+# E-mail à la famille encore en file, renvoyé au nouvel horaire après un déplacement « sans prévenir la famille ».
+REFRESHED_EMAILS = {
+    "family_confirmation": "la confirmation de sa réservation",
+    "family_moved": "l'e-mail d'un déplacement précédent",
+    "family_new_link": "son nouveau lien personnel",
+}
+
+
 def moved_page(request, booking, moved, next_url, over_personal=False, family_notified=True):
     """Après un déplacement réussi : journal, message selon le lien de la famille, puis retour.
 
@@ -360,12 +368,24 @@ def moved_page(request, booking, moved, next_url, over_personal=False, family_no
     if over_personal and personal.blocks_between(moved.teacher_id, moved.starts_at, moved.ends_at):
         over = {"over_personal_slot": True}
     silent = not family_notified and moved.status != Booking.Status.PENDING
+    # Case décochée, mais un e-mail à la famille encore en file citait l'ancien horaire : il part au nouvel horaire
+    # (core.services.booking._refresh_unsent_family_email).
+    refreshed = getattr(moved, "family_email_refreshed", None) if silent else None
     if silent:
         over["family_notified"] = False
+    if refreshed:
+        over["family_email_refreshed"] = True
     log_action(
         request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id, **replaced_detail(replaced), **over
     )
-    if silent:
+    if refreshed:
+        waiting = REFRESHED_EMAILS.get(refreshed, "un e-mail")
+        messages.success(
+            request,
+            f"Le rendez-vous a été déplacé. La famille n'avait pas encore reçu {waiting}\u00a0: ce message lui est "
+            "envoyé avec le nouvel horaire, à la place de l'ancien. Elle ne reçoit pas d'autre e-mail." + note,
+        )
+    elif silent:
         messages.success(
             request,
             "Le rendez-vous a été déplacé. La famille n'a pas reçu d'e-mail, comme vous l'avez choisi : pensez à la "

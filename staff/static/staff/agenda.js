@@ -27,6 +27,10 @@
     return;
   }
   var opener = null;
+  // Champ à qui rendre le focus après le rechargement de la question (rendez-vous : professeur, date, heure changés).
+  var refocus = null;
+  // Numéro de la dernière demande : une réponse plus ancienne, arrivée après elle, est ignorée.
+  var latest = 0;
   // Nom de la boîte lu par les lecteurs d'écran : celui du lien ouvert (data-dialog-label), sinon celui écrit dans la
   // page (« Détail du rendez-vous »).
   var defaultLabel = dialog.getAttribute('aria-label') || '';
@@ -40,6 +44,8 @@
       opener = from;
     }
     dialog.setAttribute('aria-label', label || defaultLabel);
+    latest += 1;
+    var mine = latest;
     fetch(url.toString(), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
       .then(function (response) {
         // Session expirée (redirection vers la connexion) ou erreur : on laisse la page complète s'en charger.
@@ -49,6 +55,7 @@
         return response.text();
       })
       .then(function (html) {
+        if (mine !== latest) return; // une demande plus récente est partie depuis
         if (autoSubmit) {
           // Lu hors de la page (DOMParser : rien n'est affiché ni exécuté), puis seul le formulaire est repris.
           var parsed = new DOMParser().parseFromString(html, 'text/html');
@@ -71,7 +78,11 @@
         // Résumé d'erreurs (formulaire « Voir les actions » envoyé incomplet) : il reçoit le focus et il est lu, comme
         // au chargement d'une page. Sinon, nouveau contenu dans une boîte déjà ouverte : le focus va sur son titre.
         var summary = dialog.querySelector('[data-focus-on-load]');
-        if (summary) {
+        var again = refocus ? dialog.querySelector('form [name="' + refocus + '"]') : null;
+        refocus = null;
+        if (again) {
+          again.focus();
+        } else if (summary) {
           summary.focus();
         } else if (wasOpen) {
           var title = dialog.querySelector('h2[tabindex]');
@@ -79,6 +90,7 @@
         }
       })
       .catch(function () {
+        if (mine !== latest) return;
         url.searchParams.delete('fragment');
         window.location.href = url.toString();
       });
@@ -142,6 +154,24 @@
     new FormData(form).forEach(function (value, key) {
       url.searchParams.append(key, value);
     });
+    openFragment(url.toString(), dialog.getAttribute('aria-label'), null);
+  });
+
+  // Fenêtre « Déplacer le rendez-vous » : un changement de professeur, de date ou d'heure recharge la question et son
+  // état (« Déplacer le rendez-vous de Léa au … chez … ? », créneau libre ou non). Le serveur ne déplace de toute façon
+  // que ce que la question a montré.
+  dialog.addEventListener('change', function (event) {
+    var field = event.target;
+    var form = field.closest ? field.closest('form[data-refresh-question]') : null;
+    if (!form || ['prof', 'jour', 'debut'].indexOf(field.name) < 0) return;
+    var url = new URL(form.getAttribute('action') || window.location.href, window.location.href);
+    ['prof', 'jour', 'debut', 'next'].forEach(function (name) {
+      var input = form.querySelector('[name="' + name + '"]');
+      if (input && input.value) url.searchParams.set(name, input.value);
+    });
+    var notify = form.querySelector('input[type="checkbox"][name="prevenir"]');
+    if (notify && !notify.checked) url.searchParams.set('prevenir', '0');
+    refocus = field.name;
     openFragment(url.toString(), dialog.getAttribute('aria-label'), null);
   });
 
@@ -494,6 +524,14 @@
       drag.item.element.classList.add('is-dragging');
     }
     event.preventDefault();
+    // Pointeur hors de la grille : plus de cible. Relâché là, rien ne bouge (« Déplacement annulé. »), comme dans
+    // Outlook ; revenu sur la grille, le glissement reprend.
+    var column = columnAt(event.clientX, event.clientY);
+    if (!column) {
+      drag.target = null;
+      if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      return;
+    }
     if (drag.resizing) {
       var own = drag.item.element.closest('.agenda-day-column');
       var startTop = drag.top - own.getBoundingClientRect().top;
@@ -505,8 +543,6 @@
       placeGhost(own, startTop, (bottom - startMinute) * perMinute - startTop, 'Fin ' + hhmm(bottom));
       return;
     }
-    var column = columnAt(event.clientX, event.clientY);
-    if (!column) return;
     var minute = minuteIn(column, event.clientY - drag.grab);
     minute = Math.max(0, Math.min(minute, 24 * 60 - 15));
     drag.target = { column: column, minute: minute };
@@ -517,9 +553,13 @@
     if (!drag) return;
     var current = drag;
     clearDrag();
-    if (!current.started || !current.target) return;
+    if (!current.started) return;
     swallowClick = true;
     window.setTimeout(function () { swallowClick = false; }, 0);
+    if (!current.target) {
+      say('Déplacement annulé.');
+      return;
+    }
     var day = current.target.column.getAttribute('data-day');
     if (day < today) {
       say('Rien n\'est déplacé vers un jour passé.');
@@ -715,11 +755,13 @@
       }));
       box.appendChild(menuButton('Copier (puis Ctrl+V sur une heure)', function () { copyItem(item); }));
     }
-    document.body.appendChild(box);
+    // Dans la zone principale de la page (repère « main ») : les lecteurs d'écran le trouvent avec le reste du
+    // contenu. Placé en position fixe, à l'endroit du clic.
+    (body.closest('main') || document.querySelector('main') || document.body).appendChild(box);
     var x = event.clientX || element.getBoundingClientRect().left;
     var y = event.clientY || element.getBoundingClientRect().bottom;
-    box.style.left = Math.min(x, window.innerWidth - box.offsetWidth - 8) + window.scrollX + 'px';
-    box.style.top = Math.min(y, window.innerHeight - box.offsetHeight - 8) + window.scrollY + 'px';
+    box.style.left = Math.max(8, Math.min(x, window.innerWidth - box.offsetWidth - 8)) + 'px';
+    box.style.top = Math.max(8, Math.min(y, window.innerHeight - box.offsetHeight - 8)) + 'px';
     menu = { element: box, owner: element };
     box.querySelector('button').focus();
   });
@@ -741,4 +783,6 @@
   document.addEventListener('pointerdown', function (event) {
     if (menu && !menu.element.contains(event.target)) closeMenu(false);
   });
+  // Menu en position fixe : il se ferme quand la page ou la grille défile (il ne suivrait plus sa case).
+  window.addEventListener('scroll', function () { closeMenu(false); }, true);
 })();

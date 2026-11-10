@@ -385,6 +385,15 @@ class FeedViewTests(FrozenTestCase):
         self.assertEqual(events.get().detail, {"scope": "abonnement", "teacher": self.teacher.pk})
         self.assertGreater(FEED_LIMIT, 24)
 
+    def test_nouvelle_adresse_pas_bloquee_par_la_limite_de_l_ancienne(self):
+        # Adresse qui a fui et qu'on martèle : le professeur la change, la nouvelle répond tout de suite.
+        with mock.patch("core.views_outlook.FEED_LIMIT", 2):
+            codes = [self.client.get(self.url).status_code for _ in range(3)]
+            self.assertEqual(codes, [200, 200, 429])
+            new_url = path_of(outlook.feed_url(outlook.issue_feed(self.teacher)))
+            self.assertEqual(self.client.get(self.url).status_code, 404)
+            self.assertEqual(self.client.get(new_url).status_code, 200)
+
     def test_limitation_par_adresse_ip(self):
         with mock.patch("core.views_outlook.IP_LIMIT", 1):
             codes = [self.client.get("/calendrier/" + "B" * 43 + ".ics").status_code for _ in range(3)]
@@ -478,7 +487,10 @@ class InvitationTests(FrozenTestCase):
             actor=Actor.staff(self.admin),
             notify_family=False,
         )
-        self.assertEqual(OutboundEmail.objects.filter(to_address=STUDENT.email).count(), family_before)
+        # Pas d'avis de déplacement ; la confirmation encore en file part au nouvel horaire, à la place de l'ancienne.
+        family = OutboundEmail.objects.filter(to_address=STUDENT.email)
+        self.assertFalse(family.filter(kind="family_moved").exists())
+        self.assertEqual(family.filter(status=OutboundEmail.Status.PENDING).count(), family_before)
         _row, moved = self.last_calendar()
         (event,) = moved.events
         self.assertEqual(event["DTSTART"][0][1], at(1, 15))
@@ -504,21 +516,84 @@ class InvitationTests(FrozenTestCase):
     def test_pas_d_invitation_sans_e_mail_au_professeur(self):
         self.teacher.notify_each_event = False
         self.teacher.save()
-        self.book()
+        booking = self.book()
         self.assertFalse(self.teacher_emails().exists())
-        # Le professeur auteur du déplacement n'est pas prévenu : pas d'e-mail, donc pas d'invitation.
-        self.teacher.notify_each_event = True
-        self.teacher.save()
-        booking = self.book(at(0, 14))
+        # Il ne reçoit pas les invitations et rien ne lui est parti sur ce rendez-vous : même auteur, rien ne part.
         prof = make_user(StaffUser.Role.PROFESSOR, teacher=self.teacher)
-        count = self.teacher_emails().count()
         booking_service.move_booking(
             booking_id=booking.pk, new_starts_at=at(0, 16), expected_version=booking.version, actor=Actor.staff(prof)
         )
-        self.assertEqual(self.teacher_emails().count(), count)
+        self.assertFalse(self.teacher_emails().exists())
+
+    def author_move(self, booking, **options):
+        prof = make_user(StaffUser.Role.PROFESSOR, teacher=self.teacher)
+        options.setdefault("new_starts_at", at(0, 16))
+        return booking_service.move_booking(
+            booking_id=booking.pk, expected_version=booking.version, actor=Actor.staff(prof), **options
+        ), prof
+
+    def test_professeur_auteur_recoit_la_mise_a_jour_pour_outlook(self):
+        booking = self.book(at(0, 14))
+        _row, created = self.last_calendar()
+        moved, _prof = self.author_move(booking)
         # L'annonce pas encore partie est retirée (elle est périmée), son invitation avec elle.
+        first = self.teacher_emails().first()
+        self.assertEqual((first.status, first.calendar_text), (OutboundEmail.Status.CANCELLED, ""))
+        row, parsed = self.last_calendar()
+        self.assertEqual(row.status, OutboundEmail.Status.PENDING)
+        (event,) = parsed.events
+        self.assertEqual(event["UID"], created.events[0]["UID"])
+        self.assertEqual(event["DTSTART"][0][1], at(0, 16))
+        self.assertGreater(int(event["SEQUENCE"][0][1]), int(created.events[0]["SEQUENCE"][0][1]))
+        # E-mail court, qui ne fait que porter l'invitation.
+        self.assertIn("Pour votre agenda Outlook, mise à jour", row.subject)
+        self.assertIn("sert seulement à tenir votre agenda Outlook à jour", row.body_text)
+        self.assertIn("Vous avez vous-même déplacé ce rendez-vous", row.body_text)
+        for secret in ("famille.secrete", "0611223344", moved.reference, "Dupont"):
+            self.assertNotIn(secret, row.body_text)
+            self.assertNotIn(secret, row.calendar_text)
+
+    def test_professeur_auteur_d_une_annulation(self):
+        booking = self.book(at(0, 14))
+        prof = make_user(StaffUser.Role.PROFESSOR, teacher=self.teacher)
+        booking_service.cancel_booking(
+            booking_id=booking.pk, expected_version=booking.version, actor=Actor.staff(prof)
+        )
+        row, parsed = self.last_calendar(method="CANCEL")
+        self.assertEqual(parsed.events[0]["STATUS"][0][1], "CANCELLED")
+        self.assertIn("Pour votre agenda Outlook, annulation", row.subject)
+        self.assertIn("Vous avez vous-même annulé ce rendez-vous", row.body_text)
+        self.assertIn("Supprimer du calendrier", row.body_text)
+
+    def test_professeur_auteur_qui_envoie_le_rendez_vous_chez_un_collegue(self):
+        booking = self.book(at(0, 10))
+        self.author_move(booking, new_starts_at=at(0, 15), new_teacher_id=self.other.pk)
+        row, gone = self.last_calendar(method="CANCEL")
+        self.assertEqual(gone.events[0]["UID"][0][1], outlook.booking_uid(booking.pk, self.teacher.pk))
+        self.assertEqual(gone.events[0]["DTSTART"][0][1], at(0, 10))  # l'horaire qu'il connaissait
+        self.assertIn("vers un autre professeur (Bruno Durand)", row.body_text)
+        _row, arrived = self.last_calendar("bruno@example.invalid")
+        self.assertEqual(arrived.events[0]["DTSTART"][0][1], at(0, 15))
+
+    def test_professeur_auteur_sans_invitations_activees_rien_ne_change(self):
+        enable(invitations=False)
+        booking = self.book(at(0, 14))
+        count = self.teacher_emails().count()
+        self.author_move(booking)
+        self.assertEqual(self.teacher_emails().count(), count)
         self.assertFalse(self.teacher_emails().filter(status=OutboundEmail.Status.PENDING).exists())
-        self.assertFalse(self.teacher_emails().exclude(calendar_text="").exists())
+
+    def test_professeur_auteur_qui_a_deja_recu_une_invitation(self):
+        # Il ne reçoit plus « un e-mail à chaque événement », mais l'annonce de ce rendez-vous lui est déjà parvenue
+        # (avec son invitation) : la mise à jour part quand même.
+        booking = self.book(at(0, 14))
+        send_pending_emails()
+        self.teacher.notify_each_event = False
+        self.teacher.save()
+        self.author_move(booking)
+        row, parsed = self.last_calendar()
+        self.assertEqual(row.status, OutboundEmail.Status.PENDING)
+        self.assertEqual(parsed.events[0]["DTSTART"][0][1], at(0, 16))
 
     def test_nom_de_l_eleve_si_choisi(self):
         enable(names=True)

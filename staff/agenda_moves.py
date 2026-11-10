@@ -40,6 +40,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from administration.views_availability import opening_warnings
 from core import security, timeutils
 from core.francais import de
 from core.models import AvailabilityException, Booking, PersonalSlot, Teacher
@@ -195,7 +196,9 @@ def form_data(request, item, kind, *, copying):
         "fin": f"{local_end:%H:%M}",
     }
     if kind == categories.BOOKING:
-        data.update(version=str(item.version), prevenir="on", prevenir_vu="1")
+        data.update(version=str(item.version), prevenir_vu="1")
+        if params.get("prevenir") != "0":  # case décochée avant que la question soit rechargée : elle le reste
+            data["prevenir"] = "on"
     if kind == categories.PERSONAL and not copying:
         data["modifie"] = item.updated_at.isoformat()
     return data, bound
@@ -352,6 +355,8 @@ def move_context(request, kind, item, form, next_url, now, conflict=None, person
                 + (f" chez {context['target_name']}" if context["teacher_changes"] else "")
                 + f"{NBSP}?"
             )
+            # Ce que la question montre : renvoyé avec le formulaire, revérifié avant d'écrire (_move_booking).
+            context["shown_key"] = form.shown_key()
         context["move_page_url"] = (
             f"{reverse('staff:booking_move', args=[item.pk])}?{urlencode({'next': next_url})}"
             if next_url
@@ -377,6 +382,18 @@ def move_context(request, kind, item, form, next_url, now, conflict=None, person
         elif kind == categories.CLOSURE:
             context["kept"] = openings.kept_bookings(form.teacher_id(), form.starts_at, form.ends_at, now)
             warnings = bool(context["kept"])
+        elif kind == categories.OPENING and request.method != "POST":
+            # Ouverture prioritaire : un glisser-déposer qui préviendrait des familles (date limite de remplacement
+            # repoussée) n'est jamais envoyé directement ; la fenêtre le dit avant de confirmer.
+            context["families"] = openings.families_to_notify(
+                item.pk,
+                starts_at=form.starts_at,
+                ends_at=form.ends_at,
+                teacher_id=form.teacher_id(),
+                copying=copying,
+                now=now,
+            )
+            warnings = bool(context["families"])
         context["auto_submit"] = direct and not warnings and not context.get("teacher_changes")
     return context
 
@@ -386,6 +403,12 @@ def _back_to_agenda(next_url, item):
 
 
 def _move_booking(request, kind, booking, form, next_url, now):
+    if not form.question_seen():
+        # L'agent a changé le professeur, la date ou l'heure après avoir lu la question (ou ne l'a jamais vue : page
+        # ouverte sans moment choisi) : rien ne bouge, la question est reposée avec ces valeurs et leur état.
+        context = move_context(request, kind, booking, form, next_url, now)
+        context["question_changed"] = "changed" if form.cleaned_data.get("vu") else "new"
+        return render_page(request, context)
     allow_personal = request.POST.get("malgre_personnel") == "1"
     notify = form.notify_family()
     try:
@@ -523,6 +546,9 @@ def _move_exception(request, kind, item, form, next_url, now):
         )
         text = f"Fermeture déplacée : {period_text(saved.starts_at, saved.ends_at)}."
     messages.success(request, text)
+    if kind == categories.OPENING:
+        # Mêmes avertissements que la page « Modifier une ouverture » : plage mal découpée, fermeture dessus.
+        opening_warnings(request, saved.teacher, saved)
     _after_messages(request, outcome)
     return _back_to_agenda(next_url, saved)
 
@@ -682,5 +708,8 @@ def _copy_exception(request, kind, item, form, next_url, now):
         )
         text = f"Fermeture dupliquée : {period_text(copy.starts_at, copy.ends_at)}."
     messages.success(request, text)
+    if kind == categories.OPENING:
+        # Mêmes avertissements que la page « Modifier une ouverture » : plage mal découpée, fermeture dessus.
+        opening_warnings(request, copy.teacher, copy)
     _after_messages(request, outcome)
     return _back_to_agenda(next_url, copy)

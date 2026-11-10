@@ -3,7 +3,7 @@
  * Quand l'agenda est ouvert, une alerte s'affiche en haut de la page à l'heure du rappel choisi pour un élément
  * (5 minutes, 15 minutes, 1 heure ou 1 jour avant son début). Les rappels de l'agent sont relus toutes les cinq
  * minutes ; l'heure du serveur corrige une horloge du poste mal réglée. Une alerte fermée (« J'ai vu ») ne revient
- * pas sur ce poste. Le titre de l'onglet signale une alerte en attente. Rien ne part ailleurs : ni e-mail, ni
+ * pas sur ce poste pour cet agent (un collègue qui ouvre ensuite sa session sur le même poste a les siennes). Le titre de l'onglet signale une alerte en attente. Rien ne part ailleurs : ni e-mail, ni
  * notification sur un téléphone. Sans script, aucun rappel ne s'affiche (l'agenda reste utilisable).
  */
 (function () {
@@ -11,7 +11,8 @@
   var zone = document.getElementById('rappels');
   if (!zone || !window.fetch) return;
   var url = zone.getAttribute('data-reminders-url');
-  var STORE = 'rendevo-rappels-vus';
+  // Un poste peut servir à plusieurs agents l'un après l'autre : les alertes fermées sont gardées par compte.
+  var STORE = 'rendevo-rappels-vus-' + (zone.getAttribute('data-user') || '');
   var REFRESH = 5 * 60 * 1000;
   var TICK = 20 * 1000;
   var offset = 0; // heure du serveur moins heure du poste

@@ -63,7 +63,11 @@ def calendar_feed(request, token):
     feed = outlook.resolve(token)
     if feed is None or mail.teacher_has_left(feed.teacher):
         return _not_found()
-    if not _allowed(request, f"calendrier:{feed.pk}", FEED_LIMIT, "abonnement", teacher=feed.teacher_id):
+    # Compté par adresse (début de l'empreinte du jeton), pas par professeur : après « Changer d'adresse » (adresse
+    # qui a fui et qu'on martèle), la nouvelle adresse a son propre compteur et répond aussitôt.
+    if not _allowed(
+        request, f"calendrier:{feed.token_hash[:16]}", FEED_LIMIT, "abonnement", teacher=feed.teacher_id
+    ):
         return _too_many()
     outlook.note_use(feed)
     text = outlook.feed_text(feed, site=site)

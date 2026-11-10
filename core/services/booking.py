@@ -517,7 +517,9 @@ def move_booking(
     faux, la famille ne reçoit pas l'e-mail du déplacement (le professeur est prévenu comme d'habitude, et
     l'historique le dit). Une réservation en attente de confirmation reçoit toujours sa nouvelle demande de
     confirmation : sans elle, la famille ne pourrait pas confirmer le nouvel horaire. Le prochain e-mail à la famille
-    citera l'horaire qu'elle connaît (mail.family_known_schedule).
+    citera l'horaire qu'elle connaît (mail.family_known_schedule). Un e-mail à la famille encore en file qui citait
+    l'ancien horaire (confirmation juste après la réservation, panne de messagerie) part au nouvel horaire à sa place
+    (_refresh_unsent_family_email ; `family_email_refreshed` du rendez-vous renvoyé).
 
     Créneau prioritaire : `priority_answer` (« yes » / « no ») est obligatoire pour la famille ; un agent peut la
     laisser vide (None garde la réponse déjà donnée si le rendez-vous était sur un créneau prioritaire). Créneau
@@ -645,6 +647,8 @@ def move_booking(
             if not silent:
                 family_previous = mail.moved_context(booking, mail.family_known_schedule(booking), previous)
                 _family_email("family_moved", booking, f"v{booking.version}", **family_previous)
+            else:
+                booking.family_email_refreshed = _refresh_unsent_family_email(booking, previous)
             if target.pk == known_teacher:
                 mail.notify_teacher(booking, "moved", actor=actor.user, extra=previous)
             else:
@@ -664,6 +668,33 @@ def move_booking(
         if _constraint_name(exc) == "booking_no_overlap":
             raise SlotUnavailable() from exc
         raise
+
+
+def _refresh_unsent_family_email(booking, previous):
+    """Déplacement « sans prévenir la famille » : un e-mail à la famille encore en file (confirmation, déplacement
+    précédent, nouveau lien), qui cite l'ancien horaire, ne doit pas partir tel quel.
+
+    Il est remplacé par le même e-mail au nouvel horaire (supersede retire l'ancien) : la famille n'a encore rien
+    reçu, et ce message lui donne l'horaire juste et son lien personnel. Sans lui, une confirmation à une heure fausse
+    partirait (après une panne de messagerie, ou un déplacement juste après la réservation). Renvoie le type de
+    l'e-mail remplacé, ou None s'il n'y en avait aucun (rien ne part alors, comme l'agent l'a choisi).
+    """
+    waiting = (
+        OutboundEmail.objects.filter(
+            booking=booking, kind__in=mail.FAMILY_STATE_KINDS, status__in=mail.UNSENT_STATUSES
+        )
+        .exclude(body_text__in=mail.ERASED_BODIES)
+        .order_by("-pk")
+        .values_list("kind", flat=True)
+        .first()
+    )
+    if waiting is None:
+        return None
+    extra = {}
+    if waiting == "family_moved":
+        extra = mail.moved_context(booking, mail.family_known_schedule(booking), previous)
+    _family_email(waiting, booking, f"v{booking.version}", **extra)
+    return waiting
 
 
 def _apply_cancel(

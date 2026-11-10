@@ -232,6 +232,12 @@ class CategoryPagesTests(CategoryTestCase):
         self.login(self.manager_alice)  # ne voit que l'agenda d'Alice
         self.assertEqual(self.client.get(self.url("staff:category_edit", self.bruno_cat.pk)).status_code, 404)
         self.assertEqual(self.client.post(self.url("staff:category_delete", self.bruno_cat.pk)).status_code, 404)
+        # Chaque tentative est notée au journal, comme pour un élément de l'agenda.
+        refused = SecurityEvent.objects.filter(kind="staff_action_refused").order_by("pk")
+        self.assertEqual([event.detail.get("category") for event in refused], [self.bruno_cat.pk] * 2)
+        # Une catégorie qui n'existe pas : 404 sans rien noter.
+        self.assertEqual(self.client.get(self.url("staff:category_edit", 999999)).status_code, 404)
+        self.assertEqual(refused.count(), 2)
 
     def test_suppression_avec_confirmation(self):
         self.booking(category=self.alice_cat)
@@ -658,6 +664,9 @@ class RemindersTests(CategoryTestCase):
         page = self.html(self.agenda(self.prof_alice))
         self.assertIn("staff/rappels.js", page)
         self.assertIn('data-reminders-url="/gestion/agenda/rappels.json"', page)
+        # Alertes fermées gardées par compte (poste partagé) : le script lit l'agent dans la page.
+        self.assertIn(f'data-user="{self.prof_alice.pk}"', page)
+        self.assertIn(f'data-user="{self.manager.pk}"', self.html(self.agenda(self.manager)))
         page = self.html(self.agenda(self.reader))
         self.assertNotIn("rappels.js", page)
 

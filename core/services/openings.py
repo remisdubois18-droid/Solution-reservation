@@ -15,10 +15,10 @@ Aucune donnée n'est vérifiée ici sur les droits de l'agent : les vues le font
 
 from dataclasses import dataclass, field
 
-from django.db import transaction
+from django.db import DatabaseError, transaction
 
 from core import timeutils
-from core.models import AgendaCategory, AvailabilityException, Teacher
+from core.models import AgendaCategory, AvailabilityException, Booking, Teacher
 from core.services import categories, series
 from core.services.booking import bookings_in_period, current_deadlines, notify_postponed_deadlines
 
@@ -171,6 +171,48 @@ def reschedule(item_id, *, starts_at, ends_at, teacher_id=None, now=None):
             notified = notify_postponed_deadlines(deadlines_before, _deadlines(pairs, now))
         kept = kept_bookings(target, starts_at, ends_at, now) if item.kind == Kind.CLOSED else 0
     return Outcome(items=[item], before=before, notified=notified, kept=kept)
+
+
+def families_to_notify(item_id, *, starts_at, ends_at, teacher_id=None, copying=False, now=None):
+    """Nombre de familles que le déplacement (ou la copie) de cette ouverture préviendrait par e-mail (date limite de
+    remplacement repoussée), sans rien écrire : le calcul se fait dans une transaction annulée aussitôt. 0 pour une
+    fermeture ou un moment refusé. Sert à demander confirmation avant un glisser-déposer qui préviendrait des familles.
+    """
+    now = now or timeutils.now()
+    item = AvailabilityException.objects.filter(pk=item_id, kind=Kind.OPEN).first()
+    if item is None or series.utc(ends_at) <= series.utc(starts_at):
+        return 0
+    target = teacher_id or item.teacher_id
+    pairs = [(target, [(starts_at, ends_at)])]
+    if not copying:
+        pairs.insert(0, (item.teacher_id, [(item.starts_at, item.ends_at)]))
+    try:
+        return _families_to_notify(item, pairs, starts_at, ends_at, target, copying, now)
+    except DatabaseError:
+        return 0
+
+
+def _families_to_notify(item, pairs, starts_at, ends_at, target, copying, now):
+    with transaction.atomic():
+        before = _deadlines(pairs, now)
+        if copying:
+            AvailabilityException.objects.create(
+                teacher_id=target,
+                kind=Kind.OPEN,
+                starts_at=starts_at,
+                ends_at=ends_at,
+                priority=item.priority,
+                priority_reason=item.priority_reason,
+                replace_hours=item.replace_hours,
+            )
+        else:
+            AvailabilityException.objects.filter(pk=item.pk).update(
+                starts_at=starts_at, ends_at=ends_at, teacher_id=target
+            )
+        after = _deadlines(pairs, now)
+        transaction.set_rollback(True)
+    postponed = [pk for pk, deadline in after.items() if pk not in before or deadline > before[pk]]
+    return Booking.objects.filter(pk__in=postponed, status=Booking.Status.CONFIRMED).count()
 
 
 def copy(item_id, *, starts_at, ends_at, teacher_id=None, user=None, now=None):

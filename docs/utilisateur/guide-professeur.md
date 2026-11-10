@@ -522,8 +522,9 @@ défiler l'agenda : rien ne glisse par erreur, utilisez ces boutons.
 **Répéter chaque semaine.** En ajoutant un créneau personnel ou une ouverture, cochez **« Répéter chaque semaine »**
 et choisissez **« Jusqu'au »** (un an au plus). Le même jour de la semaine, aux mêmes heures, est ajouté chaque semaine,
 même après un changement d'heure. Ensuite, dans **« Modifier »** ou **« Supprimer »** d'une de ces dates, choisissez
-**« Seulement ce créneau »** ou **« Toute la série »**. « Toute la série » vise cette date et les suivantes ; les dates
-déjà passées ne changent jamais. Glisser une date de la série ne déplace que celle-là.
+**« Seulement ce créneau »** ou **« Toute la série »**. « Toute la série » change toutes les dates à venir de la série,
+y compris celles qui sont avant la date ouverte ; les dates déjà passées ne changent jamais. Glisser une date de la
+série ne déplace que celle-là.
 
 ## 4. Ouvrir un rendez-vous
 
@@ -686,8 +687,8 @@ apparaîtrait deux fois) :
 - **Les invitations jointes aux e-mails**. Si vous recevez un e-mail à chaque événement (« Mes notifications »), une
   invitation y est jointe : Outlook place le rendez-vous dans votre propre agenda (cliquez sur **Accepter**, puis
   **Ne pas envoyer de réponse**), met à jour son horaire s'il est déplacé, et le retire s'il est annulé (**Supprimer
-  du calendrier**). Vous ne recevez pas d'e-mail pour ce que vous faites vous-même : dans ce cas, modifiez aussi
-  Outlook, ou préférez l'abonnement.
+  du calendrier**). Quand vous déplacez ou annulez vous-même un rendez-vous, vous recevez un e-mail court « Pour
+  votre agenda Outlook » qui ne contient que la mise à jour : acceptez-la de la même façon.
 
 Outlook affiche « Rendez-vous – instrument » et l'heure ; le prénom et le nom de l'élève seulement si l'administrateur
 l'a choisi. Jamais l'adresse e-mail ni le téléphone de la famille.

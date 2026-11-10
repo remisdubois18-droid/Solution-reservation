@@ -108,10 +108,14 @@ def _refuse_reader(request, action):
 
 def _editable_category(request, pk, action):
     """Catégorie que l'agent peut modifier ; 404 si elle n'existe pas ou n'est pas dans ses agendas (rien n'est
-    révélé), page 403 (renvoyée en second) si elle est commune et qu'il n'est pas administrateur."""
+    révélé ; noté au journal si elle existe), page 403 (renvoyée en second) si elle est commune et qu'il n'est pas
+    administrateur."""
     category = AgendaCategory.objects.select_related("teacher").filter(pk=pk).first()
     visible = permissions_of(request).visible
     if category is None or (category.teacher_id is not None and category.teacher_id not in visible):
+        if category is not None:
+            # Catégorie d'un agenda que l'agent ne voit pas : 404 comme pour un élément, mais la tentative est notée.
+            security.log_event("staff_action_refused", request, user=request.user, action=action, category=pk)
         raise Http404("Catégorie introuvable.")
     if not categories.can_manage(request.user, category):
         security.log_event("staff_action_refused", request, user=request.user, action=action, category=pk)

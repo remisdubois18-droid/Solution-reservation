@@ -1,10 +1,11 @@
 {% comment %}
 Corps du formulaire « Déplacer » / « Dupliquer » d'un élément de l'agenda, partagé par la page complète et la boîte de
 dialogue (staff/agenda_moves.py). Le formulaire lui-même (POST, jeton CSRF) est ouvert par le gabarit qui l'inclut.
-Variables : form, kind, current, question, state, slot_links, move_page_url, conflict, kept, personal_error, awaiting.
+Variables : form, kind, current, question, question_changed, shown_key, state, slot_links, move_page_url, conflict, kept, families, personal_error, awaiting.
 {% endcomment %}
 {% include "staff/_error_summary.html" %}
 <p class="subtle">{% if copying %}Copie de{% else %}Actuellement{% endif %}&nbsp;: {{ current }}{% if item.teacher %} · {{ item.teacher.display_name }}{% endif %}</p>
+{% if question_changed and question %}<div class="inline-notice" role="alert"><p class="mb0">{% if question_changed == "changed" %}Vous avez changé le moment ou l'agenda. {% endif %}Rien n'a encore été déplacé&nbsp;: vérifiez la question ci-dessous, puis confirmez.</p></div>{% endif %}
 {% if question %}<p class="moment-question"><strong>{{ question }}</strong></p>{% endif %}
 {% if kind == "booking" %}
   {% if state == "same" %}
@@ -29,12 +30,16 @@ Variables : form, kind, current, question, state, slot_links, move_page_url, con
   </div>
   {% endwith %}
 {% endif %}
+{% if families %}
+  <div class="inline-warning" role="note">{% if families == 1 %}Une famille sera prévenue par e-mail&nbsp;: la date limite pour remplacer son rendez-vous est repoussée.{% else %}{{ families }}&nbsp;familles seront prévenues par e-mail&nbsp;: la date limite pour remplacer leur rendez-vous est repoussée.{% endif %} Vérifiez le moment avant de confirmer.</div>
+{% endif %}
 {% if kept %}
   <div class="inline-warning" role="note">{% if kept == 1 %}Un rendez-vous déjà pris sur ces heures restera en place{% else %}{{ kept }} rendez-vous déjà pris sur ces heures resteront en place{% endif %}&nbsp;: rien n'est annulé. Pour annuler des rendez-vous, ajoutez plutôt une fermeture depuis l'agenda, qui les montre avant de confirmer.</div>
 {% endif %}
 {% csrf_token %}
 {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
 {% if form.version %}{{ form.version }}{% endif %}
+{% if shown_key %}<input type="hidden" name="vu" value="{{ shown_key }}">{% endif %}
 {% if form.modifie %}{{ form.modifie }}{% endif %}
 {% if form.rdv_vus %}<input type="hidden" name="rdv_vus" value="{{ conflict_ids }}">{% endif %}
 {% if single_teacher %}

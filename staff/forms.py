@@ -989,6 +989,10 @@ class ItemMomentForm(ErrorSummaryMixin, forms.Form):
         help_text="Décochée : la famille ne reçoit pas d'e-mail. Prévenez-la alors vous-même.",
     )
     prevenir_vu = forms.CharField(required=False, max_length=1, widget=forms.HiddenInput)
+    # Rendez-vous : professeur et début montrés dans la question « Déplacer le rendez-vous de Léa au … ? »
+    # (`shown_key`). S'ils diffèrent de ce qui est envoyé (l'agent a changé un champ après l'avoir lue), rien ne bouge :
+    # la page repose la question avec les nouvelles valeurs.
+    vu = forms.CharField(required=False, max_length=64, widget=forms.HiddenInput)
     # Créneau personnel : date de dernière modification lue, rendez-vous déjà pris que l'agent a vus.
     modifie = forms.CharField(required=False, max_length=64, widget=forms.HiddenInput)
     rdv_vus = forms.CharField(required=False, max_length=2000, widget=forms.HiddenInput)
@@ -1007,7 +1011,7 @@ class ItemMomentForm(ErrorSummaryMixin, forms.Form):
             del self.fields["jour_fin"], self.fields["fin"], self.fields["modifie"], self.fields["rdv_vus"]
             self.fields["version"].required = True
         else:
-            del self.fields["version"], self.fields["prevenir"], self.fields["prevenir_vu"]
+            del self.fields["version"], self.fields["prevenir"], self.fields["prevenir_vu"], self.fields["vu"]
         if kind != "personal":
             self.fields.pop("modifie", None)
             self.fields.pop("rdv_vus", None)
@@ -1078,6 +1082,14 @@ class ItemMomentForm(ErrorSummaryMixin, forms.Form):
 
     def teacher_id(self):
         return int(self.cleaned_data["prof"])
+
+    def shown_key(self):
+        """« <professeur>|<AAAA-MM-JJTHH:MM> » (heure de Paris) : ce que la question de confirmation montre."""
+        return f"{self.teacher_id()}|{timeutils.to_local(self.starts_at):%Y-%m-%dT%H:%M}"
+
+    def question_seen(self):
+        """Vrai si l'agent a vu la question pour exactement ce professeur et ce début (rendez-vous)."""
+        return (self.cleaned_data.get("vu") or "") == self.shown_key()
 
 
 class SeriesScopeForm(RepeatFieldsMixin, ErrorSummaryMixin, forms.Form):

@@ -1183,7 +1183,7 @@ a.agenda-event.agenda-free-slot:hover {
     opacity:1;
   }
   .agenda-context-menu {
-    position:absolute;
+    position:fixed;
     z-index:30;
     display:flex;
     flex-direction:column;

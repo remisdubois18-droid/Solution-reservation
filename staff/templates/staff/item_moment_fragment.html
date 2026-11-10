@@ -2,8 +2,10 @@
 Contenu seul de « Déplacer » / « Dupliquer » (sans page autour), affiché dans la boîte de dialogue de l'agenda après un
 glisser-déposer, un Ctrl+V ou « Dupliquer » (staff/static/staff/agenda.js). `data-auto-submit` : rien n'est à
 confirmer, le script envoie le formulaire aussitôt. Sans JavaScript, la page complète fait la même chose.
+`data-refresh-question` (rendez-vous) : quand l'agent change le professeur, la date ou l'heure, le script recharge ce
+contenu pour que la question et l'état suivent ; le serveur revérifie de toute façon (champ caché « vu »).
 {% endcomment %}
-<form method="post" action="{{ action_url }}" class="moment-form"{% if auto_submit %} data-auto-submit{% endif %}>
+<form method="post" action="{{ action_url }}" class="moment-form"{% if auto_submit %} data-auto-submit{% endif %}{% if kind == "booking" %} data-refresh-question{% endif %}>
   <div class="dialog-head">
     <h2 id="booking-dialog-title" tabindex="-1">{{ verb }} {{ noun }}</h2>
     <button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">{% icon "close" %}</button>

@@ -30,7 +30,9 @@ from core.models import (
 from core.services import booking as booking_service
 from core.services import openings, personal, series
 from core.services.booking import Actor
+from core.services.booking_common import queue_family_email
 from core.tests.factories import make_booking, make_teacher, make_user
+from notifications.services import skip_reason
 from staff.tests.helpers import FAR_MONDAY, StaffTestCase, far
 
 NOW = timeutils.aware(dt.date(2035, 3, 1), dt.time(10, 0))
@@ -132,6 +134,52 @@ class BookingMoveServiceTests(GlisserTestCase):
         event = BookingEvent.objects.filter(booking=booking, action="moved").get()
         self.assertTrue(event.changes[booking_service.FAMILY_NOT_NOTIFIED_KEY])
 
+    def test_sans_prevenir_la_famille_la_confirmation_en_file_part_au_nouvel_horaire(self):
+        # La famille vient de réserver à 14:00 (confirmation encore en file) ; l'agent déplace à 15:00 sans la
+        # prévenir : la confirmation à 14:00 ne part pas, celle à 15:00 la remplace.
+        booking = self.booking()
+        old = queue_family_email("family_confirmation", booking, "v1")
+        self.assertIn("14:00", old.body_text)
+        moved = booking_service.move_booking(
+            booking_id=booking.pk, new_starts_at=far(1, 15), expected_version=booking.version,
+            actor=Actor.staff(self.manager), notify_family=False,
+        )
+        self.assertEqual(moved.family_email_refreshed, "family_confirmation")
+        old.refresh_from_db()
+        self.assertEqual(old.status, OutboundEmail.Status.CANCELLED)
+        self.assertIsNotNone(skip_reason(old, NOW))
+        fresh = OutboundEmail.objects.get(booking=booking, kind="family_confirmation", status="pending")
+        self.assertIn("15:00", fresh.body_text)
+        self.assertNotIn("14:00", fresh.body_text)
+        self.assertIsNone(skip_reason(fresh, NOW))
+        self.assertEqual(self.family_mails(), [])  # aucun avis de déplacement
+
+    def test_sans_prevenir_la_famille_l_avis_precedent_en_file_suit_le_nouvel_horaire(self):
+        booking = self.booking()
+        booking_service.move_booking(
+            booking_id=booking.pk, new_starts_at=far(1, 15), expected_version=booking.version,
+            actor=Actor.staff(self.manager),
+        )
+        booking.refresh_from_db()
+        moved = booking_service.move_booking(
+            booking_id=booking.pk, new_starts_at=far(1, 16), expected_version=booking.version,
+            actor=Actor.staff(self.manager), notify_family=False,
+        )
+        self.assertEqual(moved.family_email_refreshed, "family_moved")
+        pending = OutboundEmail.objects.filter(booking=booking, kind="family_moved", status="pending").get()
+        self.assertIn("16:00", pending.body_text)
+        self.assertIn("14:00", pending.body_text)  # l'horaire que la famille connaît
+        self.assertNotIn("15:00", pending.body_text)
+
+    def test_sans_prevenir_la_famille_rien_en_file_rien_ne_part(self):
+        booking = self.booking()
+        moved = booking_service.move_booking(
+            booking_id=booking.pk, new_starts_at=far(1, 15), expected_version=booking.version,
+            actor=Actor.staff(self.manager), notify_family=False,
+        )
+        self.assertIsNone(moved.family_email_refreshed)
+        self.assertFalse(OutboundEmail.objects.filter(booking=booking).exclude(kind="teacher_event").exists())
+
     def test_par_defaut_la_famille_est_prevenue(self):
         booking = self.booking()
         booking_service.move_booking(
@@ -176,7 +224,63 @@ class BookingDropPageTests(GlisserTestCase):
         payload = {"prof": booking.teacher_id, "jour": "2035-03-06", "debut": "15:00", "version": booking.version,
                    "prevenir_vu": "1", "prevenir": "on", "next": "/gestion/agenda?prof=%d" % booking.teacher_id}
         payload.update(data)
+        # Question vue par l'agent : celle des valeurs envoyées (sauf si le test dit autre chose).
+        payload.setdefault("vu", f"{payload['prof']}|{payload['jour']}T{payload['debut']}")
         return self.client.post(self.move_url(booking), payload)
+
+    def test_question_reposee_si_l_heure_change_apres_lecture(self):
+        # L'agent lit « … à 15:00 ? », corrige l'heure dans la fenêtre (16:00) puis confirme : rien ne bouge, la
+        # question est reposée avec 16:00.
+        booking = self.booking(student_first_name="Léa")
+        self.login(self.manager)
+        html = self.html(self.client.get(self.move_url(booking, jour="2035-03-06", debut="15:00", fragment="1")))
+        self.assertIn(f'name="vu" value="{self.alice.pk}|2035-03-06T15:00"', html)
+        response = self.post_move(booking, debut="16:00", vu=f"{self.alice.pk}|2035-03-06T15:00")
+        self.assertEqual(response.status_code, 200)
+        html = self.html(response)
+        self.assertIn("Rien n'a encore été déplacé", html)
+        self.assertIn("Déplacer le rendez-vous de Léa au mardi 6 mars 2035 à 16:00", html)
+        self.assertIn(f'name="vu" value="{self.alice.pk}|2035-03-06T16:00"', html)
+        self.assertEqual(self.refresh(booking).starts_at, far(1, 14))
+        self.assertEqual(self.family_mails(), [])
+        # Confirmé après avoir lu la nouvelle question : il part à 16:00.
+        response = self.post_move(booking, debut="16:00")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(local(self.refresh(booking).starts_at).strftime("%H:%M"), "16:00")
+
+    def test_question_reposee_si_le_professeur_change_apres_lecture(self):
+        # Vue « Tous les professeurs » : question lue pour l'agenda d'Alice, puis Bruno choisi dans la liste.
+        booking = self.booking(student_first_name="Léa")
+        self.login(self.manager)
+        response = self.post_move(booking, prof=self.bruno.pk, vu=f"{self.alice.pk}|2035-03-06T15:00")
+        self.assertEqual(response.status_code, 200)
+        html = self.html(response)
+        self.assertIn("Vous avez changé le moment ou l'agenda", html)
+        self.assertIn(f"Déplacer le rendez-vous de Léa au mardi 6 mars 2035 à 15:00 chez {self.bruno.display_name}",
+                      html)
+        self.assertEqual(self.refresh(booking).teacher_id, self.alice.pk)
+        self.assertEqual(self.events("staff_booking_moved"), [])
+        response = self.post_move(booking, prof=self.bruno.pk)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.refresh(booking).teacher_id, self.bruno.pk)
+
+    def test_question_jamais_vue_posee_avant_de_deplacer(self):
+        booking = self.booking(student_first_name="Léa")
+        self.login(self.manager)
+        response = self.post_move(booking, vu="")
+        self.assertEqual(response.status_code, 200)
+        html = self.html(response)
+        self.assertIn("Déplacer le rendez-vous de Léa au mardi 6 mars 2035 à 15:00", html)
+        self.assertNotIn("Vous avez changé", html)
+        self.assertEqual(self.refresh(booking).starts_at, far(1, 14))
+
+    def test_question_rechargee_garde_la_case_decochee(self):
+        booking = self.booking()
+        self.login(self.manager)
+        html = self.html(self.client.get(self.move_url(booking, jour="2035-03-06", debut="16:00", prevenir="0",
+                                                       fragment="1")))
+        self.assertNotRegex(html, r'<input type="checkbox" name="prevenir"[^>]*checked')
+        self.assertIn("data-refresh-question", html)
 
     def test_deplacement_confirme_famille_prevenue(self):
         booking = self.booking()
@@ -187,6 +291,17 @@ class BookingDropPageTests(GlisserTestCase):
         self.assertEqual(local(self.refresh(booking).starts_at).strftime("%H:%M"), "15:00")
         self.assertEqual(len(self.family_mails()), 1)
         self.assertEqual(len(self.events("staff_booking_moved")), 1)
+
+    def test_case_decochee_confirmation_en_file_message_a_l_agent(self):
+        booking = self.booking()
+        queue_family_email("family_confirmation", booking, "v1")
+        self.login(self.manager)
+        response = self.post_move(booking, prevenir="")
+        self.assertEqual(response.status_code, 302)
+        text = " ".join(self.messages_of(response))
+        self.assertIn("n'avait pas encore reçu la confirmation de sa réservation", text)
+        event = self.events("staff_booking_moved")[0]
+        self.assertIs(event.detail["family_email_refreshed"], True)
 
     def test_case_decochee_pas_d_e_mail_et_journal(self):
         booking = self.booking()
@@ -506,6 +621,54 @@ class ExceptionTests(GlisserTestCase):
         before, after = spy.call_args.args
         self.assertEqual(before, {})
         self.assertEqual(len(after), 1)
+
+    def test_glisser_une_ouverture_prioritaire_qui_previent_des_familles_demande_confirmation(self):
+        opening = self.exception(start=far(1, 9), end=far(1, 12), priority=True, priority_reason="", replace_hours=24)
+        booking = self.booking(starts_at=far(1, 15), priority_answer="no", priority_reason="élèves")
+        self.login(self.manager)
+        url = self.url("staff:agenda_move", "ouverture", opening.pk, jour="2035-03-06", debut="14:00", direct="1",
+                       fragment="1")
+        html = self.html(self.client.get(url))
+        self.assertIn("Une famille sera prévenue par e-mail", html)
+        self.assertNotIn("data-auto-submit", html)
+        # Rien n'a été écrit pour le calcul : l'ouverture et les e-mails sont inchangés.
+        self.assertEqual(self.refresh(opening).starts_at, far(1, 9))
+        self.assertFalse(OutboundEmail.objects.filter(booking=booking).exists())
+        # Sans famille à prévenir (vers le mercredi), le glisser reste direct.
+        url = self.url("staff:agenda_move", "ouverture", opening.pk, jour="2035-03-07", debut="09:00", direct="1",
+                       fragment="1")
+        html = self.html(self.client.get(url))
+        self.assertIn("data-auto-submit", html)
+        self.assertNotIn("sera prévenue", html)
+
+    def test_copie_d_une_ouverture_prioritaire_qui_previent_une_famille(self):
+        opening = self.exception(start=far(1, 9), end=far(1, 12), priority=True, priority_reason="", replace_hours=24)
+        self.booking(starts_at=far(2, 15), priority_answer="no", priority_reason="élèves")
+        self.login(self.manager)
+        url = self.url("staff:agenda_copy", "ouverture", opening.pk, jour="2035-03-07", debut="14:00", direct="1",
+                       fragment="1")
+        html = self.html(self.client.get(url))
+        self.assertIn("Une famille sera prévenue par e-mail", html)
+        self.assertNotIn("data-auto-submit", html)
+        self.assertEqual(AvailabilityException.objects.count(), 1)
+
+    def test_ouverture_deplacee_ou_copiee_avertissements_de_la_page_modifier(self):
+        # Durée des rendez-vous d'Alice : 30 minutes ; 50 minutes ne se découpent pas. Une fermeture recouvre le jeudi.
+        opening = self.exception(start=far(1, 9), end=far(1, 12))
+        self.exception("closed", start=far(3, 9), end=far(3, 10))
+        self.login(self.manager)
+        response = self.client.post(
+            self.url("staff:agenda_move", "ouverture", opening.pk),
+            {"prof": self.alice.pk, "jour": "2035-03-07", "debut": "09:00", "jour_fin": "2035-03-07", "fin": "09:50"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("pas un multiple de la durée", " ".join(self.messages_of(response)))
+        response = self.client.post(
+            self.url("staff:agenda_copy", "ouverture", opening.pk),
+            {"prof": self.alice.pk, "jour": "2035-03-08", "debut": "09:00", "jour_fin": "2035-03-08", "fin": "11:00"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("une fermeture recouvre cette ouverture", " ".join(self.messages_of(response)))
 
     def test_copie_d_une_ouverture_et_d_une_fermeture(self):
         opening = self.exception(reason="Stage", priority=True, priority_reason="élèves de 3e", replace_hours=48,
