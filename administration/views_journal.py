@@ -185,6 +185,8 @@ EVENT_LABELS = {
     "availability_open_deleted": "Ouverture ponctuelle supprimée",
     "availability_closure_created": "Fermeture ajoutée",
     "availability_closure_deleted": "Fermeture supprimée",
+    # Fermeture déplacée ou étirée depuis l'agenda (staff/agenda_moves.py) : aucun rendez-vous annulé.
+    "availability_closure_updated": "Fermeture déplacée ou changée de durée",
     # Rouvrir un créneau dans une fermeture, depuis l'agenda (views_availability.closure_reopen).
     "availability_closure_reopened": "Créneau rouvert dans une fermeture",
     "public_rate_limited": "Réservation en ligne : limite de débit atteinte",
@@ -200,6 +202,8 @@ EVENT_LABELS = {
 # Libellés propres à un événement, quand la même clé n'a pas le même sens ailleurs (« bookings » vaut « rendez-vous
 # anonymisés » pour la purge, « rendez-vous » pour un effacement à la demande).
 EVENT_DETAIL_LABELS = {
+    # Déplacement fait avec la case « Prévenir la famille » décochée (valeur « non »).
+    "staff_booking_moved": {"family_notified": "Famille prévenue par e-mail"},
     "purge_data": {
         "bookings": "Rendez-vous anonymisés",
         "events": "Lignes d'historique effacées",
@@ -374,6 +378,10 @@ DETAIL_LABELS = {
     "priority_reason": "Proposés en priorité aux",
     "replace_hours": "Remplacement d'un «\u00a0Non\u00a0» par un élève prioritaire",
     "families_notified": "Familles prévenues d'une date limite repoussée",
+    # Agenda « comme Outlook » (version 0.6.0) : copie, série répétée chaque semaine, déplacement sans e-mail.
+    "copied_from": "Copie de l'élément n°",
+    "series_count": "Nombre de dates de la série concernées",
+    "bookings_kept": "Rendez-vous déjà pris laissés en place",
     "closures_kept": "Parties de la fermeture gardées",
     "replaced": "Rendez-vous remplacé (identifiant)",
     "claim": "Demande prioritaire à confirmer par la famille",
@@ -417,6 +425,10 @@ DETAIL_VALUE_LABELS = {
         "category_edit": "modification d'une catégorie de l'agenda",
         "category_delete": "suppression d'une catégorie de l'agenda",
         "item_look": "catégorie, couleur ou rappel d'un élément de l'agenda",
+        "agenda_move": "déplacement d'un élément de l'agenda",
+        "agenda_move_target": "déplacement vers l'agenda d'un professeur qu'il ne gère pas",
+        "agenda_copy": "copie d'un élément de l'agenda",
+        "agenda_copy_target": "copie vers l'agenda d'un professeur qu'il ne gère pas",
     },
     "item_kind": {
         "booking": "rendez-vous",

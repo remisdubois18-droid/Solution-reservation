@@ -37,7 +37,7 @@ from staff.categories import look_url
 from staff.common import message_page, next_url_of, permissions_of, visible_teachers
 from staff.display import ClosureRow, FreeSlotRow, look_values, opening_look
 from staff.forms import AgendaActionsForm, clock_change_message
-from staff.links import url_with_query
+from staff.links import item_copy_url, item_move_url, url_with_query
 
 NBSP = " "
 UTC = dt.timezone.utc
@@ -259,6 +259,11 @@ class ChangeItem:
     # Catégorie (vide : catégorie de base) et page « Catégorie, couleur et rappel » (agent qui gère cet agenda).
     category_name: str = ""
     look_url: str = ""
+    # « Déplacer » et « Dupliquer » (agent qui gère cet agenda ; staff/agenda_moves.py) ; ouverture répétée chaque
+    # semaine (le détail le dit).
+    move_url: str = ""
+    copy_url: str = ""
+    in_series: bool = False
 
     @property
     def is_closure(self):
@@ -294,6 +299,8 @@ def week_changes(snapshot, shown_teachers, exceptions, agenda_url, hours=None):
             continue
         managed = item.teacher_id in snapshot.managed
         closure = item.kind == Kind.CLOSED
+        item_kind = categories.CLOSURE if closure else categories.OPENING
+        future = item.ends_at > timeutils.now()
         edit_url = delete_url = ""
         if managed and closure:
             delete_url = _with_next("administration:availability_closure_delete", [item.pk], agenda_url)
@@ -320,6 +327,9 @@ def week_changes(snapshot, shown_teachers, exceptions, agenda_url, hours=None):
                 look_url=look_url(categories.CLOSURE if closure else categories.OPENING, item.pk, agenda_url)
                 if managed
                 else "",
+                move_url=item_move_url(item_kind, item.pk, agenda_url) if managed and future else "",
+                copy_url=item_copy_url(item_kind, item.pk, agenda_url) if managed else "",
+                in_series=item.series is not None,
             )
         )
     return result

@@ -56,3 +56,17 @@ def booking_links(pk, next_url=""):
         "look": url_with_query("staff:item_look", "rendez-vous", pk, next=next_url),
         "attendance": reverse("staff:booking_attendance", args=[pk]),
     }
+
+
+# Sortes d'éléments dans les adresses « Déplacer » et « Dupliquer » de l'agenda (staff/agenda_moves.py).
+ITEM_SLUGS = {"booking": "rendez-vous", "personal": "personnel", "opening": "ouverture", "closure": "fermeture"}
+
+
+def item_move_url(kind, pk, next_url=""):
+    """« Déplacer » un élément de l'agenda (rendez-vous, créneau personnel, ouverture, fermeture)."""
+    return url_with_query("staff:agenda_move", ITEM_SLUGS[kind], pk, next=next_url)
+
+
+def item_copy_url(kind, pk, next_url=""):
+    """« Dupliquer » un créneau personnel, une ouverture ou une fermeture."""
+    return url_with_query("staff:agenda_copy", ITEM_SLUGS[kind], pk, next=next_url)

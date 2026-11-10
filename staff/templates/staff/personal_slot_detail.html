@@ -11,6 +11,8 @@
       <div class="button-row end detail-actions">
         <a class="button danger-quiet" href="{{ links.delete }}">{% icon "trash" %} Supprimer</a>
         <a class="button secondary" href="{{ links.look }}">{% icon "tag" %} Catégorie et rappel</a>
+        {% if links.move %}<a class="button secondary" href="{{ links.move }}">{% icon "calendar" %} Déplacer</a>{% endif %}
+        <a class="button secondary" href="{{ links.copy }}">{% icon "plus" %} Dupliquer</a>
         <a class="button" href="{{ links.edit }}">{% icon "edit" %} Modifier</a>
       </div>
     {% endif %}

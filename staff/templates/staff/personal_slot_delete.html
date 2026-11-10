@@ -12,6 +12,7 @@
       <div><dt>Date et horaire</dt><dd>{{ period|capfirst_fr }}</dd></div>
       <div><dt>Réservations</dt><dd>{{ row.blocking_label }}</dd></div>
     </dl>
+    {% if scope_form %}{% include "staff/_radio_group.html" with field=scope_form.scope %}{% endif %}
     <ul class="mt12">
       <li>Le créneau disparaît de l'agenda pour tous les agents.</li>
       {% if row.blocks %}<li>Ces heures sont de nouveau proposées aux familles, si elles font partie des horaires du professeur.</li>{% endif %}

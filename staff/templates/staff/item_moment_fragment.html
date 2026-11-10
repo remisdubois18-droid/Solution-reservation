@@ -1,0 +1,19 @@
+{% comment %}
+Contenu seul de « Déplacer » / « Dupliquer » (sans page autour), affiché dans la boîte de dialogue de l'agenda après un
+glisser-déposer, un Ctrl+V ou « Dupliquer » (staff/static/staff/agenda.js). `data-auto-submit` : rien n'est à
+confirmer, le script envoie le formulaire aussitôt. Sans JavaScript, la page complète fait la même chose.
+{% endcomment %}
+<form method="post" action="{{ action_url }}" class="moment-form"{% if auto_submit %} data-auto-submit{% endif %}>
+  <div class="dialog-head">
+    <h2 id="booking-dialog-title" tabindex="-1">{{ verb }} {{ noun }}</h2>
+    <button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">{% icon "close" %}</button>
+  </div>
+  <div class="dialog-body">
+    <p class="subtle small">{{ item_title }}</p>
+    {% include "staff/_item_moment_form.html" with fragment=True %}
+  </div>
+  <div class="dialog-actions">
+    <button class="button quiet action-left" type="button" data-action="close-dialog">Annuler</button>
+    <button class="button" type="submit"{% if conflict %} name="confirmer" value="1"{% endif %}>{% icon "check" %} {% if conflict %}{{ verb }} quand même{% elif copying %}Dupliquer{% else %}Confirmer le déplacement{% endif %}</button>
+  </div>
+</form>

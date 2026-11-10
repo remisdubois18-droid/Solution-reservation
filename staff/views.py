@@ -269,6 +269,11 @@ def agenda(request):
         "horizon_note": horizon_note,
         # Clic sur une heure de la grille (staff/static/staff/agenda.js) : fenêtre des actions de ce moment.
         "grid_actions_url": grid_actions_url,
+        # Glisser-déposer, étirer, copier-coller (staff/static/staff/agenda.js) : adresses « Déplacer » et « Dupliquer »
+        # (SORTE et 0 remplacés par le script), pour un agent qui gère l'agenda affiché (staff/agenda_moves.py).
+        "move_base": reverse("staff:agenda_move", args=["SORTE", 0]),
+        "copy_base": reverse("staff:agenda_copy", args=["SORTE", 0]),
+        "today": today,
         "pixels_per_minute": f"{look.pixels_per_minute:g}",
         "weekly_url": weekly_url,
         # Affichage choisi par l'agent (staff/affichage.py) et lien vers la page où il le règle.

@@ -495,6 +495,10 @@ def create_booking(
 # ---------------------------------------------------------------------------
 
 
+# Clé de l'historique d'un déplacement fait sans prévenir la famille (case « Prévenir la famille » décochée).
+FAMILY_NOT_NOTIFIED_KEY = "famille_non_prevenue"
+
+
 def move_booking(
     *,
     booking_id,
@@ -505,8 +509,15 @@ def move_booking(
     now=None,
     priority_answer=None,
     allow_personal=False,
+    notify_family=True,
 ):
     """Déplace un rendez-vous vers un créneau libre, en conservant sa durée.
+
+    `notify_family` (agent seulement ; case « Prévenir la famille » du glisser-déposer et de la page « Déplacer ») :
+    faux, la famille ne reçoit pas l'e-mail du déplacement (le professeur est prévenu comme d'habitude, et
+    l'historique le dit). Une réservation en attente de confirmation reçoit toujours sa nouvelle demande de
+    confirmation : sans elle, la famille ne pourrait pas confirmer le nouvel horaire. Le prochain e-mail à la famille
+    citera l'horaire qu'elle connaît (mail.family_known_schedule).
 
     Créneau prioritaire : `priority_answer` (« yes » / « no ») est obligatoire pour la famille ; un agent peut la
     laisser vide (None garde la réponse déjà donnée si le rendez-vous était sur un créneau prioritaire). Créneau
@@ -614,6 +625,9 @@ def move_booking(
                 changes["priority_answer"] = answer
             if replaced is not None:
                 changes[priority.REPLACES_KEY] = replaced.reference
+            silent = not notify_family and not by_family and not pending
+            if silent:
+                changes[FAMILY_NOT_NOTIFIED_KEY] = True
             record_event(booking, actor, BookingEvent.Action.MOVED, changes)
             _cancel_pending_reminders(booking)
             if pending:
@@ -626,8 +640,9 @@ def move_booking(
             # encore parti (deux déplacements dans la même minute, panne), ce n'est pas l'horaire intermédiaire.
             # Revenu à l'horaire qu'elle connaît : l'e-mail dit que rien ne change (relecture de
             # bugs-fonctionnels#1). Le professeur n'est cité que s'il a changé.
-            family_previous = mail.moved_context(booking, mail.family_known_schedule(booking), previous)
-            _family_email("family_moved", booking, f"v{booking.version}", **family_previous)
+            if not silent:
+                family_previous = mail.moved_context(booking, mail.family_known_schedule(booking), previous)
+                _family_email("family_moved", booking, f"v{booking.version}", **family_previous)
             if target.pk == known_teacher:
                 mail.notify_teacher(booking, "moved", actor=actor.user, extra=previous)
             else:

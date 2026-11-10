@@ -13,7 +13,7 @@ import datetime as dt
 from django import forms
 
 from core import timeutils
-from core.forms import AccessibleFormMixin, ItemLookFieldsMixin
+from core.forms import AccessibleFormMixin, ItemLookFieldsMixin, RepeatFieldsMixin
 from core.models import WeeklyAvailability
 from core.services import categories
 from core.services import priority as priority_rules
@@ -276,7 +276,7 @@ class ServerCheckedRadioSelect(_ServerChecked, forms.RadioSelect):
     pass
 
 
-class OpeningForm(ItemLookFieldsMixin, AccessibleFormMixin, forms.Form):
+class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, forms.Form):
     """Ouverture ponctuelle : un jour précis, de telle heure à telle heure ; éventuellement « prioritaire ».
 
     Ouverture prioritaire (demande du propriétaire) : ses créneaux restent proposés à tous, avec une autre présentation
@@ -346,9 +346,15 @@ class OpeningForm(ItemLookFieldsMixin, AccessibleFormMixin, forms.Form):
     starts_at = None
     ends_at = None
 
-    def __init__(self, *args, teacher=None, **kwargs):
+    def __init__(self, *args, teacher=None, adding=False, series_count=0, **kwargs):
         super().__init__(*args, **kwargs)
-        # Catégorie, couleur propre et rappel dans l'agenda (version 0.6.0) : catégories communes et celles de l'agenda
+        # Répéter chaque semaine (à l'ajout) ; « Seulement cette ouverture / Toute la série » (modification d'une
+        # occurrence d'une série : `series_count` dates à venir). Version 0.6.0.
+        if adding:
+            self.add_repeat_fields()
+        elif series_count:
+            self.add_scope_field(count=series_count, noun="cette ouverture")
+        # Catégorie, couleur propre et rappel dans l'agenda (version 0.6.0) : catégories communes et celles de l'agenda
         # de ce professeur. Sans professeur (anciens appels), pas de ces champs.
         self.teacher = teacher
         if teacher is not None:
@@ -425,6 +431,7 @@ class OpeningForm(ItemLookFieldsMixin, AccessibleFormMixin, forms.Form):
             self.clean_look(cleaned, self.teacher.pk)
         self._clean_priority(cleaned)
         day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
+        self.check_repeat(cleaned, day)
         if not (day and start and end):
             return cleaned
         if end <= start:

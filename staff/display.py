@@ -10,6 +10,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 
 from core import timeutils
+from core.services import booking as booking_rules
 from core.services import priority as priority_rules
 from staff.agenda import safe_color
 
@@ -195,8 +196,11 @@ class FreeSlotRow:
     actions_url: str = ""
     show_teacher: bool = True
     # Ouverture ponctuelle d'où vient le créneau (None : horaires habituels) : sa catégorie et sa couleur colorent le
-    # créneau.
+    # créneau. Son début et sa fin : glisser le créneau déplace toute l'ouverture, tirer le bas de son dernier
+    # créneau l'allonge (staff/static/staff/agenda.js, staff/agenda_moves.py).
     opening_id: int | None = None
+    opening_starts_at: object = None
+    opening_ends_at: object = None
     # Catégorie et couleur propre dans l'agenda (version 0.6.0, core/services/categories.py) : nom et couleur commune
     # de la catégorie (vides : catégorie de base), couleur propre à l'élément (vide : celle de la catégorie). La
     # couleur réellement montrée à l'agent se calcule dans staff.affichage.AgendaLook.tint (sa propre couleur de la
@@ -516,7 +520,12 @@ def opening_look(openings, teacher_id, moment):
     opening = opening_for(openings, teacher_id, moment)
     if opening is None:
         return {}
-    return {"opening_id": opening.pk, **look_values(opening)}
+    return {
+        "opening_id": opening.pk,
+        "opening_starts_at": opening.starts_at,
+        "opening_ends_at": opening.ends_at,
+        **look_values(opening),
+    }
 
 
 def category_suffix(row):
@@ -700,6 +709,8 @@ def _lines_moved(changes):
         text = _slot_text(changes.get(key))
         if text:
             lines.append(f"{label}{NBSP}: {text}")
+    if changes.get(booking_rules.FAMILY_NOT_NOTIFIED_KEY) is True:
+        lines.append("Famille non prévenue par e-mail (choix de l'agent)")
     return lines + _lines_priority(changes)
 
 

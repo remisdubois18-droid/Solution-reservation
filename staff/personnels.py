@@ -26,8 +26,8 @@ from core.models import Booking, PersonalSlot, StaffUser
 from core.services import categories, personal
 from staff.common import managed_teachers, message_page, next_url_of, permissions_of, too_many_actions
 from staff.display import personal_row
-from staff.forms import PersonalSlotForm
-from staff.links import url_with_query
+from staff.forms import PersonalSlotForm, SeriesScopeForm
+from staff.links import item_copy_url, item_move_url, url_with_query
 
 NBSP = " "
 
@@ -161,6 +161,41 @@ def refuse_unless_manager(request, slot, action):
     )
 
 
+def series_text(items):
+    """« le jeudi de 14:00 à 15:00, du 12/11/2026 au 10/12/2026 (5 dates) » : une série, pour les messages."""
+    first, last = timeutils.to_local(items[0].starts_at), timeutils.to_local(items[-1].starts_at)
+    end = timeutils.to_local(items[0].ends_at)
+    weekday = timeutils.format_day(first.date()).split(" ")[0]
+    return (
+        f"le {weekday} de {first:%H:%M} à {end:%H:%M}, du {first:%d/%m/%Y} au {last:%d/%m/%Y} "
+        f"({len(items)}{NBSP}dates)"
+    )
+
+
+def skipped_message(request, skipped):
+    """Dates d'une série non créées : leur heure n'existe pas ou existe deux fois (nuit du changement d'heure)."""
+    if not skipped:
+        return
+    days = ", ".join(timeutils.format_day(day) for day in skipped)
+    messages.warning(
+        request,
+        f"Rien n'a été ajouté le {days}\u00a0: cette nuit-là, l'heure change et l'heure choisie n'existe pas ou "
+        "existe deux fois. Ajoutez cette date à la main avec une autre heure si besoin.",
+    )
+
+
+def unchanged_message(request, unchanged):
+    """Dates d'une série laissées à leurs heures (changement d'heure, ou moment déjà passé)."""
+    if not unchanged:
+        return
+    days = ", ".join(timeutils.format_day(timeutils.to_local(item.starts_at).date()) for item in unchanged)
+    messages.warning(
+        request,
+        f"Heures non changées le {days}\u00a0: la nouvelle heure tombe pendant le changement d'heure ou serait "
+        "déjà passée. Modifiez cette date seule si besoin.",
+    )
+
+
 def booking_items(bookings, now):
     """Rendez-vous sous un créneau personnel, pour la liste montrée à l'agent (sans coordonnées).
 
@@ -195,8 +230,12 @@ def journal_counts(under):
     return detail
 
 
-def slot_links(slot_id, next_url):
+def slot_links(slot_id, next_url, *, movable=True):
+    """Adresses des pages d'un créneau personnel. `movable` faux : créneau terminé (il ne se déplace plus, il se
+    duplique encore)."""
     return {
+        "move": item_move_url("personal", slot_id, next_url) if movable else "",
+        "copy": item_copy_url("personal", slot_id, next_url),
         "detail": url_with_query("staff:personal_slot_detail", slot_id, next=next_url),
         "edit": url_with_query("staff:personal_slot_edit", slot_id, next=next_url),
         "delete": url_with_query("staff:personal_slot_delete", slot_id, next=next_url),
@@ -333,16 +372,27 @@ def personal_slot_add(request):
                     request, 403, "Ajout non autorisé", "Vous ne pouvez pas ajouter de créneau dans cet agenda."
                 )
             values = values_of(form)
+            until = form.repeat_until()
+            skipped = []
             try:
-                slot, under = personal.add(
-                    teacher_id, values, user=request.user, confirmed_ids=confirmed_ids(request, form)
-                )
+                if until is not None:
+                    slots, under, skipped = personal.add_series(
+                        teacher_id, values, until, user=request.user, confirmed_ids=confirmed_ids(request, form)
+                    )
+                    slot = slots[0]
+                else:
+                    slot, under = personal.add(
+                        teacher_id, values, user=request.user, confirmed_ids=confirmed_ids(request, form)
+                    )
+                    slots = [slot]
             except personal.BookingsUnderSlot as conflict:
                 return form_page(request, form, teachers=teachers, next_url=next_url, conflict=conflict)
             except personal.PersonalSlotError as error:
                 form.add_error(None, error.message)
             else:
                 reminder = save_reminder(request, slot, form)
+                for other in slots[1:]:
+                    categories.set_reminder(request.user, categories.PERSONAL, other.pk, form.look_values()[2])
                 security.log_event(
                     "staff_personal_slot_added",
                     request,
@@ -354,12 +404,19 @@ def personal_slot_add(request):
                     blocks_bookings=slot.blocks_bookings,
                     **journal_counts(under),
                     **({"reminder": reminder} if reminder else {}),
+                    **({"series_count": len(slots)} if len(slots) > 1 else {}),
                 )
-                messages.success(
-                    request,
-                    f"Créneau personnel ajouté : « {slot.title} », "
-                    f"{period_text(slot.starts_at, slot.ends_at)}.",
-                )
+                if len(slots) > 1:
+                    messages.success(
+                        request, f"Créneau personnel ajouté chaque semaine : « {slot.title} », {series_text(slots)}."
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f"Créneau personnel ajouté : « {slot.title} », "
+                        f"{period_text(slot.starts_at, slot.ends_at)}.",
+                    )
+                skipped_message(request, skipped)
                 left_in_place_message(request, under)
                 return redirect(agenda_after(next_url, slot))
     else:
@@ -421,7 +478,8 @@ def personal_slot_detail(request, pk):
         "period": period_text(slot.starts_at, slot.ends_at),
         "under": under,
         "under_counts": under_counts(under),
-        "links": slot_links(slot.pk, next_url),
+        "links": slot_links(slot.pk, next_url, movable=slot.ends_at > now),
+        "series_count": len(personal.series_members(slot, now)) if slot.series is not None else 0,
         "next_url": next_url,
         "back_url": next_url or agenda_url(slot),
         # Venu d'une autre page que l'agenda (Disponibilités, par exemple) : le bouton y ramène et le dit.
@@ -444,19 +502,32 @@ def personal_slot_edit(request, pk):
     refused = refuse_unless_manager(request, slot, "personal_slot_edit")
     if refused:
         return refused
+    count = len(personal.series_members(slot)) if slot.series is not None else 0
     if request.method == "POST":
         limited = too_many_actions(request)
         if limited:
             return limited
-        form = PersonalSlotForm(request.POST, teachers=[], slot=slot)
+        form = PersonalSlotForm(request.POST, teachers=[], slot=slot, series_count=count)
         if form.is_valid():
+            unchanged = []
+            whole = "scope" in form.fields and form.applies_to_series()
             try:
-                saved, before, under, fields = personal.update(
-                    slot.pk,
-                    values_of(form),
-                    expected_updated_at=form.cleaned_data["modifie"],
-                    confirmed_ids=confirmed_ids(request, form),
-                )
+                if whole:
+                    members, before, under, fields, unchanged = personal.update_series(
+                        slot.pk,
+                        values_of(form),
+                        expected_updated_at=form.cleaned_data["modifie"],
+                        confirmed_ids=confirmed_ids(request, form),
+                    )
+                    saved = next(member for member in members if member.pk == slot.pk)
+                else:
+                    saved, before, under, fields = personal.update(
+                        slot.pk,
+                        values_of(form),
+                        expected_updated_at=form.cleaned_data["modifie"],
+                        confirmed_ids=confirmed_ids(request, form),
+                    )
+                    members = [saved]
             except personal.BookingsUnderSlot as conflict:
                 return form_page(request, form, slot=slot, next_url=next_url, conflict=conflict)
             except personal.SlotChanged as error:
@@ -486,6 +557,8 @@ def personal_slot_edit(request, pk):
                         messages.info(request, "Aucune modification à enregistrer.")
                     return redirect(agenda_after(next_url, saved))
                 extra = {"reminder": reminder} if reminder is not None else {}
+                if whole:
+                    extra["series_count"] = len(members)
                 security.log_event(
                     "staff_personal_slot_updated",
                     request,
@@ -498,17 +571,25 @@ def personal_slot_edit(request, pk):
                     **journal_counts(under),
                     **extra,
                 )
-                messages.success(
-                    request,
-                    f"Créneau personnel modifié : « {saved.title} », "
-                    f"{period_text(saved.starts_at, saved.ends_at)}.",
-                )
+                if whole:
+                    messages.success(
+                        request,
+                        f"Série modifiée ({len(members)}{NBSP}dates à venir) : « {saved.title} », "
+                        f"{period_text(saved.starts_at, saved.ends_at)} pour la date choisie.",
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f"Créneau personnel modifié : « {saved.title} », "
+                        f"{period_text(saved.starts_at, saved.ends_at)}.",
+                    )
+                unchanged_message(request, unchanged)
                 left_in_place_message(request, under)
                 return redirect(agenda_after(next_url, saved))
     else:
         initial = PersonalSlotForm.initial_for(slot)
         initial["reminder"] = categories.reminder_of(request.user, categories.PERSONAL, slot.pk)
-        form = PersonalSlotForm(initial=initial, teachers=[], slot=slot)
+        form = PersonalSlotForm(initial=initial, teachers=[], slot=slot, series_count=count)
     return form_page(request, form, slot=slot, next_url=next_url)
 
 
@@ -523,12 +604,18 @@ def personal_slot_delete(request, pk):
     if refused:
         return refused
     period = period_text(slot.starts_at, slot.ends_at)
+    count = len(personal.series_members(slot)) if slot.series is not None else 0
+    scope_form = SeriesScopeForm(request.POST if request.method == "POST" else None, count=count) if count else None
     if request.method == "POST":
         limited = too_many_actions(request)
         if limited:
             return limited
+        whole = scope_form is not None and scope_form.is_valid() and scope_form.applies_to_series()
         try:
-            values = personal.delete(slot.pk, expected_teacher_id=slot.teacher_id)
+            if whole:
+                deleted, values = personal.delete_series(slot.pk, expected_teacher_id=slot.teacher_id)
+            else:
+                values, deleted = personal.delete(slot.pk, expected_teacher_id=slot.teacher_id), 1
         except personal.PersonalSlotError as error:
             messages.info(request, error.message)
             return redirect(next_url or agenda_url(slot))
@@ -541,8 +628,12 @@ def personal_slot_delete(request, pk):
             starts_at=values["starts_at"],
             ends_at=values["ends_at"],
             blocks_bookings=values["blocks_bookings"],
+            **({"series_count": deleted} if whole else {}),
         )
-        text = f"Créneau personnel supprimé : « {slot.title} », {period}."
+        if whole:
+            text = f"Série supprimée : « {slot.title} », {deleted}{NBSP}dates à venir. Les dates passées restent."
+        else:
+            text = f"Créneau personnel supprimé : « {slot.title} », {period}."
         if slot.blocks_bookings and slot.ends_at > timeutils.now():
             text += (
                 " Ces heures sont de nouveau proposées aux familles, si elles font partie des horaires du professeur."
@@ -555,5 +646,6 @@ def personal_slot_delete(request, pk):
         "period": period,
         "next_url": next_url,
         "back_url": url_with_query("staff:personal_slot_detail", slot.pk, next=next_url),
+        "scope_form": scope_form,
     }
     return render(request, "staff/personal_slot_delete.html", context)

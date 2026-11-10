@@ -1,0 +1,76 @@
+{% comment %}
+Corps du formulaire « Déplacer » / « Dupliquer » d'un élément de l'agenda, partagé par la page complète et la boîte de
+dialogue (staff/agenda_moves.py). Le formulaire lui-même (POST, jeton CSRF) est ouvert par le gabarit qui l'inclut.
+Variables : form, kind, current, question, state, slot_links, move_page_url, conflict, kept, personal_error, awaiting.
+{% endcomment %}
+{% include "staff/_error_summary.html" %}
+<p class="subtle">{% if copying %}Copie de{% else %}Actuellement{% endif %}&nbsp;: {{ current }}{% if item.teacher %} · {{ item.teacher.display_name }}{% endif %}</p>
+{% if question %}<p class="moment-question"><strong>{{ question }}</strong></p>{% endif %}
+{% if kind == "booking" %}
+  {% if state == "same" %}
+    <div class="inline-notice" role="note">C'est déjà l'heure de ce rendez-vous. Choisissez une autre date ou une autre heure.</div>
+  {% elif state == "unavailable" %}
+    <div class="inline-warning" role="note">
+      <p class="mb0">Aucun créneau libre ne commence à cette heure (déjà pris, fermé, ou en dehors des heures du professeur).{% if slot_links %} Heures libres ce jour-là&nbsp;:{% endif %}</p>
+      {% if slot_links %}<ul class="moment-slots">{% for link in slot_links %}<li><a href="{{ link.url }}"{% if fragment %} data-booking-link data-dialog-label="Déplacer le rendez-vous"{% endif %}>{{ link.label }}</a></li>{% endfor %}</ul>{% endif %}
+      <p class="mb0"><a href="{{ move_page_url }}">Voir tous les créneaux libres</a></p>
+    </div>
+  {% elif state == "replace" %}
+    <div class="inline-warning" role="note">Ce créneau est pris par un élève qui a répondu «&nbsp;Non&nbsp;» à la question d'un créneau prioritaire. Pour prendre sa place, passez par <a href="{{ move_page_url }}">la page «&nbsp;Déplacer&nbsp;» du rendez-vous</a>, qui pose la question.</div>
+  {% endif %}
+{% endif %}
+{% if conflict %}
+  {% with kept_count=conflict_counts.kept_count claims=conflict_counts.claim_count %}
+  <div class="inline-warning personal-conflict" role="note">
+    <p class="mb0">{% if kept_count == 1 %}Un rendez-vous est déjà pris sur ces heures{% elif kept_count %}{{ kept_count }} rendez-vous sont déjà pris sur ces heures{% endif %}{% if kept_count and claims %}, et {% endif %}{% if claims == 1 %}{% if kept_count %}une{% else %}Une{% endif %} demande prioritaire attend sa confirmation{% elif claims %}{{ claims }} demandes prioritaires attendent leur confirmation{% endif %}&nbsp;:</p>
+    {% if conflict_changed %}<p class="mb0"><strong>La liste a changé depuis votre confirmation</strong>&nbsp;: vérifiez-la de nouveau.</p>{% endif %}
+    <ul>{% for entry in conflict %}<li>{{ entry.period|capfirst_fr }} · {{ entry.student_name }} ({{ entry.status|lower }})</li>{% endfor %}</ul>
+    <p class="mb0">Rien n'est annulé&nbsp;: {% if kept_count == 1 and not claims %}ce rendez-vous reste{% else %}ils restent{% endif %} en place. Confirmez avec «&nbsp;{{ verb }} quand même&nbsp;», ou choisissez d'autres heures.</p>
+  </div>
+  {% endwith %}
+{% endif %}
+{% if kept %}
+  <div class="inline-warning" role="note">{% if kept == 1 %}Un rendez-vous déjà pris sur ces heures restera en place{% else %}{{ kept }} rendez-vous déjà pris sur ces heures resteront en place{% endif %}&nbsp;: rien n'est annulé. Pour annuler des rendez-vous, ajoutez plutôt une fermeture depuis l'agenda, qui les montre avant de confirmer.</div>
+{% endif %}
+{% csrf_token %}
+{% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+{% if form.version %}{{ form.version }}{% endif %}
+{% if form.modifie %}{{ form.modifie }}{% endif %}
+{% if form.rdv_vus %}<input type="hidden" name="rdv_vus" value="{{ conflict_ids }}">{% endif %}
+{% if single_teacher %}
+  <input type="hidden" name="prof" value="{{ form.prof.value }}">
+{% else %}
+  {% include "staff/_field.html" with field=form.prof %}
+{% endif %}
+<div class="form-grid">
+  {% include "staff/_field.html" with field=form.jour %}
+  {% include "staff/_field.html" with field=form.debut %}
+</div>
+{% if form.fin %}
+  <div class="form-grid">
+    {% if form.jour_fin %}{% include "staff/_field.html" with field=form.jour_fin %}{% endif %}
+    {% include "staff/_field.html" with field=form.fin %}
+  </div>
+{% endif %}
+{% if kind == "booking" %}
+  <p class="field-help">La durée du rendez-vous ne change pas. Le rendez-vous doit commencer à l'heure d'un créneau libre du professeur.</p>
+  {% if state == "personal" or personal_error %}
+    <div class="field personal-confirm{% if personal_error %} has-error{% endif %}">
+      {% if personal_error %}<ul class="errorlist" id="moment-personal-error"><li>{{ personal_error }}</li></ul>{% endif %}
+      <div class="checkbox-row">
+        <input type="checkbox" name="malgre_personnel" value="1" id="id_malgre_personnel"{% if personal_error %} aria-invalid="true" aria-describedby="moment-personal-error"{% endif %}>
+        <label for="id_malgre_personnel">Je confirme&nbsp;: placer le rendez-vous sur un créneau marqué «&nbsp;Personnel&nbsp;»</label>
+      </div>
+    </div>
+  {% endif %}
+  {% if awaiting %}
+    <p class="form-note">Cette réservation attend la confirmation de la famille&nbsp;: elle recevra une nouvelle demande de confirmation avec le nouvel horaire.</p>
+  {% else %}
+    <input type="hidden" name="prevenir_vu" value="1">
+    {% include "staff/_checkbox.html" with field=form.prevenir %}
+  {% endif %}
+{% elif kind == "personal" and item.series and not copying %}
+  <p class="field-help">Seule cette date change&nbsp;: les autres dates de la série restent à leur place.</p>
+{% elif kind == "opening" and item.series and not copying %}
+  <p class="field-help">Seule cette date change&nbsp;: les autres dates de la série restent à leur place.</p>
+{% endif %}

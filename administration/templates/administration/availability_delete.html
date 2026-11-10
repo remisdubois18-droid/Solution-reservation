@@ -16,6 +16,15 @@ le formulaire (revérifiées par le serveur) ; `submit_safe` : bouton ordinaire 
       {% csrf_token %}
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       {% for name, value in hidden_values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      {% if scope_choices %}
+        {# Occurrence d'une série répétée chaque semaine : cette date seule (choix proposé d'abord) ou toutes les dates à venir. #}
+        <fieldset class="field">
+          <legend>Appliquer à</legend>
+          {% for value, label in scope_choices %}
+            <div class="checkbox-row"><input type="radio" name="scope" value="{{ value }}" id="scope-{{ value }}"{% if forloop.first %} checked{% endif %}><label for="scope-{{ value }}">{{ label }}</label></div>
+          {% endfor %}
+        </fieldset>
+      {% endif %}
       <div class="button-row">
         <button class="button{% if not submit_safe %} danger{% endif %}" type="submit">{{ submit_label }}</button>
         <a class="button secondary" href="{{ cancel_url }}">Annuler</a>

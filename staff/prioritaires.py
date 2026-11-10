@@ -21,6 +21,7 @@ from core.services import availability, categories, priority
 from staff.agenda import safe_color
 from staff.categories import look_url
 from staff.display import FreeSlotRow, look_values, opening_look
+from staff.links import item_copy_url, item_move_url
 
 NBSP = " "
 
@@ -41,6 +42,10 @@ class OpeningItem:
     # Catégorie (vide : catégorie de base) et page « Catégorie, couleur et rappel » (agent qui gère cet agenda).
     category_name: str = ""
     look_url: str = ""
+    # « Déplacer » et « Dupliquer » (agent qui gère cet agenda) ; ouverture répétée chaque semaine.
+    move_url: str = ""
+    copy_url: str = ""
+    in_series: bool = False
 
 
 def _period_words(starts_at, ends_at):
@@ -132,6 +137,11 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
                 else "",
                 category_name=look_values(opening)["category_name"],
                 look_url=look_url(categories.OPENING, opening.pk, agenda_url) if managed else "",
+                move_url=item_move_url(categories.OPENING, opening.pk, agenda_url)
+                if managed and opening.ends_at > timeutils.now()
+                else "",
+                copy_url=item_copy_url(categories.OPENING, opening.pk, agenda_url) if managed else "",
+                in_series=opening.series is not None,
             )
         )
     free = []

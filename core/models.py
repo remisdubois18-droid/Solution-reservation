@@ -54,6 +54,13 @@ def item_color_field():
     return models.CharField("couleur propre", max_length=7, blank=True, default="", db_default="")
 
 
+def item_series_field():
+    """Série d'un élément répété chaque semaine (version 0.6.0) : même valeur sur toutes ses occurrences, vide pour un
+    élément seul. Chaque occurrence est une ligne ordinaire (modifiable ou supprimable seule) ; la série permet de
+    modifier ou de supprimer toutes ses occurrences à venir en une fois (core/services/series.py)."""
+    return models.UUIDField("série", null=True, blank=True, editable=False, db_index=True)
+
+
 def item_color_constraint(prefix):
     return models.CheckConstraint(
         condition=Q(color="") | Q(color__regex=ITEM_COLOR_PATTERN), name=f"{prefix}_color_format"
@@ -432,6 +439,8 @@ class AvailabilityException(models.Model):
     # Catégorie et couleur dans l'agenda des agents (jamais montrées aux familles).
     category = item_category_field()
     color = item_color_field()
+    # Ouverture répétée chaque semaine (même valeur sur chaque occurrence) ; vide pour une ouverture seule.
+    series = item_series_field()
 
     class Meta:
         ordering = ["starts_at"]
@@ -472,6 +481,8 @@ class PersonalSlot(models.Model):
     # Catégorie (« Réunion », « Concert »… ; vide : « Personnel ») et couleur propre dans l'agenda.
     category = item_category_field()
     color = item_color_field()
+    # Créneau répété chaque semaine (même valeur sur chaque occurrence) ; vide pour un créneau seul.
+    series = item_series_field()
 
     class Meta:
         ordering = ["starts_at", "pk"]

@@ -43,7 +43,15 @@
     {% include "staff/_field.html" with field=form.title %}
     {% include "staff/_field.html" with field=form.note %}
     {% include "staff/_checkbox.html" with field=form.blocks_bookings %}
+    {% if form.repeat %}
+      <fieldset class="plain-fieldset repeat-fields">
+        <legend>Répétition</legend>
+        {% include "staff/_checkbox.html" with field=form.repeat %}
+        {% include "staff/_field.html" with field=form.until %}
+      </fieldset>
+    {% endif %}
     {% include "staff/_look_fields.html" %}
+    {% if form.scope %}{% include "staff/_radio_group.html" with field=form.scope %}{% endif %}
     <div class="button-row end mt20">
       <a class="button secondary" href="{{ back_url }}">{% if adding %}Annuler{% else %}Revenir sans enregistrer{% endif %}</a>
       {% if conflict %}

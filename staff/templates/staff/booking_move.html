@@ -19,6 +19,11 @@
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       {% include "staff/_slot_radios.html" with duration=booking.duration %}
       {% include "staff/_personal_confirm.html" %}
+      {% if not awaiting_confirmation %}
+        {# Cochée par défaut ; « prevenir_vu » dit au serveur que la case était affichée (décochée = pas d'e-mail). #}
+        <input type="hidden" name="prevenir_vu" value="1">
+        {% include "staff/_checkbox.html" with field=form.prevenir %}
+      {% endif %}
       {% if picker.priority_slot %}
         {% include "staff/_radio_group.html" with field=form.priority_answer %}
         <p class="form-note">Pour un créneau prioritaire seulement. {{ picker.priority_slot.priority_question }}</p>

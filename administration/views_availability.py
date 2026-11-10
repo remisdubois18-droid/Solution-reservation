@@ -44,7 +44,7 @@ from administration.forms_availability import (
 )
 from core import permissions, security, timeutils
 from core.models import AvailabilityException, Booking, SiteSettings, StaffUser, Teacher, WeeklyAvailability
-from core.services import availability, categories, priority
+from core.services import availability, categories, openings, priority, series
 from core.services.booking import (
     Actor,
     BookingError,
@@ -931,45 +931,70 @@ def open_add(request, teacher_id):
             hour = parse_hour(request.GET.get(key))
             if hour is not None:
                 initial[name] = hour
-        return opening_form_page(request, teacher, OpeningForm(initial=initial, teacher=teacher))
+        return opening_form_page(request, teacher, OpeningForm(initial=initial, teacher=teacher, adding=True))
     check_rate(request)
-    form = OpeningForm(request.POST, teacher=teacher)
+    form = OpeningForm(request.POST, teacher=teacher, adding=True)
     if not form.is_valid():
         return opening_form_page(request, teacher, form)
     is_priority, reason, hours = form.priority_values()
     category_id, color, reminder = form.look_values()
     now = timeutils.now()
-    with transaction.atomic():
-        # Verrou du professeur : une réservation (même verrou) ne voit jamais une ouverture à moitié enregistrée.
-        lock_teacher(teacher)
-        # Rendez-vous « Non » déjà pris sur cette plage (ouverture supprimée puis recréée, ou ajoutée par-dessus) :
-        # ils redeviennent remplaçables, ou leur date limite change. Repoussée : leur famille est prévenue.
-        ranges = [(form.starts_at, form.ends_at)]
-        deadlines_before = current_deadlines(teacher.pk, ranges, now)
-        item = AvailabilityException.objects.create(
-            teacher=teacher,
-            kind=Kind.OPEN,
-            starts_at=form.starts_at,
-            ends_at=form.ends_at,
+    # Une plage, ou une plage chaque semaine jusqu'à la date choisie (« Répéter chaque semaine », version 0.6.0 : mêmes
+    # heures de Paris ; une date dont l'heure tombe dans le changement d'heure est sautée et l'agent en est prévenu).
+    until = form.repeat_until()
+    skipped = []
+    ranges = [(form.starts_at, form.ends_at)]
+    if until is not None:
+        ranges, skipped = series.weekly_ranges(form.starts_at, form.ends_at, until)
+    # Sous le verrou du professeur (core.services.openings) : une réservation ne voit jamais une ouverture à moitié
+    # enregistrée. Rendez-vous « Non » déjà pris sur ces plages : ils redeviennent remplaçables, ou leur date limite
+    # change. Repoussée : leur famille est prévenue. Catégorie revérifiée (commune ou propre à cet agenda).
+    try:
+        outcome = openings.create_openings(
+            teacher.pk,
+            ranges,
             reason=form.cleaned_data["reason"],
             priority=is_priority,
             priority_reason=reason,
             replace_hours=hours,
-            created_by=request.user,
-            # Catégorie revérifiée par le formulaire (commune ou propre à cet agenda) ; couleur « #rrggbb » ou vide.
             category_id=category_id,
             color=color,
+            user=request.user,
+            series_id=series.new_id() if len(ranges) > 1 else None,
+            now=now,
         )
-        notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher.pk, ranges, now))
+    except categories.CategoryError as error:
+        form.add_error("category", error.message)
+        return opening_form_page(request, teacher, form)
+    items, notified = outcome.items, outcome.notified
+    item = items[0]
     # Rappel propre à l'agent qui ajoute l'ouverture (dans son navigateur, quand son agenda est ouvert).
-    categories.set_reminder(request.user, categories.OPENING, item.pk, reminder)
+    for each in items:
+        categories.set_reminder(request.user, categories.OPENING, each.pk, reminder)
     detail = opening_snapshot(item)
     if item.priority:
-        # Familles « Non » prévenues d'une date limite (une ouverture ordinaire ne change aucune date limite).
+        # Familles « Non » prévenues d'une date limite (une ouverture ordinaire ne change aucune date limite).
         detail["families_notified"] = notified
+    if len(items) > 1:
+        detail["series_count"] = len(items)
     log(request, "availability_open_added", teacher=teacher.pk, opening=item.pk, **detail)
     kind = "Ouverture prioritaire ajoutée" if item.priority else "Ouverture ajoutée"
-    messages.success(request, f"{kind}\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
+    if len(items) > 1:
+        last = timeutils.to_local(items[-1].starts_at).date()
+        messages.success(
+            request,
+            f"{kind} chaque semaine\u00a0: {describe_period(item.starts_at, item.ends_at)}, puis chaque semaine "
+            f"jusqu'au {timeutils.format_day(last)} ({len(items)}\u00a0dates).",
+        )
+    else:
+        messages.success(request, f"{kind}\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
+    if skipped:
+        days = ", ".join(timeutils.format_day(day) for day in skipped)
+        messages.warning(
+            request,
+            f"Rien n'a été ajouté le {days}\u00a0: cette nuit-là, l'heure change et l'heure choisie n'existe pas ou "
+            "existe deux fois. Ajoutez cette date à la main avec une autre heure si besoin.",
+        )
     if notified:
         messages.info(
             request,
@@ -1028,6 +1053,64 @@ def open_add_choose(request):
     )
 
 
+def series_edited(request, item, form, now):
+    """« Toute la série » : cette ouverture et toutes les dates à venir de sa série (core.services.openings)."""
+    teacher = item.teacher
+    is_priority, reason, hours = form.priority_values()
+    category_id, color, reminder = form.look_values()
+    try:
+        outcome = openings.update_series(
+            item.pk,
+            starts_at=form.starts_at,
+            ends_at=form.ends_at,
+            reason=form.cleaned_data["reason"],
+            priority=is_priority,
+            priority_reason=reason,
+            replace_hours=hours,
+            category_id=category_id,
+            color=color,
+            now=now,
+        )
+    except openings.ItemGone as error:
+        raise Http404("Ouverture introuvable.") from error
+    except categories.CategoryError as error:
+        form.add_error("category", error.message)
+        return opening_form_page(request, teacher, form, item)
+    categories.set_reminder(request.user, categories.OPENING, item.pk, reminder)
+    saved = next(member for member in outcome.items if member.pk == item.pk)
+    log(
+        request,
+        "availability_open_updated",
+        teacher=teacher.pk,
+        opening=item.pk,
+        before=outcome.before,
+        after=opening_snapshot(saved),
+        families_notified=outcome.notified,
+        series_count=len(outcome.items),
+    )
+    messages.success(
+        request,
+        f"Série modifiée ({len(outcome.items)}\u00a0dates à venir)\u00a0: "
+        f"{describe_period(saved.starts_at, saved.ends_at)} pour la date choisie.",
+    )
+    if outcome.unchanged:
+        days = ", ".join(timeutils.format_day(timeutils.to_local(m.starts_at).date()) for m in outcome.unchanged)
+        messages.warning(
+            request,
+            f"Heures non changées le {days}\u00a0: la nouvelle heure tombe pendant le changement d'heure ou serait "
+            "déjà passée. Modifiez cette date seule si besoin.",
+        )
+    if outcome.notified:
+        messages.info(
+            request,
+            f"La date limite de remplacement est repoussée\u00a0: "
+            f"{plural(outcome.notified, 'famille concernée est prévenue', 'familles concernées sont prévenues')} "
+            "par e-mail.",
+        )
+    opening_warnings(request, teacher, saved)
+    return redirect(agenda_return(request) or main_url(teacher.pk))
+
+
 @require_http_methods(ALLOWED_METHODS)
 @guarded
 def open_edit(request, pk):
@@ -1039,17 +1122,21 @@ def open_edit(request, pk):
     """
     item = get_managed_object(request, AvailabilityException, pk, kind=Kind.OPEN)
     teacher = item.teacher
+    count = len(openings.series_members(item)) if item.series is not None else 0
     if request.method != "POST":
         initial = OpeningForm.initial_for(SiteSettings.load(), item)
         initial["reminder"] = categories.reminder_of(request.user, categories.OPENING, item.pk)
-        return opening_form_page(request, teacher, OpeningForm(initial=initial, teacher=teacher), item)
+        form = OpeningForm(initial=initial, teacher=teacher, series_count=count)
+        return opening_form_page(request, teacher, form, item)
     check_rate(request)
-    form = OpeningForm(request.POST, teacher=teacher)
+    form = OpeningForm(request.POST, teacher=teacher, series_count=count)
     if not form.is_valid():
         return opening_form_page(request, teacher, form, item)
     is_priority, reason, hours = form.priority_values()
     category_id, color, reminder = form.look_values()
     now = timeutils.now()
+    if "scope" in form.fields and form.applies_to_series():
+        return series_edited(request, item, form, now)
     with transaction.atomic():
         lock_teacher(teacher)
         # Relue après le verrou : si un collègue l'a supprimée entre-temps, on ne la ressuscite pas.
@@ -1099,9 +1186,12 @@ def open_delete(request, pk):
     teacher = item.teacher
     description = describe_period(item.starts_at, item.ends_at)
     next_url = agenda_return(request)
+    count = len(openings.series_members(item)) if item.series is not None else 0
     if request.method == "POST":
         check_rate(request)
         now = timeutils.now()
+        if count and request.POST.get("scope") == "series":
+            return series_deleted(request, item, now)
         with transaction.atomic():
             lock_teacher(teacher)
             detail = opening_snapshot(item)
@@ -1145,6 +1235,22 @@ def open_delete(request, pk):
                 "Ses créneaux ne seront plus prioritaires\u00a0: aucun rendez-vous déjà pris ne pourra plus être "
                 "remplacé."
             )
+    scope_choices = []
+    if count:
+        others = count - 1
+        scope_choices = [
+            ("one", "Seulement cette ouverture"),
+            (
+                "series",
+                "Toute la série"
+                + (
+                    f" ({count}\u00a0dates à venir, celle-ci comprise)"
+                    if others
+                    else " (cette date est la seule à venir)"
+                ),
+            ),
+        ]
+        points.append("Les dates déjà passées de la série ne changent jamais.")
     return page(
         request,
         "administration/availability_delete.html",
@@ -1152,10 +1258,36 @@ def open_delete(request, pk):
         teacher=teacher,
         lead=f"{description}, pour {teacher.display_name}.",
         points=points,
-        submit_label="Supprimer cette ouverture",
+        submit_label="Supprimer" if count else "Supprimer cette ouverture",
         cancel_url=next_url or main_url(teacher.pk),
         next_url=next_url,
+        scope_choices=scope_choices,
     )
+
+
+def series_deleted(request, item, now):
+    """« Toute la série » : cette ouverture et toutes les dates à venir de sa série sont supprimées."""
+    teacher = item.teacher
+    try:
+        outcome = openings.delete_series(item.pk, now=now)
+    except openings.ItemGone as error:
+        raise Http404("Ouverture introuvable.") from error
+    detail = dict(opening_snapshot(item), series_count=len(outcome.items))
+    if outcome.notified:
+        detail["families_notified"] = outcome.notified
+    log(request, "availability_open_deleted", teacher=teacher.pk, opening=item.pk, **detail)
+    messages.success(
+        request,
+        f"Série supprimée\u00a0: {len(outcome.items)}\u00a0dates à venir. Les dates passées restent dans l'agenda.",
+    )
+    if outcome.notified:
+        families = plural(outcome.notified, "famille concernée est prévenue", "familles concernées sont prévenues")
+        messages.info(
+            request,
+            "Une autre ouverture prioritaire couvre ces horaires, avec une date limite de remplacement plus "
+            f"tardive\u00a0: {families} par e-mail.",
+        )
+    return redirect(agenda_return(request) or main_url(teacher.pk))
 
 
 # ---------------------------------------------------------------------------

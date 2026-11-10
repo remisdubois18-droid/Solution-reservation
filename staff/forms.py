@@ -14,7 +14,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from core import timeutils
-from core.forms import ItemLookFieldsMixin
+from core.forms import ItemLookFieldsMixin, RepeatFieldsMixin
 from core.instruments import comparable_label
 from core.models import AGENDA_OTHER_KINDS, AGENDA_STATUS_KINDS, AgendaDisplay, Booking, Instrument
 from core.services import blocklist, mail
@@ -381,9 +381,22 @@ class MoveForm(ErrorSummaryMixin, VersionedForm):
         label="Créneau", max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."}
     )
     priority_answer = priority_answer_field()
+    # Case « Prévenir la famille » (version 0.6.0), cochée par défaut ; `prevenir_vu` dit qu'elle était affichée (un
+    # envoi sans elle, ancien formulaire ou réservation en attente de confirmation, prévient la famille).
+    prevenir = forms.BooleanField(
+        label="Prévenir la famille par e-mail",
+        required=False,
+        initial=True,
+        help_text="Décochée : la famille ne reçoit pas d'e-mail du déplacement. Prévenez-la alors vous-même.",
+    )
+    prevenir_vu = forms.CharField(required=False, max_length=1, widget=forms.HiddenInput)
+
+    def notify_family(self):
+        """Faux seulement si la case « Prévenir la famille » était affichée et a été décochée."""
+        return bool(self.cleaned_data.get("prevenir")) or self.cleaned_data.get("prevenir_vu") != "1"
 
     def priority_answer_value(self):
-        """Réponse à transmettre au service : None si la question n'était pas posée (la réponse actuelle est gardée)."""
+        """Réponse à transmettre au service : None si la question n'était pas posée (la réponse actuelle est gardée)."""
         return self.cleaned_data.get("priority_answer", "") if "priority_answer" in self.data else None
 
     def clean_creneau(self):
@@ -761,7 +774,7 @@ def _ids_from_text(text):
     return {int(part) for part in parts if re.fullmatch(r"[0-9]{1,18}", part)}
 
 
-class PersonalSlotForm(ItemLookFieldsMixin, ErrorSummaryMixin, forms.Form):
+class PersonalSlotForm(RepeatFieldsMixin, ItemLookFieldsMixin, ErrorSummaryMixin, forms.Form):
     """Ajout ou modification d'un créneau personnel : professeur, jour, heures, titre, note, blocage des réservations.
 
     Le professeur ne peut être choisi que parmi ceux dont l'agent gère l'agenda (liste donnée par la vue) ; à la
@@ -814,10 +827,16 @@ class PersonalSlotForm(ItemLookFieldsMixin, ErrorSummaryMixin, forms.Form):
     starts_at = None
     ends_at = None
 
-    def __init__(self, *args, teachers, fixed_teacher=None, slot=None, **kwargs):
+    def __init__(self, *args, teachers, fixed_teacher=None, slot=None, series_count=0, **kwargs):
         """`teachers` : professeurs dont l'agent gère l'agenda ; `slot` : créneau modifié (son professeur est gardé :
-        `fixed_teacher`, qui vaut celui du créneau s'il n'est pas donné)."""
+        `fixed_teacher`, qui vaut celui du créneau s'il n'est pas donné). `series_count` : nombre de dates à venir de
+        la série du créneau modifié (0 : créneau seul), pour le choix « Seulement ce créneau / Toute la série ».
+        À l'ajout : « Répéter chaque semaine » jusqu'à une date."""
         super().__init__(*args, **kwargs)
+        if slot is None:
+            self.add_repeat_fields()
+        elif slot.series is not None and series_count:
+            self.add_scope_field(count=series_count)
         self.slot = slot
         if fixed_teacher is None and slot is not None:
             fixed_teacher = slot.teacher
@@ -883,6 +902,7 @@ class PersonalSlotForm(ItemLookFieldsMixin, ErrorSummaryMixin, forms.Form):
             teacher_id = int(cleaned["prof"])
         self.clean_look(cleaned, teacher_id)
         day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
+        self.check_repeat(cleaned, day)
         if not (day and start and end):
             return cleaned
         if self._same_moment(day, start, end):
@@ -936,6 +956,136 @@ class PersonalSlotForm(ItemLookFieldsMixin, ErrorSummaryMixin, forms.Form):
 
     def teacher_id(self):
         return self.fixed_teacher.pk if self.fixed_teacher is not None else int(self.cleaned_data["prof"])
+
+
+class ItemMomentForm(ErrorSummaryMixin, forms.Form):
+    """Nouveau moment d'un élément de l'agenda : déplacer (glisser-déposer ou bouton « Déplacer »), étirer, dupliquer.
+
+    `kind` (core.services.categories) : « booking » (rendez-vous : jour et heure de début seulement, sa durée ne change
+    pas ; case « Prévenir la famille ») ; « personal » (jour, début et fin le même jour, comme le formulaire du
+    créneau) ; « opening » et « closure » (date et heure de début, date et heure de fin). Heures de Paris ; une heure
+    prise dans un changement d'heure est refusée (clock_change_message). Seuls les professeurs dont l'agent gère
+    l'agenda sont proposés (`teachers`) ; la vue revérifie le droit avant d'écrire.
+    """
+
+    prof = forms.ChoiceField(
+        label="Agenda du professeur",
+        error_messages={
+            "required": "Choisissez le professeur.",
+            "invalid_choice": "Vous ne pouvez pas modifier l'agenda de ce professeur.",
+        },
+    )
+    jour = date_field("Date", required=True)
+    debut = time_field("Heure de début")
+    jour_fin = date_field("Date de fin")
+    fin = time_field("Heure de fin")
+    # Rendez-vous : version affichée (rien n'est écrasé), case « Prévenir la famille » (cochée par défaut ; le champ
+    # caché `prevenir_vu` distingue « décochée » d'un ancien formulaire qui ne l'avait pas).
+    version = forms.IntegerField(required=False, min_value=1, widget=forms.HiddenInput)
+    prevenir = forms.BooleanField(
+        label="Prévenir la famille par e-mail",
+        required=False,
+        initial=True,
+        help_text="Décochée : la famille ne reçoit pas d'e-mail. Prévenez-la alors vous-même.",
+    )
+    prevenir_vu = forms.CharField(required=False, max_length=1, widget=forms.HiddenInput)
+    # Créneau personnel : date de dernière modification lue, rendez-vous déjà pris que l'agent a vus.
+    modifie = forms.CharField(required=False, max_length=64, widget=forms.HiddenInput)
+    rdv_vus = forms.CharField(required=False, max_length=2000, widget=forms.HiddenInput)
+
+    starts_at = None
+    ends_at = None
+
+    def __init__(self, *args, teachers, kind, **kwargs):
+        # Identifiants propres (« moment_debut »…) : dans la boîte de dialogue de l'agenda, ce formulaire côtoie celui
+        # des filtres (« id_prof ») ; un identifiant en double rattacherait l'étiquette au mauvais champ.
+        kwargs.setdefault("auto_id", "nouveau_%s")
+        super().__init__(*args, **kwargs)
+        self.kind = kind
+        self.fields["prof"].choices = _teacher_choices(teachers, "Choisir un professeur")
+        if kind == "booking":
+            del self.fields["jour_fin"], self.fields["fin"], self.fields["modifie"], self.fields["rdv_vus"]
+            self.fields["version"].required = True
+        else:
+            del self.fields["version"], self.fields["prevenir"], self.fields["prevenir_vu"]
+        if kind != "personal":
+            self.fields.pop("modifie", None)
+            self.fields.pop("rdv_vus", None)
+        if kind == "personal":
+            del self.fields["jour_fin"]
+        if kind in ("opening", "closure"):
+            self.fields["jour_fin"].required = True
+            self.fields["jour_fin"].error_messages["required"] = "Indiquez la date de fin."
+
+    def clean_jour(self):
+        return _check_date_range(self.cleaned_data["jour"])
+
+    def clean_jour_fin(self):
+        return _check_date_range(self.cleaned_data.get("jour_fin"))
+
+    def clean_modifie(self):
+        return timeutils.parse_iso_datetime(self.cleaned_data.get("modifie") or "")
+
+    def clean_rdv_vus(self):
+        return _ids_from_text(self.cleaned_data.get("rdv_vus"))
+
+    def notify_family(self):
+        """Faux seulement si la case « Prévenir la famille » était affichée et a été décochée."""
+        if "prevenir" not in self.fields:
+            return True
+        return bool(self.cleaned_data.get("prevenir")) or self.cleaned_data.get("prevenir_vu") != "1"
+
+    def clean(self):
+        cleaned = super().clean()
+        day, start = cleaned.get("jour"), cleaned.get("debut")
+        if not (day and start):
+            return cleaned
+        start = _to_minute(start)
+        message = clock_change_message(day, start)
+        if message:
+            self.add_error("debut", message)
+            return cleaned
+        self.starts_at = timeutils.aware(day, start)
+        if self.kind == "booking":
+            return cleaned
+        end = cleaned.get("fin")
+        end_day = day if self.kind == "personal" else cleaned.get("jour_fin")
+        if end is None or end_day is None:
+            self.starts_at = None
+            return cleaned
+        end = _to_minute(end)
+        message = clock_change_message(end_day, end)
+        if message:
+            self.add_error("fin", message)
+            self.starts_at = None
+            return cleaned
+        ends_at = timeutils.aware(end_day, end)
+        if ends_at.astimezone(dt.timezone.utc) <= self.starts_at.astimezone(dt.timezone.utc):
+            self.add_error(
+                "fin",
+                "La fin doit être après le début, le même jour."
+                if self.kind == "personal"
+                else "La fin doit être après le début.",
+            )
+            self.starts_at = None
+            return cleaned
+        if ends_at.astimezone(dt.timezone.utc) <= timeutils.now():
+            self.add_error("jour", "Ce moment est déjà passé\u00a0: choisissez un moment à venir.")
+            self.starts_at = None
+            return cleaned
+        self.ends_at = ends_at
+        return cleaned
+
+    def teacher_id(self):
+        return int(self.cleaned_data["prof"])
+
+
+class SeriesScopeForm(RepeatFieldsMixin, ErrorSummaryMixin, forms.Form):
+    """« Appliquer à : seulement cette date / toute la série » (suppression d'une occurrence d'une série)."""
+
+    def __init__(self, *args, count, noun="ce créneau", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.add_scope_field(count=count, noun=noun)
 
 
 # ---------------------------------------------------------------------------

@@ -15,6 +15,13 @@
         {% include "administration/availability_field.html" with field=form.end_time %}
       </div>
       {% include "administration/availability_field.html" with field=form.reason %}
+      {% if form.repeat %}
+        <fieldset class="priority-settings">
+          <legend>Répétition</legend>
+          {% include "administration/availability_field.html" with field=form.repeat %}
+          {% include "administration/availability_field.html" with field=form.until %}
+        </fieldset>
+      {% endif %}
       <fieldset class="priority-settings">
         <legend>Créneaux prioritaires</legend>
         <p class="field-help">Par exemple pour les élèves qui préparent un examen. Les réglages qui suivent la case ne servent que si elle est cochée.</p>
@@ -35,6 +42,7 @@
           <p class="sr-only" role="status" data-look-announce></p>
         </fieldset>
       {% endif %}
+      {% if form.scope %}{% include "administration/availability_field.html" with field=form.scope %}{% endif %}
       <div class="button-row">
         <button class="button" type="submit">{% if adding %}Ajouter cette ouverture{% else %}Enregistrer les modifications{% endif %}</button>
         <a class="button secondary" href="{{ back_url }}">Annuler</a>

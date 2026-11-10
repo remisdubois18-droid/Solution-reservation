@@ -6,7 +6,7 @@ les gabarits communs : ne pas les renommer.
 
 from django.urls import path
 
-from staff import actions, agenda_edit, bulk, categories, personnaliser, personnels, views
+from staff import actions, agenda_edit, agenda_moves, bulk, categories, personnaliser, personnels, views
 
 app_name = "staff"
 urlpatterns = [
@@ -35,6 +35,10 @@ urlpatterns = [
     # Couleurs des cases (une règle par couleur demandée) et rappels de l'agent (lus par le script de l'agenda).
     path("agenda/teintes.css", categories.tints_css, name="agenda_tints_css"),
     path("agenda/rappels.json", categories.agenda_reminders, name="agenda_reminders"),
+    # Déplacer (glisser-déposer, ou bouton), étirer et dupliquer un élément de l'agenda : formulaire et confirmation
+    # (GET), écriture (POST). Sortes : rendez-vous, personnel, ouverture, fermeture.
+    path("agenda/deplacer/<slug:kind_slug>/<int:pk>/", agenda_moves.agenda_move, name="agenda_move"),
+    path("agenda/dupliquer/<slug:kind_slug>/<int:pk>/", agenda_moves.agenda_copy, name="agenda_copy"),
     path("reservations", views.bookings, name="bookings"),
     path("reservations/nouveau/", actions.booking_create, name="booking_create"),
     path("reservations/<int:pk>/", views.booking_detail, name="booking_detail"),

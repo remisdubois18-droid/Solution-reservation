@@ -31,7 +31,9 @@
   // page (« Détail du rendez-vous »).
   var defaultLabel = dialog.getAttribute('aria-label') || '';
 
-  function openFragment(address, label, from) {
+  // `autoSubmit` (glisser-déposer, Ctrl+V) : si le serveur dit que rien n'est à confirmer (formulaire marqué
+  // data-auto-submit), le formulaire est envoyé aussitôt, sans ouvrir la boîte ; sinon la boîte s'ouvre.
+  function openFragment(address, label, from, autoSubmit) {
     var url = new URL(address, window.location.href);
     url.searchParams.set('fragment', '1');
     if (from) {
@@ -47,11 +49,25 @@
         return response.text();
       })
       .then(function (html) {
+        if (autoSubmit) {
+          // Lu hors de la page (DOMParser : rien n'est affiché ni exécuté), puis seul le formulaire est repris.
+          var parsed = new DOMParser().parseFromString(html, 'text/html');
+          var direct = parsed.querySelector('form[data-auto-submit]');
+          if (direct) {
+            var form = document.importNode(direct, true);
+            form.hidden = true;
+            document.body.appendChild(form);
+            form.submit();
+            return;
+          }
+        }
         var wasOpen = dialog.open;
         dialog.innerHTML = html;
         if (!wasOpen) {
           dialog.showModal();
         }
+        // Contenu chargé : le copier-coller y ajoute « Coller ici » (fenêtre « Que voulez-vous faire ? »).
+        dialog.dispatchEvent(new CustomEvent('agenda-loaded', { detail: { url: url.toString() } }));
         // Résumé d'erreurs (formulaire « Voir les actions » envoyé incomplet) : il reçoit le focus et il est lu, comme
         // au chargement d'une page. Sinon, nouveau contenu dans une boîte déjà ouverte : le focus va sur son titre.
         var summary = dialog.querySelector('[data-focus-on-load]');
@@ -67,6 +83,9 @@
         window.location.href = url.toString();
       });
   }
+
+  // Partagé avec le glisser-déposer et le copier-coller (plus bas dans ce fichier).
+  window.rendevoAgenda = { open: openFragment, dialog: dialog };
 
   // Clic sur un lien de l'agenda : on garde le comportement normal (nouvel onglet, etc.) avec une touche modificatrice.
   document.addEventListener('click', function (event) {
@@ -308,4 +327,417 @@
   if (!button || typeof window.print !== 'function') return;
   button.hidden = false;
   button.addEventListener('click', function () { window.print(); });
+})();
+
+/* Agenda « comme Outlook » : glisser-déposer, étirer, copier-coller, menu du clic droit.
+ *
+ * Seulement pour un agent qui gère l'agenda affiché (attribut data-move-base de la grille) et sur la grille de la
+ * semaine. Tout ce qui se fait ici se fait aussi sans souris et sans script, par les boutons « Déplacer » et
+ * « Dupliquer » des fenêtres de détail et de la liste « Ouvertures et fermetures de la semaine » : ce script ne fait
+ * qu'ouvrir les mêmes pages, préremplies. Le serveur revérifie tout (droits, heures libres, changement d'heure).
+ *
+ *   - Glisser une case (souris ou stylet ; sur écran tactile, rien ne glisse : le doigt fait défiler la grille, les
+ *     boutons restent) vers un autre jour ou une autre heure, au quart d'heure près. Rendez-vous : la fenêtre de
+ *     confirmation s'ouvre toujours (« Déplacer le rendez-vous de Léa au … ? », case « Prévenir la famille »).
+ *     Créneau personnel, ouverture (en glissant un de ses créneaux libres), fermeture : déplacés aussitôt si rien
+ *     n'est à confirmer ; sinon la fenêtre dit quoi. En vue « Tous les professeurs », la fenêtre s'ouvre toujours :
+ *     on y choisit aussi le professeur.
+ *   - Tirer le bas d'une case (créneau personnel, fermeture, dernier créneau libre d'une ouverture) : nouvelle fin.
+ *     Un rendez-vous ne s'étire pas : sa durée est celle des créneaux du professeur.
+ *   - Ctrl+C (ou Cmd+C) sur la case sous la souris ou qui a le focus, puis Ctrl+V sur une heure de la grille : copie
+ *     à cette heure (même durée). La case copiée est gardée pour l'onglet (sessionStorage) : on peut changer de
+ *     semaine avant de coller. Au clavier, « Coller ici » s'ajoute à la fenêtre « Que voulez-vous faire ? ».
+ *   - Clic droit (ou touche Menu, Maj+F10) sur une case : petit menu « Déplacer… », « Dupliquer… », « Copier ».
+ *   - Échap annule un glissement en cours.
+ */
+(function () {
+  'use strict';
+
+  var body = document.querySelector('.agenda-grid-body[data-move-base]');
+  var api = window.rendevoAgenda;
+  if (!body || !api) return;
+  var note = document.querySelector('.agenda-grid-note[data-script-only]');
+  if (note) note.hidden = false;
+
+  var SLUGS = { booking: 'rendez-vous', personal: 'personnel', opening: 'ouverture', closure: 'fermeture' };
+  var startMinute = parseInt(body.getAttribute('data-start-minute'), 10);
+  var perMinute = parseFloat(body.getAttribute('data-pixels-per-minute'));
+  var several = body.hasAttribute('data-several');
+  var today = body.getAttribute('data-today') || '';
+  var nextUrl = body.getAttribute('data-next') || '';
+  if (!(perMinute > 0) || isNaN(startMinute)) return;
+
+  // Zone lue par les lecteurs d'écran (copie faite, glissement annulé…).
+  var live = document.createElement('p');
+  live.className = 'sr-only';
+  live.setAttribute('role', 'status');
+  body.parentNode.insertBefore(live, body);
+  function say(text) {
+    live.textContent = '';
+    window.setTimeout(function () { live.textContent = text; }, 30);
+  }
+
+  function pad(value) { return (value < 10 ? '0' : '') + value; }
+  function hhmm(minute) { return pad(Math.floor(minute / 60)) + ':' + pad(minute % 60); }
+
+  // Ce qu'une case représente : sorte, numéro, et ce qu'on peut en faire.
+  function itemOf(element) {
+    if (!element || !element.hasAttribute('data-can-edit')) return null;
+    var kind = element.getAttribute('data-item-kind');
+    var id = element.getAttribute('data-item-id');
+    if (kind === 'free') {
+      id = element.getAttribute('data-opening-id');
+      kind = 'opening';
+    }
+    if (!id || !SLUGS[kind]) return null;
+    var ends = Date.parse(element.getAttribute('data-ends') || '');
+    var starts = Date.parse(element.getAttribute('data-starts') || '');
+    var now = Date.now();
+    return {
+      element: element,
+      kind: kind,
+      id: id,
+      teacher: element.getAttribute('data-teacher') || '',
+      // Un rendez-vous commencé ne se déplace plus ; un autre élément, tant qu'il n'est pas terminé.
+      movable: kind === 'booking' ? starts > now : ends > now,
+      copyable: element.hasAttribute('data-copyable'),
+      resizable: element.hasAttribute('data-resizable') && ends > now,
+      shownStarts: element.getAttribute('data-shown-starts') || element.getAttribute('data-starts') || '',
+      label: (element.getAttribute('aria-label') || element.textContent || '').split(',')[0].trim()
+    };
+  }
+
+  function address(base, item, params) {
+    var path = body.getAttribute(base).replace('SORTE/0/', SLUGS[item.kind] + '/' + item.id + '/');
+    var url = new URL(path, window.location.href);
+    Object.keys(params).forEach(function (key) {
+      if (params[key]) url.searchParams.set(key, params[key]);
+    });
+    if (nextUrl) url.searchParams.set('next', nextUrl);
+    return url.toString();
+  }
+
+  function columnAt(x, y) {
+    var target = document.elementFromPoint(x, y);
+    var column = target ? target.closest('.agenda-day-column') : null;
+    return column && body.contains(column) ? column : null;
+  }
+  function minuteIn(column, top) {
+    var offset = top - column.getBoundingClientRect().top;
+    return startMinute + Math.round(offset / perMinute / 15) * 15;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Glisser-déposer et étirer
+  // ---------------------------------------------------------------------------------------------------------------
+  var drag = null;
+  var swallowClick = false;
+  var ghost = document.createElement('div');
+  ghost.className = 'agenda-drop-ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+
+  // Poignée en bas des cases qu'on peut étirer (décorative : au clavier, « Déplacer » change aussi la fin).
+  Array.prototype.forEach.call(body.querySelectorAll('.agenda-event[data-resizable]'), function (element) {
+    var item = itemOf(element);
+    if (!item || !item.resizable) return;
+    var handle = document.createElement('span');
+    handle.className = 'agenda-resize-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    element.appendChild(handle);
+  });
+  Array.prototype.forEach.call(body.querySelectorAll('.agenda-event[data-can-edit]'), function (element) {
+    var item = itemOf(element);
+    if (item && item.movable) element.classList.add('is-draggable');
+  });
+
+  function placeGhost(column, top, height, text) {
+    if (ghost.parentNode !== column) column.appendChild(ghost);
+    ghost.style.top = top + 'px';
+    ghost.style.height = Math.max(height, 12) + 'px';
+    ghost.textContent = text;
+  }
+  function clearDrag() {
+    if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+    if (drag) drag.item.element.classList.remove('is-dragging');
+    drag = null;
+  }
+
+  body.addEventListener('pointerdown', function (event) {
+    // Écran tactile : le doigt fait défiler la grille ; on passe par les boutons (ou l'appui long, qui ouvre le menu).
+    if (event.button !== 0 || event.pointerType === 'touch' || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    var element = event.target.closest('.agenda-event');
+    var item = itemOf(element);
+    if (!item) return;
+    var resizing = event.target.classList.contains('agenda-resize-handle');
+    if (resizing ? !item.resizable : !item.movable) return;
+    var box = element.getBoundingClientRect();
+    drag = {
+      item: item,
+      resizing: resizing,
+      x: event.clientX,
+      y: event.clientY,
+      grab: event.clientY - box.top,
+      height: box.height,
+      top: box.top,
+      started: false,
+      target: null
+    };
+    if (resizing) event.preventDefault();
+  });
+
+  document.addEventListener('pointermove', function (event) {
+    if (!drag) return;
+    if (!drag.started) {
+      if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) < 6) return;
+      drag.started = true;
+      drag.item.element.classList.add('is-dragging');
+    }
+    event.preventDefault();
+    if (drag.resizing) {
+      var own = drag.item.element.closest('.agenda-day-column');
+      var startTop = drag.top - own.getBoundingClientRect().top;
+      var bottom = minuteIn(own, event.clientY);
+      var first = minuteIn(own, drag.top) + 15;
+      bottom = Math.max(bottom, first);
+      bottom = Math.min(bottom, 24 * 60);
+      drag.target = { column: own, minute: bottom };
+      placeGhost(own, startTop, (bottom - startMinute) * perMinute - startTop, 'Fin ' + hhmm(bottom));
+      return;
+    }
+    var column = columnAt(event.clientX, event.clientY);
+    if (!column) return;
+    var minute = minuteIn(column, event.clientY - drag.grab);
+    minute = Math.max(0, Math.min(minute, 24 * 60 - 15));
+    drag.target = { column: column, minute: minute };
+    placeGhost(column, (minute - startMinute) * perMinute, drag.height, hhmm(minute));
+  });
+
+  document.addEventListener('pointerup', function () {
+    if (!drag) return;
+    var current = drag;
+    clearDrag();
+    if (!current.started || !current.target) return;
+    swallowClick = true;
+    window.setTimeout(function () { swallowClick = false; }, 0);
+    var day = current.target.column.getAttribute('data-day');
+    if (day < today) {
+      say('Rien n\'est déplacé vers un jour passé.');
+      return;
+    }
+    var item = current.item;
+    var params = {};
+    if (current.resizing) {
+      params.jour_fin = day;
+      params.fin = current.target.minute >= 24 * 60 ? '00:00' : hhmm(current.target.minute);
+      if (current.target.minute >= 24 * 60) {
+        var next = new Date(day + 'T12:00:00Z');
+        next.setUTCDate(next.getUTCDate() + 1);
+        params.jour_fin = next.toISOString().slice(0, 10);
+      }
+    } else {
+      params.jour = day;
+      params.debut = hhmm(current.target.minute);
+      params.depuis = item.shownStarts;
+      params.prof = item.teacher;
+    }
+    if (item.kind !== 'booking' && !several) params.direct = '1';
+    var label = (item.kind === 'booking' ? 'Déplacer le rendez-vous' : 'Déplacer');
+    api.open(address('data-move-base', item, params), label, item.element, item.kind !== 'booking' && !several);
+  });
+
+  // Le navigateur ne doit pas glisser le lien lui-même (image du lien) pendant notre glissement.
+  body.addEventListener('dragstart', function (event) {
+    if (drag) event.preventDefault();
+  });
+
+  // Le clic qui suit un glissement n'ouvre pas le détail de la case.
+  document.addEventListener('click', function (event) {
+    if (swallowClick && body.contains(event.target)) {
+      event.preventDefault();
+      event.stopPropagation();
+      swallowClick = false;
+    }
+  }, true);
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && drag && drag.started) {
+      clearDrag();
+      say('Déplacement annulé.');
+    }
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Copier-coller
+  // ---------------------------------------------------------------------------------------------------------------
+  var KEY = 'rendevo-agenda-copie';
+  var hovered = null;
+  var pointer = null;
+  body.addEventListener('mousemove', function (event) {
+    hovered = event.target.closest('.agenda-event');
+    var column = event.target.closest('.agenda-day-column');
+    pointer = column ? { column: column, y: event.clientY } : null;
+  });
+  body.addEventListener('mouseleave', function () { hovered = null; pointer = null; });
+
+  function readCopy() {
+    try {
+      var value = JSON.parse(window.sessionStorage.getItem(KEY) || 'null');
+      return value && SLUGS[value.kind] && /^[0-9]+$/.test(value.id) ? value : null;
+    } catch (error) {
+      return null;
+    }
+  }
+  // Gardée aussi en mémoire : sessionStorage peut être indisponible (navigation privée, données bloquées).
+  var memory = null;
+  function keepCopy(item) {
+    var value = { kind: item.kind, id: item.id, label: item.label, teacher: item.teacher };
+    memory = value;
+    try {
+      window.sessionStorage.setItem(KEY, JSON.stringify(value));
+    } catch (error) {
+      // Rien d'autre à faire : la copie reste en mémoire pour cette page.
+    }
+  }
+  function currentCopy() { return readCopy() || memory; }
+
+  function copyItem(item) {
+    keepCopy(item);
+    say('« ' + item.label + ' » copié. Placez la souris sur une heure de la grille puis appuyez sur Ctrl+V, ou '
+      + 'choisissez « Coller ici » dans la fenêtre d\'une heure.');
+  }
+
+  function pasteAt(day, time, from) {
+    var copy = currentCopy();
+    if (!copy) return;
+    var teacher = body.getAttribute('data-teacher') || copy.teacher;
+    var params = { jour: day, debut: time, prof: teacher };
+    if (!several) params.direct = '1';
+    api.open(address('data-copy-base', copy, params), 'Dupliquer', from || null, !several);
+  }
+
+  function typing(target) {
+    return target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+  }
+
+  document.addEventListener('keydown', function (event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || typing(event.target) || api.dialog.open) return;
+    var key = (event.key || '').toLowerCase();
+    if (key === 'c') {
+      var selection = window.getSelection ? String(window.getSelection()) : '';
+      if (selection) return; // copie d'un texte sélectionné : comportement normal
+      var focused = document.activeElement && document.activeElement.closest
+        ? document.activeElement.closest('.agenda-event') : null;
+      var item = itemOf(focused && body.contains(focused) ? focused : hovered);
+      if (!item || !item.copyable) return;
+      event.preventDefault();
+      copyItem(item);
+    } else if (key === 'v') {
+      if (!currentCopy() || !pointer) return;
+      var day = pointer.column.getAttribute('data-day');
+      if (day < today) return;
+      var minute = startMinute + Math.floor((pointer.y - pointer.column.getBoundingClientRect().top) / perMinute / 15) * 15;
+      if (minute < 0 || minute >= 24 * 60) return;
+      event.preventDefault();
+      pasteAt(day, hhmm(minute), null);
+    }
+  });
+
+  // « Coller ici » dans la fenêtre « Que voulez-vous faire ? » d'une heure (clavier, ou sans Ctrl+V).
+  var actionsBase = body.getAttribute('data-actions-url');
+  api.dialog.addEventListener('agenda-loaded', function (event) {
+    var copy = currentCopy();
+    if (!copy || !actionsBase) return;
+    var url = new URL(event.detail.url);
+    var base = new URL(actionsBase, window.location.href);
+    if (url.pathname !== base.pathname) return;
+    var day = url.searchParams.get('jour');
+    var time = url.searchParams.get('heure') || '';
+    var moment = url.searchParams.get('creneau');
+    if (moment && moment.length >= 16) {
+      day = moment.slice(0, 10);
+      time = moment.slice(11, 16);
+    }
+    var place = api.dialog.querySelector('.dialog-body');
+    if (!day || !place || day < today) return;
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button secondary small-button agenda-paste';
+    button.textContent = 'Coller ici « ' + copy.label + ' »' + (time ? ' à ' + time : '');
+    button.addEventListener('click', function () {
+      var params = { jour: day, prof: body.getAttribute('data-teacher') || copy.teacher };
+      if (time) params.debut = time;
+      api.open(address('data-copy-base', copy, params), 'Dupliquer', null, false);
+    });
+    place.insertBefore(button, place.firstChild);
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Clic droit : petit menu « Déplacer… », « Dupliquer… », « Copier »
+  // ---------------------------------------------------------------------------------------------------------------
+  var menu = null;
+  function closeMenu(restore) {
+    if (!menu) return;
+    var owner = menu.owner;
+    menu.element.parentNode.removeChild(menu.element);
+    menu = null;
+    if (restore && owner) owner.focus();
+  }
+  function menuButton(text, action) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.textContent = text;
+    button.addEventListener('click', function () {
+      closeMenu(false);
+      action();
+    });
+    return button;
+  }
+  body.addEventListener('contextmenu', function (event) {
+    var element = event.target.closest('.agenda-event');
+    var item = itemOf(element);
+    if (!item || !(item.movable || item.copyable)) return;
+    event.preventDefault();
+    closeMenu(false);
+    var box = document.createElement('div');
+    box.className = 'agenda-context-menu';
+    box.setAttribute('role', 'menu');
+    box.setAttribute('aria-label', item.label);
+    if (item.movable) {
+      box.appendChild(menuButton('Déplacer…', function () {
+        api.open(address('data-move-base', item, {}), 'Déplacer', item.element, false);
+      }));
+    }
+    if (item.copyable) {
+      box.appendChild(menuButton('Dupliquer vers un autre jour…', function () {
+        api.open(address('data-copy-base', item, {}), 'Dupliquer', item.element, false);
+      }));
+      box.appendChild(menuButton('Copier (puis Ctrl+V sur une heure)', function () { copyItem(item); }));
+    }
+    document.body.appendChild(box);
+    var x = event.clientX || element.getBoundingClientRect().left;
+    var y = event.clientY || element.getBoundingClientRect().bottom;
+    box.style.left = Math.min(x, window.innerWidth - box.offsetWidth - 8) + window.scrollX + 'px';
+    box.style.top = Math.min(y, window.innerHeight - box.offsetHeight - 8) + window.scrollY + 'px';
+    menu = { element: box, owner: element };
+    box.querySelector('button').focus();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (!menu) return;
+    var items = Array.prototype.slice.call(menu.element.querySelectorAll('button'));
+    var index = items.indexOf(document.activeElement);
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeMenu(true);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      var step = event.key === 'ArrowDown' ? 1 : -1;
+      items[(index + step + items.length) % items.length].focus();
+    } else if (event.key === 'Tab') {
+      closeMenu(true);
+    }
+  });
+  document.addEventListener('pointerdown', function (event) {
+    if (menu && !menu.element.contains(event.target)) closeMenu(false);
+  });
 })();

@@ -1140,3 +1140,96 @@ a.agenda-event.agenda-free-slot:hover {
   margin:0;
   flex:1 1 16rem;
 }
+/* Glisser-déposer, étirer, copier-coller dans la grille (script de l'agenda). La position de l'aperçu est posée par le
+   script (propriétés de style, permises par la politique de sécurité). Rien de tout cela à l'impression. */
+@media screen {
+  .agenda-grid-body .agenda-event.is-draggable {
+    -webkit-user-select:none;
+    user-select:none;
+  }
+  @media (pointer:fine) {
+    .agenda-grid-body .agenda-event.is-draggable {
+      cursor:grab;
+    }
+  }
+  .agenda-event.is-dragging {
+    opacity:.55;
+  }
+  .agenda-drop-ghost {
+    position:absolute;
+    left:2px;
+    right:2px;
+    z-index:5;
+    padding:2px 6px;
+    border:2px dashed var(--plum);
+    border-radius:5px;
+    background:var(--plum-wash);
+    color:var(--ink);
+    font-size:.75rem;
+    font-weight:650;
+    pointer-events:none;
+  }
+  .agenda-resize-handle {
+    position:absolute;
+    left:0;
+    right:0;
+    bottom:0;
+    height:8px;
+    cursor:ns-resize;
+    border-bottom:3px double var(--ink);
+    opacity:.45;
+  }
+  .agenda-event:hover .agenda-resize-handle,.agenda-event:focus-visible .agenda-resize-handle {
+    opacity:1;
+  }
+  .agenda-context-menu {
+    position:absolute;
+    z-index:30;
+    display:flex;
+    flex-direction:column;
+    min-width:14rem;
+    padding:4px;
+    border:1px solid var(--faint);
+    border-radius:8px;
+    background:var(--white);
+    box-shadow:0 6px 24px #28202b33;
+  }
+  .agenda-context-menu button {
+    min-height:44px;
+    padding:8px 12px;
+    border:0;
+    border-radius:6px;
+    background:transparent;
+    color:var(--ink);
+    font:inherit;
+    text-align:left;
+    cursor:pointer;
+  }
+  .agenda-context-menu button:hover,.agenda-context-menu button:focus-visible {
+    background:var(--plum-wash);
+  }
+  .agenda-paste {
+    margin-bottom:12px;
+  }
+}
+.moment-question {
+  font-size:1.0625rem;
+}
+.moment-slots {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  margin:6px 0;
+  padding:0;
+  list-style:none;
+}
+.moment-slots a {
+  display:inline-block;
+  min-width:44px;
+  min-height:44px;
+  padding:10px 6px;
+  text-align:center;
+}
+.repeat-fields {
+  margin-top:12px;
+}

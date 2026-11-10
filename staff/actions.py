@@ -303,9 +303,10 @@ def booking_move(request, pk):
                     now=now,
                     priority_answer=form.priority_answer_value(),
                     allow_personal=allow_personal,
+                    notify_family=form.notify_family(),
                 )
             except PersonalSlotConflict as error:
-                # Rien n'est modifié : la page est réaffichée avec le créneau choisi et la case de confirmation.
+                # Rien n'est modifié : la page est réaffichée avec le créneau choisi et la case de confirmation.
                 personal_error = personal_conflict_message(error, starts_at, MOVE_BUTTON)
                 moved = None
             except ReplacementRefused as error:
@@ -333,7 +334,14 @@ def booking_move(request, pk):
                 messages.error(request, error.message)
                 return redirect(detail_url(booking.pk, next_url))
             if moved is not None:
-                return moved_page(request, booking, moved, next_url, over_personal=allow_personal)
+                return moved_page(
+                    request,
+                    booking,
+                    moved,
+                    next_url,
+                    over_personal=allow_personal,
+                    family_notified=form.notify_family(),
+                )
         # Formulaire invalide (créneau non choisi) ou créneau personnel à confirmer : on réaffiche la page.
         source = request.POST
     else:
@@ -341,17 +349,29 @@ def booking_move(request, pk):
     return move_page(request, booking, form, snapshot, teachers, next_url, now, source, personal_error)
 
 
-def moved_page(request, booking, moved, next_url, over_personal=False):
-    """Après un déplacement réussi : journal, message selon le lien de la famille, puis retour."""
+def moved_page(request, booking, moved, next_url, over_personal=False, family_notified=True):
+    """Après un déplacement réussi : journal, message selon le lien de la famille, puis retour.
+
+    `family_notified` faux : case « Prévenir la famille » décochée (aucun e-mail du déplacement ; une réservation en
+    attente de confirmation reçoit quand même sa nouvelle demande)."""
     note, replaced = replacement_note(moved)
-    # Rendez-vous placé (après confirmation) sur un créneau personnel qui bloque les réservations : noté au journal.
+    # Rendez-vous placé (après confirmation) sur un créneau personnel qui bloque les réservations : noté au journal.
     over = {}
     if over_personal and personal.blocks_between(moved.teacher_id, moved.starts_at, moved.ends_at):
         over = {"over_personal_slot": True}
+    silent = not family_notified and moved.status != Booking.Status.PENDING
+    if silent:
+        over["family_notified"] = False
     log_action(
         request, "staff_booking_moved", booking.pk, teacher=moved.teacher_id, **replaced_detail(replaced), **over
     )
-    if not tokens.links_revoked(moved):
+    if silent:
+        messages.success(
+            request,
+            "Le rendez-vous a été déplacé. La famille n'a pas reçu d'e-mail, comme vous l'avez choisi : pensez à la "
+            "prévenir vous-même." + note,
+        )
+    elif not tokens.links_revoked(moved):
         messages.success(request, "Le rendez-vous a été déplacé. La famille en est informée par e-mail." + note)
     elif moved.status == Booking.Status.PENDING:
         # Lien révoqué par un agent : il n'est pas recréé (audit bugs-fonctionnels#6), et une demande de

@@ -10,6 +10,7 @@ Le résumé d'erreurs de staff (staff.forms.ErrorSummaryMixin) reste à part : i
 autrement les champs cachés (message « formulaire plus à jour ») ; le fondre ici changerait ses pages.
 """
 
+import datetime as dt
 import re
 
 from django import forms
@@ -208,3 +209,77 @@ class ItemLookFieldsMixin:
             data.get("color") or "",
             data.get("reminder") or 0,
         )
+
+
+# ---------------------------------------------------------------------------
+# Répéter chaque semaine, et portée d'une modification dans une série (version 0.6.0)
+# ---------------------------------------------------------------------------
+
+SCOPE_ONE = "one"
+SCOPE_SERIES = "series"
+
+
+class RepeatFieldsMixin:
+    """Champs « Répéter chaque semaine » / « Jusqu'au » (ajout d'un créneau personnel ou d'une ouverture) et
+    « Appliquer à » (modification ou suppression d'une occurrence d'une série). Les heures restent celles de Paris
+    chaque semaine (core/services/series.py)."""
+
+    def add_repeat_fields(self):
+        self.fields["repeat"] = forms.BooleanField(
+            label="Répéter chaque semaine",
+            required=False,
+            help_text="Le même jour de la semaine, aux mêmes heures, jusqu'à la date choisie ci-dessous.",
+        )
+        self.fields["until"] = forms.DateField(
+            label="Jusqu'au (inclus)",
+            required=False,
+            input_formats=["%Y-%m-%d", "%d/%m/%Y"],
+            widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            help_text="Un an au plus après la première date. Vous pourrez ensuite modifier ou supprimer une seule "
+            "date ou toute la série.",
+            error_messages={"invalid": "Cette date n'est pas valide. Exemple : 15/10/2026."},
+        )
+
+    def add_scope_field(self, *, count, noun="ce créneau"):
+        """`count` : nombre d'occurrences visées par « toute la série » (celle-ci et les suivantes non terminées)."""
+        others = count - 1
+        series_label = "Toute la série" + (
+            f" ({count} dates à venir, celle-ci comprise)" if others > 0 else " (cette date est la seule à venir)"
+        )
+        self.fields["scope"] = forms.ChoiceField(
+            label="Appliquer à",
+            choices=[(SCOPE_ONE, f"Seulement {noun}"), (SCOPE_SERIES, series_label)],
+            initial=SCOPE_ONE,
+            widget=forms.RadioSelect,
+            help_text="Les dates déjà passées de la série ne changent jamais.",
+            error_messages={"required": "Choisissez si la modification vaut pour cette date ou pour toute la série.",
+                            "invalid_choice": "Choisissez une des deux possibilités."},
+        )
+
+    def check_repeat(self, cleaned, first_day):
+        """Vérifie « Jusqu'au » quand « Répéter chaque semaine » est cochée (premier jour connu)."""
+        from core.services import series
+
+        if "repeat" not in self.fields or not cleaned.get("repeat") or first_day is None:
+            return
+        until = cleaned.get("until")
+        if "until" in self.errors:
+            return
+        if until is None:
+            self.add_error("until", "Indiquez jusqu'à quelle date répéter.")
+        elif until < first_day + dt.timedelta(days=7):
+            self.add_error("until", "Choisissez une date au moins une semaine après la première date.")
+        elif until > series.latest_until(first_day):
+            self.add_error(
+                "until",
+                f"Choisissez une date au plus tard le {series.latest_until(first_day):%d/%m/%Y} (un an après la "
+                "première date).",
+            )
+
+    def repeat_until(self):
+        """Date de fin de la répétition (formulaire valide), ou None sans répétition."""
+        data = self.cleaned_data
+        return data.get("until") if data.get("repeat") else None
+
+    def applies_to_series(self):
+        return self.cleaned_data.get("scope") == SCOPE_SERIES
