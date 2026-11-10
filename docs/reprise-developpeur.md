@@ -41,7 +41,7 @@ fonctionne sans JavaScript (amélioration progressive).
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) ; « Choisir un autre créneau » après un remplacement par un élève prioritaire (EF-28) | `views.py`, `display.py`, `views_confirmation.py`, `views_priority.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
-| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py` |
+| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py`, `categories.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`), `views_accounts_delete.py` (suppression définitive d'un compte, `user_delete`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
@@ -542,6 +542,53 @@ rendez-vous prioritaire « Non ».
 **Maquette cliquable de la 0.5.0** : `docs/maquette/Rendevo-0.5.0-apercu.html` (un seul fichier, sans serveur ni
 Internet, données fictives, aucun envoi) permet de tester les nouveautés de la 0.5.0 par double-clic dans Edge ou
 Chrome ; sa page d'accueil « Comment tester » liste les parcours à essayer. Elle n'est pas livrée dans l'archive.
+
+### Catégories, couleurs et rappels (version 0.6.0)
+
+Demande du propriétaire : choisir une catégorie (« Libre », « Personnel », puis « Réunion », « Concert »… créées par
+chaque professeur pour son agenda, ou communes créées par l'administrateur) en ajoutant un élément ; une couleur par
+catégorie, la même pour tous mais changeable par chacun pour lui seul ; une couleur propre à un élément ; des rappels
+dans le navigateur (aucun, 5 min, 15 min, 1 h, 1 jour). Phrase des créneaux prioritaires côté familles :
+« … Tous les élèves peuvent le réserver. » (sans « une question vous sera posée »).
+
+- **Données** (migration `core.0022_categories_couleurs_rappels`, réversible : le retour arrière supprime tables et
+  colonnes, donc les catégories, couleurs et rappels saisis depuis) : `core.AgendaCategory` (`teacher` vide =
+  commune ; nom unique sans tenir compte des majuscules par agenda, `nulls_distinct=False`), `AgendaCategoryColor`
+  (couleur d'un agent pour une catégorie), `AgendaReminder` (rappel d'UN agent pour UN élément : rendez-vous, créneau
+  personnel ou ouverture/fermeture, exactement un ; délais 5, 15, 60, 1440). `category` (SET_NULL : catégorie
+  supprimée = catégorie de base) et `color` (« #rrggbb » ou vide, contrainte en base) sur `Booking`, `PersonalSlot`,
+  `AvailabilityException`. Les catégories de base (`categories.BASE_NAMES`) ne sont pas des lignes ; leurs noms sont
+  réservés.
+- **Règles** : `core/services/categories.py` (droits : commune = administrateur, d'un agenda = `managed_teacher_ids` ;
+  `category_for` refuse une catégorie d'un autre agenda ; `usage_counts`, `delete` ; couleurs des agents ; rappels
+  `set_reminder`, `due_reminders` qui relit les agendas visibles). Écritures : `booking.set_agenda_look` (verrou du
+  rendez-vous, ni version, ni historique, ni e-mail), `personal.add/update/set_look` (`SlotValues.category_id`,
+  `color`), `categories.set_exception_look` ; `move_booking` vers un autre professeur retire une catégorie propre à
+  l'ancien agenda (une commune reste). Formulaires : `core.forms.ItemLookFieldsMixin` (champs `category`,
+  `own_color`, `color`, `reminder`) dans `PersonalSlotForm`, `OpeningForm` (avec `teacher=`) et `ItemLookForm`.
+- **Pages** (`staff/categories.py`) : « Catégories de l'agenda » (`category_list`, `_add`, `_edit`, `_delete` :
+  lecteur 403, catégorie d'un agenda non visible 404, commune non administrateur 403), « Catégorie, couleur et
+  rappel » d'un élément (`item_look`, `/gestion/agenda/apparence/<rendez-vous|personnel|ouverture|fermeture>/<n>/`,
+  agenda géré seulement), feuille des teintes (`tints_css`, `?c=2c6e49-f0c808`, couleurs revérifiées, règles
+  `.ag-tint-<hex>` calculées par `teacher_colors.case_colors`), rappels JSON (`agenda_reminders`). Journal :
+  `staff_category_added/_updated/_deleted`, `staff_item_look_saved` (jamais le nom d'une catégorie ni une couleur).
+- **Agenda** : lignes de `staff/display.py` avec `category_id`, `category_name`, `category_color`, `own_color`
+  (`look_values`, catégorie lue seulement si `select_related` l'a chargée ; catégorie d'un autre agenda ignorée) ;
+  créneau libre coloré par son ouverture (`opening_look`, `opening_id`). `AgendaLook.tint` : couleur propre > couleur
+  de l'agent > couleur commune ; `row_classes` (filtre `case_look`), `category_legend`, `tints`. Nom de la catégorie
+  écrit dans la case (`event-category`), dans le nom lu (`category_suffix`) et dans la légende. Une requête de plus
+  par page (couleurs de l'agent). **Pour le glisser-déposer à venir** : chaque case porte `data-item-kind`
+  (booking, personal, free, closure), `data-item-id` (ou `data-opening-id`), `data-teacher`, `data-starts`,
+  `data-ends` (ISO, heure de Paris) et `data-can-edit` si l'agent gère cet élément.
+- **Rappels** (`staff/static/staff/rappels.js`, chargé seulement pour un agent qui gère un agenda) : liste relue toutes
+  les 5 minutes, horloge corrigée par l'heure du serveur, alerte `role="alert"` en haut de l'agenda avec « Voir » et
+  « J'ai vu » (gardé dans `localStorage`, sans erreur si indisponible), titre de l'onglet préfixé. Aucune
+  notification système ni bibliothèque.
+- **Personnaliser mon agenda** : partie « Couleur des catégories » (`cat_own_<n>`, `cat_color_<n>`) ; « Revenir à
+  l'affichage d'origine » efface aussi ces couleurs. Suppression d'un compte : couleurs et rappels partent avec lui.
+- **Tests** : `staff/tests/test_categories_rappels.py` (services, droits par rôle, CSRF, pages, agenda, ouverture,
+  personnaliser, rappels dont la nuit du passage à l'heure d'été, déplacement vers un autre professeur, phrase des
+  familles).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 

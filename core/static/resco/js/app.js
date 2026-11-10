@@ -62,4 +62,26 @@
     form.dataset.submitted = '1';
     window.setTimeout(function () { form.dataset.submitted = ''; }, 8000);
   });
+
+  // Catégorie, couleur et rappel d'un élément de l'agenda : choisir une couleur coche « Donner une couleur propre à
+  // cet élément », pour qu'elle soit bien gardée ; le changement est annoncé aux lecteurs d'écran. Sans script, il
+  // suffit de cocher la case soi-même.
+  Array.prototype.forEach.call(document.querySelectorAll('[data-look-fields]'), function (group) {
+    var color = group.querySelector('input[name="color"]');
+    var own = group.querySelector('input[type="checkbox"][name="own_color"]');
+    var live = group.querySelector('[data-look-announce]');
+    if (!color || !own) return;
+    function check() {
+      if (own.checked) return;
+      own.checked = true;
+      if (live) {
+        live.textContent = '';
+        window.setTimeout(function () {
+          live.textContent = '«\u00a0Donner une couleur propre à cet élément\u00a0» est maintenant cochée.';
+        }, 50);
+      }
+    }
+    color.addEventListener('input', check);
+    color.addEventListener('change', check);
+  });
 })();

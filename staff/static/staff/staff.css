@@ -1082,3 +1082,61 @@ a.agenda-event.agenda-free-slot:hover {
     display:inline !important;
   }
 }
+
+/* --- Catégories de l'agenda, couleur propre d'un élément, rappels -----------------------------
+   Pastille d'une catégorie (liste des catégories, légende) : les variables viennent de la feuille des teintes. La
+   couleur est toujours accompagnée du nom de la catégorie (écrit dans la case, la légende et le nom lu). */
+.category-swatch {
+  display:inline-block;
+  width:1rem;
+  height:1rem;
+  border:2px solid var(--muted);
+  border-radius:3px;
+  vertical-align:middle;
+  background:#fff;
+}
+.category-swatch.has-own-color {
+  background:var(--ag-fill,#fff);
+  border-color:var(--ag-edge,var(--muted));
+}
+.category-base-list li + li {
+  margin-top:6px;
+}
+.look-fields {
+  margin-top:16px;
+}
+.look-fields > legend {
+  font-weight:700;
+}
+.agenda-event .event-category,
+.agenda-list-event .event-category {
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  font-size:.75rem;
+}
+.legend-category .category-swatch {
+  margin-right:4px;
+}
+/* Alertes des rappels : en haut de l'agenda, au-dessus de tout, texte sombre sur fond clair. */
+.reminder-zone {
+  position:sticky;
+  top:0;
+  z-index:20;
+}
+.reminder-alert {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 12px;
+  margin:0 0 8px;
+  padding:10px 14px;
+  border:2px solid var(--amber);
+  border-radius:8px;
+  background:var(--amber-wash);
+  color:var(--ink);
+}
+.reminder-alert p {
+  margin:0;
+  flex:1 1 16rem;
+}

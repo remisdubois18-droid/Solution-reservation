@@ -13,8 +13,9 @@ import datetime as dt
 from django import forms
 
 from core import timeutils
-from core.forms import AccessibleFormMixin
+from core.forms import AccessibleFormMixin, ItemLookFieldsMixin
 from core.models import WeeklyAvailability
+from core.services import categories
 from core.services import priority as priority_rules
 
 NBSP = "\u00a0"
@@ -275,7 +276,7 @@ class ServerCheckedRadioSelect(_ServerChecked, forms.RadioSelect):
     pass
 
 
-class OpeningForm(AccessibleFormMixin, forms.Form):
+class OpeningForm(ItemLookFieldsMixin, AccessibleFormMixin, forms.Form):
     """Ouverture ponctuelle : un jour précis, de telle heure à telle heure ; éventuellement « prioritaire ».
 
     Ouverture prioritaire (demande du propriétaire) : ses créneaux restent proposés à tous, avec une autre présentation
@@ -345,8 +346,16 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
     starts_at = None
     ends_at = None
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, teacher=None, **kwargs):
         super().__init__(*args, **kwargs)
+        # Catégorie, couleur propre et rappel dans l'agenda (version 0.6.0) : catégories communes et celles de l'agenda
+        # de ce professeur. Sans professeur (anciens appels), pas de ces champs.
+        self.teacher = teacher
+        if teacher is not None:
+            self.add_look_fields(
+                category_list=categories.for_teacher(teacher.pk), base_name=categories.BASE_NAMES[categories.OPENING]
+            )
+            self._link_fields()
         # Les réglages d'une ouverture prioritaire ne sont obligatoires que si la case est cochée (et le délai, que si
         # le remplacement est possible). Page affichée (formulaire non envoyé) : ils sont présentés comme obligatoires,
         # sans la mention « facultatif » qui tromperait l'agent, mais sans l'attribut required (ServerChecked…).
@@ -367,6 +376,7 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
                 "priority_reason": priority_rules.DEFAULT_REASON,
                 "replacement": REPLACE_WITH_DELAY,
                 "replace_hours": site_settings.priority_replace_hours,
+                **cls.look_initial(),
             }
         local_start, local_end = timeutils.to_local(instance.starts_at), timeutils.to_local(instance.ends_at)
         return {
@@ -380,6 +390,7 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
                 REPLACE_NEVER if instance.priority and instance.replace_hours is None else REPLACE_WITH_DELAY
             ),
             "replace_hours": instance.replace_hours or site_settings.priority_replace_hours,
+            **cls.look_initial(instance),
         }
 
     def clean_reason(self):
@@ -410,6 +421,8 @@ class OpeningForm(AccessibleFormMixin, forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        if self.teacher is not None:
+            self.clean_look(cleaned, self.teacher.pk)
         self._clean_priority(cleaned)
         day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
         if not (day and start and end):

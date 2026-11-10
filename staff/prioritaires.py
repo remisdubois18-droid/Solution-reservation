@@ -17,9 +17,10 @@ from django.urls import reverse
 
 from core import timeutils
 from core.models import Booking
-from core.services import availability, priority
+from core.services import availability, categories, priority
 from staff.agenda import safe_color
-from staff.display import FreeSlotRow
+from staff.categories import look_url
+from staff.display import FreeSlotRow, look_values, opening_look
 
 NBSP = " "
 
@@ -37,6 +38,9 @@ class OpeningItem:
     rule: str  # règle de remplacement en français
     edit_url: str = ""  # vides si l'agent ne gère pas ce professeur
     delete_url: str = ""
+    # Catégorie (vide : catégorie de base) et page « Catégorie, couleur et rappel » (agent qui gère cet agenda).
+    category_name: str = ""
+    look_url: str = ""
 
 
 def _period_words(starts_at, ends_at):
@@ -126,6 +130,8 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
                 delete_url=_with_next("administration:availability_open_delete", opening.pk, agenda_url)
                 if managed
                 else "",
+                category_name=look_values(opening)["category_name"],
+                look_url=look_url(categories.OPENING, opening.pk, agenda_url) if managed else "",
             )
         )
     free = []
@@ -151,6 +157,7 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
                         reason=slot.priority_reason,
                         create_url=create_url(teacher.pk, day, slot, agenda_url) if can_create else "",
                         actions_url=moment_url(teacher.pk, day, slot, agenda_url) if can_create else "",
+                        **opening_look(openings, teacher.pk, slot.starts_at),
                     )
                 )
     return free, items

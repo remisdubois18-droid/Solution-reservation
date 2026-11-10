@@ -16,9 +16,14 @@ register = template.Library()
 
 @register.filter
 def case_look(row, look):
+    """Couleur d'une case : celle de son élément ou de sa catégorie (« has-own-color ag-tint-… », version 0.6.0),
+    sinon celle choisie par l'agent pour cette sorte de case, sinon rien (apparence d'origine)."""
     if look is None or not hasattr(look, "case_classes"):
         return ""
-    classes = look.case_classes(getattr(row, "case_kind", ""))
+    if hasattr(look, "row_classes"):
+        classes = look.row_classes(row)
+    else:
+        classes = look.case_classes(getattr(row, "case_kind", ""))
     return f" {classes}" if classes else ""
 
 

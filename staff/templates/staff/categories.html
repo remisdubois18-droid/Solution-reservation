@@ -1,0 +1,37 @@
+{% extends "staff/base.html" %}
+{% block title %}Catégories de l'agenda{% endblock %}
+{% block extra_head %}
+  {{ block.super }}
+  {% if tints_url %}<link rel="stylesheet" href="{{ tints_url }}">{% endif %}
+{% endblock %}
+{% block staff_title %}Catégories de l'agenda{% endblock %}
+{% block staff_intro %}<p>Une catégorie range un élément de l'agenda (réunion, examen blanc, concert…) et lui donne une couleur. Vous la choisissez en ajoutant ou en modifiant un élément.</p>{% endblock %}
+{% block staff_content %}
+  <div class="button-row mb12">
+    <a class="button" href="{{ add_url }}">{% icon "plus" %} Ajouter une catégorie</a>
+    <a class="button secondary" href="{% url 'staff:agenda' %}">{% icon "left" %} Retour à l'agenda</a>
+  </div>
+
+  <section class="panel panel-padded mb12" aria-labelledby="titre-base">
+    <h2 id="titre-base">Catégories de base</h2>
+    <p class="subtle small">Toujours proposées, elles ne se renomment pas et ne se suppriment pas. Un élément sans autre catégorie, ou dont la catégorie a été supprimée, est dans sa catégorie de base. Pour changer leur couleur pour vous seul, ouvrez <a href="{{ display_url }}">Personnaliser mon agenda</a>.</p>
+    <ul class="plain-list category-base-list">
+      {% for name, description in base_categories %}<li><strong>{{ name }}</strong>&nbsp;: {{ description }}</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="panel panel-padded mb12" aria-labelledby="titre-communes">
+    <h2 id="titre-communes">Catégories communes à tous les agendas</h2>
+    <p class="subtle small">{% if is_admin %}Proposées dans l'agenda de chaque professeur. Vous seul, administrateur, les créez et les modifiez.{% else %}Proposées dans l'agenda de chaque professeur. Elles sont créées et modifiées par l'administrateur.{% endif %}</p>
+    {% include "staff/_category_table.html" with items=common caption="Catégories communes à tous les agendas" %}
+    {% if is_admin %}<p class="mt12 mb0"><a class="button secondary small-button" href="{{ add_common_url }}">{% icon "plus" %} Ajouter une catégorie commune</a></p>{% endif %}
+  </section>
+
+  {% for group in groups %}
+    <section class="panel panel-padded mb12" aria-labelledby="titre-agenda-{{ group.teacher.pk }}">
+      <h2 id="titre-agenda-{{ group.teacher.pk }}">{{ group.title }}</h2>
+      {% include "staff/_category_table.html" with items=group.items caption=group.title %}
+      <p class="mt12 mb0"><a class="button secondary small-button" href="{{ group.add_url }}">{% icon "plus" %} Ajouter une catégorie<span class="sr-only"> à l'{{ group.title|lower }}</span></a></p>
+    </section>
+  {% endfor %}
+{% endblock %}

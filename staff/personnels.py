@@ -23,7 +23,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 from core import security, timeutils
 from core.francais import de
 from core.models import Booking, PersonalSlot, StaffUser
-from core.services import personal
+from core.services import categories, personal
 from staff.common import managed_teachers, message_page, next_url_of, permissions_of, too_many_actions
 from staff.display import personal_row
 from staff.forms import PersonalSlotForm
@@ -81,7 +81,7 @@ def visible_slot(request, pk):
     """
     snapshot = permissions_of(request)
     slot = (
-        PersonalSlot.objects.select_related("teacher", "created_by")
+        PersonalSlot.objects.select_related("teacher", "created_by", "category")
         .filter(pk=pk, teacher_id__in=snapshot.visible)
         .first()
     )
@@ -200,6 +200,7 @@ def slot_links(slot_id, next_url):
         "detail": url_with_query("staff:personal_slot_detail", slot_id, next=next_url),
         "edit": url_with_query("staff:personal_slot_edit", slot_id, next=next_url),
         "delete": url_with_query("staff:personal_slot_delete", slot_id, next=next_url),
+        "look": url_with_query("staff:item_look", "personnel", slot_id, next=next_url),
     }
 
 
@@ -240,6 +241,24 @@ def values_of(form):
         title=data["title"],
         note=data["note"],
         blocks_bookings=bool(data["blocks_bookings"]),
+        category_id=form.look_values()[0],
+        color=form.look_values()[1],
+    )
+
+
+def save_reminder(request, slot, form):
+    """Enregistre le rappel choisi par l'agent pour ce créneau. Renvoie le nouveau délai s'il a changé, sinon None."""
+    before = categories.reminder_of(request.user, categories.PERSONAL, slot.pk)
+    after = categories.set_reminder(request.user, categories.PERSONAL, slot.pk, form.look_values()[2])
+    return after if after != before else None
+
+
+def reminder_message(minutes):
+    if not minutes:
+        return "Rappel retiré."
+    return (
+        f"Rappel enregistré{NBSP}: {categories.reminder_label(minutes).lower()}, dans votre navigateur quand votre "
+        "agenda est ouvert."
     )
 
 
@@ -323,6 +342,7 @@ def personal_slot_add(request):
             except personal.PersonalSlotError as error:
                 form.add_error(None, error.message)
             else:
+                reminder = save_reminder(request, slot, form)
                 security.log_event(
                     "staff_personal_slot_added",
                     request,
@@ -333,6 +353,7 @@ def personal_slot_add(request):
                     ends_at=personal.journal_moment(slot.ends_at),
                     blocks_bookings=slot.blocks_bookings,
                     **journal_counts(under),
+                    **({"reminder": reminder} if reminder else {}),
                 )
                 messages.success(
                     request,
@@ -362,7 +383,7 @@ def refused_teacher(request, teachers):
 
 def add_initial(request, teachers, snapshot):
     """Valeurs proposées : professeur et jour de l'agenda d'où vient l'agent, heures éventuelles, blocage coché."""
-    initial = {"blocks_bookings": True}
+    initial = {"blocks_bookings": True, **PersonalSlotForm.look_initial()}
     managed = {str(teacher.pk) for teacher in teachers}
     wanted = request.GET.get("prof") or ""
     user = request.user
@@ -447,9 +468,24 @@ def personal_slot_edit(request, pk):
             except personal.PersonalSlotError as error:
                 form.add_error(None, error.message)
             else:
+                # Rappel de l'agent (propre à lui) : enregistré à part, il ne compte pas comme une modification du
+                # créneau que voient ses collègues.
+                reminder = save_reminder(request, saved, form)
                 if not fields:
-                    messages.info(request, "Aucune modification à enregistrer.")
+                    if reminder is not None:
+                        security.log_event(
+                            "staff_item_look_saved",
+                            request,
+                            user=request.user,
+                            item_kind=categories.PERSONAL,
+                            item_id=saved.pk,
+                            reminder=reminder,
+                        )
+                        messages.success(request, reminder_message(reminder))
+                    else:
+                        messages.info(request, "Aucune modification à enregistrer.")
                     return redirect(agenda_after(next_url, saved))
+                extra = {"reminder": reminder} if reminder is not None else {}
                 security.log_event(
                     "staff_personal_slot_updated",
                     request,
@@ -460,6 +496,7 @@ def personal_slot_edit(request, pk):
                     after=personal.snapshot(saved),
                     fields=fields,
                     **journal_counts(under),
+                    **extra,
                 )
                 messages.success(
                     request,
@@ -469,7 +506,9 @@ def personal_slot_edit(request, pk):
                 left_in_place_message(request, under)
                 return redirect(agenda_after(next_url, saved))
     else:
-        form = PersonalSlotForm(initial=PersonalSlotForm.initial_for(slot), teachers=[], slot=slot)
+        initial = PersonalSlotForm.initial_for(slot)
+        initial["reminder"] = categories.reminder_of(request.user, categories.PERSONAL, slot.pk)
+        form = PersonalSlotForm(initial=initial, teachers=[], slot=slot)
     return form_page(request, form, slot=slot, next_url=next_url)
 
 

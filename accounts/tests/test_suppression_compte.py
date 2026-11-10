@@ -36,7 +36,7 @@ class RelationsTests(TestCase):
 
     def test_ce_qui_part_avec_le_compte(self):
         """Seuls les éléments propres au compte partent avec lui (CASCADE) : codes de secours, sessions, rapports,
-        affichage personnalisé de l'agenda."""
+        affichage personnalisé de l'agenda, couleurs des catégories choisies par l'agent et ses rappels."""
         cascade = {
             (relation.related_model._meta.model_name, relation.field.name)
             for relation in StaffUser._meta.related_objects
@@ -49,6 +49,8 @@ class RelationsTests(TestCase):
                 ("staffsession", "user"),
                 ("savedreport", "owner"),
                 ("agendadisplay", "user"),
+                ("agendacategorycolor", "user"),
+                ("agendareminder", "user"),
             },
         )
 

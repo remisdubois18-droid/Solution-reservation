@@ -1,5 +1,9 @@
 {% extends "staff/base.html" %}
 {% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Personnaliser mon agenda{% endblock %}
+{% block extra_head %}
+  {{ block.super }}
+  {% if tints_url %}<link rel="stylesheet" href="{{ tints_url }}">{% endif %}
+{% endblock %}
 {% block page_scripts %}<script src="{% static 'staff/affichage.js' %}" defer></script>{% endblock %}
 {% block staff_title %}Personnaliser mon agenda{% endblock %}
 {% block staff_intro %}<p>Choisissez comment votre agenda s'affiche&nbsp;: couleur des cases, informations écrites dedans, heures et jours de la grille. Ces choix ne valent que pour vous&nbsp;: chaque collègue règle son propre affichage.</p>{% endblock %}
@@ -34,6 +38,22 @@
       </div>
       <p class="field-help">Le texte de chaque case s'écrit de lui-même en blanc ou en foncé, pour rester lisible sur la couleur choisie. Les bordures en tirets ou en pointillés, les motifs et les mots («&nbsp;Libre&nbsp;», «&nbsp;Fermé&nbsp;», «&nbsp;Bloqué&nbsp;»…) restent les mêmes.</p>
     </section>
+
+    {% if category_groups %}
+      <section class="display-section" aria-labelledby="titre-categories">
+        <h2 id="titre-categories">Couleur des catégories</h2>
+        <p class="field-help" id="aide-categories">La couleur d'une catégorie est la même pour tous les agents. Vous pouvez la changer pour vous seul&nbsp;: une couleur n'est gardée que si «&nbsp;Utiliser ma couleur&nbsp;» est cochée.<span data-script-only hidden> Choisir une couleur coche aussi cette case.</span> Une couleur donnée à un élément précis passe avant celle de sa catégorie.</p>
+        <div class="color-grid kinds-grid">
+          {% for category, own, color in category_groups %}
+            <fieldset class="plain-fieldset display-kind" aria-describedby="aide-categories">
+              <legend><span class="category-swatch has-own-color ag-tint-{{ category.color|slice:"1:" }}" aria-hidden="true"></span> {{ category.name }}{% if category.teacher_id %} <span class="subtle small">({{ category.teacher.display_name }})</span>{% else %} <span class="subtle small">(commune)</span>{% endif %}</legend>
+              {% include "staff/_checkbox.html" with field=own %}
+              {% include "staff/_color_field.html" with field=color %}
+            </fieldset>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
 
     <section class="display-section" aria-labelledby="titre-contenu">
       <h2 id="titre-contenu">Informations écrites dans les cases</h2>
@@ -80,7 +100,7 @@
   <section class="panel panel-padded mt20" aria-labelledby="titre-origine">
     <h2 id="titre-origine">Affichage d'origine</h2>
     {% if saved %}
-      <p>Tous vos choix (couleurs, informations des cases, heures, jours, présentation) seront effacés et l'agenda reprendra son affichage de départ&nbsp;: couleur de chaque professeur, toutes les informations dans les cases, grille de 08:00 à 19:00 du lundi au dimanche, vue «&nbsp;Semaine&nbsp;». Une confirmation vous sera demandée.</p>
+      <p>Tous vos choix (couleurs, couleurs des catégories, informations des cases, heures, jours, présentation) seront effacés et l'agenda reprendra son affichage de départ&nbsp;: couleur de chaque professeur, toutes les informations dans les cases, grille de 08:00 à 19:00 du lundi au dimanche, vue «&nbsp;Semaine&nbsp;». Une confirmation vous sera demandée.</p>
       <a class="button secondary" href="{{ reset_url }}">{% icon "refresh" %} Revenir à l'affichage d'origine…</a>
     {% else %}
       <p class="mb0">Votre agenda a son affichage d'origine. Rien n'est changé tant que vous n'enregistrez pas d'autres choix.</p>

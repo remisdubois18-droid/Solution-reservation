@@ -65,7 +65,10 @@ def deletion_points(account, counts, removed_address, site):
             text += " Le rapport partagé n'est déjà plus proposé aux autres agents depuis la désactivation du compte."
         removed.append(text)
     if counts.get("agenda_display"):
-        removed.append("Son affichage personnalisé de l'agenda (couleurs, informations des cases, heures et jours).")
+        removed.append(
+            "Son affichage personnalisé de l'agenda (couleurs, informations des cases, heures et jours) et ses "
+            "rappels."
+        )
     links = (
         "Les liens déjà envoyés à cette personne (invitation, mot de passe, activation)\u00a0: ils ne mèneront à "
         "rien."

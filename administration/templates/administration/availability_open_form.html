@@ -23,6 +23,18 @@
         {% include "administration/availability_field.html" with field=form.replacement %}
         {% include "administration/availability_field.html" with field=form.replace_hours %}
       </fieldset>
+      {% if "category" in form.fields %}
+        {# Catégorie, couleur propre et rappel dans l'agenda des agents : jamais montrés aux familles. #}
+        <fieldset class="priority-settings" data-look-fields>
+          <legend>Catégorie, couleur et rappel</legend>
+          <p class="field-help">Pour repérer cette ouverture dans l'agenda des agents. Les familles ne les voient pas.</p>
+          {% include "administration/availability_field.html" with field=form.category %}
+          {% include "administration/availability_field.html" with field=form.own_color %}
+          {% include "administration/availability_field.html" with field=form.color %}
+          {% include "administration/availability_field.html" with field=form.reminder %}
+          <p class="sr-only" role="status" data-look-announce></p>
+        </fieldset>
+      {% endif %}
       <div class="button-row">
         <button class="button" type="submit">{% if adding %}Ajouter cette ouverture{% else %}Enregistrer les modifications{% endif %}</button>
         <a class="button secondary" href="{{ back_url }}">Annuler</a>

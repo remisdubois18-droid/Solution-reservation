@@ -44,7 +44,7 @@ from administration.forms_availability import (
 )
 from core import permissions, security, timeutils
 from core.models import AvailabilityException, Booking, SiteSettings, StaffUser, Teacher, WeeklyAvailability
-from core.services import availability, priority
+from core.services import availability, categories, priority
 from core.services.booking import (
     Actor,
     BookingError,
@@ -931,12 +931,13 @@ def open_add(request, teacher_id):
             hour = parse_hour(request.GET.get(key))
             if hour is not None:
                 initial[name] = hour
-        return opening_form_page(request, teacher, OpeningForm(initial=initial))
+        return opening_form_page(request, teacher, OpeningForm(initial=initial, teacher=teacher))
     check_rate(request)
-    form = OpeningForm(request.POST)
+    form = OpeningForm(request.POST, teacher=teacher)
     if not form.is_valid():
         return opening_form_page(request, teacher, form)
     is_priority, reason, hours = form.priority_values()
+    category_id, color, reminder = form.look_values()
     now = timeutils.now()
     with transaction.atomic():
         # Verrou du professeur : une réservation (même verrou) ne voit jamais une ouverture à moitié enregistrée.
@@ -955,8 +956,13 @@ def open_add(request, teacher_id):
             priority_reason=reason,
             replace_hours=hours,
             created_by=request.user,
+            # Catégorie revérifiée par le formulaire (commune ou propre à cet agenda) ; couleur « #rrggbb » ou vide.
+            category_id=category_id,
+            color=color,
         )
         notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher.pk, ranges, now))
+    # Rappel propre à l'agent qui ajoute l'ouverture (dans son navigateur, quand son agenda est ouvert).
+    categories.set_reminder(request.user, categories.OPENING, item.pk, reminder)
     detail = opening_snapshot(item)
     if item.priority:
         # Familles « Non » prévenues d'une date limite (une ouverture ordinaire ne change aucune date limite).
@@ -1034,14 +1040,15 @@ def open_edit(request, pk):
     item = get_managed_object(request, AvailabilityException, pk, kind=Kind.OPEN)
     teacher = item.teacher
     if request.method != "POST":
-        return opening_form_page(
-            request, teacher, OpeningForm(initial=OpeningForm.initial_for(SiteSettings.load(), item)), item
-        )
+        initial = OpeningForm.initial_for(SiteSettings.load(), item)
+        initial["reminder"] = categories.reminder_of(request.user, categories.OPENING, item.pk)
+        return opening_form_page(request, teacher, OpeningForm(initial=initial, teacher=teacher), item)
     check_rate(request)
-    form = OpeningForm(request.POST)
+    form = OpeningForm(request.POST, teacher=teacher)
     if not form.is_valid():
         return opening_form_page(request, teacher, form, item)
     is_priority, reason, hours = form.priority_values()
+    category_id, color, reminder = form.look_values()
     now = timeutils.now()
     with transaction.atomic():
         lock_teacher(teacher)
@@ -1057,8 +1064,14 @@ def open_edit(request, pk):
         item.starts_at, item.ends_at = form.starts_at, form.ends_at
         item.reason = form.cleaned_data["reason"]
         item.priority, item.priority_reason, item.replace_hours = is_priority, reason, hours
-        item.save(update_fields=["starts_at", "ends_at", "reason", "priority", "priority_reason", "replace_hours"])
+        item.category_id, item.color = category_id, color
+        item.save(
+            update_fields=[
+                "starts_at", "ends_at", "reason", "priority", "priority_reason", "replace_hours", "category", "color",
+            ]
+        )
         notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher.pk, ranges, now))
+    categories.set_reminder(request.user, categories.OPENING, item.pk, reminder)
     log(
         request,
         "availability_open_updated",
@@ -1423,6 +1436,9 @@ def closure_reopen(request, pk):
                         ends_at=pieces[1][1],
                         reason=item.reason,
                         created_by=request.user,
+                        # La seconde partie garde la catégorie et la couleur de la fermeture coupée en deux.
+                        category_id=item.category_id,
+                        color=item.color,
                     )
     if problem:
         messages.error(request, problem)

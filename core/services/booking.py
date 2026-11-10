@@ -20,6 +20,7 @@ from django.db.models import Q
 
 from core import timeutils
 from core.models import (
+    AgendaCategory,
     AvailabilityException,
     Booking,
     BookingEvent,
@@ -583,6 +584,14 @@ def move_booking(
                 # Avant l'enregistrement : la contrainte booking_no_overlap refuse deux rendez-vous à la même heure.
                 _replace_locked(replaced, by_reference=booking.reference, actor=_replacing_actor(actor), now=now)
             booking.teacher = target
+            if target.pk != known_teacher and booking.category_id is not None:
+                # Catégorie propre à l'agenda de l'ancien professeur : elle n'existe pas dans celui du nouveau. Le
+                # rendez-vous reprend sa catégorie de base (une catégorie commune reste).
+                category_teacher = (
+                    AgendaCategory.objects.filter(pk=booking.category_id).values_list("teacher_id", flat=True).first()
+                )
+                if category_teacher is not None:
+                    booking.category = None
             booking.starts_at = slot.starts_at
             booking.ends_at = slot.ends_at
             booking.priority_reason = slot.priority_reason if slot.priority else ""
@@ -1455,6 +1464,33 @@ def set_attendance(*, booking_id, expected_version, actor, status, now=None):
         booking.save()
         record_event(booking, actor, BookingEvent.Action.ATTENDANCE, {"avant": before, "après": status})
         return booking
+
+
+def set_agenda_look(*, booking_id, category_id, color):
+    """Catégorie et couleur propre d'un rendez-vous dans l'agenda des agents (core/services/categories.py).
+
+    Ce n'est qu'une présentation de l'agenda : ni la famille ni le professeur ne sont prévenus, l'historique du
+    rendez-vous n'est pas touché et son numéro de version ne change pas (un collègue qui modifie l'élève au même
+    moment n'est pas gêné). Seuls ces deux champs sont écrits, sous le verrou du rendez-vous. La catégorie doit être
+    commune ou propre à l'agenda du professeur du rendez-vous (categories.CategoryError sinon). Renvoie
+    (rendez-vous, champs modifiés).
+    """
+    from core.services import categories  # import tardif : categories importe déjà les modèles de ce module
+
+    with transaction.atomic():
+        booking = _lock(booking_id)
+        category = categories.category_for(category_id, booking.teacher_id)
+        color = categories.clean_color(color)
+        fields = []
+        if booking.category_id != (category.pk if category else None):
+            booking.category = category
+            fields.append("category")
+        if booking.color != color:
+            booking.color = color
+            fields.append("color")
+        if fields:
+            booking.save(update_fields=fields)
+        return booking, fields
 
 
 def revoke_link(*, booking_id, actor, send_new=False):

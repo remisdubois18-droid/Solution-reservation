@@ -174,6 +174,14 @@ liste des créneaux. Un lecteur voit ces créneaux sans pouvoir les modifier. Da
 créneaux libres signale les jours où un créneau personnel bloque des heures, et le jour choisi donne ces heures avec
 un lien vers le créneau : c'est souvent la raison d'une heure qui n'est pas proposée aux familles.
 
+### Catégories, couleurs et rappels
+
+Comme les professeurs (voir le guide du professeur, « Catégories, couleurs et rappels ») : bouton **« Catégories »**
+au-dessus de l'agenda pour créer, renommer, recolorer ou supprimer les catégories des agendas que vous gérez (les
+catégories communes sont celles de l'administrateur) ; liste « Catégorie », case « Donner une couleur propre à cet
+élément » et liste « Me prévenir » en ajoutant un créneau personnel ou une ouverture, ou par le bouton « Catégorie et
+rappel » du détail. Vos rappels ne s'affichent que chez vous, quand votre agenda est ouvert.
+
 ### Personnaliser l'affichage de votre agenda
 
 Comme les professeurs (voir le guide du professeur, « Personnaliser l'affichage de votre agenda ») : bouton

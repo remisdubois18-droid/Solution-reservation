@@ -52,5 +52,7 @@ def booking_links(pk, next_url=""):
         "move": url_with_query("staff:booking_move", pk, next=next_url),
         "cancel": url_with_query("staff:booking_cancel", pk, next=next_url),
         "link": url_with_query("staff:booking_link", pk, next=next_url),
+        # Catégorie, couleur propre et rappel dans l'agenda (version 0.6.0).
+        "look": url_with_query("staff:item_look", "rendez-vous", pk, next=next_url),
         "attendance": reverse("staff:booking_attendance", args=[pk]),
     }

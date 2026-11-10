@@ -395,7 +395,10 @@ def deletion_counts(account):
         "shared_reports": reports.filter(shared=True).count(),
         "recovery_codes": account.recovery_codes.count(),
         # Affichage de l'agenda choisi par l'agent (« Personnaliser mon agenda ») : supprimé avec le compte.
-        "agenda_display": AgendaDisplay.objects.filter(user=account).exists(),
+        # Avec ses couleurs de catégories et ses rappels (version 0.6.0), propres à lui aussi.
+        "agenda_display": AgendaDisplay.objects.filter(user=account).exists()
+        or account.agenda_category_colors.exists()
+        or account.agenda_reminders.exists(),
         "pending_mails": OutboundEmail.objects.filter(
             kind__startswith="staff_", to_address__iexact=account.email, status__in=mail.UNSENT_STATUSES
         ).count(),

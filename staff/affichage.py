@@ -34,6 +34,7 @@ from django.urls import reverse
 
 from core import teacher_colors, timeutils
 from core.models import AGENDA_OTHER_KINDS, AGENDA_STATUS_KINDS, AgendaDisplay
+from core.services import categories
 from staff.agenda import DEFAULT_END_MINUTE, DEFAULT_START_MINUTE, SCALES
 from staff.display import STATUS_ICONS, list_entries
 
@@ -103,9 +104,13 @@ class AgendaLook:
     d'origine plutôt que de casser la page.
     """
 
-    def __init__(self, settings, saved=False):
+    def __init__(self, settings, saved=False, category_colors=None):
         self.settings = settings
         self.saved = saved
+        # Couleurs des catégories choisies par l'agent pour lui seul ({id: "#rrggbb"}, version 0.6.0).
+        self.category_colors = {
+            pk: color for pk, color in (category_colors or {}).items() if valid_color(color)
+        }
         self.by_status = settings.booking_colors == AgendaDisplay.BookingColors.STATUS
         # Couleur de chaque sorte de case qui en a une : statuts seulement en mode « une couleur par statut ».
         self.colors = {}
@@ -153,6 +158,47 @@ class AgendaLook:
     def case_classes(self, kind):
         """Classes d'une case dont l'agent a choisi la couleur (« has-own-color ag-own-free »), sinon ""."""
         return f"has-own-color ag-own-{kind}" if kind in self.colors else ""
+
+    def tint(self, row):
+        """Couleur d'une case donnée par sa catégorie ou par l'élément lui-même (« #rrggbb »), sinon "" (apparence de
+        la sorte de case : origine, ou couleur choisie dans cette page). Ordre : couleur propre de l'élément, puis
+        couleur de la catégorie choisie par l'agent, puis couleur commune de la catégorie."""
+        own = valid_color(getattr(row, "own_color", ""))
+        if own:
+            return own
+        category_id = getattr(row, "category_id", None)
+        if not category_id:
+            return ""
+        return self.category_colors.get(category_id) or valid_color(getattr(row, "category_color", ""))
+
+    def row_classes(self, row):
+        """Classes de couleur d'une case : sa teinte (« has-own-color ag-tint-2c6e49 », feuille des teintes) si elle en
+        a une, sinon celles de sa sorte de case (case_classes)."""
+        color = self.tint(row)
+        if color:
+            return f"has-own-color ag-tint-{color[1:]}"
+        return self.case_classes(getattr(row, "case_kind", ""))
+
+    def category_legend(self, rows):
+        """Catégories présentes parmi les cases, pour la légende : [(nom, classes de la pastille)], dans l'ordre des
+        noms. La couleur d'un élément qui a sa couleur propre n'y figure pas (elle ne dit rien de plus que la case)."""
+        found = {}
+        for row in rows:
+            category_id = getattr(row, "category_id", None)
+            if category_id and category_id not in found:
+                color = self.category_colors.get(category_id) or valid_color(getattr(row, "category_color", ""))
+                classes = f"has-own-color ag-tint-{color[1:]}" if color else ""
+                found[category_id] = (row.category_name, classes)
+        return sorted(found.values(), key=lambda entry: entry[0].casefold())
+
+    def tints(self, rows):
+        """Couleurs des cases et des pastilles de la légende (pour l'adresse de la feuille des teintes)."""
+        colors = {self.tint(row) for row in rows}
+        for row in rows:
+            category_id = getattr(row, "category_id", None)
+            if category_id:
+                colors.add(self.category_colors.get(category_id) or valid_color(getattr(row, "category_color", "")))
+        return sorted(color for color in colors if color)
 
     @property
     def scale_class(self):
@@ -260,9 +306,11 @@ def settings_of(user):
 
 
 def look_for(user, settings=None):
-    """AgendaLook de l'agent : ses réglages s'il en a enregistré, sinon l'affichage d'origine."""
+    """AgendaLook de l'agent : ses réglages s'il en a enregistré, sinon l'affichage d'origine ; avec les couleurs des
+    catégories qu'il a choisies pour lui seul (une requête de plus)."""
     if settings is None:
         settings = settings_of(user)
+    category_colors = categories.agent_colors(user)
     if settings is None:
-        return AgendaLook(AgendaDisplay(), saved=False)
-    return AgendaLook(settings, saved=True)
+        return AgendaLook(AgendaDisplay(), saved=False, category_colors=category_colors)
+    return AgendaLook(settings, saved=True, category_colors=category_colors)

@@ -9,6 +9,7 @@ Variables : row (PersonalSlotRow), period, under (rendez-vous déjà pris sous u
   <div><dt>Date</dt><dd>{{ row.starts_at|local_day|capfirst_fr }}</dd></div>
   <div><dt>Horaire</dt><dd>{{ row.starts_at|local_time }} – {{ row.ends_at|local_time }}</dd></div>
   <div><dt>Réservations</dt><dd>{{ row.blocking_label }}</dd></div>
+  <div><dt>Catégorie</dt><dd>{% icon "tag" %} {{ row.category_name|default:"Personnel" }}</dd></div>
   {% if row.note %}<div><dt>Note</dt><dd class="personal-note">{{ row.note|linebreaksbr }}</dd></div>{% endif %}
   {% if row.author %}<div><dt>Ajouté par</dt><dd>{{ row.author }}, le {{ row.created_at|local_day }}</dd></div>{% endif %}
 </dl>

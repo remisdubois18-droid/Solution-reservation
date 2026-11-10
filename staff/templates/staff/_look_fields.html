@@ -1,0 +1,12 @@
+{% comment %}
+Catégorie, couleur propre et rappel d'un élément de l'agenda (core.forms.ItemLookFieldsMixin). Variable : form.
+Choisir une couleur coche « Donner une couleur propre » (staff/staff.js) ; sans script, il suffit de la cocher.
+{% endcomment %}
+<fieldset class="plain-fieldset look-fields" data-look-fields>
+  <legend>Catégorie, couleur et rappel</legend>
+  {% include "staff/_field.html" with field=form.category %}
+  {% include "staff/_checkbox.html" with field=form.own_color %}
+  {% include "staff/_color_field.html" with field=form.color %}
+  {% if "reminder" in form.fields %}{% include "staff/_field.html" with field=form.reminder %}{% endif %}
+  <p class="sr-only" role="status" data-look-announce></p>
+</fieldset>

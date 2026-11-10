@@ -17,7 +17,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 from core import access_log, security, teacher_colors, timeutils
 from core.models import AvailabilityException, Booking, PersonalLink, SiteSettings, StaffUser, Teacher
 from core.services import mail, personal, priority
-from staff import affichage, agenda_edit, prioritaires
+from staff import affichage, agenda_edit, categories, prioritaires
 from staff.agenda import build_week, week_label
 from staff.common import (
     get_visible_booking,
@@ -117,7 +117,7 @@ def agenda(request):
     # rendez-vous qu'elle vise la signale).
     bookings = bookings.exclude(status=Booking.Status.CLAIM)
     # L'agenda n'affiche aucune coordonnée : on ne les charge même pas.
-    bookings = list(bookings.select_related("teacher").defer("email", "phone").order_by("starts_at", "pk"))
+    bookings = list(bookings.select_related("teacher", "category").defer("email", "phone").order_by("starts_at", "pk"))
     # Créneaux prioritaires : marque « Prioritaire · Oui/Non » sur les rendez-vous, date limite d'un « Non » encore
     # remplaçable, créneaux prioritaires libres et ouvertures de la semaine (staff/prioritaires.py).
     states = priority.priorities_of(bookings, now)
@@ -150,6 +150,7 @@ def agenda(request):
             show_teacher=False,
             settings=request._resco_site,
             personal_slots=[slot for slot in personal_slots if slot.teacher_id == single.pk],
+            openings=exceptions,
         )
         closures = agenda_edit.closure_rows(
             single,
@@ -214,6 +215,11 @@ def agenda(request):
     )
     # Couleur de chaque professeur : classe de la feuille /couleurs-professeurs.css (core/teacher_colors.py).
     legend = [(t.display_name, teacher_colors.class_name(t.pk)) for t in teachers if t.pk in shown_teacher_ids]
+    # Catégories et couleurs propres des éléments (version 0.6.0) : une classe par couleur, servie par la feuille des
+    # teintes (staff.categories.tints_css) ; légende des catégories présentes, nom écrit à côté de la pastille.
+    all_rows = [row for day in grid.days for row in day.rows]
+    category_legend = look.category_legend(all_rows)
+    agenda_tints_url = categories.tints_url(look.tints(all_rows))
 
     def query(week, mode_value=mode, all_hours_value=all_hours):
         return agenda_query(week, teacher_id, show_cancelled, mode_value, look, all_hours=all_hours_value)
@@ -277,6 +283,13 @@ def agenda(request):
         "all_hours_url": f"{base}?{query(monday, all_hours_value=True)}",
         "own_hours_url": f"{base}?{query(monday, all_hours_value=False)}",
         "display_url": f"{reverse('staff:agenda_display')}?{urlencode({'next': full_path})}",
+        "category_legend": category_legend,
+        "tints_url": agenda_tints_url,
+        "categories_url": f"{reverse('staff:category_list')}?{urlencode({'next': full_path})}"
+        if snapshot.managed
+        else "",
+        # Rappels de l'agent (staff/static/staff/rappels.js) : seulement pour un agent qui peut en choisir.
+        "reminders_url": reverse("staff:agenda_reminders") if snapshot.managed else "",
     }
     return render(request, "staff/agenda.html", context)
 

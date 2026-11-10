@@ -14,6 +14,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from core import timeutils
+from core.forms import ItemLookFieldsMixin
 from core.instruments import comparable_label
 from core.models import AGENDA_OTHER_KINDS, AGENDA_STATUS_KINDS, AgendaDisplay, Booking, Instrument
 from core.services import blocklist, mail
@@ -336,14 +337,33 @@ class BookingEditForm(StudentForm, VersionedForm):
     pass
 
 
-class BookingCreateForm(StudentForm):
-    """Saisie d'un rendez-vous par un agent : élève + professeur + créneau choisis."""
+class BookingCreateForm(ItemLookFieldsMixin, StudentForm):
+    """Saisie d'un rendez-vous par un agent : élève + professeur + créneau choisis ; catégorie, couleur propre et
+    rappel dans l'agenda (version 0.6.0), si `category_list` est donnée (catégories des agendas proposés)."""
 
     prof = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
     # Libellé lu dans le résumé des erreurs (« Créneau : Choisissez… ») ; les boutons radio ont leurs propres libellés.
     creneau = forms.CharField(
         label="Créneau", max_length=40, error_messages={"required": "Choisissez un créneau dans la liste."}
     )
+
+    def __init__(self, *args, category_list=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if category_list is not None:
+            from core.services import categories
+
+            several = len({category.teacher_id for category in category_list if category.teacher_id}) > 1
+            self.add_look_fields(
+                category_list=category_list,
+                base_name=categories.BASE_NAMES[categories.BOOKING],
+                several_teachers=several,
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        if "category" in self.fields:
+            self.clean_look(cleaned, cleaned.get("prof"))
+        return cleaned
 
     def clean_creneau(self):
         starts_at = timeutils.parse_iso_datetime(self.cleaned_data["creneau"])
@@ -741,7 +761,7 @@ def _ids_from_text(text):
     return {int(part) for part in parts if re.fullmatch(r"[0-9]{1,18}", part)}
 
 
-class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
+class PersonalSlotForm(ItemLookFieldsMixin, ErrorSummaryMixin, forms.Form):
     """Ajout ou modification d'un créneau personnel : professeur, jour, heures, titre, note, blocage des réservations.
 
     Le professeur ne peut être choisi que parmi ceux dont l'agent gère l'agenda (liste donnée par la vue) ; à la
@@ -806,6 +826,17 @@ class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
             del self.fields["prof"]
         else:
             self.fields["prof"].choices = _teacher_choices(teachers, "Choisir un professeur")
+        # Catégorie, couleur propre et rappel (version 0.6.0) : catégories communes et celles des agendas proposés.
+        from core.services import categories
+
+        if fixed_teacher is not None:
+            category_list, several = categories.for_teacher(fixed_teacher.pk), False
+        else:
+            category_list = categories.for_teachers([teacher.pk for teacher in teachers])
+            several = len(teachers) > 1
+        self.add_look_fields(
+            category_list=category_list, base_name=categories.BASE_NAMES[categories.PERSONAL], several_teachers=several
+        )
 
     @classmethod
     def initial_for(cls, slot):
@@ -819,6 +850,7 @@ class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
             "note": slot.note,
             "blocks_bookings": slot.blocks_bookings,
             "modifie": slot.updated_at.isoformat(),
+            **cls.look_initial(slot),
         }
 
     def clean_note(self):
@@ -846,6 +878,10 @@ class PersonalSlotForm(ErrorSummaryMixin, forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        teacher_id = self.fixed_teacher.pk if self.fixed_teacher is not None else None
+        if teacher_id is None and cleaned.get("prof") and re.fullmatch(r"[0-9]{1,9}", cleaned["prof"]):
+            teacher_id = int(cleaned["prof"])
+        self.clean_look(cleaned, teacher_id)
         day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
         if not (day and start and end):
             return cleaned
@@ -1022,10 +1058,24 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
     )
     show_cancelled = forms.BooleanField(label="Afficher les annulations à l'ouverture de l'agenda", required=False)
 
-    def __init__(self, *args, several_agendas=True, **kwargs):
+    def __init__(self, *args, several_agendas=True, category_list=(), category_colors=None, **kwargs):
         super().__init__(*args, **kwargs)
         if not several_agendas:
             del self.fields["show_teacher"]
+        # Catégories de l'agenda (version 0.6.0) : pour chacune, « Utiliser ma couleur » et la couleur de l'agent, qui
+        # remplace pour lui seul la couleur commune. `category_colors` : ses couleurs déjà choisies {id: couleur}.
+        self.category_list = list(category_list)
+        category_colors = category_colors or {}
+        for category in self.category_list:
+            own = valid_color(category_colors.get(category.pk, ""))
+            self.fields[f"cat_own_{category.pk}"] = forms.BooleanField(
+                label="Utiliser ma couleur", required=False, initial=bool(own)
+            )
+            self.fields[f"cat_color_{category.pk}"] = _color_field(
+                f"Ma couleur pour «\u00a0{category.name}\u00a0»",
+                help_text=f"Sans «\u00a0Utiliser ma couleur\u00a0»\u00a0: couleur commune ({category.color}).",
+            )
+            self.fields[f"cat_color_{category.pk}"].initial = own or valid_color(category.color)
         self._link_hours_help()
         # Une couleur par statut (utilisées seulement avec « Une couleur par statut »).
         for kind in AGENDA_STATUS_KINDS:
@@ -1102,10 +1152,35 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
                 continue
             if not cleaned[name]:
                 self.add_error(name, "Choisissez votre couleur, ou décochez «\u00a0Utiliser ma couleur\u00a0».")
+        self._category_colors = {}
+        for category in self.category_list:
+            name = f"cat_color_{category.pk}"
+            if name in self.errors or not cleaned.get(f"cat_own_{category.pk}"):
+                continue
+            try:
+                color = _clean_color(cleaned.get(name))
+            except ValidationError as error:
+                self.add_error(name, error)
+                continue
+            if not color:
+                self.add_error(name, "Choisissez votre couleur, ou décochez «\u00a0Utiliser ma couleur\u00a0».")
+                continue
+            self._category_colors[category.pk] = color
         start, end = cleaned.get("start_hour"), cleaned.get("end_hour")
         if start is not None and end is not None and end <= start:
             self.add_error("end_hour", "L'heure de fin de la grille doit être après son heure de début.")
         return cleaned
+
+    def category_colors(self):
+        """{id de catégorie: couleur} gardées pour l'agent (« Utiliser ma couleur » cochée). Après is_valid()."""
+        return dict(getattr(self, "_category_colors", {}))
+
+    def category_groups(self):
+        """[(catégorie, case « Utiliser ma couleur », couleur)] pour le gabarit."""
+        return [
+            (category, self[f"cat_own_{category.pk}"], self[f"cat_color_{category.pk}"])
+            for category in self.category_list
+        ]
 
     def values(self):
         """Champs de core.models.AgendaDisplay à enregistrer (après is_valid())."""
@@ -1159,3 +1234,78 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
 
     def color_fields(self, kinds):
         return [self[f"color_{kind}"] for kind in kinds]
+
+
+# ---------------------------------------------------------------------------
+# Catégories de l'agenda et page « Catégorie, couleur et rappel » d'un élément (version 0.6.0)
+# ---------------------------------------------------------------------------
+
+COMMON_CHOICE = "commune"
+
+
+class CategoryForm(ErrorSummaryMixin, forms.Form):
+    """Créer, renommer ou recolorer une catégorie. `owners` : [(valeur, libellé)] des agendas où l'agent peut créer
+    une catégorie (« commune » pour un administrateur, puis les professeurs qu'il gère) ; vide à la modification
+    (l'agenda d'une catégorie ne change pas)."""
+
+    name = OneLineField(
+        label="Nom",
+        max_length=40,
+        allow_formula_start=True,
+        help_text="Court, par exemple « Réunion », « Examen blanc » ou « Concert ».",
+        error_messages={
+            "required": "Indiquez le nom de la catégorie.",
+            "max_length": "Le nom est limité à 40 caractères.",
+        },
+        widget=forms.TextInput(attrs={"maxlength": 40, "autocomplete": "off"}),
+    )
+    color = forms.CharField(
+        label="Couleur",
+        max_length=7,
+        widget=ColorInput,
+        help_text="La même pour tous les agents. Chacun peut la changer pour lui seul dans « Personnaliser "
+        "mon agenda ». Le texte des cases s'écrit de lui-même en blanc ou en foncé, pour rester lisible.",
+        error_messages={"required": "Choisissez une couleur.", "max_length": COLOR_ERROR},
+    )
+    owner = forms.ChoiceField(
+        label="Pour quel agenda ?",
+        error_messages={
+            "required": "Choisissez l'agenda qui reçoit cette catégorie.",
+            "invalid_choice": "Vous ne pouvez pas créer de catégorie pour cet agenda.",
+        },
+    )
+
+    def __init__(self, *args, owners=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        owners = list(owners)
+        if owners:
+            self.fields["owner"].choices = [("", "Choisir un agenda")] + owners if len(owners) > 1 else owners
+        else:
+            del self.fields["owner"]
+
+    def clean_color(self):
+        color = _clean_color(self.cleaned_data.get("color"))
+        if not color:
+            raise ValidationError("Choisissez une couleur.")
+        return color
+
+    def owner_teacher_id(self):
+        """Professeur choisi (None : catégorie commune). Après is_valid()."""
+        value = self.cleaned_data.get("owner", "")
+        return None if value == COMMON_CHOICE else int(value)
+
+
+class ItemLookForm(ItemLookFieldsMixin, ErrorSummaryMixin, forms.Form):
+    """Page « Catégorie, couleur et rappel » d'un élément de l'agenda (rendez-vous, créneau personnel, ouverture,
+    fermeture). `category_list` : catégories proposées pour l'agenda de l'élément ; `base_name` : sa catégorie de
+    base ; `teacher_id` : son professeur (la catégorie choisie doit lui convenir)."""
+
+    def __init__(self, *args, category_list, base_name, teacher_id, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.teacher_id = teacher_id
+        self.add_look_fields(category_list=category_list, base_name=base_name)
+
+    def clean(self):
+        cleaned = super().clean()
+        self.clean_look(cleaned, self.teacher_id)
+        return cleaned

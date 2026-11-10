@@ -87,6 +87,14 @@ class BookingRow:
     # Nom du professeur dans le texte lu de la case : seulement quand l'agenda superpose plusieurs professeurs (dans
     # l'agenda d'un seul professeur, il serait répété sur chaque case).
     show_teacher: bool = True
+    # Catégorie et couleur propre dans l'agenda (version 0.6.0, core/services/categories.py) : nom et couleur commune
+    # de la catégorie (vides : catégorie de base), couleur propre à l'élément (vide : celle de la catégorie). La
+    # couleur réellement montrée à l'agent se calcule dans staff.affichage.AgendaLook.tint (sa propre couleur de la
+    # catégorie passe avant la couleur commune).
+    category_id: int | None = None
+    category_name: str = ""
+    category_color: str = ""
+    own_color: str = ""
 
     # Les cases de l'agenda mêlent rendez-vous, créneaux libres (FreeSlotRow), créneaux personnels (PersonalSlotRow)
     # et fermetures (ClosureRow).
@@ -145,6 +153,7 @@ class BookingRow:
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · "
             f"{self.student_name} · {self.instrument}{teacher} · {self.status_label}"
         )
+        text += category_suffix(self)
         if self.is_priority:
             text += f" · créneau prioritaire, réponse{NBSP}: {self.priority_answer_label.lower()}"
             if self.replaceable_until is not None:
@@ -185,6 +194,17 @@ class FreeSlotRow:
     create_url: str = ""
     actions_url: str = ""
     show_teacher: bool = True
+    # Ouverture ponctuelle d'où vient le créneau (None : horaires habituels) : sa catégorie et sa couleur colorent le
+    # créneau.
+    opening_id: int | None = None
+    # Catégorie et couleur propre dans l'agenda (version 0.6.0, core/services/categories.py) : nom et couleur commune
+    # de la catégorie (vides : catégorie de base), couleur propre à l'élément (vide : celle de la catégorie). La
+    # couleur réellement montrée à l'agent se calcule dans staff.affichage.AgendaLook.tint (sa propre couleur de la
+    # catégorie passe avant la couleur commune).
+    category_id: int | None = None
+    category_name: str = ""
+    category_color: str = ""
+    own_color: str = ""
 
     is_free_slot = True
     is_personal = False
@@ -208,9 +228,10 @@ class FreeSlotRow:
     def summary(self):
         teacher = f" · {self.teacher_name}" if self.show_teacher else ""
         period = f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)}"
+        category = category_suffix(self)
         if self.is_priority:
-            return f"{period} · créneau prioritaire libre, proposé en priorité aux {self.reason}{teacher}"
-        return f"{period} · créneau libre, proposé aux familles{teacher}"
+            return f"{period} · créneau prioritaire libre, proposé en priorité aux {self.reason}{category}{teacher}"
+        return f"{period} · créneau libre, proposé aux familles{category}{teacher}"
 
 
 @dataclass(frozen=True)
@@ -229,6 +250,15 @@ class FreeRange:
     count: int
     actions_url: str = ""
     show_teacher: bool = True
+    opening_id: int | None = None
+    # Catégorie et couleur propre dans l'agenda (version 0.6.0, core/services/categories.py) : nom et couleur commune
+    # de la catégorie (vides : catégorie de base), couleur propre à l'élément (vide : celle de la catégorie). La
+    # couleur réellement montrée à l'agent se calcule dans staff.affichage.AgendaLook.tint (sa propre couleur de la
+    # catégorie passe avant la couleur commune).
+    category_id: int | None = None
+    category_name: str = ""
+    category_color: str = ""
+    own_color: str = ""
 
     is_free_slot = True
     is_personal = False
@@ -260,7 +290,7 @@ class FreeRange:
         if self.is_priority:
             offered = "proposés" if self.count > 1 else "proposé"
             text += f", {offered} en priorité aux {self.reason}"
-        return text + teacher
+        return text + category_suffix(self) + teacher
 
 
 def day_entries(rows):
@@ -293,6 +323,8 @@ def list_entries(rows):
                 count=len(pending),
                 actions_url=first.link_url,
                 show_teacher=first.show_teacher,
+                opening_id=getattr(first, "opening_id", None),
+                **look_values(first),
             )
         )
         pending.clear()
@@ -305,6 +337,7 @@ def list_entries(rows):
             if previous is not None and not (
                 previous.teacher_id == row.teacher_id
                 and previous.reason == row.reason
+                and look_values(previous) == look_values(row)
                 and previous.ends_at.astimezone(dt.timezone.utc) == row.starts_at.astimezone(dt.timezone.utc)
             ):
                 flush()
@@ -337,6 +370,14 @@ class ClosureRow:
     reason: str
     actions_url: str = ""
     show_teacher: bool = True
+    # Catégorie et couleur propre dans l'agenda (version 0.6.0, core/services/categories.py) : nom et couleur commune
+    # de la catégorie (vides : catégorie de base), couleur propre à l'élément (vide : celle de la catégorie). La
+    # couleur réellement montrée à l'agent se calcule dans staff.affichage.AgendaLook.tint (sa propre couleur de la
+    # catégorie passe avant la couleur commune).
+    category_id: int | None = None
+    category_name: str = ""
+    category_color: str = ""
+    own_color: str = ""
 
     is_free_slot = False
     is_personal = False
@@ -350,7 +391,7 @@ class ClosureRow:
         reason = f", motif{NBSP}: {self.reason}" if self.reason else ""
         return (
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · fermé, aucun créneau "
-            f"proposé aux familles{reason}{teacher}"
+            f"proposé aux familles{reason}{category_suffix(self)}{teacher}"
         )
 
 
@@ -376,6 +417,14 @@ class PersonalSlotRow:
     created_at: object = None
     updated_at: object = None
     show_teacher: bool = True
+    # Catégorie et couleur propre dans l'agenda (version 0.6.0, core/services/categories.py) : nom et couleur commune
+    # de la catégorie (vides : catégorie de base), couleur propre à l'élément (vide : celle de la catégorie). La
+    # couleur réellement montrée à l'agent se calcule dans staff.affichage.AgendaLook.tint (sa propre couleur de la
+    # catégorie passe avant la couleur commune).
+    category_id: int | None = None
+    category_name: str = ""
+    category_color: str = ""
+    own_color: str = ""
 
     is_free_slot = False
     is_personal = True
@@ -414,8 +463,65 @@ class PersonalSlotRow:
         teacher = f" · {self.teacher_name}" if self.show_teacher else ""
         return (
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · créneau personnel "
-            f"«{NBSP}{self.title}{NBSP}» · {blocking}{teacher}"
+            f"«{NBSP}{self.title}{NBSP}» · {blocking}{category_suffix(self)}{teacher}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Catégorie et couleur des cases (version 0.6.0)
+# ---------------------------------------------------------------------------
+
+
+def look_values(item):
+    """Champs « catégorie et couleur » d'une ligne, depuis un élément (Booking, PersonalSlot, AvailabilityException,
+    dont la catégorie est déjà lue avec select_related) ou depuis une autre ligne. Une catégorie propre à l'agenda
+    d'un AUTRE professeur (rendez-vous déplacé entre-temps, base modifiée à la main) est ignorée."""
+    if hasattr(item, "category_name"):  # une ligne
+        return {
+            "category_id": item.category_id,
+            "category_name": item.category_name,
+            "category_color": item.category_color,
+            "own_color": item.own_color,
+        }
+    # Seulement une catégorie déjà lue (select_related) : jamais une requête par ligne. Non lue, la ligne garde sa
+    # catégorie de base (listes qui n'affichent pas la catégorie).
+    state = getattr(item, "_state", None)
+    category = state.fields_cache.get("category") if state is not None and getattr(item, "category_id", None) else None
+    if category is not None and category.teacher_id not in (None, item.teacher_id):
+        category = None
+    return {
+        "category_id": category.pk if category else None,
+        "category_name": category.name if category else "",
+        "category_color": category.color if category else "",
+        "own_color": getattr(item, "color", "") or "",
+    }
+
+
+def opening_for(openings, teacher_id, moment):
+    """Ouverture ponctuelle de ce professeur qui contient l'instant (la plus récente si plusieurs se chevauchent :
+    c'est celle que l'agent a posée en dernier), ou None. Instants comparés en UTC (heure répétée d'octobre)."""
+    utc = dt.timezone.utc
+    found = None
+    for item in openings or ():
+        if item.kind != "open" or item.teacher_id != teacher_id:
+            continue
+        if item.starts_at.astimezone(utc) <= moment.astimezone(utc) < item.ends_at.astimezone(utc):
+            if found is None or item.pk > found.pk:
+                found = item
+    return found
+
+
+def opening_look(openings, teacher_id, moment):
+    """Champs d'une FreeSlotRow venus de son ouverture : numéro, catégorie et couleur (vides : horaires habituels)."""
+    opening = opening_for(openings, teacher_id, moment)
+    if opening is None:
+        return {}
+    return {"opening_id": opening.pk, **look_values(opening)}
+
+
+def category_suffix(row):
+    """« · catégorie «Réunion» » dans le nom lu et l'info-bulle d'une case ; vide pour la catégorie de base."""
+    return f" · catégorie «{NBSP}{row.category_name}{NBSP}»" if row.category_name else ""
 
 
 def personal_row(slot, snapshot, show_teacher=True):
@@ -437,6 +543,7 @@ def personal_row(slot, snapshot, show_teacher=True):
         created_at=slot.created_at,
         updated_at=slot.updated_at,
         show_teacher=show_teacher,
+        **look_values(slot),
     )
 
 
@@ -491,6 +598,7 @@ def make_row(booking, snapshot, now, with_contacts=False, priority=None, replace
         replaced_by_reference=replaced_by_reference,
         show_teacher=show_teacher,
         **priority_fields(booking, priority),
+        **look_values(booking),
     )
 
 

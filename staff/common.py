@@ -79,7 +79,9 @@ def get_visible_booking(request, pk):
     que l'agent n'a pas le droit de voir.
     """
     snapshot = permissions_of(request)
-    booking = Booking.objects.select_related("teacher").filter(pk=pk, teacher_id__in=snapshot.visible).first()
+    booking = (
+        Booking.objects.select_related("teacher", "category").filter(pk=pk, teacher_id__in=snapshot.visible).first()
+    )
     if booking is None:
         if Booking.objects.filter(pk=pk).exists():
             security.log_event("staff_booking_refused", request, user=request.user, booking=pk)

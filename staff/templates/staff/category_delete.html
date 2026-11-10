@@ -1,0 +1,28 @@
+{% extends "staff/base.html" %}
+{% block title %}Supprimer la catégorie{% endblock %}
+{% block extra_head %}
+  {{ block.super }}
+  {% if tints_url %}<link rel="stylesheet" href="{{ tints_url }}">{% endif %}
+{% endblock %}
+{% block staff_title %}Supprimer la catégorie{% endblock %}
+{% block staff_intro %}<p>Vérifiez la catégorie, puis confirmez la suppression.</p>{% endblock %}
+{% block staff_content %}
+  <form class="panel panel-padded" method="post" action="{% url 'staff:category_delete' category.pk %}">
+    {% csrf_token %}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <h2><span class="category-swatch has-own-color {{ tint }}" aria-hidden="true"></span> «&nbsp;{{ category.name }}&nbsp;»</h2>
+    <dl class="summary-list">
+      <div><dt>Agenda</dt><dd>{{ owner_label }}</dd></div>
+      <div><dt>Éléments rangés dans cette catégorie</dt><dd>{{ count }}</dd></div>
+    </dl>
+    <ul class="mt12">
+      <li>La catégorie n'est plus proposée.</li>
+      {% if count %}<li>{% if count == 1 %}L'élément rangé dans cette catégorie reprend sa catégorie de base{% else %}Les {{ count }}&nbsp;éléments rangés dans cette catégorie reprennent leur catégorie de base{% endif %} («&nbsp;Libre&nbsp;», «&nbsp;Personnel&nbsp;»…). Rien d'autre ne change&nbsp;: aucun élément n'est supprimé.</li>{% endif %}
+      <li>Une couleur propre donnée à un élément reste.</li>
+    </ul>
+    <div class="button-row end mt20">
+      <a class="button secondary" href="{{ back_url }}">Conserver la catégorie</a>
+      <button class="button danger" type="submit">Supprimer cette catégorie</button>
+    </div>
+  </form>
+{% endblock %}

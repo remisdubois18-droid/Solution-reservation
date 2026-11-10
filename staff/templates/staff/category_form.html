@@ -1,0 +1,19 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}{% if adding %}Ajouter une catégorie{% else %}Modifier une catégorie{% endif %}{% endblock %}
+{% block staff_title %}{% if adding %}Ajouter une catégorie{% else %}Modifier une catégorie{% endif %}{% endblock %}
+{% block staff_intro %}<p>{% if adding %}La catégorie sera proposée en ajoutant ou en modifiant un élément de l'agenda choisi.{% else %}Le nouveau nom et la nouvelle couleur valent pour tous les éléments de cette catégorie.{% endif %}</p>{% endblock %}
+{% block staff_content %}
+  {% include "staff/_error_summary.html" %}
+  <form class="panel panel-padded" method="post" action="{% if adding %}{% url 'staff:category_add' %}{% else %}{% url 'staff:category_edit' category.pk %}{% endif %}">
+    {% csrf_token %}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires.</p>
+    {% if "owner" in form.fields %}{% include "staff/_field.html" with field=form.owner %}{% elif category %}<p><strong>{% if category.is_common %}Commune à tous les agendas{% else %}Agenda {{ category.teacher.display_name|de }}{% endif %}</strong></p>{% endif %}
+    {% include "staff/_field.html" with field=form.name %}
+    {% include "staff/_color_field.html" with field=form.color %}
+    <div class="button-row end mt20">
+      <a class="button secondary" href="{{ back_url }}">{% if adding %}Annuler{% else %}Revenir sans enregistrer{% endif %}</a>
+      <button class="button" type="submit">{% icon "check" %} {% if adding %}Ajouter la catégorie{% else %}Enregistrer{% endif %}</button>
+    </div>
+  </form>
+{% endblock %}

@@ -10,6 +10,7 @@
     {% if row.can_manage %}
       <div class="button-row end detail-actions">
         <a class="button danger-quiet" href="{{ links.delete }}">{% icon "trash" %} Supprimer</a>
+        <a class="button secondary" href="{{ links.look }}">{% icon "tag" %} Catégorie et rappel</a>
         <a class="button" href="{{ links.edit }}">{% icon "edit" %} Modifier</a>
       </div>
     {% endif %}

@@ -31,8 +31,10 @@ from django.utils.http import urlencode
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core import security
-from core.models import AgendaDisplay
+from core.models import AgendaCategoryColor, AgendaDisplay
+from core.services import categories
 from staff import affichage
+from staff.categories import tints_url
 from staff.common import next_url_of, permissions_of, too_many_actions
 from staff.forms import AgendaDisplayForm
 
@@ -74,15 +76,26 @@ def agenda_display(request):
     next_url = next_url_of(request)
     # Plusieurs agendas possibles (« Tous les professeurs ») : sinon, pas de case « Nom du professeur ».
     several_agendas = len(permissions_of(request).visible) > 1
+    # Catégories que l'agent peut rencontrer dans son agenda, et les couleurs qu'il leur a déjà données.
+    category_list = categories.visible_to(request.user)
+    category_colors = categories.agent_colors(request.user)
+    form_options = {
+        "several_agendas": several_agendas,
+        "category_list": category_list,
+        "category_colors": category_colors,
+    }
     if request.method == "POST":
         limited = too_many_actions(request)
         if limited:
             return limited
-        form = AgendaDisplayForm(request.POST, several_agendas=several_agendas)
+        form = AgendaDisplayForm(request.POST, **form_options)
         if form.is_valid():
             unseen = form.unseen_status_colors(settings)
             unused = form.unused_other_colors(settings)
             AgendaDisplay.objects.update_or_create(user=request.user, defaults=form.values())
+            categories.save_agent_colors(
+                request.user, form.category_colors(), [category.pk for category in category_list]
+            )
             security.log_event("staff_agenda_display_saved", request, user=request.user)
             messages.success(request, SAVED_MESSAGE)
             if unseen:
@@ -93,15 +106,15 @@ def agenda_display(request):
             # professeur), sinon son agenda (page ouverte depuis le menu « Mon compte »).
             return redirect(next_url or reverse("staff:agenda"))
     else:
-        form = AgendaDisplayForm(
-            initial=AgendaDisplayForm.initial_from(settings or AgendaDisplay()), several_agendas=several_agendas
-        )
+        form = AgendaDisplayForm(initial=AgendaDisplayForm.initial_from(settings or AgendaDisplay()), **form_options)
     context = {
         "nav_section": "agenda",
         "form": form,
         "error_list": form.error_list() if form.is_bound else [],
-        "saved": settings is not None,
+        "saved": settings is not None or bool(category_colors),
         "several_agendas": several_agendas,
+        "category_groups": form.category_groups(),
+        "tints_url": tints_url(category.color for category in category_list),
         "hours_help_id": AgendaDisplayForm.HOURS_HELP_ID,
         "content_help_id": AgendaDisplayForm.CONTENT_HELP_ID,
         "status_colors_help_id": AgendaDisplayForm.STATUS_COLORS_HELP_ID,
@@ -125,7 +138,7 @@ def agenda_display_reset(request):
     if request.method != "POST":
         context = {
             "nav_section": "agenda",
-            "saved": affichage.settings_of(request.user) is not None,
+            "saved": affichage.settings_of(request.user) is not None or bool(categories.agent_colors(request.user)),
             "next_url": next_url,
             "back_url": _with_next("staff:agenda_display", next_url),
         }
@@ -134,6 +147,8 @@ def agenda_display_reset(request):
     if limited:
         return limited
     deleted, _ = AgendaDisplay.objects.filter(user=request.user).delete()
+    # Couleurs des catégories choisies par l'agent pour lui seul : effacées aussi (couleurs communes).
+    deleted += AgendaCategoryColor.objects.filter(user=request.user).delete()[0]
     if deleted:
         security.log_event("staff_agenda_display_reset", request, user=request.user)
         messages.success(request, RESET_MESSAGE)

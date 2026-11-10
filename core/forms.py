@@ -10,6 +10,10 @@ Le résumé d'erreurs de staff (staff.forms.ErrorSummaryMixin) reste à part : i
 autrement les champs cachés (message « formulaire plus à jour ») ; le fondre ici changerait ses pages.
 """
 
+import re
+
+from django import forms
+
 
 class AccessibleFormMixin:
     """Relie chaque champ à son aide et à son erreur, et prépare le résumé d'erreurs.
@@ -78,3 +82,129 @@ class AccessibleFormMixin:
     def general_errors(self):
         """Erreurs qui ne concernent pas un champ en particulier."""
         return list(self.non_field_errors())
+
+
+# ---------------------------------------------------------------------------
+# Catégorie, couleur propre et rappel d'un élément de l'agenda (version 0.6.0, core/services/categories.py)
+# ---------------------------------------------------------------------------
+# Champs ajoutés aux formulaires qui créent ou modifient un élément de l'agenda (créneau personnel, ouverture,
+# rendez-vous) et à la page « Catégorie, couleur et rappel » de chaque élément. Chaque gabarit les présente avec ses
+# propres gabarits de champ (staff ou administration) : seules leurs définitions et leur vérification sont ici.
+
+LOOK_COLOR_ERROR = "Choisissez une couleur dans la palette (ou écrivez-la sous la forme #2c6e49)."
+LOOK_DEFAULT_COLOR = "#4f6d8f"
+# Chiffres ordinaires seulement : "²".isdigit() est vrai, mais int("²") échoue.
+_DIGITS = re.compile(r"[0-9]{1,9}")
+
+
+class LookColorInput(forms.TextInput):
+    """Sélecteur de couleur du navigateur ; un ancien navigateur affiche à la place une zone de texte (#rrggbb)."""
+
+    input_type = "color"
+
+
+def category_choices(category_list, base_name, several_teachers=False):
+    """Choix de la liste « Catégorie » : la catégorie de base, puis les catégories communes, puis celles de chaque
+    agenda (groupes nommés : deux catégories de même nom restent distinctes)."""
+    from core.francais import de
+
+    choices = [("", f"{base_name} (catégorie de base)")]
+    common = [(str(category.pk), category.name) for category in category_list if category.teacher_id is None]
+    if common:
+        choices.append(("Catégories communes à tous les agendas", common))
+    by_teacher = {}
+    for category in category_list:
+        if category.teacher_id is not None:
+            by_teacher.setdefault(category.teacher_id, []).append(category)
+    for items in by_teacher.values():
+        if several_teachers:
+            label = f"Catégories de l'agenda {de(items[0].teacher.display_name)}"
+        else:
+            label = "Catégories de cet agenda"
+        choices.append((label, [(str(category.pk), category.name) for category in items]))
+    return choices
+
+
+class ItemLookFieldsMixin:
+    """Ajoute les champs `category`, `own_color`, `color` et `reminder` à un formulaire (add_look_fields), et les
+    vérifie (clean_look). La catégorie choisie doit convenir à l'agenda de l'élément : commune, ou propre à ce
+    professeur ; une valeur forgée ou périmée est refusée avec un message, jamais enregistrée."""
+
+    LOOK_FIELD_NAMES = ("category", "own_color", "color", "reminder")
+
+    def add_look_fields(self, *, category_list, base_name, several_teachers=False, with_reminder=True):
+        from core.services import categories
+
+        self._look_categories = {category.pk: category for category in category_list}
+        self.fields["category"] = forms.ChoiceField(
+            label="Catégorie",
+            required=False,
+            choices=category_choices(category_list, base_name, several_teachers),
+            help_text="Sa couleur repère l'élément dans l'agenda. Les catégories se créent dans « Catégories "
+            "de l'agenda ».",
+            error_messages={"invalid_choice": "Choisissez une catégorie de la liste."},
+        )
+        self.fields["own_color"] = forms.BooleanField(
+            label="Donner une couleur propre à cet élément",
+            required=False,
+            help_text="Elle remplace celle de la catégorie, pour cet élément seulement.",
+        )
+        self.fields["color"] = forms.CharField(
+            label="Couleur propre",
+            required=False,
+            max_length=7,
+            initial=LOOK_DEFAULT_COLOR,
+            widget=LookColorInput,
+            error_messages={"max_length": LOOK_COLOR_ERROR},
+        )
+        if with_reminder:
+            self.fields["reminder"] = forms.TypedChoiceField(
+                label="Me prévenir",
+                required=False,
+                coerce=int,
+                empty_value=0,
+                choices=categories.REMINDER_CHOICES,
+                help_text="Une alerte s'affiche dans votre navigateur quand votre agenda est ouvert. Elle n'est que "
+                "pour vous : vos collègues choisissent leurs propres rappels.",
+                error_messages={"invalid_choice": "Choisissez un délai de la liste."},
+            )
+
+    @staticmethod
+    def look_initial(item=None, reminder=0):
+        """Valeurs proposées pour un élément existant (ou un nouvel élément : catégorie de base, sans couleur)."""
+        color = getattr(item, "color", "") or ""
+        return {
+            "category": str(item.category_id) if item is not None and item.category_id else "",
+            "own_color": bool(color),
+            "color": color or LOOK_DEFAULT_COLOR,
+            "reminder": reminder,
+        }
+
+    def clean_look(self, cleaned, teacher_id):
+        """Vérifie la catégorie (pour l'agenda `teacher_id`, s'il est connu) et la couleur propre."""
+        category_id = cleaned.get("category") or ""
+        if category_id and teacher_id is not None and "category" not in self.errors:
+            category = self._look_categories.get(int(category_id)) if _DIGITS.fullmatch(category_id) else None
+            if category is None or category.teacher_id not in (None, teacher_id):
+                self.add_error(
+                    "category", "Cette catégorie n'est pas proposée dans cet agenda : choisissez-en une autre."
+                )
+        if "color" in self.errors:
+            return
+        color = (cleaned.get("color") or "").strip().lower()
+        if not cleaned.get("own_color"):
+            cleaned["color"] = ""
+        elif not re.fullmatch(r"#[0-9a-f]{6}", color):
+            self.add_error("color", LOOK_COLOR_ERROR)
+        else:
+            cleaned["color"] = color
+
+    def look_values(self):
+        """(id de catégorie ou None, couleur propre ou "", délai du rappel en minutes) après is_valid()."""
+        data = self.cleaned_data
+        category_id = data.get("category") or ""
+        return (
+            int(category_id) if _DIGITS.fullmatch(category_id) else None,
+            data.get("color") or "",
+            data.get("reminder") or 0,
+        )

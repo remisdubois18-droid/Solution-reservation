@@ -1,0 +1,29 @@
+{% comment %}
+Tableau des catégories d'un agenda (ou des catégories communes). Variables : items (staff.categories.category_list),
+caption. La couleur est montrée par une pastille ET écrite (#rrggbb) : jamais la couleur seule.
+{% endcomment %}
+{% if items %}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="{{ caption }}, défilement horizontal possible">
+    <table class="category-table">
+      <caption class="sr-only">{{ caption }}</caption>
+      <thead><tr><th scope="col">Nom</th><th scope="col">Couleur</th><th scope="col">Éléments</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {% for item in items %}
+          <tr>
+            <th scope="row">{{ item.category.name }}</th>
+            <td><span class="category-swatch has-own-color {{ item.tint }}" aria-hidden="true"></span> {{ item.category.color }}</td>
+            <td>{{ item.count }}</td>
+            <td>
+              {% if item.edit_url %}<div class="button-row">
+                <a class="button secondary small-button" href="{{ item.edit_url }}">{% icon "edit" %} Modifier<span class="sr-only"> la catégorie {{ item.category.name }}</span></a>
+                <a class="button danger-quiet small-button" href="{{ item.delete_url }}">{% icon "trash" %} Supprimer<span class="sr-only"> la catégorie {{ item.category.name }}</span></a>
+              </div>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="subtle mb0">Aucune catégorie pour l'instant.</p>
+{% endif %}

@@ -30,11 +30,12 @@ from django.views.decorators.http import require_safe
 from core import security, timeutils
 from core.francais import de
 from core.models import AvailabilityException, Booking, PersonalSlot, SiteSettings, StaffUser, WeeklyAvailability
-from core.services import availability, priority
+from core.services import availability, categories, priority
 from staff import prioritaires
 from staff.agenda import safe_color
+from staff.categories import look_url
 from staff.common import message_page, next_url_of, permissions_of, visible_teachers
-from staff.display import ClosureRow, FreeSlotRow
+from staff.display import ClosureRow, FreeSlotRow, look_values, opening_look
 from staff.forms import AgendaActionsForm, clock_change_message
 from staff.links import url_with_query
 
@@ -106,14 +107,24 @@ def _with_next(name, args, agenda_url, **params):
 
 
 def free_slot_rows(
-    teacher, monday, now, *, can_manage, agenda_url, show_teacher=False, settings=None, personal_slots=None
+    teacher,
+    monday,
+    now,
+    *,
+    can_manage,
+    agenda_url,
+    show_teacher=False,
+    settings=None,
+    personal_slots=None,
+    openings=None,
 ):
     """Créneaux libres de la semaine tels que les familles les voient (FreeSlotRow), ordinaires et prioritaires.
 
     Même calcul que le site des familles (core.services.availability, horizon de réservation compris) : un créneau
     réservé, fermé ou bloqué par un créneau personnel n'y est pas. Professeur qui ne propose plus de rendez-vous en
     ligne : aucun. `personal_slots` : créneaux personnels de CE professeur pour la semaine, déjà lus par l'agenda
-    (None : lus par le moteur).
+    (None : lus par le moteur). `openings` : ouvertures ponctuelles de la semaine (week_exceptions) : un créneau pris
+    dans une ouverture prend sa catégorie et sa couleur (opening_for).
     """
     if not teacher.active:
         return []
@@ -142,9 +153,11 @@ def free_slot_rows(
                     create_url=prioritaires.create_url(teacher.pk, day, slot, agenda_url) if can_manage else "",
                     actions_url=actions_url(teacher.pk, day, agenda_url, moment=slot.starts_at) if can_manage else "",
                     show_teacher=show_teacher,
+                    **opening_look(openings, teacher.pk, slot.starts_at),
                 )
             )
     return rows
+
 
 
 def week_hours(teachers, monday, exceptions):
@@ -217,6 +230,7 @@ def closure_rows(teacher, monday, *, can_manage, agenda_url, show_teacher=False,
                         reason=closure.reason if can_manage else "",
                         actions_url=actions_url(teacher.pk, day, agenda_url, moment=part_start) if can_manage else "",
                         show_teacher=show_teacher,
+                        **look_values(closure),
                     )
                 )
     return rows
@@ -242,6 +256,9 @@ class ChangeItem:
     # Fermeture qui ne touche aucune heure d'ouverture de la semaine (morceau resté après « Rouvrir ce créneau
     # seulement », jour sans horaire…) : la liste le dit, pour qu'elle ne paraisse pas absurde.
     outside_hours: bool = False
+    # Catégorie (vide : catégorie de base) et page « Catégorie, couleur et rappel » (agent qui gère cet agenda).
+    category_name: str = ""
+    look_url: str = ""
 
     @property
     def is_closure(self):
@@ -254,9 +271,9 @@ def week_exceptions(teacher_ids, monday):
     start, _ = timeutils.day_bounds(monday)
     _, end = timeutils.day_bounds(monday + dt.timedelta(days=6))
     return list(
-        AvailabilityException.objects.filter(
-            teacher_id__in=list(teacher_ids), starts_at__lt=end, ends_at__gt=start
-        ).order_by("starts_at", "pk")
+        AvailabilityException.objects.filter(teacher_id__in=list(teacher_ids), starts_at__lt=end, ends_at__gt=start)
+        .select_related("category")
+        .order_by("starts_at", "pk")
     )
 
 
@@ -299,6 +316,10 @@ def week_changes(snapshot, shown_teachers, exceptions, agenda_url, hours=None):
                 edit_url=edit_url,
                 delete_url=delete_url,
                 outside_hours=outside,
+                category_name=look_values(item)["category_name"],
+                look_url=look_url(categories.CLOSURE if closure else categories.OPENING, item.pk, agenda_url)
+                if managed
+                else "",
             )
         )
     return result

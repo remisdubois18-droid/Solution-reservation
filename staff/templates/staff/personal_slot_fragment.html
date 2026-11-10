@@ -14,6 +14,7 @@ Contenu seul du détail d'un créneau personnel (sans page autour), affiché dan
   <button class="button quiet action-left" type="button" data-action="close-dialog">Fermer</button>
   {% if row.can_manage %}
     <a class="button danger-quiet" href="{{ links.delete }}">{% icon "trash" %} Supprimer</a>
+        <a class="button secondary" href="{{ links.look }}">{% icon "tag" %} Catégorie et rappel</a>
     <a class="button" href="{{ links.edit }}">{% icon "edit" %} Modifier</a>
   {% endif %}
 </div>

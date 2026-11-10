@@ -25,6 +25,7 @@ from django.db import transaction
 
 from core import timeutils
 from core.models import Booking, PersonalSlot, Teacher
+from core.services import categories
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,10 @@ class SlotValues:
     title: str
     note: str = ""
     blocks_bookings: bool = True
+    # Catégorie (None : « Personnel ») et couleur propre (« #rrggbb » ou vide), version 0.6.0. La catégorie doit être
+    # commune ou propre à l'agenda du créneau (le formulaire le vérifie, et add / update le revérifient).
+    category_id: int | None = None
+    color: str = ""
 
 
 class PersonalSlotError(Exception):
@@ -141,6 +146,14 @@ def _comparable(value):
     return _instant(value) if isinstance(value, dt.datetime) else value
 
 
+def _category(values, teacher_id):
+    """Catégorie choisie, revérifiée sous le verrou du professeur (PersonalSlotError si elle ne convient plus)."""
+    try:
+        return categories.category_for(values.category_id, teacher_id)
+    except categories.CategoryError as error:
+        raise PersonalSlotError(error.message) from error
+
+
 def _lock_teacher(teacher_id):
     teacher = Teacher.objects.select_for_update().filter(pk=teacher_id).first()
     if teacher is None:
@@ -172,6 +185,7 @@ def add(teacher_id, values, *, user, confirmed_ids=None, now=None):
     now = now or timeutils.now()
     with transaction.atomic():
         teacher = _lock_teacher(teacher_id)
+        category = _category(values, teacher.pk)
         under = _check_bookings(teacher.pk, values, confirmed_ids, set(), now)
         slot = PersonalSlot.objects.create(
             teacher=teacher,
@@ -181,6 +195,8 @@ def add(teacher_id, values, *, user, confirmed_ids=None, now=None):
             note=values.note,
             blocks_bookings=values.blocks_bookings,
             created_by=user if getattr(user, "pk", None) else None,
+            category=category,
+            color=categories.clean_color(values.color),
         )
     return slot, under
 
@@ -208,6 +224,7 @@ def update(slot_id, values, *, expected_updated_at=None, confirmed_ids=None, now
         already = set()
         if slot.blocks_bookings:
             already = {booking.pk for booking in bookings_under(teacher_id, slot.starts_at, slot.ends_at, now)}
+        category = _category(values, teacher_id)
         under = _check_bookings(teacher_id, values, confirmed_ids, already, now)
         fields = [
             name
@@ -216,8 +233,18 @@ def update(slot_id, values, *, expected_updated_at=None, confirmed_ids=None, now
         ]
         for name in fields:
             setattr(slot, name, getattr(values, name))
-        if fields:
-            slot.save(update_fields=[*fields, "updated_at"])
+        # Catégorie et couleur : présentation de l'agenda seulement, comptées à part (`look`) pour le journal.
+        look = []
+        if slot.category_id != (category.pk if category else None):
+            slot.category = category
+            look.append("category")
+        color = categories.clean_color(values.color)
+        if slot.color != color:
+            slot.color = color
+            look.append("color")
+        if fields or look:
+            slot.save(update_fields=[*fields, *look, "updated_at"])
+        fields = [*fields, *look]
     return slot, before, under, fields
 
 
@@ -247,6 +274,33 @@ def between(teacher_ids, starts_at, ends_at):
     """Créneaux personnels des professeurs donnés qui COMMENCENT dans [starts_at, ends_at) (agenda de la semaine)."""
     return list(
         PersonalSlot.objects.filter(teacher_id__in=teacher_ids, starts_at__gte=starts_at, starts_at__lt=ends_at)
-        .select_related("teacher", "created_by")
+        .select_related("teacher", "created_by", "category")
         .order_by("starts_at", "pk")
     )
+
+
+def set_look(slot_id, *, category_id, color):
+    """Catégorie et couleur propre d'un créneau personnel (page « Catégorie, couleur et rappel » de l'agenda).
+
+    Sous le verrou du professeur puis du créneau, comme les autres écritures. Renvoie (créneau, champs modifiés).
+    """
+    teacher_id = PersonalSlot.objects.filter(pk=slot_id).values_list("teacher_id", flat=True).first()
+    if teacher_id is None:
+        raise SlotGone()
+    with transaction.atomic():
+        _lock_teacher(teacher_id)
+        slot = PersonalSlot.objects.select_for_update().filter(pk=slot_id, teacher_id=teacher_id).first()
+        if slot is None:
+            raise SlotGone()
+        category = _category(SlotValues(slot.starts_at, slot.ends_at, slot.title, category_id=category_id), teacher_id)
+        color = categories.clean_color(color)
+        fields = []
+        if slot.category_id != (category.pk if category else None):
+            slot.category = category
+            fields.append("category")
+        if slot.color != color:
+            slot.color = color
+            fields.append("color")
+        if fields:
+            slot.save(update_fields=[*fields, "updated_at"])
+    return slot, fields

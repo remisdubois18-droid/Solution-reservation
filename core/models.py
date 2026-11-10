@@ -15,6 +15,7 @@ from django.contrib.postgres.indexes import GinIndex
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Func, Q
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from core.totp_key import EncryptedTotpSecretField
@@ -30,6 +31,33 @@ class TsTzRange(Func):
 # ---------------------------------------------------------------------------
 # Référentiels
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# Catégorie et couleur d'un élément de l'agenda (version 0.6.0, core/services/categories.py)
+# ---------------------------------------------------------------------------
+# Couleur propre à UN élément (rendez-vous, créneau personnel, ouverture, fermeture) : « #rrggbb » en minuscules, ou
+# vide (couleur de sa catégorie). Elle n'arrive dans la page que par une feuille de style servie (CSP).
+ITEM_COLOR_PATTERN = r"^#[0-9a-f]{6}$"
+
+
+def item_category_field():
+    """Catégorie d'un élément de l'agenda. Vide : sa catégorie de base (« Libre » pour une ouverture, « Personnel »
+    pour un créneau personnel…). Catégorie supprimée : l'élément retombe dans sa catégorie de base (SET_NULL), rien
+    d'autre ne change."""
+    return models.ForeignKey(
+        "AgendaCategory", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="catégorie"
+    )
+
+
+def item_color_field():
+    return models.CharField("couleur propre", max_length=7, blank=True, default="", db_default="")
+
+
+def item_color_constraint(prefix):
+    return models.CheckConstraint(
+        condition=Q(color="") | Q(color__regex=ITEM_COLOR_PATTERN), name=f"{prefix}_color_format"
+    )
 
 
 class Teacher(models.Model):
@@ -401,11 +429,15 @@ class AvailabilityException(models.Model):
     )
     created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Catégorie et couleur dans l'agenda des agents (jamais montrées aux familles).
+    category = item_category_field()
+    color = item_color_field()
 
     class Meta:
         ordering = ["starts_at"]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="exception_end_after_start"),
+            item_color_constraint("exception"),
         ]
         verbose_name = "ouverture ou fermeture"
 
@@ -437,12 +469,16 @@ class PersonalSlot(models.Model):
     created_by_name = kept_name_field("ajouté par (compte supprimé)")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # Catégorie (« Réunion », « Concert »… ; vide : « Personnel ») et couleur propre dans l'agenda.
+    category = item_category_field()
+    color = item_color_field()
 
     class Meta:
         ordering = ["starts_at", "pk"]
         indexes = [models.Index(fields=["teacher", "starts_at"])]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="personal_slot_end_after_start"),
+            item_color_constraint("personal_slot"),
         ]
         verbose_name = "créneau personnel"
         verbose_name_plural = "créneaux personnels"
@@ -553,6 +589,10 @@ class Booking(models.Model):
     replaced_by = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replaced", editable=False
     )
+    # Catégorie et couleur dans l'agenda des agents (core.services.booking.set_agenda_look) : jamais montrées à la
+    # famille, ni dans ses e-mails. Ce ne sont pas des données de la famille : l'anonymisation les garde.
+    category = item_category_field()
+    color = item_color_field()
 
     class Meta:
         ordering = ["starts_at"]
@@ -565,6 +605,7 @@ class Booking(models.Model):
         ]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="booking_end_after_start"),
+            item_color_constraint("booking"),
             # Garantie physique : jamais deux rendez-vous actifs qui se chevauchent
             # pour un même professeur (ENF-05). Intervalles semi-ouverts [début, fin).
             # Une demande prioritaire à confirmer (« claim ») n'occupe pas le créneau : elle est laissée de côté,
@@ -1182,6 +1223,129 @@ class AgendaDisplay(models.Model):
         """Jours affichés, en numéros Python (0 = lundi) ; tous si la valeur enregistrée est illisible."""
         days = {int(char) for char in self.weekdays or "" if char in "0123456"}
         return days or set(range(7))
+
+
+# ---------------------------------------------------------------------------
+# Catégories de l'agenda, couleurs propres à chaque agent et rappels (version 0.6.0)
+# ---------------------------------------------------------------------------
+
+
+class AgendaCategory(models.Model):
+    """Catégorie d'un élément de l'agenda (« Réunion », « Examen blanc », « Concert »…), avec sa couleur.
+
+    - Catégorie COMMUNE (`teacher` vide) : créée par un administrateur, proposée dans tous les agendas.
+    - Catégorie d'un professeur : créée pour SON agenda par lui ou par un agent qui gère cet agenda ; proposée
+      seulement pour les éléments de cet agenda.
+    - « Libre » et « Personnel » (et « Rendez-vous », « Fermé ») ne sont pas des lignes de cette table : ce sont les
+      catégories de base des éléments (core/services/categories.py, BASE_NAMES), qui ne se suppriment pas.
+    - La couleur est la même pour tous les agents ; chacun peut la changer pour lui seul (AgendaCategoryColor, page
+      « Personnaliser mon agenda »). Une couleur propre à un élément (champ `color` de l'élément) passe avant.
+    - Supprimée : ses éléments retombent dans leur catégorie de base (SET_NULL), rien d'autre ne change.
+    """
+
+    teacher = models.ForeignKey(
+        Teacher,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="agenda_categories",
+        verbose_name="professeur (vide : commune à tous)",
+    )
+    name = models.CharField("nom", max_length=40)
+    color = models.CharField("couleur", max_length=7)
+    created_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        verbose_name = "catégorie de l'agenda"
+        verbose_name_plural = "catégories de l'agenda"
+        constraints = [
+            models.CheckConstraint(condition=Q(color__regex=ITEM_COLOR_PATTERN), name="agenda_category_color"),
+            # Deux catégories du même agenda (ou deux catégories communes) ne portent pas le même nom.
+            models.UniqueConstraint(
+                Lower("name"),
+                "teacher",
+                name="agenda_category_unique_name",
+                nulls_distinct=False,
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_common(self):
+        return self.teacher_id is None
+
+
+class AgendaCategoryColor(models.Model):
+    """Couleur d'une catégorie choisie par UN agent pour son propre agenda (« Personnaliser mon agenda »).
+
+    Supprimée avec le compte, avec la catégorie, et par « Revenir à l'affichage d'origine ».
+    """
+
+    user = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="agenda_category_colors")
+    category = models.ForeignKey(AgendaCategory, on_delete=models.CASCADE, related_name="agent_colors")
+    color = models.CharField("couleur", max_length=7)
+
+    class Meta:
+        verbose_name = "couleur d'une catégorie choisie par un agent"
+        verbose_name_plural = "couleurs des catégories choisies par les agents"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "category"], name="agenda_category_color_once"),
+            models.CheckConstraint(condition=Q(color__regex=ITEM_COLOR_PATTERN), name="agenda_category_color_format"),
+        ]
+
+
+class AgendaReminder(models.Model):
+    """Rappel choisi par UN agent pour UN élément de l'agenda : une alerte s'affiche dans son navigateur, quand son
+    agenda est ouvert, `minutes` avant le début de l'élément (staff/static/staff/rappels.js).
+
+    Chaque agent choisit ses propres rappels : un collègue qui voit le même agenda n'est pas dérangé. Exactement un
+    des trois éléments est renseigné ; le rappel disparaît avec l'élément (CASCADE) ou avec le compte. Aucune
+    notification ne part ailleurs (ni e-mail, ni téléphone).
+    """
+
+    MINUTES_CHOICES = [(5, "5 minutes avant"), (15, "15 minutes avant"), (60, "1 heure avant"), (1440, "1 jour avant")]
+
+    user = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="agenda_reminders")
+    booking = models.ForeignKey(Booking, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    personal_slot = models.ForeignKey(PersonalSlot, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    exception = models.ForeignKey(
+        AvailabilityException, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    minutes = models.PositiveSmallIntegerField("délai", choices=MINUTES_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "rappel dans l'agenda"
+        verbose_name_plural = "rappels dans l'agenda"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(booking__isnull=False, personal_slot__isnull=True, exception__isnull=True)
+                    | Q(booking__isnull=True, personal_slot__isnull=False, exception__isnull=True)
+                    | Q(booking__isnull=True, personal_slot__isnull=True, exception__isnull=False)
+                ),
+                name="agenda_reminder_one_item",
+            ),
+            models.CheckConstraint(condition=Q(minutes__in=[5, 15, 60, 1440]), name="agenda_reminder_minutes"),
+            models.UniqueConstraint(
+                fields=["user", "booking"], condition=Q(booking__isnull=False), name="agenda_reminder_booking_once"
+            ),
+            models.UniqueConstraint(
+                fields=["user", "personal_slot"],
+                condition=Q(personal_slot__isnull=False),
+                name="agenda_reminder_personal_once",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "exception"],
+                condition=Q(exception__isnull=False),
+                name="agenda_reminder_exception_once",
+            ),
+        ]
 
 
 # ---------------------------------------------------------------------------

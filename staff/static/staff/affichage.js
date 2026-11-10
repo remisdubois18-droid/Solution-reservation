@@ -31,7 +31,7 @@
   var groups = document.querySelectorAll('.display-kind');
   Array.prototype.forEach.call(groups, function (group) {
     var color = group.querySelector('input[type="color"], input[name^="color_"]');
-    var own = group.querySelector('input[type="checkbox"][name^="own_"]');
+    var own = group.querySelector('input[type="checkbox"][name^="own_"], input[type="checkbox"][name^="cat_own_"]');
     var legend = group.querySelector('legend');
     if (!color || !own) return;
     onColorChange(color, function () {

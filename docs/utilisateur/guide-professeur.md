@@ -466,6 +466,30 @@ Ce qui reste toujours vrai, quels que soient vos choix :
   les phrases sur les jours ou les heures que vous avez masqués ne s'impriment pas.
 - Sur téléphone, la semaine est toujours présentée en liste.
 
+### Catégories, couleurs et rappels
+
+**Catégories.** En ajoutant quelque chose dans l'agenda (créneau personnel, ouverture), vous choisissez une
+**catégorie** dans la liste **« Catégorie »**. « Libre » (créneaux proposés aux familles) et « Personnel » (créneaux
+personnels) existent toujours. Vous pouvez créer les vôtres pour votre agenda (« Réunion », « Examen blanc »,
+« Concert »…) : bouton **« Catégories »** au-dessus de l'agenda, puis **« Ajouter une catégorie »** (un nom et une
+couleur). Sur cette page, vous renommez une catégorie, changez sa couleur ou la supprimez ; les éléments d'une
+catégorie supprimée reprennent leur catégorie de base (« Libre », « Personnel »…) : rien n'est perdu. L'administrateur
+peut créer des catégories communes à tous les agendas. Le nom de la catégorie est écrit dans chaque case et dans la
+légende sous la grille : la couleur n'est jamais le seul repère.
+
+**Couleur.** La couleur d'une catégorie est la même pour tous les agents. Pour la changer **pour vous seul**, ouvrez
+« Personnaliser mon agenda », partie **« Couleur des catégories »**, et cochez « Utiliser ma couleur ». Vous pouvez
+aussi donner une couleur à **un élément précis** (un rendez-vous, un créneau personnel, une ouverture) : cochez
+**« Donner une couleur propre à cet élément »** ; elle remplace celle de sa catégorie.
+
+**Rappels.** Dans la liste **« Me prévenir »** (5 minutes, 15 minutes, 1 heure ou 1 jour avant), choisissez quand une
+alerte doit s'afficher en haut de votre agenda, **quand il est ouvert dans votre navigateur**. Le titre de l'onglet le
+signale aussi. Cliquez sur **« J'ai vu »** pour la fermer. Ce rappel n'est que pour vous ; rien n'est envoyé par
+e-mail ni sur votre téléphone.
+
+Pour un rendez-vous, une ouverture ou une fermeture déjà enregistrés : bouton **« Catégorie et rappel »** dans le
+détail du rendez-vous, du créneau personnel, ou dans la liste « Ouvertures et fermetures de la semaine ».
+
 ## 4. Ouvrir un rendez-vous
 
 Cliquez sur un rendez-vous dans l'agenda ou dans la liste **« Réservations »** : son détail s'affiche. Vous y voyez

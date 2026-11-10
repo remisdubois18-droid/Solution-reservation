@@ -1,0 +1,23 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Catégorie, couleur et rappel{% endblock %}
+{% block staff_title %}Catégorie, couleur et rappel{% endblock %}
+{% block staff_intro %}<p>La catégorie et la couleur repèrent cet élément dans l'agenda de tous les agents. Le rappel n'est que pour vous.</p>{% endblock %}
+{% block staff_content %}
+  {% include "staff/_error_summary.html" %}
+  <form class="panel panel-padded" method="post" action="{{ request.path }}">
+    {% csrf_token %}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <h2>{{ title }}</h2>
+    <dl class="summary-list">
+      <div><dt>Agenda</dt><dd>{{ teacher_name }}</dd></div>
+      <div><dt>Date et horaire</dt><dd>{{ period|capfirst_fr }}</dd></div>
+      <div><dt>Catégorie de base</dt><dd>{{ base_name }}</dd></div>
+    </dl>
+    {% include "staff/_look_fields.html" %}
+    <p class="field-help">Pour créer, renommer ou supprimer une catégorie&nbsp;: <a href="{{ categories_url }}">Catégories de l'agenda</a>.</p>
+    <div class="button-row end mt20">
+      <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
+      <button class="button" type="submit">{% icon "check" %} Enregistrer</button>
+    </div>
+  </form>
+{% endblock %}

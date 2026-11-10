@@ -169,6 +169,11 @@ EVENT_LABELS = {
     "staff_personal_slot_updated": "Créneau personnel modifié",
     "staff_personal_slot_deleted": "Créneau personnel supprimé",
     "staff_personal_slot_refused": "Accès refusé à un créneau personnel (hors de ses agendas)",
+    # Catégories de l'agenda, couleur propre et rappel d'un élément (staff/categories.py)
+    "staff_category_added": "Catégorie de l'agenda ajoutée",
+    "staff_category_updated": "Catégorie de l'agenda modifiée",
+    "staff_category_deleted": "Catégorie de l'agenda supprimée",
+    "staff_item_look_saved": "Catégorie, couleur ou rappel d'un élément de l'agenda enregistré",
     "availability_refused": "Accès refusé aux disponibilités",
     "availability_rate_limited": "Disponibilités : trop de modifications en peu de temps",
     "availability_duration_changed": "Durée des rendez-vous d'un professeur modifiée",
@@ -234,6 +239,9 @@ BOOKING_FIELD_LABELS = {
     "starts_at": "début",
     "ends_at": "fin",
     "blocks_bookings": "blocage des réservations",
+    # Catégorie et couleur propre d'un élément de l'agenda (version 0.6.0).
+    "category": "catégorie",
+    "color": "couleur",
 }
 
 # Ordre d'affichage des sous-clés d'une valeur composée (le journal, en base, ne garde pas l'ordre d'écriture) :
@@ -375,6 +383,12 @@ DETAIL_LABELS = {
     "bookings_under": "Rendez-vous déjà pris sur ce créneau, laissés en place",
     "claims_under": "Demandes prioritaires à confirmer sur ce créneau (n'aboutiront pas s'il bloque encore)",
     "over_personal_slot": "Placé sur un créneau personnel qui bloque les réservations",
+    # Catégories de l'agenda
+    "category": "Catégorie n°",
+    "items_back_to_base": "Éléments revenus à leur catégorie de base",
+    "item_kind": "Élément de l'agenda",
+    "item_id": "Élément n°",
+    "reminder": "Rappel de l'agent (minutes avant, 0\u00a0: aucun)",
     # Suppression définitive d'un compte
     "saved_reports": "Rapports enregistrés supprimés",
     "notification_email_removed": "Adresse de notification du professeur retirée de sa fiche",
@@ -398,6 +412,17 @@ DETAIL_VALUE_LABELS = {
         "personal_slot_edit": "modification d'un créneau personnel",
         "personal_slot_delete": "suppression d'un créneau personnel",
         "agenda_actions": "actions sur l'agenda d'un professeur qu'il ne gère pas",
+        "category_list": "catégories de l'agenda (compte en lecture seule)",
+        "category_add": "ajout d'une catégorie de l'agenda",
+        "category_edit": "modification d'une catégorie de l'agenda",
+        "category_delete": "suppression d'une catégorie de l'agenda",
+        "item_look": "catégorie, couleur ou rappel d'un élément de l'agenda",
+    },
+    "item_kind": {
+        "booking": "rendez-vous",
+        "personal": "créneau personnel",
+        "opening": "ouverture",
+        "closure": "fermeture",
     },
     "reason": {
         "unknown_account": "aucun compte avec cette adresse",

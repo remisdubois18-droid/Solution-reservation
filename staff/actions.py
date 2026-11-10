@@ -21,7 +21,7 @@ from django.views.decorators.http import require_http_methods
 from core import access_log, security, timeutils
 from core.models import Booking, PersonalLink, SiteSettings
 from core.permissions import can_edit_contacts
-from core.services import availability, personal, priority, tokens
+from core.services import availability, categories, personal, priority, tokens
 from core.services.booking import (
     Actor,
     BookingError,
@@ -36,6 +36,7 @@ from core.services.booking import (
     create_booking,
     move_booking,
     revoke_link,
+    set_agenda_look,
     set_attendance,
     update_booking,
 )
@@ -620,6 +621,27 @@ def idempotency_key(user, token):
     return f"staff-{user.pk}-{token}"
 
 
+def look_categories(teachers):
+    """Catégories proposées à la saisie d'un rendez-vous : communes et celles des agendas proposés (version 0.6.0)."""
+    return categories.for_teachers([teacher.pk for teacher in teachers])
+
+
+def save_new_booking_look(request, booking, form):
+    """Catégorie, couleur propre et rappel choisis à la saisie : écrits après la création (core.services.booking pour
+    le rendez-vous, rappel propre à l'agent). Une catégorie devenue impossible entre-temps est simplement ignorée : le
+    rendez-vous, lui, est enregistré."""
+    if "category" not in form.fields:
+        return
+    category_id, color, minutes = form.look_values()
+    if category_id or color:
+        try:
+            set_agenda_look(booking_id=booking.pk, category_id=category_id, color=color)
+        except (categories.CategoryError, BookingError):
+            pass
+    if minutes:
+        categories.set_reminder(request.user, categories.BOOKING, booking.pk, minutes)
+
+
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_create(request):
     """Choix du professeur, du jour et d'un créneau libre, puis saisie des informations de l'élève."""
@@ -643,7 +665,11 @@ def booking_create(request):
         limited = too_many_actions(request, "create")
         if limited:
             return limited
-        form = BookingCreateForm(request.POST, priority_question=posted_priority_question(request.POST, teachers))
+        form = BookingCreateForm(
+            request.POST,
+            priority_question=posted_priority_question(request.POST, teachers),
+            category_list=look_categories(teachers),
+        )
         if form.is_valid():
             teacher_id = form.cleaned_data["prof"]
             if teacher_id not in snapshot.managed or teacher_id not in {t.pk for t in teachers}:
@@ -688,6 +714,7 @@ def booking_create(request):
             else:
                 note, replaced = replacement_note(created)
                 if is_new:
+                    save_new_booking_look(request, created, form)
                     # Placé (après confirmation) sur un créneau personnel qui bloque les réservations : noté au journal.
                     over = {}
                     if allow_personal and personal.blocks_between(teacher_id, created.starts_at, created.ends_at):
@@ -735,8 +762,13 @@ def booking_create(request):
         answer = request.GET.get("reponse", "")
         answer = answer if answer in priority.ANSWERS else ""
         form = BookingCreateForm(
-            initial={"prof": teacher.pk if teacher else "", "priority_answer": answer},
+            initial={
+                "prof": teacher.pk if teacher else "",
+                "priority_answer": answer,
+                **BookingCreateForm.look_initial(),
+            },
             priority_question=picker.priority_slot.priority_question if picker and picker.priority_slot else "",
+            category_list=look_categories([teacher] if teacher else teachers),
         )
     chosen_slot = request.POST.get("creneau", "") if request.method == "POST" else request.GET.get("creneau", "")
     context = {

@@ -38,6 +38,7 @@
           {# Phrase du créneau coché (date limite comprise) : recopiée par staff/staff.js quand l'agent en coche un autre. #}
           <p class="form-note" data-priority-note-target aria-live="polite">{{ answer_note }}</p>
         {% endif %}
+        {% if "category" in form.fields %}{% include "staff/_look_fields.html" %}{% endif %}
         <div class="button-row end">
           <a class="button secondary" href="{{ back_url }}">Annuler la saisie</a>
           <button class="button" type="submit">Enregistrer le rendez-vous {% icon "check" %}</button>

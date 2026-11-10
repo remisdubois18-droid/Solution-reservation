@@ -55,7 +55,8 @@ class CreatePageTests(CreateTestCase):
         self.assertEqual([t.pk for t in response.context["teachers"]], [self.bruno.pk])
         self.assertEqual(response.context["target"], self.bruno)
         self.assertIsNotNone(response.context["picker"])
-        self.assertNotContains(response, "<select")
+        # Pas de liste des professeurs (les listes « Catégorie » et « Me prévenir » existent depuis la 0.6.0).
+        self.assertNotRegex(self.html(response), r'<select[^>]*name="prof"')
 
     def test_professeur_avec_gestion_supplementaire(self):
         response = self.get(self.prof_carla)

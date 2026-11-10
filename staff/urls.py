@@ -6,7 +6,7 @@ les gabarits communs : ne pas les renommer.
 
 from django.urls import path
 
-from staff import actions, agenda_edit, bulk, personnaliser, personnels, views
+from staff import actions, agenda_edit, bulk, categories, personnaliser, personnels, views
 
 app_name = "staff"
 urlpatterns = [
@@ -25,6 +25,16 @@ urlpatterns = [
     path("agenda/personnaliser/", personnaliser.agenda_display, name="agenda_display"),
     path("agenda/personnaliser/origine/", personnaliser.agenda_display_reset, name="agenda_display_reset"),
     path("agenda/mes-couleurs.css", personnaliser.agenda_display_css, name="agenda_display_css"),
+    # Catégories de l'agenda (communes ou propres à un agenda) : liste, ajout, modification, suppression.
+    path("agenda/categories/", categories.category_list, name="category_list"),
+    path("agenda/categories/ajouter/", categories.category_add, name="category_add"),
+    path("agenda/categories/<int:pk>/modifier/", categories.category_edit, name="category_edit"),
+    path("agenda/categories/<int:pk>/supprimer/", categories.category_delete, name="category_delete"),
+    # Catégorie, couleur propre et rappel d'un élément (rendez-vous, personnel, ouverture, fermeture).
+    path("agenda/apparence/<slug:kind_slug>/<int:pk>/", categories.item_look, name="item_look"),
+    # Couleurs des cases (une règle par couleur demandée) et rappels de l'agent (lus par le script de l'agenda).
+    path("agenda/teintes.css", categories.tints_css, name="agenda_tints_css"),
+    path("agenda/rappels.json", categories.agenda_reminders, name="agenda_reminders"),
     path("reservations", views.bookings, name="bookings"),
     path("reservations/nouveau/", actions.booking_create, name="booking_create"),
     path("reservations/<int:pk>/", views.booking_detail, name="booking_detail"),

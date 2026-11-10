@@ -19,7 +19,7 @@ from django.test import Client
 from django.urls import reverse
 
 from core import timeutils
-from core.models import AvailabilityException, Booking, PersonalSlot, SecurityEvent, SiteSettings
+from core.models import AgendaCategory, AvailabilityException, Booking, PersonalSlot, SecurityEvent, SiteSettings
 from core.services import availability
 from core.tests.factories import make_user, next_weekday
 from staff import agenda_edit
@@ -628,6 +628,17 @@ class ReopenTests(AgendaEditBase):
         self.assertEqual(event.detail["closures_kept"], 2)
         self.assertEqual(event.detail["starts_at"], timeutils.to_local(self.at(14)).isoformat())
 
+    def test_les_deux_parties_gardent_categorie_et_couleur(self):
+        """Version 0.6.0 : la fermeture coupée en deux garde sa catégorie et sa couleur propre des deux côtés."""
+        category = AgendaCategory.objects.create(name="Stage", color="#123456")
+        AvailabilityException.objects.filter(pk=self.closure_item.pk).update(category=category, color="#abcdef")
+        self.login(self.prof_alice)
+        self.client.post(self.url, self.params)
+        parts = AvailabilityException.objects.filter(teacher=self.alice, kind="closed")
+        self.assertEqual(
+            sorted(parts.values_list("category_id", "color")), [(category.pk, "#abcdef"), (category.pk, "#abcdef")]
+        )
+
     def test_rouvrir_au_bord_raccourcit(self):
         self.login(self.prof_alice)
         params = {**self.params, "debut": timeutils.to_local(self.at(9)).isoformat(),
@@ -864,5 +875,6 @@ class SingleAgendaQueriesTests(AgendaEditBase):
         many = count()
         # Rendez-vous : leur état « prioritaire » (1 requête) ; fermetures : horaires habituels lus une fois (1 requête).
         self.assertLessEqual(many, few + 2)
-        # 18 : une requête de plus pour l'affichage choisi par l'agent (« Personnaliser mon agenda »).
-        self.assertLessEqual(many, 18)
+        # 18 : une requête de plus pour l'affichage choisi par l'agent (« Personnaliser mon agenda ») ; 19 : une de plus
+        # pour les couleurs des catégories qu'il a choisies pour lui seul.
+        self.assertLessEqual(many, 19)

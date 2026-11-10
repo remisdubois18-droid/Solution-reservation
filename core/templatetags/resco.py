@@ -48,6 +48,8 @@ ICON_PATHS = {
     "question": "M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 3-2.9 3m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
     "calendar-x": "M8 3v4m8-4v4M4 10h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2m4 8 4 4m0-4-4 4",
     # Créneau prioritaire (toujours accompagné du mot « Prioritaire » : l'icône est décorative).
+    # Catégorie d'un élément de l'agenda (version 0.6.0).
+    "tag": "M3 12V3h9l9 9-9 9zM7.5 7.5h.01",
     "star": "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z",
 }
 

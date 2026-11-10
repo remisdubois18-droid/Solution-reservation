@@ -22,6 +22,7 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
     <div><dt>Coordonnées</dt><dd>{% icon "lock" %} Réservées aux agents habilités</dd></div>
   {% endif %}
   <div><dt>Origine</dt><dd>{{ row.source_label }}, le {{ row.created_at|local_day }}</dd></div>
+  {% if row.category_name %}<div><dt>Catégorie dans l'agenda</dt><dd>{% icon "tag" %} {{ row.category_name }}</dd></div>{% endif %}
   {% if row.is_priority %}
     <div><dt>Créneau prioritaire</dt><dd><span class="priority-badge">{% icon "star" %}Prioritaire</span> Proposé en priorité aux {{ row.priority_reason }}</dd></div>
     <div><dt>{{ row.priority_question }}</dt><dd>{{ row.priority_answer_label }}</dd></div>
