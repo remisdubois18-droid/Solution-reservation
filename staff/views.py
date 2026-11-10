@@ -273,6 +273,7 @@ def agenda(request):
         # (SORTE et 0 remplacés par le script), pour un agent qui gère l'agenda affiché (staff/agenda_moves.py).
         "move_base": reverse("staff:agenda_move", args=["SORTE", 0]),
         "copy_base": reverse("staff:agenda_copy", args=["SORTE", 0]),
+        "duration_base": reverse("staff:agenda_duration", args=["SORTE", 0]),
         "today": today,
         "pixels_per_minute": f"{look.pixels_per_minute:g}",
         "weekly_url": weekly_url,
@@ -492,6 +493,8 @@ def action_flags(row, now):
     return {
         "edit": managed and row.is_editable and not claim,
         "move": managed and confirmed and row.starts_at > now,
+        # Changer la durée : mêmes conditions que le déplacement (version 0.6.1).
+        "duration": managed and confirmed and row.starts_at > now,
         # Une demande prioritaire à confirmer s'annule aussi (sans e-mail, comme une réservation en attente).
         "cancel": managed and (confirmed or claim),
         # Rendez-vous « Non » encore remplaçable : un agent peut y placer lui-même un élève prioritaire.

@@ -159,13 +159,13 @@
 
   // Fenêtre « Déplacer le rendez-vous » : un changement de professeur, de date ou d'heure recharge la question et son
   // état (« Déplacer le rendez-vous de Léa au … chez … ? », créneau libre ou non). Le serveur ne déplace de toute façon
-  // que ce que la question a montré.
+  // que ce que la question a montré. Fenêtre « Changer la durée » : de même pour l'heure de fin.
   dialog.addEventListener('change', function (event) {
     var field = event.target;
     var form = field.closest ? field.closest('form[data-refresh-question]') : null;
-    if (!form || ['prof', 'jour', 'debut'].indexOf(field.name) < 0) return;
+    if (!form || ['prof', 'jour', 'debut', 'fin'].indexOf(field.name) < 0) return;
     var url = new URL(form.getAttribute('action') || window.location.href, window.location.href);
-    ['prof', 'jour', 'debut', 'next'].forEach(function (name) {
+    ['prof', 'jour', 'debut', 'fin', 'next'].forEach(function (name) {
       var input = form.querySelector('[name="' + name + '"]');
       if (input && input.value) url.searchParams.set(name, input.value);
     });
@@ -373,7 +373,8 @@
  *     n'est à confirmer ; sinon la fenêtre dit quoi. En vue « Tous les professeurs », la fenêtre s'ouvre toujours :
  *     on y choisit aussi le professeur.
  *   - Tirer le bas d'une case (créneau personnel, fermeture, dernier créneau libre d'une ouverture) : nouvelle fin.
- *     Un rendez-vous ne s'étire pas : sa durée est celle des créneaux du professeur.
+ *     Rendez-vous (version 0.6.1) : la fenêtre « Changer la durée du rendez-vous de Léa : 14:00 – 15:00 ? » s'ouvre
+ *     toujours (page de data-duration-base), avec « Prévenir la famille » ; le serveur refuse tout chevauchement.
  *   - Ctrl+C (ou Cmd+C) sur la case sous la souris ou qui a le focus, puis Ctrl+V sur une heure de la grille : copie
  *     à cette heure (même durée). La case copiée est gardée pour l'onglet (sessionStorage) : on peut changer de
  *     semaine avant de coller. Au clavier, « Coller ici » s'ajoute à la fenêtre « Que voulez-vous faire ? ».
@@ -431,7 +432,8 @@
       // Un rendez-vous commencé ne se déplace plus ; un autre élément, tant qu'il n'est pas terminé.
       movable: kind === 'booking' ? starts > now : ends > now,
       copyable: element.hasAttribute('data-copyable'),
-      resizable: element.hasAttribute('data-resizable') && ends > now,
+      // Un rendez-vous commencé ne change plus de durée ; un autre élément s'étire tant qu'il n'est pas terminé.
+      resizable: element.hasAttribute('data-resizable') && (kind === 'booking' ? starts > now : ends > now),
       shownStarts: element.getAttribute('data-shown-starts') || element.getAttribute('data-starts') || '',
       // Nom court (titre d'un créneau personnel, « Fermeture », « Ouverture ») ; à défaut, le début du nom lu.
       label: element.getAttribute('data-label') || (element.getAttribute('aria-label') || '').split(' · ')[0].trim()
@@ -510,6 +512,8 @@
       grab: event.clientY - box.top,
       height: box.height,
       top: box.top,
+      // Position de la case dans sa colonne : la grille peut défiler pendant qu'on tire (bord du cadre).
+      offset: box.top - element.closest('.agenda-day-column').getBoundingClientRect().top,
       started: false,
       target: null
     };
@@ -534,9 +538,9 @@
     }
     if (drag.resizing) {
       var own = drag.item.element.closest('.agenda-day-column');
-      var startTop = drag.top - own.getBoundingClientRect().top;
+      var startTop = drag.offset;
       var bottom = minuteIn(own, event.clientY);
-      var first = minuteIn(own, drag.top) + 15;
+      var first = startMinute + Math.round(startTop / perMinute / 15) * 15 + 15;
       bottom = Math.max(bottom, first);
       bottom = Math.min(bottom, 24 * 60);
       drag.target = { column: own, minute: bottom };
@@ -567,6 +571,16 @@
     }
     var item = current.item;
     var params = {};
+    if (current.resizing && item.kind === 'booking') {
+      // Rendez-vous : la fenêtre de confirmation s'ouvre toujours (jamais d'envoi direct).
+      if (current.target.minute >= 24 * 60) {
+        say('Un rendez-vous finit le jour même.');
+        return;
+      }
+      api.open(address('data-duration-base', item, { fin: hhmm(current.target.minute) }),
+        'Changer la durée du rendez-vous', item.element, false);
+      return;
+    }
     if (current.resizing) {
       params.jour_fin = day;
       params.fin = current.target.minute >= 24 * 60 ? '00:00' : hhmm(current.target.minute);
@@ -737,7 +751,7 @@
   body.addEventListener('contextmenu', function (event) {
     var element = event.target.closest('.agenda-event');
     var item = itemOf(element);
-    if (!item || !(item.movable || item.copyable)) return;
+    if (!item || !(item.movable || item.copyable || item.resizable)) return;
     event.preventDefault();
     closeMenu(false);
     var box = document.createElement('div');
@@ -754,6 +768,11 @@
         api.open(address('data-copy-base', item, {}), 'Dupliquer', item.element, false);
       }));
       box.appendChild(menuButton('Copier (puis Ctrl+V sur une heure)', function () { copyItem(item); }));
+    }
+    if (item.kind === 'booking' && item.resizable && body.hasAttribute('data-duration-base')) {
+      box.appendChild(menuButton('Changer la durée…', function () {
+        api.open(address('data-duration-base', item, {}), 'Changer la durée du rendez-vous', item.element, false);
+      }));
     }
     // Dans la zone principale de la page (repère « main ») : les lecteurs d'écran le trouvent avec le reste du
     // contenu. Placé en position fixe, à l'endroit du clic.

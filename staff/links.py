@@ -50,6 +50,8 @@ def booking_links(pk, next_url=""):
         "detail": url_with_query("staff:booking_detail", pk, next=next_url),
         "edit": url_with_query("staff:booking_edit", pk, next=next_url),
         "move": url_with_query("staff:booking_move", pk, next=next_url),
+        # Changer la durée (version 0.6.1).
+        "duration": url_with_query("staff:agenda_duration", "rendez-vous", pk, next=next_url),
         "cancel": url_with_query("staff:booking_cancel", pk, next=next_url),
         "link": url_with_query("staff:booking_link", pk, next=next_url),
         # Catégorie, couleur propre et rappel dans l'agenda (version 0.6.0).

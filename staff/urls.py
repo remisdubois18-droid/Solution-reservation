@@ -39,6 +39,8 @@ urlpatterns = [
     # (GET), écriture (POST). Sortes : rendez-vous, personnel, ouverture, fermeture.
     path("agenda/deplacer/<slug:kind_slug>/<int:pk>/", agenda_moves.agenda_move, name="agenda_move"),
     path("agenda/dupliquer/<slug:kind_slug>/<int:pk>/", agenda_moves.agenda_copy, name="agenda_copy"),
+    # Changer la durée d'un rendez-vous (poignée du bas de la case, ou bouton du détail) : confirmation, écriture.
+    path("agenda/duree/<slug:kind_slug>/<int:pk>/", agenda_moves.agenda_duration, name="agenda_duration"),
     path("reservations", views.bookings, name="bookings"),
     path("reservations/nouveau/", actions.booking_create, name="booking_create"),
     path("reservations/<int:pk>/", views.booking_detail, name="booking_detail"),

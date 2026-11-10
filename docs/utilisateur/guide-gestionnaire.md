@@ -188,7 +188,11 @@ rappel » du détail. Vos rappels ne s'affichent que chez vous, quand votre agen
 Comme les professeurs (voir le guide du professeur, « Glisser, étirer, copier-coller, répéter ») : dans l'agenda d'un
 professeur que vous gérez, glissez une case vers un autre jour ou une autre heure, tirez le bas d'une case pour changer
 sa fin, Ctrl+C puis Ctrl+V pour copier, clic droit pour « Déplacer… » ou « Dupliquer… ». Un rendez-vous ne bouge
-jamais sans la fenêtre de confirmation, où la case « Prévenir la famille par e-mail » est cochée. Dans la vue « Tous
+jamais sans la fenêtre de confirmation, où la case « Prévenir la famille par e-mail » est cochée. Depuis la version
+0.6.1, la durée d'un rendez-vous se change aussi en tirant le bas de sa case, ou par le bouton « Changer la durée » de
+son détail : la fenêtre demande « Changer la durée du rendez-vous de Léa : 14:00 – 15:00 ? ». C'est refusé, avec un
+message, si les heures ajoutées sont déjà occupées (autre rendez-vous, même en attente, demande prioritaire, créneau
+personnel bloquant, fermeture). Après les heures d'ouverture du professeur, c'est permis, avec un avertissement. Dans la vue « Tous
 les professeurs », la fenêtre s'ouvre toujours et vous y choisissez le professeur d'arrivée (seulement ceux que vous
 gérez). Les boutons « Déplacer » et « Dupliquer » font la même chose au clavier. Créneaux personnels et ouvertures
 peuvent être répétés chaque semaine jusqu'à une date ; on modifie ou supprime ensuite une date ou toute la série.

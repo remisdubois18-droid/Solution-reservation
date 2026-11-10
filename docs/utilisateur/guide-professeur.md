@@ -504,19 +504,32 @@ Les boutons habituels restent. À la souris, dans la vue **Semaine** de votre ag
     Rien n'est jamais annulé.
   - Dans la vue **« Tous les professeurs »**, la fenêtre s'ouvre toujours : vous pouvez y choisir un autre
     professeur.
-- **Tirer le bas d'une case** (petite barre en bas) pour changer sa fin : créneau personnel, fermeture, ou dernier
-  créneau libre d'une ouverture. **Un rendez-vous ne s'étire pas** : sa durée est celle des rendez-vous du
-  professeur, les créneaux proposés aux familles sont découpés ainsi. Pour un rendez-vous plus long, ajoutez un créneau
-  personnel juste après, ou changez la durée des rendez-vous dans « Disponibilités ».
+- **Tirer le bas d'une case** (petite barre en bas) pour changer sa fin : créneau personnel, fermeture, dernier
+  créneau libre d'une ouverture, ou **rendez-vous** (depuis la version 0.6.1).
+  - **Rendez-vous** : une fenêtre demande toujours la confirmation, par exemple « Changer la durée du rendez-vous de
+    Léa : 14:00 – 15:00 ? ». La case **« Prévenir la famille par e-mail »** est cochée : la famille reçoit l'e-mail
+    habituel de changement d'horaire. Rien ne change avant **« Confirmer la nouvelle durée »**.
+  - Le début ne change pas. La durée va de 15 minutes à 4 heures, au quart d'heure.
+  - **Rien ne doit déjà occuper les heures ajoutées** : un autre rendez-vous (même en attente de confirmation), une
+    demande prioritaire, un créneau personnel « Bloquer les réservations » ou une fermeture. Sinon, la fenêtre dit
+    ce qui gêne et rien ne change. Raccourcir est toujours possible.
+  - Après les heures d'ouverture habituelles : c'est permis si rien n'y est réservé, mais la fenêtre vous prévient.
+    Vérifiez que le professeur est disponible.
+  - Les créneaux libres recouverts ne sont plus proposés aux familles. Ceux libérés en raccourcissant le sont de
+    nouveau.
+  - Le professeur reçoit l'avis habituel (et l'invitation Outlook mise à jour, si les invitations sont activées).
+    L'historique du rendez-vous note « Changement de durée ».
 - **Copier-coller** : placez la souris sur une case (ou donnez-lui le focus avec la touche Tab) et appuyez sur
   **Ctrl+C** ; placez ensuite la souris sur une heure et appuyez sur **Ctrl+V**. La copie garde le titre, la note, la
   catégorie et la couleur. Vous pouvez changer de semaine avant de coller. Au clavier, la fenêtre « Que voulez-vous
   faire ? » d'un jour propose alors **« Coller ici »**.
-- **Clic droit** sur une case : **« Déplacer… »**, **« Dupliquer vers un autre jour… »**, **« Copier »**.
+- **Clic droit** sur une case : **« Déplacer… »**, **« Dupliquer vers un autre jour… »**, **« Copier »**, et pour un
+  rendez-vous **« Changer la durée… »**.
 
 Au clavier, sur téléphone ou sans la souris : les boutons **« Déplacer »** et **« Dupliquer »** du détail d'un créneau
 personnel, et ceux de la liste « Ouvertures et fermetures de la semaine », ouvrent une page où vous choisissez la date
-et les heures. Un rendez-vous se déplace par son bouton **« Déplacer »** habituel. Sur écran tactile, le doigt fait
+et les heures. Un rendez-vous se déplace par son bouton **« Déplacer »** habituel ; sa durée se change par le
+bouton **« Changer la durée »** de son détail (choisissez la nouvelle heure de fin). Sur écran tactile, le doigt fait
 défiler l'agenda : rien ne glisse par erreur, utilisez ces boutons.
 
 **Répéter chaque semaine.** En ajoutant un créneau personnel ou une ouverture, cochez **« Répéter chaque semaine »**

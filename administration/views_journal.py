@@ -157,6 +157,8 @@ EVENT_LABELS = {
     "staff_booking_created": "Rendez-vous saisi par un agent",
     "staff_booking_updated": "Rendez-vous modifié par un agent",
     "staff_booking_moved": "Rendez-vous déplacé par un agent",
+    # Durée d'un rendez-vous changée depuis l'agenda (staff/agenda_moves.py, version 0.6.1).
+    "staff_booking_duration_changed": "Durée d'un rendez-vous changée par un agent",
     "staff_booking_cancelled": "Rendez-vous annulé par un agent",
     "staff_booking_attendance": "Présence notée par un agent",
     "staff_link_revoked": "Lien personnel d'une famille révoqué par un agent",
@@ -212,6 +214,10 @@ EVENT_DETAIL_LABELS = {
     "staff_booking_moved": {
         "family_notified": "Famille prévenue par e-mail",
         # Case décochée, mais un e-mail à la famille attendait encore dans la file : il part au nouvel horaire.
+        "family_email_refreshed": "E-mail en attente envoyé à la famille avec le nouvel horaire",
+    },
+    "staff_booking_duration_changed": {
+        "family_notified": "Famille prévenue par e-mail",
         "family_email_refreshed": "E-mail en attente envoyé à la famille avec le nouvel horaire",
     },
     "purge_data": {
@@ -403,6 +409,9 @@ DETAIL_LABELS = {
     "bookings_under": "Rendez-vous déjà pris sur ce créneau, laissés en place",
     "claims_under": "Demandes prioritaires à confirmer sur ce créneau (n'aboutiront pas s'il bloque encore)",
     "over_personal_slot": "Placé sur un créneau personnel qui bloque les réservations",
+    "minutes_before": "Durée avant (minutes)",
+    "minutes_after": "Durée après (minutes)",
+    "outside_hours": "En dehors des heures d'ouverture du professeur",
     # Catégories de l'agenda
     "category": "Catégorie n°",
     "items_back_to_base": "Éléments revenus à leur catégorie de base",

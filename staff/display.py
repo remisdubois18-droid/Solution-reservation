@@ -709,6 +709,10 @@ def _lines_moved(changes):
         text = _slot_text(changes.get(key))
         if text:
             lines.append(f"{label}{NBSP}: {text}")
+    duration = changes.get(booking_rules.DURATION_CHANGED_KEY)
+    if isinstance(duration, dict) and isinstance(duration.get("avant"), int) and isinstance(duration.get("après"), int):
+        before, after = booking_rules.minutes_text(duration["avant"]), booking_rules.minutes_text(duration["après"])
+        lines.append(f"Durée{NBSP}: {before} → {after}")
     if changes.get(booking_rules.FAMILY_NOT_NOTIFIED_KEY) is True:
         lines.append("Famille non prévenue par e-mail (choix de l'agent)")
     return lines + _lines_priority(changes)
@@ -747,7 +751,10 @@ def describe_event(event, show_contacts):
     else:
         lines = []
     # Compte de l'agent supprimé depuis : actor_label vaut « Prénom Nom (compte supprimé) » (accounts.services).
-    return HistoryItem(at=event.at, who=event.actor_label or "Système", action=event.get_action_display(), lines=lines)
+    label = event.get_action_display()
+    if action == "moved" and isinstance(changes.get(booking_rules.DURATION_CHANGED_KEY), dict):
+        label = "Changement de durée"
+    return HistoryItem(at=event.at, who=event.actor_label or "Système", action=label, lines=lines)
 
 
 def history_items(events, show_contacts):

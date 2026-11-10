@@ -1,0 +1,33 @@
+{% comment %}
+Corps du formulaire « Changer la durée » d'un rendez-vous, partagé par la page complète et la boîte de dialogue de
+l'agenda (staff/agenda_moves.py, agenda_duration). Le formulaire lui-même (POST, jeton CSRF) est ouvert par le gabarit
+qui l'inclut. Variables : form, current, current_minutes, question, new_minutes, question_changed, shown_key, same,
+obstacles, outside_hours, awaiting.
+{% endcomment %}
+{% include "staff/_error_summary.html" %}
+<p class="subtle">Actuellement&nbsp;: {{ current }} ({{ current_minutes }}){% if item.teacher %} · {{ item.teacher.display_name }}{% endif %}</p>
+{% if question_changed and question %}<div class="inline-notice" role="alert"><p class="mb0">{% if question_changed == "changed" %}Vous avez changé l'heure de fin. {% endif %}Rien n'a encore changé&nbsp;: vérifiez la question ci-dessous, puis confirmez.</p></div>{% endif %}
+{% if question %}<p class="moment-question"><strong>{{ question }}</strong>{% if new_minutes and not same %} <span class="subtle">({{ new_minutes }} au lieu de {{ current_minutes }})</span>{% endif %}</p>{% endif %}
+{% if same %}
+  <div class="inline-notice" role="note">C'est déjà la durée de ce rendez-vous. Choisissez une autre heure de fin.</div>
+{% elif obstacles %}
+  <div class="inline-warning" role="note">
+    <p class="mb0">Impossible&nbsp;: le rendez-vous chevaucherait&nbsp;:</p>
+    <ul>{% for text in obstacles %}<li>{{ text }}</li>{% endfor %}</ul>
+    <p class="mb0">Choisissez une fin plus tôt, ou libérez d'abord ces heures.</p>
+  </div>
+{% elif outside_hours %}
+  <div class="inline-notice" role="note">Attention&nbsp;: le rendez-vous dépasserait les heures d'ouverture habituelles du professeur ce jour-là. C'est possible, car rien n'est réservé sur ces heures&nbsp;: vérifiez qu'il est disponible avant de confirmer.</div>
+{% endif %}
+{% csrf_token %}
+{% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+{{ form.version }}
+{% if shown_key %}<input type="hidden" name="vu" value="{{ shown_key }}">{% endif %}
+{% include "staff/_field.html" with field=form.fin %}
+<p class="field-help">Le début ne change pas. Durée de 15&nbsp;minutes à 4&nbsp;heures, au quart d'heure. Les heures ajoutées ne doivent chevaucher aucun autre rendez-vous, créneau personnel bloquant ou fermeture&nbsp;; elles ne sont plus proposées aux familles.</p>
+{% if awaiting %}
+  <p class="form-note">Cette réservation attend la confirmation de la famille&nbsp;: elle recevra une nouvelle demande de confirmation avec le nouvel horaire.</p>
+{% else %}
+  <input type="hidden" name="prevenir_vu" value="1">
+  {% include "staff/_checkbox.html" with field=form.prevenir %}
+{% endif %}

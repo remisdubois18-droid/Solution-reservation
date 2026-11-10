@@ -656,13 +656,46 @@ semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au
   `data-auto-submit` lu par `DOMParser`). Cases : `data-copyable`, `data-resizable`, `data-label`, et pour une
   fermeture ou un créneau libre d'ouverture `data-shown-starts` / `data-shown-ends`. Liste de la semaine et détail
   d'un créneau personnel : boutons « Déplacer » et « Dupliquer » (`staff.links.item_move_url`, `item_copy_url`).
-- **Durée d'un rendez-vous** : elle ne s'étire pas (créneaux découpés selon `Teacher.default_duration`, contrainte
-  `booking_no_overlap`) ; les guides l'expliquent.
+- **Durée d'un rendez-vous** (version 0.6.1, décision du propriétaire : « oui si personne n'a réservé là où
+  l'étirement va ») : voir la section suivante.
 - **Tests** : `staff/tests/test_agenda_glisser.py` (calculs de série et changement d'heure, « Prévenir la famille »,
   page de confirmation, heure non libre, version périmée, autre professeur, droits par rôle, 404 noté, CSRF, créneaux
   personnels déplacés / étirés / copiés, fermeture qui laisse les rendez-vous, morceau d'une fermeture de plusieurs
   jours, ouverture prioritaire et dates limites, séries des créneaux personnels et des ouvertures, attributs de la
   grille ; concurrence réelle : deux glissements vers la même heure, un seul aboutit).
+
+### Changer la durée d'un rendez-vous (version 0.6.1)
+
+- **Service** : `core.services.booking.change_duration` (agent seulement ; même début, nouvelle fin). Verrou du
+  professeur puis du rendez-vous (ordre de `move_booking`), version vérifiée, rendez-vous à venir (`UPCOMING_STATUSES`,
+  pas commencé). `duration_problem` : 15 min à 4 h (`MIN_DURATION_MINUTES`, `MAX_DURATION_MINUTES`), fin au quart
+  d'heure de l'horloge, le même jour (durée comptée en UTC : juste au changement d'heure). `duration_obstacles` :
+  seules les heures **ajoutées** [fin actuelle, nouvelle fin) sont vérifiées ; tout rendez-vous non annulé
+  (`pending` et `claim` compris, bien que `claim` n'occupe pas le créneau pour la contrainte), créneau personnel
+  `blocks_bookings`, fermeture. Refus : `DurationRefused` (`obstacles`, message lisible). `booking_no_overlap` reste
+  la garantie ultime (traduite en `DurationRefused`). `outside_opening_hours` : hors des heures du jour
+  (`availability.opening_hours_by_day`) = permis, `outside_hours` sur le rendez-vous renvoyé.
+- **Historique et e-mails** : action `moved` avec `avant` / `après` comme un déplacement (les calculs de l'horaire
+  connu, `mail.state_at`, marchent tels quels) et `DURATION_CHANGED_KEY` (`{"avant": 30, "après": 60}`), affichée
+  « Changement de durée » et « Durée : 30 min → 1 h » (`staff.display`). E-mails d'un déplacement : `family_moved`
+  (texte « La durée de votre rendez-vous… a changé » quand le début ne change pas), ou rien avec `notify_family=False`
+  (`_refresh_unsent_family_email` comme pour un déplacement), nouvelle demande pour une réservation en attente,
+  `notify_teacher(…, "moved")` (invitation Outlook REQUEST, SEQUENCE plus grand).
+- **Créneaux des familles** : le moteur retire tout créneau qui chevauche un rendez-vous. `availability._slot` ne
+  propose un créneau prioritaire « remplaçable » que si le rendez-vous « Non » **commence** à ce créneau : un « Non »
+  étiré ne rend pas remplaçable le créneau qu'il recouvre.
+- **Page** : `staff.agenda_moves.agenda_duration` (`/gestion/agenda/duree/rendez-vous/<n>/`, nom `agenda_duration`,
+  autre sorte = 404), formulaire `staff.forms.BookingDurationForm` (`fin`, `version`, `prevenir`, `vu` = fin montrée
+  dans la question ; si elle diffère, la question est reposée). `?fin=HH:MM` (poignée), `?fragment=1` (boîte). Droits
+  comme « Déplacer » (404 noté hors des agendas vus, 403 non géré, `action` = `agenda_duration`). Journal
+  `staff_booking_duration_changed` (`minutes_before`, `minutes_after`, `outside_hours`, `family_notified`). Bouton
+  « Changer la durée » du détail (`action_flags["duration"]`, `booking_links["duration"]`).
+- **Script** : grille `data-duration-base` ; case de rendez-vous à venir géré : `data-resizable` ; la poignée ouvre
+  toujours la fenêtre (jamais d'envoi direct) ; menu du clic droit « Changer la durée… ».
+- **Tests** : `staff/tests/test_agenda_duree.py` (service, refus par sorte d'obstacle, heures d'ouverture, changement
+  d'heure, Outlook, page, droits par rôle, CSRF, grille, concurrence réelle étirement / réservation).
+- **Maquette cliquable** : `docs/maquette/Rendevo-0.6.1-apercu.html` (comme celles de la 0.5.0 et de la 0.6.0, gardées) ;
+  scénario « Changer la durée d'un rendez-vous » en tête de « Comment tester ».
 
 ### Lien avec Outlook : abonnement d'agenda et invitations (version 0.6.0)
 

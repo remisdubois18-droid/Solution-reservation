@@ -18,6 +18,7 @@ from core.forms import ItemLookFieldsMixin, RepeatFieldsMixin
 from core.instruments import comparable_label
 from core.models import AGENDA_OTHER_KINDS, AGENDA_STATUS_KINDS, AgendaDisplay, Booking, Instrument
 from core.services import blocklist, mail
+from core.services import booking as booking_service
 from core.services.booking import EDITABLE_FIELDS
 
 # Règles de saisie communes avec le formulaire des familles (une seule copie, core/validators.py). Les noms restent
@@ -1090,6 +1091,63 @@ class ItemMomentForm(ErrorSummaryMixin, forms.Form):
     def question_seen(self):
         """Vrai si l'agent a vu la question pour exactement ce professeur et ce début (rendez-vous)."""
         return (self.cleaned_data.get("vu") or "") == self.shown_key()
+
+
+class BookingDurationForm(ErrorSummaryMixin, forms.Form):
+    """« Changer la durée » d'un rendez-vous (poignée du bas de la case dans l'agenda, ou bouton du détail).
+
+    Même début, nouvelle heure de fin le même jour (heure de Paris, au quart d'heure). Le service
+    (core.services.booking.change_duration) vérifie la durée et le chevauchement sous verrou. `vu` : la fin montrée
+    dans la question « Changer la durée du rendez-vous de Léa : 14:00 – 15:00 ? » ; si l'heure envoyée diffère,
+    rien ne change et la question est reposée.
+    """
+
+    fin = time_field("Nouvelle heure de fin")
+    version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    prevenir = forms.BooleanField(
+        label="Prévenir la famille par e-mail",
+        required=False,
+        initial=True,
+        help_text="Décochée : la famille ne reçoit pas d'e-mail. Prévenez-la alors vous-même.",
+    )
+    prevenir_vu = forms.CharField(required=False, max_length=1, widget=forms.HiddenInput)
+    vu = forms.CharField(required=False, max_length=16, widget=forms.HiddenInput)
+
+    ends_at = None
+
+    def __init__(self, *args, booking, **kwargs):
+        kwargs.setdefault("auto_id", "duree_%s")
+        super().__init__(*args, **kwargs)
+        self.booking = booking
+        self.fields["fin"].widget.attrs["step"] = "900"
+
+    def clean(self):
+        cleaned = super().clean()
+        end = cleaned.get("fin")
+        if end is None:
+            return cleaned
+        end = _to_minute(end)
+        day = timeutils.to_local(self.booking.starts_at).date()
+        message = clock_change_message(day, end)
+        if message:
+            self.add_error("fin", message)
+            return cleaned
+        ends_at = timeutils.aware(day, end)
+        problem = booking_service.duration_problem(self.booking, ends_at)
+        if problem:
+            self.add_error("fin", problem)
+            return cleaned
+        self.ends_at = ends_at
+        return cleaned
+
+    def shown_key(self):
+        return f"{timeutils.to_local(self.ends_at):%H:%M}"
+
+    def question_seen(self):
+        return (self.cleaned_data.get("vu") or "") == self.shown_key()
+
+    def notify_family(self):
+        return bool(self.cleaned_data.get("prevenir")) or self.cleaned_data.get("prevenir_vu") != "1"
 
 
 class SeriesScopeForm(RepeatFieldsMixin, ErrorSummaryMixin, forms.Form):

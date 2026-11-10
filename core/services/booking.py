@@ -25,6 +25,7 @@ from core.models import (
     Booking,
     BookingEvent,
     OutboundEmail,
+    PersonalSlot,
     SiteSettings,
     Teacher,
     new_reference,
@@ -695,6 +696,225 @@ def _refresh_unsent_family_email(booking, previous):
         extra = mail.moved_context(booking, mail.family_known_schedule(booking), previous)
     _family_email(waiting, booking, f"v{booking.version}", **extra)
     return waiting
+
+
+# ---------------------------------------------------------------------------
+# Durée d'un rendez-vous (version 0.6.1)
+# ---------------------------------------------------------------------------
+
+# Décision du propriétaire : « Étirer la durée d'un rendez-vous : oui si personne n'a réservé là où l'étirement va, il
+# ne faut pas de chevauchement. » Durée de 15 minutes au moins, 4 heures au plus ; la nouvelle fin tombe sur un quart
+# d'heure de l'horloge (comme la poignée de l'agenda), le jour même.
+DURATION_STEP_MINUTES = 15
+MIN_DURATION_MINUTES = 15
+MAX_DURATION_MINUTES = 240
+# Clé de l'historique d'un changement de durée (action « moved », avec « avant » / « après » comme un déplacement :
+# les e-mails qui citent l'horaire connu du destinataire, mail.state_at, s'en servent tels quels).
+DURATION_CHANGED_KEY = "duree_changee"
+
+
+@dataclass(frozen=True)
+class DurationObstacle:
+    """Ce qui occupe déjà les heures où le rendez-vous s'étendrait."""
+
+    kind: str  # « booking », « pending », « claim », « personal », « closure »
+    starts_at: dt.datetime
+    ends_at: dt.datetime
+    title: str = ""
+
+    @property
+    def text(self):
+        """« un autre rendez-vous (15:00 – 15:30) », « le créneau personnel « Réunion » (…) »…"""
+        span = _span_text(self.starts_at, self.ends_at)
+        if self.kind == "pending":
+            return f"une réservation en attente de confirmation ({span})"
+        if self.kind == "claim":
+            return f"une demande prioritaire en attente ({span})"
+        if self.kind == "personal":
+            return f"le créneau personnel «\u00a0{self.title}\u00a0» ({span})"
+        if self.kind == "closure":
+            return f"une fermeture ({span})"
+        return f"un autre rendez-vous ({span})"
+
+
+def minutes_text(minutes):
+    """« 45 min », « 1 h », « 1 h 30 »."""
+    hours, rest = divmod(int(minutes), 60)
+    if not hours:
+        return f"{rest}\u00a0min"
+    return f"{hours}\u00a0h" + (f"\u00a0{rest:02d}" if rest else "")
+
+
+def _span_text(starts_at, ends_at):
+    start, end = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
+    if start.date() == end.date():
+        return f"{start:%H:%M} – {end:%H:%M}"
+    return f"du {start:%d/%m} {start:%H:%M} au {end:%d/%m} {end:%H:%M}"
+
+
+class DurationRefused(BookingError):
+    """Nouvelle durée refusée : elle chevaucherait `obstacles`, ou elle n'est pas valable (message)."""
+
+    message = "Cette durée n'est pas possible."
+
+    def __init__(self, message=None, obstacles=()):
+        self.obstacles = tuple(obstacles)
+        if message is None and self.obstacles:
+            listed = ", ".join(item.text for item in self.obstacles)
+            message = (
+                f"Le rendez-vous chevaucherait {listed}. Sa durée n'a pas changé : choisissez une fin plus tôt, ou "
+                "libérez d'abord ces heures."
+            )
+        super().__init__(message)
+
+
+def duration_problem(booking, new_ends_at):
+    """Message si la nouvelle fin n'est pas une durée permise (trop courte, trop longue, hors quart d'heure, autre
+    jour) ; "" sinon. Le chevauchement est vérifié à part (duration_obstacles)."""
+    utc = dt.timezone.utc
+    start, end = booking.starts_at.astimezone(utc), new_ends_at.astimezone(utc)
+    minutes = (end - start).total_seconds() / 60
+    if timeutils.to_local(new_ends_at).date() != timeutils.to_local(booking.starts_at).date() or minutes <= 0:
+        return "La fin doit être après le début du rendez-vous, le même jour."
+    if minutes < MIN_DURATION_MINUTES:
+        return f"Un rendez-vous dure au moins {MIN_DURATION_MINUTES}\u00a0minutes."
+    if minutes > MAX_DURATION_MINUTES:
+        return f"Un rendez-vous dure au plus {MAX_DURATION_MINUTES // 60}\u00a0heures."
+    local_end = timeutils.to_local(new_ends_at)
+    if local_end.minute % DURATION_STEP_MINUTES or local_end.second or local_end.microsecond:
+        return "Choisissez une fin au quart d'heure près (par exemple 15:00, 15:15, 15:30 ou 15:45)."
+    return ""
+
+
+def duration_obstacles(booking, new_ends_at):
+    """Ce qui occupe déjà les heures ajoutées [fin actuelle, nouvelle fin) chez ce professeur : autres rendez-vous
+    (en attente de confirmation et demandes prioritaires compris), créneaux personnels « Bloquer les réservations »,
+    fermetures. Liste vide pour un raccourcissement. Trois requêtes."""
+    utc = dt.timezone.utc
+    added_start = max(booking.ends_at, booking.starts_at).astimezone(utc)
+    added_end = new_ends_at.astimezone(utc)
+    if added_end <= added_start:
+        return []
+    overlapping = {"teacher_id": booking.teacher_id, "starts_at__lt": added_end, "ends_at__gt": added_start}
+    found = []
+    others = (
+        Booking.objects.filter(**overlapping)
+        .exclude(pk=booking.pk)
+        .exclude(status=Booking.Status.CANCELLED)
+        .values_list("status", "starts_at", "ends_at")
+    )
+    kinds = {Booking.Status.PENDING: "pending", Booking.Status.CLAIM: "claim"}
+    for status, starts_at, ends_at in others:
+        found.append(DurationObstacle(kinds.get(status, "booking"), starts_at, ends_at))
+    for title, starts_at, ends_at in PersonalSlot.objects.filter(blocks_bookings=True, **overlapping).values_list(
+        "title", "starts_at", "ends_at"
+    ):
+        found.append(DurationObstacle("personal", starts_at, ends_at, title))
+    for starts_at, ends_at in AvailabilityException.objects.filter(
+        kind=AvailabilityException.Kind.CLOSED, **overlapping
+    ).values_list("starts_at", "ends_at"):
+        found.append(DurationObstacle("closure", starts_at, ends_at))
+    return sorted(found, key=lambda item: item.starts_at.astimezone(utc))
+
+
+def outside_opening_hours(booking, new_ends_at):
+    """Vrai si [début, nouvelle fin) dépasse les heures d'ouverture du professeur ce jour-là (horaires de la semaine
+    et ouvertures ponctuelles). C'est permis si rien ne chevauche : l'agent décide, la page l'avertit seulement."""
+    utc = dt.timezone.utc
+    day = timeutils.to_local(booking.starts_at).date()
+    ranges = availability.opening_hours_by_day(booking.teacher, day, day)[day]
+    start, end = booking.starts_at.astimezone(utc), new_ends_at.astimezone(utc)
+    return not any(first <= start and end <= last for first, last in ranges)
+
+
+def change_duration(*, booking_id, new_ends_at, expected_version, actor, notify_family=True, now=None):
+    """Change la durée d'un rendez-vous (agent seulement) : même début, nouvelle fin. Renvoie le rendez-vous.
+
+    Refusé (DurationRefused) si la durée n'est pas permise (duration_problem) ou si le rendez-vous chevaucherait un
+    autre rendez-vous (en attente de confirmation et demande prioritaire compris), un créneau personnel bloquant ou
+    une fermeture (duration_obstacles). Tout est revérifié sous le verrou du professeur, puis du rendez-vous (même
+    ordre que move_booking) ; la contrainte booking_no_overlap reste la garantie ultime. Hors des heures d'ouverture :
+    permis (le rendez-vous renvoyé porte `outside_hours`, que la page dit à l'agent).
+
+    E-mails : ceux d'un déplacement. La famille reçoit l'avis de changement d'horaire (« family_moved »), sauf si
+    `notify_family` est faux (case « Prévenir la famille » décochée ; un e-mail à la famille encore en file part au
+    nouvel horaire à sa place, comme pour un déplacement) ; une réservation en attente reçoit sa nouvelle demande de
+    confirmation. Le professeur est prévenu comme d'habitude (invitation Outlook mise à jour selon les réglages).
+    Les créneaux libres recouverts ne sont plus proposés aux familles : le moteur de disponibilités retire tout créneau
+    qui chevauche un rendez-vous.
+    """
+    now = now or timeutils.now()
+    if actor.type != BookingEvent.ActorType.STAFF:
+        raise InvalidStatus("Seul un agent peut changer la durée d'un rendez-vous.")
+    try:
+        with transaction.atomic():
+            teacher_id = Booking.objects.filter(pk=booking_id).values_list("teacher_id", flat=True).first()
+            if teacher_id is None:
+                raise BookingError("Rendez-vous introuvable.")
+            Teacher.objects.select_for_update().filter(pk=teacher_id).first()
+            booking = _lock(booking_id)
+            if booking.teacher_id != teacher_id:  # déplacé chez un autre professeur entre-temps
+                raise VersionConflict()
+            _check_version(booking, expected_version)
+            pending = booking.status == Booking.Status.PENDING
+            if booking.status not in Booking.UPCOMING_STATUSES or booking.anonymized_at:
+                raise InvalidStatus()
+            if booking.starts_at <= now:
+                raise InvalidStatus("Ce rendez-vous a déjà commencé : sa durée ne peut plus changer.")
+            problem = duration_problem(booking, new_ends_at)
+            if problem:
+                raise DurationRefused(problem)
+            utc = dt.timezone.utc
+            if new_ends_at.astimezone(utc) == booking.ends_at.astimezone(utc):
+                raise DurationRefused("C'est déjà la durée de ce rendez-vous.")
+            obstacles = duration_obstacles(booking, new_ends_at)
+            if obstacles:
+                raise DurationRefused(obstacles=obstacles)
+            before_minutes = booking.duration
+            before = {
+                "teacher": booking.teacher.display_name,
+                "starts_at": booking.starts_at.isoformat(),
+                "ends_at": booking.ends_at.isoformat(),
+            }
+            previous = mail.previous_labels(booking.starts_at, booking.ends_at, booking.teacher.display_name)
+            booking.ends_at = new_ends_at
+            booking.version += 1
+            booking.save()
+            changes = {
+                "avant": before,
+                "après": {
+                    "teacher": booking.teacher.display_name,
+                    "starts_at": booking.starts_at.isoformat(),
+                    "ends_at": booking.ends_at.isoformat(),
+                },
+                DURATION_CHANGED_KEY: {"avant": before_minutes, "après": booking.duration},
+            }
+            silent = not notify_family and not pending
+            if silent:
+                changes[FAMILY_NOT_NOTIFIED_KEY] = True
+            record_event(booking, actor, BookingEvent.Action.MOVED, changes)
+            _cancel_pending_reminders(booking)
+            booking.outside_hours = outside_opening_hours(booking, booking.ends_at)
+            booking.family_email_refreshed = None
+            if pending:
+                # Adresse non vérifiée : la demande de confirmation est refaite avec le nouvel horaire ; le professeur
+                # n'est pas prévenu (il ne l'est qu'à la confirmation).
+                confirmation.cancel_queued_requests(booking)
+                confirmation.queue_request(booking, f"v{booking.version}")
+                return booking
+            if silent:
+                booking.family_email_refreshed = _refresh_unsent_family_email(booking, previous)
+            else:
+                family_previous = mail.moved_context(booking, mail.family_known_schedule(booking), previous)
+                _family_email("family_moved", booking, f"v{booking.version}", **family_previous)
+            mail.notify_teacher(booking, "moved", actor=actor.user, extra=previous)
+            return booking
+    except IntegrityError as exc:
+        if _constraint_name(exc) == "booking_no_overlap":
+            raise DurationRefused(
+                "Ces heures viennent d'être réservées. La durée du rendez-vous n'a pas changé : vérifiez l'agenda."
+            ) from exc
+        raise
 
 
 def _apply_cancel(

@@ -195,8 +195,10 @@ rappels »](guide-professeur.md#catégories-couleurs-et-rappels).
 
 **Glisser, étirer, copier-coller, répéter.** L'agenda se manipule aussi à la souris, comme Outlook : glisser une case,
 tirer son bas, Ctrl+C / Ctrl+V, clic droit. Un rendez-vous ne bouge jamais sans la fenêtre de confirmation et sa case
-« Prévenir la famille par e-mail » ; une fermeture déplacée n'annule aucun rendez-vous. Le journal de sécurité garde
-chaque déplacement et chaque copie. Voir le [guide du professeur, « Glisser, étirer, copier-coller,
+« Prévenir la famille par e-mail » ; une fermeture déplacée n'annule aucun rendez-vous. Depuis la version 0.6.1, tirer
+le bas d'un rendez-vous (ou le bouton « Changer la durée » de son détail) change sa durée, seulement si rien n'occupe
+déjà les heures ajoutées. Le journal de sécurité garde chaque déplacement, chaque copie et chaque changement de durée
+(« Durée d'un rendez-vous changée par un agent »). Voir le [guide du professeur, « Glisser, étirer, copier-coller,
 répéter »](guide-professeur.md#glisser-étirer-copier-coller-répéter-comme-dans-outlook).
 
 ### 1.6 Les comptes des agents

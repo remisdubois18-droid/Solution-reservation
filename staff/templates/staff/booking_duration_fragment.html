@@ -1,0 +1,20 @@
+{% comment %}
+Contenu seul de « Changer la durée » d'un rendez-vous (sans page autour), affiché dans la boîte de dialogue de l'agenda
+après avoir tiré le bas de la case (staff/static/staff/agenda.js). Jamais envoyé sans confirmation.
+`data-refresh-question` : quand l'agent change l'heure de fin, le script recharge ce contenu pour que la question et
+l'état suivent ; le serveur revérifie de toute façon (champ caché « vu »).
+{% endcomment %}
+<form method="post" action="{{ action_url }}" class="moment-form" data-refresh-question>
+  <div class="dialog-head">
+    <h2 id="booking-dialog-title" tabindex="-1">Changer la durée du rendez-vous</h2>
+    <button class="icon-button" type="button" data-action="close-dialog" aria-label="Fermer la fenêtre">{% icon "close" %}</button>
+  </div>
+  <div class="dialog-body">
+    <p class="subtle small">{{ item_title }}</p>
+    {% include "staff/_booking_duration_form.html" with fragment=True %}
+  </div>
+  <div class="dialog-actions">
+    <button class="button quiet action-left" type="button" data-action="close-dialog">Annuler</button>
+    <button class="button" type="submit">{% icon "check" %} Confirmer la nouvelle durée</button>
+  </div>
+</form>

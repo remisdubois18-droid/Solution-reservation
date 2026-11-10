@@ -191,7 +191,7 @@
             </div>
           {% endfor %}
         </div>
-        <div class="agenda-grid-body {{ grid.body_classes }}"{% if grid_actions_url %} data-actions-url="{{ grid_actions_url }}"{% endif %}{% if can_edit_shown %} data-start-minute="{{ grid.start_minute }}" data-pixels-per-minute="{{ pixels_per_minute }}" data-move-base="{{ move_base }}" data-copy-base="{{ copy_base }}" data-next="{{ refresh_url }}" data-today="{{ today|date:'Y-m-d' }}"{% if show_teacher_names %} data-several{% elif single_teacher %} data-teacher="{{ single_teacher.pk }}"{% endif %}{% endif %}>
+        <div class="agenda-grid-body {{ grid.body_classes }}"{% if grid_actions_url %} data-actions-url="{{ grid_actions_url }}"{% endif %}{% if can_edit_shown %} data-start-minute="{{ grid.start_minute }}" data-pixels-per-minute="{{ pixels_per_minute }}" data-move-base="{{ move_base }}" data-copy-base="{{ copy_base }}" data-duration-base="{{ duration_base }}" data-next="{{ refresh_url }}" data-today="{{ today|date:'Y-m-d' }}"{% if show_teacher_names %} data-several{% elif single_teacher %} data-teacher="{{ single_teacher.pk }}"{% endif %}{% endif %}>
           <div class="agenda-hours">
             {% for label, classes in grid.hour_marks %}<span class="{{ classes }}">{{ label }}</span>{% endfor %}
           </div>
@@ -234,7 +234,7 @@
                 <a class="agenda-event {{ event.css_class }} {{ event.row.teacher_id|teacher_color_class }}{% if event.row.status == 'cancelled' %} is-cancelled{% endif %}{% if event.row.is_priority %} is-priority{% endif %}{% if event.row.replaceable_until %} is-replaceable{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}"
                    href="{% url 'staff:booking_detail' event.row.pk %}?{{ next_qs }}" data-booking-link
                    title="{{ event.row.summary }}" aria-label="{{ event.row.summary }}"
-                   data-item-kind="booking" data-item-id="{{ event.row.pk }}" data-teacher="{{ event.row.teacher_id }}" data-starts="{{ event.row.starts_at|date:'c' }}" data-ends="{{ event.row.ends_at|date:'c' }}"{% if event.row.can_manage and event.row.is_editable %} data-can-edit{% endif %}>
+                   data-item-kind="booking" data-item-id="{{ event.row.pk }}" data-teacher="{{ event.row.teacher_id }}" data-starts="{{ event.row.starts_at|date:'c' }}" data-ends="{{ event.row.ends_at|date:'c' }}"{% if event.row.can_manage and event.row.is_editable %} data-can-edit{% if event.row.status == "confirmed" or event.row.status == "pending" %} data-resizable{% endif %}{% endif %}>
                   {# Statut sur la première ligne, à côté de l'heure : visible même dans la case d'un rendez-vous de 30 minutes (l'heure de fin s'efface seulement si elle ne tient pas à côté, staff.css ; libellé court, le complet est dans title et aria-label). Statut masqué par l'agent : une icône par statut (légende), jamais la couleur seule. Une information masquée reste dans title, aria-label et le détail. #}
                   <span class="event-head">{% if look.show_time %}<span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span> {% endif %}{% if look.show_status %}<span class="event-status">{{ event.row.short_status_label|default:event.row.status_label }}</span>{% else %}<span class="event-status-icon">{% icon event.row.status_icon %}</span>{% endif %}</span>
                   {% if look.show_student %}<strong>{{ event.row.student_name }}</strong>{% endif %}

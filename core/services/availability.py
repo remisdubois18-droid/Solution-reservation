@@ -347,6 +347,10 @@ def _slot(start, end, day_priority, taken, now, include_replaceable):
         booking_start, _end, pk, answer, status, anonymized_at = taken[0]
         if answer != priority.NO or status not in Booking.UPCOMING_STATUSES or anonymized_at is not None:
             return None
+        if booking_start.astimezone(dt.timezone.utc) != start.astimezone(dt.timezone.utc):
+            # Le rendez-vous « Non » ne commence pas à ce créneau : il ne fait que le recouvrir (durée allongée par un
+            # agent, version 0.6.1). Ce créneau n'est pas le sien : il n'est pas proposé, comme tout créneau occupé.
+            return None
         deadline = priority.replace_deadline(booking_start, opening.replace_hours)
         if deadline is None or now >= deadline:
             return None

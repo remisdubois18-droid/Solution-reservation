@@ -1,0 +1,13 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Changer la durée du rendez-vous{% endblock %}
+{% block staff_title %}Changer la durée du rendez-vous{% endblock %}
+{% block staff_intro %}<p>{{ item_title }}. Choisissez la nouvelle heure de fin. Heure de Paris.</p>{% endblock %}
+{% block staff_content %}
+  <form class="panel panel-padded moment-form" method="post" action="{{ action_url }}">
+    {% include "staff/_booking_duration_form.html" %}
+    <div class="button-row end mt20">
+      <a class="button secondary" href="{{ back_url }}">Annuler</a>
+      <button class="button" type="submit">{% icon "check" %} Confirmer la nouvelle durée</button>
+    </div>
+  </form>
+{% endblock %}

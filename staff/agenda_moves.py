@@ -24,10 +24,12 @@ Droits, à chaque requête, côté serveur : l'élément doit être dans un agen
 journal), et que l'agent gère (sinon 403 « Lecture seule ») ; le professeur d'arrivée doit aussi être géré (le
 formulaire ne propose qu'eux, la vue le revérifie). Un lecteur ne modifie rien.
 
-Durée d'un rendez-vous : elle ne s'étire pas. Un rendez-vous occupe un créneau proposé aux familles, découpé selon la
-durée des rendez-vous du professeur ; une autre durée créerait un créneau que personne n'a ouvert (et chevaucherait le
-suivant). Pour un rendez-vous plus long, l'agent change la durée des rendez-vous du professeur (Disponibilités) ou
-ajoute un créneau personnel à la suite. Les guides le disent.
+Durée d'un rendez-vous (version 0.6.1, décision du propriétaire : « oui si personne n'a réservé là où l'étirement
+va, il ne faut pas de chevauchement ») : page « Changer la durée » (`agenda_duration`,
+/gestion/agenda/duree/rendez-vous/<n>/), ouverte par la poignée du bas de la case ou par le bouton du détail du
+rendez-vous. Même début, nouvelle fin ; toujours une confirmation (« Changer la durée du rendez-vous de Léa :
+14:00 – 15:00 ? ») avec la case « Prévenir la famille ». Écriture par core.services.booking.change_duration (refus en
+cas de chevauchement, sous le verrou du professeur).
 """
 
 import datetime as dt
@@ -48,16 +50,21 @@ from core.services import availability, categories, openings, personal, series
 from core.services.booking import (
     Actor,
     BookingError,
+    DurationRefused,
     PendingCannotReplace,
     PersonalSlotConflict,
     ReplacementRefused,
     SlotUnavailable,
     VersionConflict,
+    change_duration,
+    duration_obstacles,
+    minutes_text,
     move_booking,
+    outside_opening_hours,
 )
-from staff.actions import moved_page
-from staff.common import managed_teachers, message_page, next_url_of, permissions_of, too_many_actions
-from staff.forms import ItemMomentForm
+from staff.actions import REFRESHED_EMAILS, moved_page
+from staff.common import log_action, managed_teachers, message_page, next_url_of, permissions_of, too_many_actions
+from staff.forms import BookingDurationForm, ItemMomentForm
 from staff.personnels import agenda_after, booking_items, journal_counts, left_in_place_message, under_counts
 
 NBSP = " "
@@ -713,3 +720,152 @@ def _copy_exception(request, kind, item, form, next_url, now):
         opening_warnings(request, copy.teacher, copy)
     _after_messages(request, outcome)
     return _back_to_agenda(next_url, copy)
+
+
+# ---------------------------------------------------------------------------
+# Changer la durée d'un rendez-vous (poignée du bas de la case, ou bouton du détail ; version 0.6.1)
+# ---------------------------------------------------------------------------
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def agenda_duration(request, kind_slug, pk):
+    """« Changer la durée » d'un rendez-vous : question de confirmation (GET, ?fin=HH:MM posé par la poignée de
+    l'agenda), écriture (POST) par core.services.booking.change_duration. Rien ne change en GET."""
+    if URL_KINDS.get(kind_slug) != categories.BOOKING:
+        raise Http404("Élément introuvable.")
+    kind = categories.BOOKING
+    booking = load_item(request, kind, pk, "agenda_duration")
+    refused = refuse_read_only(request, booking, kind, "agenda_duration")
+    if refused:
+        return refused
+    next_url = next_url_of(request)
+    now = timeutils.now()
+    if booking.status not in Booking.UPCOMING_STATUSES or booking.anonymized_at is not None or stale(booking, now):
+        return message_page(
+            request,
+            409,
+            "Durée impossible à changer",
+            "Ce rendez-vous est annulé, terminé ou déjà commencé : sa durée ne peut plus changer.",
+        )
+    if request.method == "POST":
+        limited = too_many_actions(request)
+        if limited:
+            return limited
+        form = BookingDurationForm(request.POST, booking=booking)
+        if form.is_valid():
+            return _change_duration(request, booking, form, next_url, now)
+        return render_duration(request, duration_context(request, booking, form, next_url))
+    data = {"version": str(booking.version), "prevenir_vu": "1"}
+    end_hour = _hour(request.GET.get("fin"))
+    bound = end_hour is not None
+    data["fin"] = end_hour or f"{timeutils.to_local(booking.ends_at):%H:%M}"
+    if request.GET.get("prevenir") != "0":
+        data["prevenir"] = "on"
+    form = BookingDurationForm(data if bound else None, initial=data, booking=booking)
+    return render_duration(request, duration_context(request, booking, form, next_url))
+
+
+def render_duration(request, context):
+    fragment = request.GET.get("fragment") == "1"
+    template = "staff/booking_duration_fragment.html" if fragment else "staff/booking_duration.html"
+    return render(request, template, context, status=context.pop("status", 200))
+
+
+def duration_context(request, booking, form, next_url, obstacles=None):
+    """Ce que la page montre : durée actuelle, question, ce qui chevaucherait, avertissement hors des heures."""
+    name = booking.student_first_name or booking.student_name
+    context = {
+        "nav_section": "agenda",
+        "item": booking,
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else [],
+        "item_title": item_title(categories.BOOKING, booking),
+        "current": period_text(booking.starts_at, booking.ends_at),
+        "current_minutes": minutes_text(booking.duration),
+        "next_url": next_url,
+        "back_url": next_url or reverse("staff:agenda"),
+        "action_url": request.path,
+        "awaiting": booking.status == Booking.Status.PENDING,
+        "obstacles": [],
+        "outside_hours": False,
+        "same": False,
+    }
+    if form.is_bound and form.is_valid() and form.ends_at is not None:
+        start = timeutils.to_local(booking.starts_at)
+        end = timeutils.to_local(form.ends_at)
+        minutes = int((series.utc(form.ends_at) - series.utc(booking.starts_at)).total_seconds() // 60)
+        context["question"] = f"Changer la durée du rendez-vous {de(name)}{NBSP}: {start:%H:%M} – {end:%H:%M}{NBSP}?"
+        context["new_minutes"] = minutes_text(minutes)
+        context["shown_key"] = form.shown_key()
+        context["same"] = series.utc(form.ends_at) == series.utc(booking.ends_at)
+        found = duration_obstacles(booking, form.ends_at) if obstacles is None else obstacles
+        context["obstacles"] = [item.text for item in found]
+        context["outside_hours"] = not found and outside_opening_hours(booking, form.ends_at)
+    return context
+
+
+def _change_duration(request, booking, form, next_url, now):
+    if not form.question_seen():
+        # Heure de fin changée après avoir lu la question (ou question jamais vue) : rien ne change, elle est reposée.
+        context = duration_context(request, booking, form, next_url)
+        context["question_changed"] = "changed" if form.cleaned_data.get("vu") else "new"
+        return render_duration(request, context)
+    notify = form.notify_family()
+    before_minutes = booking.duration
+    try:
+        changed = change_duration(
+            booking_id=booking.pk,
+            new_ends_at=form.ends_at,
+            expected_version=form.cleaned_data["version"],
+            actor=Actor.staff(request.user),
+            notify_family=notify,
+            now=now,
+        )
+    except DurationRefused as error:
+        form.add_error("fin", error.message)
+        context = duration_context(request, booking, form, next_url, obstacles=error.obstacles or None)
+        return render_duration(request, context)
+    except VersionConflict:
+        messages.error(
+            request,
+            "Ce rendez-vous a été modifié entre-temps par une autre personne. Sa durée n'a pas changé : vérifiez-le "
+            "puis recommencez.",
+        )
+        return _back_to_agenda(next_url, booking)
+    except BookingError as error:
+        messages.error(request, error.message)
+        return _back_to_agenda(next_url, booking)
+    pending = changed.status == Booking.Status.PENDING
+    detail = {"minutes_before": before_minutes, "minutes_after": changed.duration}
+    if changed.outside_hours:
+        detail["outside_hours"] = True
+    silent = not notify and not pending
+    if silent:
+        detail["family_notified"] = False
+    if silent and changed.family_email_refreshed:
+        detail["family_email_refreshed"] = True
+    log_action(request, "staff_booking_duration_changed", booking.pk, teacher=changed.teacher_id, **detail)
+    text = (
+        f"Durée du rendez-vous changée : {period_text(changed.starts_at, changed.ends_at)} "
+        f"({minutes_text(changed.duration)})."
+    )
+    if pending:
+        text += " La famille reçoit une nouvelle demande de confirmation avec cet horaire."
+    elif silent and changed.family_email_refreshed:
+        waiting = REFRESHED_EMAILS.get(changed.family_email_refreshed, "un e-mail")
+        text += (
+            f" La famille n'avait pas encore reçu {waiting}\u00a0: ce message lui est envoyé avec le nouvel horaire, "
+            "à la place de l'ancien."
+        )
+    elif silent:
+        text += " La famille n'a pas reçu d'e-mail, comme vous l'avez choisi : pensez à la prévenir vous-même."
+    else:
+        text += " La famille en est informée par e-mail."
+    messages.success(request, text)
+    if changed.outside_hours:
+        messages.warning(
+            request,
+            "Le rendez-vous dépasse les heures d'ouverture habituelles du professeur ce jour-là. Vérifiez qu'il est "
+            "disponible.",
+        )
+    return _back_to_agenda(next_url, changed)
