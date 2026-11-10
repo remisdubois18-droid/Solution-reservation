@@ -166,6 +166,10 @@ def form_data(request, item, kind, *, copying):
     if copying and not params.get("jour"):
         start, end = series.wall_shift(start, days=1), series.wall_shift(end, days=1)
     day, hour = timeutils.parse_iso_date(params.get("jour")), _hour(params.get("debut"))
+    if day is not None and hour is None and not params.get("debut"):
+        # Jour seul (« Coller ici » sur une journée) : mêmes heures que l'élément, ce jour-là.
+        reference = timeutils.parse_iso_datetime(params.get("depuis") or "") or item.starts_at
+        hour = f"{timeutils.to_local(reference):%H:%M}"
     if day is not None and hour is not None:
         bound = True
         wanted = timeutils.aware(day, dt.time.fromisoformat(hour))

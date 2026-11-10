@@ -182,6 +182,17 @@ catégories communes sont celles de l'administrateur) ; liste « Catégorie », 
 élément » et liste « Me prévenir » en ajoutant un créneau personnel ou une ouverture, ou par le bouton « Catégorie et
 rappel » du détail. Vos rappels ne s'affichent que chez vous, quand votre agenda est ouvert.
 
+
+### Glisser, étirer, copier-coller, répéter
+
+Comme les professeurs (voir le guide du professeur, « Glisser, étirer, copier-coller, répéter ») : dans l'agenda d'un
+professeur que vous gérez, glissez une case vers un autre jour ou une autre heure, tirez le bas d'une case pour changer
+sa fin, Ctrl+C puis Ctrl+V pour copier, clic droit pour « Déplacer… » ou « Dupliquer… ». Un rendez-vous ne bouge
+jamais sans la fenêtre de confirmation, où la case « Prévenir la famille par e-mail » est cochée. Dans la vue « Tous
+les professeurs », la fenêtre s'ouvre toujours et vous y choisissez le professeur d'arrivée (seulement ceux que vous
+gérez). Les boutons « Déplacer » et « Dupliquer » font la même chose au clavier. Créneaux personnels et ouvertures
+peuvent être répétés chaque semaine jusqu'à une date ; on modifie ou supprime ensuite une date ou toute la série.
+
 ### Personnaliser l'affichage de votre agenda
 
 Comme les professeurs (voir le guide du professeur, « Personnaliser l'affichage de votre agenda ») : bouton

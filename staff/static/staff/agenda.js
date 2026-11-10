@@ -403,7 +403,8 @@
       copyable: element.hasAttribute('data-copyable'),
       resizable: element.hasAttribute('data-resizable') && ends > now,
       shownStarts: element.getAttribute('data-shown-starts') || element.getAttribute('data-starts') || '',
-      label: (element.getAttribute('aria-label') || element.textContent || '').split(',')[0].trim()
+      // Nom court (titre d'un créneau personnel, « Fermeture », « Ouverture ») ; à défaut, le début du nom lu.
+      label: element.getAttribute('data-label') || (element.getAttribute('aria-label') || '').split(' · ')[0].trim()
     };
   }
 

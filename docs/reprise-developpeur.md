@@ -37,11 +37,11 @@ fonctionne sans JavaScript (amélioration progressive).
 | Module | Rôle | Fichiers à connaître |
 |---|---|---|
 | `resco/` | Configuration : `settings.py` (tout vient de variables d'environnement `RESCO_*`), `urls.py`, `wsgi.py` | `settings.py` |
-| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) ; `forms.py` (`AccessibleFormMixin` : seule copie de l'outil qui relie chaque champ à son aide et à son erreur, utilisé par l'administration, les rapports et `accounts.forms.AccessibleForm`) ; `services/booking_common.py` (`Actor`, `record_event`, `lock_booking`, `queue_family_email`, `BookingError`, partagés par `booking.py` et `confirmation.py` sans boucle d'imports ; toujours importables depuis `core.services.booking`, `_lock` et `_family_email` compris) ; version 0.5.0 : `instruments.py` (liste de départ, comparaison des libellés), `services/priority.py` (créneaux prioritaires), `services/personal.py` (créneaux personnels de l'agenda), modèles `PersonalSlot` et `AgendaDisplay` (affichage de l'agenda propre à chaque agent), `teacher_colors.case_colors` (couleurs lisibles) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/priority.py`, `services/personal.py`, `instruments.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py`, `forms.py`, `services/booking_common.py` |
+| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) ; `forms.py` (`AccessibleFormMixin` : seule copie de l'outil qui relie chaque champ à son aide et à son erreur, utilisé par l'administration, les rapports et `accounts.forms.AccessibleForm`) ; `services/booking_common.py` (`Actor`, `record_event`, `lock_booking`, `queue_family_email`, `BookingError`, partagés par `booking.py` et `confirmation.py` sans boucle d'imports ; toujours importables depuis `core.services.booking`, `_lock` et `_family_email` compris) ; version 0.5.0 : `instruments.py` (liste de départ, comparaison des libellés), `services/priority.py` (créneaux prioritaires), `services/personal.py` (créneaux personnels de l'agenda), modèles `PersonalSlot` et `AgendaDisplay` (affichage de l'agenda propre à chaque agent), `teacher_colors.case_colors` (couleurs lisibles) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/priority.py`, `services/personal.py`, `services/openings.py`, `services/series.py`, `instruments.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py`, `forms.py`, `services/booking_common.py` |
 | `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) ; « Choisir un autre créneau » après un remplacement par un élève prioritaire (EF-28) | `views.py`, `display.py`, `views_confirmation.py`, `views_priority.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
-| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py`, `categories.py` |
+| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py`, `categories.py`, `agenda_moves.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`), `views_accounts_delete.py` (suppression définitive d'un compte, `user_delete`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
@@ -577,7 +577,7 @@ dans le navigateur (aucun, 5 min, 15 min, 1 h, 1 jour). Phrase des créneaux pri
   créneau libre coloré par son ouverture (`opening_look`, `opening_id`). `AgendaLook.tint` : couleur propre > couleur
   de l'agent > couleur commune ; `row_classes` (filtre `case_look`), `category_legend`, `tints`. Nom de la catégorie
   écrit dans la case (`event-category`), dans le nom lu (`category_suffix`) et dans la légende. Une requête de plus
-  par page (couleurs de l'agent). **Pour le glisser-déposer à venir** : chaque case porte `data-item-kind`
+  par page (couleurs de l'agent). **Pour le glisser-déposer** (section suivante) : chaque case porte `data-item-kind`
   (booking, personal, free, closure), `data-item-id` (ou `data-opening-id`), `data-teacher`, `data-starts`,
   `data-ends` (ISO, heure de Paris) et `data-can-edit` si l'agent gère cet élément.
 - **Rappels** (`staff/static/staff/rappels.js`, chargé seulement pour un agent qui gère un agenda) : liste relue toutes
@@ -589,6 +589,67 @@ dans le navigateur (aucun, 5 min, 15 min, 1 h, 1 jour). Phrase des créneaux pri
 - **Tests** : `staff/tests/test_categories_rappels.py` (services, droits par rôle, CSRF, pages, agenda, ouverture,
   personnaliser, rappels dont la nuit du passage à l'heure d'été, déplacement vers un autre professeur, phrase des
   familles).
+
+### Agenda « comme Outlook » : glisser-déposer, étirer, copier-coller, répéter (version 0.6.0)
+
+Demande du propriétaire : glisser-déposer vers un autre jour, une autre heure ou un autre professeur (confirmation et
+case « Prévenir la famille » pour un rendez-vous), étirer la durée, copier-coller et « Dupliquer », répéter chaque
+semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au clavier et sans JavaScript.
+
+- **Données** (migration `core.0023_series_repetees`, réversible : le retour arrière retire la colonne, les
+  occurrences restent comme éléments seuls) : `series` (UUID, vide = élément seul) sur `PersonalSlot` et
+  `AvailabilityException`. Chaque occurrence est une ligne ordinaire.
+- **Services** : `core/services/series.py` (calculs purs : `weekly_ranges` aux mêmes heures de Paris, jours sautés
+  quand l'heure tombe dans le changement d'heure, `MAX_WEEKS` = 52 ; `wall_shift` / `wall_delta` : décalage à l'heure
+  de l'horloge ; `series_moment`). `core/services/personal.py` : `reschedule` (heures et agenda, une seule
+  occurrence, verrous des deux professeurs dans l'ordre des numéros puis du créneau, `BookingsUnderSlot` comme
+  `update`), `copy`, `add_series`, `series_members` (occurrences non terminées, celle choisie comprise),
+  `update_series` (heures recopiées seulement si l'agent les a changées pour cette date ; `unchanged` pour celles qui
+  tomberaient dans le changement d'heure ou le passé), `delete_series`. `core/services/openings.py` (ouvertures ET
+  fermetures) : `create_openings` (utilisé aussi par `administration.views_availability.open_add`), `reschedule`,
+  `copy`, `update_series`, `delete_series` ; dates limites des « Non » avant / après sous le verrou
+  (`current_deadlines`, `notify_postponed_deadlines`) ; une fermeture déplacée, étirée ou copiée **n'annule jamais**
+  de rendez-vous (`kept`, message à l'agent). `booking.move_booking(..., notify_family=False)` : pas d'e-mail
+  `family_moved` (le professeur est prévenu, l'historique porte `FAMILY_NOT_NOTIFIED_KEY`, affiché « Famille non
+  prévenue par e-mail ») ; une réservation en attente reçoit toujours sa nouvelle demande de confirmation.
+- **Pages** (`staff/agenda_moves.py`) : `agenda_move` (`/gestion/agenda/deplacer/<sorte>/<n>/`, sortes `rendez-vous`,
+  `personnel`, `ouverture`, `fermeture`) et `agenda_copy` (`/gestion/agenda/dupliquer/…`, rendez-vous : 409, il
+  appartient à une famille). GET = formulaire `staff.forms.ItemMomentForm` (identifiants `nouveau_*`), prérempli par
+  `?prof=&jour=&debut=` (décalage de l'élément ; `depuis` : début de la case glissée, pour un morceau de fermeture) ou
+  `?jour_fin=&fin=` (étirer) ; rien n'est modifié. `?fragment=1` : boîte de dialogue. `?direct=1` : le formulaire porte
+  `data-auto-submit` quand rien n'est à confirmer (jamais pour un rendez-vous, ni s'il y a des rendez-vous dessous, ni
+  en changeant de professeur). Rendez-vous : `booking_check` dit si l'heure est un créneau libre (sinon liens vers les
+  heures libres du jour), bloquée par un créneau personnel (case `malgre_personnel`) ou prise par un « Non »
+  remplaçable (renvoi à la page « Déplacer »). Droits : élément hors des agendas vus = 404 noté
+  (`staff_action_refused`, `action` = `agenda_move` / `agenda_copy`), non géré = 403, professeur d'arrivée non géré
+  refusé (formulaire, puis `agenda_move_target` / `agenda_copy_target`). La page « Déplacer » habituelle d'un
+  rendez-vous (`booking_move`) a aussi la case « Prévenir la famille » (`MoveForm.prevenir`, `prevenir_vu` : un ancien
+  formulaire sans elle prévient la famille).
+- **Répéter** : `core.forms.RepeatFieldsMixin` (`repeat`, `until` vérifié par `check_repeat`, `scope` « Seulement… /
+  Toute la série ») dans `PersonalSlotForm` (ajout ; `scope` en modification si `series_count`) et `OpeningForm`
+  (`adding=True`, `series_count`). Suppression : `SeriesScopeForm` (créneau personnel), `scope_choices` de
+  `availability_delete.html` (ouverture). Rappel choisi à l'ajout : posé sur chaque occurrence.
+- **Journal** : déplacement d'un créneau personnel = `staff_personal_slot_updated` (avant / après avec `teacher`) ;
+  d'une ouverture = `availability_open_updated` ; d'une fermeture = `availability_closure_updated` (nouveau,
+  `bookings_kept`). Copie : événement d'ajout habituel avec `copied_from`. Série : `series_count`. Déplacement d'un
+  rendez-vous sans e-mail : `family_notified` = faux sur `staff_booking_moved`.
+- **Script** (`staff/static/staff/agenda.js`, dernier bloc ; grille avec `data-move-base`, `data-copy-base` —
+  « SORTE/0/ » remplacé —, `data-next`, `data-today`, `data-several` ou `data-teacher`, seulement pour un agent qui
+  gère l'agenda affiché) : glisser à la souris ou au stylet (événements de pointeur, jamais au doigt : sur écran tactile
+  le doigt fait défiler, les boutons restent), poignée `.agenda-resize-handle` sur les cases `data-resizable`, Ctrl+C
+  / Ctrl+V (copie gardée dans `sessionStorage`, et en mémoire si indisponible), « Coller ici » ajouté à la fenêtre
+  « Que voulez-vous faire ? » (événement `agenda-loaded` de la boîte), menu du clic droit (`role="menu"`, flèches,
+  Échap). Il ne fait qu'ouvrir les pages ci-dessus (`window.rendevoAgenda.open`, avec envoi direct du formulaire
+  `data-auto-submit` lu par `DOMParser`). Cases : `data-copyable`, `data-resizable`, `data-label`, et pour une
+  fermeture ou un créneau libre d'ouverture `data-shown-starts` / `data-shown-ends`. Liste de la semaine et détail
+  d'un créneau personnel : boutons « Déplacer » et « Dupliquer » (`staff.links.item_move_url`, `item_copy_url`).
+- **Durée d'un rendez-vous** : elle ne s'étire pas (créneaux découpés selon `Teacher.default_duration`, contrainte
+  `booking_no_overlap`) ; les guides l'expliquent.
+- **Tests** : `staff/tests/test_agenda_glisser.py` (calculs de série et changement d'heure, « Prévenir la famille »,
+  page de confirmation, heure non libre, version périmée, autre professeur, droits par rôle, 404 noté, CSRF, créneaux
+  personnels déplacés / étirés / copiés, fermeture qui laisse les rendez-vous, morceau d'une fermeture de plusieurs
+  jours, ouverture prioritaire et dates limites, séries des créneaux personnels et des ouvertures, attributs de la
+  grille ; concurrence réelle : deux glissements vers la même heure, un seul aboutit).
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 

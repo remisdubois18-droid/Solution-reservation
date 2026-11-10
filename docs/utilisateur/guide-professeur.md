@@ -490,6 +490,41 @@ e-mail ni sur votre téléphone.
 Pour un rendez-vous, une ouverture ou une fermeture déjà enregistrés : bouton **« Catégorie et rappel »** dans le
 détail du rendez-vous, du créneau personnel, ou dans la liste « Ouvertures et fermetures de la semaine ».
 
+### Glisser, étirer, copier-coller, répéter (comme dans Outlook)
+
+Les boutons habituels restent. À la souris, dans la vue **Semaine** de votre agenda, vous pouvez aussi :
+
+- **Glisser une case** vers un autre jour ou une autre heure (au quart d'heure près).
+  - **Rendez-vous** : une fenêtre demande toujours la confirmation, par exemple « Déplacer le rendez-vous de Léa au
+    jeudi 12 novembre à 14:00 ? ». La case **« Prévenir la famille par e-mail »** est cochée. Décochez-la si vous
+    prévenez la famille vous-même. Rien ne bouge avant **« Confirmer le déplacement »**. Le rendez-vous doit
+    commencer à l'heure d'un créneau libre : sinon, la fenêtre propose les heures libres de ce jour-là.
+  - **Créneau personnel, fermeture, ouverture** (pour une ouverture, glissez un de ses créneaux libres) : l'élément est
+    déplacé aussitôt. Si des rendez-vous sont déjà pris sur les nouvelles heures, une fenêtre vous le dit d'abord.
+    Rien n'est jamais annulé.
+  - Dans la vue **« Tous les professeurs »**, la fenêtre s'ouvre toujours : vous pouvez y choisir un autre
+    professeur.
+- **Tirer le bas d'une case** (petite barre en bas) pour changer sa fin : créneau personnel, fermeture, ou dernier
+  créneau libre d'une ouverture. **Un rendez-vous ne s'étire pas** : sa durée est celle des rendez-vous du
+  professeur, les créneaux proposés aux familles sont découpés ainsi. Pour un rendez-vous plus long, ajoutez un créneau
+  personnel juste après, ou changez la durée des rendez-vous dans « Disponibilités ».
+- **Copier-coller** : placez la souris sur une case (ou donnez-lui le focus avec la touche Tab) et appuyez sur
+  **Ctrl+C** ; placez ensuite la souris sur une heure et appuyez sur **Ctrl+V**. La copie garde le titre, la note, la
+  catégorie et la couleur. Vous pouvez changer de semaine avant de coller. Au clavier, la fenêtre « Que voulez-vous
+  faire ? » d'un jour propose alors **« Coller ici »**.
+- **Clic droit** sur une case : **« Déplacer… »**, **« Dupliquer vers un autre jour… »**, **« Copier »**.
+
+Au clavier, sur téléphone ou sans la souris : les boutons **« Déplacer »** et **« Dupliquer »** du détail d'un créneau
+personnel, et ceux de la liste « Ouvertures et fermetures de la semaine », ouvrent une page où vous choisissez la date
+et les heures. Un rendez-vous se déplace par son bouton **« Déplacer »** habituel. Sur écran tactile, le doigt fait
+défiler l'agenda : rien ne glisse par erreur, utilisez ces boutons.
+
+**Répéter chaque semaine.** En ajoutant un créneau personnel ou une ouverture, cochez **« Répéter chaque semaine »**
+et choisissez **« Jusqu'au »** (un an au plus). Le même jour de la semaine, aux mêmes heures, est ajouté chaque semaine,
+même après un changement d'heure. Ensuite, dans **« Modifier »** ou **« Supprimer »** d'une de ces dates, choisissez
+**« Seulement ce créneau »** ou **« Toute la série »**. « Toute la série » vise cette date et les suivantes ; les dates
+déjà passées ne changent jamais. Glisser une date de la série ne déplace que celle-là.
+
 ## 4. Ouvrir un rendez-vous
 
 Cliquez sur un rendez-vous dans l'agenda ou dans la liste **« Réservations »** : son détail s'affiche. Vous y voyez
@@ -515,7 +550,8 @@ autrement (« piano » pour « Piano »), il est déjà choisi à sa place dans 
 
 1. **« Déplacer »**.
 2. Choisissez le **nouveau créneau** (la durée est conservée).
-3. **« Confirmer le déplacement »**. La famille est prévenue par e-mail.
+3. **« Confirmer le déplacement »**. La famille est prévenue par e-mail, sauf si vous décochez **« Prévenir la famille
+   par e-mail »** (prévenez-la alors vous-même ; l'historique du rendez-vous le note).
 
 Une réservation **en attente de confirmation** par la famille ne peut pas prendre la place d'un rendez-vous « Non » :
 les créneaux prioritaires « Déjà réservé » ne lui sont pas proposés (elle pourrait encore expirer, et l'autre famille

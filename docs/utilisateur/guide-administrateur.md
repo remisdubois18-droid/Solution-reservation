@@ -193,6 +193,12 @@ catégorie de base (« Libre », « Personnel »…) : aucun élément n'est sup
 ni ne modifient aucune catégorie. Voir le [guide du professeur, « Catégories, couleurs et
 rappels »](guide-professeur.md#catégories-couleurs-et-rappels).
 
+**Glisser, étirer, copier-coller, répéter.** L'agenda se manipule aussi à la souris, comme Outlook : glisser une case,
+tirer son bas, Ctrl+C / Ctrl+V, clic droit. Un rendez-vous ne bouge jamais sans la fenêtre de confirmation et sa case
+« Prévenir la famille par e-mail » ; une fermeture déplacée n'annule aucun rendez-vous. Le journal de sécurité garde
+chaque déplacement et chaque copie. Voir le [guide du professeur, « Glisser, étirer, copier-coller,
+répéter »](guide-professeur.md#glisser-étirer-copier-coller-répéter-comme-dans-outlook).
+
 ### 1.6 Les comptes des agents
 
 Voir §2.
