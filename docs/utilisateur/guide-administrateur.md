@@ -851,7 +851,12 @@ téléchargement : un poste resté ouvert ne suffit pas pour tout emporter. Un c
 dans la liste des comptes de l'export : la case « Créé par (compte) » des ouvertures et fermetures, ou « Compte de
 l'auteur » de l'historique, est alors vide ; dans l'historique, son nom reste dans « Nom de l'auteur » (le fichier
 LISEZMOI.txt de l'export CSV le rappelle). L'export contient aussi les **créneaux personnels** de l'agenda (fichier
-« creneaux-personnels » : titre, note, heures, blocage des réservations, agent qui l'a ajouté).
+« creneaux-personnels » : titre, note, heures, blocage des réservations, agent qui l'a ajouté), les **catégories**
+de l'agenda (fichier « categories-agenda » : communes ou propres à un professeur, avec leur couleur), la catégorie,
+la couleur propre et la série de chaque élément, et la liste des **abonnements d'agenda pour Outlook** (fichier
+« abonnements-outlook » : professeur, adresse active ou non, créneaux personnels compris ou non, date de création).
+L'adresse secrète d'un abonnement n'y est jamais : après une reprise des données, chaque professeur en crée une
+nouvelle. Les couleurs qu'un agent a choisies pour lui seul et ses rappels ne sont pas exportés.
 
 **Créneaux personnels de l'agenda** : les agents qui gèrent un agenda y ajoutent des réunions, concerts ou simples
 notes, vus seulement des agents (voir le guide du professeur, « Créneaux personnels dans l'agenda »). Vous les voyez
@@ -888,7 +893,9 @@ dans un seul sens. Trois cases, **toutes décochées au départ** :
   publique du site.
 - **Invitations jointes aux e-mails des professeurs** : une invitation est jointe à l'e-mail que le professeur reçoit
   déjà pour un nouveau rendez-vous, un déplacement (même fait « sans prévenir la famille ») ou une annulation. Seuls
-  les professeurs qui reçoivent un e-mail à chaque événement sont concernés ; aucun e-mail n'est ajouté.
+  les professeurs qui reçoivent un e-mail à chaque événement sont concernés. Un seul e-mail est ajouté : quand le
+  professeur déplace ou annule lui-même un rendez-vous, il reçoit un e-mail court qui ne porte que la mise à jour
+  pour Outlook (sinon son agenda Outlook garderait l'ancien horaire).
 - **Nom de l'élève dans Outlook** : décochée, Outlook affiche seulement « Rendez-vous – instrument » et l'heure ;
   cochée, aussi le prénom et le nom de l'élève. Jamais l'adresse e-mail ni le téléphone de la famille. Cochez-la
   seulement si les agendas Outlook des professeurs restent dans la messagerie de la collectivité.

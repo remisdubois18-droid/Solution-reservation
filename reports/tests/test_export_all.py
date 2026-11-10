@@ -4,14 +4,25 @@ import csv
 import io
 import json
 import tempfile
+import uuid
 import zipfile
 from pathlib import Path
 
 from django.core.management import call_command
 from django.test import Client
 
-from core.models import OutboundEmail, PersonalLink, SecurityEvent, SiteSettings, StaffUser
-from core.services import tokens
+from core.models import (
+    AgendaCategory,
+    AvailabilityException,
+    Booking,
+    OutboundEmail,
+    PersonalLink,
+    PersonalSlot,
+    SecurityEvent,
+    SiteSettings,
+    StaffUser,
+)
+from core.services import outlook, tokens
 from reports import fulldump
 from reports.tests.helpers import ReportsTestCase, Role, at, book, login, make_user, url
 
@@ -141,7 +152,8 @@ class JsonTests(ExportTestCase):
             set(data),
             {"format", "format_version", "exported_at", "exported_by", "timezone", "contains_personal_data", "counts",
              "settings", "teachers", "instruments", "classes", "staff_accounts", "weekly_availabilities",
-             "availability_exceptions", "bookings", "booking_events", "saved_reports", "personal_slots"},
+             "availability_exceptions", "bookings", "booking_events", "saved_reports", "personal_slots",
+             "agenda_categories", "calendar_feeds"},
         )
         self.assertEqual(data["counts"]["bookings"], 12)
         self.assertEqual(len(data["bookings"]), 12)
@@ -232,7 +244,8 @@ class CsvZipTests(ExportTestCase):
             set(archive.namelist()),
             {"LISEZMOI.txt", "professeurs.csv", "instruments.csv", "classes.csv", "comptes-agents.csv",
              "horaires-hebdomadaires.csv", "ouvertures-et-fermetures.csv", "rendez-vous.csv", "historique.csv",
-             "rapports-enregistres.csv", "creneaux-personnels.csv", "parametres.csv"},
+             "rapports-enregistres.csv", "creneaux-personnels.csv", "categories-agenda.csv",
+             "abonnements-outlook.csv", "parametres.csv"},
         )
 
     def test_rendez_vous_csv(self):
@@ -269,6 +282,89 @@ class CsvZipTests(ExportTestCase):
         archive, _ = self.zip_export()
         text = archive.read("parametres.csv").decode("utf-8-sig")
         self.assertIn("organization_name;Conservatoire de Montluçon", text)
+
+
+class AgendaVersion060Tests(ExportTestCase):
+    """Catégories, couleurs, séries et abonnements d'agenda (version 0.6.0) : dans l'export, sans aucun secret."""
+
+    def setUp(self):
+        super().setUp()
+        self.common = AgendaCategory.objects.create(name="Concert", color="#aa3366")
+        self.own = AgendaCategory.objects.create(name="Réunion", color="#2c6e49", teacher=self.alice)
+        self.booking = book(self.alice, "2026-03-17", "14:00")
+        Booking.objects.filter(pk=self.booking.pk).update(category=self.common, color="#123456")
+        self.series = uuid.uuid4()
+        self.slot = PersonalSlot.objects.create(
+            teacher=self.alice, starts_at=at("2026-03-18", "10:00"), ends_at=at("2026-03-18", "11:00"),
+            title="Réunion", category=self.own, series=self.series,
+        )
+        self.opening = AvailabilityException.objects.create(
+            teacher=self.bruno, kind="open", starts_at=at("2026-03-19", "09:00"), ends_at=at("2026-03-19", "12:00"),
+            color="#654321", series=self.series,
+        )
+        site = SiteSettings.load()
+        site.outlook_feed_enabled = True
+        site.save()
+        self.feed = outlook.issue_feed(self.alice)
+        self.feed.include_personal = True
+        self.feed.save()
+        self.token = outlook.feed_url(self.feed).rsplit("/", 1)[1].removesuffix(".ics")
+
+    def test_json(self):
+        data, response = self.json_export()
+        text = response.downloaded.decode()
+        categories = {row["name"]: row for row in data["agenda_categories"]}
+        self.assertIsNone(categories["Concert"]["teacher_id"])
+        self.assertEqual(categories["Réunion"]["teacher_id"], self.alice.pk)
+        self.assertEqual(categories["Réunion"]["color"], "#2c6e49")
+        booking = next(row for row in data["bookings"] if row["id"] == self.booking.pk)
+        self.assertEqual((booking["category_id"], booking["color"]), (self.common.pk, "#123456"))
+        slot = next(row for row in data["personal_slots"] if row["id"] == self.slot.pk)
+        self.assertEqual((slot["category_id"], slot["series"]), (self.own.pk, str(self.series)))
+        opening = next(row for row in data["availability_exceptions"] if row["id"] == self.opening.pk)
+        self.assertEqual((opening["color"], opening["series"]), ("#654321", str(self.series)))
+        (feed,) = data["calendar_feeds"]
+        self.assertEqual(
+            feed,
+            {"id": self.feed.pk, "teacher_id": self.alice.pk, "teacher_name": "Alice Martin", "include_personal": True,
+             "created_at": feed["created_at"], "active": True},
+        )
+        self.assertEqual(data["counts"]["calendar_feeds"], 1)
+        self.assertEqual(data["counts"]["agenda_categories"], 2)
+        for secret in (self.token, self.feed.salt, self.feed.token_hash, "token_hash", "salt", "last_used"):
+            self.assertNotIn(secret, text)
+
+    def test_abonnement_inactif_si_desactive_dans_les_parametres(self):
+        site = SiteSettings.load()
+        site.outlook_feed_enabled = False
+        site.save()
+        data, _ = self.json_export()
+        self.assertIs(data["calendar_feeds"][0]["active"], False)
+
+    def test_csv_et_lisez_moi(self):
+        archive, response = self.zip_export()
+        categories = archive.read("categories-agenda.csv").decode("utf-8-sig")
+        self.assertIn("Concert", categories)
+        self.assertIn("Professeur (vide = commune à tous les agendas)", categories)
+        feeds = archive.read("abonnements-outlook.csv").decode("utf-8-sig").split("\r\n")
+        self.assertEqual(
+            feeds[0].split(";"),
+            ["Identifiant", "Professeur", "Professeur (nom)", "Créneaux personnels compris", "Adresse créée le",
+             "Adresse active"],
+        )
+        cells = feeds[1].split(";")
+        self.assertEqual((cells[1], cells[3], cells[5]), (str(self.alice.pk), "oui", "oui"))
+        bookings = archive.read("rendez-vous.csv").decode("utf-8-sig")
+        self.assertIn("Couleur propre (vide = celle de la catégorie)", bookings)
+        self.assertIn("#123456", bookings)
+        self.assertIn(str(self.series), archive.read("creneaux-personnels.csv").decode("utf-8-sig"))
+        readme = archive.read("LISEZMOI.txt").decode("utf-8")
+        self.assertIn("categories-agenda.csv", readme)
+        self.assertIn("L'adresse secrète n'est jamais exportée", readme)
+        for name in archive.namelist():
+            content = archive.read(name).decode("utf-8-sig")
+            for secret in (self.token, self.feed.salt, self.feed.token_hash):
+                self.assertNotIn(secret, content)
 
 
 class DumpUnitTests(ExportTestCase):

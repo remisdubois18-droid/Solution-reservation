@@ -16,7 +16,7 @@ Fichier JSON unique (UTF-8) :
       "teachers": […], "instruments": […], "classes": […], "staff_accounts": […],
       "weekly_availabilities": […], "availability_exceptions": […],
       "bookings": […], "booking_events": […], "saved_reports": […],
-      "personal_slots": […]
+      "personal_slots": […], "agenda_categories": […], "calendar_feeds": […]
     }
 
 - les dates et heures sont en ISO 8601 avec décalage horaire (heure de Paris) ;
@@ -25,9 +25,10 @@ Fichier JSON unique (UTF-8) :
   personnelles de mineurs, à protéger comme telles.
 
 NE SONT JAMAIS EXPORTÉS : mots de passe (même hachés), secrets de double authentification, jetons des
-liens personnels, file d'e-mails, journal de sécurité, sessions, identifiant d'annuaire ou Microsoft d'un compte
-(external_id) et compteurs d'annuaire (ldap_failures, ldap_locked_until). Le mode de connexion (auth_source) vaut
-local, ldap ou oidc (compte Microsoft) : l'en-tête de la colonne CSV est inchangé, LISEZMOI.txt explique les trois.
+liens personnels, sel et empreinte des adresses d'abonnement d'agenda, file d'e-mails, journal de sécurité,
+sessions, identifiant d'annuaire ou Microsoft d'un compte (external_id) et compteurs d'annuaire (ldap_failures,
+ldap_locked_until). Le mode de connexion (auth_source) vaut local, ldap ou oidc (compte Microsoft) : l'en-tête de la
+colonne CSV est inchangé, LISEZMOI.txt explique les trois.
 Les champs exportés sont listés explicitement ci-dessous (liste blanche) : un champ ajouté plus tard au modèle ne
 sort pas par erreur.
 
@@ -47,6 +48,7 @@ import contextlib
 import datetime as dt
 import io
 import json
+import uuid
 import zipfile
 from collections import defaultdict
 
@@ -54,9 +56,11 @@ from django.db import connection, transaction
 
 from core import timeutils
 from core.models import (
+    AgendaCategory,
     AvailabilityException,
     Booking,
     BookingEvent,
+    CalendarFeed,
     Instrument,
     PersonalSlot,
     SavedReport,
@@ -139,6 +143,10 @@ EXCEPTION_FIELDS = [
     ("priority", "priority", "Créneaux prioritaires"),
     ("priority_reason", "priority_reason", "Proposés en priorité aux"),
     ("replace_hours", "replace_hours", "Remplacement d'un « Non » possible jusqu'à (heures avant ; vide = jamais)"),
+    # Catégories, couleurs et répétition chaque semaine (version 0.6.0) : colonnes ajoutées à la fin.
+    ("category_id", "category_id", "Catégorie (identifiant ; vide = catégorie de base)"),
+    ("color", "color", "Couleur propre (vide = celle de la catégorie)"),
+    ("series", "series", "Série (même valeur pour toutes les dates répétées chaque semaine)"),
 ]
 BOOKING_FIELDS = [
     ("id", "id", "Identifiant"),
@@ -169,6 +177,9 @@ BOOKING_FIELDS = [
     ("priority_reason", "priority_reason", "Créneau prioritaire (proposé en priorité aux)"),
     ("priority_answer", "priority_answer", "Réponse à la question du créneau prioritaire (yes = oui, no = non)"),
     ("replaced_by_id", "replaced_by_id", "Remplacé par le rendez-vous (identifiant)"),
+    # Catégorie et couleur propre (version 0.6.0).
+    ("category_id", "category_id", "Catégorie (identifiant ; vide = catégorie de base)"),
+    ("color", "color", "Couleur propre (vide = celle de la catégorie)"),
 ]
 EVENT_FIELDS = [
     ("id", "id", "Identifiant"),
@@ -204,6 +215,32 @@ PERSONAL_SLOT_FIELDS = [
     ("created_by_name", "created_by_name", "Ajouté par (nom, si le compte a été supprimé)"),
     ("created_at", "created_at", "Ajouté le"),
     ("updated_at", "updated_at", "Modifié le"),
+    # Catégorie, couleur propre et série (version 0.6.0).
+    ("category_id", "category_id", "Catégorie (identifiant ; vide = catégorie de base)"),
+    ("color", "color", "Couleur propre (vide = celle de la catégorie)"),
+    ("series", "series", "Série (même valeur pour toutes les dates répétées chaque semaine)"),
+]
+# Catégories de l'agenda (version 0.6.0) : communes (professeur vide) ou propres à l'agenda d'un professeur. Les
+# couleurs qu'un agent a choisies pour lui seul et les rappels de chaque agent (préférences d'affichage) ne sont pas
+# exportés.
+CATEGORY_FIELDS = [
+    ("id", "id", "Identifiant"),
+    ("teacher_id", "teacher_id", "Professeur (vide = commune à tous les agendas)"),
+    ("name", "name", "Nom"),
+    ("color", "color", "Couleur"),
+    ("created_by_id", "created_by_id", "Créée par (compte)"),
+    ("created_at", "created_at", "Créée le"),
+    ("updated_at", "updated_at", "Modifiée le"),
+]
+# Abonnements d'agenda pour Outlook (version 0.6.0) : JAMAIS le sel ni l'empreinte du jeton (ils donneraient l'adresse
+# secrète), ni la date de dernière lecture. « active » : l'adresse répond (abonnement activé dans les Paramètres et
+# professeur toujours présent) ; une adresse désactivée par le professeur n'a plus de ligne.
+CALENDAR_FEED_FIELDS = [
+    ("id", "id", "Identifiant"),
+    ("teacher_id", "teacher_id", "Professeur"),
+    ("teacher_name", "teacher__display_name", "Professeur (nom)"),
+    ("include_personal", "include_personal", "Créneaux personnels compris"),
+    ("created_at", "created_at", "Adresse créée le"),
 ]
 SETTINGS_FIELDS = [
     "organization_name",
@@ -256,6 +293,8 @@ CSV_FILES = [
     ("historique", "booking_events"),
     ("rapports-enregistres", "saved_reports"),
     ("creneaux-personnels", "personal_slots"),
+    ("categories-agenda", "agenda_categories"),
+    ("abonnements-outlook", "calendar_feeds"),
 ]
 
 CSV_FILES_BY_KEY = [(key, filename) for filename, key in CSV_FILES]
@@ -271,6 +310,8 @@ LABELS = {
     "booking_events": EVENT_FIELDS,
     "saved_reports": REPORT_FIELDS,
     "personal_slots": PERSONAL_SLOT_FIELDS,
+    "agenda_categories": CATEGORY_FIELDS,
+    "calendar_feeds": CALENDAR_FEED_FIELDS,
 }
 
 README_TEXT = (
@@ -291,11 +332,21 @@ README_TEXT = (
     "\u00a0» de rendez-vous.csv et le fichier classes.csv gardent les valeurs saisies pour les anciens rendez-vous.\r\n"
     "Créneaux personnels de l'agenda (creneaux-personnels.csv)\u00a0: vus seulement des agents, jamais des familles. "
     "Le titre et la note sont des textes libres saisis par un agent.\r\n"
+    "Catégories de l'agenda (categories-agenda.csv)\u00a0: une case vide dans «\u00a0Professeur\u00a0» désigne une "
+    "catégorie commune à tous les agendas. Dans rendez-vous.csv, creneaux-personnels.csv et "
+    "ouvertures-et-fermetures.csv, «\u00a0Catégorie\u00a0» renvoie à cette liste (vide = catégorie de base\u00a0: "
+    "Rendez-vous, Personnel, Libre ou Fermé) et «\u00a0Couleur propre\u00a0» remplace celle de la catégorie pour cet "
+    "élément. «\u00a0Série\u00a0» réunit les dates d'un élément répété chaque semaine.\r\n"
+    "Abonnements d'agenda pour Outlook (abonnements-outlook.csv)\u00a0: un par professeur qui en a créé un. L'adresse "
+    "secrète n'est jamais exportée\u00a0: après une reprise des données, chaque professeur en crée une nouvelle. "
+    "Les couleurs qu'un agent a choisies pour lui seul et les rappels de chaque agent ne sont pas exportés.\r\n"
 )
 
 
 def json_value(value):
-    """Valeur de base de données -> valeur JSON (dates en ISO 8601, heure de Paris)."""
+    """Valeur de base de données -> valeur JSON (dates en ISO 8601, heure de Paris ; série : texte)."""
+    if isinstance(value, uuid.UUID):
+        return str(value)
     if isinstance(value, dt.datetime):
         return timeutils.to_local(value).isoformat() if value.tzinfo else value.isoformat()
     if isinstance(value, (dt.date, dt.time)):
@@ -343,6 +394,8 @@ SECTIONS = [
     ("booking_events", BookingEvent, EVENT_FIELDS),
     ("saved_reports", SavedReport, REPORT_FIELDS),
     ("personal_slots", PersonalSlot, PERSONAL_SLOT_FIELDS),
+    ("agenda_categories", AgendaCategory, CATEGORY_FIELDS),
+    ("calendar_feeds", CalendarFeed, CALENDAR_FEED_FIELDS),
 ]
 
 
@@ -351,11 +404,28 @@ def settings_values():
     return {name: getattr(site, name) for name in SETTINGS_FIELDS}
 
 
+def _feed_rows():
+    """Abonnements d'agenda, avec « active » calculé : jamais le sel ni l'empreinte du jeton. Peu de lignes (une par
+    professeur au plus)."""
+    from core.services import mail  # import tardif : core.services.mail charge les gabarits d'e-mails
+
+    enabled = SiteSettings.load().outlook_feed_enabled
+    left = {}
+    for row in _rows(CalendarFeed.objects.all(), CALENDAR_FEED_FIELDS):
+        teacher_id = row["teacher_id"]
+        if teacher_id not in left:
+            left[teacher_id] = mail.teacher_has_left(Teacher(pk=teacher_id))
+        active = enabled and not left[teacher_id]
+        yield {**row, "active": active}
+
+
 def iter_sections():
     """(clé JSON, lignes) pour chaque liste de l'export ; les lignes sont lues par paquets, à la demande."""
     for key, model, fields in SECTIONS:
         if key == "staff_accounts":
             yield key, _staff_rows()
+        elif key == "calendar_feeds":
+            yield key, _feed_rows()
         else:
             yield key, _rows(model.objects.all(), fields)
 
@@ -489,6 +559,8 @@ def _csv_table(key, items):
             ("perimeter_teacher_ids", "Périmètre (professeurs)"),
             ("extra_managed_teacher_ids", "Professeurs gérés en plus"),
         ]
+    elif key == "calendar_feeds":
+        extra = [("active", "Adresse active")]
     header += [label for _, label in extra]
     rows = (
         [_csv_value(item[name]) for name in keys] + [_csv_value(item[name]) for name, _ in extra] for item in items

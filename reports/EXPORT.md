@@ -30,11 +30,17 @@ Exporté : paramètres du service, professeurs, liste des instruments (avec la c
 liste des classes (la classe n'est plus demandée ; colonne « Classe (n'est plus demandée) » des rendez-vous), comptes des agents (nom, e-mail,
 rôle, habilitations, périmètre, mode de connexion), horaires hebdomadaires, ouvertures et fermetures, **rendez-vous
 avec noms des élèves et coordonnées**, historique des rendez-vous, rapports enregistrés, créneaux personnels de
-l'agenda (titre, note, horaires, blocage des réservations ; vus seulement des agents, jamais des familles).
+l'agenda (titre, note, horaires, blocage des réservations ; vus seulement des agents, jamais des familles),
+catégories de l'agenda (communes ou propres à un professeur, avec leur couleur), catégorie, couleur propre et série
+de chaque rendez-vous, créneau personnel, ouverture et fermeture, liste des abonnements d'agenda pour Outlook
+(professeur, adresse active ou non, créneaux personnels compris ou non, date de création).
 
 **Jamais exporté** : mots de passe (même hachés), secrets de double authentification, compteurs de verrouillage,
-jetons et empreintes des liens personnels des familles, clés d'idempotence, file d'e-mails (leur texte contient des
-liens personnels), journal de sécurité, sessions. Pour un compte relié à l'annuaire de la collectivité : ni
+jetons et empreintes des liens personnels des familles, sel et empreinte des adresses d'abonnement d'agenda (l'adresse
+secrète d'un professeur ne peut donc pas être retrouvée à partir de l'export) et date de leur dernière lecture, clés
+d'idempotence, file d'e-mails (leur texte contient des
+liens personnels), journal de sécurité, sessions, couleurs qu'un agent a choisies pour lui seul et rappels de chaque agent (préférences
+d'affichage). Pour un compte relié à l'annuaire de la collectivité : ni
 l'identifiant de son entrée dans l'annuaire (`external_id`), ni les compteurs et le verrou de l'annuaire
 (`ldap_failures`, `ldap_locked_until`) ; seul le mode de connexion (`auth_source`) est exporté. Les champs exportés
 sont écrits **un par un** dans `reports/fulldump.py` (liste blanche) : un champ ajouté plus tard au modèle de données
@@ -71,7 +77,11 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
   "booking_events": [{"id": 1, "booking_id": 1, "at": "...", "action": "created", "changes": {}, "...": "..."}],
   "saved_reports": [{"id": 1, "name": "...", "owner_id": 1, "shared": false, "config": {}}],
   "personal_slots": [{"id": 1, "teacher_id": 1, "starts_at": "...", "ends_at": "...", "title": "Réunion",
-                      "note": "", "blocks_bookings": true, "created_by_id": 2, "...": "..."}]
+                      "note": "", "blocks_bookings": true, "created_by_id": 2, "category_id": 3, "color": "",
+                      "series": "6f1c…", "...": "..."}],
+  "agenda_categories": [{"id": 3, "teacher_id": 1, "name": "Réunion", "color": "#2c6e49", "...": "..."}],
+  "calendar_feeds": [{"id": 1, "teacher_id": 1, "teacher_name": "Alice Martin", "include_personal": false,
+                      "created_at": "...", "active": true}]
 }
 ```
 
@@ -88,6 +98,11 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
 | `weekly_availabilities[].weekday` | 0 = lundi … 6 = dimanche |
 | `personal_slots[].blocks_bookings` | `true` : ces heures ne sont pas proposées aux familles ; `false` : simple note dans l'agenda |
 | `personal_slots[].created_by_id`, `created_by_name` | compte de l'agent qui a ajouté le créneau ; s'il a été supprimé depuis, identifiant vide et nom gardé |
+| `agenda_categories[].teacher_id` | professeur dont c'est la catégorie, ou `null` : catégorie commune à tous les agendas |
+| `…[].category_id` (rendez-vous, créneaux personnels, ouvertures et fermetures) | catégorie de `agenda_categories`, ou `null` : catégorie de base (Rendez-vous, Personnel, Libre ou Fermé) |
+| `…[].color` (mêmes listes) | couleur propre de l'élément (`#rrggbb`), qui remplace celle de la catégorie ; vide : celle de la catégorie |
+| `…[].series` (créneaux personnels, ouvertures et fermetures) | même valeur pour toutes les dates d'un élément répété chaque semaine ; `null` : élément seul |
+| `calendar_feeds[].active` | `true` : l'adresse répond (abonnement activé dans les Paramètres, professeur toujours présent). Un professeur qui a désactivé son adresse n'a plus de ligne |
 | `staff_accounts[].role` | `reader`, `professor`, `manager`, `admin` |
 | `staff_accounts[].contacts_scope` | `none`, `own`, `all` |
 | `staff_accounts[].auth_source` | `local` (compte local : mot de passe propre à l'application), `ldap` (annuaire de la collectivité : le mot de passe est vérifié par l'annuaire, l'application n'en a aucun) |
@@ -103,7 +118,8 @@ exporté : après une reprise des données, il faut le relier de nouveau à l'an
 Une archive ZIP `rendevo-export-complet_<date-heure>_csv.zip` (page web) ou plusieurs fichiers
 `rendevo-export-<date-heure>-<nom>.csv` (ligne de commande), un fichier par type d'élément :
 `professeurs`, `instruments`, `classes`, `comptes-agents`, `horaires-hebdomadaires`, `ouvertures-et-fermetures`,
-`rendez-vous`, `historique`, `rapports-enregistres`, `creneaux-personnels`, `parametres`, plus un fichier `LISEZMOI`.
+`rendez-vous`, `historique`, `rapports-enregistres`, `creneaux-personnels`, `categories-agenda`, `abonnements-outlook`,
+`parametres`, plus un fichier `LISEZMOI`.
 
 - UTF-8 **avec BOM**, séparateur **point-virgule**, fin de ligne `CRLF`, première ligne = en-têtes en français ;
 - dates `JJ/MM/AAAA HH:MM` (heure de Paris), heures `HH:MM`, booléens `oui` / `non` ;
@@ -113,6 +129,9 @@ Une archive ZIP `rendevo-export-complet_<date-heure>_csv.zip` (page web) ou plus
 - les listes (périmètre d'un compte) sont écrites `1, 2, 3` ; l'historique contient son détail en JSON compact.
 
 ## Évolution du format
+
+Version 0.6.0 : listes `agenda_categories` et `calendar_feeds` et colonnes `category_id`, `color`, `series` ajoutées à
+la fin. Ce sont des ajouts : `format_version` reste 1.
 
 `format_version` est augmenté à chaque changement **incompatible** (champ renommé ou supprimé, changement de sens).
 Ajouter un champ ou une nouvelle liste ne change pas la version : un lecteur doit ignorer les clés qu'il ne connaît pas.
