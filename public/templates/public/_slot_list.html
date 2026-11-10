@@ -6,7 +6,7 @@ pas la couleur seule) ; un créneau déjà réservé mais encore possible pour u
 avec la mention « Déjà réservé » (bordure en tirets et motif).
 {% endcomment %}
 {% if shown.priority_reason %}
-  <p class="priority-legend"><span class="priority-badge">{% icon "star" %}Prioritaire</span> Créneau proposé en priorité aux {{ shown.priority_reason }}. Tous les élèves peuvent le réserver&nbsp;: une question vous sera posée.</p>
+  <p class="priority-legend"><span class="priority-badge">{% icon "star" %}Prioritaire</span> Créneau proposé en priorité aux {{ shown.priority_reason }}. Tous les élèves peuvent le réserver.</p>
 {% endif %}
 {% if shown.free %}
   <ul class="slot-grid" role="list">

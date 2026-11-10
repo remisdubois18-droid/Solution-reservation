@@ -77,7 +77,7 @@
                       <li>
                         <label class="slot-choice">
                           <input class="slot-radio sr-only" type="radio" name="autre_creneau" value="{{ item.iso }}">
-                          <span class="slot-button{% if item.priority %} slot-priority{% endif %}"><span>{{ item.start_label }}</span><span class="slot-end">– {{ item.end_label }}</span>{% if item.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}<span class="sr-only">, {{ item.duration }} minutes{% if item.priority %}, créneau prioritaire&nbsp;: une question vous sera posée{% endif %}</span></span>
+                          <span class="slot-button{% if item.priority %} slot-priority{% endif %}"><span>{{ item.start_label }}</span><span class="slot-end">– {{ item.end_label }}</span>{% if item.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}<span class="sr-only">, {{ item.duration }} minutes{% if item.priority %}, créneau prioritaire{% endif %}</span></span>
                         </label>
                       </li>
                     {% endfor %}
