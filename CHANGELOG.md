@@ -14,6 +14,42 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.6.1] - 2026-11-10
+
+> **Version corrective de fonctionnalité, décidée par le conservatoire** : la durée d'un rendez-vous se change dans
+> l'agenda, si personne n'a réservé là où il s'étend. Aucune migration.
+
+### Ajouté
+
+- **Changer la durée d'un rendez-vous**, en tirant le bas de sa case dans l'agenda, par le clic droit (« Changer la
+  durée… »), ou par le bouton **« Changer la durée »** de son détail (au clavier et sans JavaScript).
+  - Une fenêtre demande toujours la confirmation : « Changer la durée du rendez-vous de Léa : 14:00 – 15:00 ? »,
+    avec la case **« Prévenir la famille par e-mail »** cochée. La famille reçoit l'e-mail habituel de changement
+    d'horaire ; le professeur est prévenu comme pour un déplacement (invitation Outlook mise à jour si les
+    invitations sont activées).
+  - Même début, durée de 15 minutes à 4 heures, au quart d'heure.
+  - **Refusé, avec un message qui dit ce qui gêne**, si les heures ajoutées chevauchent un autre rendez-vous (même en
+    attente de confirmation), une demande prioritaire, un créneau personnel « Bloquer les réservations » ou une
+    fermeture. Vérifié sous le verrou du professeur ; la contrainte de la base reste la garantie finale.
+  - Au-delà des heures d'ouverture habituelles du professeur : permis si rien n'est réservé, avec un avertissement.
+  - Les créneaux libres recouverts ne sont plus proposés aux familles ; ceux libérés en raccourcissant le sont de
+    nouveau.
+  - Historique du rendez-vous (« Changement de durée », « Durée : 30 min → 1 h ») et journal de sécurité (« Durée
+    d'un rendez-vous changée par un agent »).
+
+### Modifié
+
+- Un créneau prioritaire n'est proposé « à remplacer » que s'il est celui du rendez-vous « Non » : un rendez-vous
+  « Non » allongé ne rend pas remplaçable le créneau qu'il recouvre.
+- E-mails de changement d'horaire : quand seul l'horaire de fin change, la famille lit « La durée de votre rendez-vous
+  … a changé » (objet « Horaire modifié ») et le professeur « La durée d'un rendez-vous a changé ».
+
+### Mise à jour
+
+- **Aucune migration**, aucune nouvelle variable, aucun fichier nginx ni unité systemd à reporter. Mise à jour
+  habituelle (`deploy/upgrade.sh`) ; retour arrière vers 0.6.0 sans perte (les rendez-vous gardent la durée
+  choisie). Voir `docs/exploitation/mise-a-jour.md`, §17.
+
 ## [0.6.0] - 2026-11-10
 
 > **Version de fonctionnalités, demandée par le conservatoire.** Des **catégories avec couleur** dans l'agenda ; un
