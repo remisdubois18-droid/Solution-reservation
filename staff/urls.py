@@ -6,7 +6,18 @@ les gabarits communs : ne pas les renommer.
 
 from django.urls import path
 
-from staff import actions, agenda_edit, agenda_moves, bulk, categories, outlook, personnaliser, personnels, views
+from staff import (
+    actions,
+    agenda_edit,
+    agenda_moves,
+    bulk,
+    categories,
+    outlook,
+    personnaliser,
+    personnels,
+    rappels,
+    views,
+)
 
 app_name = "staff"
 urlpatterns = [
@@ -32,9 +43,13 @@ urlpatterns = [
     path("agenda/categories/<int:pk>/supprimer/", categories.category_delete, name="category_delete"),
     # Catégorie, couleur propre et rappel d'un élément (rendez-vous, personnel, ouverture, fermeture).
     path("agenda/apparence/<slug:kind_slug>/<int:pk>/", categories.item_look, name="item_look"),
-    # Couleurs des cases (une règle par couleur demandée) et rappels de l'agent (lus par le script de l'agenda).
+    # Couleurs des cases (une règle par couleur demandée).
     path("agenda/teintes.css", categories.tints_css, name="agenda_tints_css"),
-    path("agenda/rappels.json", categories.agenda_reminders, name="agenda_reminders"),
+    # Rappels de l'agent (version 0.6.2) : liste lue par le script de la cloche et de la fenêtre de rappel, page
+    # « Mes rappels » (la cloche sans script) et suite donnée à un rappel (ouvrir, rappeler plus tard, ignorer).
+    path("agenda/rappels.json", rappels.agenda_reminders, name="agenda_reminders"),
+    path("rappels/", rappels.my_reminders, name="my_reminders"),
+    path("rappels/action/", rappels.reminder_action, name="reminder_action"),
     # Déplacer (glisser-déposer, ou bouton), étirer et dupliquer un élément de l'agenda : formulaire et confirmation
     # (GET), écriture (POST). Sortes : rendez-vous, personnel, ouverture, fermeture.
     path("agenda/deplacer/<slug:kind_slug>/<int:pk>/", agenda_moves.agenda_move, name="agenda_move"),

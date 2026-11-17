@@ -876,5 +876,6 @@ class SingleAgendaQueriesTests(AgendaEditBase):
         # Rendez-vous : leur état « prioritaire » (1 requête) ; fermetures : horaires habituels lus une fois (1 requête).
         self.assertLessEqual(many, few + 2)
         # 18 : une requête de plus pour l'affichage choisi par l'agent (« Personnaliser mon agenda ») ; 19 : une de plus
-        # pour les couleurs des catégories qu'il a choisies pour lui seul.
-        self.assertLessEqual(many, 19)
+        # pour les couleurs des catégories qu'il a choisies pour lui seul ; 20 : une de plus pour la cloche des rappels
+        # (version 0.6.2), sur toutes les pages de l'espace agents.
+        self.assertLessEqual(many, 20)

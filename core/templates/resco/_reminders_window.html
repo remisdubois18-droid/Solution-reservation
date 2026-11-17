@@ -1,0 +1,15 @@
+{% comment %}
+Fenêtre de rappel « comme Outlook » (version 0.6.2, balise reminders_window) : cachée et vide au chargement ; le script
+la remplit et l'ouvre en bas à droite à l'heure du rappel, sans prendre le focus. La zone d'annonce existe dès le
+chargement : les lecteurs d'écran lisent ce que le script y écrit, sans que le focus bouge.
+{% endcomment %}
+{% if show %}
+<section class="reminder-window screen-only" id="rappels-fenetre" hidden aria-labelledby="rappels-fenetre-titre" data-url="{{ data_url }}" data-action-url="{{ action_url }}" data-page-url="{{ page_url }}" data-csrf="{{ csrf }}" data-user="{{ user_id }}" data-shortcut="{{ shortcut }}">
+  <div class="reminder-window-head">
+    <h2 class="reminder-window-title" id="rappels-fenetre-titre"><span aria-hidden="true">🔔</span> <span class="reminder-window-count">Rappels</span></h2>
+  </div>
+  <ul class="reminder-window-list"></ul>
+</section>
+<div class="sr-only" id="rappels-annonce" aria-live="assertive" aria-atomic="true"></div>
+<script src="{% static 'resco/js/rappels.js' %}" defer></script>
+{% endif %}

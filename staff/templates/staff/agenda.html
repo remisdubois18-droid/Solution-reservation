@@ -10,7 +10,7 @@
   {# Couleurs des catégories et couleurs propres des éléments affichés : une règle par couleur, feuille servie. #}
   {% if tints_url %}<link rel="stylesheet" href="{{ tints_url }}">{% endif %}
 {% endblock %}
-{% block page_scripts %}<script src="{% static 'staff/agenda.js' %}" defer></script>{% if reminders_url %}<script src="{% static 'staff/rappels.js' %}" defer></script>{% endif %}{% endblock %}
+{% block page_scripts %}<script src="{% static 'staff/agenda.js' %}" defer></script>{% endblock %}
 {% block staff_title %}Agenda{% endblock %}
 {% block staff_intro %}<p>Les rendez-vous des professeurs, en un coup d'œil. Heure de Paris.</p>{% endblock %}
 {% block staff_content %}
@@ -44,8 +44,6 @@
 
   {% include "staff/_error_summary.html" %}
 
-  {# Rappels choisis par l'agent : alertes ajoutées ici par staff/rappels.js quand l'heure arrive (rien sans script). #}
-  {% if reminders_url %}<div class="reminder-zone screen-only" id="rappels" data-reminders-url="{{ reminders_url }}" data-user="{{ request.user.pk }}"></div>{% endif %}
 
   <section class="panel agenda-toolbar" aria-label="Filtres de l'agenda">
     <div class="agenda-week-nav">

@@ -1277,11 +1277,22 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
         error_messages={"required": "Choisissez une hauteur.", "invalid_choice": "Choix inconnu."},
     )
     show_cancelled = forms.BooleanField(label="Afficher les annulations à l'ouverture de l'agenda", required=False)
+    # Son à l'arrivée d'un rappel (version 0.6.2) : produit par le navigateur, coupé par défaut.
+    reminder_sound = forms.BooleanField(
+        label="Jouer un petit son à l'arrivée d'un rappel",
+        required=False,
+        help_text="Le navigateur ne joue le son qu'après un premier clic ou une première touche dans la page.",
+    )
 
-    def __init__(self, *args, several_agendas=True, category_list=(), category_colors=None, **kwargs):
+    def __init__(
+        self, *args, several_agendas=True, category_list=(), category_colors=None, reminders=True, **kwargs
+    ):
         super().__init__(*args, **kwargs)
         if not several_agendas:
             del self.fields["show_teacher"]
+        if not reminders:
+            # Agent qui ne gère aucun agenda : il ne peut pas choisir de rappel, le son ne lui servirait à rien.
+            del self.fields["reminder_sound"]
         # Catégories de l'agenda (version 0.6.0) : pour chacune, « Utiliser ma couleur » et la couleur de l'agent, qui
         # remplace pour lui seul la couleur commune. `category_colors` : ses couleurs déjà choisies {id: couleur}.
         self.category_list = list(category_list)
@@ -1316,7 +1327,7 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
             for name in (
                 "booking_colors", "show_time", "show_student", "show_instrument", "show_status", "show_priority",
                 "show_teacher", "show_personal_title", "start_hour", "end_hour", "default_view", "scale",
-                "show_cancelled",
+                "show_cancelled", "reminder_sound",
             )
         }
         initial["weekdays"] = sorted(settings.weekday_set)
@@ -1410,7 +1421,7 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
             for name in (
                 "booking_colors", "show_time", "show_student", "show_instrument", "show_status", "show_priority",
                 "show_teacher", "show_personal_title", "start_hour", "end_hour", "default_view", "scale",
-                "show_cancelled",
+                "show_cancelled", "reminder_sound",
             )
             if name in self.fields  # « Nom du professeur » non proposé : la valeur enregistrée reste
         }

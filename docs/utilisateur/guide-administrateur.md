@@ -193,6 +193,12 @@ catégorie de base (« Libre », « Personnel »…) : aucun élément n'est sup
 ni ne modifient aucune catégorie. Voir le [guide du professeur, « Catégories, couleurs et
 rappels »](guide-professeur.md#catégories-couleurs-et-rappels).
 
+**Rappels des agents.** Chaque agent qui gère un agenda voit une cloche en haut des pages de l'espace agents (pastille
+rouge du nombre de rappels à traiter) et une fenêtre de rappel en bas à droite à l'heure de ses rappels ; les comptes
+en lecture seule n'en ont pas. Ce que chacun fait de ses rappels (ouvert, ignoré, reporté) est gardé pour son compte
+et supprimé avec lui. Voir le [guide du professeur, « Vos rappels : la cloche et la fenêtre de
+rappel »](guide-professeur.md#vos-rappels--la-cloche-et-la-fenêtre-de-rappel).
+
 **Glisser, étirer, copier-coller, répéter.** L'agenda se manipule aussi à la souris, comme Outlook : glisser une case,
 tirer son bas, Ctrl+C / Ctrl+V, clic droit. Un rendez-vous ne bouge jamais sans la fenêtre de confirmation et sa case
 « Prévenir la famille par e-mail » ; une fermeture déplacée n'annule aucun rendez-vous. Depuis la version 0.6.1, tirer

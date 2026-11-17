@@ -442,6 +442,7 @@ collègues gardent leur propre affichage, et rien ne change pour les familles.
 | Les heures de la grille | De 08:00 à 19:00 au départ ; par exemple de 13:00 à 21:00 si vous recevez l'après-midi. Vos créneaux libres et vos heures fermées en dehors de ces heures ne sont alors pas dessinés dans la grille : une phrase sous le titre de l'agenda les nomme (« 16 créneaux libres en dehors de vos heures… »), avec le lien **« Afficher toutes les heures »** (puis **« Revenir à vos heures »**). Un rendez-vous ou un créneau personnel en dehors de vos heures agrandit toujours la grille. Avec 08:00 – 19:00, la grille s'agrandit pour tout montrer, comme au départ. La vue « Liste » et le téléphone, qui n'ont pas de grille, montrent toujours toutes les heures. |
 | Les jours affichés | Toute la semaine au départ ; décochez par exemple le dimanche. L'agenda nomme les jours non affichés, avec un lien vers « Personnaliser mon agenda » pour les cocher de nouveau. |
 | La présentation à l'ouverture | Vue « Semaine » ou « Liste », annulations affichées ou non, hauteur des heures (normale, grande, très grande : plus de place pour lire les rendez-vous courts). |
+| Le son des rappels | Coupé au départ. Cochez « Jouer un petit son à l'arrivée d'un rappel » (partie « Rappels ») ; « Écouter le son » le fait entendre. |
 
 Cliquez sur **« Enregistrer »** : vous revenez à l'agenda (à la même semaine si vous veniez de l'agenda), déjà
 affiché à votre façon. Le bouton **« Revenir à
@@ -482,13 +483,41 @@ légende sous la grille : la couleur n'est jamais le seul repère.
 aussi donner une couleur à **un élément précis** (un rendez-vous, un créneau personnel, une ouverture) : cochez
 **« Donner une couleur propre à cet élément »** ; elle remplace celle de sa catégorie.
 
-**Rappels.** Dans la liste **« Me prévenir »** (5 minutes, 15 minutes, 1 heure ou 1 jour avant), choisissez quand une
-alerte doit s'afficher en haut de votre agenda, **quand il est ouvert dans votre navigateur**. Le titre de l'onglet le
-signale aussi. Cliquez sur **« J'ai vu »** pour la fermer. Ce rappel n'est que pour vous ; rien n'est envoyé par
-e-mail ni sur votre téléphone.
+**Rappels.** Dans la liste **« Me prévenir »** (5 minutes, 15 minutes, 1 heure ou 1 jour avant), choisissez quand
+vous voulez être prévenu. Ce rappel n'est que pour vous ; rien n'est envoyé par e-mail ni sur votre téléphone. Voir
+[« Vos rappels : la cloche et la fenêtre de rappel »](#vos-rappels--la-cloche-et-la-fenêtre-de-rappel).
 
 Pour un rendez-vous, une ouverture ou une fermeture déjà enregistrés : bouton **« Catégorie et rappel »** dans le
 détail du rendez-vous, du créneau personnel, ou dans la liste « Ouvertures et fermetures de la semaine ».
+
+### Vos rappels : la cloche et la fenêtre de rappel
+
+Comme dans Outlook, sur **toutes les pages** de l'espace agents (agenda, réservations, rapports, « Mon compte »…), tant
+que l'une d'elles est ouverte dans votre navigateur :
+
+- **La fenêtre de rappel** s'ouvre toute seule **en bas à droite** à l'heure du rappel, sans bloquer la page : vous
+  pouvez finir ce que vous tapez. Son titre dit combien de rappels attendent (« 🔔 2 rappels ») ; pour chacun :
+  l'heure, l'élève et l'instrument (ou le titre du créneau) et le temps qui reste (« Dans 15 minutes »). Trois
+  boutons :
+  - **« Ouvrir »** : ouvre le rendez-vous (ou la semaine de l'agenda) ;
+  - **« Rappeler dans »** : choisissez **5 min**, **15 min** ou **1 h** ; le rappel revient à cette heure-là ;
+  - **« Ignorer »** : le rappel est terminé.
+  Un rappel ouvert ou ignoré **ne revient plus, sur aucun de vos postes** (ordinateur du bureau, téléphone…). Un
+  rappel reporté revient partout à la nouvelle heure. Vos collègues gardent leurs propres rappels. La croix en haut de
+  la fenêtre la masque ; les rappels restent dans la cloche.
+- **La cloche**, en haut de chaque page, porte une **pastille rouge** avec le nombre de rappels à traiter. Un clic
+  ouvre la liste des rappels du jour, vus ou non, avec « Ouvrir ». Sans pastille : rien à traiter.
+- **Le titre de l'onglet** commence par « (1) Rappel – » tant qu'un rappel attend : vous le voyez même depuis un autre
+  onglet.
+- **Un petit son**, si vous le voulez : « Personnaliser mon agenda », partie **« Rappels »**, case **« Jouer un petit
+  son à l'arrivée d'un rappel »** (coupée au départ ; bouton « Écouter le son » pour l'essayer). Le navigateur ne joue
+  le son qu'après un premier clic ou une première touche dans la page.
+- **Au clavier** : **Alt + Maj + R** mène à la fenêtre de rappel (ou ouvre la liste de la cloche s'il n'y a rien à
+  traiter) ; **Échap** vous ramène là où vous étiez. Les lecteurs d'écran annoncent chaque nouveau rappel, sans
+  déplacer le curseur.
+- Sur **téléphone**, la fenêtre se place en bas de l'écran, sur toute la largeur.
+- Si votre navigateur n'exécute pas les scripts, la cloche mène à la page **« Mes rappels »**, qui offre les mêmes
+  boutons.
 
 ### Glisser, étirer, copier-coller, répéter (comme dans Outlook)
 

@@ -40,6 +40,7 @@ from core.models import (
     AgendaCategory,
     AgendaCategoryColor,
     AgendaReminder,
+    AgendaReminderState,
     AvailabilityException,
     Booking,
     PersonalSlot,
@@ -319,8 +320,9 @@ def reminder_label(minutes):
 
 @dataclass(frozen=True)
 class DueReminder:
-    """Rappel à montrer dans le navigateur de l'agent : `alert_at` (début moins le délai), `starts_at`, et ce que
-    l'alerte dit (`text`), sans coordonnées."""
+    """Rappel à montrer dans le navigateur de l'agent : `alert_at` (début moins le délai), `starts_at`, `ends_at`, et
+    ce que l'alerte dit (`text` en une phrase ; `title` court : élève et instrument, ou titre du créneau), sans
+    coordonnées."""
 
     key: str
     kind: str
@@ -330,6 +332,9 @@ class DueReminder:
     alert_at: dt.datetime
     minutes: int
     text: str
+    ends_at: dt.datetime | None = None
+    title: str = ""
+    teacher_name: str = ""
 
 
 def _when(starts_at, now):
@@ -344,6 +349,58 @@ def _when(starts_at, now):
     return f"{timeutils.format_day(day)} à {hour}"
 
 
+def _reminder_rows(user, since, until, visible_ids=None):
+    """Rappels de l'agent pour les éléments qui finissent après `since` et commencent au plus tard à `until`, dans
+    les agendas `visible_ids` (None : sans filtre, l'appelant filtre ensuite)."""
+    booking = Q(booking__ends_at__gt=since, booking__starts_at__lte=until)
+    personal_slot = Q(personal_slot__ends_at__gt=since, personal_slot__starts_at__lte=until)
+    exception = Q(exception__ends_at__gt=since, exception__starts_at__lte=until)
+    if visible_ids is not None:
+        booking &= Q(booking__teacher_id__in=visible_ids)
+        personal_slot &= Q(personal_slot__teacher_id__in=visible_ids)
+        exception &= Q(exception__teacher_id__in=visible_ids)
+    return (
+        AgendaReminder.objects.filter(user_id=user.pk)
+        .filter(booking | personal_slot | exception)
+        .select_related("booking__teacher", "personal_slot__teacher", "exception__teacher")
+    )
+
+
+def _due(reminder, now):
+    """DueReminder d'une ligne AgendaReminder, ou None (rendez-vous annulé, demande prioritaire)."""
+    if reminder.booking_id:
+        booking = reminder.booking
+        if booking.status not in Booking.UPCOMING_STATUSES:
+            return None
+        kind, item, what = BOOKING, booking, f"rendez-vous {de(booking.student_name)}"
+        instrument = (booking.instrument or "").strip()
+        title = f"{booking.student_name} – {instrument}" if instrument else booking.student_name
+    elif reminder.personal_slot_id:
+        kind, item = PERSONAL, reminder.personal_slot
+        what = f"«\u00a0{item.title}\u00a0»"
+        title = item.title
+    else:
+        item = reminder.exception
+        if item.kind == AvailabilityException.Kind.OPEN:
+            kind, what, title = OPENING, "ouverture", "Ouverture de créneaux"
+        else:
+            kind, what, title = CLOSURE, "fermeture", "Heures fermées"
+    teacher = item.teacher.display_name
+    return DueReminder(
+        key=f"{kind}-{item.pk}-{reminder.minutes}-{int(item.starts_at.timestamp())}",
+        kind=kind,
+        item_id=item.pk,
+        teacher_id=item.teacher_id,
+        starts_at=item.starts_at,
+        alert_at=item.starts_at - dt.timedelta(minutes=reminder.minutes),
+        minutes=reminder.minutes,
+        text=f"Rappel : {what}, {_when(item.starts_at, now)} ({teacher}).",
+        ends_at=item.ends_at,
+        title=title,
+        teacher_name=teacher,
+    )
+
+
 def due_reminders(user, now=None, visible_ids=None):
     """Rappels de l'agent pour les éléments qui commencent dans les 25 heures, dans les agendas qu'il voit ENCORE
     (droits relus à chaque appel). Un rendez-vous annulé ou une demande prioritaire n'en donnent pas."""
@@ -352,51 +409,150 @@ def due_reminders(user, now=None, visible_ids=None):
         visible_ids = permissions.visible_teacher_ids(user)
     if not visible_ids:
         return []
-    until = now + REMINDER_WINDOW
-    reminders = (
-        AgendaReminder.objects.filter(user_id=user.pk)
-        .filter(
-            Q(booking__starts_at__gt=now, booking__starts_at__lte=until, booking__teacher_id__in=visible_ids)
-            | Q(
-                personal_slot__starts_at__gt=now,
-                personal_slot__starts_at__lte=until,
-                personal_slot__teacher_id__in=visible_ids,
-            )
-            | Q(exception__starts_at__gt=now, exception__starts_at__lte=until, exception__teacher_id__in=visible_ids)
-        )
-        .select_related("booking__teacher", "personal_slot__teacher", "exception__teacher")
-    )
     due = []
-    for reminder in reminders:
-        if reminder.booking_id:
-            booking = reminder.booking
-            if booking.status not in Booking.UPCOMING_STATUSES:
-                continue
-            kind, item, what = BOOKING, booking, f"rendez-vous {de(booking.student_name)}"
-        elif reminder.personal_slot_id:
-            kind, item = PERSONAL, reminder.personal_slot
-            what = f"« {item.title} »"
-        else:
-            item = reminder.exception
-            if item.kind == AvailabilityException.Kind.OPEN:
-                kind, what = OPENING, "ouverture"
-            else:
-                kind, what = CLOSURE, "fermeture"
-        teacher = item.teacher.display_name
-        due.append(
-            DueReminder(
-                key=f"{kind}-{item.pk}-{reminder.minutes}-{int(item.starts_at.timestamp())}",
-                kind=kind,
-                item_id=item.pk,
-                teacher_id=item.teacher_id,
-                starts_at=item.starts_at,
-                alert_at=item.starts_at - dt.timedelta(minutes=reminder.minutes),
-                minutes=reminder.minutes,
-                text=f"Rappel : {what}, {_when(item.starts_at, now)} ({teacher}).",
-            )
-        )
+    for reminder in _reminder_rows(user, now, now + REMINDER_WINDOW, visible_ids):
+        entry = _due(reminder, now)
+        if entry is not None and entry.starts_at > now:
+            due.append(entry)
     due.sort(key=lambda entry: (entry.alert_at, entry.key))
     return due
+
+
+# ---------------------------------------------------------------------------
+# Suite donnée aux rappels (version 0.6.2) : cloche, fenêtre de rappel, page « Mes rappels »
+# ---------------------------------------------------------------------------
+
+# Reports proposés (« Rappeler dans… ») : minutes et libellé.
+SNOOZE_CHOICES = [(5, "5 min"), (15, "15 min"), (60, "1 h")]
+SNOOZE_MINUTES = {minutes for minutes, _label in SNOOZE_CHOICES}
+
+# États d'un rappel pour l'agent.
+UPCOMING = "upcoming"  # l'heure du rappel n'est pas encore venue (ou reporté)
+PENDING = "pending"  # à traiter : la fenêtre de rappel le montre, la cloche le compte
+DONE = "done"  # ignoré ou ouvert
+PAST = "past"  # l'élément est fini sans que l'agent ait traité le rappel
+
+
+@dataclass(frozen=True)
+class AgentReminder:
+    """Un rappel de l'agent avec la suite qu'il lui a donnée : `alert_at` est l'heure où il se montre (celle du
+    report s'il a été reporté), `state` l'un de UPCOMING, PENDING, DONE, PAST ; `today` : à lister dans la cloche
+    (montré aujourd'hui, ou encore à traiter)."""
+
+    due: DueReminder
+    alert_at: dt.datetime
+    state: str
+    snoozed: bool
+    today: bool
+
+    @property
+    def key(self):
+        return self.due.key
+
+
+def _state(due, record, now):
+    """(heure où le rappel se montre, état, reporté ?) d'un rappel, d'après la ligne AgendaReminderState."""
+    alert_at = due.alert_at
+    snoozed = bool(record and record.snoozed_until and not record.done_at)
+    if snoozed:
+        alert_at = record.snoozed_until
+    ends_at = due.ends_at or due.starts_at
+    if record and record.done_at:
+        return alert_at, DONE, False
+    if now >= ends_at:
+        return alert_at, PAST, snoozed
+    if alert_at <= now:
+        return alert_at, PENDING, snoozed
+    return alert_at, UPCOMING, snoozed
+
+
+def agent_reminders(user, now=None, visible_ids=None):
+    """Rappels de l'agent utiles aujourd'hui, avec la suite qu'il leur a donnée (sur n'importe quel poste) : ceux
+    qui se montrent aujourd'hui (passés, à traiter ou à venir), ceux qui restent à traiter, et ceux des 25 prochaines
+    heures (pour que la fenêtre s'ouvre à l'heure dite, même après minuit). Triés par heure du rappel."""
+    now = now or timeutils.now()
+    today = timeutils.local_today(now)
+    day_start, day_end = timeutils.day_bounds(today)
+    # Éléments qui finissent après le début de la journée (rappels déjà montrés aujourd'hui) et commencent dans les
+    # 25 heures. Une seule requête pour un agent sans rappel (cloche de chaque page) : les droits ne sont lus que s'il
+    # en a, et filtrés ensuite.
+    since = min(day_start, now)
+    rows = list(_reminder_rows(user, since, now + REMINDER_WINDOW))
+    if not rows:
+        return []
+    if visible_ids is None:
+        visible_ids = permissions.visible_teacher_ids(user)
+    dues = [
+        entry
+        for entry in (_due(row, now) for row in rows)
+        if entry is not None and entry.teacher_id in visible_ids
+    ]
+    if not dues:
+        return []
+    records = {
+        record.key: record
+        for record in AgendaReminderState.objects.filter(user_id=user.pk, key__in=[entry.key for entry in dues])
+    }
+    result = []
+    for due in dues:
+        alert_at, state, snoozed = _state(due, records.get(due.key), now)
+        shown_today = day_start <= alert_at < day_end or day_start <= due.alert_at < day_end
+        if state == UPCOMING and alert_at > now + REMINDER_WINDOW:
+            continue
+        if state in (DONE, PAST) and not shown_today:
+            continue
+        result.append(
+            AgentReminder(
+                due=due, alert_at=alert_at, state=state, snoozed=snoozed, today=shown_today or state == PENDING
+            )
+        )
+    result.sort(key=lambda entry: (entry.alert_at, entry.key))
+    return result
+
+
+def pending_count(user, now=None, visible_ids=None):
+    """Nombre de rappels à traiter (pastille de la cloche)."""
+    return sum(1 for entry in agent_reminders(user, now, visible_ids) if entry.state == PENDING)
+
+
+def set_reminder_state(user, entry, action, minutes=None, now=None):
+    """Suite donnée par l'agent à un rappel (`entry` : AgentReminder de agent_reminders, donc un rappel qu'il a et
+    qu'il voit) : « open » ou « dismiss » le marquent traité ; « snooze » le reporte de `minutes` (SNOOZE_MINUTES).
+    Gardé pour son compte, sur tous ses postes. Les lignes devenues inutiles de cet agent sont supprimées au passage.
+    Renvoie l'heure du report (snooze) ou None."""
+    now = now or timeutils.now()
+    if action == "snooze" and minutes not in SNOOZE_MINUTES:
+        raise ValueError(minutes)
+    if action not in ("open", "dismiss", "snooze"):
+        raise ValueError(action)
+    expires_at = max(entry.due.ends_at or entry.due.starts_at, now) + dt.timedelta(days=1)
+    if action == "snooze":
+        until = now + dt.timedelta(minutes=minutes)
+        defaults = {"done_at": None, "snoozed_until": until, "expires_at": expires_at}
+    else:
+        until = None
+        defaults = {"done_at": now, "snoozed_until": None, "expires_at": expires_at}
+    with transaction.atomic():
+        AgendaReminderState.objects.filter(user_id=user.pk, expires_at__lt=now).delete()
+        AgendaReminderState.objects.update_or_create(user_id=user.pk, key=entry.key, defaults=defaults)
+    return until
+
+
+def delay_text(starts_at, ends_at, now):
+    """« dans 15 minutes », « dans 2 heures », « demain à 09:00 », « en cours », « terminé »."""
+    if now >= (ends_at or starts_at):
+        return "terminé"
+    if now >= starts_at:
+        return "en cours"
+    minutes = round((starts_at - now).total_seconds() / 60)
+    if minutes <= 0:
+        return "maintenant"
+    if minutes < 60:
+        return f"dans {minutes} minute{'s' if minutes > 1 else ''}"
+    if timeutils.to_local(starts_at).date() != timeutils.local_today(now):
+        return _when(starts_at, now)
+    hours = round(minutes / 60)
+    return f"dans {hours} heure{'s' if hours > 1 else ''}"
 
 
 def set_exception_look(item_id, *, category_id, color):

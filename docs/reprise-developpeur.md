@@ -581,10 +581,9 @@ dans le navigateur (aucun, 5 min, 15 min, 1 h, 1 jour). Phrase des créneaux pri
   par page (couleurs de l'agent). **Pour le glisser-déposer** (section suivante) : chaque case porte `data-item-kind`
   (booking, personal, free, closure), `data-item-id` (ou `data-opening-id`), `data-teacher`, `data-starts`,
   `data-ends` (ISO, heure de Paris) et `data-can-edit` si l'agent gère cet élément.
-- **Rappels** (`staff/static/staff/rappels.js`, chargé seulement pour un agent qui gère un agenda) : liste relue toutes
-  les 5 minutes, horloge corrigée par l'heure du serveur, alerte `role="alert"` en haut de l'agenda avec « Voir » et
-  « J'ai vu » (gardé dans `localStorage`, clé propre au compte lu dans `data-user` de `#rappels` pour un poste
-  partagé, sans erreur si indisponible), titre de l'onglet préfixé. Aucune notification système ni bibliothèque.
+- **Rappels** : depuis la version 0.6.2, cloche et fenêtre de rappel sur toutes les pages de l'espace agents (section
+  « Rappels comme Outlook (version 0.6.2) »). L'alerte en haut de l'agenda et `staff/static/staff/rappels.js` ont
+  disparu.
 - **Personnaliser mon agenda** : partie « Couleur des catégories » (`cat_own_<n>`, `cat_color_<n>`) ; « Revenir à
   l'affichage d'origine » efface aussi ces couleurs. Suppression d'un compte : couleurs et rappels partent avec lui.
 - **Tests** : `staff/tests/test_categories_rappels.py` (services, droits par rôle, CSRF, pages, agenda, ouverture,
@@ -696,6 +695,56 @@ semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au
   d'heure, Outlook, page, droits par rôle, CSRF, grille, concurrence réelle étirement / réservation).
 - **Maquette cliquable** : `docs/maquette/Rendevo-0.6.1-apercu.html` (comme celles de la 0.5.0 et de la 0.6.0, gardées) ;
   scénario « Changer la durée d'un rendez-vous » en tête de « Comment tester ».
+
+### Rappels comme Outlook : cloche et fenêtre de rappel (version 0.6.2)
+
+Demande du propriétaire : les rappels « ne sautaient pas aux yeux » (alerte en haut de l'agenda seulement). Proposition
+retenue : une cloche dans l'en-tête de toutes les pages de l'espace agents et une fenêtre de rappel façon Outlook en
+bas à droite. Jamais sur les pages des familles.
+
+- **Données** (migration `core.0025_rappels_cloche_et_fenetre`, réversible) : `core.AgendaReminderState` (suite donnée
+  par UN agent à UN rappel : `key`, `done_at` = ignoré ou ouvert, `snoozed_until` = reporté, `expires_at` ; unique par
+  agent et clé, CASCADE avec le compte, compté dans `accounts.services.deletion_counts`) ;
+  `AgendaDisplay.reminder_sound` (son, coupé par défaut, `db_default`). La clé d'un rappel
+  (`DueReminder.key` : sorte, élément, délai, début) change si l'élément est déplacé ou le délai changé : c'est alors
+  un nouveau rappel. Les lignes périmées d'un agent sont supprimées au passage (`set_reminder_state`).
+- **Règles** (`core/services/categories.py`) : `agent_reminders` (rappels utiles aujourd'hui avec leur état
+  `UPCOMING`, `PENDING` = à traiter, de l'heure du rappel ou du report jusqu'à la FIN de l'élément, `DONE`, `PAST` ;
+  `today` pour la liste de la cloche ; une seule requête pour un agent sans rappel, droits relus seulement s'il en a),
+  `pending_count`, `set_reminder_state` (`open`, `dismiss`, `snooze` avec `SNOOZE_MINUTES` 5, 15, 60), `delay_text`.
+  `DueReminder` porte aussi `ends_at`, `title` (« Léa Martin – Piano », titre du créneau, « Ouverture de créneaux »,
+  « Heures fermées ») et `teacher_name`.
+- **Vues** (`staff/rappels.py`) : `agenda_reminders` (JSON, même adresse `agenda/rappels.json` ; `now`, `sound`,
+  `pending`, `reminders` avec `alert_at` = heure du rappel ou du report, `state`, `done`, `today`, `url`) ;
+  `my_reminders` (page « Mes rappels », `/gestion/rappels/`, où mène la cloche sans script) ; `reminder_action`
+  (POST, CSRF, `too_many_actions` : `cle`, `action` = ouvrir / ignorer / reporter, `minutes`, `next` ; JSON si
+  `Accept: application/json`, sinon redirection et message ; clé absente de la liste de l'agent = 404 JSON ou message,
+  ce qui couvre les rappels d'un autre et les agendas qu'il ne voit plus). Le nom du professeur n'est écrit que pour
+  l'agenda d'un autre.
+- **Gabarits** : balises `reminders_bell` (dans `header_nav` de `resco/staff_base.html`) et `reminders_window` (bloc
+  `staff_scripts`) de `core/templatetags/resco.py`, gabarits `resco/_reminders_bell.html` et
+  `resco/_reminders_window.html`. Rien pour un lecteur (il ne peut pas choisir de rappel). Calcul une fois par page
+  (`request._resco_reminders`) avec les droits déjà lus par la vue s'ils sont là : **une requête de plus par page** de
+  l'espace agents (limites des tests de nombre de requêtes relevées d'une unité). Base indisponible (page d'erreur) :
+  ni cloche ni fenêtre.
+- **Script** `core/static/resco/js/rappels.js` (toutes les pages des agents) : la cloche devient un bouton
+  (`aria-expanded`) qui ouvre la liste du jour ; la fenêtre (`section` nommée par son titre) s'ouvre sans prendre le
+  focus ; zone d'annonce `#rappels-annonce` (`aria-live="assertive"`) présente dès le chargement ; Alt + Maj + R ;
+  « Ouvrir » est un vrai formulaire POST (la page suivante est l'élément) ; « Rappeler dans » et « Ignorer » par
+  `fetch` ; titre de l'onglet ; son par `AudioContext` (deux bips), créé au premier clic ou à la première touche ; une
+  apparition (clé et heure) n'est annoncée et ne sonne qu'une fois par navigateur (`localStorage`), la fenêtre masquée
+  par la croix le reste dans l'onglet jusqu'à un nouveau rappel (`sessionStorage`) ; onglets du même navigateur tenus
+  à jour par `BroadcastChannel`. Liste relue chaque minute avec **`X-Resco-Automatique: 1`** (ne prolonge pas la
+  session, `core.middleware.is_background_request`) ; arrêt si la session est finie (redirection, 401, 403). Styles
+  dans `resco/css/app.css` (« Rappels de l'espace agents »).
+- **Tests** : `staff/tests/test_rappels_cloche.py` (états, report, ignorer, ouvrir, état par compte sur deux postes,
+  collègue, droits, CSRF, sans script, cloche sur chaque espace, lecteur, familles, son, session non prolongée, heure
+  figée) ; `e2e/rappels.cjs` dans Chromium (fenêtre seule, focus, titre, annonce, raccourci, report, second poste,
+  « Ouvrir », son, 390 px, sans script, axe-core) : `E2E_BASE`, `E2E_DB`, et `E2E_CHROMIUM` pour un Chromium déjà
+  installé.
+- **Maquette cliquable** : `docs/maquette/Rendevo-0.6.2-apercu.html` (les précédentes sont gardées) ; scénario
+  « Rappels : la cloche et la fenêtre » en tête de « Comment tester » (un rappel de démonstration arrive peu après
+  l'ouverture).
 
 ### Lien avec Outlook : abonnement d'agenda et invitations (version 0.6.0)
 

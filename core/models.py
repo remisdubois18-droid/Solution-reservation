@@ -1212,6 +1212,8 @@ class AgendaDisplay(models.Model):
     )
     show_cancelled = models.BooleanField("annulations affichées à l'ouverture", default=False)
     scale = models.CharField("hauteur des heures", max_length=10, choices=Scale.choices, default=Scale.NORMAL)
+    # Petit son à l'arrivée d'un rappel (version 0.6.2), produit par le navigateur ; coupé par défaut.
+    reminder_sound = models.BooleanField("son des rappels", default=False, db_default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -1372,6 +1374,31 @@ class AgendaReminder(models.Model):
                 condition=Q(exception__isnull=False),
                 name="agenda_reminder_exception_once",
             ),
+        ]
+
+
+class AgendaReminderState(models.Model):
+    """Ce qu'UN agent a fait d'un rappel (version 0.6.2) : ignoré ou ouvert (`done_at`), ou reporté
+    (`snoozed_until`). Gardé côté serveur, par compte : un rappel traité ne revient sur aucun poste de cet agent, et un
+    collègue qui a le même rappel garde le sien.
+
+    `key` : la clé du rappel (core.services.categories.DueReminder.key : sorte, élément, délai et heure de début). Un
+    élément déplacé ou un délai changé donne une autre clé, donc un nouveau rappel. `expires_at` : au-delà, la ligne ne
+    sert plus (le lendemain du début de l'élément) ; elle est supprimée au passage suivant de cet agent
+    (core.services.categories.set_reminder_state) et avec le compte (CASCADE).
+    """
+
+    user = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="agenda_reminder_states")
+    key = models.CharField("rappel", max_length=80)
+    done_at = models.DateTimeField("ignoré ou ouvert le", null=True, blank=True)
+    snoozed_until = models.DateTimeField("reporté jusqu'à", null=True, blank=True)
+    expires_at = models.DateTimeField("inutile après")
+
+    class Meta:
+        verbose_name = "suite donnée à un rappel"
+        verbose_name_plural = "suites données aux rappels"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "key"], name="agenda_reminder_state_once"),
         ]
 
 

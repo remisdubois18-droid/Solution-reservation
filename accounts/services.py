@@ -398,7 +398,8 @@ def deletion_counts(account):
         # Avec ses couleurs de catégories et ses rappels (version 0.6.0), propres à lui aussi.
         "agenda_display": AgendaDisplay.objects.filter(user=account).exists()
         or account.agenda_category_colors.exists()
-        or account.agenda_reminders.exists(),
+        or account.agenda_reminders.exists()
+        or account.agenda_reminder_states.exists(),
         "pending_mails": OutboundEmail.objects.filter(
             kind__startswith="staff_", to_address__iexact=account.email, status__in=mail.UNSENT_STATUSES
         ).count(),

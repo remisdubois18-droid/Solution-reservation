@@ -294,8 +294,6 @@ def agenda(request):
         "categories_url": f"{reverse('staff:category_list')}?{urlencode({'next': full_path})}"
         if snapshot.managed
         else "",
-        # Rappels de l'agent (staff/static/staff/rappels.js) : seulement pour un agent qui peut en choisir.
-        "reminders_url": reverse("staff:agenda_reminders") if snapshot.managed else "",
     }
     return render(request, "staff/agenda.html", context)
 

@@ -79,8 +79,11 @@ def agenda_display(request):
     # Catégories que l'agent peut rencontrer dans son agenda, et les couleurs qu'il leur a déjà données.
     category_list = categories.visible_to(request.user)
     category_colors = categories.agent_colors(request.user)
+    # Son des rappels : seulement pour un agent qui peut en choisir (il gère un agenda).
+    reminders = bool(permissions_of(request).managed)
     form_options = {
         "several_agendas": several_agendas,
+        "reminders": reminders,
         "category_list": category_list,
         "category_colors": category_colors,
     }
@@ -113,6 +116,7 @@ def agenda_display(request):
         "error_list": form.error_list() if form.is_bound else [],
         "saved": settings is not None or bool(category_colors),
         "several_agendas": several_agendas,
+        "reminders": reminders,
         "category_groups": form.category_groups(),
         "tints_url": tints_url(category.color for category in category_list),
         "hours_help_id": AgendaDisplayForm.HOURS_HELP_ID,

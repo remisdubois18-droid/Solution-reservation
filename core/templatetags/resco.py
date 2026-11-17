@@ -3,6 +3,7 @@
 import re
 
 from django import template
+from django.db import DatabaseError
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.html import format_html
@@ -51,6 +52,8 @@ ICON_PATHS = {
     # Catégorie d'un élément de l'agenda (version 0.6.0).
     "tag": "M3 12V3h9l9 9-9 9zM7.5 7.5h.01",
     "star": "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z",
+    # Cloche des rappels de l'espace agents (version 0.6.2).
+    "bell": "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0",
 }
 
 
@@ -176,3 +179,67 @@ def sees_only_own_agendas(user):
     from core import permissions  # import local : core.permissions importe les modèles
 
     return permissions.visible_teacher_ids(user) <= permissions.managed_teacher_ids(user)
+
+
+# ---------------------------------------------------------------------------
+# Rappels de l'agent (version 0.6.2) : cloche de l'en-tête et fenêtre de rappel, sur toutes les pages de l'espace
+# agents (resco/staff_base.html), jamais sur celles des familles. Règles : staff/rappels.py.
+# ---------------------------------------------------------------------------
+
+REMINDER_SHORTCUT = "Alt + Maj + R"
+
+
+def _reminders_of(request):
+    """{"count": rappels à traiter} pour l'agent connecté, ou {} pour un lecteur (il ne peut pas choisir de rappel :
+    ni cloche ni fenêtre). Calculé une fois par page, en une requête pour un agent sans rappel en cours ; les droits
+    déjà lus par la vue (request.staff_permissions) servent s'ils sont là. Base indisponible (page d'erreur) : ni
+    cloche ni fenêtre."""
+    cached = getattr(request, "_resco_reminders", None)
+    if cached is not None:
+        return cached
+    from core.models import StaffUser  # imports locaux : les services importent les modèles
+    from core.services import categories
+
+    info = {}
+    user = getattr(request, "user", None)
+    if user is not None and user.is_authenticated and user.role != StaffUser.Role.READER:
+        snapshot = getattr(request, "staff_permissions", None)
+        try:
+            count = categories.pending_count(user, visible_ids=snapshot.visible if snapshot is not None else None)
+            info = {"count": count}
+        except DatabaseError:
+            info = {}
+    request._resco_reminders = info
+    return info
+
+
+@register.inclusion_tag("resco/_reminders_bell.html", takes_context=True)
+def reminders_bell(context):
+    """Cloche de l'en-tête : un lien vers « Mes rappels » (sans script), avec la pastille des rappels à traiter."""
+    request = context.get("request")
+    info = _reminders_of(request) if request is not None else {}
+    return {
+        "show": bool(info),
+        "count": info.get("count", 0),
+        "page_url": reverse("staff:my_reminders"),
+        "is_page": request is not None and request.path_info == reverse("staff:my_reminders"),
+    }
+
+
+@register.inclusion_tag("resco/_reminders_window.html", takes_context=True)
+def reminders_window(context):
+    """Fenêtre de rappel (vide et cachée : le script la remplit et l'ouvre à l'heure du rappel), zone d'annonce aux
+    lecteurs d'écran et script. Rien pour un agent qui ne gère aucun agenda."""
+    request = context.get("request")
+    info = _reminders_of(request) if request is not None else {}
+    if not info:
+        return {"show": False}
+    return {
+        "show": True,
+        "data_url": reverse("staff:agenda_reminders"),
+        "action_url": reverse("staff:reminder_action"),
+        "page_url": reverse("staff:my_reminders"),
+        "csrf": get_token(request),
+        "user_id": request.user.pk,
+        "shortcut": REMINDER_SHORTCUT,
+    }

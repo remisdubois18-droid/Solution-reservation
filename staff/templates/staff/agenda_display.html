@@ -89,6 +89,15 @@
       {% include "staff/_checkbox.html" with field=form.show_cancelled %}
     </section>
 
+    {% if reminders %}
+      <section class="display-section" aria-labelledby="titre-rappels-son">
+        <h2 id="titre-rappels-son">Rappels</h2>
+        {% include "staff/_checkbox.html" with field=form.reminder_sound %}
+        {# Bouton montré par le script des rappels seulement (le son est produit par le navigateur). #}
+        <p><button class="button secondary small-button" type="button" id="rappels-tester-son" hidden>Écouter le son</button></p>
+      </section>
+    {% endif %}
+
     {# Annonce aux lecteurs d'écran d'une case cochée ou d'un choix fait par staff/affichage.js (vide sans script). #}
     <p class="sr-only" id="annonce-affichage" role="status"></p>
     <div class="button-row end mt20">

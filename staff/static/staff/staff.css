@@ -1118,28 +1118,6 @@ a.agenda-event.agenda-free-slot:hover {
 .legend-category .category-swatch {
   margin-right:4px;
 }
-/* Alertes des rappels : en haut de l'agenda, au-dessus de tout, texte sombre sur fond clair. */
-.reminder-zone {
-  position:sticky;
-  top:0;
-  z-index:20;
-}
-.reminder-alert {
-  display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  gap:8px 12px;
-  margin:0 0 8px;
-  padding:10px 14px;
-  border:2px solid var(--amber);
-  border-radius:8px;
-  background:var(--amber-wash);
-  color:var(--ink);
-}
-.reminder-alert p {
-  margin:0;
-  flex:1 1 16rem;
-}
 /* Glisser-déposer, étirer, copier-coller dans la grille (script de l'agenda). La position de l'aperçu est posée par le
    script (propriétés de style, permises par la politique de sécurité). Rien de tout cela à l'impression. */
 @media screen {

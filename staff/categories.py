@@ -12,8 +12,7 @@ Version 0.6.0, demande du propriétaire (règles métier : core/services/categor
 - Feuille des teintes (`tints_css`) : une règle de variables CSS par couleur demandée, calculée à partir de couleurs
   revérifiées (core.teacher_colors.case_colors : texte lisible, bordure visible). L'agenda la charge avec la liste des
   couleurs de ses cases : jamais d'attribut « style » (CSP).
-- Rappels (`agenda_reminders`) : liste JSON des rappels de l'agent pour les 25 prochaines heures, lue par
-  staff/static/staff/rappels.js quand l'agenda est ouvert. Droits relus à chaque appel.
+- Rappels : la cloche, la fenêtre de rappel et la page « Mes rappels » sont dans staff/rappels.py (version 0.6.2).
 
 Toute modification se fait en POST avec le jeton CSRF, limitée comme les autres actions (too_many_actions), et notée
 au journal de sécurité, sans le nom des catégories (texte libre) ni aucune couleur.
@@ -23,12 +22,12 @@ import re
 from urllib.parse import urlencode
 
 from django.contrib import messages
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
-from core import permissions, security, teacher_colors, timeutils
+from core import security, teacher_colors, timeutils
 from core.francais import de
 from core.models import AgendaCategory, AvailabilityException, Booking, PersonalSlot, Teacher
 from core.services import booking as booking_service
@@ -471,7 +470,7 @@ def _saved_message(kind, minutes):
 
 
 # ---------------------------------------------------------------------------
-# Feuille des teintes et rappels
+# Feuille des teintes
 # ---------------------------------------------------------------------------
 
 
@@ -488,36 +487,3 @@ def tints_css(request):
             f"--ag-ink:{colors['ink']};--ag-edge:{colors['edge']}}}"
         )
     return HttpResponse("\n".join(lines) + ("\n" if lines else ""), content_type="text/css; charset=utf-8")
-
-
-def _detail_url(entry):
-    if entry.kind == categories.BOOKING:
-        return reverse("staff:booking_detail", args=[entry.item_id])
-    if entry.kind == categories.PERSONAL:
-        return reverse("staff:personal_slot_detail", args=[entry.item_id])
-    monday = timeutils.monday_of(timeutils.to_local(entry.starts_at).date())
-    return f"{reverse('staff:agenda')}?{urlencode({'semaine': monday.isoformat(), 'prof': entry.teacher_id})}"
-
-
-@require_safe
-def agenda_reminders(request):
-    """Rappels de l'agent connecté pour les 25 prochaines heures (JSON, instants en millisecondes UTC).
-
-    `now` : l'heure du serveur, pour que le script corrige une horloge du poste mal réglée.
-    """
-    now = timeutils.now()
-    entries = categories.due_reminders(request.user, now, visible_ids=permissions.visible_teacher_ids(request.user))
-    data = {
-        "now": int(now.timestamp() * 1000),
-        "reminders": [
-            {
-                "key": entry.key,
-                "alert_at": int(entry.alert_at.timestamp() * 1000),
-                "starts_at": int(entry.starts_at.timestamp() * 1000),
-                "text": entry.text,
-                "url": _detail_url(entry),
-            }
-            for entry in entries
-        ],
-    }
-    return JsonResponse(data)

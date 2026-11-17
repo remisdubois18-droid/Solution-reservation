@@ -119,3 +119,16 @@ l'hôte ; une ancre (`#creneaux`) est respectée ; la première page ne fait rie
 ```bash
 node integre.cjs
 ```
+
+## Rappels des agents : cloche et fenêtre de rappel (version 0.6.2)
+
+`rappels.cjs` vérifie dans Chromium, contre le site de démonstration (comptes de `seed_demo`), la cloche et la fenêtre
+de rappel : il crée lui-même deux rappels pour `alice@demo.invalid` (un dû tout de suite, un autre une minute plus tard),
+puis vérifie que la fenêtre s'ouvre seule sans prendre le focus, le titre de l'onglet, l'annonce aux lecteurs d'écran,
+Alt + Maj + R, « Rappeler dans » et « Ignorer » enregistrés sur le serveur (rien ne revient sur un second poste),
+« Ouvrir », le son, l'affichage à 390 px, la page « Mes rappels » sans JavaScript, et l'audit axe-core. Compter un peu
+plus de deux minutes (attente du second rappel et d'un nouveau code de double authentification).
+
+```bash
+E2E_BASE=http://127.0.0.1:8801 E2E_DB=resco_e2e node rappels.cjs   # E2E_CHROMIUM=/usr/bin/chromium : navigateur déjà installé
+```

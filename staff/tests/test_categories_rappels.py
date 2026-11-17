@@ -644,11 +644,16 @@ class RemindersTests(CategoryTestCase):
         AgendaReminder.objects.create(user=self.prof_alice, personal_slot=slot, minutes=60)
         AgendaReminder.objects.create(user=self.manager, booking=soon, minutes=5)
         data = self.reminders(self.prof_alice, now)
-        texts = [entry["text"] for entry in data["reminders"]]
+        # Depuis la version 0.6.2, la liste garde aussi les rappels déjà passés du jour (liste de la cloche), avec
+        # leur état : le rendez-vous de 07:00 est fini.
+        past_entries = [entry for entry in data["reminders"] if entry["state"] == "past"]
+        self.assertEqual([entry["time"] for entry in past_entries], ["07:00"])
+        texts = [entry["text"] for entry in data["reminders"] if entry["state"] != "past"]
         self.assertEqual(len(texts), 3, texts)
         self.assertIn("rendez-vous d'Inès Fabre, aujourd'hui à 09:00", texts[0])
-        self.assertEqual(data["reminders"][0]["alert_at"], int((far(1, 9) - dt.timedelta(minutes=15)).timestamp() * 1000))
-        self.assertTrue(any("« Rendez-vous »" in text and "11:00" in text for text in texts))
+        soon_entry = next(entry for entry in data["reminders"] if "Inès" in entry["text"])
+        self.assertEqual(soon_entry["alert_at"], int((far(1, 9) - dt.timedelta(minutes=15)).timestamp() * 1000))
+        self.assertTrue(any("« Rendez-vous »" in text and "11:00" in text for text in texts), texts)
         self.assertTrue(any("demain à 08:30" in text for text in texts))
         self.assertEqual(data["now"], int(now.timestamp() * 1000))
         # Le gestionnaire n'a que le sien.
@@ -661,11 +666,12 @@ class RemindersTests(CategoryTestCase):
         self.assertEqual(self.reminders(self.manager_alice, far(1, 8))["reminders"], [])
 
     def test_script_seulement_pour_qui_peut_choisir_des_rappels(self):
+        # Version 0.6.2 : la fenêtre de rappel et son script sont dans toutes les pages de l'espace agents (voir
+        # staff/tests/test_rappels_cloche.py) ; l'ancienne alerte en haut de l'agenda n'existe plus.
         page = self.html(self.agenda(self.prof_alice))
-        self.assertIn("staff/rappels.js", page)
-        self.assertIn('data-reminders-url="/gestion/agenda/rappels.json"', page)
-        # Alertes fermées gardées par compte (poste partagé) : le script lit l'agent dans la page.
-        self.assertIn(f'data-user="{self.prof_alice.pk}"', page)
+        self.assertIn("resco/js/rappels.js", page)
+        self.assertIn('data-url="/gestion/agenda/rappels.json"', page)
+        self.assertNotIn('id="rappels"', page)
         self.assertIn(f'data-user="{self.manager.pk}"', self.html(self.agenda(self.manager)))
         page = self.html(self.agenda(self.reader))
         self.assertNotIn("rappels.js", page)

@@ -180,7 +180,10 @@ Comme les professeurs (voir le guide du professeur, « Catégories, couleurs et 
 au-dessus de l'agenda pour créer, renommer, recolorer ou supprimer les catégories des agendas que vous gérez (les
 catégories communes sont celles de l'administrateur) ; liste « Catégorie », case « Donner une couleur propre à cet
 élément » et liste « Me prévenir » en ajoutant un créneau personnel ou une ouverture, ou par le bouton « Catégorie et
-rappel » du détail. Vos rappels ne s'affichent que chez vous, quand votre agenda est ouvert.
+rappel » du détail. Vos rappels ne s'affichent que chez vous : cloche en haut de chaque page de l'espace agents
+(pastille rouge du nombre de rappels à traiter) et fenêtre de rappel en bas à droite, avec « Ouvrir », « Rappeler
+dans » (5 min, 15 min, 1 h) et « Ignorer » (voir le guide du professeur, « Vos rappels : la cloche et la fenêtre de
+rappel »). Un rappel ouvert ou ignoré ne revient sur aucun de vos postes.
 
 
 ### Glisser, étirer, copier-coller, répéter

@@ -426,8 +426,8 @@ class AgendaPerformanceTests(StaffTestCase):
             count = self.count_queries(user, semaine=FAR_MONDAY.isoformat(), prof="")
             # 15 : la première page crée les paramètres du site, et chaque page lit l'affichage choisi par l'agent
             # (« Personnaliser mon agenda ») en une requête ; 16 : une de plus pour les couleurs des catégories qu'il a
-            # choisies pour lui seul.
-            self.assertLessEqual(count, 16, user.role)
+            # choisies pour lui seul ; 17 : une de plus pour la cloche des rappels (version 0.6.2).
+            self.assertLessEqual(count, 17, user.role)
 
     def test_un_seul_calcul_de_droits_par_requete(self):
         self.login(self.admin)

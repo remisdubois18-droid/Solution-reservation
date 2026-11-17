@@ -1,0 +1,62 @@
+{% extends "staff/base.html" %}
+{% comment %}
+Page « Mes rappels » (version 0.6.2, staff/rappels.py) : les rappels du jour de l'agent, avec « Ouvrir », « Rappeler
+dans » et « Ignorer ». C'est là que mène la cloche de l'en-tête quand le navigateur n'exécute pas de script : tout
+marche par formulaires.
+{% endcomment %}
+{% block title %}Mes rappels{% endblock %}
+{% block staff_title %}Mes rappels{% endblock %}
+{% block staff_intro %}<p>Rappels du {{ today|local_day }}. Un rappel ignoré ou ouvert ne revient plus, sur aucun de vos postes.</p>{% endblock %}
+{% block staff_content %}
+  <section class="panel panel-padded" aria-labelledby="titre-rappels">
+    <h2 id="titre-rappels">{% if pending_count == 1 %}1 rappel à traiter{% elif pending_count %}{{ pending_count }} rappels à traiter{% else %}Aucun rappel à traiter{% endif %}</h2>
+    {% if rows %}
+      <ul class="reminder-page-list">
+        {% for row in rows %}
+          {% with entry=row.entry %}
+          <li class="reminder-page-item{% if row.pending %} is-pending{% endif %}">
+            <p class="reminder-page-title"><strong>{{ entry.due.starts_at|local_time }}</strong> · {{ entry.due.title }}</p>
+            <p class="reminder-page-state">{{ row.state_text }}{% if row.teacher %} · {{ row.teacher }}{% endif %}</p>
+            <div class="reminder-page-actions">
+              <form method="post" action="{% url 'staff:reminder_action' %}" class="inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="cle" value="{{ entry.key }}">
+                <button class="button small-button" type="submit" name="action" value="ouvrir">Ouvrir<span class="sr-only"> : {{ entry.due.title }}</span></button>
+              </form>
+              {% if row.pending %}
+                <form method="post" action="{% url 'staff:reminder_action' %}" class="inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="cle" value="{{ entry.key }}">
+                  <input type="hidden" name="action" value="reporter">
+                  <fieldset class="reminder-snooze-group">
+                    <legend>Rappeler dans<span class="sr-only"> (pour {{ entry.due.title }})</span></legend>
+                    {% for minutes, label in snooze_choices %}<button class="button secondary small-button" type="submit" name="minutes" value="{{ minutes }}">{{ label }}</button>{% endfor %}
+                  </fieldset>
+                </form>
+              {% endif %}
+              {% if row.can_dismiss %}
+                <form method="post" action="{% url 'staff:reminder_action' %}" class="inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="cle" value="{{ entry.key }}">
+                  <button class="button secondary small-button" type="submit" name="action" value="ignorer">Ignorer<span class="sr-only"> : {{ entry.due.title }}</span></button>
+                </form>
+              {% endif %}
+            </div>
+          </li>
+          {% endwith %}
+        {% endfor %}
+      </ul>
+    {% elif managed %}
+      <p>Aucun rappel aujourd'hui. Pour en choisir un, ouvrez un élément de votre agenda, puis «&nbsp;Catégorie, couleur et rappel&nbsp;».</p>
+    {% else %}
+      <p>Aucun rappel aujourd'hui. Les rappels se choisissent dans un agenda que vous gérez.</p>
+    {% endif %}
+  </section>
+  {% if managed %}
+    <section class="panel panel-padded mt20" aria-labelledby="titre-fenetre">
+      <h2 id="titre-fenetre">Fenêtre de rappel</h2>
+      <p>À l'heure d'un rappel, une fenêtre s'ouvre en bas à droite de toutes les pages de l'espace agents. Pour y aller au clavier&nbsp;: <kbd>{{ shortcut }}</kbd>. Le titre de l'onglet commence alors par le nombre de rappels à traiter.</p>
+      <p>Son à l'arrivée d'un rappel&nbsp;: {% if sound %}activé{% else %}coupé{% endif %}. <a href="{% url 'staff:agenda_display' %}#titre-rappels-son">Changer dans «&nbsp;Personnaliser mon agenda&nbsp;»</a></p>
+    </section>
+  {% endif %}
+{% endblock %}

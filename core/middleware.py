@@ -58,9 +58,10 @@ def is_background_request(request):
 
     - HEAD (outils de contrôle de liens) ;
     - préchargement spéculatif du navigateur (en-têtes « Sec-Purpose » ou « Purpose » contenant « prefetch ») ;
-    - tout script futur qui interrogerait le serveur à intervalles réguliers DOIT envoyer l'en-tête
-      « X-Resco-Automatique: 1 » (aucun ne le fait aujourd'hui : les seules requêtes de scripts de l'espace
-      agents, l'ouverture d'un rendez-vous dans l'agenda, suivent un clic).
+    - tout script qui interroge le serveur à intervalles réguliers DOIT envoyer l'en-tête
+      « X-Resco-Automatique: 1 » : la consultation du temps restant (resco/js/session.js) et la liste des rappels
+      relue chaque minute (resco/js/rappels.js, version 0.6.2). Les autres requêtes de scripts de l'espace agents
+      (ouverture d'un rendez-vous dans l'agenda, suite donnée à un rappel) suivent un clic.
     """
     if request.method == "HEAD":
         return True

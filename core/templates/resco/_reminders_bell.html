@@ -1,0 +1,8 @@
+{% comment %}
+Cloche des rappels dans l'en-tête de l'espace agents (version 0.6.2, balise reminders_bell). Sans script : un lien vers
+« Mes rappels ». Le script des rappels la change en bouton qui ouvre la liste du jour. La pastille compte les rappels à
+traiter ; son nombre est lu aussi par les lecteurs d'écran (« Rappels, 2 à traiter »).
+{% endcomment %}
+{% if show %}<div class="reminder-menu screen-only" id="rappels-menu">
+  <a class="reminder-bell{% if count %} has-pending{% endif %}" id="rappels-cloche" href="{{ page_url }}"{% if is_page %} aria-current="page"{% endif %}>{% icon "bell" %}<span class="reminder-bell-label">Rappels</span><span class="reminder-badge" aria-hidden="true"{% if not count %} hidden{% endif %}>{{ count }}</span><span class="sr-only reminder-bell-count">{% if count %}, {{ count }} à traiter{% endif %}</span></a>
+</div>{% endif %}
