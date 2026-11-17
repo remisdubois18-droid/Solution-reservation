@@ -14,6 +14,42 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.6.2] - 2026-11-17
+
+> **Version de confort, décidée par le conservatoire** : les rappels « sautent aux yeux », comme dans Outlook, sur
+> toutes les pages de l'espace agents. Une migration réversible.
+
+### Ajouté
+
+- **Cloche des rappels** dans l'en-tête de toutes les pages de l'espace agents (jamais sur celles des familles), avec
+  une **pastille rouge** du nombre de rappels à traiter. Un clic ouvre la liste des rappels du jour, vus ou non, avec
+  « Ouvrir ». Sans JavaScript, la cloche mène à la nouvelle page **« Mes rappels »**, qui offre les mêmes boutons.
+- **Fenêtre de rappel** en bas à droite, qui s'ouvre seule à l'heure du rappel sans bloquer la page ni prendre le
+  focus : « 🔔 2 rappels », puis pour chacun l'heure, l'élève et l'instrument (ou le titre du créneau), « Dans 15
+  minutes », et les boutons **« Ouvrir »**, **« Rappeler dans »** (5 min, 15 min, 1 h) et **« Ignorer »**. Plusieurs
+  rappels sont listés dans la même fenêtre. Sur téléphone, elle se place en bas, sur toute la largeur.
+- Un rappel **ouvert ou ignoré ne revient plus, sur aucun poste** de l'agent ; un rappel reporté revient partout à la
+  nouvelle heure. Ce choix est gardé sur le serveur, pour chaque compte : un collègue garde ses propres rappels.
+- **Titre de l'onglet** « (N) Rappel – … » tant qu'un rappel reste à traiter.
+- **Petit son** au choix dans « Personnaliser mon agenda » (partie « Rappels », coupé au départ, bouton « Écouter le
+  son »), produit par le navigateur, sans fichier ; il ne sonne qu'après un premier clic ou une première touche dans
+  la page.
+- **Accessibilité** : chaque nouveau rappel est annoncé aux lecteurs d'écran sans déplacer le focus ;
+  **Alt + Maj + R** mène à la fenêtre (ou ouvre la liste de la cloche), **Échap** ramène là où l'on était ; boutons
+  nommés avec le rappel qu'ils concernent.
+
+### Modifié
+
+- L'alerte des rappels en haut de l'agenda (bouton « J'ai vu ») est remplacée par la fenêtre de rappel.
+- La liste des rappels est relue chaque minute (toutes les cinq minutes avant), sans prolonger la session de l'agent.
+
+### Mise à jour
+
+- **Une migration réversible** (`core.0025_rappels_cloche_et_fenetre` : table de la suite donnée aux rappels par
+  chaque agent, colonne du choix du son). Aucune nouvelle variable, aucun fichier nginx ni unité systemd à reporter.
+  Mise à jour habituelle (`deploy/upgrade.sh`) ; retour arrière vers 0.6.1 par `deploy/rollback.sh` (la migration est
+  annulée : un rappel déjà ignoré peut revenir une fois, le choix du son est perdu).
+
 ## [0.6.1] - 2026-11-10
 
 > **Version corrective de fonctionnalité, décidée par le conservatoire** : la durée d'un rendez-vous se change dans
