@@ -567,7 +567,7 @@ def perform_move(request, link, now):
         return redirect("personal:home")
 
     security.log_event("personal_move", request, booking=booking.pk, **priority.log_detail(moved))
-    messages.success(request, "Votre rendez-vous a été déplacé. Un e-mail de confirmation vous a été envoyé.")
+    messages.success(request, "Votre rendez-vous a été déplacé. Un e-mail de confirmation va vous être envoyé.")
     return redirect("personal:home")
 
 

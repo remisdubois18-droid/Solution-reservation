@@ -35,6 +35,7 @@ from .views import (
     base_context,
     booking_page_url,
     correction_context,
+    email_state,
     has_several_teachers,
     is_embed,
     page_booking,
@@ -55,8 +56,9 @@ RESEND_RECIPIENT_WINDOW = 24 * 60 * 60
 # la version intégrable n'a pas de cookie.
 # (réussite ?, texte) ; annoncés aux lecteurs d'écran par role="status".
 RESEND_NOTICES = {
-    "ok": (True, "Un nouvel e-mail vous a été envoyé. Il peut mettre quelques minutes à arriver."),
-    "attendre": (False, "Un e-mail vient d'être envoyé. Patientez quelques minutes avant d'en demander un autre."),
+    # Le nouvel envoi est mis en file (envoi par le minuteur, chaque minute) : jamais « envoyé » à cet instant.
+    "ok": (True, "Un nouvel e-mail va vous être envoyé. Il arrive en général en quelques minutes."),
+    "attendre": (False, "Un e-mail est déjà en route. Patientez quelques minutes avant d'en demander un autre."),
     "limite": (
         False,
         "Vous ne pouvez plus demander de nouvel envoi pour le moment. Vérifiez l'adresse indiquée et vos courriers "
@@ -126,6 +128,20 @@ def check_email_page(request, booking, *, correction_form=None, status=200):
         return render_booking_page(request, booking, correction_form=correction_form, status=status)
     expired = state == confirmation.EXPIRED
     notice = RESEND_NOTICES.get(request.GET.get("renvoi", ""))
+    claim_until = None
+    if booking.status == Booking.Status.CLAIM:
+        # Dernier instant où l'élève inscrit (réponse « Non ») peut encore être remplacé, s'il tombe avant l'échéance
+        # de confirmation : passé cet instant, confirmer ne donnerait plus la place (booking.confirm_claim).
+        slot = availability.find_slot(
+            booking.teacher,
+            booking.starts_at,
+            duration=booking.duration,
+            now=now,
+            enforce_horizon=False,
+            include_replaceable=True,
+        )
+        if slot is not None and slot.replace_until is not None and slot.replace_until < booking.confirm_by:
+            claim_until = slot.replace_until
     context = base_context(
         STEP_DONE,
         booking=booking,
@@ -134,6 +150,8 @@ def check_email_page(request, booking, *, correction_form=None, status=200):
         deadline=booking.confirm_by,
         overdue=expired,
         was_claim=was_claim,
+        claim_until=claim_until,
+        email_state=email_state(booking),
         resends_left=0 if expired else confirmation.resends_left(booking),
         notice_ok=bool(notice and notice[0]),
         notice_text=notice[1] if notice else "",

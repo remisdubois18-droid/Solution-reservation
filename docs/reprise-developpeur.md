@@ -260,6 +260,16 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   libres seulement (`PickerDay.replaceable` à part, étoile expliquée sous la semaine), comme côté familles
   (`d.free`, `public/_day_label.html`, `public/_day_legend.html`) ; `priority.slot_groups` ne donne la légende
   « Tous les élèves peuvent le réserver » que s'il reste un créneau prioritaire libre.
+- **Familles, même compte partout** (version 0.7.0) : la case du jour (`d.free`, puis l'étoile et `d.replaceable`),
+  la phrase lue (`priority.day_counts_text`) et les groupes de `public/_slot_list.html` (`free_label`,
+  `reserved_label` : « 1 créneau déjà réservé, accessible aux élèves qui préparent un examen », motif réglé ou
+  `priority.MIXED_AUDIENCE`) disent la même chose ; « Uniquement les créneaux libres »
+  (`public/_availability_caption.html`) seulement pour un jour sans créneau « Déjà réservé ». Jour par défaut : le
+  premier qui a un créneau libre ; jour sans créneau libre : lien vers un jour libre (`next_free`) ; semaine sans
+  créneau libre : raccourci vers la prochaine semaine libre (`next_week`). Formulaire public : bouton
+  `public.views.submit_label` (« Confirmer la réservation » ou « Recevoir le lien de confirmation »), note avant
+  l'envoi si la confirmation par e-mail est exigée ; pages « merci » : `public.views.email_state` (un e-mail encore
+  en file n'est jamais annoncé « envoyé »). Couleurs de la bande des jours : `e2e/calendrier.cjs`.
 - **Journal** : `priority.log_detail` n'écrit JAMAIS la réponse (donnée de la famille, qui resterait 12 mois après
   l'effacement) : seulement `replaced` et `claim`. Autre créneau choisi après un remplacement : événement
   `personal_rebook_elsewhere` (et non `personal_rebook`). Ouvertures : `opening_snapshot` en ISO heure de Paris ;

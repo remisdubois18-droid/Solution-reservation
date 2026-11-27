@@ -230,7 +230,7 @@ class MoveSubmitTests(PersonalTestCase):
         response = self.post_move()
         self.assertRedirects(response, reverse("personal:home"))
         self.assertIn(
-            "Votre rendez-vous a été déplacé. Un e-mail de confirmation vous a été envoyé.", messages_of(response)
+            "Votre rendez-vous a été déplacé. Un e-mail de confirmation va vous être envoyé.", messages_of(response)
         )
         booking = self.booking_now()
         self.assertEqual(timeutils.to_local(booking.starts_at).strftime("%H:%M"), "15:00")

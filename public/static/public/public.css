@@ -369,6 +369,22 @@ body.embedded {
   font-weight:700;
 }
 
+/* Confirmation par e-mail exigée : ce qui se passera après l'envoi, juste avant le bouton. */
+.email-step-note {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  margin:16px 0 0;
+  font-size:.875rem;
+}
+.email-step-note svg {
+  flex:0 0 auto;
+  margin-top:3px;
+}
+.email-step-note p {
+  margin:0;
+}
+
 /* --- Étape 4 : confirmation --------------------------------------------------------- */
 .public-page .selected-summary .summary-date {
   text-transform:none;

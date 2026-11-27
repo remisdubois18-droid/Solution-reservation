@@ -49,7 +49,7 @@ from personal.views import (
 )
 
 CHOSEN_MESSAGE = (
-    "Votre nouveau rendez-vous est réservé et confirmé. Un e-mail de confirmation vous a été envoyé avec un nouveau "
+    "Votre nouveau rendez-vous est réservé et confirmé. Un e-mail de confirmation va vous être envoyé avec un nouveau "
     "lien personnel ; gardez-le : il permet de consulter, déplacer ou annuler ce rendez-vous."
 )
 ALREADY_CHOSEN_MESSAGE = (

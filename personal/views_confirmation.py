@@ -46,11 +46,11 @@ from personal.views import (
 )
 
 CONFIRMED_MESSAGE = (
-    "Votre réservation est confirmée. Un e-mail de confirmation vous a été envoyé ; "
+    "Votre réservation est confirmée. Un e-mail de confirmation va vous être envoyé ; "
     "gardez-le : son lien permet de consulter, déplacer ou annuler ce rendez-vous."
 )
 REBOOKED_MESSAGE = (
-    "Votre rendez-vous est réservé et confirmé. Un e-mail de confirmation vous a été envoyé avec un nouveau lien "
+    "Votre rendez-vous est réservé et confirmé. Un e-mail de confirmation va vous être envoyé avec un nouveau lien "
     "personnel ; gardez-le : il permet de consulter, déplacer ou annuler ce rendez-vous."
 )
 # Réservation déjà refaite depuis ce lien et toujours active (double clic, ancien e-mail rouvert) : on la montre.

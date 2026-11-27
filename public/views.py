@@ -25,7 +25,7 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core import antirobot, security, timeutils
-from core.models import Booking, SiteSettings, Teacher
+from core.models import Booking, OutboundEmail, SiteSettings, Teacher
 from core.services import availability as availability_service
 from core.services import priority
 from core.services.booking import (
@@ -72,7 +72,7 @@ NOTICE_SLOT_YOURS = {
 NOTICE_VERIFICATION = {
     "title": "Votre réservation n'est pas encore enregistrée",
     "text": "La page est restée ouverte longtemps, ou la vérification automatique n'a pas eu le temps de se terminer. "
-    "Vos informations sont conservées\u00a0: appuyez de nouveau sur «\u00a0Confirmer la réservation\u00a0». "
+    "Vos informations sont conservées\u00a0: appuyez de nouveau sur «\u00a0{button}\u00a0». "
     "Si ce message revient, contactez le conservatoire.",
     "contact": True,
 }
@@ -85,12 +85,12 @@ NOTICE_RATE_LIMIT = {
 NOTICE_EXPIRED = {
     "title": "Le formulaire est resté ouvert trop longtemps",
     "text": "Par sécurité, il a été renouvelé. Vos informations sont conservées\u00a0: "
-    "vérifiez-les puis confirmez à nouveau la réservation.",
+    "vérifiez-les puis appuyez de nouveau sur «\u00a0{button}\u00a0».",
 }
 NOTICE_ALREADY_USED = {
     "title": "Cette demande a déjà été traitée",
     "text": "Le rendez-vous correspondant a été annulé depuis. Si vous souhaitez réserver à nouveau, "
-    "confirmez de nouveau\u00a0: vos informations sont conservées.",
+    "appuyez de nouveau sur «\u00a0{button}\u00a0»\u00a0: vos informations sont conservées.",
 }
 # Volontairement vague : ce message ne doit pas révéler si une adresse e-mail a déjà des rendez-vous.
 NOTICE_LIMIT_REACHED = {
@@ -123,9 +123,55 @@ def priority_only_notice(slot):
     }
 
 
-def priority_warning(slot, now=None):
-    """Phrase sous la question d'un créneau prioritaire (core.services.priority.form_warning)."""
-    return priority.form_warning(slot, now or timeutils.now())
+def priority_warning(slot, now=None, *, on_confirmation=False):
+    """Phrase sous la question d'un créneau prioritaire (core.services.priority.form_warning).
+
+    `on_confirmation` : la confirmation par e-mail est exigée ; un créneau « Déjà réservé » choisi avec « Oui » n'est
+    alors attribué qu'à la confirmation, s'il peut encore l'être (demande prioritaire).
+    """
+    return priority.form_warning(slot, now or timeutils.now(), on_confirmation=on_confirmation)
+
+
+# Bouton d'envoi du formulaire : il annonce ce qui se passe vraiment au clic.
+SUBMIT_NOW = "Confirmer la réservation"  # réservation enregistrée tout de suite
+SUBMIT_BY_EMAIL = "Recevoir le lien de confirmation"  # confirmation par e-mail exigée : un e-mail part d'abord
+
+
+def submit_label(site_settings):
+    """Libellé du bouton d'envoi : réservation enregistrée au clic, ou à confirmer d'abord par e-mail."""
+    return SUBMIT_BY_EMAIL if site_settings.require_email_confirmation else SUBMIT_NOW
+
+
+def delay_label(minutes):
+    """« 30 minutes », « 1 heure », « 1 heure et 30 minutes », « 24 heures »."""
+    hours, rest = divmod(int(minutes), 60)
+    parts = []
+    if hours:
+        parts.append("1 heure" if hours == 1 else f"{hours} heures")
+    if rest or not hours:
+        parts.append(f"{rest} minute{'s' if rest > 1 else ''}")
+    return " et ".join(parts)
+
+
+# État de l'e-mail que la famille attend (OutboundEmail) : un e-mail EN FILE n'est jamais annoncé comme envoyé.
+EMAIL_SENT, EMAIL_QUEUED, EMAIL_FAILED = "sent", "queued", "failed"
+FAMILY_BOOKING_KINDS = ("family_confirmation", "family_confirm_request")
+
+
+def email_state(booking):
+    """« sent », « queued » ou « failed » : dernier e-mail de confirmation (ou de demande de confirmation) de cette
+    réservation vers son adresse actuelle. Les e-mails partent par la file d'envoi (minuteur, chaque minute) : juste
+    après la réservation, il est presque toujours « queued » ; la page le dit ainsi au lieu d'annoncer un envoi
+    qui n'a pas encore eu lieu."""
+    email = (
+        OutboundEmail.objects.filter(booking=booking, to_address=booking.email, kind__in=FAMILY_BOOKING_KINDS)
+        .exclude(status=OutboundEmail.Status.CANCELLED)
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+    if email is None or email.status == OutboundEmail.Status.PENDING:
+        return EMAIL_QUEUED
+    return EMAIL_SENT if email.status == OutboundEmail.Status.SENT else EMAIL_FAILED
 
 
 def slot_items(slots, url_of):
@@ -411,6 +457,9 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
         back_url += "#creneaux"
 
     form.link_errors_to_fields()
+    button = submit_label(site_settings)
+    if notice and "{button}" in notice.get("text", ""):
+        notice = {**notice, "text": notice["text"].format(button=button)}
     context = base_context(
         STEP_STUDENT,
         teacher=teacher,
@@ -423,7 +472,11 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
         token=protection.new_form_token(),
         honeypot_field=HONEYPOT_FIELD,
         back_url=back_url,
-        priority_warning=priority_warning(slot),
+        # Confirmation par e-mail exigée : le formulaire le dit AVANT l'envoi, et le bouton annonce l'e-mail.
+        email_step=site_settings.require_email_confirmation,
+        submit_label=button,
+        confirmation_delay=delay_label(site_settings.confirmation_minutes),
+        priority_warning=priority_warning(slot, on_confirmation=site_settings.require_email_confirmation),
         priority_answer=form["priority_answer"].value() or "",
         priority_error=form.errors.get("priority_answer", [""])[0],
     )
@@ -657,8 +710,8 @@ def booking_form(request, teacher_id):
 EMAIL_CORRECTION_NOTICES = {
     "corrigee": (
         True,
-        "L'adresse a été corrigée. Un nouvel e-mail vient d'être envoyé à l'adresse ci-dessus\u00a0; il peut mettre "
-        "quelques minutes à arriver.",
+        "L'adresse a été corrigée. Un nouvel e-mail va partir vers l'adresse ci-dessus\u00a0; il arrive en général en "
+        "quelques minutes.",
     ),
     "limite": (
         False,
@@ -774,6 +827,7 @@ def render_booking_page(request, booking, *, correction_form=None, status=200):
         teacher=booking.teacher,
         multiple_teachers=has_several_teachers(),
         priority=priority.priority_of(booking),
+        email_state=email_state(booking),
         new_booking_url=url_for(request, "availability", teacher_id=booking.teacher_id),
         prefill=prefill_data(booking),
         **correction_context(request, booking, correction_form),

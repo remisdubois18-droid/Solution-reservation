@@ -167,7 +167,8 @@ class PriorityPublicTests(PublicTestCase):
     def test_page_merci_rappelle_la_date_limite(self):
         response = self.post_booking(self.prio, priority_answer="no")
         page = self.client.get(response["Location"])
-        self.assertShows(page, "Comme la réponse est « Non », un élève qui prépare un examen peut prendre")
+        deadline = priority.deadline_text(self.prio - dt.timedelta(hours=48))
+        self.assertShows(page, f"votre place peut revenir à un élève qui prépare un examen jusqu'au {deadline}")
 
     def test_email_de_confirmation_avec_la_date_limite(self):
         self.post_booking(self.prio, priority_answer="no")
@@ -209,7 +210,8 @@ class PriorityPublicTests(PublicTestCase):
         claim = Booking.objects.get(email="oui@example.invalid")
         self.assertEqual(claim.status, Booking.Status.CLAIM)
         page = self.client.get(response["Location"])
-        self.assertShows(page, "Ce créneau prioritaire est déjà réservé pour un élève qui n'est pas concerné")
+        self.assertShows(page, "Votre demande reste à confirmer")
+        self.assertShows(page, "Ce créneau n'est pas encore à vous")
         old.refresh_from_db()
         self.assertEqual(old.status, Booking.Status.CONFIRMED)
 

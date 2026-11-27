@@ -11,7 +11,11 @@
     <div>
       <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
       <h1>Réserver ce créneau</h1>
-      <p>Renseignez les informations de l'élève, vérifiez le récapitulatif puis confirmez la réservation.</p>
+      {% if email_step %}
+        <p>Renseignez les informations de l'élève et vérifiez le récapitulatif. Vous recevrez ensuite un e-mail pour confirmer la réservation.</p>
+      {% else %}
+        <p>Renseignez les informations de l'élève, vérifiez le récapitulatif puis confirmez la réservation.</p>
+      {% endif %}
     </div>
   </div>
   {% include "public/_steps.html" %}
@@ -141,6 +145,12 @@
             <span>Durée&nbsp;: {{ slot.duration }} minutes</span>
             {% if slot.priority %}<span>Créneau prioritaire&nbsp;: répondez à la question ci-dessus</span>{% endif %}
           </section>
+          {% if email_step %}
+            {% comment %}Confirmation par e-mail exigée : dit AVANT l'envoi ce qui se passera, et en combien de temps (SiteSettings.confirmation_minutes). Le bouton annonce l'e-mail, pas une réservation déjà confirmée.{% endcomment %}
+            <div class="inline-notice email-step-note" id="email-step-note">
+              {% icon "mail" %}<p><strong>Encore une étape après ce formulaire.</strong> Vous recevrez à l'adresse indiquée un e-mail avec un lien. La réservation ne sera définitive qu'une fois confirmée depuis ce lien, dans un délai de {{ confirmation_delay }}&nbsp;; sans confirmation, elle est annulée.</p>
+            </div>
+          {% endif %}
           <p class="subtle small" data-antirobot-status role="status"></p>
           <noscript>
             <div class="inline-warning">
@@ -151,7 +161,7 @@
           </noscript>
           <div class="button-row">
             <a class="button quiet" href="{{ back_url }}">{% icon "left" %} Changer de créneau</a>
-            <button class="button" type="submit">Confirmer la réservation {% icon "check" %}</button>
+            <button class="button" type="submit"{% if email_step %} aria-describedby="email-step-note"{% endif %}>{{ submit_label }} {% if email_step %}{% icon "mail" %}{% else %}{% icon "check" %}{% endif %}</button>
           </div>
         {% endif %}
 
