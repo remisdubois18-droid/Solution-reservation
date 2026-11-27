@@ -843,6 +843,36 @@ travail dans les feuilles et scripts servis.
   « accessibilité » ou « conformité » (déclaration RGAA). Contacts : `core/tests/test_coordonnees_conservatoire.py`
   (quatre configurations sur chaque écran concerné).
 
+### Version 0.7.0-rc1 : ce qui change pour un développeur
+
+Version candidate pour la recette interne de la DSI, aucune migration. Les changements de code sont décrits dans les
+sections déjà citées : « Familles, même compte partout » (créneaux prioritaires), `claim_prospect` (confirmation par
+e-mail exigée), « Agenda sur une tablette de 10 pouces » et « Coordonnées du conservatoire, version, traces
+internes ». En plus :
+
+- **Dépendances** : Django 5.2.19 et gunicorn 27.0.1 ; gunicorn n'a plus de dépendance, `packaging` a quitté
+  `requirements.txt` (13 roues). L'unité `deploy/systemd/resco.service` lance gunicorn avec `--no-control-socket` :
+  `core/tests/test_service_gunicorn.py` fait analyser la ligne `ExecStart` par le gunicorn épinglé et la compare à
+  nginx et systemd ; toute option ajoutée à l'unité passe par ce test. `scripts/zap/demarrer_cible.sh` (poste de
+  développement) n'a pas cette option. `pip-audit` ne voyait pas les failles corrigées par Django 5.2.19 (plages de
+  commits seulement dans leurs fiches) : comparer aussi la version épinglée à la dernière 5.2.x
+  (`docs/exploitation/mise-a-jour.md`, §8). Django 5.2.20 est annoncée pour le 2 décembre 2026.
+- **Tests dans Chromium lancés par la suite Django** : `public/tests/test_calendrier_couleurs_js.py`
+  (`e2e/calendrier.cjs`) et `staff/tests/test_agenda_tablette_js.py` (`e2e/agenda-tablette.cjs`), sur des pages
+  rendues par Django à heure figée, sans serveur ; ignorés sans Node, Playwright ou Chromium. Pour les lancer, installez
+  `e2e/` (`npm install`) avant la suite.
+- **Numéro de version avec suffixe** (`0.7.0-rc1`) : accepté par `validate_version` (`scripts/lib/common.sh`) et
+  `scripts/verify_release.sh` ; l'archive s'appelle `resco-0.7.0-rc1.tar.gz`. `upgrade.sh` compare les versions avec
+  `sort -V`, qui range `0.7.0-rc1` **après** `0.7.0` : en passant de la version candidate à la 0.7.0, il demandera
+  « version plus ANCIENNE, continuer ? » (répondre `o`, ou corriger la comparaison dans la 0.7.0).
+- **Maquette cliquable** : `docs/maquette/Rendevo-0.7.0-rc1-apercu.html` (les précédentes sont gardées), groupe
+  « Nouveautés de la 0.7.0-rc1 » en tête de « Comment tester ». Elle a été construite avant les corrections de la
+  relecture : elle ne montre pas les coordonnées d'une semaine sans aucun créneau libre ni semaine libre ensuite,
+  l'heure limite réelle dans la note du formulaire, les nouvelles phrases de la page « à confirmer » et de la page du
+  lien d'une demande, la demande qui ne peut plus aboutir, ni le repli de la fenêtre de rappels pendant que « Plus
+  d'actions » est ouvert. Captures avant / après de l'application : `docs/maquette/captures-0.7.0-rc1/` (avec son
+  `README.md`). Tout `docs/maquette/` reste hors de l'archive d'installation (`EXCLUDE` de `scripts/build_release.sh`).
+
 ### Lien avec Outlook : abonnement d'agenda et invitations (version 0.6.0)
 
 Demande du propriétaire : la collectivité a Exchange 2013 sur site ; Rendevo envoie les rendez-vous d'un professeur

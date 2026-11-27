@@ -135,6 +135,20 @@ serveur de démonstration :
 E2E_BASE=http://127.0.0.1:8801 CAL_PAGES='/professeur/1/?semaine=2026-11-30&jour=2026-12-01' node calendrier.cjs
 ```
 
+## Agenda des agents sur une tablette, sans serveur
+
+`agenda-tablette.cjs` vérifie dans Chromium l'agenda des agents en 1280 × 800 et 800 × 1280 au doigt, en 1280 × 900 à
+la souris et au clavier, et en 390 × 844 : barre de l'agenda sur deux lignes, bouton « Plus d'actions » (clavier,
+doigt, sans script), grille à l'écran dès l'arrivée, jours cachés nommés, fenêtre de rappels repliable qui ne couvre ni
+la barre ni la liste « Plus d'actions », ordre des rappels, axe-core, CSP. Il n'a pas de mode « contre un serveur » :
+le test Django `staff/tests/test_agenda_tablette_js.py` rend les pages de l'agenda (heure figée, gestionnaire,
+professeur limité, lecteur) et les réponses de la liste des rappels dans un dossier, puis lance
+`node agenda-tablette.cjs <dossier>`, quand Node, Playwright, axe-core et Chromium sont installés.
+
+```bash
+RESCO_ENV=test RESCO_DB_NAME=resco_test ../.venv/bin/python ../manage.py test staff.tests.test_agenda_tablette_js --parallel 1
+```
+
 ## Rappels des agents : cloche et fenêtre de rappel (version 0.6.2)
 
 `rappels.cjs` vérifie dans Chromium, contre le site de démonstration (comptes de `seed_demo`), la cloche et la fenêtre

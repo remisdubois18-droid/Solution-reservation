@@ -5,8 +5,8 @@
 #
 # À lancer depuis la version DÉJÀ INSTALLÉE (son code a été vérifié quand elle a été installée), jamais
 # depuis la nouvelle archive : un script tiré d'une archive non vérifiée peut mentir.
-#     sudo /opt/resco/current/scripts/verify_release.sh /root/livraisons/0.6.2
-#     sudo resco-verifier-livraison /root/livraisons/0.6.2        (raccourci posé par install.sh)
+#     sudo /opt/resco/current/scripts/verify_release.sh /root/livraisons/0.7.0-rc1
+#     sudo resco-verifier-livraison /root/livraisons/0.7.0-rc1        (raccourci posé par install.sh)
 # Pour une PREMIÈRE installation, il n'y a pas encore de version installée : utilisez les deux commandes
 # de docs/exploitation/signature.md, §5 (ssh-keygen et sha256sum du système).
 #

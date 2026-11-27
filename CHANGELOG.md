@@ -14,6 +14,125 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc1] - 2026-11-27
+
+> **Version candidate pour la recette interne de la DSI**, après l'audit de l'interface, de l'ergonomie et de la
+> sécurité de la 0.6.2 : réservation plus claire pour les familles, agenda utilisable sur une tablette de 10 pouces,
+> coordonnées du conservatoire partout où une famille en a besoin, Django et gunicorn à jour. **Aucune migration de
+> base de données.** Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
+
+### Corrigé
+
+- **Calendrier des familles** (réservation en ligne, version intégrée, « Déplacer » et « Choisir un autre créneau » du
+  lien personnel)
+  - Le jour choisi reste lisible quand le pointeur ou le doigt est dessus (le texte devenait blanc sur blanc). Un
+    jour sans créneau ne change plus d'aspect au survol. Contour des jours plus visible, et barre sous le jour choisi :
+    la couleur n'est plus le seul repère.
+  - La case du jour, la phrase lue par les lecteurs d'écran et la liste des horaires comptent la même chose : « 2
+    créneaux » puis « ★ 1 » sous le jour ; dans la liste, « 2 créneaux libres », puis « 1 créneau déjà réservé,
+    accessible aux élèves qui préparent un examen » (motif réglé par le conservatoire). « Uniquement les créneaux
+    libres » n'est écrit que si c'est vrai pour le jour affiché.
+  - Jour sans créneau libre : « – » dans la case, « Aucun créneau libre ce jour-là » et un lien vers le jour libre le
+    plus proche ; la page s'ouvre sur un jour qui a des créneaux libres.
+  - Semaine sans créneau libre et aucune semaine libre ensuite : la page donne les coordonnées du conservatoire au lieu
+    de s'arrêter là, et ne répète plus « Aucun créneau libre ». Même chose dans le lien personnel quand aucun autre
+    créneau ne peut être proposé.
+  - Créneau « Déjà réservé » : avant de valider, chaque réponse dit ce qu'elle donne (place prise tout de suite, ou
+    attribuée seulement à la confirmation par e-mail, et jusqu'à quelle date).
+- **Formulaire de réservation** : le bouton dit ce qui va se passer. « Confirmer la réservation » quand la réservation
+  est enregistrée tout de suite ; « Recevoir le lien de confirmation » quand la confirmation par e-mail est exigée,
+  avec, juste avant, l'étape à venir et le délai (ou l'heure limite, si le rendez-vous commence avant la fin du délai).
+- **Pages qui suivent l'envoi**
+  - Un e-mail encore en file d'envoi n'est plus annoncé « envoyé » : « Vous allez recevoir un e-mail… » ; « a été
+    envoyé » seulement s'il est parti ; un échec d'envoi est dit, avec quoi faire.
+  - Réservation à confirmer : titre « Votre réservation reste à confirmer », heure limite, « Le créneau vous est réservé
+    jusqu'au … ».
+  - Demande sur un créneau « Déjà réservé » : « Votre demande reste à confirmer », « Ce créneau n'est pas encore à
+    vous », et jusqu'à quand l'élève inscrit peut être remplacé. La page qu'ouvre le lien de l'e-mail dit la même
+    chose. Si l'élève inscrit ne peut plus être remplacé, la page, la page du lien et l'e-mail le disent et proposent
+    tout de suite un autre créneau.
+  - Lien personnel (déplacer, confirmer, choisir un autre créneau) : « Un e-mail de confirmation va vous être envoyé ».
+- **Boutons des pages publiques** : contours des boutons secondaires, des horaires et de « Changer de créneau » assez
+  contrastés ; « Réserver » et « Espace agents » de l'en-tête à 44 px de haut partout ; « Réserver pour un autre
+  élève » et « Choisir un autre professeur » ont la même apparence.
+- **Coordonnées du conservatoire sans impasse** : un seul bloc de contact, avec le téléphone et l'e-mail en liens
+  cliquables (appel, messagerie), sur toutes les pages où une famille doit joindre le conservatoire (accueil sans
+  professeur, semaine sans créneau, réservation refusée en ligne, pages « merci », lien personnel, « À propos »,
+  « Confidentialité », « Accessibilité », page d'erreur) et dans les e-mails. Sans aucune coordonnée renseignée, la
+  phrase dit « adressez-vous directement au conservatoire », jamais un lien vide.
+- **Agenda sur une tablette de 10 pouces** (1280 × 800 et 800 × 1280)
+  - La grille est à l'écran dès l'arrivée : barre de l'agenda sur deux lignes (semaine, « Aujourd'hui », « Nouveau
+    rendez-vous », **« Plus d'actions »** ; puis date, professeur, Semaine / Liste), liste « Ouvertures et fermetures
+    de la semaine » repliée avec son résumé, légende sous la grille.
+  - En portrait, la grille et le choix Semaine / Liste restent ; seul le téléphone montre toujours la liste.
+  - Les jours qui dépassent sont nommés (« Voir samedi et dimanche → »).
+- **Fenêtre de rappels** : elle ne cache plus la barre de l'agenda (hauteur limitée, la liste défile dedans) ; bouton
+  **« Réduire »** qui la replie en petite pastille, gardée repliée d'une page à l'autre jusqu'au rappel suivant ;
+  la liste de la cloche et « Plus d'actions » la replient le temps d'être ouvertes ; Échap la replie et rend le
+  focus ; boutons de 44 px. Les rappels sont rangés par heure de l'élément (comme Outlook), dans la fenêtre, la
+  cloche et « Mes rappels ».
+- En-tête de l'espace agents : il ne déborde plus sur un écran étroit (mot « Rappels » de la cloche caché sous 700 px).
+- Liens de la liste des professeurs dont l'adresse de notification est refusée : cibles agrandies.
+
+### Modifié
+
+- **Accueil** : une seule consigne pour choisir un professeur ; bloc « Bon à savoir » qui commence par « Plusieurs
+  enfants ? Faites une réservation par enfant, avec la même adresse e-mail ».
+- **Numéro de version** : il n'est plus sur la page publique « À propos » ; il est dans le pied de page de toutes les
+  pages de l'espace agents (« Rendevo, version 0.7.0-rc1 »). La mention « droit d'utilisation gratuit » n'apparaît
+  que si la collectivité bénéficiaire est renseignée (`RESCO_LICENSEE_NAME`).
+- « Mon rendez-vous » (lien personnel) donne toujours les coordonnées du conservatoire ; la page d'erreur affiche une
+  phrase même sans coordonnées.
+- **Agenda** : « Afficher les annulations » / « Masquer les annulations » est un lien de « Plus d'actions » (les
+  anciennes adresses restent lues) ; la liste « Professeur » n'apparaît que s'il y a un choix ; « Mes notifications »
+  reste dans le menu de gauche seulement.
+- **Administrateur averti** quand aucun moyen de contact n'est renseigné (Paramètres, tableau de bord) ; domaines
+  autorisés pour les notifications des professeurs mieux expliqués (liste vide = aucune restriction, règle vérifiée à
+  chaque envoi, adresses déjà enregistrées comprises, sans en modifier aucune ; adresses refusées signalées au tableau
+  de bord). Deux nouveaux contrôles dans `manage.py check --deploy --database default` : **`resco.W201`** (aucun
+  moyen de contact) et **`resco.W202`** (aucun domaine autorisé), repris par les vérifications finales de l'assistant
+  d'installation.
+
+### Sécurité
+
+- **Django 5.2.18 → 5.2.19** (3 novembre 2026, dernier correctif de la 5.2 LTS), qui corrige CVE-2026-108147
+  (mémoire épuisable par l'analyse d'un envoi de fichier ; la seule qui concerne Rendevo, bornée par nginx à 1 Mo),
+  CVE-2026-111211, CVE-2026-111362, CVE-2026-114582 (géographie, non utilisée) et CVE-2026-113593 (cache, non
+  utilisé).
+- **gunicorn 23.0.0 → 27.0.1** (12 novembre 2026, seule version entretenue ; aucun avis de sécurité publié après la
+  23.0.0, analyse des requêtes HTTP renforcée). Option **`--no-control-socket`** ajoutée à `resco.service` : sans
+  elle, gunicorn 27 tenterait de créer une interface de pilotage dans le répertoire de `resco` (interdit d'écriture)
+  et écrirait une erreur au journal à chaque démarrage. Des requêtes anormales arrivées jusqu'à gunicorn peuvent
+  recevoir de nouveaux codes (414, 431, 400) ; aucun pour un navigateur normal.
+- **Django 5.2.20 est pré-annoncée pour le 2 décembre 2026** (liste django-announce, 25 novembre : sept failles, dont
+  deux de gravité « haute », sans détail avant la publication). Prévoir une version corrective dès sa sortie (seule
+  la ligne Django change). `pip-audit` ne signalait pas les failles corrigées par la 5.2.19 : suivre aussi les
+  annonces de Django (`docs/exploitation/mise-a-jour.md`, §8).
+- Plus aucune trace du travail interne ni numéro de version sur les pages publiques, et plus de commentaires de
+  travail dans les feuilles de style et scripts servis.
+
+### Supprimé
+
+- Dépendance `packaging` (gunicorn n'en a plus besoin) : 13 roues livrées au lieu de 14.
+- Sur « Composants tiers », la consigne d'emplacement des fichiers de licences (les licences et les mentions
+  obligatoires restent).
+- Dans la barre de l'agenda, la case « Afficher les annulations » et son bouton « Afficher », et le doublon « Mes
+  notifications ».
+
+### Mise à jour
+
+- **Aucune migration**, aucune nouvelle variable, aucun fichier nginx à reporter. Mise à jour habituelle
+  (`deploy/upgrade.sh`).
+- **L'unité `resco.service` change** (`--no-control-socket`) : `upgrade.sh` la réinstalle avec la version (et
+  `systemctl daemon-reload`). Si un complément local redéfinit `ExecStart` (`systemctl cat resco.service`), il faut y
+  ajouter l'option, sinon une ligne d'erreur s'écrit au journal à chaque démarrage (sans autre effet).
+- **Retour arrière vers 0.6.2** par `deploy/rollback.sh`, sans migration à annuler : il remet l'unité de la 0.6.2
+  (gunicorn 23, sans l'option).
+- Après la mise à jour : renseigner le téléphone ou l'e-mail du conservatoire (Administration → Paramètres) avant
+  d'ouvrir le service aux familles, décider des domaines autorisés pour les notifications, puis lancer
+  `sudo resco-manage check --deploy --database default` (seuls `security.W005` et `security.W021` sont attendus,
+  plus `resco.W202` si aucun domaine n'est choisi).
+
 ## [0.6.2] - 2026-11-17
 
 > **Version de confort, décidée par le conservatoire** : les rappels « sautent aux yeux », comme dans Outlook, sur
