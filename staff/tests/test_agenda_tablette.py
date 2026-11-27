@@ -161,6 +161,17 @@ class BarreDeLAgendaTests(AgendaBarBase):
         self.assertNotIn('href="#id_prof"', page)
         self.assertNotIn('id="id_prof"', page)
 
+    def test_liste_des_reservations_garde_le_lien_vers_la_liste_professeur(self):
+        """Liste des réservations d'un lecteur limité à un professeur : la liste « Professeur » y reste affichée ;
+        l'erreur d'une adresse modifiée à la main (ancien signet) mène donc à elle, comme avant."""
+        for user in (self.reader_alice, make_user(Role.PROFESSOR, teacher=self.bruno, all_teachers=False)):
+            with self.subTest(user=user.email):
+                self.login(user)
+                page = self.client.get(reverse("staff:bookings"), {"prof": "999999"}).content.decode()
+                self.assertIn('<select id="id_prof" name="prof">', page)
+                summary = between(page, 'id="error-summary"', "</ul>")
+                self.assertIn('<a href="#id_prof">Professeur&nbsp;: Ce professeur n&#x27;est pas disponible.</a>', summary)
+
     def test_controle_serveur_inchange(self):
         """Les liens ne sont qu'un raccourci : les pages visées refusent toujours ce que l'agent ne peut pas faire."""
         self.login(self.reader)

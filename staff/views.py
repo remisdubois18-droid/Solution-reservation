@@ -303,7 +303,8 @@ def agenda(request):
 
 def agenda_errors(form, teachers):
     """Résumé des erreurs des filtres de l'agenda. Un seul agenda visible : la liste « Professeur » n'est pas
-    affichée (rien à choisir), l'erreur sur ce champ (adresse modifiée à la main) est donc dite sans lien vers lui."""
+    affichée (rien à choisir), l'erreur sur ce champ (adresse modifiée à la main) est donc dite sans lien vers lui.
+    Réservé à l'agenda : la liste des réservations affiche toujours cette liste (form.error_list)."""
     entries = form.error_list()
     if len(teachers) > 1:
         return entries
@@ -485,7 +486,9 @@ def bookings(request):
     context = {
         "nav_section": "bookings",
         "form": form,
-        "error_list": agenda_errors(form, teachers),
+        # La liste « Professeur » est toujours affichée ici (même avec un seul professeur) : chaque erreur mène à son
+        # champ, contrairement à l'agenda (agenda_errors).
+        "error_list": form.error_list(),
         "teachers": teachers,
         "selected_teacher": int(cleaned["prof"]) if cleaned.get("prof") else None,
         "page": page,
