@@ -3,7 +3,10 @@ Créneaux d'une journée (page des disponibilités, déplacement et nouveau cré
 Variables : shown (core.services.priority.slot_groups : « free », « replaceable », titres « free_label » et
 « reserved_label », « reserved_condition », « priority_reason »), chaque élément étant {"slot", "url", "audience"} ;
 slot_day (facultatif) : jour lu par les lecteurs d'écran après l'horaire ; next_free (facultatif) : {"url", "text"},
-jour de la semaine qui a des créneaux libres, proposé quand ce jour-là n'en a pas.
+jour de la semaine qui a des créneaux libres, proposé quand ce jour-là n'en a pas ; à défaut (rien à proposer à un élève
+qui n'est pas prioritaire), les coordonnées du conservatoire, après `contact_lead` (« Pour déplacer ce rendez-vous »…) ;
+week_notice (facultatif, page des disponibilités) : la page vient de dire « Aucun créneau libre cette semaine », avec
+la semaine libre suivante ou les coordonnées : la liste ne le redit pas pour le jour.
 Un seul groupe (tout est libre) : pas de titre, le nombre est dans la pastille de la page. Deux groupes : « 2 créneaux
 libres » puis « 1 créneau déjà réservé, accessible aux élèves qui préparent un examen », mêmes mots que la case du jour.
 Aucun créneau libre, seulement des créneaux « Déjà réservé » : la page le dit d'abord, et propose un jour libre.
@@ -13,10 +16,14 @@ réservé porte « Déjà réservé » (bordure en tirets et motif).
 {% if shown.replaceable %}
   {% if shown.free %}
     <h4 class="slot-group-title">{{ shown.free_label|capfirst_fr }}</h4>
-  {% else %}
+  {% elif not week_notice %}
     <div class="slot-group-empty">
       <h4 class="slot-group-title">Aucun créneau libre ce jour-là</h4>
-      {% if next_free %}<p><a href="{{ next_free.url }}">{{ next_free.text }}</a></p>{% endif %}
+      {% if next_free %}
+        <p><a href="{{ next_free.url }}">{{ next_free.text }}</a></p>
+      {% else %}
+        {% include "resco/_contact.html" with contact_lead=contact_lead|default:"Pour organiser votre rendez-vous" %}
+      {% endif %}
     </div>
   {% endif %}
 {% endif %}

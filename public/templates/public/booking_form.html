@@ -146,9 +146,9 @@
             {% if slot.priority %}<span>Créneau prioritaire&nbsp;: répondez à la question ci-dessus</span>{% endif %}
           </section>
           {% if email_step %}
-            {% comment %}Confirmation par e-mail exigée : dit AVANT l'envoi ce qui se passera, et en combien de temps (SiteSettings.confirmation_minutes). Le bouton annonce l'e-mail, pas une réservation déjà confirmée.{% endcomment %}
+            {% comment %}Confirmation par e-mail exigée : dit AVANT l'envoi ce qui se passera, et en combien de temps (SiteSettings.confirmation_minutes), ou jusqu'à quand si le rendez-vous commence avant la fin de ce délai (confirmation_until). Le bouton annonce l'e-mail, pas une réservation déjà confirmée.{% endcomment %}
             <div class="inline-notice email-step-note" id="email-step-note">
-              {% icon "mail" %}<p><strong>Encore une étape après ce formulaire.</strong> Vous recevrez à l'adresse indiquée un e-mail avec un lien. La réservation ne sera définitive qu'une fois confirmée depuis ce lien, dans un délai de {{ confirmation_delay }}&nbsp;; sans confirmation, elle est annulée.</p>
+              {% icon "mail" %}<p><strong>Encore une étape après ce formulaire.</strong> Vous recevrez à l'adresse indiquée un e-mail avec un lien. La réservation ne sera définitive qu'une fois confirmée depuis ce lien, {% if confirmation_until %}avant le {{ confirmation_until|local_day }} à {{ confirmation_until|local_time }}{% else %}dans un délai de {{ confirmation_delay }}{% endif %}&nbsp;; sans confirmation, elle est annulée.</p>
             </div>
           {% endif %}
           <p class="subtle small" data-antirobot-status role="status"></p>

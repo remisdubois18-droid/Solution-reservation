@@ -1,5 +1,5 @@
 {% extends "personal/base.html" %}
-{% block title %}{% if state == "pending" %}Confirmer ma réservation{% elif was_claim %}Demande non confirmée{% else %}Réservation non confirmée{% endif %}{% endblock %}
+{% block title %}{% if state == "pending" and claim_lost %}Créneau plus disponible{% elif state == "pending" %}Confirmer ma réservation{% elif was_claim %}Demande non confirmée{% else %}Réservation non confirmée{% endif %}{% endblock %}
 {% block content %}
 {% comment %}
 Réservation en ligne soumise à la confirmation par e-mail et pas (ou plus) confirmable
@@ -11,12 +11,18 @@ rendez-vous » au lieu de « Réserver de nouveau » ou d'un autre créneau.
 Demande prioritaire (`is_claim` en attente, `was_claim` ensuite) : elle n'occupe pas le créneau, toujours réservé par
 un élève « Non » ; la page ne dit donc jamais que le créneau est « libéré ». `rebook_replaces` : le même créneau est
 encore « Déjà réservé », le réserver de nouveau prend la place de cet élève (la page le dit avant le bouton).
+Demande qui ne peut plus aboutir (`claim_lost`, core.services.availability.claim_prospect) : la confirmer l'annulerait
+(booking.confirm_claim, CLAIM_FAILED) puis la page proposerait un autre créneau sans rien ressaisir ; le même formulaire
+reste, son bouton dit ce qu'il donne (« Choisir un autre créneau »).
 {% endcomment %}
 <div class="page personal-layout">
   <div class="page-heading">
     <div>
       <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
-      {% if state == "pending" %}
+      {% if state == "pending" and claim_lost %}
+        <h1>Ce créneau n'est plus disponible</h1>
+        <p>Votre demande sur ce créneau prioritaire ne peut plus aboutir. Choisissez un autre créneau&nbsp;: vos informations sont déjà enregistrées.</p>
+      {% elif state == "pending" %}
         <h1>Confirmer ma réservation</h1>
         <p>Dernière étape&nbsp;: confirmez la réservation pour qu'elle soit définitive.</p>
       {% elif was_claim %}
@@ -33,31 +39,41 @@ encore « Déjà réservé », le réserver de nouveau prend la place de cet él
         <div class="overline">Référence {{ summary.reference }}</div>
         <h2 id="student-title">{{ summary.student_name }}</h2>
       </div>
-      <span class="status-badge {% if state == 'pending' %}pending{% else %}cancelled{% endif %}"><span class="sr-only">Statut&nbsp;: </span>{% if state == "pending" %}À confirmer{% else %}Annulée{% endif %}</span>
+      <span class="status-badge {% if state == 'pending' and not claim_lost %}pending{% else %}cancelled{% endif %}"><span class="sr-only">Statut&nbsp;: </span>{% if state == "pending" and claim_lost %}Non aboutie{% elif state == "pending" %}À confirmer{% else %}Annulée{% endif %}</span>
     </div>
     {% if state == "pending" %}
       <div class="personal-content">
-        {% if is_claim %}
+        {% if is_claim and claim_lost %}
           <div class="inline-warning" role="note">
-            Ce créneau prioritaire est déjà réservé pour un élève qui n'est pas concerné. Votre réservation prendra sa place au moment où vous la confirmerez, si c'est encore possible&nbsp;; sinon, cette page vous proposera d'autres créneaux.
+            Ce créneau ne peut plus vous être attribué{% if claim_closed_at %}&nbsp;: l'élève déjà inscrit pouvait être remplacé jusqu'au {{ claim_closed_at|local_day }} à {{ claim_closed_at|local_time }}{% endif %}. Rien n'est réservé&nbsp;: votre demande sera annulée.
+          </div>
+        {% elif is_claim %}
+          <div class="inline-warning" role="note">
+            Ce créneau n'est pas encore à vous&nbsp;: il reste réservé pour un élève qui n'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé{% if claim_until %} (possible jusqu'au {{ claim_until|local_day }} à {{ claim_until|local_time }}){% endif %}&nbsp;; sinon, cette page vous proposera d'autres créneaux.
             Confirmez avant le <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>&nbsp;: sans confirmation, la demande sera annulée.
           </div>
         {% else %}
           <div class="inline-warning" role="note">
             Ce créneau vous est réservé jusqu'au <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>.
-            Sans confirmation avant cette heure, la réservation sera annulée et le créneau proposé à d'autres familles.
+            Sans confirmation avant cette heure, la réservation sera annulée{% if deadline_before_start %} et le créneau proposé à d'autres familles{% endif %}.
           </div>
         {% endif %}
       </div>
       <form class="personal-actions confirm-first" method="post" action="{% url 'personal:confirm' %}">
         {% csrf_token %}
         <input type="hidden" name="reference" value="{{ summary.reference }}">
-        <button type="submit" class="button">{% icon "check" %} Confirmer ma réservation</button>
+        {% if claim_lost %}
+          <button type="submit" class="button">{% icon "calendar" %} Choisir un autre créneau</button>
+        {% else %}
+          <button type="submit" class="button">{% icon "check" %} Confirmer ma réservation</button>
+        {% endif %}
       </form>
       <div class="personal-content">
         {% include "personal/_summary.html" %}
         <hr class="summary-divider">
-        {% if is_claim %}
+        {% if is_claim and claim_lost %}
+          <p class="subtle">Vous ne souhaitez pas d'autre créneau, ou vous n'êtes pas à l'origine de cette demande&nbsp;? Annulez-la, ou ne faites rien&nbsp;: elle sera annulée automatiquement à l'échéance.</p>
+        {% elif is_claim %}
           <p class="subtle">Vous vous êtes trompé de créneau, ou vous n'êtes pas à l'origine de cette demande&nbsp;? Annulez-la&nbsp;: rien n'est réservé tant que vous n'avez pas confirmé. Sans rien faire, elle sera annulée automatiquement à l'échéance.</p>
         {% else %}
           <p class="subtle">Vous vous êtes trompé de créneau, ou vous n'êtes pas à l'origine de cette réservation&nbsp;? Annulez-la&nbsp;: le créneau est libéré tout de suite. Sans rien faire, elle sera annulée automatiquement à l'échéance.</p>

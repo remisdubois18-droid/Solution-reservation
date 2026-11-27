@@ -98,7 +98,7 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
 
     <h3 id="creneaux" tabindex="-1" class="slots-title">{{ selected_day|local_day|capfirst_fr }}</h3>
     {% if has_slots %}
-      <div class="slot-list">{% include "public/_slot_list.html" with slot_day=selected_day %}</div>
+      <div class="slot-list">{% include "public/_slot_list.html" with slot_day=selected_day contact_lead="Pour organiser un autre rendez-vous" %}</div>
     {% else %}
       <div class="empty-state">
         <div class="empty-icon">{% icon "calendar" %}</div>

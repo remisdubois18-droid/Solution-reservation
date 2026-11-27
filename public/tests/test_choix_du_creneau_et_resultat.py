@@ -21,7 +21,7 @@ from unittest import mock
 
 from core import timeutils
 from core.models import AvailabilityException, Booking, OutboundEmail
-from core.services import priority
+from core.services import confirmation, priority
 from core.services.booking import StudentInput, create_booking
 from core.tests.factories import make_teacher
 from public import views as public_views
@@ -33,6 +33,13 @@ def text_of(response):
     html = response.content.decode("utf-8")
     html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.S)
     return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html))).replace(" ", " ").strip()
+
+
+def text_of_fragment(html, start, end):
+    """Texte d'un morceau de page, de `start` à la première occurrence de `end` qui suit."""
+    begin = html.index(start)
+    fragment = html[begin : html.index(end, begin)]
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", fragment))).replace(" ", " ").strip()
 
 
 def day_sentences(response):
@@ -186,9 +193,50 @@ class DayGroupsTests(FrozenTimeMixin, PublicTestCase):
         self.assertIn(f"Voir la semaine du {label}", text)
         self.assertIn("1 créneau déjà réservé, accessible aux élèves qui préparent un examen", text)
 
+    def test_semaine_sans_creneau_libre_ni_semaine_libre_apres_donne_le_contact(self):
+        """Seulement des créneaux « Déjà réservé », et plus aucun créneau libre jusqu'à la fin des réservations : la
+        page donne les coordonnées du conservatoire (comme une semaine sans aucun créneau) et ne redit pas « Aucun
+        créneau libre » juste après l'avoir dit pour la semaine."""
+        self.site.contact_phone = "04 70 00 00 00"
+        self.site.contact_email = "accueil@conservatoire.invalid"
+        self.site.save()
+        teacher = make_teacher("Nina Lambert", duration=30, windows=())
+        self.open_priority(self.prio, self.prio + dt.timedelta(minutes=30), teacher=teacher)
+        self.book_no(self.prio, "non@example.invalid", teacher=teacher)
+        response = self.page(teacher=teacher)
+        self.assertIsNone(response.context["next_week"])
+        html, text = response.content.decode(), text_of(response)
+        notice = text_of_fragment(html, 'class="inline-notice week-full-notice"', "</div>\n")
+        self.assertIn("Aucun créneau libre cette semaine.", notice)
+        self.assertIn("Pour organiser votre rendez-vous, contactez le conservatoire : Téléphone : 04 70 00 00 00", text)
+        self.assertIn('href="tel:0470000000"', html)
+        self.assertIn('href="mailto:accueil@conservatoire.invalid"', html)
+        self.assertEqual(text.count("Aucun créneau libre"), 1, text)
+        self.assertNotIn("slot-group-empty", html)
+        self.assertIn("1 créneau déjà réservé, accessible aux élèves qui préparent un examen", text)
+        # Sans aucune coordonnée renseignée : la phrase qui ne promet rien, jamais de lien vide.
+        self.site.contact_phone = self.site.contact_email = ""
+        self.site.save()
+        text = text_of(self.page(teacher=teacher))
+        self.assertIn("Pour organiser votre rendez-vous, adressez-vous directement au conservatoire.", text)
+
     def test_semaine_sans_aucun_creneau_garde_le_raccourci(self):
-        response = self.page(week=self.tuesday + dt.timedelta(days=7 * 3), teacher=make_teacher("Sans", windows=()))
-        self.assertIn("Aucun créneau disponible cette semaine", text_of(response))
+        """Semaine sans aucun créneau (ni libre, ni « Déjà réservé ») : raccourci vers la prochaine semaine libre."""
+        teacher = make_teacher("Sans Horaire", windows=())
+        later = self.tuesday + dt.timedelta(days=7 * 5)
+        AvailabilityException.objects.create(
+            teacher=teacher, kind="open", starts_at=later.replace(hour=9), ends_at=later.replace(hour=10)
+        )
+        response = self.page(week=self.tuesday + dt.timedelta(days=7 * 3), teacher=teacher)
+        text = text_of(response)
+        self.assertIn("Aucun créneau disponible cette semaine", text)
+        monday = timeutils.monday_of(later.date())
+        self.assertEqual(response.context["next_week"]["url"].split("semaine=")[1], monday.isoformat())
+        label = response.context["next_week"]["label"]
+        self.assertIn(f"Le prochain créneau libre avec Sans Horaire se trouve la semaine du {label}.", text)
+        self.assertIn(f"Voir la semaine du {label}", text)
+        self.assertNotIn("contactez le conservatoire", text)
+        self.assertNotIn("adressez-vous directement au conservatoire", text)
 
     # --- Motif réglé par le conservatoire ---------------------------------------------------------------------------
 
@@ -354,6 +402,48 @@ class ButtonAndResultTests(FrozenTimeMixin, PublicTestCase):
         self.assertIn("cliquez sur « Confirmer ma réservation » avant le", body)
         self.assertIn(timeutils.format_time(deadline), body)
 
+    def test_delai_annonce_plafonne_au_debut_du_rendez_vous(self):
+        """Créneau de 14 h, formulaire ouvert à 13 h 40, délai réglé de 30 minutes : l'échéance réelle est le début du
+        rendez-vous (core.services.confirmation.deadline_for). Le formulaire l'annonce, comme la page suivante."""
+        self.require_confirmation(minutes=30)
+        moment = self.slot().replace(hour=13, minute=40)
+        start = f"{timeutils.format_day(self.slot().date())} à 14:00"
+        with mock.patch.object(timeutils, "now", return_value=moment):
+            text = text_of(self.client.get(self.booking_url(self.slot())))
+            self.assertIn(
+                f"La réservation ne sera définitive qu'une fois confirmée depuis ce lien, avant le {start} ; sans "
+                "confirmation, elle est annulée.",
+                text,
+            )
+            self.assertNotIn("dans un délai de 30 minutes", text)
+            page = text_of(self.result_page(self.post_booking()))
+        self.assertEqual(Booking.objects.get().confirm_by, self.slot())
+        self.assertIn(f"Confirmez avant le {start} : sans confirmation, la réservation sera annulée.", page)
+        # Le créneau commence à l'échéance : il n'est plus proposé à personne ensuite (page et e-mail).
+        self.assertIn(f"Le créneau vous est réservé jusqu'au {start}.", page)
+        self.assertNotIn("d'autres familles", page)
+        body = OutboundEmail.objects.get(kind="family_confirm_request").body_text
+        self.assertIn(f"avant le {start} :", body)
+        self.assertIn("Sans confirmation dans ce délai, la réservation est annulée.\n", body)
+        self.assertNotIn("d'autres familles", body)
+        # Créneau qui commence après la fin du délai réglé (15 h) : le délai reste annoncé tel quel.
+        with mock.patch.object(timeutils, "now", return_value=moment):
+            text = text_of(self.client.get(self.booking_url(self.slot(15))))
+        self.assertIn("confirmée depuis ce lien, dans un délai de 30 minutes ; sans confirmation, elle est annulée.", text)
+
+    def test_page_a_confirmer_dit_jusqu_a_quand_le_creneau_est_reserve(self):
+        """La note qui suit les étapes donne elle-même l'heure (« cette heure » ne renvoyait à rien de proche) et ne
+        répète pas l'annulation déjà annoncée en tête de page."""
+        self.require_confirmation()
+        page = text_of(self.result_page(self.post_booking()))
+        deadline = Booking.objects.get().confirm_by
+        label = f"{timeutils.format_day(timeutils.to_local(deadline).date())} à {timeutils.format_time(deadline)}"
+        self.assertIn(
+            f"Le créneau vous est réservé jusqu'au {label} ; ensuite, il est proposé à d'autres familles.", page
+        )
+        self.assertNotIn("Jusqu'à cette heure", page)
+        self.assertEqual(page.lower().count("sans confirmation, la réservation"), 1, page)
+
     def test_nouvel_envoi_annonce_a_venir(self):
         self.require_confirmation()
         self.assertEqual(public_views.EMAIL_QUEUED, "queued")
@@ -432,6 +522,50 @@ class PriorityClaimTests(FrozenTimeMixin, PublicTestCase):
             f"{timeutils.format_time(until)})",
             text,
         )
+
+    def test_demande_rouverte_apres_la_date_limite_de_remplacement(self):
+        """Demande faite 10 minutes avant la date limite de remplacement, échéance de confirmation à 1 heure. Rouverte
+        20 minutes plus tard (échéance pas encore atteinte), la page ne présente plus la place comme possible : la
+        confirmer annulerait la demande (core.services.booking.confirm_claim, CLAIM_FAILED). Elle le dit et propose
+        tout de suite un autre créneau ; un nouvel envoi de l'e-mail dit la même chose. Rien n'est changé à la
+        demande elle-même."""
+        self.site.confirmation_minutes = 60
+        self.site.save()
+        until = self.prio - dt.timedelta(hours=48)
+        label = f"{timeutils.format_day(timeutils.to_local(until).date())} à {timeutils.format_time(until)}"
+        with mock.patch.object(timeutils, "now", return_value=until - dt.timedelta(minutes=10)):
+            response = self.post_booking(self.prio, priority_answer="yes", email="oui@example.invalid")
+        location = response["Location"]
+        claim = Booking.objects.get(email="oui@example.invalid")
+        first = OutboundEmail.objects.get(kind="family_confirm_request", booking=claim).body_text
+        self.assertIn(f"si cet élève peut encore être remplacé (possible jusqu'au {label})", first)
+        later = until + dt.timedelta(minutes=10)
+        self.assertLess(later, claim.confirm_by)
+        with mock.patch.object(timeutils, "now", return_value=later):
+            page = self.client.get(location)
+            self.assertTrue(confirmation.resend_request(booking_id=claim.pk, now=later))
+        text, html = text_of(page), page.content.decode()
+        self.assertIn("Votre demande ne peut plus aboutir", text)
+        lost = f"Ce créneau ne peut plus vous être attribué : l'élève déjà inscrit pouvait être remplacé jusqu'au {label}."
+        self.assertIn(lost, text)
+        self.assertIn("Votre demande sera annulée automatiquement : vous n'avez rien à confirmer.", text)
+        for wrong in ("Il vous sera attribué", "Confirmez avant", "Vérifiez votre boîte e-mail", "Renvoyer l'e-mail"):
+            self.assertNotIn(wrong, text)
+        # Un autre créneau tout de suite : les disponibilités du professeur, informations de l'élève reprises.
+        self.assertRegex(
+            html,
+            rf'<a class="button" href="[^"]*/professeur/{self.teacher.pk}/"[^>]*data-prefill-last-name="Dupont"[^>]*>'
+            r"Choisir un autre créneau</a>",
+        )
+        claim.refresh_from_db()
+        self.assertEqual(claim.status, Booking.Status.CLAIM)
+        email = OutboundEmail.objects.filter(kind="family_confirm_request", booking=claim).latest("pk")
+        self.assertTrue(email.subject.startswith("Créneau plus disponible : votre demande du "), email.subject)
+        body = email.body_text
+        self.assertIn(lost, body)
+        self.assertIn("Pour choisir un autre créneau sans rien ressaisir, ouvrez ce lien", body)
+        self.assertNotIn("Confirmer ma réservation", body)
+        self.assertNotIn("Il vous sera attribué", body)
 
     def test_sans_confirmation_exigee_oui_prend_la_place_tout_de_suite(self):
         self.site.require_email_confirmation = False

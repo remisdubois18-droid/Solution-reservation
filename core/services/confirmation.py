@@ -39,7 +39,7 @@ from django.db.models.functions import Least
 
 from core import security, timeutils
 from core.models import Booking, BookingEvent, OutboundEmail
-from core.services import mail, priority, tokens
+from core.services import availability, mail, priority, tokens
 from core.services.booking_common import Actor, lock_booking, queue_family_email, record_event
 
 logger = logging.getLogger("resco.notifications")
@@ -102,11 +102,25 @@ def queue_request(booking, key_suffix):
     if token is None:
         return None
     deadline = booking.confirm_by
+    claim = {}
+    if booking.status == Booking.Status.CLAIM:
+        # Demande prioritaire : ce que donnerait sa confirmation au moment où l'e-mail est préparé (nouvel envoi,
+        # adresse corrigée), comme sur les pages de la famille (availability.claim_prospect).
+        prospect = availability.claim_prospect(booking, timeutils.now())
+        label = priority.deadline_text(prospect.until) if prospect.until is not None else ""
+        claim = {
+            "claim_lost": prospect.lost,
+            "claim_until": "" if prospect.lost else label,
+            "claim_closed": label if prospect.lost else "",
+        }
     context = mail.booking_context(
         booking,
         link=tokens.link_url(token),
         deadline_day=timeutils.format_day(timeutils.to_local(deadline).date()),
         deadline_time=timeutils.format_time(deadline),
+        # Après une échéance qui tombe au début du rendez-vous (deadline_for), le créneau n'est plus proposé à personne.
+        deadline_before_start=deadline < booking.starts_at,
+        **claim,
     )
     key = f"{REQUEST_KIND}:{booking.pk}:{key_suffix}"
     email = mail.enqueue(REQUEST_KIND, booking.email, context, key, booking=booking)

@@ -129,6 +129,15 @@ def unconfirmed_home(request, link):
     rebooked = rebookings_of(booking).first() if state == confirmation.EXPIRED else None
     rebooked_active = rebooked is not None and rebooked.status != Booking.Status.CANCELLED
     slot = rebook_slot(booking, now) if state == confirmation.EXPIRED and not rebooked_active else None
+    # Demande prioritaire à confirmer : ce que donnerait la confirmation maintenant (booking.confirm_claim), comme sur
+    # la page « Votre demande reste à confirmer » et dans l'e-mail. Plus possible : le bouton du formulaire de
+    # confirmation devient « Choisir un autre créneau » (la confirmation annule alors la demande, puis la page propose
+    # un autre créneau sans rien ressaisir).
+    prospect = (
+        availability.claim_prospect(booking, now)
+        if booking.status == Booking.Status.CLAIM and state == Booking.Status.PENDING
+        else availability.ClaimProspect(True)
+    )
     context = {
         "summary": display.booking_summary(booking, now),
         "state": state,
@@ -136,7 +145,12 @@ def unconfirmed_home(request, link):
         "is_claim": booking.status == Booking.Status.CLAIM,
         # … ou demande prioritaire expirée : elle n'a jamais occupé le créneau, qui n'a donc pas été « libéré ».
         "was_claim": priority.was_claim(booking),
+        "claim_until": prospect.until if prospect.possible else None,
+        "claim_lost": prospect.lost,
+        "claim_closed_at": prospect.until if prospect.lost else None,
         "deadline": booking.confirm_by,
+        # Après une échéance qui tombe au début du rendez-vous (deadline_for), le créneau n'est plus proposé à personne.
+        "deadline_before_start": booking.confirm_by is not None and booking.confirm_by < booking.starts_at,
         "can_cancel": family_can_cancel_pending(booking, now),
         "rebooked": rebooked,
         "rebooked_active": rebooked_active,

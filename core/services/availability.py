@@ -376,6 +376,46 @@ def find_slot(teacher, starts_at, *, duration=None, **kwargs):
 
 
 @dataclass(frozen=True)
+class ClaimProspect:
+    """Ce que donnerait, À CET INSTANT, la confirmation d'une demande prioritaire (statut « claim »).
+
+    Même calcul que core.services.booking.confirm_claim, sans rien écrire : les pages et l'e-mail de la demande disent
+    ce qui se passerait vraiment.
+    - `possible` : la place serait attribuée (rendez-vous « Non » encore remplaçable, ou créneau redevenu libre) ;
+      `until` : dernier instant où l'élève inscrit peut être remplacé (Slot.replace_until), s'il tombe AVANT
+      l'échéance de confirmation (sinon l'échéance arrive la première, rien de plus à dire), None sinon.
+    - impossible : confirmer annulerait la demande (CLAIM_FAILED) et la page du lien personnel proposerait un autre
+      créneau, sans rien ressaisir ; `until` : la date limite de remplacement, déjà passée, si c'est la raison (None
+      pour une autre raison : autre élève prioritaire arrivé avant, réponse corrigée en « Oui », fermeture…).
+    """
+
+    possible: bool
+    until: dt.datetime | None = None
+
+    @property
+    def lost(self):
+        return not self.possible
+
+
+def claim_prospect(claim, now):
+    """ClaimProspect d'une demande prioritaire à confirmer (claim.confirm_by renseigné)."""
+    slot = find_slot(
+        claim.teacher,
+        claim.starts_at,
+        duration=claim.duration,
+        now=now,
+        enforce_horizon=False,
+        include_replaceable=True,
+    )
+    if slot is not None:
+        until = slot.replace_until
+        return ClaimProspect(True, until if until is not None and until < claim.confirm_by else None)
+    opening = priority.opening_for(claim.teacher_id, claim.starts_at)
+    deadline = priority.replace_deadline(claim.starts_at, opening.replace_hours) if opening is not None else None
+    return ClaimProspect(False, deadline if deadline is not None and now >= deadline else None)
+
+
+@dataclass(frozen=True)
 class ReopenObstacles:
     """Ce qui occupera encore [début, fin) une fois une fermeture rouverte (reopen_obstacles).
 

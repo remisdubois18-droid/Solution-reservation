@@ -71,11 +71,15 @@
             {% comment %}Un seul groupe : le nombre de créneaux libres est dans la pastille. Deux groupes : chacun a son titre avec son nombre.{% endcomment %}
             <span class="duration-pill">{% if not shown.replaceable %}{{ shown.free_label|capfirst_fr }} · {% endif %}{{ duration }} min</span>
           </div>
-          {% if not week_has_free %}
-            {% comment %}Plus aucun créneau libre cette semaine, seulement des créneaux « Déjà réservé » : le raccourci vers la prochaine semaine qui a des créneaux libres reste proposé.{% endcomment %}
+          {% if week_notice %}
+            {% comment %}Plus aucun créneau libre cette semaine, seulement des créneaux « Déjà réservé » : le raccourci vers la prochaine semaine qui a des créneaux libres reste proposé ; s'il n'y en a plus jusqu'à la fin des réservations, les coordonnées du conservatoire (comme une semaine sans aucun créneau). La liste des horaires ne redit pas « Aucun créneau libre ».{% endcomment %}
             <div class="inline-notice week-full-notice">
               <p><strong>Aucun créneau libre cette semaine.</strong>{% if next_week %} Le prochain créneau libre avec {{ teacher.display_name }} se trouve la semaine du {{ next_week.label }}.{% endif %}</p>
-              {% if next_week %}<a class="button secondary" href="{{ next_week.url }}">Voir la semaine du {{ next_week.label }} {% icon "right" %}</a>{% endif %}
+              {% if next_week %}
+                <a class="button secondary" href="{{ next_week.url }}">Voir la semaine du {{ next_week.label }} {% icon "right" %}</a>
+              {% else %}
+                {% include "resco/_contact.html" with contact_lead="Pour organiser votre rendez-vous" %}
+              {% endif %}
             </div>
           {% endif %}
           {% include "public/_slot_list.html" %}

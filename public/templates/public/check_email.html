@@ -1,12 +1,15 @@
 {% extends "public/base_public.html" %}
 {% load public_extras %}
-{% block title %}{% if overdue %}Délai de confirmation dépassé{% elif booking.status == "claim" %}Demande à confirmer{% else %}Réservation à confirmer{% endif %}{% endblock %}
+{% block title %}{% if overdue %}Délai de confirmation dépassé{% elif claim_lost %}Créneau plus disponible{% elif booking.status == "claim" %}Demande à confirmer{% else %}Réservation à confirmer{% endif %}{% endblock %}
 {% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block content %}
 {% comment %}
 Réservation en ligne en attente de confirmation par e-mail (core/services/confirmation.py). Le créneau est déjà
 bloqué ; la famille doit cliquer sur le lien reçu avant l'échéance. Échéance passée (overdue) : la page le dit dès
-son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CSP).
+son titre et propose de réserver de nouveau. Demande prioritaire qui ne peut plus aboutir (claim_lost : date limite de
+remplacement passée, autre élève prioritaire arrivé avant…) : la confirmer l'annulerait (booking.confirm_claim) ; la page
+le dit et propose tout de suite un autre créneau, sans le mode d'emploi de la confirmation
+(core.services.availability.claim_prospect). Aucun style ni script en ligne (CSP).
 {% endcomment %}
 <div class="page">
   {% include "public/_steps.html" %}
@@ -29,6 +32,29 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
         </div>
         <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
         <h2 class="sr-only">Récapitulatif de la réservation annulée</h2>
+        <dl class="summary-list">
+          <div><dt>Élève</dt><dd>{{ booking.student_name }}</dd></div>
+          <div><dt>Professeur</dt><dd>{{ teacher.display_name }}</dd></div>
+          <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
+          <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
+        </dl>
+        {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
+      </div>
+    {% elif claim_lost %}
+      <div class="success-banner pending-banner">
+        <div class="success-icon" aria-hidden="true">{% icon "info" %}</div>
+        <h1 id="check-title">Votre demande ne peut plus aboutir</h1>
+        <p>Ce créneau ne peut plus vous être attribué{% if claim_closed_at %}&nbsp;: l'élève déjà inscrit pouvait être remplacé jusqu'au {{ claim_closed_at|local_day }} à {{ claim_closed_at|local_time }}{% endif %}.</p>
+        <p>Votre demande sera annulée automatiquement&nbsp;: vous n'avez rien à confirmer.</p>
+      </div>
+      <div class="success-body">
+        <p>Choisissez un autre créneau&nbsp;: les informations de l'élève seront déjà remplies.</p>
+        <div class="button-row">
+          <a class="button" href="{{ new_booking_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}">Choisir un autre créneau</a>
+          {% if multiple_teachers %}<a class="button secondary" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
+        </div>
+        <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
+        <h2 class="sr-only">Récapitulatif de la demande</h2>
         <dl class="summary-list">
           <div><dt>Élève</dt><dd>{{ booking.student_name }}</dd></div>
           <div><dt>Professeur</dt><dd>{{ teacher.display_name }}</dd></div>
@@ -71,8 +97,9 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
             Ce créneau n'est pas encore à vous&nbsp;: il reste réservé pour un élève qui n'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé{% if claim_until %} (possible jusqu'au {{ claim_until|local_day }} à {{ claim_until|local_time }}){% endif %}&nbsp;; sinon, la page de confirmation vous proposera d'autres créneaux.
           </div>
         {% else %}
+          {% comment %}À l'échéance, la réservation non confirmée est annulée (core.services.confirmation) : le créneau est de nouveau proposé, sauf si l'échéance est le début du rendez-vous (deadline_before_start faux).{% endcomment %}
           <div class="inline-warning" role="note">
-            Jusqu'à cette heure, le créneau vous est réservé. Sans confirmation, la réservation est annulée et le créneau est proposé à d'autres familles.
+            Le créneau vous est réservé jusqu'au {{ deadline|local_day }} à {{ deadline|local_time }}{% if deadline_before_start %}&nbsp;; ensuite, il est proposé à d'autres familles{% endif %}.
           </div>
         {% endif %}
         <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>

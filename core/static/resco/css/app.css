@@ -3481,6 +3481,11 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 .week-full-notice p {
   margin:0;
 }
+/* Plus aucune semaine libre à proposer : les coordonnées du conservatoire, sur leur propre ligne. */
+.week-full-notice .contact-block {
+  flex-basis:100%;
+  margin:0;
+}
 /* Rappels de l'espace agents : cloche de l'en-tête, liste du jour et fenêtre de rappel en bas à droite, comme dans
    Outlook. La fenêtre ne recouvre pas la page entière et ne prend pas le focus. */
 .reminder-menu {

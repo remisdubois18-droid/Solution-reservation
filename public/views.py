@@ -27,7 +27,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 from core import antirobot, security, timeutils
 from core.models import Booking, OutboundEmail, SiteSettings, Teacher
 from core.services import availability as availability_service
-from core.services import priority
+from core.services import confirmation, priority
 from core.services.booking import (
     AddressBlocked,
     BookingError,
@@ -402,6 +402,9 @@ def availability(request, teacher_id):
         next_free=next_free,
         week_has_slots=any(counts.values()),
         week_has_free=week_has_free,
+        # Seulement des créneaux « Déjà réservé » cette semaine : la page le dit une fois, pour la semaine (prochaine
+        # semaine libre, ou coordonnées du conservatoire s'il n'y en a plus), pas de nouveau pour le jour.
+        week_notice=any(counts.values()) and not week_has_free,
         # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine, avec le motif réglé.
         week_has_replaceable=any(day["replaceable"] for day in days),
         week_audience=priority.audience_of(slot for day in week_days for slot in shown_by_day[day]),
@@ -458,6 +461,14 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
 
     form.link_errors_to_fields()
     button = submit_label(site_settings)
+    # Confirmation par e-mail exigée : l'échéance ne dépasse jamais le début du rendez-vous (deadline_for). Créneau
+    # qui commence avant la fin du délai réglé : la note annonce l'échéance réelle, comme la page suivante.
+    confirmation_until = None
+    if slot is not None and site_settings.require_email_confirmation:
+        now = timeutils.now()
+        deadline = confirmation.deadline_for(now, slot.starts_at, site_settings)
+        if deadline < now + dt.timedelta(minutes=site_settings.confirmation_minutes):
+            confirmation_until = deadline
     if notice and "{button}" in notice.get("text", ""):
         notice = {**notice, "text": notice["text"].format(button=button)}
     context = base_context(
@@ -476,6 +487,7 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
         email_step=site_settings.require_email_confirmation,
         submit_label=button,
         confirmation_delay=delay_label(site_settings.confirmation_minutes),
+        confirmation_until=confirmation_until,
         priority_warning=priority_warning(slot, on_confirmation=site_settings.require_email_confirmation),
         priority_answer=form["priority_answer"].value() or "",
         priority_error=form.errors.get("priority_answer", [""])[0],

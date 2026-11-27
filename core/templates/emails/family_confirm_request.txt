@@ -7,13 +7,16 @@ Date : {{ day_label|capfirst_fr }}
 Horaire : {{ start_label }} – {{ end_label }} ({{ booking.duration }} min)
 Référence : {{ booking.reference }}
 
-Pour confirmer la réservation, ouvrez ce lien puis cliquez sur « Confirmer ma réservation » avant le {{ deadline_day }} à {{ deadline_time }} :
+{% if claim_lost %}Ce créneau ne peut plus vous être attribué{% if claim_closed %} : l'élève déjà inscrit pouvait être remplacé jusqu'au {{ claim_closed }}{% endif %}. Votre demande sera annulée automatiquement.
+Pour choisir un autre créneau sans rien ressaisir, ouvrez ce lien :
+{{ link }}
+{% else %}Pour confirmer la réservation, ouvrez ce lien puis cliquez sur « Confirmer ma réservation » avant le {{ deadline_day }} à {{ deadline_time }} :
 {{ link }}
 
-{% if booking.status == "claim" %}{{ priority.offered_to }} Il n'est pas encore à vous : il reste réservé pour un élève qui n'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé ; sinon, la page vous proposera d'autres créneaux.
-Sans confirmation dans ce délai, la demande est annulée.{% else %}Sans confirmation dans ce délai, la réservation est annulée et le créneau est proposé à d'autres familles.{% endif %}
+{% if booking.status == "claim" %}{{ priority.offered_to }} Il n'est pas encore à vous : il reste réservé pour un élève qui n'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé{% if claim_until %} (possible jusqu'au {{ claim_until }}){% endif %} ; sinon, la page vous proposera d'autres créneaux.
+Sans confirmation dans ce délai, la demande est annulée.{% else %}Sans confirmation dans ce délai, la réservation est annulée{% if deadline_before_start %} et le créneau est proposé à d'autres familles{% endif %}.{% endif %}
 Une fois la réservation confirmée, ce même lien personnel vous permet de consulter, déplacer ou annuler le rendez-vous (ne le transmettez pas).
 
 Vous n'êtes pas à l'origine de cette réservation ? Ignorez ce message : elle sera annulée automatiquement.
-
+{% endif %}
 {% include "emails/_footer.txt" %}

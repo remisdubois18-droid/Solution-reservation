@@ -72,6 +72,29 @@ class PersonalDayGroupsTests(PersonalTestCase):
         wednesday = timeutils.format_day(self.wednesday.date())
         self.assertIn(f"Voir le {wednesday} : 4 créneaux libres", text)
         self.assertIn(f"jour={self.wednesday.date().isoformat()}", response.content.decode())
+        # Un jour libre à proposer : le lien suffit, pas de coordonnées à cet endroit.
+        self.assertNotIn("contactez le conservatoire", text)
+        self.assertNotIn("adressez-vous directement au conservatoire", text)
+
+    def test_deplacement_derniere_semaine_sans_jour_libre_donne_le_contact(self):
+        """Dernière semaine ouverte aux réservations et aucun jour libre (mardi et mercredi fermés) : ni jour libre ni
+        semaine suivante à proposer à un élève qui n'est pas prioritaire ; la page donne les coordonnées."""
+        self.settings_with(booking_horizon_days=6, contact_phone="04 70 00 00 00")  # jusqu'au dimanche
+        for day in (self.start, self.wednesday):
+            AvailabilityException.objects.create(
+                teacher=self.teacher,
+                kind="closed",
+                starts_at=day.replace(hour=0, minute=0),
+                ends_at=day.replace(hour=23, minute=59),
+            )
+        response = self.move_page(self.thursday)
+        self.assertEqual(response.context["next_url"], "")
+        self.assertIsNone(response.context["next_free"])
+        text = text_of(response)
+        self.assertIn("Aucun créneau libre ce jour-là", text)
+        self.assertIn("1 créneau déjà réservé, accessible aux élèves en fin de cycle", text)
+        self.assertIn("Pour déplacer ce rendez-vous, contactez le conservatoire : Téléphone : 04 70 00 00 00", text)
+        self.assertIn('href="tel:0470000000"', response.content.decode())
 
     def test_deplacement_jour_tout_libre(self):
         text = text_of(self.move_page(self.wednesday))
@@ -145,3 +168,29 @@ class QueuedEmailMessagesTests(PersonalTestCase):
         text = " ".join(messages_of(response))
         self.assertIn("Votre réservation est confirmée. Un e-mail de confirmation va vous être envoyé", text)
         self.assertNotIn("a été envoyé", text)
+
+
+class PendingNoteTests(PersonalTestCase):
+    """Page du lien d'une réservation à confirmer : à l'échéance, le créneau n'est proposé à d'autres familles que si
+    l'échéance tombe avant le début du rendez-vous (core.services.confirmation.deadline_for)."""
+
+    def page(self, confirm_by):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            status=Booking.Status.PENDING, confirm_by=confirm_by, source="public"
+        )
+        moment = self.start - dt.timedelta(minutes=20)
+        with mock.patch.object(timeutils, "now", return_value=moment):
+            self.login_as_family()
+            return text_of(self.client.get(reverse("personal:home")))
+
+    def test_echeance_avant_le_debut(self):
+        text = self.page(self.start - dt.timedelta(minutes=10))
+        self.assertIn(
+            "Sans confirmation avant cette heure, la réservation sera annulée et le créneau proposé à d'autres familles.",
+            text,
+        )
+
+    def test_echeance_au_debut_du_rendez_vous(self):
+        text = self.page(self.start)
+        self.assertIn("Sans confirmation avant cette heure, la réservation sera annulée.", text)
+        self.assertNotIn("d'autres familles", text)
