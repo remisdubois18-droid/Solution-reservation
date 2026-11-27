@@ -73,6 +73,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   cloche et « Mes rappels ».
 - En-tête de l'espace agents : il ne déborde plus sur un écran étroit (mot « Rappels » de la cloche caché sous 700 px).
 - Liens de la liste des professeurs dont l'adresse de notification est refusée : cibles agrandies.
+- **Mise à jour depuis une version candidate** : `deploy/upgrade.sh` range maintenant une version candidate avant
+  la version finale (0.7.0-rc1 < 0.7.0) ; passer de la 0.7.0-rc1 à la 0.7.0 ne demandera plus « version plus
+  ANCIENNE, continuer ? ».
 
 ### Modifié
 
