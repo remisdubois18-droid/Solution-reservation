@@ -94,10 +94,7 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
       <button type="submit" class="button secondary">Afficher</button>
     </form>
 
-    <div class="availability-caption">
-      <span>{% icon "check" %} Uniquement les créneaux disponibles</span>
-      <span>Heure de Paris</span>
-    </div>
+    {% include "public/_availability_caption.html" %}
 
     <h3 id="creneaux" tabindex="-1" class="slots-title">{{ selected_day|local_day|capfirst_fr }}</h3>
     {% if has_slots %}

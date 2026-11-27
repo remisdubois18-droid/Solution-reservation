@@ -255,15 +255,22 @@ def availability(request, teacher_id):
         teacher, week_days[0], week_days[-1], settings=site_settings, include_replaceable=True
     )
     # Hors période réservable (jours passés, au-delà de l'horizon) il n'y a jamais de créneau.
-    counts = {day: len(slots_by_day[day]) if today <= day <= last_day else 0 for day in week_days}
-    replaceable_counts = {day: sum(1 for slot in slots_by_day[day] if slot.is_replaceable) for day in week_days}
+    shown_by_day = {day: slots_by_day[day] if today <= day <= last_day else [] for day in week_days}
+    counts = {day: len(shown_by_day[day]) for day in week_days}
+    # Créneaux « Déjà réservé » (possibles seulement pour un élève prioritaire) et créneaux vraiment libres : comptés à
+    # part partout (case du jour, phrase lue, titres des groupes), avec les mêmes mots (core/services/priority.py).
+    reserved_counts = {day: sum(1 for slot in shown_by_day[day] if slot.is_replaceable) for day in week_days}
+    free_counts = {day: counts[day] - reserved_counts[day] for day in week_days}
 
     selected_day = planning.requested_day(request.GET, week_start)
     if selected_day is not None and not today <= selected_day <= last_day:
         selected_day = None
     if selected_day is None:
-        # Par défaut, le premier jour de la semaine qui a des créneaux libres.
-        selected_day = next((day for day in week_days if counts[day]), None)
+        # Par défaut, le premier jour de la semaine qui a des créneaux libres ; à défaut, le premier qui propose un
+        # créneau « Déjà réservé » (seul cas où un élève prioritaire peut encore réserver cette semaine).
+        selected_day = next((day for day in week_days if free_counts[day]), None) or next(
+            (day for day in week_days if counts[day]), None
+        )
 
     def day_url(day):
         query = {"semaine": week_start.isoformat(), "jour": day.isoformat()}
@@ -276,10 +283,13 @@ def availability(request, teacher_id):
             "long": timeutils.format_day(day, with_year=False),
             "number": day.day,
             "count": counts[day],
-            "replaceable": replaceable_counts[day] if counts[day] else 0,
-            # Chiffre visible sous le jour : créneaux libres seulement (un créneau « Déjà réservé » n'est possible
-            # que pour un élève prioritaire ; public/_day_label.html le signale à part).
-            "free": counts[day] - replaceable_counts[day] if counts[day] else 0,
+            "replaceable": reserved_counts[day],
+            # Chiffre visible sous le jour : créneaux libres seulement ; les créneaux « Déjà réservé » ont leur propre
+            # chiffre, après une étoile (public/_day_label.html).
+            "free": free_counts[day],
+            "counts_text": priority.day_counts_text(
+                free_counts[day], reserved_counts[day], priority.audience_of(shown_by_day[day])
+            ),
             "is_today": day == today,
             "is_selected": day == selected_day,
             "url": day_url(day) if counts[day] else None,
@@ -289,7 +299,7 @@ def availability(request, teacher_id):
 
     slots = []
     if selected_day is not None and counts[selected_day]:
-        slots = slots_by_day[selected_day]
+        slots = shown_by_day[selected_day]
     shown = slot_items(slots, lambda slot: url_for(request, "booking_form", {"debut": slot.iso}, teacher_id=teacher.pk))
 
     first_monday = timeutils.monday_of(today)
@@ -305,15 +315,28 @@ def availability(request, teacher_id):
             request, "availability", {"semaine": (week_start + dt.timedelta(days=7)).isoformat()}, teacher_id=teacher.pk
         )
 
-    # Aucun créneau cette semaine : on cherche la prochaine semaine qui en a.
+    # Aucun créneau LIBRE cette semaine : on cherche la prochaine semaine qui en a. Le raccourci est aussi proposé quand
+    # la semaine n'a plus que des créneaux « Déjà réservé » : ils ne servent qu'aux élèves prioritaires.
+    week_has_free = any(free_counts.values())
     next_week = None
-    if not any(counts.values()):
+    if not week_has_free:
         monday = planning.next_week_with_slots(teacher, week_start + dt.timedelta(days=7), last_day, site_settings)
         if monday is not None:
             next_week = {
                 "label": planning.week_label(monday),
                 "url": url_for(request, "availability", {"semaine": monday.isoformat()}, teacher_id=teacher.pk),
             }
+    # Jour choisi sans créneau libre (seulement des créneaux « Déjà réservé ») : lien vers un jour libre de la semaine.
+    next_free = None
+    if selected_day is not None and counts[selected_day] and not free_counts[selected_day] and week_has_free:
+        later = [day for day in week_days if day > selected_day and free_counts[day]]
+        earlier = [day for day in week_days if day < selected_day and free_counts[day]]
+        day = later[0] if later else earlier[-1]  # le jour libre le plus proche, plutôt après
+        next_free = {
+            "url": day_url(day),
+            "text": f"Voir le {timeutils.format_day(day, with_year=False)}\u00a0: "
+            f"{priority.free_count_label(free_counts[day])}",
+        }
 
     context = base_context(
         STEP_SLOT,
@@ -330,9 +353,12 @@ def availability(request, teacher_id):
         current_week_url=url_for(request, "availability", teacher_id=teacher.pk),
         is_current_week=is_current_week,
         next_week=next_week,
+        next_free=next_free,
         week_has_slots=any(counts.values()),
-        # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine.
+        week_has_free=week_has_free,
+        # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine, avec le motif réglé.
         week_has_replaceable=any(day["replaceable"] for day in days),
+        week_audience=priority.audience_of(slot for day in week_days for slot in shown_by_day[day]),
         date_min=today.isoformat(),
         date_max=last_day.isoformat(),
         horizon_label=timeutils.format_day(last_day),

@@ -207,6 +207,21 @@
 .personal-page main .slot-button .slot-end {
   font-size:.8125rem;
 }
+/* Contours des boutons à plus de 3:1 sur le fond blanc, comme dans la réservation en ligne ; :where() laisse leur
+   bordure aux horaires « Prioritaire » et « Déjà réservé ». */
+.personal-page main .button.secondary {
+  border-color:#8f7889;
+}
+.personal-page main .button.secondary:hover {
+  border-color:var(--plum);
+}
+.personal-page main .button.quiet {
+  border-color:var(--faint);
+  color:var(--ink);
+}
+.personal-page main :where(.slot-button) {
+  border-color:#5e8a6c;
+}
 .personal-page main .date-search {
   margin-top:20px;
 }

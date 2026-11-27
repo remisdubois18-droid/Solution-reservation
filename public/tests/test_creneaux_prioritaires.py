@@ -58,13 +58,15 @@ class PriorityPublicTests(PublicTestCase):
         self.book_no()
         response = self.availability(self.wednesday)
         self.assertShows(response, "slot-button slot-replaceable")
-        self.assertShows(response, "Déjà réservés\u00a0: encore possibles pour un élève qui prépare un examen")
-        # Le chiffre du jour et la phrase des lecteurs d'écran comptent à part le créneau « Déjà réservé ».
+        # Deux groupes, avec les mêmes mots que la case du jour et la phrase des lecteurs d'écran.
+        self.assertShows(response, "1 créneau déjà réservé, accessible aux élèves qui préparent un examen")
+        self.assertShows(response, '<h4 class="slot-group-title">1 créneau libre</h4>')
         self.assertShows(
-            response, "1 créneau libre, 1 créneau déjà réservé et encore possible pour un élève prioritaire"
+            response, "1 créneau libre, 1 créneau déjà réservé, accessible aux élèves qui préparent un examen"
         )
         self.assertShows(response, '<span class="count-number">1</span>')
-        self.assertShows(response, "L'étoile sous un jour signale un créneau prioritaire déjà réservé")
+        self.assertShows(response, '<span class="reserved-number">1</span>')
+        self.assertShows(response, "après l'étoile")
         # Un créneau prioritaire reste libre (10:30) : la légende « Tous les élèves peuvent le réserver » vaut.
         self.assertShows(response, "Tous les élèves peuvent le réserver")
 
@@ -85,18 +87,23 @@ class PriorityPublicTests(PublicTestCase):
         self.assertNotShows(response, "Tous les élèves peuvent le réserver")
         self.assertNotShows(response, '<span class="count-number">2</span>')
         self.assertShows(
-            response, "aucun créneau libre, 2 créneaux déjà réservés et encore possibles pour un élève prioritaire"
+            response, "aucun créneau libre, 2 créneaux déjà réservés, accessibles aux élèves qui préparent un examen"
         )
-        # Le jour reste un lien (un élève prioritaire peut encore y réserver) et ses créneaux sont à part.
-        self.assertShows(response, "Déjà réservés\u00a0: encore possibles pour un élève qui prépare un examen")
+        # Le jour reste un lien (un élève prioritaire peut encore y réserver) ; la page dit d'abord qu'il n'y a aucun
+        # créneau libre ce jour-là, puis présente le groupe « Déjà réservé ».
+        self.assertShows(response, '<h4 class="slot-group-title">Aucun créneau libre ce jour-là</h4>')
+        self.assertShows(response, "2 créneaux déjà réservés, accessibles aux élèves qui préparent un examen")
+        self.assertNotShows(response, "Uniquement les créneaux libres")
         self.assertShows(response, "slot-button slot-replaceable")
         self.assertNotShows(response, "slot-button slot-priority")
         self.assertShows(response, '<span class="duration-pill">30 min</span>')
 
     def test_semaine_sans_deja_reserve_sans_legende_de_l_etoile(self):
         response = self.availability(self.wednesday)
-        self.assertNotShows(response, "L'étoile sous un jour signale un créneau prioritaire déjà réservé")
-        self.assertShows(response, '<span class="duration-pill">2 créneaux · 30 min</span>')
+        self.assertNotShows(response, "après l'étoile")
+        self.assertNotShows(response, "slot-group-title")
+        self.assertShows(response, '<span class="duration-pill">2 créneaux libres · 30 min</span>')
+        self.assertShows(response, "Uniquement les créneaux libres")
 
     def test_journal_sans_la_reponse(self):
         """La réponse « examen » n'entre ni dans le journal de sécurité ni dans le journal du système."""

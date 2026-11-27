@@ -120,6 +120,21 @@ l'hôte ; une ancre (`#creneaux`) est respectée ; la première page ne fait rie
 node integre.cjs
 ```
 
+## Bande des jours : couleurs réellement rendues, sans serveur
+
+`calendrier.cjs` mesure dans Chromium (`getComputedStyle`, fond effectivement peint sous chaque texte) chaque état
+d'un jour de la bande des jours : normal, survolé, choisi, choisi et survolé, focus clavier (Tab), focus et survol,
+après un appui au doigt, sans créneau ; à 1280 × 900 (souris), 390 × 844 (téléphone tactile), 800 × 1280 et
+1280 × 800 (tablette tactile). Il échoue si un texte du jour passe sous 4,5:1, si la bordure d'un jour proposé ou le
+contour de focus passe sous 3:1, si le jour choisi n'a pas d'autre repère que sa couleur, ou si la page défile de
+côté. Le test Django `public/tests/test_calendrier_couleurs_js.py` rend les vraies pages (réservation, version
+intégrable, déplacement du lien personnel) et le lance quand Node, Playwright et Chromium sont installés. Contre un
+serveur de démonstration :
+
+```bash
+E2E_BASE=http://127.0.0.1:8801 CAL_PAGES='/professeur/1/?semaine=2026-11-30&jour=2026-12-01' node calendrier.cjs
+```
+
 ## Rappels des agents : cloche et fenêtre de rappel (version 0.6.2)
 
 `rappels.cjs` vérifie dans Chromium, contre le site de démonstration (comptes de `seed_demo`), la cloche et la fenêtre

@@ -93,7 +93,7 @@ class MoveTests(PriorityPersonalBase):
         page = self.text(self.client.get(reverse("personal:move"), {"jour": day, "ref": self.booking.reference}))
         self.assertIn("slot-button slot-priority", page)
         self.assertIn("slot-button slot-replaceable", page)
-        self.assertIn("Déjà réservés : encore possibles pour un élève qui prépare un examen", page)
+        self.assertIn("1 créneau déjà réservé, accessible aux élèves qui préparent un examen", page)
 
     def test_jour_dont_les_creneaux_prioritaires_sont_deja_reserves(self):
         """Légende « Tous les élèves peuvent le réserver » et chiffre du jour : seulement pour des créneaux libres."""
@@ -106,13 +106,13 @@ class MoveTests(PriorityPersonalBase):
         self.assertNotIn("Tous les élèves peuvent le réserver", page)
         self.assertNotIn("slot-button slot-priority", page)
         # Les créneaux ordinaires du jour restent comptés ; les deux « Déjà réservé » sont dits à part.
-        self.assertIn("4 créneaux libres, 2 créneaux déjà réservés et encore possibles pour un élève prioritaire", page)
-        self.assertNotIn('<span class="count-number">6</span>', page)
         self.assertIn(
-            "L'étoile sous un jour signale un créneau prioritaire déjà réservé, encore possible pour un élève "
-            "prioritaire",
-            page,
+            "4 créneaux libres, 2 créneaux déjà réservés, accessibles aux élèves qui préparent un examen", page
         )
+        self.assertNotIn('<span class="count-number">6</span>', page)
+        self.assertIn('<span class="reserved-number">2</span>', page)
+        self.assertIn("après l'étoile", page)
+        self.assertIn("accessibles aux élèves qui préparent un examen.", page)
 
     def test_confirmation_pose_la_question(self):
         self.login_as_family()

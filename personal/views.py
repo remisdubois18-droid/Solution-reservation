@@ -298,17 +298,18 @@ def week_days(monday, selected_day, slots_by_day, today, last_day, reference="")
     """Les sept jours de la semaine, prêts à afficher (lien, nombre de créneaux libres, état).
 
     Mêmes informations que la bande des jours de la réservation (public/_day_label.html) : un jour sans créneau libre
-    n'est pas un lien et affiche « – ».
+    affiche « – » (et n'est pas un lien s'il n'a pas non plus de créneau « Déjà réservé ») ; les créneaux « Déjà
+    réservé » ont leur propre chiffre, et la phrase lue reprend les mots des groupes de créneaux.
     """
     days = []
     for offset in range(7):
         day = monday + dt.timedelta(days=offset)
-        count = len(slots_by_day[day])
         in_range = today <= day <= last_day
-        replaceable = sum(1 for slot in slots_by_day[day] if slot.is_replaceable) if in_range else 0
-        text = f"{timeutils.format_day(day)}, {display.count_label(count - replaceable)}"
-        if replaceable:
-            text += f", {display.replaceable_label(replaceable)}"
+        slots = slots_by_day[day] if in_range else []
+        count = len(slots)
+        replaceable = sum(1 for slot in slots if slot.is_replaceable)
+        counts_text = priority.day_counts_text(count - replaceable, replaceable, priority.audience_of(slots))
+        text = f"{timeutils.format_day(day)}, {counts_text}"
         if day == today:
             text += " (aujourd'hui)"
         days.append(
@@ -321,11 +322,12 @@ def week_days(monday, selected_day, slots_by_day, today, last_day, reference="")
                 "long": timeutils.format_day(day),
                 "is_today": day == today,
                 "is_selected": day == selected_day,
-                "count": count if in_range else 0,
+                "count": count,
                 # Créneaux prioritaires déjà réservés, encore possibles pour un élève prioritaire : à part du chiffre
                 # visible (« free », créneaux libres seulement) et dits aux lecteurs d'écran.
                 "replaceable": replaceable,
-                "free": count - replaceable if in_range else 0,
+                "free": count - replaceable,
+                "counts_text": counts_text,
                 "text": text,
                 "selected": day == selected_day,
                 "today": day == today,
@@ -334,6 +336,30 @@ def week_days(monday, selected_day, slots_by_day, today, last_day, reference="")
             }
         )
     return days
+
+
+def first_day_with_free(days, start_day):
+    """Jour à afficher sans choix de la famille : le premier jour (à partir de `start_day`) qui a un créneau libre, à
+    défaut le premier qui propose un créneau « Déjà réservé », sinon `start_day`."""
+    later = [day for day in days if day["date"] >= start_day]
+    chosen = next((day for day in later if day["free"]), None) or next((day for day in later if day["count"]), None)
+    return chosen["date"] if chosen else start_day
+
+
+def free_day_link(days, selected_day, next_url):
+    """Jour choisi sans créneau libre, mais avec des créneaux « Déjà réservé » : lien vers un jour libre de la semaine
+    (à défaut, la semaine suivante), pour qui n'est pas prioritaire. None sinon (public/_slot_list.html)."""
+    selected = next((day for day in days if day["date"] == selected_day), None)
+    if selected is None or not selected["count"] or selected["free"]:
+        return None
+    later = [day for day in days if day["date"] > selected_day and day["free"] and day["url"]]
+    earlier = [day for day in days if day["date"] < selected_day and day["free"] and day["url"]]
+    if later or earlier:
+        day = later[0] if later else earlier[-1]  # le jour libre le plus proche, plutôt après
+        return {"url": day["url"], "text": f"Voir le {day['long']}\u00a0: {priority.free_count_label(day['free'])}"}
+    if next_url:
+        return {"url": next_url, "text": "Voir la semaine suivante"}
+    return None
 
 
 @private_page
@@ -381,23 +407,26 @@ def move(request, link):
         day: [slot for slot in slots if slot.starts_at != booking.starts_at] for day, slots in free_by_day.items()
     }
 
-    selected_day = chosen_day
-    if selected_day is None:
-        # Aucun jour demandé : on affiche tout de suite le premier jour de la semaine qui a des créneaux.
-        selected_day = next((day for day in sorted(free_by_day) if day >= start_day and free_by_day[day]), start_day)
-
     previous_week = monday - dt.timedelta(days=7)
     next_week = monday + dt.timedelta(days=7)
+    selected_day = chosen_day
+    if selected_day is None:
+        # Aucun jour demandé : on affiche tout de suite le premier jour de la semaine qui a des créneaux libres.
+        selected_day = first_day_with_free(week_days(monday, None, free_by_day, today, last_day), start_day)
     day_slots = free_by_day[selected_day] if today <= selected_day <= last_day else []
     confirm_base = reverse("personal:move_confirm")
     days = week_days(monday, selected_day, free_by_day, today, last_day, reference)
+    next_url = move_url(next_week, "disponibilites", reference) if next_week <= last_day else ""
     context = {
         "summary": display.booking_summary(booking, now),
         "form": form,
         "week_title": display.week_label(monday),
         "days": days,
-        # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine.
+        # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine, avec le motif réglé.
         "week_has_replaceable": any(day["replaceable"] for day in days),
+        "week_audience": priority.audience_of(
+            slot for day in days if day["in_range"] for slot in free_by_day[day["date"]]
+        ),
         # Créneaux du jour : libres (prioritaires marqués), puis déjà réservés mais encore possibles pour un élève
         # prioritaire (public/_slot_list.html).
         "shown": priority.slot_groups(
@@ -406,7 +435,8 @@ def move(request, link):
         "previous_url": move_url(max(previous_week, today), "disponibilites", reference)
         if previous_week + dt.timedelta(days=6) >= today
         else "",
-        "next_url": move_url(next_week, "disponibilites", reference) if next_week <= last_day else "",
+        "next_url": next_url,
+        "next_free": free_day_link(days, selected_day, next_url),
         "is_current_week": monday == timeutils.monday_of(today),
         "current_week_url": move_url(today, "disponibilites", reference),
         "reference": reference,

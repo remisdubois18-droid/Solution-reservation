@@ -27,7 +27,7 @@
           <nav class="header-nav" aria-label="Navigation principale">
             {% block header_nav %}
               <a class="nav-reserve" href="{% url 'public:home' %}">Réserver</a>
-              <a href="{% url 'staff:home' %}" class="button secondary small-button">{% icon "lock" %} Espace agents</a>
+              <a href="{% url 'staff:home' %}" class="button secondary small-button header-staff-link">{% icon "lock" %} Espace agents</a>
             {% endblock %}
           </nav>
         </div>

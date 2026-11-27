@@ -156,6 +156,15 @@ body.embedded {
 .day-button.selected .day-count {
   color:#fff;
 }
+/* Jour choisi : repéré aussi par une barre sous ses chiffres (pas seulement par le fond foncé), comme dans le lien
+   personnel. */
+.week-strip .day-button.selected::after {
+  content:"";
+  display:block;
+  width:20px;
+  border-top:3px solid currentColor;
+  border-radius:2px;
+}
 /* Jour sans créneau ou hors période : tirets et texte atténué, jamais la couleur seule. */
 .day-button.is-disabled {
   background:var(--paper);
@@ -184,10 +193,26 @@ body.embedded {
   padding-top:14px;
   font-size:.8125rem;
 }
-.availability-caption span:first-child {
+.availability-caption .caption-free {
   display:inline-flex;
   align-items:center;
   gap:6px;
+}
+/* Contours des boutons à plus de 3:1 sur le fond blanc (boutons secondaires, horaires, « Changer de créneau »). */
+.public-page .button.secondary {
+  border-color:#8f7889;
+}
+.public-page .button.secondary:hover {
+  border-color:var(--plum);
+}
+.public-page .button.quiet {
+  border-color:var(--faint);
+  color:var(--ink);
+}
+/* :where() garde la priorité la plus faible : les horaires « Prioritaire », « Déjà réservé » et l'horaire coché
+   gardent leur propre bordure. */
+.public-page :where(.slot-button) {
+  border-color:#5e8a6c;
 }
 .slots-head {
   display:flex;
