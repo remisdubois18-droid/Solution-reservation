@@ -866,12 +866,19 @@ internes ». En plus :
   `sort -V`, qui range `0.7.0-rc1` **après** `0.7.0` : en passant de la version candidate à la 0.7.0, il demandera
   « version plus ANCIENNE, continuer ? » (répondre `o`, ou corriger la comparaison dans la 0.7.0).
 - **Maquette cliquable** : `docs/maquette/Rendevo-0.7.0-rc1-apercu.html` (les précédentes sont gardées), groupe
-  « Nouveautés de la 0.7.0-rc1 » en tête de « Comment tester ». Elle a été construite avant les corrections de la
-  relecture : elle ne montre pas les coordonnées d'une semaine sans aucun créneau libre ni semaine libre ensuite,
-  l'heure limite réelle dans la note du formulaire, les nouvelles phrases de la page « à confirmer » et de la page du
-  lien d'une demande, la demande qui ne peut plus aboutir, ni le repli de la fenêtre de rappels pendant que « Plus
-  d'actions » est ouvert. Captures avant / après de l'application : `docs/maquette/captures-0.7.0-rc1/` (avec son
-  `README.md`). Tout `docs/maquette/` reste hors de l'archive d'installation (`EXCLUDE` de `scripts/build_release.sh`).
+  « Nouveautés de la 0.7.0-rc1 » en tête de « Comment tester ». Elle reprend les corrections de la relecture :
+  coordonnées d'une semaine sans créneau libre ni semaine libre ensuite (professeur de démonstration « Paul
+  Garnier »), heure limite réelle dans la note du formulaire, phrases des pages « à confirmer » et du lien d'une
+  demande, demande qui ne peut plus aboutir, fenêtre de rappels repliée pendant que « Plus d'actions » est ouvert.
+  Écarts qui restent avec l'application : pages « Confidentialité », « Accessibilité », « Composants tiers », page
+  d'erreur et version intégrée non reproduites ; liens de contact vers une page d'explication (ni `tel:` ni
+  `mailto:`, rien n'est envoyé) ; e-mail seulement « en file » puis « envoyé » (jamais en échec), sans limites de
+  renvoi par adresse IP ni par destinataire ; échéance de confirmation vérifiée à l'affichage d'une page, pas par le
+  minuteur ; question d'un créneau prioritaire toujours celle du motif par défaut ; suite donnée aux rappels gardée
+  par rôle dans le navigateur, et fenêtre repliée oubliée au rechargement du fichier ; pas de variante sans script de
+  l'agenda ; ni contrôles `resco.W201` / `W202`, ni assistant d'installation. Captures avant / après de l'application :
+  `docs/maquette/captures-0.7.0-rc1/` (avec son `README.md`). Tout `docs/maquette/` reste hors de l'archive
+  d'installation (`EXCLUDE` de `scripts/build_release.sh`).
 
 ### Lien avec Outlook : abonnement d'agenda et invitations (version 0.6.0)
 

@@ -3414,6 +3414,10 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 .week-full-notice p {
   margin:0;
 }
+.week-full-notice .contact-block {
+  flex-basis:100%;
+  margin:0;
+}
 .reminder-menu {
   position:relative;
 }
@@ -7837,6 +7841,7 @@ main .inline-warning li a {
 .maq-switch[aria-checked="true"] .maq-switch-track{background:#326652;border-color:#326652}
 .maq-switch[aria-checked="true"] .maq-switch-thumb{left:20px;background:#fff}
 .maq-scenario .maq-switch-note{margin:0 0 12px}
+.teacher-color-4{--teacher-color:#8a5a2b;--teacher-ink:#ffffff}
 /* Pages des familles : le site ne leur sert pas la feuille de l'espace agents, réunie ici avec les autres ; ses règles
    du choix d'un créneau par un agent (jour sans créneau à demi transparent) n'y valent pas. */
 .public-page .is-disabled,.personal-page .is-disabled{opacity:1}
@@ -8094,7 +8099,8 @@ var M = window.M = {};
         { id: 2, name: 'Hugo Bernard', initials: 'HB', discipline: 'Accompagnement instrumental', duration: 45, email: 'hugo@demo.invalid',
           weekly: [{ wd: 2, start: 14 * 60, end: 17 * 60 + 30 }, { wd: 4, start: 10 * 60, end: 12 * 60 + 15 }] },
         { id: 3, name: 'Claire Dubois', initials: 'CD', discipline: 'Accompagnement vocal', duration: 30, email: 'claire@demo.invalid',
-          weekly: [{ wd: 0, start: 10 * 60, end: 12 * 60 }, { wd: 3, start: 14 * 60, end: 16 * 60 }] }
+          weekly: [{ wd: 0, start: 10 * 60, end: 12 * 60 }, { wd: 3, start: 14 * 60, end: 16 * 60 }] },
+        { id: 4, name: 'Paul Garnier', initials: 'PG', discipline: 'Accompagnement jazz', duration: 30, email: 'paul@demo.invalid', weekly: [] }
       ],
       exceptions: [], personal: [], bookings: [], emails: [], checks: {}, display: {}, family: { links: [] },
       instruments: DEFAULT_INSTRUMENTS.map(function (name, i) { return { id: i + 1, name: name, active: true }; }),
@@ -8126,6 +8132,8 @@ var M = window.M = {};
     ex({ teacher: 1, kind: 'closed', start: M.at(thu, 11 * 60), end: M.at(thu, 12 * 60), reason: 'Stage' });
     ex({ teacher: 2, kind: 'open', start: M.at(tomorrow, 18 * 60), end: M.at(tomorrow, 19 * 60 + 30), reason: 'Avant le concours',
       priority: true, priorityReason: M.DEFAULT_REASON, replaceHours: late.hours, lateDemo: true });
+    ex({ teacher: 4, kind: 'open', start: M.at(thu, 17 * 60), end: M.at(thu, 17 * 60 + 30), reason: 'Préparation aux examens',
+      priority: true, priorityReason: M.DEFAULT_REASON, replaceHours: 24 });
     ex({ teacher: 1, kind: 'open', start: M.at(wed, 18 * 60), end: M.at(wed, 19 * 60), reason: 'Examens de fin d\'année',
       priority: true, priorityReason: M.DEFAULT_REASON, replaceHours: 24 });
     s.personal.push({ id: 1, teacher: 1, start: M.at(tue, 15 * 60), end: M.at(tue, 16 * 60), title: 'Réunion pédagogique', note: '', blocks: true, by: 'Administration Démo', category: 2 });
@@ -8152,6 +8160,7 @@ var M = window.M = {};
     bk(3, M.at(mon, 10 * 60), 'Lila', 'Morel', 'Chant');
     bk(1, M.at(wed, 18 * 60), 'Léo', 'Fontaine', 'Alto', { priorityReason: M.DEFAULT_REASON, answer: 'no' });
     bk(1, M.at(wed, 18 * 60 + 30), 'Chloé', 'Marchand', 'Flûte traversière', { priorityReason: M.DEFAULT_REASON, answer: 'yes' });
+    bk(4, M.at(thu, 17 * 60), 'Maël', 'Perrin', 'Saxophone', { priorityReason: M.DEFAULT_REASON, answer: 'no' });
     // Rappel à voir tout de suite : un créneau personnel d'Alice Martin qui commence bientôt, rappel « 1 heure avant ».
     s.personal.push({ id: 3, teacher: 1, start: M.now(), end: M.now(), title: 'Accorder le piano de la salle 12', note: '', blocks: false, by: 'Alice Martin', remindDemo: true });
     s.personal.push({ id: 4, teacher: 2, start: M.at(thu, 10 * 60), end: M.at(thu, 11 * 60), title: 'Réunion d\'équipe', note: '', blocks: false, by: 'Hugo Bernard' });
@@ -8647,11 +8656,11 @@ var M = window.M = {};
     famille: { label: 'Famille' },
     prof: { label: 'Professeur (Alice Martin, son agenda seulement)', name: 'Alice Martin', badge: 'Professeur', staff: true, teachers: [1], manage: [1],
       note: 'Vous gérez votre planning.' },
-    gestion: { label: 'Gestionnaire', name: 'Gestion Démo', badge: 'Gestionnaire', staff: true, teachers: [1, 2, 3], manage: [1, 2, 3],
+    gestion: { label: 'Gestionnaire', name: 'Gestion Démo', badge: 'Gestionnaire', staff: true, teachers: [1, 2, 3, 4], manage: [1, 2, 3, 4],
       note: 'Vous pouvez intervenir sur les plannings autorisés.' },
-    lecteur: { label: 'Lecteur', name: 'Lecture Démo', badge: 'Lecteur', staff: true, teachers: [1, 2, 3], manage: [],
+    lecteur: { label: 'Lecteur', name: 'Lecture Démo', badge: 'Lecteur', staff: true, teachers: [1, 2, 3, 4], manage: [],
       note: 'Consultation uniquement. Les données affichées correspondent à vos habilitations.' },
-    admin: { label: 'Administrateur', name: 'Administration Démo', badge: 'Administrateur', staff: true, teachers: [1, 2, 3], manage: [1, 2, 3], admin: true,
+    admin: { label: 'Administrateur', name: 'Administration Démo', badge: 'Administrateur', staff: true, teachers: [1, 2, 3, 4], manage: [1, 2, 3, 4], admin: true,
       note: 'Vous pouvez intervenir sur les plannings autorisés.' }
   };
   M.role = function () { return M.ROLES[M.S.role] || M.ROLES.famille; };
@@ -9048,7 +9057,9 @@ var M = window.M = {};
       '<span class="sr-only">' + (slotDay ? ', ' + M.dayLabel(slotDay) : ', ' + duration + ' minutes') + (slot.priority ? ', créneau prioritaire' : '') + (slotDay ? '' : ', réserver ce créneau') + '</span></a></li>';
   }
   // Créneaux d'une journée : un seul groupe si tout est libre ; sinon « 2 créneaux libres », puis
-  // « ★ 1 créneau déjà réservé, accessible aux élèves qui préparent un examen ». opts : slotDay, nextFree {url, text}.
+  // « ★ 1 créneau déjà réservé, accessible aux élèves qui préparent un examen ». opts : slotDay, nextFree {url, text},
+  // weekNotice (la page vient de dire « Aucun créneau libre cette semaine » : la liste ne le redit pas), contactLead
+  // (début de phrase des coordonnées, quand il n'y a aucun jour libre à proposer).
   M.publicSlotList = function (teacherId, date, hrefFor, replaceableHref, ignore, opts) {
     opts = opts || {};
     var t = M.teacher(teacherId), c = counts(teacherId, date, ignore);
@@ -9056,8 +9067,9 @@ var M = window.M = {};
     var audience = M.audienceOf(replaceable);
     var html = '';
     if (replaceable.length) {
-      html += c.free.length ? '<h4 class="slot-group-title">' + M.cap(M.freeCountLabel(c.free.length)) + '</h4>'
-        : '<div class="slot-group-empty"><h4 class="slot-group-title">Aucun créneau libre ce jour-là</h4>' + (opts.nextFree ? '<p><a href="' + opts.nextFree.url + '">' + opts.nextFree.text + '</a></p>' : '') + '</div>';
+      if (c.free.length) html += '<h4 class="slot-group-title">' + M.cap(M.freeCountLabel(c.free.length)) + '</h4>';
+      else if (!opts.weekNotice) html += '<div class="slot-group-empty"><h4 class="slot-group-title">Aucun créneau libre ce jour-là</h4>' +
+        (opts.nextFree ? '<p><a href="' + opts.nextFree.url + '">' + opts.nextFree.text + '</a></p>' : M.contactBlock(opts.contactLead || 'Pour organiser votre rendez-vous')) + '</div>';
     }
     var prio = c.free.filter(function (s) { return s.priority; })[0];
     if (prio) html += M.priorityLegend(prio.reason);
@@ -9120,12 +9132,12 @@ var M = window.M = {};
       var nf = selected ? M.nextFreeDay(t.id, monday, selected) : null;
       var href = function (s) { return M.link('/familles/reserver', { prof: t.id, debut: s.start }); };
       var list = selected ? M.publicSlotList(t.id, selected, href, href, null,
-        { nextFree: nf ? { url: linkDay(nf.date), text: 'Voir le ' + M.dayLabelNoYear(nf.date) + NB + ': ' + M.freeCountLabel(nf.free) } : null }) : { any: 0 };
+        { nextFree: nf ? { url: linkDay(nf.date), text: 'Voir le ' + M.dayLabelNoYear(nf.date) + NB + ': ' + M.freeCountLabel(nf.free) } : null, weekNotice: !weekHasFree }) : { any: 0 };
       if (list.any) {
         section = '<div class="slots-head"><h3 id="slots-title">Créneaux du ' + M.dayLabel(selected) + '</h3><span class="duration-pill">' +
           (list.replaceable ? '' : M.cap(M.freeCountLabel(list.count)) + ' · ') + t.duration + ' min</span></div>' +
           (weekHasFree ? '' : '<div class="inline-notice week-full-notice"><p><strong>Aucun créneau libre cette semaine.</strong>' + (nw ? ' Le prochain créneau libre avec ' + esc(t.name) + ' se trouve la semaine du ' + weekLabel(nw) + '.' : '') + '</p>' +
-            (nw ? '<a class="button secondary" href="' + linkWeek(nw) + '">Voir la semaine du ' + weekLabel(nw) + ' ' + icon('right') + '</a>' : '') + '</div>') + list.html;
+            (nw ? '<a class="button secondary" href="' + linkWeek(nw) + '">Voir la semaine du ' + weekLabel(nw) + ' ' + icon('right') + '</a>' : M.contactBlock('Pour organiser votre rendez-vous')) + '</div>') + list.html;
       } else {
         section = '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + icon('calendar') + '</div><h3 id="slots-title">Aucun créneau libre ce jour-là</h3><p>Choisissez un autre jour de la semaine parmi ceux qui affichent des créneaux, ou changez de semaine.</p></div>';
       }
@@ -9223,8 +9235,11 @@ var M = window.M = {};
       (slot.priority ? '<div class="summary-flag"><span class="priority-badge">' + icon('star') + 'Prioritaire</span>' + (slot.state === 'replaceable' ? ' <span class="replaceable-badge">Déjà réservé</span>' : '') + '</div>' : '') + '</div>';
     var lead = emailStep ? 'Renseignez les informations de l\'élève et vérifiez le récapitulatif. Vous recevrez ensuite un e-mail pour confirmer la réservation.'
       : 'Renseignez les informations de l\'élève, vérifiez le récapitulatif puis confirmez la réservation.';
+    // Le rendez-vous commence avant la fin du délai réglé : l'échéance est son début (calculée à l'affichage).
+    var until = emailStep && slot.start < M.addMinutes(M.now(), M.S.settings.confirmationMinutes || 30) ? slot.start : null;
     var stepNote = emailStep ? '<div class="inline-notice email-step-note" id="email-step-note">' + icon('mail') + '<p><strong>Encore une étape après ce formulaire.</strong> Vous recevrez à l\'adresse indiquée un e-mail avec un lien. ' +
-      'La réservation ne sera définitive qu\'une fois confirmée depuis ce lien, dans un délai de ' + M.delayText(M.S.settings.confirmationMinutes) + NB + '; sans confirmation, elle est annulée.</p></div>' : '';
+      'La réservation ne sera définitive qu\'une fois confirmée depuis ce lien, ' + (until ? 'avant le ' + M.instantLabel(until) : 'dans un délai de ' + M.delayText(M.S.settings.confirmationMinutes)) +
+      NB + '; sans confirmation, elle est annulée.</p></div>' : '';
     var html = '<div class="page">' + M.publicHeading('Réserver ce créneau', lead) + M.steps(3) + M.chosenTeacher(t) +
       summary + '<div id="booking-panel" class="booking-step"><section class="panel form-panel" aria-label="Votre réservation">' + top +
       '<form class="form-content" data-form="family-booking" data-prof="' + t.id + '" data-start="' + slot.start + '" novalidate>' +
@@ -9336,15 +9351,36 @@ var M = window.M = {};
   };
   M.mail.confirmRequest = function (b) {
     var t = M.teacher(b.teacher), claim = b.status === 'claim';
-    return M.sendMail(b.email, 'À confirmer : votre réservation du ' + M.dayLabel(M.dateOf(b.start)) + ' à ' + M.timeOf(b.start),
-      'Bonjour,\n\n' + (claim ? 'Une demande de réservation d\'accompagnement musical vient d\'être faite avec cette adresse e-mail, sur un créneau prioritaire déjà réservé. Elle n\'est pas encore confirmée.'
+    var prospect = claim ? M.claimProspect(b) : { possible: true };
+    var beforeStart = b.confirmBy < b.start;
+    var head = 'Bonjour,\n\n' + (claim ? 'Une demande de réservation d\'accompagnement musical vient d\'être faite avec cette adresse e-mail, sur un créneau prioritaire déjà réservé. Elle n\'est pas encore confirmée.'
         : 'Une réservation d\'accompagnement musical vient d\'être faite avec cette adresse e-mail. Elle n\'est pas encore confirmée.') +
-      '\n\nProfesseur : ' + t.name + '\nDate : ' + M.cap(M.dayLabel(M.dateOf(b.start))) + '\nHoraire : ' + M.timeOf(b.start) + ' – ' + M.timeOf(b.end) + ' (' + M.duration(b) + ' min)\nRéférence : ' + b.ref +
-      '\n\nPour confirmer la réservation, ouvrez ce lien puis cliquez sur « Confirmer ma réservation » avant le ' + M.dayLabel(M.dateOf(b.confirmBy)) + ' à ' + M.timeOf(b.confirmBy) + ' :\n' + M.linkUrl(b) + '\n\n' +
-      (claim ? 'Ce créneau est proposé en priorité aux ' + b.priorityReason + '. Il n\'est pas encore à vous : il reste réservé pour un élève qui n\'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé ; sinon, la page vous proposera d\'autres créneaux.\nSans confirmation dans ce délai, la demande est annulée.'
-        : 'Sans confirmation dans ce délai, la réservation est annulée et le créneau est proposé à d\'autres familles.') +
+      '\n\nProfesseur : ' + t.name + '\nDate : ' + M.cap(M.dayLabel(M.dateOf(b.start))) + '\nHoraire : ' + M.timeOf(b.start) + ' – ' + M.timeOf(b.end) + ' (' + M.duration(b) + ' min)\nRéférence : ' + b.ref + '\n\n';
+    if (!prospect.possible) {
+      return M.sendMail(b.email, 'Créneau plus disponible : votre demande du ' + M.dayLabel(M.dateOf(b.start)) + ' à ' + M.timeOf(b.start), head +
+        'Ce créneau ne peut plus vous être attribué' + (prospect.closedAt ? ' : l\'élève déjà inscrit pouvait être remplacé jusqu\'au ' + M.instantLabel(prospect.closedAt) : '') + '. Votre demande sera annulée automatiquement.\n' +
+        'Pour choisir un autre créneau sans rien ressaisir, ouvrez ce lien :\n' + M.linkUrl(b) + '\n\n' + M.mailFooter(), b);
+    }
+    return M.sendMail(b.email, 'À confirmer : votre réservation du ' + M.dayLabel(M.dateOf(b.start)) + ' à ' + M.timeOf(b.start), head +
+      'Pour confirmer la réservation, ouvrez ce lien puis cliquez sur « Confirmer ma réservation » avant le ' + M.dayLabel(M.dateOf(b.confirmBy)) + ' à ' + M.timeOf(b.confirmBy) + ' :\n' + M.linkUrl(b) + '\n\n' +
+      (claim ? 'Ce créneau est proposé en priorité aux ' + b.priorityReason + '. Il n\'est pas encore à vous : il reste réservé pour un élève qui n\'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé' +
+          (prospect.until ? ' (possible jusqu\'au ' + M.instantLabel(prospect.until) + ')' : '') + ' ; sinon, la page vous proposera d\'autres créneaux.\nSans confirmation dans ce délai, la demande est annulée.'
+        : 'Sans confirmation dans ce délai, la réservation est annulée' + (beforeStart ? ' et le créneau est proposé à d\'autres familles' : '') + '.') +
       '\nUne fois la réservation confirmée, ce même lien personnel vous permet de consulter, déplacer ou annuler le rendez-vous (ne le transmettez pas).\n\n' +
       'Vous n\'êtes pas à l\'origine de cette réservation ? Ignorez ce message : elle sera annulée automatiquement.\n\n' + M.mailFooter(), b);
+  };
+  // Demande prioritaire : la confirmer donnerait-elle le créneau ? possible : l'élève « Non » est encore remplaçable (ou
+  // le créneau est redevenu libre) ; until : date limite de remplacement, si elle tombe avant l'échéance ; closedAt :
+  // date limite déjà passée (raison pour laquelle la demande ne peut plus aboutir).
+  M.claimProspect = function (b) {
+    var slot = M.slotAt(b.teacher, b.start, b.id);
+    if (slot && (slot.state === 'free' || slot.state === 'replaceable')) {
+      var limit = slot.state === 'replaceable' && slot.booking ? M.deadline(slot.booking) : null;
+      return { possible: true, until: limit && limit < b.confirmBy ? limit : null, closedAt: null };
+    }
+    var opening = M.priorityOpeningAt(b.teacher, b.start);
+    var deadline = opening && opening.replaceHours ? M.fromMs(M.toMs(b.start) - opening.replaceHours * 3600000) : null;
+    return { possible: false, until: null, closedAt: deadline && M.now() >= deadline ? deadline : null };
   };
   // La famille confirme depuis son lien : « confirmed », « claim_failed » ou « expired ».
   M.confirmAwaiting = function (b) {
@@ -9352,14 +9388,15 @@ var M = window.M = {};
     if (!M.isAwaiting(b)) return b.status === 'confirmed' ? 'already' : 'expired';
     if (b.status === 'claim') {
       var old = M.booking(b.claimOf);
-      if (!old || old.status !== 'confirmed' || !M.isReplaceable(old)) {
+      if (!M.claimProspect(b).possible) {
         b.status = 'cancelled'; b.neverConfirmed = true; b.claimFailed = true; b.cancelledAt = M.now();
         b.cancelReason = 'Créneau plus disponible pour cette demande prioritaire';
         M.history(b, 'Annulation', ['Motif' + NB + ': ' + b.cancelReason], 'Famille (lien personnel)');
         M.save();
         return 'claim_failed';
       }
-      M.replaceOld(old, b.ref, null);
+      // L'élève « Non » est encore là : sa place est prise ; s'il a été annulé entre-temps, le créneau libre est donné.
+      if (old && old.status === 'confirmed' && M.isReplaceable(old)) M.replaceOld(old, b.ref, null);
     }
     b.wasClaim = b.status === 'claim';
     b.status = 'confirmed';
@@ -9455,42 +9492,63 @@ var M = window.M = {};
     if (!b) return M.notFound();
     var t = M.teacher(b.teacher);
     if (b.status === 'confirmed') return { redirect: M.link('/familles/merci', { ref: b.ref }) };
-    var deadline = '<strong>' + M.instantLabel(b.confirmBy || b.start) + '</strong>';
-    var summary = '<dl class="summary-list"><div><dt>Élève</dt><dd>' + esc(b.first + ' ' + b.last) + '</dd></div><div><dt>Professeur</dt><dd>' + esc(t.name) + '</dd></div>' +
-      '<div><dt>Date</dt><dd>' + M.cap(M.dayLabel(M.dateOf(b.start))) + '</dd></div><div><dt>Horaire</dt><dd>' + M.timeOf(b.start) + ' – ' + M.timeOf(b.end) + ' · ' + M.duration(b) + ' min</dd></div></dl>';
-    var html;
+    var summary = function (what) {
+      return '<p class="reference">Référence <strong>' + b.ref + '</strong></p><h2 class="sr-only">' + what + '</h2><dl class="summary-list"><div><dt>Élève</dt><dd>' + esc(b.first + ' ' + b.last) + '</dd></div><div><dt>Professeur</dt><dd>' + esc(t.name) + '</dd></div>' +
+        '<div><dt>Date</dt><dd>' + M.cap(M.dayLabel(M.dateOf(b.start))) + '</dd></div><div><dt>Horaire</dt><dd>' + M.timeOf(b.start) + ' – ' + M.timeOf(b.end) + ' · ' + M.duration(b) + ' min</dd></div></dl>';
+    };
+    var again = M.link('/familles/reprendre', { ref: b.ref });
+    var claim = b.status === 'claim', prospect = claim ? M.claimProspect(b) : { possible: true };
+    var html, title;
     if (b.neverConfirmed && b.expired) {
+      title = 'Délai de confirmation dépassé';
       html = '<div class="success-banner pending-banner"><div class="success-icon" aria-hidden="true">' + icon('info') + '</div><h1 id="check-title">Le délai de confirmation est dépassé</h1>' +
         (b.wasClaim ? '<p>Votre demande n\'a pas été confirmée avant le ' + M.instantLabel(b.confirmBy) + NB + ': elle est annulée.</p>'
           : '<p>Cette réservation n\'a pas été confirmée avant le ' + M.instantLabel(b.confirmBy) + '. Elle est annulée et le créneau a été libéré.</p>') + '</div>' +
         '<div class="success-body"><p>Vous pouvez réserver de nouveau' + NB + ': les informations de l\'élève seront déjà remplies. Il faudra ensuite confirmer la réservation depuis l\'e-mail que vous recevrez.</p>' +
-        '<div class="button-row"><a class="button" href="#/familles/prof/' + t.id + '">Réserver de nouveau</a><a class="button secondary" href="#/familles">Choisir un autre professeur</a></div>' +
-        '<p class="reference">Référence <strong>' + b.ref + '</strong></p><h2 class="sr-only">Récapitulatif de la réservation annulée</h2>' + summary + M.contactBlock('Pour toute question') + '</div>';
+        '<div class="button-row"><a class="button" href="' + again + '">Réserver de nouveau</a><a class="button secondary" href="#/familles">Choisir un autre professeur</a></div>' +
+        summary('Récapitulatif de la réservation annulée') + M.contactBlock('Pour toute question') + '</div>';
     } else if (b.status === 'cancelled') {
       return { redirect: '#/rdv/' + b.token };
+    } else if (claim && !prospect.possible) {
+      // Demande prioritaire qui ne peut plus aboutir : la confirmer l'annulerait ; un autre créneau tout de suite.
+      title = 'Créneau plus disponible';
+      html = '<div class="success-banner pending-banner"><div class="success-icon" aria-hidden="true">' + icon('info') + '</div><h1 id="check-title">Votre demande ne peut plus aboutir</h1>' +
+        '<p>Ce créneau ne peut plus vous être attribué' + (prospect.closedAt ? NB + ': l\'élève déjà inscrit pouvait être remplacé jusqu\'au ' + M.instantLabel(prospect.closedAt) : '') + '.</p>' +
+        '<p>Votre demande sera annulée automatiquement' + NB + ': vous n\'avez rien à confirmer.</p></div>' +
+        '<div class="success-body"><p>Choisissez un autre créneau' + NB + ': les informations de l\'élève seront déjà remplies.</p>' +
+        '<div class="button-row"><a class="button" href="' + again + '">Choisir un autre créneau</a><a class="button secondary" href="#/familles">Choisir un autre professeur</a></div>' +
+        summary('Récapitulatif de la demande') + M.contactBlock('Pour toute question') + '</div>';
     } else {
-      var claim = b.status === 'claim', st = M.emailState(b), email = '<strong class="break-anywhere">' + esc(b.email) + '</strong>';
-      var old = claim ? M.booking(b.claimOf) : null, until = old ? M.deadline(old) : null;
+      var st = M.emailState(b), email = '<strong class="break-anywhere">' + esc(b.email) + '</strong>';
+      var deadline = M.instantLabel(b.confirmBy || b.start);
+      title = claim ? 'Demande à confirmer' : 'Réservation à confirmer';
       html = '<div class="success-banner pending-banner"><div class="success-icon" aria-hidden="true">' + icon('mail') + '</div>' +
         '<h1 id="check-title">' + (claim ? 'Votre demande reste à confirmer' : 'Votre réservation reste à confirmer') + '</h1>' +
         (st === 'sent' ? '<p>Le lien de confirmation a été envoyé à ' + email + '.</p>' : '<p>Le lien de confirmation va être envoyé à ' + email + '. L\'e-mail arrive en général en quelques minutes.</p>') +
-        '<p>Confirmez avant le ' + deadline + NB + ': sans confirmation, ' + (claim ? 'la demande' : 'la réservation') + ' sera annulée.</p></div>' +
+        '<p>Confirmez avant le <strong>' + deadline + '</strong>' + NB + ': sans confirmation, ' + (claim ? 'la demande' : 'la réservation') + ' sera annulée.</p></div>' +
         '<div class="success-body">' + (p.renvoi === 'ok' ? '<div class="inline-notice" role="status" tabindex="-1" data-focus-on-load>Un nouvel e-mail va vous être envoyé. Il arrive en général en quelques minutes.</div>'
           : p.renvoi === 'attendre' ? '<div class="inline-warning" role="status" tabindex="-1" data-focus-on-load>Un e-mail est déjà en route. Patientez quelques minutes avant d\'en demander un autre.</div>' : '') +
         '<h2>Vérifiez votre boîte e-mail</h2><ol class="check-steps"><li>Ouvrez l\'e-mail ' + q('À confirmer' + NB + ': votre réservation…') + '.</li><li>Cliquez sur le lien qu\'il contient.</li>' +
         '<li>Sur la page qui s\'ouvre, cliquez sur ' + q('Confirmer ma réservation') + '.</li></ol>' +
         (claim ? '<div class="inline-warning" role="note">Ce créneau n\'est pas encore à vous' + NB + ': il reste réservé pour un élève qui n\'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé' +
-          (until && until < b.confirmBy ? ' (possible jusqu\'au ' + M.instantLabel(until) + ')' : '') + NB + '; sinon, la page de confirmation vous proposera d\'autres créneaux.</div>'
-          : '<div class="inline-warning" role="note">Jusqu\'à cette heure, le créneau vous est réservé. Sans confirmation, la réservation est annulée et le créneau est proposé à d\'autres familles.</div>') +
-        '<p class="reference">Référence <strong>' + b.ref + '</strong></p><h2 class="sr-only">Récapitulatif ' + (claim ? 'de la demande' : 'de la réservation') + '</h2>' + summary +
+          (prospect.until ? ' (possible jusqu\'au ' + M.instantLabel(prospect.until) + ')' : '') + NB + '; sinon, la page de confirmation vous proposera d\'autres créneaux.</div>'
+          // À l'échéance, la réservation non confirmée est annulée : le créneau est de nouveau proposé, sauf si l'échéance est le début du rendez-vous.
+          : '<div class="inline-warning" role="note">Le créneau vous est réservé jusqu\'au ' + deadline + (b.confirmBy < b.start ? NB + '; ensuite, il est proposé à d\'autres familles' : '') + '.</div>') +
+        summary(claim ? 'Récapitulatif de la demande' : 'Récapitulatif de la réservation') +
         '<hr class="summary-divider"><h2>Vous n\'avez rien reçu' + NB + '?</h2><p class="subtle">Regardez dans vos courriers indésirables et vérifiez l\'adresse ci-dessus. Toujours rien après quelques minutes' + NB + '? Demandez un nouvel envoi, ou corrigez l\'adresse si elle est fausse.</p>' +
         ((b.resends || 0) < 3 ? '<form class="button-row" data-form="resend-confirmation" data-ref="' + b.ref + '"><button class="button secondary" type="submit">' + icon('refresh') + ' Renvoyer l\'e-mail</button></form>'
           : '<p class="subtle">Le nombre maximal d\'envois est atteint. Vérifiez l\'adresse et vos courriers indésirables.</p>') +
         correctEmail(b, 'a-confirmer') + queueNote(b) + M.contactBlock('Si vous n\'avez toujours rien reçu, ou pour toute question') +
         '<div class="button-row"><a class="button secondary" href="#/familles/prof/' + t.id + '">Réserver pour un autre élève</a><a class="button secondary" href="#/familles">Choisir un autre professeur</a></div></div>';
     }
-    return { title: b.neverConfirmed ? 'Délai de confirmation dépassé' : (b.status === 'claim' ? 'Demande à confirmer' : 'Réservation à confirmer'),
-      html: '<div class="page">' + M.steps(4) + '<section class="panel success-layout" aria-labelledby="check-title">' + html + '</section></div>', focus: '#check-title' };
+    return { title: title, html: '<div class="page">' + M.steps(4) + '<section class="panel success-layout" aria-labelledby="check-title">' + html + '</section></div>', focus: '#check-title' };
+  });
+  // « Réserver de nouveau », « Choisir un autre créneau » : les disponibilités du professeur, informations de l'élève reprises.
+  M.route(/^\/familles\/reprendre$/, function (p) {
+    var b = M.bookingByRef(p.ref);
+    if (!b) return M.notFound();
+    M.draft = { teacher: b.teacher, values: { student_last_name: b.last, student_first_name: b.first, email: b.email, instrument: b.instrument, phone: b.phone || '', priority_answer: '' } };
+    return { redirect: M.link('/familles/prof/' + b.teacher, { semaine: M.monday(M.dateOf(b.start)) }) };
   });
   M.forms['resend-confirmation'] = function (form) {
     var b = M.bookingByRef(form.getAttribute('data-ref'));
@@ -9576,16 +9634,36 @@ var M = window.M = {};
     var tok = '#/rdv/' + b.token, t = M.teacher(b.teacher);
     if (M.isAwaiting(b)) {
       var claim = b.status === 'claim', deadline = '<strong>' + M.instantLabel(b.confirmBy) + '</strong>';
-      return page('Confirmer ma réservation', '<div class="page personal-layout">' + heading('Confirmer ma réservation', 'Dernière étape' + NB + ': confirmez la réservation pour qu\'elle soit définitive.') +
-        card(b, 'pending', 'À confirmer', '<div class="personal-content">' + (claim
-          ? '<div class="inline-warning" role="note">Ce créneau prioritaire est déjà réservé pour un élève qui n\'est pas concerné. Votre réservation prendra sa place au moment où vous la confirmerez, si c\'est encore possible' + NB +
-            '; sinon, cette page vous proposera d\'autres créneaux. Confirmez avant le ' + deadline + NB + ': sans confirmation, la demande sera annulée.</div>'
-          : '<div class="inline-warning" role="note">Ce créneau vous est réservé jusqu\'au ' + deadline + '. Sans confirmation avant cette heure, la réservation sera annulée et le créneau proposé à d\'autres familles.</div>') + '</div>' +
-          '<form class="personal-actions confirm-first" data-form="personal-confirm-booking" data-token="' + b.token + '"><button type="submit" class="button">' + icon('check') + ' Confirmer ma réservation</button></form>' +
-          '<div class="personal-content">' + summary(b) + '<hr class="summary-divider"><p class="subtle">' + (claim
-            ? 'Vous vous êtes trompé de créneau, ou vous n\'êtes pas à l\'origine de cette demande' + NB + '? Annulez-la' + NB + ': rien n\'est réservé tant que vous n\'avez pas confirmé. Sans rien faire, elle sera annulée automatiquement à l\'échéance.'
-            : 'Vous vous êtes trompé de créneau, ou vous n\'êtes pas à l\'origine de cette réservation' + NB + '? Annulez-la' + NB + ': le créneau est libéré tout de suite. Sans rien faire, elle sera annulée automatiquement à l\'échéance.') + '</p></div>' +
+      var prospect = claim ? M.claimProspect(b) : { possible: true }, lost = !prospect.possible;
+      var warning = lost
+        ? 'Ce créneau ne peut plus vous être attribué' + (prospect.closedAt ? NB + ': l\'élève déjà inscrit pouvait être remplacé jusqu\'au ' + M.instantLabel(prospect.closedAt) : '') + '. Rien n\'est réservé' + NB + ': votre demande sera annulée.'
+        : claim
+          ? 'Ce créneau n\'est pas encore à vous' + NB + ': il reste réservé pour un élève qui n\'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé' +
+            (prospect.until ? ' (possible jusqu\'au ' + M.instantLabel(prospect.until) + ')' : '') + NB + '; sinon, cette page vous proposera d\'autres créneaux. Confirmez avant le ' + deadline + NB + ': sans confirmation, la demande sera annulée.'
+          : 'Ce créneau vous est réservé jusqu\'au ' + deadline + '. Sans confirmation avant cette heure, la réservation sera annulée' + (b.confirmBy < b.start ? ' et le créneau proposé à d\'autres familles' : '') + '.';
+      var after = lost
+        ? 'Vous ne souhaitez pas d\'autre créneau, ou vous n\'êtes pas à l\'origine de cette demande' + NB + '? Annulez-la, ou ne faites rien' + NB + ': elle sera annulée automatiquement à l\'échéance.'
+        : claim
+          ? 'Vous vous êtes trompé de créneau, ou vous n\'êtes pas à l\'origine de cette demande' + NB + '? Annulez-la' + NB + ': rien n\'est réservé tant que vous n\'avez pas confirmé. Sans rien faire, elle sera annulée automatiquement à l\'échéance.'
+          : 'Vous vous êtes trompé de créneau, ou vous n\'êtes pas à l\'origine de cette réservation' + NB + '? Annulez-la' + NB + ': le créneau est libéré tout de suite. Sans rien faire, elle sera annulée automatiquement à l\'échéance.';
+      var h1 = lost ? heading('Ce créneau n\'est plus disponible', 'Votre demande sur ce créneau prioritaire ne peut plus aboutir. Choisissez un autre créneau' + NB + ': vos informations sont déjà enregistrées.')
+        : heading('Confirmer ma réservation', 'Dernière étape' + NB + ': confirmez la réservation pour qu\'elle soit définitive.');
+      // Demande qui ne peut plus aboutir : même formulaire de confirmation, son bouton dit ce qu'il donne.
+      return page(lost ? 'Créneau plus disponible' : 'Confirmer ma réservation', '<div class="page personal-layout">' + h1 +
+        card(b, lost ? 'cancelled' : 'pending', lost ? 'Non aboutie' : 'À confirmer', '<div class="personal-content"><div class="inline-warning" role="note">' + warning + '</div></div>' +
+          '<form class="personal-actions confirm-first" data-form="personal-confirm-booking" data-token="' + b.token + '"><button type="submit" class="button">' +
+          (lost ? icon('calendar') + ' Choisir un autre créneau' : icon('check') + ' Confirmer ma réservation') + '</button></form>' +
+          '<div class="personal-content">' + summary(b) + '<hr class="summary-divider"><p class="subtle">' + after + '</p></div>' +
           '<div class="personal-actions"><a class="button danger-quiet" href="' + tok + '/annuler">' + (claim ? 'Annuler cette demande' : 'Annuler cette réservation') + '</a></div>') + '</div>');
+    }
+    // Demande prioritaire qui n'a pas abouti à la confirmation : un autre créneau chez le même professeur, sans rien ressaisir.
+    if (b.claimFailed) {
+      var redone = b.rebookedAs ? M.bookingByRef(b.rebookedAs) : null;
+      return page('Créneau plus disponible', '<div class="page personal-layout">' + heading('Ce créneau n\'est plus disponible', 'Votre demande sur ce créneau prioritaire n\'a pas pu aboutir. Choisissez un autre créneau' + NB + ': vos informations sont déjà enregistrées.') +
+        card(b, 'cancelled', 'Annulé', '<div class="personal-content"><div class="inline-notice" role="note">Ce créneau ne pouvait plus vous être attribué (date limite passée, ou un autre élève prioritaire l\'a pris avant vous). Rien n\'a été réservé.</div>' +
+          summary(b) + (redone ? '<div class="inline-notice mt12" role="note">Vous avez déjà choisi un autre créneau' + NB + ': référence <strong>' + redone.ref + '</strong>, le ' + M.instantLabel(redone.start) + ' avec ' + esc(M.teacher(redone.teacher).name) + '.</div>' : '') +
+          M.contactBlock('Pour toute question') + '</div><div class="personal-actions">' + (redone ? '' : '<a class="button" href="' + tok + '/autre-creneau">' + icon('calendar') + ' Choisir un autre créneau</a>') +
+          '<a class="button secondary" href="#/familles">Voir tous les professeurs</a></div>') + '</div>');
     }
     var claimed = b.wasClaim;
     var free = M.slotAt(b.teacher, b.start);
@@ -9676,7 +9754,8 @@ var M = window.M = {};
     var nf = selected ? M.nextFreeDay(t.id, monday, selected, b) : null;
     var nextFree = nf ? { url: linkDay(nf.date), text: 'Voir le ' + M.dayLabelNoYear(nf.date) + NB + ': ' + M.freeCountLabel(nf.free) } : nextWeek ? { url: nextWeek, text: 'Voir la semaine suivante' } : null;
     var href = function (s) { return M.link(base + '/confirmer', { creneau: s.start }); };
-    var list = selected ? M.publicSlotList(t.id, selected, href, href, b, { slotDay: selected, nextFree: nextFree }) : null;
+    var list = selected ? M.publicSlotList(t.id, selected, href, href, b, { slotDay: selected, nextFree: nextFree,
+      contactLead: mode === 'move' ? 'Pour déplacer ce rendez-vous' : 'Pour organiser un autre rendez-vous' }) : null;
     var slotsHtml = list && list.any ? '<div class="slot-list">' + list.html + '</div>'
       : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">' + icon('calendar') + '</div><h4>Aucun créneau libre ce jour-là</h4><p>Choisissez une autre journée ou une autre semaine. La durée du rendez-vous est conservée.</p>' +
         (nextWeek ? '<p><a class="button secondary" href="' + nextWeek + '">Semaine suivante ' + icon('right') + '</a></p>' : '') + '</div>';
@@ -9704,7 +9783,7 @@ var M = window.M = {};
   });
   M.route(/^\/rdv\/([A-Za-z0-9]+)\/autre-creneau$/, function (p, m) {
     var b = M.bookingByToken(m[1]);
-    if (!b || !b.wasReplaced) return invalid();
+    if (!b || !(b.wasReplaced || b.claimFailed) || b.rebookedAs) return invalid();
     var t = M.teacher(b.teacher);
     return picker(b, '/rdv/' + b.token + '/autre-creneau', p, 'Choisir un autre créneau', 'Un créneau de ' + t.duration + NB + 'minutes avec ' + esc(t.name) + ', pour ' + esc(b.first + ' ' + b.last) + '. Vos informations sont déjà enregistrées' + NB + ': rien à ressaisir.', 'other');
   });
@@ -12848,7 +12927,8 @@ var M = window.M = {};
  * la suite donnée à un rappel est gardée par rôle (dans le site : par compte, sur le serveur).
  * Tablette : fenêtre de hauteur bornée (la liste défile dedans), « Réduire » la replie en une pastille (gardée repliée
  * d'une page à l'autre jusqu'à un nouveau rappel), Échap la replie et rend le focus à l'élément d'où l'on venait ;
- * ouvrir la liste de la cloche replie la fenêtre. Rappels rangés par heure de l'élément, puis heure du rappel. */
+ * ouvrir la liste de la cloche, ou « Plus d'actions » de l'agenda, replie la fenêtre. Rappels rangés par heure de
+ * l'élément, puis heure du rappel. */
 (function () {
   var esc = M.esc, NB = M.NB, q = M.q, icon = M.icon;
   var SNOOZES = [[5, '5 min'], [15, '15 min'], [60, '1 h']];
@@ -13015,14 +13095,23 @@ var M = window.M = {};
     fold.setAttribute('aria-expanded', on ? 'false' : 'true');
     foldWord.textContent = on ? 'Afficher' : 'Réduire';
   }
-  // Repliée si l'agent l'a voulu, ou le temps que la liste de la cloche est ouverte.
+  // Liste déroulante de la page ouverte (bouton data-fold-reminders, aria-expanded) : elle passerait sous la fenêtre.
+  function pageMenuOpen() { return document.querySelector('[data-fold-reminders][aria-expanded="true"]') !== null; }
+  // Repliée si l'agent l'a voulu, ou le temps que la liste de la cloche, ou une liste déroulante de la page, est ouverte.
   function applyFold() {
     var byAgent = foldedByAgent();
     if (!byAgent) remember(false);
-    setFolded(!panel.hidden || byAgent);
+    setFolded(!panel.hidden || pageMenuOpen() || byAgent);
   }
-  fold.addEventListener('click', function () {
-    if (win.classList.contains('is-folded')) { remember(false); closePanel(false); setFolded(false); }
+  document.addEventListener('menu-toggle', applyFold);
+  // État au moment de l'appui : appuyer sur « Afficher » pendant qu'une liste déroulante de la page est ouverte lui fait
+  // perdre le focus, elle se referme et la fenêtre se déplie AVANT le clic ; le clic garde le sens qu'il avait à l'appui.
+  var foldedAtPress = null;
+  fold.addEventListener('pointerdown', function () { foldedAtPress = win.classList.contains('is-folded'); });
+  fold.addEventListener('click', function (event) {
+    var isFolded = event.detail > 0 && foldedAtPress !== null ? foldedAtPress : win.classList.contains('is-folded');
+    foldedAtPress = null;
+    if (isFolded) { remember(false); closePanel(false); setFolded(false); }
     else { remember(true); setFolded(true); }
   });
   // Élément d'où l'on vient quand le focus entre dans la fenêtre : Échap et « Masquer » le lui rendent.
@@ -13242,7 +13331,8 @@ var M = window.M = {};
 
 /* Maquette 0.7.0-rc1 — agenda sur une tablette de 10 pouces, comme le script du site : « Plus d'actions » (bouton qui
  * déplie la liste des actions moins fréquentes), cadre de la grille réduit à la place qui reste sous la barre, jours
- * cachés à droite ou à gauche nommés (« Voir samedi et dimanche → ») et bord de la grille assombri. */
+ * cachés à droite ou à gauche nommés (« Voir samedi et dimanche → ») et bord de la grille assombri. La fenêtre de
+ * rappels se replie le temps que « Plus d'actions » est ouvert. */
 (function () {
   var current = null; // état de l'agenda affiché : { holder, list, toggle, box, surface, update }
 
@@ -13257,6 +13347,9 @@ var M = window.M = {};
     toggle.textContent = 'Plus d\'actions';
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-controls', list.id);
+    // La fenêtre de rappels se replie le temps que la liste est ouverte (comme pour la liste de la cloche) : sinon elle
+    // en cacherait les derniers liens. Lu par le module des rappels (data-fold-reminders, événement « menu-toggle »).
+    toggle.setAttribute('data-fold-reminders', '');
     holder.insertBefore(toggle, list);
     holder.classList.add('is-menu');
     list.hidden = true;
@@ -13264,9 +13357,11 @@ var M = window.M = {};
       return Array.prototype.filter.call(list.querySelectorAll('a, button'), function (link) { return !link.hidden && !(link.closest('li') || link).hidden; });
     }
     function isOpen() { return toggle.getAttribute('aria-expanded') === 'true'; }
+    function announce() { toggle.dispatchEvent(new CustomEvent('menu-toggle', { bubbles: true })); }
     function open(focusFirst) {
       list.hidden = false;
       toggle.setAttribute('aria-expanded', 'true');
+      announce();
       // Bouton à gauche de l'écran (barre sur plusieurs lignes) : la liste s'ouvre vers la droite, sans déborder.
       holder.classList.toggle('opens-right', toggle.getBoundingClientRect().right < list.offsetWidth + 12);
       if (focusFirst) { var first = links()[0]; if (first) first.focus(); }
@@ -13275,6 +13370,7 @@ var M = window.M = {};
       if (!isOpen()) return;
       list.hidden = true;
       toggle.setAttribute('aria-expanded', 'false');
+      announce();
       if (giveFocusBack) toggle.focus();
     }
     toggle.addEventListener('click', function () { if (isOpen()) close(false); else open(false); });
@@ -13470,8 +13566,10 @@ var M = window.M = {};
         'Ouvrez le ' + M.dayLabelNoYear(L.wed) + NB + ': la liste commence par ' + q('Aucun créneau libre ce jour-là') + ' et un lien vers le jour libre le plus proche (' + q('Voir le … : 3 créneaux libres') + '). Puis ' + q('★ 1 créneau déjà réservé, accessible aux élèves qui préparent un examen') + ', avec ' + q('Possible seulement si l\'élève prépare un examen …') + '.',
         'Ouvrez le ' + M.dayLabelNoYear(prio) + NB + ': deux groupes, ' + q('2 créneaux libres') + ' puis le créneau déjà réservé. La mention ' + q('Uniquement les créneaux libres') + ' n\'apparaît que pour un jour qui n\'a que des créneaux libres (le ' + M.dayLabelNoYear(L.tue) + ', par exemple), et la pastille dit alors ' + q('N créneaux libres · 30 min') + '.',
         'Choisissez 18:00 le ' + M.dayLabelNoYear(L.wed) + ' (' + q('Déjà réservé') + ')' + NB + ': sous la question, chaque réponse dit ce qu\'elle donne (' + q('Avec « Oui », vous prenez cette place dès la validation…') + ', ' + q('Avec « Non », ce créneau ne peut pas être pris…') + ').',
-        'Avec un lecteur d\'écran, chaque jour se lit en une phrase' + NB + ': ' + q('mercredi …, aucun créneau libre, 1 créneau déjà réservé, accessible aux élèves qui préparent un examen') + '.'],
-        links: [[go('famille', M.link('/familles/prof/1', { semaine: week, jour: L.wed }).slice(1)), 'Le ' + M.dayLabelNoYear(L.wed)], [go('famille', M.link('/familles/prof/1', { semaine: week, jour: prio }).slice(1)), 'Le ' + M.dayLabelNoYear(prio)]] },
+        'Avec un lecteur d\'écran, chaque jour se lit en une phrase' + NB + ': ' + q('mercredi …, aucun créneau libre, 1 créneau déjà réservé, accessible aux élèves qui préparent un examen') + '.',
+        'Ouvrez la même semaine chez Paul Garnier' + NB + ': un seul créneau, déjà réservé, et aucun créneau libre jusqu\'à la fin des réservations. La page dit ' + q('Aucun créneau libre cette semaine.') + ' et donne les coordonnées du conservatoire' + NB + '; la liste ne redit pas ' + q('Aucun créneau libre ce jour-là') + '.'],
+        links: [[go('famille', M.link('/familles/prof/1', { semaine: week, jour: L.wed }).slice(1)), 'Le ' + M.dayLabelNoYear(L.wed)], [go('famille', M.link('/familles/prof/1', { semaine: week, jour: prio }).slice(1)), 'Le ' + M.dayLabelNoYear(prio)],
+          [go('famille', M.link('/familles/prof/4', { semaine: week }).slice(1)), 'Semaine de Paul Garnier']] },
       { id: 'v3', who: NEW70, title: 'Réserver sans confirmation par e-mail (réglage de départ)', steps: [
         'Choisissez un créneau libre d\'Alice Martin. Sous le formulaire, l\'interrupteur de la maquette indique ' + q('Confirmation par e-mail : non exigée') + '. Le bouton dit ' + q('Confirmer la réservation') + '.',
         'Validez' + NB + ': ' + q('Votre réservation est enregistrée') + ', puis ' + q('Vous allez recevoir un e-mail de confirmation avec votre lien personnel à l\'adresse …') + NB + ': l\'e-mail part de la file d\'envoi, il n\'est pas encore parti.',
@@ -13481,15 +13579,23 @@ var M = window.M = {};
       { id: 'v4', who: NEW70, title: 'Réserver avec confirmation par e-mail', extra: M.emailSwitch(), steps: [
         'Basculez l\'interrupteur ci-dessous sur ' + q('exigée') + ' (il est aussi sous le formulaire de réservation, et le réglage réel est dans Administration, ' + q('Paramètres') + ', ' + q('Réservation par les familles') + ').',
         'Choisissez un créneau libre' + NB + ': le chapeau dit ' + q('Vous recevrez ensuite un e-mail pour confirmer la réservation') + ', une note ' + q('Encore une étape après ce formulaire…') + ' précède le bouton, qui dit maintenant ' + q('Recevoir le lien de confirmation') + '.',
-        'Validez' + NB + ': ' + q('Votre réservation reste à confirmer') + ', ' + q('Le lien de confirmation va être envoyé à …') + ', ' + q('Confirmez avant le … à …') + ' (30 minutes). Puis ' + q('Vérifiez votre boîte e-mail') + ' en trois étapes, ' + q('Renvoyer l\'e-mail') + ' et la correction de l\'adresse.',
+        'Validez' + NB + ': ' + q('Votre réservation reste à confirmer') + ', ' + q('Le lien de confirmation va être envoyé à …') + ', ' + q('Confirmez avant le … à …') + ' (30 minutes). Puis ' + q('Vérifiez votre boîte e-mail') + ' en trois étapes, ' + q('Le créneau vous est réservé jusqu\'au … ; ensuite, il est proposé à d\'autres familles') + ', ' + q('Renvoyer l\'e-mail') + ' et la correction de l\'adresse.',
+        'Si le rendez-vous commence avant la fin du délai (un créneau dans moins de 30 minutes), la note du formulaire donne l\'heure limite réelle (' + q('avant le … à …') + ') et la page suivante ne dit pas ' + q('ensuite, il est proposé à d\'autres familles') + NB + ': à cette heure-là, le créneau a commencé.',
         'Dans la boîte simulée, ouvrez ' + q('À confirmer : votre réservation du …') + ', puis son lien' + NB + ': page ' + q('Confirmer ma réservation') + '. Confirmez' + NB + ': ' + q('Votre réservation est confirmée. Un e-mail de confirmation va vous être envoyé…') + '. Le professeur n\'est prévenu qu\'à ce moment-là.',
-        'Recommencez avec 18:00 le ' + M.dayLabelNoYear(L.wed) + ' (' + q('Déjà réservé') + ') et la réponse ' + q('Oui') + NB + ': ' + q('Votre demande reste à confirmer') + ', ' + q('Ce créneau n\'est pas encore à vous…') + '. La place de Léo Fontaine n\'est prise qu\'à la confirmation.',
+        'Recommencez avec 18:00 le ' + M.dayLabelNoYear(L.wed) + ' (' + q('Déjà réservé') + ') et la réponse ' + q('Oui') + NB + ': ' + q('Votre demande reste à confirmer') + ', ' + q('Ce créneau n\'est pas encore à vous…') + ', la même phrase sur la page du lien de l\'e-mail. La place de Léo Fontaine n\'est prise qu\'à la confirmation (scénario suivant' + NB + ': une demande qui ne peut plus aboutir).',
         'Remettez l\'interrupteur sur ' + q('non exigée') + ' pour les autres scénarios.'],
         links: [[go('famille', M.link('/familles/prof/1', { semaine: week, jour: L.tue }).slice(1)), 'Créneaux du ' + M.dayLabelNoYear(L.tue)], ['#/boite', 'Boîte e-mail simulée'], [go('admin', '/gestion/admin/parametres'), 'Paramètres']] },
+      { id: 'v8', who: NEW70, title: 'Une demande prioritaire qui ne peut plus aboutir', steps: [
+        'Confirmation par e-mail exigée (interrupteur du scénario précédent), faites une demande sur 18:00 le ' + M.dayLabelNoYear(L.wed) + ' avec la réponse ' + q('Oui') + NB + ': ' + q('Votre demande reste à confirmer') + '. Ne la confirmez pas encore.',
+        'Passez en ' + q('Gestionnaire') + NB + ': ouvrez le rendez-vous de Léo Fontaine, ' + q('Modifier') + ', réponse ' + q('Oui') + ', enregistrez. Sa place ne peut plus être prise.',
+        'Revenez à la demande (' + q('Famille') + ', ' + q('Mes liens personnels') + ' ou l\'e-mail ' + q('À confirmer…') + ')' + NB + ': la page du lien dit ' + q('Ce créneau n\'est plus disponible') + ', ' + q('Ce créneau ne peut plus vous être attribué. Rien n\'est réservé : votre demande sera annulée.') + ', statut ' + q('Non aboutie') + ', et le bouton dit ' + q('Choisir un autre créneau') + '.',
+        'La page qui suit la réservation (' + q('Votre demande ne peut plus aboutir') + ') propose aussi tout de suite ' + q('Choisir un autre créneau') + ', informations de l\'élève reprises, sans étapes de confirmation. Un nouvel e-mail de cette demande aurait pour objet ' + q('Créneau plus disponible : votre demande du …') + '.',
+        'Appuyez sur ' + q('Choisir un autre créneau') + ' dans la page du lien' + NB + ': la demande est annulée, puis ' + q('Choisir un autre créneau') + ' mène à un nouveau rendez-vous confirmé sans rien ressaisir.'],
+        links: [[go('famille', M.link('/familles/prof/1', { semaine: week, jour: L.wed }).slice(1)), 'Le ' + M.dayLabelNoYear(L.wed)], ['#/mes-liens', 'Mes liens personnels (maquette)']] },
       { id: 'v5', who: NEW70, title: 'Agenda sur une tablette : barre sur deux lignes et « Plus d\'actions »', steps: [
         'Pour imiter une tablette de 10 pouces' + NB + ': dans Edge ou Chrome, F12, puis Ctrl + Maj + M, et choisissez 1280 × 800 (paysage) ou 800 × 1280 (portrait). Ouvrez l\'agenda en ' + q('Gestionnaire') + '.',
         'Première ligne' + NB + ': la semaine (titre, flèches, ' + q('Aujourd\'hui') + '), ' + q('Nouveau rendez-vous') + ' et ' + q('Plus d\'actions') + '. Seconde ligne' + NB + ': la date, le professeur, ' + q('Afficher') + ', ' + q('Semaine') + ' / ' + q('Liste') + '. La grille commence à l\'écran et tient dans sa hauteur' + NB + ': les heures défilent dans son cadre.',
-        q('Plus d\'actions') + NB + ': ajouter une ouverture prioritaire ou un créneau personnel, horaires habituels, imprimer, afficher ou masquer les annulations, actualiser, catégories, personnaliser. Au clavier' + NB + ': Entrée ou Flèche bas ouvre, flèches, Début et Fin, Échap referme et rend le focus au bouton' + NB + '; Tab ou un appui à côté referme.',
+        q('Plus d\'actions') + NB + ': ajouter une ouverture prioritaire ou un créneau personnel, horaires habituels, imprimer, afficher ou masquer les annulations, actualiser, catégories, personnaliser. Au clavier' + NB + ': Entrée ou Flèche bas ouvre, flèches, Début et Fin, Échap referme et rend le focus au bouton' + NB + '; Tab ou un appui à côté referme. Tant que la liste est ouverte, la fenêtre de rappels se replie en pastille' + NB + ': elle ne cache aucun lien, et revient à la fermeture.',
         q('Ouvertures et fermetures de la semaine') + ' est repliée' + NB + ': son titre dit ce qu\'elle contient (' + q('2 ouvertures prioritaires, 1 fermeture') + '). La légende est sous la grille.',
         'En portrait (800 × 1280), la grille reste (avec le choix Semaine / Liste)' + NB + '; avec ' + q('Tous les professeurs') + ', si la semaine est plus large que l\'écran, un bouton ' + q('Voir samedi et dimanche →') + ' y mène et le bord de la grille s\'assombrit. Sous 640 px (téléphone), la semaine est en liste.',
         'En ' + q('Lecteur') + NB + ': ni ' + q('Nouveau rendez-vous') + ', ni ajouts' + NB + '; en ' + q('Professeur') + ' (un seul agenda), pas de liste ' + q('Professeur') + '.'],
@@ -13498,7 +13604,7 @@ var M = window.M = {};
         'Ouvrez l\'agenda en ' + q('Gestionnaire') + ' et restez sur la page' + NB + ': moins d\'une minute après l\'ouverture du fichier, la fenêtre des rappels s\'ouvre en bas à droite. Sa hauteur est bornée (moins de la moitié de l\'écran)' + NB + ': la liste défile dedans, la barre de l\'agenda reste visible.',
         q('Réduire') + NB + ': la fenêtre devient une pastille ' + q('🔔 2 rappels · Afficher · ×') + '. Changez de page (Réservations, Personnaliser)' + NB + ': elle reste repliée, jusqu\'à l\'arrivée d\'un nouveau rappel. ' + q('Afficher') + ' la déplie.',
         'Au clavier' + NB + ': Alt + Maj + R mène à la fenêtre' + NB + '; Échap la replie et rend le focus à l\'élément d\'où vous veniez.',
-        'Ouvrez la cloche' + NB + ': la fenêtre se replie le temps que la liste est ouverte, sans jamais la recouvrir' + NB + '; la refermer la déplie. Les rappels sont rangés par heure de l\'élément' + NB + ': ' + q('Léa Martin – Piano') + ', qui commence en premier, passe avant ' + q('Accorder le piano de la salle 12') + ', même si ce rappel-là est arrivé avant' + NB + '; même ordre dans la cloche et dans ' + q('Mes rappels') + '.',
+        'Ouvrez la cloche' + NB + ': la fenêtre se replie le temps que la liste est ouverte, sans jamais la recouvrir' + NB + '; la refermer la déplie. Même chose avec ' + q('Plus d\'actions') + ' dans l\'agenda. Les rappels sont rangés par heure de l\'élément' + NB + ': ' + q('Léa Martin – Piano') + ', qui commence en premier, passe avant ' + q('Accorder le piano de la salle 12') + ', même si ce rappel-là est arrivé avant' + NB + '; même ordre dans la cloche et dans ' + q('Mes rappels') + '.',
         'Tous les boutons de la fenêtre font au moins 44 pixels, faciles à toucher.'],
         links: [[go('gestion', M.link('/gestion/agenda', { semaine: week }).slice(1)), 'Agenda (gestionnaire)'], [go('gestion', '/gestion/rappels'), 'Page « Mes rappels »']] },
       { id: 'v7', who: NEW70, title: 'Accueil, coordonnées du conservatoire et « À propos »', steps: [
