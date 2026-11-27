@@ -18,7 +18,7 @@
 # wheelhouse/ de l'archive :
 #   pip install --no-index --find-links wheelhouse --require-hashes -r requirements.txt
 #
-# Cible : Debian 13, Python 3.13, x86-64. Les 6 bibliothèques directes entraînent 8
+# Cible : Debian 13, Python 3.13, x86-64. Les 6 bibliothèques directes entraînent 7
 # dépendances indirectes, toutes épinglées ci-dessous.
 # =============================================================================
 
@@ -180,24 +180,19 @@ cffi==2.1.1 \
     --hash=sha256:fcd22650c908d7b7da162bbfaab594a1227a15d1643a98c68b122ac642fa2264
 
 # direct : framework (version LTS 5.2, maintenue jusqu'au 30/04/2028)
-django==5.2.18 \
-    --hash=sha256:461c5dd06d2ea16bd5ca37d3f46e4def1d6b0fe7588c6f4e2119517bb0af8b2d \
-    --hash=sha256:92ed81d500be6408ecd704d7bd1366c534f30427bffcc63c5fefb129561aec7c
+django==5.2.19 \
+    --hash=sha256:5965d974a5218a2b68a11dd1276434707f23886525c23f0598eccedaf4f4ca00 \
+    --hash=sha256:ad03d8abc51dbff95ebf34b27123cf0c26a3b62db7ba0cd520783686362533d1
 
-# direct : serveur d'application
-gunicorn==23.0.0 \
-    --hash=sha256:ec400d38950de4dfd418cff8328b2c8faed0edb0d517d3394e457c317908ca4d \
-    --hash=sha256:f014447a0101dc57e294f6c18ca6b40227a4c90e9bdb586042628030cba004ec
+# direct : serveur d'application (sans dépendance depuis sa version 26.1)
+gunicorn==27.0.1 \
+    --hash=sha256:378b26b9a38adcf4592f28828233c1716acc55e833ea06bf48719782efaa0d10 \
+    --hash=sha256:b1514965361c8b7e8107a80aa2a92636878df1ccfac6dd204a676426e04d9e3e
 
 # direct : connexion des agents par l'annuaire LDAP / Active Directory (facultative, pure Python)
 ldap3==2.9.1 \
     --hash=sha256:5869596fc4948797020d3f03b7939da938778a0f9e2009f7a072ccf92b8e8d70 \
     --hash=sha256:f3e7fc4718e3f09dda568b57100095e0ce58633bcabbed8667ce3f8fbaa4229f
-
-# indirect (gunicorn)
-packaging==26.3 \
-    --hash=sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79 \
-    --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
 
 # direct : pilote PostgreSQL
 psycopg==3.2.13 \
