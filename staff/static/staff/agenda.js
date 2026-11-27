@@ -192,6 +192,158 @@
   });
 })();
 
+/* Bouton « Imprimer la liste » de l'agenda : la feuille d'impression (règles d'impression de la feuille de style
+ * commune) présente la semaine en liste par jour, avec une case « Présent », sans coordonnées. Sans script, l'impression du navigateur
+ * donne la même feuille. */
+(function () {
+  'use strict';
+  var button = document.querySelector('[data-action="print-agenda"]');
+  if (!button || typeof window.print !== 'function') return;
+  button.hidden = false;
+  // Rangé dans la liste des autres actions : sa ligne, cachée sans script, s'affiche avec lui.
+  var item = button.closest('li');
+  if (item) item.hidden = false;
+  button.addEventListener('click', function () { window.print(); });
+})();
+
+/* « Plus d'actions » de la barre de l'agenda (audit du 27 novembre 2026, tablette 10 pouces).
+ *
+ * Sans ce script, les actions moins fréquentes (ajouter une ouverture prioritaire ou un créneau personnel, horaires
+ * habituels, imprimer, actualiser, catégories, personnaliser) restent des liens visibles dans la barre. Avec lui, elles
+ * passent sous un bouton « Plus d'actions » (motif « bouton qui déplie », WAI-ARIA) : aria-expanded et aria-controls ;
+ * clic ou Entrée pour ouvrir ; Flèche bas ouvre et va au premier lien ; Flèches haut et bas, Début et Fin passent d'un
+ * lien à l'autre ; Tab sort de la liste et la referme ; Échap la referme et rend le focus au bouton ; un clic ou un
+ * appui à côté la referme. Les liens restent des liens : rien n'est fait à leur place.
+ */
+(function () {
+  'use strict';
+
+  var holder = document.querySelector('[data-more-actions]');
+  var list = holder && holder.querySelector('.agenda-more-list');
+  if (!list) return;
+  var toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'button secondary small-button agenda-more-toggle';
+  toggle.textContent = "Plus d'actions";
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', list.id);
+  holder.insertBefore(toggle, list);
+  holder.classList.add('is-menu');
+  list.hidden = true;
+
+  function links() {
+    return Array.prototype.filter.call(list.querySelectorAll('a, button'), function (link) {
+      return !link.hidden && !(link.closest('li') || link).hidden;
+    });
+  }
+  function isOpen() {
+    return toggle.getAttribute('aria-expanded') === 'true';
+  }
+  function open(focusFirst) {
+    list.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    // Bouton à gauche de l'écran (barre sur plusieurs lignes) : la liste s'ouvre vers la droite, sans déborder.
+    var room = toggle.getBoundingClientRect().right;
+    holder.classList.toggle('opens-right', room < list.offsetWidth + 12);
+    if (focusFirst) {
+      var first = links()[0];
+      if (first) first.focus();
+    }
+  }
+  function close(giveFocusBack) {
+    if (!isOpen()) return;
+    list.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    if (giveFocusBack) toggle.focus();
+  }
+
+  toggle.addEventListener('click', function () {
+    if (isOpen()) close(false); else open(false);
+  });
+  toggle.addEventListener('keydown', function (event) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      open(false);
+      var items = links();
+      var target = event.key === 'ArrowDown' ? items[0] : items[items.length - 1];
+      if (target) target.focus();
+    } else if (event.key === 'Escape' && isOpen()) {
+      event.preventDefault();
+      close(true);
+    }
+  });
+  list.addEventListener('keydown', function (event) {
+    var items = links();
+    var index = items.indexOf(document.activeElement);
+    var target = null;
+    if (event.key === 'ArrowDown') target = items[(index + 1) % items.length];
+    else if (event.key === 'ArrowUp') target = items[(index - 1 + items.length) % items.length];
+    else if (event.key === 'Home') target = items[0];
+    else if (event.key === 'End') target = items[items.length - 1];
+    else if (event.key === 'Escape') {
+      event.preventDefault();
+      close(true);
+      return;
+    }
+    if (target) {
+      event.preventDefault();
+      target.focus();
+    }
+  });
+  // Le focus quitte la liste et son bouton (Tab, clic ailleurs) : elle se referme.
+  holder.addEventListener('focusout', function (event) {
+    if (isOpen() && event.relatedTarget && !holder.contains(event.relatedTarget)) close(false);
+  });
+  document.addEventListener('click', function (event) {
+    if (isOpen() && !holder.contains(event.target)) close(false);
+  });
+  // « Imprimer la liste » : la liste se referme avant la feuille d'impression.
+  list.addEventListener('click', function (event) {
+    if (event.target.closest('[data-action="print-agenda"]')) close(false);
+  });
+})();
+
+/* Cadre de la grille à la hauteur de l'écran (audit du 27 novembre 2026, tablette 10 pouces).
+ *
+ * La grille défile dans son propre cadre (au plus 72 % de la hauteur de l'écran). Sous la barre de l'agenda, ce cadre
+ * dépassait le bas de l'écran : sur une tablette, il fallait faire défiler la page pour voir la suite des heures, et le
+ * doigt posé sur la grille faisait défiler la grille, pas la page. Le cadre est donc réduit à la place qui reste sous
+ * la barre (jamais moins de 260 pixels) : à l'arrivée, toute la grille est à l'écran, et les heures défilent dans le
+ * cadre. Recalculé quand l'écran tourne ou change de taille. Sans script : le cadre garde sa hauteur d'origine.
+ */
+(function () {
+  'use strict';
+
+  var box = document.querySelector('.agenda-scroll');
+  if (!box) return;
+  var MIN_FRAME = 260;
+  function fit() {
+    var before = box.style.maxHeight;
+    box.style.maxHeight = '';
+    if (box.offsetParent !== null) { // sinon vue « Liste » ou téléphone : pas de grille
+      var top = box.getBoundingClientRect().top + window.pageYOffset;
+      var room = Math.floor(window.innerHeight - top - 12);
+      if (room >= MIN_FRAME && room < box.clientHeight) box.style.maxHeight = room + 'px';
+    }
+    // Les repères « plus bas » et « Voir samedi et dimanche » (plus bas dans ce fichier) se recalculent.
+    if (box.style.maxHeight !== before) box.dispatchEvent(new CustomEvent('agenda-frame'));
+  }
+  fit();
+  var pending = false;
+  function later() {
+    if (pending) return;
+    pending = true;
+    window.requestAnimationFrame(function () {
+      pending = false;
+      fit();
+    });
+  }
+  // Seconde mesure une fois les boutons de la ligne du nombre de rendez-vous ajoutés (ils peuvent la faire passer
+  // sur deux lignes), puis à chaque rotation de l'écran.
+  later();
+  window.addEventListener('resize', later);
+})();
+
 /* Grille de la semaine : ouverture sur le premier rendez-vous (ou créneau personnel), et ce qui reste caché plus bas
  * signalé.
  *
@@ -259,10 +411,11 @@
     hidden[0].focus();
   }
 
-  // 1. Ouverture sur le premier rendez-vous ou créneau personnel de la semaine, s'il est sous la partie visible.
+  // 1. Ouverture sur le premier rendez-vous ou créneau personnel de la semaine, s'il est sous la partie visible ou
+  // n'en dépasse que d'une ligne (cadre bas d'une tablette en paysage : il faut voir la case, pas son bord).
   if (gridShown()) {
     var first = Math.min.apply(null, anchors.map(topOf));
-    if (box.scrollHeight > box.clientHeight + 1 && first > box.clientHeight - 40) {
+    if (box.scrollHeight > box.clientHeight + 1 && first > box.clientHeight - 60) {
       box.scrollTop = Math.max(0, first - headHeight() - 16);
     }
   }
@@ -344,19 +497,119 @@
     });
   }
   box.addEventListener('scroll', later);
+  box.addEventListener('agenda-frame', later);
   window.addEventListener('resize', later);
   update();
 })();
 
-/* Bouton « Imprimer la liste » de l'agenda : la feuille d'impression (règles d'impression de la feuille de style
- * commune) présente la semaine en liste par jour, avec une case « Présent », sans coordonnées. Sans script, l'impression du navigateur
- * donne la même feuille. */
+/* Jours de la semaine cachés à droite ou à gauche de la grille (semaine chargée, tablette, téléphone en paysage) :
+ * samedi et dimanche ne sont plus coupés sans le dire (audit du 27 novembre 2026). À côté du nombre de rendez-vous
+ * affichés, un bouton nomme les jours cachés (« Voir samedi et dimanche → », « ← Voir lundi ») et fait défiler la
+ * grille jusqu'à eux ; le bord de la grille s'assombrit du côté où elle continue. La grille défile aussi au doigt
+ * (glisser de côté) et au clavier (flèches, cadre sélectionné). Rien n'est ajouté quand la semaine tient en largeur,
+ * en vue « Liste » et sur téléphone.
+ */
 (function () {
   'use strict';
-  var button = document.querySelector('[data-action="print-agenda"]');
-  if (!button || typeof window.print !== 'function') return;
-  button.hidden = false;
-  button.addEventListener('click', function () { window.print(); });
+
+  var box = document.querySelector('.agenda-scroll');
+  var surface = box && box.closest('.agenda-surface');
+  if (!box || !surface) return;
+  var headings = Array.prototype.slice.call(box.querySelectorAll('.agenda-day-heading'));
+  var corner = box.querySelector('.agenda-corner');
+  if (!headings.length) return;
+  var counter = document.querySelector('.agenda-caption > span');
+
+  function makeButton() {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button secondary small-button agenda-more-below agenda-side-days';
+    button.hidden = true;
+    if (counter) {
+      counter.appendChild(document.createTextNode(' '));
+      counter.appendChild(button);
+    } else {
+      surface.parentNode.insertBefore(button, surface);
+    }
+    return button;
+  }
+  var toLeft = makeButton();
+  var toRight = makeButton();
+
+  function dayName(heading) {
+    var name = heading.querySelector('.agenda-day-label > span');
+    return name ? name.textContent.trim() : '';
+  }
+  // « samedi et dimanche », « vendredi, samedi et dimanche ».
+  function names(list) {
+    var words = list.map(function (heading) { return dayName(heading).toLowerCase(); });
+    if (words.length < 2) return words.join('');
+    return words.slice(0, -1).join(', ') + ' et ' + words[words.length - 1];
+  }
+  function label(button, list, side) {
+    var text = names(list);
+    var key = side + text;
+    if (button.getAttribute('data-shown') === key) return;
+    button.setAttribute('data-shown', key);
+    button.textContent = '';
+    var arrow = document.createElement('span');
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = side === 'gauche' ? '← ' : ' →';
+    var hint = document.createElement('span');
+    hint.className = 'sr-only';
+    hint.textContent = ' (plus à ' + side + ' dans la grille)';
+    if (side === 'gauche') button.appendChild(arrow);
+    button.appendChild(document.createTextNode('Voir ' + text));
+    button.appendChild(hint);
+    if (side !== 'gauche') button.appendChild(arrow);
+  }
+  // Jours dont moins des deux tiers sont visibles dans le cadre (la colonne des heures reste à gauche).
+  function hidden() {
+    var frame = box.getBoundingClientRect();
+    var start = frame.left + (corner ? corner.offsetWidth : 0);
+    var end = frame.left + box.clientWidth;
+    var before = [];
+    var after = [];
+    headings.forEach(function (heading) {
+      var r = heading.getBoundingClientRect();
+      var seen = Math.min(r.right, end) - Math.max(r.left, start);
+      if (seen >= r.width * 2 / 3) return;
+      // Coupé par le bord gauche (sous la colonne des heures) ou par le bord droit du cadre.
+      if (r.left < start) before.push(heading); else after.push(heading);
+    });
+    return { before: before, after: after };
+  }
+  function update() {
+    var shown = box.offsetParent !== null && box.scrollWidth > box.clientWidth + 1;
+    var days = shown ? hidden() : { before: [], after: [] };
+    toLeft.hidden = days.before.length === 0;
+    toRight.hidden = days.after.length === 0;
+    if (days.before.length) label(toLeft, days.before, 'gauche');
+    if (days.after.length) label(toRight, days.after, 'droite');
+    surface.classList.toggle('more-left', days.before.length > 0);
+    surface.classList.toggle('more-right', days.after.length > 0);
+  }
+  function go(left) {
+    box.scrollLeft = left ? 0 : box.scrollWidth;
+    update();
+    // Le bouton disparaît une fois les jours visibles : le focus va sur la grille, qui défile aux flèches.
+    box.focus();
+  }
+  toLeft.addEventListener('click', function () { go(true); });
+  toRight.addEventListener('click', function () { go(false); });
+  var pending = false;
+  function later() {
+    if (pending) return;
+    pending = true;
+    window.requestAnimationFrame(function () {
+      pending = false;
+      update();
+    });
+  }
+  box.addEventListener('scroll', later);
+  box.addEventListener('agenda-frame', later);
+  window.addEventListener('resize', later);
+  update();
 })();
 
 /* Agenda « comme Outlook » : glisser-déposer, étirer, copier-coller, menu du clic droit.

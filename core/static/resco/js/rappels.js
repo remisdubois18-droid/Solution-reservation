@@ -4,6 +4,13 @@
  *   Sans ce script, la cloche reste un lien vers la page « Mes rappels », qui permet tout.
  * - À l'heure d'un rappel, une fenêtre s'ouvre en bas à droite, comme dans Outlook, sans bloquer la page et sans
  *   prendre le focus. Pour chaque rappel : « Ouvrir », « Rappeler dans » (5 min, 15 min, 1 h) et « Ignorer ».
+ *   Rangés par heure de l'élément (ordre donné par le serveur), comme la liste de la cloche.
+ * - Sur une tablette, elle ne doit pas cacher longtemps les horaires ni les commandes de la page (audit du
+ *   27 novembre 2026) : hauteur bornée (la liste défile dedans), bouton « Réduire » qui la replie en une pastille
+ *   « 🔔 4 rappels · Afficher » (gardée repliée d'une page à l'autre, jusqu'à un nouveau rappel), Échap qui la
+ *   replie et rend le focus à l'élément d'où l'on venait, croix « Masquer » (les rappels restent dans la cloche).
+ *   La liste de la cloche et la fenêtre ne se superposent plus : ouvrir la liste replie la fenêtre (elle se rouvre
+ *   quand la liste se ferme), afficher la fenêtre ferme la liste. Cibles de 44 × 44 pixels au moins.
  *   Ce choix est enregistré sur le serveur pour le compte de l'agent : un rappel ignoré ou ouvert ne revient sur
  *   aucun de ses postes, un rappel reporté revient partout à la nouvelle heure.
  * - Le titre de l'onglet commence par « (N) Rappel – » tant qu'un rappel reste à traiter.
@@ -34,6 +41,7 @@
   var SNOOZES = [[5, '5 min'], [15, '15 min'], [60, '1 h']];
   var SEEN_KEY = 'rendevo-rappels-annonces-' + USER;
   var MASK_KEY = 'rendevo-rappels-masques-' + USER;
+  var FOLD_KEY = 'rendevo-rappels-replies-' + USER;
 
   var offset = 0;
   var reminders = [];
@@ -269,12 +277,15 @@
     renderPanel();
     panel.hidden = false;
     bell.setAttribute('aria-expanded', 'true');
+    // La liste et la fenêtre ne se superposent pas : la fenêtre se replie le temps que la liste est ouverte.
+    applyFold();
   }
 
   function closePanel(restoreFocus) {
     if (panel.hidden) return;
     panel.hidden = true;
     bell.setAttribute('aria-expanded', 'false');
+    applyFold();
     if (restoreFocus) bell.focus();
   }
 
@@ -302,6 +313,15 @@
   // --- Fenêtre de rappel --------------------------------------------------------------------------------------------
 
   var head = win.querySelector('.reminder-window-head');
+  list.id = 'rappels-fenetre-liste';
+  // « Réduire » / « Afficher » : replie la fenêtre en une pastille (titre et boutons seulement), ou la déplie.
+  var fold = el('button', 'reminder-window-fold');
+  fold.type = 'button';
+  fold.setAttribute('aria-controls', list.id);
+  fold.setAttribute('aria-expanded', 'true');
+  var foldWord = el('span', 'reminder-window-fold-word', 'Réduire');
+  fold.appendChild(foldWord);
+  head.appendChild(fold);
   var hide = el('button', 'reminder-window-close');
   hide.type = 'button';
   hide.appendChild(el('span', '', '×'));
@@ -320,23 +340,72 @@
     closeWindow(true);
   });
 
+  // Repliée par l'agent : gardée ainsi (dans l'onglet, d'une page à l'autre) tant qu'aucun nouveau rappel n'arrive.
+  function remember(folded) {
+    var store = {};
+    if (folded) pendingList(now()).forEach(function (reminder) { store[signature(reminder)] = 1; });
+    writeStore('sessionStorage', FOLD_KEY, store);
+  }
+  function foldedByAgent() {
+    var store = readStore('sessionStorage', FOLD_KEY);
+    var pending = pendingList(now());
+    return pending.length > 0 && pending.every(function (reminder) { return store[signature(reminder)]; });
+  }
+  function setFolded(folded) {
+    win.classList.toggle('is-folded', folded);
+    list.hidden = folded;
+    fold.setAttribute('aria-expanded', folded ? 'false' : 'true');
+    foldWord.textContent = folded ? 'Afficher' : 'Réduire';
+  }
+  // Repliée si l'agent l'a voulu, ou le temps que la liste de la cloche est ouverte.
+  function applyFold() {
+    var byAgent = foldedByAgent();
+    // Un nouveau rappel a déplié la fenêtre : le « Réduire » d'avant ne vaut plus (sinon, le nouveau rappel traité,
+    // la fenêtre se replierait d'elle-même sur les anciens).
+    if (!byAgent) remember(false);
+    setFolded(!panel.hidden || byAgent);
+  }
+
+  fold.addEventListener('click', function () {
+    if (win.classList.contains('is-folded')) {
+      remember(false);
+      closePanel(false);
+      setFolded(false);
+    } else {
+      remember(true);
+      setFolded(true);
+    }
+  });
+
+  // Élément d'où l'on vient (lien, bouton de la page) quand le focus entre dans la fenêtre : Échap et « Masquer »
+  // le lui rendent.
+  win.addEventListener('focusin', function (event) {
+    var from = event.relatedTarget;
+    if (from && !win.contains(from) && !panel.contains(from) && from !== document.body) returnFocus = from;
+  });
+
   win.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      var target = returnFocus && document.contains(returnFocus) ? returnFocus : bell;
-      returnFocus = null;
-      target.focus();
+      if (!win.classList.contains('is-folded')) {
+        remember(true);
+        setFolded(true);
+      }
+      origin().focus();
     }
   });
+
+  // Élément à qui rendre le focus : celui d'où l'on venait s'il est encore là et visible, sinon la cloche.
+  function origin() {
+    var target = returnFocus && document.contains(returnFocus) && returnFocus.getClientRects().length ? returnFocus : bell;
+    returnFocus = null;
+    return target;
+  }
 
   function closeWindow(moveFocus) {
     var hadFocus = win.contains(document.activeElement);
     win.hidden = true;
-    if (moveFocus || hadFocus) {
-      var target = returnFocus && document.contains(returnFocus) ? returnFocus : bell;
-      returnFocus = null;
-      target.focus();
-    }
+    if (moveFocus || hadFocus) origin().focus();
   }
 
   function focusWindow(from) {
@@ -348,9 +417,12 @@
       return;
     }
     writeStore('sessionStorage', MASK_KEY, {});
+    remember(false);
     returnFocus = from || document.activeElement;
     renderWindow();
     win.hidden = false;
+    closePanel(false);
+    setFolded(false);
     var button = list.querySelector('button');
     if (button) button.focus();
   }
@@ -518,8 +590,10 @@
     if (unmasked.length) {
       renderWindow();
       win.hidden = false;
+      applyFold();
     } else if (!win.hidden) {
       renderWindow();
+      applyFold();
     }
     if (fresh.length) {
       var keep = {};

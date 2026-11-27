@@ -1,0 +1,398 @@
+// Agenda des agents sur une tablette de 10 pouces, dans Chromium : barre de l'agenda, menu « Plus d'actions »,
+// grille à l'écran, jours cachés signalés, fenêtre de rappels repliable, liste de la cloche, toucher et clavier.
+//
+// Constats corrigés (audit du 27 novembre 2026, point 5) : en 1280 × 800, aucune partie de la grille n'était
+// visible à l'arrivée ; samedi et dimanche étaient coupés sans le dire ; en 800 × 1280, pas de grille ni de choix
+// Semaine / Liste ; la fenêtre de rappels (384 × 471 px) cachait « Nouveau rendez-vous », les filtres et
+// Semaine / Liste, et la liste de la cloche s'ouvrait par-dessus ; rappels rangés par heure d'alerte.
+//
+// Le scénario échoue si, en 1280 × 800 et 800 × 1280 au doigt (et en 1280 × 900 à la souris, 390 × 844 au doigt pour
+// la non-régression) :
+// - les commandes principales (semaine précédente / suivante, aujourd'hui, « Nouveau rendez-vous » quand l'agent peut
+//   en créer, date, professeur quand il y a un choix, Semaine / Liste) tiennent sur plus de deux lignes, ou font moins
+//   de 44 px ; la page défile de côté ;
+// - le haut de la grille n'est pas à l'écran à l'arrivée, ou son cadre dépasse le bas de l'écran (tablette) ;
+// - une semaine plus large que l'écran ne nomme pas les jours cachés (« Voir samedi et dimanche → ») ;
+// - « Plus d'actions » n'est pas un bouton à menu accessible (aria-expanded, Entrée, flèches, Début / Fin, Échap qui
+//   rend le focus, Tab ou un appui à côté qui referme), ou ses liens ne sont pas visibles sans script ;
+// - la fenêtre de rappels couvre la barre de l'agenda, dépasse la moitié de l'écran, a des boutons de moins de
+//   44 × 44 px, ne se replie pas en pastille (au doigt, gardée repliée d'une page à l'autre), ou se superpose à la
+//   liste de la cloche ; Échap ne la replie pas en rendant le focus à l'élément d'origine ; « Ignorer » et
+//   « Rappeler dans » n'envoient pas leur demande (jeton CSRF) ; la liste n'est pas relue avec X-Resco-Automatique ;
+//   les rappels ne sont pas rangés par heure de l'élément ;
+// - axe-core trouve une violation (WCAG 2.2 AA et bonnes pratiques) ; une erreur JavaScript ou une violation de la
+//   politique de sécurité du contenu apparaît.
+//
+// Utilisation : node e2e/agenda-tablette.cjs <dossier>
+//   Le dossier vient de staff/tests/test_agenda_tablette_js.py : pages de l'agenda rendues par Django (*.html, heure
+//   figée), réponses de la liste des rappels (<page>.rappels.json) et en-tête CSP (csp.txt). Les feuilles de style et
+//   les scripts sont lus dans le dépôt ; aucun serveur n'est lancé. E2E_CHROMIUM : navigateur déjà installé.
+// Sortie 0 si tout va bien, 1 sinon, 2 si Chromium manque.
+const path = require('path');
+const fs = require('fs');
+const { chromium } = require('playwright');
+
+const REPO = path.resolve(__dirname, '..');
+const ORIGIN = 'http://resco.test';
+const MODULES = ['core', 'public', 'personal', 'staff', 'accounts', 'administration', 'reports', 'notifications'];
+const AXE = fs.readFileSync(path.join(__dirname, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+const problems = [];
+const bad = (message) => { problems.push(message); console.log('  ÉCHEC  ' + message); };
+const ok = (message) => console.log('  ok  ' + message);
+const check = (where, condition, message, detail) => {
+  if (condition) ok(message);
+  else bad(`${where} — ${message}${detail !== undefined ? ' : ' + JSON.stringify(detail) : ''}`);
+};
+
+const DEVICES = [
+  { name: 'tablette paysage 1280×800 (doigt)', key: 'paysage', viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true },
+  { name: 'tablette portrait 800×1280 (doigt)', key: 'portrait', viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true },
+  { name: 'ordinateur 1280×900 (souris, clavier)', key: 'bureau', viewport: { width: 1280, height: 900 } },
+  { name: 'téléphone 390×844 (doigt)', key: 'telephone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+];
+
+function staticFile(pathname) {
+  const rest = pathname.replace(/^\/static\//, '');
+  if (rest.includes('..')) return null;
+  for (const module of MODULES) {
+    const file = path.join(REPO, module, 'static', rest);
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+// Sert la page rendue par Django, les fichiers statiques du dépôt et une liste de rappels qui suit les demandes.
+async function serve(page, target, folder, log) {
+  const csp = fs.readFileSync(path.join(folder, 'csp.txt'), 'utf8').trim();
+  const jsonFile = path.join(folder, `${target.label}.rappels.json`);
+  let data = fs.existsSync(jsonFile) ? JSON.parse(fs.readFileSync(jsonFile, 'utf8')) : null;
+  await page.route(ORIGIN + '/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/static/')) {
+      const file = staticFile(url.pathname);
+      if (!file) return route.fulfill({ status: 404, body: '' });
+      const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'application/javascript' : 'image/svg+xml';
+      return route.fulfill({ status: 200, contentType: type, body: fs.readFileSync(file) });
+    }
+    if (url.pathname.endsWith('.css')) return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+    if (url.pathname === '/gestion/agenda/rappels.json') {
+      log.reads.push(request.headers()['x-resco-automatique'] || '');
+      const body = data || { now: Date.now(), sound: false, pending: 0, reminders: [] };
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    }
+    if (url.pathname === '/gestion/rappels/action/' && request.method() === 'POST') {
+      const form = new URLSearchParams(request.postData() || '');
+      log.actions.push({ cle: form.get('cle'), action: form.get('action'), minutes: form.get('minutes'), csrf: request.headers()['x-csrftoken'] || '' });
+      if (data) {
+        data = JSON.parse(JSON.stringify(data));
+        for (const item of data.reminders) {
+          if (item.key !== form.get('cle')) continue;
+          if (form.get('action') === 'reporter') { item.alert_at = data.now + Number(form.get('minutes')) * 60000; item.snoozed = true; }
+          else item.done = true;
+        }
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data || {}) });
+    }
+    if (request.resourceType() === 'fetch' || request.resourceType() === 'xhr') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    }
+    return route.fulfill({
+      status: 200, contentType: 'text/html; charset=utf-8', headers: { 'Content-Security-Policy': csp }, body: target.body,
+    });
+  });
+}
+
+async function axe(page, where, label) {
+  await page.evaluate(AXE);
+  const violations = await page.evaluate(async () => {
+    const result = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } });
+    return result.violations.map((v) => `${v.id} : ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+  });
+  check(where, violations.length === 0, `axe-core sans violation (${label})`, violations);
+}
+
+// Positions des commandes de la barre (null si absente, « caché » si non affichée).
+function toolbarFacts() {
+  const rect = (element) => {
+    if (!element) return null;
+    const r = element.getBoundingClientRect();
+    if (!r.width && !r.height) return 'caché';
+    return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+  };
+  const bar = document.querySelector('.agenda-toolbar');
+  const named = (text) => [...bar.querySelectorAll('a, button')].find((e) => e.textContent.replace(/\s+/g, ' ').trim() === text);
+  const grid = document.querySelector('.agenda-scroll');
+  const list = document.querySelector('.agenda-day-list');
+  return {
+    barre: rect(bar),
+    commandes: {
+      precedente: rect(bar.querySelector('a[aria-label="Semaine précédente"]')),
+      suivante: rect(bar.querySelector('a[aria-label="Semaine suivante"]')),
+      aujourdhui: rect(named("Aujourd'hui")),
+      nouveau: rect(named('Nouveau rendez-vous')),
+      date: rect(document.getElementById('id_semaine')),
+      professeur: rect(document.getElementById('id_prof')),
+      semaine: rect(bar.querySelector('.agenda-view-switch a:first-child')),
+      liste: rect(bar.querySelector('.agenda-view-switch a:last-child')),
+    },
+    grille: rect(grid),
+    liste: rect(list),
+    defile_de_cote: grid ? grid.scrollWidth > grid.clientWidth + 1 : false,
+    page_de_cote: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  };
+}
+
+function lines(boxes) {
+  const centers = boxes.filter((b) => b && typeof b === 'object').map((b) => b.y + b.h / 2).sort((a, b) => a - b);
+  const result = [];
+  for (const y of centers) if (!result.length || y - result[result.length - 1] > 30) result.push(y);
+  return result.length;
+}
+
+function overlap(a, b) {
+  return a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+async function checkToolbar(page, where, device, expect) {
+  const facts = await page.evaluate(toolbarFacts);
+  const { commandes } = facts;
+  check(where, facts.page_de_cote <= 0, 'la page ne défile pas de côté', facts.page_de_cote);
+  check(where, (commandes.nouveau !== null) === expect.creates, `« Nouveau rendez-vous » ${expect.creates ? 'présent' : 'absent'}`);
+  check(where, (commandes.professeur !== null) === expect.chooses, `liste « Professeur » ${expect.chooses ? 'présente' : 'absente'}`);
+  const phone = device.key === 'telephone';
+  const shown = Object.entries(commandes).filter(([name, box]) => box !== null && !(phone && (name === 'semaine' || name === 'liste')));
+  check(where, shown.every(([, box]) => box !== 'caché'), 'commandes principales affichées', shown.filter(([, box]) => box === 'caché').map(([n]) => n));
+  check(where, shown.every(([, box]) => box === 'caché' || box.h >= 44), 'commandes principales de 44 px de haut au moins', shown);
+  if (!phone) {
+    const count = lines(shown.map(([, box]) => box));
+    check(where, count <= 2, `commandes principales sur ${count} ligne(s)`, count);
+  } else {
+    check(where, commandes.semaine === 'caché' && facts.liste !== 'caché', 'téléphone : la semaine en liste');
+  }
+  if (device.key === 'paysage' || device.key === 'portrait') {
+    check(where, facts.grille && facts.grille !== 'caché', 'tablette : la grille de la semaine (choix Semaine / Liste gardé)');
+    if (facts.grille && facts.grille !== 'caché') {
+      check(where, facts.grille.y < device.viewport.height - 220, `haut de la grille à l'écran à l'arrivée (${facts.grille.y} px)`);
+      check(where, facts.grille.y + facts.grille.h <= device.viewport.height, 'cadre de la grille entier à l\'écran', facts.grille);
+    }
+  }
+  return facts;
+}
+
+async function checkHiddenDays(page, where) {
+  const state = await page.evaluate(() => {
+    const box = document.querySelector('.agenda-scroll');
+    const buttons = [...document.querySelectorAll('.agenda-side-days')].map((b) => ({ hidden: b.hidden, text: b.textContent.replace(/\s+/g, ' ').trim() }));
+    return { wide: !!box && box.offsetParent !== null && box.scrollWidth > box.clientWidth + 1, buttons };
+  });
+  if (!state.wide) {
+    check(where, state.buttons.every((b) => b.hidden), 'semaine entière en largeur : aucun jour signalé');
+    return;
+  }
+  const right = state.buttons.find((b) => !b.hidden && /→/.test(b.text));
+  check(where, right && /Voir .*dimanche/.test(right.text), 'jours cachés à droite nommés', state.buttons);
+  if (!right) return;
+  await page.locator('.agenda-side-days:visible', { hasText: '→' }).click();
+  await page.waitForTimeout(150);
+  const after = await page.evaluate(() => {
+    const box = document.querySelector('.agenda-scroll');
+    const headings = [...box.querySelectorAll('.agenda-day-heading')];
+    const last = headings[headings.length - 1].getBoundingClientRect();
+    return {
+      // Dernier jour à l'écran (à la barre de défilement près, quand elle prend de la place).
+      last: Math.round(last.right - box.getBoundingClientRect().right),
+      focus: document.activeElement === box,
+      shown: [...document.querySelectorAll('.agenda-side-days')].filter((b) => !b.hidden).map((b) => b.textContent.replace(/\s+/g, ' ').trim()),
+    };
+  });
+  check(where, after.last <= 2 && after.focus, 'le bouton mène aux derniers jours et donne le focus à la grille', after);
+  check(where, after.shown.length === 1 && /←\s*Voir lundi/.test(after.shown[0]), 'puis seuls les jours cachés à gauche sont nommés', after.shown);
+}
+
+async function checkMenu(page, where, device) {
+  const toggle = page.locator('.agenda-more-toggle');
+  const list = page.locator('#agenda-autres-actions');
+  check(where, (await toggle.count()) === 1 && (await toggle.getAttribute('aria-controls')) === 'agenda-autres-actions', 'bouton « Plus d\'actions » relié à sa liste');
+  check(where, (await toggle.getAttribute('aria-expanded')) === 'false' && await list.isHidden(), 'liste fermée à l\'arrivée');
+  if (!device.hasTouch) {
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'true' && await list.isVisible(), 'Entrée ouvre la liste');
+    await page.keyboard.press('Escape');
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', 'Échap la ferme');
+    check(where, await page.evaluate(() => document.activeElement.classList.contains('agenda-more-toggle')), 'Échap rend le focus au bouton');
+    await page.keyboard.press('ArrowDown');
+    const first = await page.evaluate(() => document.activeElement.closest('#agenda-autres-actions') ? document.activeElement.textContent.trim() : '');
+    check(where, !!first, 'Flèche bas ouvre la liste et va au premier lien', first);
+    await page.keyboard.press('End');
+    const last = await page.evaluate(() => document.activeElement.textContent.trim());
+    await page.keyboard.press('ArrowDown');
+    const wrapped = await page.evaluate(() => document.activeElement.textContent.trim());
+    await page.keyboard.press('Home');
+    const home = await page.evaluate(() => document.activeElement.textContent.trim());
+    check(where, last !== first && wrapped === first && home === first, 'Fin, Flèche bas (retour au début) et Début', { first, last, wrapped, home });
+    await page.keyboard.press('ArrowUp');
+    check(where, (await page.evaluate(() => document.activeElement.textContent.trim())) === last, 'Flèche haut depuis le premier va au dernier');
+    const count = await list.locator('a:visible, button:visible').count();
+    for (let i = 0; i < count + 1; i++) await page.keyboard.press('Tab');
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', 'Tab hors de la liste la referme');
+    await toggle.click();
+    await axe(page, where, 'menu ouvert');
+    await page.mouse.click(4, device.viewport.height - 4);
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', 'un clic à côté referme la liste');
+  } else {
+    await toggle.tap();
+    check(where, await list.isVisible(), 'un appui ouvre la liste');
+    const box = await list.boundingBox();
+    check(where, box && box.x >= 0 && box.x + box.width <= device.viewport.width, 'liste dans l\'écran', box);
+    const sizes = await list.locator('a:visible, button:visible').evaluateAll((items) => items.map((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]));
+    check(where, sizes.length > 0 && sizes.every(([w, h]) => w >= 44 && h >= 44), 'liens de 44 px au moins', sizes);
+    await page.tap('h1');
+    check(where, await list.isHidden(), 'un appui à côté la referme');
+  }
+}
+
+async function checkReminders(page, where, device, target, log) {
+  const win = page.locator('#rappels-fenetre');
+  await win.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  check(where, await win.isVisible(), 'la fenêtre de rappels s\'ouvre');
+  if (!(await win.isVisible())) return;
+  const expected = target.order;
+  const titles = await page.locator('#rappels-fenetre .reminder-item-title').evaluateAll((items) => items.map((e) => e.textContent.replace(/^\s*\d\d:\d\d · /, '').trim()));
+  check(where, JSON.stringify(titles) === JSON.stringify(expected), 'rappels rangés par heure de l\'élément', titles);
+  check(where, log.reads.length > 0 && log.reads.every((value) => value === '1'), 'liste relue avec X-Resco-Automatique: 1', log.reads);
+  const bar = await page.locator('.agenda-toolbar').boundingBox();
+  let box = await win.boundingBox();
+  check(where, box.height <= device.viewport.height / 2 + 1, `hauteur bornée (${Math.round(box.height)} px)`);
+  if (device.key !== 'telephone') check(where, !overlap(box, bar), 'la fenêtre ne couvre pas la barre de l\'agenda', { box, bar });
+  const buttons = await page.locator('.reminder-window-fold, .reminder-window-close').evaluateAll((items) => items.map((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]));
+  check(where, buttons.length === 2 && buttons.every(([w, h]) => w >= 44 && h >= 44), '« Réduire » et la croix de 44 × 44 px au moins', buttons);
+  const actions = await page.locator('#rappels-fenetre .reminder-item-actions button:visible').evaluateAll((items) => items.map((e) => Math.round(e.getBoundingClientRect().height)));
+  check(where, actions.length > 0 && actions.every((h) => h >= 44), 'boutons des rappels de 44 px de haut', actions);
+  const form = await page.locator('#rappels-fenetre form').first().evaluate((f) => ({
+    // (f.action désignerait le champ caché nommé « action ».)
+    method: f.method, action: f.getAttribute('action'), fields: [...f.querySelectorAll('input')].map((i) => i.name + '=' + (i.name === 'csrfmiddlewaretoken' ? (i.value ? 'jeton' : '') : i.value)),
+  }));
+  check(where, form.method === 'post' && form.action === '/gestion/rappels/action/' && form.fields.includes('action=ouvrir') && form.fields.includes('csrfmiddlewaretoken=jeton'), '« Ouvrir » reste un formulaire POST avec jeton', form);
+  if (device.key !== 'telephone') await axe(page, where, 'fenêtre de rappels ouverte');
+  const press = async (locator) => (device.hasTouch ? locator.tap() : locator.click());
+
+  // Réduire en pastille, gardée repliée au rechargement, puis Afficher.
+  await press(page.locator('.reminder-window-fold'));
+  box = await win.boundingBox();
+  const folded = await page.evaluate(() => ({
+    list: document.querySelector('.reminder-window-list').hidden,
+    expanded: document.querySelector('.reminder-window-fold').getAttribute('aria-expanded'),
+    word: document.querySelector('.reminder-window-fold').textContent.trim(),
+  }));
+  check(where, folded.list && folded.expanded === 'false' && folded.word === 'Afficher' && box.height <= 70, `« Réduire » : pastille de ${Math.round(box.height)} px`, folded);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(300);
+  check(where, await win.isVisible() && (await page.locator('.reminder-window-list').isHidden()), 'repliée d\'une page à l\'autre');
+  await press(page.locator('.reminder-window-fold'));
+  check(where, await page.locator('.reminder-window-list').isVisible(), '« Afficher » la déplie');
+
+  // La liste de la cloche replie la fenêtre ; elles ne se superposent pas ; Échap rend la fenêtre et le focus.
+  await press(page.locator('#rappels-cloche'));
+  const panel = await page.locator('#rappels-liste').boundingBox();
+  box = await win.boundingBox();
+  check(where, panel && await page.locator('.reminder-window-list').isHidden() && !overlap(panel, box), 'cloche ouverte : fenêtre repliée, sans superposition', { panel, box });
+  const panelTitles = await page.locator('#rappels-liste .reminder-panel-name').evaluateAll((items) => items.map((e) => e.textContent.replace(/^\s*\d\d:\d\d · /, '').trim()));
+  check(where, JSON.stringify(panelTitles) === JSON.stringify(expected), 'liste de la cloche dans le même ordre', panelTitles);
+  if (device.key !== 'telephone') await axe(page, where, 'liste de la cloche ouverte');
+  await page.locator('#rappels-liste button, #rappels-liste a').first().focus();
+  await page.keyboard.press('Escape');
+  check(where, await page.locator('#rappels-liste').isHidden() && await page.locator('.reminder-window-list').isVisible(), 'cloche refermée : la fenêtre se déplie');
+  check(where, await page.evaluate(() => document.activeElement && document.activeElement.id === 'rappels-cloche'), 'Échap rend le focus à la cloche');
+
+  if (!device.hasTouch) {
+    // Raccourci depuis un lien de la barre, puis Échap : fenêtre repliée, focus rendu au lien.
+    await page.locator('.agenda-toolbar a[aria-label="Semaine suivante"]').focus();
+    await page.keyboard.press('Alt+Shift+R');
+    const inside = await page.evaluate(() => !!document.activeElement.closest('#rappels-fenetre'));
+    await page.keyboard.press('Escape');
+    const back = await page.evaluate(() => document.activeElement.getAttribute('aria-label'));
+    check(where, inside && back === 'Semaine suivante' && await page.locator('.reminder-window-list').isHidden(), 'Alt + Maj + R, puis Échap : repliée, focus rendu', { inside, back });
+    await page.locator('.reminder-window-fold').click();
+  }
+  // « Rappeler dans 5 min » et « Ignorer » : demandes envoyées avec le jeton, rappels retirés de la fenêtre.
+  const before = await page.locator('#rappels-fenetre .reminder-item').count();
+  const first = page.locator('#rappels-fenetre .reminder-item').first();
+  await press(first.getByRole('button', { name: /Rappeler dans/ }));
+  await press(first.getByRole('button', { name: '5 min', exact: true }));
+  await page.waitForTimeout(300);
+  await press(page.locator('#rappels-fenetre .reminder-item').first().getByRole('button', { name: /Ignorer/ }));
+  await page.waitForTimeout(300);
+  const after = await page.locator('#rappels-fenetre .reminder-item').count();
+  const sent = log.actions.map((a) => `${a.action}${a.minutes ? ' ' + a.minutes : ''}${a.csrf ? '' : ' SANS JETON'}`);
+  check(where, after === before - 2 && sent.join(',') === 'reporter 5,ignorer', '« Rappeler dans 5 min » et « Ignorer » envoyés et appliqués', { before, after, sent });
+}
+
+async function checkWithoutScript(browser, target, folder) {
+  const where = `${target.label} · sans script`;
+  console.log(where);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, javaScriptEnabled: false, locale: 'fr-FR' });
+  const page = await context.newPage();
+  await serve(page, target, folder, { reads: [], actions: [] });
+  await page.goto(`${ORIGIN}/${target.label}.html`);
+  const state = await page.evaluate(() => ({
+    toggle: document.querySelectorAll('.agenda-more-toggle').length,
+    links: [...document.querySelectorAll('#agenda-autres-actions a')].filter((a) => a.getBoundingClientRect().height >= 44).length,
+    grid: !!document.querySelector('.agenda-scroll') && document.querySelector('.agenda-scroll').getBoundingClientRect().height > 0,
+  }));
+  check(where, state.toggle === 0 && state.links >= 3 && state.grid, 'actions secondaires visibles en liens, grille affichée', state);
+  await context.close();
+}
+
+(async () => {
+  const folder = process.argv[2];
+  if (!folder || !fs.existsSync(path.join(folder, 'csp.txt'))) {
+    console.log('Usage : node e2e/agenda-tablette.cjs <dossier des pages rendues par staff/tests/test_agenda_tablette_js.py>');
+    process.exit(2);
+  }
+  const expectations = JSON.parse(fs.readFileSync(path.join(folder, 'attendu.json'), 'utf8'));
+  const targets = fs.readdirSync(folder).filter((name) => name.endsWith('.html')).sort().map((name) => {
+    const label = name.replace(/\.html$/, '');
+    return { label, body: fs.readFileSync(path.join(folder, name), 'utf8'), ...expectations[label] };
+  });
+  const browser = await chromium.launch(process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {});
+  try {
+    for (const target of targets) {
+      for (const device of DEVICES) {
+        const where = `${target.label} · ${device.name}`;
+        console.log(where);
+        const context = await browser.newContext({ ...device, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+        const page = await context.newPage();
+        page.on('pageerror', (error) => bad(`${where} : erreur JavaScript ${error.message}`));
+        page.on('console', (message) => {
+          if (message.type() === 'error' || /Content Security Policy|Refused to/i.test(message.text())) bad(`${where} : console ${message.text().slice(0, 200)}`);
+        });
+        const log = { reads: [], actions: [] };
+        await serve(page, target, folder, log);
+        await page.goto(`${ORIGIN}/${target.label}.html`);
+        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(250);
+        await checkToolbar(page, where, device, target);
+        if (device.key !== 'telephone') await checkHiddenDays(page, where);
+        if (target.order) {
+          await checkReminders(page, where, device, target, log);
+          // Fenêtre repliée pour la suite : le menu et axe-core voient la page elle-même.
+          if (await page.locator('.reminder-window-list').isVisible()) await page.locator('.reminder-window-fold').click();
+        }
+        await checkMenu(page, where, device);
+        await axe(page, where, 'page');
+        await context.close();
+      }
+      await checkWithoutScript(browser, target, folder);
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(problems.length ? `\n${problems.length} problème(s).` : '\nAucun problème.');
+  process.exit(problems.length ? 1 : 0);
+})().catch((error) => {
+  console.log(String(error && error.stack || error));
+  process.exit(error && /Executable doesn't exist/.test(String(error)) ? 2 : 1);
+});

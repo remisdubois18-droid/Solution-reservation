@@ -2785,11 +2785,7 @@ dialog::backdrop {
     padding:15px;
     gap:10px;
   }
-  .agenda-scroll,.agenda-view-switch {
-    display:none;
-  }
   .agenda-day-list {
-    display:block;
     padding:4px 15px;
   }
   .agenda-options .field {
@@ -2829,6 +2825,16 @@ dialog::backdrop {
   }
   .steps {
     row-gap:10px;
+  }
+}
+/* Téléphone : la semaine est toujours présentée en liste (sept colonnes ne tiennent pas). Une tablette en portrait
+   (800 px) garde le choix Semaine / Liste (audit du 27 novembre 2026). */
+@media(max-width:640px) {
+  .agenda-scroll,.agenda-view-switch {
+    display:none;
+  }
+  .agenda-day-list {
+    display:block;
   }
 }
 @media(max-width:480px) {
@@ -3525,7 +3531,8 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   z-index:60;
   width:22rem;
   max-width:calc(100vw - 24px);
-  max-height:70vh;
+  /* Assez court pour ne jamais atteindre la pastille de la fenêtre repliée, en bas de l'écran. */
+  max-height:min(70vh, calc(100vh - 220px));
   overflow:auto;
   padding:8px 0;
   background:var(--white);
@@ -3584,6 +3591,9 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   border-top:1px solid var(--line);
 }
 .reminder-panel-link {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
   text-decoration:underline;
 }
 .reminder-panel-hint {
@@ -3592,6 +3602,8 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   color:var(--muted);
   font-size:.8125rem;
 }
+/* Fenêtre de rappel : hauteur bornée (moins de la moitié de l'écran ; la liste défile dedans), pour ne pas couvrir
+   la barre de l'agenda ni la grille d'une tablette ; « Réduire » la replie en une pastille (classe is-folded). */
 .reminder-window {
   position:fixed;
   right:16px;
@@ -3599,8 +3611,9 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   z-index:70;
   width:24rem;
   max-width:calc(100vw - 32px);
-  max-height:calc(100vh - 32px);
+  max-height:min(28rem, 45vh);
   overflow:auto;
+  overscroll-behavior:contain;
   background:var(--white);
   border:1px solid #cfc6cd;
   border-radius:12px;
@@ -3628,22 +3641,63 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   font-size:1rem;
   line-height:1.3;
 }
-.reminder-window-close {
-  min-width:40px;
-  min-height:40px;
+.reminder-window-close,
+.reminder-window-fold {
+  min-width:44px;
+  min-height:44px;
   border:1px solid transparent;
   border-radius:7px;
   background:transparent;
   color:#fff;
   font-size:1.375rem;
   line-height:1;
+  cursor:pointer;
 }
-.reminder-window-close:hover {
+.reminder-window-fold {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:0 10px;
+  border-color:#ffffff99;
+  font:inherit;
+  font-size:.875rem;
+  font-weight:600;
+}
+/* Flèche : vers le bas pour replier, vers le haut pour déplier. */
+.reminder-window-fold::after {
+  content:"";
+  width:7px;
+  height:7px;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:translateY(-2px) rotate(45deg);
+}
+.reminder-window.is-folded .reminder-window-fold::after {
+  transform:translateY(2px) rotate(-135deg);
+}
+.reminder-window-close:hover,
+.reminder-window-fold:hover {
   border-color:#fff;
 }
-.reminder-window-close:focus-visible {
+.reminder-window-close:focus-visible,
+.reminder-window-fold:focus-visible {
   outline:3px solid #fff;
   outline-offset:-3px;
+}
+/* Repliée : une pastille en bas à droite, avec le nombre de rappels, « Afficher » et la croix. */
+.reminder-window.is-folded {
+  width:auto;
+  overflow:hidden;
+}
+.reminder-window.is-folded .reminder-window-error {
+  display:none;
+}
+.reminder-window-list[hidden] {
+  display:none;
+}
+.reminder-window .button,
+.reminder-panel .button {
+  min-height:44px;
 }
 .reminder-window-list {
   margin:0;
@@ -3744,7 +3798,9 @@ kbd {
   font:inherit;
   font-size:.875em;
 }
-@media(max-width:520px) {
+/* Cloche sans son mot sous 700 px (lu par les lecteurs d'écran) : avec lui, l'en-tête de l'espace agents débordait
+   de 18 px à 640 px (téléphone en paysage, petite tablette). */
+@media(max-width:700px) {
   .reminder-bell-label {
     position:absolute;
     width:1px;
@@ -3762,7 +3818,7 @@ kbd {
     bottom:0;
     width:auto;
     max-width:none;
-    max-height:60vh;
+    max-height:50vh;
     border-radius:12px 12px 0 0;
     border-bottom:0;
   }

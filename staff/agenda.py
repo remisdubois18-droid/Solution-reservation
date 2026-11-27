@@ -361,12 +361,14 @@ def grid_stylesheet():
     # sur le cadre de la grille, et héritée par la grille et ses cases ; l'échelle d'origine sans classe.
     pixels = f"var(--ag-ppm,{PIXELS_PER_MINUTE:g}px)"
 
+    # Largeurs minimales des jours multipliées par --ag-zoom (1 par défaut) : staff.css la baisse sur une tablette en
+    # portrait, pour que les sept jours d'une semaine ordinaire tiennent dans la largeur (audit du 27 novembre 2026).
     def columns_rule(selectors, count):
-        columns = " ".join(f"minmax(var(--ag-d{n}),1fr)" for n in range(1, count + 1))
+        columns = " ".join(f"minmax(calc(var(--ag-d{n}) * var(--ag-zoom,1)),1fr)" for n in range(1, count + 1))
         total = " + ".join(f"var(--ag-d{n})" for n in range(1, count + 1))
         return (
             f"{selectors}{{grid-template-columns:{HOURS_COLUMN_WIDTH}px {columns};"
-            f"min-width:calc({HOURS_COLUMN_WIDTH}px + {total})}}"
+            f"min-width:calc({HOURS_COLUMN_WIDTH}px + ({total}) * var(--ag-zoom,1))}}"
         )
 
     lines = [

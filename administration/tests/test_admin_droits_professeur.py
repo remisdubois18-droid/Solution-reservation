@@ -204,7 +204,10 @@ class ProfessorMenuTests(AdminTestCase):
     def test_agenda_sans_choix_inutile(self):
         page = text(self.client.get(reverse("staff:agenda")))
         self.assertNotIn('<option value="">Tous les professeurs</option>', page)
-        self.assertIn(f'<option value="{self.teacher.pk}" selected>', page)
+        # Audit du 27 novembre 2026 : un seul agenda visible, la liste « Professeur » n'a rien à proposer ; elle n'est
+        # plus affichée, le formulaire garde ce professeur.
+        self.assertNotIn('id="id_prof"', page)
+        self.assertIn(f'<input type="hidden" name="prof" value="{self.teacher.pk}">', page)
         self.assertNotIn("choisissez un autre professeur", page)
         page = text(self.client.get(reverse("staff:bookings")))
         self.assertNotIn('<option value="">Tous les professeurs</option>', page)

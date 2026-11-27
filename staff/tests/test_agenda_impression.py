@@ -156,7 +156,7 @@ class PrintTests(StaffTestCase):
         monday = timeutils.monday_of(timeutils.to_local(tuesday).date())
         self.login(self.admin)
         page = self.html(self.client.get(self.url("staff:agenda", semaine=monday.isoformat(), prof=self.alice.pk)))
-        caption = re.search(r'<div class="agenda-caption">\s*<span>(.*?)</span>\s*<span>', page, re.S)
+        caption = re.search(r'<div class="agenda-caption">\s*<span>(.*?)</span>\s*<span class="agenda-cancelled-state">', page, re.S)
         self.assertIsNotNone(caption)
         text = caption.group(1)
         self.assertTrue(text.startswith("1 rendez-vous affiché<span"), text)

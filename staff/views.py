@@ -221,10 +221,11 @@ def agenda(request):
     category_legend = look.category_legend(all_rows)
     agenda_tints_url = categories.tints_url(look.tints(all_rows))
 
-    def query(week, mode_value=mode, all_hours_value=all_hours):
-        return agenda_query(week, teacher_id, show_cancelled, mode_value, look, all_hours=all_hours_value)
+    def query(week, mode_value=mode, all_hours_value=all_hours, cancelled=show_cancelled):
+        return agenda_query(week, teacher_id, cancelled, mode_value, look, all_hours=all_hours_value)
 
     base = reverse("staff:agenda")
+    changes = agenda_edit.week_changes(snapshot, shown, exceptions, full_path, hours=hours or None)
     grid_actions_url = ""
     if can_add_here:
         actions_query = urlencode({"prof": actions_teacher, "next": full_path})
@@ -237,7 +238,7 @@ def agenda(request):
     context = {
         "nav_section": "agenda",
         "form": form,
-        "error_list": form.error_list(),
+        "error_list": agenda_errors(form, teachers),
         "teachers": teachers,
         "selected_teacher": teacher_id,
         "show_cancelled": show_cancelled,
@@ -252,11 +253,13 @@ def agenda(request):
         "week_mode_url": f"{base}?{query(monday, 'semaine')}",
         "list_mode_url": f"{base}?{query(monday, 'liste')}",
         "refresh_url": full_path,
+        # Lien « Afficher les annulations » / « Masquer les annulations » de la ligne sous la barre de l'agenda.
+        "cancelled_toggle_url": f"{base}?{query(monday, cancelled=not show_cancelled)}",
         "next_qs": urlencode({"next": full_path}),
         "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
-        "has_own_notifications": user.role == StaffUser.Role.PROFESSOR and user.teacher_id is not None,
         "priority_openings": priority_openings,
-        "changes": agenda_edit.week_changes(snapshot, shown, exceptions, full_path, hours=hours or None),
+        "changes": changes,
+        "changes_summary": changes_summary(priority_openings, changes),
         "add_priority_url": prioritaires.add_opening_url(snapshot, teachers, teacher_id, monday, today, full_path),
         "add_personal_url": add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
         "new_booking_url": new_booking_url(snapshot, single, monday, today, full_path),
@@ -296,6 +299,30 @@ def agenda(request):
         else "",
     }
     return render(request, "staff/agenda.html", context)
+
+
+def agenda_errors(form, teachers):
+    """Résumé des erreurs des filtres de l'agenda. Un seul agenda visible : la liste « Professeur » n'est pas
+    affichée (rien à choisir), l'erreur sur ce champ (adresse modifiée à la main) est donc dite sans lien vers lui."""
+    entries = form.error_list()
+    if len(teachers) > 1:
+        return entries
+    target = form["prof"].id_for_label
+    return [
+        ("", "", message) if field_id == target else (field_id, label, message) for field_id, label, message in entries
+    ]
+
+
+def changes_summary(priority_openings, changes):
+    """Ce que contient la liste repliée « Ouvertures et fermetures de la semaine » : « 2 ouvertures prioritaires,
+    1 fermeture ». Écrit dans son titre, pour qu'on sache s'il vaut la peine de la déplier."""
+    closures = sum(1 for item in changes if item.is_closure)
+    counts = (
+        (len(priority_openings), "ouverture prioritaire", "ouvertures prioritaires"),
+        (len(changes) - closures, "ouverture", "ouvertures"),
+        (closures, "fermeture", "fermetures"),
+    )
+    return ", ".join(f"{count} {one if count == 1 else many}" for count, one, many in counts if count)
 
 
 def add_personal_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
@@ -458,7 +485,7 @@ def bookings(request):
     context = {
         "nav_section": "bookings",
         "form": form,
-        "error_list": form.error_list(),
+        "error_list": agenda_errors(form, teachers),
         "teachers": teachers,
         "selected_teacher": int(cleaned["prof"]) if cleaned.get("prof") else None,
         "page": page,

@@ -469,7 +469,11 @@ def _state(due, record, now):
 def agent_reminders(user, now=None, visible_ids=None):
     """Rappels de l'agent utiles aujourd'hui, avec la suite qu'il leur a donnée (sur n'importe quel poste) : ceux
     qui se montrent aujourd'hui (passés, à traiter ou à venir), ceux qui restent à traiter, et ceux des 25 prochaines
-    heures (pour que la fenêtre s'ouvre à l'heure dite, même après minuit). Triés par heure du rappel."""
+    heures (pour que la fenêtre s'ouvre à l'heure dite, même après minuit).
+
+    Triés par heure de l'élément (comme la fenêtre de rappel d'Outlook), puis par heure du rappel : un rendez-vous de
+    12:10 annoncé 15 minutes avant venait après une réunion de 12:50 annoncée une heure avant (audit du 27 novembre
+    2026). La fenêtre, la liste de la cloche et la page « Mes rappels » suivent cet ordre."""
     now = now or timeutils.now()
     today = timeutils.local_today(now)
     day_start, day_end = timeutils.day_bounds(today)
@@ -506,7 +510,7 @@ def agent_reminders(user, now=None, visible_ids=None):
                 due=due, alert_at=alert_at, state=state, snoozed=snoozed, today=shown_today or state == PENDING
             )
         )
-    result.sort(key=lambda entry: (entry.alert_at, entry.key))
+    result.sort(key=lambda entry: (entry.due.starts_at, entry.alert_at, entry.key))
     return result
 
 
