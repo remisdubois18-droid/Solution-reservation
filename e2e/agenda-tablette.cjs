@@ -19,7 +19,9 @@
 //   44 × 44 px, ne se replie pas en pastille (au doigt, gardée repliée d'une page à l'autre), ou se superpose à la
 //   liste de la cloche ; Échap ne la replie pas en rendant le focus à l'élément d'origine ; « Ignorer » et
 //   « Rappeler dans » n'envoient pas leur demande (jeton CSRF) ; la liste n'est pas relue avec X-Resco-Automatique ;
-//   les rappels ne sont pas rangés par heure de l'élément ;
+//   les rappels ne sont pas rangés par heure de l'élément ; la liste « Plus d'actions », ouverte alors que la fenêtre
+//   est dépliée, a un lien caché ou impossible à toucher (elementFromPoint), ou la fenêtre ne se replie pas le temps
+//   qu'elle est ouverte (et ne se déplie pas ensuite), ou Échap, Tab et le focus ne se comportent plus comme avant ;
 // - axe-core trouve une violation (WCAG 2.2 AA et bonnes pratiques) ; une erreur JavaScript ou une violation de la
 //   politique de sécurité du contenu apparaît.
 //
@@ -253,6 +255,65 @@ async function checkMenu(page, where, device) {
   }
 }
 
+// « Plus d'actions » ouvert alors que la fenêtre de rappels est dépliée (4 rappels) : la fenêtre se replie le temps
+// que la liste est ouverte, comme pour la liste de la cloche ; chaque lien est à l'écran et c'est bien lui qui reçoit
+// le doigt ou le clic en son centre ; la liste refermée (Échap, Tab, appui à côté, « Afficher »), la fenêtre se
+// déplie de nouveau et le focus va où il doit.
+async function checkMenuOverReminders(page, where, device) {
+  const win = page.locator('#rappels-fenetre');
+  await win.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  const windowList = page.locator('.reminder-window-list');
+  if (!(await win.isVisible()) || !(await windowList.isVisible())) {
+    bad(`${where} — fenêtre de rappels dépliée attendue avant d'ouvrir « Plus d'actions »`);
+    return;
+  }
+  const toggle = page.locator('.agenda-more-toggle');
+  const reachable = () => page.evaluate(() => {
+    const menu = document.getElementById('agenda-autres-actions');
+    const shown = document.getElementById('rappels-fenetre');
+    const items = [...menu.querySelectorAll('a, button')].filter((item) => item.getClientRects().length);
+    const m = menu.getBoundingClientRect();
+    const w = shown.getBoundingClientRect();
+    return {
+      count: items.length,
+      hidden: items.filter((item) => {
+        const b = item.getBoundingClientRect();
+        const x = b.left + b.width / 2;
+        const y = b.top + b.height / 2;
+        const top = y >= 0 && y < innerHeight && x >= 0 && x < innerWidth ? document.elementFromPoint(x, y) : null;
+        return !top || !(top === item || item.contains(top));
+      }).map((item) => item.textContent.replace(/\s+/g, ' ').trim()),
+      overlap: !shown.hidden && m.left < w.right && w.left < m.right && m.top < w.bottom && w.top < m.bottom,
+    };
+  });
+  const press = async (locator) => (device.hasTouch ? locator.tap() : locator.click());
+  await press(toggle);
+  let seen = await reachable();
+  check(where, seen.count > 0 && seen.hidden.length === 0 && !seen.overlap, '« Plus d\'actions » sur la fenêtre de rappels : chaque lien visible et touchable', seen);
+  check(where, await windowList.isHidden(), 'la fenêtre de rappels se replie le temps que la liste est ouverte');
+  if (device.hasTouch) {
+    await press(toggle);
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'false' && await windowList.isVisible(), 'liste refermée par son bouton : la fenêtre se déplie');
+    await press(toggle);
+    await page.tap('h1');
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'false' && await windowList.isVisible(), 'un appui à côté referme la liste et déplie la fenêtre');
+    return;
+  }
+  await page.keyboard.press('Escape');
+  check(where, (await toggle.getAttribute('aria-expanded')) === 'false' && await windowList.isVisible(), 'Échap referme la liste : la fenêtre se déplie');
+  check(where, await page.evaluate(() => document.activeElement.classList.contains('agenda-more-toggle')), 'Échap rend toujours le focus au bouton « Plus d\'actions »');
+  await page.keyboard.press('ArrowDown');
+  seen = await reachable();
+  const first = await page.evaluate(() => (document.activeElement.closest('#agenda-autres-actions') ? document.activeElement.textContent.trim() : ''));
+  check(where, !!first && seen.hidden.length === 0 && await windowList.isHidden(), 'Flèche bas : liste ouverte, focus sur le premier lien, fenêtre repliée', { first, seen });
+  const count = await page.locator('#agenda-autres-actions a:visible, #agenda-autres-actions button:visible').count();
+  for (let i = 0; i < count; i++) await page.keyboard.press('Tab');
+  check(where, (await toggle.getAttribute('aria-expanded')) === 'false' && await windowList.isVisible(), 'Tab hors de la liste : liste refermée, fenêtre dépliée');
+  await toggle.click();
+  await page.locator('.reminder-window-fold').click();
+  check(where, (await toggle.getAttribute('aria-expanded')) === 'false' && await windowList.isVisible(), '« Afficher » sur la pastille : liste refermée, fenêtre dépliée');
+}
+
 async function checkReminders(page, where, device, target, log) {
   const win = page.locator('#rappels-fenetre');
   await win.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
@@ -377,6 +438,7 @@ async function checkWithoutScript(browser, target, folder) {
         await checkToolbar(page, where, device, target);
         if (device.key !== 'telephone') await checkHiddenDays(page, where);
         if (target.order) {
+          await checkMenuOverReminders(page, where, device);
           await checkReminders(page, where, device, target, log);
           // Fenêtre repliée pour la suite : le menu et axe-core voient la page elle-même.
           if (await page.locator('.reminder-window-list').isVisible()) await page.locator('.reminder-window-fold').click();

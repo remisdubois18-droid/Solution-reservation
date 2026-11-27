@@ -305,6 +305,9 @@ class FeuillesEtScriptsTests(SimpleTestCase):
             "toggle.setAttribute('aria-controls', list.id);",
             "close(true);",
             "holder.addEventListener('focusout'",
+            # La fenêtre de rappels se replie le temps que « Plus d'actions » est ouvert (comme pour la cloche).
+            "toggle.setAttribute('data-fold-reminders', '');",
+            "toggle.dispatchEvent(new CustomEvent('menu-toggle', { bubbles: true }));",
             "box.style.maxHeight = room + 'px';",
             "' (plus à ' + side + ' dans la grille)'",
         ):
@@ -315,7 +318,9 @@ class FeuillesEtScriptsTests(SimpleTestCase):
             "var FOLD_KEY = 'rendevo-rappels-replies-' + USER;",
             "fold.setAttribute('aria-expanded', folded ? 'false' : 'true');",
             "foldWord.textContent = folded ? 'Afficher' : 'Réduire';",
-            "setFolded(!panel.hidden || byAgent);",
+            "setFolded(!panel.hidden || pageMenuOpen() || byAgent);",
+            "document.querySelector('[data-fold-reminders][aria-expanded=\"true\"]')",
+            "document.addEventListener('menu-toggle', applyFold);",
             "headers: { Accept: 'application/json', 'X-Resco-Automatique': '1' }",
         ):
             with self.subTest(fragment=fragment):

@@ -10,7 +10,9 @@
  *   (gardée repliée d'une page à l'autre, jusqu'à un nouveau rappel), Échap qui la replie et rend le focus à
  *   l'élément d'où l'on venait, croix « Masquer » (les rappels restent dans la cloche).
  * *   La liste de la cloche et la fenêtre ne se superposent jamais : ouvrir la liste replie la fenêtre (elle se rouvre
- *   quand la liste se ferme), afficher la fenêtre ferme la liste. Cibles de 44 × 44 pixels au moins.
+ *   quand la liste se ferme), afficher la fenêtre ferme la liste. De même pour une liste déroulante de la page
+ *   (« Plus d'actions » de l'agenda) : son bouton porte data-fold-reminders et annonce chaque ouverture ou fermeture
+ *   par l'événement « menu-toggle ». Cibles de 44 × 44 pixels au moins.
  *   Ce choix est enregistré sur le serveur pour le compte de l'agent : un rappel ignoré ou ouvert ne revient sur
  *   aucun de ses postes, un rappel reporté revient partout à la nouvelle heure.
  * - Le titre de l'onglet commence par « (N) Rappel – » tant qu'un rappel reste à traiter.
@@ -357,17 +359,32 @@
     fold.setAttribute('aria-expanded', folded ? 'false' : 'true');
     foldWord.textContent = folded ? 'Afficher' : 'Réduire';
   }
-  // Repliée si l'agent l'a voulu, ou le temps que la liste de la cloche est ouverte.
+  // Liste déroulante de la page ouverte (bouton data-fold-reminders, aria-expanded) : elle passerait sous la fenêtre.
+  function pageMenuOpen() {
+    return document.querySelector('[data-fold-reminders][aria-expanded="true"]') !== null;
+  }
+  // Repliée si l'agent l'a voulu, ou le temps que la liste de la cloche, ou une liste déroulante de la page, est
+  // ouverte.
   function applyFold() {
     var byAgent = foldedByAgent();
     // Un nouveau rappel a déplié la fenêtre : le « Réduire » d'avant ne vaut plus (sinon, le nouveau rappel traité,
     // la fenêtre se replierait d'elle-même sur les anciens).
     if (!byAgent) remember(false);
-    setFolded(!panel.hidden || byAgent);
+    setFolded(!panel.hidden || pageMenuOpen() || byAgent);
   }
+  document.addEventListener('menu-toggle', applyFold);
 
-  fold.addEventListener('click', function () {
-    if (win.classList.contains('is-folded')) {
+  // État au moment de l'appui (souris, doigt) : appuyer sur « Afficher » pendant qu'une liste déroulante de la page
+  // est ouverte lui fait perdre le focus, elle se referme et la fenêtre se déplie AVANT le clic ; le clic doit
+  // garder le sens de ce qui était affiché (« Afficher »), sinon il replierait aussitôt la fenêtre.
+  var foldedAtPress = null;
+  fold.addEventListener('pointerdown', function () {
+    foldedAtPress = win.classList.contains('is-folded');
+  });
+  fold.addEventListener('click', function (event) {
+    var folded = event.detail > 0 && foldedAtPress !== null ? foldedAtPress : win.classList.contains('is-folded');
+    foldedAtPress = null;
+    if (folded) {
       remember(false);
       closePanel(false);
       setFolded(false);

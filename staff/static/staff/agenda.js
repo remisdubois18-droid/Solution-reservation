@@ -213,7 +213,9 @@
  * passent sous un bouton « Plus d'actions » (motif « bouton qui déplie », WAI-ARIA) : aria-expanded et aria-controls ;
  * clic ou Entrée pour ouvrir ; Flèche bas ouvre et va au premier lien ; Flèches haut et bas, Début et Fin passent d'un
  * lien à l'autre ; Tab sort de la liste et la referme ; Échap la referme et rend le focus au bouton ; un clic ou un
- * appui à côté la referme. Les liens restent des liens : rien n'est fait à leur place.
+ * appui à côté la referme. Les liens restent des liens : rien n'est fait à leur place. La fenêtre de rappels, en bas
+ * à droite, se replie le temps que la liste est ouverte (comme pour la liste de la cloche) : sinon, elle en cacherait
+ * les derniers liens (data-fold-reminders et l'événement « menu-toggle », lus par le script des rappels).
  */
 (function () {
   'use strict';
@@ -227,6 +229,7 @@
   toggle.textContent = "Plus d'actions";
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-controls', list.id);
+  toggle.setAttribute('data-fold-reminders', '');
   holder.insertBefore(toggle, list);
   holder.classList.add('is-menu');
   list.hidden = true;
@@ -239,9 +242,13 @@
   function isOpen() {
     return toggle.getAttribute('aria-expanded') === 'true';
   }
+  function announce() {
+    toggle.dispatchEvent(new CustomEvent('menu-toggle', { bubbles: true }));
+  }
   function open(focusFirst) {
     list.hidden = false;
     toggle.setAttribute('aria-expanded', 'true');
+    announce();
     // Bouton à gauche de l'écran (barre sur plusieurs lignes) : la liste s'ouvre vers la droite, sans déborder.
     var room = toggle.getBoundingClientRect().right;
     holder.classList.toggle('opens-right', room < list.offsetWidth + 12);
@@ -254,6 +261,7 @@
     if (!isOpen()) return;
     list.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
+    announce();
     if (giveFocusBack) toggle.focus();
   }
 
