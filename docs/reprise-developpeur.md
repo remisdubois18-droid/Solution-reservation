@@ -863,8 +863,8 @@ internes ». En plus :
   `e2e/` (`npm install`) avant la suite.
 - **Numéro de version avec suffixe** (`0.7.0-rc1`) : accepté par `validate_version` (`scripts/lib/common.sh`) et
   `scripts/verify_release.sh` ; l'archive s'appelle `resco-0.7.0-rc1.tar.gz`. `upgrade.sh` compare les versions avec
-  `sort -V`, qui range `0.7.0-rc1` **après** `0.7.0` : en passant de la version candidate à la 0.7.0, il demandera
-  « version plus ANCIENNE, continuer ? » (répondre `o`, ou corriger la comparaison dans la 0.7.0).
+  `version_older_than` (`scripts/lib/common.sh`, ordre SemVer : `0.7.0-rc1` < `0.7.0` < `0.7.1`, ce qui suit « + »
+  ignoré ; `sort -V` seul rangeait `0.7.0-rc1` après `0.7.0`) ; test `scripts/tests/test_versions.sh`.
 - **Maquette cliquable** : `docs/maquette/Rendevo-0.7.0-rc1-apercu.html` (les précédentes sont gardées), groupe
   « Nouveautés de la 0.7.0-rc1 » en tête de « Comment tester ». Elle reprend les corrections de la relecture :
   coordonnées d'une semaine sans créneau libre ni semaine libre ensuite (professeur de démonstration « Paul

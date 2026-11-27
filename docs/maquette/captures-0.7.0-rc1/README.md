@@ -46,7 +46,7 @@ Commun à toutes les captures :
 | `appli-apres-agenda-tablette-paysage-1280x800-rappels-replies.png` | tablette 1280 × 800, paysage | Même écran après « Réduire » : la fenêtre devient une pastille « 4 rappels · Afficher » en bas à droite. (La 0.6.2 n'avait pas de fenêtre repliable : pas d'image « avant ».) |
 | `appli-avant-agenda-tablette-portrait-800x1280.png` | tablette 800 × 1280, portrait | En portrait : boutons sur trois lignes, filtres, liste des ouvertures dépliée ; la semaine passe en liste « téléphone », sans choix Semaine / Liste ; aucun rendez-vous à l'écran. |
 | `appli-apres-agenda-tablette-portrait-800x1280.png` | tablette 800 × 1280, portrait | La grille de la semaine reste, avec le choix Semaine / Liste ; rendez-vous visibles dès l'arrivée. |
-| `maquette-agenda-plus-d-actions-paysage-1280x800.png` | tablette 1280 × 800, paysage | **Maquette** (pas l'application) : liste « Plus d'actions » ouverte, avec les huit actions du gestionnaire. |
+| `maquette-agenda-plus-d-actions-paysage-1280x800.png` | tablette 1280 × 800, paysage | **Maquette** (pas l'application) : liste « Plus d'actions » ouverte, avec les huit actions du gestionnaire ; la fenêtre de rappels se replie le temps que la liste est ouverte. |
 
 ## Sources
 
