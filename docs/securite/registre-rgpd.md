@@ -98,7 +98,7 @@ guides le rappellent, et la réponse « Oui » ne doit révéler qu'une situatio
 décision automatisée ni de profilage. **Pas de cookie de suivi, pas de service tiers pour le fonctionnement de l'application, pas d'outil de
 mesure d'audience.** Cookies strictement nécessaires : protection contre les envois frauduleux (CSRF `resco_csrf`, tous
 visiteurs sur la page autonome, **effacé à la fermeture du navigateur**), session (agents, et famille qui ouvre son lien
-ou vient de réserver ; effacée à la fermeture du navigateur), page « Vérifiez votre boîte e-mail » (`resco_merci`,
+ou vient de réserver ; effacée à la fermeture du navigateur), page « Votre réservation reste à confirmer » (`resco_merci`,
 seulement pour une réservation à confirmer : identifiant et heure de la réservation, signés ; chemin `/merci/`, effacé
 à la fermeture du navigateur, 25 heures au plus), **« appareil reconnu »**
 (agents seulement, `resco_appareil`, limité à l'espace agents, 90 jours : numéro du compte, identifiant aléatoire

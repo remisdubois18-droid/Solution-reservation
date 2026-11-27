@@ -106,8 +106,9 @@ l'adresse e-mail et le téléphone.
 ### Si le conservatoire demande de confirmer par e-mail
 
 Le conservatoire peut demander que chaque réservation en ligne soit **confirmée depuis votre boîte e-mail** (pour
-éviter les fausses réservations). Dans ce cas, après l'étape 4, la page **« Vérifiez votre boîte e-mail »**
-s'affiche à la place de « Votre réservation est enregistrée » :
+éviter les fausses réservations). Dans ce cas, le bouton du formulaire s'appelle **« Recevoir le lien de
+confirmation »**, et après l'étape 4, la page **« Votre réservation reste à confirmer »** s'affiche à la place de
+« Votre réservation est enregistrée » :
 
 1. Ouvrez l'e-mail **« À confirmer : votre réservation… »** envoyé à l'adresse indiquée.
 2. Cliquez sur le lien qu'il contient.
@@ -119,7 +120,7 @@ s'affiche à la place de « Votre réservation est enregistrée » :
 - Une fois la réservation confirmée, vous recevez l'e-mail de confirmation habituel. Le **même lien** sert ensuite à
   consulter, déplacer ou annuler le rendez-vous : gardez l'un des deux e-mails.
 - Rien reçu ? Attendez quelques minutes et regardez dans vos courriers indésirables. Le bouton **« Renvoyer
-  l'e-mail »** de la page « Vérifiez votre boîte e-mail » en envoie un nouveau (au plus 3 fois, une fois toutes les
+  l'e-mail »** de la page « Votre réservation reste à confirmer » en envoie un nouveau (au plus 3 fois, une fois toutes les
   2 minutes).
 - Vous avez cliqué trop tard ? La page vous l'indique. Si le créneau est encore libre, le bouton **« Réserver de
   nouveau ce créneau »** le réserve en un clic, sans rien ressaisir : la réservation est confirmée tout de suite et
@@ -184,7 +185,7 @@ Vous recevez un e-mail de rappel **[24 heures]** avant le rendez-vous.
 ## Questions fréquentes
 
 **Je n'ai pas reçu l'e-mail de confirmation.**
-Si la page « Vérifiez votre boîte e-mail » est encore ouverte, utilisez le bouton « Renvoyer l'e-mail ». Regardez
+Si la page « Votre réservation reste à confirmer » est encore ouverte, utilisez le bouton « Renvoyer l'e-mail ». Regardez
 d'abord dans vos courriers indésirables. Vérifiez que l'adresse saisie est la bonne (la page « Votre
 réservation est enregistrée » la rappelle). Sinon, contactez le conservatoire : on peut vous renvoyer votre lien.
 

@@ -38,7 +38,7 @@ fonctionne sans JavaScript (amélioration progressive).
 |---|---|---|
 | `resco/` | Configuration : `settings.py` (tout vient de variables d'environnement `RESCO_*`), `urls.py`, `wsgi.py` | `settings.py` |
 | `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `icalendar.py` et `services/outlook.py` (lien avec Outlook, version 0.6.0) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) ; `forms.py` (`AccessibleFormMixin` : seule copie de l'outil qui relie chaque champ à son aide et à son erreur, utilisé par l'administration, les rapports et `accounts.forms.AccessibleForm`) ; `services/booking_common.py` (`Actor`, `record_event`, `lock_booking`, `queue_family_email`, `BookingError`, partagés par `booking.py` et `confirmation.py` sans boucle d'imports ; toujours importables depuis `core.services.booking`, `_lock` et `_family_email` compris) ; version 0.5.0 : `instruments.py` (liste de départ, comparaison des libellés), `services/priority.py` (créneaux prioritaires), `services/personal.py` (créneaux personnels de l'agenda), modèles `PersonalSlot` et `AgendaDisplay` (affichage de l'agenda propre à chaque agent), `teacher_colors.case_colors` (couleurs lisibles) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/priority.py`, `services/personal.py`, `services/openings.py`, `services/series.py`, `instruments.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py`, `forms.py`, `services/booking_common.py` |
-| `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
+| `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Votre réservation reste à confirmer » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) ; « Choisir un autre créneau » après un remplacement par un élève prioritaire (EF-28) | `views.py`, `display.py`, `views_confirmation.py`, `views_priority.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
 | `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels, lien avec Outlook | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py`, `categories.py`, `agenda_moves.py`, `outlook.py` |
@@ -114,7 +114,8 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   `innerHTML` avec `style=`.
   `core/tests/test_csp_sans_style.py` refuse tout `style=` dans les gabarits ; `e2e/csp.cjs` le vérifie dans Chromium.
   Les commentaires des feuilles de style et des scripts servis aux visiteurs ne citent ni chemin du dépôt, ni
-  commande, ni test (`core/tests/test_feuilles_servies_sans_trace.py`) : ces indications vont dans le code Python.
+  commande, ni test, ni travail interne (audit, constat, recette, numéro de version)
+  (`core/tests/test_feuilles_servies_sans_trace.py`) : ces indications vont dans le code Python.
 - **Sessions simultanées** (`accounts/sessions.py`) : `complete_login` appelle `sessions.register`, seul point
   d'entrée, pour les trois modes de connexion. Une nouvelle façon de connecter un agent doit passer par
   `complete_login`. La trace (`core.StaffSession`) suit la clé de session grâce au moteur `core/session_store.py`
@@ -797,6 +798,39 @@ compris), cadre entier à l'écran.
   ordre des rappels, feuilles et scripts) ; `staff/tests/test_agenda_tablette_js.py` lance `e2e/agenda-tablette.cjs`
   (Chromium, sans serveur : pages rendues par Django, heure figée) en 1280 × 800 et 800 × 1280 au doigt, 1280 × 900 à
   la souris et au clavier, 390 × 844 ; ignoré sans Node, Playwright ou Chromium.
+
+### Coordonnées du conservatoire, version, traces internes (version 0.7.0)
+
+Audit du 27 novembre 2026 (points 3 et 4) : renvois vers le conservatoire sans aucun moyen de le joindre, e-mail et
+téléphone non cliquables, numéro de version et mot « archive de livraison » sur les pages publiques, commentaires de
+travail dans les feuilles et scripts servis.
+
+- **Un seul composant de contact** : `core/templates/resco/_contact.html` (variable facultative `contact_lead`, début
+  de la phrase : « Pour organiser votre rendez-vous » donne « Pour organiser votre rendez-vous, contactez le
+  conservatoire : » puis un lien « tel: » et un lien « mailto: » de 44 px ; sans aucun moyen : « …, adressez-vous
+  directement au conservatoire. », jamais de lien vide) ; e-mails : `core/templates/emails/_contact.txt` (une ligne,
+  sans retour final). `SiteSettings.contact_phone_href` (chiffres seulement, `core.models.phone_href`, aussi filtre
+  `tel_href` commun) et `SiteSettings.has_contact` (un téléphone sans chiffre ne compte pas). Tout nouvel écran ou
+  e-mail qui renvoie une famille vers le conservatoire passe par eux ; les pages du lien personnel (`home`,
+  `elsewhere`, `unconfirmed`) l'affichent toujours, parce que les messages « Contactez le conservatoire » des vues y
+  ramènent. Clé `contact` des avertissements du formulaire (`public.views.NOTICE_*`) : le début de phrase.
+- **Administrateur averti** sans moyen de contact : section « Établissement et contacts » des Paramètres
+  (`#contact-manquant`), tableau de bord, et contrôle **`resco.W201`** ; aucun domaine autorisé pour les notifications
+  des professeurs : note `#domaines-non-restreints` des Paramètres et **`resco.W202`** (choix par défaut, gardé). Les
+  deux contrôles sont dans `core/checks.py` : `deploy=True`, étiquette `database`, ils ne lisent la base qu'avec
+  `check --deploy --database default` (ni `migrate`, ni `runserver`, ni `scripts/check_deploy.sh`) ; l'assistant les
+  lance dans ses vérifications finales (`reglages_ouverture` : ✗ pour W201, remarque « ! » pour W202). La règle des
+  domaines s'applique à la mise en file (`mail.teacher_address`) **et** à l'envoi
+  (`notifications.services.teacher_recipient_reason`), adresses déjà enregistrées comprises, sans en modifier aucune.
+- **Version** : plus sur la page publique « À propos » ; pied de page de l'espace agents (`resco/staff_base.html`, bloc
+  `footer_extra`, balise `resco_version`). La licence (article 7.1 f) protège les mentions de version de l'interface :
+  la mention reste dans l'interface. « Droit d'utilisation gratuit » : seulement si `RESCO_LICENSEE_NAME` est renseigné.
+- **Traces internes** : `core/tests/test_feuilles_servies_sans_trace.py` couvre les feuilles et scripts servis **et**
+  les textes visibles (gabarits hors commentaires de gabarit, pages rendues en production, e-mails, ICS, export CSV,
+  chaînes des vues et services, Paramètres d'une installation neuve, bandeau d'environnement, maquette hors archive).
+  Motifs : `VISIBLE_FORBIDDEN` et `visible_traces()` du même fichier ; « audit » n'y est permis que près de
+  « accessibilité » ou « conformité » (déclaration RGAA). Contacts : `core/tests/test_coordonnees_conservatoire.py`
+  (quatre configurations sur chaque écran concerné).
 
 ### Lien avec Outlook : abonnement d'agenda et invitations (version 0.6.0)
 
