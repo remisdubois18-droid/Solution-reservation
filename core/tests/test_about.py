@@ -102,7 +102,8 @@ class ThirdPartyPageTests(TestCase):
         for component in (*third_party.PYTHON_PACKAGES, *third_party.EMBEDDED):
             self.assertIn(component.name.replace("'", "&#x27;"), html)
         self.assertIn('href="https://spdx.org/licenses/LGPL-3.0-only.html"', html)
-        self.assertIn(">Apache-2.0</a> ou <a", html)
+        # Licence au choix (implémentation de référence d'Argon2) : les deux identifiants, reliés par « ou ».
+        self.assertIn(">CC0-1.0</a> ou <a", html)
         self.assertIn("(au choix)", html)
         self.assertIn("domaine public", html)
 
@@ -176,7 +177,7 @@ class ThirdPartyListConsistencyTests(SimpleTestCase):
 
     def test_identifiants_spdx(self):
         by_name = {c.name: c for c in (*third_party.PYTHON_PACKAGES, *third_party.EMBEDDED)}
-        self.assertEqual(by_name["packaging"].spdx_ids, ["Apache-2.0", "BSD-2-Clause"])
+        self.assertEqual(by_name["Argon2 (implémentation de référence)"].spdx_ids, ["CC0-1.0", "Apache-2.0"])
         self.assertEqual(by_name["Django"].spdx_ids, ["BSD-3-Clause"])
         self.assertEqual(by_name["libselinux"].spdx_ids, [])
         self.assertEqual(by_name["MIT Kerberos 5"].spdx_ids, [])

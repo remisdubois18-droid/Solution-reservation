@@ -32,7 +32,7 @@ class Component:
 
 # Bibliothèques Python installées depuis wheelhouse/ (une ligne par paquet de requirements.txt).
 PYTHON_PACKAGES = (
-    Component("Django", "5.2.18", "cadre applicatif", "BSD-3-Clause", "Django Software Foundation et contributeurs"),
+    Component("Django", "5.2.19", "cadre applicatif", "BSD-3-Clause", "Django Software Foundation et contributeurs"),
     Component(
         "asgiref", "3.12.1", "dépendance de Django", "BSD-3-Clause", "Django Software Foundation et contributeurs"
     ),
@@ -52,11 +52,7 @@ PYTHON_PACKAGES = (
     ),
     Component("cffi", "2.1.1", "dépendance d'argon2-cffi-bindings", "MIT-0", "Armin Rigo, Maciej Fijalkowski"),
     Component("pycparser", "3.11", "dépendance de cffi", "BSD-3-Clause", "Eli Bendersky"),
-    Component("gunicorn", "23.0.0", "serveur d'application", "MIT", "Benoît Chesneau, Paul J. Davis"),
-    Component(
-        "packaging", "26.3", "dépendance de gunicorn", "Apache-2.0 OR BSD-2-Clause",
-        "Donald Stufft et contributeurs",
-    ),
+    Component("gunicorn", "27.0.1", "serveur d'application", "MIT", "Benoît Chesneau, Paul J. Davis"),
     Component("segno", "1.6.6", "codes QR de la double authentification", "BSD-3-Clause", "Lars Heuer"),
     Component(
         "ldap3", "2.9.1", "connexion facultative des agents par l'annuaire (LDAP)", "LGPL-3.0-or-later",
