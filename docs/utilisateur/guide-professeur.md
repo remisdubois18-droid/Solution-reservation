@@ -523,7 +523,8 @@ que l'une d'elles est ouverte dans votre navigateur :
   rappel. La croix la masque ; les rappels restent dans la cloche.
 - **La cloche**, en haut de chaque page, porte une **pastille rouge** avec le nombre de rappels à traiter. Un clic
   ouvre la liste des rappels du jour, vus ou non, avec « Ouvrir ». Sans pastille : rien à traiter. Pendant que cette
-  liste est ouverte, la fenêtre de rappel se replie ; elle revient quand vous refermez la liste.
+  liste est ouverte, la fenêtre de rappel se replie ; elle revient quand vous refermez la liste. Il en va de même
+  pour la liste « Plus d'actions » de l'agenda.
 - **Le titre de l'onglet** commence par « (1) Rappel – » tant qu'un rappel attend : vous le voyez même depuis un autre
   onglet.
 - **Un petit son**, si vous le voulez : « Personnaliser mon agenda », partie **« Rappels »**, case **« Jouer un petit

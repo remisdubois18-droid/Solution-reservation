@@ -800,7 +800,10 @@ compris), cadre entier à l'écran.
   « Mes rappels » dans le même ordre). `rappels.js` : fenêtre bornée (`max-height:min(28rem, 45vh)`, la liste défile
   dedans), bouton « Réduire » / « Afficher » (`aria-expanded`, classe `is-folded`, gardé dans `sessionStorage` sous
   `rendevo-rappels-replies-<agent>` jusqu'à un nouveau rappel), Échap replie et rend le focus à l'élément d'origine
-  (`focusin`, sinon la cloche) ; la liste de la cloche replie la fenêtre le temps qu'elle est ouverte. Boutons de
+  (`focusin`, sinon la cloche) ; la liste de la cloche replie la fenêtre le temps qu'elle est ouverte, de même que
+  « Plus d'actions » de l'agenda (bouton `data-fold-reminders`, événement `menu-toggle` envoyé par `agenda.js` à
+  chaque ouverture et fermeture ; sans cela, la fenêtre cachait ses derniers liens en 1280 × 800). Le clic sur
+  « Afficher » garde le sens qu'il avait à l'appui (`pointerdown`), la liste se refermant entre-temps. Boutons de
   44 × 44 px. Le mot « Rappels » de la cloche est caché sous 700 px (l'en-tête débordait à 640 px).
 - **Tests** : `staff/tests/test_agenda_tablette.py` (barre et rôles, contrôle serveur, annulations, liste repliée,
   ordre des rappels, feuilles et scripts) ; `staff/tests/test_agenda_tablette_js.py` lance `e2e/agenda-tablette.cjs`
