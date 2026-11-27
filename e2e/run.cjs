@@ -113,9 +113,10 @@ async function shot(page, name, full = true) {
   const mailDir = REPO + '/var/mail';
   const files = fs.existsSync(mailDir) ? fs.readdirSync(mailDir).map((f) => mailDir + '/' + f).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs) : [];
   let link = null;
+  // Seul le chemin du lien compte : il est rejoué sur E2E_BASE (l'adresse écrite dans l'e-mail dépend de RESCO_SITE_URL).
   for (const f of files) {
     const t = fs.readFileSync(f, 'utf8');
-    if (/camille\.famille@example\.invalid/.test(t) && /\/rendez-vous\/[A-Za-z0-9_-]{20,}\//.test(t)) { link = t.match(/http:\/\/127\.0\.0\.1:8801\/rendez-vous\/[A-Za-z0-9_-]{20,}\//)[0]; break; }
+    if (/camille\.famille@example\.invalid/.test(t) && /\/rendez-vous\/[A-Za-z0-9_-]{20,}\//.test(t)) { link = BASE + t.match(/\/rendez-vous\/[A-Za-z0-9_-]{20,}\//)[0]; break; }
   }
   if (!link) bad('aucun e-mail de confirmation avec lien personnel trouvé dans var/mail');
   else {

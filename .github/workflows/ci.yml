@@ -97,6 +97,9 @@ jobs:
       - name: Signature des archives livrées (signature, archive modifiée, mauvaise clé, absence de signature)
         run: scripts/tests/test_signature.sh
 
+      - name: Ordre des versions pour upgrade.sh (version candidate avant la version finale)
+        run: scripts/tests/test_versions.sh
+
       # Fausses versions installées et faux systemctl : rien n'est installé, aucune base n'est utilisée (conteneur root).
       - name: Clé RESCO_TOTP_KEY dans resco.env (valeur vue par systemd, lignes en double ou mal formées)
         run: scripts/tests/test_cles_env.sh

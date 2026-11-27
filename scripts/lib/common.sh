@@ -292,6 +292,25 @@ validate_version() {
     [[ "$1" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ ]] || die "Numéro de version invalide : « $1 »."
 }
 
+# version_older_than A B : vrai (0) si A est strictement plus ancienne que B, selon SemVer : une version
+# candidate passe avant la version finale (0.7.0-rc1 < 0.7.0 < 0.7.1), et ce qui suit « + » (version modifiée
+# par la collectivité, par exemple 0.7.0+collectivite.1) ne compte pas dans l'ordre. « sort -V » seul rangeait
+# 0.7.0-rc1 APRÈS 0.7.0.
+version_older_than() {
+    local a="${1%%+*}" b="${2%%+*}" a_base b_base a_pre="" b_pre=""
+    a_base="${a%%-*}"
+    b_base="${b%%-*}"
+    if [[ "$a" == *-* ]]; then a_pre="${a#*-}"; fi
+    if [[ "$b" == *-* ]]; then b_pre="${b#*-}"; fi
+    if [[ "$a_base" != "$b_base" ]]; then
+        [[ "$(printf '%s\n%s\n' "$a_base" "$b_base" | sort -V | head -n 1)" == "$a_base" ]]
+        return
+    fi
+    if [[ -z "$a_pre" ]]; then return 1; fi
+    if [[ -z "$b_pre" ]]; then return 0; fi
+    [[ "$a_pre" != "$b_pre" && "$(printf '%s\n%s\n' "$a_pre" "$b_pre" | sort -V | head -n 1)" == "$a_pre" ]]
+}
+
 # Bascule atomique du lien symbolique : on crée un lien temporaire puis on le renomme
 # (rename(2) est atomique) ; il n'existe donc jamais d'instant où « current » est absent.
 switch_link() {

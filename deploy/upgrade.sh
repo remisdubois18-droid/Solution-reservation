@@ -96,7 +96,7 @@ NEW_VERSION="$(release_version "$SRC_DIR")"
 validate_version "$NEW_VERSION"
 NEW="$RESCO_PREFIX/releases/$NEW_VERSION"
 [[ "$NEW_VERSION" != "$OLD_VERSION" ]] || die "La version $NEW_VERSION est déjà en service."
-if [[ "$(printf '%s\n%s\n' "$OLD_VERSION" "$NEW_VERSION" | sort -V | head -n 1)" != "$OLD_VERSION" ]]; then
+if version_older_than "$NEW_VERSION" "$OLD_VERSION"; then
     log_warn "La version $NEW_VERSION est plus ANCIENNE que la version en service ($OLD_VERSION)."
     ask_yes_no "Continuer quand même (pour un simple retour en arrière, préférez rollback.sh) ?" n || die "Opération annulée."
 fi
