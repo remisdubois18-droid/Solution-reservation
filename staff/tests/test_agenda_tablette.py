@@ -325,4 +325,3 @@ class FeuillesEtScriptsTests(SimpleTestCase):
         ):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, reminders)
-
