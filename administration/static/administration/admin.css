@@ -345,6 +345,13 @@
 }
 
 /* --- Blocs d'information --------------------------------------------------------------- */
+/* Liste de liens dans un avertissement (professeurs dont l'adresse de notification est refusée) : une cible de 24 px
+   de haut au moins par lien, même quand les noms se suivent ligne à ligne. */
+main .inline-warning li a {
+  display:inline-block;
+  min-height:24px;
+  padding:2px 0;
+}
 .detail-list {
   display:grid;
   margin:0;

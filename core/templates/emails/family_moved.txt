@@ -12,6 +12,6 @@ Voici le nouvel horaire :
 {% include "emails/_details.txt" %}{% include "emails/_priority.txt" %}
 
 {% if link %}Pour consulter, déplacer ou annuler ce rendez-vous, utilisez votre lien personnel (ne le transmettez pas) :
-{{ link }}{% else %}Pour toute question, ou pour déplacer ou annuler ce rendez-vous, contactez le conservatoire{% if site.contact_phone %} au {{ site.contact_phone }}{% endif %}{% if site.contact_email %} ({{ site.contact_email }}){% endif %}.{% endif %}
+{{ link }}{% else %}{% include "emails/_contact.txt" with contact_lead="Pour toute question, ou pour déplacer ou annuler ce rendez-vous" %}{% endif %}
 
 {% include "emails/_footer.txt" %}

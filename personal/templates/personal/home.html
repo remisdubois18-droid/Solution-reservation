@@ -46,14 +46,17 @@
         </p>
         {% if not can_move %}
           <div class="inline-warning mt20" role="note">
-            Ce professeur ne propose plus de rendez-vous en ligne. Pour déplacer ce rendez-vous, contactez le conservatoire.
-            Vous pouvez toujours l'annuler.
+            Ce professeur ne propose plus de rendez-vous en ligne&nbsp;: vous pouvez toujours annuler ce rendez-vous, mais pas le déplacer en ligne.
           </div>
-          {% include "personal/_contact.html" %}
         {% endif %}
       {% else %}
         <div class="{% if summary.status_key == 'cancelled' %}inline-notice{% else %}inline-warning{% endif %}" role="note">{{ blocked_reason }}</div>
-        {% include "personal/_contact.html" %}
+      {% endif %}
+      {% comment %}Toujours sur la page : les messages « Contactez le conservatoire » (modification refusée, délai dépassé…) y ramènent.{% endcomment %}
+      {% if can_change and not can_move %}
+        {% include "resco/_contact.html" with contact_lead="Pour déplacer ce rendez-vous" %}
+      {% else %}
+        {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
       {% endif %}
     </div>
     <div class="personal-actions">

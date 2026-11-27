@@ -329,7 +329,11 @@ class ContactInformationTests(PersonalTestCase):
     def test_coordonnees_du_conservatoire_absentes_si_non_renseignees(self):
         client = Client()
         response = client.get(reverse("personal:open", kwargs={"token": "n" * 43}))
-        self.assertContains(response, "Pour toute question, contactez le conservatoire.", status_code=404)
+        # Aucun moyen de contact renseigné : une phrase qui ne promet rien, sans lien vide (resco/_contact.html).
+        self.assertContains(
+            response, "Si vous avez besoin d'aide, adressez-vous directement au conservatoire.", status_code=404
+        )
+        self.assertNotContains(response, "contactez le conservatoire", status_code=404)
         self.assertNotContains(response, "mailto:", status_code=404)
         self.assertNotContains(response, "tel:", status_code=404)
 

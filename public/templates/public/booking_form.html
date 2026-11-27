@@ -27,7 +27,7 @@
         <h2 id="notice-title">{{ notice.title }}</h2>
         <p>{{ notice.text }}</p>
         {% if notice.link %}<p><a class="button secondary" href="{{ notice.link.url }}">{{ notice.link.label }}</a></p>{% endif %}
-        {% if notice.contact %}{% include "public/_contact.html" %}{% endif %}
+        {% if notice.contact %}{% include "resco/_contact.html" with contact_lead=notice.contact %}{% endif %}
       </div>
     {% endif %}
     {% if error_list %}
@@ -92,8 +92,8 @@
                 <button class="button" type="submit" name="choisir_creneau" value="1" formnovalidate>Continuer avec ce créneau {% icon "right" %}</button>
               </div>
             {% else %}
-              <p>Aucun autre créneau n'est libre prochainement pour ce professeur. Contactez le conservatoire pour organiser votre rendez-vous.</p>
-              {% include "public/_contact.html" %}
+              <p>Aucun autre créneau n'est libre prochainement pour ce professeur.</p>
+              {% include "resco/_contact.html" with contact_lead="Pour organiser votre rendez-vous" %}
               <p><a href="{{ back_url }}">Voir les disponibilités du professeur</a></p>
             {% endif %}
           </section>
@@ -155,8 +155,8 @@
           <noscript>
             <div class="inline-warning">
               <strong>JavaScript est nécessaire pour confirmer en ligne.</strong>
-              Il permet de vérifier, sans rien vous demander, que vous n'êtes pas un robot. Vous pouvez aussi contacter le conservatoire pour organiser votre rendez-vous.
-              {% include "public/_contact.html" %}
+              Il permet de vérifier, sans rien vous demander, que vous n'êtes pas un robot.
+              {% include "resco/_contact.html" with contact_lead="Pour réserver sans JavaScript" %}
             </div>
           </noscript>
           <div class="button-row">

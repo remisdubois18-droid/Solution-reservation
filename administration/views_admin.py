@@ -205,6 +205,8 @@ def home(request):
             status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=15)
         ).count(),
         "mail_failed": mails.filter(status=OutboundEmail.Status.FAILED).count(),
+        # Domaines autorisés remplis : professeurs dont l'adresse est hors de ces domaines (rien ne leur part plus).
+        "refused_notification_teachers": len(teachers_with_refused_address()),
     }
     return page(
         request,

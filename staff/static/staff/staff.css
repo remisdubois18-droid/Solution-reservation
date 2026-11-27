@@ -438,7 +438,7 @@
 /* --- Barre de l'agenda : tablette 10 pouces d'abord ---------------------------------------------------------------
    Deux lignes : la semaine, « Nouveau rendez-vous » et « Plus d'actions » ; puis la date, le professeur et Semaine /
    Liste. Les autres actions sont des liens : visibles côte à côte sans script, rangés dans le menu « Plus d'actions »
-   par le script de l'agenda (classe is-menu). Mesuré dans Chromium : la grille commence à l'écran en 1280 × 800. */
+   par le script de l'agenda (classe is-menu). La grille commence ainsi à l'écran en 1280 × 800. */
 .agenda-toolbar {
   padding:12px 14px;
   margin-bottom:12px;

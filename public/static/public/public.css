@@ -569,9 +569,8 @@ h1.focus-on-arrival:focus {
   outline:none;
 }
 
-/* Cibles tactiles de 44 px : liens du pied de page et coordonnées du conservatoire (pages des familles). */
-.public-page .footer-links a,
-.contact-lines a {
+/* Cibles tactiles de 44 px : liens du pied de page (les coordonnées du conservatoire ont les leurs, feuille commune). */
+.public-page .footer-links a {
   display:inline-flex;
   align-items:center;
   min-height:44px;

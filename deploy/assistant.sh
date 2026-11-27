@@ -848,6 +848,27 @@ ports_publics() {
     ss -H -ltn | awk '{ print $4 }' | grep -vE '^(127\.[0-9.]+|\[::1\]|::1)(%[^:]*)?:' | sed -E 's/.*:([0-9]+)$/\1/' | sort -un
 }
 
+# reglages_ouverture VERSION : réglages des Paramètres (dans la base) à décider avant l'ouverture aux familles, lus par
+# « check --deploy --database default » (core/checks.py). Sans coordonnées du conservatoire (resco.W201) : ✗, les familles
+# bloquées en ligne ne sauraient pas comment le joindre. Sans domaine autorisé pour les notifications des professeurs
+# (resco.W202) : remarque « ! » qui ne compte pas comme une croix (réglage par défaut, gardé : à confirmer par la DSI).
+reglages_ouverture() {
+    local sortie
+    sortie="$(manage_in "$1" check --deploy --database default 2>&1 || true)"
+    if ! grep -q 'System check identified' <<<"$sortie"; then
+        resultat 1 "Coordonnées du conservatoire pour les familles : contrôle impossible (sudo resco-manage check --deploy --database default)"
+        return 0
+    fi
+    if grep -q '(resco\.W201)' <<<"$sortie"; then
+        resultat 1 "Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture (Administration → Paramètres, « Établissement et contacts »)"
+    else
+        resultat 0 "Coordonnées du conservatoire pour les familles renseignées (téléphone ou e-mail)"
+    fi
+    if grep -q '(resco\.W202)' <<<"$sortie"; then
+        printf '  ! %s\n' "Domaines autorisés pour les notifications des professeurs : aucun, donc aucune restriction (réglage par défaut, à confirmer par la DSI ; sinon indiquer le domaine de la collectivité dans Administration → Paramètres, « Information des personnes (RGPD) »)" >&2
+    fi
+}
+
 verifications() {
     local release="$1" domaine="${REP[DOMAINE]}" sortie code ports attendus en_trop timer frontal="${REP[FRONTAL]:-}" relais
     # --changer-domaine ne repose pas toutes les questions : frontal et relais sont alors lus dans la configuration en
@@ -877,6 +898,7 @@ verifications() {
     fi
     manage_in "$release" totp_key >/dev/null 2>&1
     resultat $? "Clé de la double authentification (totp_key)"
+    reglages_ouverture "$release"
 
     if [[ -n "$frontal" ]]; then attendus="22 80"; else attendus="22 80 443"; fi
     ports="$(ports_publics | tr '\n' ' ')"
@@ -1217,7 +1239,9 @@ Ce qui reste à faire par des personnes (docs/exploitation/installation-pas-a-pa
   - faire poser SPF, DKIM et DMARC pour le domaine d'envoi (installation.md, §4) ;
   - remplacer le certificat s'il est encore temporaire ;
   - l'administrateur se connecte dans les 7 jours, active la double authentification et suit le guide de
-    l'administrateur ;
+    l'administrateur ; avant l'ouverture, il renseigne le téléphone ou l'e-mail de contact du conservatoire
+    (Paramètres) ;
+  - la DSI confirme les domaines autorisés pour les notifications des professeurs (vide : aucune restriction) ;
   - faire un essai complet depuis un téléphone (réserver, ouvrir le lien reçu, annuler) ;
   - mettre les clés et les sauvegardes à l'abri, hors du serveur (ci-dessous).
 EOF

@@ -11,6 +11,8 @@ Audit ux-agents#10 : ces liens ont un texte visible (avant : icônes seules, nom
 un écran tactile). Ils sont rangés dans le menu « Mon compte » (élément details : il s'ouvre sans script ; app.js le
 referme d'un clic à côté ou avec Échap) ; « Se déconnecter » reste un bouton à part, avec son texte. Avec leurs
 libellés, ces liens ne tiendraient pas dans l'en-tête à côté du nom de l'agent.
+Numéro de version du logiciel : dans le pied de page de l'espace agents seulement (bloc footer_extra), plus sur la
+page publique « À propos » ; la licence demande qu'il reste dans l'interface (LICENSE, article 7.1 f).
 Le bloc staff_scripts ajoute l'avertissement avant la déconnexion pour inactivité (resco/js/session.js) et la fenêtre
 des rappels (resco/js/rappels.js, version 0.6.2) ; les pages qui redéfinissent le bloc scripts le gardent. La cloche des
 rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'espace agents.
@@ -31,6 +33,7 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
     <button class="account-link" type="submit">{% icon "logout" %}<span>Se déconnecter</span></button>
   </form>
 {% endblock %}
+{% block footer_extra %}<span class="footer-version">Rendevo, version&nbsp;{% resco_version %}</span>{% endblock %}
 {% block staff_scripts %}
   {# Avertissement avant la déconnexion pour inactivité : données de la session, puis le script. #}
   {% staff_session_timer %}

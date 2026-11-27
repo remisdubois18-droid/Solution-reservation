@@ -61,8 +61,8 @@
               <p>Le prochain créneau libre avec {{ teacher.display_name }} se trouve la semaine du {{ next_week.label }}.</p>
               <a class="button" href="{{ next_week.url }}">Voir la semaine du {{ next_week.label }} {% icon "right" %}</a>
             {% else %}
-              <p>Aucun créneau n'est ouvert pour le moment. Contactez le conservatoire pour organiser votre rendez-vous.</p>
-              {% include "public/_contact.html" %}
+              <p>Aucun créneau n'est ouvert pour le moment.</p>
+              {% include "resco/_contact.html" with contact_lead="Pour organiser votre rendez-vous" %}
             {% endif %}
           </div>
         {% elif slots %}

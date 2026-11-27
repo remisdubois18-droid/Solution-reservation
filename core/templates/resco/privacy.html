@@ -8,9 +8,9 @@
       {{ site.privacy_notice|linebreaks }}
     {% else %}
       <h2>Qui est responsable de vos données&nbsp;?</h2>
-      <p>{{ site.organization_name }} est responsable du traitement. Pour toute question&nbsp;:
-        {% if site.contact_email %}<a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% else %}contactez le conservatoire{% endif %}{% if site.contact_phone %}, {{ site.contact_phone }}{% endif %}.
-        {% if site.dpo_contact %}Vous pouvez aussi écrire au délégué à la protection des données de la collectivité&nbsp;: {{ site.dpo_contact }}.{% else %}Vous pouvez aussi demander au conservatoire les coordonnées du délégué à la protection des données de la collectivité, ou lui faire transmettre votre question.{% endif %}</p>
+      <p>{{ site.organization_name }} est responsable du traitement.</p>
+      {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
+      <p>{% if site.dpo_contact %}Vous pouvez aussi écrire au délégué à la protection des données de la collectivité&nbsp;: {{ site.dpo_contact }}.{% else %}Vous pouvez aussi demander au conservatoire les coordonnées du délégué à la protection des données de la collectivité, ou lui faire transmettre votre question.{% endif %}</p>
 
       <h2>Pourquoi vos données sont-elles utilisées&nbsp;?</h2>
       <p>Pour organiser et gérer votre rendez-vous d'accompagnement musical&nbsp;: réservation, confirmation, rappel, déplacement ou annulation, et statistiques anonymes de fréquentation. Ce traitement relève de la mission de service public du conservatoire.</p>

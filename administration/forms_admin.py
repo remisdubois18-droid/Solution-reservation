@@ -1299,8 +1299,14 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         help_texts = {
             "organization_name": "Par exemple «\u00a0Conservatoire de Montluçon\u00a0».",
             "service_name": "Par exemple «\u00a0Accompagnement musical\u00a0».",
-            "contact_email": "Proposée aux familles pour toute question.",
-            "contact_phone": "Proposé aux familles pour toute question.",
+            "contact_email": (
+                "Proposée aux familles pour toute question, et quand elles ne peuvent pas réserver ou modifier leur "
+                "rendez-vous en ligne. Renseignez au moins le téléphone ou cette adresse."
+            ),
+            "contact_phone": (
+                "Proposé aux familles pour toute question, et quand elles ne peuvent pas réserver ou modifier leur "
+                "rendez-vous en ligne. Renseignez au moins ce téléphone ou l'adresse e-mail."
+            ),
             "privacy_notice": (
                 "Texte affiché sur la page «\u00a0Confidentialité\u00a0» et depuis le formulaire de réservation. "
                 "Séparez les paragraphes par une ligne vide. Laissez vide pour afficher le texte standard."
@@ -1313,12 +1319,14 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             # Décision du propriétaire (version 0.4.1) : réglage gardé, facultatif et vide par défaut. Le libellé dit
             # déjà « (facultatif) » (gabarit admin_field.html) : l'aide ne le répète pas.
             "notification_domains": (
-                "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Si vous indiquez "
-                "un ou plusieurs domaines (par exemple montlucon.fr), un par ligne ou séparés par des virgules, seules "
-                "les adresses qui s'y terminent (sous-domaines compris) recevront ces e-mails, et un professeur ne "
-                "pourra pas en choisir une autre. Laissé vide (réglage par défaut), toutes les adresses sont "
-                "acceptées, y compris une messagerie personnelle\u00a0: la page «\u00a0Confidentialité\u00a0» le "
-                "signale alors aux familles."
+                "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Laissé vide (réglage par "
+                "défaut)\u00a0: aucune restriction, toutes les adresses de notification reçoivent ces e-mails, y "
+                "compris une messagerie personnelle, et la page «\u00a0Confidentialité\u00a0» le signale aux "
+                "familles. Si vous indiquez un ou plusieurs domaines (par exemple montlucon.fr), un par ligne ou "
+                "séparés par des virgules, seules les adresses qui s'y terminent (sous-domaines compris) recevront "
+                "ces e-mails, et un professeur ne pourra pas en choisir une autre. La règle est vérifiée à chaque "
+                "envoi, y compris pour les adresses déjà enregistrées\u00a0: elles ne sont pas modifiées, mais celles "
+                "qui sont hors de ces domaines ne reçoivent plus rien (elles sont listées ci-dessous)."
             ),
             "dpo_contact": (
                 "Adresse e-mail ou postale du délégué de la collectivité, par exemple «\u00a0dpo@montlucon.fr\u00a0». "
@@ -1327,7 +1335,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ),
             "accessibility_results": (
                 "Après un audit : taux de conformité, liste des contenus non accessibles et dérogations. Séparez les "
-                "paragraphes par une ligne vide. Laissé vide, la page indique qu'aucun audit n'a encore été fait."
+                "paragraphes par une ligne vide. Laissé vide, la page indique qu'aucun audit d'accessibilité n'a "
+                "encore été fait."
             ),
             "outlook_feed_enabled": (
                 "Chaque professeur peut obtenir une adresse secrète à ajouter dans Outlook (« Ajouter un "

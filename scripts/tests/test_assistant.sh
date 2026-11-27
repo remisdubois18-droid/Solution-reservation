@@ -12,7 +12,8 @@
 # changement du nom d'un site installé (durée HSTS de l'essai retirée avec le vrai certificat, remise en état d'un
 # essai interne sans refus des noms inconnus) ; premier administrateur (3 essais, nom vide distingué d'un mot de passe
 # refusé) ; vérifications finales (administrateur, nom public, copie hors du serveur, relais et frontal relus dans la
-# configuration après --changer-domaine) et rappel « mettre à l'abri ».
+# configuration après --changer-domaine, coordonnées du conservatoire et domaines des notifications) et rappel « mettre
+# à l'abri ».
 # Avec nginx et nft installés, les fichiers produits sont aussi validés par eux (sinon ces contrôles sont signalés
 # « ignoré »).
 #
@@ -459,6 +460,27 @@ verif rdv.ville.fr 1
 echo dsi >"$V/backups/derniere-copie-hors-serveur"
 verif rdv.ville.fr 1
 [[ "$OUT" == *"✓ Sauvegardes et clés copiées hors du serveur (assurée par la DSI"* ]] && ok "copie assurée par la DSI : ✓" || fail "copie DSI : $OUT"
+
+echo "== 12 bis. Vérifications finales : coordonnées du conservatoire et domaines des notifications (lus dans la base)"
+reglages() {  # reglages SORTIE : ce que répond « check --deploy --database default » (core/checks.py)
+    OUT="$(SORTIE="$1" bash -c '. "$1/deploy/assistant.sh"
+        manage_in() { if [[ " $* " == *" --database default "* ]]; then printf "%s\n" "$SORTIE"; fi; return 0; }
+        set +e; reglages_ouverture /x; echo "KO=$RESULTATS_KO OK=$RESULTATS_OK"' _ "$REPO" 2>&1)"
+}
+reglages $'WARNINGS:\n?: (resco.W201) Aucun moyen de contact du conservatoire\n?: (resco.W202) Aucun domaine autorisé\n\nSystem check identified 2 issues (0 silenced).'
+[[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture"*"Paramètres"* && "$OUT" == *"KO=1 OK=0"* ]] &&
+    ok "aucun moyen de contact : ✗ qui dit où le renseigner" || fail "contact absent : $OUT"
+[[ "$OUT" == *"! Domaines autorisés pour les notifications des professeurs : aucun, donc aucune restriction"*"DSI"* ]] &&
+    ok "aucun domaine autorisé : remarque « ! » (choix par défaut à confirmer), sans croix de plus" || fail "domaines : $OUT"
+reglages $'?: (resco.W202) Aucun domaine autorisé\nSystem check identified 1 issue (0 silenced).'
+[[ "$OUT" == *"✓ Coordonnées du conservatoire pour les familles renseignées"* && "$OUT" == *"KO=0 OK=1"* && "$OUT" == *"! Domaines"* ]] &&
+    ok "coordonnées renseignées : ✓, la remarque sur les domaines reste" || fail "contact présent : $OUT"
+reglages 'System check identified no issues (0 silenced).'
+[[ "$OUT" == *"✓ Coordonnées du conservatoire"* && "$OUT" != *"! Domaines"* ]] && ok "domaines renseignés : plus de remarque" || fail "tout renseigné : $OUT"
+reglages 'connection to server failed'
+[[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : contrôle impossible"* && "$OUT" == *"KO=1"* ]] &&
+    ok "base injoignable : ✗ « contrôle impossible », jamais un ✓ par défaut" || fail "contrôle impossible : $OUT"
+
 rm -f "$V/backups/derniere-copie-hors-serveur"
 OUT="$(RESCO_BACKUP_DIR="$V/backups" bash -c '. "$1/deploy/assistant.sh"; a_mettre_a_l_abri' _ "$REPO" 2>&1)"
 [[ "$OUT" == *"mettre à l'abri, HORS de ce serveur"*"resco.env"*"resco-copie-hors-serveur --pour"* ]] && ok "rappel final bien en vue tant que la copie n'est pas faite" || fail "rappel : $OUT"

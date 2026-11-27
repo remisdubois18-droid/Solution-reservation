@@ -13,7 +13,7 @@
       {% if email_state == "sent" %}
         <p>Un e-mail de confirmation avec votre lien personnel a été envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
       {% elif email_state == "failed" %}
-        <p>L'e-mail de confirmation n'a pas pu être envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>&nbsp;: vérifiez cette adresse et corrigez-la ci-dessous si besoin, ou contactez le conservatoire.</p>
+        <p>L'e-mail de confirmation n'a pas pu être envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>&nbsp;: vérifiez cette adresse et corrigez-la ci-dessous si besoin.</p>
       {% else %}
         <p>Vous allez recevoir un e-mail de confirmation avec votre lien personnel à l'adresse <strong class="break-anywhere">{{ booking.email }}</strong>. Il arrive en général en quelques minutes.</p>
       {% endif %}
@@ -34,9 +34,9 @@
       {% endif %}
       <hr class="summary-divider">
       <p class="subtle">Conservez cet e-mail&nbsp;: votre lien personnel permet de consulter, déplacer ou annuler ce rendez-vous{% if site.family_cutoff_hours %}, jusqu'à {{ site.family_cutoff_hours }} heure{{ site.family_cutoff_hours|pluralize }} avant le début{% endif %}.</p>
-      <p class="subtle">Rien reçu d'ici quelques minutes&nbsp;? Regardez dans vos courriers indésirables, vérifiez l'adresse ci-dessus, ou contactez le conservatoire.</p>
+      <p class="subtle">Rien reçu d'ici quelques minutes&nbsp;? Regardez dans vos courriers indésirables et vérifiez l'adresse ci-dessus.</p>
       {% include "public/_correct_email.html" %}
-      {% include "public/_contact.html" %}
+      {% include "resco/_contact.html" with contact_lead="Si vous n'avez toujours rien reçu, ou pour toute question" %}
       <div class="button-row">
         <a class="button secondary" href="{{ new_booking_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}">Réserver pour un autre élève</a>
         {% if multiple_teachers %}<a class="button secondary" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}

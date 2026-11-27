@@ -206,7 +206,7 @@
   button.addEventListener('click', function () { window.print(); });
 })();
 
-/* « Plus d'actions » de la barre de l'agenda (audit du 27 novembre 2026, tablette 10 pouces).
+/* « Plus d'actions » de la barre de l'agenda (tablette 10 pouces).
  *
  * Sans ce script, les actions moins fréquentes (ajouter une ouverture prioritaire ou un créneau personnel, horaires
  * habituels, imprimer, actualiser, catégories, personnaliser) restent des liens visibles dans la barre. Avec lui, elles
@@ -303,7 +303,7 @@
   });
 })();
 
-/* Cadre de la grille à la hauteur de l'écran (audit du 27 novembre 2026, tablette 10 pouces).
+/* Cadre de la grille à la hauteur de l'écran (tablette 10 pouces).
  *
  * La grille défile dans son propre cadre (au plus 72 % de la hauteur de l'écran). Sous la barre de l'agenda, ce cadre
  * dépassait le bas de l'écran : sur une tablette, il fallait faire défiler la page pour voir la suite des heures, et le
@@ -503,7 +503,7 @@
 })();
 
 /* Jours de la semaine cachés à droite ou à gauche de la grille (semaine chargée, tablette, téléphone en paysage) :
- * samedi et dimanche ne sont plus coupés sans le dire (audit du 27 novembre 2026). À côté du nombre de rendez-vous
+ * samedi et dimanche ne sont jamais coupés sans le dire. À côté du nombre de rendez-vous
  * affichés, un bouton nomme les jours cachés (« Voir samedi et dimanche → », « ← Voir lundi ») et fait défiler la
  * grille jusqu'à eux ; le bord de la grille s'assombrit du côté où elle continue. La grille défile aussi au doigt
  * (glisser de côté) et au clavier (flèches, cadre sélectionné). Rien n'est ajouté quand la semaine tient en largeur,
@@ -626,7 +626,7 @@
  *     n'est à confirmer ; sinon la fenêtre dit quoi. En vue « Tous les professeurs », la fenêtre s'ouvre toujours :
  *     on y choisit aussi le professeur.
  *   - Tirer le bas d'une case (créneau personnel, fermeture, dernier créneau libre d'une ouverture) : nouvelle fin.
- *     Rendez-vous (version 0.6.1) : la fenêtre « Changer la durée du rendez-vous de Léa : 14:00 – 15:00 ? » s'ouvre
+ *     Rendez-vous : la fenêtre « Changer la durée du rendez-vous de Léa : 14:00 – 15:00 ? » s'ouvre
  *     toujours (page de data-duration-base), avec « Prévenir la famille » ; le serveur refuse tout chevauchement.
  *   - Ctrl+C (ou Cmd+C) sur la case sous la souris ou qui a le focus, puis Ctrl+V sur une heure de la grille : copie
  *     à cette heure (même durée). La case copiée est gardée pour l'onglet (sessionStorage) : on peut changer de

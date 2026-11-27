@@ -6,7 +6,7 @@
   <div class="page-heading"><div><div class="eyebrow">{{ site.organization_name }}</div><h1>{{ title }}</h1></div></div>
   <section class="panel panel-padded">
     <p>{{ text }}</p>
-    {% include "public/_contact.html" %}
+    {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
     <a class="button secondary" href="{% url 'public:home' %}">Retour à l'accueil</a>
   </section>
 </div>

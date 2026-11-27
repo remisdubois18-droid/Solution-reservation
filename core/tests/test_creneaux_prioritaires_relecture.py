@@ -56,7 +56,11 @@ class AnswerChangedByAgentTests(PriorityBase, TestCase):
         self.assertIn("Un élève qui prépare un examen peut donc prendre la place de ce rendez-vous", email.body_text)
         self.assertIn(f"jusqu'au {priority.deadline_text(deadline)}", email.body_text)
         self.assertIn("vous serez prévenu par e-mail et pourrez choisir un autre créneau", email.body_text)
-        self.assertIn("Si cette réponse est inexacte, contactez le conservatoire pour la corriger.", email.body_text)
+        # Coordonnées du conservatoire non renseignées : phrase neutre (emails/_contact.txt), aucune coordonnée inventée.
+        self.assertIn(
+            "Si cette réponse est inexacte, pour la faire corriger, adressez-vous directement au conservatoire.",
+            email.body_text,
+        )
         # Lien personnel joint : la famille y voit la même date limite.
         self.assertIn("/rendez-vous/", email.body_text)
 

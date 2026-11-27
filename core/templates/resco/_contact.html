@@ -1,0 +1,23 @@
+{% comment %}
+Coordonnées du conservatoire (Administration → Paramètres, « Établissement et contacts »), partout où une famille doit
+le joindre : pages publiques et version intégrée, lien personnel, pages d'information, page d'erreur. Les e-mails ont
+leur équivalent en texte (emails/_contact.txt).
+- `contact_lead` (facultatif) : début de la phrase, sans majuscule à reprendre (« Pour organiser votre rendez-vous ») ;
+  la phrase devient « Pour organiser votre rendez-vous, contactez le conservatoire : » suivie des coordonnées.
+- Téléphone en lien « tel: » (chiffres seulement : SiteSettings.contact_phone_href), e-mail en lien « mailto: ».
+- Aucun moyen de contact renseigné : une phrase qui ne promet rien (« adressez-vous directement au conservatoire »),
+  jamais de lien vide ni de coordonnée inventée. L'administrateur en est averti (Paramètres, tableau de bord,
+  contrôle resco.W201 de core/checks.py).
+{% endcomment %}
+{% if site.has_contact %}
+  <div class="contact-block">
+    <p class="contact-lead">{% if contact_lead %}{{ contact_lead }}, contactez{% else %}Contactez{% endif %} le conservatoire&nbsp;:</p>
+    <p class="contact-lines">
+      {% if site.contact_phone_href %}Téléphone&nbsp;: <a href="tel:{{ site.contact_phone_href }}">{{ site.contact_phone }}</a>{% endif %}
+      {% if site.contact_phone_href and site.contact_email %}<br>{% endif %}
+      {% if site.contact_email %}E-mail&nbsp;: <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% endif %}
+    </p>
+  </div>
+{% else %}
+  <p class="contact-block contact-missing">{% if contact_lead %}{{ contact_lead }}, adressez-vous{% else %}Adressez-vous{% endif %} directement au conservatoire.</p>
+{% endif %}

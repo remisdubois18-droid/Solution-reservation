@@ -57,6 +57,7 @@
             <a href="{% url 'privacy' %}">Confidentialité</a>
             <a href="{% url 'accessibility' %}">Accessibilité&nbsp;: {{ site.get_accessibility_status_display }}</a>
             <a href="{% url 'about' %}">À propos</a>
+            {% block footer_extra %}{% endblock %}
           </div>
         </div>
       </footer>

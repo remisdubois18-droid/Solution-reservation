@@ -85,8 +85,7 @@ encore « Déjà réservé », le réserver de nouveau prend la place de cet él
             {% if rebooked_reachable %}
               <p class="subtle">Pour consulter, déplacer ou annuler ce rendez-vous, utilisez le lien reçu dans le nouvel e-mail de confirmation, ou le bouton «&nbsp;Voir ce rendez-vous&nbsp;».</p>
             {% else %}
-              <p class="subtle">Pour consulter ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation, ou contactez le conservatoire.</p>
-              {% include "personal/_contact.html" %}
+              <p class="subtle">Pour consulter ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation.</p>
             {% endif %}
           {% elif rebook_url and rebook_replaces %}
             <p class="subtle">Ce créneau est encore possible pour un élève prioritaire&nbsp;: en le réservant de nouveau, vous prenez la place de l'élève qui l'avait réservé (sa famille est prévenue par e-mail). Rien à ressaisir&nbsp;: la réservation sera confirmée tout de suite, et vous recevrez un e-mail avec un nouveau lien personnel.</p>
@@ -100,9 +99,10 @@ encore « Déjà réservé », le réserver de nouveau prend la place de cet él
           {% endif %}
         {% else %}
           <div class="inline-warning" role="note">Cette réservation a été annulée par le conservatoire avant d'avoir été confirmée.</div>
-          {% include "personal/_contact.html" %}
         {% endif %}
         {% include "personal/_summary.html" %}
+        {% comment %}Toujours sur la page : les messages « Contactez le conservatoire » (réservation refusée en ligne) y ramènent.{% endcomment %}
+        {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
       </div>
       <div class="personal-actions">
         {% if rebooked_active %}

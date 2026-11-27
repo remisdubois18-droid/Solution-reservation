@@ -5,11 +5,11 @@
  * - À l'heure d'un rappel, une fenêtre s'ouvre en bas à droite, comme dans Outlook, sans bloquer la page et sans
  *   prendre le focus. Pour chaque rappel : « Ouvrir », « Rappeler dans » (5 min, 15 min, 1 h) et « Ignorer ».
  *   Rangés par heure de l'élément (ordre donné par le serveur), comme la liste de la cloche.
- * - Sur une tablette, elle ne doit pas cacher longtemps les horaires ni les commandes de la page (audit du
- *   27 novembre 2026) : hauteur bornée (la liste défile dedans), bouton « Réduire » qui la replie en une pastille
- *   « 🔔 4 rappels · Afficher » (gardée repliée d'une page à l'autre, jusqu'à un nouveau rappel), Échap qui la
- *   replie et rend le focus à l'élément d'où l'on venait, croix « Masquer » (les rappels restent dans la cloche).
- *   La liste de la cloche et la fenêtre ne se superposent plus : ouvrir la liste replie la fenêtre (elle se rouvre
+ * - Sur une tablette, elle ne doit pas cacher longtemps les horaires ni les commandes de la page : hauteur bornée
+ *   (la liste défile dedans), bouton « Réduire » qui la replie en une pastille « 🔔 4 rappels · Afficher »
+ *   (gardée repliée d'une page à l'autre, jusqu'à un nouveau rappel), Échap qui la replie et rend le focus à
+ *   l'élément d'où l'on venait, croix « Masquer » (les rappels restent dans la cloche).
+ * *   La liste de la cloche et la fenêtre ne se superposent jamais : ouvrir la liste replie la fenêtre (elle se rouvre
  *   quand la liste se ferme), afficher la fenêtre ferme la liste. Cibles de 44 × 44 pixels au moins.
  *   Ce choix est enregistré sur le serveur pour le compte de l'agent : un rappel ignoré ou ouvert ne revient sur
  *   aucun de ses postes, un rappel reporté revient partout à la nouvelle heure.

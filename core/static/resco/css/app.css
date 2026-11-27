@@ -2383,7 +2383,7 @@ dialog::backdrop {
     border-right-color:var(--plum);
   }
 }
-/* Évolution 0.2.0 — parcours guidé et agenda hebdomadaire. */
+/* Parcours guidé et agenda hebdomadaire. */
 .teacher-choice-grid {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
@@ -2828,7 +2828,7 @@ dialog::backdrop {
   }
 }
 /* Téléphone : la semaine est toujours présentée en liste (sept colonnes ne tiennent pas). Une tablette en portrait
-   (800 px) garde le choix Semaine / Liste (audit du 27 novembre 2026). */
+   (800 px) garde le choix Semaine / Liste. */
 @media(max-width:640px) {
   .agenda-scroll,.agenda-view-switch {
     display:none;
@@ -2880,7 +2880,7 @@ dialog::backdrop {
     scroll-behavior:auto;
   }
 }
-/* 0.2.1 — keep the edit actions reachable on short and mobile screens. */
+/* Fenêtre de modification d'un rendez-vous : ses boutons restent atteignables sur un écran bas ou un téléphone. */
 #app-dialog[open][data-type="booking-edit"] {
   display:flex;
   flex-direction:column;
@@ -2951,6 +2951,20 @@ dialog::backdrop {
 }
 .prose h2 {
   margin-top:1.5rem;
+}
+/* Coordonnées du conservatoire (pages des familles, pages d'information, page d'erreur) : un lien de 44 px de haut
+   par moyen de contact, facile à toucher. */
+.contact-block {
+  margin:.75rem 0;
+}
+.contact-lead,
+.contact-lines {
+  margin:0;
+}
+.contact-lines a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
 }
 /* Page « Composants tiers » : tableaux des licences. */
 .third-party-section {

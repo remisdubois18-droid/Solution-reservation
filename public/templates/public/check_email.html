@@ -35,7 +35,7 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
           <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
           <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
         </dl>
-        {% include "public/_contact.html" %}
+        {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
       </div>
     {% else %}
       <div class="success-banner pending-banner">
@@ -49,7 +49,7 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
         {% if email_state == "sent" %}
           <p>Le lien de confirmation a été envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
         {% elif email_state == "failed" %}
-          <p>L'e-mail avec le lien de confirmation n'a pas pu être envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>&nbsp;: vérifiez cette adresse et corrigez-la ci-dessous si besoin, ou contactez le conservatoire.</p>
+          <p>L'e-mail avec le lien de confirmation n'a pas pu être envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>&nbsp;: vérifiez cette adresse et corrigez-la ci-dessous si besoin.</p>
         {% else %}
           <p>Le lien de confirmation va être envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>. L'e-mail arrive en général en quelques minutes.</p>
         {% endif %}
@@ -85,17 +85,17 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
         </dl>
         <hr class="summary-divider">
         <h2>Vous n'avez rien reçu&nbsp;?</h2>
-        <p class="subtle">Regardez dans vos courriers indésirables et vérifiez l'adresse ci-dessus. Toujours rien après quelques minutes&nbsp;? Demandez un nouvel envoi, corrigez l'adresse si elle est fausse, ou contactez le conservatoire.</p>
+        <p class="subtle">Regardez dans vos courriers indésirables et vérifiez l'adresse ci-dessus. Toujours rien après quelques minutes&nbsp;? Demandez un nouvel envoi, ou corrigez l'adresse si elle est fausse.</p>
         {% if resends_left %}
           <form method="post" action="{% url 'public:resend_confirmation' %}" class="button-row">
             {% if is_embed %}<input type="hidden" name="r" value="{{ embed_token }}">{% else %}{% csrf_token %}{% endif %}
             <button class="button secondary" type="submit">{% icon "refresh" %} Renvoyer l'e-mail</button>
           </form>
         {% else %}
-          <p class="subtle">Le nombre maximal d'envois est atteint. Vérifiez l'adresse et vos courriers indésirables, ou contactez le conservatoire.</p>
+          <p class="subtle">Le nombre maximal d'envois est atteint. Vérifiez l'adresse et vos courriers indésirables.</p>
         {% endif %}
         {% include "public/_correct_email.html" %}
-        {% include "public/_contact.html" %}
+        {% include "resco/_contact.html" with contact_lead="Si vous n'avez toujours rien reçu, ou pour toute question" %}
         <div class="button-row">
           <a class="button secondary" href="{{ new_booking_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}">Réserver pour un autre élève</a>
           {% if multiple_teachers %}<a class="button secondary" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}

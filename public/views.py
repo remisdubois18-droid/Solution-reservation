@@ -48,7 +48,7 @@ STEP_LABELS = ["Professeur", "Disponibilités", "L'élève", "Réservation"]
 STEP_TEACHER, STEP_SLOT, STEP_STUDENT, STEP_DONE = range(4)
 
 # Messages affichés en haut du formulaire quand la réservation n'a pas abouti.
-# "contact" = afficher aussi les coordonnées du conservatoire.
+# "contact" = afficher aussi les coordonnées du conservatoire, après le début de phrase donné (voir plus bas).
 # \u00a0 est l'espace insécable : en français, elle évite qu'un deux-points se retrouve seul en début de ligne.
 # « Réservé » sans dire par qui : la famille peut être celle qui l'occupe déjà (même créneau réservé une seconde fois
 # avec une adresse corrigée). Ce cas, reconnu par la session, a son propre message (NOTICE_SLOT_YOURS).
@@ -67,20 +67,22 @@ NOTICE_SLOT_YOURS = {
     "text": "Votre réservation de ce créneau est bien enregistrée. Ouvrez-la pour la vérifier\u00a0: vous pourrez "
     "y corriger l'adresse e-mail si elle est fausse. Pour un autre élève, choisissez un autre créneau ci-dessous.",
 }
+# Valeur de « contact » : début de la phrase qui renvoie vers le conservatoire, complétée par le composant commun
+# resco/_contact.html (« …, contactez le conservatoire : » et ses coordonnées, ou « …, adressez-vous directement au
+# conservatoire. » si aucune n'est renseignée).
 # Preuve anti-robot absente, périmée ou déjà utilisée : le plus souvent, une page restée ouverte longtemps. Le texte
 # dit quoi faire, sans jargon ; le cas « navigateur sans JavaScript » est expliqué dans le formulaire (<noscript>).
 NOTICE_VERIFICATION = {
     "title": "Votre réservation n'est pas encore enregistrée",
     "text": "La page est restée ouverte longtemps, ou la vérification automatique n'a pas eu le temps de se terminer. "
-    "Vos informations sont conservées\u00a0: appuyez de nouveau sur «\u00a0{button}\u00a0». "
-    "Si ce message revient, contactez le conservatoire.",
-    "contact": True,
+    "Vos informations sont conservées\u00a0: appuyez de nouveau sur «\u00a0{button}\u00a0».",
+    "contact": "Si ce message revient",
 }
 NOTICE_RATE_LIMIT = {
     "title": "Trop de tentatives depuis votre connexion",
     "text": "Pour protéger le service, le nombre de réservations par heure est limité. "
-    "Vos informations sont conservées\u00a0: réessayez un peu plus tard ou contactez le conservatoire.",
-    "contact": True,
+    "Vos informations sont conservées\u00a0: réessayez un peu plus tard.",
+    "contact": "Pour réserver sans attendre",
 }
 NOTICE_EXPIRED = {
     "title": "Le formulaire est resté ouvert trop longtemps",
@@ -95,18 +97,16 @@ NOTICE_ALREADY_USED = {
 # Volontairement vague : ce message ne doit pas révéler si une adresse e-mail a déjà des rendez-vous.
 NOTICE_LIMIT_REACHED = {
     "title": "Réservation impossible en ligne pour le moment",
-    "text": "Nous ne pouvons pas enregistrer cette réservation en ligne. "
-    "Contactez le conservatoire pour organiser votre rendez-vous.",
-    "contact": True,
+    "text": "Nous ne pouvons pas enregistrer cette réservation en ligne.",
+    "contact": "Pour organiser votre rendez-vous",
 }
 # Adresse ou domaine de la liste de blocage (EF-24) : exactement le même message que ci-dessus, pour que la
 # famille (ou le robot) ne puisse pas savoir que son adresse est bloquée.
 NOTICE_BLOCKED = NOTICE_LIMIT_REACHED
 NOTICE_GENERIC = {
     "title": "La réservation n'a pas pu être enregistrée",
-    "text": "Aucun rendez-vous n'a été créé. Vos informations sont conservées\u00a0: "
-    "réessayez ou contactez le conservatoire.",
-    "contact": True,
+    "text": "Aucun rendez-vous n'a été créé. Vos informations sont conservées\u00a0: réessayez.",
+    "contact": "Si le problème continue",
 }
 NOTICE_PICK_SLOT = {
     "title": "Aucun créneau choisi",

@@ -63,7 +63,7 @@ class PageChecks:
         response = self.client.get(self.url("/"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Aucun professeur disponible")
-        self.assertContains(response, "Contactez le conservatoire")
+        self.assertContains(response, "Pour organiser votre rendez-vous, contactez le conservatoire")
         self.assertContains(response, "tel:0470000000")
         self.assertContains(response, "mailto:contact@exemple.fr")
 

@@ -1060,6 +1060,39 @@ class SiteSettings(models.Model):
                 domains.append(domain)
         return domains
 
+    @property
+    def contact_phone_href(self):
+        """Numéro du conservatoire pour un lien « tel: » (chiffres seulement), ou "" s'il n'y en a pas d'utilisable.
+
+        Un téléphone saisi sans aucun chiffre (le formulaire accepte « ------ ») ne compte pas : jamais de lien vide.
+        """
+        return phone_href(self.contact_phone)
+
+    @property
+    def has_contact(self):
+        """Vrai si les familles ont au moins un moyen de joindre le conservatoire (téléphone ou e-mail).
+
+        Faux : les pages et les e-mails qui renvoient vers le conservatoire le disent sans lien ni coordonnée
+        (gabarits resco/_contact.html et emails/_contact.txt), et l'administrateur en est averti (Paramètres, tableau
+        de bord, contrôle resco.W201 de core/checks.py).
+        """
+        return bool((self.contact_email or "").strip() or self.contact_phone_href)
+
+
+def phone_href(phone):
+    """Numéro utilisable dans un lien « tel: » : chiffres, et « + » initial seulement ("" sans aucun chiffre).
+
+    « +33 (0)4 70 00 00 00 » donne « +33470000000 » : le « (0) » des numéros internationaux écrits à la française
+    ne se compose pas.
+    """
+    text = str(phone or "").strip()
+    if text.startswith("+"):
+        text = text.replace("(0)", "")
+    digits = "".join(c for c in text if c in "0123456789")
+    if not digits:
+        return ""
+    return ("+" if text.startswith("+") else "") + digits
+
 
 class SecurityEvent(models.Model):
     """Journal de sécurité (connexions, échecs, changements de droits).

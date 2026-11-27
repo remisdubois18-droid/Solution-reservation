@@ -1,5 +1,11 @@
 {% extends "administration/admin_base.html" %}
 {% block admin_content %}
+  {% if not site.has_contact %}
+    {% comment %}Même avertissement que la page Paramètres et le contrôle resco.W201 (core/checks.py).{% endcomment %}
+    <div class="inline-warning" role="note">
+      <p><strong>À faire avant d'ouvrir le service aux familles&nbsp;:</strong> aucun moyen de contact du conservatoire n'est renseigné. Les familles qui ne peuvent pas réserver ou modifier leur rendez-vous en ligne ne sauraient pas comment le joindre. <a href="{% url 'administration:settings' %}#parametres-identite">Renseigner le téléphone ou l'adresse e-mail de contact</a></p>
+    </div>
+  {% endif %}
   <section aria-labelledby="indicators-title">
     <h2 id="indicators-title">En bref</h2>
     <div class="stat-grid">
@@ -15,7 +21,7 @@
       <div class="stat-card">
         <h3 class="stat-label">Professeurs proposés aux familles</h3>
         <p class="stat-number">{{ teachers_active }}</p>
-        <p class="stat-context">Sur {{ teachers_total }} professeur{{ teachers_total|pluralize }} enregistré{{ teachers_total|pluralize }}.{% if teachers_without_schedule %} Dont {{ teachers_without_schedule }} sans aucun horaire&nbsp;: à compléter.{% endif %}</p>
+        <p class="stat-context">Sur {{ teachers_total }} professeur{{ teachers_total|pluralize }} enregistré{{ teachers_total|pluralize }}.{% if teachers_without_schedule %} Dont {{ teachers_without_schedule }} sans aucun horaire&nbsp;: à compléter.{% endif %}{% if refused_notification_teachers %} {{ refused_notification_teachers }} adresse{{ refused_notification_teachers|pluralize }} de notification hors des domaines autorisés&nbsp;: aucun e-mail n'y part (<a href="{% url 'administration:settings' %}#parametres-rgpd">voir les paramètres</a>).{% endif %}</p>
         <a class="text-button" href="{% url 'administration:teachers' %}">Gérer les professeurs</a>
       </div>
       <div class="stat-card">
