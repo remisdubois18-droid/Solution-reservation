@@ -212,7 +212,11 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
 - **Confirmation par e-mail exigée** : un « Oui » sur un créneau remplaçable crée une **demande** (`Booking.Status.CLAIM`)
   qui N'OCCUPE PAS le créneau (la contrainte et le moteur la laissent de côté : `Booking.FREEING_STATUSES`) ; le « Non »
   reste. `confirm_reservation` choisit : `confirm_claim` (verrous professeur → demande → « Non », remplacement si encore
-  possible, sinon annulation `CLAIM_FAILED`) ou `confirmation.confirm`. Les demandes expirent comme les réservations en
+  possible, sinon annulation `CLAIM_FAILED`) ou `confirmation.confirm`. Ce que donnerait la confirmation à un instant
+  donné, sans rien écrire : `availability.claim_prospect` (même calcul que `confirm_claim`), lu par la page « Votre
+  demande reste à confirmer », la page du lien (`personal/unconfirmed.html`) et l'e-mail de demande à chaque envoi :
+  encore possible (date limite de remplacement si elle tombe avant l'échéance), ou plus possible (la page le dit,
+  propose un autre créneau ; le bouton du lien devient « Choisir un autre créneau », même formulaire de confirmation). Les demandes expirent comme les réservations en
   attente (`Booking.AWAITING_STATUSES` dans `confirmation.py`, `skip_reason`, effacement, extension après
   restauration). Elles n'apparaissent pas dans la grille de l'agenda ; le détail du « Non » les signale.
 - **Ce que lit la famille** (`BookingPriority.for_family`, `has_answer`, `booked`) : un rendez-vous ordinaire qu'une
@@ -267,10 +271,13 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   `priority.MIXED_AUDIENCE`) disent la même chose ; « Uniquement les créneaux libres »
   (`public/_availability_caption.html`) seulement pour un jour sans créneau « Déjà réservé ». Jour par défaut : le
   premier qui a un créneau libre ; jour sans créneau libre : lien vers un jour libre (`next_free`) ; semaine sans
-  créneau libre : raccourci vers la prochaine semaine libre (`next_week`). Formulaire public : bouton
+  créneau libre : raccourci vers la prochaine semaine libre (`next_week`), à défaut les coordonnées du conservatoire
+  (`week_notice` : dit une fois pour la semaine, `_slot_list.html` ne le redit pas pour le jour) ; lien personnel sans
+  jour libre ni semaine suivante : coordonnées (`contact_lead` passé à `_slot_list.html`). Formulaire public : bouton
   `public.views.submit_label` (« Confirmer la réservation » ou « Recevoir le lien de confirmation »), note avant
-  l'envoi si la confirmation par e-mail est exigée ; pages « merci » : `public.views.email_state` (un e-mail encore
-  en file n'est jamais annoncé « envoyé »). Couleurs de la bande des jours : `e2e/calendrier.cjs`.
+  l'envoi si la confirmation par e-mail est exigée (délai réglé, ou échéance réelle `confirmation_until` quand le
+  rendez-vous commence avant la fin du délai : `confirmation.deadline_for`) ; pages « merci » :
+  `public.views.email_state` (un e-mail encore en file n'est jamais annoncé « envoyé »). Couleurs de la bande des jours : `e2e/calendrier.cjs`.
 - **Journal** : `priority.log_detail` n'écrit JAMAIS la réponse (donnée de la famille, qui resterait 12 mois après
   l'effacement) : seulement `replaced` et `claim`. Autre créneau choisi après un remplacement : événement
   `personal_rebook_elsewhere` (et non `personal_rebook`). Ouvertures : `opening_snapshot` en ISO heure de Paris ;
@@ -771,7 +778,8 @@ compris), cadre entier à l'écran.
   liste `#agenda-autres-actions` (`[data-more-actions]`) des actions secondaires (ouverture prioritaire, créneau
   personnel, horaires habituels, impression, annulations, actualiser, catégories, personnaliser) ; ligne 2 = date,
   professeur (seulement si `teachers|length > 1`, sinon champ caché `prof` ; `staff.views.agenda_errors` écrit alors
-  l'erreur de ce champ sans lien vers lui), « Afficher », Semaine / Liste. Les conditions d'affichage des liens n'ont
+  l'erreur de ce champ sans lien vers lui ; la liste des réservations, elle, affiche toujours la liste « Professeur »
+  et garde `form.error_list`), « Afficher », Semaine / Liste. Les conditions d'affichage des liens n'ont
   pas changé (rôles) ; « Mes notifications » n'est plus que dans le menu de gauche. Étiquettes à gauche des champs à
   partir de 1 240 px de large. En-tête de page resserré par la classe `agenda-page` du `<body>`.
 - **« Plus d'actions »** (`staff/agenda.js`, bloc qui suit « Imprimer la liste ») : sans script, la liste reste des

@@ -56,7 +56,8 @@ les deux réponses permettent de réserver.
   une **demande** : rien n'est réservé pour vous, et rien n'est retiré à l'autre élève, tant que vous n'avez pas
   cliqué sur « Confirmer ma réservation ». Sans confirmation à temps, la demande est annulée ; si le créneau est
   encore possible, la page propose de le réserver de nouveau, ce qui prend alors la place de l'autre élève (sa
-  famille est prévenue).
+  famille est prévenue). Si l'autre élève ne peut plus être remplacé avant votre confirmation (date limite passée),
+  la page et le lien de l'e-mail le disent et vous proposent tout de suite un autre créneau.
 
 ### 3. Renseigner les informations de l'élève
 
@@ -114,9 +115,9 @@ confirmation »**, et après l'étape 4, la page **« Votre réservation reste �
 2. Cliquez sur le lien qu'il contient.
 3. Sur la page qui s'ouvre, cliquez sur **« Confirmer ma réservation »**.
 
-- Le créneau vous est **réservé dès l'étape 4**, mais seulement jusqu'à l'heure indiquée sur la page et dans
-  l'e-mail (en général 30 minutes). **Sans confirmation avant cette heure, la réservation est annulée** et le créneau
-  est proposé à d'autres familles.
+- Le créneau vous est **réservé dès l'étape 4**, mais seulement jusqu'à l'heure indiquée sur le formulaire, sur la
+  page et dans l'e-mail (en général 30 minutes, jamais au-delà du début du rendez-vous). **Sans confirmation avant
+  cette heure, la réservation est annulée** et le créneau est proposé à d'autres familles.
 - Une fois la réservation confirmée, vous recevez l'e-mail de confirmation habituel. Le **même lien** sert ensuite à
   consulter, déplacer ou annuler le rendez-vous : gardez l'un des deux e-mails.
 - Rien reçu ? Attendez quelques minutes et regardez dans vos courriers indésirables. Le bouton **« Renvoyer
