@@ -153,7 +153,8 @@ sur une heure vide, un créneau libre ou des heures fermées ouvre **« Que voul
 rendez-vous (heure et professeur déjà choisis), fermer ou rouvrir un créneau, ajouter, modifier ou supprimer une
 ouverture ponctuelle (ordinaire ou prioritaire), ajouter un créneau personnel. En vue **« Tous les professeurs »**, la
 fenêtre vous demande d'abord le professeur (seulement ceux que vous gérez). Un lecteur ne voit aucune de ces
-commandes. Les horaires de chaque semaine restent sur la page **Disponibilités** (bouton « Horaires habituels »).
+commandes. Les horaires de chaque semaine restent sur la page **Disponibilités** (« Plus d'actions » → « Horaires
+habituels »).
 Le **motif** d'une fermeture ou d'une ouverture n'est montré qu'aux agents qui gèrent cet agenda : les lecteurs et
 les professeurs qui consultent un collègue lisent seulement « Fermé » ou « Ouverture ». Sur un jour fermé ou trop
 lointain (au-delà de la date jusqu'à laquelle les réservations sont ouvertes), la fenêtre dit quoi faire d'abord.
@@ -165,7 +166,7 @@ le vôtre.
 ### Créneaux personnels de l'agenda (réunion, concert, simple note)
 
 Mêmes écrans que les professeurs (voir le guide du professeur, « Créneaux personnels dans l'agenda ») : depuis
-l'agenda, **« Ajouter un créneau personnel »** dans l'agenda d'un professeur que vous gérez (choisissez le professeur
+l'agenda, **« Plus d'actions »** → **« Ajouter un créneau personnel »** dans l'agenda d'un professeur que vous gérez (choisissez le professeur
 dans le formulaire), puis **« Modifier »** ou **« Supprimer »** depuis son détail. Il n'est vu que des agents qui ont
 accès à cet agenda, **jamais des familles**. Avec **« Bloquer les réservations »** (cochée d'avance), ces heures ne
 sont plus proposées aux familles ; les rendez-vous déjà pris restent en place (la page les liste et vous confirmez).
@@ -176,14 +177,15 @@ un lien vers le créneau : c'est souvent la raison d'une heure qui n'est pas pro
 
 ### Catégories, couleurs et rappels
 
-Comme les professeurs (voir le guide du professeur, « Catégories, couleurs et rappels ») : bouton **« Catégories »**
-au-dessus de l'agenda pour créer, renommer, recolorer ou supprimer les catégories des agendas que vous gérez (les
+Comme les professeurs (voir le guide du professeur, « Catégories, couleurs et rappels ») : **« Plus d'actions »** →
+**« Catégories »** au-dessus de l'agenda pour créer, renommer, recolorer ou supprimer les catégories des agendas que vous gérez (les
 catégories communes sont celles de l'administrateur) ; liste « Catégorie », case « Donner une couleur propre à cet
 élément » et liste « Me prévenir » en ajoutant un créneau personnel ou une ouverture, ou par le bouton « Catégorie et
 rappel » du détail. Vos rappels ne s'affichent que chez vous : cloche en haut de chaque page de l'espace agents
 (pastille rouge du nombre de rappels à traiter) et fenêtre de rappel en bas à droite, avec « Ouvrir », « Rappeler
 dans » (5 min, 15 min, 1 h) et « Ignorer » (voir le guide du professeur, « Vos rappels : la cloche et la fenêtre de
-rappel »). Un rappel ouvert ou ignoré ne revient sur aucun de vos postes.
+rappel »). Un rappel ouvert ou ignoré ne revient sur aucun de vos postes. Sur une tablette, **« Réduire »** replie la
+fenêtre en une pastille qui ne cache plus l'agenda.
 
 
 ### Glisser, étirer, copier-coller, répéter
@@ -202,8 +204,8 @@ peuvent être répétés chaque semaine jusqu'à une date ; on modifie ou suppri
 
 ### Personnaliser l'affichage de votre agenda
 
-Comme les professeurs (voir le guide du professeur, « Personnaliser l'affichage de votre agenda ») : bouton
-**« Personnaliser mon agenda »** au-dessus de l'agenda, ou menu **« Mon compte »**. Couleur des rendez-vous (couleur de
+Comme les professeurs (voir le guide du professeur, « Personnaliser l'affichage de votre agenda ») :
+**« Plus d'actions »** → **« Personnaliser mon agenda »** au-dessus de l'agenda, ou menu **« Mon compte »**. Couleur des rendez-vous (couleur de
 chaque professeur, ou une couleur par statut), couleur des autres cases, informations écrites dans les cases (le nom
 du professeur, utile en vue « Tous les professeurs », peut rester ; la case n'est pas proposée à qui ne voit qu'un
 agenda), heures et jours de la grille (avec des heures choisies, les créneaux libres et les heures fermées en dehors

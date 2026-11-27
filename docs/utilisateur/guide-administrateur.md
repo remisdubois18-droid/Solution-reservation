@@ -186,7 +186,7 @@ personnel) ; voir le [guide du professeur, §3](guide-professeur.md#3-lagenda). 
 contenu des cases, heures et jours) se règle **par chaque agent pour lui-même** (« Personnaliser mon agenda ») : il
 n'y a aucun réglage commun à faire pour vos collègues.
 
-**Catégories communes.** Bouton **« Catégories »** au-dessus de l'agenda : vous seul créez, renommez, recolorez ou
+**Catégories communes.** **« Plus d'actions »** → **« Catégories »** au-dessus de l'agenda : vous seul créez, renommez, recolorez ou
 supprimez les catégories **communes à tous les agendas** (« Concert », « Audition »…) ; chaque professeur, et chaque
 agent qui gère son agenda, crée les catégories de cet agenda. Supprimer une catégorie remet ses éléments dans leur
 catégorie de base (« Libre », « Personnel »…) : aucun élément n'est supprimé. Les agents en lecture seule ne créent

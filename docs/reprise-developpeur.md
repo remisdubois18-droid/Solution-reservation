@@ -507,14 +507,16 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   aussi ces cases (`DayColumn.outside_hours`, `DayColumn.rows`, `display.day_entries`, ordre des instants) ; les
   nombres (`free_count`, `closure_count`…), la légende et `is_empty` les comptent. Les deux phrases des heures sont
   propres à la grille : absentes en vue Liste, cachées sur téléphone (classe `agenda-grid-note`, `staff.css`, sous
-  800 px, là où la liste remplace la grille). Un jour masqué qui compte un rendez-vous ou un
+  640 px, là où la liste remplace la grille). Un jour masqué qui compte un rendez-vous ou un
   créneau personnel est **affiché quand même** (`WeekGrid.forced_days`, phrase sous le titre), les autres sont dans
   `hidden_days` (phrase, avec un lien vers la page de réglage, `display_url`). Ces phrases sont `screen-only` : la feuille imprimée ne change pas. Moins de 7 jours : classe `ag-cols<n>` ; hauteur : classe `agenda-scale-<nom>` (variable
   `--ag-ppm`, quadrillage) ; `SCALES` ; tout dans la feuille produite `agenda-grille.css` (à régénérer).
 - **Vue** (`staff.views.agenda`) : `annules` et `vue` de l'adresse priment ; absents, ceux de l'agent.
   `agenda_query(..., look)` n'écrit `annules` / `vue` que s'ils diffèrent de l'ouverture de l'agent (`annules=0` quand
-  l'agent les affiche d'habitude ; le formulaire envoie alors un champ caché `annules=0` avant la case, la dernière
-  valeur compte) : sans réglage, les adresses sont celles d'avant. Une requête de plus par page (les réglages).
+  l'agent les affiche d'habitude) : sans réglage, les adresses sont celles d'avant. Depuis la version 0.7.0, les
+  annulations se choisissent par le lien `cancelled_toggle_url` des autres actions (plus de case) ; le formulaire des
+  filtres garde le choix en cours par un champ caché `annules` s'il diffère de celui de l'agent (une adresse
+  `annules=0&annules=1` reste lue : la dernière valeur compte). Une requête de plus par page (les réglages).
 - **Page de réglage** (`staff.forms.AgendaDisplayForm`) : `several_agendas=False` (agent qui ne voit qu'un agenda,
   `len(permissions_of(request).visible) <= 1`) retire la case « Nom du professeur… » ; `values()` ne la donne plus et
   la valeur enregistrée reste. Aides communes reliées : `aide-heures` sur les deux listes d'heures (aria-describedby
@@ -755,6 +757,46 @@ bas à droite. Jamais sur les pages des familles.
 - **Maquette cliquable** : `docs/maquette/Rendevo-0.6.2-apercu.html` (les précédentes sont gardées) ; scénario
   « Rappels : la cloche et la fenêtre » en tête de « Comment tester » (un rappel de démonstration arrive peu après
   l'ouverture).
+
+### Agenda sur une tablette de 10 pouces (version 0.7.0)
+
+Audit du 27 novembre 2026 (point 5) : en 1280 × 800, la grille commençait sous le bas de l'écran ; en 800 × 1280, la
+liste remplaçait la grille sans choix ; la fenêtre de rappels cachait la barre de l'agenda ; rappels rangés par heure
+d'alerte. Mesures avant / après dans Chromium : grille à 1 131 px → 441 px en paysage (bandeau de développement
+compris), cadre entier à l'écran.
+
+- **Barre** (`staff/agenda.html`, section `.agenda-toolbar`, styles en fin de « Imprimer la liste » dans `staff.css`) :
+  ligne 1 = semaine (`<h2 class="agenda-week-title">`, titre de niveau 2 de la page), « Nouveau rendez-vous », et la
+  liste `#agenda-autres-actions` (`[data-more-actions]`) des actions secondaires (ouverture prioritaire, créneau
+  personnel, horaires habituels, impression, annulations, actualiser, catégories, personnaliser) ; ligne 2 = date,
+  professeur (seulement si `teachers|length > 1`, sinon champ caché `prof` ; `staff.views.agenda_errors` écrit alors
+  l'erreur de ce champ sans lien vers lui), « Afficher », Semaine / Liste. Les conditions d'affichage des liens n'ont
+  pas changé (rôles) ; « Mes notifications » n'est plus que dans le menu de gauche. Étiquettes à gauche des champs à
+  partir de 1 240 px de large. En-tête de page resserré par la classe `agenda-page` du `<body>`.
+- **« Plus d'actions »** (`staff/agenda.js`, bloc qui suit « Imprimer la liste ») : sans script, la liste reste des
+  liens visibles ; avec lui, bouton à déplier (`aria-expanded`, `aria-controls`), Entrée, Flèches, Début / Fin,
+  Échap qui rend le focus, Tab ou clic à côté qui referme ; ouverture vers la droite si le bouton est à gauche
+  (`opens-right`). Pas de `role="menu"` : ce sont des liens.
+- **Liste « Ouvertures et fermetures de la semaine »** : `<details>` replié, titre résumé par
+  `staff.views.changes_summary` (« 2 ouvertures prioritaires, 1 fermeture »). **Légende** et phrase « Pour voir les
+  créneaux libres… » sous la grille.
+- **Grille** : tablette en portrait gardée (la liste n'est forcée que sous 640 px, `app.css`) ; sous 900 px, largeurs
+  minimales des jours multipliées par `--ag-zoom` (0,72), variable lue par `agenda-grille.css` (produite par
+  `staff.agenda.grid_stylesheet`). `agenda.js` : cadre réduit à la place qui reste sous la barre (au moins 260 px,
+  `style.maxHeight` par le CSSOM, permis par la CSP ; événement `agenda-frame` pour les repères) ; jours coupés à droite
+  ou à gauche nommés (« Voir samedi et dimanche → », classe `agenda-side-days`) et bord assombri (`more-right`,
+  `more-left`) ; ouverture sur le premier rendez-vous s'il dépasse de moins de 60 px. Au doigt, le glissement vertical
+  passe à la page en fin de grille (`overscroll-behavior:contain auto`).
+- **Rappels** : `categories.agent_reminders` trie par heure de l'élément, puis heure du rappel (fenêtre, cloche et
+  « Mes rappels » dans le même ordre). `rappels.js` : fenêtre bornée (`max-height:min(28rem, 45vh)`, la liste défile
+  dedans), bouton « Réduire » / « Afficher » (`aria-expanded`, classe `is-folded`, gardé dans `sessionStorage` sous
+  `rendevo-rappels-replies-<agent>` jusqu'à un nouveau rappel), Échap replie et rend le focus à l'élément d'origine
+  (`focusin`, sinon la cloche) ; la liste de la cloche replie la fenêtre le temps qu'elle est ouverte. Boutons de
+  44 × 44 px. Le mot « Rappels » de la cloche est caché sous 700 px (l'en-tête débordait à 640 px).
+- **Tests** : `staff/tests/test_agenda_tablette.py` (barre et rôles, contrôle serveur, annulations, liste repliée,
+  ordre des rappels, feuilles et scripts) ; `staff/tests/test_agenda_tablette_js.py` lance `e2e/agenda-tablette.cjs`
+  (Chromium, sans serveur : pages rendues par Django, heure figée) en 1280 × 800 et 800 × 1280 au doigt, 1280 × 900 à
+  la souris et au clavier, 390 × 844 ; ignoré sans Node, Playwright ou Chromium.
 
 ### Lien avec Outlook : abonnement d'agenda et invitations (version 0.6.0)
 

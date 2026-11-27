@@ -265,20 +265,32 @@ authentification ; vous recevez alors un nouvel e-mail d'activation (§1.3). **S
 
 L'agenda est la page d'accueil. Les heures sont celles de Paris.
 
+La barre au-dessus de l'agenda tient sur deux lignes, aussi sur une tablette : la semaine (flèches, **« Aujourd'hui »**),
+**« Nouveau rendez-vous »** et **« Plus d'actions »** ; puis **« Aller à la semaine du »**, **« Professeur »** et
+**« Semaine »** / **« Liste »**. Le bouton **« Plus d'actions »** ouvre la liste des autres actions : ajouter une
+ouverture prioritaire ou un créneau personnel, horaires habituels, imprimer, afficher les annulations, actualiser,
+catégories, personnaliser votre agenda (seulement celles que vous pouvez faire). Il se ferme par un nouvel appui, un
+appui à côté ou la touche Échap. Si votre navigateur n'exécute pas les scripts, ces actions restent des boutons dans
+la barre.
+
 | Pour… | Faites… |
 |---|---|
 | Voir la semaine | Choisissez **« Semaine »** (lundi à dimanche). |
-| Voir une liste jour par jour | Choisissez **« Liste »**. Sur téléphone, la semaine s'affiche automatiquement en liste. |
+| Voir une liste jour par jour | Choisissez **« Liste »**. Sur téléphone, la semaine s'affiche automatiquement en liste ; sur une tablette, vous gardez le choix. |
 | Revenir à la semaine en cours | Cliquez sur **« Aujourd'hui »**. |
 | Aller à une date | Saisissez-la dans **« Aller à la semaine du »**, puis **« Afficher »**. |
-| Ne voir qu'un professeur | Choisissez-le dans **« Professeur »** (ou laissez « Tous les professeurs »), puis **« Afficher »**. Si vous ne voyez que votre agenda, la liste ne propose que lui. |
-| Voir les annulations | Cochez **« Afficher les annulations »**, puis **« Afficher »**. Elles sont masquées par défaut. |
-| Mettre à jour | Cliquez sur **« Actualiser »**. |
-| Imprimer la semaine | Cliquez sur **« Imprimer la liste »** (ou utilisez l'impression du navigateur) : la feuille présente les rendez-vous jour par jour, avec une case « Présent » à cocher à la main, **sans les coordonnées des familles**. Notez ensuite la présence dans l'application (« Noter la présence », plus bas). |
+| Ne voir qu'un professeur | Choisissez-le dans **« Professeur »** (ou laissez « Tous les professeurs »), puis **« Afficher »**. Si vous ne voyez que votre agenda, la liste n'est pas affichée : il n'y a rien à choisir. |
+| Voir les annulations | **« Plus d'actions »** → **« Afficher les annulations »** (puis **« Masquer les annulations »**). Elles sont masquées par défaut. |
+| Mettre à jour | **« Plus d'actions »** → **« Actualiser »**. |
+| Imprimer la semaine | **« Plus d'actions »** → **« Imprimer la liste »** (ou utilisez l'impression du navigateur) : la feuille présente les rendez-vous jour par jour, avec une case « Présent » à cocher à la main, **sans les coordonnées des familles**. Notez ensuite la présence dans l'application (« Noter la présence », plus bas). |
 
 La grille de la semaine s'ouvre sur le premier rendez-vous de la semaine (par exemple l'après-midi) ; si d'autres
 rendez-vous restent plus bas dans la grille, un bouton **« N rendez-vous plus bas dans la grille ↓ »**, à côté du
 nombre de rendez-vous affichés, y mène, et l'en-tête de chaque jour concerné l'indique (**« 1 plus bas ↓ »**).
+La grille tient dans la hauteur de l'écran : les heures défilent à l'intérieur. Quand la semaine est plus large que
+l'écran (plusieurs professeurs à la même heure, tablette), un bouton nomme les jours cachés (**« Voir samedi et
+dimanche → »**) et y mène ; vous pouvez aussi faire glisser la grille de côté. Pour ne plus voir certains jours, voyez
+« Personnaliser l'affichage de votre agenda ».
 
 Chaque professeur a sa couleur (vous pouvez choisir à la place une couleur par statut : « Personnaliser l'affichage
 de votre agenda », plus bas). Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
@@ -339,10 +351,11 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
   fenêtre pour la journée (la liste de ses créneaux libres, et un petit formulaire pour choisir une heure).
 - **Un rendez-vous** : cliquez dessus pour **Modifier**, **Déplacer** ou **Annuler** (voir plus bas). **Un créneau
   personnel** : cliquez dessus pour **Modifier** ou **Supprimer**.
-- Les **horaires habituels** (chaque semaine) se modifient sur la page **Disponibilités** : bouton **« Horaires
-  habituels »** au-dessus de l'agenda.
+- Les **horaires habituels** (chaque semaine) se modifient sur la page **Disponibilités** : **« Plus d'actions »** →
+  **« Horaires habituels »**.
 - La liste **« Ouvertures et fermetures de la semaine »**, au-dessus de la grille, permet aussi de modifier ou
-  supprimer une ouverture, et de rouvrir une fermeture.
+  supprimer une ouverture, et de rouvrir une fermeture. Elle est repliée : son titre dit ce qu'elle contient
+  (« 2 ouvertures prioritaires, 1 fermeture ») ; touchez-le pour la déplier.
 - Un rendez-vous ajouté depuis l'agenda **disparaît aussitôt** des créneaux proposés aux familles sur le site.
 - Sur **téléphone**, la semaine est présentée en liste : les créneaux libres qui se suivent sont regroupés sur une
   ligne (« 6 créneaux libres, de 14:00 à 17:00 ») ; touchez-la, ou **« Ajouter »** à côté du jour.
@@ -359,9 +372,9 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
 Une **ouverture prioritaire** propose ses créneaux d'abord à certains élèves (par défaut, ceux qui préparent un
 examen), mais **tous les élèves peuvent les réserver** : la famille répond à une question (« Oui » / « Non »).
 
-- Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille (liste « Ouvertures et fermetures de
-  la semaine »), avec leur règle de remplacement :
-  **« Modifier »** et **« Supprimer »** pour celles que vous gérez. **« Ajouter une ouverture prioritaire »** ouvre le
+- Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille (liste repliée « Ouvertures et
+  fermetures de la semaine »), avec leur règle de remplacement :
+  **« Modifier »** et **« Supprimer »** pour celles que vous gérez. **« Ajouter une ouverture prioritaire »** (« Plus d'actions ») ouvre le
   formulaire (voir « Vos disponibilités »), puis vous ramène à l'agenda. En vue **« Tous les professeurs »**, si vous
   gérez plusieurs plannings, le bouton vous demande d'abord pour quel professeur.
 - Un créneau prioritaire encore libre apparaît dans la grille, avec une bordure en tirets, des rayures et la mention
@@ -392,7 +405,7 @@ Un **créneau personnel** note dans votre agenda une réunion, un concert, une r
 **Les familles ne le voient jamais** : seuls les agents qui ont accès à votre agenda le voient (l'administrateur, les
 gestionnaires et les lecteurs de votre périmètre, les collègues qui voient tous les agendas).
 
-- **« Ajouter un créneau personnel »** (au-dessus de l'agenda) : date, heure de début et de fin (une seule journée),
+- **« Ajouter un créneau personnel »** (« Plus d'actions », au-dessus de l'agenda) : date, heure de début et de fin (une seule journée),
   **titre court** (obligatoire, par exemple « Réunion »), note facultative. N'y écrivez rien sur la santé ou la vie
   privée d'une personne.
 - **« Bloquer les réservations »** est cochée d'avance : ces heures ne sont plus proposées aux familles. Décochez-la
@@ -430,8 +443,8 @@ gestionnaires et les lecteurs de votre périmètre, les collègues qui voient to
 
 ### Personnaliser l'affichage de votre agenda
 
-Le bouton **« Personnaliser mon agenda »** (au-dessus de l'agenda, et dans le menu **« Mon compte »** en haut à
-droite) ouvre une page où vous choisissez l'affichage de **votre** agenda. Ces choix ne valent que pour vous : vos
+Le bouton **« Personnaliser mon agenda »** (« Plus d'actions », au-dessus de l'agenda, et dans le menu
+**« Mon compte »** en haut à droite) ouvre une page où vous choisissez l'affichage de **votre** agenda. Ces choix ne valent que pour vous : vos
 collègues gardent leur propre affichage, et rien ne change pour les familles.
 
 | Vous pouvez choisir… | Comment |
@@ -472,7 +485,7 @@ Ce qui reste toujours vrai, quels que soient vos choix :
 **Catégories.** En ajoutant quelque chose dans l'agenda (créneau personnel, ouverture), vous choisissez une
 **catégorie** dans la liste **« Catégorie »**. « Libre » (créneaux proposés aux familles) et « Personnel » (créneaux
 personnels) existent toujours. Vous pouvez créer les vôtres pour votre agenda (« Réunion », « Examen blanc »,
-« Concert »…) : bouton **« Catégories »** au-dessus de l'agenda, puis **« Ajouter une catégorie »** (un nom et une
+« Concert »…) : **« Plus d'actions »** → **« Catégories »** au-dessus de l'agenda, puis **« Ajouter une catégorie »** (un nom et une
 couleur). Sur cette page, vous renommez une catégorie, changez sa couleur ou la supprimez ; les éléments d'une
 catégorie supprimée reprennent leur catégorie de base (« Libre », « Personnel »…) : rien n'est perdu. L'administrateur
 peut créer des catégories communes à tous les agendas. Le nom de la catégorie est écrit dans chaque case et dans la
@@ -496,24 +509,28 @@ Comme dans Outlook, sur **toutes les pages** de l'espace agents (agenda, réserv
 que l'une d'elles est ouverte dans votre navigateur :
 
 - **La fenêtre de rappel** s'ouvre toute seule **en bas à droite** à l'heure du rappel, sans bloquer la page : vous
-  pouvez finir ce que vous tapez. Son titre dit combien de rappels attendent (« 🔔 2 rappels ») ; pour chacun :
-  l'heure, l'élève et l'instrument (ou le titre du créneau) et le temps qui reste (« Dans 15 minutes »). Trois
-  boutons :
+  pouvez finir ce que vous tapez. Son titre dit combien de rappels attendent (« 🔔 2 rappels ») ; les rappels sont
+  rangés par heure du rendez-vous ou du créneau (comme dans la liste de la cloche) ; pour chacun : l'heure, l'élève et
+  l'instrument (ou le titre du créneau) et le temps qui reste (« Dans 15 minutes »). Elle ne prend pas plus de la
+  moitié de la hauteur de l'écran (s'il y a beaucoup de rappels, la liste défile dedans). Trois boutons :
   - **« Ouvrir »** : ouvre le rendez-vous (ou la semaine de l'agenda) ;
   - **« Rappeler dans »** : choisissez **5 min**, **15 min** ou **1 h** ; le rappel revient à cette heure-là ;
   - **« Ignorer »** : le rappel est terminé.
   Un rappel ouvert ou ignoré **ne revient plus, sur aucun de vos postes** (ordinateur du bureau, téléphone…). Un
-  rappel reporté revient partout à la nouvelle heure. Vos collègues gardent leurs propres rappels. La croix en haut de
-  la fenêtre la masque ; les rappels restent dans la cloche.
+  rappel reporté revient partout à la nouvelle heure. Vos collègues gardent leurs propres rappels.
+  **« Réduire »**, en haut de la fenêtre, la replie en une pastille « 🔔 2 rappels » en bas à droite, qui ne cache
+  plus l'agenda : **« Afficher »** la déplie. Elle reste repliée d'une page à l'autre, jusqu'à l'arrivée d'un nouveau
+  rappel. La croix la masque ; les rappels restent dans la cloche.
 - **La cloche**, en haut de chaque page, porte une **pastille rouge** avec le nombre de rappels à traiter. Un clic
-  ouvre la liste des rappels du jour, vus ou non, avec « Ouvrir ». Sans pastille : rien à traiter.
+  ouvre la liste des rappels du jour, vus ou non, avec « Ouvrir ». Sans pastille : rien à traiter. Pendant que cette
+  liste est ouverte, la fenêtre de rappel se replie ; elle revient quand vous refermez la liste.
 - **Le titre de l'onglet** commence par « (1) Rappel – » tant qu'un rappel attend : vous le voyez même depuis un autre
   onglet.
 - **Un petit son**, si vous le voulez : « Personnaliser mon agenda », partie **« Rappels »**, case **« Jouer un petit
   son à l'arrivée d'un rappel »** (coupée au départ ; bouton « Écouter le son » pour l'essayer). Le navigateur ne joue
   le son qu'après un premier clic ou une première touche dans la page.
 - **Au clavier** : **Alt + Maj + R** mène à la fenêtre de rappel (ou ouvre la liste de la cloche s'il n'y a rien à
-  traiter) ; **Échap** vous ramène là où vous étiez. Les lecteurs d'écran annoncent chaque nouveau rappel, sans
+  traiter) ; **Échap** replie la fenêtre et vous ramène là où vous étiez. Les lecteurs d'écran annoncent chaque nouveau rappel, sans
   déplacer le curseur.
 - Sur **téléphone**, la fenêtre se place en bas de l'écran, sur toute la largeur.
 - Si votre navigateur n'exécute pas les scripts, la cloche mène à la page **« Mes rappels »**, qui offre les mêmes
