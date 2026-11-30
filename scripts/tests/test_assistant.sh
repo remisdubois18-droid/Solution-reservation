@@ -122,16 +122,16 @@ run 'rendu_nftables "192.0.2.0/24" "192.0.2.10,198.51.100.0/24" "80"'
 printf '%s\n' "$OUT" >"$WORK/nft-frontal.conf"
 grep -qx '        tcp dport { 80 } ip saddr { 192.0.2.10/32, 198.51.100.0/24 } accept' "$WORK/nft-frontal.conf" &&
     ! grep -qE 'dport.*443' "$WORK/nft-frontal.conf" && ok "frontal : port 80 réservé au frontal et à la supervision, pas de 443" || fail "frontal : $OUT"
-if command -v nft >/dev/null && nft -c -f "$WORK/nft-standard.conf" >/dev/null 2>&1; then
+# Sortie de nft lue d'abord : avec « pipefail », « nft … | grep -q » valait l'échec de nft même quand grep trouvait
+# le refus de droits, et le contrôle échouait au lieu d'être signalé comme ignoré.
+if ! command -v nft >/dev/null; then
+    ignore "nft n'est pas installé"
+elif NFT_OUT="$(nft -c -f "$WORK/nft-standard.conf" 2>&1)"; then
     nft -c -f "$WORK/nft-frontal.conf" >/dev/null 2>&1 && ok "nft valide les deux fichiers" || fail "nft refuse le fichier du mode frontal"
+elif grep -qiE 'operation not permitted|permission' <<<"$NFT_OUT"; then
+    ignore "nft n'a pas les droits réseau dans ce conteneur"
 else
-    if command -v nft >/dev/null && nft -c -f "$WORK/nft-standard.conf" 2>&1 | grep -qiE 'operation not permitted|permission'; then
-        ignore "nft n'a pas les droits réseau dans ce conteneur"
-    elif command -v nft >/dev/null; then
-        fail "nft refuse le fichier : $(nft -c -f "$WORK/nft-standard.conf" 2>&1 | head -3)"
-    else
-        ignore "nft n'est pas installé"
-    fi
+    fail "nft refuse le fichier : $(head -3 <<<"$NFT_OUT")"
 fi
 printf '#!/usr/sbin/nft -f\n\nflush ruleset\n\ntable inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter;\n\t}\n\tchain forward {\n\t\ttype filter hook forward priority filter;\n\t}\n\tchain output {\n\t\ttype filter hook output priority filter;\n\t}\n}\n' >"$WORK/nft-debian.conf"
 yes_no "nft_remplacable '$WORK/nft-debian.conf'" && ok "fichier livré par Debian (sans règle) : remplaçable" || fail "fichier Debian jugé non remplaçable"

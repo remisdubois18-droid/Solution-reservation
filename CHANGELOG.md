@@ -98,6 +98,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Sécurité
 
+- En-tête `Cross-Origin-Resource-Policy` : `same-origin` sur toutes les pages (aucun autre site ne peut les
+  charger comme ressource), `cross-origin` pour la version intégrable `/integre/`.
 - **Django 5.2.18 → 5.2.19** (3 novembre 2026, dernier correctif de la 5.2 LTS), qui corrige CVE-2026-108147
   (mémoire épuisable par l'analyse d'un envoi de fichier ; la seule qui concerne Rendevo, bornée par nginx à 1 Mo),
   CVE-2026-111211, CVE-2026-111362, CVE-2026-114582 (géographie, non utilisée) et CVE-2026-113593 (cache, non

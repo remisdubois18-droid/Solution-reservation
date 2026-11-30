@@ -254,6 +254,9 @@ class SecurityHeadersMiddleware:
             ancestors = "'none'"
         response.setdefault("Content-Security-Policy", f"{self.BASE_POLICY}; frame-ancestors {ancestors}")
         response.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        # Aucun autre site ne peut charger une page comme ressource (isolation de type Spectre) ; les pages de
+        # /integre/ restent affichables dans le cadre du site du conservatoire.
+        response.setdefault("Cross-Origin-Resource-Policy", "cross-origin" if in_embed else "same-origin")
         if settings.RESCO_ENV != "production":
             response.setdefault("X-Robots-Tag", "noindex, nofollow")
         return response

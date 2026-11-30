@@ -35,6 +35,9 @@ jobs:
     timeout-minutes: 30
     container:
       image: debian:trixie
+      # Droits réseau du conteneur (lui seul) : scripts/tests/test_assistant.sh fait valider le pare-feu par
+      # « nft -c », qui en a besoin même pour une simple vérification.
+      options: --cap-add=NET_ADMIN
     services:
       # Même famille de PostgreSQL que Debian 13 (version 17).
       postgres:
