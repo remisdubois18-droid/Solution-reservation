@@ -189,6 +189,49 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   migrations de la base de test, pour que chaque test parte d'une liste vide (saisie libre) quel que soit l'ordre ;
   un test qui veut la liste la crée. La migration est vérifiée par `core/tests/test_instruments_depart.py`.
 
+### Découpage d'une journée en créneaux (version 0.7.0-rc1)
+
+Demande du propriétaire : « on ne doit pas pouvoir avoir d'horaire décalé […] un professeur ne peut pas être à deux
+endroits à la fois ».
+
+- **Règle** (`core/services/availability.py`) : pour un professeur et un jour, les plages (horaires hebdomadaires en
+  vigueur ce jour-là, ouvertures ponctuelles bornées à la journée) qui se chevauchent **ou se touchent** sont
+  fusionnées (`merge_ranges`, instants UTC) ; chaque bloc continu est découpé à partir de **son** début, en avançant en
+  UTC (changement d'heure : heure manquante sautée, heure doublée = deux créneaux distincts, comme avant). Deux
+  créneaux d'un même jour ne se chevauchent donc jamais, quelles que soient les données enregistrées. Avant, chaque
+  plage était découpée à partir de son propre début et seul un ensemble `seen` évitait deux créneaux au même instant :
+  horaires 14:00-16:00 et ouverture 14:15-15:15 donnaient 14:00, 14:15, 14:30… Un créneau est prioritaire si son
+  **début** tombe dans une ouverture prioritaire (inchangé). Fermetures, rendez-vous et créneaux personnels retirent
+  des créneaux mais ne déplacent jamais la grille. `opening_hours_by_day` utilise la même fusion.
+- **Effets** : tous les appelants passent par `free_slots_by_day` (`free_slots`, `find_slot` : un début hors de la
+  grille n'est plus réservable, y compris avec la durée choisie par un agent, découpée elle aussi depuis le début du
+  bloc ; `claim_prospect` / `confirm_claim` : une demande prioritaire à un ancien horaire décalé n'aboutit pas,
+  `CLAIM_FAILED`, autre créneau proposé ; rapport « Remplissage », aperçu des Disponibilités, agenda). Un rendez-vous
+  pris à un ancien horaire décalé reste affiché et bloque les créneaux qu'il chevauche ; un rendez-vous « Non » à un
+  tel horaire n'est plus remplaçable (il ne commence pas un créneau de la grille, `_slot`). Deux plages qui se touchent
+  avec une durée qui ne les divise pas donnent une grille continue (14:00-15:00 et 15:00-16:00 en 40 minutes :
+  14:00, 14:40, 15:20 au lieu de 14:00 et 15:00).
+- **Accompagnement de l'agent** : `availability.opening_misalignment(teacher, début, fin, exclude_ids=…)` dit si une
+  ouverture d'UN jour chevauche ou touche d'autres plages de ce jour sans que son début et sa fin tombent sur leur
+  découpage (début du premier bloc touché + n × durée du professeur, n négatif possible ; une fin égale à la fin d'une
+  plage touchée est acceptée) et propose des heures dans le sens le plus sûr (`Misalignment.proposed`) : début reporté
+  au découpage suivant, fin avancée au précédent, jamais plus de temps que demandé ; s'il ne reste pas un créneau
+  entier, le créneau du découpage qui recouvre le plus la demande (seul cas où la fin peut dépasser). La proposition
+  est revérifiée (une plage plus courte peut ne plus toucher les mêmes blocs). `misaligned_openings` liste les
+  ouvertures à venir concernées (deux requêtes).
+  - `administration.forms_availability.OpeningForm` (ajout, modification avec `instance=`, « Toute la série » via
+    `openings.series_moments`, répétition via `series.weekly_ranges`) : erreur sur « Heure de début » (ou « Heure de
+    fin » si seule la fin change), heures proposées réécrites dans `form.data`, texte de `grid_sentence`. Une même
+    proposition doit convenir à toutes les dates ; sinon, pas de proposition : l'agent répète sur moins de
+    semaines, ou modifie les dates une par une.
+  - `staff/agenda_moves.opening_grid_error` : même règle pour une ouverture déplacée, étirée ou dupliquée (jamais
+    d'envoi direct après un glisser-déposer décalé ; un POST décalé est refusé).
+  - `views_availability.warn_shifted_openings` après un horaire hebdomadaire ajouté, modifié ou supprimé et après un
+    changement de durée (seulement les ouvertures qui ne tombaient pas déjà à côté) ; `opening_rows` remplace
+    l'avertissement « plage mal découpée » par `grid_warning` pour une ouverture mal calée.
+  - Tests : `core/tests/test_decoupage_journee.py`, `administration/tests/test_availability_decoupage.py`,
+    `staff/tests/test_agenda_decoupage.py`.
+
 ### Créneaux prioritaires (version 0.5.0)
 
 - **Données** (migration `core.0019_creneaux_prioritaires`, réversible) : `AvailabilityException.priority`,

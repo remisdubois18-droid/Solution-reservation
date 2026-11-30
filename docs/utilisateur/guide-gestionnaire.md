@@ -224,6 +224,11 @@ planning »**. Vous pouvez, pour chaque professeur de votre périmètre :
 - ajouter des **ouvertures ponctuelles** ;
 - ajouter des **fermetures**.
 
+Une ouverture ponctuelle qui chevauche ou touche les horaires de la semaine du professeur (ou une autre ouverture du
+même jour) suit leur découpage : si ses heures n'y tombent pas, le formulaire revient avec des heures ajustées à
+vérifier puis à enregistrer. Même règle depuis l'agenda (ajouter, déplacer, étirer ou dupliquer une ouverture). Voir
+le guide du professeur, §8, « Heures sur le découpage des rendez-vous ».
+
 Un avertissement s'affiche si le professeur n'est pas proposé au public (« Ce professeur n'est pas proposé au public
 pour le moment »).
 

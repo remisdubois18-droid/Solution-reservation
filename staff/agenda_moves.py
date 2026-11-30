@@ -42,6 +42,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from administration.forms_availability import grid_sentence
 from administration.views_availability import opening_warnings
 from core import security, timeutils
 from core.francais import de
@@ -283,6 +284,37 @@ def base_context(request, kind, item, form, *, copying, next_url):
     }
 
 
+def opening_grid_error(form, item, *, copying):
+    """Ouverture déplacée, étirée ou dupliquée dont les heures ne tombent pas sur le découpage des rendez-vous du jour
+    d'arrivée (horaires habituels ou autre ouverture qu'elle chevauche ou touche, core.services.availability) : même
+    règle et même phrase que la page « Modifier une ouverture ». L'erreur est ajoutée au formulaire, les heures
+    proposées remplacent celles du formulaire (l'agent les relit et confirme) ; rien n'est enregistré. Vrai s'il y a
+    une erreur. Formulaire valide seulement (form.starts_at et form.ends_at connus)."""
+    teacher = Teacher.objects.filter(pk=form.teacher_id()).first()
+    if teacher is None:
+        return False
+    excluded = set() if copying else {item.pk}
+    problem = availability.opening_misalignment(teacher, form.starts_at, form.ends_at, exclude_ids=excluded)
+    if problem is None:
+        return False
+    message = grid_sentence(problem)
+    field = "debut"
+    if problem.proposed is None:
+        message += " Choisissez une heure de début et une heure de fin qui tombent sur ce découpage."
+    else:
+        message += f" Nous proposons {problem.proposed_label}{NBSP}: vérifiez puis confirmez."
+        start, end = (timeutils.to_local(moment) for moment in problem.proposed)
+        if start == timeutils.to_local(form.starts_at):
+            field = "fin"
+        data = form.data.copy()  # QueryDict.update ajouterait des valeurs : chaque champ est remplacé un à un.
+        data["jour"], data["debut"], data["fin"] = start.date().isoformat(), f"{start:%H:%M}", f"{end:%H:%M}"
+        if "jour_fin" in form.fields:
+            data["jour_fin"] = end.date().isoformat()
+        form.data = data
+    form.add_error(field, message)
+    return True
+
+
 def stale(item, now):
     """Vrai si l'élément est commencé ou terminé : il ne se déplace plus (sa copie, si)."""
     return item.starts_at <= now if isinstance(item, Booking) else item.ends_at <= now
@@ -327,6 +359,8 @@ def agenda_move(request, kind_slug, pk):
                     item_id=item.pk,
                 )
                 return message_page(request, 403, "Action non autorisée", "Vous ne pouvez pas modifier cet agenda.")
+            if kind == categories.OPENING and opening_grid_error(form, item, copying=False):
+                return render_page(request, move_context(request, kind, item, form, next_url, now))
             handler = {
                 categories.BOOKING: _move_booking,
                 categories.PERSONAL: _move_personal,
@@ -345,6 +379,10 @@ def move_context(request, kind, item, form, next_url, now, conflict=None, person
     context.update(state="", slot_links=[], conflict=[], conflict_counts={}, kept=0, personal_error=personal_error)
     valid = form.is_bound and form.is_valid() and form.starts_at is not None
     if valid and form.teacher_id() not in permissions_of(request).managed:
+        valid = False
+    if valid and kind == categories.OPENING and opening_grid_error(form, item, copying=copying):
+        # Heures proposées dans les champs, erreur en tête : jamais d'envoi direct après un glisser-déposer.
+        context["error_list"] = form.error_list()
         valid = False
     if valid:
         target = next((t for t, label in form.fields["prof"].choices if t == str(form.teacher_id())), None)
@@ -619,6 +657,8 @@ def agenda_copy(request, kind_slug, pk):
                 return message_page(request, 403, "Action non autorisée", "Vous ne pouvez pas modifier cet agenda.")
             if kind == categories.PERSONAL:
                 return _copy_personal(request, kind, item, form, next_url, now)
+            if kind == categories.OPENING and opening_grid_error(form, item, copying=True):
+                return render_page(request, copy_context(request, kind, item, form, next_url, now))
             return _copy_exception(request, kind, item, form, next_url, now)
         return render_page(request, copy_context(request, kind, item, form, next_url, now))
     data, bound = form_data(request, item, kind, copying=True)

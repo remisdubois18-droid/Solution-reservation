@@ -4,7 +4,7 @@
   <a class="back-link" href="{{ back_url }}">{% icon "left" %} {% if next_url %}Retour à l'agenda{% else %}Retour aux disponibilités{% endif %}</a>
   <section class="panel panel-padded form-panel" aria-labelledby="form-title">
     <h2 id="form-title">Planning {{ teacher.display_name|de }}</h2>
-    <p class="subtle">Des créneaux supplémentaires un jour précis, découpés en rendez-vous de {{ teacher.default_duration }}&nbsp;minutes à partir de l'heure de début. Les heures sont celles de Paris.</p>
+    <p class="subtle">Des créneaux supplémentaires un jour précis, découpés en rendez-vous de {{ teacher.default_duration }}&nbsp;minutes à partir de l'heure de début. Si l'ouverture touche ce jour-là les horaires habituels ou une autre ouverture, elle suit leur découpage&nbsp;: ses heures de début et de fin doivent y tomber. Les heures sont celles de Paris.</p>
     <form method="post" novalidate>
       {% csrf_token %}
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}

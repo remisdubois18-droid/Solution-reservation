@@ -37,6 +37,7 @@ from administration.forms_availability import (
     OpeningForm,
     TeacherChoiceForm,
     WeeklyAvailabilityForm,
+    grid_warning,
     minutes_between,
     plural,
     range_warning,
@@ -433,13 +434,21 @@ def replace_rule_text(opening):
 
 
 def opening_rows(teacher, now):
-    """Ouvertures ponctuelles à venir (celles qui ne sont pas terminées)."""
+    """Ouvertures ponctuelles à venir (celles qui ne sont pas terminées).
+
+    Avertissement d'une ligne : heures qui ne tombent pas sur le découpage de la journée (ouverture saisie avant la
+    version 0.7.0-rc1, ou horaire habituel ou durée changés depuis : grid_warning, avec des heures proposées), sinon
+    plage qui ne se découpe pas en rendez-vous entiers (range_warning).
+    """
     openings = AvailabilityException.objects.filter(teacher=teacher, kind=Kind.OPEN, ends_at__gt=now)
+    shifted = {item.pk: problem for item, problem in availability.misaligned_openings(teacher, now)}
     return [
         ExceptionRow(
             period=describe_period(item.starts_at, item.ends_at),
             reason=item.reason,
-            warning=range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration),
+            warning=grid_warning(shifted[item.pk])
+            if item.pk in shifted
+            else range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration),
             remaining=0,
             delete_url=reverse("administration:availability_open_delete", args=[item.pk]),
             edit_url=reverse("administration:availability_open_edit", args=[item.pk]),
@@ -644,6 +653,38 @@ def index(request):
     return render_main(request, teacher, teachers)
 
 
+def shifted_opening_ids(teacher, now):
+    """Ouvertures à venir qui ne tombent pas sur le découpage de leur journée, avant un changement : {pk}."""
+    return {item.pk for item, _problem in availability.misaligned_openings(teacher, now)}
+
+
+def warn_shifted_openings(request, teacher, before, now):
+    """Après un changement d'horaire habituel ou de durée : avertit si des ouvertures à venir ne tombent PLUS sur le
+    découpage de leur journée (celles de `before` l'étaient déjà : la liste de la page les signale toujours). Leurs
+    créneaux suivent ce découpage (rien ne se chevauche) ; l'agent ajuste leurs heures depuis la liste."""
+    found = [item for item, _problem in availability.misaligned_openings(teacher, now) if item.pk not in before]
+    if not found:
+        return
+    if len(found) == 1:
+        item = found[0]
+        messages.warning(
+            request,
+            f"Attention\u00a0: l'ouverture du {period_in_sentence(item.starts_at, item.ends_at)}, ne tombe plus sur le "
+            "découpage des rendez-vous de ce jour-là. Elle est signalée dans la liste ci-dessous, avec des heures "
+            "proposées\u00a0: modifiez-la.",
+        )
+        return
+    periods = " ; ".join(period_in_sentence(item.starts_at, item.ends_at) for item in found[:3])
+    if len(found) > 3:
+        periods += f" et {plural(len(found) - 3, 'autre', 'autres')}"
+    messages.warning(
+        request,
+        f"Attention\u00a0: {len(found)}\u00a0ouvertures ponctuelles ne tombent plus sur le découpage des rendez-vous "
+        f"de leur journée ({periods}). Elles sont signalées dans la liste ci-dessous, avec des heures "
+        "proposées\u00a0: modifiez-les.",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Durée d'un rendez-vous
 # ---------------------------------------------------------------------------
@@ -661,6 +702,8 @@ def duration_update(request, teacher_id):
         return render_main(request, teacher, teachers, duration_form=form)
 
     before = teacher.default_duration
+    now = timeutils.now()
+    shifted_before = shifted_opening_ids(teacher, now)
     teacher.default_duration = form.cleaned_data["default_duration"]
     # update_fields : on ne touche à rien d'autre (un administrateur peut modifier la fiche au même moment).
     teacher.save(update_fields=["default_duration"])
@@ -683,6 +726,7 @@ def duration_update(request, teacher_id):
             f"Attention\u00a0: {plural(uneven, 'horaire ne se découpe', 'horaires ne se découpent')} plus en "
             "rendez-vous entiers. Ils sont signalés dans la liste ci-dessous.",
         )
+    warn_shifted_openings(request, teacher, shifted_before, now)
     return redirect(main_url(teacher.pk))
 
 
@@ -708,6 +752,8 @@ def weekly_form_page(request, teacher, instance=None):
     before = None if adding else weekly_snapshot(instance)
     if request.method == "POST":
         check_rate(request)
+        now = timeutils.now()
+        shifted_before = shifted_opening_ids(teacher, now)
         with transaction.atomic():
             lock_teacher(teacher)
             if not adding:
@@ -734,6 +780,7 @@ def weekly_form_page(request, teacher, instance=None):
                 warning = range_warning(minutes_between(rule.start_time, rule.end_time), teacher.default_duration)
                 if warning:
                     messages.warning(request, warning)
+                warn_shifted_openings(request, teacher, shifted_before, now)
                 return redirect(main_url(teacher.pk))
     else:
         initial = {}
@@ -804,6 +851,8 @@ def weekly_delete(request, pk):
     teacher = rule.teacher
     if request.method == "POST":
         check_rate(request)
+        now = timeutils.now()
+        shifted_before = shifted_opening_ids(teacher, now)
         snapshot = weekly_snapshot(rule)
         description = f"{rule.get_weekday_display().lower()} de {rule.start_time:%H:%M} à {rule.end_time:%H:%M}"
         rule.delete()
@@ -812,6 +861,7 @@ def weekly_delete(request, pk):
             request,
             f"Horaire supprimé\u00a0: {description}. Les rendez-vous déjà pris ne sont pas modifiés.",
         )
+        warn_shifted_openings(request, teacher, shifted_before, now)
         return redirect(main_url(teacher.pk))
 
     booked = bookings_under_rule(rule, timeutils.now())
@@ -1126,10 +1176,10 @@ def open_edit(request, pk):
     if request.method != "POST":
         initial = OpeningForm.initial_for(SiteSettings.load(), item)
         initial["reminder"] = categories.reminder_of(request.user, categories.OPENING, item.pk)
-        form = OpeningForm(initial=initial, teacher=teacher, series_count=count)
+        form = OpeningForm(initial=initial, teacher=teacher, series_count=count, instance=item)
         return opening_form_page(request, teacher, form, item)
     check_rate(request)
-    form = OpeningForm(request.POST, teacher=teacher, series_count=count)
+    form = OpeningForm(request.POST, teacher=teacher, series_count=count, instance=item)
     if not form.is_valid():
         return opening_form_page(request, teacher, form, item)
     is_priority, reason, hours = form.priority_values()

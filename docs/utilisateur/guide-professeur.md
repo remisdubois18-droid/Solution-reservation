@@ -548,7 +548,9 @@ Les boutons habituels restent. À la souris, dans la vue **Semaine** de votre ag
     commencer à l'heure d'un créneau libre : sinon, la fenêtre propose les heures libres de ce jour-là.
   - **Créneau personnel, fermeture, ouverture** (pour une ouverture, glissez un de ses créneaux libres) : l'élément est
     déplacé aussitôt. Si des rendez-vous sont déjà pris sur les nouvelles heures, une fenêtre vous le dit d'abord.
-    Rien n'est jamais annulé.
+    Rien n'est jamais annulé. Une ouverture posée sur vos horaires de la semaine doit tomber sur leur découpage
+    (§8, « Heures sur le découpage des rendez-vous ») : sinon, la fenêtre propose des heures ajustées et rien ne
+    bouge avant **« Confirmer le déplacement »**. Il en va de même pour une ouverture étirée ou dupliquée.
   - Dans la vue **« Tous les professeurs »**, la fenêtre s'ouvre toujours : vous pouvez y choisir un autre
     professeur.
 - **Tirer le bas d'une case** (petite barre en bas) pour changer sa fin : créneau personnel, fermeture, dernier
@@ -679,8 +681,23 @@ Menu **« Disponibilités »**. Choisissez votre planning, puis :
   celle des créneaux proposés. Elle ne change pas celle des rendez-vous déjà pris.
 - **Horaires de la semaine** : les plages qui se répètent chaque semaine. **« Ajouter un horaire »**, ou modifier /
   supprimer une plage. Chaque plage est découpée en créneaux de la durée choisie, à partir de son heure de début.
+  Deux plages qui se suivent ou se chevauchent le même jour (un horaire de la semaine et une ouverture, par exemple)
+  forment un seul découpage, à partir du début de la première : deux créneaux proposés ne se chevauchent jamais.
 - **Ouvertures ponctuelles** : des créneaux en plus, un jour précis. **« Ajouter une ouverture »**, ou
   **« Modifier »** / **« Supprimer »** une ouverture à venir.
+  - **Heures sur le découpage des rendez-vous** : un professeur ne peut pas être à deux endroits à la fois. Quand
+    l'ouverture chevauche ou touche, ce jour-là, vos horaires de la semaine ou une autre ouverture, ses créneaux
+    suivent leur découpage (par exemple toutes les 30 minutes à partir de 14:00). Si vos heures n'y tombent pas
+    (14:15 – 15:15, par exemple), rien n'est enregistré : le formulaire revient avec des heures ajustées et une
+    phrase comme « Les rendez-vous de ce jour-là sont découpés toutes les 30 minutes à partir de 14:00. Nous
+    proposons 14:30 – 15:00 : vérifiez puis enregistrez. » Vérifiez-les, puis enregistrez ; ou choisissez d'autres
+    heures qui tombent sur ce découpage (14:00 – 15:30, par exemple). Les heures proposées restent dans celles que
+    vous avez demandées ; seule exception, quand il n'y resterait pas un rendez-vous entier : un créneau complet du
+    découpage. Des heures décalées ne sont jamais enregistrées. Une ouverture répétée chaque semaine est vérifiée à
+    chaque date ; si le découpage change d'une semaine à l'autre, répétez-la sur moins de semaines.
+  - Si vous changez ensuite vos horaires de la semaine ou la durée des rendez-vous, un message signale les
+    ouvertures à venir qui ne tombent plus sur le découpage, et la liste les marque avec des heures proposées :
+    modifiez-les. En attendant, leurs créneaux suivent le découpage de la journée (aucun créneau ne se chevauche).
   - Cochez **« Proposer ces créneaux en priorité »** pour une **ouverture prioritaire**, puis complétez la phrase
     « Ce créneau est proposé en priorité aux… » (par défaut : élèves qui préparent un examen). N'y écrivez jamais
     une information de santé ou de handicap : les familles lisent ce texte et y répondent.

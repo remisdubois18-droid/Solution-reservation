@@ -654,12 +654,14 @@ class ExceptionTests(GlisserTestCase):
 
     def test_ouverture_deplacee_ou_copiee_avertissements_de_la_page_modifier(self):
         # Durée des rendez-vous d'Alice : 30 minutes ; 50 minutes ne se découpent pas. Une fermeture recouvre le jeudi.
+        # Le lundi, Alice n'a pas d'horaire habituel : l'ouverture a son propre découpage (sur ses horaires du mardi ou
+        # du mercredi, une fin à 09:50 serait refusée avec des heures proposées, test_agenda_decoupage).
         opening = self.exception(start=far(1, 9), end=far(1, 12))
         self.exception("closed", start=far(3, 9), end=far(3, 10))
         self.login(self.manager)
         response = self.client.post(
             self.url("staff:agenda_move", "ouverture", opening.pk),
-            {"prof": self.alice.pk, "jour": "2035-03-07", "debut": "09:00", "jour_fin": "2035-03-07", "fin": "09:50"},
+            {"prof": self.alice.pk, "jour": "2035-03-12", "debut": "09:00", "jour_fin": "2035-03-12", "fin": "09:50"},
         )
         self.assertEqual(response.status_code, 302)
         self.assertIn("pas un multiple de la durée", " ".join(self.messages_of(response)))

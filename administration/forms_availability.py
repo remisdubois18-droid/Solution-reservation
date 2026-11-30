@@ -13,9 +13,9 @@ import datetime as dt
 from django import forms
 
 from core import timeutils
-from core.forms import AccessibleFormMixin, ItemLookFieldsMixin, RepeatFieldsMixin
-from core.models import WeeklyAvailability
-from core.services import categories
+from core.forms import SCOPE_SERIES, AccessibleFormMixin, ItemLookFieldsMixin, RepeatFieldsMixin
+from core.models import AvailabilityException, WeeklyAvailability
+from core.services import availability, categories, openings, series
 from core.services import priority as priority_rules
 
 NBSP = "\u00a0"
@@ -87,6 +87,27 @@ def range_warning(total_minutes, duration):
             "ne seront jamais proposées."
         )
     return ""
+
+
+def grid_sentence(problem, day_text=""):
+    """« Les rendez-vous de ce jour-là sont découpés toutes les 30 minutes à partir de 14:00. »
+
+    `problem` : core.services.availability.Misalignment. `day_text` (« mardi 15 décembre 2026 ») nomme le jour quand ce
+    n'est pas celui que l'agent a saisi (une autre date d'une ouverture répétée).
+    """
+    grid = f"découpés toutes les {problem.duration}{NBSP}minutes à partir de {problem.grid_start_label}"
+    if day_text:
+        return f"Le {day_text}, les rendez-vous sont {grid}."
+    return f"Les rendez-vous de ce jour-là sont {grid}."
+
+
+def grid_warning(problem):
+    """Avertissement d'une ouverture déjà enregistrée qui ne tombe pas sur le découpage de sa journée (liste de la
+    page « Disponibilités »)."""
+    text = f"{grid_sentence(problem)} Modifiez cette ouverture pour qu'elle commence et finisse sur ce découpage"
+    if problem.proposed_label:
+        return f"{text}{NBSP}: nous proposons {problem.proposed_label}."
+    return f"{text}."
 
 
 def _periods_overlap(from_a, until_a, from_b, until_b):
@@ -346,8 +367,10 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
     starts_at = None
     ends_at = None
 
-    def __init__(self, *args, teacher=None, adding=False, series_count=0, **kwargs):
+    def __init__(self, *args, teacher=None, adding=False, series_count=0, instance=None, **kwargs):
         super().__init__(*args, **kwargs)
+        # Ouverture modifiée (None à l'ajout) : mise à part quand on vérifie le découpage de sa journée.
+        self.instance = instance
         # Répéter chaque semaine (à l'ajout) ; « Seulement cette ouverture / Toute la série » (modification d'une
         # occurrence d'une série : `series_count` dates à venir). Version 0.6.0.
         if adding:
@@ -444,7 +467,105 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
             self.add_error("date", "Cette ouverture est déjà passée\u00a0: choisissez un moment à venir.")
             return cleaned
         self.starts_at, self.ends_at = starts_at, ends_at
+        if self.teacher is not None:
+            self._check_grid(cleaned)
         return cleaned
+
+    # Découpage de la journée (demande du propriétaire, version 0.7.0-rc1) : un professeur ne peut pas être à deux
+    # endroits à la fois. Une ouverture qui chevauche ou touche, ce jour-là, les horaires habituels ou une autre
+    # ouverture suit leur découpage (core.services.availability.free_slots_by_day). Si ses heures n'y tombent pas, elle
+    # n'est pas enregistrée : le formulaire revient avec des heures alignées et une phrase qui les explique ; un second
+    # envoi les enregistre. Des heures décalées renvoyées telles quelles sont refusées de la même façon.
+
+    def _occurrences(self, cleaned):
+        """(dates enregistrées par ce formulaire [(début, fin), …], ouvertures qu'elles remplacent {pk}).
+
+        Ajout répété chaque semaine : chaque date (core.services.series). Modification de toute la série : chaque date
+        dont les heures changent (core.services.openings.series_moments ; celles qui gardent leurs heures, dans le
+        changement d'heure ou le passé, ne sont pas vérifiées). Sinon : la seule date saisie.
+        """
+        first = [(self.starts_at, self.ends_at)]
+        if self.instance is None:
+            until = cleaned.get("until") if "repeat" in self.fields and cleaned.get("repeat") else None
+            if until is None or "until" in self.errors:
+                return first, set()
+            ranges, _skipped = series.weekly_ranges(self.starts_at, self.ends_at, until)
+            return ranges, set()
+        if "scope" in self.fields and cleaned.get("scope") == SCOPE_SERIES:
+            now = timeutils.now()
+            members = openings.series_members(self.instance, now)
+            moments, unchanged = openings.series_moments(self.instance, members, self.starts_at, self.ends_at, now)
+            kept = {member.pk for member in unchanged}
+            ranges = sorted(
+                (moment for pk, moment in moments.items() if pk not in kept), key=lambda moment: to_utc(moment[0])
+            )
+            return ranges, {member.pk for member in members}
+        return first, {self.instance.pk}
+
+    def _check_grid(self, cleaned):
+        ranges, replaced = self._occurrences(cleaned)
+        if not ranges:
+            return
+        first_start = min(to_utc(start) for start, _end in ranges)
+        last_end = max(to_utc(end) for _start, end in ranges)
+        # Deux requêtes pour toutes les dates, quel que soit leur nombre.
+        rules = list(WeeklyAvailability.objects.filter(teacher=self.teacher))
+        known = list(
+            AvailabilityException.objects.filter(
+                teacher=self.teacher,
+                kind=AvailabilityException.Kind.OPEN,
+                starts_at__lt=last_end + dt.timedelta(days=1),
+                ends_at__gt=first_start - dt.timedelta(days=1),
+            )
+        )
+
+        def problem_at(start, end):
+            return availability.opening_misalignment(
+                self.teacher, start, end, exclude_ids=replaced, rules=rules, openings=known
+            )
+
+        problems = [found for found in (problem_at(start, end) for start, end in ranges) if found is not None]
+        if not problems:
+            return
+        problem = problems[0]
+        several = len(ranges) > 1
+        typed_day = timeutils.to_local(self.starts_at).date()
+        day_text = timeutils.format_day(problem.day) if several and problem.day != typed_day else ""
+        message = grid_sentence(problem, day_text)
+        proposed = problem.proposed
+        if proposed is not None:
+            start_time = timeutils.to_local(proposed[0]).time()
+            end_time = timeutils.to_local(proposed[1]).time()
+            # Les mêmes heures doivent convenir à toutes les dates (elles sont les mêmes chaque semaine).
+            if timeutils.to_local(proposed[1]).date() != problem.day or any(
+                problem_at(timeutils.aware(day, start_time), timeutils.aware(day, end_time)) is not None
+                for day in sorted({timeutils.to_local(start).date() for start, _end in ranges})
+            ):
+                proposed = None
+        if proposed is None:
+            if several and self.instance is not None:
+                message += (
+                    f" Ce découpage n'est pas le même toutes les semaines{NBSP}: modifiez ces dates une par une, avec "
+                    f"«{NBSP}Seulement cette ouverture{NBSP}»."
+                )
+            elif several:
+                message += (
+                    f" Ce découpage n'est pas le même toutes les semaines{NBSP}: répétez l'ouverture sur moins de "
+                    "semaines, ou ajoutez les autres dates une par une."
+                )
+            else:
+                message += " Choisissez une heure de début et une heure de fin qui tombent sur ce découpage."
+            self.add_error("start_time", message)
+            return
+        label = f"{start_time:%H:%M} – {end_time:%H:%M}" + (" pour toutes les dates" if several else "")
+        message += f" Nous proposons {label}{NBSP}: vérifiez puis enregistrez."
+        # Le formulaire revient avec les heures proposées : l'agent les relit et enregistre (ou en choisit d'autres).
+        data = self.data.copy()
+        data[self.add_prefix("start_time")] = f"{start_time:%H:%M}"
+        data[self.add_prefix("end_time")] = f"{end_time:%H:%M}"
+        self.data = data
+        typed_start = timeutils.to_local(self.starts_at).time()
+        self.add_error("start_time" if start_time != typed_start else "end_time", message)
 
 
 # ---------------------------------------------------------------------------

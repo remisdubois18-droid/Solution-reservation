@@ -76,6 +76,20 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - **Mise à jour depuis une version candidate** : `deploy/upgrade.sh` range maintenant une version candidate avant
   la version finale (0.7.0-rc1 < 0.7.0) ; passer de la 0.7.0-rc1 à la 0.7.0 ne demandera plus « version plus
   ANCIENNE, continuer ? ».
+- **Créneaux qui se chevauchaient** quand une ouverture ponctuelle était « décalée » par rapport aux horaires de la
+  semaine : avec des horaires de 14:00 à 16:00 et une ouverture prioritaire de 14:15 à 15:15, les familles voyaient
+  14:00, 14:15, 14:30, 14:45… alors qu'un professeur ne peut pas être à deux endroits à la fois.
+  - Pour un professeur et un jour, les plages qui se chevauchent ou se touchent forment un seul bloc, découpé à
+    partir de son début : deux créneaux proposés ne se chevauchent jamais (pages des familles, lien personnel, agenda,
+    aperçu des disponibilités, rapport « Remplissage »). Un créneau reste prioritaire si son début tombe dans une
+    ouverture prioritaire.
+  - Formulaire d'une ouverture (ajout, modification, toute une série, depuis l'agenda aussi) : des heures qui ne
+    tombent pas sur ce découpage ne sont plus enregistrées ; le formulaire revient avec des heures ajustées, par
+    exemple « Les rendez-vous de ce jour-là sont découpés toutes les 30 minutes à partir de 14:00. Nous proposons
+    14:30 – 15:00 : vérifiez puis enregistrez. » Une ouverture répétée chaque semaine est vérifiée à chaque date.
+    Même règle pour une ouverture déplacée, étirée ou dupliquée dans l'agenda.
+  - Après un changement d'horaire de la semaine ou de durée des rendez-vous, un message signale les ouvertures à venir
+    qui ne tombent plus sur le découpage ; la page « Disponibilités » les marque, avec des heures proposées.
 
 ### Modifié
 
@@ -128,6 +142,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 - **Aucune migration**, aucune nouvelle variable, aucun fichier nginx à reporter. Mise à jour habituelle
   (`deploy/upgrade.sh`).
+- **Ouvertures ponctuelles déjà enregistrées** : dès la mise à jour, une ouverture « décalée » ne propose plus les
+  créneaux qui chevauchaient les autres ; ses créneaux suivent le découpage du jour. Les rendez-vous déjà pris à un
+  ancien horaire décalé restent en place et bloquent les créneaux qu'ils chevauchent ; une demande prioritaire à un
+  tel horaire n'aboutit pas à sa confirmation (la famille se voit proposer un autre créneau). Après la mise à jour,
+  ouvrir la page « Disponibilités » de chaque professeur et ajuster les ouvertures signalées.
 - **L'unité `resco.service` change** (`--no-control-socket`) : `upgrade.sh` la réinstalle avec la version (et
   `systemctl daemon-reload`). Si un complément local redéfinit `ExecStart` (`systemctl cat resco.service`), il faut y
   ajouter l'option, sinon une ligne d'erreur s'écrit au journal à chaque démarrage (sans autre effet).

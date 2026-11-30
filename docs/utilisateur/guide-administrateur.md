@@ -172,7 +172,10 @@ son rôle ou retirez-lui ce professeur associé. Dans les deux cas, la fiche du 
 Pour chaque professeur : bouton **« Gérer ses disponibilités »** (ou menu **Disponibilités**). Voir le
 [guide du professeur, §8](guide-professeur.md#8-vos-disponibilités) pour le détail : horaires de la semaine, ouvertures
 ponctuelles, fermetures. Contrôlez ensuite en bas de page les **créneaux libres des 4 prochaines semaines** : c'est ce
-que verront les familles. Un professeur sans horaire n'a aucun créneau.
+que verront les familles. Un professeur sans horaire n'a aucun créneau. Une ouverture ponctuelle qui chevauche ou
+touche les horaires de la semaine suit leur découpage : si ses heures n'y tombent pas, le formulaire propose des heures
+ajustées, à vérifier puis à enregistrer ; après un changement d'horaire ou de durée, les ouvertures à ajuster sont
+signalées dans la liste (guide du professeur, §8, « Heures sur le découpage des rendez-vous »).
 
 **Ouvertures prioritaires** (par exemple pour les élèves qui préparent un examen) : voir le guide du professeur, §8.
 Elles se créent, se modifient et se suppriment aussi depuis l'agenda. Le texte « proposé en priorité aux… » est lu
