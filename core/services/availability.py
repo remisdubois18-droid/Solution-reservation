@@ -2,8 +2,13 @@
 
 Règles :
 - les plages viennent des horaires hebdomadaires et des ouvertures ponctuelles ;
-- chaque plage est découpée en créneaux consécutifs de la durée demandée
-  (par défaut, la durée du professeur), à partir du début de la plage ;
+- pour un professeur et un jour, les plages qui se chevauchent ou se touchent sont d'abord FUSIONNÉES (merge_ranges) ;
+  chaque bloc continu est ensuite découpé en créneaux consécutifs de la durée demandée (par défaut, la durée du
+  professeur), à partir du début du bloc, en temps réel (UTC). Une seule grille par bloc : deux créneaux proposés ne
+  se chevauchent jamais, même si une ouverture ponctuelle a été saisie « décalée » par rapport aux horaires habituels
+  (avant la version 0.7.0-rc1, chaque plage était découpée à partir de son propre début : horaires 14:00-16:00 et
+  ouverture 14:15-15:15 donnaient 14:00, 14:15, 14:30… qui se recouvraient). Le formulaire d'une ouverture propose
+  des heures alignées sur ce découpage (opening_misalignment) ;
 - un créneau est retiré s'il chevauche une fermeture ou un rendez-vous actif,
   s'il commence dans le passé ou au-delà de l'horizon de réservation ;
 - un créneau dont le début tombe dans une ouverture prioritaire est marqué « prioritaire » (motif, délai de
@@ -232,23 +237,19 @@ def free_slots_by_day(
         day_personal = personal.get(day, ())
         day_busy = busy.get(day, ())
         day_priority = priority_openings.get(day, ())
-        seen = set()
         slots = []
         if not (enforce_horizon and day > horizon_day):
-            for start, end in sorted(ranges):
+            # Plages fusionnées : un bloc continu = une seule grille, partie de son début. Les créneaux d'une journée
+            # ne se chevauchent donc jamais (un professeur ne peut pas être à deux endroits à la fois).
+            for start, end in merge_ranges(ranges):
                 # On avance en TEMPS RÉEL (UTC) et non en heure murale : « 02:30 + 30 min » le dernier dimanche
                 # de mars n'existe pas, et celui d'octobre existe deux fois. En UTC, chaque créneau dure
                 # exactement la durée demandée ; l'heure manquante de mars est sautée, l'heure doublée
                 # d'octobre donne deux créneaux distincts (décalages +02:00 puis +01:00).
-                cursor = start.astimezone(dt.timezone.utc)
-                end = end.astimezone(dt.timezone.utc)
+                cursor = start
                 while cursor + step <= end:
                     candidate_end = cursor + step
-                    if (
-                        cursor not in seen
-                        and cursor > now
-                        and not any(_overlaps(cursor, candidate_end, s, e) for s, e in day_closures)
-                    ):
+                    if cursor > now and not any(_overlaps(cursor, candidate_end, s, e) for s, e in day_closures):
                         blocks = tuple(
                             item[2] for item in day_personal if _overlaps(cursor, candidate_end, item[0], item[1])
                         )
@@ -259,7 +260,6 @@ def free_slots_by_day(
                         if slot is not None:
                             if blocks:
                                 slot = replace(slot, personal=blocks)
-                            seen.add(cursor)
                             slots.append(slot)
                     cursor = candidate_end
         # Tri sur l'INSTANT (UTC) : entre deux heures du même fuseau, Python compare l'heure murale, et l'heure répétée
@@ -269,9 +269,26 @@ def free_slots_by_day(
     return result
 
 
+def merge_ranges(ranges):
+    """Plages (début, fin) fusionnées quand elles se chevauchent ou se touchent : [(début, fin), …] en UTC, dans
+    l'ordre. Une plage vide (fin au plus tard à son début, par exemple dans l'heure qui n'existe pas en mars) est
+    ignorée. Comparaison en UTC : deux heures du même fuseau se comparent à l'heure murale en Python."""
+    utc = dt.timezone.utc
+    merged = []
+    for start, end in sorted((start.astimezone(utc), end.astimezone(utc)) for start, end in ranges):
+        if end <= start:
+            continue
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
 def _day_ranges(day, rules, day_openings):
     """Plages proposées le jour `day` (heure de Paris), avant fermetures et rendez-vous : horaires hebdomadaires en
-    vigueur ce jour-là et ouvertures ponctuelles (bornées à la journée). Liste de (début, fin), non fusionnées."""
+    vigueur ce jour-là et ouvertures ponctuelles (bornées à la journée). Liste de (début, fin), non fusionnées
+    (merge_ranges les fusionne)."""
     day_start, day_end = timeutils.day_bounds(day)
     ranges = []
     for rule in rules:
@@ -312,18 +329,162 @@ def opening_hours_by_day(teacher, first_day, last_day, openings=None, rules=None
     )
     result = {}
     day = first_day
-    utc = dt.timezone.utc
     while day <= last_day:
-        merged = []
-        ranges = _day_ranges(day, rules, openings.get(day, ()))
-        for start, end in sorted((start.astimezone(utc), end.astimezone(utc)) for start, end in ranges):
-            if merged and start <= merged[-1][1]:
-                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
-            else:
-                merged.append((start, end))
-        result[day] = merged
+        result[day] = merge_ranges(_day_ranges(day, rules, openings.get(day, ())))
         day += dt.timedelta(days=1)
     return result
+
+
+@dataclass(frozen=True)
+class Misalignment:
+    """Ouverture ponctuelle dont les heures ne tombent pas sur le découpage de sa journée (opening_misalignment).
+
+    `grid_start` : début du découpage (début du bloc continu formé par les AUTRES plages du jour qu'elle chevauche ou
+    touche), heure de Paris ; `duration` : minutes entre deux débuts de créneau ; `proposed` : (début, fin) alignés,
+    heure de Paris, à proposer à l'agent, ou None quand aucune proposition sûre n'existe.
+    """
+
+    day: dt.date
+    starts_at: dt.datetime
+    ends_at: dt.datetime
+    grid_start: dt.datetime
+    duration: int
+    proposed: tuple | None
+
+    @property
+    def grid_start_label(self):
+        return timeutils.format_time(self.grid_start)
+
+    @property
+    def proposed_label(self):
+        """« 14:30 – 15:00 » (heure de Paris), ou "" sans proposition."""
+        if self.proposed is None:
+            return ""
+        return f"{timeutils.format_time(self.proposed[0])} – {timeutils.format_time(self.proposed[1])}"
+
+
+def _misalignment(day, starts_at, ends_at, other_ranges, duration):
+    """Calcul pur de opening_misalignment : `other_ranges` = plages (début, fin) des AUTRES plages du jour.
+
+    L'ouverture ne pose aucun problème si elle ne chevauche ni ne touche aucune autre plage (son bloc est découpé à
+    partir de son propre début), ou si son début ET sa fin tombent sur le découpage du bloc qu'elle rejoint : début du
+    bloc + n × durée, en temps réel (UTC, comme free_slots_by_day), n pouvant être négatif quand elle commence avant
+    les horaires habituels. Une fin égale à la fin d'une de ces plages est acceptée : elle ne change rien à ce qui est
+    proposé.
+
+    Proposition, dans le sens le plus sûr (jamais plus de temps que demandé) : début reporté au découpage suivant, fin
+    avancée au découpage précédent. S'il ne reste pas un créneau entier, un seul créneau du découpage : celui qui
+    recouvre le plus les heures demandées (à égalité, le plus tardif, qui ne commence pas avant l'heure demandée) ;
+    c'est le seul cas où la fin proposée peut dépasser la fin demandée, pour finir sur une limite de créneau.
+    """
+    utc = dt.timezone.utc
+    step = dt.timedelta(minutes=duration)
+    start, end = starts_at.astimezone(utc), ends_at.astimezone(utc)
+    if end <= start:
+        return None
+    touched = [(first, last) for first, last in merge_ranges(other_ranges) if first <= end and start <= last]
+    if not touched:
+        return None
+    anchor = touched[0][0]
+
+    def on_grid(moment):
+        return (moment - anchor) % step == dt.timedelta(0)
+
+    start_ok = on_grid(start)
+    end_ok = on_grid(end) or any(end == last for _first, last in touched)
+    if start_ok and end_ok:
+        return None
+    new_start = start if start_ok else anchor + ((start - anchor) // step + 1) * step
+    new_end = end if end_ok else anchor + ((end - anchor) // step) * step
+    if new_end <= new_start:
+        cell = anchor + ((start - anchor) // step) * step
+
+        def covered(cell_start):
+            return min(end, cell_start + step) - max(start, cell_start)
+
+        new_start = cell if covered(cell) > covered(cell + step) else cell + step
+        new_end = new_start + step
+    return Misalignment(
+        day=day,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        grid_start=timeutils.to_local(anchor),
+        duration=duration,
+        proposed=(timeutils.to_local(new_start), timeutils.to_local(new_end)),
+    )
+
+
+def opening_misalignment(teacher, starts_at, ends_at, *, exclude_ids=(), duration=None, rules=None, openings=None):
+    """Les heures d'une ouverture ponctuelle [starts_at, ends_at) tombent-elles sur le découpage de sa journée ?
+
+    None si oui (ou si elle ne touche aucune autre plage ce jour-là), sinon Misalignment avec des heures alignées à
+    proposer. Les autres plages : horaires hebdomadaires en vigueur ce jour-là et autres ouvertures (celles de
+    `exclude_ids` mises à part : l'ouverture modifiée elle-même, ou toute sa série). Fermetures, rendez-vous et
+    créneaux personnels ne changent pas le découpage : ils n'entrent pas en compte. Une ouverture sur plusieurs jours
+    n'est pas vérifiée ici (free_slots_by_day reste le garde-fou). `rules` (horaires hebdomadaires du professeur) et
+    `openings` (ses ouvertures, sur au moins cette journée) évitent les requêtes quand on vérifie plusieurs dates.
+    """
+    utc = dt.timezone.utc
+    duration = duration or teacher.default_duration
+    day = timeutils.to_local(starts_at).date()
+    day_start, day_end = timeutils.day_bounds(day)
+    if ends_at.astimezone(utc) > day_end.astimezone(utc):
+        return None
+    if rules is None:
+        rules = list(WeeklyAvailability.objects.filter(teacher=teacher))
+    if openings is None:
+        openings = AvailabilityException.objects.filter(
+            teacher=teacher, kind=AvailabilityException.Kind.OPEN, starts_at__lt=day_end, ends_at__gt=day_start
+        )
+    excluded = set(exclude_ids)
+    others = [
+        (item.starts_at, item.ends_at)
+        for item in openings
+        if item.kind == AvailabilityException.Kind.OPEN
+        and item.pk not in excluded
+        and _overlaps(item.starts_at, item.ends_at, day_start, day_end)
+    ]
+    other_ranges = _day_ranges(day, rules, others)
+    found = _misalignment(day, starts_at, ends_at, other_ranges, duration)
+    # La proposition doit elle-même tomber sur le découpage : plus courte, elle peut ne plus toucher les mêmes plages
+    # (ouverture à cheval sur deux plages découpées différemment). Deux reprises au plus, sinon pas de proposition.
+    for _attempt in range(2):
+        if found is None or found.proposed is None:
+            return found
+        again = _misalignment(day, found.proposed[0], found.proposed[1], other_ranges, duration)
+        if again is None:
+            return found
+        found = replace(found, proposed=again.proposed)
+    return replace(found, proposed=None)
+
+
+def misaligned_openings(teacher, now, *, duration=None):
+    """Ouvertures ponctuelles pas encore terminées de ce professeur dont les heures ne tombent pas sur le découpage
+    de leur journée : [(ouverture, Misalignment), …] dans l'ordre. Deux requêtes.
+
+    Sert à les signaler dans la page « Disponibilités » et après un changement d'horaire habituel ou de durée : leurs
+    créneaux suivent le découpage de la journée (free_slots_by_day), l'agent ajuste leurs heures pour qu'elles disent
+    la même chose.
+    """
+    today_start = timeutils.day_bounds(timeutils.local_today(now))[0]
+    rules = list(WeeklyAvailability.objects.filter(teacher=teacher))
+    # Ouvertures du jour déjà terminées comprises : elles font partie du découpage de la journée.
+    items = list(
+        AvailabilityException.objects.filter(
+            teacher=teacher, kind=AvailabilityException.Kind.OPEN, ends_at__gt=today_start
+        ).order_by("starts_at", "pk")
+    )
+    found = []
+    for item in items:
+        if item.ends_at <= now:
+            continue
+        problem = opening_misalignment(
+            teacher, item.starts_at, item.ends_at, exclude_ids={item.pk}, duration=duration, rules=rules,
+            openings=items,
+        )
+        if problem is not None:
+            found.append((item, problem))
+    return found
 
 
 def _slot(start, end, day_priority, taken, now, include_replaceable):

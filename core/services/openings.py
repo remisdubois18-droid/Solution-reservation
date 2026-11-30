@@ -270,6 +270,37 @@ def series_members(item, now=None):
     return members
 
 
+def series_moments(item, members, starts_at, ends_at, now):
+    """Heures de chaque occurrence quand on modifie toute la série de `item` (update_series), sans rien écrire :
+    ({pk: (début, fin)}, occurrences laissées à leurs heures).
+
+    Si le jour ou les heures de `item` changent, les autres occurrences sont décalées d'autant de jours et prennent les
+    mêmes heures de Paris, sauf celles qui tomberaient dans le changement d'heure ou dans le passé (`unchanged`). Sert
+    aussi au formulaire, qui vérifie chaque date avant d'enregistrer (heures alignées sur le découpage du jour).
+    """
+    utc = series.utc
+    times_changed = utc(item.starts_at) != utc(starts_at) or utc(item.ends_at) != utc(ends_at)
+    days, _minutes = series.wall_delta(item.starts_at, starts_at)
+    start_l, end_l = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
+    span = (end_l.date() - start_l.date()).days
+    moments, unchanged = {}, []
+    for member in members:
+        moment = (member.starts_at, member.ends_at)
+        if member.pk == item.pk:
+            moment = (starts_at, ends_at)
+        elif times_changed:
+            shifted = series.series_moment(
+                member.starts_at, member.ends_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
+                span_days=span,
+            )
+            if shifted is None or utc(shifted[1]) <= now:
+                unchanged.append(member)
+            else:
+                moment = shifted
+        moments[member.pk] = moment
+    return moments, unchanged
+
+
 def update_series(item_id, *, starts_at, ends_at, reason, priority, priority_reason, replace_hours, category_id,
                   color, now=None):
     """Modifie cette ouverture et toutes les occurrences à venir de sa série.
@@ -290,26 +321,7 @@ def update_series(item_id, *, starts_at, ends_at, reason, priority, priority_rea
         category = categories.category_for(category_id, teacher_id)
         members = series_members(item, now)
         before = snapshot(item)
-        utc = series.utc
-        times_changed = utc(item.starts_at) != utc(starts_at) or utc(item.ends_at) != utc(ends_at)
-        days, _minutes = series.wall_delta(item.starts_at, starts_at)
-        start_l, end_l = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
-        span = (end_l.date() - start_l.date()).days
-        moments, unchanged = {}, []
-        for member in members:
-            moment = (member.starts_at, member.ends_at)
-            if member.pk == item.pk:
-                moment = (starts_at, ends_at)
-            elif times_changed:
-                shifted = series.series_moment(
-                    member.starts_at, member.ends_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
-                    span_days=span,
-                )
-                if shifted is None or utc(shifted[1]) <= now:
-                    unchanged.append(member)
-                else:
-                    moment = shifted
-            moments[member.pk] = moment
+        moments, unchanged = series_moments(item, members, starts_at, ends_at, now)
         ranges = [(m.starts_at, m.ends_at) for m in members] + list(moments.values())
         deadlines_before = current_deadlines(teacher_id, ranges, now)
         for member in members:
