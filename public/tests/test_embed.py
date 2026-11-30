@@ -84,10 +84,14 @@ class EmbedHeadersTests(PublicTestCase):
         intégrables l'acceptent (elles s'affichent dans le cadre du site du conservatoire)."""
         for url in ("/", f"/professeur/{self.teacher.pk}/", "/a-propos"):
             with self.subTest(url=url):
-                self.assertEqual(self.client.get(url)["Cross-Origin-Resource-Policy"], "same-origin")
+                response = self.client.get(url)
+                self.assertEqual(response["Cross-Origin-Resource-Policy"], "same-origin")
+                self.assertEqual(response["Cross-Origin-Embedder-Policy"], "require-corp")
         for url in ("/integre/", f"/integre/professeur/{self.teacher.pk}/"):
             with self.subTest(url=url):
-                self.assertEqual(self.client.get(url)["Cross-Origin-Resource-Policy"], "cross-origin")
+                response = self.client.get(url)
+                self.assertEqual(response["Cross-Origin-Resource-Policy"], "cross-origin")
+                self.assertEqual(response["Cross-Origin-Embedder-Policy"], "require-corp")
 
     def test_politique_de_securite_du_contenu_stricte(self):
         csp = self.client.get(self.booking_url(self.slot()))["Content-Security-Policy"]
