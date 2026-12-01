@@ -186,12 +186,13 @@ def teacher_create(request):
                     "fiche), pour que des créneaux soient proposés aux familles."
                     if teacher.active
                     else "Il reste à ajouter ses horaires habituels (bouton «\u00a0Disponibilités\u00a0» en haut de sa "
-                    "fiche), puis à choisir «\u00a0Remettre dans la réservation\u00a0» pour que les familles le "
-                    "voient."
+                    "fiche), puis à choisir «\u00a0Remettre dans la réservation\u00a0» pour que les familles puissent "
+                    "réserver."
                 )
+                # Phrases sans accord : le genre du professeur n'est pas connu.
                 messages.success(
                     request,
-                    f"{teacher.display_name} est ajouté, avec son compte\u00a0: une invitation est envoyée à "
+                    f"Fiche et compte créés pour {teacher.display_name}\u00a0: une invitation est envoyée à "
                     f"{account.email} pour choisir son mot de passe. {next_step}",
                 )
                 if not teacher.notification_email:
@@ -461,25 +462,27 @@ def teacher_toggle(request, pk):
     if not changed:
         # Phrases sans accord : le genre du professeur n'est pas connu.
         if teacher.active:
-            text = f"Les familles peuvent déjà réserver avec {teacher.display_name} : rien n'a changé."
+            text = f"Les familles peuvent déjà réserver avec {teacher.display_name}\u00a0: rien n'a changé."
         else:
-            text = f"Les familles ne peuvent déjà plus réserver avec {teacher.display_name} : rien n'a changé."
+            text = f"Les familles ne peuvent déjà plus réserver avec {teacher.display_name}\u00a0: rien n'a changé."
         messages.info(request, text)
         return redirect(return_url(request, reverse("administration:teachers")))
     log(request, "admin_teacher_activation", teacher=teacher.pk, name=teacher.display_name, active=teacher.active)
+    # Phrases sans accord (« Les familles peuvent réserver avec… ») : le genre du professeur n'est pas connu.
     if teacher.active:
-        text = f"{teacher.display_name} est dans la réservation\u00a0: il est proposé aux familles."
-        if not has_schedule(teacher):
-            text += (
-                " Il n'a encore aucun horaire habituel\u00a0: ajoutez-en dans ses Disponibilités pour que les "
-                "familles puissent réserver."
+        if has_schedule(teacher):
+            text = f"Les familles peuvent de nouveau réserver avec {teacher.display_name}."
+        else:
+            text = (
+                f"Les familles pourront réserver avec {teacher.display_name} dès que des horaires habituels seront "
+                "enregistrés\u00a0: ajoutez-en dans ses Disponibilités."
             )
         messages.success(request, text)
     else:
         usage = teacher_usage(teacher)
         text = (
-            f"{teacher.display_name} est retiré de la réservation\u00a0: il n'est plus proposé aux familles. Pour "
-            "annuler, choisissez «\u00a0Remettre dans la réservation\u00a0»."
+            f"Les familles ne peuvent plus réserver avec {teacher.display_name}. Pour annuler, choisissez "
+            "«\u00a0Remettre dans la réservation\u00a0»."
         )
         upcoming = usage["bookings_upcoming"]
         if upcoming == 1:

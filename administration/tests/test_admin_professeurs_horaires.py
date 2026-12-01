@@ -193,7 +193,7 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         self.assertRedirects(response, availability, fetch_redirect_response=False)
         self.teacher.refresh_from_db()
         self.assertTrue(self.teacher.active)
-        self.assertIn("Alice Martin est dans la réservation\u00a0: il est proposé aux familles.", messages_of(response))
+        self.assertIn("Les familles peuvent de nouveau réserver avec Alice Martin.", messages_of(response))
 
     def test_double_clic_sur_proposer_ne_defait_pas_l_action(self):
         # Les boutons envoient l'état voulu : un second envoi (double clic, autre onglet) ne retire pas le professeur.

@@ -79,8 +79,8 @@ class TeacherListTests(AdminTestCase):
             self.teacher.refresh_from_db()
             self.assertFalse(self.teacher.active)
         self.assertIn(
-            f"Alice Martin est retiré de la réservation{NBSP}: il n'est plus proposé aux familles. Pour annuler, "
-            f"choisissez «{NBSP}Remettre dans la réservation{NBSP}».",
+            f"Les familles ne peuvent plus réserver avec Alice Martin. Pour annuler, choisissez «{NBSP}Remettre dans la "
+            f"réservation{NBSP}».",
             messages_of(response),
         )
         page = text(self.client.get(here))
@@ -130,6 +130,57 @@ class TeacherListTests(AdminTestCase):
         self.assertIn(f'<a class="button secondary" href="{url("teacher_order")}">Changer l\'ordre', page)
         Teacher.objects.exclude(pk=self.teacher.pk).delete()
         self.assertNotIn(url("teacher_order"), text(self.client.get(url("teachers"))))  # un seul professeur
+
+
+class TeacherMessagesWithoutGenderTests(AdminTestCase):
+    """Le genre d'un professeur n'est pas connu : les messages ne l'accordent pas au masculin par défaut
+    (« Inès Lambert est retiré… il n'est plus proposé »), ils sont tournés sans accord."""
+
+    GENDERED = (" il ", "Il n'a", "est retiré", "est ajouté", "est proposé", "est dans la réservation", "le voient")
+
+    def assertNeutral(self, messages):
+        for message in messages:
+            for word in self.GENDERED:
+                self.assertNotIn(word, message)
+
+    def test_retirer_et_remettre(self):
+        self.teacher.display_name = "Inès Lambert"
+        self.teacher.save()
+        toggle = url("teacher_toggle", pk=self.teacher.pk)
+        response = self.client.post(toggle, {"active": "0"})
+        retired = messages_of(response)
+        self.assertEqual(
+            retired[-1],
+            f"Les familles ne peuvent plus réserver avec Inès Lambert. Pour annuler, choisissez «{NBSP}Remettre dans "
+            f"la réservation{NBSP}».",
+        )
+        response = self.client.post(toggle, {"active": "1"})  # sans horaire habituel
+        back = messages_of(response)
+        self.assertEqual(
+            back[-1],
+            f"Les familles pourront réserver avec Inès Lambert dès que des horaires habituels seront enregistrés{NBSP}: "
+            "ajoutez-en dans ses Disponibilités.",
+        )
+        self.assertNeutral(retired + back)
+
+    def test_ajout_d_un_professeur(self):
+        response = self.client.post(
+            url("teacher_create"),
+            {
+                "display_name": "Zoé Test",
+                "default_duration": "30",
+                "color": "#2d5a87",
+                "notify_each_event": "on",
+                "digest_hour": "7",
+                "account_email": "zoe.test@example.fr",
+                "account_contacts": "own",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        created = messages_of(response)
+        self.assertTrue(created[0].startswith(f"Fiche et compte créés pour Zoé Test{NBSP}: une invitation est envoyée"))
+        self.assertIn("pour que les familles puissent réserver.", created[0])  # créé sans « Proposé aux familles »
+        self.assertNeutral(created)
 
 
 class TeacherOrderTests(AdminTestCase):
