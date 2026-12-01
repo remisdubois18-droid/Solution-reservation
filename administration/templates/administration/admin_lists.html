@@ -3,7 +3,8 @@
 Espace « Formulaire de réservation » (onglet Réglages) : les listes que les familles remplissent, et rien d'autre.
 Une ligne par instrument : son nom, son état et son nombre de rendez-vous, une action principale (« Modifier ») et
 « Autres actions » (élément details, sans script) : « Retirer du formulaire » / « Remettre dans le formulaire »
-(POST + jeton CSRF) et « Supprimer cet instrument » (page de confirmation). L'ordre se change sur sa propre page
+(POST + jeton CSRF ; le champ « active » dit l'état voulu, un second envoi est donc sans effet) et « Supprimer cet
+instrument » (page de confirmation). L'ordre se change sur sa propre page
 (« Changer l'ordre »). Une liste plutôt qu'un tableau : sur téléphone, les actions passent sous le nom au lieu de
 faire défiler un tableau de côté.
 {% endcomment %}
@@ -35,6 +36,7 @@ faire défiler un tableau de côté.
                       <form method="post" action="{% url 'administration:list_item_toggle' kind=section.kind pk=row.item.pk %}">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ section.next_url }}">
+                        <input type="hidden" name="active" value="{{ row.item.active|yesno:'0,1' }}">
                         {% if row.item.active %}
                           <button class="button quiet small-button" type="submit">Retirer du formulaire<span class="sr-only"> «&nbsp;{{ row.item.name }}&nbsp;»</span></button>
                         {% else %}

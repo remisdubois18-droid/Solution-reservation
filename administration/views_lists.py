@@ -353,11 +353,27 @@ def list_item_edit(request, kind, pk):
 @require_POST
 @known_list
 def list_item_toggle(request, kind, pk):
+    """« Retirer du formulaire » / « Remettre dans le formulaire » (POST + jeton CSRF, sans confirmation).
+
+    Le champ « active » (« 1 » ou « 0 »), envoyé par les boutons, dit l'état voulu : un double envoi, un second onglet
+    ou une page qui n'est plus à jour (un collègue vient d'agir) ne défait pas l'action. Si l'instrument est déjà dans
+    cet état, rien n'est enregistré ni inscrit au journal, et un message le dit. Sans ce champ (ancien formulaire),
+    l'état est inversé, comme avant (même règle que views_teachers.teacher_toggle)."""
     config = list_config(kind)
+    wanted = request.POST.get("active")
     with transaction.atomic():
         item = get_object_or_404(shown_items(config).select_for_update(), pk=pk)
-        item.active = not item.active
-        item.save(update_fields=["active"])
+        target = (wanted == "1") if wanted in ("0", "1") else not item.active
+        changed = target != item.active
+        if changed:
+            item.active = target
+            item.save(update_fields=["active"])
+    if not changed:
+        if item.active:
+            messages.info(request, f"« {item.name} » est déjà dans le formulaire de réservation.")
+        else:
+            messages.info(request, f"« {item.name} » est déjà retiré du formulaire de réservation.")
+        return redirect(return_url(request, lists_url(kind)))
     log(request, "admin_list_item_activation", list=kind, item=item.name, active=item.active)
     if item.active:
         messages.success(request, f"«\u00a0{item.name}\u00a0» est remis dans le formulaire de réservation.")
