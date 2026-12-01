@@ -202,8 +202,14 @@ class SubjectsTests(AdminTestCase):
         self.assertFalse(SecurityEvent.objects.filter(kind="admin_settings_updated").exists())
 
     def test_la_liste_des_reglages_ne_modifie_rien(self):
-        self.assertEqual(self.client.post(url("settings"), CHANGED).status_code, 405)
-        self.assertEqual(SiteSettings.load().booking_horizon_days, 180)
+        """Ancienne page à formulaire unique restée ouverte pendant la mise à jour : rien n'est enregistré, et un
+        message le dit (au lieu d'une page 405 vide)."""
+        before = values(SiteSettings.load())
+        response = self.client.post(url("settings"), CHANGED)
+        self.assertRedirects(response, url("settings"))
+        self.assertTrue(any("Rien n'a été enregistré" in text for text in messages_of(response)))
+        self.assertEqual(values(SiteSettings.load()), before)
+        self.assertFalse(SecurityEvent.objects.filter(kind="admin_settings_updated").exists())
 
     def test_libelle_du_journal(self):
         from administration.views_journal import EVENT_LABELS

@@ -213,10 +213,23 @@ def _entry(subject, site):
     }
 
 
+OLD_FORM_SENT = (
+    "Les réglages ont changé de présentation : chaque sujet a maintenant sa page et son bouton "
+    "« Enregistrer ». Rien n'a été enregistré : ouvrez le sujet, puis saisissez de nouveau vos "
+    "changements."
+)
+
+
 @administrator_required
-@require_safe
+@require_http_methods(["GET", "POST"])
 def site_settings(request):
-    """« Réglages » : la liste des sujets, avec leurs valeurs actuelles (adresse inchangée : /parametres)."""
+    """« Réglages » : la liste des sujets, avec leurs valeurs actuelles (adresse inchangée : /parametres).
+
+    Cette page n'enregistre rien. Un envoi (ancienne page à formulaire unique restée ouverte pendant la mise à jour)
+    ramène ici avec un message qui le dit, au lieu d'une page 405 vide ; aucun réglage n'est modifié."""
+    if request.method == "POST":
+        messages.warning(request, OLD_FORM_SENT)
+        return redirect("administration:settings")
     site = SiteSettings.load()
     entries = [_form_entry()] + [_entry(s, site) for s in SETTINGS_SUBJECTS if s.space == SETTINGS_SPACE]
     return page(

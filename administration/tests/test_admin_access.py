@@ -195,8 +195,8 @@ class DeniedLoggingTests(AdminTestCase):
 
 class ReadOnlyPagesTests(AdminTestCase):
     def test_les_pages_de_consultation_refusent_post(self):
-        # « Intégration » enregistre désormais les sites autorisés : la liste des réglages, elle, ne modifie rien.
-        for name in ("home", "tasks", "users", "teachers", "settings", "data_security", "mail", "security"):
+        # « Intégration » enregistre désormais les sites autorisés ; « Réglages » ramène un ancien envoi à la liste.
+        for name in ("home", "tasks", "users", "teachers", "data_security", "mail", "security"):
             with self.subTest(page=name):
                 self.assertEqual(self.client.post(url(name)).status_code, 405)
         mail = make_mail()
