@@ -106,7 +106,7 @@ immédiats.
 | Exiger la confirmation par e-mail des réservations en ligne (Réservation et rappels) | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
 | Délai de confirmation (minutes) (Réservation et rappels) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
 | Créneaux prioritaires : délai de remplacement proposé (heures) (Réservation et rappels) | 48 (de 1 à 720 ; vide = 48) | Valeur proposée dans le formulaire des **créneaux prioritaires** : un élève prioritaire peut prendre la place d'un élève qui a répondu « Non » jusqu'à ce nombre d'heures avant le rendez-vous. Le professeur ou le gestionnaire la règle pour chaque ajout (ou choisit « Pas de remplacement ») ; la changer ici ne modifie pas les créneaux prioritaires déjà enregistrés. |
-| Sites autorisés à intégrer la réservation (Intégration) | Voir §6 | Une adresse par ligne, en https. |
+| Sites autorisés à afficher la réservation (Intégration) | Voir §6 | Une adresse par ligne, en https. |
 | Abonnement d'agenda, invitations, nom de l'élève (Lien avec Outlook) | Voir §6 bis | Tout est décoché au départ. |
 | Déclaration d'accessibilité | État « non conforme » tant qu'aucun audit n'a été fait | Après un audit : choisissez l'état qu'il donne, la date, collez les résultats (taux, contenus non accessibles, dérogations) et les adresses du schéma pluriannuel et du plan d'action de la collectivité. La page « Accessibilité » et la mention « Accessibilité : … » du pied de page suivent aussitôt. |
 | Conservation des données personnelles (mois) (Conservation des données) | 12 | **À valider avec le délégué à la protection des données.** Passé ce délai, noms, e-mails et téléphones sont effacés ; les statistiques anonymes restent. |
@@ -973,7 +973,7 @@ note chaque ajout, modification et suppression (heures et blocage, jamais le tit
 Administration → **Réglages** → **Intégration** (une seule page : les sites autorisés et le code à coller). La
 réservation fonctionne en page autonome (un simple lien suffit) ou **dans une page de votre site**.
 
-1. **Autoriser le site de la ville** : dans « Sites autorisés à intégrer la réservation », ajoutez l'adresse du site
+1. **Autoriser le site de la ville** : dans « Sites autorisés à afficher la réservation », ajoutez l'adresse du site
    qui affichera la réservation, **une adresse par ligne**, en https, sans chemin ni joker : `https://www.exemple.fr`.
    Cliquez sur **« Enregistrer »**.
 2. **Coller le code dans la page du site** : cliquez sur **« Copier le code »**.
