@@ -172,7 +172,8 @@ def agenda(request):
         closures = []
     personal_rows = [personal_row(slot, snapshot, show_teacher=several) for slot in personal_slots]
     # Hauteur des heures : celle de l'agent, ou « Très grande » pour une semaine de rendez-vous courts s'il a gardé
-    # « Normale » (staff.affichage.AgendaLook.week_scale).
+    # « Normale » (staff.affichage.AgendaLook.week_scale). Toujours un nom de SCALES : « Normale, sans agrandissement »
+    # (« fixe ») y est déjà traduite en « normal ».
     scale = look.week_scale(rows + free_slots + personal_rows)
     pixels_per_minute = SCALES[scale]
     grid = build_week(
