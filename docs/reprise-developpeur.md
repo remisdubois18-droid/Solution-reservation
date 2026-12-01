@@ -1018,6 +1018,42 @@ internes ». En plus :
   `docs/maquette/captures-0.7.0-rc1/` (avec son `README.md`). Tout `docs/maquette/` reste hors de l'archive
   d'installation (`EXCLUDE` de `scripts/build_release.sh`).
 
+### Version 0.7.0-rc2 : ce qui change pour un développeur
+
+Deuxième version candidate pour la recette interne de la DSI. Les changements de code sont décrits dans les sections
+déjà citées : « Durées différentes selon les heures, page « Disponibilités » », « Menu « Ajouter ou modifier » de
+l'agenda », « Lien avec Outlook : retiré », « Professeurs, Comptes et E-mails de l'administration » et, pour les
+réglages par sujet, `administration/views_settings.py` (en-tête). En plus :
+
+- **Ordre des versions** : 0.6.2 < 0.7.0-rc1 < 0.7.0-rc2 < 0.7.0 (`version_older_than`, `scripts/lib/common.sh`).
+  `upgrade.sh` passe de la rc1 à la rc2, puis de la rc2 à la 0.7.0, sans demander « version plus ANCIENNE » (il le
+  demande dans l'autre sens) ; `rollback.sh` ne compare pas les versions : il revient à la précédente, ou à celle
+  qu'on lui donne, en annulant les migrations qu'elle ne connaît pas. Tests : `scripts/tests/test_versions.sh` (cas
+  rc2) et `scripts/tests/test_retour_et_mise_a_jour.sh`, partie 9 (rc1 → rc2 → 0.7.0 sur de fausses versions
+  installées, puis retour rc2 → rc1 qui ramène `core` à `0025` et donne `upgrade.sh` pour revenir).
+- **Migrations** : `core.0026_durees_par_plage` (colonne `duration` et ses contraintes, réversible ; le retour arrière
+  supprime la colonne, donc les durées propres) et `core.0027_noms_retenus` (libellés seulement, `sqlmigrate` n'écrit
+  que « no-op »). Aucune pour le retrait d'Outlook (colonnes et table gardées, inutilisées).
+- **Export complet** : `FORMAT_VERSION = 2` (`reports/fulldump.py`) ; les en-têtes de chaque fichier CSV sont figés
+  par `reports/tests/test_export_en_tetes.py` : tout renommage passe par une nouvelle version, annoncée dans
+  `reports/EXPORT.md`.
+- **Garde-fous des noms retenus** : `core/tests/test_noms_retenus.py` (gabarits, chaînes Python affichées, scripts) et
+  `core/tests/test_guides_a_jour.py` (guides des agents et de la DSI, ancres des liens, section de retour arrière).
+- **Tests depuis le dépôt principal** : `accounts.tests.test_oidc_protocol` (test de confinement) parcourt tout le
+  dépôt ; une copie de travail laissée dans `.claude/worktrees/` le fait échouer. Retirez-les (`git worktree remove`)
+  avant de lancer la suite.
+- **État de la branche** `claude/rc-0.7.0-audit-2026-11-27` : la 0.7.0-rc1 s'arrête à `da63729` ; la 0.7.0-rc2 est
+  `da63729..HEAD` : deux fusions (durées et agenda ; administration), les noms retenus, les corrections de la relecture
+  (trois fusions), le retrait d'Outlook, puis la livraison (version, journal, captures, aperçu).
+- **Aperçu** : `docs/maquette/Rendevo-0.7.0-rc2-apercu.html` (les précédents sont gardés) n'est pas une maquette
+  cliquable : c'est une page qui présente les nouveautés avec des captures de l'application réelle (site de
+  démonstration, données fictives), intégrées en WebP, et ce qu'il faut essayer. Il ne montre plus le lien avec
+  Outlook. Captures d'origine, en PNG : `docs/maquette/captures-0.7.0-rc2/` (avec son `README.md`). Les maquettes
+  cliquables des versions précédentes simulent l'ancienne administration et le lien avec Outlook : ne pas s'y fier
+  pour la 0.7.0-rc2.
+- Django 5.2.20, annoncée pour le 2 décembre 2026, n'est pas dans cette version (Django 5.2.19) : prévoir la version
+  corrective (`docs/exploitation/mise-a-jour.md`, §8).
+
 ### Lien avec Outlook : retiré (version 0.7.0-rc2)
 
 Le lien avec Outlook des versions 0.6.0 à 0.7.0-rc1 (abonnement d'agenda `/calendrier/<jeton>.ics` et invitation

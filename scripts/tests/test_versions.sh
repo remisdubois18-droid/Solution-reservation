@@ -5,7 +5,8 @@
 #
 # Garantie vérifiée : l'ordre suit SemVer. Une version candidate passe avant la version finale
 # (0.7.0-rc1 < 0.7.0) ; ce qui suit « + » (version modifiée par la collectivité) ne compte pas ; deux versions
-# candidates se rangent par leur numéro (rc2 < rc10). « sort -V » seul rangeait 0.7.0-rc1 après 0.7.0.
+# candidates se rangent par leur numéro (rc2 < rc10) : la suite 0.7.0-rc1 → 0.7.0-rc2 → 0.7.0 ne pose aucune question.
+# « sort -V » seul rangeait 0.7.0-rc1 après 0.7.0.
 #
 # Prérequis : bash, coreutils. Ni root, ni réseau, ni base.
 # Usage :  scripts/tests/test_versions.sh
@@ -29,6 +30,8 @@ done <<'EOF'
 0.6.2 0.7.0-rc1
 0.7.0-rc1 0.7.0
 0.7.0-rc1 0.7.0-rc2
+0.7.0-rc2 0.7.0
+0.6.2 0.7.0-rc2
 0.7.0-rc2 0.7.0-rc10
 0.7.0 0.7.1
 0.7.0-rc1 0.7.1
@@ -42,6 +45,7 @@ while read -r a b; do
     older "$a" "$b" && fail "$a ne devrait pas passer avant $b" || ok "$a pas avant $b"
 done <<'EOF'
 0.7.0 0.7.0-rc1
+0.7.0 0.7.0-rc2
 0.7.0-rc2 0.7.0-rc1
 0.7.0-rc10 0.7.0-rc2
 0.7.0-rc1 0.6.2

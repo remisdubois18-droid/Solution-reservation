@@ -28,11 +28,11 @@ dossier le signale, pour qu'il soit supprimé (il contient des données personne
 
 Exporté : paramètres du service, professeurs, liste des instruments (avec la colonne « retiré de la liste »), ancienne
 liste des classes (la classe n'est plus demandée ; colonne « Classe (n'est plus demandée) » des rendez-vous), comptes des agents (nom, e-mail,
-rôle, habilitations, périmètre, mode de connexion), horaires hebdomadaires, ouvertures et fermetures, **rendez-vous
-avec noms des élèves et coordonnées**, historique des rendez-vous, rapports enregistrés, créneaux personnels de
-l'agenda (titre, note, horaires, blocage des réservations ; vus seulement des agents, jamais des familles),
+rôle, droits, agendas confiés, mode de connexion), horaires habituels, créneaux ponctuels ou prioritaires et
+fermetures, **rendez-vous avec noms des élèves et coordonnées**, historique des rendez-vous, rapports enregistrés,
+créneaux personnels de l'agenda (titre, note, horaires, blocage des réservations ; vus seulement des agents, jamais des familles),
 catégories de l'agenda (communes ou propres à un professeur, avec leur couleur), catégorie, couleur propre et série
-de chaque rendez-vous, créneau personnel, ouverture et fermeture. La liste des abonnements d'agenda pour Outlook est
+de chaque rendez-vous, créneau personnel, créneau ponctuel ou prioritaire et fermeture. La liste des abonnements d'agenda pour Outlook est
 toujours vide : le lien avec Outlook est retiré (voir « Évolution du format »).
 
 **Jamais exporté** : mots de passe (même hachés), secrets de double authentification, compteurs de verrouillage,
@@ -93,7 +93,7 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
 | `bookings[].source` | `public` (réservation en ligne), `staff` (saisie par un agent) |
 | `booking_events[].actor_type` | `family`, `staff`, `system` |
 | `booking_events[].action` | `created`, `updated`, `moved`, `cancelled`, `attendance`, `link_revoked`, `link_sent`, `anonymized`, `confirmed` (confirmation par la famille), `expired` (annulation faute de confirmation), `confirm_sent` (nouvel envoi de la demande de confirmation) |
-| `availability_exceptions[].kind` | `open` (ouverture ponctuelle), `closed` (fermeture) |
+| `availability_exceptions[].kind` | `open` (créneaux ponctuels ou prioritaires), `closed` (fermeture) |
 | `weekly_availabilities[].weekday` | 0 = lundi … 6 = dimanche |
 | `personal_slots[].blocks_bookings` | `true` : ces heures ne sont pas proposées aux familles ; `false` : simple note dans l'agenda |
 | `personal_slots[].created_by_id`, `created_by_name` | compte de l'agent qui a ajouté le créneau ; s'il a été supprimé depuis, identifiant vide et nom gardé |

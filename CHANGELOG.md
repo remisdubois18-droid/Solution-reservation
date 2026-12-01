@@ -14,6 +14,187 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc2] - 2026-12-01
+
+> **Deuxième version candidate pour la recette interne de la DSI** : elle réalise les choix du conservatoire pour
+> l'agenda, les disponibilités des professeurs et l'administration, avec des rendez-vous de durées différentes selon
+> les heures. Un seul nom par fonction, partout. Le lien avec Outlook est retiré. **Deux migrations réversibles**
+> (le retour arrière fait perdre les durées propres : voir « Mise à jour »). Elle n'est pas destinée à la production
+> tant que la recette n'est pas terminée.
+
+### Ajouté
+
+- **Agents — menu « Ajouter ou modifier »** dans la barre de l'agenda, à côté de « Nouveau rendez-vous ». Deux
+  groupes, chaque entrée avec une courte phrase d'aide :
+  - **Ajouter** : Un rendez-vous · Des créneaux ponctuels · Des créneaux prioritaires · Une fermeture · Un créneau
+    personnel · Des horaires habituels ;
+  - **Modifier** : Les horaires habituels · Les créneaux ponctuels et prioritaires · Les fermetures (rouvrir) · La
+    durée des rendez-vous · Les catégories de l'agenda.
+
+  Chaque entrée mène au formulaire, ou à la bonne partie de la page Disponibilités du professeur affiché ; sans
+  professeur choisi, une page « Pour quel professeur ? » vient d'abord. Une entrée n'est écrite que pour qui a le droit
+  de s'en servir (jamais pour un lecteur) et la page visée revérifie tout. Sans script, ce sont des liens ordinaires ;
+  avec, un bouton à menu au clavier (Entrée, Espace, flèches, Début, Fin, Échap) et au doigt, qui ne sort pas de
+  l'écran d'une tablette.
+- **Agents — durées différentes selon les heures** (demande du conservatoire : rendez-vous de 30 minutes en général,
+  mais le mardi de 9:00 à 12:00 des créneaux de 15 minutes, puis de 14:00 à 16:00 des créneaux d'une heure) :
+  - chaque horaire habituel et chaque ajout de créneaux ponctuels ou prioritaires a sa « Durée d'un rendez-vous » :
+    « Durée habituelle du professeur (30 minutes) » ou « Autre durée : [__] minutes » (5 à 240) ;
+  - les heures d'un même jour sont découpées par blocs de même durée ; deux durées différentes ne s'enregistrent
+    jamais sur les mêmes heures : le formulaire dit quelles heures ont déjà une autre durée, propose la durée en place
+    quand il n'y en a qu'une, et nomme les dates concernées d'une série ;
+  - un rendez-vous pris sur un créneau dure la durée de ce créneau (familles, agents, « Nouveau rendez-vous » depuis
+    une heure de l'agenda) ; le glisser-déposer et l'étirement dans l'agenda ne changent pas ;
+  - des horaires habituels ajoutés par-dessus des créneaux d'une autre durée sont signalés (message, page
+    Disponibilités, fenêtre de l'agenda) avec ce que voient les familles et quoi faire ;
+  - le rapport « Remplissage » et les créneaux libres suivent ce découpage ; la démonstration (`seed_demo`) reprend
+    l'exemple du conservatoire avec la professeure fictive Inès Lambert.
+- **Familles — la durée de chaque créneau** : quand elle change dans la journée, chaque horaire la dit (« 09:15 –
+  09:30 · 15 min », « 14:00 – 15:00 · 1 h ») et le haut de la liste résume « 15 min ou 1 h » ; le formulaire redit la
+  durée du créneau choisi (« Durée : 1 heure »). Les lecteurs d'écran l'entendent une seule fois, en toutes lettres.
+- **Administrateurs — onglets « À traiter » et « Que voulez-vous faire ? »** (sept onglets : À traiter · Que
+  voulez-vous faire ? · Professeurs · Comptes · E-mails · Réglages · Données et sécurité) :
+  - **À traiter** (l'adresse de l'administration y mène) : seulement ce qui demande une action, chaque ligne avec son
+    bouton : e-mails en échec ou en attente depuis plus de 15 minutes, comptes bloqués (« Débloquer »), invitations
+    dont le lien n'est plus valable (« Renvoyer l'invitation »), professeurs proposés aux familles sans aucun horaire,
+    contact du conservatoire manquant, adresses de notification hors des domaines autorisés. Un nombre sur l'onglet ;
+    sinon « Rien à traiter pour le moment. » ;
+  - **Que voulez-vous faire ?** : des tâches écrites avec des verbes, en quatre groupes (Professeurs et créneaux,
+    Comptes des agents, Familles et e-mails, Site et réglages). Les tâches sur un professeur passent par « Pour quel
+    professeur ? ».
+- **Administrateurs — « Changer l'ordre »** des professeurs et des instruments : une page avec « Monter » et
+  « Descendre » (le champ « Ordre d'affichage » quitte les fiches).
+- **Administrateurs — « Données et sécurité »** : Demandes des familles, Adresses bloquées, Journal des consultations,
+  Journal de sécurité, Conservation des données, Informations aux familles, Sécurité des connexions, et un lien vers
+  l'export complet. « Demandes des familles » est visible de tout administrateur ; sans le droit « Toutes les
+  coordonnées », la page dit à qui s'adresser (le refus reste vérifié par le serveur).
+
+### Modifié
+
+- **Un seul nom par fonction**, sur les écrans, dans les messages, les titres d'onglet du navigateur, les e-mails aux
+  agents, le journal de sécurité, les commandes d'exploitation et les guides : « Horaires habituels », « Créneaux
+  ponctuels », « Créneaux prioritaires », « Fermer une période » et « Rouvrir », « Disponibilités », « agenda »
+  (« planning » disparaît), « Nouveau rendez-vous », « Catégorie, couleur et rappel », « Retirer de la réservation »,
+  « Retirer du formulaire », « Comptes », « Créer un compte », « Désactiver le compte », « Réinitialiser la double
+  authentification », « Réinitialiser le mot de passe », « Renvoyer l'invitation », « Débloquer », « Tous les agendas
+  · Ces agendas seulement », « Aucune coordonnée · Coordonnées de ses rendez-vous · Toutes les coordonnées » (le mot
+  « habilitation » disparaît), états d'un e-mail « En attente · Envoyé · En échec · Annulé », « Réglages » (plus
+  « Paramètres »), « Adresses bloquées » (plus « Liste de blocage »), « Intégration », « Demandes des familles »,
+  « délégué à la protection des données », « E-mails », « Catégories de l'agenda ».
+- **Agenda** : « Plus d'actions » ne garde que Imprimer la liste, Afficher / Masquer les annulations, Actualiser et
+  Personnaliser mon agenda. La fenêtre « Que voulez-vous faire ? » donne la durée des rendez-vous à l'heure choisie et
+  propose « Changer les horaires habituels du mardi » (le jour cliqué). La liste repliée s'appelle « Créneaux
+  ponctuels, prioritaires et fermetures de la semaine ». Une semaine qui compte des rendez-vous ou des créneaux de
+  moins de 25 minutes est dessinée plus haute avec la hauteur « Normale » (un choix « Grande » ou « Très grande »
+  reste respecté).
+- **Page Disponibilités** : en haut, Ajouter des horaires habituels · Ajouter des créneaux ponctuels · Ajouter des
+  créneaux prioritaires · Fermer une période ; puis Durée d'un rendez-vous (« 30 minutes · Changer », la durée
+  habituelle se règle à ce seul endroit), Horaires habituels, Créneaux ponctuels, Créneaux prioritaires, Fermetures
+  (« Rouvrir ») et Aperçu (replié). Chaque ligne dit la durée de ses rendez-vous.
+- **Déplacer un rendez-vous** (famille par son lien personnel, ou agent par la page « Déplacer ») : le rendez-vous
+  prend le créneau choisi tel qu'il est proposé, début et fin ; sa durée peut donc changer, et le récapitulatif le
+  dit (« 15 minutes (au lieu de 30 minutes) »).
+- **Réglages : une page courte par sujet**, chacune avec son « Enregistrer » : Formulaire de réservation (ce que
+  remplissent les familles : la liste des instruments, « Retirer du formulaire », « Supprimer cet instrument »,
+  « Changer l'ordre »), Réservation et rappels, Établissement et contact, Intégration (le code à coller et les sites
+  autorisés sur une seule page), Déclaration d'accessibilité. Conservation des données, Informations aux familles et
+  Sécurité des connexions sont dans « Données et sécurité ». Chaque réglage a une phrase qui dit quoi faire, le reste
+  derrière « En savoir plus ». Enregistrer un sujet ne touche à aucun autre réglage. En quittant une page modifiée
+  sans enregistrer, la page prévient. Bornes, valeurs par défaut, contrôles et journal de sécurité sont inchangés.
+- **Professeurs** et **Comptes** : une action principale par ligne (« Ouvrir la fiche ») et un menu « Autres actions »
+  (qui marche sans script ; Échap ou un appui à côté le referme). « Retirer de la réservation » se défait d'un clic
+  (« Remettre dans la réservation »), sans confirmation. La fiche d'un professeur commence par « Disponibilités » et
+  dit sa « Durée habituelle » avec « Changer », et les horaires qui ont leur propre durée. La fiche d'un compte se lit
+  dans l'ordre État du compte → Que faire pour ce compte ? → Identité et droits → Supprimer ; la recherche des comptes
+  reste.
+- **E-mails** : la page s'ouvre sur « À traiter » (en échec, en retard) ; « Renvoyer » et « Annuler l'envoi »
+  restent.
+- **Export complet** : `format_version` passe à 2 ; sept en-têtes de colonnes CSV prennent les noms de l'application ;
+  colonne « Durée d'un rendez-vous » ajoutée (détail sous « Mise à jour »).
+- **Espace agents entre 801 et 1000 px de large** : les rubriques passent en bande au-dessus du contenu (comme sous
+  800 px) et le nom de l'agent n'est plus que dans « Mon compte » : plus de défilement de côté, barre de l'agenda sur
+  deux lignes.
+
+### Corrigé
+
+Corrections de la relecture de cette version candidate, avant sa livraison :
+
+- **Durées** : l'avis au professeur qui perd un rendez-vous déplacé vers un collègue donne la durée de l'ancien
+  horaire ; le formulaire des créneaux ne proposait pas toujours la même durée d'un envoi à l'autre, et l'étendait
+  sans le dire à toute une série ; « Ajouter des créneaux… » depuis une heure de l'agenda arrive avec la durée de
+  cette heure-là ; un conflit de durées dit ce que voient vraiment les familles et quoi faire (page, message après
+  l'enregistrement, fenêtre de l'agenda).
+- **Double envoi** : un second envoi de « Ajouter des créneaux ponctuels » n'enregistre pas les mêmes créneaux deux
+  fois ; « Retirer du formulaire » envoyé deux fois ne remet plus l'instrument ; « Retirer de la réservation » envoyé
+  deux fois n'écrit plus deux retraits au journal de sécurité.
+- **Familles** : la durée d'un créneau est lue une seule fois par les lecteurs d'écran et écrite de la même façon
+  d'une page à l'autre (« 1 h », « 1 heure », plus « 60 min »).
+- **Administration** : le champ qui a le focus n'est plus caché sous la barre « Enregistrer » ; liens de « Que
+  voulez-vous faire ? » de 44 px de haut ; liens soulignés dans les fiches ; le message après « Retirer… » ou
+  « Remettre… » reste à l'écran ; messages sans accord au masculin pour un professeur ; « Autre durée : [__]
+  minutes » sur une ligne.
+- **Agenda sur tablette** : une semaine de rendez-vous de 15 minutes se lit en portrait (cases de 60 px).
+- **Textes** : la commande d'envoi des e-mails, les messages des comptes (invitation, « bloquée », « Débloquer ») et
+  le journal de sécurité (« Sites autorisés à afficher la réservation », « Créneaux prioritaires n° ») disent les
+  mêmes mots que les pages ; espaces insécables dans les textes ajoutés par cette version.
+- **Scénarios de bout en bout** : `e2e/rappels.cjs` libère l'heure de son rendez-vous d'essai au lieu de s'arrêter
+  sur une erreur.
+
+### Supprimé
+
+- **Le lien avec Outlook**, à la demande du conservatoire (ce n'est pas un besoin exprimé aujourd'hui) : l'abonnement
+  d'agenda (`/calendrier/<jeton>.ics`) et les invitations jointes aux e-mails des professeurs. Disparaissent : le sujet
+  « Lien avec Outlook » des Réglages, la page « Lien avec Outlook » du menu « Mon compte » et ses pages de
+  confirmation, « Aide Outlook pas à pas », la partie Outlook de la fiche d'un professeur, la tâche « Régler le lien
+  avec Outlook », l'e-mail court « Pour votre agenda Outlook… » et les phrases sur l'invitation jointe. Les e-mails
+  aux professeurs sont en texte seul.
+  - Les anciennes adresses d'abonnement répondent « introuvable » (404), la même chose pour tout jeton : un calendrier
+    déjà ajouté dans Outlook ne se met plus à jour, le professeur peut le supprimer. Les anciennes pages de l'espace
+    agents et de l'administration ramènent à l'agenda, aux Réglages ou à la fiche du professeur, sans rien écrire.
+  - Un e-mail à un professeur mis en file avant la mise à jour part sans son invitation ; l'e-mail court « Pour votre
+    agenda Outlook… » encore en file est annulé (« Annulé » sur la page « E-mails »).
+  - Les données restent en base, inutilisées : trois réglages (`outlook_feed_enabled`, `outlook_invitations_enabled`,
+    `outlook_student_names`), la colonne `calendar_text` des e-mails et la table `core_calendarfeed`. Une version
+    suivante les retirera (migration annoncée dans ses notes). Les anciens événements du journal de sécurité restent
+    lisibles.
+
+### Mise à jour
+
+- **Deux migrations, réversibles**, appliquées par `deploy/upgrade.sh` comme les autres :
+  - `core.0026_durees_par_plage` ajoute une colonne facultative `duration` (5 à 240 minutes, contrôlée aussi par la
+    base) aux horaires habituels et aux créneaux ponctuels ou prioritaires ; vide pour toutes les lignes existantes,
+    elle ne change rien tant qu'un agent ne choisit pas « Autre durée » ;
+  - `core.0027_noms_retenus` ne change que des libellés (aucune requête SQL).
+- **Retour arrière vers la 0.7.0-rc1** (`deploy/rollback.sh`, qui annule `0027` puis `0026`) : la **durée propre de
+  chaque horaire habituel et de chaque ajout de créneaux est perdue** ; tous reprennent la durée habituelle de leur
+  professeur, et une nouvelle mise à jour vers la 0.7.0-rc2 ne la rend pas. Les rendez-vous déjà pris gardent leurs
+  heures. **Notez ces durées avant le retour** avec un export complet (colonne « Durée d'un rendez-vous » de
+  `horaires-hebdomadaires.csv` et `ouvertures-et-fermetures.csv`) : `docs/exploitation/mise-a-jour.md`, « Version
+  0.7.0-rc2 ». Pour Outlook, le retour n'a rien de plus à faire : le lien y revient tel qu'il était.
+- **Aucune migration pour le retrait d'Outlook**, aucune nouvelle variable, aucune unité systemd. **Fichiers nginx
+  inchangés, à garder tels quels** : l'emplacement `^/calendrier/` et le masquage `cal_debut` du journal d'accès
+  restent utiles (un retour à la 0.7.0-rc1 rendrait les anciens jetons valables). Les adresses des pages ne changent
+  pas (favoris, guides, liens des e-mails aux agents).
+- **Export complet** (`reports/EXPORT.md`) : **`format_version` passe à 2**. Sept en-têtes de colonnes CSV sont
+  renommés — `professeurs.csv` : « Durée par défaut (minutes) » → « Durée habituelle d'un rendez-vous (minutes) »,
+  « Proposé au public » → « Proposé aux familles », « Ordre d'affichage » → « Ordre dans la liste » ;
+  `comptes-agents.csv` : « Périmètre : tous les professeurs » → « Tous les agendas », « Accès aux coordonnées » →
+  « Droit de voir les coordonnées (none = aucune, own = de ses rendez-vous, all = toutes) », « Périmètre
+  (professeurs) » → « Agendas choisis (professeurs) » ; `ouvertures-et-fermetures.csv` : « Type (open = ouverture,
+  closed = fermeture) » → « Type (open = créneaux ponctuels ou prioritaires, closed = fermeture) ». Colonne « Durée
+  d'un rendez-vous (minutes ; vide = durée habituelle du professeur) » ajoutée à la fin de
+  `horaires-hebdomadaires.csv` et `ouvertures-et-fermetures.csv` (clé JSON `duration`). Clés JSON, noms de fichiers
+  et ordre des colonnes existantes inchangés. Lien avec Outlook : `abonnements-outlook.csv` (liste `calendar_feeds`)
+  toujours vide et les trois réglages `outlook_*` toujours à « non » (`false`), sans changer de version. **Tout outil
+  qui repère les colonnes de ces trois fichiers par leur en-tête, ou qui exige `format_version` 1, doit être
+  adapté** ; un outil qui les lit par leur position n'a rien à changer.
+- **Après la mise à jour** : ouvrir l'onglet « À traiter » de l'administration (contact du conservatoire manquant,
+  professeurs sans horaire, e-mails en échec…) ; prévenir les professeurs qui avaient ajouté leur agenda dans Outlook
+  qu'ils peuvent le supprimer ; lancer `sudo resco-manage check --deploy --database default` (seuls `security.W005` et
+  `security.W021` sont attendus, plus `resco.W201` sans contact du conservatoire et `resco.W202` sans domaine choisi
+  pour les notifications des professeurs). Django 5.2.20, annoncée pour le 2 décembre 2026, n'est pas encore dans
+  cette version (Django 5.2.19).
+
 ## [0.7.0-rc1] - 2026-11-27
 
 > **Version candidate pour la recette interne de la DSI**, après l'audit de l'interface, de l'ergonomie et de la
