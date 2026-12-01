@@ -370,7 +370,7 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
     de ce moment ;
   - **« Ajouter un créneau personnel »** à cette heure (une heure proposée ; depuis un créneau libre, il finit avec
     ce créneau, et jamais après le début du rendez-vous suivant) ;
-  - **« Changer les horaires habituels du mardi »** (le jour cliqué) : la page **Disponibilités**, à vos horaires
+  - **« Modifier les horaires habituels du mardi »** (le jour cliqué) : la page **Disponibilités**, à vos horaires
     habituels de ce jour-là.
   La fenêtre dit aussi les horaires de ce moment et la durée de leurs rendez-vous, par exemple « Horaires habituels :
   chaque mardi, de 09:00 à 12:00, rendez-vous de 15 minutes ». Chaque action ouvre la page habituelle, déjà remplie,
@@ -392,7 +392,7 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
 - **Un rendez-vous** : cliquez dessus pour **Modifier**, **Déplacer** ou **Annuler** (voir plus bas). **Un créneau
   personnel** : cliquez dessus pour **Modifier** ou **Supprimer**.
 - Les **horaires habituels** (chaque semaine) se modifient sur la page **Disponibilités** : **« Ajouter ou
-  modifier »** → **« Les horaires habituels »**, ou **« Changer les horaires habituels du … »** dans la fenêtre.
+  modifier »** → **« Les horaires habituels »**, ou **« Modifier les horaires habituels du … »** dans la fenêtre.
 - La liste **« Créneaux ponctuels, prioritaires et fermetures de la semaine »**, au-dessus de la grille, permet aussi
   de modifier ou supprimer des créneaux ponctuels ou prioritaires, et de rouvrir une fermeture. Elle est repliée : son
   titre dit ce qu'elle contient (« 2 périodes de créneaux prioritaires, 1 fermeture ») ; touchez-le pour la déplier.

@@ -1294,13 +1294,13 @@ def weekly_link(teacher, day=None):
 
 
 def _weekly_action(result, teacher, day):
-    """« Changer les horaires habituels du mardi » (le jour cliqué) : ses horaires habituels, sur la page
+    """« Modifier les horaires habituels du mardi » (le jour cliqué) : ses horaires habituels, sur la page
     Disponibilités. Proposé même pour un moment passé : ces horaires valent pour les semaines à venir."""
     name = timeutils.WEEKDAY_NAMES[day.weekday()].lower()
     result.actions.append(
         ActionLink(
             "horaires",
-            f"Changer les horaires habituels du {name}",
+            f"Modifier les horaires habituels du {name}",
             weekly_link(teacher, day),
             f"Les créneaux qui reviennent chaque {name}, et la durée de leurs rendez-vous, sur la page Disponibilités.",
             "clock",

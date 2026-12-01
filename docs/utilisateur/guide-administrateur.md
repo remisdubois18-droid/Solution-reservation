@@ -262,7 +262,7 @@ réunit l'ajout d'un rendez-vous, de créneaux ponctuels ou prioritaires, d'une 
 d'horaires habituels, et la modification des horaires habituels, des créneaux, des fermetures, de la durée des
 rendez-vous et des catégories ; un clic sur une heure, un créneau libre ou des heures fermées ouvre « Que voulez-vous
 faire ? » (nouveau rendez-vous, fermer ou rouvrir, ajouter des créneaux ponctuels ou prioritaires, créneau personnel,
-« Changer les horaires habituels du mardi ») ; voir le [guide du professeur, §3](guide-professeur.md#3-lagenda). L'affichage de l'agenda (couleurs,
+« Modifier les horaires habituels du mardi ») ; voir le [guide du professeur, §3](guide-professeur.md#3-lagenda). L'affichage de l'agenda (couleurs,
 contenu des cases, heures et jours) se règle **par chaque agent pour lui-même** (« Personnaliser mon agenda ») : il
 n'y a aucun réglage commun à faire pour vos collègues.
 

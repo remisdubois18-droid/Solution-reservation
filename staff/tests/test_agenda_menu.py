@@ -9,7 +9,7 @@ d'aide. Professeur : celui de l'agenda affiché ; plusieurs agendas et aucun cho
 puis la page visée. Chaque entrée n'est écrite que pour qui a le droit ; la page visée revérifie tout (inchangé).
 
 Ici : adresses exactes de chaque entrée (jour, retour à l'agenda, ancres de la page Disponibilités), parcours par
-« Pour quel professeur ? » jusqu'à la bonne page, droits de chaque rôle et refus côté serveur, entrée « Changer les
+« Pour quel professeur ? » jusqu'à la bonne page, droits de chaque rôle et refus côté serveur, entrée « Modifier les
 horaires habituels du mardi » de la fenêtre et son ancre, noms retenus dans la fenêtre et les pages liées, script et
 feuille de style du menu. Le comportement dans Chromium (clavier, souris, doigt, écran) est vérifié à la main et par
 e2e/agenda-tablette.cjs pour « Plus d'actions ».
@@ -344,12 +344,15 @@ class FenetreQueVoulezVousFaireTests(StaffTestCase):
     def labels(self, response):
         return [action.label for action in response.context["content"].actions]
 
-    def test_changer_les_horaires_habituels_du_jour_clique(self):
+    def test_modifier_les_horaires_habituels_du_jour_clique(self):
+        # Même verbe que la page où l'action mène (« Modifier les horaires habituels ») : plus de « Changer les
+        # horaires habituels du … » (choix du propriétaire du 1er décembre 2026).
         for offset, name in ((1, "mardi"), (2, "mercredi"), (6, "dimanche")):
             with self.subTest(jour=name):
                 response = self.actions(FAR_MONDAY + dt.timedelta(days=offset), heure="10:00")
-                label = f"Changer les horaires habituels du {name}"
+                label = f"Modifier les horaires habituels du {name}"
                 self.assertIn(label, self.labels(response))
+                self.assertNotContains(response, "Changer les horaires habituels")
                 action = next(item for item in response.context["content"].actions if item.label == label)
                 self.assertEqual(
                     split(action.url), (reverse("administration:availability"), {"prof": str(self.alice.pk)},
@@ -379,7 +382,7 @@ class FenetreQueVoulezVousFaireTests(StaffTestCase):
             "Ajouter des créneaux ponctuels à partir de 19:00",
             "Ajouter des créneaux prioritaires à partir de 19:00",
             "Ajouter un créneau personnel à 19:00",
-            "Changer les horaires habituels du mardi",
+            "Modifier les horaires habituels du mardi",
         ):
             self.assertIn(label, labels)
         labels = self.labels(self.actions(self.TUESDAY, heure="20:00"))

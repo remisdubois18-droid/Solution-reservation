@@ -162,7 +162,7 @@ l'agenda directement ») : choisissez un professeur dans l'agenda pour voir ses 
 - Un clic sur une heure vide, un créneau libre ou des heures fermées ouvre **« Que voulez-vous faire ? »** : nouveau
   rendez-vous sur ce créneau (heure, professeur et durée déjà choisis), fermer ce créneau ou ce jour-là, rouvrir,
   ajouter des créneaux ponctuels ou prioritaires à partir de cette heure, modifier ou supprimer ceux de ce moment,
-  ajouter un créneau personnel, **« Changer les horaires habituels du mardi »** (le jour cliqué). En vue « Tous les
+  ajouter un créneau personnel, **« Modifier les horaires habituels du mardi »** (le jour cliqué). En vue « Tous les
   professeurs », la fenêtre vous demande d'abord le professeur.
 - Un lecteur ne voit aucune de ces commandes. Le **motif** d'une fermeture ou de créneaux ponctuels n'est montré
   qu'aux agents qui gèrent cet agenda : les lecteurs et les professeurs qui consultent un collègue lisent seulement

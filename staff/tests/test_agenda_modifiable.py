@@ -401,7 +401,7 @@ class ActionsPageTests(AgendaEditBase):
         content = response.context["content"]
         self.assertEqual(
             [action.label for action in content.actions],
-            [f"Changer les horaires habituels du {timeutils.WEEKDAY_NAMES[past.weekday()].lower()}"],
+            [f"Modifier les horaires habituels du {timeutils.WEEKDAY_NAMES[past.weekday()].lower()}"],
         )
         self.assertNotIn("<h4>Rendez-vous</h4>", page)
         self.assertNotIn("Ajouter des créneaux", page)
