@@ -1189,11 +1189,25 @@ def open_add(request, teacher_id):
             series_id=series.new_id() if len(ranges) > 1 else None,
             duration=form.chosen_duration(),
             now=now,
+            skip_existing=True,
         )
     except categories.CategoryError as error:
         form.add_error("category", error.message)
         return opening_form_page(request, teacher, form)
     items, notified = outcome.items, outcome.notified
+    noun = "créneaux prioritaires" if is_priority else "créneaux ponctuels"
+    if not items:
+        # Second envoi du même formulaire (double appui sur une tablette lente, retour arrière) ou créneaux déjà
+        # ajoutés : rien n'est enregistré une seconde fois, et l'agent le lit au lieu d'une erreur.
+        first = outcome.already[0]
+        others = len(outcome.already) - 1
+        more = f", et {plural(others, 'autre date', 'autres dates')}" if others else ""
+        messages.info(
+            request,
+            f"Ces {noun} sont déjà enregistrés ({period_in_sentence(*first)}{more}) : rien n'a été ajouté une "
+            "seconde fois.",
+        )
+        return redirect(agenda_return(request) or main_url(teacher.pk))
     item = items[0]
     # Rappel propre à l'agent qui ajoute l'ouverture (dans son navigateur, quand son agenda est ouvert).
     for each in items:
@@ -1222,6 +1236,13 @@ def open_add(request, teacher_id):
             request,
             f"Rien n'a été ajouté le {days}\u00a0: cette nuit-là, l'heure change et l'heure choisie n'existe pas ou "
             "existe deux fois. Ajoutez cette date à la main avec une autre heure si besoin.",
+        )
+    if outcome.already:
+        days = ", ".join(timeutils.format_day(timeutils.to_local(start).date()) for start, _end in outcome.already)
+        messages.info(
+            request,
+            f"Déjà enregistrés avec les mêmes heures et la même durée, ces {noun} n'ont pas été ajoutés une seconde "
+            f"fois le {days}.",
         )
     if notified:
         messages.info(

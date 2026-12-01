@@ -56,6 +56,8 @@ class Outcome:
     kept: int = 0
     skipped: list = field(default_factory=list)
     unchanged: list = field(default_factory=list)
+    # Plages déjà enregistrées à l'identique, pas ajoutées une seconde fois (create_openings, skip_existing).
+    already: list = field(default_factory=list)
 
     @property
     def item(self):
@@ -107,19 +109,48 @@ def kept_bookings(teacher_id, starts_at, ends_at, now):
     return sum(1 for booking in bookings_in_period(teacher_id, starts_at, ends_at) if booking.starts_at > now)
 
 
+def _identical(teacher, ranges, priority, duration):
+    """Plages de `ranges` déjà enregistrées à l'identique pour ce professeur : créneaux ponctuels (ou prioritaires,
+    selon `priority`) qui commencent et finissent aux mêmes instants, avec la même durée d'un rendez-vous (la durée
+    habituelle du professeur compte comme telle). Ensemble de (début, fin) en UTC."""
+    utc = series.utc
+    minutes = duration or teacher.default_duration
+    found = AvailabilityException.objects.filter(
+        teacher_id=teacher.pk, kind=Kind.OPEN, priority=priority, starts_at__in=[start for start, _end in ranges]
+    )
+    return {
+        (utc(item.starts_at), utc(item.ends_at))
+        for item in found
+        if (item.duration or teacher.default_duration) == minutes
+    }
+
+
 def create_openings(teacher_id, ranges, *, reason="", priority=False, priority_reason="", replace_hours=None,
-                    category_id=None, color="", user=None, series_id=None, duration=None, now=None):
+                    category_id=None, color="", user=None, series_id=None, duration=None, now=None,
+                    skip_existing=False):
     """Ajoute une ouverture (une plage) ou une ouverture répétée chaque semaine (plusieurs plages, même `series_id`).
 
     `duration` : durée d'un rendez-vous de ces créneaux (None : durée habituelle du professeur).
 
+    `skip_existing` (formulaire « Ajouter des créneaux ponctuels ») : une plage déjà enregistrée à l'identique (mêmes
+    heures, même sorte, même durée) n'est pas ajoutée une seconde fois ; elle est rendue dans Outcome.already. Un
+    second envoi du même formulaire (double appui sur une tablette lente, retour arrière) n'enregistre donc rien de
+    plus. Vérifié sous le verrou du professeur : deux envois simultanés passent l'un après l'autre.
+
     Rendez-vous « Non » déjà pris sur ces plages : ils redeviennent remplaçables, ou leur date limite change ; si elle
-    est repoussée, la famille est prévenue. Renvoie Outcome (éléments, familles prévenues).
+    est repoussée, la famille est prévenue. Renvoie Outcome (éléments, familles prévenues, plages déjà enregistrées).
     """
     now = now or timeutils.now()
     with transaction.atomic():
-        _lock_teachers({teacher_id})
+        (teacher,) = _lock_teachers({teacher_id})
         category = categories.category_for(category_id, teacher_id)
+        already = []
+        if skip_existing:
+            identical = _identical(teacher, ranges, priority, duration)
+            already = [(start, end) for start, end in ranges if (series.utc(start), series.utc(end)) in identical]
+            ranges = [(start, end) for start, end in ranges if (start, end) not in already]
+            if len(ranges) < 2:
+                series_id = None  # une seule date reste : pas de série
         before = current_deadlines(teacher_id, ranges, now)
         items = [
             AvailabilityException.objects.create(
@@ -139,8 +170,8 @@ def create_openings(teacher_id, ranges, *, reason="", priority=False, priority_r
             )
             for start, end in ranges
         ]
-        notified = notify_postponed_deadlines(before, current_deadlines(teacher_id, ranges, now))
-    return Outcome(items=items, notified=notified)
+        notified = notify_postponed_deadlines(before, current_deadlines(teacher_id, ranges, now)) if items else 0
+    return Outcome(items=items, notified=notified, already=already)
 
 
 def reschedule(item_id, *, starts_at, ends_at, teacher_id=None, now=None):
