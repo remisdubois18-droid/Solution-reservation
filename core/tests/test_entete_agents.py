@@ -1,9 +1,12 @@
-"""En-tête de l'espace agents entre 801 et 1000 px (tablette de 10,9 pouces en portrait, fenêtre étroite).
+"""En-tête et rubriques de l'espace agents entre 801 et 1000 px (tablette de 10,9 pouces en portrait, fenêtre
+étroite).
 
-Le menu de gauche réapparaît dès 801 px, mais l'en-tête (Réserver · nom de l'agent · Rappels · Mon compte · Se
+Le menu de gauche réapparaissait dès 801 px, mais l'en-tête (Réserver · nom de l'agent · Rappels · Mon compte · Se
 déconnecter) restait sur une ligne : la page défilait de côté (52 px à 820 px) et « Se déconnecter » sortait de
-l'écran. Le nom de l'agent, qui reste dans le menu « Mon compte », est masqué jusqu'à 1000 px. e2e/run.cjs vérifie
-dans Chromium qu'aucune page ne défile de côté à 820 et 900 px.
+l'écran ; la barre de l'agenda prenait quatre lignes de commandes. Jusqu'à 1000 px, le nom de l'agent (qui reste dans
+le menu « Mon compte ») est masqué et les rubriques passent en bande au-dessus du contenu, comme en 800 px.
+e2e/run.cjs vérifie dans Chromium qu'aucune page ne défile de côté à 820 et 900 px, et e2e/agenda-tablette.cjs que la
+barre de l'agenda tient sur deux lignes de commandes.
 """
 
 import re
@@ -16,13 +19,27 @@ from core.tests.factories import make_user
 from staff.tests.helpers import StaffTestCase
 
 
+def media_blocks():
+    """Blocs @media(max-width:Npx) de la feuille commune : [(N, contenu)]."""
+    with open(finders.find("resco/css/app.css"), encoding="utf-8") as handle:
+        css = handle.read()
+    return [(int(width), body) for width, body in re.findall(r"@media\(max-width:(\d+)px\) \{(.*?)\n\}", css, re.S)]
+
+
 class HeaderStylesheetTests(SimpleTestCase):
     def test_le_nom_de_l_agent_est_masque_jusqu_a_1000_px(self):
-        with open(finders.find("resco/css/app.css"), encoding="utf-8") as handle:
-            css = handle.read()
-        blocks = re.findall(r"@media\(max-width:(\d+)px\) \{(.*?)\n\}", css, flags=re.S)
-        hidden = [int(width) for width, body in blocks if re.search(r"\.header-user \{\s*display:none;\s*\}", body)]
+        hidden = [width for width, body in media_blocks() if re.search(r"\.header-user \{\s*display:none;\s*\}", body)]
         self.assertIn(1000, hidden)
+
+    def test_rubriques_en_bande_jusqu_a_1000_px(self):
+        # De 801 à 1000 px, le menu de gauche (155 px) laissait trop peu de place : la barre de l'agenda prenait quatre
+        # lignes de commandes (801 à 870 px) et la grille descendait d'une centaine de pixels. Les rubriques passent
+        # en bande au-dessus du contenu, comme en 800 px (e2e/agenda-tablette.cjs : deux lignes au plus à 820 et 900).
+        bands = [width for width, body in media_blocks() if re.search(r"\.management-layout \{\s*display:block;", body)]
+        self.assertIn(1000, bands)
+        body = dict(media_blocks())[1000]
+        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*overflow:auto;")
+        self.assertRegex(body, r"\.nav-note \{\s*display:none;")
 
 
 class HeaderNameInMenuTests(StaffTestCase):

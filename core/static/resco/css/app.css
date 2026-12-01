@@ -1851,9 +1851,31 @@ dialog::backdrop {
 }
 /* Tablette de 10,9 pouces en portrait (820 px), fenêtre étroite : l'en-tête des agents tient sur une ligne sans le nom
    de l'agent, qui reste dans le menu « Mon compte ». Sans cela, la page défilait de côté de 801 à 870 px (jusqu'à
-   940 px avec un nom long) et « Se déconnecter » sortait de l'écran. */
+   940 px avec un nom long) et « Se déconnecter » sortait de l'écran.
+   Les rubriques de l'espace agents passent en bande au-dessus du contenu, comme en 800 px : le contenu garde toute la
+   largeur, et la barre de l'agenda tient sur deux lignes de commandes (quatre lignes avant, de 801 à 870 px, et la
+   grille descendait d'une centaine de pixels). */
 @media(max-width:1000px) {
   .header-user {
+    display:none;
+  }
+  .management-layout {
+    display:block;
+  }
+  .side-nav {
+    display:flex;
+    overflow:auto;
+    gap:4px;
+    margin:0 0 24px;
+    padding:0 0 5px;
+    scrollbar-width:thin;
+  }
+  .side-nav button,
+.side-nav a {
+    padding:10px 12px;
+    flex-shrink:0;
+  }
+  .nav-note {
     display:none;
   }
 }
