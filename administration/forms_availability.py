@@ -113,12 +113,14 @@ def grid_warning(problem):
 def clash_sentence(clash, day_text=""):
     """« Ce jour-là, les rendez-vous de 14:00 à 16:00 durent 1 heure. » (heures déjà ouvertes avec une autre durée)
 
-    `clash` : core.services.availability.DurationClash. `day_text` (« mardi 15 décembre 2026 ») nomme le jour quand ce
-    n'est pas celui que l'agent a saisi (une autre date d'une ouverture répétée).
+    `clash` : core.services.availability.DurationClash. Toutes les heures chevauchées sont citées, celles de même durée
+    comprises : « les rendez-vous de 09:00 à 12:00 durent 15 minutes et ceux de 14:00 à 16:00 durent 1 heure » (sinon
+    « ces durées » n'en nommerait qu'une). `day_text` (« mardi 15 décembre 2026 ») nomme le jour quand ce n'est pas
+    celui que l'agent a saisi (une autre date d'une ouverture répétée).
     """
     parts = [
         f"{'les rendez-vous' if index == 0 else 'ceux'} {span.label} durent {availability.duration_text(span.minutes)}"
-        for index, span in enumerate(clash.spans)
+        for index, span in enumerate(clash.overlapped)
     ]
     joined = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} et {parts[-1]}"
     if day_text:
@@ -128,17 +130,36 @@ def clash_sentence(clash, day_text=""):
 
 def clash_warning(clash):
     """Avertissement d'une ouverture déjà enregistrée qui chevauche des heures d'une autre durée (liste de la page
-    « Disponibilités ») : ce qui se passe, et quoi faire."""
-    text = (
-        f"{clash_sentence(clash)} Ces créneaux-ci durent {availability.duration_text(clash.minutes)} sur les mêmes "
-        f"heures{NBSP}: sur ces heures, seuls les créneaux qui commencent les premiers sont proposés aux familles."
-    )
-    if clash.proposed_minutes:
-        return (
-            f"{text} Modifiez ces créneaux pour qu'ils durent {availability.duration_text(clash.proposed_minutes)}, "
-            "ou pour qu'ils ne chevauchent plus ces heures."
+    « Disponibilités ») : ce que voient vraiment les familles sur ses heures (clash.offered : à début égal, par
+    exemple, les horaires habituels l'emportent), et les deux issues : modifier ces créneaux, ou, quand des horaires
+    habituels sont en cause, modifier plutôt ceux-ci pour garder la durée de ces créneaux."""
+    minutes = clash.minutes
+    text = f"{clash_sentence(clash)} Ces créneaux-ci durent {availability.duration_text(minutes)} sur les mêmes heures."
+    own = bool(clash.offered) and all(span.minutes == minutes for span in clash.offered)
+    if own:
+        text += (
+            f" Sur ces heures, les familles voient ces créneaux-ci (rendez-vous {availability.of_duration(minutes)})"
+            f"{NBSP}: les autres heures n'y sont pas proposées."
         )
-    return f"{text} Modifiez leurs heures pour qu'ils ne chevauchent plus ces heures."
+    elif clash.offered:
+        text += f" Sur ces heures, les familles voient {availability.offered_text(clash.offered)}."
+    if clash.proposed_minutes:
+        text += (
+            f" Modifiez ces créneaux pour qu'ils durent {availability.duration_text(clash.proposed_minutes)}, ou pour "
+            "qu'ils ne chevauchent plus ces heures."
+        )
+    else:
+        text += (
+            " Modifiez leurs heures pour qu'ils ne couvrent qu'une seule de ces durées, ou qu'ils ne les chevauchent "
+            "plus."
+        )
+    if clash.weekly:
+        weekday = timeutils.WEEKDAY_NAMES[clash.day.weekday()].lower()
+        text += (
+            f" Pour {'garder' if own else 'proposer'} des rendez-vous {availability.of_duration(minutes)} sur ces "
+            f"heures, modifiez plutôt les horaires habituels du {weekday} pour qu'ils ne les chevauchent plus."
+        )
+    return text
 
 
 # Durée d'un rendez-vous d'un horaire habituel ou de créneaux ponctuels (version 0.7.0-rc2).
@@ -675,7 +696,7 @@ class OpeningForm(SlotDurationFieldsMixin, RepeatFieldsMixin, ItemLookFieldsMixi
 
         clashes = [found for found in (clash_at(start, end) for start, end in ranges) if found is not None]
         if clashes:
-            self._check_duration(clashes, len(ranges) > 1)
+            self._check_duration(clashes, len(ranges))
             return
         problems = [found for found in (problem_at(start, end) for start, end in ranges) if found is not None]
         if not problems:
@@ -720,32 +741,62 @@ class OpeningForm(SlotDurationFieldsMixin, RepeatFieldsMixin, ItemLookFieldsMixi
         typed_start = timeutils.to_local(self.starts_at).time()
         self.add_error("start_time" if start_time != typed_start else "end_time", message)
 
-    def _check_duration(self, clashes, several):
-        """Les heures saisies chevauchent, ce jour-là (ou l'un des jours répétés), des heures déjà ouvertes avec une
-        AUTRE durée : rien n'est enregistré. Si une seule durée est en place sur toutes ces heures, le formulaire
-        revient avec elle (champs réécrits) et une phrase qui dit quoi faire ; l'agent vérifie puis enregistre. Sinon,
-        il choisit d'autres heures."""
-        first = clashes[0]
+    def _check_duration(self, clashes, count):
+        """Les heures saisies chevauchent, ce jour-là (ou l'un des `count` jours répétés), des heures déjà ouvertes avec
+        une AUTRE durée : rien n'est enregistré.
+
+        - Plusieurs durées déjà en place sur ces heures un même jour (celles de même durée comprises) : aucune durée ne
+          convient, l'agent choisit d'autres heures (proposer l'une, puis l'autre, tournerait en rond).
+        - Une seule durée en place, la même pour toutes les dates concernées, et toutes les dates concernées : le
+          formulaire revient avec elle (champs réécrits) et une phrase qui dit quoi faire ; l'agent vérifie puis
+          enregistre.
+        - Une partie seulement des dates d'une série est concernée : la durée n'est PAS réécrite (elle s'appliquerait
+          aussi aux autres dates, sans le dire). Le message nomme les dates concernées et donne les deux issues.
+        """
+        several = count > 1
         typed_day = timeutils.to_local(self.starts_at).date()
-        day_text = timeutils.format_day(first.day) if several and first.day != typed_day else ""
-        message = clash_sentence(first, day_text)
+
+        def day_text(clash):
+            return timeutils.format_day(clash.day) if several and clash.day != typed_day else ""
+
+        mixed = next((clash for clash in clashes if clash.proposed_minutes is None), None)
+        if mixed is not None:
+            message = clash_sentence(mixed, day_text(mixed)) + (
+                " Choisissez des heures qui ne couvrent qu'une seule de ces durées, ou qui ne les chevauchent pas."
+            )
+            self.add_error("duration_choice", message)
+            return
+        first = clashes[0]
+        message = clash_sentence(first, day_text(first))
         proposed = {clash.proposed_minutes for clash in clashes}
-        if len(proposed) == 1 and None not in proposed:
+        fewer = (
+            f"modifiez ces dates une par une, avec «{NBSP}Seulement cette date{NBSP}»"
+            if self.instance is not None
+            else "répétez ces créneaux sur moins de semaines"
+        )
+        if len(proposed) > 1:
+            message += (
+                f" La durée déjà en place n'est pas la même toutes les semaines{NBSP}: {fewer}, ou choisissez "
+                "d'autres heures."
+            )
+        elif len(clashes) < count:
+            minutes = proposed.pop()
+            days = [f"le {timeutils.format_day(clash.day)}" for clash in clashes]
+            if len(days) > 3:
+                days = days[:3] + [plural(len(days) - 3, "autre", "autres")]
+            listed = days[0] if len(days) == 1 else f"{', '.join(days[:-1])} et {days[-1]}"
+            message += (
+                f" Cela ne concerne que {plural(len(clashes), 'date', 'dates')} sur {count}{NBSP}: {listed}. "
+                f"{fewer[0].upper()}{fewer[1:]}, ou choisissez des rendez-vous {availability.of_duration(minutes)} "
+                "pour toutes les dates."
+            )
+        else:
             minutes = proposed.pop()
             message += (
                 f" Nous proposons des rendez-vous {availability.of_duration(minutes)}{NBSP}: vérifiez puis "
                 "enregistrez."
             )
             self.propose_duration(minutes)
-        elif several:
-            message += (
-                f" La durée déjà en place n'est pas la même toutes les semaines{NBSP}: répétez sur moins de semaines, "
-                "ou choisissez d'autres heures."
-            )
-        else:
-            message += (
-                " Choisissez des heures qui ne couvrent qu'une seule de ces durées, ou qui ne les chevauchent pas."
-            )
         self.add_error("duration_choice", message)
 
 

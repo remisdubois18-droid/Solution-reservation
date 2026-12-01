@@ -42,7 +42,8 @@ réservé porte « Déjà réservé » (bordure en tirets et motif). Journée o�
     {% for item in shown.free %}
       <li>
         <a class="slot-button{% if item.slot.priority %} slot-priority{% endif %}" href="{{ item.url }}">
-          <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}{% if shown.mixed_durations %} · {{ item.slot.short_duration_label }}{% endif %}</span>
+          {# Durée courte visible (« · 15 min ») cachée aux lecteurs d'écran : ils lisent la durée en toutes lettres, une seule fois (sr-only plus bas). #}
+          <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}{% if shown.mixed_durations %}<span aria-hidden="true"> · {{ item.slot.short_duration_label }}</span>{% endif %}</span>
           {% if item.slot.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}
           <span class="sr-only">{% if slot_day %}, {{ slot_day|local_day }}{% endif %}, {{ item.slot.duration_label }}{% if item.slot.priority %}, créneau prioritaire{% endif %}{% if not slot_day %}, réserver ce créneau{% endif %}</span>
         </a>

@@ -104,3 +104,63 @@ class AgentDurationTests(ActionTestCase):
         ]
         query = parse_qs(urlsplit(urls[0]).query)
         self.assertEqual((query["debut"], query["fin"]), (["15:00"], ["16:00"]))
+        self.assertEqual(query["duree"], ["60"])
+
+    def test_creneaux_prioritaires_depuis_l_agenda_enregistres_au_premier_envoi(self):
+        # Clic sur 14:00 (horaires de 14:00 à 16:00 en 1 heure), « Ajouter des créneaux prioritaires à partir de
+        # 14:00 » : le formulaire arrive avec 14:00 – 15:00 ET des rendez-vous d'une heure ; l'envoyer tel quel
+        # enregistre (avant : durée habituelle cochée, refus au premier envoi).
+        self.login(self.manager)
+        response = self.client.get(
+            reverse("staff:agenda_actions"), {"prof": self.alice.pk, "jour": self.day.isoformat(), "heure": "14:00"}
+        )
+        link = next(
+            action.url for action in response.context["content"].actions
+            if "ouvertures/nouvelle" in action.url and "prioritaire=1" in action.url
+        )
+        self.assertEqual(parse_qs(urlsplit(link).query)["duree"], ["60"])
+        form = self.client.get(link).context["form"]
+        values = {name: form[name].value() for name in form.fields}
+        self.assertEqual((values["duration_choice"], values["duration"]), ("autre", 60))
+        data = {
+            "date": self.day.isoformat(), "start_time": "14:00", "end_time": "15:00", "reason": "",
+            "priority": "on", "priority_reason": values["priority_reason"], "replacement": values["replacement"],
+            "replace_hours": values["replace_hours"], "duration_choice": values["duration_choice"],
+            "duration": values["duration"],
+        }
+        saved = self.client.post(urlsplit(link).path, data)
+        self.assertEqual(saved.status_code, 302)
+        opening = AvailabilityException.objects.get(teacher=self.alice, kind="open")
+        self.assertEqual((opening.priority, opening.duration), (True, 60))
+
+    def states(self, hour):
+        response = self.client.get(
+            reverse("staff:agenda_actions"), {"prof": self.alice.pk, "jour": self.day.isoformat(), "heure": hour}
+        )
+        return [state.text.replace("\u00a0", " ") for state in response.context["content"].states]
+
+    def test_fenetre_des_actions_creneaux_prioritaires_sur_des_horaires_d_une_autre_duree(self):
+        # Créneaux prioritaires d'une heure, puis horaires habituels de 30 minutes ajoutés sur les mêmes heures (même
+        # début : les horaires habituels l'emportent). La fenêtre dit la durée vraiment proposée aux familles.
+        WeeklyAvailability.objects.filter(teacher=self.alice, weekday=1).delete()
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="open", starts_at=self.at(14), ends_at=self.at(16), duration=60, priority=True,
+            priority_reason="élèves qui préparent un examen",
+        )
+        WeeklyAvailability.objects.create(
+            teacher=self.alice, weekday=1, start_time=dt.time(14), end_time=dt.time(17)
+        )
+        texts = self.states("14:30")
+        self.assertIn(
+            "Créneaux prioritaires de 14:00 à 16:00, rendez-vous d'une heure prévus, mais d'autres heures de ce jour-là "
+            "ont une autre durée : les familles voient des rendez-vous de 30 minutes sur ces heures. Corrigez-le sur la "
+            "page Disponibilités.",
+            texts,
+        )
+        self.assertTrue(any(text.startswith("Créneau prioritaire libre, de 14:30 à 15:00") for text in texts))
+
+    def test_fenetre_des_actions_sans_conflit_de_duree(self):
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="open", starts_at=self.at(16), ends_at=self.at(18), duration=60
+        )
+        self.assertIn("Créneaux ponctuels de 16:00 à 18:00, rendez-vous d'une heure.", self.states("16:30"))

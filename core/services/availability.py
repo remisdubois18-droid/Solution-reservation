@@ -8,10 +8,12 @@ Règles :
 - pour un professeur et un jour, les plages sont d'abord rangées en BLOCS (day_blocks) : deux plages sont fusionnées
   seulement si elles se chevauchent ou se touchent ET ont la même durée. Deux plages de durées différentes qui se
   touchent restent deux blocs (9:00-12:00 en 15 minutes puis 12:00-13:00 en 1 heure). Deux plages de durées
-  différentes ne se chevauchent jamais : les formulaires l'empêchent (opening_duration_clash) ; pour des données
-  anciennes ou importées, règle déterministe (_resolve_parts) : la plage qui commence la première garde ses heures,
-  l'autre commence à sa fin (à début égal, l'horaire habituel l'emporte), et la page « Disponibilités » signale le
-  conflit (duration_conflicts) ;
+  différentes ne se chevauchent pas : le formulaire des créneaux ponctuels ou prioritaires et l'agenda l'empêchent
+  (opening_duration_clash), celui des horaires habituels l'empêche entre horaires habituels. Des horaires habituels
+  ajoutés sur des créneaux ponctuels déjà enregistrés d'une autre durée sont acceptés et signalés, comme des données
+  anciennes ou importées. Règle déterministe dans ces cas (_resolve_parts) : la plage qui commence la première garde
+  ses heures, l'autre commence à sa fin (à début égal, l'horaire habituel l'emporte), et la page « Disponibilités »
+  signale le conflit avec ce que voient les familles et quoi faire (duration_conflicts) ;
 - chaque bloc est découpé en créneaux consécutifs de SA durée (ou de la durée demandée par l'appelant, `duration`), à
   partir du début du bloc, en temps réel (UTC). Une seule grille par bloc : deux créneaux proposés ne se chevauchent
   jamais, même si une ouverture ponctuelle a été saisie « décalée » par rapport aux horaires habituels (avant la
@@ -672,11 +674,13 @@ def opening_misalignment(teacher, starts_at, ends_at, *, exclude_ids=(), duratio
 
 @dataclass(frozen=True)
 class OpenSpan:
-    """Heures déjà ouvertes un jour donné, avec leur durée d'un rendez-vous (heure de Paris)."""
+    """Heures déjà ouvertes un jour donné, avec leur durée d'un rendez-vous (heure de Paris). `weekly` : ces heures
+    comprennent des horaires habituels (la page « Disponibilités » propose alors aussi de les modifier)."""
 
     starts_at: dt.datetime
     ends_at: dt.datetime
     minutes: int
+    weekly: bool = False
 
     @property
     def label(self):
@@ -687,19 +691,70 @@ class OpenSpan:
 @dataclass(frozen=True)
 class DurationClash:
     """Plage [starts_at, ends_at) d'une durée `minutes` qui chevauche, ce jour-là, des heures déjà ouvertes avec une
-    AUTRE durée (`spans`, OpenSpan, dans l'ordre). `proposed_minutes` : la durée déjà en place si elle est la même
-    sur toutes ces heures (le formulaire la propose), sinon None (aucune durée ne convient : changer les heures)."""
+    AUTRE durée (`spans`, OpenSpan, dans l'ordre).
+
+    `same` : heures de MÊME durée qu'elle chevauche aussi (OpenSpan). Elles comptent parmi les durées déjà en place :
+    9:00-12:00 en 15 minutes et 14:00-16:00 en 1 heure, saisie 11:00-15:00 en 15 minutes. Sans elles, le formulaire
+    proposerait 1 heure, puis 15 minutes au second envoi, et ainsi de suite sans fin.
+
+    `offered` : ce que les familles voient vraiment sur les heures de cette plage (OpenSpan bornés à ses heures), pour
+    une plage déjà enregistrée (duration_conflicts) ; vide sinon. À début égal, par exemple, les horaires habituels
+    l'emportent (_resolve_parts) : des créneaux prioritaires d'une heure posés sur des horaires de 30 minutes sont
+    proposés en 30 minutes.
+    """
 
     day: dt.date
     starts_at: dt.datetime
     ends_at: dt.datetime
     minutes: int
     spans: tuple
+    same: tuple = ()
+    offered: tuple = ()
+
+    @property
+    def overlapped(self):
+        """Toutes les heures déjà ouvertes que la plage chevauche (autre durée et même durée), dans l'ordre."""
+        return tuple(sorted(self.spans + self.same, key=lambda span: span.starts_at))
+
+    @property
+    def durations_in_place(self):
+        """Durées déjà en place sur les heures de la plage (ensemble)."""
+        return frozenset(span.minutes for span in self.overlapped)
 
     @property
     def proposed_minutes(self):
-        values = {span.minutes for span in self.spans}
-        return values.pop() if len(values) == 1 else None
+        """La durée déjà en place si elle est la même sur toutes les heures chevauchées (le formulaire la propose),
+        sinon None : aucune durée ne convient, il faut changer les heures."""
+        values = self.durations_in_place
+        return next(iter(values)) if len(values) == 1 else None
+
+    @property
+    def weekly(self):
+        """Vrai si des horaires habituels font partie des heures d'une autre durée."""
+        return any(span.weekly for span in self.spans)
+
+
+def _blocks_with_kind(parts):
+    """Blocs du jour (day_blocks) et, pour chacun, s'il contient des horaires habituels : [(Block, bool), …]."""
+    kept, _overlaps = _resolve_parts(parts)
+    result = []
+    for block in day_blocks(parts):
+        weekly = any(
+            part.kind == WEEKLY
+            and part.minutes == block.minutes
+            and part.starts_at < block.ends_at
+            and block.starts_at < part.ends_at
+            for part in kept
+        )
+        result.append((block, weekly))
+    return result
+
+
+def _span(block, weekly=False, start=None, end=None):
+    """OpenSpan d'un bloc, éventuellement borné à [start, end) (instants UTC), en heure de Paris."""
+    starts_at = max(block.starts_at, start) if start is not None else block.starts_at
+    ends_at = min(block.ends_at, end) if end is not None else block.ends_at
+    return OpenSpan(timeutils.to_local(starts_at), timeutils.to_local(ends_at), block.minutes, weekly)
 
 
 def opening_duration_clash(teacher, starts_at, ends_at, *, minutes=None, exclude_ids=(), rules=None, openings=None):
@@ -707,7 +762,8 @@ def opening_duration_clash(teacher, starts_at, ends_at, *, minutes=None, exclude
     chevauchent-elles des heures déjà ouvertes ce jour-là avec une autre durée ? DurationClash si oui, sinon None.
 
     Deux durées différentes sur les mêmes heures d'un même jour ne s'enregistrent jamais (un professeur ne peut pas
-    être à deux endroits à la fois) : le formulaire propose alors la durée déjà en place. Toucher seulement (finir à
+    être à deux endroits à la fois) : le formulaire propose alors la durée déjà en place, s'il n'y en a qu'une sur
+    toutes les heures chevauchées (celles de même durée comprises, DurationClash.same). Toucher seulement (finir à
     14:00 quand les autres commencent à 14:00) est permis : chaque durée garde son bloc. Mêmes plages que
     opening_misalignment (`exclude_ids`, `rules`, `openings`) ; une ouverture sur plusieurs jours n'est pas vérifiée.
     """
@@ -717,15 +773,54 @@ def opening_duration_clash(teacher, starts_at, ends_at, *, minutes=None, exclude
     if day is None:
         return None
     start, end = starts_at.astimezone(utc), ends_at.astimezone(utc)
-    blocks = day_blocks(_other_parts(teacher, day, rules, openings, exclude_ids))
-    spans = tuple(
-        OpenSpan(timeutils.to_local(block.starts_at), timeutils.to_local(block.ends_at), block.minutes)
-        for block in blocks
-        if block.minutes != minutes and block.starts_at < end and start < block.ends_at
-    )
+    overlapping = [
+        (block, weekly)
+        for block, weekly in _blocks_with_kind(_other_parts(teacher, day, rules, openings, exclude_ids))
+        if block.starts_at < end and start < block.ends_at
+    ]
+    spans = tuple(_span(block, weekly) for block, weekly in overlapping if block.minutes != minutes)
     if not spans:
         return None
-    return DurationClash(day, timeutils.to_local(starts_at), timeutils.to_local(ends_at), minutes, spans)
+    same = tuple(_span(block, weekly) for block, weekly in overlapping if block.minutes == minutes)
+    return DurationClash(day, timeutils.to_local(starts_at), timeutils.to_local(ends_at), minutes, spans, same)
+
+
+def _offered(teacher, item, rules, items):
+    """Ce que les familles voient sur les heures d'une ouverture déjà enregistrée : blocs de sa journée (elle comprise,
+    _resolve_parts tranche les chevauchements de durées différentes) bornés à ses heures, OpenSpan dans l'ordre."""
+    utc = dt.timezone.utc
+    day = _single_day(item.starts_at, item.ends_at)
+    if day is None:
+        return ()
+    start, end = item.starts_at.astimezone(utc), item.ends_at.astimezone(utc)
+    return tuple(
+        _span(block, weekly, start, end)
+        for block, weekly in _blocks_with_kind(_other_parts(teacher, day, rules, items, ()))
+        if block.starts_at < end and start < block.ends_at
+    )
+
+
+def opening_conflict(teacher, item, *, rules=None, openings=None):
+    """Ouverture déjà enregistrée (`item`) qui chevauche des heures d'une autre durée : DurationClash, avec ce que les
+    familles voient vraiment sur ses heures (`offered`), sinon None. `rules` (horaires habituels du professeur) et
+    `openings` (ses ouvertures, sur au moins cette journée, `item` compris) évitent les requêtes."""
+    clash = opening_duration_clash(
+        teacher, item.starts_at, item.ends_at, minutes=item.slot_minutes(teacher), exclude_ids={item.pk},
+        rules=rules, openings=openings,
+    )
+    if clash is None:
+        return None
+    return replace(clash, offered=_offered(teacher, item, rules, openings))
+
+
+def offered_text(spans):
+    """Ce que voient les familles (OpenSpan, dans l'ordre) : « des rendez-vous de 30 minutes », ou « des rendez-vous
+    d'une heure de 13:00 à 14:00, puis de 30 minutes de 14:00 à 16:00 »."""
+    if not spans:
+        return ""
+    if len({span.minutes for span in spans}) == 1:
+        return f"des rendez-vous {of_duration(spans[0].minutes)}"
+    return "des rendez-vous " + ", puis ".join(f"{of_duration(span.minutes)} {span.label}" for span in spans)
 
 
 def _future_openings(teacher, now):
@@ -826,10 +921,7 @@ def duration_conflicts(teacher, now):
     for item in items:
         if item.ends_at <= now:
             continue
-        clash = opening_duration_clash(
-            teacher, item.starts_at, item.ends_at, minutes=item.slot_minutes(teacher), exclude_ids={item.pk},
-            rules=rules, openings=items,
-        )
+        clash = opening_conflict(teacher, item, rules=rules, openings=items)
         if clash is not None:
             openings[item.pk] = clash
     return DurationConflicts(weekly, openings)

@@ -15,7 +15,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from core import timeutils
-from core.models import AvailabilityException, Booking, StaffUser, WeeklyAvailability
+from core.models import AvailabilityException, Booking, OutboundEmail, StaffUser, WeeklyAvailability
 from core.services import availability, booking, priority
 from core.services.booking import Actor, StudentInput
 from core.tests.factories import make_booking, make_teacher, make_user
@@ -239,6 +239,30 @@ class ClashTests(GridCase):
         self.assertIsNone(found.proposed_minutes)
         self.assertEqual([span.minutes for span in found.spans], [15, 60])
 
+    def test_les_heures_de_meme_duree_comptent_parmi_les_durees_en_place(self):
+        # Saisie de 11:00 à 15:00 en 15 minutes (ou en 1 heure) : les deux durées sont en place sur ces heures. Proposer
+        # l'autre durée ferait tourner le formulaire en rond.
+        teacher = owner_example()
+        for minutes, other in ((15, 60), (60, 15)):
+            with self.subTest(minutes=minutes):
+                found = self.clash(teacher, (11, 0), (15, 0), minutes)
+                self.assertIsNone(found.proposed_minutes)
+                self.assertEqual(found.durations_in_place, {15, 60})
+                self.assertEqual([span.minutes for span in found.spans], [other])
+                self.assertEqual([span.minutes for span in found.same], [minutes])
+                self.assertEqual(
+                    [span.label for span in found.overlapped], ["de 09:00 à 12:00", "de 14:00 à 16:00"]
+                )
+
+    def test_heures_de_meme_duree_qui_touchent_seulement(self):
+        # 11:00-15:00 en 1 heure touche le matin (fini à 11:00) sans le chevaucher : une seule durée en place.
+        teacher = make_teacher(duration=30, windows=())
+        weekly(teacher, TUESDAY, (9, 0), (11, 0), duration=60)
+        weekly(teacher, TUESDAY, (14, 0), (16, 0), duration=15)
+        found = self.clash(teacher, (11, 0), (15, 0), 60)
+        self.assertEqual(found.proposed_minutes, 15)
+        self.assertEqual(found.same, ())
+
     def test_l_ouverture_modifiee_ne_compte_pas(self):
         teacher = make_teacher(duration=30, windows=())
         item = opening(teacher, TUESDAY, (10, 0), (11, 0), duration=15)
@@ -264,6 +288,25 @@ class ClashTests(GridCase):
         self.assertEqual(conflicts.openings[clashing.pk].proposed_minutes, 60)
         # Une ouverture en conflit de durée n'est pas signalée deux fois (découpage) ; l'autre, si.
         self.assertEqual([item.pk for item, _problem in availability.misaligned_openings(teacher, NOW)], [shifted.pk])
+
+    def test_ce_que_voient_les_familles_sur_les_heures_en_conflit(self):
+        # Créneaux prioritaires d'une heure, puis horaires habituels de 30 minutes sur les mêmes heures : à début égal,
+        # les horaires habituels l'emportent. Le conflit le dit (offered) et sait que des horaires habituels en sont.
+        teacher = make_teacher(duration=30, windows=())
+        exam = opening(teacher, TUESDAY, (14, 0), (16, 0), duration=60, priority_flag=True)
+        longer = opening(teacher, TUESDAY, (14, 0), (18, 0), duration=60)
+        weekly(teacher, TUESDAY, (14, 0), (17, 0))
+        conflicts = availability.duration_conflicts(teacher, NOW).openings
+        clash = conflicts[exam.pk]
+        self.assertTrue(clash.weekly)
+        self.assertEqual([(span.label, span.minutes) for span in clash.offered], [("de 14:00 à 16:00", 30)])
+        self.assertEqual(availability.offered_text(clash.offered), "des rendez-vous de 30 minutes")
+        self.assertEqual(
+            availability.offered_text(conflicts[longer.pk].offered),
+            "des rendez-vous de 30 minutes de 14:00 à 17:00, puis d'une heure de 17:00 à 18:00",
+        )
+        # Même calcul que les créneaux proposés.
+        self.assertEqual(self.summary(self.slots(teacher, TUESDAY))[-1], "17:00/60")
 
     def test_la_duree_habituelle_change_et_cree_un_conflit(self):
         teacher = make_teacher(duration=30, windows=())
@@ -349,3 +392,30 @@ class BookingDurationTests(TestCase):
         confirmed, outcome = booking.confirm_claim(booking_id=claim.pk, now=NOW)
         self.assertEqual(outcome, "confirmed")
         self.assertEqual(confirmed.duration, 15)
+
+
+class MovedToAnotherTeacherMailTests(TestCase):
+    """Rendez-vous déplacé par la liste des créneaux vers un autre professeur, sur un créneau d'une autre durée :
+    l'avis au professeur qui le perd cite l'ancien horaire avec SA durée ; celui qui le reçoit, la nouvelle."""
+
+    def test_chaque_avis_donne_la_duree_de_son_horaire(self):
+        alice = make_teacher(duration=30, windows=())
+        ines = make_teacher(duration=30, windows=())
+        weekly(alice, TUESDAY, (14, 0), (17, 0))
+        weekly(ines, TUESDAY, (14, 0), (16, 0), duration=60)
+        item = make_booking(alice, at(TUESDAY, 14), minutes=30, status=Booking.Status.CONFIRMED)
+        moved = booking.move_booking(
+            booking_id=item.pk,
+            new_starts_at=at(TUESDAY, 14),
+            expected_version=item.version,
+            actor=Actor.staff(make_user(role=StaffUser.Role.MANAGER)),
+            new_teacher_id=ines.pk,
+            now=NOW,
+            keep_duration=False,
+        )
+        self.assertEqual(moved.duration, 60)
+        lost = OutboundEmail.objects.get(to_address=alice.notification_email, kind="teacher_event")
+        self.assertIn("Horaire : 14:00 – 14:30 (30 min)", lost.body_text)
+        self.assertNotIn("(60 min)", lost.body_text)
+        received = OutboundEmail.objects.get(to_address=ines.notification_email, kind="teacher_event")
+        self.assertIn("Horaire : 14:00 – 15:00 (60 min)", received.body_text)

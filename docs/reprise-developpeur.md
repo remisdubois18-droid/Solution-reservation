@@ -250,9 +250,18 @@ Demande du propriétaire : rendez-vous de 30 minutes en général, mais « tous 
   `of_duration`, `short_duration_text` ; `Slot.duration_label`, `short_duration_label`.
 - **Contrôles** : `opening_duration_clash` (formulaire des créneaux ponctuels, `OpeningForm._check_duration` : rien
   n'est enregistré, la durée en place est proposée, champs réécrits), puis `opening_misalignment(duration=…)` avec les
-  seules plages de même durée ; `staff.agenda_moves.opening_grid_error` fait de même. Horaires habituels entre eux : le
-  formulaire refuse déjà tout chevauchement. `duration_conflicts` (page, après un changement d'horaire ou de durée
-  habituelle : `warn_shifted_openings`) signale les données en conflit, avec quoi faire.
+  seules plages de même durée ; `staff.agenda_moves.opening_grid_error` fait de même. Les heures de même durée
+  chevauchées comptent parmi les durées en place (`DurationClash.same`, `durations_in_place`) : deux durées en place,
+  aucune proposition (sinon le formulaire proposait l'une, puis l'autre, sans fin). Série dont une partie seulement des
+  dates est concernée : durée non réécrite, dates nommées. Horaires habituels entre eux : le formulaire refuse déjà
+  tout chevauchement ; des horaires habituels ajoutés sur des créneaux ponctuels d'une autre durée sont acceptés et
+  signalés. `duration_conflicts` (page, après un changement d'horaire ou de durée habituelle : `warn_shifted_openings`)
+  signale les données en conflit, avec ce que voient vraiment les familles (`DurationClash.offered`,
+  `opening_conflict`, `offered_text` ; aussi dans la fenêtre « Que voulez-vous faire ? » de l'agenda) et quoi faire.
+  Depuis une heure de l'agenda, les liens « Ajouter des créneaux… » transmettent la durée de cette heure (`duree`).
+- **Double envoi** : le formulaire « Ajouter des créneaux ponctuels » appelle `create_openings(skip_existing=True)` :
+  sous le verrou du professeur, une plage déjà enregistrée à l'identique (mêmes heures, même sorte, même durée) n'est
+  pas ajoutée une seconde fois (`Outcome.already`, message à l'agent). La copie depuis l'agenda ne change pas.
 - **Rendez-vous** : un rendez-vous dure la durée de son créneau (`create_booking`). `move_booking(keep_duration=False)`
   : choix dans la liste des créneaux (lien personnel, page « Déplacer » d'un agent), le créneau d'arrivée tel qu'il
   est proposé ; par défaut (glisser-déposer, `agenda_moves`) la durée est gardée comme avant. Familles :
@@ -269,9 +278,14 @@ Demande du propriétaire : rendez-vous de 30 minutes en général, mais « tous 
   `ajouter-horaires-habituels`, `fermer-une-periode`, et les sections `horaires-habituels`, `creneaux-ponctuels`,
   `creneaux-prioritaires`, `fermetures`, `duree`) ; sans `cible`, comme avant (`prioritaire=1`).
 - **Démonstration** : `seed_demo` crée « Inès Lambert » avec l'exemple du propriétaire.
+- **Export complet** : clé `duration` (colonne CSV ajoutée à la fin) des horaires habituels et des ouvertures ; sept
+  en-têtes CSV renommés aux noms de l'application, donc `format_version` 2 (`reports/EXPORT.md`, « Évolution du
+  format »). `reports/tests/test_export_en_tetes.py` fige les en-têtes de chaque fichier CSV.
 - **Tests** : `core/tests/test_durees_par_plage.py`, `administration/tests/test_availability_durees.py`,
-  `public/tests/test_durees_familles.py`, `personal/tests/test_durees_deplacement.py`,
-  `staff/tests/test_durees_agents.py`, `reports/tests/test_remplissage_durees.py`.
+  `administration/tests/test_availability_double_envoi.py`, `public/tests/test_durees_familles.py`,
+  `personal/tests/test_durees_deplacement.py`, `staff/tests/test_durees_agents.py`,
+  `staff/tests/test_agenda_decoupage.py` (`AgendaOpeningDurationTests`), `reports/tests/test_remplissage_durees.py`,
+  `reports/tests/test_export_en_tetes.py`.
 
 ### Créneaux prioritaires (version 0.5.0)
 

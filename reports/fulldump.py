@@ -1,12 +1,12 @@
 """Export complet des données (EF-22) : JSON ou CSV, pour l'administrateur uniquement.
 
-FORMAT (clé « format_version » = 1) — voir aussi reports/EXPORT.md
+FORMAT (clé « format_version » = 2) — voir aussi reports/EXPORT.md
 -------------------------------------------------------------------
 Fichier JSON unique (UTF-8) :
 
     {
       "format": "resco-export",
-      "format_version": 1,                # augmenté à chaque changement incompatible
+      "format_version": 2,                # augmenté à chaque changement incompatible
       "exported_at": "2026-10-15T14:30:00+02:00",
       "exported_by": "Prénom Nom <adresse>" ou "ligne de commande",
       "timezone": "Europe/Paris",
@@ -75,7 +75,11 @@ from reports import csvutil
 # Identifiant de FORMAT lu par les outils qui relisent l'export : il garde l'ancien nom technique du projet, comme les
 # noms du serveur. Seuls les noms des fichiers téléchargés disent « rendevo » (constat qualite-code-performance#7).
 FORMAT_NAME = "resco-export"
-FORMAT_VERSION = 1
+# Version 2 (0.7.0) : sept en-têtes de colonnes CSV renommés pour suivre les noms de l'application (les clés JSON et
+# l'ordre des colonnes ne changent pas). reports/EXPORT.md promet d'augmenter la version pour un champ renommé : un
+# tableur ou un script qui repère les colonnes par leur en-tête doit être adapté. reports/tests/test_export_en_tetes.py
+# fige les en-têtes : tout renommage passe par une nouvelle version, annoncée dans EXPORT.md.
+FORMAT_VERSION = 2
 
 # Chaque entité : (clé JSON, recherche ORM, intitulé de colonne CSV).
 TEACHER_FIELDS = [

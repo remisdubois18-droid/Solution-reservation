@@ -37,6 +37,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_safe
 
 from administration.forms_availability import (
+    MAX_DURATION,
+    MIN_DURATION,
     ClosureForm,
     DurationForm,
     OpeningForm,
@@ -246,6 +248,16 @@ def parse_hour(value):
         return None
 
 
+def parse_minutes(value):
+    """Durée d'un rendez-vous en minutes lue dans une adresse (pré-remplissage depuis l'agenda) ; None si elle n'est
+    pas un nombre entier entre MIN_DURATION et MAX_DURATION."""
+    value = (value or "")[:3]
+    if not value.isdigit():
+        return None
+    minutes = int(value)
+    return minutes if MIN_DURATION <= minutes <= MAX_DURATION else None
+
+
 def capitalize(text):
     return text[:1].upper() + text[1:]
 
@@ -369,6 +381,9 @@ class ExceptionRow:
     priority_text: str = ""
     replace_text: str = ""
     duration_text: str = ""  # « Rendez-vous de 15 minutes » (créneaux ponctuels ou prioritaires)
+    # Conflit de durée avec des horaires habituels : lien vers ceux du jour (« #horaires-mardi ») et son texte.
+    weekly_anchor: str = ""
+    weekly_link_text: str = ""
 
 
 @dataclass
@@ -418,17 +433,23 @@ def weekly_conflict_text(rule, clashes, teacher):
     if not clashes:
         return ""
     others = []
+    winners = []
     for clash in clashes:
         other = clash.cut if clash.kept.pk == rule.pk else clash.kept
-        others.append(
+        label = (
             f"ceux de {other.start_time:%H:%M} à {other.end_time:%H:%M} "
             f"({availability.duration_text(other.slot_minutes(teacher))})"
         )
+        others.append(label)
+        # Celui qui garde ses heures (WeeklyClash.kept, même règle que les créneaux proposés) : nommé, car « ceux qui
+        # commencent les premiers » ne dit rien quand les deux commencent à la même heure.
+        winners.append("ces horaires-ci" if clash.kept.pk == rule.pk else label.split(" (")[0])
     joined = others[0] if len(others) == 1 else f"{', '.join(others[:-1])} et {others[-1]}"
+    winners = list(dict.fromkeys(winners))
+    shown = winners[0] if len(winners) == 1 else f"{', '.join(winners[:-1])} et {winners[-1]}"
     return (
-        f"Ces horaires chevauchent {joined}, avec une autre durée{NBSP}: sur les heures communes, seuls ceux qui "
-        "commencent les premiers sont proposés aux familles. Modifiez les uns ou les autres pour qu'ils ne se "
-        "chevauchent plus."
+        f"Ces horaires chevauchent {joined}, avec une autre durée{NBSP}: sur les heures communes, ce sont {shown} qui "
+        "sont proposés aux familles. Modifiez les uns ou les autres pour qu'ils ne se chevauchent plus."
     )
 
 
@@ -489,8 +510,13 @@ def opening_rows(teacher, now, conflicts=None):
     rows = []
     for item in openings.order_by("starts_at"):
         minutes = item.slot_minutes(teacher)
+        weekly_anchor = weekly_link_text = ""
         if item.pk in conflicts.openings:
-            warning = clash_warning(conflicts.openings[item.pk])
+            clash = conflicts.openings[item.pk]
+            warning = clash_warning(clash)
+            if clash.weekly:
+                weekday = timeutils.WEEKDAY_NAMES[clash.day.weekday()].lower()
+                weekly_anchor, weekly_link_text = f"#horaires-{weekday}", f"Horaires habituels du {weekday}"
         elif item.pk in shifted:
             warning = grid_warning(shifted[item.pk])
         else:
@@ -508,6 +534,8 @@ def opening_rows(teacher, now, conflicts=None):
                 else "",
                 replace_text=replace_rule_text(item) if item.priority else "",
                 duration_text=duration_line(minutes, item.duration is not None),
+                weekly_anchor=weekly_anchor,
+                weekly_link_text=weekly_link_text,
             )
         )
     return rows
@@ -741,6 +769,17 @@ def _periods_text(items):
     return periods
 
 
+def openings_noun(items):
+    """« créneaux prioritaires », « créneaux ponctuels », ou « créneaux ponctuels ou prioritaires » (noms retenus :
+    des créneaux prioritaires ne s'appellent jamais « créneaux ponctuels »)."""
+    kinds = {bool(item.priority) for item in items}
+    if kinds == {True}:
+        return "créneaux prioritaires"
+    if kinds == {False}:
+        return "créneaux ponctuels"
+    return "créneaux ponctuels ou prioritaires"
+
+
 def warn_shifted_openings(request, teacher, before, now):
     """Après un changement d'horaires habituels ou de durée : avertit si des créneaux ponctuels à venir ne tombent PLUS
     sur le découpage de leur journée, ou chevauchent maintenant des heures d'une autre durée (ceux de `before` étaient
@@ -757,14 +796,15 @@ def warn_shifted_openings(request, teacher, before, now):
         if len(items) == 1:
             messages.warning(
                 request,
-                f"Attention : les créneaux ponctuels du {period_in_sentence(items[0].starts_at, items[0].ends_at)}"
-                ", chevauchent maintenant des heures d'une autre durée. Ils sont signalés dans la liste ci-dessous, "
+                f"Attention : les {openings_noun(items)} du "
+                f"{period_in_sentence(items[0].starts_at, items[0].ends_at)}, chevauchent maintenant des heures d'une "
+                "autre durée. Ils sont signalés dans la liste ci-dessous, "
                 "avec quoi faire : modifiez-les.",
             )
         elif items:
             messages.warning(
                 request,
-                f"Attention : {len(items)} dates de créneaux ponctuels chevauchent maintenant des heures "
+                f"Attention : {len(items)} dates de {openings_noun(items)} chevauchent maintenant des heures "
                 f"d'une autre durée ({_periods_text(items)}). Elles sont signalées dans la liste ci-dessous, avec "
                 "quoi faire : modifiez-les.",
             )
@@ -774,14 +814,14 @@ def warn_shifted_openings(request, teacher, before, now):
         item = found[0]
         messages.warning(
             request,
-            f"Attention : les créneaux ponctuels du {period_in_sentence(item.starts_at, item.ends_at)}, ne "
+            f"Attention : les {openings_noun(found)} du {period_in_sentence(item.starts_at, item.ends_at)}, ne "
             "tombent plus sur le découpage des rendez-vous de ce jour-là. Ils sont signalés dans la liste ci-dessous, "
             "avec des heures proposées : modifiez-les.",
         )
         return
     messages.warning(
         request,
-        f"Attention : {len(found)} dates de créneaux ponctuels ne tombent plus sur le découpage des "
+        f"Attention : {len(found)} dates de {openings_noun(found)} ne tombent plus sur le découpage des "
         f"rendez-vous de leur journée ({_periods_text(found)}). Elles sont signalées dans la liste ci-dessous, avec "
         "des heures proposées : modifiez-les.",
     )
@@ -1111,6 +1151,12 @@ def open_add(request, teacher_id):
             hour = parse_hour(request.GET.get(key))
             if hour is not None:
                 initial[name] = hour
+        # … et la durée des rendez-vous à cette heure-là (« duree », en minutes) : sans elle, des créneaux posés sur
+        # des horaires d'une heure partaient avec la durée habituelle et le premier envoi était refusé. Valeur hors
+        # bornes ou illisible : ignorée (le formulaire revérifie tout à l'envoi).
+        minutes = parse_minutes(request.GET.get("duree"))
+        if minutes is not None:
+            initial.update(OpeningForm.duration_initial(None if minutes == teacher.default_duration else minutes))
         return opening_form_page(request, teacher, OpeningForm(initial=initial, teacher=teacher, adding=True))
     check_rate(request)
     form = OpeningForm(request.POST, teacher=teacher, adding=True)
@@ -1143,11 +1189,25 @@ def open_add(request, teacher_id):
             series_id=series.new_id() if len(ranges) > 1 else None,
             duration=form.chosen_duration(),
             now=now,
+            skip_existing=True,
         )
     except categories.CategoryError as error:
         form.add_error("category", error.message)
         return opening_form_page(request, teacher, form)
     items, notified = outcome.items, outcome.notified
+    noun = "créneaux prioritaires" if is_priority else "créneaux ponctuels"
+    if not items:
+        # Second envoi du même formulaire (double appui sur une tablette lente, retour arrière) ou créneaux déjà
+        # ajoutés : rien n'est enregistré une seconde fois, et l'agent le lit au lieu d'une erreur.
+        first = outcome.already[0]
+        others = len(outcome.already) - 1
+        more = f", et {plural(others, 'autre date', 'autres dates')}" if others else ""
+        messages.info(
+            request,
+            f"Ces {noun} sont déjà enregistrés ({period_in_sentence(*first)}{more}) : rien n'a été ajouté une "
+            "seconde fois.",
+        )
+        return redirect(agenda_return(request) or main_url(teacher.pk))
     item = items[0]
     # Rappel propre à l'agent qui ajoute l'ouverture (dans son navigateur, quand son agenda est ouvert).
     for each in items:
@@ -1176,6 +1236,13 @@ def open_add(request, teacher_id):
             request,
             f"Rien n'a été ajouté le {days}\u00a0: cette nuit-là, l'heure change et l'heure choisie n'existe pas ou "
             "existe deux fois. Ajoutez cette date à la main avec une autre heure si besoin.",
+        )
+    if outcome.already:
+        days = ", ".join(timeutils.format_day(timeutils.to_local(start).date()) for start, _end in outcome.already)
+        messages.info(
+            request,
+            f"Déjà enregistrés avec les mêmes heures et la même durée, ces {noun} n'ont pas été ajoutés une seconde "
+            f"fois le {days}.",
         )
     if notified:
         messages.info(

@@ -11,7 +11,7 @@ rows (ExceptionRow). Chaque ligne dit sa période, la durée de ses rendez-vous,
         <p class="rule-duration">{{ row.duration_text }}</p>
         {% if row.priority_text %}<p>{{ row.priority_text }} {{ row.replace_text }}</p>{% endif %}
         {% if row.reason %}<p>Motif&nbsp;: {{ row.reason }}</p>{% endif %}
-        {% if row.warning %}<p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.warning }}</span></p>{% endif %}
+        {% if row.warning %}<p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.warning }}{% if row.weekly_anchor %} <a href="{{ row.weekly_anchor }}">{{ row.weekly_link_text }}</a>{% endif %}</span></p>{% endif %}
       </div>
       <div class="rule-actions">
         <a class="button secondary small-button" href="{{ row.edit_url }}">{% icon "edit" %}Modifier<span class="sr-only"> les créneaux&nbsp;: {{ row.period }}</span></a>
