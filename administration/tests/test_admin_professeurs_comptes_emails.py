@@ -92,6 +92,30 @@ class TeacherListTests(AdminTestCase):
             self.assertTrue(self.teacher.active)
         self.assertIn('<span class="status-badge active">Proposé aux familles</span>', text(self.client.get(here)))
 
+    def test_double_envoi_un_seul_changement_au_journal(self):
+        """Deux « Retirer de la réservation » de suite (double clic sans script, deux onglets, fiche puis liste) : le
+        journal de sécurité ne note qu'un retrait, et le second message dit que rien n'a changé."""
+        here = url("teachers")
+        toggle = url("teacher_toggle", pk=self.teacher.pk)
+        self.client.post(toggle, {"active": "0", "next": here})
+        response = self.client.post(toggle, {"active": "0", "next": here})
+        self.assertRedirects(response, here, fetch_redirect_response=False)
+        self.assertEqual(
+            messages_of(response)[-1:],
+            [f"Les familles ne peuvent déjà plus réserver avec Alice Martin{NBSP}: rien n'a changé."],
+        )
+        events = SecurityEvent.objects.filter(kind="admin_teacher_activation")
+        self.assertEqual([event.detail["active"] for event in events], [False])
+        # Même chose pour « Remettre dans la réservation ».
+        self.client.post(toggle, {"active": "1", "next": here})
+        response = self.client.post(toggle, {"active": "1", "next": here})
+        self.assertEqual(
+            messages_of(response)[-1:], [f"Les familles peuvent déjà réserver avec Alice Martin{NBSP}: rien n'a changé."]
+        )
+        self.assertEqual([event.detail["active"] for event in events.order_by("pk")], [False, True])
+        self.teacher.refresh_from_db()
+        self.assertTrue(self.teacher.active)
+
     def test_le_retrait_reste_un_post_avec_jeton(self):
         self.assertEqual(self.client.get(url("teacher_toggle", pk=self.teacher.pk)).status_code, 405)
         csrf = Client(enforce_csrf_checks=True)

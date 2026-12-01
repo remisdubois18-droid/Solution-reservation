@@ -447,12 +447,25 @@ def teacher_toggle(request, pk):
     réservation ». Sans confirmation : l'action se défait d'un clic, et rien n'est perdu (rendez-vous, horaires).
 
     Le champ « active » (« 1 » ou « 0 »), envoyé par les boutons, dit l'état voulu : un double clic ou un second
-    onglet ne défait pas l'action. Sans ce champ (ancien formulaire), l'état est inversé, comme avant."""
+    onglet ne défait pas l'action. Si le professeur est déjà dans cet état, rien n'est enregistré ni inscrit au
+    journal de sécurité (qui ne compte ainsi que les vrais changements), et un message le dit. Sans ce champ (ancien
+    formulaire), l'état est inversé, comme avant."""
     wanted = request.POST.get("active")
     with transaction.atomic():
         teacher = get_object_or_404(Teacher.objects.select_for_update(), pk=pk)
-        teacher.active = (wanted == "1") if wanted in ("0", "1") else not teacher.active
-        teacher.save(update_fields=["active"])
+        target = (wanted == "1") if wanted in ("0", "1") else not teacher.active
+        changed = target != teacher.active
+        if changed:
+            teacher.active = target
+            teacher.save(update_fields=["active"])
+    if not changed:
+        # Phrases sans accord : le genre du professeur n'est pas connu.
+        if teacher.active:
+            text = f"Les familles peuvent déjà réserver avec {teacher.display_name} : rien n'a changé."
+        else:
+            text = f"Les familles ne peuvent déjà plus réserver avec {teacher.display_name} : rien n'a changé."
+        messages.info(request, text)
+        return redirect(return_url(request, reverse("administration:teachers")))
     log(request, "admin_teacher_activation", teacher=teacher.pk, name=teacher.display_name, active=teacher.active)
     if teacher.active:
         text = f"{teacher.display_name} est dans la réservation\u00a0: il est proposé aux familles."
