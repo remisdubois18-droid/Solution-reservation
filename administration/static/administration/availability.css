@@ -78,6 +78,40 @@
 .availability-page main .error-prefix {
   font-weight:700;
 }
+/* Horaires habituels qui changeraient la durée de créneaux déjà proposés aux familles : avertissement avant
+   l'enregistrement, présenté comme le résumé des erreurs (cadre épais, titre), en orangé : rien n'est faux, il faut
+   seulement confirmer. Texte foncé sur fond clair (contraste supérieur à 4,5:1). */
+.availability-page main .duration-change-warning {
+  border:2px solid var(--amber);
+  background:var(--amber-wash);
+  border-radius:10px;
+  padding:14px 16px;
+  margin-bottom:18px;
+  color:#5c3d12;
+  font-size:.875rem;
+  line-height:1.6;
+}
+.availability-page main .duration-change-warning h2 {
+  font-size:.9375rem;
+  color:#5c3d12;
+  margin:0 0 8px;
+}
+.availability-page main .duration-change-warning ul {
+  margin:0 0 10px;
+  padding-left:20px;
+}
+.availability-page main .duration-change-warning li + li {
+  margin-top:4px;
+}
+.availability-page main .duration-change-warning p {
+  margin:0 0 8px;
+}
+.availability-page main .duration-change-warning p:last-child {
+  margin-bottom:0;
+}
+.availability-page main .duration-change-warning .duration-change-again {
+  font-weight:700;
+}
 .availability-page main .error-summary a {
   color:inherit;
   text-decoration:underline;

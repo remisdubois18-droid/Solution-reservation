@@ -10,10 +10,12 @@ Règles :
   touchent restent deux blocs (9:00-12:00 en 15 minutes puis 12:00-13:00 en 1 heure). Deux plages de durées
   différentes ne se chevauchent pas : le formulaire des créneaux ponctuels ou prioritaires et l'agenda l'empêchent
   (opening_duration_clash), celui des horaires habituels l'empêche entre horaires habituels. Des horaires habituels
-  ajoutés sur des créneaux ponctuels déjà enregistrés d'une autre durée sont acceptés et signalés, comme des données
-  anciennes ou importées. Règle déterministe dans ces cas (_resolve_parts) : la plage qui commence la première garde
-  ses heures, l'autre commence à sa fin (à début égal, l'horaire habituel l'emporte), et la page « Disponibilités »
-  signale le conflit avec ce que voient les familles et quoi faire (duration_conflicts) ;
+  ajoutés sur des créneaux ponctuels déjà enregistrés d'une autre durée sont acceptés après confirmation (le
+  formulaire liste d'abord les créneaux libres à venir qui changeraient de durée : weekly_duration_changes, choix du
+  propriétaire du 1er décembre 2026), puis signalés, comme des données anciennes ou importées. Règle déterministe
+  dans ces cas (_resolve_parts) : la plage qui commence la première garde ses heures, l'autre commence à sa fin (à
+  début égal, l'horaire habituel l'emporte), et la page « Disponibilités » signale le conflit avec ce que voient les
+  familles et quoi faire (duration_conflicts) ;
 - chaque bloc est découpé en créneaux consécutifs de SA durée (ou de la durée demandée par l'appelant, `duration`), à
   partir du début du bloc, en temps réel (UTC). Une seule grille par bloc : deux créneaux proposés ne se chevauchent
   jamais, même si une ouverture ponctuelle a été saisie « décalée » par rapport aux horaires habituels (avant la
@@ -33,6 +35,7 @@ Règles :
 """
 
 import datetime as dt
+import hashlib
 from dataclasses import dataclass, replace
 
 from core import timeutils
@@ -234,6 +237,7 @@ def free_slots_by_day(
     include_replaceable=False,
     include_personal=False,
     personal_blocks=None,
+    rules=None,
 ):
     """Créneaux libres de first_day à last_day inclus : {date: [Slot, …]}.
 
@@ -249,6 +253,9 @@ def free_slots_by_day(
     `duration` : durée imposée par l'appelant (déplacement d'un rendez-vous dans l'agenda, qui garde sa durée ;
     demande prioritaire, qui garde celle de sa demande) : chaque bloc est alors découpé à cette durée, toujours à
     partir de son début. None (familles, saisie et page « Déplacer ») : chaque bloc prend sa propre durée.
+    `rules` : horaires habituels à utiliser au lieu de ceux de la base (WeeklyAvailability, enregistrés ou non) : sert à
+    calculer, sans rien écrire, ce que donneraient des horaires habituels pas encore enregistrés
+    (weekly_duration_changes). None : ils sont lus ici.
     """
     now = now or timeutils.now()
     settings = settings or SiteSettings.load()
@@ -257,9 +264,8 @@ def free_slots_by_day(
     range_start, _ = timeutils.day_bounds(first_day)
     _, range_end = timeutils.day_bounds(last_day)
 
-    rules = list(
-        WeeklyAvailability.objects.filter(teacher=teacher).order_by("weekday", "start_time")
-    )
+    if rules is None:
+        rules = list(WeeklyAvailability.objects.filter(teacher=teacher).order_by("weekday", "start_time"))
     exceptions = list(
         AvailabilityException.objects.filter(
             teacher=teacher, starts_at__lt=range_end, ends_at__gt=range_start
@@ -974,6 +980,112 @@ def find_slot(teacher, starts_at, *, duration=None, **kwargs):
         if slot.starts_at.astimezone(dt.timezone.utc) == wanted:
             return slot
     return None
+
+
+@dataclass(frozen=True)
+class DurationChange:
+    """Créneaux libres à venir d'un même jour dont la durée changerait (slot_duration_changes) : de `starts_at` à
+    `ends_at` (heure de Paris), des rendez-vous de `before` minutes deviendraient des rendez-vous de `after` minutes
+    (tuple trié ; une seule durée, sauf découpage très inhabituel)."""
+
+    day: dt.date
+    starts_at: dt.datetime
+    ends_at: dt.datetime
+    before: int
+    after: tuple
+
+    @property
+    def period_label(self):
+        """« de 14:00 à 16:00 » (heure de Paris)."""
+        return f"de {timeutils.format_time(self.starts_at)} à {timeutils.format_time(self.ends_at)}"
+
+    @property
+    def after_text(self):
+        """« de 30 minutes », « d'une heure », « de 15 minutes ou 30 minutes »."""
+        if len(self.after) == 1:
+            return of_duration(self.after[0])
+        return f"de {durations_text(self.after)}"
+
+    @property
+    def before_text(self):
+        """« de 30 minutes », « d'une heure »."""
+        return of_duration(self.before)
+
+    @property
+    def key(self):
+        """Texte stable qui décrit ce changement (instants UTC, durées) : sert à l'empreinte de la liste."""
+        utc = dt.timezone.utc
+        start, end = self.starts_at.astimezone(utc).isoformat(), self.ends_at.astimezone(utc).isoformat()
+        return f"{start}/{end}/{self.before}/{'+'.join(str(minutes) for minutes in self.after)}"
+
+
+def slot_duration_changes(before, after):
+    """Créneaux libres de `before` dont la durée n'est plus la même dans `after` (deux résultats de free_slots_by_day,
+    {date: [Slot, …]}) : [DurationChange, …], dans l'ordre.
+
+    Un créneau d'avant change de durée quand des créneaux d'après le recouvrent avec une autre durée : les mêmes heures
+    sont proposées aux familles, découpées autrement. Ne sont PAS des changements de durée : un créneau qui disparaît
+    (heures retirées, fermeture, rendez-vous pris entre-temps), un créneau nouveau, un créneau décalé qui garde sa
+    durée. Les créneaux voisins d'un même jour qui changent de la même façon forment une seule période (« de 14:00 à
+    16:00 »). Comparaisons en UTC (heure répétée d'octobre).
+    """
+    utc = dt.timezone.utc
+    found = []  # [jour, début, fin, durée avant, durées après], instants UTC
+    for day in sorted(before):
+        later = [
+            (slot.starts_at.astimezone(utc), slot.ends_at.astimezone(utc), slot.duration) for slot in after.get(day, ())
+        ]
+        current = None
+        for slot in before[day]:
+            start, end = slot.starts_at.astimezone(utc), slot.ends_at.astimezone(utc)
+            durations = {minutes for first, last, minutes in later if first < end and start < last}
+            new = tuple(sorted(minutes for minutes in durations if minutes != slot.duration))
+            if not new:
+                current = None
+                continue
+            if current is not None and current[2] == start and (current[3], current[4]) == (slot.duration, new):
+                current[2] = end
+                continue
+            current = [day, start, end, slot.duration, new]
+            found.append(current)
+    return [
+        DurationChange(day, timeutils.to_local(start), timeutils.to_local(end), minutes, new)
+        for day, start, end, minutes, new in found
+    ]
+
+
+def weekly_duration_changes(teacher, proposed, *, replaced=None, now=None, settings=None):
+    """Créneaux libres à venir, dans l'horizon de réservation, dont la durée changerait pour les familles si les
+    horaires habituels `proposed` (WeeklyAvailability pas enregistré) étaient enregistrés à la place de l'horaire
+    `replaced` (son identifiant ; None pour un ajout) : [DurationChange, …], vide s'il n'y en a pas. Rien n'est écrit.
+
+    Ce que voient les familles est calculé deux fois par free_slots_by_day, avec les horaires habituels de la base puis
+    avec les horaires proposés : mêmes règles que les créneaux réellement proposés (blocs de même durée, conflit de
+    durées tranché par _resolve_parts, fermetures, rendez-vous, créneaux personnels bloquants), donc le formulaire des
+    horaires habituels annonce exactement ce qui changera. Les rendez-vous déjà pris, eux, gardent leur durée. Le même
+    nombre de requêtes (six ou sept) quelle que soit la longueur de l'horizon.
+    """
+    now = now or timeutils.now()
+    settings = settings or SiteSettings.load()
+    first_day = timeutils.local_today(now)
+    last_day = first_day + dt.timedelta(days=settings.booking_horizon_days)
+    rules = list(WeeklyAvailability.objects.filter(teacher=teacher))
+    proposed_rules = [rule for rule in rules if replaced is None or rule.pk != replaced] + [proposed]
+    range_start, _ = timeutils.day_bounds(first_day)
+    _, range_end = timeutils.day_bounds(last_day)
+    blocks = blocking_personal_slots([teacher.pk], range_start, range_end).get(teacher.pk, [])
+    options = {"now": now, "settings": settings, "personal_blocks": blocks}
+    before = free_slots_by_day(teacher, first_day, last_day, rules=rules, **options)
+    after = free_slots_by_day(teacher, first_day, last_day, rules=proposed_rules, **options)
+    return slot_duration_changes(before, after)
+
+
+def duration_changes_key(changes):
+    """Empreinte courte d'une liste de DurationChange. Le formulaire des horaires habituels la renvoie avec
+    « Enregistrer quand même » : le serveur recalcule la liste et n'enregistre que si elle est restée la même (sinon il
+    la montre de nouveau). Ce n'est pas un secret : l'agent a de toute façon le droit d'enregistrer ces horaires."""
+    text = ";".join(change.key for change in changes)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
 
 
 @dataclass(frozen=True)

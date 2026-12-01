@@ -45,6 +45,7 @@ from administration.forms_availability import (
     TeacherChoiceForm,
     WeeklyAvailabilityForm,
     clash_warning,
+    duration_change_warning,
     grid_warning,
     minutes_between,
     plural,
@@ -919,12 +920,43 @@ def weekly_snapshot(rule):
     }
 
 
+# Champ envoyé par le bouton « Enregistrer quand même » du formulaire des horaires habituels : l'empreinte de la liste
+# des créneaux qui changeraient de durée, telle que l'agent l'a lue (forms_availability.duration_change_warning).
+CONFIRM_FIELD = "confirmer"
+
+
+def weekly_duration_warning(request, teacher, form, instance, now):
+    """Avertissement à montrer avant d'enregistrer des horaires habituels (formulaire valide), ou None pour enregistrer.
+
+    None quand ces horaires ne changent la durée d'aucun créneau libre à venir, ou quand l'agent a cliqué sur
+    « Enregistrer quand même » en lisant exactement la liste recalculée ici (même empreinte). Sinon
+    DurationChangeWarning, `changed` vrai si l'agent avait confirmé une autre liste (heures corrigées, ou planning
+    changé entre-temps : réservation, fermeture, créneaux ajoutés…)."""
+    changes = availability.weekly_duration_changes(
+        teacher, form.proposed_rule(), replaced=instance.pk if instance is not None else None, now=now
+    )
+    accepted = request.POST.get(CONFIRM_FIELD, "")
+    if not changes or accepted == availability.duration_changes_key(changes):
+        return None
+    return duration_change_warning(changes, changed=bool(accepted))
+
+
 def weekly_form_page(request, teacher, instance=None):
     """Formulaire d'horaires habituels : ajout (instance=None) ou modification. Depuis l'agenda (`next`), l'agent y
-    revient après l'enregistrement (agenda_return)."""
+    revient après l'enregistrement (agenda_return).
+
+    Avant d'enregistrer (choix du propriétaire du 1er décembre 2026) : si ces horaires changeraient la durée de
+    créneaux libres à venir que les familles voient (horizon de réservation), rien n'est enregistré au premier envoi.
+    Le formulaire revient avec les valeurs saisies, la liste des dates et heures concernées (ancienne et nouvelle
+    durée) et le bouton « Enregistrer quand même », qui renvoie l'empreinte de cette liste. Au second envoi, la liste
+    est recalculée sous le verrou du professeur : enregistrée seulement si elle est restée la même (sinon elle est
+    montrée de nouveau, à jour). Sans changement de durée : enregistrement direct. Le message après l'enregistrement
+    et les signalements de la page Disponibilités restent (warn_shifted_openings).
+    """
     adding = instance is None
     before = None if adding else weekly_snapshot(instance)
     next_url = agenda_return(request)
+    duration_warning = None
     if request.method == "POST":
         check_rate(request)
         now = timeutils.now()
@@ -937,7 +969,19 @@ def weekly_form_page(request, teacher, instance=None):
                 if instance is None:
                     raise Http404("Horaire introuvable.")
             form = WeeklyAvailabilityForm(request.POST, instance=instance, teacher=teacher)
+            if form.is_valid() and form.duplicate is not None:
+                # Même formulaire envoyé deux fois (double appui sur « Enregistrer quand même », retour arrière puis
+                # renvoi) : rien de plus, et l'agent lit pourquoi au lieu d'une erreur de chevauchement.
+                same = form.duplicate
+                messages.info(
+                    request,
+                    f"Ces horaires habituels sont déjà enregistrés ({same.get_weekday_display().lower()} de "
+                    f"{same.start_time:%H:%M} à {same.end_time:%H:%M}){NBSP}: rien n'a été ajouté une seconde fois.",
+                )
+                return redirect(next_url or main_url(teacher.pk))
             if form.is_valid():
+                duration_warning = weekly_duration_warning(request, teacher, form, instance, now)
+            if form.is_valid() and duration_warning is None:
                 rule = form.save()
                 log(
                     request,
@@ -974,6 +1018,8 @@ def weekly_form_page(request, teacher, instance=None):
         next_url=next_url,
         back_url=next_url or main_url(teacher.pk) + "#horaires-habituels",
         adding=adding,
+        duration_warning=duration_warning,
+        confirm_field=CONFIRM_FIELD,
     )
 
 

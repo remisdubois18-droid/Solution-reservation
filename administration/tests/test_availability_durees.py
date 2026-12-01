@@ -408,7 +408,16 @@ class WeeklyOverOpeningTests(DurationsTestCase):
 
     def test_message_apres_l_ajout_des_horaires_habituels(self):
         data = weekly_data(start_time="14:00", end_time="17:00", duration_choice="habituelle")
+        # Les créneaux prioritaires d'une heure passeraient à 30 minutes : rien n'est enregistré au premier envoi, le
+        # formulaire prévient (test_availability_avertir_durees) ; « Enregistrer quand même » enregistre.
         response = self.client.post(url("weekly_add", self.teacher.pk), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "mardi 8 décembre 2026, de 14:00 à 16:00 : rendez-vous de 30 minutes au lieu d'une heure.",
+            page_text(response),
+        )
+        key = re.search(r'<button[^>]*name="confirmer" value="([^"]+)"', response.content.decode()).group(1)
+        response = self.client.post(url("weekly_add", self.teacher.pk), {**data, "confirmer": key})
         self.assertEqual(response.status_code, 302)
         warnings = " ".join(messages_with_level(response, "warning"))
         self.assertIn(

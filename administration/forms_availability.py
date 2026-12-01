@@ -9,6 +9,7 @@ Principes :
 """
 
 import datetime as dt
+from dataclasses import dataclass
 
 from django import forms
 
@@ -160,6 +161,47 @@ def clash_warning(clash):
             f"heures, modifiez plutôt les horaires habituels du {weekday} pour qu'ils ne les chevauchent plus."
         )
     return text
+
+
+# Horaires habituels qui changeraient la durée de créneaux libres déjà proposés aux familles : le formulaire prévient
+# AVANT d'enregistrer (choix du propriétaire du 1er décembre 2026). Au-delà de DURATION_CHANGE_DAYS jours cités, la
+# liste se termine par « et N autres dates ».
+DURATION_CHANGE_DAYS = 5
+
+
+@dataclass(frozen=True)
+class DurationChangeWarning:
+    """Avertissement du formulaire des horaires habituels : `lines` (une phrase par jour, au plus DURATION_CHANGE_DAYS),
+    `more` (« et 3 autres dates. », ou ""), `key` (empreinte de la liste complète, renvoyée par « Enregistrer quand
+    même ») et `changed` (la liste n'est plus celle de l'écran précédent)."""
+
+    lines: tuple
+    more: str
+    key: str
+    changed: bool = False
+
+
+def duration_change_line(changes):
+    """Une ligne de l'avertissement, pour les changements (DurationChange) d'UN jour : « mardi 8 décembre 2026, de
+    14:00 à 16:00 : rendez-vous de 30 minutes au lieu d'une heure. » Plusieurs périodes ce jour-là : séparées par
+    « ; »."""
+    parts = [
+        f"{change.period_label}{NBSP}: rendez-vous {change.after_text} au lieu {change.before_text}"
+        for change in changes
+    ]
+    return f"{timeutils.format_day(changes[0].day)}, {f'{NBSP}; '.join(parts)}."
+
+
+def duration_change_warning(changes, *, changed=False):
+    """DurationChangeWarning d'une liste de DurationChange (core.services.availability.weekly_duration_changes)."""
+    by_day = {}
+    for change in changes:
+        by_day.setdefault(change.day, []).append(change)
+    days = sorted(by_day)
+    lines = tuple(duration_change_line(by_day[day]) for day in days[:DURATION_CHANGE_DAYS])
+    rest = len(days) - len(lines)
+    more = f"et {plural(rest, 'autre date', 'autres dates')}." if rest else ""
+    return DurationChangeWarning(lines, more, availability.duration_changes_key(changes), changed)
 
 
 # Durée d'un rendez-vous d'un horaire habituel ou de créneaux ponctuels (version 0.7.0-rc2).
@@ -352,6 +394,10 @@ class WeeklyAvailabilityForm(SlotDurationFieldsMixin, AccessibleFormMixin, forms
         model = WeeklyAvailability
         fields = ["weekday", "start_time", "end_time", "valid_from", "valid_until"]
 
+    # Ajout seulement : horaires habituels déjà enregistrés avec exactement les mêmes valeurs (formulaire envoyé deux
+    # fois, double appui, retour arrière puis renvoi). La vue n'enregistre rien de plus et le dit.
+    duplicate = None
+
     def __init__(self, *args, teacher, **kwargs):
         super().__init__(*args, **kwargs)
         self.teacher = teacher
@@ -365,6 +411,22 @@ class WeeklyAvailabilityForm(SlotDurationFieldsMixin, AccessibleFormMixin, forms
     def save(self, commit=True):
         self.instance.duration = self.chosen_duration()
         return super().save(commit=commit)
+
+    def proposed_rule(self):
+        """Les horaires habituels tels qu'ils seraient enregistrés (formulaire valide) : une copie qui n'est jamais
+        écrite en base, pour calculer avant l'enregistrement les créneaux libres qui changeraient de durée
+        (core.services.availability.weekly_duration_changes). Même identifiant que l'horaire modifié."""
+        cleaned = self.cleaned_data
+        return WeeklyAvailability(
+            pk=self.instance.pk,
+            teacher=self.teacher,
+            weekday=cleaned["weekday"],
+            start_time=cleaned["start_time"],
+            end_time=cleaned["end_time"],
+            valid_from=cleaned.get("valid_from"),
+            valid_until=cleaned.get("valid_until"),
+            duration=self.chosen_duration(),
+        )
 
     def clean(self):
         cleaned = super().clean()
@@ -410,13 +472,26 @@ class WeeklyAvailabilityForm(SlotDurationFieldsMixin, AccessibleFormMixin, forms
                 continue
             if not _periods_overlap(valid_from, valid_until, other.valid_from, other.valid_until):
                 continue
+            if self._same_as(other, start, end, valid_from, valid_until):
+                self.duplicate = other
+                continue
             self.add_error(
                 "start_time",
                 f"Ces heures chevauchent les horaires habituels du {other.get_weekday_display().lower()} de "
                 f"{other.start_time:%H:%M} à {other.end_time:%H:%M}, déjà enregistrés. "
                 "Modifiez ces horaires-là ou choisissez d'autres heures.",
             )
+            self.duplicate = None
             return
+
+    def _same_as(self, other, start, end, valid_from, valid_until):
+        """À l'ajout : `other` (horaires déjà enregistrés) a-t-il exactement les valeurs saisies ? Mêmes heures, mêmes
+        dates de validité, même durée d'un rendez-vous (« Durée habituelle » ou la même durée écrite)."""
+        if self.instance.pk or "duration" in self.errors:
+            return False
+        saved = (other.start_time, other.end_time, other.valid_from, other.valid_until)
+        same_minutes = other.slot_minutes(self.teacher) == self.slot_minutes()
+        return same_minutes and saved == (start, end, valid_from, valid_until)
 
 
 # ---------------------------------------------------------------------------
