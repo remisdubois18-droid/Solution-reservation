@@ -1062,7 +1062,7 @@ coordonnées » : sans lui, elle dit à qui s'adresser.
    son professeur, qui n'en avait jamais été prévenu, ne l'est pas non plus), case de confirmation. Dans les deux cas, le **professeur** de chaque rendez-vous
    à venir annulé est prévenu (s'il reçoit un e-mail à chaque événement) par un e-mail qui cite la date et l'heure,
    jamais le nom de l'élève ; son récapitulatif quotidien signale aussi l'annulation (« élève (données effacées à la
-   demande de la famille) »). Si l'adresse est dans la
+   demande de la famille) »). Si l'adresse fait partie des
    **adresses bloquées**, elle le reste, sauf si vous cochez « Débloquer aussi cette adresse » (à décider avec le
    délégué à la protection des données : une adresse bloquée pour un abus peut être gardée).
 4. **Code** : si votre dernière double authentification date de plus de 5 minutes, l'application redemande un code de
