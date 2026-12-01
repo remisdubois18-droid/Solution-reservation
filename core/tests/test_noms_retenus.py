@@ -5,8 +5,10 @@
   « de son périmètre ».
 - L'export complet garde la durée propre de chaque horaire habituel et de chaque ajout de créneaux ponctuels.
 - Le rappel d'un agent pour des créneaux ponctuels ou prioritaires les nomme ainsi.
-- Aucun ancien nom de la liste ci-dessous ne reste dans ce qui s'affiche : gabarits (hors {% comment %} et {# #}) et
-  chaînes Python (hors docstrings et commentaires) des modules de l'application.
+- Aucun ancien nom de la liste ci-dessous ne reste dans ce qui s'affiche : gabarits (hors {% comment %} et {# #}),
+  chaînes Python (hors docstrings et commentaires) et scripts (hors commentaires) des modules de l'application. La
+  recherche ne tient pas compte des majuscules : un titre, un bouton ou un début de phrase écrit l'ancien nom avec une
+  majuscule (« Planning du professeur », « Ouverture ponctuelle »).
 """
 
 import ast
@@ -35,7 +37,7 @@ APPS = ("accounts", "administration", "core", "notifications", "personal", "publ
 
 # Anciens noms sans autre sens possible dans l'application (le tableau des noms en donne d'autres, vérifiés à la main
 # à l'intégration parce qu'ils gardent un sens ordinaire ailleurs : « ouverture » d'une session, « paramètres » d'un
-# navigateur…).
+# navigateur…). Les motifs sont lus sans tenir compte des majuscules (`old_names_in`).
 OLD_NAMES = [
     r"\bplannings?\b",
     r"habilitation",
@@ -69,7 +71,7 @@ OLD_NAMES = [
     r"File des e-mails",
     r"Paramètres du site",
     r"Enregistrer les paramètres",
-    r"[Ll]iste de blocage",
+    r"liste de blocage",
     r"Données personnelles \(RGPD\)",
     r"\bDPO\b(?!@)",
 ]
@@ -107,10 +109,15 @@ def _visible_sources():
                 yield path, [_template_text(path)]
             elif path.suffix == ".py":
                 yield path, _python_strings(path)
-    scripts = sorted((ROOT / "staff" / "static").rglob("*.js")) + sorted((ROOT / "administration" / "static").rglob("*.js"))
+    scripts = [path for app in APPS for path in sorted((ROOT / app / "static").rglob("*.js"))]
     for path in scripts:
         text = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
         yield path, [re.sub(r"(^|\s)//[^\n]*", "", text)]
+
+
+def old_names_in(text):
+    """Les anciens noms trouvés dans `text`, quelle que soit la casse (titre, bouton, début de phrase)."""
+    return [match.group(0) for pattern in OLD_NAMES for match in re.finditer(pattern, text, re.IGNORECASE)]
 
 
 class AnciensNomsTests(SimpleTestCase):
@@ -118,10 +125,28 @@ class AnciensNomsTests(SimpleTestCase):
         found = []
         for path, chunks in _visible_sources():
             for chunk in chunks:
-                for pattern in OLD_NAMES:
-                    for match in re.finditer(pattern, chunk):
-                        found.append(f"{path.relative_to(ROOT)} : « {match.group(0)} »")
+                found += [f"{path.relative_to(ROOT)} : « {name} »" for name in old_names_in(chunk)]
         self.assertEqual(found, [])
+
+    def test_les_anciens_noms_sont_vus_avec_une_majuscule(self):
+        # Garde-fou : un titre ou un bouton commence par une majuscule ; l'ancien nom doit y être vu aussi.
+        for text in (
+            "Planning du professeur",
+            "Plannings autorisés",
+            "Ouverture ponctuelle",
+            "Ouvertures prioritaires",
+            "Horaire hebdomadaire",
+            "Habilitation",
+            "Échec définitif",
+            "file des e-mails",
+            "Liste de blocage",
+            "liste de blocage",
+        ):
+            with self.subTest(text=text):
+                self.assertNotEqual(old_names_in(text), [])
+        # Les noms retenus, eux, ne sont pas pris pour des anciens noms.
+        retained = "Horaires habituels · Créneaux ponctuels · Adresses bloquées · Disponibilités · Réglages"
+        self.assertEqual(old_names_in(retained), [])
 
     def test_la_recherche_voit_bien_les_gabarits_et_les_chaines(self):
         # Garde-fou : le test ci-dessus lit vraiment les fichiers (un chemin faux le rendrait toujours vert).
@@ -130,6 +155,10 @@ class AnciensNomsTests(SimpleTestCase):
         self.assertIn(page, sources)
         self.assertIn("Horaires habituels", sources[page][0])
         self.assertIn("Créneaux introuvables.", sources[ROOT / "administration" / "views_availability.py"])
+        # Les scripts de tous les modules sont lus (textes affichés par le navigateur), sans leurs commentaires.
+        for app in ("public", "personal", "accounts", "reports", "core"):
+            with self.subTest(app=app):
+                self.assertTrue(any(path.suffix == ".js" and ROOT / app in path.parents for path in sources))
 
 
 class LibellesDuModeleTests(TestCase):
