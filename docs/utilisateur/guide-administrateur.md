@@ -267,7 +267,8 @@ rendez-vous et des catégories ; un clic sur une heure, un créneau libre ou des
 faire ? » (nouveau rendez-vous, fermer ou rouvrir, ajouter des créneaux ponctuels ou prioritaires, créneau personnel,
 « Modifier les horaires habituels du mardi ») ; voir le [guide du professeur, §3](guide-professeur.md#3-lagenda). L'affichage de l'agenda (couleurs,
 contenu des cases, heures et jours) se règle **par chaque agent pour lui-même** (« Personnaliser mon agenda ») : il
-n'y a aucun réglage commun à faire pour vos collègues.
+n'y a aucun réglage commun à faire pour vos collègues. Chacun y choisit aussi la hauteur des heures dans la grille, par
+exemple « Normale, sans agrandissement » pour garder la même hauteur toutes les semaines.
 
 **Catégories communes.** **« Ajouter ou modifier »** → **« Les catégories de l'agenda »** au-dessus de l'agenda (ou
 « Que voulez-vous faire ? » → « Créer une catégorie commune à tous les agendas ») : vous seul créez, renommez, recolorez

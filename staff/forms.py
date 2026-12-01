@@ -1273,10 +1273,13 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
         label="Hauteur des heures dans la grille",
         choices=AgendaDisplay.Scale.choices,
         widget=forms.RadioSelect,
+        # « Normale, sans agrandissement » (choix du propriétaire du 1er décembre 2026) : la même hauteur toutes les
+        # semaines (staff.affichage.AgendaLook.week_scale). L'aide dit quoi choisir.
         help_text=(
-            "Plus grande\u00a0: plus de place pour lire les rendez-vous courts. «\u00a0Normale\u00a0» passe "
-            "d'elle-même à «\u00a0Très grande\u00a0» les semaines qui ont des rendez-vous ou des créneaux de moins de "
-            "25\u00a0minutes."
+            "«\u00a0Normale\u00a0» passe d'elle-même à «\u00a0Très grande\u00a0» les semaines qui ont des rendez-vous "
+            "ou des créneaux de moins de 25\u00a0minutes. Pour garder la même hauteur toutes les semaines, choisissez "
+            "«\u00a0Normale, sans agrandissement\u00a0». Pour plus de place dans chaque case, choisissez "
+            "«\u00a0Grande\u00a0» ou «\u00a0Très grande\u00a0»."
         ),
         error_messages={"required": "Choisissez une hauteur.", "invalid_choice": "Choix inconnu."},
     )

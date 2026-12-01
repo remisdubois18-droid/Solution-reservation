@@ -34,7 +34,11 @@
 // - (relecture de la version candidate 0.7.0-rc2) la barre prend plus de deux lignes de commandes sur une tablette de
 //   10,9 pouces en portrait (820 × 1180 au doigt) ou dans une fenêtre de 900 × 800 ; dans l'agenda d'un professeur
 //   qui reçoit en créneaux de 15 minutes, le nom de l'élève d'un rendez-vous de 15 minutes n'est pas entier dans sa
-//   case (case compacte, nom coupé), ou les créneaux libres font moins de 44 px de haut.
+//   case (case compacte, nom coupé), ou les créneaux libres font moins de 44 px de haut ;
+// - (choix du propriétaire du 1er décembre 2026) le même agenda, pour un agent qui a choisi la hauteur « Normale, sans
+//   agrandissement », n'est pas dessiné à l'échelle normale (une classe agenda-scale-*, autre chose que 2,4 px par
+//   minute, des cases de 15 minutes qui ne font pas 36 px), ou ses cases de 15 minutes se chevauchent ou sortent de
+//   la colonne de leur jour.
 //
 // Utilisation : node e2e/agenda-tablette.cjs <dossier>
 //   Le dossier vient de staff/tests/test_agenda_tablette_js.py : pages de l'agenda rendues par Django (*.html, heure
@@ -329,6 +333,33 @@ async function checkShortCases(page, where, short) {
   check(where, facts.free.every(([, h]) => h >= 44), 'créneaux libres de 15 minutes de 44 px de haut au moins', facts.free);
 }
 
+// Hauteur « Normale, sans agrandissement » : la semaine de créneaux de 15 minutes reste à l'échelle normale (aucune
+// classe d'échelle, 2,4 px par minute pour le glisser-déposer, 36 px pour 15 minutes) ; le rendez-vous et les créneaux
+// libres qui le suivent se suivent sans se chevaucher et restent dans la colonne de leur jour.
+async function checkFixedScale(page, where, fixed) {
+  const facts = await page.evaluate((fixed) => {
+    const scroll = document.querySelector('.agenda-scroll');
+    const body = document.querySelector('.agenda-grid-body');
+    const cases = [...document.querySelectorAll('.agenda-grid-body .agenda-event')];
+    const find = (time, free) => cases.find((e) => (e.getAttribute('title') || '').startsWith(time) && e.classList.contains('agenda-free-slot') === free);
+    const elements = [find(fixed.booking, false), ...fixed.free.map((time) => find(time, true))];
+    if (elements.some((e) => !e || !e.getClientRects().length)) return { missing: elements.map((e) => !!e) };
+    const boxes = elements.map((e) => e.getBoundingClientRect());
+    const column = elements[0].closest('.agenda-day-column').getBoundingClientRect();
+    return {
+      classes: [...scroll.classList].filter((name) => name.startsWith('agenda-scale-')),
+      ppm: body.getAttribute('data-pixels-per-minute'),
+      heights: boxes.map((b) => Math.round(b.height)),
+      overlaps: boxes.slice(1).filter((b, i) => b.top < boxes[i].bottom - 0.5).length,
+      inside: boxes.every((b) => b.left >= column.left - 0.5 && b.right <= column.right + 0.5),
+    };
+  }, fixed);
+  if (facts.missing) { bad(`${where} — rendez-vous ou créneaux de 15 minutes absents de la grille : ${JSON.stringify(facts.missing)}`); return; }
+  check(where, !facts.classes.length && facts.ppm === '2.4', '« Normale, sans agrandissement » : grille à l\'échelle normale', facts);
+  check(where, facts.heights.every((h) => Math.abs(h - 36) <= 1), 'cases de 15 minutes de 36 px', facts.heights);
+  check(where, !facts.overlaps && facts.inside, 'cases de 15 minutes sans chevauchement, dans la colonne du jour', facts);
+}
+
 // Ouvrir un menu referme l'autre (souris).
 async function checkOneMenuAtATime(page, where) {
   const edit = page.locator(`button[aria-controls="${EDIT.listId}"]`);
@@ -525,6 +556,7 @@ async function checkWithoutScript(browser, target, folder) {
         await checkToolbar(page, where, device, target);
         if (device.key !== 'telephone') await checkHiddenDays(page, where);
         if (target.short && device.key !== 'telephone') await checkShortCases(page, where, target.short);
+        if (target.fixed && device.key !== 'telephone') await checkFixedScale(page, where, target.fixed);
         if (target.order) {
           await checkMenuOverReminders(page, where, device);
           await checkReminders(page, where, device, target, log);

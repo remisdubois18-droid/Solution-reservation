@@ -12,7 +12,10 @@ Règles à garder :
   (relecture de la version 0.7.0-rc2) : avec la hauteur « Normale », une semaine qui compte des rendez-vous ou des
   créneaux de moins de 25 minutes (créneaux de 15 minutes) est dessinée en « Très grande » (AgendaLook.week_scale),
   pour que le nom de l'élève se lise dans la case et que chaque case ait 44 px au doigt. « Grande » ou « Très
-  grande », choisies par l'agent, sont toujours gardées telles quelles.
+  grande », choisies par l'agent, sont toujours gardées telles quelles. « Normale, sans agrandissement » (valeur
+  « fixe », choix du propriétaire du 1er décembre 2026) garde l'échelle normale toutes les semaines : ce n'est pas une
+  échelle de staff.agenda.SCALES, AgendaLook la dessine en « normal » (jamais SCALES["fixe"], jamais de classe
+  « agenda-scale-fixe »).
 - Ces réglages ne changent QUE la présentation : jamais ce que l'agent voit ni ce qu'il peut faire (les droits restent
   ceux de core.permissions). Une information masquée dans les cases reste dans l'info-bulle, dans le nom lu par les
   lecteurs d'écran (aria-label : la phrase complète, `summary` des lignes de staff/display.py) et dans le détail.
@@ -100,6 +103,13 @@ def valid_color(value):
     return value if isinstance(value, str) and COLOR.match(value) else ""
 
 
+def drawn_scale(scale):
+    """Échelle dessinée (nom de staff.agenda.SCALES) pour une hauteur choisie : la même pour « normal », « large »
+    et « xlarge » ; « normal » pour « fixe » (« Normale, sans agrandissement ») et pour une valeur inconnue. Seul
+    chemin d'une hauteur choisie vers SCALES : SCALES["fixe"] n'existe pas."""
+    return scale if scale in SCALES else AgendaDisplay.Scale.NORMAL
+
+
 class AgendaLook:
     """Affichage de l'agenda d'un agent, prêt à l'emploi pour la vue et le gabarit de l'agenda.
 
@@ -138,8 +148,9 @@ class AgendaLook:
         self.start_minute = start * 60
         self.end_minute = end * 60
         self.weekdays = settings.weekday_set
-        self.scale = settings.scale if settings.scale in SCALES else AgendaDisplay.Scale.NORMAL
-        self.pixels_per_minute = SCALES[self.scale]
+        # Hauteur choisie (une valeur de AgendaDisplay.Scale, « fixe » comprise) ; pixels de l'échelle dessinée.
+        self.scale = settings.scale if settings.scale in AgendaDisplay.Scale.values else AgendaDisplay.Scale.NORMAL
+        self.pixels_per_minute = SCALES[drawn_scale(self.scale)]
         self.default_view = "liste" if settings.default_view == AgendaDisplay.View.LIST else "semaine"
         self.show_cancelled = bool(settings.show_cancelled)
 
@@ -211,6 +222,10 @@ class AgendaLook:
 
     @staticmethod
     def class_of_scale(scale):
+        """Classe de la grille pour une échelle (« agenda-scale-large »…) ; "" pour l'échelle normale, pour
+        « Normale, sans agrandissement » et pour une valeur inconnue : la feuille n'a de classe que pour les échelles
+        de staff.agenda.SCALES autres que « normal »."""
+        scale = drawn_scale(scale)
         return "" if scale == AgendaDisplay.Scale.NORMAL else f"agenda-scale-{scale}"
 
     def week_scale(self, rows):
@@ -219,10 +234,11 @@ class AgendaLook:
         « Grande » ou « Très grande », choisies par l'agent dans « Personnaliser mon agenda », sont gardées telles
         quelles. Avec « Normale » (l'origine), une semaine qui compte un rendez-vous ou un créneau de moins de
         25 minutes passe en « Très grande » : à l'échelle d'origine, un rendez-vous de 15 minutes faisait 36 px, son
-        nom d'élève était coupé sur la tablette en portrait et les cases libres faisaient 36 px au doigt."""
+        nom d'élève était coupé sur la tablette en portrait et les cases libres faisaient 36 px au doigt. Avec
+        « Normale, sans agrandissement » (« fixe »), la semaine garde toujours l'échelle normale."""
         if self.scale == AgendaDisplay.Scale.NORMAL and has_short_cases(rows):
             return AgendaDisplay.Scale.XLARGE
-        return self.scale
+        return drawn_scale(self.scale)
 
     @property
     def status_legend(self):

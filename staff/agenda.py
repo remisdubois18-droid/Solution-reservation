@@ -20,7 +20,9 @@ from core import timeutils
 PIXELS_PER_MINUTE = 2.4
 # Hauteur des heures choisie par un agent (« Personnaliser mon agenda », staff/affichage.py) : pixels par minute.
 # « normal » est l'échelle d'origine ; les autres posent la classe « agenda-scale-<nom> » sur le cadre de la grille,
-# qui change la variable --ag-ppm et le quadrillage (feuille produite agenda-grille.css).
+# qui change la variable --ag-ppm et le quadrillage (feuille produite agenda-grille.css). Ce sont les échelles
+# DESSINÉES : le choix « Normale, sans agrandissement » (valeur « fixe ») n'en est pas une, il se dessine en « normal »
+# (staff.affichage.drawn_scale) ; ne pas l'ajouter ici (il produirait une classe inutile dans la feuille).
 SCALES = {"normal": PIXELS_PER_MINUTE, "large": 3.2, "xlarge": 4.0}
 MINUTES_PER_DAY = 24 * 60
 # Plage affichée par défaut ; élargie si un rendez-vous sort de ces limites.
@@ -31,7 +33,8 @@ COMPACT_HEIGHT = 60
 # Case « courte » : moins de 25 minutes, soit moins de COMPACT_HEIGHT à l'échelle d'origine (2,4 px par minute). Un
 # rendez-vous de 15 minutes y faisait 36 px : version compacte, nom de l'élève coupé sur la tablette en portrait, cases
 # libres de 36 px au doigt. Les semaines qui en comptent passent à l'échelle « xlarge » (60 px pour 15 minutes) quand
-# l'agent a gardé la hauteur « Normale » (staff.affichage.AgendaLook.week_scale).
+# l'agent a gardé la hauteur « Normale » (staff.affichage.AgendaLook.week_scale) ; jamais avec « Normale, sans
+# agrandissement ».
 SHORT_MINUTES = round(COMPACT_HEIGHT / PIXELS_PER_MINUTE)
 # Largeur de la colonne de gauche (heures) et largeurs minimales des colonnes des jours.
 HOURS_COLUMN_WIDTH = 54

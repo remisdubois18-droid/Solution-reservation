@@ -5,7 +5,8 @@ d'origine (2,4 px par minute), un rendez-vous de 15 minutes faisait 36 px : case
 800 × 1280, créneaux libres de 36 px au doigt (44 px demandés). Avec la hauteur « Normale » (l'origine), une semaine
 qui compte un rendez-vous ou un créneau de moins de 25 minutes est dessinée en « Très grande » (4 px par minute :
 60 px pour 15 minutes). « Grande » ou « Très grande », choisies par l'agent dans « Personnaliser mon agenda », sont
-gardées telles quelles. Le rendu dans Chromium (nom entier dans la case, créneaux libres de 44 px au moins en
+gardées telles quelles ; « Normale, sans agrandissement » garde l'échelle normale toutes les semaines
+(staff/tests/test_agenda_hauteur_fixe.py). Le rendu dans Chromium (nom entier dans la case, créneaux libres de 44 px au moins en
 800 × 1280) est vérifié par e2e/agenda-tablette.cjs (staff/tests/test_agenda_tablette_js.py).
 """
 
