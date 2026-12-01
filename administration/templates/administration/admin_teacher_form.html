@@ -5,8 +5,9 @@ Fiche : en tête, l'état et le lien « Disponibilités », puis « Retirer de l
 réservation » (POST + jeton CSRF, sans confirmation, bouton qui n'est pas rouge) et la durée habituelle d'un
 rendez-vous, qui se règle dans les Disponibilités (lien « Changer » vers la section #duree) ; si des horaires ou des
 créneaux ont leur propre durée, une phrase le dit dessous (views_teachers.own_durations_note), sans les énumérer. L'ordre se change sur la page « Changer
-l'ordre » de la liste : le champ numérique a quitté la fiche. À l'ajout, la durée et « Proposé aux familles » restent
-demandés (TeacherCreateForm).
+l'ordre » de la liste : le champ numérique a quitté la fiche. À l'ajout, la durée et « Réservation ouverte aux familles »
+restent demandés (TeacherCreateForm). L'état s'écrit sans accord (« Réservation ouverte », « Hors réservation ») : le
+genre du professeur n'est pas connu.
 {% endcomment %}
 {% block extra_head %}{{ block.super }}{% teacher_colors_stylesheet %}{% endblock %}
 {% block admin_content %}
@@ -16,7 +17,7 @@ demandés (TeacherCreateForm).
       <section class="panel panel-padded teacher-head" aria-labelledby="teacher-head-title">
         <h2 id="teacher-head-title" class="sr-only">Disponibilités et réservation</h2>
         <div class="teacher-head-state">
-          {% if teacher.active %}<span class="status-badge active">Proposé aux familles</span>{% else %}<span class="status-badge inactive">Retiré de la réservation</span>{% endif %}
+          {% if teacher.active %}<span class="status-badge active">Réservation ouverte</span>{% else %}<span class="status-badge inactive">Hors réservation</span>{% endif %}
           <dl class="detail-list">
             <div><dt>Durée habituelle</dt><dd>{{ teacher.default_duration }}&nbsp;minutes · <a href="{{ duration_url }}">Changer<span class="sr-only"> la durée habituelle d'un rendez-vous {{ teacher.display_name|de }}</span></a>{% if own_durations_note %}<span class="detail-note">{{ own_durations_note }}</span>{% endif %}</dd></div>
             <div><dt>Rendez-vous à venir</dt><dd>{{ bookings_upcoming }}</dd></div>
@@ -112,14 +113,14 @@ demandés (TeacherCreateForm).
         </dl>
         {% comment %}Audit ux-agents#12 : un professeur ajouté par erreur (compte jamais utilisé) se supprime avec son compte ; sinon la note dit comment faire (version 0.4.1 : le compte qui a servi peut être désactivé puis supprimé depuis sa fiche).{% endcomment %}
         {% if bookings_total %}
-          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'il a des rendez-vous. Pour ne plus le proposer, choisissez «&nbsp;Retirer de la réservation&nbsp;» en haut de la fiche&nbsp;: ses rendez-vous et leur historique restent intacts.</p>
+          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'il a des rendez-vous. Pour que les familles ne puissent plus réserver avec ce professeur, choisissez «&nbsp;Retirer de la réservation&nbsp;» en haut de la fiche&nbsp;: ses rendez-vous et leur historique restent intacts.</p>
         {% elif unused_accounts %}
           <p>Ce professeur n'a aucun rendez-vous et son compte n'a jamais été utilisé (invitation en attente)&nbsp;: s'il a été ajouté par erreur, vous pouvez le supprimer définitivement, avec son compte.</p>
           <div class="button-row">
             <a class="button danger-quiet" href="{% url 'administration:teacher_delete' pk=teacher.pk %}">Supprimer ce professeur et son compte&hellip;</a>
           </div>
         {% elif accounts_total %}
-          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'{% if account_blocker == "role" %}un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime avec le professeur){% else %}un compte associé a déjà servi{% endif %}. Pour ne plus le proposer, choisissez «&nbsp;Retirer de la réservation&nbsp;» en haut de la fiche. Si la personne est partie, désactivez son compte (bouton «&nbsp;Ouvrir le compte&nbsp;»), puis supprimez-le définitivement depuis sa fiche. Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé. Dans les deux cas, le bouton «&nbsp;Supprimer ce professeur&nbsp;» apparaîtra ensuite ici.</p>
+          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'{% if account_blocker == "role" %}un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime avec le professeur){% else %}un compte associé a déjà servi{% endif %}. Pour que les familles ne puissent plus réserver avec ce professeur, choisissez «&nbsp;Retirer de la réservation&nbsp;» en haut de la fiche. Si la personne est partie, désactivez son compte (bouton «&nbsp;Ouvrir le compte&nbsp;»), puis supprimez-le définitivement depuis sa fiche. Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé. Dans les deux cas, le bouton «&nbsp;Supprimer ce professeur&nbsp;» apparaîtra ensuite ici.</p>
         {% else %}
           <p>Ce professeur n'a ni rendez-vous ni compte associé&nbsp;: il peut être supprimé définitivement.</p>
           <div class="button-row">

@@ -44,7 +44,7 @@ def visible_teacher_choices(teacher_ids):
     """Professeurs du périmètre, sous la forme (identifiant en texte, nom)."""
     teachers = Teacher.objects.filter(id__in=teacher_ids)
     return [
-        (str(t.id), t.display_name if t.active else f"{t.display_name} (retiré de la réservation)") for t in teachers
+        (str(t.id), t.display_name if t.active else f"{t.display_name} (hors réservation)") for t in teachers
     ]
 
 

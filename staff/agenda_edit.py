@@ -952,8 +952,8 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
     actions = result.actions
     if not teacher.active:
         result.notes.append(
-            f"Ce professeur est retiré de la réservation pour l'instant{NBSP}: aucun rendez-vous ne peut être ajouté "
-            f"dans l'agenda {de(teacher.display_name)}. Un administrateur peut le remettre dans la réservation depuis "
+            f"{teacher.display_name} est hors réservation pour l'instant{NBSP}: aucun rendez-vous ne peut être "
+            f"ajouté dans son agenda. Un administrateur peut choisir «{NBSP}Remettre dans la réservation{NBSP}» sur "
             "la page Professeurs."
         )
         return

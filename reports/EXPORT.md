@@ -140,7 +140,7 @@ adapté ; un outil qui les repère par leur position n'a rien à changer.
 | Fichier CSV | Ancien en-tête (`format_version` 1) | Nouvel en-tête (`format_version` 2) | Clé JSON (inchangée) |
 |---|---|---|---|
 | `professeurs` | Durée par défaut (minutes) | Durée habituelle d'un rendez-vous (minutes) | `default_duration` |
-| `professeurs` | Proposé au public | Proposé aux familles | `active` |
+| `professeurs` | Proposé au public | Réservation ouverte | `active` |
 | `professeurs` | Ordre d'affichage | Ordre dans la liste | `position` |
 | `comptes-agents` | Périmètre : tous les professeurs | Tous les agendas | `all_teachers` |
 | `comptes-agents` | Accès aux coordonnées | Droit de voir les coordonnées (none = aucune, own = de ses rendez-vous, all = toutes) | `contacts_scope` |

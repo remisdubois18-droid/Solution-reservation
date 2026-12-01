@@ -26,7 +26,7 @@ Menu de gauche → **Administration**. Une rangée d'onglets, toujours la même 
 
 | Onglet | Ce que vous y trouvez |
 |---|---|
-| **À traiter** | Seulement ce qui demande une action, chaque ligne avec son bouton : e-mails en échec ou en retard, comptes bloqués (bouton « Débloquer »), invitations en attente dont le lien n'est plus valable (bouton « Renvoyer l'invitation »), professeurs proposés aux familles sans aucun horaire (bouton « Ajouter des horaires habituels »), contact du conservatoire manquant, adresses de notification hors des domaines autorisés. Un nombre s'affiche sur l'onglet quand il y a quelque chose. Sinon : « Rien à traiter pour le moment. ». C'est la page d'arrivée de l'administration. |
+| **À traiter** | Seulement ce qui demande une action, chaque ligne avec son bouton : e-mails en échec ou en retard, comptes bloqués (bouton « Débloquer »), invitations en attente dont le lien n'est plus valable (bouton « Renvoyer l'invitation »), professeurs en « Réservation ouverte » sans aucun horaire (bouton « Ajouter des horaires habituels »), contact du conservatoire manquant, adresses de notification hors des domaines autorisés. Un nombre s'affiche sur l'onglet quand il y a quelque chose. Sinon : « Rien à traiter pour le moment. ». C'est la page d'arrivée de l'administration. |
 | **Que voulez-vous faire ?** | Les tâches courantes, écrites avec des verbes et rangées par thème : Professeurs et créneaux (par exemple « Ajouter des créneaux prioritaires (examens…) »), Comptes des agents, Familles et e-mails, Site et réglages. Chaque tâche mène à la bonne page ; pour un professeur, la page « Pour quel professeur ? » le demande d'abord. |
 | **Professeurs** | La liste des professeurs, « Changer l'ordre », « Ajouter un professeur » (§1.4). |
 | **Comptes** | Les comptes des agents (§2). |
@@ -161,8 +161,8 @@ restent dans leur historique et dans l'export complet des données.
 
 ### 1.4 Les professeurs
 
-Administration → **Professeurs**. Une ligne par professeur : son état (**« Proposé aux familles »** ou **« Retiré de
-la réservation »**), « Aucun horaire », « Sans compte », sa discipline, la durée de ses rendez-vous et le nombre de
+Administration → **Professeurs**. Une ligne par professeur : son état (**« Réservation ouverte »** ou **« Hors
+réservation »**), « Aucun horaire », « Sans compte », sa discipline, la durée de ses rendez-vous et le nombre de
 rendez-vous à venir. Action principale : **« Ouvrir la fiche »**. **« Autres actions »** : **« Disponibilités »**,
 **« Ajouter des horaires habituels »** (seulement s'il n'en a aucun), **« Ajouter des créneaux prioritaires »**,
 **« Fermer une période »**, **« Retirer de la réservation »** (ou **« Remettre dans la réservation »**). Le bouton
@@ -174,10 +174,11 @@ dans lequel les familles voient les professeurs.
 - **Identité** : nom affiché (« Alice Martin », tel que les familles le voient) et discipline (« Violon »).
 - **Rendez-vous et affichage** : **durée d'un rendez-vous** (de 5 à 240 minutes ; c'est sa durée habituelle, celle
   des créneaux proposés quand ses horaires n'en disent pas d'autre), **couleur** dans l'agenda (assez foncée pour que
-  le texte blanc reste lisible), et la case **« Proposé aux familles »**. À l'ajout, elle est **cochée** : le
-  professeur apparaît tout de suite aux familles, mais sans aucun créneau tant que ses horaires ne sont pas ajoutés
-  (« Aucun horaire » dans la liste, ligne dans « À traiter »). Décochez-la pour le proposer plus tard : le bouton
-  **« Remettre dans la réservation »** est en haut de sa fiche. Le nouveau professeur passe en dernier dans l'ordre.
+  le texte blanc reste lisible), et la case **« Réservation ouverte aux familles »**. À l'ajout, elle est **cochée** :
+  le professeur apparaît tout de suite aux familles, mais sans aucun créneau tant que ses horaires ne sont pas ajoutés
+  (« Aucun horaire » dans la liste, ligne dans « À traiter »). Pour ouvrir la réservation plus tard, décochez-la : la
+  fiche reste **« Hors réservation »** jusqu'à ce que vous choisissiez **« Remettre dans la réservation »**, en haut
+  de sa fiche. Le nouveau professeur passe en dernier dans l'ordre.
 - **Compte de l'espace agents** (à l'ajout seulement) : **adresse e-mail professionnelle** du professeur
   (obligatoire), case **« Voir aussi tous les agendas de ses collègues (consultation seule) »** (décochée : il ne voit
   que son agenda) et **coordonnées des familles** de ses rendez-vous. Le compte (rôle Professeur, relié à ce
@@ -200,8 +201,10 @@ de ses horaires ont leur propre durée, une phrase le dit dessous, par exemple �
 durée : 15 minutes, 1 heure »), le nombre de rendez-vous à venir, puis les boutons **« Disponibilités »**, **« Ajouter des créneaux prioritaires »** et **« Retirer
 de la réservation »**. Le formulaire dessous ne garde que l'identité, la couleur dans l'agenda et les notifications.
 
-**Retirer de la réservation** : le professeur n'est plus proposé aux familles ; ses rendez-vous restent. Aucune
-confirmation n'est demandée : **« Remettre dans la réservation »** défait l'action d'un clic.
+**Retirer de la réservation** : les familles ne peuvent plus réserver avec ce professeur ; ses rendez-vous restent.
+Son état devient **« Hors réservation »**. Aucune confirmation n'est demandée : **« Remettre dans la réservation »**
+défait l'action d'un clic (état **« Réservation ouverte »**). Les listes de professeurs (comptes, statistiques,
+Disponibilités) ajoutent « (hors réservation) » après son nom.
 
 **Passer de 1 à plusieurs professeurs** ne demande rien d'autre que d'ajouter ces fiches.
 
@@ -212,11 +215,11 @@ l'ajout).
 
 La liste signale aussi **« Aucun horaire »** un professeur qui n'a ni horaire habituel de la semaine en cours ou à
 venir, ni créneaux ponctuels à venir : aucun créneau n'est proposé pour lui. L'onglet « À traiter » donne une ligne
-par professeur proposé aux familles sans aucun horaire, avec le bouton **« Ajouter des horaires habituels »**, et la
+par professeur en « Réservation ouverte » sans aucun horaire, avec le bouton **« Ajouter des horaires habituels »**, et la
 page de ses Disponibilités le dit en haut.
 
-Un professeur qui a des rendez-vous **ne peut pas être supprimé** : choisissez « Retirer de la réservation » pour ne
-plus le proposer (ses rendez-vous restent). **Professeur ajouté par erreur** (faute de frappe, doublon) : tant qu'il n'a
+Un professeur qui a des rendez-vous **ne peut pas être supprimé** : choisissez « Retirer de la réservation » pour que
+les familles ne puissent plus réserver avec ce professeur (ses rendez-vous restent). **Professeur ajouté par erreur** (faute de frappe, doublon) : tant qu'il n'a
 aucun rendez-vous et que son compte n'a jamais servi (invitation en attente, aucune connexion), sa fiche propose
 **« Supprimer ce professeur et son compte… »** ; l'invitation déjà envoyée cesse de fonctionner, et le journal de
 sécurité garde le nom et l'adresse du compte supprimé. Un compte qui a déjà servi ne part pas avec le professeur :

@@ -255,8 +255,9 @@ ponctuels du même jour, de même durée) suivent leur découpage : si leurs heu
 avec des heures ajustées à vérifier puis à enregistrer. Même règle depuis l'agenda (ajouter, déplacer, étirer ou
 dupliquer des créneaux ponctuels). Voir le guide du professeur, §8, « Heures sur le découpage des rendez-vous ».
 
-Un professeur retiré de la réservation est signalé en haut de la page (« Ce professeur est retiré de la réservation
-pour le moment ») : quand ses horaires sont prêts, demandez à un administrateur de le remettre dans la réservation.
+Un professeur « Hors réservation » est signalé en haut de la page (par exemple « Inès Lambert est hors réservation
+pour le moment ») : quand ses horaires sont prêts, demandez à un administrateur de choisir « Remettre dans la
+réservation ».
 
 ### Absence d'un professeur : fermer et prévenir les familles
 

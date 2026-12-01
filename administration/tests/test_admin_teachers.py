@@ -318,7 +318,10 @@ class TeacherDeactivationAndDeletionTests(AdminTestCase):
     def test_alerte_quand_plus_aucun_professeur_n_est_propose(self):
         Teacher.objects.filter(pk=self.other_teacher.pk).update(active=False)
         response = self.client.post(url("teacher_toggle", pk=self.teacher.pk))
-        self.assertTrue(any("plus aucun professeur" in text for text in messages_of(response)))
+        self.assertTrue(
+            any("Attention\u00a0: les familles ne peuvent plus réserver avec aucun professeur." in text
+                for text in messages_of(response))
+        )
 
     def test_suppression_d_un_professeur_sans_rendez_vous(self):
         WeeklyAvailability.objects.create(

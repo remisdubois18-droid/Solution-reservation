@@ -88,13 +88,13 @@ class TeacherListTests(AdminTestCase):
             messages_of(response),
         )
         page = text(self.client.get(here))
-        self.assertIn('<span class="status-badge inactive">Retiré de la réservation</span>', page)
+        self.assertIn('<span class="status-badge inactive">Hors réservation</span>', page)
         self.assertIn("Remettre dans la réservation", page)
         for _ in range(2):
             self.client.post(url("teacher_toggle", pk=self.teacher.pk), {"active": "1", "next": here})
             self.teacher.refresh_from_db()
             self.assertTrue(self.teacher.active)
-        self.assertIn('<span class="status-badge active">Proposé aux familles</span>', text(self.client.get(here)))
+        self.assertIn('<span class="status-badge active">Réservation ouverte</span>', text(self.client.get(here)))
 
     def test_double_envoi_un_seul_changement_au_journal(self):
         """Deux « Retirer de la réservation » de suite (double clic sans script, deux onglets, fiche puis liste) : le
@@ -183,7 +183,7 @@ class TeacherMessagesWithoutGenderTests(AdminTestCase):
         self.assertEqual(response.status_code, 302)
         created = messages_of(response)
         self.assertTrue(created[0].startswith(f"Fiche et compte créés pour Zoé Test{NBSP}: une invitation est envoyée"))
-        self.assertIn("pour que les familles puissent réserver.", created[0])  # créé sans « Proposé aux familles »
+        self.assertIn("pour que les familles puissent réserver.", created[0])  # case « Réservation ouverte… » décochée
         self.assertNeutral(created)
 
 
@@ -238,10 +238,10 @@ class TeacherSheetTests(AdminTestCase):
         self.assertIn("Disponibilités</a>", head)
         self.assertIn(f'href="{availability}&changer=duree#duree">Changer', head)
         self.assertIn(f"<dt>Durée habituelle</dt><dd>30{NBSP}minutes · ", head)
-        self.assertIn('<span class="status-badge active">Proposé aux familles</span>', head)
+        self.assertIn('<span class="status-badge active">Réservation ouverte</span>', head)
         # L'en-tête vient avant le formulaire de la fiche.
         self.assertLess(page.index("teacher-head"), page.index('<form class="panel panel-padded admin-form"'))
-        for old in ("Ordre d'affichage", "Durée par défaut", "Gérer ses disponibilités", "Proposé aux familles pour"):
+        for old in ("Ordre d'affichage", "Durée par défaut", "Gérer ses disponibilités", "Proposé aux familles"):
             self.assertNotIn(old, page)
 
     def head(self):
@@ -476,7 +476,8 @@ class JournalNamesTests(AdminTestCase):
         self.client.post(url("user_edit", pk=self.agent.pk), {**data, "contacts_scope": "all", "all_teachers": "on"})
         journal = text(self.client.get(url("security")))
         self.assertIn("Professeur retiré de la réservation ou remis dans la réservation", journal)
-        self.assertIn(f"Proposé aux familles{NBSP}: non", journal)
+        self.assertIn(f"Réservation ouverte{NBSP}: non", journal)
+        self.assertNotIn("Proposé aux familles", journal)
         self.assertIn("Coordonnées des familles", journal)
         self.assertIn("Aucune coordonnée → Toutes les coordonnées", journal)
         for old in ("Professeur activé ou désactivé", "Accès aux coordonnées", "de son périmètre"):

@@ -106,7 +106,7 @@
   flex:0 0 auto;
   margin-top:2px;
 }
-/* Professeur pas encore proposé aux familles : le texte, puis le bouton « Proposer … aux familles » (administrateur). */
+/* Professeur hors réservation : le texte, puis le bouton « Remettre … dans la réservation » (administrateur). */
 .availability-page main .publish-note {
   flex-wrap:wrap;
   align-items:center;

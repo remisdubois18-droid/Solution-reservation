@@ -95,7 +95,8 @@ class MistakenTeacherTests(AdminTestCase):
         response = self.client.post(url("teacher_delete", pk=teacher.pk))
         self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
         message = " ".join(messages_of(response))
-        self.assertIn("Inès O'Brien-Nguyen ne peut pas être supprimé parce qu'un compte associé n'est pas un compte", message)
+        self.assertIn("Vous ne pouvez pas supprimer Inès O'Brien-Nguyen\u00a0: un compte associé n'est pas un compte", message)
+        self.assertNotIn("ne peut pas être supprimé", message)  # sans accord : le genre n'est pas connu
         self.assertNotIn("a déjà servi", message)
         self.assertTrue(StaffUser.objects.filter(pk=manager.pk).exists())
 
@@ -119,11 +120,16 @@ class MistakenTeacherTests(AdminTestCase):
 class TeacherWithoutScheduleTests(AdminTestCase):
     def test_nouveau_professeur_propose_par_defaut_comme_avant(self):
         # Relecture 1 : la case reste cochée par défaut (comportement d'avant) ; l'aide dit quand la décocher et où
-        # se trouve ensuite le bouton qui le propose.
+        # se trouve ensuite le bouton qui rouvre la réservation. Libellé et aide sans accord (choix du 1er décembre
+        # 2026) : « Réservation ouverte aux familles », « Hors réservation ».
         page = text(self.client.get(url("teacher_create")))
         self.assertRegex(page, r'<input type="checkbox" name="active"[^>]*checked[^>]*>')
-        self.assertIn("Décochez-la pour le proposer plus tard", page)
-        self.assertIn("«\u00a0Remettre dans la réservation\u00a0» en haut de sa fiche", page)
+        self.assertIn("Réservation ouverte aux familles</span></label>", page)
+        self.assertIn("Pour ouvrir la réservation plus tard, décochez-la", page)
+        self.assertIn("«\u00a0Hors réservation\u00a0»", page)
+        self.assertIn("«\u00a0Remettre dans la réservation\u00a0» en haut de la fiche", page)
+        for old in ("Proposé aux familles", "le proposer plus tard", "Cochée, il apparaît", "Retiré de la réservation"):
+            self.assertNotIn(old, page)
         self.assertNotIn("Une fois ses horaires ajoutés, un bouton", page)
 
     def test_case_decochee_pas_encore_propose(self):
@@ -175,7 +181,8 @@ class TeacherWithoutScheduleTests(AdminTestCase):
     def test_page_des_disponibilites_le_signale(self):
         page = text(self.client.get(reverse("administration:availability"), {"prof": self.teacher.pk}))
         self.assertIn("Aucun horaire n'est défini pour Alice Martin", page)
-        self.assertIn("Elles le voient pourtant dans la liste des professeurs", page)
+        self.assertIn("Les familles voient pourtant son nom dans la liste des professeurs", page)
+        self.assertNotIn("le voient", page)
 
     def test_proposer_aux_familles_depuis_les_disponibilites(self):
         self.teacher.active = False
@@ -223,7 +230,7 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         login(self.client, professor)
         page = text(self.client.get(reverse("administration:availability")))
         self.assertNotIn("Remettre Alice Martin dans la réservation", page)
-        self.assertIn("demandez à un administrateur de le remettre dans la réservation", page)
+        self.assertIn("demandez à un administrateur de remettre Alice Martin dans la réservation", page)
 
     def test_accueil_compte_les_professeurs_sans_horaire(self):
         """« À traiter » (l'ancien accueil, version 0.7.0-rc2) : une ligne par professeur proposé aux familles sans

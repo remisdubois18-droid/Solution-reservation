@@ -203,7 +203,7 @@ class TodoTests(AdminTestCase):
         # Bouton direct : le formulaire d'ajout des horaires habituels de ce professeur.
         self.assertEqual(item.url, reverse("administration:availability_weekly_add", args=[self.teacher.pk]))
         self.assertEqual(self.client.get(item.url).status_code, 200)
-        # Professeur retiré de la réservation : rien à traiter (il n'est pas proposé aux familles).
+        # Professeur « Hors réservation » : rien à traiter (les familles ne peuvent pas réserver avec ce professeur).
         Teacher.objects.filter(pk=self.teacher.pk).update(active=False)
         self.assertEqual(self.items(), [])
 

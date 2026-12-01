@@ -141,7 +141,7 @@ def teacher_order(request):
         back_url=reverse("administration:teachers"),
         back_label="Retour à la liste des professeurs",
         list_label="Professeurs, dans l'ordre où les familles les voient",
-        retired_label="Retiré de la réservation",
+        retired_label="Hors réservation",
         empty_title="Aucun professeur enregistré",
     )
 
@@ -357,8 +357,9 @@ ACCOUNT_BLOCKER_TEXTS = {
 @administrator_required
 @require_POST
 def teacher_toggle(request, pk):
-    """« Retirer de la réservation » (le professeur n'est plus proposé aux familles) ou « Remettre dans la
-    réservation ». Sans confirmation : l'action se défait d'un clic, et rien n'est perdu (rendez-vous, horaires).
+    """« Retirer de la réservation » (état « Hors réservation » : les familles ne peuvent plus réserver avec ce
+    professeur) ou « Remettre dans la réservation » (état « Réservation ouverte »). Sans confirmation : l'action se
+    défait d'un clic, et rien n'est perdu (rendez-vous, horaires).
 
     Le champ « active » (« 1 » ou « 0 »), envoyé par les boutons, dit l'état voulu : un double clic ou un second
     onglet ne défait pas l'action. Si le professeur est déjà dans cet état, rien n'est enregistré ni inscrit au
@@ -403,7 +404,7 @@ def teacher_toggle(request, pk):
         elif upcoming:
             text += f" Ses {upcoming} rendez-vous à venir sont conservés."
         if not Teacher.objects.filter(active=True).exists():
-            text += " Attention\u00a0: plus aucun professeur n'est proposé aux familles."
+            text += " Attention\u00a0: les familles ne peuvent plus réserver avec aucun professeur."
         messages.success(request, text)
     return redirect(return_url(request, reverse("administration:teachers")))
 
@@ -431,23 +432,24 @@ def teacher_delete(request, pk):
     edit_url = reverse("administration:teacher_edit", kwargs={"pk": pk})
     usage = teacher_usage(teacher)
     if usage["bookings_total"]:
+        # Phrases sans accord : le genre du professeur n'est pas connu.
         messages.error(
             request,
-            f"{teacher.display_name} a des rendez-vous (passés, à venir ou annulés)\u00a0: il ne peut pas être "
-            "supprimé. Choisissez plutôt «\u00a0Retirer de la réservation\u00a0»\u00a0: il ne sera plus proposé "
-            "aux familles et son historique reste intact.",
+            f"{teacher.display_name} a des rendez-vous (passés, à venir ou annulés)\u00a0: la suppression est "
+            "impossible. Choisissez plutôt «\u00a0Retirer de la réservation\u00a0»\u00a0: les familles ne pourront "
+            "plus réserver avec ce professeur, et ses rendez-vous et leur historique restent intacts.",
         )
         return redirect(edit_url)
     accounts = usage["unused_accounts"]
     if usage["accounts_total"] and not accounts:
         messages.error(
             request,
-            f"{teacher.display_name} ne peut pas être supprimé parce qu'"
-            f"{ACCOUNT_BLOCKER_TEXTS.get(usage['account_blocker'], ACCOUNT_BLOCKER_TEXTS['used'])}. Pour ne "
-            "plus proposer ce professeur, choisissez «\u00a0Retirer de la réservation\u00a0». Si la personne est "
-            "partie, désactivez son compte, puis supprimez-le définitivement depuis sa fiche. Si le compte doit "
-            "servir à autre chose, changez son rôle ou retirez-lui ce professeur associé. Vous pourrez ensuite "
-            "supprimer le professeur.",
+            f"Vous ne pouvez pas supprimer {teacher.display_name}\u00a0: "
+            f"{ACCOUNT_BLOCKER_TEXTS.get(usage['account_blocker'], ACCOUNT_BLOCKER_TEXTS['used'])}. Pour que les "
+            "familles ne puissent plus réserver avec ce professeur, choisissez «\u00a0Retirer de la "
+            "réservation\u00a0». Si la personne est partie, désactivez son compte, puis supprimez-le définitivement "
+            "depuis sa fiche. Si le compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur "
+            "associé. Vous pourrez ensuite supprimer le professeur.",
         )
         return redirect(edit_url)
     if request.method == "POST":
@@ -499,8 +501,8 @@ def teacher_delete(request, pk):
             "autre adresse, corrigez plutôt sa fiche et son compte."
         )
     points.append(
-        "Cette action est irréversible. Pour simplement ne plus le proposer, choisissez plutôt «\u00a0Retirer de la "
-        "réservation\u00a0»."
+        "Cette action est irréversible. Si les familles doivent seulement ne plus pouvoir réserver avec ce professeur, "
+        "choisissez plutôt «\u00a0Retirer de la réservation\u00a0»."
     )
     return confirmation_page(
         request,

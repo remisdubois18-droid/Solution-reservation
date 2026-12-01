@@ -236,7 +236,7 @@ EVENT_DETAIL_LABELS = {
     },
     "mail_queue_neutralized": {"count": "E-mails annulés"},
     # « Retirer de la réservation » / « Remettre dans la réservation » (nom 11) ; « Retirer du formulaire » (nom 13).
-    "admin_teacher_activation": {"active": "Proposé aux familles"},
+    "admin_teacher_activation": {"active": "Réservation ouverte"},
     "admin_list_item_activation": {"active": "Proposé dans le formulaire"},
     # Plages hebdomadaires : « rule » est le numéro de la plage (ailleurs, une règle de la liste de blocage).
     "availability_weekly_added": {"rule": "Horaire n°"},
@@ -570,7 +570,7 @@ FIELD_LABELS = {
     "discipline": "Discipline",
     "default_duration": "Durée d'un rendez-vous",
     "color": "Couleur",
-    "active": "Proposé aux familles",
+    "active": "Réservation ouverte",
     "position": "Ordre",
     "notification_email": "E-mail de notification",
     "notify_each_event": "E-mail à chaque événement",

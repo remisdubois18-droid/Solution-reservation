@@ -88,11 +88,11 @@ DIRECTORY_UNAVAILABLE = (
 
 
 class TeacherChoiceMixin:
-    """Dans les listes de professeurs, signale ceux qui ne sont plus proposés au public (nom 11 : « Retiré de la
-    réservation »)."""
+    """Dans les listes de professeurs, signale ceux avec qui les familles ne peuvent plus réserver : « (hors
+    réservation) », sans accord (le genre du professeur n'est pas connu)."""
 
     def label_from_instance(self, obj):
-        return obj.display_name if obj.active else f"{obj.display_name} (retiré de la réservation)"
+        return obj.display_name if obj.active else f"{obj.display_name} (hors réservation)"
 
 
 class TeacherChoiceField(TeacherChoiceMixin, forms.ModelChoiceField):
@@ -743,7 +743,7 @@ class TeacherForm(AccessibleFormMixin, forms.ModelForm):
     #duree ; la fiche l'affiche avec un lien « Changer »), la présence dans la réservation par le bouton « Retirer de
     la réservation » / « Remettre dans la réservation » (views_teachers.teacher_toggle). Ces trois champs ne sont donc
     plus dans ce formulaire : une valeur envoyée pour eux est ignorée. À la création (TeacherCreateForm), la durée et
-    « Proposé aux familles » restent demandés."""
+    « Réservation ouverte aux familles » restent demandés."""
 
     class Meta:
         model = Teacher
@@ -761,7 +761,7 @@ class TeacherForm(AccessibleFormMixin, forms.ModelForm):
             "discipline": "Discipline",
             "default_duration": "Durée d'un rendez-vous (minutes)",
             "color": "Couleur de repérage",
-            "active": "Proposé aux familles",
+            "active": "Réservation ouverte aux familles",
             "notification_email": "Adresse e-mail de notification",
             "notify_each_event": "Un e-mail à chaque rendez-vous pris, déplacé ou annulé",
             "notify_daily_digest": "Un récapitulatif quotidien",
@@ -850,9 +850,9 @@ class TeacherCreateForm(TeacherForm):
     """Ajout d'un professeur AVEC son compte de l'espace agents : sans compte, le professeur ne pourrait ni voir ni
     gérer ses rendez-vous. Le compte (rôle Professeur, relié à ce professeur) reçoit une invitation par e-mail.
 
-    La durée d'un rendez-vous et « Proposé aux familles » se choisissent ici (ensuite : Disponibilités, et le bouton
-    « Retirer de la réservation » / « Remettre dans la réservation »). Le nouveau professeur passe en dernier dans
-    l'ordre proposé aux familles (« Changer l'ordre » pour le déplacer)."""
+    La durée d'un rendez-vous et « Réservation ouverte aux familles » se choisissent ici (ensuite : Disponibilités, et
+    le bouton « Retirer de la réservation » / « Remettre dans la réservation »). Le nouveau professeur passe en dernier
+    dans l'ordre proposé aux familles (« Changer l'ordre » pour le déplacer)."""
 
     class Meta(TeacherForm.Meta):
         fields = [
@@ -903,13 +903,14 @@ class TeacherCreateForm(TeacherForm):
         # apparaît sur la page publique sans aucun créneau. Relecture 1 : la case reste COCHÉE par défaut, comme
         # avant (consigne du propriétaire : un réglage qui restreint garde le comportement actuel) ; l'aide dit quand
         # la décocher, et le badge « Aucun horaire », l'accueil de l'administration et le bandeau des disponibilités
-        # rappellent l'étape suivante. Décochée, le bouton « Proposer … aux familles » est en haut de la page de ses
-        # disponibilités (affiché tout de suite, avant tout horaire).
+        # rappellent l'étape suivante. Décochée, le bouton « Remettre … dans la réservation » est en haut de la page de
+        # ses disponibilités (affiché tout de suite, avant tout horaire). Aide sans accord : le genre du professeur
+        # n'est pas connu.
         self.fields["active"].help_text = (
-            "Cochée, il apparaît tout de suite dans la liste des professeurs, même sans horaire (les familles ne "
-            "peuvent réserver qu'une fois ses horaires ajoutés). Décochez-la pour le proposer plus tard\u00a0: il "
-            "sera «\u00a0Retiré de la réservation\u00a0» jusqu'à ce que vous choisissiez «\u00a0Remettre dans la "
-            "réservation\u00a0» en haut de sa fiche."
+            "Cochée, son nom apparaît tout de suite dans la liste des professeurs que voient les familles, même sans "
+            "horaire (elles ne peuvent réserver qu'une fois ses horaires ajoutés). Pour ouvrir la réservation plus "
+            "tard, décochez-la\u00a0: la fiche restera «\u00a0Hors réservation\u00a0» jusqu'à ce que vous "
+            "choisissiez «\u00a0Remettre dans la réservation\u00a0» en haut de la fiche."
         )
         # Audit ux-agents#8 : à la création, un champ vide n'empêche pas les e-mails, l'adresse du compte est recopiée
         # (views_admin.teacher_create). L'aide de la fiche d'un professeur existant (« Sans adresse, aucun e-mail… »)
