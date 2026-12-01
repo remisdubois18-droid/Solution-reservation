@@ -2,7 +2,7 @@
 {% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Réservations{% endblock %}
 {% block page_scripts %}<script src="{% static 'staff/agenda.js' %}" defer></script>{% endblock %}
 {% block staff_title %}Réservations{% endblock %}
-{% block staff_intro %}<p>Tous les rendez-vous de votre périmètre. Heure de Paris.</p>{% endblock %}
+{% block staff_intro %}<p>Tous les rendez-vous de vos agendas. Heure de Paris.</p>{% endblock %}
 {% block staff_content %}
   <div class="view-title">
     <div>
@@ -111,7 +111,7 @@
       {% if show_contacts_column %}<p class="print-only">Coordonnées des familles non imprimées&nbsp;: consultez-les dans l'application.</p>{% endif %}
       <div class="table-footer">
         <span>{{ page.paginator.count }} rendez-vous trouvé{{ page.paginator.count|pluralize }}, affichés de {{ page.start_index }} à {{ page.end_index }}</span>
-        <span>Les coordonnées ne sont affichées qu'aux agents habilités.</span>
+        <span>Les coordonnées ne sont affichées qu'aux agents qui ont le droit de les voir.</span>
       </div>
     </section>
     {% if page.has_other_pages %}

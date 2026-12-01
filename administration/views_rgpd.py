@@ -387,7 +387,7 @@ def _filtered_log(form):
 # Nom affiché d'un type d'accès, quand il cite une page qui a changé de nom (nom 31 : « E-mails », plus « File des
 # e-mails »). Les libellés du modèle (core.models.DataAccessLog.Kind) restent ceux d'avant : les changer demanderait une
 # migration de core pour un simple texte. Page et export CSV passent par access_kind_label.
-ACCESS_KIND_LABELS = {DataAccessLog.Kind.MAIL: "E-mails"}
+ACCESS_KIND_LABELS = dict(DataAccessLog.Kind.choices)  # « E-mails », « Adresses bloquées »… (migration core 0027)
 
 
 def access_kind_label(entry):

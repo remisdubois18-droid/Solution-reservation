@@ -1250,11 +1250,12 @@ propriété `is_directory`, qui mentirait le jour où une autre source (OIDC) ex
   utilisé par les instruments), la durée dans les Disponibilités (`#duree`), la présence par `teacher_toggle`
   (« Retirer de la réservation » / « Remettre dans la réservation », champ `active` = état voulu). À la création,
   `TeacherCreateForm` garde la durée et la case, et place le professeur en dernier.
-- **Libellés affichés qui diffèrent du modèle** (pour ne pas écrire de migration de `core` pour un texte) :
-  `forms_admin.CONTACTS_SCOPE_LABELS` (droit sur les coordonnées), `views_mail.MAIL_STATE_LABELS` (états d'un
-  e-mail), `views_rgpd.ACCESS_KIND_LABELS` (type d'accès « E-mails »). Dans l'administration, n'affichez pas
-  `get_contacts_scope_display`, `OutboundEmail.get_status_display` ni `DataAccessLog.get_kind_display` : passez par
-  ces tables.
+- **Libellés du modèle = noms retenus** (migration `core/0027_noms_retenus`, libellés seulement) : états d'un e-mail
+  (« En attente », « Envoyé », « En échec », « Annulé »), droit sur les coordonnées (« Aucune coordonnée »,
+  « Coordonnées de ses rendez-vous », « Toutes les coordonnées »), types d'accès (« E-mails », « Adresses bloquées »),
+  « Créneaux ponctuels ou prioritaires ». `forms_admin.CONTACTS_SCOPE_LABELS`, `views_mail.MAIL_STATE_LABELS` et
+  `views_rgpd.ACCESS_KIND_LABELS` les reprennent tels quels : `get_…_display` affiche donc aussi le nom retenu (extrait
+  pour une demande d'accès, par exemple).
 - **« Tous les agendas » / « Ces agendas seulement »** : le champ `all_teachers` reste un booléen, affiché en boutons
   radio par `forms_admin.AllAgendasWidget` (« on » = tous, vide ou absent = ceux cochés, comme l'ancienne case).
 - **E-mails** : la page s'ouvre sur « À traiter » (`views_mail.todo_filter` : en échec, ou en attente depuis plus de

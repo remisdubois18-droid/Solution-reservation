@@ -104,10 +104,10 @@ EVENT_LABELS = {
     "password_reset_cancelled": "Lien de réinitialisation annulé par l'agent (« pas à l'origine de la demande »)",
     "admin_mail_requeued_all": "Tous les e-mails en attente et en échec renvoyés",
     "admin_blocklist_imported": "Domaines bloqués par import d'un fichier",
-    "admin_blocklist_import_removed": "Import de domaines retiré de la liste de blocage",
+    "admin_blocklist_import_removed": "Import de domaines débloqués (adresses bloquées)",
     "admin_blocklist_held_added": "Domaines mis de côté lors d'un import, bloqués après vérification",
-    "public_booking_blocked": "Réservation en ligne refusée (liste de blocage)",
-    "personal_move_blocked": "Déplacement par la famille refusé (liste de blocage)",
+    "public_booking_blocked": "Réservation en ligne refusée (adresse bloquée)",
+    "personal_move_blocked": "Déplacement par la famille refusé (adresse bloquée)",
     "staff_bulk_cancel": "Annulation en masse",
     "staff_bulk_cancel_failed": "Annulation en masse interrompue",
     # Données personnelles (RGPD) : administration/views_rgpd.py et commande erase_personal_data
@@ -179,12 +179,12 @@ EVENT_LABELS = {
     "availability_refused": "Accès refusé aux disponibilités",
     "availability_rate_limited": "Disponibilités : trop de modifications en peu de temps",
     "availability_duration_changed": "Durée des rendez-vous d'un professeur modifiée",
-    "availability_weekly_added": "Horaire hebdomadaire ajouté",
-    "availability_weekly_updated": "Horaire hebdomadaire modifié",
-    "availability_weekly_deleted": "Horaire hebdomadaire supprimé",
-    "availability_open_added": "Ouverture ponctuelle ajoutée",
-    "availability_open_updated": "Ouverture ponctuelle modifiée",
-    "availability_open_deleted": "Ouverture ponctuelle supprimée",
+    "availability_weekly_added": "Horaires habituels ajoutés",
+    "availability_weekly_updated": "Horaires habituels modifiés",
+    "availability_weekly_deleted": "Horaires habituels supprimés",
+    "availability_open_added": "Créneaux ponctuels ou prioritaires ajoutés",
+    "availability_open_updated": "Créneaux ponctuels ou prioritaires modifiés",
+    "availability_open_deleted": "Créneaux ponctuels ou prioritaires supprimés",
     "availability_closure_created": "Fermeture ajoutée",
     "availability_closure_deleted": "Fermeture supprimée",
     # Fermeture déplacée ou étirée depuis l'agenda (staff/agenda_moves.py) : aucun rendez-vous annulé.
@@ -230,7 +230,7 @@ EVENT_DETAIL_LABELS = {
         "challenges": "Défis anti-robot expirés supprimés",
         "old_emails": "Anciens e-mails de la file supprimés",
         "access_logs": "Entrées du journal des consultations supprimées",
-        "blocked_addresses": "Adresses retirées de la liste de blocage",
+        "blocked_addresses": "Adresses débloquées",
         "personal_slots": "Créneaux personnels de l'agenda supprimés",
     },
     "mail_queue_neutralized": {"count": "E-mails annulés"},
@@ -321,8 +321,8 @@ DETAIL_LABELS = {
     "problem": "Problème",
     "detail": "Précision",
     # Liste de blocage et annulation en masse (EF-23, EF-24)
-    "entry": "Entrée de la liste de blocage n°",
-    "rule": "Règle de la liste de blocage n°",
+    "entry": "Adresse bloquée n°",
+    "rule": "Règle des adresses bloquées n°",
     "rule_kind": "Type de règle",
     "domain": "Domaine",
     "operation": "Annulation en masse n°",
@@ -337,7 +337,7 @@ DETAIL_LABELS = {
     "notified": "E-mails envoyés à la famille",
     "teachers_notified": "E-mails envoyés aux professeurs",
     "notification_domain": "Domaine de la nouvelle adresse de notification",
-    "unblocked": "Entrées retirées de la liste de blocage",
+    "unblocked": "Adresses débloquées",
     "search_by": "Recherche par",
     "receipt": "Reçu n°",
     "rows": "Lignes",
@@ -377,7 +377,7 @@ DETAIL_LABELS = {
     "before": "Avant",
     "after": "Après",
     "closure": "Fermeture n°",
-    "opening": "Ouverture ponctuelle n°",
+    "opening": "Créneaux ponctuels n°",
     "starts_at": "Début",
     "ends_at": "Fin",
     "cancel_bookings": "Rendez-vous annulés avec",
@@ -416,7 +416,7 @@ DETAIL_LABELS = {
     "over_personal_slot": "Placé sur un créneau personnel qui bloque les réservations",
     "minutes_before": "Durée avant (minutes)",
     "minutes_after": "Durée après (minutes)",
-    "outside_hours": "En dehors des heures d'ouverture du professeur",
+    "outside_hours": "En dehors des horaires du professeur",
     # Catégories de l'agenda
     "category": "Catégorie n°",
     "items_back_to_base": "Éléments revenus à leur catégorie de base",
@@ -460,7 +460,7 @@ DETAIL_VALUE_LABELS = {
     "item_kind": {
         "booking": "rendez-vous",
         "personal": "créneau personnel",
-        "opening": "ouverture",
+        "opening": "créneaux ponctuels",
         "closure": "fermeture",
     },
     "reason": {
@@ -714,7 +714,7 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
             lines.append(f"{DETAIL_LABELS['source']}{NBSP}: {SOURCE_LABELS[value]}")
         elif key == "source" and value == "manual":
             # Origine d'une entrée de la liste de blocage (EF-24) : saisie par un administrateur…
-            lines.append(f"Origine{NBSP}: saisie dans la liste de blocage")
+            lines.append(f"Origine{NBSP}: saisie dans les adresses bloquées")
         elif key == "source" and isinstance(value, str) and value.startswith("operation:"):
             # … ou proposée après une annulation en masse (EF-23).
             lines.append(f"Origine{NBSP}: annulation en masse n°{value.removeprefix('operation:')}")

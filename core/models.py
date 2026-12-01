@@ -98,7 +98,7 @@ class Teacher(models.Model):
     display_name = models.CharField("nom affiché", max_length=120)
     discipline = models.CharField("discipline", max_length=120, blank=True)
     default_duration = models.PositiveSmallIntegerField(
-        "durée par défaut (minutes)",
+        "durée habituelle d'un rendez-vous (minutes)",
         default=30,
         validators=[MinValueValidator(5), MaxValueValidator(240)],
     )
@@ -108,8 +108,8 @@ class Teacher(models.Model):
         default="#76546e",
         validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Couleur au format #RRGGBB.")],
     )
-    active = models.BooleanField("proposé au public", default=True)
-    position = models.PositiveSmallIntegerField("ordre d'affichage", default=0)
+    active = models.BooleanField("proposé aux familles", default=True)
+    position = models.PositiveSmallIntegerField("ordre dans la liste", default=0)
     notification_email = models.EmailField("e-mail de notification", blank=True)
     notify_each_event = models.BooleanField("e-mail à chaque événement", default=True)
     notify_daily_digest = models.BooleanField("récapitulatif quotidien", default=False)
@@ -214,8 +214,8 @@ class StaffUser(AbstractBaseUser):
 
     class ContactsScope(models.TextChoices):
         NONE = "none", "Aucune coordonnée"
-        OWN = "own", "Coordonnées des rendez-vous qu'il gère"
-        ALL = "all", "Toutes les coordonnées de son périmètre"
+        OWN = "own", "Coordonnées de ses rendez-vous"
+        ALL = "all", "Toutes les coordonnées"
 
     class AuthSource(models.TextChoices):
         """Qui vérifie le mot de passe de l'agent (docs/cadrage/05-connexion-annuaire.md, section 6)."""
@@ -238,25 +238,28 @@ class StaffUser(AbstractBaseUser):
         help_text="Pour un compte Professeur : son propre agenda.",
     )
     all_teachers = models.BooleanField(
-        "périmètre : tous les professeurs",
+        "tous les agendas",
         default=True,
         help_text=(
-            "Lecteurs, gestionnaires et professeurs : voir tous les professeurs, ou seulement ceux cochés (un "
-            "professeur voit toujours son agenda et ceux qu'il gère en plus)."
+            "Lecteurs, gestionnaires et professeurs : tous les agendas, ou ces agendas seulement (un professeur voit "
+            "toujours son agenda et ceux qu'il gère en plus)."
         ),
     )
     perimeter = models.ManyToManyField(
-        Teacher, verbose_name="périmètre", blank=True, related_name="+"
+        Teacher, verbose_name="agendas choisis", blank=True, related_name="+"
     )
     extra_managed = models.ManyToManyField(
         Teacher,
         verbose_name="professeurs gérés en plus",
         blank=True,
         related_name="+",
-        help_text="Habilitation supplémentaire d'un professeur sur l'agenda de collègues.",
+        help_text="Droit supplémentaire d'un professeur sur l'agenda de collègues.",
     )
     contacts_scope = models.CharField(
-        "accès aux coordonnées", max_length=8, choices=ContactsScope.choices, default=ContactsScope.NONE
+        "droit de voir les coordonnées des familles",
+        max_length=8,
+        choices=ContactsScope.choices,
+        default=ContactsScope.NONE,
     )
     is_active = models.BooleanField("actif", default=True)
 
@@ -443,7 +446,7 @@ class AvailabilityException(models.Model):
     """Ouverture ponctuelle ou fermeture (absence, vacances…)."""
 
     class Kind(models.TextChoices):
-        OPEN = "open", "Ouverture ponctuelle"
+        OPEN = "open", "Créneaux ponctuels ou prioritaires"
         CLOSED = "closed", "Fermeture"
 
     teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="exceptions")
@@ -485,7 +488,7 @@ class AvailabilityException(models.Model):
             item_color_constraint("exception"),
             slot_duration_constraint("exception"),
         ]
-        verbose_name = "ouverture ou fermeture"
+        verbose_name = "créneaux ponctuels ou fermeture"
 
     def slot_minutes(self, teacher=None):
         """Durée réelle d'un rendez-vous sur ces créneaux : la sienne, sinon celle du professeur."""
@@ -852,9 +855,9 @@ class BlockedEmail(models.Model):
 
 class OutboundEmail(models.Model):
     class Status(models.TextChoices):
-        PENDING = "pending", "À envoyer"
+        PENDING = "pending", "En attente"
         SENT = "sent", "Envoyé"
-        FAILED = "failed", "Échec définitif"
+        FAILED = "failed", "En échec"
         CANCELLED = "cancelled", "Annulé"
 
     kind = models.CharField(max_length=40)
@@ -1079,7 +1082,7 @@ class SiteSettings(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "paramètres"
+        verbose_name = "réglages"
 
     @classmethod
     def load(cls):
@@ -1199,7 +1202,7 @@ class UsedChallenge(models.Model):
 class SavedReport(models.Model):
     name = models.CharField("nom", max_length=120)
     owner = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="reports")
-    shared = models.BooleanField("partagé avec les autres agents habilités", default=False)
+    shared = models.BooleanField("partagé avec les autres agents autorisés", default=False)
     config = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1519,11 +1522,11 @@ class DataAccessLog(models.Model):
         LIST = "list", "Liste des réservations"
         BULK = "bulk", "Annulation en masse"
         EXPORT = "export", "Export complet des données"
-        MAIL = "mail", "File des e-mails"
+        MAIL = "mail", "E-mails"
         PRIVACY_SEARCH = "privacy_search", "Recherche d'une personne (RGPD)"
         ACCESS_EXTRACT = "access_extract", "Extrait pour une demande d'accès (RGPD)"
         ERASURE = "erasure", "Effacement à la demande (RGPD)"
-        BLOCKLIST = "blocklist", "Liste de blocage (adresses)"
+        BLOCKLIST = "blocklist", "Adresses bloquées"
 
     # Au-delà (export complet), seul le nombre de lignes est gardé : la liste serait sans intérêt et très longue.
     MAX_REFERENCES = 500

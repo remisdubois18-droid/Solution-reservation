@@ -1,0 +1,203 @@
+"""Noms retenus par le propriétaire (version 0.7.0-rc2), vérifiés dans toute l'application à l'intégration.
+
+- Les libellés du modèle (migration core 0027) disent les noms retenus : `get_…_display` (extrait pour une demande
+  d'accès, par exemple) n'affiche plus « À envoyer », « Échec définitif », « File des e-mails », « Liste de blocage »,
+  « de son périmètre ».
+- L'export complet garde la durée propre de chaque horaire habituel et de chaque ajout de créneaux ponctuels.
+- Le rappel d'un agent pour des créneaux ponctuels ou prioritaires les nomme ainsi.
+- Aucun ancien nom de la liste ci-dessous ne reste dans ce qui s'affiche : gabarits (hors {% comment %} et {# #}) et
+  chaînes Python (hors docstrings et commentaires) des modules de l'application.
+"""
+
+import ast
+import datetime as dt
+import pathlib
+import re
+
+from django.conf import settings
+from django.test import SimpleTestCase, TestCase
+
+from core import timeutils
+from core.models import (
+    AgendaReminder,
+    AvailabilityException,
+    DataAccessLog,
+    OutboundEmail,
+    StaffUser,
+    WeeklyAvailability,
+)
+from core.services import categories
+from core.tests.factories import make_teacher, make_user
+from reports import fulldump
+
+ROOT = pathlib.Path(settings.BASE_DIR)
+APPS = ("accounts", "administration", "core", "notifications", "personal", "public", "reports", "staff", "resco")
+
+# Anciens noms sans autre sens possible dans l'application (le tableau des noms en donne d'autres, vérifiés à la main
+# à l'intégration parce qu'ils gardent un sens ordinaire ailleurs : « ouverture » d'une session, « paramètres » d'un
+# navigateur…).
+OLD_NAMES = [
+    r"\bplannings?\b",
+    r"habilitation",
+    r"\bhabilités?\b",
+    r"ouvertures? ponctuelles?",
+    r"ouvertures? prioritaires?",
+    r"Ajouter une ouverture",
+    r"horaires? hebdomadaires?",
+    r"Horaires de la semaine",
+    r"Fermer toute la journée",
+    r"Fermer ce créneau ce jour-là",
+    r"Supprimer (cette|la) fermeture",
+    r"Gérer ses disponibilités",
+    r"Durée par défaut",
+    r"Enregistrer la durée",
+    r"Catégorie et rappel",
+    r"Non proposée? aux familles",
+    r"\(inactif\)",
+    r"Ordre d'affichage",
+    r"Désactiver l'adresse",
+    r"Aide pas à pas pour",
+    r"Comment faire dans Outlook, pas à pas",
+    r"Créer le compte et envoyer",
+    r"Débloquer le compte",
+    r"Activation en attente",
+    r"Agendas accessibles",
+    r"de son périmètre",
+    r"de votre périmètre",
+    r"Échec définitif",
+    r"en attente d'envoi",
+    r"File des e-mails",
+    r"Paramètres du site",
+    r"Enregistrer les paramètres",
+    r"[Ll]iste de blocage",
+    r"Données personnelles \(RGPD\)",
+    r"\bDPO\b(?!@)",
+]
+
+
+def _template_text(path):
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"{%\s*comment\s*%}.*?{%\s*endcomment\s*%}", "", text, flags=re.S)
+    return re.sub(r"{#.*?#}", "", text)
+
+
+def _python_strings(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    docstrings = set()
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and body:
+            first = body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                docstrings.add(id(first.value))
+    return [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings
+    ]
+
+
+def _visible_sources():
+    for app in APPS:
+        for path in sorted((ROOT / app).rglob("*")):
+            parts = set(path.relative_to(ROOT).parts)
+            if parts & {"tests", "migrations", "__pycache__", "static"} or not path.is_file():
+                continue
+            if path.suffix in (".html", ".txt"):
+                yield path, [_template_text(path)]
+            elif path.suffix == ".py":
+                yield path, _python_strings(path)
+    scripts = sorted((ROOT / "staff" / "static").rglob("*.js")) + sorted((ROOT / "administration" / "static").rglob("*.js"))
+    for path in scripts:
+        text = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+        yield path, [re.sub(r"(^|\s)//[^\n]*", "", text)]
+
+
+class AnciensNomsTests(SimpleTestCase):
+    def test_aucun_ancien_nom_dans_ce_qui_s_affiche(self):
+        found = []
+        for path, chunks in _visible_sources():
+            for chunk in chunks:
+                for pattern in OLD_NAMES:
+                    for match in re.finditer(pattern, chunk):
+                        found.append(f"{path.relative_to(ROOT)} : « {match.group(0)} »")
+        self.assertEqual(found, [])
+
+    def test_la_recherche_voit_bien_les_gabarits_et_les_chaines(self):
+        # Garde-fou : le test ci-dessus lit vraiment les fichiers (un chemin faux le rendrait toujours vert).
+        sources = dict(_visible_sources())
+        page = ROOT / "administration" / "templates" / "administration" / "availability_page.html"
+        self.assertIn(page, sources)
+        self.assertIn("Horaires habituels", sources[page][0])
+        self.assertIn("Créneaux introuvables.", sources[ROOT / "administration" / "views_availability.py"])
+
+
+class LibellesDuModeleTests(TestCase):
+    def test_etats_d_un_e_mail(self):
+        self.assertEqual(
+            [label for _value, label in OutboundEmail.Status.choices], ["En attente", "Envoyé", "En échec", "Annulé"]
+        )
+        email = OutboundEmail(status=OutboundEmail.Status.FAILED)
+        self.assertEqual(email.get_status_display(), "En échec")
+
+    def test_droit_de_voir_les_coordonnees(self):
+        self.assertEqual(
+            [label for _value, label in StaffUser.ContactsScope.choices],
+            ["Aucune coordonnée", "Coordonnées de ses rendez-vous", "Toutes les coordonnées"],
+        )
+        field = StaffUser._meta.get_field("contacts_scope")
+        self.assertEqual(field.verbose_name, "droit de voir les coordonnées des familles")
+        self.assertEqual(StaffUser._meta.get_field("all_teachers").verbose_name, "tous les agendas")
+
+    def test_types_d_acces_et_creneaux(self):
+        self.assertEqual(DataAccessLog.Kind.MAIL.label, "E-mails")
+        self.assertEqual(DataAccessLog.Kind.BLOCKLIST.label, "Adresses bloquées")
+        self.assertEqual(AvailabilityException.Kind.OPEN.label, "Créneaux ponctuels ou prioritaires")
+
+
+class ExportDesDureesTests(TestCase):
+    def test_duree_propre_exportee(self):
+        teacher = make_teacher(windows=())
+        WeeklyAvailability.objects.create(
+            teacher=teacher, weekday=1, start_time=dt.time(9), end_time=dt.time(12), duration=15
+        )
+        WeeklyAvailability.objects.create(teacher=teacher, weekday=4, start_time=dt.time(14), end_time=dt.time(16))
+        start = timeutils.aware(dt.date(2026, 12, 15), dt.time(14))
+        AvailabilityException.objects.create(
+            teacher=teacher,
+            kind=AvailabilityException.Kind.OPEN,
+            starts_at=start,
+            ends_at=start + dt.timedelta(hours=2),
+            duration=60,
+        )
+        data = fulldump.collect()
+        self.assertEqual(sorted(row["duration"] or 0 for row in data["weekly_availabilities"]), [0, 15])
+        self.assertEqual([row["duration"] for row in data["availability_exceptions"]], [60])
+        self.assertFalse(any("duration" in row for row in data["personal_slots"]))
+        files = fulldump.build_csv_files(data)
+        name = next(name for name in files if "horaires" in name)
+        header = files[name].decode("utf-8-sig").splitlines()[0]
+        self.assertIn("Durée d'un rendez-vous (minutes ; vide = durée habituelle du professeur)", header)
+        self.assertNotIn("Durée par défaut", b"".join(files.values()).decode("utf-8-sig"))
+
+
+class RappelDesCreneauxTests(TestCase):
+    def test_rappel_nomme_les_creneaux_ponctuels_ou_prioritaires(self):
+        teacher = make_teacher()
+        user = make_user(role=StaffUser.Role.MANAGER)
+        now = timeutils.now()
+        for priority, noun in ((False, "créneaux ponctuels"), (True, "créneaux prioritaires")):
+            with self.subTest(priority=priority):
+                start = now + dt.timedelta(hours=2 + priority)
+                item = AvailabilityException.objects.create(
+                    teacher=teacher,
+                    kind=AvailabilityException.Kind.OPEN,
+                    starts_at=start,
+                    ends_at=start + dt.timedelta(minutes=30),
+                    priority=priority,
+                )
+                reminder = AgendaReminder.objects.create(user=user, exception=item, minutes=60)
+                due = categories._due(reminder, now)
+                self.assertEqual(due.title, noun.capitalize())
+                self.assertIn(f"Rappel : {noun},", due.text)
+                self.assertNotIn("uverture", due.text + due.title)

@@ -352,7 +352,7 @@ class ActionsPageTests(AgendaEditBase):
         self.login(self.prof_alice)
         monday = self.day - dt.timedelta(days=1)
         page = self.text(self.actions(self.alice, jour=monday.isoformat()))
-        self.assertIn("Aucune heure d'ouverture ce jour-là. Pour y placer un rendez-vous, ajoutez d'abord", page)
+        self.assertIn("Aucun horaire ce jour-là. Pour y placer un rendez-vous, ajoutez d'abord", page)
         self.assertNotIn("Nouveau rendez-vous", page)
 
     def test_ouverture_modifiable_et_supprimable(self):

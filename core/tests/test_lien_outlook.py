@@ -339,7 +339,7 @@ class FeedViewTests(FrozenTestCase):
         enable(feed=False)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.content.decode(), "Adresse d'agenda introuvable ou désactivée.\n")
+        self.assertEqual(response.content.decode(), "Adresse d'agenda introuvable, ou lien avec Outlook coupé.\n")
         enable(feed=True)
         self.assertEqual(self.client.get(self.url).status_code, 200)
 

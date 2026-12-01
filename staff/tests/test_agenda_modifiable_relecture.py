@@ -133,7 +133,7 @@ class ClosedDayAdviceTests(Base):
     def test_heures_d_ouverture_fermees(self):
         closure = self.closure(self.at(9), self.at(18))
         page = self.text(self.actions(self.alice))
-        self.assertIn("ses heures d'ouverture sont fermées", page)
+        self.assertIn("toutes ses heures sont fermées", page)
         self.assertIn("rouvrez d'abord le créneau ou la période fermée", page)
         self.assertNotIn(self.WRONG, page)
         self.assertIn(reverse("administration:availability_closure_delete", args=[closure.pk]), page)
@@ -304,7 +304,7 @@ class ClosurePiecesTests(Base):
         self.assertNotIn("à 00:00", page)
         self.assertNotIn("de 00:00", page)
         # Le premier morceau ne touche aucune heure d'ouverture : la liste le dit.
-        self.assertEqual(page.count("Aucune heure d'ouverture concernée cette semaine."), 1)
+        self.assertEqual(page.count("Aucun horaire concerné cette semaine."), 1)
 
     def test_confirmation_de_la_reouverture(self):
         day_start, day_end = timeutils.day_bounds(self.day)

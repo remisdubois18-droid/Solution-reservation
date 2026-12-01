@@ -132,7 +132,7 @@ class ErasureForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
         ),
     )
     remove_blocklist = forms.BooleanField(
-        label="Retirer aussi cette adresse de la liste de blocage",
+        label="Débloquer aussi cette adresse",
         required=False,
         help_text=(
             "Laissez décoché si l'adresse a été bloquée pour un abus (intérêt légitime à la garder, à apprécier "

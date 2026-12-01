@@ -544,7 +544,7 @@ class BulkSearchForm(ErrorSummaryMixin, forms.Form):
     def __init__(self, *args, teachers, with_contacts, **kwargs):
         super().__init__(*args, **kwargs)
         # Seuls les professeurs que l'agent GÈRE sont proposés (et acceptés).
-        self.fields["prof"].choices = _teacher_choices(teachers, "Tous les professeurs de votre périmètre")
+        self.fields["prof"].choices = _teacher_choices(teachers, "Tous les professeurs de vos agendas")
         self.fields["prof"].error_messages["invalid_choice"] = "Ce professeur n'est pas disponible."
         self.with_contacts = with_contacts
         if not with_contacts:

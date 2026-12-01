@@ -3,8 +3,8 @@ administration/views_admin.py.
 
 Choix du propriétaire (version 0.7.0-rc2, noms 25 et 31) : la page s'appelle « E-mails » (onglet et titre) et s'ouvre
 sur « À traiter » (e-mails en échec, e-mails en attente depuis plus de 15 minutes) ; les états s'écrivent « En
-attente », « Envoyé », « En échec », « Annulé » partout (MAIL_STATE_LABELS : les libellés du modèle restent ceux
-d'avant, les changer demanderait une migration de core pour un simple texte). Une action principale par ligne et
+attente », « Envoyé », « En échec », « Annulé » partout (MAIL_STATE_LABELS : les libellés du modèle, migration core
+0027). Une action principale par ligne et
 « Autres actions » (élément details, sans script). Masquage des adresses des familles, journal des consultations,
 renvoi et annulation : inchangés.
 """
@@ -42,12 +42,7 @@ from notifications import services as notification_services
 # ---------------------------------------------------------------------------
 
 # Noms des états (nom 25) : un seul mot par état, dans les filtres, les badges, « À traiter » et les confirmations.
-MAIL_STATE_LABELS = {
-    OutboundEmail.Status.PENDING: "En attente",
-    OutboundEmail.Status.SENT: "Envoyé",
-    OutboundEmail.Status.FAILED: "En échec",
-    OutboundEmail.Status.CANCELLED: "Annulé",
-}
+MAIL_STATE_LABELS = dict(OutboundEmail.Status.choices)
 # Un e-mail en attente depuis plus longtemps que cela est « en retard » (« À traiter » de la page et de l'onglet).
 LATE_MINUTES = 15
 TODO_STATE = ""  # « À traiter » : la vue par défaut
@@ -347,8 +342,8 @@ def mail_retry_all(request):
             "corrigée depuis, demande de confirmation périmée, message à un professeur dont le compte Professeur "
             "est désactivé, dont l'adresse n'est pas dans les domaines autorisés ou a changé depuis. "
             "Ils passent à l'état «\u00a0Annulé\u00a0».",
-            "Les autres partiront même s'ils sont anciens (par exemple un lien de mot de passe expiré)\u00a0: annulez "
-            "d'abord ceux qui ne servent plus, depuis la liste.",
+            "Les autres partiront même s'ils sont anciens (par exemple un lien expiré pour réinitialiser un mot de "
+            "passe)\u00a0: annulez d'abord ceux qui ne servent plus, depuis la liste.",
         ],
         section="mail",
     )

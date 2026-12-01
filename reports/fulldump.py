@@ -82,10 +82,10 @@ TEACHER_FIELDS = [
     ("id", "id", "Identifiant"),
     ("display_name", "display_name", "Nom affiché"),
     ("discipline", "discipline", "Discipline"),
-    ("default_duration", "default_duration", "Durée par défaut (minutes)"),
+    ("default_duration", "default_duration", "Durée habituelle d'un rendez-vous (minutes)"),
     ("color", "color", "Couleur"),
-    ("active", "active", "Proposé au public"),
-    ("position", "position", "Ordre d'affichage"),
+    ("active", "active", "Proposé aux familles"),
+    ("position", "position", "Ordre dans la liste"),
     ("notification_email", "notification_email", "E-mail de notification"),
     ("notify_each_event", "notify_each_event", "E-mail à chaque événement"),
     ("notify_daily_digest", "notify_daily_digest", "Récapitulatif quotidien"),
@@ -114,8 +114,12 @@ STAFF_FIELDS = [
     ("full_name", "full_name", "Nom complet"),
     ("role", "role", "Rôle"),
     ("teacher_id", "teacher_id", "Professeur associé"),
-    ("all_teachers", "all_teachers", "Périmètre\u00a0: tous les professeurs"),
-    ("contacts_scope", "contacts_scope", "Accès aux coordonnées"),
+    ("all_teachers", "all_teachers", "Tous les agendas"),
+    (
+        "contacts_scope",
+        "contacts_scope",
+        "Droit de voir les coordonnées (none = aucune, own = de ses rendez-vous, all = toutes)",
+    ),
     ("is_active", "is_active", "Actif"),
     ("auth_source", "auth_source", "Mode de connexion (local = compte local, ldap = annuaire)"),
     ("mfa_confirmed_at", "totp_confirmed_at", "Double authentification activée le"),
@@ -129,11 +133,13 @@ WEEKLY_FIELDS = [
     ("end_time", "end_time", "Fin"),
     ("valid_from", "valid_from", "Valable à partir du"),
     ("valid_until", "valid_until", "Valable jusqu'au"),
+    # Durées différentes selon les heures (version 0.7.0) : colonne ajoutée à la fin.
+    ("duration", "duration", "Durée d'un rendez-vous (minutes ; vide = durée habituelle du professeur)"),
 ]
 EXCEPTION_FIELDS = [
     ("id", "id", "Identifiant"),
     ("teacher_id", "teacher_id", "Professeur"),
-    ("kind", "kind", "Type (open = ouverture, closed = fermeture)"),
+    ("kind", "kind", "Type (open = créneaux ponctuels ou prioritaires, closed = fermeture)"),
     ("starts_at", "starts_at", "Début"),
     ("ends_at", "ends_at", "Fin"),
     ("reason", "reason", "Motif"),
@@ -147,6 +153,8 @@ EXCEPTION_FIELDS = [
     ("category_id", "category_id", "Catégorie (identifiant ; vide = catégorie de base)"),
     ("color", "color", "Couleur propre (vide = celle de la catégorie)"),
     ("series", "series", "Série (même valeur pour toutes les dates répétées chaque semaine)"),
+    # Durées différentes selon les heures (version 0.7.0) : colonne ajoutée à la fin.
+    ("duration", "duration", "Durée d'un rendez-vous (minutes ; vide = durée habituelle du professeur)"),
 ]
 BOOKING_FIELDS = [
     ("id", "id", "Identifiant"),
@@ -556,7 +564,7 @@ def _csv_table(key, items):
     extra = []
     if key == "staff_accounts":
         extra = [
-            ("perimeter_teacher_ids", "Périmètre (professeurs)"),
+            ("perimeter_teacher_ids", "Agendas choisis (professeurs)"),
             ("extra_managed_teacher_ids", "Professeurs gérés en plus"),
         ]
     elif key == "calendar_feeds":

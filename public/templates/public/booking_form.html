@@ -130,7 +130,7 @@
           <strong>Vos données personnelles.</strong>
           Responsable du traitement&nbsp;: {{ site.organization_name }}.
           Les informations saisies servent uniquement à organiser ce rendez-vous et à vous envoyer sa confirmation.
-          Elles sont consultées par les agents habilités du conservatoire, et le professeur peut recevoir par e-mail le nom, le prénom et l'instrument de l'élève{% if slot.priority %}, ainsi que la réponse à la question du créneau prioritaire{% endif %}.
+          Elles sont consultées par les agents autorisés du conservatoire, et le professeur peut recevoir par e-mail le nom, le prénom et l'instrument de l'élève{% if slot.priority %}, ainsi que la réponse à la question du créneau prioritaire{% endif %}.
           Elles sont conservées {{ site.retention_months }} mois après le rendez-vous.
           Vous pouvez demander à les consulter, les corriger ou les supprimer en contactant le conservatoire{% if site.dpo_contact %} ou le délégué à la protection des données ({{ site.dpo_contact }}){% endif %}.
           <a href="{% url 'privacy' %}"{% if is_embed %} target="_blank" rel="noopener"{% endif %}>Lire la page Confidentialité{% if is_embed %}<span class="sr-only"> (s'ouvre dans un nouvel onglet)</span>{% endif %}</a>

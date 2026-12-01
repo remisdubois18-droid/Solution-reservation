@@ -1328,7 +1328,7 @@ def series_edited(request, item, form, now):
             now=now,
         )
     except openings.ItemGone as error:
-        raise Http404("Ouverture introuvable.") from error
+        raise Http404("Créneaux introuvables.") from error
     except categories.CategoryError as error:
         form.add_error("category", error.message)
         return opening_form_page(request, teacher, form, item)
@@ -1398,7 +1398,7 @@ def open_edit(request, pk):
         # Relue après le verrou : si un collègue l'a supprimée entre-temps, on ne la ressuscite pas.
         item = AvailabilityException.objects.filter(pk=item.pk, kind=Kind.OPEN).first()
         if item is None:
-            raise Http404("Ouverture introuvable.")
+            raise Http404("Créneaux introuvables.")
         before = opening_snapshot(item)
         # Ancienne et nouvelle plage : un rendez-vous « Non » peut sortir de l'une et entrer dans l'autre. Les dates
         # limites sont celles qui s'appliquent vraiment (ouvertures qui se chevauchent comprises).
@@ -1535,7 +1535,7 @@ def series_deleted(request, item, now):
     try:
         outcome = openings.delete_series(item.pk, now=now)
     except openings.ItemGone as error:
-        raise Http404("Ouverture introuvable.") from error
+        raise Http404("Créneaux introuvables.") from error
     detail = dict(opening_snapshot(item), series_count=len(outcome.items))
     if outcome.notified:
         detail["families_notified"] = outcome.notified

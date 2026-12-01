@@ -43,4 +43,7 @@ class Command(NotificationCommand):
             "Les créneaux personnels de l'agenda ne sont pas modifiés : s'ils citent cette personne (titre ou note), "
             "corrigez-les ou supprimez-les depuis l'agenda."
         )
-        self.say("Pensez à informer le DPO et à tenir à jour le registre des demandes d'exercice des droits.")
+        self.say(
+            "Pensez à informer le délégué à la protection des données et à tenir à jour le registre des demandes "
+            "d'exercice des droits."
+        )

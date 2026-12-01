@@ -26,7 +26,7 @@ IP_LIMIT = 600
 FEED_LIMIT = 120
 WINDOW_SECONDS = 3600
 
-NOT_FOUND_TEXT = "Adresse d'agenda introuvable ou désactivée.\n"
+NOT_FOUND_TEXT = "Adresse d'agenda introuvable, ou lien avec Outlook coupé.\n"
 
 
 def _not_found():

@@ -74,16 +74,16 @@ class ListeDeBlocageDureeTests(TestCase):
         self.blocked(Kind.DOMAIN, "jetable.example", 60)
         out = StringIO()
         call_command("purge_data", "--dry-run", stdout=out)
-        self.assertIn("Liste de blocage : 1 adresse(s) retirée(s)", out.getvalue())
+        self.assertIn("Adresses bloquées : 1 adresse(s) débloquée(s)", out.getvalue())
         self.assertNotIn("vieux.parent", out.getvalue())
         self.assertTrue(BlockedEmail.objects.filter(pk=old_address.pk).exists())  # mode essai : rien n'est retiré
         out = StringIO()
         call_command("purge_data", stdout=out)
-        self.assertIn("Liste de blocage : 1 adresse(s) retirée(s)", out.getvalue())
+        self.assertIn("Adresses bloquées : 1 adresse(s) débloquée(s)", out.getvalue())
         self.assertFalse(BlockedEmail.objects.filter(pk=old_address.pk).exists())
         out = StringIO()
         call_command("purge_data", stdout=out)
-        self.assertIn("Liste de blocage : 0 adresse(s) retirée(s)", out.getvalue())
+        self.assertIn("Adresses bloquées : 0 adresse(s) débloquée(s)", out.getvalue())
 
     def test_reglage_dans_les_parametres_et_page_confidentialite(self):
         admin = make_user(Role.ADMIN, contacts="all")

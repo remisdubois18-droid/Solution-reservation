@@ -28,7 +28,7 @@ from core.models import StaffUser
 
 
 class Command(BaseCommand):
-    help = "Supprime la double authentification d'un compte (téléphone perdu) et lève son verrouillage."
+    help = "Supprime la double authentification d'un compte (téléphone perdu) et le débloque."
 
     def add_arguments(self, parser):
         parser.add_argument("--email", required=True, help="Adresse e-mail du compte.")

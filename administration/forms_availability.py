@@ -131,7 +131,7 @@ def clash_warning(clash):
     « Disponibilités ») : ce qui se passe, et quoi faire."""
     text = (
         f"{clash_sentence(clash)} Ces créneaux-ci durent {availability.duration_text(clash.minutes)} sur les mêmes "
-        f"heures{NBSP}: seule la plage qui commence la première est proposée aux familles sur ces heures."
+        f"heures{NBSP}: sur ces heures, seuls les créneaux qui commencent les premiers sont proposés aux familles."
     )
     if clash.proposed_minutes:
         return (
@@ -450,7 +450,7 @@ class OpeningForm(SlotDurationFieldsMixin, RepeatFieldsMixin, ItemLookFieldsMixi
     end_time = time_field("Heure de fin")
     reason = reason_field("Pour vous repérer dans la liste (200 caractères au plus).")
     priority = forms.BooleanField(
-        label="Proposer ces créneaux en priorité",
+        label="Créneaux prioritaires",
         required=False,
         help_text=(
             "Les créneaux restent proposés à tous les élèves, avec une autre couleur et la mention « Prioritaire ». "

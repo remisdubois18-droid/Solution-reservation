@@ -200,7 +200,7 @@ class ProfessorMenuTests(AdminTestCase):
 
     def test_note_du_menu_pour_un_professeur_limite_a_son_agenda(self):
         page = text(self.client.get(reverse("staff:agenda")))
-        self.assertIn("Vous voyez et gérez votre planning.", page)
+        self.assertIn("Vous voyez et gérez votre agenda.", page)
         self.assertNotIn("lecture seule", page)
 
     def test_note_du_menu_pour_un_professeur_qui_voit_ses_collegues(self):

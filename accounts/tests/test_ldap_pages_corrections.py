@@ -46,7 +46,7 @@ class InvalidActivationLinkPageTests(ActivationTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "accounts/link_invalid.html")
         self.assertContains(response, f'href="{reverse("accounts:ldap_login")}"')
-        self.assertContains(response, "renvoyer l'e-mail d'activation")
+        self.assertContains(response, "renvoyer l'invitation")
         self.assertNotContains(response, reverse("accounts:password_reset_request"))
         self.assertNotContains(response, "Recevoir un nouveau lien")
         self.assertEqual(inline_code_problems(response.content.decode()), [])

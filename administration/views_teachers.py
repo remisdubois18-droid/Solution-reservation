@@ -560,7 +560,8 @@ def teacher_delete(request, pk):
         else:
             messages.success(request, f"{name} est supprimé.")
         return redirect("administration:teachers")
-    points = ["Ses horaires, ouvertures, fermetures et créneaux personnels sont supprimés avec lui."]
+    points = ["Ses horaires habituels, créneaux ponctuels et prioritaires, fermetures et créneaux personnels sont "
+        "supprimés avec lui."]
     if accounts:
         emails = ", ".join(item.email for item in accounts)
         points.append(

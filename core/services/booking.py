@@ -1567,7 +1567,7 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
             if field not in EDITABLE_FIELDS:
                 raise BookingError("Champ non modifiable.")
             if field in CONTACT_FIELDS and not allow_contacts:
-                raise BookingError("Vous n'êtes pas habilité à modifier les coordonnées.")
+                raise BookingError("Vous n'avez pas le droit de modifier les coordonnées.")
             value = (value or "").strip()
             if field == "priority_answer" and value not in ("", *priority.ANSWERS):
                 raise BookingError("Réponse non valable.")

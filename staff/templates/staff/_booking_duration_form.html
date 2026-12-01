@@ -17,7 +17,7 @@ obstacles, outside_hours, awaiting.
     <p class="mb0">Choisissez une fin plus tôt, ou libérez d'abord ces heures.</p>
   </div>
 {% elif outside_hours %}
-  <div class="inline-notice" role="note">Attention&nbsp;: le rendez-vous dépasserait les heures d'ouverture habituelles du professeur ce jour-là. C'est possible, car rien n'est réservé sur ces heures&nbsp;: vérifiez qu'il est disponible avant de confirmer.</div>
+  <div class="inline-notice" role="note">Attention&nbsp;: le rendez-vous dépasserait les horaires habituels du professeur ce jour-là. C'est possible, car rien n'est réservé sur ces heures&nbsp;: vérifiez qu'il est disponible avant de confirmer.</div>
 {% endif %}
 {% csrf_token %}
 {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}

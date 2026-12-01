@@ -694,7 +694,7 @@ def _lines_updated(changes, show_contacts):
             continue
         if key in CONTACT_FIELDS and not show_contacts:
             # Les anciennes et nouvelles valeurs sont des coordonnées : on ne signale que la modification.
-            lines.append(f"{label}{NBSP}: modifié (valeurs réservées aux agents habilités)")
+            lines.append(f"{label}{NBSP}: modifié (valeurs réservées aux agents qui ont le droit de les voir)")
         elif key == "priority_answer":
             old, new = (ANSWER_LABELS.get(value, value) for value in pair)
             lines.append(f"{label}{NBSP}: {_quoted(old)} → {_quoted(new)}")

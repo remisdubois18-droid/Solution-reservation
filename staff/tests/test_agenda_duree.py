@@ -375,7 +375,7 @@ class DurationPageTests(DureeTestCase):
         booking = self.booking(starts_at=far(1, 17, 30))
         self.login(self.manager)
         html = self.html(self.client.get(self.duration_url(booking, fin="18:30")))
-        self.assertIn("dépasserait les heures d'ouverture habituelles", html)
+        self.assertIn("dépasserait les horaires habituels", html)
 
     def test_confirmer(self):
         booking = self.booking()
@@ -395,7 +395,7 @@ class DurationPageTests(DureeTestCase):
         self.login(self.manager)
         response = self.post(booking, fin="18:30", vu="18:30")
         self.assertEqual(hhmm(self.refresh(booking).ends_at), "18:30")
-        self.assertTrue(any("dépasse les heures d'ouverture" in text for text in self.messages_of(response)))
+        self.assertTrue(any("dépasse les horaires habituels" in text for text in self.messages_of(response)))
         event = SecurityEvent.objects.get(kind="staff_booking_duration_changed")
         self.assertTrue(event.detail["outside_hours"])
 

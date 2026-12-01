@@ -963,18 +963,18 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
         return
     if found.hours and found.hours_closed:
         result.notes.append(
-            f"Aucun créneau libre ce jour-là{NBSP}: ses heures d'ouverture sont fermées. Pour y placer un rendez-vous, "
+            f"Aucun créneau libre ce jour-là{NBSP}: toutes ses heures sont fermées. Pour y placer un rendez-vous, "
             f"rouvrez d'abord le créneau ou la période fermée (rubrique «{NBSP}Fermer ou rouvrir{NBSP}», ci-dessous)."
         )
     elif not found.hours and found.whole_day_closed:
         result.notes.append(
-            f"Aucune heure d'ouverture ce jour-là, et la journée est fermée. Pour y placer un rendez-vous, rouvrez "
+            f"Aucun horaire ce jour-là, et la journée est fermée. Pour y placer un rendez-vous, rouvrez "
             f"d'abord la journée (rubrique «{NBSP}Fermer ou rouvrir{NBSP}», ci-dessous), puis ajoutez des créneaux "
             "ponctuels."
         )
     elif not found.hours:
         result.notes.append(
-            "Aucune heure d'ouverture ce jour-là. Pour y placer un rendez-vous, ajoutez d'abord des créneaux "
+            "Aucun horaire ce jour-là. Pour y placer un rendez-vous, ajoutez d'abord des créneaux "
             "ponctuels (ci-dessous), puis choisissez l'un d'eux."
         )
     elif any(_touches_hours({day: found.hours}, item.starts_at, item.ends_at) for item in found.day_closures):

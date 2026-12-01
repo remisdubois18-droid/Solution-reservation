@@ -258,7 +258,7 @@ class PhoneActivationForm(AccessibleForm):
 
 
 PHONE_ACTIVATION_REFUSED_MESSAGE = (
-    "Mot de passe incorrect, ou compte momentanément verrouillé après plusieurs erreurs. Vérifiez votre saisie, ou "
+    "Mot de passe incorrect, ou compte momentanément bloqué après plusieurs erreurs. Vérifiez votre saisie, ou "
     "patientez quelques minutes. Mot de passe oublié\u00a0: choisissez-en un nouveau avec le lien sous le formulaire."
 )
 

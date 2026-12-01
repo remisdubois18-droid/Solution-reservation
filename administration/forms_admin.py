@@ -141,14 +141,9 @@ def check_admin_guard(*, pk, role, is_active, new_role, new_active, acting_user,
         )
 
 
-# Droit de voir les coordonnées des familles (nom 23 du choix du propriétaire, version 0.7.0-rc2). Les libellés du
-# modèle (core.models.StaffUser.ContactsScope) restent ceux d'avant : les changer demanderait une migration de core
-# pour un simple texte. Tout ce que l'administration affiche passe par ces libellés-ci (formulaire, liste, journal).
-CONTACTS_SCOPE_LABELS = {
-    Scope.NONE: "Aucune coordonnée",
-    Scope.OWN: "Coordonnées de ses rendez-vous",
-    Scope.ALL: "Toutes les coordonnées",
-}
+# Droit de voir les coordonnées des familles (nom 23 du choix du propriétaire, version 0.7.0-rc2) : les libellés du
+# modèle (core.models.StaffUser.ContactsScope, migration core 0027). Formulaire, liste et journal les lisent ici.
+CONTACTS_SCOPE_LABELS = dict(Scope.choices)
 
 
 def contacts_scope_label(value):

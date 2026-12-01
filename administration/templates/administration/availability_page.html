@@ -55,7 +55,7 @@ vise par ses menus « Ajouter ou modifier » : #duree, #horaires-habituels, #cre
     </div>
   {% endif %}
   {% if conflict_count %}
-    <div class="inline-warning" role="note">{% icon "info" %}<span><strong>{% if conflict_count == 1 %}Des heures sont ouvertes deux fois avec des durées différentes.{% else %}{{ conflict_count }}&nbsp;plages chevauchent des heures d'une autre durée.{% endif %}</strong> Elles sont signalées ci-dessous, avec quoi faire.</span></div>
+    <div class="inline-warning" role="note">{% icon "info" %}<span><strong>{% if conflict_count == 1 %}Des heures sont ouvertes deux fois avec des durées différentes.{% else %}{{ conflict_count }}&nbsp;périodes chevauchent des heures d'une autre durée.{% endif %}</strong> Elles sont signalées ci-dessous, avec quoi faire.</span></div>
   {% endif %}
 
   <nav class="availability-actions" aria-label="Ajouter des disponibilités">
@@ -96,7 +96,7 @@ vise par ses menus « Ajouter ou modifier » : #duree, #horaires-habituels, #cre
               {% include "administration/availability_errors.html" %}
               {% include "administration/availability_field.html" with field=duration_form.default_duration %}
             {% endwith %}
-            <button class="button secondary" type="submit">Enregistrer la durée</button>
+            <button class="button secondary" type="submit">Enregistrer</button>
           </form>
         </details>
       </div>

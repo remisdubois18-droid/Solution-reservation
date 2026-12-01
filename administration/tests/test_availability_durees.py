@@ -262,7 +262,7 @@ class PageTests(DurationsTestCase):
             "les mêmes heures", text,
         )
         self.assertIn("Modifiez ces créneaux pour qu'ils durent 30 minutes", text)
-        self.assertIn("3 plages chevauchent des heures d'une autre durée.", text)
+        self.assertIn("3 périodes chevauchent des heures d'une autre durée.", text)
         self.assertTrue(rule.pk and other.pk and item.pk)
 
     def test_changer_la_duree_habituelle_qui_cree_un_conflit_est_signale(self):

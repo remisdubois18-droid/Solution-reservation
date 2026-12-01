@@ -66,7 +66,8 @@ BASE_NAMES = {
 }
 # Ce que dit la page de gestion des catégories de base (elles ne se modifient pas).
 BASE_DESCRIPTIONS = {
-    OPENING: "Créneaux libres proposés aux familles (ouvertures). Apparence d'origine : bordure verte en tirets.",
+    OPENING: "Créneaux libres proposés aux familles (horaires habituels, créneaux ponctuels et prioritaires). "
+    "Apparence d'origine : bordure verte en tirets.",
     PERSONAL: "Créneaux personnels (réunion, note…). Apparence d'origine : bordure bleu ardoise, fond hachuré "
     "s'il bloque les réservations.",
 }
@@ -382,7 +383,8 @@ def _due(reminder, now):
     else:
         item = reminder.exception
         if item.kind == AvailabilityException.Kind.OPEN:
-            kind, what, title = OPENING, "ouverture", "Ouverture de créneaux"
+            noun = "créneaux prioritaires" if item.priority else "créneaux ponctuels"
+            kind, what, title = OPENING, noun, noun.capitalize()
         else:
             kind, what, title = CLOSURE, "fermeture", "Heures fermées"
     teacher = item.teacher.display_name

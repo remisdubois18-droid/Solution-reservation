@@ -104,7 +104,7 @@ class PerimetreTests(ReportsTestCase):
     def test_menu_des_professeurs_limite_au_perimetre(self):
         response = self.report("professeurs", client=self.bruno_only)
         options = [label for _, label in response.context["form"].fields["prof"].choices]
-        self.assertEqual(options, ["Tous les professeurs de mon périmètre", "Bruno Petit"])
+        self.assertEqual(options, ["Tous les professeurs de mes agendas", "Bruno Petit"])
 
     def test_un_professeur_voit_tous_les_agendas(self):
         client = self.second_client(make_user(Role.PROFESSOR, teacher=self.bruno))
@@ -123,7 +123,7 @@ class PerimetreTests(ReportsTestCase):
             self.assertEqual(response.status_code, 200, slug)
             self.assertNotIn("Alice", response.content.decode())
         home = nobody.get(url("home") + "?du=2026-03-01&au=2026-04-30")
-        self.assertContains(home, "Aucun professeur ne fait partie de votre périmètre")
+        self.assertContains(home, "Aucun professeur ne fait partie de vos agendas")
         self.assertEqual(nobody.get(url("report_csv", "professeurs") + "?du=2026-03-01&au=2026-04-30").status_code, 200)
 
     def test_nouveau_professeur_dans_un_perimetre_complet(self):

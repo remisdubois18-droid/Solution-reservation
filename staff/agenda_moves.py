@@ -929,7 +929,7 @@ def _change_duration(request, booking, form, next_url, now):
     if changed.outside_hours:
         messages.warning(
             request,
-            "Le rendez-vous dépasse les heures d'ouverture habituelles du professeur ce jour-là. Vérifiez qu'il est "
+            "Le rendez-vous dépasse les horaires habituels du professeur ce jour-là. Vérifiez qu'il est "
             "disponible.",
         )
     return _back_to_agenda(next_url, changed)

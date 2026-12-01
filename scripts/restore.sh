@@ -373,5 +373,5 @@ else
     exit 1
 fi
 log_info "Quand tout est vérifié (sous quelques jours : elle contient des données personnelles), supprimez l'ancienne base « $OLD_DB » :  sudo resco-restore --nettoyer"
-log_info "N'oubliez pas de noter l'incident et de prévenir le DPO si des données personnelles sont concernées."
+log_info "N'oubliez pas de noter l'incident et de prévenir le délégué à la protection des données si des données personnelles sont concernées."
 remind_totp_warning

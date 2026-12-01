@@ -860,12 +860,12 @@ reglages_ouverture() {
         return 0
     fi
     if grep -q '(resco\.W201)' <<<"$sortie"; then
-        resultat 1 "Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture (Administration → Paramètres, « Établissement et contacts »)"
+        resultat 1 "Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture (Administration → Réglages, « Établissement et contact »)"
     else
         resultat 0 "Coordonnées du conservatoire pour les familles renseignées (téléphone ou e-mail)"
     fi
     if grep -q '(resco\.W202)' <<<"$sortie"; then
-        printf '  ! %s\n' "Domaines autorisés pour les notifications des professeurs : aucun, donc aucune restriction (réglage par défaut, à confirmer par la DSI ; sinon indiquer le domaine de la collectivité dans Administration → Paramètres, « Information des personnes (RGPD) »)" >&2
+        printf '  ! %s\n' "Domaines autorisés pour les notifications des professeurs : aucun, donc aucune restriction (réglage par défaut, à confirmer par la DSI ; sinon indiquer le domaine de la collectivité dans Administration → Données et sécurité, « Informations aux familles »)" >&2
     fi
 }
 
@@ -1240,7 +1240,7 @@ Ce qui reste à faire par des personnes (docs/exploitation/installation-pas-a-pa
   - remplacer le certificat s'il est encore temporaire ;
   - l'administrateur se connecte dans les 7 jours, active la double authentification et suit le guide de
     l'administrateur ; avant l'ouverture, il renseigne le téléphone ou l'e-mail de contact du conservatoire
-    (Paramètres) ;
+    (Réglages, « Établissement et contact ») ;
   - la DSI confirme les domaines autorisés pour les notifications des professeurs (vide : aucune restriction) ;
   - faire un essai complet depuis un téléphone (réserver, ouvrir le lien reçu, annuler) ;
   - mettre les clés et les sauvegardes à l'abri, hors du serveur (ci-dessous).

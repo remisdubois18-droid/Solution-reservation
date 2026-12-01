@@ -153,7 +153,7 @@ class OpeningJournalTests(AdminTestCase):
         self.assertEqual(event.detail["before"]["starts_at"], event.detail["after"]["starts_at"])
         page = self.security_page()
         day = f"{self.day:%d/%m/%Y}"
-        self.assertIn("Ouverture ponctuelle modifiée", page)
+        self.assertIn("Créneaux ponctuels ou prioritaires modifiés", page)
         self.assertIn(f"Début{NBSP}: {day} 10:00", page)
         self.assertIn(f"Fin{NBSP}: {day} 12:00", page)
         self.assertEqual(page.count(f"Début{NBSP}: {day} 10:00"), 2)
@@ -176,7 +176,7 @@ class OpeningJournalTests(AdminTestCase):
              "replace_hours": "24"},
         )
         page = self.security_page()
-        row = page[page.rindex("Ouverture ponctuelle modifiée"):]  # la ligne du tableau, après le menu du filtre
+        row = page[page.rindex("Créneaux ponctuels ou prioritaires modifiés"):]  # la ligne du tableau, après le menu du filtre
         self.assertLess(row.index(f"Avant{NBSP}:"), row.index(f"Après{NBSP}:"))
         before = row[row.index(f"Avant{NBSP}:"):row.index(f"Après{NBSP}:")]
         self.assertLess(before.index("Début"), before.index("Fin"))
@@ -202,7 +202,7 @@ class OpeningJournalTests(AdminTestCase):
         )
         self.assertIsNone(AvailabilityException.objects.get().replace_hours)
         page = self.security_page()
-        self.assertIn("Ouverture ponctuelle ajoutée", page)
+        self.assertIn("Créneaux ponctuels ou prioritaires ajoutés", page)
         self.assertIn(f"{NBSP}: pas de remplacement", page)
 
     def test_ouverture_ordinaire_sans_details_prioritaires(self):

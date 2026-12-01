@@ -22,12 +22,12 @@ from django.core import checks
 from django.db import DEFAULT_DB_ALIAS, DatabaseError
 
 CONTACT_HINT = (
-    "Administration → Paramètres, section « Établissement et contacts » : renseignez au moins le téléphone ou "
+    "Administration → Réglages, « Établissement et contact » : renseignez au moins le téléphone ou "
     "l'adresse e-mail de contact du conservatoire."
 )
 DOMAINS_HINT = (
     "Choix par défaut, à confirmer par la DSI. Pour réserver ces e-mails à la messagerie de la collectivité : "
-    "Administration → Paramètres, section « Information des personnes (RGPD) », champ « Domaines autorisés pour les "
+    "Administration → Données et sécurité, « Informations aux familles », champ « Domaines autorisés pour les "
     "adresses de notification des professeurs ». La règle s'applique à chaque envoi, adresses déjà enregistrées "
     "comprises, sans en modifier aucune."
 )

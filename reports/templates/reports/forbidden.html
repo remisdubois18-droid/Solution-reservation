@@ -7,7 +7,7 @@
       <h2 id="forbidden-title">L'export complet demande l'accès à toutes les coordonnées</h2>
       <p>Le fichier contient les e-mails et les téléphones des familles. Pour le télécharger, votre compte doit avoir le droit «&nbsp;Toutes les coordonnées&nbsp;». Un administrateur peut le donner à votre compte&nbsp;: page «&nbsp;Comptes&nbsp;», fiche du compte, rubrique «&nbsp;Coordonnées des familles&nbsp;».</p>
     {% else %}
-      <h2 id="forbidden-title">Cette partie est réservée {% if audience %}{{ audience }}{% else %}aux agents habilités{% endif %}</h2>
+      <h2 id="forbidden-title">Cette partie est réservée {% if audience %}{{ audience }}{% else %}aux agents autorisés{% endif %}</h2>
       <p>Votre compte n'a pas les droits nécessaires pour ouvrir cette page. Si vous pensez que c'est une erreur, contactez un administrateur du service.</p>
     {% endif %}
     <div class="button-row">
