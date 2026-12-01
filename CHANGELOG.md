@@ -18,7 +18,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 > **Deuxième version candidate pour la recette interne de la DSI** : elle réalise les choix du conservatoire pour
 > l'agenda, les disponibilités des professeurs et l'administration, avec des rendez-vous de durées différentes selon
-> les heures. Un seul nom par fonction, partout. Le lien avec Outlook est retiré. **Deux migrations réversibles**
+> les heures. Un seul nom par fonction, partout. Le lien avec Outlook est retiré. **Trois migrations réversibles**
 > (le retour arrière fait perdre les durées propres : voir « Mise à jour »). Elle n'est pas destinée à la production
 > tant que la recette n'est pas terminée.
 
@@ -52,13 +52,25 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - **Familles — la durée de chaque créneau** : quand elle change dans la journée, chaque horaire la dit (« 09:15 –
   09:30 · 15 min », « 14:00 – 15:00 · 1 h ») et le haut de la liste résume « 15 min ou 1 h » ; le formulaire redit la
   durée du créneau choisi (« Durée : 1 heure »). Les lecteurs d'écran l'entendent une seule fois, en toutes lettres.
+- **Agents — avertissement avant d'enregistrer des horaires habituels** qui changeraient la durée de créneaux libres
+  déjà proposés aux familles : rien n'est enregistré au premier envoi ; le formulaire (« Ajouter des horaires
+  habituels » ou « Modifier ces horaires habituels ») revient avec les valeurs saisies et le bloc « Attention : ces
+  créneaux changeront de durée pour les familles », une ligne par jour (« mardi 8 décembre 2026, de 14:00 à 16:00 :
+  rendez-vous de 30 minutes au lieu d'une heure. », cinq jours au plus, puis « et N autres dates. »), et propose
+  « Enregistrer quand même ». La liste est recalculée au second envoi ; si elle a changé entre-temps, elle est montrée
+  de nouveau (« Cette liste a changé depuis l'écran précédent : vérifiez-la de nouveau. »). Les rendez-vous déjà pris
+  gardent leur durée. Sans changement de durée, l'enregistrement se fait au premier envoi, comme avant ; le message
+  après l'enregistrement et les signalements de la page Disponibilités restent.
+- **Agents — hauteur « Normale, sans agrandissement »** dans « Personnaliser mon agenda », pour garder la même
+  hauteur des heures toutes les semaines, même celles qui ont des créneaux de moins de 25 minutes. « Normale »
+  s'appelle désormais « Normale, agrandie les semaines de créneaux courts » ; l'aide du réglage dit quoi choisir.
 - **Administrateurs — onglets « À traiter » et « Que voulez-vous faire ? »** (sept onglets : À traiter · Que
   voulez-vous faire ? · Professeurs · Comptes · E-mails · Réglages · Données et sécurité) :
   - **À traiter** (l'adresse de l'administration y mène) : seulement ce qui demande une action, chaque ligne avec son
     bouton : e-mails en échec ou en attente depuis plus de 15 minutes, comptes bloqués (« Débloquer »), invitations
-    dont le lien n'est plus valable (« Renvoyer l'invitation »), professeurs proposés aux familles sans aucun horaire,
-    contact du conservatoire manquant, adresses de notification hors des domaines autorisés. Un nombre sur l'onglet ;
-    sinon « Rien à traiter pour le moment. » ;
+    dont le lien n'est plus valable (« Renvoyer l'invitation »), professeurs dont la réservation est ouverte sans aucun
+    horaire, contact du conservatoire manquant, adresses de notification hors des domaines autorisés. Un nombre sur
+    l'onglet ; sinon « Rien à traiter pour le moment. » ;
   - **Que voulez-vous faire ?** : des tâches écrites avec des verbes, en quatre groupes (Professeurs et créneaux,
     Comptes des agents, Familles et e-mails, Site et réglages). Les tâches sur un professeur passent par « Pour quel
     professeur ? ».
@@ -83,10 +95,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   « délégué à la protection des données », « E-mails », « Catégories de l'agenda ».
 - **Agenda** : « Plus d'actions » ne garde que Imprimer la liste, Afficher / Masquer les annulations, Actualiser et
   Personnaliser mon agenda. La fenêtre « Que voulez-vous faire ? » donne la durée des rendez-vous à l'heure choisie et
-  propose « Changer les horaires habituels du mardi » (le jour cliqué). La liste repliée s'appelle « Créneaux
+  propose « Modifier les horaires habituels du mardi » (le jour cliqué). La liste repliée s'appelle « Créneaux
   ponctuels, prioritaires et fermetures de la semaine ». Une semaine qui compte des rendez-vous ou des créneaux de
-  moins de 25 minutes est dessinée plus haute avec la hauteur « Normale » (un choix « Grande » ou « Très grande »
-  reste respecté).
+  moins de 25 minutes est dessinée plus haute avec la hauteur « Normale, agrandie les semaines de créneaux courts »
+  (l'ancienne « Normale ») ; un choix « Normale, sans agrandissement », « Grande » ou « Très grande » reste respecté.
 - **Page Disponibilités** : en haut, Ajouter des horaires habituels · Ajouter des créneaux ponctuels · Ajouter des
   créneaux prioritaires · Fermer une période ; puis Durée d'un rendez-vous (« 30 minutes · Changer », la durée
   habituelle se règle à ce seul endroit), Horaires habituels, Créneaux ponctuels, Créneaux prioritaires, Fermetures
@@ -103,10 +115,15 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   sans enregistrer, la page prévient. Bornes, valeurs par défaut, contrôles et journal de sécurité sont inchangés.
 - **Professeurs** et **Comptes** : une action principale par ligne (« Ouvrir la fiche ») et un menu « Autres actions »
   (qui marche sans script ; Échap ou un appui à côté le referme). « Retirer de la réservation » se défait d'un clic
-  (« Remettre dans la réservation »), sans confirmation. La fiche d'un professeur commence par « Disponibilités » et
-  dit sa « Durée habituelle » avec « Changer », et les horaires qui ont leur propre durée. La fiche d'un compte se lit
-  dans l'ordre État du compte → Que faire pour ce compte ? → Identité et droits → Supprimer ; la recherche des comptes
-  reste.
+  (« Remettre dans la réservation »), sans confirmation. L'état d'un professeur s'écrit sans accord : « Réservation
+  ouverte » ou « Hors réservation » (pastilles de la liste, de « Changer l'ordre » et de la fiche), « (hors
+  réservation) » après son nom dans les listes de professeurs (comptes, Disponibilités, statistiques), case
+  « Réservation ouverte aux familles » à l'ajout, « Réservation ouverte : oui / non » au journal de sécurité ; les
+  messages disent « Les familles ne peuvent plus réserver avec ce professeur » ; les boutons « Retirer de la
+  réservation » et « Remettre dans la réservation » ne changent pas. La fiche d'un professeur commence par
+  « Disponibilités » et dit sa « Durée habituelle » avec « Changer », et les horaires qui ont leur propre durée. La
+  fiche d'un compte se lit dans l'ordre État du compte → Que faire pour ce compte ? → Identité et droits → Supprimer ;
+  la recherche des comptes reste.
 - **E-mails** : la page s'ouvre sur « À traiter » (en échec, en retard) ; « Renvoyer » et « Annuler l'envoi »
   restent.
 - **Export complet** : `format_version` passe à 2 ; sept en-têtes de colonnes CSV prennent les noms de l'application ;
@@ -126,7 +143,9 @@ Corrections de la relecture de cette version candidate, avant sa livraison :
   l'enregistrement, fenêtre de l'agenda).
 - **Double envoi** : un second envoi de « Ajouter des créneaux ponctuels » n'enregistre pas les mêmes créneaux deux
   fois ; « Retirer du formulaire » envoyé deux fois ne remet plus l'instrument ; « Retirer de la réservation » envoyé
-  deux fois n'écrit plus deux retraits au journal de sécurité.
+  deux fois n'écrit plus deux retraits au journal de sécurité ; « Ajouter des horaires habituels » envoyé deux fois
+  dit « Ces horaires habituels sont déjà enregistrés… : rien n'a été ajouté une seconde fois. » au lieu d'une erreur
+  de chevauchement.
 - **Familles** : la durée d'un créneau est lue une seule fois par les lecteurs d'écran et écrite de la même façon
   d'une page à l'autre (« 1 h », « 1 heure », plus « 60 min »).
 - **Administration** : le champ qui a le focus n'est plus caché sous la barre « Enregistrer » ; liens de « Que
@@ -161,24 +180,29 @@ Corrections de la relecture de cette version candidate, avant sa livraison :
 
 ### Mise à jour
 
-- **Deux migrations, réversibles**, appliquées par `deploy/upgrade.sh` comme les autres :
+- **Trois migrations, réversibles**, appliquées par `deploy/upgrade.sh` comme les autres :
   - `core.0026_durees_par_plage` ajoute une colonne facultative `duration` (5 à 240 minutes, contrôlée aussi par la
     base) aux horaires habituels et aux créneaux ponctuels ou prioritaires ; vide pour toutes les lignes existantes,
     elle ne change rien tant qu'un agent ne choisit pas « Autre durée » ;
-  - `core.0027_noms_retenus` ne change que des libellés (aucune requête SQL).
-- **Retour arrière vers la 0.7.0-rc1** (`deploy/rollback.sh`, qui annule `0027` puis `0026`) : la **durée propre de
-  chaque horaire habituel et de chaque ajout de créneaux est perdue** ; tous reprennent la durée habituelle de leur
-  professeur, et une nouvelle mise à jour vers la 0.7.0-rc2 ne la rend pas. Les rendez-vous déjà pris gardent leurs
-  heures. **Notez ces durées avant le retour** avec un export complet (colonne « Durée d'un rendez-vous » de
-  `horaires-hebdomadaires.csv` et `ouvertures-et-fermetures.csv`) : `docs/exploitation/mise-a-jour.md`, « Version
-  0.7.0-rc2 ». Pour Outlook, le retour n'a rien de plus à faire : le lien y revient tel qu'il était.
+  - `core.0027_noms_retenus` ne change que des libellés (aucune requête SQL) ;
+  - `core.0028_hauteur_fixe_et_reservation_ouverte` ajoute le choix « Normale, sans agrandissement » (valeur `fixe`)
+    à la hauteur des heures de l'agenda et renomme deux libellés (« Normale, agrandie les semaines de créneaux
+    courts », « réservation ouverte ») ; aucune requête SQL à l'aller.
+- **Retour arrière vers la 0.7.0-rc1** (`deploy/rollback.sh`, qui annule `0028`, puis `0027`, puis `0026`) : les
+  agents réglés sur « Normale, sans agrandissement » retrouvent « Normale » (la 0.7.0-rc1 ne connaît pas ce choix) ;
+  surtout, la **durée propre de chaque horaire habituel et de chaque ajout de créneaux est perdue** ; tous reprennent
+  la durée habituelle de leur professeur, et une nouvelle mise à jour vers la 0.7.0-rc2 ne la rend pas. Les
+  rendez-vous déjà pris gardent leurs heures. **Notez ces durées avant le retour** avec un export complet (colonne
+  « Durée d'un rendez-vous » de `horaires-hebdomadaires.csv` et `ouvertures-et-fermetures.csv`) :
+  `docs/exploitation/mise-a-jour.md`, « Version 0.7.0-rc2 ». Pour Outlook, le retour n'a rien de plus à faire : le
+  lien y revient tel qu'il était.
 - **Aucune migration pour le retrait d'Outlook**, aucune nouvelle variable, aucune unité systemd. **Fichiers nginx
   inchangés, à garder tels quels** : l'emplacement `^/calendrier/` et le masquage `cal_debut` du journal d'accès
   restent utiles (un retour à la 0.7.0-rc1 rendrait les anciens jetons valables). Les adresses des pages ne changent
   pas (favoris, guides, liens des e-mails aux agents).
 - **Export complet** (`reports/EXPORT.md`) : **`format_version` passe à 2**. Sept en-têtes de colonnes CSV sont
   renommés — `professeurs.csv` : « Durée par défaut (minutes) » → « Durée habituelle d'un rendez-vous (minutes) »,
-  « Proposé au public » → « Proposé aux familles », « Ordre d'affichage » → « Ordre dans la liste » ;
+  « Proposé au public » → « Réservation ouverte », « Ordre d'affichage » → « Ordre dans la liste » ;
   `comptes-agents.csv` : « Périmètre : tous les professeurs » → « Tous les agendas », « Accès aux coordonnées » →
   « Droit de voir les coordonnées (none = aucune, own = de ses rendez-vous, all = toutes) », « Périmètre
   (professeurs) » → « Agendas choisis (professeurs) » ; `ouvertures-et-fermetures.csv` : « Type (open = ouverture,

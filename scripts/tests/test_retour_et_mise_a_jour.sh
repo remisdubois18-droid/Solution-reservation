@@ -17,7 +17,8 @@
 #      sont posés, resco-copie-hors-serveur compris (avant : seulement par install.sh, « commande introuvable »).
 #   5. versions candidates : upgrade.sh passe de la 0.7.0-rc1 à la 0.7.0-rc2, puis de la 0.7.0-rc2 à la 0.7.0, sans
 #      demander « version plus ANCIENNE » (il le demande dans l'autre sens) ; rollback.sh ramène la 0.7.0-rc2 à la
-#      0.7.0-rc1 en annulant core 0027 puis 0026 (base ramenée à core 0025) et donne upgrade.sh pour revenir à la rc2.
+#      0.7.0-rc1 en annulant core 0028, 0027 puis 0026 (base ramenée à core 0025) et donne upgrade.sh pour revenir à
+#      la rc2.
 #
 # Prérequis : bash, coreutils, python3 (module venv), être root (les scripts l'exigent). Ni réseau, ni base.
 # Usage :  sudo scripts/tests/test_retour_et_mise_a_jour.sh
@@ -230,7 +231,8 @@ PLAN_RC1="$PLAN_04
 [X]  core.0025_rappels_cloche_et_fenetre"
 PLAN_RC2="$PLAN_RC1
 [X]  core.0026_durees_par_plage
-[X]  core.0027_noms_retenus"
+[X]  core.0027_noms_retenus
+[X]  core.0028_hauteur_fixe_et_reservation_ouverte"
 upgrade_from_to() {  # upgrade_from_to <version en service> <version de l'archive>
     fresh_install 0.3.0
     make_release "$1" "$PLAN_RC2"
@@ -263,7 +265,7 @@ DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh"
 [[ "$RC" -eq 0 && "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.7.0-rc1" ]] &&
     ok "rollback.sh : la 0.7.0-rc1 (version précédente) est remise en service" || { fail "code $RC"; tail -20 "$WORK/out"; }
 logged "0.7.0-rc2 manage.py migrate --noinput core 0025_rappels_cloche_et_fenetre" &&
-    ok "migrations 0027 et 0026 annulées avec le code de la rc2 (base ramenée à core 0025)" || fail "annulation absente : $(cat "$WORK/log")"
+    ok "migrations 0028, 0027 et 0026 annulées avec le code de la rc2 (base ramenée à core 0025)" || fail "annulation absente : $(cat "$WORK/log")"
 grep -q "cd /root/resco-0.7.0-rc2 && sudo ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.7.0-rc2" "$WORK/out" &&
     ok "pour revenir à la 0.7.0-rc2, le message donne upgrade.sh" || fail "message : $(tail -4 "$WORK/out")"
 

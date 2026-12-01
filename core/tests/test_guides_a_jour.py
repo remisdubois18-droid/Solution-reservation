@@ -267,7 +267,12 @@ class RetourArriereRc2Tests(SimpleTestCase):
         for expected in (
             "core.0026_durees_par_plage",
             "core.0027_noms_retenus",
-            "**Retour arrière vers la 0.7.0-rc1** (`rollback.sh`, qui annule `0027` puis `0026`",
+            "core.0028_hauteur_fixe_et_reservation_ouverte",
+            "au retour, elle remet `fixe` à `normal`",
+            "**Retour arrière vers la 0.7.0-rc1** (`rollback.sh`, qui annule `0028`, puis `0027`, puis `0026`",
+            "la hauteur **« Normale, sans agrandissement »** choisie par un agent dans « Personnaliser mon agenda » "
+            "redevient « Normale »",
+            "« Proposé au public » → « Réservation ouverte »",
             "reprennent la durée habituelle de leur professeur",
             "Une nouvelle mise à jour vers la 0.7.0-rc2 ne rend pas ces durées",
             "les **rendez-vous déjà pris** gardent leurs heures",
@@ -279,11 +284,16 @@ class RetourArriereRc2Tests(SimpleTestCase):
                 self.assertIn(expected, part)
         # Là où le retour manuel est décrit (§7), et dans l'aide du script.
         manual = text[text.index("## 7. Retour manuel") : text.index("## 8.")]
-        self.assertIn("**Retour de la 0.7.0-rc2 vers la 0.7.0-rc1**", manual)
+        self.assertIn(
+            "**Retour de la 0.7.0-rc2 vers la 0.7.0-rc1** : il annule les migrations `0028`, puis `0027`, puis `0026`",
+            manual,
+        )
+        self.assertIn("la hauteur « Normale, sans agrandissement » de l'agenda redevient « Normale »", manual)
         script = " ".join(
             line.lstrip("# ") for line in (ROOT / "deploy" / "rollback.sh").read_text(encoding="utf-8").splitlines()[:45]
         )
-        self.assertIn("le retour de la 0.7.0-rc2 vers la 0.7.0-rc1 annule core 0027 puis 0026", script)
+        self.assertIn("le retour de la 0.7.0-rc2 vers la 0.7.0-rc1 annule core 0028, puis 0027, puis 0026", script)
+        self.assertIn("la hauteur « Normale, sans agrandissement » de l'agenda redevient « Normale »", script)
 
     def test_la_colonne_citee_est_celle_de_l_export(self):
         from reports import fulldump

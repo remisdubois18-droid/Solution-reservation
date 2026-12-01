@@ -262,6 +262,27 @@ Demande du propriétaire : rendez-vous de 30 minutes en général, mais « tous 
 - **Double envoi** : le formulaire « Ajouter des créneaux ponctuels » appelle `create_openings(skip_existing=True)` :
   sous le verrou du professeur, une plage déjà enregistrée à l'identique (mêmes heures, même sorte, même durée) n'est
   pas ajoutée une seconde fois (`Outcome.already`, message à l'agent). La copie depuis l'agenda ne change pas.
+  Horaires habituels : des horaires identiques déjà enregistrés (mêmes heures, mêmes dates de validité, même durée
+  réelle : `WeeklyAvailabilityForm.duplicate`) donnent « Ces horaires habituels sont déjà enregistrés… » au lieu de
+  l'erreur de chevauchement ; rien n'est enregistré ni journalisé une seconde fois.
+- **Avertissement avant d'enregistrer des horaires habituels** (choix du 1er décembre 2026) : une seule vue,
+  `views_availability.weekly_form_page` (ajout et modification, depuis la page Disponibilités, l'agenda ou « Pour
+  quel professeur ? »). `weekly_duration_warning` appelle `core.services.availability.weekly_duration_changes(teacher,
+  form.proposed_rule(), replaced=…)` : les créneaux libres à venir (horizon de réservation) sont calculés deux fois
+  par `free_slots_by_day`, avec les horaires en base puis avec les horaires proposés (paramètre `rules`, copie non
+  enregistrée : rien n'est écrit), en un nombre de requêtes fixe. `slot_duration_changes(before, after)` garde les
+  créneaux recouverts par des créneaux d'une autre durée (`DurationChange`, périodes voisines regroupées) ; un créneau
+  qui disparaît, un nouveau ou un décalé de même durée n'est pas listé. S'il y en a, rien n'est enregistré : le
+  formulaire revient (200) avec le bloc « Attention : ces créneaux changeront de durée pour les familles »
+  (`forms_availability.duration_change_warning` / `duration_change_line`, `DURATION_CHANGE_DAYS` = 5 jours cités,
+  puis « et N autres dates. ») et le bouton « Enregistrer quand même », qui renvoie l'empreinte sha256 de la liste
+  (`duration_changes_key`, champ `CONFIRM_FIELD` = « confirmer »). Au second envoi, la liste est recalculée sous le
+  verrou du professeur : enregistrée si l'empreinte est la même ou s'il n'y a plus de changement, sinon montrée de
+  nouveau (« Cette liste a changé depuis l'écran précédent… »). Gabarits `availability_weekly_form.html` (bloc
+  `role="group"`, `data-focus-on-load`, focus placé par `availability.js`) et `availability_base.html` (titre de page
+  « Attention : … »). Le message après l'enregistrement et `warn_shifted_openings` restent. Tests :
+  `administration/tests/test_availability_avertir_durees.py`, `core/tests/test_guides_a_jour.py` (les trois guides),
+  `e2e/run.cjs` (section 5 bis).
 - **Rendez-vous** : un rendez-vous dure la durée de son créneau (`create_booking`). `move_booking(keep_duration=False)`
   : choix dans la liste des créneaux (lien personnel, page « Déplacer » d'un agent), le créneau d'arrivée tel qu'il
   est proposé ; par défaut (glisser-déposer, `agenda_moves`) la durée est gardée comme avant. Familles :
@@ -574,7 +595,11 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   (« teacher » : couleur de chaque professeur, l'origine ; « status » : une couleur par statut), `show_*` (heure,
   élève, instrument, statut, mention prioritaire, professeur, titre d'un créneau personnel), `start_hour` /
   `end_hour` (0–23 / 1–24, heures de Paris), `weekdays` (« 0123456 », 0 = lundi), `default_view`, `show_cancelled`,
-  `scale` (normal, large, xlarge). Contraintes de base sur les couleurs, les heures et les jours. **Pas de ligne =
+  `scale` (normal, fixe, large, xlarge ; « fixe » = « Normale, sans agrandissement », dessinée à l'échelle normale
+  toutes les semaines : cette valeur n'est **jamais** dans `staff.agenda.SCALES`, `staff.affichage.drawn_scale` est le
+  seul passage d'une hauteur choisie vers les échelles dessinées et donne « normal » pour « fixe » ou une valeur
+  inconnue ; au retour vers la 0.7.0-rc1, la migration `core.0028` remet « fixe » à « normal »). Contraintes de base
+  sur les couleurs, les heures et les jours. **Pas de ligne =
   affichage d'origine** ; « Revenir à l'affichage d'origine » (`agenda_display_reset`) : GET = page de confirmation
   (`staff/agenda_display_reset.html`, « Oui, revenir à l'origine » / « Garder mes choix », sans script), POST =
   supprime la ligne. La page de réglage y mène par un lien, plus par un formulaire qui effaçait d'un clic.
@@ -942,7 +967,7 @@ tout ce qui change l'agenda, pour tout modifier depuis l'agenda.
 - **Fenêtre « Que voulez-vous faire ? »** : noms retenus (« Nouveau rendez-vous sur ce créneau », « Fermer ce
   créneau », « Fermer ce jour-là », « Ajouter des créneaux ponctuels / prioritaires … », « Modifier ces créneaux… »),
   durée des rendez-vous de chaque plage dans « Ce jour-là » / « À cette heure », et groupe « Horaires habituels » avec
-  « Changer les horaires habituels du mardi » (`_weekly_action`, `weekly_link(teacher, day)` → `#horaires-mardi`),
+  « Modifier les horaires habituels du mardi » (`_weekly_action`, `weekly_link(teacher, day)` → `#horaires-mardi`),
   proposé même pour un moment passé.
 - **Tests** : `staff/tests/test_agenda_menu.py` (adresses de chaque entrée, parcours par « Pour quel professeur ? »,
   droits et refus serveur, fenêtre, pages liées, script et feuille) ; `test_agenda_tablette.py` (barre et rôles).
@@ -1032,19 +1057,32 @@ réglages par sujet, `administration/views_settings.py` (en-tête). En plus :
   rc2) et `scripts/tests/test_retour_et_mise_a_jour.sh`, partie 9 (rc1 → rc2 → 0.7.0 sur de fausses versions
   installées, puis retour rc2 → rc1 qui ramène `core` à `0025` et donne `upgrade.sh` pour revenir).
 - **Migrations** : `core.0026_durees_par_plage` (colonne `duration` et ses contraintes, réversible ; le retour arrière
-  supprime la colonne, donc les durées propres) et `core.0027_noms_retenus` (libellés seulement, `sqlmigrate` n'écrit
-  que « no-op »). Aucune pour le retrait d'Outlook (colonnes et table gardées, inutilisées).
+  supprime la colonne, donc les durées propres), `core.0027_noms_retenus` (libellés seulement, `sqlmigrate` n'écrit
+  que « no-op ») et `core.0028_hauteur_fixe_et_reservation_ouverte` (choix « fixe » de `AgendaDisplay.scale` et
+  libellé « réservation ouverte » de `Teacher.active`, « no-op » à l'aller ; au retour, un `RunPython` remet « fixe »
+  à « normal » avant que les choix de la rc1 reviennent, sinon la rc1 ferait `SCALES["fixe"]` : test
+  `core/tests/test_hauteur_fixe_migration.py`, aller-retour depuis `0027`). Le retour vers la rc1 annule donc `0028`,
+  `0027` puis `0026`. Aucune pour le retrait d'Outlook (colonnes et table gardées, inutilisées).
 - **Export complet** : `FORMAT_VERSION = 2` (`reports/fulldump.py`) ; les en-têtes de chaque fichier CSV sont figés
   par `reports/tests/test_export_en_tetes.py` : tout renommage passe par une nouvelle version, annoncée dans
   `reports/EXPORT.md`.
 - **Garde-fous des noms retenus** : `core/tests/test_noms_retenus.py` (gabarits, chaînes Python affichées, scripts) et
   `core/tests/test_guides_a_jour.py` (guides des agents et de la DSI, ancres des liens, section de retour arrière).
+  État d'un professeur, sans accord (le genre n'est pas connu) : « Réservation ouverte » / « Hors réservation » et
+  « (hors réservation) » dans les listes ; motifs interdits `(?-i:Proposé) aux familles(?! pour toute question)`,
+  `Il n['’]est plus proposé aux familles`, `(?-i:Retiré)e? de la réservation` et `\(retirée? de la réservation\)`
+  (majuscule exigée : « proposé aux familles » reste juste pour un créneau, comme la sorte d'événement « Professeur
+  retiré de la réservation ou remis dans la réservation » du journal) ; `e2e/run.cjs` refuse les mêmes textes et
+  « Changer les horaires habituels » (`OLD_NAMES`). Test de chaque écran :
+  `administration/tests/test_etat_professeur_sans_accord.py`.
 - **Tests depuis le dépôt principal** : `accounts.tests.test_oidc_protocol` (test de confinement) parcourt tout le
   dépôt ; une copie de travail laissée dans `.claude/worktrees/` le fait échouer. Retirez-les (`git worktree remove`)
   avant de lancer la suite.
 - **État de la branche** `claude/rc-0.7.0-audit-2026-11-27` : la 0.7.0-rc1 s'arrête à `da63729` ; la 0.7.0-rc2 est
   `da63729..HEAD` : deux fusions (durées et agenda ; administration), les noms retenus, les corrections de la relecture
-  (trois fusions), le retrait d'Outlook, puis la livraison (version, journal, captures, aperçu).
+  (trois fusions), le retrait d'Outlook, la livraison (version, journal, captures, aperçu), puis les choix du
+  1er décembre 2026 (trois fusions : textes de l'état d'un professeur et de la fenêtre de l'agenda, hauteur « Normale,
+  sans agrandissement », avertissement avant d'enregistrer des horaires habituels ; migration `0028`).
 - **Aperçu** : `docs/maquette/Rendevo-0.7.0-rc2-apercu.html` (les précédents sont gardés) n'est pas une maquette
   cliquable : c'est une page qui présente les nouveautés avec des captures de l'application réelle (site de
   démonstration, données fictives), intégrées en WebP, et ce qu'il faut essayer. Il ne montre plus le lien avec
@@ -1301,11 +1339,13 @@ propriété `is_directory`, qui mentirait le jour où une autre source (OIDC) ex
   `.item-row`, une action principale, puis « Autres actions » (`<details class="more-actions">`, sans script). Les
   actions du menu restent des formulaires POST avec jeton CSRF (champ `next` vers la liste) ou des liens vers leur page
   de confirmation ; chaque vue revérifie tout (`account_actions`, `teacher_toggle`, `mail_retry`…).
-- **Un réglage, un endroit** : la fiche d'un professeur (`TeacherForm`) n'a plus ni l'ordre ni la durée ni « Proposé
-  aux familles ». L'ordre se change sur `administration:teacher_order` (gabarit commun `admin_list_order.html`, aussi
+- **Un réglage, un endroit** : la fiche d'un professeur (`TeacherForm`) n'a plus ni l'ordre ni la durée ni la case de
+  l'état (`active`). L'ordre se change sur `administration:teacher_order` (gabarit commun `admin_list_order.html`, aussi
   utilisé par les instruments), la durée dans les Disponibilités (`#duree`), la présence par `teacher_toggle`
   (« Retirer de la réservation » / « Remettre dans la réservation », champ `active` = état voulu). À la création,
-  `TeacherCreateForm` garde la durée et la case, et place le professeur en dernier.
+  `TeacherCreateForm` garde la durée et la case (« Réservation ouverte aux familles »), et place le professeur en
+  dernier. L'état s'affiche sans accord : « Réservation ouverte » / « Hors réservation » (libellé du champ :
+  « réservation ouverte », migration `core.0028`).
 - **Libellés du modèle = noms retenus** (migration `core/0027_noms_retenus`, libellés seulement) : états d'un e-mail
   (« En attente », « Envoyé », « En échec », « Annulé »), droit sur les coordonnées (« Aucune coordonnée »,
   « Coordonnées de ses rendez-vous », « Toutes les coordonnées »), types d'accès (« E-mails », « Adresses bloquées »),
@@ -1709,7 +1749,7 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Retour arrière de la migration 0004** | Elle chiffre les secrets ; l'annuler les déchiffre (clé nécessaire). `rollback.sh --ignorer-migrations` vers 0.3.0 casserait la double authentification de tous les agents. | `core/migrations/0004_securite_comptes.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |
 | **CSP et JavaScript** | Un script, un style ou un **attribut `style`** en ligne est silencieusement bloqué par le navigateur. Après toute modification d'interface, ouvrez la console du navigateur, ou lancez `e2e/csp.cjs` : aucune violation CSP ne doit apparaître. | `core/middleware.py` |
-| **Variables CSS héritées dans l'agenda** | Les classes `ag-*` ne posent que des variables (`--ag-h`…), et les variables CSS **s'héritent** : un élément placé dans un rendez-vous ou dans le corps de la grille voit les valeurs de son parent. Les règles de position ne s'appliquent qu'à `.agenda-event`, `.agenda-hours>span` et aux grilles : n'utilisez pas ces variables ailleurs. `--ag-ppm` (hauteur des heures choisie par l'agent ; « Normale » passe à « Très grande » les semaines de cases de moins de 25 minutes, `AgendaLook.week_scale`) est posée sur le cadre `.agenda-scroll` et volontairement héritée ; les couleurs choisies (`--ag-fill`…) sont posées sur la case elle-même. | `staff/agenda.py`, `staff/static/staff/agenda-grille.css`, `staff/affichage.py` |
+| **Variables CSS héritées dans l'agenda** | Les classes `ag-*` ne posent que des variables (`--ag-h`…), et les variables CSS **s'héritent** : un élément placé dans un rendez-vous ou dans le corps de la grille voit les valeurs de son parent. Les règles de position ne s'appliquent qu'à `.agenda-event`, `.agenda-hours>span` et aux grilles : n'utilisez pas ces variables ailleurs. `--ag-ppm` (hauteur des heures choisie par l'agent ; « Normale » passe à « Très grande » les semaines de cases de moins de 25 minutes, `AgendaLook.week_scale`, jamais avec « fixe », « Normale, sans agrandissement », qui passe par `drawn_scale`) est posée sur le cadre `.agenda-scroll` et volontairement héritée ; les couleurs choisies (`--ag-fill`…) sont posées sur la case elle-même. | `staff/agenda.py`, `staff/static/staff/agenda-grille.css`, `staff/affichage.py` |
 | **Fichiers statiques empreints** | En production, `ManifestStaticFilesStorage` donne à chaque fichier un nom qui change avec son contenu (`collectstatic` à la construction, manifeste lu au démarrage : sans lui, toutes les pages répondent 500) ; nginx les garde en cache un jour. Écrivez toujours `{% static %}` : un chemin écrit en dur garderait l'ancien fichier jusqu'à 24 h après une mise à jour. Les feuilles produites par l'application (`/couleurs-professeurs.css`, `/gestion/agenda/mes-couleurs.css`) ne sont pas des fichiers statiques. | `resco/settings.py`, `deploy/nginx/resco-locations.inc` |
 | **Migrations** | Une migration non réversible empêche le retour automatique de `upgrade.sh`. Procédez en deux temps (ajouter puis supprimer) et signalez-la dans le `CHANGELOG.md`. | [mise-a-jour.md](exploitation/mise-a-jour.md) |
 | **Instruments dans les tests** | La migration 0018 remplit la liste des instruments, mais le lanceur des tests (`resco/test_runner.py`) la vide après les migrations : un test part toujours d'une liste vide (champ en saisie libre). Créez les instruments dont le test a besoin ; ne comptez pas sur ceux de la migration. | `resco/test_runner.py`, `core/tests/test_instruments_depart.py` |
