@@ -242,9 +242,11 @@ rendez-vous de 30 minutes en général, mais chaque mardi des créneaux de 15 mi
 d'une heure de 14:00 à 16:00 : ajoutez deux horaires habituels le mardi, l'un en « Autre durée : 15 minutes », l'autre
 en « Autre durée : 60 minutes ». Les familles voient la durée de chaque créneau, et un rendez-vous dure la durée de son
 créneau. Des créneaux ponctuels ou prioritaires ne se mettent jamais sur des heures déjà ouvertes avec une autre
-durée, et deux horaires habituels non plus : le formulaire propose alors la durée déjà en place, à vérifier puis à
-enregistrer. Des horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires d'une autre
-durée sont, eux, enregistrés : un message le signale aussitôt, et la page Disponibilités aussi, sur la ligne des
+durée : s'il n'y a qu'une durée en place sur ces heures, le formulaire la propose, à vérifier puis à enregistrer ; s'il
+y en a plusieurs, ou si quelques dates seulement d'une série sont concernées, son message dit quelles heures ou quelles
+dates changer. Deux horaires habituels en vigueur le même jour ne se chevauchent jamais : le formulaire demande
+d'autres heures. Des horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires d'une
+autre durée sont, eux, enregistrés : un message le signale aussitôt, et la page Disponibilités aussi, sur la ligne des
 créneaux concernés, avec quoi faire (modifier ces créneaux, ou les horaires habituels de ce jour-là). Des créneaux
 ponctuels qui chevauchent ou touchent les horaires habituels suivent leur découpage : si leurs heures n'y tombent pas,
 le formulaire propose des heures ajustées, à vérifier puis à enregistrer ; après un changement d'horaire ou de durée,

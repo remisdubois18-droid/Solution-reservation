@@ -762,7 +762,13 @@ heure : vérifiez puis enregistrez. » Vérifiez, puis enregistrez ; ou choisiss
 durées différentes peuvent se toucher (09:00 – 12:00 en 15 minutes, puis 12:00 – 13:00 en 1 heure) : ce sont deux
 découpages, l'un après l'autre.
 
-Cette règle vaut pour les créneaux ponctuels et prioritaires, et pour vos horaires habituels entre eux. **Un cas est
+Le formulaire ne propose pas de durée quand ces heures couvrent déjà plusieurs durées ce jour-là : choisissez des
+heures qui ne couvrent qu'une seule de ces durées, ou qui ne les chevauchent pas. Pour des créneaux répétés chaque
+semaine dont quelques dates seulement sont concernées, le message nomme ces dates : répétez ces créneaux sur moins de
+semaines, ou choisissez la durée déjà en place pour toutes les dates.
+
+Cette règle vaut pour les créneaux ponctuels et prioritaires. Vos horaires habituels, eux, ne se chevauchent jamais
+d'un horaire à l'autre le même jour : le formulaire demande d'autres heures. **Un cas est
 seulement signalé** : des horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires déjà
 enregistrés avec une autre durée. Ces horaires habituels sont enregistrés ; un message le signale aussitôt, et la page
 Disponibilités aussi, en haut et sur la ligne des créneaux concernés, avec quoi faire : modifiez ces créneaux (même

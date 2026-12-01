@@ -12,7 +12,8 @@ ponctuels ou prioritaires. Ces tests lisent les documents :
   document, entre parenthèses après « délégué à la protection des données » ;
 - aucun lien vers une ancre absente (`fichier.md#ancre` ou `#ancre`), ancres calculées comme GitHub ;
 - les boutons cités pour fermer une période et pour ajouter des horaires habituels sont ceux des pages ;
-- la règle des durées dit le cas des horaires habituels ajoutés par-dessus des créneaux d'une autre durée ;
+- la règle des durées dit le cas des horaires habituels ajoutés par-dessus des créneaux d'une autre durée, et ne
+  promet une durée proposée par le formulaire que s'il n'y en a qu'une en place ;
 - le retour arrière de la 0.7.0-rc2 (migrations 0027 puis 0026, durées propres perdues, export complet avant) est
   décrit pour la DSI.
 """
@@ -214,6 +215,34 @@ class RegleDesDureesTests(SimpleTestCase):
                 self.assertNotIn("Si d'anciennes données mettent quand même deux durées", text)
                 self.assertIn("horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires", text)
                 self.assertRegex(text, r"sont(, eux,)? enregistrés")
+
+    def test_duree_proposee_seulement_quand_une_seule_duree_est_en_place(self):
+        """Le formulaire des créneaux ne propose la durée en place que s'il n'y en a qu'une, pour toutes les dates
+        concernées (administration/forms_availability.py, _check_duration) ; deux horaires habituels qui se
+        chevauchent sont refusés sans proposition de durée (_check_overlap). Les guides ne promettent donc plus une
+        proposition dans tous les cas, et le guide du professeur reprend les consignes des messages."""
+        form = (ROOT / "administration" / "forms_availability.py").read_text(encoding="utf-8")
+        for name in ("guide-administrateur.md", "guide-gestionnaire.md", "guide-professeur.md"):
+            with self.subTest(guide=name):
+                text = " ".join((ROOT / "docs" / "utilisateur" / name).read_text(encoding="utf-8").split())
+                self.assertNotIn("et deux horaires habituels non plus : le formulaire propose alors la durée", text)
+                self.assertNotIn("pour vos horaires habituels entre eux", text)
+                self.assertRegex(text, r"ne se chevauchent jamais[^.]*: le formulaire demande d'autres heures")
+        for name in ("guide-administrateur.md", "guide-gestionnaire.md"):
+            with self.subTest(guide=name):
+                text = " ".join((ROOT / "docs" / "utilisateur" / name).read_text(encoding="utf-8").split())
+                self.assertIn("s'il n'y a qu'une durée en place sur ces heures, le formulaire la propose", text)
+                self.assertIn("son message dit quelles heures ou quelles dates changer", text)
+        guide = " ".join((ROOT / "docs" / "utilisateur" / "guide-professeur.md").read_text(encoding="utf-8").split())
+        self.assertIn("Le formulaire ne propose pas de durée quand ces heures couvrent déjà plusieurs durées", guide)
+        for advice in (
+            "hoisissez des heures qui ne couvrent qu'une seule de ces durées, ou qui ne les chevauchent pas",
+            "épétez ces créneaux sur moins de semaines",
+            "hoisissez d'autres heures",
+        ):
+            with self.subTest(consigne=advice):
+                self.assertIn(advice, form)
+                self.assertIn(advice, guide)
 
 
 class RetourArriereRc2Tests(SimpleTestCase):
