@@ -104,6 +104,34 @@ class AgentDurationTests(ActionTestCase):
         ]
         query = parse_qs(urlsplit(urls[0]).query)
         self.assertEqual((query["debut"], query["fin"]), (["15:00"], ["16:00"]))
+        self.assertEqual(query["duree"], ["60"])
+
+    def test_creneaux_prioritaires_depuis_l_agenda_enregistres_au_premier_envoi(self):
+        # Clic sur 14:00 (horaires de 14:00 à 16:00 en 1 heure), « Ajouter des créneaux prioritaires à partir de
+        # 14:00 » : le formulaire arrive avec 14:00 – 15:00 ET des rendez-vous d'une heure ; l'envoyer tel quel
+        # enregistre (avant : durée habituelle cochée, refus au premier envoi).
+        self.login(self.manager)
+        response = self.client.get(
+            reverse("staff:agenda_actions"), {"prof": self.alice.pk, "jour": self.day.isoformat(), "heure": "14:00"}
+        )
+        link = next(
+            action.url for action in response.context["content"].actions
+            if "ouvertures/nouvelle" in action.url and "prioritaire=1" in action.url
+        )
+        self.assertEqual(parse_qs(urlsplit(link).query)["duree"], ["60"])
+        form = self.client.get(link).context["form"]
+        values = {name: form[name].value() for name in form.fields}
+        self.assertEqual((values["duration_choice"], values["duration"]), ("autre", 60))
+        data = {
+            "date": self.day.isoformat(), "start_time": "14:00", "end_time": "15:00", "reason": "",
+            "priority": "on", "priority_reason": values["priority_reason"], "replacement": values["replacement"],
+            "replace_hours": values["replace_hours"], "duration_choice": values["duration_choice"],
+            "duration": values["duration"],
+        }
+        saved = self.client.post(urlsplit(link).path, data)
+        self.assertEqual(saved.status_code, 302)
+        opening = AvailabilityException.objects.get(teacher=self.alice, kind="open")
+        self.assertEqual((opening.priority, opening.duration), (True, 60))
 
     def states(self, hour):
         response = self.client.get(

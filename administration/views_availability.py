@@ -37,6 +37,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_safe
 
 from administration.forms_availability import (
+    MAX_DURATION,
+    MIN_DURATION,
     ClosureForm,
     DurationForm,
     OpeningForm,
@@ -244,6 +246,16 @@ def parse_hour(value):
         return dt.time(int(value[:2]), int(value[3:]))
     except ValueError:
         return None
+
+
+def parse_minutes(value):
+    """Durée d'un rendez-vous en minutes lue dans une adresse (pré-remplissage depuis l'agenda) ; None si elle n'est
+    pas un nombre entier entre MIN_DURATION et MAX_DURATION."""
+    value = (value or "")[:3]
+    if not value.isdigit():
+        return None
+    minutes = int(value)
+    return minutes if MIN_DURATION <= minutes <= MAX_DURATION else None
 
 
 def capitalize(text):
@@ -1139,6 +1151,12 @@ def open_add(request, teacher_id):
             hour = parse_hour(request.GET.get(key))
             if hour is not None:
                 initial[name] = hour
+        # … et la durée des rendez-vous à cette heure-là (« duree », en minutes) : sans elle, des créneaux posés sur
+        # des horaires d'une heure partaient avec la durée habituelle et le premier envoi était refusé. Valeur hors
+        # bornes ou illisible : ignorée (le formulaire revérifie tout à l'envoi).
+        minutes = parse_minutes(request.GET.get("duree"))
+        if minutes is not None:
+            initial.update(OpeningForm.duration_initial(None if minutes == teacher.default_duration else minutes))
         return opening_form_page(request, teacher, OpeningForm(initial=initial, teacher=teacher, adding=True))
     check_rate(request)
     form = OpeningForm(request.POST, teacher=teacher, adding=True)

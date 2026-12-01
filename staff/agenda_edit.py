@@ -1243,8 +1243,13 @@ def _opening_actions(result, teacher, day, moment, found, agenda_url, now):
     # Heure préremplie quand le formulaire sait la désigner (pas pendant le changement d'heure) ; sinon le libellé dit
     # « ce jour-là », sans annoncer une heure que le formulaire n'aurait pas.
     # Fin préremplie d'un créneau plus tard, à la durée des rendez-vous à cette heure-là.
-    hours = _form_hours(moment, _minutes_at(found, moment, teacher), day)
+    minutes = _minutes_at(found, moment, teacher)
+    hours = _form_hours(moment, minutes, day)
     params = {"jour": day.isoformat(), **hours}
+    if hours:
+        # Durée préremplie avec celle des rendez-vous à cette heure-là (même valeur que la fin) : des créneaux posés
+        # sur des horaires d'une heure ne partent pas avec la durée habituelle, refusée au premier envoi.
+        params["duree"] = str(minutes)
     start_text = f" à partir de {_hm_text(moment)}" if hours else " ce jour-là"
     warning = _opening_warning(moment, found)
     url = _with_next("administration:availability_open_add", [teacher.pk], agenda_url, **params)

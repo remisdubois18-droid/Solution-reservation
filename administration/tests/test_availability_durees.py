@@ -207,6 +207,30 @@ class OpeningDurationTests(DurationsTestCase):
         self.assertEqual((event.detail["before"]["duration"], event.detail["after"]["duration"]), (15, None))
 
 
+class PrefilledDurationTests(DurationsTestCase):
+    """Depuis une heure de l'agenda, le formulaire des créneaux arrive avec la durée des rendez-vous à cette heure-là
+    (paramètre « duree », en minutes) ; une valeur illisible ou hors bornes est ignorée."""
+
+    def page(self, **query):
+        base = {"jour": TUESDAY.isoformat(), "debut": "14:00", "fin": "15:00", **query}
+        return self.client.get(url("open_add", self.teacher.pk), base)
+
+    def test_autre_duree(self):
+        response = self.page(prioritaire="1", duree="60")
+        self.assertEqual((checked_choice(response), field_value(response, "duration")), ("autre", "60"))
+
+    def test_duree_habituelle(self):
+        response = self.page(duree="30")
+        self.assertEqual(checked_choice(response), "habituelle")
+
+    def test_valeurs_ignorees(self):
+        for value in ("4", "241", "abc", "-15", "1e2", ""):
+            with self.subTest(value=value):
+                response = self.page(duree=value)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(checked_choice(response), "habituelle")
+
+
 class SeveralDurationsInPlaceTests(DurationsTestCase):
     """Heures saisies qui couvrent deux durées déjà en place (exemple du propriétaire : le mardi de 9:00 à 12:00 en
     15 minutes, de 14:00 à 16:00 en 1 heure). Aucune durée ne convient : le formulaire demande d'autres heures et ne
