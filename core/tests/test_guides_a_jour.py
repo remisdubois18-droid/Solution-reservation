@@ -230,6 +230,15 @@ class RegleDesDureesTests(SimpleTestCase):
                     "« mardi 8 décembre 2026, de 14:00 à 16:00 : rendez-vous de 30 minutes au lieu d'une heure. »", text
                 )
                 self.assertIn("Les rendez-vous déjà pris gardent leur durée", text)
+        # Professeur hors réservation : aucun avertissement (les familles ne voient pas ses créneaux).
+        for name in ("guide-administrateur.md", "guide-gestionnaire.md"):
+            with self.subTest(guide=name):
+                text = " ".join((ROOT / "docs" / "utilisateur" / name).read_text(encoding="utf-8").split())
+                self.assertIn(
+                    "Pour un professeur hors réservation, les familles ne voient aucun de ses créneaux : ses horaires "
+                    "habituels sont enregistrés directement.",
+                    text,
+                )
 
     def test_duree_proposee_seulement_quand_une_seule_duree_est_en_place(self):
         """Le formulaire des créneaux ne propose la durée en place que s'il n'y en a qu'une, pour toutes les dates

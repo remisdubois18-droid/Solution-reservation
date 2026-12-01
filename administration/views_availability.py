@@ -928,10 +928,14 @@ CONFIRM_FIELD = "confirmer"
 def weekly_duration_warning(request, teacher, form, instance, now):
     """Avertissement à montrer avant d'enregistrer des horaires habituels (formulaire valide), ou None pour enregistrer.
 
-    None quand ces horaires ne changent la durée d'aucun créneau libre à venir, ou quand l'agent a cliqué sur
-    « Enregistrer quand même » en lisant exactement la liste recalculée ici (même empreinte). Sinon
-    DurationChangeWarning, `changed` vrai si l'agent avait confirmé une autre liste (heures corrigées, ou planning
-    changé entre-temps : réservation, fermeture, créneaux ajoutés…)."""
+    None quand le professeur est hors réservation (`teacher.active` faux : les familles ne voient aucun de ses
+    créneaux, rien ne change pour elles), quand ces horaires ne changent la durée d'aucun créneau libre à venir, ou
+    quand l'agent a cliqué sur « Enregistrer quand même » en lisant exactement la liste recalculée ici (même
+    empreinte). Sinon DurationChangeWarning, `changed` vrai si l'agent avait confirmé une autre liste (heures
+    corrigées, ou planning changé entre-temps : réservation, fermeture, créneaux ajoutés…). `teacher` : la ligne relue
+    sous le verrou (lock_teacher), pour son état du moment."""
+    if not teacher.active:
+        return None
     changes = availability.weekly_duration_changes(
         teacher, form.proposed_rule(), replaced=instance.pk if instance is not None else None, now=now
     )
@@ -946,7 +950,8 @@ def weekly_form_page(request, teacher, instance=None):
     revient après l'enregistrement (agenda_return).
 
     Avant d'enregistrer (choix du propriétaire du 1er décembre 2026) : si ces horaires changeraient la durée de
-    créneaux libres à venir que les familles voient (horizon de réservation), rien n'est enregistré au premier envoi.
+    créneaux libres à venir que les familles voient (horizon de réservation ; aucun pour un professeur hors
+    réservation, enregistré directement), rien n'est enregistré au premier envoi.
     Le formulaire revient avec les valeurs saisies, la liste des dates et heures concernées (ancienne et nouvelle
     durée) et le bouton « Enregistrer quand même », qui renvoie l'empreinte de cette liste. Au second envoi, la liste
     est recalculée sous le verrou du professeur : enregistrée seulement si elle est restée la même (sinon elle est
@@ -962,7 +967,7 @@ def weekly_form_page(request, teacher, instance=None):
         now = timeutils.now()
         shifted_before = shifted_opening_ids(teacher, now)
         with transaction.atomic():
-            lock_teacher(teacher)
+            locked = lock_teacher(teacher)
             if not adding:
                 # Relue après le verrou : si un collègue l'a supprimée entre-temps, on ne la ressuscite pas.
                 instance = WeeklyAvailability.objects.filter(pk=instance.pk).first()
@@ -980,7 +985,7 @@ def weekly_form_page(request, teacher, instance=None):
                 )
                 return redirect(next_url or main_url(teacher.pk))
             if form.is_valid():
-                duration_warning = weekly_duration_warning(request, teacher, form, instance, now)
+                duration_warning = weekly_duration_warning(request, locked, form, instance, now)
             if form.is_valid() and duration_warning is None:
                 rule = form.save()
                 log(

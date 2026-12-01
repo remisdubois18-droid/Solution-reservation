@@ -6,7 +6,8 @@ changerait la durée de créneaux LIBRES à venir que les familles voient (horiz
 au premier envoi. Le formulaire revient avec les valeurs saisies et un avertissement qui liste les dates et heures
 concernées, l'ancienne et la nouvelle durée, puis « Enregistrer quand même ». Au second envoi, le serveur recalcule
 la liste : il enregistre si elle est restée la même, sinon il la montre de nouveau. Sans changement de durée :
-enregistrement direct. Un double envoi ne crée pas de doublon. Le message après l'enregistrement et les signalements
+enregistrement direct, comme pour un professeur hors réservation (les familles ne voient aucun de ses créneaux). Un
+double envoi ne crée pas de doublon. Le message après l'enregistrement et les signalements
 de la page Disponibilités restent. Heure figée (mardi 1er décembre 2026, 9:00), données fictives.
 """
 
@@ -272,6 +273,43 @@ class DirectSaveTests(WarningTestCase):
         settings.save()
         response = self.add()
         self.assertEqual(response.status_code, 302)  # les mardis 8 et 15 décembre sont au-delà de l'horizon
+
+
+class OutOfBookingTests(WarningTestCase):
+    """Professeur hors réservation (« Réservation ouverte aux familles » décochée à la création, par exemple) : les
+    familles ne voient aucun de ses créneaux, rien ne change pour elles. Enregistrement direct, sans avertissement ;
+    le message après l'enregistrement reste."""
+
+    def setUp(self):
+        super().setUp()
+        self.teacher.active = False
+        self.teacher.save(update_fields=["active"])
+
+    def test_professeur_hors_reservation_enregistrement_direct(self):
+        response = self.add(start_time="14:00", end_time="16:00")
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNone(confirm_key(response))
+        self.assertEqual(self.rules().count(), 1)
+        self.assertEqual(self.events("availability_weekly_added").count(), 1)
+        self.assertTrue(messages_with_level(response, "success"))
+
+    def test_modifier_la_duree_hors_reservation(self):
+        rule = WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(14), end_time=dt.time(16)
+        )
+        data = weekly_data(start_time="14:00", end_time="16:00", duration_choice="autre", duration="60")
+        response = self.client.post(url("weekly_edit", rule.pk), data)
+        self.assertEqual(response.status_code, 302)
+        rule.refresh_from_db()
+        self.assertEqual(rule.duration, 60)
+
+    def test_remis_dans_la_reservation_l_avertissement_revient(self):
+        self.teacher.active = True
+        self.teacher.save(update_fields=["active"])
+        response = self.add()
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(confirm_key(response))
+        self.assertFalse(self.rules().exists())
 
 
 class EditTests(AvailabilityTestCase):
