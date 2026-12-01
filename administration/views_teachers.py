@@ -44,7 +44,7 @@ from administration.forms_admin import (
     snapshot_changes,
     teacher_snapshot,
 )
-from administration.views_availability import has_schedule, schedule_annotations
+from administration.views_availability import has_schedule, own_durations, schedule_annotations
 from core import timeutils
 from core.francais import de
 from core.models import (
@@ -54,6 +54,7 @@ from core.models import (
     StaffUser,
     Teacher,
 )
+from core.services import availability as availability_service
 from core.services import mail as mail_service
 from core.services import outlook
 
@@ -247,9 +248,26 @@ def teacher_edit(request, pk):
         notification_block=notification_block(teacher),
         outlook=outlook_block(teacher),
         here=reverse("administration:teacher_edit", kwargs={"pk": teacher.pk}),
+        own_durations_note=own_durations_note(teacher),
         **teacher_links(teacher),
         **teacher_usage(teacher),
     )
+
+
+# Au-delà, la phrase ne cite pas les durées : la page Disponibilités donne celle de chaque plage.
+OWN_DURATIONS_LISTED = 3
+
+
+def own_durations_note(teacher):
+    """Phrase de la fiche, sous « Durée habituelle », quand des horaires ou des créneaux ont leur propre durée
+    (« Certains horaires ont leur propre durée : 15 minutes, 1 heure (voir les Disponibilités). ») ; "" sinon."""
+    durations = own_durations(teacher)
+    if not durations:
+        return ""
+    if len(durations) > OWN_DURATIONS_LISTED:
+        return "Certains horaires ont leur propre durée (voir les Disponibilités)."
+    listed = ", ".join(availability_service.duration_text(minutes) for minutes in durations)
+    return f"Certains horaires ont leur propre durée\u00a0: {listed} (voir les Disponibilités)."
 
 
 # ---------------------------------------------------------------------------

@@ -320,6 +320,13 @@ main .inline-warning li a {
   font-size:.875rem;
   overflow-wrap:anywhere;
 }
+/* Précision sous une valeur (« Certains horaires ont leur propre durée… » sous la durée habituelle). */
+.detail-list .detail-note {
+  display:block;
+  margin-top:2px;
+  color:var(--muted);
+  font-size:.8125rem;
+}
 .action-list {
   list-style:none;
   margin:0;

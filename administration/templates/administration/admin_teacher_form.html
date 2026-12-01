@@ -2,8 +2,9 @@
 {% comment %}
 Ajout (teacher=None) et fiche d'un professeur (views_teachers.teacher_create, teacher_edit).
 Fiche : en tête, l'état et le lien « Disponibilités », puis « Retirer de la réservation » / « Remettre dans la
-réservation » (POST + jeton CSRF, sans confirmation, bouton qui n'est pas rouge) et la durée d'un rendez-vous, qui se
-règle dans les Disponibilités (lien « Changer » vers la section #duree). L'ordre se change sur la page « Changer
+réservation » (POST + jeton CSRF, sans confirmation, bouton qui n'est pas rouge) et la durée habituelle d'un
+rendez-vous, qui se règle dans les Disponibilités (lien « Changer » vers la section #duree) ; si des horaires ou des
+créneaux ont leur propre durée, une phrase le dit dessous (views_teachers.own_durations_note), sans les énumérer. L'ordre se change sur la page « Changer
 l'ordre » de la liste : le champ numérique a quitté la fiche. À l'ajout, la durée et « Proposé aux familles » restent
 demandés (TeacherCreateForm).
 {% endcomment %}
@@ -17,7 +18,7 @@ demandés (TeacherCreateForm).
         <div class="teacher-head-state">
           {% if teacher.active %}<span class="status-badge active">Proposé aux familles</span>{% else %}<span class="status-badge inactive">Retiré de la réservation</span>{% endif %}
           <dl class="detail-list">
-            <div><dt>Durée d'un rendez-vous</dt><dd>{{ teacher.default_duration }}&nbsp;minutes · <a href="{{ duration_url }}">Changer<span class="sr-only"> la durée d'un rendez-vous {{ teacher.display_name|de }}</span></a></dd></div>
+            <div><dt>Durée habituelle</dt><dd>{{ teacher.default_duration }}&nbsp;minutes · <a href="{{ duration_url }}">Changer<span class="sr-only"> la durée habituelle d'un rendez-vous {{ teacher.display_name|de }}</span></a>{% if own_durations_note %}<span class="detail-note">{{ own_durations_note }}</span>{% endif %}</dd></div>
             <div><dt>Rendez-vous à venir</dt><dd>{{ bookings_upcoming }}</dd></div>
           </dl>
         </div>

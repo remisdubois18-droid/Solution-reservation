@@ -13,6 +13,7 @@
 import datetime as dt
 import html
 import re
+from unittest import mock
 
 from django.test import Client
 from django.urls import reverse
@@ -21,7 +22,7 @@ from accounts import recent_proof, totp
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
 from core import timeutils
 from core.francais import de
-from core.models import SecurityEvent, SiteSettings, StaffUser, Teacher
+from core.models import AvailabilityException, SecurityEvent, SiteSettings, StaffUser, Teacher, WeeklyAvailability
 from core.services import outlook
 from core.tests.factories import make_user
 
@@ -237,12 +238,61 @@ class TeacherSheetTests(AdminTestCase):
         self.assertIn(f'<a class="button" href="{availability}">', head)
         self.assertIn("Disponibilités</a>", head)
         self.assertIn(f'href="{availability}&changer=duree#duree">Changer', head)
-        self.assertIn(f"<dt>Durée d'un rendez-vous</dt><dd>30{NBSP}minutes · ", head)
+        self.assertIn(f"<dt>Durée habituelle</dt><dd>30{NBSP}minutes · ", head)
         self.assertIn('<span class="status-badge active">Proposé aux familles</span>', head)
         # L'en-tête vient avant le formulaire de la fiche.
         self.assertLess(page.index("teacher-head"), page.index('<form class="panel panel-padded admin-form"'))
         for old in ("Ordre d'affichage", "Durée par défaut", "Gérer ses disponibilités", "Proposé aux familles pour"):
             self.assertNotIn(old, page)
+
+    def head(self):
+        page = text(self.client.get(url("teacher_edit", pk=self.teacher.pk)))
+        head = page[page.index('<section class="panel panel-padded teacher-head"') :]
+        return head[: head.index("</section>")]
+
+    def test_horaires_avec_leur_propre_duree_signales_sous_la_duree_habituelle(self):
+        # Exemple du propriétaire : 30 minutes en général, le mardi de 09:00 à 12:00 en 15 minutes et de 14:00 à 16:00
+        # en 1 heure. La fiche ne doit pas laisser croire que tous les rendez-vous durent 30 minutes.
+        self.assertNotIn("leur propre durée", self.head())  # toutes les plages suivent la durée habituelle
+        WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(9), end_time=dt.time(12), duration=15
+        )
+        WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(14), end_time=dt.time(16), duration=60
+        )
+        WeeklyAvailability.objects.create(  # même durée que l'habituelle : rien à signaler pour elle
+            teacher=self.teacher, weekday=4, start_time=dt.time(14), end_time=dt.time(16), duration=30
+        )
+        head = self.head()
+        self.assertIn(f"<dt>Durée habituelle</dt><dd>30{NBSP}minutes · ", head)
+        self.assertIn(
+            f'<span class="detail-note">Certains horaires ont leur propre durée{NBSP}: 15{NBSP}minutes, 1{NBSP}heure '
+            "(voir les Disponibilités).</span>",
+            head,
+        )
+
+    def test_durees_propres_passees_ou_nombreuses(self):
+        today = dt.date(2026, 12, 1)  # heure figée : « terminé » et « à venir » ne dépendent pas du jour de la suite
+        patcher = mock.patch.object(timeutils, "now", return_value=timeutils.aware(today, dt.time(10)))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        WeeklyAvailability.objects.create(  # horaire terminé : ne compte plus
+            teacher=self.teacher, weekday=0, start_time=dt.time(9), end_time=dt.time(10), duration=20,
+            valid_until=today - dt.timedelta(days=1),
+        )
+        self.assertNotIn("leur propre durée", self.head())
+        start = timeutils.aware(today + dt.timedelta(days=3), dt.time(9))
+        for index, minutes in enumerate((10, 20, 45, 90)):  # créneaux ponctuels à venir : quatre durées
+            AvailabilityException.objects.create(
+                teacher=self.teacher, kind=AvailabilityException.Kind.OPEN,
+                starts_at=start + dt.timedelta(days=index), ends_at=start + dt.timedelta(days=index, hours=2),
+                duration=minutes,
+            )
+        # Plus de trois durées : la phrase renvoie aux Disponibilités sans les énumérer.
+        self.assertIn(
+            '<span class="detail-note">Certains horaires ont leur propre durée (voir les Disponibilités).</span>',
+            self.head(),
+        )
 
     def test_a_la_creation_la_duree_reste_demandee(self):
         page = text(self.client.get(url("teacher_create")))

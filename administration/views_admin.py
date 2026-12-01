@@ -193,11 +193,13 @@ from administration.views_settings import (  # noqa: F401 (ancien chemin d'impor
 from administration.views_teachers import (  # noqa: F401 (ancien chemin d'import)
     ACCOUNT_BLOCKER_TEXTS,
     OUTLOOK_FEED_OFF,
+    OWN_DURATIONS_LISTED,
     account_blocker,
     account_never_used,
     account_used,
     notification_block,
     outlook_block,
+    own_durations_note,
     teacher_create,
     teacher_delete,
     teacher_edit,

@@ -196,9 +196,10 @@ dans lequel les familles voient les professeurs.
   autres champs de la fiche. Quand un professeur change lui-même son adresse, le journal de sécurité garde le domaine
   de la nouvelle adresse.
 
-**La fiche d'un professeur** commence par son état, **« Durée d'un rendez-vous : 30 minutes · Changer »** (« Changer »
-ouvre la partie « Durée d'un rendez-vous » de ses Disponibilités : la durée ne se règle qu'à cet endroit), le nombre de
-rendez-vous à venir, puis les boutons **« Disponibilités »**, **« Ajouter des créneaux prioritaires »** et **« Retirer
+**La fiche d'un professeur** commence par son état, **« Durée habituelle : 30 minutes · Changer »** (« Changer »
+ouvre la partie « Durée d'un rendez-vous » de ses Disponibilités : la durée ne se règle qu'à cet endroit ; si certains
+de ses horaires ont leur propre durée, une phrase le dit dessous, par exemple « Certains horaires ont leur propre
+durée : 15 minutes, 1 heure »), le nombre de rendez-vous à venir, puis les boutons **« Disponibilités »**, **« Ajouter des créneaux prioritaires »** et **« Retirer
 de la réservation »**. Le formulaire dessous ne garde que l'identité, la couleur dans l'agenda et les notifications.
 
 **Retirer de la réservation** : le professeur n'est plus proposé aux familles ; ses rendez-vous restent. Aucune
