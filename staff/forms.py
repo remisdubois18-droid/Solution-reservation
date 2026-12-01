@@ -1274,10 +1274,12 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
         choices=AgendaDisplay.Scale.choices,
         widget=forms.RadioSelect,
         # « Normale, sans agrandissement » (choix du propriétaire du 1er décembre 2026) : la même hauteur toutes les
-        # semaines (staff.affichage.AgendaLook.week_scale). L'aide dit quoi choisir.
+        # semaines (staff.affichage.AgendaLook.week_scale). L'aide dit quoi choisir, avec les libellés exacts des choix
+        # (deux commencent par « Normale »).
         help_text=(
-            "«\u00a0Normale\u00a0» passe d'elle-même à «\u00a0Très grande\u00a0» les semaines qui ont des rendez-vous "
-            "ou des créneaux de moins de 25\u00a0minutes. Pour garder la même hauteur toutes les semaines, choisissez "
+            "«\u00a0Normale, agrandie les semaines de créneaux courts\u00a0» passe d'elle-même à "
+            "«\u00a0Très grande\u00a0» les semaines qui ont des rendez-vous ou des créneaux de moins "
+            "de 25\u00a0minutes. Pour garder la même hauteur toutes les semaines, choisissez "
             "«\u00a0Normale, sans agrandissement\u00a0». Pour plus de place dans chaque case, choisissez "
             "«\u00a0Grande\u00a0» ou «\u00a0Très grande\u00a0»."
         ),

@@ -92,7 +92,7 @@ class AgendaPageTests(StaffTestCase):
         self.login(self.manager)
         html = unescape(self.client.get(reverse("staff:agenda_display")).content.decode())
         expected = (
-            "« Normale » passe d'elle-même à « Très grande » les semaines qui ont des rendez-vous "
-            "ou des créneaux de moins de 25 minutes."
+            "« Normale, agrandie les semaines de créneaux courts » passe d'elle-même à « Très grande » les "
+            "semaines qui ont des rendez-vous ou des créneaux de moins de 25 minutes."
         )
         self.assertTrue(expected in html, expected)

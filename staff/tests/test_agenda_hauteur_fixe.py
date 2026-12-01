@@ -6,8 +6,9 @@ propriétaire a demandé un choix de plus, pour qui préfère garder la même ha
 agrandissement » (valeur « fixe », core.models.AgendaDisplay.Scale.FIXED).
 
 Vérifié ici :
-- les quatre choix, dans l'ordre Normale · Normale, sans agrandissement · Grande · Très grande, et une aide qui dit
-  quoi choisir ;
+- les quatre choix, dans l'ordre Normale, agrandie les semaines de créneaux courts · Normale, sans agrandissement ·
+  Grande · Très grande, et une aide qui dit quoi choisir en citant les libellés exacts (deux commencent par
+  « Normale ») ;
 - le choix s'enregistre par le formulaire, et la page rouverte le montre coché ;
 - une semaine de créneaux de 15 minutes est dessinée à l'échelle normale avec « fixe » (aucune classe d'échelle,
   2,4 px par minute pour le glisser-déposer), en « Très grande » avec « Normale » (inchangé) ;
@@ -68,7 +69,16 @@ class ChoixTests(FrenchPunctuationMixin, SimpleTestCase):
         text = str(forms.AgendaDisplayForm().fields["scale"].help_text)
         self.assertFrenchPunctuation(text)
         plain = text.replace(NBSP, " ")
-        self.assertIn("« Normale » passe d'elle-même à « Très grande » les semaines qui ont des rendez-vous", plain)
+        # Le libellé exact du choix qui s'agrandit : deux choix commencent par « Normale ».
+        self.assertIn(
+            "« Normale, agrandie les semaines de créneaux courts » passe d'elle-même à « Très grande » les semaines qui "
+            "ont des rendez-vous ou des créneaux de moins de 25 minutes.",
+            plain,
+        )
+        self.assertNotIn("« Normale » ", plain)
+        labels = [str(label) for _value, label in Scale.choices]
+        for quoted in re.findall(r"« (.+?) »", plain):
+            self.assertIn(quoted, labels)  # l'aide ne cite que des choix qui existent
         self.assertIn("Pour garder la même hauteur toutes les semaines, choisissez « Normale, sans agrandissement ».",
                       plain)
         self.assertIn("choisissez « Grande » ou « Très grande ».", plain)
