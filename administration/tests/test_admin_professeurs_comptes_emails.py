@@ -56,6 +56,8 @@ class TeacherListTests(AdminTestCase):
             menu,
         )
         self.assertIn(f'href="{url("availability_closure_add", teacher_id=self.teacher.pk)}">Fermer une période', menu)
+        # La durée de la ligne est la durée habituelle : des horaires peuvent avoir la leur (durées selon les heures).
+        self.assertIn(f"durée habituelle{NBSP}: 30{NBSP}minutes", row)
         self.assertIn(f'action="{url("teacher_toggle", pk=self.teacher.pk)}"', menu)
         self.assertIn('name="csrfmiddlewaretoken"', menu)
         # Plus de « Monter » / « Descendre » ni de « Désactiver » dans la liste.

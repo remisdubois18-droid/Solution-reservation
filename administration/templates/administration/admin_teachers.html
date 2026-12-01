@@ -32,7 +32,7 @@ Une liste plutôt qu'un tableau : sur téléphone, les actions passent sous le n
                 {% if not row.has_schedule %}<span class="status-badge queued">Aucun horaire</span>{% endif %}
                 {% if not teacher.accounts_total %}<span class="status-badge failed">Sans compte</span>{% endif %}
               </span>
-              <span class="item-meta">{% if teacher.discipline %}{{ teacher.discipline }}{% else %}Discipline non précisée{% endif %} · rendez-vous de {{ teacher.default_duration }}&nbsp;minutes · {{ teacher.bookings_upcoming }} à venir</span>
+              <span class="item-meta">{% if teacher.discipline %}{{ teacher.discipline }}{% else %}Discipline non précisée{% endif %} · durée habituelle&nbsp;: {{ teacher.default_duration }}&nbsp;minutes · {{ teacher.bookings_upcoming }} à venir</span>
               <span class="item-meta">{% if teacher.notification_email %}{{ teacher.notification_email }}{% else %}Pas d'e-mail de notification{% endif %}</span>
             </div>
             <div class="row-actions">
