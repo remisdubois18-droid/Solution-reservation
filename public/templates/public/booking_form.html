@@ -47,7 +47,7 @@
           <span class="overline">Votre créneau</span>
           <div class="teacher-name">{{ teacher.display_name }}</div>
           <div class="summary-date">{{ slot.starts_at|local_day|capfirst_fr }}</div>
-          <div class="summary-time">{{ slot.start_label }} – {{ slot.end_label }} <span class="small">· {{ slot.duration }} min</span></div>
+          <div class="summary-time">{{ slot.start_label }} – {{ slot.end_label }} <span class="small">· {{ slot.short_duration_label }}</span></div>
           {% if slot.priority %}<div class="summary-flag"><span class="priority-badge">{% icon "star" %}Prioritaire</span>{% if slot.is_replaceable %} <span class="replaceable-badge">Déjà réservé</span>{% endif %}</div>{% endif %}
         </div>
       {% endif %}
@@ -142,7 +142,7 @@
             <span>Professeur&nbsp;: {{ teacher.display_name }}</span>
             <span>Date&nbsp;: {{ slot.starts_at|local_day }}</span>
             <span>Horaire&nbsp;: {{ slot.start_label }} – {{ slot.end_label }}</span>
-            <span>Durée&nbsp;: {{ slot.duration }} minutes</span>
+            <span>Durée&nbsp;: {{ slot.duration_label }}</span>
             {% if slot.priority %}<span>Créneau prioritaire&nbsp;: répondez à la question ci-dessus</span>{% endif %}
           </section>
           {% if email_step %}
