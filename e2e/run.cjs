@@ -78,7 +78,8 @@ const OLD_NAMES = [/\bplannings?\b/i, /habilitation/i, /ouvertures? (ponctuelle|
   /Proposé aux familles(?! pour toute question)/, /Retiré de la réservation/, /\(retiré de la réservation\)/,
   /Il n'est plus proposé aux familles/, /Changer les horaires habituels/,
   // Mêmes tournures en phrase (core/tests/test_noms_retenus.py).
-  /\best retirée? de la réservation/, /\ble remettre dans la réservation/, /plus aucun professeur n['’]est proposé/];
+  /\best retirée? de la réservation/, /\ble remettre dans la réservation/, /plus aucun professeur n['’]est proposé/,
+  /\bil ne sera plus proposé aux familles(?!\. Vous verrez les rendez-vous concernés)/];
 
 async function shot(page, name, full = true) {
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });

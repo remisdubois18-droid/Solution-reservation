@@ -1079,12 +1079,13 @@ réglages par sujet, `administration/views_settings.py` (en-tête). En plus :
   retiré de la réservation ou remis dans la réservation » du journal), et leurs formes en phrase
   `\best retirée? de la réservation`, `\ble remettre dans la réservation`, `plus aucun professeur n['’]est proposé`,
   `\bil ne sera plus proposé aux familles` (sauf suivi de « . Vous verrez les rendez-vous concernés » : la fenêtre de
-  l'agenda le dit d'un créneau à fermer) ; « Changer les horaires habituels » aussi (décision 1, « Modifier les
-  horaires habituels du mardi »). `e2e/run.cjs` refuse les mêmes textes (`OLD_NAMES`). Test de chaque écran :
-  `administration/tests/test_etat_professeur_sans_accord.py` (messages de la suppression compris : « La fiche
-  d'Inès Lambert est supprimée. »). Journal de sécurité : un libellé propre à l'événement passe avant celui du champ
-  (`EVENT_DETAIL_LABELS`, aussi pour les champs de « changes ») ; « active » d'un instrument ou d'une classe s'écrit
-  « Proposé dans le formulaire », « Réservation ouverte » reste celui d'un professeur.
+  l'agenda le dit d'un créneau à fermer) ; « Changer les horaires habituels » aussi (choix du propriétaire du
+  1er décembre 2026 : « Modifier les horaires habituels du mardi »). `e2e/run.cjs` refuse les mêmes textes
+  (`OLD_NAMES`). Test de chaque écran : `administration/tests/test_etat_professeur_sans_accord.py` (messages de la
+  suppression compris : « La fiche d'Inès Lambert est supprimée. »). Journal de sécurité : un libellé propre à
+  l'événement passe avant celui du champ (`EVENT_DETAIL_LABELS`, aussi pour les champs de « changes ») ; « active »
+  d'un instrument ou d'une classe s'écrit « Proposé dans le formulaire », « Réservation ouverte » reste celui d'un
+  professeur.
 - **Tests depuis le dépôt principal** : `accounts.tests.test_oidc_protocol` (test de confinement) parcourt tout le
   dépôt ; une copie de travail laissée dans `.claude/worktrees/` le fait échouer. Retirez-les (`git worktree remove`)
   avant de lancer la suite.
