@@ -1273,7 +1273,11 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
         label="Hauteur des heures dans la grille",
         choices=AgendaDisplay.Scale.choices,
         widget=forms.RadioSelect,
-        help_text="Plus grande\u00a0: plus de place pour lire les rendez-vous courts.",
+        help_text=(
+            "Plus grande\u00a0: plus de place pour lire les rendez-vous courts. «\u00a0Normale\u00a0» passe "
+            "d'elle-même à «\u00a0Très grande\u00a0» les semaines qui ont des rendez-vous ou des créneaux de moins de "
+            "25\u00a0minutes."
+        ),
         error_messages={"required": "Choisissez une hauteur.", "invalid_choice": "Choix inconnu."},
     )
     show_cancelled = forms.BooleanField(label="Afficher les annulations à l'ouverture de l'agenda", required=False)

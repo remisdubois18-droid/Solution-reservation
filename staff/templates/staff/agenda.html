@@ -189,7 +189,7 @@
   {% endif %}
   {% if not grid.is_empty or can_add_here %}
     <div class="panel agenda-surface{% if mode == 'liste' %} agenda-as-list{% endif %}">
-      <div class="agenda-scroll {{ grid.scroll_classes }}{% if look.scale_class %} {{ look.scale_class }}{% endif %}" tabindex="0" role="region" aria-label="Agenda hebdomadaire, défilement horizontal et vertical possible">
+      <div class="agenda-scroll {{ grid.scroll_classes }}{% if grid_scale_class %} {{ grid_scale_class }}{% endif %}" tabindex="0" role="region" aria-label="Agenda hebdomadaire, défilement horizontal et vertical possible">
         <div class="agenda-grid-head">
           <span class="agenda-corner">Heure</span>
           {% for day in grid.days %}
