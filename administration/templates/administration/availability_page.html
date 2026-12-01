@@ -1,77 +1,118 @@
 {% extends "administration/availability_base.html" %}
 {% comment %}
-Page principale : pour le professeur choisi, ses horaires hebdomadaires, ses ouvertures ponctuelles, ses fermetures
-et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sans JavaScript.
+Page « Disponibilités » d'un professeur : en haut, une rangée de boutons (ajouter des horaires habituels, des créneaux
+ponctuels, des créneaux prioritaires, fermer une période) ; puis les sections, chacune avec son ancre, que l'agenda
+vise par ses menus « Ajouter ou modifier » : #duree, #horaires-habituels, #creneaux-ponctuels, #creneaux-prioritaires,
+#fermetures ; enfin l'aperçu des créneaux libres, replié. Tout fonctionne sans JavaScript.
 {% endcomment %}
 {% block availability_content %}
 {% if not teacher %}
   <section class="panel panel-padded" aria-labelledby="none-title">
     <div class="empty-state">
       <div class="empty-icon">{% icon "clock" %}</div>
-      <h2 id="none-title">Aucun planning à gérer</h2>
+      <h2 id="none-title">Aucune disponibilité à gérer</h2>
       <p>Votre compte n'est associé à aucun professeur dont vous puissiez modifier les disponibilités. Si vous pensez que c'est une erreur, contactez un administrateur.</p>
       <a class="button secondary" href="{% url 'staff:agenda' %}">Voir l'agenda</a>
     </div>
   </section>
 {% else %}
 
-  {# 1. Choix du professeur et durée d'un rendez-vous #}
-  <section class="panel rule-top" aria-labelledby="picker-title">
-    <h2 id="picker-title" class="sr-only">Choix du planning et durée des rendez-vous</h2>
-    <form method="get" action="{% url 'administration:availability' %}" class="teacher-picker">
-      <div class="field">
-        <label for="prof">Planning du professeur</label>
-        <select id="prof" name="prof">
-          {% for item in teachers %}
-            <option value="{{ item.pk }}"{% if item.pk == teacher.pk %} selected{% endif %}>{{ item.display_name }}{% if not item.active %} (inactif){% endif %}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <button class="button secondary" type="submit">Afficher ce planning</button>
-    </form>
-    <form method="post" action="{{ duration_url }}" class="duration-form" novalidate>
-      {% csrf_token %}
-      {% with form=duration_form %}
-        {% include "administration/availability_errors.html" %}
-        {% include "administration/availability_field.html" with field=duration_form.default_duration %}
-      {% endwith %}
-      <button class="button secondary" type="submit">Enregistrer la durée</button>
-    </form>
-  </section>
+  {% if teachers|length > 1 %}
+    {# Choix du professeur : seulement pour un agent qui gère plusieurs agendas. #}
+    <section class="panel rule-top" aria-labelledby="picker-title">
+      <h2 id="picker-title" class="sr-only">Choix du professeur</h2>
+      <form method="get" action="{% url 'administration:availability' %}" class="teacher-picker">
+        <div class="field">
+          <label for="prof">Professeur</label>
+          <select id="prof" name="prof">
+            {% for item in teachers %}
+              <option value="{{ item.pk }}"{% if item.pk == teacher.pk %} selected{% endif %}>{{ item.display_name }}{% if not item.active %} (retiré de la réservation){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button class="button secondary" type="submit">Afficher ses disponibilités</button>
+      </form>
+    </section>
+  {% endif %}
 
   <div class="teacher-line">
-    <p>Planning de <strong>{{ teacher.display_name }}</strong>{% if teacher.discipline %} · {{ teacher.discipline }}{% endif %}</p>
+    <p>Disponibilités {{ teacher.display_name|de }}{% if teacher.discipline %} · {{ teacher.discipline }}{% endif %}</p>
     <a class="text-button" href="{% url 'staff:agenda' %}?prof={{ teacher.pk }}">Voir son agenda</a>
   </div>
-  {# Audit ux-agents#13 : un professeur sans horaire, ou prêt mais pas encore proposé, est signalé ici, avec quoi faire. #}
+  {# Un professeur sans horaire, ou prêt mais pas encore proposé, est signalé ici, avec quoi faire. #}
   {% if not has_schedule %}
-    <div class="inline-warning" role="note">{% icon "info" %}<span><strong>Aucun horaire n'est défini pour {{ teacher.display_name }}&nbsp;:</strong> aucun créneau n'est proposé aux familles.{% if teacher.active %} Elles le voient pourtant dans la liste des professeurs, sans pouvoir réserver.{% endif %} Ajoutez ci-dessous un horaire de la semaine ou une ouverture ponctuelle.</span></div>
+    <div class="inline-warning" role="note">{% icon "info" %}<span><strong>Aucun horaire n'est défini pour {{ teacher.display_name }}&nbsp;:</strong> aucun créneau n'est proposé aux familles.{% if teacher.active %} Elles le voient pourtant dans la liste des professeurs, sans pouvoir réserver.{% endif %} Ajoutez des horaires habituels ou des créneaux ponctuels.</span></div>
   {% endif %}
   {% if not teacher.active %}
     <div class="inline-warning publish-note" role="note">
-      <p>{% icon "info" %}<span>Ce professeur n'est pas proposé au public pour le moment&nbsp;: les familles ne voient pas ses créneaux.{% if not can_publish %} Quand ses horaires sont prêts, demandez à un administrateur de le proposer aux familles.{% endif %}</span></p>
+      <p>{% icon "info" %}<span>Ce professeur est retiré de la réservation pour le moment&nbsp;: les familles ne voient pas ses créneaux.{% if not can_publish %} Quand ses horaires sont prêts, demandez à un administrateur de le remettre dans la réservation.{% endif %}</span></p>
       {% if can_publish %}
         <form method="post" action="{{ publish_url }}">
           {% csrf_token %}<input type="hidden" name="next" value="{{ main_url }}"><input type="hidden" name="active" value="1">
-          <button class="button secondary small-button" type="submit">Proposer {{ teacher.display_name }} aux familles</button>
+          <button class="button secondary small-button" type="submit">Remettre {{ teacher.display_name }} dans la réservation</button>
         </form>
       {% endif %}
     </div>
   {% endif %}
+  {% if conflict_count %}
+    <div class="inline-warning" role="note">{% icon "info" %}<span><strong>{% if conflict_count == 1 %}Des heures sont ouvertes deux fois avec des durées différentes.{% else %}{{ conflict_count }}&nbsp;plages chevauchent des heures d'une autre durée.{% endif %}</strong> Elles sont signalées ci-dessous, avec quoi faire.</span></div>
+  {% endif %}
+
+  <nav class="availability-actions" aria-label="Ajouter des disponibilités">
+    <ul>
+      {% for label, help, url, icon_name in add_links %}
+        <li>
+          <a class="button{% if not forloop.first %} secondary{% endif %}" href="{{ url }}" aria-describedby="aide-ajout-{{ forloop.counter }}">{% icon icon_name %}{{ label }}</a>
+          <span class="action-help" id="aide-ajout-{{ forloop.counter }}">{{ help }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  </nav>
+
+  <nav class="availability-toc" aria-label="Sur cette page">
+    <ul>
+      <li><a href="#duree">Durée d'un rendez-vous</a></li>
+      <li><a href="#horaires-habituels">Horaires habituels</a></li>
+      <li><a href="#creneaux-ponctuels">Créneaux ponctuels</a></li>
+      <li><a href="#creneaux-prioritaires">Créneaux prioritaires</a></li>
+      <li><a href="#fermetures">Fermetures</a></li>
+      <li><a href="#apercu">Aperçu</a></li>
+    </ul>
+  </nav>
 
   <div class="section-stack">
 
-    {# 2. Horaires hebdomadaires #}
-    <section class="panel panel-padded availability-block" aria-labelledby="weekly-title">
+    {# Durée d'un rendez-vous : réglée ici seulement (la fiche du professeur y renvoie). #}
+    <section id="duree" class="panel panel-padded availability-block" aria-labelledby="duration-title">
+      <h2 id="duration-title">Durée d'un rendez-vous</h2>
+      <div class="duration-line">
+        <p class="duration-value"><strong>{{ usual_duration }}</strong></p>
+        <span class="duration-separator" aria-hidden="true">·</span>
+        <details class="duration-change"{% if duration_open %} open{% endif %}>
+          <summary class="text-button">Changer<span class="sr-only"> la durée d'un rendez-vous</span></summary>
+          <form method="post" action="{{ duration_url }}" class="duration-form" novalidate>
+            {% csrf_token %}
+            {% with form=duration_form %}
+              {% include "administration/availability_errors.html" %}
+              {% include "administration/availability_field.html" with field=duration_form.default_duration %}
+            {% endwith %}
+            <button class="button secondary" type="submit">Enregistrer la durée</button>
+          </form>
+        </details>
+      </div>
+      <p class="subtle">C'est la durée habituelle&nbsp;: elle vaut pour les horaires et les créneaux qui n'ont pas leur propre durée.</p>
+    </section>
+
+    {# Horaires habituels #}
+    <section id="horaires-habituels" class="panel panel-padded availability-block" aria-labelledby="weekly-title">
       <div class="block-head">
         <div>
-          <h2 id="weekly-title">Horaires de la semaine</h2>
-          <p class="subtle">Les plages qui se répètent chaque semaine. Chaque plage est découpée en rendez-vous de {{ teacher.default_duration }}&nbsp;minutes, à partir de son heure de début.</p>
+          <h2 id="weekly-title">Horaires habituels</h2>
+          <p class="subtle">Les heures qui reviennent chaque semaine. Chacune dit la durée de ses rendez-vous.</p>
         </div>
-        <a class="button small-button" href="{{ add_weekly_url }}">{% icon "plus" %} Ajouter un horaire</a>
       </div>
       {% for group in weekly_groups %}
-        <div class="weekday-group">
+        <div class="weekday-group" id="horaires-{{ group.name|lower }}">
           <h3>{{ group.name }}</h3>
           {% if group.rows %}
             <ul class="rule-list">
@@ -79,65 +120,63 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
                 <li class="rule-row">
                   <div class="rule-kind" aria-hidden="true">{% icon "calendar" %}</div>
                   <div class="rule-description">
-                    <p class="rule-title"><strong>{{ row.label }}</strong>{% if row.state %} <span class="status-badge cancelled">{{ row.state }}</span>{% endif %}</p>
+                    <p class="rule-title"><strong>{{ row.label }}</strong> · <span class="rule-duration">{{ row.duration_text }}</span>{% if row.state %} <span class="status-badge cancelled">{{ row.state }}</span>{% endif %}</p>
                     <p>{{ row.validity }}</p>
+                    {% if row.conflict %}<p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.conflict }}</span></p>{% endif %}
                     {% if row.warning %}<p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.warning }}</span></p>{% endif %}
                   </div>
                   <div class="rule-actions">
-                    <a class="button quiet small-button" href="{{ row.edit_url }}">{% icon "edit" %}Modifier<span class="sr-only"> l'horaire du {{ row.description }}</span></a>
-                    <a class="button danger-quiet small-button" href="{{ row.delete_url }}">{% icon "trash" %}Supprimer<span class="sr-only"> l'horaire du {{ row.description }}</span></a>
+                    <a class="button quiet small-button" href="{{ row.edit_url }}">{% icon "edit" %}Modifier<span class="sr-only"> les horaires du {{ row.description }}</span></a>
+                    <a class="button danger-quiet small-button" href="{{ row.delete_url }}">{% icon "trash" %}Supprimer<span class="sr-only"> les horaires du {{ row.description }}</span></a>
                   </div>
                 </li>
               {% endfor %}
             </ul>
           {% else %}
-            <p class="subtle">Aucune plage ce jour-là.</p>
+            <p class="subtle">Aucun horaire ce jour-là.</p>
           {% endif %}
-          <a class="text-button" href="{{ group.add_url }}">Ajouter une plage le {{ group.name|lower }}</a>
+          <a class="text-button" href="{{ group.add_url }}">Ajouter des horaires le {{ group.name|lower }}</a>
         </div>
       {% endfor %}
     </section>
 
-    {# 3. Ouvertures ponctuelles #}
-    <section class="panel panel-padded availability-block" aria-labelledby="open-title">
+    {# Créneaux ponctuels #}
+    <section id="creneaux-ponctuels" class="panel panel-padded availability-block" aria-labelledby="open-title">
       <div class="block-head">
         <div>
-          <h2 id="open-title">Ouvertures ponctuelles</h2>
-          <p class="subtle">Des créneaux supplémentaires un jour précis, en plus des horaires de la semaine. Une ouverture peut être «&nbsp;prioritaire&nbsp;», par exemple pour les élèves qui préparent un examen&nbsp;: ses créneaux restent proposés à tous. Seules les ouvertures à venir sont affichées.</p>
+          <h2 id="open-title">Créneaux ponctuels</h2>
+          <p class="subtle">Des créneaux un jour précis, en plus des horaires habituels. Seuls ceux à venir sont affichés.</p>
         </div>
-        <a class="button small-button" href="{{ add_opening_url }}">{% icon "plus" %} Ajouter une ouverture</a>
       </div>
       {% if openings %}
-        <ul class="rule-list">
-          {% for row in openings %}
-            <li class="rule-row">
-              <div class="rule-kind opening{% if row.priority_text %} priority{% endif %}" aria-hidden="true">{% if row.priority_text %}{% icon "star" %}{% else %}{% icon "plus" %}{% endif %}</div>
-              <div class="rule-description">
-                <p class="rule-title"><strong>{{ row.period }}</strong>{% if row.priority_text %} <span class="priority-badge">Prioritaire</span>{% endif %}</p>
-                {% if row.priority_text %}<p>{{ row.priority_text }} {{ row.replace_text }}</p>{% endif %}
-                {% if row.reason %}<p>Motif&nbsp;: {{ row.reason }}</p>{% endif %}
-                {% if row.warning %}<p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.warning }}</span></p>{% endif %}
-              </div>
-              <div class="rule-actions">
-                <a class="button secondary small-button" href="{{ row.edit_url }}">{% icon "edit" %}Modifier<span class="sr-only"> l'ouverture&nbsp;: {{ row.period }}</span></a>
-                <a class="button danger-quiet small-button" href="{{ row.delete_url }}">{% icon "trash" %}Supprimer<span class="sr-only"> l'ouverture&nbsp;: {{ row.period }}</span></a>
-              </div>
-            </li>
-          {% endfor %}
-        </ul>
+        {% include "administration/_availability_openings.html" with rows=openings %}
       {% else %}
-        <p class="subtle">Aucune ouverture ponctuelle à venir.</p>
+        <p class="subtle">Aucun créneau ponctuel à venir. <a href="{{ add_opening_url }}">Ajouter des créneaux ponctuels</a></p>
       {% endif %}
     </section>
 
-    {# 4. Fermetures #}
-    <section class="panel panel-padded availability-block" aria-labelledby="closed-title">
+    {# Créneaux prioritaires #}
+    <section id="creneaux-prioritaires" class="panel panel-padded availability-block" aria-labelledby="priority-title">
+      <div class="block-head">
+        <div>
+          <h2 id="priority-title">Créneaux prioritaires</h2>
+          <p class="subtle">Proposés en priorité, par exemple aux élèves qui préparent un examen, mais ouverts à tous les élèves. Seuls ceux à venir sont affichés.</p>
+        </div>
+      </div>
+      {% if priority_openings %}
+        {% include "administration/_availability_openings.html" with rows=priority_openings %}
+      {% else %}
+        <p class="subtle">Aucun créneau prioritaire à venir. <a href="{{ add_opening_url }}?prioritaire=1">Ajouter des créneaux prioritaires</a></p>
+      {% endif %}
+    </section>
+
+    {# Fermetures #}
+    <section id="fermetures" class="panel panel-padded availability-block" aria-labelledby="closed-title">
       <div class="block-head">
         <div>
           <h2 id="closed-title">Fermetures</h2>
-          <p class="subtle">Absences, vacances, jours fériés : aucun créneau n'est proposé pendant une fermeture. Avant de l'enregistrer, vous verrez les rendez-vous déjà pris sur cette période. Seules les fermetures en cours ou à venir sont affichées.</p>
+          <p class="subtle">Absences, vacances, jours fériés&nbsp;: aucun créneau n'est proposé pendant une fermeture. Seules les fermetures en cours ou à venir sont affichées.</p>
         </div>
-        <a class="button small-button" href="{{ add_closure_url }}">{% icon "block" %} Ajouter une fermeture</a>
       </div>
       {% if closures %}
         <ul class="rule-list">
@@ -152,24 +191,22 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
                 {% endif %}
               </div>
               <div class="rule-actions">
-                <a class="button danger-quiet small-button" href="{{ row.delete_url }}">{% icon "trash" %}Supprimer<span class="sr-only"> la fermeture&nbsp;: {{ row.period }}</span></a>
+                <a class="button secondary small-button" href="{{ row.delete_url }}">{% icon "refresh" %}Rouvrir<span class="sr-only"> la période&nbsp;: {{ row.period }}</span></a>
               </div>
             </li>
           {% endfor %}
         </ul>
       {% else %}
-        <p class="subtle">Aucune fermeture en cours ou à venir.</p>
+        <p class="subtle">Aucune fermeture en cours ou à venir. <a href="{{ add_closure_url }}">Fermer une période</a></p>
       {% endif %}
     </section>
 
-    {# 5. Aperçu des créneaux libres #}
-    <section class="panel panel-padded availability-block" aria-labelledby="preview-title">
-      <div class="block-head">
-        <div>
-          <h2 id="preview-title">Créneaux libres des 4 prochaines semaines</h2>
-          <p class="subtle">Voici ce que les familles peuvent réserver, jusqu'au {{ preview_last_day|local_day }}. Les rendez-vous déjà pris, les fermetures, les créneaux personnels de l'agenda qui bloquent les réservations et l'horizon de réservation sont pris en compte. Choisissez un jour pour voir ses horaires.</p>
-        </div>
-      </div>
+    {# Aperçu des créneaux libres, replié (ouvert quand un jour est choisi). #}
+    <section id="apercu" class="panel panel-padded availability-block" aria-labelledby="preview-title">
+      <h2 id="preview-title">Aperçu</h2>
+      <details class="preview-details"{% if selected_day %} open{% endif %}>
+      <summary class="text-button">Afficher les créneaux libres des 4 prochaines semaines</summary>
+      <p class="subtle">Voici ce que les familles peuvent réserver, jusqu'au {{ preview_last_day|local_day }}. Les rendez-vous déjà pris, les fermetures, les créneaux personnels de l'agenda qui bloquent les réservations et l'horizon de réservation sont pris en compte. Choisissez un jour pour voir ses horaires.</p>
       <div class="calendar" role="group" aria-label="Nombre de créneaux libres par jour">
         <div class="calendar-heads" aria-hidden="true">
           {% for head in weekday_heads %}<span>{{ head }}</span>{% endfor %}
@@ -205,7 +242,7 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
           <h3>Créneaux libres du {{ selected_day_label }}</h3>
           {% if selected_slots %}
             <ul class="time-list">
-              {% for slot in selected_slots %}<li{% if slot.priority %} class="is-priority"{% endif %}>{{ slot.start_label }}&nbsp;–&nbsp;{{ slot.end_label }}{% if slot.priority %} <span class="priority-badge">{% icon "star" %}Prioritaire</span>{% endif %}</li>{% endfor %}
+              {% for slot in selected_slots %}<li{% if slot.priority %} class="is-priority"{% endif %}>{{ slot.start_label }}&nbsp;–&nbsp;{{ slot.end_label }} <span class="slot-length">({{ slot.duration_label }})</span>{% if slot.priority %} <span class="priority-badge">{% icon "star" %}Prioritaire</span>{% endif %}</li>{% endfor %}
             </ul>
           {% else %}
             <p class="subtle">Aucun créneau libre ce jour-là&nbsp;: pas d'horaire prévu, jour de fermeture, heures bloquées par un créneau personnel, ou tous les créneaux sont déjà réservés.</p>
@@ -220,6 +257,7 @@ et un aperçu des créneaux libres des 4 prochaines semaines. Tout fonctionne sa
           <p class="subtle">Aucun jour choisi.</p>
         {% endif %}
       </div>
+      </details>
     </section>
   </div>
 {% endif %}

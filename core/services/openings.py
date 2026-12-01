@@ -108,8 +108,10 @@ def kept_bookings(teacher_id, starts_at, ends_at, now):
 
 
 def create_openings(teacher_id, ranges, *, reason="", priority=False, priority_reason="", replace_hours=None,
-                    category_id=None, color="", user=None, series_id=None, now=None):
+                    category_id=None, color="", user=None, series_id=None, duration=None, now=None):
     """Ajoute une ouverture (une plage) ou une ouverture répétée chaque semaine (plusieurs plages, même `series_id`).
+
+    `duration` : durée d'un rendez-vous de ces créneaux (None : durée habituelle du professeur).
 
     Rendez-vous « Non » déjà pris sur ces plages : ils redeviennent remplaçables, ou leur date limite change ; si elle
     est repoussée, la famille est prévenue. Renvoie Outcome (éléments, familles prévenues).
@@ -133,6 +135,7 @@ def create_openings(teacher_id, ranges, *, reason="", priority=False, priority_r
                 category=category,
                 color=categories.clean_color(color),
                 series=series_id,
+                duration=duration,
             )
             for start, end in ranges
         ]
@@ -204,6 +207,7 @@ def _families_to_notify(item, pairs, starts_at, ends_at, target, copying, now):
                 priority=item.priority,
                 priority_reason=item.priority_reason,
                 replace_hours=item.replace_hours,
+                duration=item.duration,
             )
         else:
             AvailabilityException.objects.filter(pk=item.pk).update(
@@ -217,8 +221,8 @@ def _families_to_notify(item, pairs, starts_at, ends_at, target, copying, now):
 
 def copy(item_id, *, starts_at, ends_at, teacher_id=None, user=None, now=None):
     """Copie d'une ouverture ou d'une fermeture à un autre moment (Ctrl+C / Ctrl+V, « Dupliquer ») : mêmes motif,
-    réglages prioritaires, catégorie (si proposée dans l'agenda d'arrivée) et couleur. Copie seule, hors série. Une
-    fermeture copiée laisse en place les rendez-vous déjà pris. Renvoie Outcome."""
+    réglages prioritaires, durée d'un rendez-vous, catégorie (si proposée dans l'agenda d'arrivée) et couleur. Copie
+    seule, hors série. Une fermeture copiée laisse en place les rendez-vous déjà pris. Renvoie Outcome."""
     now = now or timeutils.now()
     source = AvailabilityException.objects.filter(pk=item_id).first()
     if source is None:
@@ -237,6 +241,7 @@ def copy(item_id, *, starts_at, ends_at, teacher_id=None, user=None, now=None):
             category_id=category_id,
             color=source.color,
             user=user,
+            duration=source.duration,
             now=now,
         )
     with transaction.atomic():
@@ -302,12 +307,13 @@ def series_moments(item, members, starts_at, ends_at, now):
 
 
 def update_series(item_id, *, starts_at, ends_at, reason, priority, priority_reason, replace_hours, category_id,
-                  color, now=None):
+                  color, duration=None, now=None):
     """Modifie cette ouverture et toutes les occurrences à venir de sa série.
 
-    Motif, réglages prioritaires, catégorie et couleur : recopiés partout. Jour et heures : seulement s'ils changent
-    pour cette ouverture ; les autres occurrences sont alors décalées d'autant de jours et prennent les mêmes heures de
-    Paris (celles qui tomberaient dans le changement d'heure ou dans le passé gardent les leurs : `unchanged`).
+    Motif, réglages prioritaires, durée d'un rendez-vous, catégorie et couleur : recopiés partout. Jour et heures :
+    seulement s'ils changent pour cette ouverture ; les autres occurrences sont alors décalées d'autant de jours et
+    prennent les mêmes heures de Paris (celles qui tomberaient dans le changement d'heure ou dans le passé gardent les
+    leurs : `unchanged`).
     """
     now = now or timeutils.now()
     teacher_id = AvailabilityException.objects.filter(pk=item_id).values_list("teacher_id", flat=True).first()
@@ -330,10 +336,11 @@ def update_series(item_id, *, starts_at, ends_at, reason, priority, priority_rea
             member.priority, member.priority_reason, member.replace_hours = priority, priority_reason, replace_hours
             member.category = category
             member.color = categories.clean_color(color)
+            member.duration = duration
             member.save(
                 update_fields=[
                     "starts_at", "ends_at", "reason", "priority", "priority_reason", "replace_hours", "category",
-                    "color",
+                    "color", "duration",
                 ]
             )
         notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher_id, ranges, now))

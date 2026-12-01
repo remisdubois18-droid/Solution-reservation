@@ -54,6 +54,31 @@ def item_color_field():
     return models.CharField("couleur propre", max_length=7, blank=True, default="", db_default="")
 
 
+# Durée d'un rendez-vous propre à un horaire habituel ou à des créneaux ponctuels (version 0.7.0-rc2, demande du
+# propriétaire : « tous les mardis de 9:00 à 12:00 des créneaux de 15 minutes, puis de 14:00 à 16:00 des créneaux
+# d'une heure »). Vide : la durée habituelle du professeur (Teacher.default_duration). Mêmes bornes qu'elle.
+SLOT_DURATION_MIN = 5
+SLOT_DURATION_MAX = 240
+
+
+def slot_duration_field():
+    return models.PositiveSmallIntegerField(
+        "durée d'un rendez-vous (minutes)",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(SLOT_DURATION_MIN), MaxValueValidator(SLOT_DURATION_MAX)],
+    )
+
+
+def slot_duration_constraint(prefix):
+    """Durée vide, ou comprise entre SLOT_DURATION_MIN et SLOT_DURATION_MAX minutes (vérifiée aussi par la base)."""
+    return models.CheckConstraint(
+        condition=Q(duration__isnull=True)
+        | Q(duration__gte=SLOT_DURATION_MIN, duration__lte=SLOT_DURATION_MAX),
+        name=f"{prefix}_duration_bounds",
+    )
+
+
 def item_series_field():
     """Série d'un élément répété chaque semaine (version 0.6.0) : même valeur sur toutes ses occurrences, vide pour un
     élément seul. Chaque occurrence est une ligne ordinaire (modifiable ou supprimable seule) ; la série permet de
@@ -394,16 +419,24 @@ class WeeklyAvailability(models.Model):
     end_time = models.TimeField("fin")
     valid_from = models.DateField("à partir du", null=True, blank=True)
     valid_until = models.DateField("jusqu'au", null=True, blank=True)
+    # Durée d'un rendez-vous sur ces horaires ; vide : durée habituelle du professeur (slot_minutes).
+    duration = slot_duration_field()
 
     class Meta:
         ordering = ["teacher", "weekday", "start_time"]
         constraints = [
             models.CheckConstraint(condition=Q(end_time__gt=F("start_time")), name="weekly_end_after_start"),
+            slot_duration_constraint("weekly"),
         ]
-        verbose_name = "horaire hebdomadaire"
+        verbose_name = "horaire habituel"
 
     def __str__(self):
         return f"{self.get_weekday_display()} {self.start_time:%H:%M}–{self.end_time:%H:%M}"
+
+    def slot_minutes(self, teacher=None):
+        """Durée réelle d'un rendez-vous sur ces horaires : la sienne, sinon celle du professeur (`teacher` évite une
+        requête quand il est déjà lu)."""
+        return self.duration or (teacher or self.teacher).default_duration
 
 
 class AvailabilityException(models.Model):
@@ -441,14 +474,22 @@ class AvailabilityException(models.Model):
     color = item_color_field()
     # Ouverture répétée chaque semaine (même valeur sur chaque occurrence) ; vide pour une ouverture seule.
     series = item_series_field()
+    # Créneaux ponctuels ou prioritaires : durée d'un rendez-vous ; vide : durée habituelle du professeur. Sans objet
+    # pour une fermeture (toujours vide).
+    duration = slot_duration_field()
 
     class Meta:
         ordering = ["starts_at"]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="exception_end_after_start"),
             item_color_constraint("exception"),
+            slot_duration_constraint("exception"),
         ]
         verbose_name = "ouverture ou fermeture"
+
+    def slot_minutes(self, teacher=None):
+        """Durée réelle d'un rendez-vous sur ces créneaux : la sienne, sinon celle du professeur."""
+        return self.duration or (teacher or self.teacher).default_duration
 
 
 class PersonalSlot(models.Model):

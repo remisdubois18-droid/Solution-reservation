@@ -397,14 +397,23 @@ def slot_groups(slots, url_of):
     "priority_reason": motif du premier créneau prioritaire ENCORE LIBRE ("" s'il n'y en a pas : la légende « Tous
     les élèves peuvent le réserver » ne vaut pas pour un créneau déjà réservé), "replaceable_someone": …,
     "free_label" / "reserved_label" : titres des deux groupes (« 2 créneaux libres », « 1 créneau déjà réservé,
-    accessible aux élèves qui préparent un examen »), "reserved_condition" : « si l'élève prépare un examen »}.
+    accessible aux élèves qui préparent un examen »), "reserved_condition" : « si l'élève prépare un examen »,
+    "durations_label" : durée des créneaux (« 30 min », ou « 15 min ou 1 h » quand elle change selon l'heure),
+    "mixed_durations" : vrai dans ce second cas (chaque bouton dit alors sa durée)}.
     Chaque élément : {"slot", "url", "audience"} (« élèves qui préparent un examen », motif de son ouverture).
     """
     items = [{"slot": slot, "url": url_of(slot), "audience": reason_text(slot.priority_reason)} for slot in slots]
     free = [item for item in items if not item["slot"].is_replaceable]
     replaceable = [item for item in items if item["slot"].is_replaceable]
     audience = audience_of(slots)
+    # Durées des créneaux de la journée (version 0.7.0-rc2 : elles peuvent changer selon l'heure) : « 30 min » si elles
+    # sont toutes les mêmes, « 15 min ou 1 h » sinon ; chaque bouton dit alors la sienne (`mixed_durations`).
+    labels = {item["slot"].duration: item["slot"].short_duration_label for item in items}
+    texts = [labels[minutes] for minutes in sorted(labels)]
+    durations_label = f"{', '.join(texts[:-1])} ou {texts[-1]}" if len(texts) > 1 else "".join(texts)
     return {
+        "durations_label": durations_label,
+        "mixed_durations": len(texts) > 1,
         "free": free,
         "replaceable": replaceable,
         "priority_reason": next((item["slot"].priority_reason for item in free if item["slot"].priority), ""),

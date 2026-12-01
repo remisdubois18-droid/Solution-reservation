@@ -7,7 +7,7 @@
       <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
       <h1>Déplacer mon rendez-vous</h1>
       <p>
-        Choisissez un nouveau créneau de {{ summary.duration }}&nbsp;minutes avec {{ summary.teacher_name }}.
+        Choisissez un nouveau créneau avec {{ summary.teacher_name }}.
         Votre rendez-vous actuel est conservé tant que vous n'avez pas confirmé le déplacement.
       </p>
     </div>
@@ -87,7 +87,7 @@
       <div class="empty-state">
         <div class="empty-icon">{% icon "calendar" %}</div>
         <h4>Aucun créneau libre ce jour-là</h4>
-        <p>Choisissez une autre journée ou une autre semaine. La durée du rendez-vous est conservée.</p>
+        <p>Choisissez une autre journée ou une autre semaine.</p>
         {% if next_url %}<p><a class="button secondary" href="{{ next_url }}">Semaine suivante {% icon "right" %}</a></p>{% endif %}
       </div>
     {% endif %}

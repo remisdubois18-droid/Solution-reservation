@@ -3,7 +3,7 @@
 import datetime as dt
 
 from core import timeutils
-from core.models import Booking, BookingEvent, OutboundEmail
+from core.models import Booking, BookingEvent, OutboundEmail, WeeklyAvailability
 from core.services.booking import Actor, move_booking
 from staff.tests.helpers import ActionTestCase, version_of
 
@@ -34,7 +34,9 @@ class MovePageTests(MoveTestCase):
         self.login(user or self.admin)
         return self.client.get(self.url("staff:booking_move", (booking or self.b).pk, **query))
 
-    def test_creneaux_libres_du_jour_avec_la_duree_du_rendez_vous(self):
+    def test_creneaux_libres_du_jour_tels_qu_ils_sont_proposes(self):
+        """Liste des créneaux : ceux de la grille, à leur durée (le rendez-vous d'une heure prendra celle du créneau
+        choisi, version 0.7.0-rc2), et non plus découpés à la durée du rendez-vous."""
         response = self.get(jour=self.day.isoformat(), prof=self.alice.pk)
         self.assertEqual(response.status_code, 200)
         picker = response.context["picker"]
@@ -43,9 +45,10 @@ class MovePageTests(MoveTestCase):
         self.assertIn("09:00", starts)
         self.assertIn("16:00", starts)
         self.assertNotIn("14:00", starts)  # le créneau actuel n'est pas proposé
-        self.assertEqual({slot.duration for slot in picker.slots}, {60})
+        self.assertEqual({slot.duration for slot in picker.slots}, {30})
         self.assertContains(response, 'type="radio" name="creneau"')
-        self.assertContains(response, "durée&nbsp;: 60&nbsp;minutes")
+        self.assertContains(response, "durée&nbsp;: 30\u00a0minutes")
+        self.assertContains(response, "actuellement 60&nbsp;minutes")
 
     def test_un_creneau_occupe_n_est_pas_propose(self):
         self.booking(self.alice, timeutils.aware(self.day, dt.time(16, 0)), minutes=60)
@@ -107,7 +110,7 @@ class MovePostTests(MoveTestCase):
         self.assertRedirects(response, self.detail_url(self.b), fetch_redirect_response=False)
         b = self.refresh(self.b)
         self.assertEqual(b.starts_at, timeutils.aware(self.day, dt.time(16, 0)))
-        self.assertEqual(b.duration, 60)  # la durée est conservée
+        self.assertEqual(b.duration, 30)  # le créneau d'arrivée tel qu'il est proposé (16 h - 16 h 30)
         self.assertEqual(b.version, 2)
         self.assertEqual(b.teacher, self.alice)
         event = b.events.get(action=BookingEvent.Action.MOVED)
@@ -140,7 +143,7 @@ class MovePostTests(MoveTestCase):
         self.assertEqual(response.status_code, 302)
         b = self.refresh(self.b)
         self.assertEqual(b.teacher, self.bruno)
-        self.assertEqual(b.duration, 60)
+        self.assertEqual(b.duration, 30)  # le créneau de Bruno tel qu'il est proposé
 
     def test_professeur_avec_gestion_supplementaire_deplace_entre_ses_agendas(self):
         self.login(self.prof_carla)
@@ -177,6 +180,8 @@ class MovePostTests(MoveTestCase):
         self.assertEqual(self.refresh(other).version, 1)
 
     def test_creneau_qui_chevauche_en_partie_un_autre_rendez_vous(self):
+        # Créneaux d'une heure le mardi : celui de 16 h chevauche le rendez-vous de 16 h 30.
+        WeeklyAvailability.objects.filter(teacher=self.alice, weekday=1).update(duration=60)
         self.booking(self.alice, timeutils.aware(self.day, dt.time(16, 30)), minutes=30)
         self.login(self.admin)
         before = self.snapshot(self.b)

@@ -651,7 +651,7 @@ class ClosureDeleteTests(ClosureTestCase):
         response = self.client.post(self.delete_url)
         self.assertRedirects(response, main_url(self.teacher), fetch_redirect_response=False)
         self.assertFalse(AvailabilityException.objects.filter(pk=self.closure.pk).exists())
-        self.assertIn("Fermeture supprimée", flash_text(response))
+        self.assertIn("Période rouverte", flash_text(response))
         self.assertIn("ne sont pas rétablis", flash_text(response))
         self.assertEqual(self.events("availability_closure_deleted").get().detail["closure"], self.closure.pk)
         self.assertEqual(OutboundEmail.objects.count(), emails)  # aucun e-mail n'est envoyé

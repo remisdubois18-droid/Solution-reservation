@@ -20,11 +20,14 @@
 
   {% comment %}
   Barre de l'agenda, pensée pour une tablette de 10 pouces (audit du 27 novembre 2026) : sur la première ligne, la
-  semaine (précédente, suivante, aujourd'hui), « Nouveau rendez-vous » et « Plus d'actions » ; sur la deuxième, la date,
-  le professeur (seulement s'il y a un choix à faire) et Semaine / Liste. Les actions moins fréquentes (impression,
-  catégories, personnalisation…) sont des liens ordinaires : sans script, ils restent visibles ici ; staff/agenda.js les
-  range sous le bouton « Plus d'actions ». Les droits ne changent pas : chaque lien n'est écrit que pour l'agent qui
-  peut s'en servir, et la page visée revérifie tout. « Mes notifications » est dans le menu de gauche.
+  semaine (précédente, suivante, aujourd'hui), « Nouveau rendez-vous », « Ajouter ou modifier » et « Plus
+  d'actions » ; sur la deuxième, la date, le professeur (seulement s'il y a un choix à faire) et Semaine / Liste.
+  « Ajouter ou modifier » (choix du propriétaire, version 0.7.0-rc2 : proposition A, avec les horaires habituels et
+  tout ce qui change l'agenda) : deux groupes titrés, « Ajouter » et « Modifier », chaque entrée avec une courte phrase
+  d'aide (staff.agenda_edit.edit_menu). « Plus d'actions » garde l'impression, les annulations, « Actualiser » et
+  « Personnaliser mon agenda ». Ce sont des liens ordinaires : sans script, ils restent visibles ici ; staff/agenda.js
+  les range sous un bouton à menu chacun. Les droits ne changent pas : chaque lien n'est écrit que pour l'agent qui peut
+  s'en servir, et la page visée revérifie tout. « Mes notifications » est dans le menu de gauche.
   Le titre de la semaine est le titre de niveau 2 de la page (avant : « L'agenda de la semaine », une ligne de plus).
   {% endcomment %}
   <section class="panel agenda-toolbar" aria-label="Semaine, professeur et actions de l'agenda">
@@ -39,25 +42,36 @@
         {% if can_create %}
           <a class="button small-button" href="{{ new_booking_url }}">{% icon "plus" %} Nouveau rendez-vous</a>
         {% endif %}
-        <div class="agenda-more" data-more-actions>
+        {% if edit_menu %}
+          <div class="agenda-more agenda-edit-menu" data-more-actions data-menu-label="Ajouter ou modifier">
+            <span class="agenda-menu-icon" data-menu-icon hidden>{% icon "plus" %}</span>
+            <div class="agenda-more-list agenda-edit-list" id="agenda-ajouter-modifier" role="group" aria-label="Ajouter ou modifier">
+              {% if edit_menu.add %}
+                <div class="agenda-edit-group" role="group" aria-labelledby="agenda-menu-ajouter">
+                  <p class="agenda-edit-title" id="agenda-menu-ajouter">Ajouter</p>
+                  <ul class="agenda-edit-entries">
+                    {% for entry in edit_menu.add %}{% include "staff/_agenda_menu_entry.html" with title_id="agenda-menu-ajouter" %}{% endfor %}
+                  </ul>
+                </div>
+              {% endif %}
+              {% if edit_menu.change %}
+                <div class="agenda-edit-group" role="group" aria-labelledby="agenda-menu-modifier">
+                  <p class="agenda-edit-title" id="agenda-menu-modifier">Modifier</p>
+                  <ul class="agenda-edit-entries">
+                    {% for entry in edit_menu.change %}{% include "staff/_agenda_menu_entry.html" with title_id="agenda-menu-modifier" %}{% endfor %}
+                  </ul>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        {% endif %}
+        <div class="agenda-more" data-more-actions data-menu-label="Plus d'actions" data-toggle-class="agenda-more-toggle">
           <ul class="agenda-more-list" id="agenda-autres-actions" aria-label="Autres actions de l'agenda">
-            {% if add_priority_url %}
-              <li><a class="button secondary small-button" href="{{ add_priority_url }}">{% icon "star" %} Ajouter une ouverture prioritaire</a></li>
-            {% endif %}
-            {% if add_personal_url %}
-              <li><a class="button secondary small-button" href="{{ add_personal_url }}">{% icon "lock" %} Ajouter un créneau personnel</a></li>
-            {% endif %}
-            {% if weekly_url %}
-              <li><a class="button secondary small-button" href="{{ weekly_url }}">{% icon "clock" %} Horaires habituels</a></li>
-            {% endif %}
             {# Feuille de la semaine à imprimer (liste par jour, case « Présent », sans coordonnées) : bouton affiché par staff/agenda.js. #}
             <li hidden><button class="button secondary small-button" type="button" data-action="print-agenda" hidden>{% icon "print" %} Imprimer la liste</button></li>
             {# Annulations : un lien qui passe de l'un à l'autre (avant : une case et « Afficher » dans la barre). #}
             <li><a class="button secondary small-button" href="{{ cancelled_toggle_url }}">{% icon "calendar-x" %} {% if show_cancelled %}Masquer les annulations{% else %}Afficher les annulations{% endif %}</a></li>
             <li><a class="button secondary small-button" href="{{ refresh_url }}">{% icon "refresh" %} Actualiser</a></li>
-            {% if categories_url %}
-              <li><a class="button secondary small-button" href="{{ categories_url }}">{% icon "tag" %} Catégories</a></li>
-            {% endif %}
             <li><a class="button secondary small-button" href="{{ display_url }}">{% icon "settings" %} Personnaliser mon agenda</a></li>
           </ul>
         </div>
@@ -99,25 +113,25 @@
   {% if priority_openings or changes %}
     {# Repliée au chargement (audit du 27 novembre 2026 : dépliée, elle repoussait la grille sous le bas d'une tablette) ; son titre dit ce qu'elle contient. S'ouvre sans script. #}
     <details class="panel priority-openings">
-      <summary class="priority-openings-summary"><span id="priority-openings-title" class="priority-openings-name">Ouvertures et fermetures de la semaine</span> <span class="priority-openings-count">{{ changes_summary }}</span></summary>
+      <summary class="priority-openings-summary"><span id="priority-openings-title" class="priority-openings-name">Créneaux ponctuels, prioritaires et fermetures de la semaine</span> <span class="priority-openings-count">{{ changes_summary }}</span></summary>
       <div class="priority-openings-body">
-      {% if priority_openings %}<p class="subtle small">Les créneaux des ouvertures prioritaires restent proposés à tous les élèves. Les créneaux encore libres sont signalés dans l'agenda par la mention «&nbsp;Prioritaire · libre&nbsp;».</p>{% endif %}
+      {% if priority_openings %}<p class="subtle small">Les créneaux prioritaires restent proposés à tous les élèves. Ceux encore libres sont signalés dans l'agenda par la mention «&nbsp;Prioritaire · libre&nbsp;».</p>{% endif %}
       <ul class="plain-list">
         {% for item in priority_openings %}
           <li class="priority-opening">
             <div>
-              <span class="priority-badge">{% icon "star" %}Prioritaire</span> <strong>{{ item.period }}</strong>{% if teachers|length > 1 %} · {{ item.teacher_name }}{% endif %}
+              <span class="priority-badge">{% icon "star" %}Créneaux prioritaires</span> <strong>{{ item.period }}</strong>{% if teachers|length > 1 %} · {{ item.teacher_name }}{% endif %}
               <div class="subtle small">{{ item.offered_to }} {{ item.rule }}</div>
               {% if item.category_name %}<div class="subtle small">{% icon "tag" %} Catégorie&nbsp;: {{ item.category_name }}</div>{% endif %}
-              {% if item.in_series %}<div class="subtle small">{% icon "refresh" %} Répétée chaque semaine</div>{% endif %}
+              {% if item.in_series %}<div class="subtle small">{% icon "refresh" %} Répétés chaque semaine</div>{% endif %}
             </div>
             {% if item.edit_url %}
               <div class="button-row">
-                <a class="button secondary small-button" href="{{ item.look_url }}">{% icon "tag" %} Catégorie et rappel<span class="sr-only"> de l'ouverture prioritaire {{ item.period_phrase }}</span></a>
-                {% if item.move_url %}<a class="button secondary small-button" href="{{ item.move_url }}">{% icon "calendar" %} Déplacer<span class="sr-only"> l'ouverture prioritaire {{ item.period_phrase }}</span></a>{% endif %}
-                {% if item.copy_url %}<a class="button secondary small-button" href="{{ item.copy_url }}">{% icon "plus" %} Dupliquer<span class="sr-only"> l'ouverture prioritaire {{ item.period_phrase }}</span></a>{% endif %}
-                <a class="button secondary small-button" href="{{ item.edit_url }}">{% icon "edit" %} Modifier<span class="sr-only"> l'ouverture prioritaire {{ item.period_phrase }}</span></a>
-                <a class="button danger-quiet small-button" href="{{ item.delete_url }}">{% icon "trash" %} Supprimer<span class="sr-only"> l'ouverture prioritaire {{ item.period_phrase }}</span></a>
+                <a class="button secondary small-button" href="{{ item.look_url }}">{% icon "tag" %} Catégorie, couleur et rappel<span class="sr-only"> des créneaux prioritaires {{ item.period_phrase }}</span></a>
+                {% if item.move_url %}<a class="button secondary small-button" href="{{ item.move_url }}">{% icon "calendar" %} Déplacer<span class="sr-only"> les créneaux prioritaires {{ item.period_phrase }}</span></a>{% endif %}
+                {% if item.copy_url %}<a class="button secondary small-button" href="{{ item.copy_url }}">{% icon "plus" %} Dupliquer<span class="sr-only"> les créneaux prioritaires {{ item.period_phrase }}</span></a>{% endif %}
+                <a class="button secondary small-button" href="{{ item.edit_url }}">{% icon "edit" %} Modifier<span class="sr-only"> les créneaux prioritaires {{ item.period_phrase }}</span></a>
+                <a class="button danger-quiet small-button" href="{{ item.delete_url }}">{% icon "trash" %} Supprimer<span class="sr-only"> les créneaux prioritaires {{ item.period_phrase }}</span></a>
               </div>
             {% endif %}
           </li>
@@ -125,22 +139,22 @@
         {% for item in changes %}
           <li class="priority-opening">
             <div>
-              {% if item.is_closure %}<span class="closure-badge">{% icon "block" %}Fermé</span>{% else %}<span class="opening-badge">{% icon "plus" %}Ouverture</span>{% endif %} <strong>{{ item.period }}</strong>{% if teachers|length > 1 %} · {{ item.teacher_name }}{% endif %}
+              {% if item.is_closure %}<span class="closure-badge">{% icon "block" %}Fermeture</span>{% else %}<span class="opening-badge">{% icon "plus" %}Créneaux ponctuels</span>{% endif %} <strong>{{ item.period }}</strong>{% if teachers|length > 1 %} · {{ item.teacher_name }}{% endif %}
               {% if item.reason %}<div class="subtle small">{{ item.reason }}</div>{% endif %}
               {% if item.outside_hours %}<div class="subtle small">Aucune heure d'ouverture concernée cette semaine.</div>{% endif %}
               {% if item.category_name %}<div class="subtle small">{% icon "tag" %} Catégorie&nbsp;: {{ item.category_name }}</div>{% endif %}
-              {% if item.in_series %}<div class="subtle small">{% icon "refresh" %} Répétée chaque semaine</div>{% endif %}
+              {% if item.in_series %}<div class="subtle small">{% icon "refresh" %} {% if item.is_closure %}Répétée{% else %}Répétés{% endif %} chaque semaine</div>{% endif %}
             </div>
             {% if item.delete_url %}
               <div class="button-row">
-                {% if item.look_url %}<a class="button secondary small-button" href="{{ item.look_url }}">{% icon "tag" %} Catégorie et rappel<span class="sr-only"> {% if item.is_closure %}de la fermeture{% else %}de l'ouverture{% endif %} {{ item.period_phrase }}</span></a>{% endif %}
-                {% if item.move_url %}<a class="button secondary small-button" href="{{ item.move_url }}">{% icon "calendar" %} Déplacer<span class="sr-only"> {% if item.is_closure %}la fermeture{% else %}l'ouverture{% endif %} {{ item.period_phrase }}</span></a>{% endif %}
-                {% if item.copy_url %}<a class="button secondary small-button" href="{{ item.copy_url }}">{% icon "plus" %} Dupliquer<span class="sr-only"> {% if item.is_closure %}la fermeture{% else %}l'ouverture{% endif %} {{ item.period_phrase }}</span></a>{% endif %}
+                {% if item.look_url %}<a class="button secondary small-button" href="{{ item.look_url }}">{% icon "tag" %} Catégorie, couleur et rappel<span class="sr-only"> {% if item.is_closure %}de la fermeture{% else %}des créneaux ponctuels{% endif %} {{ item.period_phrase }}</span></a>{% endif %}
+                {% if item.move_url %}<a class="button secondary small-button" href="{{ item.move_url }}">{% icon "calendar" %} Déplacer<span class="sr-only"> {% if item.is_closure %}la fermeture{% else %}les créneaux ponctuels{% endif %} {{ item.period_phrase }}</span></a>{% endif %}
+                {% if item.copy_url %}<a class="button secondary small-button" href="{{ item.copy_url }}">{% icon "plus" %} Dupliquer<span class="sr-only"> {% if item.is_closure %}la fermeture{% else %}les créneaux ponctuels{% endif %} {{ item.period_phrase }}</span></a>{% endif %}
                 {% if item.is_closure %}
-                  <a class="button secondary small-button" href="{{ item.delete_url }}">{% icon "refresh" %} Rouvrir<span class="sr-only"> (supprimer la fermeture {{ item.period_phrase }})</span></a>
+                  <a class="button secondary small-button" href="{{ item.delete_url }}">{% icon "refresh" %} Rouvrir<span class="sr-only"> (fermeture {{ item.period_phrase }})</span></a>
                 {% else %}
-                  <a class="button secondary small-button" href="{{ item.edit_url }}">{% icon "edit" %} Modifier<span class="sr-only"> l'ouverture {{ item.period_phrase }}</span></a>
-                  <a class="button danger-quiet small-button" href="{{ item.delete_url }}">{% icon "trash" %} Supprimer<span class="sr-only"> l'ouverture {{ item.period_phrase }}</span></a>
+                  <a class="button secondary small-button" href="{{ item.edit_url }}">{% icon "edit" %} Modifier<span class="sr-only"> les créneaux ponctuels {{ item.period_phrase }}</span></a>
+                  <a class="button danger-quiet small-button" href="{{ item.delete_url }}">{% icon "trash" %} Supprimer<span class="sr-only"> les créneaux ponctuels {{ item.period_phrase }}</span></a>
                 {% endif %}
               </div>
             {% endif %}
@@ -170,7 +184,7 @@
     <div class="empty-state{% if can_add_here %} empty-state-compact{% endif %}">
       <div class="empty-icon">{% icon "calendar" %}</div>
       <h3>Aucun rendez-vous cette semaine</h3>
-      <p>Consultez une autre semaine{% if teachers|length > 1 %} ou choisissez un autre professeur{% endif %}.{% if not show_cancelled %} Les annulations sont masquées&nbsp;: choisissez «&nbsp;Afficher les annulations&nbsp;» pour les voir.{% endif %}{% if can_add_here %} Pour ajouter un rendez-vous, une ouverture ou un créneau personnel, choisissez «&nbsp;Ajouter&nbsp;» sous le nom d'un jour.{% endif %}</p>
+      <p>Consultez une autre semaine{% if teachers|length > 1 %} ou choisissez un autre professeur{% endif %}.{% if not show_cancelled %} Les annulations sont masquées&nbsp;: choisissez «&nbsp;Afficher les annulations&nbsp;» pour les voir.{% endif %}{% if can_add_here %} Pour ajouter un rendez-vous, des créneaux ou un créneau personnel, choisissez «&nbsp;Ajouter&nbsp;» sous le nom d'un jour, ou «&nbsp;Ajouter ou modifier&nbsp;» en haut de l'agenda.{% endif %}</p>
     </div>
   {% endif %}
   {% if not grid.is_empty or can_add_here %}
@@ -213,7 +227,7 @@
                   {% if event.row.actions_url %}</a>{% else %}</span>{% endif %}
                 {% elif event.row.is_free_slot %}
                   {# Créneau libre proposé aux familles : « Libre » (bordure en tirets verte) ou « Prioritaire · libre » (étoile, bordure en tirets ambre et motif) : jamais la couleur seule. Clic : ce que l'agent peut y faire. #}
-                  {% if event.row.link_url %}<a class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.row.is_priority %} is-priority-free{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" href="{{ event.row.link_url }}"{% if event.row.actions_url %} data-booking-link data-dialog-label="Que voulez-vous faire ?"{% endif %} title="{{ event.row.summary }}, saisir un rendez-vous ou voir les autres actions" aria-label="{{ event.row.summary }}, saisir un rendez-vous ou voir les autres actions" data-item-kind="free"{% if event.row.opening_id %} data-opening-id="{{ event.row.opening_id }}" data-shown-starts="{{ event.row.starts_at|date:'c' }}" data-shown-ends="{{ event.row.ends_at|date:'c' }}" data-copyable data-label="Ouverture"{% if event.row.ends_at == event.row.opening_ends_at %} data-resizable{% endif %}{% endif %} data-teacher="{{ event.row.teacher_id }}" data-starts="{{ event.row.starts_at|date:'c' }}" data-ends="{{ event.row.ends_at|date:'c' }}" data-can-edit>{% else %}<span class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.row.is_priority %} is-priority-free{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" title="{{ event.row.summary }}" data-item-kind="free"{% if event.row.opening_id %} data-opening-id="{{ event.row.opening_id }}"{% endif %} data-teacher="{{ event.row.teacher_id }}" data-starts="{{ event.row.starts_at|date:'c' }}" data-ends="{{ event.row.ends_at|date:'c' }}">{% endif %}
+                  {% if event.row.link_url %}<a class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.row.is_priority %} is-priority-free{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" href="{{ event.row.link_url }}"{% if event.row.actions_url %} data-booking-link data-dialog-label="Que voulez-vous faire ?"{% endif %} title="{{ event.row.summary }}, saisir un rendez-vous ou voir les autres actions" aria-label="{{ event.row.summary }}, saisir un rendez-vous ou voir les autres actions" data-item-kind="free"{% if event.row.opening_id %} data-opening-id="{{ event.row.opening_id }}" data-shown-starts="{{ event.row.starts_at|date:'c' }}" data-shown-ends="{{ event.row.ends_at|date:'c' }}" data-copyable data-label="{% if event.row.is_priority %}Créneaux prioritaires{% else %}Créneaux ponctuels{% endif %}"{% if event.row.ends_at == event.row.opening_ends_at %} data-resizable{% endif %}{% endif %} data-teacher="{{ event.row.teacher_id }}" data-starts="{{ event.row.starts_at|date:'c' }}" data-ends="{{ event.row.ends_at|date:'c' }}" data-can-edit>{% else %}<span class="agenda-event agenda-free-slot {{ event.css_class }}{% if event.row.is_priority %} is-priority-free{% endif %}{% if event.compact %} compact-event{% endif %}{{ event.row|case_look:look }}" title="{{ event.row.summary }}" data-item-kind="free"{% if event.row.opening_id %} data-opening-id="{{ event.row.opening_id }}"{% endif %} data-teacher="{{ event.row.teacher_id }}" data-starts="{{ event.row.starts_at|date:'c' }}" data-ends="{{ event.row.ends_at|date:'c' }}">{% endif %}
                     {# Lecture seule (pas de lien) : la phrase sr-only dit tout ; le texte visible est caché aux aides techniques pour ne pas être lu deux fois. #}
                     {% if event.row.is_priority %}
                       {% if look.show_time %}<span class="event-head"{% if not event.row.link_url %} aria-hidden="true"{% endif %}><span class="event-time">{{ event.row.starts_at|local_time }}<span class="event-end"> – {{ event.row.ends_at|local_time }}</span></span></span>{% endif %}

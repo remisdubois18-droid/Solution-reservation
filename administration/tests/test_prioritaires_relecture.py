@@ -51,7 +51,7 @@ class ChooseTeacherTests(TestCase):
         response = self.get(self.manager_two)
         self.assertEqual(response.status_code, 200)
         page = self.text(response)
-        self.assertIn("Ajouter une ouverture prioritaire", page)
+        self.assertIn("Ajouter des créneaux prioritaires", page)
         self.assertIn("Pour quel professeur", page)
         self.assertIn("Alice Martin", page)
         self.assertIn("Bruno Petit", page)
@@ -119,7 +119,7 @@ class ChooseTeacherTests(TestCase):
 
     def test_ouverture_ordinaire(self):
         response = self.get(self.manager_two, prioritaire="")
-        self.assertIn("Ajouter une ouverture ponctuelle", self.text(response))
+        self.assertIn("Ajouter des créneaux ponctuels", self.text(response))
 
 
 class OpeningJournalTests(AdminTestCase):
@@ -211,7 +211,9 @@ class OpeningJournalTests(AdminTestCase):
             {"date": self.day.isoformat(), "start_time": "10:00", "end_time": "11:00", "reason": ""},
         )
         event = SecurityEvent.objects.get(kind="availability_open_added")
-        self.assertEqual(set(event.detail), {"teacher", "opening", "starts_at", "ends_at", "priority"})
+        # « duration » vide : la durée habituelle du professeur (durées différentes selon les heures, 0.7.0-rc2).
+        self.assertEqual(set(event.detail), {"teacher", "opening", "starts_at", "ends_at", "priority", "duration"})
+        self.assertIsNone(event.detail["duration"])
         self.assertIn(f"Créneaux prioritaires{NBSP}: non", self.security_page())
 
     def test_anciennes_entrees_en_utc_affichees_en_heure_de_paris(self):

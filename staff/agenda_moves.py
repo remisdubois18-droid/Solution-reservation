@@ -42,7 +42,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from administration.forms_availability import grid_sentence
+from administration.forms_availability import clash_sentence, grid_sentence
 from administration.views_availability import opening_warnings
 from core import security, timeutils
 from core.francais import de
@@ -77,13 +77,20 @@ URL_KINDS = {
     "fermeture": categories.CLOSURE,
 }
 KIND_SLUGS = {kind: slug for slug, kind in URL_KINDS.items()}
-# Ce qu'on déplace ou duplique, dans les titres et les boutons.
+# Ce qu'on déplace ou duplique, dans les titres et les boutons (créneaux prioritaires : opening_noun).
 NOUNS = {
     categories.BOOKING: "le rendez-vous",
     categories.PERSONAL: "le créneau personnel",
-    categories.OPENING: "l'ouverture",
+    categories.OPENING: "les créneaux ponctuels",
     categories.CLOSURE: "la fermeture",
 }
+
+
+def noun_of(kind, item):
+    """« le rendez-vous », « les créneaux ponctuels », « les créneaux prioritaires »… (noms retenus de l'agenda)."""
+    if kind == categories.OPENING and item.priority:
+        return "les créneaux prioritaires"
+    return NOUNS[kind]
 HOUR = re.compile(r"([01][0-9]|2[0-3]):([0-5][0-9])")
 DIGITS = re.compile(r"[0-9]{1,9}")
 
@@ -153,7 +160,9 @@ def item_title(kind, item):
         return f"Rendez-vous {de(item.student_first_name or item.student_name)}"
     if kind == categories.PERSONAL:
         return f"Créneau personnel «{NBSP}{item.title}{NBSP}»"
-    return "Ouverture" if kind == categories.OPENING else "Fermeture"
+    if kind == categories.OPENING:
+        return "Créneaux prioritaires" if item.priority else "Créneaux ponctuels"
+    return "Fermeture"
 
 
 def _hour(value):
@@ -265,7 +274,7 @@ def render_page(request, context):
 
 
 def base_context(request, kind, item, form, *, copying, next_url):
-    noun = NOUNS[kind]
+    noun = noun_of(kind, item)
     return {
         "nav_section": "agenda",
         "kind": kind,
@@ -294,7 +303,22 @@ def opening_grid_error(form, item, *, copying):
     if teacher is None:
         return False
     excluded = set() if copying else {item.pk}
-    problem = availability.opening_misalignment(teacher, form.starts_at, form.ends_at, exclude_ids=excluded)
+    # Les créneaux gardent leur durée d'un rendez-vous (la leur, sinon celle du professeur d'arrivée) : deux durées
+    # différentes ne vont jamais sur les mêmes heures (même règle que la page « Modifier »).
+    minutes = item.duration or teacher.default_duration
+    clash = availability.opening_duration_clash(
+        teacher, form.starts_at, form.ends_at, minutes=minutes, exclude_ids=excluded
+    )
+    if clash is not None:
+        form.add_error(
+            "debut",
+            f"{clash_sentence(clash)} Ces créneaux durent {availability.duration_text(minutes)}{NBSP}: choisissez "
+            "d'autres heures, ou changez d'abord leur durée avec «\u00a0Modifier\u00a0».",
+        )
+        return True
+    problem = availability.opening_misalignment(
+        teacher, form.starts_at, form.ends_at, exclude_ids=excluded, duration=minutes
+    )
     if problem is None:
         return False
     message = grid_sentence(problem)
@@ -575,7 +599,7 @@ def _move_exception(request, kind, item, form, next_url, now):
             after=openings.snapshot(saved),
             families_notified=outcome.notified,
         )
-        text = f"Ouverture déplacée : {period_text(saved.starts_at, saved.ends_at)}."
+        text = f"{item_title(kind, saved)} déplacés : {period_text(saved.starts_at, saved.ends_at)}."
         if saved.series is not None:
             text += " Les autres dates de la série ne changent pas."
     else:
@@ -739,7 +763,7 @@ def _copy_exception(request, kind, item, form, next_url, now):
         security.log_event(
             "availability_open_added", request, user=request.user, teacher=copy.teacher_id, opening=copy.pk, **detail
         )
-        text = f"Ouverture dupliquée : {period_text(copy.starts_at, copy.ends_at)}."
+        text = f"{item_title(kind, copy)} dupliqués : {period_text(copy.starts_at, copy.ends_at)}."
     else:
         security.log_event(
             "availability_closure_created",

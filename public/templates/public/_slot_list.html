@@ -11,8 +11,15 @@ Un seul groupe (tout est libre) : pas de titre, le nombre est dans la pastille d
 libres » puis « 1 créneau déjà réservé, accessible aux élèves qui préparent un examen », mêmes mots que la case du jour.
 Aucun créneau libre, seulement des créneaux « Déjà réservé » : la page le dit d'abord, et propose un jour libre.
 Un créneau prioritaire porte la mention « Prioritaire » (texte et icône, pas la couleur seule) ; un créneau déjà
-réservé porte « Déjà réservé » (bordure en tirets et motif).
+réservé porte « Déjà réservé » (bordure en tirets et motif). Journée où la durée change selon l'heure
+(shown.mixed_durations : par exemple 15 minutes le matin, 1 heure l'après-midi) : une phrase le dit, et chaque bouton
+écrit sa durée ; sinon la durée unique est dans la pastille de la page ou dans le titre de la page du lien personnel.
 {% endcomment %}
+{% if shown.mixed_durations %}
+  <p class="subtle small slot-durations-note">Ce jour-là, la durée d'un rendez-vous change selon l'heure ({{ shown.durations_label }})&nbsp;: elle est écrite sur chaque créneau.</p>
+{% elif slot_day and shown.durations_label %}
+  <p class="subtle small slot-durations-note">Durée d'un rendez-vous ce jour-là&nbsp;: {{ shown.durations_label }}.</p>
+{% endif %}
 {% if shown.replaceable %}
   {% if shown.free %}
     <h4 class="slot-group-title">{{ shown.free_label|capfirst_fr }}</h4>
@@ -35,9 +42,9 @@ réservé porte « Déjà réservé » (bordure en tirets et motif).
     {% for item in shown.free %}
       <li>
         <a class="slot-button{% if item.slot.priority %} slot-priority{% endif %}" href="{{ item.url }}">
-          <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}</span>
+          <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}{% if shown.mixed_durations %} · {{ item.slot.short_duration_label }}{% endif %}</span>
           {% if item.slot.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}
-          <span class="sr-only">{% if slot_day %}, {{ slot_day|local_day }}{% else %}, {{ item.slot.duration }} minutes{% endif %}{% if item.slot.priority %}, créneau prioritaire{% endif %}{% if not slot_day %}, réserver ce créneau{% endif %}</span>
+          <span class="sr-only">{% if slot_day %}, {{ slot_day|local_day }}{% endif %}, {{ item.slot.duration_label }}{% if item.slot.priority %}, créneau prioritaire{% endif %}{% if not slot_day %}, réserver ce créneau{% endif %}</span>
         </a>
       </li>
     {% endfor %}
@@ -51,7 +58,7 @@ réservé porte « Déjà réservé » (bordure en tirets et motif).
       {% for item in shown.replaceable %}
         <li>
           <a class="slot-button slot-replaceable" href="{{ item.url }}">
-            <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}</span>
+            <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}{% if shown.mixed_durations %} · {{ item.slot.short_duration_label }}{% endif %}</span>
             <span class="slot-flag">Déjà réservé</span>
             <span class="sr-only">{% if slot_day %}, {{ slot_day|local_day }}{% endif %}, déjà réservé, accessible aux {{ item.audience }}</span>
           </a>

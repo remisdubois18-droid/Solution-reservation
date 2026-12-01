@@ -4,11 +4,13 @@ Constats : en 1280 × 800, aucune partie de la grille n'était visible à l'arri
 liste des ouvertures dépliée) ; en 800 × 1280, la grille était remplacée par la liste sans choix Semaine / Liste ; la
 fenêtre de rappels cachait « Nouveau rendez-vous » et les filtres ; les rappels étaient rangés par heure d'alerte.
 
-Ici : la barre de l'agenda (commandes principales, actions secondaires regroupées dans une liste que staff/agenda.js
-range sous « Plus d'actions », et qui reste visible sans script), les commandes de chaque rôle et le contrôle serveur
-inchangé, la liste des ouvertures repliée, le lien des annulations, la légende sous la grille, l'ordre des rappels.
-Le comportement dans Chromium (deux lignes au plus, grille à l'écran, menu au clavier et au doigt, fenêtre de rappels
-repliable, Échap et retour du focus, axe-core) : staff/tests/test_agenda_tablette_js.py (e2e/agenda-tablette.cjs).
+Ici : la barre de l'agenda (commandes principales ; menus « Ajouter ou modifier » (version 0.7.0-rc2) et « Plus
+d'actions », des listes de liens que staff/agenda.js range chacune sous un bouton, et qui restent visibles sans script),
+les commandes de chaque rôle et le contrôle serveur inchangé, la liste de la semaine repliée, le lien des annulations,
+la légende sous la grille, l'ordre des rappels. Le menu « Ajouter ou modifier » lui-même (adresses, droits par entrée) :
+staff/tests/test_agenda_menu.py. Le comportement dans Chromium (deux lignes au plus, grille à l'écran, menu au clavier
+et au doigt, fenêtre de rappels repliable, Échap et retour du focus, axe-core) : staff/tests/test_agenda_tablette_js.py
+(e2e/agenda-tablette.cjs).
 """
 
 import re
@@ -30,15 +32,29 @@ Role = StaffUser.Role
 ROOT = Path(settings.BASE_DIR)
 
 PRIMARY = ("Nouveau rendez-vous", "Aujourd'hui", "Afficher", "Semaine", "Liste")
-SECONDARY = (
-    "Ajouter une ouverture prioritaire",
-    "Ajouter un créneau personnel",
-    "Horaires habituels",
-    "Imprimer la liste",
-    "Afficher les annulations",
-    "Actualiser",
-    "Catégories",
-    "Personnaliser mon agenda",
+# « Plus d'actions » : ce qui ne change pas l'agenda.
+SECONDARY = ("Imprimer la liste", "Afficher les annulations", "Actualiser", "Personnaliser mon agenda")
+# « Ajouter ou modifier » : tout ce qui change l'agenda, en deux groupes.
+EDIT_ADD = (
+    "Un rendez-vous",
+    "Des créneaux ponctuels",
+    "Des créneaux prioritaires",
+    "Une fermeture",
+    "Un créneau personnel",
+    "Des horaires habituels",
+)
+EDIT_CHANGE = (
+    "Les horaires habituels",
+    "Les créneaux ponctuels et prioritaires",
+    "Les fermetures (rouvrir)",
+    "La durée des rendez-vous",
+    "Les catégories de l'agenda",
+)
+EDIT_ALL = set(EDIT_ADD) | set(EDIT_CHANGE)
+EDIT_HOLDER = '<div class="agenda-more agenda-edit-menu" data-more-actions data-menu-label="Ajouter ou modifier">'
+MORE_HOLDER = (
+    """<div class="agenda-more" data-more-actions data-menu-label="Plus d'actions" """
+    'data-toggle-class="agenda-more-toggle">'
 )
 
 
@@ -56,6 +72,11 @@ def labels(fragment):
     return found
 
 
+def entry_names(fragment):
+    """Noms des entrées du menu « Ajouter ou modifier » (sans leur phrase d'aide)."""
+    return [unescape(name) for name in re.findall(r'<span class="agenda-edit-name" id="[^"]+">(.*?)</span>', fragment)]
+
+
 class AgendaBarBase(StaffTestCase):
     def page(self, user, **query):
         self.login(user)
@@ -65,85 +86,98 @@ class AgendaBarBase(StaffTestCase):
         return response
 
     def parts(self, response):
+        """(page, barre, barre sans les deux menus, « Plus d'actions », « Ajouter ou modifier » ou "")."""
         html = self.html(response)
         toolbar = between(html, '<section class="panel agenda-toolbar"', "</section>")
         menu = between(toolbar, '<ul class="agenda-more-list" id="agenda-autres-actions"', "</ul>")
-        return html, toolbar, toolbar.replace(menu, ""), menu
+        edit = ""
+        if EDIT_HOLDER in toolbar:
+            edit = toolbar[toolbar.index(EDIT_HOLDER) : toolbar.index(MORE_HOLDER)]
+        return html, toolbar, toolbar.replace(menu, "").replace(edit, ""), menu, edit
 
 
 class BarreDeLAgendaTests(AgendaBarBase):
     def test_commandes_principales_dans_la_barre_et_actions_secondaires_regroupees(self):
-        html, toolbar, main, menu = self.parts(self.page(self.manager, prof=""))
+        html, toolbar, main, menu, edit = self.parts(self.page(self.manager, prof=""))
         main_labels, menu_labels = labels(main), labels(menu)
         for label in PRIMARY:
             with self.subTest(principale=label):
                 self.assertIn(label, main_labels)
                 self.assertNotIn(label, menu_labels)
+                self.assertNotIn(label, entry_names(edit))
         for name in ("Semaine précédente", "Semaine suivante"):
             self.assertIn(f'aria-label="{name}"', main)
         self.assertIn('id="id_semaine"', main)
         self.assertIn('<select id="id_prof" name="prof">', main)
-        for label in SECONDARY:
+        self.assertEqual(menu_labels, list(SECONDARY))
+        self.assertEqual(entry_names(edit), [*EDIT_ADD, *EDIT_CHANGE])
+        for label in (*SECONDARY, *EDIT_ADD, *EDIT_CHANGE):
             with self.subTest(secondaire=label):
-                self.assertIn(label, menu_labels)
                 self.assertNotIn(label, main_labels)
         # Rien de secondaire hors de la barre (avant : huit boutons au-dessus d'elle).
         rest = html.replace(toolbar, "")
-        for label in ("Horaires habituels", "Imprimer la liste", "Catégories</a>", "Actualiser"):
+        for label in ("Horaires habituels", "Imprimer la liste", "Catégories</a>", "Actualiser", "data-menu-entry"):
             self.assertNotIn(label, rest)
+        self.assertEqual(entry_names(rest), [])
         # Le titre de niveau 2 est la semaine affichée.
         self.assertIn('<h2 class="agenda-week-title">', main)
         self.assertNotIn("L'agenda de la semaine", html)
-        # « Nouveau rendez-vous » précède les autres actions et le choix Semaine / Liste (ordre de lecture et de
-        # tabulation : semaine, nouveau rendez-vous, autres actions, date, professeur, présentation).
+        # « Nouveau rendez-vous » précède les menus et le choix Semaine / Liste (ordre de lecture et de tabulation :
+        # semaine, nouveau rendez-vous, ajouter ou modifier, plus d'actions, date, professeur, présentation).
         self.assertLess(main.index("Semaine précédente"), main.index("Nouveau rendez-vous"))
-        self.assertLess(toolbar.index("Nouveau rendez-vous"), toolbar.index('id="agenda-autres-actions"'))
+        self.assertLess(toolbar.index("Nouveau rendez-vous"), toolbar.index('id="agenda-ajouter-modifier"'))
+        self.assertLess(toolbar.index('id="agenda-ajouter-modifier"'), toolbar.index('id="agenda-autres-actions"'))
         self.assertLess(toolbar.index('id="agenda-autres-actions"'), toolbar.index('id="id_semaine"'))
         self.assertLess(toolbar.index('id="id_prof"'), toolbar.index('aria-label="Présentation de l\'agenda"'))
 
     def test_sans_script_les_actions_restent_des_liens_visibles(self):
-        _html, toolbar, _main, menu = self.parts(self.page(self.manager, prof=""))
-        # La liste n'est pas cachée par le gabarit : le script la range sous « Plus d'actions », qu'il crée lui-même.
-        self.assertIn('<div class="agenda-more" data-more-actions>', toolbar)
+        _html, toolbar, _main, menu, edit = self.parts(self.page(self.manager, prof=""))
+        # Les listes ne sont pas cachées par le gabarit : le script les range sous « Ajouter ou modifier » et « Plus
+        # d'actions », des boutons qu'il crée lui-même (nom donné par data-menu-label).
+        self.assertIn(MORE_HOLDER, toolbar)
+        self.assertIn(EDIT_HOLDER, toolbar)
         self.assertNotRegex(menu.split(">", 1)[0], r"\bhidden\b")
-        self.assertNotIn("Plus d'actions", toolbar)
+        edit_list = between(edit, '<div class="agenda-more-list agenda-edit-list"', ">")
+        self.assertNotRegex(edit_list, r"\bhidden\b")
+        self.assertNotIn("<button", edit)
         self.assertNotIn("aria-expanded", toolbar)
         links = re.findall(r'<a class="button secondary small-button" href="([^"]+)">', menu)
-        self.assertGreaterEqual(len(links), 6)
-        # Seule « Imprimer la liste » attend le script (ligne et bouton cachés sans lui).
+        self.assertEqual(len(links), 3)
+        entries = re.findall(r'<a class="agenda-edit-link" href="([^"]+)"', edit)
+        self.assertEqual(len(entries), len(EDIT_ALL))
+        self.assertTrue(all(href.startswith("/gestion/") for href in entries))
+        # Seule « Imprimer la liste » attend le script (ligne et bouton cachés sans lui) ; l'icône du bouton « Ajouter
+        # ou modifier » aussi (le script la place dans le bouton).
         self.assertIn('<li hidden><button class="button secondary small-button" type="button" '
                       'data-action="print-agenda" hidden>', menu)
+        self.assertIn('<span class="agenda-menu-icon" data-menu-icon hidden>', edit)
 
     def test_chaque_role_ne_voit_que_ses_commandes(self):
         limited = make_user(Role.PROFESSOR, teacher=self.bruno, all_teachers=False)
         cases = {
-            # agent : (nouveau rendez-vous, liste des professeurs, actions secondaires attendues)
-            "administrateur": (self.admin, {"prof": ""}, True, True, set(SECONDARY)),
-            "gestionnaire": (self.manager, {"prof": ""}, True, True, set(SECONDARY)),
-            "lecteur": (
-                self.reader, {"prof": ""}, False, True,
-                {"Imprimer la liste", "Afficher les annulations", "Actualiser", "Personnaliser mon agenda"},
-            ),
-            "lecteur d'un seul agenda": (
-                self.reader_alice, {}, False, False,
-                {"Imprimer la liste", "Afficher les annulations", "Actualiser", "Personnaliser mon agenda"},
-            ),
-            "professeur, son agenda": (self.prof_alice, {}, True, True, set(SECONDARY)),
-            # Agenda d'un collègue, en lecture seule : ni ajout chez lui, ni horaires ; « Nouveau rendez-vous » reste
-            # (la saisie ne propose que ses propres agendas).
+            # agent : (nouveau rendez-vous, liste des professeurs, entrées « Ajouter ou modifier »)
+            "administrateur": (self.admin, {"prof": ""}, True, True, EDIT_ALL),
+            "gestionnaire": (self.manager, {"prof": ""}, True, True, EDIT_ALL),
+            "lecteur": (self.reader, {"prof": ""}, False, True, set()),
+            "lecteur d'un seul agenda": (self.reader_alice, {}, False, False, set()),
+            "professeur, son agenda": (self.prof_alice, {}, True, True, EDIT_ALL),
+            # Agenda d'un collègue, en lecture seule : ni ajout chez lui, ni horaires ; « Nouveau rendez-vous » et
+            # « Un rendez-vous » restent (la saisie ne propose que ses propres agendas), et ses catégories.
             "professeur, agenda d'un collègue": (
-                self.prof_alice, {"prof": self.bruno.pk}, True, True,
-                {"Imprimer la liste", "Afficher les annulations", "Actualiser", "Catégories",
-                 "Personnaliser mon agenda"},
+                self.prof_alice, {"prof": self.bruno.pk}, True, True, {"Un rendez-vous", "Les catégories de l'agenda"},
             ),
-            "professeur limité à son agenda": (limited, {}, True, False, set(SECONDARY)),
+            "professeur limité à son agenda": (limited, {}, True, False, EDIT_ALL),
         }
-        for name, (user, query, creates, chooses, secondary) in cases.items():
+        for name, (user, query, creates, chooses, entries) in cases.items():
             with self.subTest(agent=name):
-                _html, _toolbar, main, menu = self.parts(self.page(user, **query))
+                _html, toolbar, main, menu, edit = self.parts(self.page(user, **query))
                 self.assertEqual("Nouveau rendez-vous" in labels(main), creates)
                 self.assertEqual('id="id_prof"' in main, chooses)
-                self.assertEqual(set(labels(menu)), secondary)
+                # « Plus d'actions » : les mêmes quatre actions pour tous.
+                self.assertEqual(set(labels(menu)), set(SECONDARY))
+                self.assertEqual(set(entry_names(edit)), entries)
+                # Aucune entrée : pas de menu du tout (lecteur).
+                self.assertEqual(EDIT_HOLDER in toolbar, bool(entries))
                 if not chooses:
                     self.assertRegex(main, r'<input type="hidden" name="prof" value="\d+">')
 
@@ -194,14 +228,14 @@ class BarreDeLAgendaTests(AgendaBarBase):
 class AnnulationsTests(AgendaBarBase):
     def test_un_lien_pour_les_afficher_puis_les_masquer(self):
         response = self.page(self.manager, prof="")
-        html, toolbar, _main, menu = self.parts(response)
+        html, toolbar, _main, menu, _edit = self.parts(response)
         self.assertNotIn('type="checkbox"', toolbar)
         self.assertIn("Afficher les annulations", labels(menu))
         self.assertIn("annules=1", response.context["cancelled_toggle_url"])
         self.assertIn('<span class="agenda-cancelled-state">Les annulations sont masquées.</span>', html)
         self.assertNotIn('name="annules"', toolbar)
         shown = self.page(self.manager, prof="", annules="1")
-        html, toolbar, _main, menu = self.parts(shown)
+        html, toolbar, _main, menu, _edit = self.parts(shown)
         self.assertIn("Masquer les annulations", labels(menu))
         self.assertIn('<input type="hidden" name="annules" value="1">', toolbar)
         self.assertNotIn("annules", shown.context["cancelled_toggle_url"])
@@ -218,21 +252,25 @@ class OuverturesEtFermeturesTests(AgendaBarBase):
         block = between(html, '<details class="panel priority-openings">', "</details>")
         self.assertNotIn("<details open", html)
         summary = between(block, "<summary", "</summary>")
-        self.assertIn("Ouvertures et fermetures de la semaine", summary)
-        self.assertIn("1 ouverture prioritaire, 1 fermeture", summary)
+        self.assertIn("Créneaux ponctuels, prioritaires et fermetures de la semaine", summary)
+        self.assertIn("1 période de créneaux prioritaires, 1 fermeture", summary)
         # Les actions restent dans la liste dépliée.
         self.assertIn("Modifier", block)
         self.assertIn("Rouvrir", block)
+        # Noms retenus (version 0.7.0-rc2) : plus d'« ouverture » dans la liste.
+        self.assertIn("Créneaux prioritaires</span>", block)
+        self.assertIn("Fermeture</span>", block)
+        self.assertNotIn("uverture", re.sub(r"<[^>]+>", "", block).replace("heure d'ouverture", ""))
 
     def test_resume(self):
         closure = mock.Mock(is_closure=True)
         opening = mock.Mock(is_closure=False)
-        self.assertEqual(views.changes_summary([object()], []), "1 ouverture prioritaire")
+        self.assertEqual(views.changes_summary([object()], []), "1 période de créneaux prioritaires")
         self.assertEqual(
             views.changes_summary([object(), object()], [opening, closure, closure]),
-            "2 ouvertures prioritaires, 1 ouverture, 2 fermetures",
+            "2 périodes de créneaux prioritaires, 1 période de créneaux ponctuels, 2 fermetures",
         )
-        self.assertEqual(views.changes_summary([], [opening]), "1 ouverture")
+        self.assertEqual(views.changes_summary([], [opening]), "1 période de créneaux ponctuels")
 
 
 class OrdreDesRappelsTests(StaffTestCase):

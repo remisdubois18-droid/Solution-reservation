@@ -48,7 +48,7 @@ KIND_SLUGS = {kind: slug for slug, kind in URL_KINDS.items()}
 KIND_LABELS = {
     categories.BOOKING: "Rendez-vous",
     categories.PERSONAL: "Créneau personnel",
-    categories.OPENING: "Ouverture",
+    categories.OPENING: "Créneaux ponctuels",
     categories.CLOSURE: "Fermeture",
 }
 # Couleurs acceptées par la feuille des teintes : 6 chiffres hexadécimaux en minuscules, 300 au plus.
@@ -353,6 +353,8 @@ def _item_title(kind, item):
         return f"Rendez-vous {de(item.student_name)}"
     if kind == categories.PERSONAL:
         return f"Créneau personnel «{NBSP}{item.title}{NBSP}»"
+    if kind == categories.OPENING:
+        return "Créneaux prioritaires" if item.priority else "Créneaux ponctuels"
     return KIND_LABELS[kind]
 
 

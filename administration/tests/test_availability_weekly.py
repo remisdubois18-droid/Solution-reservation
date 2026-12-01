@@ -34,7 +34,7 @@ class WeeklyAddTests(AvailabilityTestCase):
         self.assertEqual((rule.start_time, rule.end_time), (dt.time(9, 0), dt.time(12, 0)))
         self.assertIsNone(rule.valid_from)
         self.assertIsNone(rule.valid_until)
-        self.assertIn("Horaire ajouté", flash_text(response))
+        self.assertIn("Horaires habituels ajoutés", flash_text(response))
         self.assertIn("vendredi de 09:00 à 12:00", flash_text(response))
 
     def test_les_creneaux_apparaissent_pour_les_familles(self):
@@ -108,7 +108,7 @@ class WeeklyValidationTests(AvailabilityTestCase):
     def test_chevauchement_le_meme_jour(self):
         # Mardi 14:00-17:00 existe déjà.
         response = self.post_add(weekday=1, start_time="16:00", end_time="18:00")
-        self.assertRejected(response, "start_time", "chevauche l'horaire du mardi de 14:00 à 17:00")
+        self.assertRejected(response, "start_time", "chevauchent les horaires habituels du mardi de 14:00 à 17:00")
 
     def test_chevauchement_plage_incluse(self):
         self.assertRejected(self.post_add(weekday=1, start_time="15:00", end_time="16:00"), "start_time", "chevauche")
@@ -119,7 +119,7 @@ class WeeklyValidationTests(AvailabilityTestCase):
     def test_message_de_chevauchement_dans_le_resume_d_erreurs(self):
         response = self.post_add(weekday=1, start_time="16:00", end_time="18:00")
         self.assertContains(response, 'id="error-summary"')
-        self.assertContains(response, "chevauche l")
+        self.assertContains(response, "chevauchent les horaires habituels")
 
     def test_des_plages_qui_se_touchent_sont_acceptees(self):
         self.assertEqual(self.post_add(weekday=1, start_time="17:00", end_time="18:00").status_code, 302)
@@ -257,7 +257,7 @@ class WeeklyEditTests(AvailabilityTestCase):
         self.assertRedirects(response, main_url(self.teacher), fetch_redirect_response=False)
         self.rule.refresh_from_db()
         self.assertEqual((self.rule.start_time, self.rule.end_time), (dt.time(13, 0), dt.time(16, 0)))
-        self.assertIn("Horaire modifié", flash_text(response))
+        self.assertIn("Horaires habituels modifiés", flash_text(response))
         self.assertEqual(WeeklyAvailability.objects.filter(teacher=self.teacher).count(), 1)
 
     def test_la_modification_est_journalisee_avec_l_avant_et_l_apres(self):
@@ -308,14 +308,14 @@ class WeeklyDeleteTests(AvailabilityTestCase):
     def test_la_confirmation_ne_supprime_rien(self):
         response = self.client.get(url("weekly_delete", self.rule.pk))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Supprimer cet horaire")
+        self.assertContains(response, "Supprimer ces horaires habituels")
         self.assertTrue(WeeklyAvailability.objects.filter(pk=self.rule.pk).exists())
 
     def test_suppression(self):
         response = self.client.post(url("weekly_delete", self.rule.pk))
         self.assertRedirects(response, main_url(self.teacher), fetch_redirect_response=False)
         self.assertFalse(WeeklyAvailability.objects.filter(pk=self.rule.pk).exists())
-        self.assertIn("Horaire supprimé", flash_text(response))
+        self.assertIn("Horaires habituels supprimés", flash_text(response))
         event = self.events("availability_weekly_deleted").get()
         self.assertEqual(event.detail["before"]["start"], "14:00")
 
@@ -337,12 +337,12 @@ class WeeklyDeleteTests(AvailabilityTestCase):
         make_booking(self.teacher, paris(future_day(1), 17, 0))  # hors de la plage (elle finit à 17:00)
         make_booking(self.teacher, paris(future_day(2), 14, 30))  # un autre jour
         response = self.client.get(url("weekly_delete", self.rule.pk))
-        self.assertText(response, "2 rendez-vous confirmés tombent dans cette plage")
+        self.assertText(response, "2 rendez-vous confirmés tombent dans ces horaires")
         self.assertText(response, "ils sont conservés")
 
     def test_la_confirmation_sans_rendez_vous(self):
         response = self.client.get(url("weekly_delete", self.rule.pk))
-        self.assertText(response, "Aucun rendez-vous à venir ne tombe dans cette plage")
+        self.assertText(response, "Aucun rendez-vous à venir ne tombe dans ces horaires")
 
     def test_un_rendez_vous_annule_n_est_pas_compte(self):
         make_booking(self.teacher, paris(future_day(1), 14, 30), status=Booking.Status.CANCELLED)
@@ -377,7 +377,7 @@ class DurationTests(AvailabilityTestCase):
         response = self.post_duration("40")  # 3 h = 180 min = 4 x 40 + 20
         warnings = messages_with_level(response, "warning")
         self.assertEqual(len(warnings), 1)
-        self.assertIn("1 horaire ne se découpe plus", warnings[0])
+        self.assertIn("1 horaire habituel ne se découpe plus", warnings[0])
 
     def test_pas_d_avertissement_si_tout_reste_exact(self):
         self.assertEqual(messages_with_level(self.post_duration("60"), "warning"), [])

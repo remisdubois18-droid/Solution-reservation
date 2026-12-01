@@ -2,7 +2,9 @@
 Contenu de « Que voulez-vous faire ? » (staff/agenda_edit.py), partagé par la page complète et la boîte de dialogue de
 l'agenda. Chaque action est un lien vers la page qui la fait (formulaire, confirmation) : rien n'est modifié ici.
 Variables : content (MomentActions, ou None si le professeur n'est pas encore choisi), form, teachers, next_url,
-weekly_url, choice_intro (agent d'un seul agenda : sur quel agenda « Voir les actions » ouvre la page).
+choice_intro (agent d'un seul agenda : sur quel agenda « Voir les actions » ouvre la page).
+« Changer les horaires habituels du mardi » (le jour cliqué) mène à ses horaires habituels sur la page Disponibilités ;
+proposé même pour un moment passé (ces horaires valent pour les semaines à venir).
 {% endcomment %}
 {% if content %}
   {% if content.clock_message %}<div class="inline-warning" role="note">{% icon "info" %} {{ content.clock_message }}</div>{% endif %}
@@ -32,7 +34,7 @@ weekly_url, choice_intro (agent d'un seul agenda : sur quel agenda « Voir les a
     {% endif %}
   </section>
 
-  {% if not content.past %}
+  {% if content.actions or content.notes %}
     <section class="moment-section" aria-labelledby="moment-actions-title">
       <h3 id="moment-actions-title">Que voulez-vous faire&nbsp;?</h3>
       {% for note in content.notes %}<p class="inline-notice" role="note">{{ note }}</p>{% endfor %}
@@ -45,17 +47,18 @@ weekly_url, choice_intro (agent d'un seul agenda : sur quel agenda « Voir les a
         <ul class="plain-list moment-actions">{% for action in content.closure_actions %}{% include "staff/_agenda_action.html" %}{% endfor %}</ul>
       {% endif %}
       {% if content.opening_actions %}
-        <h4>Ouvertures ponctuelles</h4>
+        <h4>Créneaux ponctuels et prioritaires</h4>
         <ul class="plain-list moment-actions">{% for action in content.opening_actions %}{% include "staff/_agenda_action.html" %}{% endfor %}</ul>
       {% endif %}
       {% if content.personal_actions %}
         <h4>Créneau personnel</h4>
         <ul class="plain-list moment-actions">{% for action in content.personal_actions %}{% include "staff/_agenda_action.html" %}{% endfor %}</ul>
       {% endif %}
+      {% if content.weekly_actions %}
+        <h4>Horaires habituels</h4>
+        <ul class="plain-list moment-actions">{% for action in content.weekly_actions %}{% include "staff/_agenda_action.html" %}{% endfor %}</ul>
+      {% endif %}
     </section>
-  {% endif %}
-  {% if weekly_url %}
-    <p class="subtle small">Les horaires de chaque semaine se modifient sur la page Disponibilités&nbsp;: <a href="{{ weekly_url }}">modifier les horaires habituels</a>.</p>
   {% endif %}
 {% endif %}
 

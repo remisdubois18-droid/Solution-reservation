@@ -170,7 +170,7 @@ class AccessTests(AvailabilityTestCase):
         agent = make_user(role=Role.PROFESSOR, teacher=None)
         response = self.client_for(agent).get(main_url())
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Aucun planning à gérer")
+        self.assertContains(response, "Aucune disponibilité à gérer")
         self.assertIsNone(response.context["teacher"])
 
     # --- Gestionnaire -----------------------------------------------------------------------
@@ -202,7 +202,7 @@ class AccessTests(AvailabilityTestCase):
         manager = make_user(role=Role.MANAGER, all_teachers=False)
         response = self.client_for(manager).get(main_url())
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Aucun planning à gérer")
+        self.assertContains(response, "Aucune disponibilité à gérer")
 
     # --- Administrateur ----------------------------------------------------------------------
 

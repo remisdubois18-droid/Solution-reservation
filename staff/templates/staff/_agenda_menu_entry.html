@@ -1,0 +1,6 @@
+{% comment %}
+Une entrée du menu « Ajouter ou modifier » de la barre de l'agenda (staff.agenda_edit.MenuEntry) : un lien vers la page
+qui fait l'action, et sa phrase d'aide. Nom lu : le titre du groupe puis l'entrée (« Ajouter Des créneaux
+prioritaires ») ; la phrase d'aide est sa description. Variable `title_id` : identifiant du titre du groupe.
+{% endcomment %}
+<li><a class="agenda-edit-link" href="{{ entry.url }}" data-menu-entry="{{ entry.key }}" aria-labelledby="{{ title_id }} agenda-menu-{{ entry.key }}" aria-describedby="agenda-menu-{{ entry.key }}-aide">{% icon entry.icon %}<span class="agenda-edit-text"><span class="agenda-edit-name" id="agenda-menu-{{ entry.key }}">{{ entry.label }}</span><span class="agenda-edit-hint" id="agenda-menu-{{ entry.key }}-aide">{{ entry.hint }}</span></span></a></li>

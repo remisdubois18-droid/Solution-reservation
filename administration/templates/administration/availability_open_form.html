@@ -1,11 +1,15 @@
 {% extends "administration/availability_base.html" %}
-{% comment %}Ajout ou modification d'une ouverture ponctuelle, prioritaire ou non. L'envoi est un POST protégé par le jeton CSRF.{% endcomment %}
+{% comment %}Ajout ou modification de créneaux ponctuels, prioritaires ou non. L'envoi est un POST protégé par le jeton CSRF.{% endcomment %}
 {% block availability_content %}
   <a class="back-link" href="{{ back_url }}">{% icon "left" %} {% if next_url %}Retour à l'agenda{% else %}Retour aux disponibilités{% endif %}</a>
   <section class="panel panel-padded form-panel" aria-labelledby="form-title">
-    <h2 id="form-title">Planning {{ teacher.display_name|de }}</h2>
-    <p class="subtle">Des créneaux supplémentaires un jour précis, découpés en rendez-vous de {{ teacher.default_duration }}&nbsp;minutes à partir de l'heure de début. Si l'ouverture touche ce jour-là les horaires habituels ou une autre ouverture, elle suit leur découpage&nbsp;: ses heures de début et de fin doivent y tomber. Les heures sont celles de Paris.</p>
-    <form method="post" novalidate>
+    <h2 id="form-title">Disponibilités {{ teacher.display_name|de }}</h2>
+    <p class="subtle">Des créneaux un jour précis, en plus des horaires habituels, découpés en rendez-vous de la durée choisie ci-dessous. Les heures sont celles de Paris.</p>
+    <details class="more-info">
+      <summary class="text-button">En savoir plus</summary>
+      <p>Les rendez-vous se suivent à partir de l'heure de début. Si ces créneaux touchent ce jour-là des horaires ou d'autres créneaux de la même durée, ils suivent leur découpage&nbsp;: leurs heures de début et de fin doivent y tomber, et le formulaire vous propose des heures qui conviennent. Deux durées différentes ne peuvent jamais couvrir les mêmes heures d'un même jour&nbsp;: le formulaire vous propose alors la durée déjà en place.</p>
+    </details>
+    <form method="post" novalidate data-availability-form>
       {% csrf_token %}
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       {% include "administration/availability_errors.html" %}
@@ -14,6 +18,7 @@
         {% include "administration/availability_field.html" with field=form.start_time %}
         {% include "administration/availability_field.html" with field=form.end_time %}
       </div>
+      {% if "duration_choice" in form.fields %}{% include "administration/_availability_duration_fields.html" %}{% endif %}
       {% include "administration/availability_field.html" with field=form.reason %}
       {% if form.repeat %}
         <fieldset class="priority-settings">
@@ -34,7 +39,7 @@
         {# Catégorie, couleur propre et rappel dans l'agenda des agents : jamais montrés aux familles. #}
         <fieldset class="priority-settings" data-look-fields>
           <legend>Catégorie, couleur et rappel</legend>
-          <p class="field-help">Pour repérer cette ouverture dans l'agenda des agents. Les familles ne les voient pas.</p>
+          <p class="field-help">Pour repérer ces créneaux dans l'agenda des agents. Les familles ne les voient pas.</p>
           {% include "administration/availability_field.html" with field=form.category %}
           {% include "administration/availability_field.html" with field=form.own_color %}
           {% include "administration/availability_field.html" with field=form.color %}
@@ -44,7 +49,7 @@
       {% endif %}
       {% if form.scope %}{% include "administration/availability_field.html" with field=form.scope %}{% endif %}
       <div class="button-row">
-        <button class="button" type="submit">{% if adding %}Ajouter cette ouverture{% else %}Enregistrer les modifications{% endif %}</button>
+        <button class="button" type="submit">{% if adding %}Ajouter ces créneaux{% else %}Enregistrer les modifications{% endif %}</button>
         <a class="button secondary" href="{{ back_url }}">Annuler</a>
       </div>
     </form>

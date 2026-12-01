@@ -19,7 +19,7 @@
       <input type="hidden" name="jour" value="{{ picker.selected_day|date:'Y-m-d' }}">
       <input type="hidden" name="cle" value="{{ key }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-      {% include "staff/_slot_radios.html" with duration=target.default_duration %}
+      {% include "staff/_slot_radios.html" %}
       {% include "staff/_personal_confirm.html" %}
 
       {% if picker.slots %}

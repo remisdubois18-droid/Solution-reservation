@@ -137,7 +137,6 @@ def choose(request, link):
         chosen = availability.find_slot(
             booking.teacher,
             slot_form.cleaned_data["creneau"],
-            duration=booking.duration,
             now=now,
             settings=site_settings,
             include_replaceable=True,
@@ -151,11 +150,12 @@ def choose(request, link):
         chosen_day = timeutils.to_local(chosen.starts_at).date()
     start_day = chosen_day or min(max(today, timeutils.to_local(booking.starts_at).date()), last_day)
     monday = timeutils.monday_of(start_day)
+    # Créneaux tels qu'ils sont proposés aux familles : le nouveau rendez-vous prend celui qui est choisi (durée de sa
+    # grille), comme une réservation en ligne (core.services.booking.rebook_elsewhere).
     by_day = availability.free_slots_by_day(
         booking.teacher,
         monday,
         monday + dt.timedelta(days=6),
-        duration=booking.duration,
         now=now,
         settings=site_settings,
         include_replaceable=True,

@@ -54,6 +54,25 @@ class DevelopmentTests(TestCase):
         run()  # relance : rien en double
         self.assertEqual(Instrument.objects.count(), len(DEFAULT_INSTRUMENTS))
 
+    def test_exemple_du_proprietaire_des_durees_differentes(self):
+        """Un professeur fictif reprend l'exemple : le mardi, 9:00-12:00 en 15 minutes et 14:00-16:00 en 1 heure."""
+        import datetime as dt
+
+        from core.models import Teacher, WeeklyAvailability
+        from core.services import availability
+
+        run()
+        teacher = Teacher.objects.get(display_name="Inès Lambert")
+        self.assertEqual(teacher.default_duration, 30)
+        tuesday = {
+            (rule.start_time, rule.end_time): rule.duration
+            for rule in WeeklyAvailability.objects.filter(teacher=teacher, weekday=1)
+        }
+        self.assertEqual(tuesday, {(dt.time(9), dt.time(12)): 15, (dt.time(14), dt.time(16)): 60})
+        day = next_weekday(1).date() + dt.timedelta(days=21)
+        blocks = availability.blocks_by_day(teacher, day, day)[day]
+        self.assertEqual([block.minutes for block in blocks], [15, 60])
+
     @override_settings(RESCO_ENV="production")
     def test_interdite_en_production(self):
         with self.assertRaisesMessage(CommandError, "interdite en production"):

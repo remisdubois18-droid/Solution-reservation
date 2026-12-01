@@ -69,7 +69,7 @@
           <div class="slots-head">
             <h3 id="slots-title">Créneaux du {{ selected_day|local_day }}</h3>
             {% comment %}Un seul groupe : le nombre de créneaux libres est dans la pastille. Deux groupes : chacun a son titre avec son nombre.{% endcomment %}
-            <span class="duration-pill">{% if not shown.replaceable %}{{ shown.free_label|capfirst_fr }} · {% endif %}{{ duration }} min</span>
+            <span class="duration-pill">{% if not shown.replaceable %}{{ shown.free_label|capfirst_fr }} · {% endif %}{{ shown.durations_label }}</span>
           </div>
           {% if week_notice %}
             {% comment %}Plus aucun créneau libre cette semaine, seulement des créneaux « Déjà réservé » : le raccourci vers la prochaine semaine qui a des créneaux libres reste proposé ; s'il n'y en a plus jusqu'à la fin des réservations, les coordonnées du conservatoire (comme une semaine sans aucun créneau). La liste des horaires ne redit pas « Aucun créneau libre ».{% endcomment %}

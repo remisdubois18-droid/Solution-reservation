@@ -511,8 +511,14 @@ def move_booking(
     priority_answer=None,
     allow_personal=False,
     notify_family=True,
+    keep_duration=True,
 ):
-    """Déplace un rendez-vous vers un créneau libre, en conservant sa durée.
+    """Déplace un rendez-vous vers un créneau libre.
+
+    `keep_duration` (version 0.7.0-rc2, durées différentes selon les heures) : vrai (glisser-déposer de l'agenda, qui
+    déplace une case telle qu'elle est), le rendez-vous garde sa durée, découpée depuis le début du bloc d'arrivée
+    comme avant ; faux (choix dans la liste des créneaux : famille, page « Déplacer » d'un agent), il prend le créneau
+    choisi tel qu'il est proposé, début ET fin de la grille d'arrivée (15 minutes le mardi matin, 1 heure l'après-midi).
 
     `notify_family` (agent seulement ; case « Prévenir la famille » du glisser-déposer et de la page « Déplacer ») :
     faux, la famille ne reçoit pas l'e-mail du déplacement (le professeur est prévenu comme d'habitude, et
@@ -562,7 +568,7 @@ def move_booking(
             slot = availability.find_slot(
                 target,
                 new_starts_at,
-                duration=booking.duration,
+                duration=booking.duration if keep_duration else None,
                 now=now,
                 exclude_booking_id=booking.pk,
                 enforce_horizon=by_family,

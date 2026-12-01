@@ -670,7 +670,7 @@ class ExceptionTests(GlisserTestCase):
             {"prof": self.alice.pk, "jour": "2035-03-08", "debut": "09:00", "jour_fin": "2035-03-08", "fin": "11:00"},
         )
         self.assertEqual(response.status_code, 302)
-        self.assertIn("une fermeture recouvre cette ouverture", " ".join(self.messages_of(response)))
+        self.assertIn("une fermeture recouvre ces créneaux", " ".join(self.messages_of(response)))
 
     def test_copie_d_une_ouverture_et_d_une_fermeture(self):
         opening = self.exception(reason="Stage", priority=True, priority_reason="élèves de 3e", replace_hours=48,
@@ -885,7 +885,8 @@ class GridAttributesTests(GlisserTestCase):
     def test_liste_de_la_semaine_boutons(self):
         self.exception(series=series.new_id())
         html = self.agenda(self.prof_alice)
-        self.assertIn("Répétée chaque semaine", html)
+        # Créneaux ponctuels répétés (une fermeture répétée dirait « Répétée chaque semaine »).
+        self.assertIn("Répétés chaque semaine", html)
         self.assertIn("/gestion/agenda/deplacer/ouverture/", html)
         self.assertIn("/gestion/agenda/dupliquer/ouverture/", html)
 

@@ -37,7 +37,7 @@
       </div>
       <dl class="summary-list">
         <div><dt>Professeur</dt><dd>{{ summary.teacher_name }}</dd></div>
-        <div><dt>Durée</dt><dd>{{ summary.duration }}&nbsp;minutes</dd></div>
+        <div><dt>Durée</dt><dd>{{ slot.duration_label }}{% if slot.duration != summary.duration %} (au lieu de {{ summary.duration }}&nbsp;minutes){% endif %}</dd></div>
         <div><dt>Confirmation par e-mail à</dt><dd>{{ summary.masked_email }}</dd></div>
       </dl>
     </div>

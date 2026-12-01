@@ -277,7 +277,9 @@ def home(request, link):
 
 
 def free_slot_for(booking, starts_at, now, site_settings):
-    """Créneau libre qui commence à `starts_at`, pour CE rendez-vous (même professeur, même durée).
+    """Créneau libre qui commence à `starts_at`, pour CE rendez-vous (même professeur), tel qu'il est proposé : sa
+    durée est celle de la grille d'arrivée (version 0.7.0-rc2 : 15 minutes le matin, 1 heure l'après-midi…), et le
+    rendez-vous déplacé la prend (move_booking avec keep_duration=False).
 
     Le créneau actuel du rendez-vous n'est pas proposé : s'y « déplacer » n'aurait aucun sens.
     """
@@ -286,7 +288,6 @@ def free_slot_for(booking, starts_at, now, site_settings):
     return availability.find_slot(
         booking.teacher,
         starts_at,
-        duration=booking.duration,
         now=now,
         exclude_booking_id=booking.pk,
         settings=site_settings,
@@ -393,11 +394,11 @@ def move(request, link):
     # Sans choix : on part du jour du rendez-vous actuel (ou d'aujourd'hui s'il est passé).
     start_day = chosen_day or min(max(today, timeutils.to_local(booking.starts_at).date()), last_day)
     monday = timeutils.monday_of(start_day)
+    # Créneaux tels qu'ils sont proposés aux familles (chacun avec la durée de sa grille).
     free_by_day = availability.free_slots_by_day(
         booking.teacher,
         monday,
         monday + dt.timedelta(days=6),
-        duration=booking.duration,
         now=now,
         exclude_booking_id=booking.pk,
         settings=site_settings,
@@ -526,6 +527,7 @@ def perform_move(request, link, now):
             actor=Actor.family(),
             now=now,
             priority_answer=answer,
+            keep_duration=False,
         )
     except PriorityAnswerRequired:
         messages.error(request, PRIORITY_ANSWER_MESSAGE)
