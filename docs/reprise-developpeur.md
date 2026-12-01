@@ -232,6 +232,47 @@ endroits à la fois ».
   - Tests : `core/tests/test_decoupage_journee.py`, `administration/tests/test_availability_decoupage.py`,
     `staff/tests/test_agenda_decoupage.py`.
 
+### Durées différentes selon les heures, page « Disponibilités » (version 0.7.0-rc2)
+
+Demande du propriétaire : rendez-vous de 30 minutes en général, mais « tous les mardis de 9h à 12h des créneaux de
+15 min puis de 14h à 16h des créneaux d'une heure ».
+
+- **Données** (migration `core.0026_durees_par_plage`, réversible : le retour arrière retire les colonnes, tout reprend
+  la durée du professeur) : `WeeklyAvailability.duration` et `AvailabilityException.duration` (vide = durée habituelle,
+  `Teacher.default_duration` ; contrainte de base 5 à 240) ; `slot_minutes(teacher)` donne la durée réelle.
+- **Découpage** (`core/services/availability.py`) : `_day_parts` (plages du jour avec leur durée), `_resolve_parts`
+  (données anciennes où deux durées se chevauchent : la plage qui commence la première garde ses heures, l'autre
+  commence à sa fin ; à début égal, l'horaire habituel l'emporte), `day_blocks` (fusion seulement si même durée ET
+  chevauchement ou contact), puis une grille par bloc, à sa durée. `free_slots_by_day(duration=…)` impose une durée à
+  tous les blocs (glisser-déposer d'un rendez-vous, demande prioritaire) ; sans elle, chaque bloc prend la sienne.
+  `blocks_by_day` / `block_at` : blocs d'un jour (agenda : durée de la plage de l'heure cliquée, `agenda_edit`).
+  `opening_hours_by_day` fusionne toutes les heures, quelle que soit la durée. Textes : `duration_text`,
+  `of_duration`, `short_duration_text` ; `Slot.duration_label`, `short_duration_label`.
+- **Contrôles** : `opening_duration_clash` (formulaire des créneaux ponctuels, `OpeningForm._check_duration` : rien
+  n'est enregistré, la durée en place est proposée, champs réécrits), puis `opening_misalignment(duration=…)` avec les
+  seules plages de même durée ; `staff.agenda_moves.opening_grid_error` fait de même. Horaires habituels entre eux : le
+  formulaire refuse déjà tout chevauchement. `duration_conflicts` (page, après un changement d'horaire ou de durée
+  habituelle : `warn_shifted_openings`) signale les données en conflit, avec quoi faire.
+- **Rendez-vous** : un rendez-vous dure la durée de son créneau (`create_booking`). `move_booking(keep_duration=False)`
+  : choix dans la liste des créneaux (lien personnel, page « Déplacer » d'un agent), le créneau d'arrivée tel qu'il
+  est proposé ; par défaut (glisser-déposer, `agenda_moves`) la durée est gardée comme avant. Familles :
+  `priority.slot_groups` donne `durations_label` / `mixed_durations` (pastille, phrase et durée sur chaque bouton de
+  `public/_slot_list.html`) ; agents : `SlotPicker.durations_label` / `mixed_durations` (`staff/_slot_radios.html`).
+- **Page Disponibilités** (`administration/views_availability.py`, gabarit `availability_page.html`) : rangée de
+  boutons (`add_links`), sections `#duree` (« 30 minutes · Changer », `details` ouvert par `?changer=duree` ou une
+  erreur), `#horaires-habituels` (et `#horaires-<jour>` par jour), `#creneaux-ponctuels`, `#creneaux-prioritaires`,
+  `#fermetures` (« Rouvrir » = `closure_delete`), `#apercu` (replié). Formulaires : `SlotDurationFieldsMixin`
+  (`duration_choice` « habituelle » / « autre », absent = habituelle ; `duration`). Horaires habituels : retour à
+  l'agenda par `next` (`agenda_return`).
+- **« Pour quel professeur ? »** (`administration:availability_open_add_choose`, adresse inchangée) : paramètre
+  `cible` (`CHOOSE_TARGETS` : `ajouter-creneaux-ponctuels`, `ajouter-creneaux-prioritaires`,
+  `ajouter-horaires-habituels`, `fermer-une-periode`, et les sections `horaires-habituels`, `creneaux-ponctuels`,
+  `creneaux-prioritaires`, `fermetures`, `duree`) ; sans `cible`, comme avant (`prioritaire=1`).
+- **Démonstration** : `seed_demo` crée « Inès Lambert » avec l'exemple du propriétaire.
+- **Tests** : `core/tests/test_durees_par_plage.py`, `administration/tests/test_availability_durees.py`,
+  `public/tests/test_durees_familles.py`, `personal/tests/test_durees_deplacement.py`,
+  `staff/tests/test_durees_agents.py`, `reports/tests/test_remplissage_durees.py`.
+
 ### Créneaux prioritaires (version 0.5.0)
 
 - **Données** (migration `core.0019_creneaux_prioritaires`, réversible) : `AvailabilityException.priority`,

@@ -951,20 +951,6 @@ def bookings_under_rule(rule, now):
     return count
 
 
-def confirmation_page(request, teacher, title, lead, points, submit_label, cancel_url):
-    """Page « Êtes-vous sûr ? » : un formulaire POST (avec jeton CSRF) et un lien pour renoncer."""
-    return page(
-        request,
-        "administration/availability_delete.html",
-        title,
-        teacher=teacher,
-        lead=lead,
-        points=points,
-        submit_label=submit_label,
-        cancel_url=cancel_url,
-    )
-
-
 @require_http_methods(ALLOWED_METHODS)
 @guarded
 def weekly_delete(request, pk):
