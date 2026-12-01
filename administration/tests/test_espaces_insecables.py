@@ -3,8 +3,9 @@ guillemets « », comme partout ailleurs dans l'application (docs/reprise-develo
 
 Avec une espace ordinaire, sur une tablette en portrait, le « : » ou le « ? » peut se retrouver seul en début de
 ligne. Textes vérifiés : libellé « Créneaux prioritaires : délai de remplacement proposé (heures) » (Réglages →
-Réservation et rappels), aides « En savoir plus » du sujet « Lien avec Outlook », règle de remplacement des
-créneaux prioritaires, messages des adresses bloquées, question posée avant de quitter une page de réglages.
+Réservation et rappels), messages qui disent que le lien avec Outlook n'existe plus (il avait des aides « En savoir
+plus » vérifiées ici), règle de remplacement des créneaux prioritaires, messages des adresses bloquées, question posée
+avant de quitter une page de réglages.
 """
 
 import pathlib
@@ -33,12 +34,17 @@ class TextesDesReglagesTests(FrenchPunctuationMixin, SimpleTestCase):
         label = str(SiteSettingsForm(subject="reservation").fields["priority_replace_hours"].label)
         self.assertEqual(label, f"Créneaux prioritaires{NBSP}: délai de remplacement proposé (heures)")
 
-    def test_aides_du_lien_avec_outlook(self):
-        form = SiteSettingsForm(subject="outlook")
-        for name in ("outlook_feed_enabled", "outlook_invitations_enabled", "outlook_student_names"):
-            with self.subTest(name=name):
-                self.assertFrenchPunctuation(str(form.fields[name].more_help))
-        self.assertIn(f"«{NBSP}Ajouter un calendrier{NBSP}»", form.fields["outlook_feed_enabled"].more_help)
+    def test_messages_du_lien_avec_outlook_retire(self):
+        from administration.views_settings import RETIRED_SUBJECTS
+        from administration.views_teachers import OUTLOOK_RETIRED
+        from core.views_outlook import NOT_FOUND_TEXT
+        from notifications.services import OUTLOOK_ONLY_REASON
+        from staff.outlook import RETIRED
+
+        for text in (RETIRED_SUBJECTS["outlook"], OUTLOOK_RETIRED, NOT_FOUND_TEXT, OUTLOOK_ONLY_REASON, RETIRED):
+            with self.subTest(text=text):
+                self.assertFrenchPunctuation(text)
+        self.assertIn(f"n'existe plus{NBSP}:", OUTLOOK_RETIRED)
 
     def test_regle_de_remplacement_des_creneaux_prioritaires(self):
         for hours in (None, 48):

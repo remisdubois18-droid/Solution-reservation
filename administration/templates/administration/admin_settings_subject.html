@@ -37,9 +37,6 @@ les liens restent des liens). data-unsaved : la page revient avec des erreurs, l
         <p>Si vous voulez qu'ils ne partent que vers la messagerie de la collectivité, indiquez son domaine dans le champ ci-dessus. La règle vaut dès l'envoi suivant, pour les adresses déjà enregistrées comme pour les nouvelles&nbsp;: aucune adresse n'est modifiée, mais celles qui sont hors de ces domaines ne reçoivent plus rien.</p>
       </div>
     {% endif %}
-    {% if subject.key == "outlook" %}
-      <p class="form-note">Les adresses d'abonnement se créent depuis la fiche de chaque professeur (page Professeurs), ou par le professeur lui-même («&nbsp;Mon compte&nbsp;», «&nbsp;Lien avec Outlook&nbsp;»). <a href="{% url 'staff:outlook_help' %}">Aide Outlook pas à pas</a>.</p>
-    {% endif %}
     <div class="button-row form-actions">
       <button class="button" type="submit">{% icon "check" %} Enregistrer</button>
       <a class="button secondary" href="{{ back_url }}" data-leave-guard>Annuler</a>

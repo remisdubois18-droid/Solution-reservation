@@ -73,6 +73,24 @@ class DevelopmentTests(TestCase):
         blocks = availability.blocks_by_day(teacher, day, day)[day]
         self.assertEqual([block.minutes for block in blocks], [15, 60])
 
+    def test_adresses_de_notification_sans_accent(self):
+        """Un vrai serveur d'e-mails refuse un accent avant l'arobase : « Inès Lambert » reçoit sur ines@demo.invalid."""
+        from core.models import SiteSettings, Teacher
+
+        run()
+        addresses = dict(Teacher.objects.values_list("display_name", "notification_email"))
+        self.assertEqual(addresses["Inès Lambert"], "ines@demo.invalid")
+        for name, address in addresses.items():
+            with self.subTest(name=name):
+                self.assertTrue(address.isascii(), address)
+                self.assertTrue(address.endswith("@demo.invalid"), address)
+        # La démonstration ne règle rien de l'ancien lien avec Outlook (retiré).
+        site = SiteSettings.load()
+        self.assertEqual(
+            (site.outlook_feed_enabled, site.outlook_invitations_enabled, site.outlook_student_names),
+            (False, False, False),
+        )
+
     @override_settings(RESCO_ENV="production")
     def test_interdite_en_production(self):
         with self.assertRaisesMessage(CommandError, "interdite en production"):

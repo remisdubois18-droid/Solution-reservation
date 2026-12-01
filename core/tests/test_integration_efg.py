@@ -164,8 +164,9 @@ class ReglagesDesTroisChantiersTests(TestCase):
 
     def test_chaque_champ_dans_un_seul_groupe_de_la_page(self):
         # Une page par sujet depuis la version 0.7.0-rc2 (l'ancienne section « Sécurité de l'espace agents » est le
-        # sujet « Sécurité des connexions ») ; comme administration/tests/test_admin_settings.py.
-        self.assertEqual(len(SETTINGS_SUBJECTS), 8)
+        # sujet « Sécurité des connexions ») ; comme administration/tests/test_admin_settings.py. Sept sujets depuis le
+        # retrait du lien avec Outlook (même version).
+        self.assertEqual(len(SETTINGS_SUBJECTS), 7)
         names = [name for subject in SETTINGS_SUBJECTS for name in subject.fields]
         self.assertEqual(sorted(names), sorted(SiteSettingsForm.Meta.fields))
         self.assertEqual(len(names), len(set(names)))

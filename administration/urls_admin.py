@@ -40,10 +40,10 @@ urlpatterns = [
     path("professeurs/<int:pk>/activation", views.teacher_toggle, name="teacher_toggle"),
     path("professeurs/<int:pk>/ordre", views.teacher_move, name="teacher_move"),
     path("professeurs/<int:pk>/supprimer", views.teacher_delete, name="teacher_delete"),
-    # Lien avec Outlook : adresse d'abonnement d'agenda du professeur (core/services/outlook.py)
+    # Anciennes adresses du lien avec Outlook (retiré) : retour à la fiche du professeur, sans rien écrire.
     path("professeurs/<int:pk>/outlook", views.teacher_outlook, name="teacher_outlook"),
-    path("professeurs/<int:pk>/outlook/changer", views.teacher_outlook_renew, name="teacher_outlook_renew"),
-    path("professeurs/<int:pk>/outlook/desactiver", views.teacher_outlook_revoke, name="teacher_outlook_revoke"),
+    path("professeurs/<int:pk>/outlook/changer", views.teacher_outlook, name="teacher_outlook_renew"),
+    path("professeurs/<int:pk>/outlook/desactiver", views.teacher_outlook, name="teacher_outlook_revoke"),
     # « Formulaire de réservation » : listes que les familles remplissent (kind = « instruments » ; « classes » :
     # ancienne liste, ses adresses ramènent à la page)
     path("listes", views.lists, name="lists"),

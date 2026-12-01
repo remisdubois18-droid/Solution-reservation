@@ -5,8 +5,9 @@ Choix du propriétaire (version 0.7.0-rc2, noms 11, 12, 14, 15 et 32) : une acti
 (« Ouvrir la fiche ») et un menu « Autres actions » (élément details, sans script) ; l'ordre se change sur sa propre
 page (« Monter » / « Descendre ») et le champ numérique « Ordre d'affichage » a quitté la fiche ; « Retirer de la
 réservation » / « Remettre dans la réservation » (bouton qui n'est pas rouge, sans confirmation : l'action se défait
-d'un clic) ; la durée d'un rendez-vous se règle dans les Disponibilités (la fiche l'affiche avec un lien « Changer ») ;
-« Couper le lien avec Outlook » et « Aide Outlook pas à pas ».
+d'un clic) ; la durée d'un rendez-vous se règle dans les Disponibilités (la fiche l'affiche avec un lien « Changer »).
+Le lien avec Outlook (noms 14, 15 et 32 : « Couper le lien avec Outlook », « Aide Outlook pas à pas ») est retiré dans
+la même version : ses anciennes adresses mènent à la fiche du professeur, sans rien écrire.
 """
 
 from urllib.parse import urlencode
@@ -50,13 +51,11 @@ from core.francais import de
 from core.models import (
     Booking,
     OutboundEmail,
-    SiteSettings,
     StaffUser,
     Teacher,
 )
 from core.services import availability as availability_service
 from core.services import mail as mail_service
-from core.services import outlook
 
 # ---------------------------------------------------------------------------
 # Professeurs
@@ -246,7 +245,6 @@ def teacher_edit(request, pk):
         + "?"
         + urlencode({"role": Role.PROFESSOR, "teacher": teacher.pk, "nom": teacher.display_name}),
         notification_block=notification_block(teacher),
-        outlook=outlook_block(teacher),
         here=reverse("administration:teacher_edit", kwargs={"pk": teacher.pk}),
         own_durations_note=own_durations_note(teacher),
         **teacher_links(teacher),
@@ -271,124 +269,21 @@ def own_durations_note(teacher):
 
 
 # ---------------------------------------------------------------------------
-# Lien avec Outlook d'un professeur (core/services/outlook.py)
+# Anciennes adresses du lien avec Outlook d'un professeur (retiré)
 # ---------------------------------------------------------------------------
 
-OUTLOOK_FEED_OFF = "L'abonnement d'agenda n'est pas activé (Réglages, «\u00a0Lien avec Outlook\u00a0»)."
-
-
-def outlook_block(teacher):
-    """Ce que la fiche montre du lien avec Outlook de ce professeur (None si le lien n'est pas activé).
-
-    L'administrateur voit l'adresse d'abonnement (il peut la transmettre au professeur), la crée, la change ou coupe
-    le lien (« Couper le lien avec Outlook » : l'adresse cesse de fonctionner). Les invitations n'ont rien à régler
-    ici : elles suivent les notifications du professeur.
-    """
-    site = SiteSettings.load()
-    if not outlook.any_enabled(site):
-        return None
-    feed = outlook.feed_of(teacher)
-    return {
-        "feed_enabled": outlook.feed_enabled(site),
-        "invitations_enabled": outlook.invitations_enabled(site),
-        "feed": feed,
-        "feed_url": outlook.feed_url(feed) if feed is not None else "",
-        "receives_invitations": teacher.notify_each_event and bool(mail_service.teacher_address(teacher, site)),
-    }
+OUTLOOK_RETIRED = "Le lien avec Outlook n'existe plus\u00a0: il n'y a rien à régler pour ce professeur."
 
 
 @administrator_required
-@require_POST
+@require_http_methods(["GET", "HEAD", "POST"])
 def teacher_outlook(request, pk):
-    """Créer l'adresse d'abonnement d'un professeur (« creer »), ou choisir d'y ajouter ses créneaux personnels."""
+    """Anciennes adresses « Créer son adresse d'abonnement », « Changer l'adresse » et « Couper le lien avec
+    Outlook » de la fiche : retour à la fiche avec un message. Rien n'est écrit, même en POST (formulaire resté ouvert
+    pendant la mise à jour) : aucune adresse d'abonnement créée, changée ou supprimée, rien au journal."""
     teacher = get_object_or_404(Teacher, pk=pk)
-    back = reverse("administration:teacher_edit", kwargs={"pk": pk}) + "#lien-outlook"
-    feed = outlook.feed_of(teacher)
-    if request.POST.get("action") == "personnels":
-        include = request.POST.get("include_personal") == "on"
-        if feed is None:
-            messages.error(request, "Créez d'abord l'adresse d'abonnement.")
-        elif feed.include_personal != include:
-            feed.include_personal = include
-            feed.save(update_fields=["include_personal"])
-            log(request, "outlook_feed_updated", teacher=teacher.pk, include_personal=include)
-            messages.success(request, "Le contenu de l'abonnement est enregistré.")
-        else:
-            messages.info(request, "Aucune modification à enregistrer.")
-        return redirect(back)
-    if not outlook.feed_enabled():
-        messages.error(request, OUTLOOK_FEED_OFF)
-    elif feed is not None:
-        messages.info(request, "Ce professeur a déjà une adresse d'abonnement.")
-    else:
-        outlook.issue_feed(teacher)
-        log(request, "outlook_feed_created", teacher=teacher.pk)
-        messages.success(request, f"L'adresse d'abonnement {de(teacher.display_name)} est prête.")
-    return redirect(back)
-
-
-@administrator_required
-@require_http_methods(["GET", "POST"])
-def teacher_outlook_renew(request, pk):
-    return teacher_outlook_confirmed(request, pk, renew=True)
-
-
-@administrator_required
-@require_http_methods(["GET", "POST"])
-def teacher_outlook_revoke(request, pk):
-    return teacher_outlook_confirmed(request, pk, renew=False)
-
-
-def teacher_outlook_confirmed(request, pk, renew):
-    """Changer (nouvelle adresse) ou couper le lien avec Outlook (l'adresse d'abonnement ne fonctionne plus) :
-    confirmation (GET), puis action (POST). L'adresse n'est jamais écrite au journal."""
-    teacher = get_object_or_404(Teacher, pk=pk)
-    back = reverse("administration:teacher_edit", kwargs={"pk": pk}) + "#lien-outlook"
-    if request.method == "POST":
-        if outlook.feed_of(teacher) is None:
-            # Lien coupé entre-temps (par le professeur ou un autre administrateur) : rien à changer.
-            messages.info(request, "Ce professeur n'a pas d'adresse d'abonnement.")
-            return redirect(back)
-        if renew:
-            if not outlook.feed_enabled():
-                messages.error(request, OUTLOOK_FEED_OFF)
-                return redirect(back)
-            outlook.issue_feed(teacher)
-            log(request, "outlook_feed_renewed", teacher=teacher.pk)
-            messages.success(
-                request,
-                "La nouvelle adresse est prête. Transmettez-la au professeur : il remplace l'ancien calendrier dans "
-                "Outlook.",
-            )
-        else:
-            outlook.revoke_feed(teacher)
-            log(request, "outlook_feed_revoked", teacher=teacher.pk)
-            messages.success(
-                request,
-                f"Le lien avec Outlook {de(teacher.display_name)} est coupé\u00a0: son adresse d'abonnement ne "
-                "fonctionne plus.",
-            )
-        return redirect(back)
-    if renew:
-        return confirmation_page(
-            request,
-            f"Changer l'adresse d'abonnement {de(teacher.display_name)}\u00a0?",
-            "L'adresse actuelle cessera aussitôt de fonctionner : le calendrier déjà ajouté dans Outlook ne se mettra "
-            "plus à jour. Le professeur devra ajouter la nouvelle adresse.",
-            "Changer l'adresse",
-            back,
-            section="teachers",
-        )
-    return confirmation_page(
-        request,
-        f"Couper le lien avec Outlook {de(teacher.display_name)}\u00a0?",
-        "L'adresse d'abonnement cessera aussitôt de fonctionner\u00a0: le calendrier ajouté dans Outlook ne se mettra "
-        "plus à jour. Une nouvelle adresse pourra être créée plus tard.",
-        "Couper le lien avec Outlook",
-        back,
-        danger=True,
-        section="teachers",
-    )
+    messages.info(request, OUTLOOK_RETIRED)
+    return redirect("administration:teacher_edit", pk=teacher.pk)
 
 
 def notification_block(teacher):

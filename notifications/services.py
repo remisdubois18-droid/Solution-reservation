@@ -56,7 +56,7 @@ from core.models import (
     UsedChallenge,
 )
 from core.security import log_event
-from core.services import blocklist, mail, outlook, priority, tokens
+from core.services import blocklist, mail, priority, tokens
 from core.services.booking import (
     Actor,
     cancel_before_erasure,
@@ -188,6 +188,14 @@ def reminder_key(booking):
     return f"reminder:{booking.pk}:{start}:{address}"
 
 
+# E-mail court mis en file avant la version 0.7.0-rc2 pour le seul lien avec Outlook (professeur auteur de l'action :
+# il ne portait que l'invitation d'agenda jointe). Le lien est retiré : un tel message encore en file ne part pas.
+OUTLOOK_ONLY_SUBJECT = "Pour votre agenda Outlook"
+OUTLOOK_ONLY_REASON = (
+    "Message qui servait seulement à mettre à jour un agenda Outlook\u00a0: non envoyé, ce lien n'existe plus."
+)
+
+
 def skip_reason(email, now):
     """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir.
 
@@ -204,6 +212,8 @@ def skip_reason(email, now):
         reason = teacher_recipient_reason(email)
         if reason:
             return reason
+    if email.kind == mail.TEACHER_EVENT_KIND and email.calendar_text and email.subject.startswith(OUTLOOK_ONLY_SUBJECT):
+        return OUTLOOK_ONLY_REASON
     if email.kind == "family_confirm_request":
         # Demande de confirmation par e-mail : inutile si la réservation n'attend plus (confirmée, annulée,
         # expirée) ou si son échéance est passée (le minuteur l'annule à la minute). Une demande prioritaire à
@@ -490,19 +500,20 @@ def _send_batch(emails, report, now):
 
 
 def _message_of(email, smtp):
-    """Message à envoyer : texte seul, ou texte et invitation d'agenda (lien avec Outlook, core/services/outlook.py)."""
-    options = {
-        "subject": email.subject,
-        "body": email.body_text,
-        "from_email": settings.DEFAULT_FROM_EMAIL,
-        "to": [email.to_address],
+    """Message à envoyer : texte seul.
+
+    Aucune invitation d'agenda n'est jointe, même si `calendar_text` en contient une (message mis en file avant la
+    version 0.7.0-rc2, qui a retiré le lien avec Outlook) : elle est effacée avec le texte à l'envoi.
+    """
+    return EmailMessage(
+        subject=email.subject,
+        body=email.body_text,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[email.to_address],
         # Indique aux robots de réponse automatique (absence du bureau…) de ne pas répondre.
-        "headers": {"Auto-Submitted": "auto-generated"},
-        "connection": smtp,
-    }
-    if email.calendar_text:
-        return outlook.InvitationEmail(calendar_text=email.calendar_text, **options)
-    return EmailMessage(**options)
+        headers={"Auto-Submitted": "auto-generated"},
+        connection=smtp,
+    )
 
 
 def _close_quietly(smtp):

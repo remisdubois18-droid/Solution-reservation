@@ -30,6 +30,7 @@ compris), dans tous les environnements : c'est le dernier geste après des essai
 import base64
 import datetime as dt
 import secrets
+import unicodedata
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -62,6 +63,15 @@ FIXED_CREDENTIALS_ENVS = {"dev", "test"}
 # d'une vraie famille.
 DEMO_EMAIL_SUFFIX = ".invalid"
 DEMO_ACCOUNT_DOMAIN = "@demo.invalid"
+
+
+def demo_address(name):
+    """Adresse de notification fictive d'un professeur : prénom sans accent (« Inès Lambert » : ines@demo.invalid).
+
+    Un vrai serveur d'e-mails refuse un accent avant l'arobase : la démonstration ne doit pas en montrer."""
+    first = unicodedata.normalize("NFKD", name.split()[0].lower()).encode("ascii", "ignore").decode("ascii")
+    return f"{first}{DEMO_ACCOUNT_DOMAIN}"
+
 
 # Horaires habituels : (jour, début, fin), ou (jour, début, fin, durée d'un rendez-vous en minutes) quand ils ont leur
 # propre durée (sinon, celle du professeur).
@@ -139,7 +149,7 @@ class Command(BaseCommand):
                     "default_duration": duration,
                     "color": color,
                     "position": position,
-                    "notification_email": f"{name.split()[0].lower()}@demo.invalid",
+                    "notification_email": demo_address(name),
                 },
             )
             teachers[name] = teacher

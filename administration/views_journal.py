@@ -199,7 +199,8 @@ EVENT_LABELS = {
     # Suppression définitive d'un compte désactivé (administration, views_accounts_delete.user_delete).
     "admin_account_deleted": "Compte supprimé",
     "mfa_phone_changed": "Téléphone de double authentification changé par l'agent",
-    # Lien avec Outlook (core/services/outlook.py, staff/outlook.py, fiche du professeur) : jamais l'adresse elle-même.
+    # Ancien lien avec Outlook (retiré en version 0.7.0-rc2 : plus aucun nouvel événement de ces types). Libellés
+    # gardés pour que les anciens événements restent lisibles. Jamais l'adresse elle-même.
     "outlook_feed_created": "Adresse d'abonnement d'agenda créée",
     "outlook_feed_renewed": "Adresse d'abonnement d'agenda changée (l'ancienne ne fonctionne plus)",
     "outlook_feed_revoked": "Lien avec Outlook coupé (l'adresse d'abonnement ne fonctionne plus)",
@@ -347,7 +348,7 @@ DETAIL_LABELS = {
     "method": "Méthode",
     "context": "Page",
     "idle_minutes": "Délai d'inactivité (minutes)",
-    # Lien avec Outlook : créneaux personnels compris dans l'abonnement d'agenda.
+    # Ancien lien avec Outlook (retiré) : créneaux personnels compris dans l'abonnement d'agenda.
     "include_personal": "Créneaux personnels compris",
     "recovery_codes_deleted": "Codes de secours supprimés",
     "accounts": "Comptes",
@@ -519,7 +520,7 @@ DETAIL_VALUE_LABELS = {
         "reservation": "réservation",
         "nouvel_envoi": "nouvel envoi de la demande de confirmation",
         "correction_adresse": "correction de l'adresse e-mail",
-        # Abonnement d'agenda pour Outlook (core/views_outlook.py) : limite par adresse IP, ou par adresse d'abonnement.
+        # Ancien abonnement d'agenda pour Outlook (retiré) : limite par adresse IP, ou par adresse d'abonnement.
         "ip": "lectures depuis une même adresse IP",
         "abonnement": "lectures d'une même adresse d'abonnement",
     },
@@ -604,7 +605,7 @@ FIELD_LABELS = {
     "auth_source": "Mode de connexion",
     "external_id": "Identifiant dans l'annuaire",
     "priority_replace_hours": "Délai de remplacement proposé (heures)",
-    # Lien avec Outlook (version 0.6.0)
+    # Ancien lien avec Outlook (versions 0.6.0 à 0.7.0-rc1, retiré) : réglages des anciens événements du journal.
     "outlook_feed_enabled": "Abonnement d'agenda pour Outlook",
     "outlook_invitations_enabled": "Invitations jointes aux e-mails des professeurs",
     "outlook_student_names": "Nom de l'élève dans Outlook",

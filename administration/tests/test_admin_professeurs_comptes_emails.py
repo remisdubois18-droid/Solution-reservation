@@ -4,7 +4,8 @@
   restent des formulaires POST avec jeton CSRF (ou des liens vers leur page de confirmation).
 - Professeurs : « Retirer de la réservation » / « Remettre dans la réservation » (bouton non rouge, sans confirmation,
   double clic sans effet) ; page « Changer l'ordre » ; fiche avec « Disponibilités » en tête et la durée affichée avec un
-  lien « Changer » ; « Couper le lien avec Outlook » ; « Aide Outlook pas à pas ».
+  lien « Changer ». Le lien avec Outlook (« Couper le lien avec Outlook », « Aide Outlook pas à pas ») est retiré :
+  administration/tests/test_retrait_outlook.py.
 - Comptes : fiche dans l'ordre État → Que faire pour ce compte ? → Identité et droits → Supprimer ; noms retenus ;
   preuve récente, interdiction d'agir sur son propre compte et limite d'envois inchangées.
 - Journal de sécurité lisible avec les mêmes noms.
@@ -16,14 +17,12 @@ import re
 from unittest import mock
 
 from django.test import Client
-from django.urls import reverse
 
 from accounts import recent_proof, totp
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
 from core import timeutils
 from core.francais import de
-from core.models import AvailabilityException, SecurityEvent, SiteSettings, StaffUser, Teacher, WeeklyAvailability
-from core.services import outlook
+from core.models import AvailabilityException, SecurityEvent, StaffUser, Teacher, WeeklyAvailability
 from core.tests.factories import make_user
 
 Role = StaffUser.Role
@@ -302,36 +301,6 @@ class TeacherSheetTests(AdminTestCase):
         self.assertNotIn("teacher-head", page)
 
 
-class TeacherOutlookTests(AdminTestCase):
-    def setUp(self):
-        super().setUp()
-        site = SiteSettings.load()
-        site.outlook_feed_enabled = True
-        site.save()
-        outlook.issue_feed(self.teacher)
-
-    def test_couper_le_lien_avec_outlook(self):
-        page = text(self.client.get(url("teacher_edit", pk=self.teacher.pk)))
-        self.assertIn(f'href="{url("teacher_outlook_revoke", pk=self.teacher.pk)}">Couper le lien avec Outlook…', page)
-        self.assertIn(f'<a href="{reverse("staff:outlook_help")}">Aide Outlook pas à pas</a>', page)
-        self.assertNotIn("Désactiver l'adresse", page)
-        confirm = self.client.get(url("teacher_outlook_revoke", pk=self.teacher.pk))
-        self.assertIn(f"Couper le lien avec Outlook d'Alice Martin{NBSP}?", text(confirm))
-        self.assertContains(confirm, '<button class="button danger" type="submit">Couper le lien avec Outlook</button>')
-        self.assertContains(confirm, 'aria-current="page">Professeurs')
-        self.assertIsNotNone(outlook.feed_of(self.teacher))  # GET : rien n'est fait
-        response = self.client.post(url("teacher_outlook_revoke", pk=self.teacher.pk))
-        self.assertIsNone(outlook.feed_of(self.teacher))
-        self.assertIn(
-            f"Le lien avec Outlook d'Alice Martin est coupé{NBSP}: son adresse d'abonnement ne fonctionne plus.",
-            messages_of(response),
-        )
-        event = SecurityEvent.objects.get(kind="outlook_feed_revoked")
-        self.assertEqual(set(event.detail), {"teacher"})  # jamais l'adresse
-        journal = text(self.client.get(url("security")))
-        self.assertIn("Lien avec Outlook coupé", journal)
-
-
 class AccountListTests(AdminTestCase):
     def row(self, account, page=None):
         page = page or self.client.get(url("users")).content.decode()
@@ -512,12 +481,3 @@ class JournalNamesTests(AdminTestCase):
         self.assertIn("Aucune coordonnée → Toutes les coordonnées", journal)
         for old in ("Professeur activé ou désactivé", "Accès aux coordonnées", "de son périmètre"):
             self.assertNotIn(old, journal)
-
-
-class StaffOutlookNamesTests(AdminTestCase):
-    def test_aide_outlook_pas_a_pas(self):
-        response = self.client.get(reverse("staff:outlook_help"))
-        self.assertContains(response, "<title>Aide Outlook pas à pas", html=False)
-        self.assertContains(response, "<h1>Aide Outlook pas à pas</h1>", html=False)
-        self.assertNotContains(response, "Désactiver l&#x27;adresse")
-        self.assertContains(response, "Couper le lien avec Outlook")

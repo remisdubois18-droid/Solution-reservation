@@ -1671,26 +1671,3 @@ a.agenda-event.agenda-free-slot:hover {
 .repeat-fields {
   margin-top:12px;
 }
-
-/* --- Lien avec Outlook : adresse d'abonnement à copier, aide pas à pas ------------------------ */
-.outlook-address {
-  width:100%;
-  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-  font-size:.875rem;
-}
-.copy-status {
-  color:var(--green);
-  font-size:.875rem;
-  font-weight:600;
-}
-.outlook-form {
-  margin:16px 0;
-}
-.outlook-steps {
-  margin:0 0 .9375rem;
-  padding-left:22px;
-  line-height:1.7;
-}
-.outlook-steps li {
-  margin-bottom:6px;
-}

@@ -109,6 +109,13 @@ def _subject_page(request, subject):
     )
 
 
+# Sujet retiré des Réglages (son adresse reste valable pour les favoris) : retour à la liste des sujets, sans rien
+# enregistrer, même en POST (page restée ouverte pendant la mise à jour).
+RETIRED_SUBJECTS = {
+    "outlook": "Le lien avec Outlook n'existe plus\u00a0: il n'y a rien à régler.",
+}
+
+
 def _subject(key, space):
     subject = SUBJECTS_BY_KEY.get(key)
     if subject is None or subject.space != space or subject.key == "integration":
@@ -119,8 +126,11 @@ def _subject(key, space):
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def settings_subject(request, subject):
-    """Un sujet de l'onglet « Réglages » : Réservation et rappels, Établissement et contact, Lien avec Outlook,
-    Déclaration d'accessibilité."""
+    """Un sujet de l'onglet « Réglages » : Réservation et rappels, Établissement et contact, Déclaration
+    d'accessibilité. « Lien avec Outlook » (retiré) : retour à la liste des sujets avec un message."""
+    if subject in RETIRED_SUBJECTS:
+        messages.info(request, RETIRED_SUBJECTS[subject])
+        return redirect("administration:settings")
     return _subject_page(request, _subject(subject, SETTINGS_SPACE))
 
 
@@ -159,10 +169,6 @@ def _subject_now(key, site):
     if key == "integration":
         count = len(site.allowed_origins())
         return _plural(count, "site autorisé", "sites autorisés") if count else "Aucun site autorisé"
-    if key == "outlook":
-        feed = "activé" if site.outlook_feed_enabled else "désactivé"
-        invitations = "activées" if site.outlook_invitations_enabled else "désactivées"
-        return f"Abonnement d'agenda\u00a0: {feed} · invitations\u00a0: {invitations}"
     if key == "accessibilite":
         date = timeutils.format_day(site.accessibility_date) if site.accessibility_date else ""
         status = site.get_accessibility_status_display()

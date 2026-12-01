@@ -42,6 +42,12 @@ fichier (temporaire pour la page, définitif pour la commande) : la mémoire uti
 garde le même contenu, avec un élément par ligne au lieu d'une indentation complète. Toute la lecture se fait dans
 une même photographie de la base (snapshot) : les nombres de « counts », écrits en tête, sont ceux des listes.
 collect, build_json, build_csv_files et build_zip restent disponibles (même résultat, en mémoire).
+
+LIEN AVEC OUTLOOK RETIRÉ (version 0.7.0-rc2) : la liste « calendar_feeds » (fichier abonnements-outlook.csv, en-têtes
+seulement) est toujours vide et les réglages outlook_feed_enabled, outlook_invitations_enabled et
+outlook_student_names valent toujours false, quelle que soit la valeur gardée en base. Clés, fichier et colonnes sont
+gardés à leur place : aucun outil qui lit l'export ne casse, format_version reste 2. Les retirer sera un changement
+incompatible (format_version 3), avec la suppression des colonnes en base (docs/reprise-developpeur.md).
 """
 
 import contextlib
@@ -60,7 +66,6 @@ from core.models import (
     AvailabilityException,
     Booking,
     BookingEvent,
-    CalendarFeed,
     Instrument,
     PersonalSlot,
     SavedReport,
@@ -244,9 +249,9 @@ CATEGORY_FIELDS = [
     ("created_at", "created_at", "Créée le"),
     ("updated_at", "updated_at", "Modifiée le"),
 ]
-# Abonnements d'agenda pour Outlook (version 0.6.0) : JAMAIS le sel ni l'empreinte du jeton (ils donneraient l'adresse
-# secrète), ni la date de dernière lecture. « active » : l'adresse répond (abonnement activé dans les Paramètres et
-# professeur toujours présent) ; une adresse désactivée par le professeur n'a plus de ligne.
+# Anciens abonnements d'agenda pour Outlook (versions 0.6.0 à 0.7.0-rc1) : liste toujours vide depuis le retrait du
+# lien (voir plus haut) ; ses en-têtes CSV restent figés (reports/tests/test_export_en_tetes.py). Avant : jamais le sel
+# ni l'empreinte du jeton, ni la date de dernière lecture.
 CALENDAR_FEED_FIELDS = [
     ("id", "id", "Identifiant"),
     ("teacher_id", "teacher_id", "Professeur"),
@@ -287,11 +292,20 @@ SETTINGS_FIELDS = [
     # Créneaux prioritaires : délai de remplacement proposé par défaut.
     "priority_replace_hours",
     "updated_at",
-    # Lien avec Outlook (abonnement d'agenda, invitations, nom de l'élève).
+    # Ancien lien avec Outlook (abonnement d'agenda, invitations, nom de l'élève) : toujours false (RETIRED_SETTINGS).
     "outlook_feed_enabled",
     "outlook_invitations_enabled",
     "outlook_student_names",
 ]
+# Réglages du lien avec Outlook, retiré : valeur neutre écrite à la place de celle de la base (une base venue d'une
+# version précédente peut encore dire « activé » : le site n'en tient plus compte, l'export ne le laisse pas croire).
+RETIRED_SETTINGS = {
+    "outlook_feed_enabled": False,
+    "outlook_invitations_enabled": False,
+    "outlook_student_names": False,
+}
+# Listes gardées vides : (clé JSON) ; aucune ligne lue en base, nombre 0 dans « counts ».
+RETIRED_SECTIONS = ("calendar_feeds",)
 
 # Fichiers CSV : (nom du fichier, clé dans le JSON, intitulés). Les « settings » sont traités à part.
 CSV_FILES = [
@@ -349,8 +363,10 @@ README_TEXT = (
     "ouvertures-et-fermetures.csv, «\u00a0Catégorie\u00a0» renvoie à cette liste (vide = catégorie de base\u00a0: "
     "Rendez-vous, Personnel, Libre ou Fermé) et «\u00a0Couleur propre\u00a0» remplace celle de la catégorie pour cet "
     "élément. «\u00a0Série\u00a0» réunit les dates d'un élément répété chaque semaine.\r\n"
-    "Abonnements d'agenda pour Outlook (abonnements-outlook.csv)\u00a0: un par professeur qui en a créé un. L'adresse "
-    "secrète n'est jamais exportée\u00a0: après une reprise des données, chaque professeur en crée une nouvelle. "
+    "Abonnements d'agenda pour Outlook (abonnements-outlook.csv)\u00a0: toujours vide, le site ne propose plus ce "
+    "lien. Le fichier est gardé pour que les outils qui lisent cet export continuent de fonctionner. Pour la même "
+    "raison, outlook_feed_enabled, outlook_invitations_enabled et outlook_student_names (parametres.csv) valent "
+    "toujours «\u00a0non\u00a0».\r\n"
     "Les couleurs qu'un agent a choisies pour lui seul et les rappels de chaque agent ne sont pas exportés.\r\n"
 )
 
@@ -407,44 +423,29 @@ SECTIONS = [
     ("saved_reports", SavedReport, REPORT_FIELDS),
     ("personal_slots", PersonalSlot, PERSONAL_SLOT_FIELDS),
     ("agenda_categories", AgendaCategory, CATEGORY_FIELDS),
-    ("calendar_feeds", CalendarFeed, CALENDAR_FEED_FIELDS),
+    ("calendar_feeds", None, CALENDAR_FEED_FIELDS),
 ]
 
 
 def settings_values():
     site = SiteSettings.load()
-    return {name: getattr(site, name) for name in SETTINGS_FIELDS}
-
-
-def _feed_rows():
-    """Abonnements d'agenda, avec « active » calculé : jamais le sel ni l'empreinte du jeton. Peu de lignes (une par
-    professeur au plus)."""
-    from core.services import mail  # import tardif : core.services.mail charge les gabarits d'e-mails
-
-    enabled = SiteSettings.load().outlook_feed_enabled
-    left = {}
-    for row in _rows(CalendarFeed.objects.all(), CALENDAR_FEED_FIELDS):
-        teacher_id = row["teacher_id"]
-        if teacher_id not in left:
-            left[teacher_id] = mail.teacher_has_left(Teacher(pk=teacher_id))
-        active = enabled and not left[teacher_id]
-        yield {**row, "active": active}
+    return {name: RETIRED_SETTINGS.get(name, getattr(site, name)) for name in SETTINGS_FIELDS}
 
 
 def iter_sections():
     """(clé JSON, lignes) pour chaque liste de l'export ; les lignes sont lues par paquets, à la demande."""
     for key, model, fields in SECTIONS:
-        if key == "staff_accounts":
+        if key in RETIRED_SECTIONS:
+            yield key, iter(())
+        elif key == "staff_accounts":
             yield key, _staff_rows()
-        elif key == "calendar_feeds":
-            yield key, _feed_rows()
         else:
             yield key, _rows(model.objects.all(), fields)
 
 
 def counts_in_database():
-    """Nombre de lignes de chaque liste (une requête COUNT chacune), sans les lire."""
-    return {key: model.objects.count() for key, model, _ in SECTIONS}
+    """Nombre de lignes de chaque liste (une requête COUNT chacune), sans les lire ; 0 pour une liste retirée."""
+    return {key: 0 if key in RETIRED_SECTIONS else model.objects.count() for key, model, _ in SECTIONS}
 
 
 @contextlib.contextmanager

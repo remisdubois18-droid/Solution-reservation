@@ -600,8 +600,6 @@ def move_booking(
             # Ancien horaire, rappelé dans l'e-mail à la famille : elle sait quel horaire oublier.
             previous = mail.previous_labels(booking.starts_at, booking.ends_at, booking.teacher.display_name)
             old_teacher = booking.teacher
-            # Ancien horaire : l'annulation d'agenda jointe à l'avis de retrait (lien avec Outlook) le vise.
-            old_starts_at, old_ends_at = booking.starts_at, booking.ends_at
             if replaced is not None:
                 # Avant l'enregistrement : la contrainte booking_no_overlap refuse deux rendez-vous à la même heure.
                 _replace_locked(replaced, by_reference=booking.reference, actor=_replacing_actor(actor), now=now)
@@ -661,14 +659,7 @@ def move_booking(
             else:
                 # Vers un autre professeur (audit bugs-fonctionnels#3) : celui qui perd le rendez-vous est prévenu
                 # que son créneau est libéré ; pour celui qui le reçoit, c'est un nouveau rendez-vous.
-                mail.notify_teacher(
-                    booking,
-                    "moved_out",
-                    actor=actor.user,
-                    extra=previous,
-                    teacher=old_teacher,
-                    previous_span=(old_starts_at, old_ends_at),
-                )
+                mail.notify_teacher(booking, "moved_out", actor=actor.user, extra=previous, teacher=old_teacher)
                 mail.notify_teacher(booking, "moved_in", actor=actor.user, extra=previous)
             return booking
     except IntegrityError as exc:
@@ -845,7 +836,7 @@ def change_duration(*, booking_id, new_ends_at, expected_version, actor, notify_
     E-mails : ceux d'un déplacement. La famille reçoit l'avis de changement d'horaire (« family_moved »), sauf si
     `notify_family` est faux (case « Prévenir la famille » décochée ; un e-mail à la famille encore en file part au
     nouvel horaire à sa place, comme pour un déplacement) ; une réservation en attente reçoit sa nouvelle demande de
-    confirmation. Le professeur est prévenu comme d'habitude (invitation Outlook mise à jour selon les réglages).
+    confirmation. Le professeur est prévenu comme d'habitude.
     Les créneaux libres recouverts ne sont plus proposés aux familles : le moteur de disponibilités retire tout créneau
     qui chevauche un rendez-vous.
     """

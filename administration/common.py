@@ -49,7 +49,6 @@ SETTINGS_SECTIONS = (
     "settings-reservation",
     "settings-etablissement",
     "embed",
-    "settings-outlook",
     "settings-accessibilite",
 )
 DATA_SECTIONS = (

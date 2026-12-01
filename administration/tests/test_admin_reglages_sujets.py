@@ -34,9 +34,6 @@ CHANGED = {
     "reminder_hours": "12",
     "priority_replace_hours": "24",
     "embed_allowed_origins": "https://www.exemple.fr",
-    "outlook_feed_enabled": "on",
-    "outlook_invitations_enabled": "on",
-    "outlook_student_names": "on",
     "accessibility_status": "partial",
     "accessibility_date": "2027-02-01",
     "accessibility_results": "Taux de conformité : 80 %.",
@@ -54,14 +51,26 @@ CHANGED = {
 }
 
 
+# Anciennes cases du lien avec Outlook (retiré en version 0.7.0-rc2) : envoyées avec les autres, elles ne doivent
+# rien changer, quel que soit le sujet enregistré.
+RETIRED = {"outlook_feed_enabled": "on", "outlook_invitations_enabled": "on", "outlook_student_names": "on"}
+
+
+def retired_values(site):
+    return tuple(getattr(site, name) for name in RETIRED)
+
+
 def values(site):
     return {name: getattr(site, name) for name in SiteSettingsForm.Meta.fields}
 
 
 class SubjectsTests(AdminTestCase):
-    def test_chaque_reglage_dans_un_seul_sujet_et_les_29_reglages_couverts(self):
+    def test_chaque_reglage_dans_un_seul_sujet_et_les_26_reglages_couverts(self):
         names = [name for subject in SETTINGS_SUBJECTS for name in subject.fields]
-        self.assertEqual(len(names), 29)
+        # 29 en version 0.7.0-rc1, moins les trois cases du lien avec Outlook (retiré).
+        self.assertEqual(len(names), 26)
+        self.assertFalse(set(RETIRED) & set(names))
+        self.assertFalse(set(RETIRED) & set(SiteSettingsForm.Meta.fields))
         self.assertEqual(sorted(names), sorted(SiteSettingsForm.Meta.fields))
         self.assertEqual(sorted(CHANGED), sorted(names))
 
@@ -85,8 +94,9 @@ class SubjectsTests(AdminTestCase):
                 SiteSettings.objects.all().delete()
                 SecurityEvent.objects.all().delete()
                 before = values(SiteSettings.load())
-                response = self.client.post(subject_url(subject.fields[0]), CHANGED)
+                response = self.client.post(subject_url(subject.fields[0]), {**CHANGED, **RETIRED})
                 self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+                self.assertEqual(retired_values(SiteSettings.load()), (False, False, False))
                 after = values(SiteSettings.load())
                 changed = {name for name in after if after[name] != before[name]}
                 self.assertEqual(changed, set(subject.fields))
@@ -95,7 +105,8 @@ class SubjectsTests(AdminTestCase):
 
     def test_une_case_cochee_d_un_autre_sujet_reste_cochee(self):
         """Une case absente d'un envoi vaut « décochée » pour Django : le formulaire d'un sujet ne doit jamais
-        décocher celles des autres (confirmation par e-mail, Outlook)."""
+        décocher celles des autres (confirmation par e-mail), ni les anciennes cases du lien avec Outlook (retiré),
+        gardées en base pour un retour arrière simple et qu'aucun sujet ne contient plus."""
         SiteSettings.objects.filter(pk=SiteSettings.load().pk).update(
             require_email_confirmation=True, outlook_feed_enabled=True, outlook_student_names=True
         )
@@ -106,9 +117,14 @@ class SubjectsTests(AdminTestCase):
         self.assertTrue(site.outlook_feed_enabled)
         self.assertTrue(site.outlook_student_names)
         # Sur la page du sujet lui-même, la case décochée est bien enregistrée décochée.
-        self.client.post(subject_url("outlook_feed_enabled"), {"outlook_student_names": "on"})
+        data = settings_data(
+            confirmation_minutes=str(site.confirmation_minutes), priority_replace_hours=str(site.priority_replace_hours)
+        )
+        response = self.client.post(subject_url("require_email_confirmation"), data)
+        self.assertEqual(response.status_code, 302)
         site = SiteSettings.load()
-        self.assertEqual((site.outlook_feed_enabled, site.outlook_student_names), (False, True))
+        self.assertFalse(site.require_email_confirmation)
+        self.assertEqual((site.outlook_feed_enabled, site.outlook_student_names), (True, True))
 
     def test_seules_les_colonnes_du_sujet_sont_ecrites(self):
         """update_fields : un autre administrateur qui enregistre un autre sujet au même moment n'est pas écrasé."""
@@ -280,5 +296,5 @@ class IntegrationPageTests(AdminTestCase):
         self.assertEqual(response.status_code, 302)
         site = SiteSettings.load()
         self.assertEqual(site.embed_allowed_origins, "https://www.exemple.fr")
-        self.assertEqual((site.booking_horizon_days, site.outlook_feed_enabled), (180, False))
+        self.assertEqual((site.booking_horizon_days, site.require_email_confirmation), (180, False))
         self.assertEqual(SUBJECTS_BY_KEY["integration"].fields, ("embed_allowed_origins",))

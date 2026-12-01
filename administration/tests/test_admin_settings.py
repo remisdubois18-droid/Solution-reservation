@@ -102,16 +102,17 @@ class SettingsPageTests(AdminTestCase):
             ("Réservation et rappels", url("settings_subject", subject="reservation")),
             ("Établissement et contact", url("settings_subject", subject="etablissement")),
             ("Intégration", url("embed")),
-            ("Lien avec Outlook", url("settings_subject", subject="outlook")),
             ("Déclaration d&#x27;accessibilité", url("settings_subject", subject="accessibilite")),
         ):
             self.assertContains(response, f'<a href="{address}">{title}</a>', html=True)
-        # Les trois sujets rangés dans « Données et sécurité » n'y sont pas.
+        # Les trois sujets rangés dans « Données et sécurité » n'y sont pas, ni le lien avec Outlook (retiré).
         self.assertNotContains(response, url("data_settings", subject="conservation"))
+        self.assertNotContains(response, url("settings_subject", subject="outlook"))
+        self.assertNotContains(response, "Outlook")
         self.assertNotIn("form", response.context)  # aucune saisie sur cette page
         page = self.client.get(url("settings_subject", subject="reservation"))
         self.assertContains(page, "0 signifie sans limite")
-        self.assertEqual(len(SETTINGS_SUBJECTS), 8)  # 0.6.0 : « Lien avec Outlook »
+        self.assertEqual(len(SETTINGS_SUBJECTS), 7)  # 0.7.0-rc2 : « Lien avec Outlook » retiré
 
     def test_enregistrement_et_journal(self):
         data = settings_data(booking_horizon_days="120", reminder_hours="0", contact_phone="04.70.00.00.01")

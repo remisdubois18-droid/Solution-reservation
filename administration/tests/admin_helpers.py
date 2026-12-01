@@ -32,7 +32,6 @@ PAGE_ROUTES = [
     # Une page par sujet des réglages (version 0.7.0-rc2), et « Données et sécurité ».
     ("settings_subject", {"subject": "reservation"}),
     ("settings_subject", {"subject": "etablissement"}),
-    ("settings_subject", {"subject": "outlook"}),
     ("settings_subject", {"subject": "accessibilite"}),
     ("embed", {}),
     ("data_security", {}),
@@ -56,7 +55,15 @@ CONFIRM_ROUTES = [
     ("blocklist_delete", {"pk": "blocked"}),
     ("mail_retry_all", {}),
     ("mail_cancel", {"pk": "mail"}),  # confirmation avant d'annuler un e-mail (audit ux-agents#4)
-    ("teacher_outlook_renew", {"pk": "teacher"}), ("teacher_outlook_revoke", {"pk": "teacher"}),  # lien avec Outlook
+]
+# Anciennes adresses du lien avec Outlook (retiré en version 0.7.0-rc2) : en GET comme en POST, l'administrateur revient
+# à la liste des réglages ou à la fiche du professeur, sans rien enregistrer ; les autres rôles sont refusés comme
+# ailleurs (administration/tests/test_retrait_outlook.py).
+RETIRED_ROUTES = [
+    ("settings_subject", {"subject": "outlook"}),
+    ("teacher_outlook", {"pk": "teacher"}),
+    ("teacher_outlook_renew", {"pk": "teacher"}),
+    ("teacher_outlook_revoke", {"pk": "teacher"}),
 ]
 # Actions qui n'acceptent que POST.
 ACTION_ROUTES = [
@@ -68,7 +75,6 @@ ACTION_ROUTES = [
     ("user_unlock", {"pk": "user"}),
     ("teacher_toggle", {"pk": "teacher"}),
     ("teacher_move", {"pk": "teacher"}),
-    ("teacher_outlook", {"pk": "teacher"}),  # lien avec Outlook : créer l'adresse, créneaux personnels
     ("list_item_toggle", {"kind": "instruments", "pk": "instrument"}),
     ("list_item_move", {"kind": "instruments", "pk": "instrument"}),
     ("mail_retry", {"pk": "mail"}),

@@ -69,7 +69,6 @@ class TabsTests(AdminTestCase):
             (url("settings_subject", subject="reservation"), "Réglages", "Réservation et rappels"),
             (url("settings_subject", subject="etablissement"), "Réglages", "Établissement et contact"),
             (url("embed"), "Réglages", "Intégration"),
-            (url("settings_subject", subject="outlook"), "Réglages", "Lien avec Outlook"),
             (url("settings_subject", subject="accessibilite"), "Réglages", "Déclaration d'accessibilité"),
             (url("data_security"), "Données et sécurité", None),
             (url("rgpd"), "Données et sécurité", "Demandes des familles"),
@@ -222,7 +221,7 @@ class TodoTests(AdminTestCase):
     def test_nombre_de_l_onglet_sur_toutes_les_pages(self):
         make_mail(OutboundEmail.Status.FAILED)
         StaffUser.objects.filter(pk=self.agent.pk).update(locked_until=timeutils.now() + dt.timedelta(minutes=5))
-        for address in (url("home"), url("users"), url("settings"), url("settings_subject", subject="outlook")):
+        for address in (url("home"), url("users"), url("settings"), url("settings_subject", subject="accessibilite")):
             with self.subTest(address=address):
                 html = self.client.get(address).content.decode()
                 self.assertIn('À traiter <span class="tab-count" aria-hidden="true">2</span>', html)

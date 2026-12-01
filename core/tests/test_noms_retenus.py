@@ -57,6 +57,9 @@ OLD_NAMES = [
     r"Non proposée? aux familles",
     r"\(inactif\)",
     r"Ordre d'affichage",
+    # Noms 14, 15 et 32 du tableau (lien avec Outlook) : la fonction est retirée en version 0.7.0-rc2, ses noms
+    # retenus n'ont plus d'objet ; ces anciens noms restent interdits (administration/tests/test_retrait_outlook.py
+    # vérifie qu'aucune page des agents ne parle plus d'Outlook).
     r"Désactiver l'adresse",
     r"Aide pas à pas pour",
     r"Comment faire dans Outlook, pas à pas",

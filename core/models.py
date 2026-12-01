@@ -866,9 +866,10 @@ class OutboundEmail(models.Model):
     to_address = models.EmailField(max_length=254)
     subject = models.CharField(max_length=250)
     body_text = models.TextField()
-    # Invitation d'agenda (texte iCalendar, core/services/outlook.py) jointe à l'e-mail d'un professeur quand le
-    # réglage « invitations » du lien avec Outlook est activé ; vide sinon. Elle cite l'horaire et parfois le nom de
-    # l'élève : effacée en même temps que le texte du message (envoi, annulation : core.services.mail.cancel).
+    # Ancienne invitation d'agenda (texte iCalendar) jointe à l'e-mail d'un professeur par le lien avec Outlook,
+    # retiré en version 0.7.0-rc2 : plus rien ne l'écrit ni ne l'envoie (toujours vide pour un nouveau message). Une
+    # valeur venue d'une version précédente est effacée avec le texte du message (envoi, annulation :
+    # core.services.mail.cancel). Colonne gardée pour un retour arrière simple ; une version suivante pourra la retirer.
     calendar_text = models.TextField(blank=True, default="", db_default="")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     attempts = models.PositiveSmallIntegerField(default=0)
@@ -1070,10 +1071,10 @@ class SiteSettings(models.Model):
     accessibility_plan_url = models.URLField(
         "adresse du plan d'action de l'année", max_length=500, blank=True, default="", db_default=""
     )
-    # Lien avec Outlook (core/services/outlook.py), dans un seul sens (Rendevo vers Outlook). Désactivé par défaut,
-    # chaque partie séparément : l'abonnement d'agenda (adresse secrète de chaque professeur ; désactivé, toutes les
-    # adresses répondent « introuvable » aussitôt, sans être effacées) et les invitations jointes aux e-mails des
-    # professeurs. Le nom de l'élève n'y figure que si l'administrateur le choisit (sinon l'instrument et l'heure).
+    # Ancien lien avec Outlook (abonnement d'agenda, invitations jointes aux e-mails des professeurs, nom de l'élève),
+    # retiré en version 0.7.0-rc2 : le code ne lit plus ces trois réglages, même s'ils valent « activé » dans une base
+    # venue d'une version précédente. Colonnes gardées pour un retour arrière simple ; une version suivante pourra les
+    # retirer (docs/reprise-developpeur.md).
     outlook_feed_enabled = models.BooleanField("abonnement d'agenda pour Outlook", default=False, db_default=False)
     outlook_invitations_enabled = models.BooleanField(
         "invitations jointes aux e-mails des professeurs", default=False, db_default=False
@@ -1480,7 +1481,12 @@ class AgendaReminderState(models.Model):
 
 
 class CalendarFeed(models.Model):
-    """Abonnement d'agenda d'un professeur pour Outlook (adresse secrète, core/services/outlook.py).
+    """Ancien abonnement d'agenda d'un professeur pour Outlook (adresse secrète), retiré en version 0.7.0-rc2.
+
+    Table gardée pour un retour arrière simple, inutilisée : plus rien ne la lit ni ne l'écrit, l'adresse
+    /calendrier/<jeton>.ics répond « introuvable » pour tout jeton (core/views_outlook.py), l'export complet donne une
+    liste vide. Une version suivante pourra la supprimer (docs/reprise-developpeur.md). Ce qui suit décrit l'usage
+    d'avant.
 
     Une seule adresse par professeur. Comme pour les liens personnels des familles, le jeton n'est pas stocké : il
     est recalculé (HMAC) depuis le sel et une clé du serveur, pour que le professeur puisse revoir son adresse ; la

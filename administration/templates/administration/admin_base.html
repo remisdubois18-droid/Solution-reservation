@@ -37,7 +37,6 @@ rapports), et sur l'entrée de la sous-navigation. Tout fonctionne sans script.
         <li><a href="{% url 'administration:settings_subject' subject='reservation' %}"{% if admin_section == 'settings-reservation' %} aria-current="page"{% endif %}>Réservation et rappels</a></li>
         <li><a href="{% url 'administration:settings_subject' subject='etablissement' %}"{% if admin_section == 'settings-etablissement' %} aria-current="page"{% endif %}>Établissement et contact</a></li>
         <li><a href="{% url 'administration:embed' %}"{% if admin_section == 'embed' %} aria-current="page"{% endif %}>Intégration</a></li>
-        <li><a href="{% url 'administration:settings_subject' subject='outlook' %}"{% if admin_section == 'settings-outlook' %} aria-current="page"{% endif %}>Lien avec Outlook</a></li>
         <li><a href="{% url 'administration:settings_subject' subject='accessibilite' %}"{% if admin_section == 'settings-accessibilite' %} aria-current="page"{% endif %}>Déclaration d'accessibilité</a></li>
       </ul>
     </nav>

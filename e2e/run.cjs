@@ -58,7 +58,6 @@ const ADMIN_PAGES = [
   ['/gestion/administration/parametres/reservation', '15h-reglages-reservation-et-rappels'],
   ['/gestion/administration/parametres/etablissement', '15i-reglages-etablissement'],
   ['/gestion/administration/integration', '15j-integration'],
-  ['/gestion/administration/parametres/outlook', '15k-lien-avec-outlook'],
   ['/gestion/administration/listes', '15l-formulaire-de-reservation'],
   ['/gestion/administration/listes/instruments/ordre', '15m-instruments-changer-l-ordre'],
   ['/gestion/administration/donnees-et-securite', '15n-donnees-et-securite'],
@@ -213,6 +212,11 @@ async function shot(page, name, full = true) {
     const old = OLD_NAMES.filter((word) => word.test(body));
     if (old.length) bad(`${path} : ancien nom affiché ${old.join(', ')}`);
   }
+  // Lien avec Outlook retiré : plus de sujet dans les Réglages ; l'ancienne adresse ramène à la liste avec un message.
+  await a.goto(BASE + '/gestion/administration/parametres'); await a.waitForLoadState('networkidle');
+  if (/Outlook/.test(await a.innerText('body'))) bad('Réglages : « Outlook » encore affiché'); else ok('Réglages : aucun sujet « Lien avec Outlook »');
+  await a.goto(BASE + '/gestion/administration/parametres/outlook'); await a.waitForLoadState('networkidle');
+  if (new URL(a.url()).pathname === '/gestion/administration/parametres' && /Le lien avec Outlook n.existe plus/.test(await a.innerText('body'))) ok('ancienne adresse du sujet Outlook → Réglages, avec un message'); else bad('ancienne adresse du sujet Outlook : ' + a.url());
   // Onglets de l'administration : sept onglets dans l'ordre, l'onglet de la page en cours marqué (aria-current).
   await a.goto(BASE + '/gestion/administration/'); await a.waitForLoadState('networkidle');
   const tabs = await a.locator('.admin-tabs a').evaluateAll((items) => items.map((e) => ({ text: e.textContent.replace(/\s+/g, ' ').trim(), current: e.getAttribute('aria-current') })));

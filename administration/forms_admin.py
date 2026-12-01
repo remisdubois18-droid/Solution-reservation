@@ -1107,18 +1107,6 @@ SETTINGS_SUBJECTS = (
         "Le code à coller dans une page du site de la ville, et les sites autorisés à afficher la réservation.",
         ["embed_allowed_origins"],
     ),
-    # Lien avec Outlook (core/services/outlook.py) : deux moyens activés séparément, désactivés par défaut.
-    SettingsSubject(
-        "outlook",
-        "reglages",
-        "Lien avec Outlook",
-        "Abonnement d'agenda, invitations jointes aux e-mails des professeurs, nom de l'élève dans Outlook.",
-        ["outlook_feed_enabled", "outlook_invitations_enabled", "outlook_student_names"],
-        lead=(
-            "Les rendez-vous de chaque professeur peuvent apparaître dans son agenda Outlook. Rien n'est envoyé "
-            "d'Outlook vers ce site\u00a0: un rendez-vous se déplace ou s'annule toujours ici."
-        ),
-    ),
     SettingsSubject(
         "accessibilite",
         "reglages",
@@ -1406,22 +1394,6 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Uniquement en https, sans chemin ni joker (*), 20\u00a0sites au plus. Un port est possible, par exemple "
             "https://www.exemple.fr:8443."
         ),
-        "outlook_feed_enabled": (
-            "Chaque professeur peut obtenir une adresse secrète à ajouter dans Outlook («\u00a0Ajouter un "
-            "calendrier\u00a0», «\u00a0À partir d'Internet\u00a0»)\u00a0: Outlook y lit ses rendez-vous de lui-même, "
-            "environ toutes les heures. Décoché, toutes ces adresses cessent aussitôt de fonctionner (elles "
-            "reprennent si vous cochez de nouveau la case)."
-        ),
-        "outlook_invitations_enabled": (
-            "Une invitation est jointe à l'e-mail que le professeur reçoit pour un nouveau rendez-vous, un "
-            "déplacement ou une annulation\u00a0: Outlook place le rendez-vous dans son agenda, le met à jour ou le "
-            "retire. Seuls les professeurs qui reçoivent un e-mail à chaque événement sont concernés."
-        ),
-        "outlook_student_names": (
-            "Décoché, Outlook affiche seulement «\u00a0Rendez-vous – instrument\u00a0» et l'heure. Coché, il "
-            "affiche aussi le prénom et le nom de l'élève. Jamais l'adresse e-mail ni le téléphone de la "
-            "famille."
-        ),
     }
 
     class Meta:
@@ -1453,9 +1425,6 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "accessibility_schema_url",
             "accessibility_plan_url",
             "priority_replace_hours",
-            "outlook_feed_enabled",
-            "outlook_invitations_enabled",
-            "outlook_student_names",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1467,9 +1436,6 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "notification_domains": "Domaines autorisés pour les adresses de notification des professeurs",
             "dpo_contact": "Contact du délégué à la protection des données",
             "accessibility_results": "Résultats de l'audit et contenus non accessibles",
-            "outlook_feed_enabled": "Abonnement d'agenda",
-            "outlook_invitations_enabled": "Invitations jointes aux e-mails des professeurs",
-            "outlook_student_names": "Nom de l'élève dans Outlook",
         }
         help_texts = {
             "organization_name": (
@@ -1496,14 +1462,6 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ),
             "accessibility_results": (
                 "Après un audit\u00a0: taux de conformité, liste des contenus non accessibles et dérogations."
-            ),
-            "outlook_feed_enabled": "Cochez pour que chaque professeur puisse voir ses rendez-vous dans Outlook.",
-            "outlook_invitations_enabled": (
-                "Cochez pour qu'Outlook ajoute, déplace ou retire le rendez-vous de lui-même à la réception de "
-                "l'e-mail du professeur."
-            ),
-            "outlook_student_names": (
-                "Cochez pour afficher aussi le prénom et le nom de l'élève (jamais son e-mail ni son téléphone)."
             ),
         }
         widgets = {

@@ -389,7 +389,6 @@ class PagesRenduesSansTraceTests(TestCase):
             "staff:agenda",
             "staff:bookings",
             "staff:my_reminders",
-            "staff:outlook_help",
             "administration:home",
             "administration:settings",
             "administration:users",
@@ -488,23 +487,16 @@ class TextesProduitsSansTraceTests(TestCase):
                 self.assertEqual(visible_traces(email.body_text), [])
         djmail.outbox.clear()
 
-    def test_abonnement_d_agenda_et_export_csv(self):
+    def test_ancienne_adresse_d_abonnement_et_export_csv(self):
         from administration.tests.admin_helpers import login
         from core.models import SiteSettings, StaffUser
-        from core.services import booking as svc
-        from core.services import outlook
-        from core.tests.factories import make_user, next_weekday
+        from core.tests.factories import make_user
 
-        site = SiteSettings.load()
-        site.outlook_feed_enabled = True
-        site.save()
-        svc.create_booking(teacher_id=self.teacher.pk, starts_at=next_weekday(1, 14), student=self.student())
-        feed = outlook.issue_feed(self.teacher)
-        response = self.client.get(outlook.feed_url(feed).replace(settings.RESCO_SITE_URL, ""))
-        self.assertEqual(response.status_code, 200)
-        text = response.content.decode()
-        self.assertIn("BEGIN:VCALENDAR", text)
-        self.assertEqual(visible_traces(text.replace("\r\n ", "")), [])
+        # Lien avec Outlook retiré : l'ancienne adresse d'abonnement répond « introuvable », en texte simple.
+        SiteSettings.objects.filter(pk=SiteSettings.load().pk).update(outlook_feed_enabled=True)
+        response = self.client.get(reverse("calendar_feed", kwargs={"token": "A" * 43}))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(visible_traces(response.content.decode()), [])
         login(self.client, make_user(StaffUser.Role.ADMIN, contacts="all"))
         from reports.standard import STANDARD_REPORTS
 
