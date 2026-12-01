@@ -141,7 +141,7 @@ class JsonTests(ExportTestCase):
         self.assertIn("rendevo-export-complet", response["Content-Disposition"])
         self.assertTrue(response["Content-Disposition"].rstrip('"').endswith(".json"))
         self.assertEqual(data["format"], "resco-export")
-        self.assertEqual(data["format_version"], 1)
+        self.assertEqual(data["format_version"], 2)  # en-têtes CSV renommés en 0.7.0 (test_export_en_tetes)
         self.assertEqual(data["timezone"], "Europe/Paris")
         self.assertTrue(data["contains_personal_data"])
         self.assertEqual(data["exported_by"], f"{self.admin.full_name} <{self.admin.email}>")
@@ -499,7 +499,9 @@ class ClasseEtInstrumentsTests(ExportTestCase):
         Instrument.objects.create(name="Piano", position=1)
         Instrument.objects.create(name="Ocarina", position=2, active=False, retired=True)
         data, _ = self.json_export()
-        self.assertEqual(data["format_version"], 1)  # format inchangé : colonne ajoutée à la fin
+        # Colonne ajoutée à la fin : la version ne change pas pour cela (elle est passée à 2 en 0.7.0, pour des
+        # en-têtes CSV renommés).
+        self.assertEqual(data["format_version"], 2)
         self.assertIn("class_name", data["bookings"][0])
         rows = {row["name"]: row for row in data["instruments"]}
         self.assertEqual((rows["Piano"]["retired"], rows["Ocarina"]["retired"]), (False, True))

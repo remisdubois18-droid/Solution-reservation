@@ -269,6 +269,9 @@ Demande du propriétaire : rendez-vous de 30 minutes en général, mais « tous 
   `ajouter-horaires-habituels`, `fermer-une-periode`, et les sections `horaires-habituels`, `creneaux-ponctuels`,
   `creneaux-prioritaires`, `fermetures`, `duree`) ; sans `cible`, comme avant (`prioritaire=1`).
 - **Démonstration** : `seed_demo` crée « Inès Lambert » avec l'exemple du propriétaire.
+- **Export complet** : clé `duration` (colonne CSV ajoutée à la fin) des horaires habituels et des ouvertures ; sept
+  en-têtes CSV renommés aux noms de l'application, donc `format_version` 2 (`reports/EXPORT.md`, « Évolution du
+  format »). `reports/tests/test_export_en_tetes.py` fige les en-têtes de chaque fichier CSV.
 - **Tests** : `core/tests/test_durees_par_plage.py`, `administration/tests/test_availability_durees.py`,
   `public/tests/test_durees_familles.py`, `personal/tests/test_durees_deplacement.py`,
   `staff/tests/test_durees_agents.py`, `reports/tests/test_remplissage_durees.py`.

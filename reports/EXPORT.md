@@ -1,4 +1,4 @@
-# Export complet des données (EF-22) — format `format_version` 1
+# Export complet des données (EF-22) — format `format_version` 2
 
 Cet export permet de récupérer **toutes les données** de Rendevo dans des formats ouverts, par exemple pour
 changer d'outil (ENF-01) ou pour une sauvegarde de sécurité. Il contient des **données personnelles de mineurs** :
@@ -58,7 +58,7 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
 ```json
 {
   "format": "resco-export",
-  "format_version": 1,
+  "format_version": 2,
   "exported_at": "2026-10-15T14:30:00+02:00",
   "exported_by": "Prénom Nom <adresse@exemple.fr>",
   "timezone": "Europe/Paris",
@@ -133,7 +133,30 @@ Une archive ZIP `rendevo-export-complet_<date-heure>_csv.zip` (page web) ou plus
 Version 0.6.0 : listes `agenda_categories` et `calendar_feeds` et colonnes `category_id`, `color`, `series` ajoutées à
 la fin. Ce sont des ajouts : `format_version` reste 1.
 
-`format_version` est augmenté à chaque changement **incompatible** (champ renommé ou supprimé, changement de sens).
+Version 0.7.0 : **`format_version` passe à 2**. Sept en-têtes de colonnes CSV sont renommés pour suivre les noms de
+l'application. Un tableur, une requête Power Query ou un script qui repère les colonnes par leur en-tête doit être
+adapté ; un outil qui les repère par leur position n'a rien à changer.
+
+| Fichier CSV | Ancien en-tête (`format_version` 1) | Nouvel en-tête (`format_version` 2) | Clé JSON (inchangée) |
+|---|---|---|---|
+| `professeurs` | Durée par défaut (minutes) | Durée habituelle d'un rendez-vous (minutes) | `default_duration` |
+| `professeurs` | Proposé au public | Proposé aux familles | `active` |
+| `professeurs` | Ordre d'affichage | Ordre dans la liste | `position` |
+| `comptes-agents` | Périmètre : tous les professeurs | Tous les agendas | `all_teachers` |
+| `comptes-agents` | Accès aux coordonnées | Droit de voir les coordonnées (none = aucune, own = de ses rendez-vous, all = toutes) | `contacts_scope` |
+| `comptes-agents` | Périmètre (professeurs) | Agendas choisis (professeurs) | `perimeter_teacher_ids` |
+| `ouvertures-et-fermetures` | Type (open = ouverture, closed = fermeture) | Type (open = créneaux ponctuels ou prioritaires, closed = fermeture) | `kind` |
+
+Ajouts de la même version (ils ne changeraient pas la version à eux seuls) : la durée d'un rendez-vous de chaque
+plage, clé `duration` des listes `weekly_availabilities` et `availability_exceptions`, colonne « Durée d'un
+rendez-vous (minutes ; vide = durée habituelle du professeur) » ajoutée **à la fin** de `horaires-hebdomadaires` et
+de `ouvertures-et-fermetures`. Vide (`null` en JSON) : la plage suit la durée habituelle du professeur
+(`default_duration`). Les clés JSON, les valeurs, les noms de fichiers et l'ordre des colonnes existantes ne changent
+pas.
+
+`format_version` est augmenté à chaque changement **incompatible** (champ renommé ou supprimé, changement de sens),
+en JSON comme en CSV : renommer un en-tête de colonne CSV en est un. Les en-têtes de chaque fichier CSV sont figés
+par un test ; tout renommage passe par une nouvelle version, annoncée ici.
 Ajouter un champ ou une nouvelle liste ne change pas la version : un lecteur doit ignorer les clés qu'il ne connaît pas.
 Une nouvelle valeur possible d'un champ (par exemple un futur mode de connexion dans `auth_source`) ne la change pas
 non plus : un lecteur doit accepter une valeur qu'il ne connaît pas.
