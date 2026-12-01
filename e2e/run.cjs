@@ -72,7 +72,11 @@ const ADMIN_PAGES = [
 // Anciens noms qui ne doivent plus s'afficher (noms retenus de la version 0.7.0).
 const OLD_NAMES = [/\bplannings?\b/i, /habilitation/i, /ouvertures? (ponctuelle|prioritaire)/i, /Paramètres du site/,
   /Liste de blocage/i, /File des e-mails/, /Échec définitif/, /Durée par défaut/, /Gérer ses disponibilités/,
-  /Données personnelles \(RGPD\)/, /horaires? hebdomadaires?/i];
+  /Données personnelles \(RGPD\)/, /horaires? hebdomadaires?/i,
+  // État d'un professeur sans accord et verbe de la fenêtre de l'agenda (choix du 1er décembre 2026). « proposé aux
+  // familles » en minuscules reste juste pour un créneau ; « Proposé aux familles pour toute question » parle du contact.
+  /Proposé aux familles(?! pour toute question)/, /Retiré de la réservation/, /\(retiré de la réservation\)/,
+  /Il n'est plus proposé aux familles/, /Changer les horaires habituels/];
 
 async function shot(page, name, full = true) {
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
