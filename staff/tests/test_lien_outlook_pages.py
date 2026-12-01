@@ -45,12 +45,12 @@ class ReglagesTests(StaffTestCase):
 
     def test_page_parametres(self):
         self.login(self.admin)
-        response = self.client.get(reverse("administration:settings"))
-        self.assertContains(response, 'id="parametres-outlook"')
+        response = self.client.get(reverse("administration:settings_subject", kwargs={"subject": "outlook"}))
+        self.assertContains(response, "<h1>Lien avec Outlook</h1>", html=True)
         self.assertContains(response, "Nom de l&#x27;élève dans Outlook")
         before = settings_snapshot(SiteSettings.load())
         data = settings_data(outlook_feed_enabled="on", outlook_student_names="on")
-        response = self.client.post(reverse("administration:settings"), data)
+        response = self.client.post(reverse("administration:settings_subject", kwargs={"subject": "outlook"}), data)
         self.assertEqual(response.status_code, 302)
         site = SiteSettings.load()
         self.assertEqual(
@@ -135,7 +135,7 @@ class PageProfesseurTests(StaffTestCase):
     def test_desactiver_avec_confirmation(self):
         enable()
         outlook.issue_feed(self.alice)
-        self.assertContains(self.client.get(reverse("staff:outlook_revoke")), "Désactiver l'adresse")
+        self.assertContains(self.client.get(reverse("staff:outlook_revoke")), "Couper le lien avec Outlook")
         self.assertTrue(CalendarFeed.objects.exists())
         self.client.post(reverse("staff:outlook_revoke"))
         self.assertFalse(CalendarFeed.objects.exists())
@@ -265,4 +265,4 @@ class FicheProfesseurTests(StaffTestCase):
 
     def test_note_des_parametres(self):
         enable()
-        self.assertContains(self.client.get(reverse("administration:settings")), reverse("staff:outlook_help"))
+        self.assertContains(self.client.get(reverse("administration:settings_subject", kwargs={"subject": "outlook"})), reverse("staff:outlook_help"))

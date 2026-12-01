@@ -44,7 +44,7 @@ class InvitationLinkTests(AdminTestCase):
         self.assertContains(page, "Annuler l'invitation")
         response = self.client.post(url("user_links_cancel", pk=self.invited.pk))
         self.assertRedirects(response, url("user_edit", pk=self.invited.pk), fetch_redirect_response=False)
-        self.assertIn("ne fonctionnent plus", messages_of(response)[-1])
+        self.assertIn("est annulée\u00a0: le lien envoyé ne fonctionne plus", messages_of(response)[-1])
         self.assertContains(Client().get(self.first), "Ce lien n'est plus valable")
         self.assertTrue(SecurityEvent.objects.filter(kind="admin_links_cancelled", user=self.invited).exists())
         # Une nouvelle invitation fonctionne aussitôt.
@@ -87,9 +87,9 @@ class PhoneActivationLinkTests(AdminTestCase):
         actions = html[html.index('id="actions-title"') :]
         labels = re.findall(r'<button class="button[^"]*" type="submit">([^<]+)</button>', actions)
         self.assertEqual(len(labels), len(set(labels)), labels)
-        self.assertIn("Envoyer le lien d'activation", labels)
-        self.assertIn("Envoyer le lien de mot de passe", labels)
-        self.assertIn("Annuler le lien d'activation", labels)
+        self.assertIn("Envoyer le lien d'activation du téléphone", labels)
+        self.assertIn("Réinitialiser le mot de passe", labels)
+        self.assertIn("Annuler le lien d'activation du téléphone", labels)
 
     def test_refuse_pour_un_compte_qui_a_deja_un_telephone(self):
         StaffUser.objects.filter(pk=self.agent.pk).update(totp_secret="JBSWY3DPEHPK3PXP", totp_confirmed_at="2026-01-01")

@@ -1,60 +1,304 @@
-"""Administration : paramètres du site et intégration de la réservation dans un autre site. Règles communes :
-administration/views_admin.py.
+"""Administration : réglages du site, une page courte par sujet, et intégration de la réservation dans un autre site.
+Règles communes : administration/views_admin.py.
+
+Organisation (choix du propriétaire pour la version 0.7.0-rc2 : « une page courte par sujet, des espaces bien
+dédiés ») :
+- « Réglages » (/parametres) s'ouvre sur la liste des sujets, chacun avec ses valeurs actuelles ;
+- chaque sujet (/parametres/<sujet>) est une page courte avec son propre « Enregistrer » ; les sujets « Conservation
+  des données », « Informations aux familles » et « Sécurité des connexions » sont rangés dans « Données et sécurité »
+  (/donnees-et-securite/<sujet>) ;
+- « Intégration » (/integration) réunit le code à coller et les sites autorisés (son propre « Enregistrer ») ;
+- « Formulaire de réservation » (/listes, views_lists.py) est l'espace des listes que les familles remplissent.
+
+Enregistrer un sujet ne touche à AUCUN réglage d'un autre sujet : le formulaire ne contient que les champs du sujet,
+et la ligne des réglages est relue sous verrou puis enregistrée avec `update_fields` limité à ces champs (deux
+administrateurs qui enregistrent deux sujets en même temps ne s'écrasent pas). Chaque changement est inscrit au
+journal de sécurité avec l'avant et l'après (événement `admin_settings_updated`, comme avant le découpage).
 """
 
 from collections import Counter
 
 from django.conf import settings
 from django.contrib import messages
+from django.db import transaction
+from django.http import Http404
 from django.shortcuts import redirect
 from django.templatetags.static import static
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
-from administration.common import (
-    log,
-    page,
-    posted_data,
-)
+from administration.common import log, page
 from administration.decorators import administrator_required
-from administration.forms_admin import (
-    SiteSettingsForm,
-    settings_snapshot,
-    snapshot_changes,
-)
-from core.models import (
-    SiteSettings,
-    Teacher,
-)
+from administration.forms_admin import SETTINGS_SUBJECTS, SUBJECTS_BY_KEY, SiteSettingsForm
+from core import timeutils
+from core.models import BlockedEmail, Instrument, PrivacyRequest, SiteSettings, StaffUser, Teacher
 from core.services import mail as mail_service
 
+# Sujets des deux espaces, dans l'ordre de leurs listes et de leurs sous-navigations (gabarit admin_base.html).
+SETTINGS_SPACE = "reglages"
+DATA_SPACE = "donnees"
+
+
+def subject_url(subject):
+    """Adresse de la page d'un sujet (« integration » : la page Intégration, qui montre aussi le code à coller)."""
+    if subject.key == "integration":
+        return reverse("administration:embed")
+    name = "administration:data_settings" if subject.space == DATA_SPACE else "administration:settings_subject"
+    return reverse(name, kwargs={"subject": subject.key})
+
+
+def subject_section(subject):
+    """Rubrique surlignée dans la sous-navigation (administration/common.py, ADMIN_TABS)."""
+    if subject.key == "integration":
+        return "embed"
+    prefix = "data" if subject.space == DATA_SPACE else "settings"
+    return f"{prefix}-{subject.key}"
+
+
 # ---------------------------------------------------------------------------
-# Paramètres du site
+# Enregistrer un sujet
 # ---------------------------------------------------------------------------
+
+
+def subject_form(request, subject):
+    """Formulaire d'un sujet : (formulaire, enregistré ?). En POST valide, enregistre ce sujet seulement.
+
+    La ligne des réglages est relue sous verrou : l'avant noté au journal est la valeur réellement remplacée, et
+    `update_fields` n'écrit que les colonnes du sujet (et la date de mise à jour).
+    """
+    if request.method != "POST":
+        return SiteSettingsForm(instance=SiteSettings.load(), subject=subject.key), False
+    pk = SiteSettings.load().pk  # la ligne existe (installation neuve : créée au premier accès)
+    with transaction.atomic():
+        site = SiteSettings.objects.select_for_update().get(pk=pk)
+        form = SiteSettingsForm(request.POST, instance=site, subject=subject.key)
+        if not form.is_valid():
+            return form, False
+        form.save(commit=False)
+        changes = form.changes()
+        if changes:
+            site.save(update_fields=[*form.tracked, "updated_at"])
+            log(request, "admin_settings_updated", changes=changes)
+    if changes:
+        messages.success(request, f"Les réglages «\u00a0{subject.title}\u00a0» sont enregistrés.")
+    else:
+        messages.info(request, "Aucune modification à enregistrer.")
+    return form, True
+
+
+def _subject_page(request, subject):
+    form, saved = subject_form(request, subject)
+    if saved:
+        return redirect(subject_url(subject))
+    space_title = "Données et sécurité" if subject.space == DATA_SPACE else "Réglages"
+    return page(
+        request,
+        "administration/admin_settings_subject.html",
+        subject_section(subject),
+        subject.title,
+        subject.lead,
+        form=form,
+        subject=subject,
+        back_url=reverse("administration:data_security" if subject.space == DATA_SPACE else "administration:settings"),
+        back_label="Toutes les pages de «\u00a0Données et sécurité\u00a0»"
+        if subject.space == DATA_SPACE
+        else "Tous les réglages",
+        space_title=space_title,
+        refused_teachers=teachers_with_refused_address() if subject.key == "informations" else [],
+        domains_in_use=notification_domains_in_use() if subject.key == "informations" else [],
+    )
+
+
+def _subject(key, space):
+    subject = SUBJECTS_BY_KEY.get(key)
+    if subject is None or subject.space != space or subject.key == "integration":
+        raise Http404
+    return subject
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def settings_subject(request, subject):
+    """Un sujet de l'onglet « Réglages » : Réservation et rappels, Établissement et contact, Lien avec Outlook,
+    Déclaration d'accessibilité."""
+    return _subject_page(request, _subject(subject, SETTINGS_SPACE))
+
+
+@administrator_required
+@require_http_methods(["GET", "POST"])
+def data_settings(request, subject):
+    """Un sujet de l'onglet « Données et sécurité » : Conservation des données, Informations aux familles, Sécurité
+    des connexions."""
+    return _subject_page(request, _subject(subject, DATA_SPACE))
+
+
+# ---------------------------------------------------------------------------
+# Listes des sujets : « Réglages » et « Données et sécurité »
+# ---------------------------------------------------------------------------
+
+
+def _hours(value):
+    return f"{value}\u00a0heure{'s' if value > 1 else ''}"
+
+
+def _plural(count, singular, plural):
+    return f"{count}\u00a0{singular if count <= 1 else plural}"
+
+
+def _subject_now(key, site):
+    """Valeurs actuelles d'un sujet, en une ligne (liste des sujets)."""
+    if key == "reservation":
+        parts = [f"Réservation jusqu'à {site.booking_horizon_days}\u00a0jours à l'avance"]
+        parts.append(f"rappel {_hours(site.reminder_hours)} avant" if site.reminder_hours else "aucun rappel")
+        confirmation = site.require_email_confirmation
+        parts.append("confirmation par e-mail exigée" if confirmation else "sans confirmation par e-mail")
+        return " · ".join(parts)
+    if key == "etablissement":
+        contact = [value for value in (site.contact_phone, site.contact_email) if value]
+        return " · ".join([site.organization_name, *contact])
+    if key == "integration":
+        count = len(site.allowed_origins())
+        return _plural(count, "site autorisé", "sites autorisés") if count else "Aucun site autorisé"
+    if key == "outlook":
+        feed = "activé" if site.outlook_feed_enabled else "désactivé"
+        invitations = "activées" if site.outlook_invitations_enabled else "désactivées"
+        return f"Abonnement d'agenda\u00a0: {feed} · invitations\u00a0: {invitations}"
+    if key == "accessibilite":
+        date = timeutils.format_day(site.accessibility_date) if site.accessibility_date else ""
+        status = site.get_accessibility_status_display()
+        return f"{status[:1].upper()}{status[1:]}" + (f" · déclaration du {date}" if date else "")
+    if key == "conservation":
+        return (
+            f"Données personnelles\u00a0: {site.retention_months}\u00a0mois après le rendez-vous · journaux\u00a0: "
+            f"{site.log_retention_months}\u00a0mois"
+        )
+    if key == "informations":
+        dpo = site.dpo_contact or "non renseigné"
+        return f"Délégué à la protection des données\u00a0: {dpo}"
+    if key == "connexions":
+        return (
+            f"Déconnexion après {site.staff_idle_minutes}\u00a0minutes sans activité · "
+            f"{_plural(site.staff_max_sessions, 'session', 'sessions')} au plus par agent"
+        )
+    return ""
+
+
+def _form_entry():
+    """« Formulaire de réservation » : l'espace des listes que les familles remplissent (views_lists.py)."""
+    items = Instrument.objects.filter(retired=False)
+    shown = items.filter(active=True).count()
+    withdrawn = items.filter(active=False).count()
+    if shown:
+        now = _plural(shown, "instrument proposé", "instruments proposés") + " aux familles"
+    else:
+        now = "Aucun instrument proposé\u00a0: les familles écrivent l'instrument elles-mêmes"
+    if withdrawn:
+        now += f" · {_plural(withdrawn, 'retiré', 'retirés')} du formulaire"
+    return {
+        "key": "formulaire",
+        "title": "Formulaire de réservation",
+        "url": reverse("administration:lists"),
+        "description": "Les listes que les familles remplissent en réservant\u00a0: les instruments et leur ordre.",
+        "now": now,
+    }
+
+
+def _entry(subject, site):
+    return {
+        "key": subject.key,
+        "title": subject.title,
+        "url": subject_url(subject),
+        "description": subject.description,
+        "now": _subject_now(subject.key, site),
+    }
+
+
+OLD_FORM_SENT = (
+    "Les réglages ont changé de présentation : chaque sujet a maintenant sa page et son bouton "
+    "« Enregistrer ». Rien n'a été enregistré : ouvrez le sujet, puis saisissez de nouveau vos "
+    "changements."
+)
 
 
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def site_settings(request):
-    form = SiteSettingsForm(posted_data(request), instance=SiteSettings.load())
-    if request.method == "POST" and form.is_valid():
-        saved = form.save()
-        changes = snapshot_changes(form.before, settings_snapshot(saved), form.before.keys())
-        if changes:
-            log(request, "admin_settings_updated", changes=changes)
-            messages.success(request, "Les paramètres sont enregistrés.")
-        else:
-            messages.info(request, "Aucune modification à enregistrer.")
+    """« Réglages » : la liste des sujets, avec leurs valeurs actuelles (adresse inchangée : /parametres).
+
+    Cette page n'enregistre rien. Un envoi (ancienne page à formulaire unique restée ouverte pendant la mise à jour)
+    ramène ici avec un message qui le dit, au lieu d'une page 405 vide ; aucun réglage n'est modifié."""
+    if request.method == "POST":
+        messages.warning(request, OLD_FORM_SENT)
         return redirect("administration:settings")
+    site = SiteSettings.load()
+    entries = [_form_entry()] + [_entry(s, site) for s in SETTINGS_SUBJECTS if s.space == SETTINGS_SPACE]
     return page(
         request,
         "administration/admin_settings.html",
         "settings",
-        "Paramètres du site",
-        "Ces réglages s'appliquent aussitôt à tout le site\u00a0: réservation, e-mails, conservation des données.",
-        form=form,
+        "Réglages",
+        "Choisissez un sujet\u00a0: chaque page a son propre bouton «\u00a0Enregistrer\u00a0». Les réglages "
+        "s'appliquent aussitôt à tout le site.",
+        entries=entries,
+    )
+
+
+NO_FULL_ACCESS = "Réservé aux administrateurs qui ont le droit «\u00a0Toutes les coordonnées\u00a0»."
+
+
+def _requests_now(count):
+    return _plural(count, "demande traitée", "demandes traitées") if count else "Aucune demande traitée"
+
+
+@administrator_required
+@require_safe
+def data_security(request):
+    """« Données et sécurité » : demandes des familles, adresses bloquées, journaux, et trois sujets de réglages."""
+    site = SiteSettings.load()
+    full_access = request.user.contacts_scope == StaffUser.ContactsScope.ALL
+    requests_count = PrivacyRequest.objects.count()
+    blocked_count = BlockedEmail.objects.count()
+    pages = [
+        {
+            "key": "rgpd",
+            "title": "Demandes des familles",
+            "url": reverse("administration:rgpd"),
+            "description": "Effacer ou remettre une copie des données d'une famille, à sa demande.",
+            "now": _requests_now(requests_count) if full_access else NO_FULL_ACCESS,
+        },
+        {
+            "key": "blocklist",
+            "title": "Adresses bloquées",
+            "url": reverse("administration:blocklist"),
+            "description": "Empêcher une adresse e-mail ou un domaine de réserver en ligne.",
+            "now": _plural(blocked_count, "adresse ou domaine bloqué", "adresses ou domaines bloqués")
+            if blocked_count
+            else "Aucune adresse bloquée",
+        },
+        {
+            "key": "access_log",
+            "title": "Journal des consultations",
+            "url": reverse("administration:access_log"),
+            "description": "Qui a consulté les coordonnées des familles, quand et où.",
+            "now": "",
+        },
+        {
+            "key": "security",
+            "title": "Journal de sécurité",
+            "url": reverse("administration:security"),
+            "description": "Connexions, échecs, changements de droits et de réglages.",
+            "now": "",
+        },
+    ]
+    pages += [_entry(s, site) for s in SETTINGS_SUBJECTS if s.space == DATA_SPACE]
+    return page(
+        request,
+        "administration/admin_data_security.html",
+        "data",
+        "Données et sécurité",
+        "Ce qu'il faut pour répondre à une famille ou à un contrôle, et les réglages qui protègent les données.",
+        entries=pages,
         refused_teachers=teachers_with_refused_address(),
-        domains_in_use=notification_domains_in_use(),
     )
 
 
@@ -89,14 +333,19 @@ def teachers_with_refused_address():
 
 
 # ---------------------------------------------------------------------------
-# Intégration dans un autre site
+# Intégration dans un autre site : le code à coller et les sites autorisés, sur une seule page
 # ---------------------------------------------------------------------------
 
 
 @administrator_required
-@require_safe
+@require_http_methods(["GET", "POST"])
 def embed(request):
-    """Bloc HTML à coller sur n'importe quel site (WordPress, Drupal, Joomla, site statique…)."""
+    """Bloc HTML à coller sur n'importe quel site (WordPress, Drupal, Joomla, site statique…), et la liste des sites
+    autorisés à l'afficher (réglage `embed_allowed_origins`, en-tête `frame-ancestors` de la version intégrable)."""
+    subject = SUBJECTS_BY_KEY["integration"]
+    form, saved = subject_form(request, subject)
+    if saved:
+        return redirect("administration:embed")
     site_url = settings.RESCO_SITE_URL
     embed_url = site_url + reverse("embed:home")
     script_url = static("public/embed-host.js")
@@ -112,9 +361,11 @@ def embed(request):
         request,
         "administration/admin_embed.html",
         "embed",
-        "Intégration dans un autre site",
-        "Affichez la réservation dans une page de votre site, sans rien installer\u00a0: "
-        "il suffit de coller un bloc de code.",
+        "Intégration",
+        "Affichez la réservation dans une page du site de la ville, sans rien installer\u00a0: autorisez ce site, "
+        "puis collez le code dans sa page.",
+        form=form,
+        subject=subject,
         snippet=snippet,
         embed_url=embed_url,
         standalone_url=site_url + reverse("public:home"),

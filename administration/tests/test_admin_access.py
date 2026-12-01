@@ -172,7 +172,9 @@ class CsrfTests(AdminTestCase):
             ("teacher_toggle", {"pk": self.teacher.pk}),
             ("teacher_create", {}),
             ("lists", {}),
-            ("settings", {}),
+            ("settings_subject", {"subject": "reservation"}),
+            ("data_settings", {"subject": "connexions"}),
+            ("embed", {}),
             ("mail_retry", {"pk": make_mail(status=OutboundEmail.Status.FAILED).pk}),
         ]:
             with self.subTest(page=name):
@@ -193,7 +195,8 @@ class DeniedLoggingTests(AdminTestCase):
 
 class ReadOnlyPagesTests(AdminTestCase):
     def test_les_pages_de_consultation_refusent_post(self):
-        for name in ("home", "users", "teachers", "embed", "mail", "security"):
+        # « Intégration » enregistre désormais les sites autorisés ; « Réglages » ramène un ancien envoi à la liste.
+        for name in ("home", "tasks", "users", "teachers", "data_security", "mail", "security"):
             with self.subTest(page=name):
                 self.assertEqual(self.client.post(url(name)).status_code, 405)
         mail = make_mail()

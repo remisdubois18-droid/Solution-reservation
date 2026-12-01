@@ -1,5 +1,10 @@
-"""Administration : liste des instruments proposés dans le formulaire de réservation. Règles communes :
-administration/views_admin.py.
+"""Administration, espace « Formulaire de réservation » (onglet Réglages) : les listes que les familles remplissent en
+réservant, aujourd'hui les instruments. Règles communes : administration/views_admin.py.
+
+Choix du propriétaire (version 0.7.0-rc2) : « des espaces bien dédiés, par exemple pour la création d'un formulaire,
+pas tout mélanger ». La page n'a que ces listes ; une action principale par ligne (« Modifier »), les autres dans
+« Autres actions » (élément details, sans script) : « Retirer du formulaire » / « Remettre dans le formulaire » et
+« Supprimer cet instrument » ; l'ordre se change sur sa propre page (« Changer l'ordre », Monter / Descendre).
 
 La classe n'est plus demandée (ni aux familles, ni aux agents) : son ancienne liste n'est plus gérée ici. Ses adresses
 (« listes/classes/… ») ramènent à la page des instruments avec une explication, sans rien modifier ; la table
@@ -26,7 +31,7 @@ from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from administration.common import (
     confirmation_page,
@@ -59,9 +64,8 @@ LIST_KINDS = {
         "the_singular": "l'instrument",  # titre de la page de modification : « Modifier l'instrument … »
         "new_label": "Nouvel instrument",
         "intro": (
-            "Valeurs proposées dans le champ «\u00a0Instrument\u00a0» du formulaire de réservation, dans cet ordre. "
-            "Dès qu'une valeur active existe, les familles et les agents choisissent dans une liste déroulante, "
-            "sans saisie libre. Sans aucune valeur active, le champ reste une zone de texte libre."
+            "Les familles et les agents choisissent l'instrument dans cette liste, dans cet ordre. Sans aucun "
+            "instrument proposé, le champ «\u00a0Instrument\u00a0» reste une zone de texte libre."
         ),
     },
 }
@@ -222,26 +226,57 @@ def lists(request):
                 "singular": config["singular"],
                 "intro": config["intro"],
                 "form": add_forms[kind],
-                "rows": [
-                    {
-                        "item": item,
-                        "used": counts.get(comparable_label(item.name), 0),
-                        "is_first": index == 0,
-                        "is_last": index == len(items) - 1,
-                    }
-                    for index, item in enumerate(items)
-                ],
+                "rows": [{"item": item, "used": counts.get(comparable_label(item.name), 0)} for item in items],
+                "order_url": reverse("administration:list_order", kwargs={"kind": kind}),
+                "next_url": lists_url(kind),
             }
         )
     return page(
         request,
         "administration/admin_lists.html",
         "lists",
-        "Instruments",
-        "Cette liste alimente le formulaire de réservation. Vous pouvez ajouter, renommer, désactiver, supprimer et "
-        "changer l'ordre des instruments\u00a0: les rendez-vous déjà pris gardent toujours l'instrument choisi.",
+        "Formulaire de réservation",
+        "Ce que les familles choisissent en réservant. Les rendez-vous déjà pris gardent toujours l'instrument choisi.",
         sections=sections,
         error_form=next((f for f in add_forms.values() if f.errors), None),
+    )
+
+
+@administrator_required
+@require_safe
+@known_list
+def list_order(request, kind):
+    """« Changer l'ordre » : une page avec « Monter » / « Descendre » (le numéro d'ordre ne se saisit plus).
+
+    Chaque bouton poste vers list_item_move (POST + jeton CSRF), qui revient ici (champ « next »)."""
+    config = list_config(kind)
+    items = list(shown_items(config))
+    rows = [
+        {
+            "pk": item.pk,
+            "name": item.name,
+            "retired": not item.active,
+            "move_url": reverse("administration:list_item_move", kwargs={"kind": kind, "pk": item.pk}),
+            "is_first": index == 0,
+            "is_last": index == len(items) - 1,
+        }
+        for index, item in enumerate(items)
+    ]
+    return page(
+        request,
+        "administration/admin_list_order.html",
+        "lists",
+        f"Changer l'ordre des {config['title'].lower()}",
+        "Les familles voient la liste dans cet ordre. Chaque bouton déplace l'instrument d'une place.",
+        rows=rows,
+        kind=kind,
+        config=config,
+        here=reverse("administration:list_order", kwargs={"kind": kind}),
+        back_url=lists_url(kind),
+        back_label="Retour au formulaire de réservation",
+        list_label=f"{config['title']}, dans l'ordre où les familles les voient",
+        retired_label="Retiré",
+        empty_title="Aucun instrument dans la liste",
     )
 
 
@@ -325,9 +360,12 @@ def list_item_toggle(request, kind, pk):
         item.save(update_fields=["active"])
     log(request, "admin_list_item_activation", list=kind, item=item.name, active=item.active)
     if item.active:
-        messages.success(request, f"«\u00a0{item.name}\u00a0» est de nouveau proposé dans le formulaire.")
+        messages.success(request, f"«\u00a0{item.name}\u00a0» est remis dans le formulaire de réservation.")
     else:
-        messages.success(request, f"«\u00a0{item.name}\u00a0» n'est plus proposé dans le formulaire.")
+        messages.success(
+            request,
+            f"«\u00a0{item.name}\u00a0» est retiré du formulaire de réservation. Les rendez-vous déjà pris le gardent.",
+        )
     return redirect(return_url(request, lists_url(kind)))
 
 
@@ -389,18 +427,19 @@ def list_item_delete(request, kind, pk):
         lead += " L'instrument ne sera plus proposé aux familles ni aux agents."
         points = [] if exact else [spellings_note(used, labels)]
         points += [
-            "Pour le retirer seulement pour un temps, choisissez plutôt «\u00a0Désactiver\u00a0» dans la liste.",
+            "Pour le retirer seulement pour un temps, choisissez plutôt «\u00a0Retirer du formulaire\u00a0».",
             "Pour le proposer de nouveau plus tard, ajoutez-le à la liste avec le même libellé.",
         ]
     else:
-        lead = f"Aucun rendez-vous n'utilise cette valeur de la liste des {config['title'].lower()}."
+        lead = f"Aucun rendez-vous n'utilise {config['the_singular']} «\u00a0{item.name}\u00a0»."
         points = ["Cette action est irréversible."]
     return confirmation_page(
         request,
         f"Supprimer «\u00a0{item.name}\u00a0»\u00a0?",
         lead,
-        "Supprimer cette valeur",
+        f"Supprimer cet {config['singular']}",
         lists_url(kind),
         points=points,
         danger=True,
+        section="lists",
     )

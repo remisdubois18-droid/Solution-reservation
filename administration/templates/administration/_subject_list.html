@@ -1,0 +1,19 @@
+{% comment %}
+Liste des sujets d'un espace (« Réglages », « Données et sécurité ») : titre en lien, phrase qui dit à quoi sert la
+page, valeurs actuelles, et un avertissement éventuel (variable `warnings` : {clé du sujet: texte}).
+{% endcomment %}
+<ul class="subject-list">
+  {% for entry in entries %}
+    <li class="subject-card" id="sujet-{{ entry.key }}">
+      <h2><a href="{{ entry.url }}">{{ entry.title }}</a></h2>
+      <p>{{ entry.description }}</p>
+      {% if entry.now %}<p class="subject-now">{{ entry.now }}</p>{% endif %}
+      {% if entry.key == "etablissement" and not site.has_contact %}
+        {% comment %}Même avertissement que la page du sujet, « À traiter » et le contrôle resco.W201 (core/checks.py).{% endcomment %}
+        <p class="subject-warning">{% icon "info" %}<span>Aucun moyen de contact n'est renseigné.</span></p>
+      {% elif entry.key == "informations" and refused_teachers %}
+        <p class="subject-warning">{% icon "info" %}<span>{{ refused_teachers|length }} adresse{{ refused_teachers|length|pluralize }} de notification hors des domaines autorisés&nbsp;: aucun e-mail n'y part.</span></p>
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>

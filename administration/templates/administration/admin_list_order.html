@@ -1,0 +1,32 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+« Changer l'ordre » des instruments (views_lists.list_order) et des professeurs (views_teachers.teacher_order) :
+« Monter » / « Descendre », chacun un formulaire POST avec jeton CSRF vers l'adresse de la ligne (`row.move_url`),
+qui revient ici, à la ligne déplacée (champ « next » avec une ancre). Le numéro d'ordre ne se saisit plus.
+Chaque ligne fournit `pk`, `name`, `retired` (élément retiré : badge `retired_label`), `move_url`, `is_first`,
+`is_last`.
+{% endcomment %}
+{% block admin_content %}
+  <p><a class="back-link" href="{{ back_url }}">&larr; {{ back_label }}</a></p>
+  {% if rows %}
+    <ol class="order-list" aria-label="{{ list_label }}">
+      {% for row in rows %}
+        <li class="order-item" id="ordre-{{ row.pk }}">
+          <span class="order-name"><span class="order-rank" aria-hidden="true">{{ forloop.counter }}</span>{{ row.name }}{% if row.retired %} <span class="status-badge inactive">{{ retired_label }}</span>{% endif %}</span>
+          <span class="order-buttons">
+            <form method="post" action="{{ row.move_url }}">
+              {% csrf_token %}<input type="hidden" name="direction" value="up"><input type="hidden" name="next" value="{{ here }}#ordre-{{ row.pk }}">
+              <button class="button quiet small-button" type="submit"{% if row.is_first %} disabled{% endif %}>Monter<span class="sr-only"> «&nbsp;{{ row.name }}&nbsp;»</span></button>
+            </form>
+            <form method="post" action="{{ row.move_url }}">
+              {% csrf_token %}<input type="hidden" name="direction" value="down"><input type="hidden" name="next" value="{{ here }}#ordre-{{ row.pk }}">
+              <button class="button quiet small-button" type="submit"{% if row.is_last %} disabled{% endif %}>Descendre<span class="sr-only"> «&nbsp;{{ row.name }}&nbsp;»</span></button>
+            </form>
+          </span>
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <div class="panel empty-state"><h2>{{ empty_title }}</h2></div>
+  {% endif %}
+{% endblock %}

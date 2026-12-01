@@ -1,9 +1,14 @@
 {% extends "resco/staff_base.html" %}
 {% comment %}
-Gabarit commun des pages d'administration : menu des rubriques puis contenu.
-Les vues fournissent `page_title`, `page_intro` et `admin_section` (voir views_admin.page).
+Gabarit commun des pages d'administration : onglets, sous-navigation de l'espace, puis contenu.
+Les vues fournissent `page_title`, `page_intro`, `admin_section` et `admin_tab` (administration/common.py, page).
+Sept onglets (choix du propriétaire, version 0.7.0-rc2) : À traiter · Que voulez-vous faire ? · Professeurs · Comptes
+· E-mails · Réglages · Données et sécurité. Les adresses n'ont pas changé : « À traiter » est l'ancien accueil.
+aria-current="page" sur l'onglet de la page, y compris sur ses sous-pages (même règle que le menu de gauche et les
+rapports), et sur l'entrée de la sous-navigation. Tout fonctionne sans script.
+`todo_count` : nombre de l'onglet « À traiter », calculé une fois (administration/todo.py).
 {% endcomment %}
-{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}{% if page_title != "Administration" %}{{ page_title }} · {% endif %}Administration{% endblock %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
 {% block body_class %}admin-page{% endblock %}
 {% block extra_head %}
   <link rel="stylesheet" href="{% static 'administration/admin.css' %}">
@@ -14,18 +19,41 @@ Les vues fournissent `page_title`, `page_intro` et `admin_section` (voir views_a
 {% block staff_title %}{{ page_title }}{% endblock %}
 {% block staff_intro %}{% if page_intro %}<p>{{ page_intro }}</p>{% endif %}{% endblock %}
 {% block staff_content %}
-  <nav class="admin-tabs" aria-label="Rubriques d'administration">
-    <a href="{% url 'administration:home' %}"{% if admin_section == 'home' %} aria-current="page"{% endif %}>Accueil</a>
-    <a href="{% url 'administration:users' %}"{% if admin_section == 'users' %} aria-current="page"{% endif %}>Comptes</a>
-    <a href="{% url 'administration:teachers' %}"{% if admin_section == 'teachers' %} aria-current="page"{% endif %}>Professeurs</a>
-    <a href="{% url 'administration:lists' %}"{% if admin_section == 'lists' %} aria-current="page"{% endif %}>Instruments</a>
-    <a href="{% url 'administration:settings' %}"{% if admin_section == 'settings' %} aria-current="page"{% endif %}>Paramètres</a>
-    <a href="{% url 'administration:embed' %}"{% if admin_section == 'embed' %} aria-current="page"{% endif %}>Intégration</a>
-    <a href="{% url 'administration:mail' %}"{% if admin_section == 'mail' %} aria-current="page"{% endif %}>E-mails</a>
-    <a href="{% url 'administration:blocklist' %}"{% if admin_section == 'blocklist' %} aria-current="page"{% endif %}>Liste de blocage</a>
-    <a href="{% url 'administration:security' %}"{% if admin_section == 'security' %} aria-current="page"{% endif %}>Journal de sécurité</a>
-    <a href="{% url 'administration:access_log' %}"{% if admin_section == 'access_log' %} aria-current="page"{% endif %}>Journal des consultations</a>
-    {% if request.user.contacts_scope == "all" %}<a href="{% url 'administration:rgpd' %}"{% if admin_section == 'rgpd' %} aria-current="page"{% endif %}>Données personnelles (RGPD)</a>{% endif %}
-  </nav>
+  {% with count=todo_count %}
+    <nav class="admin-tabs" aria-label="Rubriques de l'administration">
+      <a href="{% url 'administration:home' %}"{% if admin_tab == 'todo' %} aria-current="page"{% endif %}>À traiter{% if count %} <span class="tab-count" aria-hidden="true">{{ count }}</span><span class="sr-only"> ({{ count }})</span>{% endif %}</a>
+      <a href="{% url 'administration:tasks' %}"{% if admin_tab == 'tasks' %} aria-current="page"{% endif %}>Que voulez-vous faire&nbsp;?</a>
+      <a href="{% url 'administration:teachers' %}"{% if admin_tab == 'teachers' %} aria-current="page"{% endif %}>Professeurs</a>
+      <a href="{% url 'administration:users' %}"{% if admin_tab == 'users' %} aria-current="page"{% endif %}>Comptes</a>
+      <a href="{% url 'administration:mail' %}"{% if admin_tab == 'mail' %} aria-current="page"{% endif %}>E-mails</a>
+      <a href="{% url 'administration:settings' %}"{% if admin_tab == 'settings' %} aria-current="page"{% endif %}>Réglages</a>
+      <a href="{% url 'administration:data_security' %}"{% if admin_tab == 'data' %} aria-current="page"{% endif %}>Données et sécurité</a>
+    </nav>
+  {% endwith %}
+  {% if admin_tab == 'settings' and admin_section != 'settings' %}
+    <nav class="admin-subnav" aria-label="Sujets des réglages">
+      <ul>
+        <li><a href="{% url 'administration:lists' %}"{% if admin_section == 'lists' %} aria-current="page"{% endif %}>Formulaire de réservation</a></li>
+        <li><a href="{% url 'administration:settings_subject' subject='reservation' %}"{% if admin_section == 'settings-reservation' %} aria-current="page"{% endif %}>Réservation et rappels</a></li>
+        <li><a href="{% url 'administration:settings_subject' subject='etablissement' %}"{% if admin_section == 'settings-etablissement' %} aria-current="page"{% endif %}>Établissement et contact</a></li>
+        <li><a href="{% url 'administration:embed' %}"{% if admin_section == 'embed' %} aria-current="page"{% endif %}>Intégration</a></li>
+        <li><a href="{% url 'administration:settings_subject' subject='outlook' %}"{% if admin_section == 'settings-outlook' %} aria-current="page"{% endif %}>Lien avec Outlook</a></li>
+        <li><a href="{% url 'administration:settings_subject' subject='accessibilite' %}"{% if admin_section == 'settings-accessibilite' %} aria-current="page"{% endif %}>Déclaration d'accessibilité</a></li>
+      </ul>
+    </nav>
+  {% elif admin_tab == 'data' and admin_section != 'data' %}
+    <nav class="admin-subnav" aria-label="Pages de «&nbsp;Données et sécurité&nbsp;»">
+      <ul>
+        <li><a href="{% url 'administration:rgpd' %}"{% if admin_section == 'rgpd' %} aria-current="page"{% endif %}>Demandes des familles</a></li>
+        <li><a href="{% url 'administration:blocklist' %}"{% if admin_section == 'blocklist' %} aria-current="page"{% endif %}>Adresses bloquées</a></li>
+        <li><a href="{% url 'administration:access_log' %}"{% if admin_section == 'access_log' %} aria-current="page"{% endif %}>Journal des consultations</a></li>
+        <li><a href="{% url 'administration:security' %}"{% if admin_section == 'security' %} aria-current="page"{% endif %}>Journal de sécurité</a></li>
+        <li><a href="{% url 'administration:data_settings' subject='conservation' %}"{% if admin_section == 'data-conservation' %} aria-current="page"{% endif %}>Conservation des données</a></li>
+        <li><a href="{% url 'administration:data_settings' subject='informations' %}"{% if admin_section == 'data-informations' %} aria-current="page"{% endif %}>Informations aux familles</a></li>
+        <li><a href="{% url 'administration:data_settings' subject='connexions' %}"{% if admin_section == 'data-connexions' %} aria-current="page"{% endif %}>Sécurité des connexions</a></li>
+        <li><a href="{% url 'reports:export_all' %}">Export complet des données</a></li>
+      </ul>
+    </nav>
+  {% endif %}
   {% block admin_content %}{% endblock %}
 {% endblock %}

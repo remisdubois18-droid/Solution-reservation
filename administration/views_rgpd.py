@@ -24,7 +24,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
@@ -67,7 +67,15 @@ def privacy_officer_required(view):
         if request.user.contacts_scope != Scope.ALL:
             if security.allow(f"admin-denied:{request.user.pk}", 20, 900):
                 security.log_event("admin_access_denied", request, user=request.user, path=request.path[:200])
-            return render(request, "administration/admin_rgpd_forbidden.html", status=403)
+            # Page de l'onglet « Données et sécurité » (entrée visible de tout administrateur) : elle dit à qui
+            # s'adresser. Le refus, lui, est inchangé (403, noté au journal).
+            return page(
+                request,
+                "administration/admin_rgpd_forbidden.html",
+                "rgpd",
+                "Demandes des familles",
+                status=403,
+            )
         return view(request, *args, **kwargs)
 
     return wrapper
@@ -187,8 +195,8 @@ def privacy_home(request):
         request,
         "administration/admin_rgpd.html",
         "rgpd",
-        "Données personnelles (RGPD)",
-        "Répondre à une demande d'effacement ou d'accès d'une famille, sans passer par le serveur.",
+        "Demandes des familles",
+        "Répondre à une demande d'effacement ou de copie des données d'une famille.",
         status=status,
         form=form,
         receipts=receipts,
@@ -376,10 +384,21 @@ def _filtered_log(form):
     return entries.order_by("-at", "-pk")
 
 
+# Nom affiché d'un type d'accès, quand il cite une page qui a changé de nom (nom 31 : « E-mails », plus « File des
+# e-mails »). Les libellés du modèle (core.models.DataAccessLog.Kind) restent ceux d'avant : les changer demanderait une
+# migration de core pour un simple texte. Page et export CSV passent par access_kind_label.
+ACCESS_KIND_LABELS = {DataAccessLog.Kind.MAIL: "E-mails"}
+
+
+def access_kind_label(entry):
+    return ACCESS_KIND_LABELS.get(entry.kind, entry.get_kind_display())
+
+
 def _log_row(entry):
     references = entry.references if isinstance(entry.references, list) else []
     return {
         "entry": entry,
+        "kind_label": access_kind_label(entry),
         "references": references[:10],
         "more": max(len(references) - 10, 0),
     }
@@ -418,7 +437,8 @@ EXPORT_HEADER = ["Date et heure", "Agent", "E-mail de l'agent", "Type d'accès",
 @administrator_required
 @require_POST
 def access_log_export(request):
-    """Export CSV du journal (mêmes filtres que la page), pour le DPO. POST : un lien ne peut rien télécharger."""
+    """Export CSV du journal (mêmes filtres que la page), pour le délégué à la protection des données. POST : un lien
+    ne peut rien télécharger."""
     form = AccessLogFilterForm(request.POST)
     if not form.is_valid():
         raise Http404("Filtres invalides.")
@@ -433,7 +453,7 @@ def access_log_export(request):
             entry.at,
             entry.agent_label,
             entry.agent_email,
-            entry.get_kind_display(),
+            access_kind_label(entry),
             entry.count,
             " ".join(entry.references) if isinstance(entry.references, list) else "",
         ]

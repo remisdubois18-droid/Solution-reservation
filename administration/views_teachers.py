@@ -1,5 +1,12 @@
-"""Administration : professeurs (liste, ajout, fiche, ordre, mise en retrait, suppression d'un professeur créé par
-erreur). Règles communes : administration/views_admin.py.
+"""Administration : professeurs (liste, ajout, fiche, « Changer l'ordre », « Retirer de la réservation »,
+suppression d'un professeur créé par erreur). Règles communes : administration/views_admin.py.
+
+Choix du propriétaire (version 0.7.0-rc2, noms 11, 12, 14, 15 et 32) : une action principale par ligne de la liste
+(« Ouvrir la fiche ») et un menu « Autres actions » (élément details, sans script) ; l'ordre se change sur sa propre
+page (« Monter » / « Descendre ») et le champ numérique « Ordre d'affichage » a quitté la fiche ; « Retirer de la
+réservation » / « Remettre dans la réservation » (bouton qui n'est pas rouge, sans confirmation : l'action se défait
+d'un clic) ; la durée d'un rendez-vous se règle dans les Disponibilités (la fiche l'affiche avec un lien « Changer ») ;
+« Couper le lien avec Outlook » et « Aide Outlook pas à pas ».
 """
 
 from urllib.parse import urlencode
@@ -73,6 +80,49 @@ def teachers(request):
             "teacher": teacher,
             "color": safe_color(teacher.color),
             "has_schedule": teacher.has_weekly or teacher.has_opening,
+            **teacher_links(teacher),
+        }
+        for teacher in teachers_list
+    ]
+    return page(
+        request,
+        "administration/admin_teachers.html",
+        "teachers",
+        "Professeurs",
+        rows=rows,
+        here=reverse("administration:teachers"),
+    )
+
+
+def teacher_links(teacher):
+    """Adresses des pages d'un professeur citées par la liste et par la fiche (Disponibilités et leurs sections).
+
+    Les pages visées revérifient elles-mêmes les droits (views_availability)."""
+    availability = f"{reverse('administration:availability')}?{urlencode({'prof': teacher.pk})}"
+    return {
+        "availability_url": availability,
+        "schedule_url": f"{availability}#horaires-habituels",
+        "duration_url": f"{availability}#duree",
+        "priority_url": reverse("administration:availability_open_add", kwargs={"teacher_id": teacher.pk})
+        + "?"
+        + urlencode({"prioritaire": "1"}),
+        "closure_url": reverse("administration:availability_closure_add", kwargs={"teacher_id": teacher.pk}),
+    }
+
+
+@administrator_required
+@require_safe
+def teacher_order(request):
+    """« Changer l'ordre » : une page avec « Monter » / « Descendre » (le numéro d'ordre ne se saisit plus).
+
+    Chaque bouton poste vers teacher_move (POST + jeton CSRF), qui revient ici, à la ligne du professeur (ancre)."""
+    teachers_list = list(Teacher.objects.order_by("position", "display_name"))
+    rows = [
+        {
+            "pk": teacher.pk,
+            "name": teacher.display_name,
+            "retired": not teacher.active,
+            "move_url": reverse("administration:teacher_move", kwargs={"pk": teacher.pk}),
             "is_first": index == 0,
             "is_last": index == len(teachers_list) - 1,
         }
@@ -80,12 +130,17 @@ def teachers(request):
     ]
     return page(
         request,
-        "administration/admin_teachers.html",
+        "administration/admin_list_order.html",
         "teachers",
-        "Professeurs",
-        "Pour proposer un nouveau professeur, ajoutez-le ici avec son adresse e-mail (son compte de l'espace agents "
-        "est créé en même temps), définissez ses disponibilités, puis proposez-le aux familles.",
+        "Changer l'ordre des professeurs",
+        "Les familles voient les professeurs dans cet ordre. Chaque bouton déplace le professeur d'une place.",
         rows=rows,
+        here=reverse("administration:teacher_order"),
+        back_url=reverse("administration:teachers"),
+        back_label="Retour à la liste des professeurs",
+        list_label="Professeurs, dans l'ordre où les familles les voient",
+        retired_label="Retiré de la réservation",
+        empty_title="Aucun professeur enregistré",
     )
 
 
@@ -125,11 +180,12 @@ def teacher_create(request):
                 rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
                 log_about(request, "admin_user_created", account, **rights)
                 next_step = (
-                    "Il reste à définir ses disponibilités avec le bouton «\u00a0Gérer ses disponibilités\u00a0», "
-                    "pour que des créneaux soient proposés aux familles."
+                    "Il reste à ajouter ses horaires habituels (bouton «\u00a0Disponibilités\u00a0» en haut de sa "
+                    "fiche), pour que des créneaux soient proposés aux familles."
                     if teacher.active
-                    else "Il reste à définir ses disponibilités avec le bouton «\u00a0Gérer ses disponibilités\u00a0», "
-                    "puis à le proposer aux familles (bouton en haut de la page de ses disponibilités)."
+                    else "Il reste à ajouter ses horaires habituels (bouton «\u00a0Disponibilités\u00a0» en haut de sa "
+                    "fiche), puis à choisir «\u00a0Remettre dans la réservation\u00a0» pour que les familles le "
+                    "voient."
                 )
                 messages.success(
                     request,
@@ -140,8 +196,9 @@ def teacher_create(request):
                     messages.info(
                         request,
                         "Son adresse de notification est vide\u00a0: l'adresse du compte n'est pas dans les domaines "
-                        "autorisés (Paramètres). Indiquez-en une ci-dessous, ou laissez le professeur la choisir "
-                        "depuis «\u00a0Mes notifications\u00a0».",
+                        "autorisés («\u00a0Données et sécurité\u00a0», «\u00a0Informations aux familles\u00a0»). "
+                        "Indiquez-en une ci-dessous, ou laissez le professeur la choisir depuis «\u00a0Mes "
+                        "notifications\u00a0».",
                     )
                 return redirect("administration:teacher_edit", pk=teacher.pk)
     return page(
@@ -186,6 +243,8 @@ def teacher_edit(request, pk):
         + urlencode({"role": Role.PROFESSOR, "teacher": teacher.pk, "nom": teacher.display_name}),
         notification_block=notification_block(teacher),
         outlook=outlook_block(teacher),
+        here=reverse("administration:teacher_edit", kwargs={"pk": teacher.pk}),
+        **teacher_links(teacher),
         **teacher_usage(teacher),
     )
 
@@ -194,12 +253,15 @@ def teacher_edit(request, pk):
 # Lien avec Outlook d'un professeur (core/services/outlook.py)
 # ---------------------------------------------------------------------------
 
+OUTLOOK_FEED_OFF = "L'abonnement d'agenda n'est pas activé (Réglages, «\u00a0Lien avec Outlook\u00a0»)."
+
 
 def outlook_block(teacher):
     """Ce que la fiche montre du lien avec Outlook de ce professeur (None si le lien n'est pas activé).
 
-    L'administrateur voit l'adresse d'abonnement (il peut la transmettre au professeur), la crée, la change ou la
-    désactive. Les invitations n'ont rien à régler ici : elles suivent les notifications du professeur.
+    L'administrateur voit l'adresse d'abonnement (il peut la transmettre au professeur), la crée, la change ou coupe
+    le lien (« Couper le lien avec Outlook » : l'adresse cesse de fonctionner). Les invitations n'ont rien à régler
+    ici : elles suivent les notifications du professeur.
     """
     site = SiteSettings.load()
     if not outlook.any_enabled(site):
@@ -234,7 +296,7 @@ def teacher_outlook(request, pk):
             messages.info(request, "Aucune modification à enregistrer.")
         return redirect(back)
     if not outlook.feed_enabled():
-        messages.error(request, "L'abonnement d'agenda n'est pas activé (Paramètres, « Lien avec Outlook »).")
+        messages.error(request, OUTLOOK_FEED_OFF)
     elif feed is not None:
         messages.info(request, "Ce professeur a déjà une adresse d'abonnement.")
     else:
@@ -257,17 +319,18 @@ def teacher_outlook_revoke(request, pk):
 
 
 def teacher_outlook_confirmed(request, pk, renew):
-    """Changer (nouvelle adresse) ou désactiver l'adresse d'abonnement : confirmation (GET), puis action (POST)."""
+    """Changer (nouvelle adresse) ou couper le lien avec Outlook (l'adresse d'abonnement ne fonctionne plus) :
+    confirmation (GET), puis action (POST). L'adresse n'est jamais écrite au journal."""
     teacher = get_object_or_404(Teacher, pk=pk)
     back = reverse("administration:teacher_edit", kwargs={"pk": pk}) + "#lien-outlook"
     if request.method == "POST":
         if outlook.feed_of(teacher) is None:
-            # Adresse désactivée entre-temps (par le professeur ou un autre administrateur) : rien à changer.
+            # Lien coupé entre-temps (par le professeur ou un autre administrateur) : rien à changer.
             messages.info(request, "Ce professeur n'a pas d'adresse d'abonnement.")
             return redirect(back)
         if renew:
             if not outlook.feed_enabled():
-                messages.error(request, "L'abonnement d'agenda n'est pas activé (Paramètres, « Lien avec Outlook »).")
+                messages.error(request, OUTLOOK_FEED_OFF)
                 return redirect(back)
             outlook.issue_feed(teacher)
             log(request, "outlook_feed_renewed", teacher=teacher.pk)
@@ -279,25 +342,31 @@ def teacher_outlook_confirmed(request, pk, renew):
         else:
             outlook.revoke_feed(teacher)
             log(request, "outlook_feed_revoked", teacher=teacher.pk)
-            messages.success(request, f"L'adresse d'abonnement {de(teacher.display_name)} est désactivée.")
+            messages.success(
+                request,
+                f"Le lien avec Outlook {de(teacher.display_name)} est coupé\u00a0: son adresse d'abonnement ne "
+                "fonctionne plus.",
+            )
         return redirect(back)
     if renew:
         return confirmation_page(
             request,
-            f"Changer l'adresse d'abonnement {de(teacher.display_name)}",
+            f"Changer l'adresse d'abonnement {de(teacher.display_name)}\u00a0?",
             "L'adresse actuelle cessera aussitôt de fonctionner : le calendrier déjà ajouté dans Outlook ne se mettra "
             "plus à jour. Le professeur devra ajouter la nouvelle adresse.",
             "Changer l'adresse",
             back,
+            section="teachers",
         )
     return confirmation_page(
         request,
-        f"Désactiver l'adresse d'abonnement {de(teacher.display_name)}",
-        "L'adresse cessera aussitôt de fonctionner : le calendrier ajouté dans Outlook ne se mettra plus à jour. "
-        "Une nouvelle adresse pourra être créée plus tard.",
-        "Désactiver l'adresse",
+        f"Couper le lien avec Outlook {de(teacher.display_name)}\u00a0?",
+        "L'adresse d'abonnement cessera aussitôt de fonctionner\u00a0: le calendrier ajouté dans Outlook ne se mettra "
+        "plus à jour. Une nouvelle adresse pourra être créée plus tard.",
+        "Couper le lien avec Outlook",
         back,
         danger=True,
+        section="teachers",
     )
 
 
@@ -315,7 +384,7 @@ def notification_block(teacher):
         return (
             "Aucun e-mail n'est envoyé à ce professeur\u00a0: son compte Professeur est désactivé. S'il reprend ses "
             "rendez-vous, réactivez ce compte (section «\u00a0Compte de l'espace agents\u00a0», plus bas, bouton "
-            "«\u00a0Voir le compte\u00a0»)."
+            "«\u00a0Ouvrir le compte\u00a0», puis «\u00a0Réactiver le compte\u00a0»)."
         )
     return ""
 
@@ -372,7 +441,8 @@ ACCOUNT_BLOCKER_TEXTS = {
 @administrator_required
 @require_POST
 def teacher_toggle(request, pk):
-    """Désactive (ne plus proposer aux familles) ou réactive un professeur.
+    """« Retirer de la réservation » (le professeur n'est plus proposé aux familles) ou « Remettre dans la
+    réservation ». Sans confirmation : l'action se défait d'un clic, et rien n'est perdu (rendez-vous, horaires).
 
     Le champ « active » (« 1 » ou « 0 »), envoyé par les boutons, dit l'état voulu : un double clic ou un second
     onglet ne défait pas l'action. Sans ce champ (ancien formulaire), l'état est inversé, comme avant."""
@@ -383,15 +453,24 @@ def teacher_toggle(request, pk):
         teacher.save(update_fields=["active"])
     log(request, "admin_teacher_activation", teacher=teacher.pk, name=teacher.display_name, active=teacher.active)
     if teacher.active:
-        text = f"{teacher.display_name} est proposé aux familles."
+        text = f"{teacher.display_name} est dans la réservation\u00a0: il est proposé aux familles."
         if not has_schedule(teacher):
-            text += " Il n'a encore aucun horaire\u00a0: ajoutez-en depuis «\u00a0Gérer ses disponibilités\u00a0»."
+            text += (
+                " Il n'a encore aucun horaire habituel\u00a0: ajoutez-en dans ses Disponibilités pour que les "
+                "familles puissent réserver."
+            )
         messages.success(request, text)
     else:
         usage = teacher_usage(teacher)
-        text = f"{teacher.display_name} n'est plus proposé aux familles."
-        if usage["bookings_upcoming"]:
-            text += f" Ses {usage['bookings_upcoming']} rendez-vous à venir sont conservés."
+        text = (
+            f"{teacher.display_name} est retiré de la réservation\u00a0: il n'est plus proposé aux familles. Pour "
+            "annuler, choisissez «\u00a0Remettre dans la réservation\u00a0»."
+        )
+        upcoming = usage["bookings_upcoming"]
+        if upcoming == 1:
+            text += " Son rendez-vous à venir est conservé."
+        elif upcoming:
+            text += f" Ses {upcoming} rendez-vous à venir sont conservés."
         if not Teacher.objects.filter(active=True).exists():
             text += " Attention\u00a0: plus aucun professeur n'est proposé aux familles."
         messages.success(request, text)
@@ -401,13 +480,15 @@ def teacher_toggle(request, pk):
 @administrator_required
 @require_POST
 def teacher_move(request, pk):
+    """« Monter » / « Descendre » de la page « Changer l'ordre » (POST + jeton CSRF)."""
     direction = request.POST.get("direction")
     if direction not in ("up", "down"):
         raise Http404
     move_item(Teacher, pk, direction)
     log(request, "admin_teacher_reordered", teacher=pk, direction=direction)
-    messages.success(request, "L'ordre d'affichage est modifié.")
-    return redirect(return_url(request, reverse("administration:teachers")))
+    # Pas de message, comme pour les instruments (views_lists.list_item_move) : la page « Changer l'ordre » revient à
+    # la ligne du professeur (ancre), et Tab mène à son bouton suivant ; un message prendrait le focus en haut de page.
+    return redirect(return_url(request, reverse("administration:teacher_order")))
 
 
 @administrator_required
@@ -422,8 +503,8 @@ def teacher_delete(request, pk):
         messages.error(
             request,
             f"{teacher.display_name} a des rendez-vous (passés, à venir ou annulés)\u00a0: il ne peut pas être "
-            "supprimé. Désactivez-le plutôt\u00a0: il ne sera plus proposé aux familles "
-            "et son historique reste intact.",
+            "supprimé. Choisissez plutôt «\u00a0Retirer de la réservation\u00a0»\u00a0: il ne sera plus proposé "
+            "aux familles et son historique reste intact.",
         )
         return redirect(edit_url)
     accounts = usage["unused_accounts"]
@@ -432,10 +513,10 @@ def teacher_delete(request, pk):
             request,
             f"{teacher.display_name} ne peut pas être supprimé parce qu'"
             f"{ACCOUNT_BLOCKER_TEXTS.get(usage['account_blocker'], ACCOUNT_BLOCKER_TEXTS['used'])}. Pour ne "
-            "plus proposer ce professeur, décochez «\u00a0Proposé aux familles\u00a0». Si la personne est partie, "
-            "désactivez son compte, puis supprimez-le définitivement depuis sa fiche. Si le compte doit servir à "
-            "autre chose, changez son rôle ou retirez-lui ce professeur associé. Vous pourrez ensuite supprimer le "
-            "professeur.",
+            "plus proposer ce professeur, choisissez «\u00a0Retirer de la réservation\u00a0». Si la personne est "
+            "partie, désactivez son compte, puis supprimez-le définitivement depuis sa fiche. Si le compte doit "
+            "servir à autre chose, changez son rôle ou retirez-lui ce professeur associé. Vous pourrez ensuite "
+            "supprimer le professeur.",
         )
         return redirect(edit_url)
     if request.method == "POST":
@@ -463,7 +544,7 @@ def teacher_delete(request, pk):
             messages.error(
                 request,
                 f"{name} vient de recevoir un rendez-vous, ou son compte vient d'être activé\u00a0: il ne peut plus "
-                "être supprimé. Désactivez-le plutôt.",
+                "être supprimé. Choisissez plutôt «\u00a0Retirer de la réservation\u00a0».",
             )
             return redirect(edit_url)
         except Teacher.DoesNotExist:
@@ -485,7 +566,10 @@ def teacher_delete(request, pk):
             "l'invitation déjà envoyée ne fonctionnera plus. Pour un professeur à garder sous un autre nom ou une "
             "autre adresse, corrigez plutôt sa fiche et son compte."
         )
-    points.append("Cette action est irréversible. Pour simplement ne plus le proposer, désactivez-le.")
+    points.append(
+        "Cette action est irréversible. Pour simplement ne plus le proposer, choisissez plutôt «\u00a0Retirer de la "
+        "réservation\u00a0»."
+    )
     return confirmation_page(
         request,
         f"Supprimer {teacher.display_name}{' et son compte' if accounts else ''}\u00a0?",
@@ -494,4 +578,5 @@ def teacher_delete(request, pk):
         edit_url,
         points=points,
         danger=True,
+        section="teachers",
     )

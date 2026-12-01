@@ -1,4 +1,5 @@
-"""Page d'intégration (EF-09) : bloc HTML à coller sur n'importe quel site."""
+"""Page « Intégration » (EF-09) : bloc HTML à coller sur n'importe quel site, et les sites autorisés à l'afficher,
+réunis sur une seule page depuis la version 0.7.0-rc2."""
 
 from django.conf import settings
 from django.test import override_settings
@@ -45,18 +46,21 @@ class EmbedPageTests(AdminTestCase):
         self.assertIn('class="button hidden"', html)  # le script le révèle ; sans script il reste caché
         self.assertIn('role="status"', html)
 
-    def test_sans_site_autorise_un_avertissement_et_un_lien_vers_le_parametre(self):
+    def test_sans_site_autorise_un_avertissement_et_le_reglage_sur_la_meme_page(self):
         response = self.page()
         self.assertContains(response, "Aucun site n'est autorisé")
-        self.assertContains(response, f"{url('settings')}#id_embed_allowed_origins")
+        # Le réglage se modifie ici, avec son propre « Enregistrer » (plus de détour par une autre page).
+        self.assertContains(response, 'id="id_embed_allowed_origins"')
+        self.assertContains(response, 'name="embed_allowed_origins"')
+        self.assertContains(response, "data-unsaved-guard")
+        self.assertNotContains(response, "#id_embed_allowed_origins")
 
     def test_les_sites_autorises_sont_listes_et_echappes(self):
         site = SiteSettings.load()
         site.embed_allowed_origins = "https://www.exemple.fr\nhttps://blog.exemple.fr:8443"
         site.save()
         response = self.page()
-        self.assertContains(response, "<code>https://www.exemple.fr</code>")
-        self.assertContains(response, "<code>https://blog.exemple.fr:8443</code>")
+        self.assertContains(response, "https://www.exemple.fr\nhttps://blog.exemple.fr:8443</textarea>")
         self.assertNotContains(response, "Aucun site n'est autorisé")
 
     def test_valeur_corrompue_en_base_echappee(self):

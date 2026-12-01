@@ -122,7 +122,9 @@ class PrintTests(StaffTestCase):
                 self.assertRegex(text, r'<th scope="col" class="contact-col">')
                 if "print-without-contacts" in text:
                     self.assertIn("Coordonnées des familles non imprimées", text)
-        self.assertGreaterEqual(checked, 4)
+        # Liste des réservations, annulation en masse, aperçu des données personnelles (la page « E-mails » est une
+        # liste depuis la version 0.7.0-rc2, sans tableau ni colonne de coordonnées).
+        self.assertGreaterEqual(checked, 3)
 
     def test_bouton_imprimer_la_liste_de_l_agenda(self):
         self.login(self.prof_alice)

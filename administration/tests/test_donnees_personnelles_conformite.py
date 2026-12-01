@@ -88,7 +88,9 @@ class ListeDeBlocageDureeTests(TestCase):
     def test_reglage_dans_les_parametres_et_page_confidentialite(self):
         admin = make_user(Role.ADMIN, contacts="all")
         login(self.client, admin)
-        self.assertContains(self.client.get(url("settings")), "Conservation des adresses bloquées (mois)")
+        self.assertContains(
+            self.client.get(url("data_settings", subject="conservation")), "Conservation des adresses bloquées (mois)"
+        )
         text = self.client.get(reverse("privacy")).content.decode()
         self.assertIn("est gardée 12&nbsp;mois au plus, puis retirée automatiquement", text)
 
@@ -105,8 +107,8 @@ class ListeDeBlocageDureeTests(TestCase):
         login(self.client, admin)
         BlockedEmail.objects.create(kind=Kind.ADDRESS, value="parent@example.invalid")
         response = self.client.get(url("blocklist"))
-        self.assertContains(response, "Retrait automatique le")
-        self.assertContains(response, "retirée automatiquement 12&nbsp;mois après son ajout")
+        self.assertContains(response, "Débloquée automatiquement le")
+        self.assertContains(response, "débloquée automatiquement 12&nbsp;mois après son blocage")
 
     def test_date_annoncee_egale_au_retrait_par_la_purge(self):
         """« Retrait automatique le … » est le jour où la purge de nuit retire vraiment l'adresse (même calcul) :
@@ -131,7 +133,7 @@ class ListeDeBlocageDureeTests(TestCase):
                 entry = BlockedEmail.objects.create(kind=Kind.ADDRESS, value="parent@example.invalid")
                 BlockedEmail.objects.filter(pk=entry.pk).update(created_at=timeutils.aware(day, time))
                 html = self.client.get(url("blocklist")).content.decode()
-                shown = re.search(r"Retrait automatique le ([^<]+)<", html).group(1)
+                shown = re.search(r"Débloquée automatiquement le ([^<]+)<", html).group(1)
                 nights = [day + dt.timedelta(days=offset) for offset in range(months * 28, months * 31 + 6)]
                 announced = next(night for night in nights if timeutils.format_day(night) == shown)
                 for before in range(3, 0, -1):

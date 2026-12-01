@@ -17,16 +17,28 @@ Role = StaffUser.Role
 # Les arguments « pk » sont remplacés par les identifiants réels dans AdminTestCase.routes().
 PAGE_ROUTES = [
     ("home", {}),
+    ("tasks", {}),  # « Que voulez-vous faire ? » (version 0.7.0-rc2)
     ("users", {}),
     ("user_create", {}),
     ("user_edit", {"pk": "user"}),
     ("teachers", {}),
     ("teacher_create", {}),
+    ("teacher_order", {}),  # « Changer l'ordre » des professeurs (version 0.7.0-rc2)
     ("teacher_edit", {"pk": "teacher"}),
     ("lists", {}),
+    ("list_order", {"kind": "instruments"}),  # « Changer l'ordre »
     ("list_item_edit", {"kind": "instruments", "pk": "instrument"}),
     ("settings", {}),
+    # Une page par sujet des réglages (version 0.7.0-rc2), et « Données et sécurité ».
+    ("settings_subject", {"subject": "reservation"}),
+    ("settings_subject", {"subject": "etablissement"}),
+    ("settings_subject", {"subject": "outlook"}),
+    ("settings_subject", {"subject": "accessibilite"}),
     ("embed", {}),
+    ("data_security", {}),
+    ("data_settings", {"subject": "conservation"}),
+    ("data_settings", {"subject": "informations"}),
+    ("data_settings", {"subject": "connexions"}),
     ("mail", {}),
     ("mail_detail", {"pk": "mail"}),
     ("security", {}),

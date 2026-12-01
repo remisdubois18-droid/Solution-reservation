@@ -1,92 +1,68 @@
 {% extends "administration/admin_base.html" %}
+{% comment %}
+Liste des professeurs (views_teachers.teachers), dans l'ordre proposé aux familles. Une ligne par professeur : son
+état (« Proposé aux familles » / « Retiré de la réservation », « Aucun horaire », « Sans compte »), une action
+principale (« Ouvrir la fiche ») et « Autres actions » (élément details, sans script) : Disponibilités, créneaux
+prioritaires, fermeture, et « Retirer de la réservation » / « Remettre dans la réservation » (POST + jeton CSRF, bouton
+qui n'est pas rouge et sans confirmation : l'action se défait d'un clic ; le champ « active » dit l'état voulu, un
+double clic est donc sans effet). L'ordre se change sur sa propre page (« Changer l'ordre »).
+Une liste plutôt qu'un tableau : sur téléphone, les actions passent sous le nom au lieu de faire défiler de côté.
+{% endcomment %}
 {% block extra_head %}{{ block.super }}{% teacher_colors_stylesheet %}{% endblock %}
 {% block admin_content %}
   <div class="view-title">
     <div>
-      <h2>Les professeurs</h2>
-      <p>{{ rows|length }} professeur{{ rows|length|pluralize }}. L'ordre ci-dessous est celui proposé aux familles.</p>
+      <p>{{ rows|length }} professeur{{ rows|length|pluralize }}{% if rows|length > 1 %}, dans l'ordre où les familles les voient{% endif %}.</p>
     </div>
     <div class="button-row">
       <a class="button" href="{% url 'administration:teacher_create' %}">{% icon "plus" %} Ajouter un professeur</a>
+      {% if rows|length > 1 %}<a class="button secondary" href="{% url 'administration:teacher_order' %}">Changer l'ordre<span class="sr-only"> des professeurs</span></a>{% endif %}
     </div>
   </div>
 
   {% if rows %}
-    <section class="panel table-panel">
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des professeurs">
-        <table>
-          <caption class="sr-only">Professeurs, dans leur ordre d'affichage</caption>
-          <thead>
-            <tr>
-              <th scope="col">Professeur</th>
-              <th scope="col">Durée par défaut</th>
-              <th scope="col">Rendez-vous</th>
-              <th scope="col">État</th>
-              <th scope="col">Ordre</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in rows %}
-              {% with teacher=row.teacher %}
-                <tr>
-                  <th scope="row">
-                    <span class="cell-primary"><span class="swatch {{ teacher.pk|teacher_color_class }}" aria-hidden="true"></span>{{ teacher.display_name }}</span>
-                    <span class="cell-secondary">{% if teacher.discipline %}{{ teacher.discipline }}{% else %}Discipline non précisée{% endif %}</span>
-                    <span class="cell-secondary">{% if teacher.notification_email %}{{ teacher.notification_email }}{% else %}Pas d'e-mail de notification{% endif %}</span>
-                  </th>
-                  <td class="cell-nowrap">{{ teacher.default_duration }} min</td>
-                  <td>
-                    {{ teacher.bookings_upcoming }} à venir
-                    <span class="cell-secondary">{{ teacher.bookings_total }} au total</span>
-                  </td>
-                  <td>
-                    {% if teacher.active %}<span class="status-badge active">Proposé aux familles</span>{% else %}<span class="status-badge inactive">Non proposé aux familles</span>{% endif %}
-                    {# Audit ux-agents#13 : sans horaire, aucun créneau n'est proposé, même à un professeur « proposé ». #}
-                    {% if not row.has_schedule %}<span class="cell-secondary"><a class="status-badge queued" href="{% url 'administration:availability' %}?prof={{ teacher.pk }}">Aucun horaire<span class="sr-only"> pour {{ teacher.display_name }}, ajouter des horaires</span></a></span>{% endif %}
-                    {% if not teacher.accounts_total %}<span class="cell-secondary"><span class="status-badge failed">Sans compte</span></span>{% endif %}
-                  </td>
-                  <td>
-                    <div class="stacked-actions">
-                      <form method="post" action="{% url 'administration:teacher_move' pk=teacher.pk %}">
-                        {% csrf_token %}<input type="hidden" name="direction" value="up"><input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button class="button quiet small-button" type="submit"{% if row.is_first %} disabled{% endif %}>Monter<span class="sr-only"> {{ teacher.display_name }}</span></button>
-                      </form>
-                      <form method="post" action="{% url 'administration:teacher_move' pk=teacher.pk %}">
-                        {% csrf_token %}<input type="hidden" name="direction" value="down"><input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button class="button quiet small-button" type="submit"{% if row.is_last %} disabled{% endif %}>Descendre<span class="sr-only"> {{ teacher.display_name }}</span></button>
-                      </form>
-                    </div>
-                  </td>
-                  <td class="table-actions">
-                    <div class="stacked-actions">
-                      <a class="button quiet small-button" href="{% url 'administration:teacher_edit' pk=teacher.pk %}">Modifier<span class="sr-only"> {{ teacher.display_name }}</span></a>
-                      <a class="button quiet small-button" href="{% url 'administration:availability' %}?prof={{ teacher.pk }}">Gérer ses disponibilités<span class="sr-only"> ({{ teacher.display_name }})</span></a>
-                      <form method="post" action="{% url 'administration:teacher_toggle' pk=teacher.pk %}">
-                        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="active" value="{{ teacher.active|yesno:'0,1' }}">
-                        {% if teacher.active %}
-                          <button class="button danger-quiet small-button" type="submit">Désactiver<span class="sr-only"> {{ teacher.display_name }}</span></button>
-                        {% else %}
-                          <button class="button secondary small-button" type="submit">Proposer aux familles<span class="sr-only"> ({{ teacher.display_name }})</span></button>
-                        {% endif %}
-                      </form>
-                    </div>
-                  </td>
-                </tr>
-              {% endwith %}
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <ul class="panel item-rows" aria-label="Professeurs, dans l'ordre où les familles les voient">
+      {% for row in rows %}
+        {% with teacher=row.teacher %}
+          <li class="item-row" id="professeur-{{ teacher.pk }}">
+            <div class="item-main">
+              <span class="item-name"><span class="swatch {{ teacher.pk|teacher_color_class }}" aria-hidden="true"></span>{{ teacher.display_name }}</span>
+              <span class="item-meta">
+                {% if teacher.active %}<span class="status-badge active">Proposé aux familles</span>{% else %}<span class="status-badge inactive">Retiré de la réservation</span>{% endif %}
+                {% if not row.has_schedule %}<span class="status-badge queued">Aucun horaire</span>{% endif %}
+                {% if not teacher.accounts_total %}<span class="status-badge failed">Sans compte</span>{% endif %}
+              </span>
+              <span class="item-meta">{% if teacher.discipline %}{{ teacher.discipline }}{% else %}Discipline non précisée{% endif %} · rendez-vous de {{ teacher.default_duration }}&nbsp;minutes · {{ teacher.bookings_upcoming }} à venir</span>
+              <span class="item-meta">{% if teacher.notification_email %}{{ teacher.notification_email }}{% else %}Pas d'e-mail de notification{% endif %}</span>
+            </div>
+            <div class="row-actions">
+              <a class="button quiet small-button" href="{% url 'administration:teacher_edit' pk=teacher.pk %}">Ouvrir la fiche<span class="sr-only"> {{ teacher.display_name|de }}</span></a>
+              <details class="more-actions">
+                <summary class="button quiet small-button">Autres actions<span class="sr-only"> pour {{ teacher.display_name }}</span></summary>
+                <div class="more-actions-panel">
+                  <a class="button quiet small-button" href="{{ row.availability_url }}">Disponibilités<span class="sr-only"> {{ teacher.display_name|de }}</span></a>
+                  {% if not row.has_schedule %}<a class="button quiet small-button" href="{{ row.schedule_url }}">Ajouter des horaires habituels<span class="sr-only"> pour {{ teacher.display_name }}</span></a>{% endif %}
+                  <a class="button quiet small-button" href="{{ row.priority_url }}">Ajouter des créneaux prioritaires<span class="sr-only"> pour {{ teacher.display_name }}</span></a>
+                  <a class="button quiet small-button" href="{{ row.closure_url }}">Fermer une période<span class="sr-only"> pour {{ teacher.display_name }}</span></a>
+                  <form method="post" action="{% url 'administration:teacher_toggle' pk=teacher.pk %}">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ here }}#professeur-{{ teacher.pk }}"><input type="hidden" name="active" value="{{ teacher.active|yesno:'0,1' }}">
+                    <button class="button quiet small-button" type="submit">{% if teacher.active %}Retirer de la réservation{% else %}Remettre dans la réservation{% endif %}<span class="sr-only"> ({{ teacher.display_name }})</span></button>
+                  </form>
+                </div>
+              </details>
+            </div>
+          </li>
+        {% endwith %}
+      {% endfor %}
+    </ul>
+    <details class="more-help">
+      <summary>En savoir plus<span class="sr-only"> sur le retrait et la suppression d'un professeur</span></summary>
+      <p>«&nbsp;Retirer de la réservation&nbsp;» enlève le professeur du site des familles sans toucher à ses rendez-vous, à ses horaires ni à son historique&nbsp;; «&nbsp;Remettre dans la réservation&nbsp;» le propose de nouveau. La suppression définitive n'est possible que pour un professeur qui n'a jamais eu de rendez-vous (avec son compte, s'il n'a jamais servi)&nbsp;: elle se fait depuis sa fiche.</p>
+    </details>
   {% else %}
     <div class="panel empty-state">
-      <h3>Aucun professeur enregistré</h3>
-      <p>Ajoutez un professeur, puis définissez ses disponibilités.</p>
+      <h2>Aucun professeur enregistré</h2>
+      <p>Ajoutez un professeur, puis ses horaires habituels dans ses Disponibilités.</p>
     </div>
   {% endif %}
-  <div class="panel explainer">
-    <h3>Désactiver ou supprimer&nbsp;?</h3>
-    <p>Désactiver un professeur le retire du site public sans toucher à ses rendez-vous ni à son historique. La suppression définitive n'est possible que pour un professeur qui n'a jamais eu de rendez-vous (avec son compte, s'il n'a jamais servi), et n'est proposée que dans sa fiche.</p>
-  </div>
 {% endblock %}

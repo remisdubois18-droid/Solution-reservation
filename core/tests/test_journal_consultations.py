@@ -131,7 +131,10 @@ class PagesJournaliseesTests(JournalTestCase):
         make_mail(to="secret-famille@example.invalid", booking=self.booking)
         make_mail(kind="staff_invitation", to="agent@example.invalid")
         self.as_user(self.admin)
+        # « À traiter » (vue par défaut) ne montre pas ces e-mails en attente depuis peu : rien n'est noté.
         self.client.get(reverse("administration:mail"))
+        self.assertFalse(self.entries(Kind.MAIL).exists())
+        self.client.get(reverse("administration:mail"), {"state": "tous"})
         entry = self.entries(Kind.MAIL).get()
         self.assertEqual(entry.count, 1)  # l'invitation d'un agent ne compte pas
         self.assertEqual(entry.references, [self.booking.reference])

@@ -39,9 +39,9 @@ def deletion_points(account, counts, removed_address, site):
     rights = f"son rôle ({account.get_role_display()})"
     # L'accès aux coordonnées n'est cité que s'il en a un : « Aucune coordonnée », rien à enlever.
     if account.contacts_scope == StaffUser.ContactsScope.NONE:
-        rights += " et ses agendas accessibles"
+        rights += " et ses agendas"
     else:
-        rights += ", ses agendas accessibles et son accès aux coordonnées des familles"
+        rights += ", ses agendas et son droit de voir les coordonnées des familles"
     removed = [f"Le compte {de(account.full_name)}{password}, {rights}."]
     if account.has_mfa or counts["recovery_codes"]:
         codes = counts["recovery_codes"]

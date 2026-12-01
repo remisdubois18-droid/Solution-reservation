@@ -1,0 +1,264 @@
+"""Onglet « À traiter » de l'administration : seulement ce qui demande une action, chaque ligne avec son bouton.
+
+Choix du propriétaire (version 0.7.0-rc2) : « un onglet À traiter à la place de l'accueil, et un onglet Que voulez-vous
+faire ? ». Ne figure ici que ce que l'application sait déjà calculer, et rien qui révèle les coordonnées d'une famille
+(seuls des noms d'agents et de professeurs, et des nombres d'e-mails) :
+
+- aucun moyen de contact du conservatoire (même règle que le contrôle resco.W201, core/checks.py) ;
+- e-mails en échec, e-mails en attente depuis plus de 15 minutes ;
+- comptes bloqués après trop d'essais (bouton « Débloquer » : la vue user_unlock revérifie tout) ;
+- invitations en attente dont le lien n'est plus valable (PASSWORD_RESET_TIMEOUT, 3 jours) : « Renvoyer
+  l'invitation » (la vue user_invite demande le code récent si besoin, et applique la limite d'envois) ;
+- professeurs proposés aux familles sans aucun horaire (views_availability.schedule_annotations) ;
+- adresses de notification de professeurs hors des domaines autorisés.
+
+Le nombre de l'onglet (`todo_count`) compte ces points : un par sorte pour le contact, les e-mails et les domaines,
+un par compte et par professeur. Les boutons d'action postent vers les vues habituelles avec `next` = cette page :
+aucune règle n'est réécrite ici.
+"""
+
+import datetime as dt
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.db.models.functions import Coalesce
+from django.urls import reverse
+from django.utils.http import urlencode
+
+from administration.views_accounts import account_actions, locked_filter
+from administration.views_availability import schedule_annotations
+from administration.views_mail import LATE_MINUTES, failed_mails, late_mails  # noqa: F401 (règle partagée)
+from administration.views_settings import teachers_with_refused_address
+from core import timeutils
+from core.francais import de
+from core.models import OutboundEmail, SiteSettings, StaffUser, Teacher
+
+# Au-delà de ce nombre de comptes (ou de professeurs) d'une même sorte, les suivants sont résumés en une ligne qui mène
+# à la liste complète : la page reste courte même à l'installation (beaucoup d'invitations d'un coup).
+SHOWN_PER_KIND = 5
+NBSP = "\u00a0"
+
+
+@dataclass
+class TodoItem:
+    kind: str
+    text: str
+    action_label: str
+    url: str
+    post: bool = False  # bouton d'un formulaire POST (jeton CSRF, `next` vers « À traiter ») plutôt qu'un lien
+    sr_suffix: str = ""  # complément du bouton pour les lecteurs d'écran (« le compte de Jean Dupont »)
+    link_url: str = ""  # page de l'élément concerné (fiche du compte), en plus du bouton
+    link_label: str = ""
+    points: int = 1  # points comptés dans le nombre de l'onglet (« Et 3 autres comptes bloqués » : 3)
+
+
+def _site(request):
+    if not hasattr(request, "_resco_site"):
+        request._resco_site = SiteSettings.load()
+    return request._resco_site
+
+
+def locked_accounts(now):
+    return StaffUser.objects.filter(is_active=True).filter(locked_filter(now))
+
+
+def stale_invitations(now):
+    """Comptes actifs en attente d'invitation dont le dernier lien envoyé n'est plus valable.
+
+    Un nouvel envoi annule les liens précédents (accounts.services.revoke_links pose `links_revoked_at`) : le dernier
+    lien date donc de `links_revoked_at`, ou de la création du compte s'il n'y en a pas eu d'autre."""
+    limit = now - dt.timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT)
+    return (
+        StaffUser.objects.invited()
+        .filter(is_active=True)
+        .annotate(last_link=Coalesce("links_revoked_at", "created_at"))
+        .filter(last_link__lt=limit)
+    )
+
+
+def teachers_without_schedule(now):
+    return (
+        Teacher.objects.filter(active=True)
+        .annotate(**schedule_annotations(now))
+        .filter(has_weekly=False, has_opening=False)
+    )
+
+
+def todo_count(request):
+    """Nombre de points à traiter (onglet « À traiter ») : sept requêtes courtes, aucune donnée d'une famille."""
+    now = timeutils.now()
+    count = 0 if _site(request).has_contact else 1
+    count += int(failed_mails().exists())
+    count += int(late_mails(now).exists())
+    count += locked_accounts(now).count()
+    count += stale_invitations(now).count()
+    count += teachers_without_schedule(now).count()
+    count += int(bool(teachers_with_refused_address()))
+    return count
+
+
+def _until_text(moment, now):
+    """« 10:42 » le jour même, sinon « au jeudi 3 décembre 2026 à 10:42 » (heure de Paris)."""
+    if timeutils.to_local(moment).date() == timeutils.local_today(now):
+        return f"jusqu'à {timeutils.format_time(moment)}"
+    return f"jusqu'au {timeutils.format_day(timeutils.to_local(moment).date())} à {timeutils.format_time(moment)}"
+
+
+def _plural(count, singular, plural):
+    return f"{count}{NBSP}{singular if count == 1 else plural}"
+
+
+def _more_line(kind, hidden, singular, plural, url, label):
+    return TodoItem(
+        kind=kind, text=f"Et {_plural(hidden, singular, plural)}.", action_label=label, url=url, points=hidden
+    )
+
+
+def todo_items(request):
+    """Les lignes de la page « À traiter », dans l'ordre : ce qui bloque les familles d'abord."""
+    now = timeutils.now()
+    items = []
+    if not _site(request).has_contact:
+        # Même avertissement que la page « Établissement et contact » et le contrôle resco.W201 (core/checks.py).
+        items.append(
+            TodoItem(
+                kind="contact",
+                text=(
+                    "À faire avant d'ouvrir le service aux familles\u00a0: aucun moyen de contact du "
+                    "conservatoire n'est renseigné. Les familles qui ne peuvent pas réserver ou modifier leur "
+                    "rendez-vous en ligne ne sauraient pas comment le joindre."
+                ),
+                action_label="Renseigner le contact",
+                url=reverse("administration:settings_subject", kwargs={"subject": "etablissement"}),
+            )
+        )
+
+    teachers = list(teachers_without_schedule(now).order_by("position", "display_name"))
+    for teacher in teachers[:SHOWN_PER_KIND]:
+        availability = reverse("administration:availability")
+        items.append(
+            TodoItem(
+                kind="schedule",
+                text=(
+                    f"{teacher.display_name} n'a aucun horaire habituel\u00a0: aucun créneau ne peut être proposé aux "
+                    "familles."
+                ),
+                action_label="Ajouter des horaires habituels",
+                url=f"{availability}?{urlencode({'prof': teacher.pk})}#horaires-habituels",
+                sr_suffix=f" pour {teacher.display_name}",
+            )
+        )
+    if len(teachers) > SHOWN_PER_KIND:
+        items.append(
+            _more_line(
+                "schedule",
+                len(teachers) - SHOWN_PER_KIND,
+                "autre professeur sans horaire",
+                "autres professeurs sans horaire",
+                reverse("administration:teachers"),
+                "Voir les professeurs",
+            )
+        )
+
+    failed = failed_mails().count()
+    if failed:
+        items.append(
+            TodoItem(
+                kind="mail_failed",
+                text=f"{_plural(failed, 'e-mail en échec', 'e-mails en échec')}\u00a0: renvoyez ou annulez "
+                + ("ce message." if failed == 1 else "ces messages."),
+                action_label="Voir les e-mails en échec",
+                url=f"{reverse('administration:mail')}?state={OutboundEmail.Status.FAILED}",
+            )
+        )
+    late = late_mails(now).count()
+    if late:
+        items.append(
+            TodoItem(
+                kind="mail_late",
+                text=(
+                    f"{_plural(late, 'e-mail attend', 'e-mails attendent')} depuis plus de {LATE_MINUTES}\u00a0minutes "
+                    "d'être envoyé" + ("s" if late > 1 else "") + "\u00a0: vérifiez l'envoi."
+                ),
+                action_label="Voir les e-mails en attente",
+                url=f"{reverse('administration:mail')}?state={OutboundEmail.Status.PENDING}",
+            )
+        )
+
+    accounts = list(locked_accounts(now).order_by("full_name", "pk"))
+    for account in accounts[:SHOWN_PER_KIND]:
+        until = max(moment for moment in (account.locked_until, account.ldap_locked_until) if moment and moment > now)
+        can_unlock = account_actions(account, request.user, now)["can_unlock"]
+        edit_url = reverse("administration:user_edit", kwargs={"pk": account.pk})
+        items.append(
+            TodoItem(
+                kind="locked",
+                text=f"Le compte {de(account.full_name)} est bloqué {_until_text(until, now)} (trop d'essais).",
+                action_label="Débloquer" if can_unlock else "Ouvrir le compte",
+                url=reverse("administration:user_unlock", kwargs={"pk": account.pk}) if can_unlock else edit_url,
+                post=can_unlock,
+                sr_suffix=f" le compte {de(account.full_name)}",
+                link_url=edit_url if can_unlock else "",
+                link_label=f"Compte {de(account.full_name)}" if can_unlock else "",
+            )
+        )
+    if len(accounts) > SHOWN_PER_KIND:
+        items.append(
+            _more_line(
+                "locked",
+                len(accounts) - SHOWN_PER_KIND,
+                "autre compte bloqué",
+                "autres comptes bloqués",
+                f"{reverse('administration:users')}?state=locked",
+                "Voir les comptes bloqués",
+            )
+        )
+
+    invited = list(stale_invitations(now).order_by("last_link", "pk"))
+    for account in invited[:SHOWN_PER_KIND]:
+        can_invite = account_actions(account, request.user, now)["can_invite"]
+        edit_url = reverse("administration:user_edit", kwargs={"pk": account.pk})
+        sent = timeutils.format_day(timeutils.to_local(account.last_link).date())
+        items.append(
+            TodoItem(
+                kind="invitation",
+                text=(
+                    f"{account.full_name} n'a pas encore activé son compte\u00a0: le lien envoyé le {sent} n'est plus "
+                    "valable."
+                ),
+                action_label="Renvoyer l'invitation" if can_invite else "Ouvrir le compte",
+                url=reverse("administration:user_invite", kwargs={"pk": account.pk}) if can_invite else edit_url,
+                post=can_invite,
+                sr_suffix=f" à {account.full_name}",
+                link_url=edit_url if can_invite else "",
+                link_label=f"Compte {de(account.full_name)}" if can_invite else "",
+            )
+        )
+    if len(invited) > SHOWN_PER_KIND:
+        items.append(
+            _more_line(
+                "invitation",
+                len(invited) - SHOWN_PER_KIND,
+                "autre invitation en attente",
+                "autres invitations en attente",
+                f"{reverse('administration:users')}?state=invited",
+                "Voir les invitations en attente",
+            )
+        )
+
+    refused = teachers_with_refused_address()
+    if refused:
+        count = len(refused)
+        items.append(
+            TodoItem(
+                kind="domains",
+                text=(
+                    f"{count} adresse{'s' if count > 1 else ''} de notification hors des domaines autorisés\u00a0: "
+                    "aucun e-mail n'y part."
+                ),
+                action_label="Voir les professeurs concernés",
+                url=reverse("administration:data_settings", kwargs={"subject": "informations"}) + "#adresses-refusees",
+            )
+        )
+    return items
+

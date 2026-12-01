@@ -69,7 +69,7 @@ class SameMinuteImportsTests(ImportTestCase):
         self.assertEqual(len(links), 2)
         second = views_blocklist.choice_key("import", "Import du 03/11/2026 à 09h44, n°2 : e-mails temporaires")
         confirm = text(self.client.get(url("blocklist_import_delete", key=second)))
-        self.assertIn("Retirer l'entrée de l'import « Import du 03/11/2026 à 09h44, n°2 : e-mails temporaires » ?", confirm)
+        self.assertIn("Débloquer l'entrée de l'import « Import du 03/11/2026 à 09h44, n°2 : e-mails temporaires » ?", confirm)
         self.client.post(url("blocklist_import_delete", key=second))
         self.assertEqual(self.blocked(), ["a.example", "b.example"])
 
@@ -105,7 +105,7 @@ class SensitiveDomainsTests(ImportTestCase):
         response = self.upload("yopmail.com\nmontlucon.fr\nmailinator.com\n")
         self.assertEqual(self.blocked(), ["mailinator.com", "yopmail.com"])  # montlucon.fr n'est pas bloqué
         message = " ".join(messages_of(response))
-        self.assertIn("Domaines ajoutés à la liste de blocage : 2.", message)
+        self.assertIn("Domaines bloqués : 2.", message)
         self.assertIn("Mis de côté, pas encore bloqués", message)
         page = text(self.client.get(url("blocklist")))
         self.assertIn("À vérifier : 1 domaine du fichier mis de côté", page)
@@ -139,7 +139,7 @@ class SensitiveDomainsTests(ImportTestCase):
         response = self.client.post(url("blocklist_import_held"), {"action": "bloquer"})
         self.assertEqual(response.status_code, 200)
         page = text(response)
-        self.assertIn("<title>Erreur : Liste de blocage", page)
+        self.assertIn("<title>Erreur : Adresses bloquées", page)
         self.assertIn("Cochez au moins un domaine à bloquer, ou choisissez « Ne pas les bloquer ».", page)
         self.assertIn('id="error-summary"', page)
         self.assertEqual(self.blocked(), [])

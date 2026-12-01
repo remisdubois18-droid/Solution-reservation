@@ -1,54 +1,8 @@
 {% extends "administration/admin_base.html" %}
+{% comment %}
+« Réglages » : la liste des sujets (views_settings.site_settings). Chaque sujet est une page courte avec son propre
+« Enregistrer » ; « Formulaire de réservation » est l'espace des listes que les familles remplissent.
+{% endcomment %}
 {% block admin_content %}
-  <form class="panel settings-form admin-form" method="post" novalidate>
-    {% csrf_token %}
-    {% include "administration/admin_errors.html" %}
-    {% for group in form.groups %}
-      <section class="settings-section" id="parametres-{{ group.id }}" aria-labelledby="titre-{{ group.id }}">
-        <h2 id="titre-{{ group.id }}">{{ group.title }}</h2>
-        {% if group.intro %}<p class="subtle">{{ group.intro }}</p>{% endif %}
-        {% if group.id == "identite" and not site.has_contact %}
-          {% comment %}Aucun moyen de contact : les familles qui doivent joindre le conservatoire (aucun professeur, aucun créneau, réservation refusée en ligne, délai de modification dépassé, e-mails) ne lisent qu'« adressez-vous directement au conservatoire ». Même avertissement : tableau de bord et contrôle resco.W201 (core/checks.py).{% endcomment %}
-          <div class="inline-warning" role="note" id="contact-manquant">
-            <p><strong>Aucun moyen de contact n'est renseigné.</strong> Quand une famille ne peut pas réserver ou modifier son rendez-vous en ligne (aucun professeur ou aucun créneau proposé, réservation refusée, délai dépassé), le site et les e-mails lui disent seulement de s'adresser directement au conservatoire, sans numéro ni adresse. Renseignez au moins le téléphone ou l'adresse e-mail de contact avant d'ouvrir le service aux familles.</p>
-          </div>
-        {% endif %}
-        {% for field in group.fields %}
-          {% include "administration/admin_field.html" with field=field %}
-        {% endfor %}
-        {% if group.id == "rgpd" and refused_teachers %}
-          <div class="inline-warning" role="note">
-            <p>Ces professeurs ont une adresse de notification hors des domaines autorisés&nbsp;: aucun e-mail ne leur est envoyé. Ouvrez leur fiche pour indiquer leur adresse de la collectivité (ils peuvent aussi la changer eux-mêmes dans «&nbsp;Mes notifications&nbsp;»).</p>
-            <ul>{% for item in refused_teachers %}<li><a href="{{ item.url }}">{{ item.teacher.display_name }}</a></li>{% endfor %}</ul>
-          </div>
-        {% endif %}
-        {% if group.id == "rgpd" and not site.notification_domain_list %}
-          {% comment %}Réglage vide (choix par défaut) : aucune restriction. Même information dans le contrôle resco.W202 (core/checks.py).{% endcomment %}
-          <div class="form-note" role="note" id="domaines-non-restreints">
-            <p><strong>Aucun domaine indiqué&nbsp;: aucune restriction.</strong> Les e-mails aux professeurs, qui citent le nom et l'instrument des élèves, partent vers toutes les adresses de notification enregistrées, quel que soit leur domaine, y compris une messagerie personnelle.</p>
-            {% if domains_in_use %}<p>Domaines des adresses de notification des professeurs enregistrées aujourd'hui (nombre de professeurs)&nbsp;: {% for item in domains_in_use %}<strong>{{ item.domain }}</strong>&nbsp;: {{ item.count }}{% if not forloop.last %}&nbsp;; {% endif %}{% endfor %}.</p>{% endif %}
-            <p>Si vous voulez qu'ils ne partent que vers la messagerie de la collectivité, indiquez son domaine dans le champ ci-dessus. La règle vaut dès l'envoi suivant, pour les adresses déjà enregistrées comme pour les nouvelles&nbsp;: aucune adresse n'est modifiée, mais celles qui sont hors de ces domaines ne reçoivent plus rien.</p>
-          </div>
-        {% endif %}
-        {% if group.id == "outlook" %}
-          <p class="form-note">Les adresses d'abonnement se créent depuis la fiche de chaque professeur (page Professeurs), ou par le professeur lui-même («&nbsp;Mon compte&nbsp;», «&nbsp;Lien avec Outlook&nbsp;»). <a href="{% url 'staff:outlook_help' %}">Aide pas à pas pour les professeurs</a>.</p>
-        {% endif %}
-        {% if group.id == "integration" %}
-          <p class="form-note">Pour obtenir le code à coller dans l'autre site, ouvrez la page <a href="{% url 'administration:embed' %}">Intégration</a>.</p>
-        {% endif %}
-      </section>
-    {% endfor %}
-    {% with group=form.security_group %}
-      <section class="settings-section" id="parametres-{{ group.id }}" aria-labelledby="titre-{{ group.id }}">
-        <h2 id="titre-{{ group.id }}">{{ group.title }}</h2>
-        {% for field in group.fields %}
-          {% include "administration/admin_field.html" with field=field %}
-        {% endfor %}
-      </section>
-    {% endwith %}
-    <div class="button-row">
-      <button class="button" type="submit">Enregistrer les paramètres</button>
-      <a class="button secondary" href="{% url 'administration:home' %}">Annuler</a>
-    </div>
-  </form>
+  {% include "administration/_subject_list.html" %}
 {% endblock %}

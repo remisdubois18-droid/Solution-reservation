@@ -8,12 +8,12 @@
     <section class="panel panel-padded" aria-labelledby="outlook-none-title">
       <h2 id="outlook-none-title">Réservé aux professeurs</h2>
       <p>Chaque professeur règle lui-même le lien entre son agenda et Outlook, depuis le menu «&nbsp;Mon compte&nbsp;». L'administrateur peut aussi le faire depuis la fiche du professeur.</p>
-      <p><a href="{% url 'staff:outlook_help' %}">Voir l'aide pas à pas</a></p>
+      <p><a href="{% url 'staff:outlook_help' %}">Aide Outlook pas à pas</a></p>
     </section>
   {% elif not feed_enabled and not invitations_enabled %}
     <section class="panel panel-padded" aria-labelledby="outlook-off-title">
       <h2 id="outlook-off-title">Lien non activé</h2>
-      <p>Le lien avec Outlook n'est pas activé pour le moment. L'administrateur peut l'activer dans les paramètres du site.</p>
+      <p>Le lien avec Outlook n'est pas activé pour le moment. L'administrateur peut l'activer dans les Réglages.</p>
       <p><a class="button secondary" href="{% url 'staff:agenda' %}">{% icon "left" %} Retour à l'agenda</a></p>
     </section>
   {% else %}
@@ -44,7 +44,7 @@
             </form>
             <div class="button-row">
               <a class="button secondary" href="{% url 'staff:outlook_renew' %}">Changer d'adresse</a>
-              <a class="button secondary" href="{% url 'staff:outlook_revoke' %}">Désactiver l'adresse</a>
+              <a class="button secondary" href="{% url 'staff:outlook_revoke' %}">Couper le lien avec Outlook</a>
             </div>
           {% else %}
             <p>Créez votre adresse secrète, puis ajoutez-la dans Outlook. Outlook y lira vos rendez-vous de lui-même, environ toutes les heures.</p>
@@ -72,7 +72,7 @@
       {% endif %}
       <section class="panel panel-padded" aria-labelledby="outlook-help-title">
         <h2 id="outlook-help-title">Besoin d'aide&nbsp;?</h2>
-        <p><a href="{% url 'staff:outlook_help' %}">Comment faire dans Outlook, pas à pas</a></p>
+        <p><a href="{% url 'staff:outlook_help' %}">Aide Outlook pas à pas</a></p>
       </section>
     </div>
   {% endif %}

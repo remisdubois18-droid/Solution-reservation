@@ -35,7 +35,7 @@ class BlocklistPageTests(AdminTestCase):
         for data, message in [
             ({"kind": "address", "value": "pas une adresse"}, "Saisissez une adresse e-mail valide"),
             ({"kind": "domain", "value": "fr"}, "Saisissez un nom de domaine valide"),
-            ({"kind": "domain", "value": "SPAM.example"}, "figure déjà dans la liste"),
+            ({"kind": "domain", "value": "SPAM.example"}, "est déjà bloqué"),
             ({"kind": "autre", "value": "x"}, "Sélectionnez un choix valide"),
             ({"kind": "domain", "value": ""}, "Indiquez l'adresse ou le domaine"),
         ]:
@@ -70,7 +70,7 @@ class BlocklistPageTests(AdminTestCase):
     def test_suppression_apres_confirmation(self):
         entry = BlockedEmail.objects.create(kind=Kind.DOMAIN, value="spam.example")
         response = self.client.get(url("blocklist_delete", pk=entry.pk))
-        self.assertContains(response, "Retirer « spam.example » de la liste de blocage ?")
+        self.assertContains(response, "Débloquer «\u00a0spam.example\u00a0»\u00a0?")
         self.assertTrue(BlockedEmail.objects.exists())
         response = self.client.post(url("blocklist_delete", pk=entry.pk))
         self.assertRedirects(response, url("blocklist"), fetch_redirect_response=False)
@@ -125,7 +125,7 @@ class FromOperationTests(AdminTestCase):
             [("address", "autre@spam.example"), ("address", "robot@spam.example"), ("address", "x@gmail.com"),
              ("domain", "spam.example")],
         )
-        self.assertIn("Entrées ajoutées à la liste de blocage : 4.", messages_of(response))
+        self.assertIn("Adresses et domaines bloqués : 4.", messages_of(response))
         self.assertEqual(self.events("admin_blocklist_added").count(), 4)
         # Déjà bloquées : seul le domaine grand public reste proposé.
         response = self.client.get(url("blocklist_from_operation", pk=self.operation.pk))
@@ -205,7 +205,7 @@ class ImportTests(AdminTestCase):
             {"added": 3, "source": "import", "skipped_invalid": 3, "skipped_public": 2, "skipped_existing": 2},
         )
         message = " ".join(messages_of(self.client.get(url("blocklist"))))
-        self.assertIn("Domaines ajoutés à la liste de blocage : 3.", message)
+        self.assertIn("Domaines bloqués : 3.", message)
         self.assertIn("2 messagerie(s) grand public ignorée(s)", message)
 
     def test_fichier_csv_et_encodage_windows(self):
@@ -242,7 +242,7 @@ class ImportTests(AdminTestCase):
     def assertImportError(self, response, message):
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        self.assertIn("<title>Erreur&nbsp;: Liste de blocage · Administration", html)
+        self.assertIn("<title>Erreur&nbsp;: Adresses bloquées · Administration", html)
         self.assertIn('id="error-summary"', html)
         self.assertIn("data-focus-on-load", html)
         self.assertIn('href="#id_import-file"', html)
@@ -264,10 +264,10 @@ class ImportTests(AdminTestCase):
         BlockedEmail.objects.create(kind=Kind.DOMAIN, value="manuel.example", reason="Robot du 12/10")
         self.upload("a.example\nb.example\n")
         page_html = self.client.get(url("blocklist")).content.decode()
-        self.assertIn("Retirer cet import", page_html)
+        self.assertIn("Débloquer cet import", page_html)
         link = re.search(r'href="([^"]+/import/[^"]+/retirer)"', page_html).group(1)
         response = self.client.get(link)
-        self.assertContains(response, "Retirer les 2 entrées de l")
+        self.assertContains(response, "Débloquer les 2 entrées de l")
         self.assertEqual(BlockedEmail.objects.count(), 3)
         response = self.client.post(link)
         self.assertRedirects(response, url("blocklist"), fetch_redirect_response=False)
@@ -285,7 +285,7 @@ class ImportTests(AdminTestCase):
         )
         BlockedEmail.objects.create(kind=Kind.ADDRESS, value="jean.robot@autre.example")
         response = self.client.get(url("blocklist"))
-        self.assertContains(response, f"Entrées de la liste ({views_blocklist.DISPLAY_LIMIT + 51})")
+        self.assertContains(response, f"Adresses et domaines bloqués ({views_blocklist.DISPLAY_LIMIT + 51})")
         self.assertContains(response, "Seules les 200 premières entrées sont affichées")
         response = self.client.get(url("blocklist"), {"q": "spam0249"})
         self.assertContains(response, "spam0249.example")

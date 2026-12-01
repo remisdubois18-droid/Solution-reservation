@@ -122,7 +122,7 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         page = text(self.client.get(url("teacher_create")))
         self.assertRegex(page, r'<input type="checkbox" name="active"[^>]*checked[^>]*>')
         self.assertIn("Décochez-la pour le proposer plus tard", page)
-        self.assertIn("en haut de la page de ses disponibilités", page)
+        self.assertIn("«\u00a0Remettre dans la réservation\u00a0» en haut de sa fiche", page)
         self.assertNotIn("Une fois ses horaires ajoutés, un bouton", page)
 
     def test_case_decochee_pas_encore_propose(self):
@@ -131,7 +131,7 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         response = self.client.post(url("teacher_create"), data)
         teacher = Teacher.objects.get(display_name="Claire Durand")
         self.assertFalse(teacher.active)
-        self.assertTrue(any("puis à le proposer aux familles" in message for message in messages_of(response)))
+        self.assertTrue(any("Remettre dans la réservation" in message for message in messages_of(response)))
         public = text(self.client.get(reverse("public:home")))
         self.assertNotIn("<strong>Claire Durand</strong>", public)  # absent de la liste des professeurs
 
@@ -145,10 +145,10 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         )
         page = text(self.client.get(url("teachers")))
         self.assertEqual(page.count(">Aucun horaire<"), 1)  # Bruno Petit seulement
-        self.assertIn(
-            f'<a class="status-badge queued" href="{reverse("administration:availability")}?prof={self.other_teacher.pk}">',
-            page,
-        )
+        # « Ajouter des horaires habituels » dans ses « Autres actions » (section de la page Disponibilités).
+        availability = reverse("administration:availability")
+        self.assertIn(f'href="{availability}?prof={self.other_teacher.pk}#horaires-habituels"', page)
+        self.assertNotIn(f'href="{availability}?prof={self.teacher.pk}#horaires-habituels"', page)
 
     def test_une_ouverture_ponctuelle_a_venir_compte_comme_horaire(self):
         start = timeutils.now() + dt.timedelta(days=3)
@@ -192,7 +192,7 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         self.assertRedirects(response, availability, fetch_redirect_response=False)
         self.teacher.refresh_from_db()
         self.assertTrue(self.teacher.active)
-        self.assertIn("Alice Martin est proposé aux familles.", messages_of(response))
+        self.assertIn("Alice Martin est dans la réservation\u00a0: il est proposé aux familles.", messages_of(response))
 
     def test_double_clic_sur_proposer_ne_defait_pas_l_action(self):
         # Les boutons envoient l'état voulu : un second envoi (double clic, autre onglet) ne retire pas le professeur.
@@ -225,5 +225,9 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         self.assertIn("demandez à un administrateur de le remettre dans la réservation", page)
 
     def test_accueil_compte_les_professeurs_sans_horaire(self):
+        """« À traiter » (l'ancien accueil, version 0.7.0-rc2) : une ligne par professeur proposé aux familles sans
+        aucun horaire, avec le lien vers ses horaires habituels."""
         page = text(self.client.get(url("home")))
-        self.assertIn("Dont 2 sans aucun horaire", page)
+        for teacher in (self.teacher, self.other_teacher):
+            self.assertIn(f"{teacher.display_name} n'a aucun horaire habituel", page)
+            self.assertIn(f"{reverse('administration:availability')}?prof={teacher.pk}#horaires-habituels", page)
