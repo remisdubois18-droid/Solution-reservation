@@ -32,8 +32,8 @@ rôle, habilitations, périmètre, mode de connexion), horaires hebdomadaires, o
 avec noms des élèves et coordonnées**, historique des rendez-vous, rapports enregistrés, créneaux personnels de
 l'agenda (titre, note, horaires, blocage des réservations ; vus seulement des agents, jamais des familles),
 catégories de l'agenda (communes ou propres à un professeur, avec leur couleur), catégorie, couleur propre et série
-de chaque rendez-vous, créneau personnel, ouverture et fermeture, liste des abonnements d'agenda pour Outlook
-(professeur, adresse active ou non, créneaux personnels compris ou non, date de création).
+de chaque rendez-vous, créneau personnel, ouverture et fermeture. La liste des abonnements d'agenda pour Outlook est
+toujours vide : le lien avec Outlook est retiré (voir « Évolution du format »).
 
 **Jamais exporté** : mots de passe (même hachés), secrets de double authentification, compteurs de verrouillage,
 jetons et empreintes des liens personnels des familles, sel et empreinte des adresses d'abonnement d'agenda (l'adresse
@@ -80,8 +80,7 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
                       "note": "", "blocks_bookings": true, "created_by_id": 2, "category_id": 3, "color": "",
                       "series": "6f1c…", "...": "..."}],
   "agenda_categories": [{"id": 3, "teacher_id": 1, "name": "Réunion", "color": "#2c6e49", "...": "..."}],
-  "calendar_feeds": [{"id": 1, "teacher_id": 1, "teacher_name": "Alice Martin", "include_personal": false,
-                      "created_at": "...", "active": true}]
+  "calendar_feeds": []
 }
 ```
 
@@ -102,7 +101,8 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
 | `…[].category_id` (rendez-vous, créneaux personnels, ouvertures et fermetures) | catégorie de `agenda_categories`, ou `null` : catégorie de base (Rendez-vous, Personnel, Libre ou Fermé) |
 | `…[].color` (mêmes listes) | couleur propre de l'élément (`#rrggbb`), qui remplace celle de la catégorie ; vide : celle de la catégorie |
 | `…[].series` (créneaux personnels, ouvertures et fermetures) | même valeur pour toutes les dates d'un élément répété chaque semaine ; `null` : élément seul |
-| `calendar_feeds[].active` | `true` : l'adresse répond (abonnement activé dans les Paramètres, professeur toujours présent). Un professeur qui a désactivé son adresse n'a plus de ligne |
+| `calendar_feeds` | toujours `[]` (lien avec Outlook retiré ; le fichier CSV `abonnements-outlook` n'a que sa ligne d'en-têtes) |
+| `settings.outlook_feed_enabled`, `settings.outlook_invitations_enabled`, `settings.outlook_student_names` | toujours `false` (`non` dans `parametres.csv`), quelle que soit la valeur gardée en base |
 | `staff_accounts[].role` | `reader`, `professor`, `manager`, `admin` |
 | `staff_accounts[].contacts_scope` | `none`, `own`, `all` |
 | `staff_accounts[].auth_source` | `local` (compte local : mot de passe propre à l'application), `ldap` (annuaire de la collectivité : le mot de passe est vérifié par l'annuaire, l'application n'en a aucun) |
@@ -153,6 +153,19 @@ rendez-vous (minutes ; vide = durée habituelle du professeur) » ajoutée **à 
 de `ouvertures-et-fermetures`. Vide (`null` en JSON) : la plage suit la durée habituelle du professeur
 (`default_duration`). Les clés JSON, les valeurs, les noms de fichiers et l'ordre des colonnes existantes ne changent
 pas.
+
+Version 0.7.0-rc2 : **le lien avec Outlook est retiré** ; `format_version` **reste 2**. Choix retenu pour que les
+outils de la DSI continuent de fonctionner sans rien changer : les clés, le fichier et les colonnes sont **gardés à leur
+place, avec une valeur neutre**, plutôt que retirés (un retrait serait un changement incompatible, donc une version 3).
+
+| Élément | Avant | Depuis la 0.7.0-rc2 |
+|---|---|---|
+| Liste JSON `calendar_feeds`, fichier `abonnements-outlook.csv` | un abonnement par professeur qui en avait créé un | toujours vide (`[]` ; en CSV, la ligne d'en-têtes seule, en-têtes inchangés) ; `counts.calendar_feeds` vaut 0 |
+| Réglages `outlook_feed_enabled`, `outlook_invitations_enabled`, `outlook_student_names` (`settings`, `parametres.csv`) | valeur réglée par l'administrateur | toujours `false` (`non`) : le site ne les lit plus, même si la base dit encore « activé » |
+
+Un outil qui lisait ces éléments n'a rien à changer : il trouve une liste vide et des réglages désactivés, ce qui est
+exact. Une version suivante retirera ces clés, ce fichier et ces colonnes, avec les colonnes et la table restées en
+base : ce sera `format_version` 3, annoncé ici.
 
 `format_version` est augmenté à chaque changement **incompatible** (champ renommé ou supprimé, changement de sens),
 en JSON comme en CSV : renommer un en-tête de colonne CSV en est un. Les en-têtes de chaque fichier CSV sont figés

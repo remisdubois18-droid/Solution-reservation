@@ -89,7 +89,6 @@ immédiats.
 | Réservation et rappels | Réglages |
 | Établissement et contact | Réglages |
 | Intégration | Réglages (§6) |
-| Lien avec Outlook | Réglages (§6 bis) |
 | Déclaration d'accessibilité | Réglages |
 | Conservation des données | Données et sécurité |
 | Informations aux familles | Données et sécurité |
@@ -107,7 +106,6 @@ immédiats.
 | Délai de confirmation (minutes) (Réservation et rappels) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
 | Créneaux prioritaires : délai de remplacement proposé (heures) (Réservation et rappels) | 48 (de 1 à 720 ; vide = 48) | Valeur proposée dans le formulaire des **créneaux prioritaires** : un élève prioritaire peut prendre la place d'un élève qui a répondu « Non » jusqu'à ce nombre d'heures avant le rendez-vous. Le professeur ou le gestionnaire la règle pour chaque ajout (ou choisit « Pas de remplacement ») ; la changer ici ne modifie pas les créneaux prioritaires déjà enregistrés. |
 | Sites autorisés à afficher la réservation (Intégration) | Voir §6 | Une adresse par ligne, en https. |
-| Abonnement d'agenda, invitations, nom de l'élève (Lien avec Outlook) | Voir §6 bis | Tout est décoché au départ. |
 | Déclaration d'accessibilité | État « non conforme » tant qu'aucun audit n'a été fait | Après un audit : choisissez l'état qu'il donne, la date, collez les résultats (taux, contenus non accessibles, dérogations) et les adresses du schéma pluriannuel et du plan d'action de la collectivité. La page « Accessibilité » et la mention « Accessibilité : … » du pied de page suivent aussitôt. |
 | Conservation des données personnelles (mois) (Conservation des données) | 12 | **À valider avec le délégué à la protection des données.** Passé ce délai, noms, e-mails et téléphones sont effacés ; les statistiques anonymes restent. |
 | Conservation des journaux (mois) (Conservation des données) | 12 | À valider avec le délégué à la protection des données. |
@@ -962,11 +960,10 @@ dans la liste des comptes de l'export : la case « Créé par (compte) » des cr
 LISEZMOI.txt de l'export CSV le rappelle). L'export contient aussi les **créneaux personnels** de l'agenda (fichier
 « creneaux-personnels » : titre, note, heures, blocage des réservations, agent qui l'a ajouté), les **catégories**
 de l'agenda (fichier « categories-agenda » : communes ou propres à un professeur, avec leur couleur), la catégorie,
-la couleur propre et la série de chaque élément, la durée propre de chaque horaire habituel et de chaque ajout de
-créneaux ponctuels, et la liste des **abonnements d'agenda pour Outlook** (fichier
-« abonnements-outlook » : professeur, adresse active ou non, créneaux personnels compris ou non, date de création).
-L'adresse secrète d'un abonnement n'y est jamais : après une reprise des données, chaque professeur en crée une
-nouvelle. Les couleurs qu'un agent a choisies pour lui seul et ses rappels ne sont pas exportés.
+la couleur propre et la série de chaque élément, et la durée propre de chaque horaire habituel et de chaque ajout de
+créneaux ponctuels. Le fichier « abonnements-outlook » est toujours vide : Rendevo ne propose plus de lien avec
+Outlook, et le fichier reste là pour que les outils qui lisent l'export continuent de fonctionner. Les couleurs qu'un
+agent a choisies pour lui seul et ses rappels ne sont pas exportés.
 
 **Créneaux personnels de l'agenda** : les agents qui gèrent un agenda y ajoutent des réunions, concerts ou simples
 notes, vus seulement des agents (voir le guide du professeur, « Créneaux personnels dans l'agenda »). Vous les voyez
@@ -991,36 +988,6 @@ réservation fonctionne en page autonome (un simple lien suffit) ou **dans une p
 Sur un site **non autorisé**, le cadre reste vide : c'est voulu, pour qu'on ne puisse pas copier votre réservation sur
 un site malveillant. Si vous changez l'adresse de votre site (par exemple `www` ajouté ou retiré), mettez la liste à
 jour.
-
-## 6 bis. Le lien avec Outlook (facultatif)
-
-**Réglages → « Lien avec Outlook »**. Rendevo envoie les rendez-vous de chaque professeur vers son agenda Outlook,
-dans un seul sens. Trois cases, **toutes décochées au départ** :
-
-- **Abonnement d'agenda** : chaque professeur obtient une adresse secrète qu'il ajoute dans Outlook (« Ajouter un
-  calendrier → À partir d'Internet ») ; Outlook la relit de lui-même, environ toutes les heures. **Décochée, toutes
-  les adresses cessent aussitôt de fonctionner** (elles reprennent si vous la cochez de nouveau). L'adresse doit être
-  joignable depuis le poste du professeur, ou depuis le serveur Exchange pour Outlook sur le Web : c'est l'adresse
-  publique du site.
-- **Invitations jointes aux e-mails des professeurs** : une invitation est jointe à l'e-mail que le professeur reçoit
-  déjà pour un nouveau rendez-vous, un déplacement (même fait « sans prévenir la famille ») ou une annulation. Seuls
-  les professeurs qui reçoivent un e-mail à chaque événement sont concernés. Un seul e-mail est ajouté : quand le
-  professeur déplace ou annule lui-même un rendez-vous, il reçoit un e-mail court qui ne porte que la mise à jour
-  pour Outlook (sinon son agenda Outlook garderait l'ancien horaire).
-- **Nom de l'élève dans Outlook** : décochée, Outlook affiche seulement « Rendez-vous – instrument » et l'heure ;
-  cochée, aussi le prénom et le nom de l'élève. Jamais l'adresse e-mail ni le téléphone de la famille. Cochez-la
-  seulement si les agendas Outlook des professeurs restent dans la messagerie de la collectivité.
-
-Le professeur crée et gère son adresse depuis « Mon compte » → « Lien avec Outlook ». Vous pouvez aussi le faire depuis
-sa **fiche** (Professeurs → le professeur → partie « Lien avec Outlook ») : créer son adresse d'abonnement et la lui
-transmettre, la changer (si elle a été donnée par erreur : l'ancienne ne répond plus), **« Couper le lien avec
-Outlook… »**, ajouter ses créneaux personnels. Le journal de sécurité note chaque création, changement et coupure,
-jamais l'adresse elle-même. Au départ d'un
-professeur (comptes Professeur désactivés), son adresse ne répond plus.
-
-Le professeur trouve l'**« Aide Outlook pas à pas »** dans « Lien avec Outlook » (lien aussi dans le sujet
-« Lien avec Outlook » des Réglages et sur sa fiche). Conseillez-lui **un seul** des deux moyens :
-avec les deux, chaque rendez-vous apparaît deux fois dans Outlook.
 
 ## 7. Données personnelles : ce que fait l'application, ce qui vous incombe
 

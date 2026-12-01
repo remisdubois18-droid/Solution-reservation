@@ -608,7 +608,7 @@ Les boutons habituels restent. À la souris, dans la vue **Semaine** de votre ag
     Vérifiez que le professeur est disponible.
   - Les créneaux libres recouverts ne sont plus proposés aux familles. Ceux libérés en raccourcissant le sont de
     nouveau.
-  - Le professeur reçoit l'avis habituel (et l'invitation Outlook mise à jour, si les invitations sont activées).
+  - Le professeur reçoit l'avis habituel.
     L'historique du rendez-vous note « Changement de durée ».
 - **Copier-coller** : placez la souris sur une case (ou donnez-lui le focus avec la touche Tab) et appuyez sur
   **Ctrl+C** ; placez ensuite la souris sur une heure et appuyez sur **Ctrl+V**. La copie garde le titre, la note, la
@@ -848,30 +848,12 @@ Un rendez-vous déplacé puis remis à son horaire vous vaut « Rendez-vous main
 recevez pas d'e-mail pour ce que vous faites vous-même. Quand une famille demande l'effacement de ses données, ses
 rendez-vous à venir sont annulés et vous en êtes prévenu, sans le nom de l'élève.
 
-### Vos rendez-vous dans Outlook
+### Et Outlook ?
 
-Si l'administrateur l'a activé, vos rendez-vous peuvent apparaître dans votre agenda Outlook. Rendevo envoie vers
-Outlook, jamais l'inverse : un rendez-vous se déplace et s'annule toujours dans Rendevo (la famille ne saurait rien
-d'un changement fait dans Outlook). Menu **« Mon compte » → « Lien avec Outlook »** ; la page **« Aide Outlook pas à
-pas »** détaille chaque clic. Deux moyens, choisissez-en **un seul** (avec les deux, chaque rendez-vous
-apparaîtrait deux fois) :
-
-- **L'abonnement d'agenda (conseillé)**. Cliquez sur « Créer mon adresse d'abonnement », puis « Copier l'adresse ».
-  Dans Outlook : **Calendrier → Accueil → Ouvrir le calendrier (ou Ajouter un calendrier) → À partir d'Internet**,
-  collez l'adresse, **OK**, puis **Oui**. Le calendrier s'ajoute sous « Autres calendriers » ; Outlook le relit de
-  lui-même, environ toutes les heures (Envoi/réception → Envoyer/Recevoir tout pour voir tout de suite). Il suit tous
-  les changements, même ceux que vous faites vous-même ; un rendez-vous annulé disparaît. Case « Ajouter aussi mes
-  créneaux personnels » : leur titre, leur catégorie et leur horaire, jamais leur note. **Gardez l'adresse pour
-  vous** : toute personne qui la connaît voit vos rendez-vous. Donnée par erreur : « Changer d'adresse », puis
-  remplacez le calendrier dans Outlook. Pour arrêter : « Couper le lien avec Outlook ».
-- **Les invitations jointes aux e-mails**. Si vous recevez un e-mail à chaque événement (« Mes notifications »), une
-  invitation y est jointe : Outlook place le rendez-vous dans votre propre agenda (cliquez sur **Accepter**, puis
-  **Ne pas envoyer de réponse**), met à jour son horaire s'il est déplacé, et le retire s'il est annulé (**Supprimer
-  du calendrier**). Quand vous déplacez ou annulez vous-même un rendez-vous, vous recevez un e-mail court « Pour
-  votre agenda Outlook » qui ne contient que la mise à jour : acceptez-la de la même façon.
-
-Outlook affiche « Rendez-vous – instrument » et l'heure ; le prénom et le nom de l'élève seulement si l'administrateur
-l'a choisi. Jamais l'adresse e-mail ni le téléphone de la famille.
+Rendevo n'envoie pas vos rendez-vous vers Outlook : consultez-les dans l'agenda de l'espace agents (ordinateur,
+tablette ou téléphone), et dans les e-mails ci-dessus si vous les avez demandés. Si vous aviez ajouté votre agenda
+Rendevo dans Outlook, ce calendrier ne se met plus à jour : supprimez-le d'Outlook (clic droit sur le calendrier,
+« Supprimer le calendrier »).
 
 ## 10. Les rapports
 
