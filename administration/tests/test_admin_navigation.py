@@ -201,7 +201,9 @@ class TodoTests(AdminTestCase):
         [item] = self.items()
         self.assertEqual(item.kind, "schedule")
         self.assertEqual(item.action_label, "Ajouter des horaires habituels")
-        self.assertEqual(item.url, f"{reverse('administration:availability')}?prof={self.teacher.pk}#horaires-habituels")
+        # Bouton direct : le formulaire d'ajout des horaires habituels de ce professeur.
+        self.assertEqual(item.url, reverse("administration:availability_weekly_add", args=[self.teacher.pk]))
+        self.assertEqual(self.client.get(item.url).status_code, 200)
         # Professeur retiré de la réservation : rien à traiter (il n'est pas proposé aux familles).
         Teacher.objects.filter(pk=self.teacher.pk).update(active=False)
         self.assertEqual(self.items(), [])
@@ -254,13 +256,14 @@ class TasksTests(AdminTestCase):
         self.assertEqual(groups, ["Professeurs et créneaux", "Comptes des agents", "Familles et e-mails", "Site et réglages"])
         self.assertNotIn("quick-link", html)  # plus aucune tuile qui recopie les onglets
         tasks = {task.label: task.url for _title, items in response.context["groups"] for task in items}
+        # Les tâches d'un professeur passent par « Pour quel professeur ? » avec leur cible.
+        choose = reverse("administration:availability_open_add_choose")
         self.assertEqual(
-            tasks["Ajouter des créneaux prioritaires (examens…)"],
-            f"{reverse('administration:availability_open_add_choose')}?prioritaire=1",
+            tasks["Ajouter des créneaux prioritaires (examens…)"], f"{choose}?cible=ajouter-creneaux-prioritaires"
         )
-        self.assertEqual(tasks["Changer les horaires habituels d'un professeur"], f"{url('availability')}#horaires-habituels")
-        self.assertEqual(tasks["Fermer une période"], f"{url('availability')}#fermetures")
-        self.assertEqual(tasks["Changer la durée d'un rendez-vous"], f"{url('availability')}#duree")
+        self.assertEqual(tasks["Changer les horaires habituels d'un professeur"], f"{choose}?cible=horaires-habituels")
+        self.assertEqual(tasks["Fermer une période"], f"{choose}?cible=fermer-une-periode")
+        self.assertEqual(tasks["Changer la durée d'un rendez-vous"], f"{choose}?cible=duree")
         self.assertEqual(tasks["Créer un compte"], url("user_create"))
         self.assertEqual(tasks["Empêcher une adresse de réserver"], url("blocklist"))
         self.assertEqual(tasks["Modifier la liste des instruments"], url("lists"))
@@ -269,17 +272,41 @@ class TasksTests(AdminTestCase):
 
     def test_creneaux_prioritaires_par_pour_quel_professeur(self):
         """La tâche passe par « Pour quel professeur ? », puis le formulaire, case prioritaire cochée."""
-        choose = self.client.get(f"{reverse('administration:availability_open_add_choose')}?prioritaire=1")
+        groups = self.client.get(url("tasks")).context["groups"]
+        tasks = {task.label: task.url for _title, items in groups for task in items}
+        address = tasks["Ajouter des créneaux prioritaires (examens…)"]
+        choose = self.client.get(address)
         self.assertEqual(choose.status_code, 200)
-        self.assertContains(choose, 'name="prioritaire" value="1"')
+        self.assertContains(choose, 'name="cible" value="ajouter-creneaux-prioritaires"')
         response = self.client.get(
-            reverse("administration:availability_open_add_choose"), {"prioritaire": "1", "prof": self.teacher.pk}
+            reverse("administration:availability_open_add_choose"),
+            {"cible": "ajouter-creneaux-prioritaires", "prof": self.teacher.pk},
         )
         target = reverse("administration:availability_open_add", args=[self.teacher.pk]) + "?prioritaire=1"
         self.assertRedirects(response, target, fetch_redirect_response=False)
         form = self.client.get(target)
         self.assertEqual(form.status_code, 200)
         self.assertTrue(form.context["form"].initial.get("priority") or form.context["form"]["priority"].value())
+
+    def test_taches_d_un_professeur_jusqu_a_la_page_visee(self):
+        """Après « Pour quel professeur ? », chaque tâche arrive au formulaire ou à la section de la page
+        Disponibilités, et cette section existe."""
+        groups = self.client.get(url("tasks")).context["groups"]
+        tasks = {task.label: task.url for _title, items in groups for task in items}
+        availability = f"{url('availability')}?prof={self.teacher.pk}"
+        expected = {
+            "Changer les horaires habituels d'un professeur": f"{availability}#horaires-habituels",
+            "Fermer une période": reverse("administration:availability_closure_add", args=[self.teacher.pk]),
+            "Changer la durée d'un rendez-vous": f"{availability}&changer=duree#duree",
+        }
+        for label, target in expected.items():
+            with self.subTest(task=label):
+                response = self.client.get(f"{tasks[label]}&prof={self.teacher.pk}")
+                self.assertRedirects(response, target, fetch_redirect_response=False)
+                page = self.client.get(target.split("#")[0])
+                self.assertEqual(page.status_code, 200)
+                if "#" in target:
+                    self.assertContains(page, f'id="{target.split("#")[1]}"')
 
     def test_chaque_lien_de_tache_repond(self):
         response = self.client.get(url("tasks"))

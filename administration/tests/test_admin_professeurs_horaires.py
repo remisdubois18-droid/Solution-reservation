@@ -8,6 +8,7 @@
 """
 
 import datetime as dt
+import functools
 import html
 
 from django.urls import reverse
@@ -145,10 +146,10 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         )
         page = text(self.client.get(url("teachers")))
         self.assertEqual(page.count(">Aucun horaire<"), 1)  # Bruno Petit seulement
-        # « Ajouter des horaires habituels » dans ses « Autres actions » (section de la page Disponibilités).
-        availability = reverse("administration:availability")
-        self.assertIn(f'href="{availability}?prof={self.other_teacher.pk}#horaires-habituels"', page)
-        self.assertNotIn(f'href="{availability}?prof={self.teacher.pk}#horaires-habituels"', page)
+        # « Ajouter des horaires habituels » dans ses « Autres actions » : le formulaire d'ajout de ce professeur.
+        weekly_add = functools.partial(reverse, "administration:availability_weekly_add")
+        self.assertIn(f'href="{weekly_add(args=[self.other_teacher.pk])}"', page)
+        self.assertNotIn(f'href="{weekly_add(args=[self.teacher.pk])}"', page)
 
     def test_une_ouverture_ponctuelle_a_venir_compte_comme_horaire(self):
         start = timeutils.now() + dt.timedelta(days=3)
@@ -226,8 +227,8 @@ class TeacherWithoutScheduleTests(AdminTestCase):
 
     def test_accueil_compte_les_professeurs_sans_horaire(self):
         """« À traiter » (l'ancien accueil, version 0.7.0-rc2) : une ligne par professeur proposé aux familles sans
-        aucun horaire, avec le lien vers ses horaires habituels."""
+        aucun horaire, avec le lien vers le formulaire d'ajout de ses horaires habituels."""
         page = text(self.client.get(url("home")))
         for teacher in (self.teacher, self.other_teacher):
             self.assertIn(f"{teacher.display_name} n'a aucun horaire habituel", page)
-            self.assertIn(f"{reverse('administration:availability')}?prof={teacher.pk}#horaires-habituels", page)
+            self.assertIn(f'href="{reverse("administration:availability_weekly_add", args=[teacher.pk])}"', page)

@@ -155,7 +155,7 @@ class TeacherSheetTests(AdminTestCase):
         head = head[: head.index("</section>")]
         self.assertIn(f'<a class="button" href="{availability}">', head)
         self.assertIn("Disponibilités</a>", head)
-        self.assertIn(f'href="{availability}#duree">Changer', head)
+        self.assertIn(f'href="{availability}&changer=duree#duree">Changer', head)
         self.assertIn(f"<dt>Durée d'un rendez-vous</dt><dd>30{NBSP}minutes · ", head)
         self.assertIn('<span class="status-badge active">Proposé aux familles</span>', head)
         # L'en-tête vient avant le formulaire de la fiche.

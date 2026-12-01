@@ -98,11 +98,13 @@ def teacher_links(teacher):
     """Adresses des pages d'un professeur citées par la liste et par la fiche (Disponibilités et leurs sections).
 
     Les pages visées revérifient elles-mêmes les droits (views_availability)."""
-    availability = f"{reverse('administration:availability')}?{urlencode({'prof': teacher.pk})}"
+    availability = reverse("administration:availability")
     return {
-        "availability_url": availability,
-        "schedule_url": f"{availability}#horaires-habituels",
-        "duration_url": f"{availability}#duree",
+        "availability_url": f"{availability}?{urlencode({'prof': teacher.pk})}",
+        # « Ajouter des horaires habituels » : le formulaire d'ajout directement.
+        "schedule_url": reverse("administration:availability_weekly_add", args=[teacher.pk]),
+        # « Changer » la durée : la section #duree, formulaire ouvert (même adresse que l'agenda).
+        "duration_url": f"{availability}?{urlencode({'prof': teacher.pk, 'changer': 'duree'})}#duree",
         "priority_url": reverse("administration:availability_open_add", kwargs={"teacher_id": teacher.pk})
         + "?"
         + urlencode({"prioritaire": "1"}),

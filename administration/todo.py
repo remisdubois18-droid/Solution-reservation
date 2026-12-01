@@ -23,7 +23,6 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.db.models.functions import Coalesce
 from django.urls import reverse
-from django.utils.http import urlencode
 
 from administration.views_accounts import account_actions, locked_filter
 from administration.views_availability import schedule_annotations
@@ -135,7 +134,6 @@ def todo_items(request):
 
     teachers = list(teachers_without_schedule(now).order_by("position", "display_name"))
     for teacher in teachers[:SHOWN_PER_KIND]:
-        availability = reverse("administration:availability")
         items.append(
             TodoItem(
                 kind="schedule",
@@ -144,7 +142,8 @@ def todo_items(request):
                     "familles."
                 ),
                 action_label="Ajouter des horaires habituels",
-                url=f"{availability}?{urlencode({'prof': teacher.pk})}#horaires-habituels",
+                # Bouton direct : le formulaire d'ajout ; après l'enregistrement, la page Disponibilités du professeur.
+                url=reverse("administration:availability_weekly_add", args=[teacher.pk]),
                 sr_suffix=f" pour {teacher.display_name}",
             )
         )
@@ -261,4 +260,3 @@ def todo_items(request):
             )
         )
     return items
-

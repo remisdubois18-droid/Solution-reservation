@@ -249,9 +249,14 @@ def task_groups(request):
     """Les tâches de « Que voulez-vous faire ? », écrites avec des verbes et rangées par groupe.
 
     Chaque tâche mène à la page qui la fait (adresses existantes) ; les pages revérifient les droits elles-mêmes.
-    Les liens vers les Disponibilités visent leurs sections par une ancre (#horaires-habituels, #fermetures, #duree)."""
-    availability = reverse("administration:availability")
-    priority = f"{reverse('administration:availability_open_add_choose')}?{urlencode({'prioritaire': '1'})}"
+    Les tâches d'un professeur passent par « Pour quel professeur ? » (views_availability.CHOOSE_TARGETS) : le
+    formulaire d'ajout, ou la section de sa page Disponibilités (#horaires-habituels, #duree avec le formulaire ouvert).
+    Un administrateur qui ne gère qu'un professeur y va directement."""
+    choose = reverse("administration:availability_open_add_choose")
+
+    def for_teacher(target):
+        return f"{choose}?{urlencode({'cible': target})}"
+
     subject = functools.partial(reverse, "administration:settings_subject")
     data = functools.partial(reverse, "administration:data_settings")
     return [
@@ -260,19 +265,19 @@ def task_groups(request):
             [
                 Task(
                     "Ajouter des créneaux prioritaires (examens…)",
-                    priority,
+                    for_teacher("ajouter-creneaux-prioritaires"),
                     "Par exemple pour les élèves qui préparent un examen\u00a0: choisissez le professeur, puis le jour "
                     "et les heures.",
                 ),
                 Task(
                     "Changer les horaires habituels d'un professeur",
-                    f"{availability}#horaires-habituels",
+                    for_teacher("horaires-habituels"),
                     "Les créneaux qui reviennent chaque semaine.",
                 ),
-                Task("Fermer une période", f"{availability}#fermetures", "Absence, vacances, jour férié."),
+                Task("Fermer une période", for_teacher("fermer-une-periode"), "Absence, vacances, jour férié."),
                 Task(
                     "Changer la durée d'un rendez-vous",
-                    f"{availability}#duree",
+                    for_teacher("duree"),
                     "La durée habituelle des rendez-vous d'un professeur.",
                 ),
                 Task(
