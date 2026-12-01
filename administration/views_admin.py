@@ -130,6 +130,7 @@ from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     list_item_toggle,
     list_order,
     lists,
+    lists_message_url,
     lists_url,
     other_spellings,
     quoted,

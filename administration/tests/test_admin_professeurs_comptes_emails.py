@@ -70,6 +70,10 @@ class TeacherListTests(AdminTestCase):
         self.assertIn('<input type="hidden" name="active" value="0">', menu)
         self.assertIn('<button class="button quiet small-button" type="submit">Retirer de la réservation', menu)
         self.assertNotIn("danger", menu)
+        # Retour en haut de la liste, sans ancre : le message reçoit le focus et reste à l'écran. Une ancre
+        # (#professeur-N) faisait défiler la page après coup : le message sortait de l'écran et le focus se perdait.
+        self.assertIn(f'<input type="hidden" name="next" value="{url("teachers")}">', menu)
+        self.assertNotIn("#professeur-", menu)
 
     def test_retirer_puis_remettre_sans_confirmation_et_double_clic_sans_effet(self):
         here = url("teachers")
