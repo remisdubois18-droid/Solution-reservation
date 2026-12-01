@@ -219,7 +219,9 @@ chaque professeur, ou une couleur par statut), couleur des autres cases, informa
 du professeur, utile en vue « Tous les professeurs », peut rester ; la case n'est pas proposée à qui ne voit qu'un
 agenda), heures et jours de la grille (avec des heures choisies, les créneaux libres et les heures fermées en dehors
 ne sont pas dessinés dans la grille mais nommés sous le titre, avec « Afficher toutes les heures » ; la vue « Liste »
-et le téléphone les montrent toujours), présentation à l'ouverture. « Enregistrer » vous ramène à l'agenda. Ces choix
+et le téléphone les montrent toujours), présentation à l'ouverture et hauteur des heures (« Normale, agrandie les
+semaines de créneaux courts » au départ ; « Normale, sans agrandissement » pour garder la même hauteur toutes les
+semaines ; « Grande » ou « Très grande »). « Enregistrer » vous ramène à l'agenda. Ces choix
 ne valent que pour vous ; « Revenir à l'affichage d'origine… » les efface, après confirmation. La feuille imprimée
 reste complète.
 
