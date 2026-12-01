@@ -420,9 +420,14 @@ async function shot(page, name, full = true) {
   // Relecture de la version candidate 0.7.0-rc2. Réglages par sujet : au clavier, aucun élément qui a le focus n'est
   // caché sous la barre « Enregistrer / Annuler » collée en bas de l'écran (WCAG 2.2, 2.4.11). « Que voulez-vous
   // faire ? » : liens de 44 px de haut. Formulaires des Disponibilités : « Autre durée [__] minutes » sur une ligne,
-  // sans le cadre gris du navigateur.
+  // sans le cadre gris du navigateur ; horaires habituels qui changeraient la durée de créneaux déjà proposés :
+  // avertissement avant d'enregistrer (choix du propriétaire du 1er décembre 2026).
   note('\n=== 5 bis. Tablette et téléphone : réglages au clavier, tâches, durée d\'un rendez-vous ===');
   const teacherId = py("import os,django;os.environ['DJANGO_SETTINGS_MODULE']='resco.settings';django.setup();from core.models import Teacher;print(Teacher.objects.filter(active=True).order_by('pk').first().pk)");
+  // Horaires habituels d'Inès Lambert le mardi de 14:00 à 16:00, en rendez-vous d'une heure (seed_demo) : passés en
+  // durée habituelle (30 minutes), ils changeraient la durée de créneaux déjà proposés aux familles.
+  const inesRule = () => py("import os,django;os.environ['DJANGO_SETTINGS_MODULE']='resco.settings';django.setup();import datetime as dt;from core.models import WeeklyAvailability as W;r=W.objects.filter(teacher__display_name='Inès Lambert',weekday=1,start_time=dt.time(14)).first();print(f'{r.pk} {r.duration}' if r else '')");
+  const inesTuesday = inesRule().split(' ')[0];
   const SIZES = [
     ['800×1280 (doigt)', { viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true }],
     ['1280×800 (doigt)', { viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true }],
@@ -470,6 +475,28 @@ async function shot(page, name, full = true) {
     if (duration.sameLine && duration.border === 'none') ok(`${size} durée d'un rendez-vous : « Autre durée [__] minutes » sur une ligne`);
     else bad(`${size} durée d'un rendez-vous : ${JSON.stringify(duration)}`);
     await axeCheck(t, `${size} ajouter des horaires habituels`);
+    // Avant d'enregistrer des horaires habituels qui changeraient la durée de créneaux libres : avertissement, focus,
+    // bouton « Enregistrer quand même » de 44 px. Premier envoi seulement : rien n'est enregistré.
+    if (inesTuesday) {
+      await t.goto(BASE + `/gestion/administration/disponibilites/horaires/${inesTuesday}`); await t.waitForLoadState('networkidle');
+      await t.check('input[name="duration_choice"][value="habituelle"]', { force: true });
+      await t.getByRole('button', { name: 'Enregistrer les modifications' }).click(); await t.waitForLoadState('networkidle');
+      const warning = await t.evaluate(() => {
+        const box = document.getElementById('changements-de-duree');
+        const button = document.querySelector('button[name="confirmer"]');
+        return {
+          lines: box ? box.querySelectorAll('li').length : 0,
+          focused: !!box && document.activeElement === box,
+          button: button ? Math.round(button.getBoundingClientRect().height) : 0,
+          wide: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      const saved = inesRule().split(' ')[1];
+      if (warning.lines > 0 && warning.focused && warning.button >= 44 && warning.wide <= 1 && saved === '60') {
+        ok(`${size} horaires habituels : avertissement avant d'enregistrer (${warning.lines} lignes, focus, bouton de ${warning.button} px), rien enregistré`);
+      } else bad(`${size} avertissement des horaires habituels : ${JSON.stringify({ ...warning, saved })}`);
+      await axeCheck(t, `${size} avertissement avant d'enregistrer des horaires habituels`);
+    } else bad('horaires habituels du mardi d\'Inès Lambert introuvables (seed_demo)');
     await ctxT.close();
   }
 

@@ -9,7 +9,9 @@ professeur ? »), rapports, affichage sur téléphone (390 px), et audit d'acces
 « Paramètres du site », « Liste de blocage »…) ne s'affiche sur les pages de l'administration. Dans
 l'administration, il vérifie aussi, en 800 × 1280, 1280 × 800 et 390 × 844 au doigt, qu'aucun champ qui reçoit le
 focus au clavier ne se cache sous la barre « Enregistrer » des Réglages, que les liens de « Que voulez-vous faire ? »
-font 44 px de haut et que « Autre durée [__] minutes » tient sur une ligne ; à 1280 px, qu'après « Retirer de la
+font 44 px de haut, que « Autre durée [__] minutes » tient sur une ligne et que le formulaire des horaires habituels
+prévient avant d'enregistrer des créneaux qui changeraient de durée (avertissement qui reçoit le focus, bouton
+« Enregistrer quand même » de 44 px, rien d'enregistré au premier envoi) ; à 1280 px, qu'après « Retirer de la
 réservation » ou « Retirer du formulaire » le message est à l'écran avec le focus, que les menus « Autres actions »
 se referment par Échap ou par un clic à côté, et que les liens des fiches sont soulignés ; et qu'aucune page de
 l'espace agents ne défile de côté à 820 et 900 px. Il échoue au moindre problème : erreur JavaScript, violation de la

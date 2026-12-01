@@ -216,6 +216,21 @@ class RegleDesDureesTests(SimpleTestCase):
                 self.assertIn("horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires", text)
                 self.assertRegex(text, r"sont(, eux,)? enregistrés")
 
+    def test_avertissement_avant_d_enregistrer_des_horaires_habituels(self):
+        """Choix du propriétaire du 1er décembre 2026 : le formulaire des horaires habituels prévient AVANT
+        d'enregistrer quand des créneaux libres changeraient de durée (administration/views_availability.py,
+        weekly_duration_warning). Les trois guides le disent, avec le bouton de la page et un exemple de ligne."""
+        form = (TEMPLATES / "availability_weekly_form.html").read_text(encoding="utf-8")
+        self.assertIn(">Enregistrer quand même</button>", form)
+        for name in ("guide-administrateur.md", "guide-gestionnaire.md", "guide-professeur.md"):
+            with self.subTest(guide=name):
+                text = " ".join((ROOT / "docs" / "utilisateur" / name).read_text(encoding="utf-8").split())
+                self.assertIn("**« Enregistrer quand même »**", text)
+                self.assertIn(
+                    "« mardi 8 décembre 2026, de 14:00 à 16:00 : rendez-vous de 30 minutes au lieu d'une heure. »", text
+                )
+                self.assertIn("Les rendez-vous déjà pris gardent leur durée", text)
+
     def test_duree_proposee_seulement_quand_une_seule_duree_est_en_place(self):
         """Le formulaire des créneaux ne propose la durée en place que s'il n'y en a qu'une, pour toutes les dates
         concernées (administration/forms_availability.py, _check_duration) ; deux horaires habituels qui se
