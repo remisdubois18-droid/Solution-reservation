@@ -17,7 +17,7 @@ section 4.3) : mot de passe de session, puis activation de la double authentific
       {% csrf_token %}
       {% include "accounts/_field.html" with field=form.password %}
       <button class="button full" type="submit">Continuer {% icon "arrow" %}</button>
-      <p class="form-note">Après plusieurs mots de passe refusés, l'accès par l'annuaire est suspendu un moment pour protéger votre compte.</p>
+      <p class="form-note">Après plusieurs mots de passe refusés, la connexion par l'annuaire est bloquée un moment pour protéger votre compte.</p>
     </form>
     <p class="login-footer">Mot de passe de session oublié ou expiré&nbsp;? Adressez-vous à la DSI.</p>
   </div>

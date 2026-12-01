@@ -196,7 +196,7 @@ class DatabaseErrorThroughPageTests(LdapLoginTestCase):
         with clock_moved(seconds=LDAP_LEASE_SECONDS + 1):
             response = self.post(client=Client())
         [message] = response.context["form"].non_field_errors()
-        self.assertIn("suspendu jusqu'à", message)
+        self.assertIn("bloquée jusqu'à", message)
         self.assertEqual(self.authenticate.call_count, N)
         self.assertNotLoggedIn()
 

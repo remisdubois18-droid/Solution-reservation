@@ -321,8 +321,8 @@ def user_create(request):
                     messages.success(
                         request,
                         f"Compte créé et relié au compte Microsoft d'identifiant "
-                        f"{account_services.short_external_id(oidc_id)}. Un e-mail d'activation a été mis en file "
-                        f"d'envoi à {account.email}\u00a0: la personne s'y connectera avec son compte Microsoft, puis "
+                        f"{account_services.short_external_id(oidc_id)}. Une invitation a été mise en file d'envoi "
+                        f"à {account.email}\u00a0: la personne s'y connectera avec son compte Microsoft, puis "
                         "configurera sa double authentification.",
                     )
                 elif entry is None:
@@ -336,9 +336,9 @@ def user_create(request):
                     log_about(request, "admin_user_created", account, source=account.auth_source, **rights)
                     messages.success(
                         request,
-                        f"Compte créé et relié à {entry_text(entry)}. Un e-mail d'activation a été mis en file "
-                        f"d'envoi à {account.email}\u00a0: la personne y saisira le mot de passe de sa session, "
-                        "puis configurera sa double authentification.",
+                        f"Compte créé et relié à {entry_text(entry)}. Une invitation a été mise en file d'envoi à "
+                        f"{account.email}\u00a0: la personne y saisira le mot de passe de sa session, puis "
+                        "configurera sa double authentification.",
                     )
                 return redirect("administration:users")
     intro = (
@@ -782,8 +782,8 @@ def user_unlock(request, pk):
         if account.auth_source == Source.LDAP:
             # Le compteur d'échecs de l'annuaire, lui, n'est pas remis à zéro (section 8.4).
             text += (
-                " Si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe lui est rendu\u00a0: "
-                "en cas d'erreur, la suspension reviendra."
+                " Si sa connexion par l'annuaire était bloquée, un seul nouvel essai de mot de passe lui est "
+                "rendu\u00a0: en cas d'erreur, elle sera de nouveau bloquée."
             )
         messages.success(request, text)
     else:
@@ -862,8 +862,8 @@ def user_ldap_link(request, pk):
         # l'agent garde au plus ses essais restants), comme le dit le message de « Débloquer le compte ».
         points[0] = (
             "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro. Si l'entrée "
-            "trouvée est celle déjà reliée, le compteur de l'annuaire n'est pas remis à zéro\u00a0: si l'accès par "
-            "l'annuaire était suspendu, un seul nouvel essai de mot de passe est rendu, comme par "
+            "trouvée est celle déjà reliée, le compteur de l'annuaire n'est pas remis à zéro\u00a0: si la connexion "
+            "par l'annuaire était bloquée, un seul nouvel essai de mot de passe est rendu, comme par "
             "«\u00a0Débloquer\u00a0»."
         )
         points[:0] = [

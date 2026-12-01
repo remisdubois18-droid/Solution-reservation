@@ -270,6 +270,9 @@ class AccountCreationTests(AdminLdapTestCase):
         [text] = messages_of(response)
         self.assertIn(f"Compte créé et relié à l'entrée «{NBSP}{ENTRY_NAME}{NBSP}» de l'annuaire.", text)
         self.assertIn(account.email, text)
+        # Même nom que la fiche du compte (« Invitation en attente », « Renvoyer l'invitation »).
+        self.assertIn("Une invitation a été mise en file d'envoi", text)
+        self.assertNotIn("e-mail d'activation", text)
         self.assertFrenchPunctuation(text)
 
     def test_journal_de_la_creation(self):
@@ -694,6 +697,9 @@ class UnlockTests(AdminLdapTestCase):
         self.assertEqual((self.suspended.ldap_failures, self.suspended.ldap_locked_until), (2, None))
         [text] = messages_of(response)
         self.assertIn("un seul nouvel essai", text)
+        # Les mots de la fiche (« Connexion par l'annuaire bloquée », « Débloquer »), pas une « suspension ».
+        self.assertIn("Si sa connexion par l'annuaire était bloquée", text)
+        self.assertNotIn("suspen", text)
         self.assertFrenchPunctuation(text)
         self.assertFalse(views_admin.account_actions(self.suspended, self.admin, timeutils.now())["can_unlock"])
 
@@ -855,7 +861,7 @@ class LinkPageTests(AdminLdapTestCase):
         page = self.client.get(url("user_ldap_link", pk=agent.pk))
         text = html.unescape(page.content.decode())
         self.assertIn("le compteur de l'annuaire n'est pas remis à zéro", text)
-        self.assertIn("si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe", text)
+        self.assertIn("si la connexion par l'annuaire était bloquée, un seul nouvel essai de mot de passe", text)
         [point] = [item for item in page.context["points"] if "un seul nouvel essai" in item]
         self.assertFrenchPunctuation(point)
         self.lookup.return_value = found(external_id=agent.external_id)

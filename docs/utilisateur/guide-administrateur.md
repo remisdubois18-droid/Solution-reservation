@@ -585,9 +585,9 @@ Un compte de l'annuaire peut être bloqué de deux façons :
 | « Connexion par l'annuaire bloquée jusqu'à HH:MM » | Trop de **mots de passe** refusés par l'annuaire | L'application s'arrête **avant** que l'annuaire ne verrouille le compte de la personne dans toute la collectivité (ordinateur, messagerie…). Le nombre d'essais et la durée de la suspension se déduisent des règles de verrouillage de l'annuaire, fournies par la DSI : voir [annuaire-ldap.md, §6.1](../exploitation/annuaire-ldap.md#61-budget-de-mots-de-passe-dannuaire--n-et-durée-de-la-suspension). |
 
 **« Débloquer »** lève les deux. Mais, pour l'annuaire, l'agent ne retrouve **qu'un seul essai** : le
-compteur de l'annuaire, lui, n'est pas remis à zéro. S'il se trompe encore, la suspension revient aussitôt. Le message
-le rappelle : « Si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe lui est rendu : en cas
-d'erreur, la suspension reviendra. »
+compteur de l'annuaire, lui, n'est pas remis à zéro. S'il se trompe encore, sa connexion par l'annuaire est aussitôt
+bloquée de nouveau. Le message le rappelle : « Si sa connexion par l'annuaire était bloquée, un seul nouvel essai de
+mot de passe lui est rendu : en cas d'erreur, elle sera de nouveau bloquée. »
 
 Avant de débloquer :
 
@@ -595,13 +595,13 @@ Avant de débloquer :
    session sur son ordinateur de travail).
 2. Si son compte est verrouillé dans l'annuaire lui-même (elle ne peut plus ouvrir de session nulle part), c'est la
    DSI qui le déverrouille.
-3. Sinon, débloquez, ou laissez la suspension se terminer seule à l'heure affichée.
+3. Sinon, débloquez, ou laissez le blocage se terminer seul à l'heure affichée.
 
-« L'accès par l'annuaire est suspendu pour quelques secondes » (vu par l'agent) n'est pas un blocage : une autre
-tentative est en cours. Il suffit de patienter. Le dernier essai autorisé est un cas à part : pendant les quelques
-secondes où l'annuaire le vérifie, la suspension est déjà posée (l'agent qui clique deux fois lit « suspendu jusqu'à
-HH:MM », et la fiche affiche le blocage et « Débloquer »). Si ce mot de passe est accepté, la suspension
-est levée aussitôt : rechargez la fiche avant de débloquer. Si vous débloquez pendant ces quelques secondes, un second
+« Votre connexion par l'annuaire est bloquée pour quelques secondes » (vu par l'agent) n'est pas un vrai blocage : une
+autre tentative est en cours. Il suffit de patienter. Le dernier essai autorisé est un cas à part : pendant les quelques
+secondes où l'annuaire le vérifie, le blocage est déjà posé (l'agent qui clique deux fois lit « bloquée jusqu'à
+HH:MM », et la fiche affiche le blocage et « Débloquer »). Si ce mot de passe est accepté, le blocage
+est levé aussitôt : rechargez la fiche avant de débloquer. Si vous débloquez pendant ces quelques secondes, un second
 essai peut partir en même temps que le premier : c'est l'essai rendu par le déblocage, rien de plus.
 
 #### Téléphone perdu ou changé
@@ -696,7 +696,7 @@ Liste complète des motifs : [annuaire-ldap.md, §14](../exploitation/annuaire-l
 | « Identifiants incorrects. Vérifiez votre adresse e-mail, votre mot de passe de session et le code […] » | Compte local sur la mauvaise page, activation pas faite, heure du téléphone déréglée, trop de codes faux, compte désactivé | Ouvrez sa fiche : mode de connexion, état « Invitation en attente » ou « Bloqué ». Renvoyez l'invitation, ou débloquez. |
 | « Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez. » sur la page « Connexion au conservatoire » | Compte de l'annuaire sur la page des comptes locaux | Indiquez-lui la page « Connexion avec l'annuaire » ([adresse du site]/gestion/connexion-annuaire). |
 | « L'annuaire de la collectivité a refusé ce mot de passe. […] » | Mot de passe faux, expiré, à changer ; compte bloqué dans l'annuaire | La DSI. S'il n'a pas d'ordinateur de la collectivité : « Repasser en compte local ». |
-| « L'accès par l'annuaire est suspendu jusqu'à HH:MM […] » | Plusieurs mots de passe refusés | Attendre l'heure, ou débloquer : **un seul** essai. |
+| « Votre connexion par l'annuaire est bloquée jusqu'à HH:MM […] » | Plusieurs mots de passe refusés | Attendre l'heure, ou « Débloquer » : **un seul** essai. |
 | « L'annuaire de la collectivité ne répond pas pour le moment. […] » | Panne de l'annuaire ou du réseau | Si cela dure ou touche plusieurs agents : la DSI. Les comptes locaux, eux, fonctionnent. |
 | « La connexion par l'annuaire est momentanément indisponible. […] » | Compte de service de l'application refusé, ou réglage fautif | La DSI, tout de suite. |
 | « Votre compte n'est plus reconnu par l'annuaire de la collectivité […] » | Entrée désactivée, retirée du groupe, supprimée ou recréée | La DSI. Agent parti : désactivez. Entrée recréée, identité vérifiée : « Relier de nouveau à l'annuaire ». |

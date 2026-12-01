@@ -62,6 +62,8 @@ OLD_NAMES = [
     r"Comment faire dans Outlook, pas à pas",
     r"Créer le compte et envoyer",
     r"Débloquer le compte",
+    r"lever la suspension",
+    r"renvoye\w*(-lui)? l'e-mail d'activation",
     r"Activation en attente",
     r"Agendas accessibles",
     r"de son périmètre",
@@ -141,6 +143,9 @@ class AnciensNomsTests(SimpleTestCase):
             "file des e-mails",
             "Liste de blocage",
             "liste de blocage",
+            "Renvoyer l'e-mail d'activation",
+            "renvoyez-lui l'e-mail d'activation",
+            "Un administrateur peut lever la suspension.",
         ):
             with self.subTest(text=text):
                 self.assertNotEqual(old_names_in(text), [])

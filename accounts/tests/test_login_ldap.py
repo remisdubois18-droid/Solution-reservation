@@ -536,7 +536,7 @@ class PreciseMessagesTests(LdapLoginTestCase):
         # suspendu « pour quelques secondes », sans appel à l'annuaire.
         self.assertEqual(self.fresh().ldap_failures, 1)
         response = self.post(client=Client())
-        self.assertContains(response, "suspendu pour quelques secondes")
+        self.assertContains(response, "bloquée pour quelques secondes")
         self.assertEqual(self.last_failure().detail["reason"], "ldap_locked")
         self.assertEqual(self.authenticate.call_count, 1)
 
@@ -578,7 +578,7 @@ class PasswordBudgetTests(LdapLoginTestCase):
         # Quatrième essai, même avec le bon mot de passe : suspendu, sans appel à l'annuaire.
         self.authenticate.return_value = ACCEPTED
         response = self.post()
-        self.assertContains(response, "L&#x27;accès par l&#x27;annuaire est suspendu")
+        self.assertContains(response, "Votre connexion par l&#x27;annuaire est bloquée")
         self.assertEqual(self.last_failure().detail["reason"], "ldap_locked")
         self.assertEqual(self.authenticate.call_count, 3)
         self.assertNotLoggedIn()
