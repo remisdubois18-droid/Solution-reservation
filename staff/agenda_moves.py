@@ -310,10 +310,14 @@ def opening_grid_error(form, item, *, copying):
         teacher, form.starts_at, form.ends_at, minutes=minutes, exclude_ids=excluded
     )
     if clash is not None:
+        if clash.proposed_minutes is None:
+            # Plusieurs durées déjà en place sur ces heures : changer la durée de ces créneaux ne suffirait pas.
+            advice = "choisissez d'autres heures, qui ne couvrent qu'une seule de ces durées."
+        else:
+            advice = "choisissez d'autres heures, ou changez d'abord leur durée avec «\u00a0Modifier\u00a0»."
         form.add_error(
             "debut",
-            f"{clash_sentence(clash)} Ces créneaux durent {availability.duration_text(minutes)}{NBSP}: choisissez "
-            "d'autres heures, ou changez d'abord leur durée avec «\u00a0Modifier\u00a0».",
+            f"{clash_sentence(clash)} Ces créneaux durent {availability.duration_text(minutes)}{NBSP}: {advice}",
         )
         return True
     problem = availability.opening_misalignment(

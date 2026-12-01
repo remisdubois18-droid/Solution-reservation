@@ -687,19 +687,41 @@ class OpenSpan:
 @dataclass(frozen=True)
 class DurationClash:
     """Plage [starts_at, ends_at) d'une durée `minutes` qui chevauche, ce jour-là, des heures déjà ouvertes avec une
-    AUTRE durée (`spans`, OpenSpan, dans l'ordre). `proposed_minutes` : la durée déjà en place si elle est la même
-    sur toutes ces heures (le formulaire la propose), sinon None (aucune durée ne convient : changer les heures)."""
+    AUTRE durée (`spans`, OpenSpan, dans l'ordre).
+
+    `same` : heures de MÊME durée qu'elle chevauche aussi (OpenSpan). Elles comptent parmi les durées déjà en place :
+    9:00-12:00 en 15 minutes et 14:00-16:00 en 1 heure, saisie 11:00-15:00 en 15 minutes. Sans elles, le formulaire
+    proposerait 1 heure, puis 15 minutes au second envoi, et ainsi de suite sans fin.
+    """
 
     day: dt.date
     starts_at: dt.datetime
     ends_at: dt.datetime
     minutes: int
     spans: tuple
+    same: tuple = ()
+
+    @property
+    def overlapped(self):
+        """Toutes les heures déjà ouvertes que la plage chevauche (autre durée et même durée), dans l'ordre."""
+        return tuple(sorted(self.spans + self.same, key=lambda span: span.starts_at))
+
+    @property
+    def durations_in_place(self):
+        """Durées déjà en place sur les heures de la plage (ensemble)."""
+        return frozenset(span.minutes for span in self.overlapped)
 
     @property
     def proposed_minutes(self):
-        values = {span.minutes for span in self.spans}
-        return values.pop() if len(values) == 1 else None
+        """La durée déjà en place si elle est la même sur toutes les heures chevauchées (le formulaire la propose),
+        sinon None : aucune durée ne convient, il faut changer les heures."""
+        values = self.durations_in_place
+        return next(iter(values)) if len(values) == 1 else None
+
+
+def _span(block):
+    """OpenSpan d'un bloc, en heure de Paris."""
+    return OpenSpan(timeutils.to_local(block.starts_at), timeutils.to_local(block.ends_at), block.minutes)
 
 
 def opening_duration_clash(teacher, starts_at, ends_at, *, minutes=None, exclude_ids=(), rules=None, openings=None):
@@ -707,7 +729,8 @@ def opening_duration_clash(teacher, starts_at, ends_at, *, minutes=None, exclude
     chevauchent-elles des heures déjà ouvertes ce jour-là avec une autre durée ? DurationClash si oui, sinon None.
 
     Deux durées différentes sur les mêmes heures d'un même jour ne s'enregistrent jamais (un professeur ne peut pas
-    être à deux endroits à la fois) : le formulaire propose alors la durée déjà en place. Toucher seulement (finir à
+    être à deux endroits à la fois) : le formulaire propose alors la durée déjà en place, s'il n'y en a qu'une sur
+    toutes les heures chevauchées (celles de même durée comprises, DurationClash.same). Toucher seulement (finir à
     14:00 quand les autres commencent à 14:00) est permis : chaque durée garde son bloc. Mêmes plages que
     opening_misalignment (`exclude_ids`, `rules`, `openings`) ; une ouverture sur plusieurs jours n'est pas vérifiée.
     """
@@ -717,15 +740,16 @@ def opening_duration_clash(teacher, starts_at, ends_at, *, minutes=None, exclude
     if day is None:
         return None
     start, end = starts_at.astimezone(utc), ends_at.astimezone(utc)
-    blocks = day_blocks(_other_parts(teacher, day, rules, openings, exclude_ids))
-    spans = tuple(
-        OpenSpan(timeutils.to_local(block.starts_at), timeutils.to_local(block.ends_at), block.minutes)
-        for block in blocks
-        if block.minutes != minutes and block.starts_at < end and start < block.ends_at
-    )
+    overlapping = [
+        block
+        for block in day_blocks(_other_parts(teacher, day, rules, openings, exclude_ids))
+        if block.starts_at < end and start < block.ends_at
+    ]
+    spans = tuple(_span(block) for block in overlapping if block.minutes != minutes)
     if not spans:
         return None
-    return DurationClash(day, timeutils.to_local(starts_at), timeutils.to_local(ends_at), minutes, spans)
+    same = tuple(_span(block) for block in overlapping if block.minutes == minutes)
+    return DurationClash(day, timeutils.to_local(starts_at), timeutils.to_local(ends_at), minutes, spans, same)
 
 
 def _future_openings(teacher, now):

@@ -207,6 +207,132 @@ class OpeningDurationTests(DurationsTestCase):
         self.assertEqual((event.detail["before"]["duration"], event.detail["after"]["duration"]), (15, None))
 
 
+class SeveralDurationsInPlaceTests(DurationsTestCase):
+    """Heures saisies qui couvrent deux durées déjà en place (exemple du propriétaire : le mardi de 9:00 à 12:00 en
+    15 minutes, de 14:00 à 16:00 en 1 heure). Aucune durée ne convient : le formulaire demande d'autres heures et ne
+    propose jamais une durée qui serait refusée à l'envoi suivant (avant : 1 heure, puis 15 minutes, sans fin)."""
+
+    MESSAGE = (
+        "Ce jour-là, les rendez-vous de 09:00 à 12:00 durent 15 minutes et ceux de 14:00 à 16:00 durent 1 heure. "
+        "Choisissez des heures qui ne couvrent qu'une seule de ces durées, ou qui ne les chevauchent pas."
+    )
+
+    def setUp(self):
+        super().setUp()
+        WeeklyAvailability.objects.filter(teacher=self.teacher).update(end_time=dt.time(16, 0), duration=60)
+        WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(9, 0), end_time=dt.time(12, 0), duration=15
+        )
+
+    def openings(self):
+        return AvailabilityException.objects.filter(teacher=self.teacher, kind=Kind.OPEN)
+
+    def test_aucune_duree_proposee_quelle_que_soit_la_duree_saisie(self):
+        for minutes in ("15", "60", "15"):
+            with self.subTest(minutes=minutes):
+                data = opening_data(start="11:00", end="15:00", duration_choice="autre", duration=minutes)
+                response = self.client.post(url("open_add", self.teacher.pk), data)
+                self.assertEqual(response.status_code, 200)
+                self.assertText(response, self.MESSAGE)
+                self.assertNoText(response, "Nous proposons")
+                # La saisie de l'agent est gardée telle quelle.
+                self.assertEqual((checked_choice(response), field_value(response, "duration")), ("autre", minutes))
+        self.assertFalse(self.openings().exists())
+
+    def test_duree_habituelle_saisie(self):
+        data = opening_data(start="11:00", end="15:00", duration_choice="habituelle")
+        response = self.client.post(url("open_add", self.teacher.pk), data)
+        self.assertText(response, self.MESSAGE)
+        self.assertEqual(checked_choice(response), "habituelle")
+        self.assertFalse(self.openings().exists())
+
+    def test_repetition_chaque_semaine(self):
+        for minutes in ("15", "60"):
+            with self.subTest(minutes=minutes):
+                data = opening_data(
+                    start="11:00", end="15:00", duration_choice="autre", duration=minutes, repeat="on",
+                    until="2027-01-12",
+                )
+                response = self.client.post(url("open_add", self.teacher.pk), data)
+                self.assertEqual(response.status_code, 200)
+                self.assertText(response, self.MESSAGE)
+                self.assertNoText(response, "Nous proposons")
+                self.assertEqual(field_value(response, "duration"), minutes)
+        self.assertFalse(self.openings().exists())
+
+    def test_heures_qui_ne_couvrent_qu_une_duree_acceptees(self):
+        data = opening_data(start="11:00", end="12:00", duration_choice="autre", duration="15")
+        self.assertEqual(self.client.post(url("open_add", self.teacher.pk), data).status_code, 302)
+        self.assertEqual(self.openings().get().duration, 15)
+
+    def test_blocs_qui_se_touchent(self):
+        # 9:00-12:00 en 15 minutes, 12:00-13:00 en 1 heure ; créneaux ponctuels de 11:00 à 13:00.
+        WeeklyAvailability.objects.filter(teacher=self.teacher, duration=60).update(
+            start_time=dt.time(12, 0), end_time=dt.time(13, 0)
+        )
+        for minutes in ("15", "60"):
+            with self.subTest(minutes=minutes):
+                data = opening_data(start="11:00", end="13:00", duration_choice="autre", duration=minutes)
+                response = self.client.post(url("open_add", self.teacher.pk), data)
+                self.assertText(
+                    response,
+                    "Ce jour-là, les rendez-vous de 09:00 à 12:00 durent 15 minutes et ceux de 12:00 à 13:00 durent "
+                    "1 heure. Choisissez des heures",
+                )
+                self.assertEqual(field_value(response, "duration"), minutes)
+        self.assertFalse(self.openings().exists())
+
+
+class PartOfASeriesTests(DurationsTestCase):
+    """Créneaux répétés chaque semaine dont une partie seulement des dates chevauche des heures d'une autre durée : la
+    durée n'est pas réécrite (elle s'appliquerait sans le dire aux autres dates) ; le message nomme les dates
+    concernées et donne les deux issues."""
+
+    def setUp(self):
+        super().setUp()
+        # Le mardi de 14:00 à 16:00 en 1 heure, jusqu'au 15 décembre seulement.
+        WeeklyAvailability.objects.filter(teacher=self.teacher).update(
+            end_time=dt.time(16, 0), duration=60, valid_until=dt.date(2026, 12, 15)
+        )
+
+    def openings(self):
+        return AvailabilityException.objects.filter(teacher=self.teacher, kind=Kind.OPEN)
+
+    def test_dates_concernees_nommees_duree_gardee(self):
+        data = opening_data(start="14:00", end="16:00", duration_choice="habituelle", repeat="on", until="2027-01-12")
+        response = self.client.post(url("open_add", self.teacher.pk), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertText(
+            response,
+            "Ce jour-là, les rendez-vous de 14:00 à 16:00 durent 1 heure. Cela ne concerne que 2 dates sur 6 : le "
+            "mardi 8 décembre 2026 et le mardi 15 décembre 2026. Répétez ces créneaux sur moins de semaines, ou "
+            "choisissez des rendez-vous d'une heure pour toutes les dates.",
+        )
+        self.assertNoText(response, "Nous proposons")
+        self.assertEqual(checked_choice(response), "habituelle")
+        self.assertFalse(self.openings().exists())
+        # L'agent choisit la durée en place pour toute la série : enregistré, les six dates en 1 heure.
+        response = self.client.post(url("open_add", self.teacher.pk), dict(data, duration_choice="autre", duration="60"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(list(self.openings().values_list("duration", flat=True)), [60] * 6)
+
+    def test_toutes_les_dates_concernees_duree_proposee(self):
+        data = opening_data(start="14:00", end="16:00", repeat="on", until="2026-12-15")
+        response = self.client.post(url("open_add", self.teacher.pk), data)
+        self.assertText(response, "Nous proposons des rendez-vous d'une heure : vérifiez puis enregistrez.")
+        self.assertEqual((checked_choice(response), field_value(response, "duration")), ("autre", "60"))
+
+    def test_plus_de_trois_dates_concernees(self):
+        WeeklyAvailability.objects.filter(teacher=self.teacher).update(valid_until=dt.date(2027, 1, 5))
+        data = opening_data(start="14:00", end="16:00", repeat="on", until="2027-01-19")
+        response = self.client.post(url("open_add", self.teacher.pk), data)
+        self.assertText(
+            response,
+            "Cela ne concerne que 5 dates sur 7 : le mardi 8 décembre 2026, le mardi 15 décembre 2026, le mardi "
+            "22 décembre 2026 et 2 autres.",
+        )
+
+
 class PageTests(DurationsTestCase):
     def test_rangee_de_boutons_et_sections(self):
         response = self.client.get(main_url(self.teacher))

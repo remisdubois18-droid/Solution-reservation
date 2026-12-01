@@ -239,6 +239,30 @@ class ClashTests(GridCase):
         self.assertIsNone(found.proposed_minutes)
         self.assertEqual([span.minutes for span in found.spans], [15, 60])
 
+    def test_les_heures_de_meme_duree_comptent_parmi_les_durees_en_place(self):
+        # Saisie de 11:00 à 15:00 en 15 minutes (ou en 1 heure) : les deux durées sont en place sur ces heures. Proposer
+        # l'autre durée ferait tourner le formulaire en rond.
+        teacher = owner_example()
+        for minutes, other in ((15, 60), (60, 15)):
+            with self.subTest(minutes=minutes):
+                found = self.clash(teacher, (11, 0), (15, 0), minutes)
+                self.assertIsNone(found.proposed_minutes)
+                self.assertEqual(found.durations_in_place, {15, 60})
+                self.assertEqual([span.minutes for span in found.spans], [other])
+                self.assertEqual([span.minutes for span in found.same], [minutes])
+                self.assertEqual(
+                    [span.label for span in found.overlapped], ["de 09:00 à 12:00", "de 14:00 à 16:00"]
+                )
+
+    def test_heures_de_meme_duree_qui_touchent_seulement(self):
+        # 11:00-15:00 en 1 heure touche le matin (fini à 11:00) sans le chevaucher : une seule durée en place.
+        teacher = make_teacher(duration=30, windows=())
+        weekly(teacher, TUESDAY, (9, 0), (11, 0), duration=60)
+        weekly(teacher, TUESDAY, (14, 0), (16, 0), duration=15)
+        found = self.clash(teacher, (11, 0), (15, 0), 60)
+        self.assertEqual(found.proposed_minutes, 15)
+        self.assertEqual(found.same, ())
+
     def test_l_ouverture_modifiee_ne_compte_pas(self):
         teacher = make_teacher(duration=30, windows=())
         item = opening(teacher, TUESDAY, (10, 0), (11, 0), duration=15)
