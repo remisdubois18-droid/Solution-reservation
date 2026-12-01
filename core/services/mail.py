@@ -139,17 +139,30 @@ def superseding_kinds(kind):
 
 
 def previous_labels(starts_at, ends_at, teacher_name):
-    """Ancien horaire tel que le citent les avis de déplacement (« Ancien horaire, annulé : … »)."""
+    """Ancien horaire tel que le citent les avis de déplacement (« Ancien horaire, annulé : … »).
+
+    `previous_minutes` : durée de l'ancien horaire. Depuis la version 0.7.0-rc2, un rendez-vous déplacé par la liste
+    des créneaux prend la durée du créneau d'arrivée : l'avis au professeur qui perd le rendez-vous cite l'ancien
+    horaire avec SA durée, pas celle du rendez-vous déplacé. Calculée en UTC, comme Booking.duration.
+    """
+    utc = dt.timezone.utc
     return {
         "previous_day_label": timeutils.format_day(timeutils.to_local(starts_at).date()),
         "previous_start_label": timeutils.format_time(starts_at),
         "previous_end_label": timeutils.format_time(ends_at),
+        "previous_minutes": int((ends_at.astimezone(utc) - starts_at.astimezone(utc)).total_seconds() // 60),
         "previous_teacher": teacher_name,
     }
 
 
 # Avis de déplacement sans ligne « Ancien horaire » : on ne sait pas quel horaire le destinataire connaît.
-NO_PREVIOUS = {"previous_day_label": "", "previous_start_label": "", "previous_end_label": "", "previous_teacher": ""}
+NO_PREVIOUS = {
+    "previous_day_label": "",
+    "previous_start_label": "",
+    "previous_end_label": "",
+    "previous_minutes": "",
+    "previous_teacher": "",
+}
 
 
 def state_at(booking, since):

@@ -19,7 +19,7 @@ Nouvel horaire :{% elif event == "moved_in" %}Un rendez-vous a été déplacé d
 
 Élève : {{ booking.student_first_name }} {{ booking.student_last_name }}
 {% if event == "moved_out" %}Date : {{ previous_day_label|capfirst_fr }}
-Horaire : {{ previous_start_label }} – {{ previous_end_label }} ({{ booking.duration }} min){% else %}Date : {{ day_label|capfirst_fr }}
+Horaire : {{ previous_start_label }} – {{ previous_end_label }} ({{ previous_minutes|default:booking.duration }} min){% else %}Date : {{ day_label|capfirst_fr }}
 Horaire : {{ start_label }} – {{ end_label }} ({{ booking.duration }} min){% endif %}
 Instrument : {{ booking.instrument }}
 Référence : {{ booking.reference }}{% if priority %}
