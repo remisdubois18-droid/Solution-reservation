@@ -1,4 +1,4 @@
-"""Formulaires de la partie « administration » (comptes, professeurs, listes, paramètres).
+"""Formulaires de la partie « administration » (comptes, professeurs, listes, réglages).
 
 Principes :
 - chaque formulaire valide TOUTES ses données côté serveur (le navigateur n'est jamais cru sur parole) ;
@@ -928,7 +928,7 @@ class ListItemForm(AccessibleFormMixin, forms.Form):
     active = forms.BooleanField(
         label="Proposé dans le formulaire de réservation",
         required=False,
-        help_text="Décochez pour retirer cette valeur du formulaire sans toucher aux rendez-vous existants.",
+        help_text="Décochez pour retirer cet instrument du formulaire, sans toucher aux rendez-vous existants.",
     )
 
     def __init__(self, *args, model, instance=None, **kwargs):
@@ -978,7 +978,7 @@ class ListItemForm(AccessibleFormMixin, forms.Form):
 
 
 # ---------------------------------------------------------------------------
-# Paramètres du site
+# Réglages du site (une page par sujet)
 # ---------------------------------------------------------------------------
 
 # Origine autorisée à intégrer la réservation : « https://domaine » avec port facultatif,
@@ -1006,22 +1006,138 @@ def normalize_origin(line):
     return f"https://{host}" if number == 443 else f"https://{host}:{number}"
 
 
+class SettingsSubject:
+    """Un sujet des réglages : une page courte avec son propre bouton « Enregistrer ».
+
+    `space` : « reglages » (onglet Réglages) ou « donnees » (onglet Données et sécurité). `fields` : les réglages de
+    la page, dans l'ordre d'affichage ; chacun appartient à un seul sujet (enregistrer un sujet ne touche à aucun
+    réglage d'un autre). Le sujet « integration » est affiché par la page Intégration (code à coller et sites
+    autorisés sur une seule page, views_settings.embed).
+    """
+
+    def __init__(self, key, space, title, description, fields, lead=""):
+        self.key = key
+        self.space = space
+        self.title = title
+        self.description = description  # phrase de la liste des sujets
+        self.fields = tuple(fields)
+        self.lead = lead  # phrase sous le titre de la page du sujet
+
+
+SETTINGS_SUBJECTS = (
+    SettingsSubject(
+        "reservation",
+        "reglages",
+        "Réservation et rappels",
+        "Jusqu'à quand les familles réservent et modifient, confirmation par e-mail, rappel avant le rendez-vous, "
+        "délai des créneaux prioritaires.",
+        [
+            "booking_horizon_days",
+            "family_cutoff_hours",
+            "max_active_bookings_per_email",
+            # Confirmation par e-mail (désactivée par défaut) : le professeur n'est prévenu qu'à la confirmation.
+            "require_email_confirmation",
+            "confirmation_minutes",
+            "reminder_hours",
+            "priority_replace_hours",
+        ],
+        lead="Ces réglages s'appliquent aussitôt aux nouvelles réservations et aux prochains rappels.",
+    ),
+    SettingsSubject(
+        "etablissement",
+        "reglages",
+        "Établissement et contact",
+        "Nom de l'établissement et du service, e-mail et téléphone que les familles peuvent utiliser.",
+        ["organization_name", "service_name", "contact_email", "contact_phone"],
+        lead="Ces informations s'affichent sur le site public, dans les e-mails et sur les pages d'information.",
+    ),
+    SettingsSubject(
+        "integration",
+        "reglages",
+        "Intégration",
+        "Le code à coller dans une page du site de la ville, et les sites autorisés à afficher la réservation.",
+        ["embed_allowed_origins"],
+    ),
+    # Lien avec Outlook (core/services/outlook.py) : deux moyens activés séparément, désactivés par défaut.
+    SettingsSubject(
+        "outlook",
+        "reglages",
+        "Lien avec Outlook",
+        "Abonnement d'agenda, invitations jointes aux e-mails des professeurs, nom de l'élève dans Outlook.",
+        ["outlook_feed_enabled", "outlook_invitations_enabled", "outlook_student_names"],
+        lead=(
+            "Les rendez-vous de chaque professeur peuvent apparaître dans son agenda Outlook. Rien n'est envoyé "
+            "d'Outlook vers ce site\u00a0: un rendez-vous se déplace ou s'annule toujours ici."
+        ),
+    ),
+    SettingsSubject(
+        "accessibilite",
+        "reglages",
+        "Déclaration d'accessibilité",
+        "État de conformité, date de la déclaration, résultats et liens publiés par la collectivité.",
+        [
+            "accessibility_status",
+            "accessibility_date",
+            "accessibility_results",
+            "accessibility_schema_url",
+            "accessibility_plan_url",
+        ],
+        lead=(
+            "Ces informations s'affichent sur la page «\u00a0Accessibilité\u00a0» et dans le pied de chaque page. "
+            "Mettez-les à jour après chaque audit d'accessibilité."
+        ),
+    ),
+    SettingsSubject(
+        "conservation",
+        "donnees",
+        "Conservation des données",
+        "Combien de temps garder les données personnelles, les journaux et les adresses bloquées.",
+        ["retention_months", "log_retention_months", "access_log_retention_months", "blocklist_retention_months"],
+        lead=(
+            "Les durées sont appliquées chaque nuit. Faites-les valider par le délégué à la protection des données."
+        ),
+    ),
+    SettingsSubject(
+        "informations",
+        "donnees",
+        "Informations aux familles",
+        "Contact du délégué à la protection des données, texte sur les données personnelles, domaines autorisés pour "
+        "les e-mails aux professeurs.",
+        # Domaines des adresses de notification : les e-mails aux professeurs citent le nom des élèves.
+        ["dpo_contact", "privacy_notice", "notification_domains"],
+        lead="Ce que les familles lisent sur leurs données personnelles, et à qui leurs questions sont adressées.",
+    ),
+    SettingsSubject(
+        "connexions",
+        "donnees",
+        "Sécurité des connexions",
+        "Déconnexion après inactivité et sessions ouvertes en même temps par un agent.",
+        ["staff_idle_minutes", "staff_max_sessions"],
+        lead="Ces réglages concernent l'espace agents seulement, pas le site des familles.",
+    ),
+)
+SUBJECTS_BY_KEY = {subject.key: subject for subject in SETTINGS_SUBJECTS}
+
+
 class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
-    """Tous les paramètres du site, groupés par thème."""
+    """Les réglages du site. Chaque page n'en montre qu'un sujet (`subject=`, voir SETTINGS_SUBJECTS) ; sans sujet,
+    tous les champs (même validation, mêmes bornes et mêmes valeurs par défaut).
+
+    Chaque champ a une phrase d'aide courte qui dit quoi faire (`help_text`, reliée au champ) ; le reste des
+    explications (`MORE_HELP`) s'affiche derrière « En savoir plus » (élément details, sans script).
+    """
 
     booking_horizon_days = forms.IntegerField(
         label="Réservations ouvertes à l'avance (jours)",
         min_value=1,
         max_value=730,
-        help_text="Jusqu'à combien de jours à l'avance une famille peut réserver (de 1 à 730).",
+        help_text="Indiquez jusqu'à combien de jours à l'avance une famille peut réserver (de 1 à 730).",
     )
     max_active_bookings_per_email = forms.IntegerField(
         label="Rendez-vous à venir par adresse e-mail",
         min_value=0,
         max_value=50,
         help_text=(
-            "Nombre maximal de rendez-vous à venir pour une même adresse e-mail (les variantes comme "
-            "«\u00a0prenom+lea@…\u00a0» comptent avec «\u00a0prenom@…\u00a0»). "
             "0 signifie sans limite\u00a0: c'est le réglage conseillé, car une famille peut avoir plusieurs enfants."
         ),
     )
@@ -1030,39 +1146,31 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         min_value=0,
         max_value=720,
         help_text=(
-            "Une famille ne peut plus déplacer ni annuler son rendez-vous moins de N heures avant son début. "
-            "0 signifie qu'elle peut le faire jusqu'au dernier moment."
+            "Une famille ne peut plus déplacer ni annuler son rendez-vous moins de N heures avant son début "
+            "(0\u00a0: jusqu'au dernier moment)."
         ),
     )
     priority_replace_hours = forms.IntegerField(
-        label="Créneaux prioritaires : délai de remplacement proposé (heures)",
+        label="Créneaux prioritaires : délai de remplacement proposé (heures)",
         min_value=1,
         max_value=720,
         required=False,
         help_text=(
-            "Valeur proposée dans le formulaire d'une ouverture prioritaire : un élève prioritaire peut prendre la "
-            "place d'un élève qui a répondu « Non » jusqu'à N heures avant le rendez-vous (de 1 à 720 ; "
-            "laissé vide : 48). Le professeur ou le gestionnaire peut la changer pour chaque ouverture, ou choisir "
-            "« pas de remplacement ». Changer cette valeur ne modifie pas les ouvertures déjà enregistrées."
+            "Valeur proposée dans le formulaire des créneaux prioritaires, de 1 à 720 heures (laissé vide\u00a0: 48)."
         ),
     )
     reminder_hours = forms.IntegerField(
         label="Rappel avant le rendez-vous (heures)",
         min_value=0,
         max_value=336,
-        help_text=(
-            "Un e-mail de rappel est envoyé N heures avant le rendez-vous. 0 signifie aucun rappel. "
-            "Une réservation faite trop tard pour recevoir son rappel reçoit seulement sa confirmation."
-        ),
+        help_text="Un e-mail de rappel part N heures avant le rendez-vous (de 0 à 336\u00a0; 0\u00a0: aucun rappel).",
     )
     retention_months = forms.IntegerField(
         label="Conservation des données personnelles (mois)",
         min_value=1,
         max_value=120,
         help_text=(
-            "Durée pendant laquelle les noms, e-mails et téléphones sont gardés après le rendez-vous. "
-            "Passé ce délai ils sont effacés\u00a0; les statistiques anonymes restent disponibles. "
-            "À valider avec le délégué à la protection des données."
+            "Durée, après le rendez-vous, pendant laquelle les noms, e-mails et téléphones sont gardés (de 1 à 120)."
         ),
     )
     log_retention_months = forms.IntegerField(
@@ -1076,10 +1184,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         min_value=1,
         max_value=60,
         required=False,
-        help_text=(
-            "Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles "
-            "(de 1 à 60 ; laissé vide : 12, à valider avec le délégué à la protection des données)."
-        ),
+        help_text="Durée de conservation du journal des consultations, de 1 à 60 (laissé vide\u00a0: 12).",
     )
 
     blocklist_retention_months = forms.IntegerField(
@@ -1088,9 +1193,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=120,
         required=False,
         help_text=(
-            "Une adresse e-mail ajoutée à la liste de blocage en est retirée automatiquement après ce délai (de 1 à "
-            "120\u00a0mois\u00a0; laissé vide\u00a0: 12). Les domaines bloqués ne sont pas concernés. À valider avec "
-            "le délégué à la protection des données."
+            "Une adresse e-mail bloquée est débloquée automatiquement après ce délai, de 1 à 120 (laissé vide\u00a0: "
+            "12)."
         ),
     )
 
@@ -1099,10 +1203,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         label="Exiger la confirmation par e-mail des réservations en ligne",
         required=False,
         help_text=(
-            "La réservation n'est définitive qu'après un clic de la famille sur le lien reçu par e-mail. "
-            "Le créneau est bloqué dès la réservation\u00a0; sans confirmation dans le délai ci-dessous, il est "
-            "libéré automatiquement. Freine les robots et les fausses adresses. Sans effet sur les rendez-vous "
-            "saisis par un agent."
+            "Cochez pour que la réservation ne soit définitive qu'après un clic de la famille sur le lien reçu par "
+            "e-mail."
         ),
     )
     confirmation_minutes = forms.IntegerField(
@@ -1111,8 +1213,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=1440,
         required=False,
         help_text=(
-            "Temps laissé à la famille pour confirmer (de 10 à 1440\u00a0minutes, soit 24\u00a0heures\u00a0; "
-            "laissé vide\u00a0: 30, la valeur conseillée). Jamais au-delà du début du rendez-vous."
+            "Temps laissé à la famille pour confirmer, de 10 à 1440\u00a0minutes (laissé vide\u00a0: 30, la valeur "
+            "conseillée)."
         ),
     )
 
@@ -1122,9 +1224,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=240,
         required=False,
         help_text=(
-            "Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement "
-            "(de 5 à 240\u00a0minutes\u00a0; laissé vide\u00a0: 30, la valeur conseillée). Une session ne dure "
-            "de toute façon jamais plus de 8\u00a0heures."
+            "Délai sans activité avant la déconnexion automatique d'un agent, de 5 à 240\u00a0minutes (laissé "
+            "vide\u00a0: 30, la valeur conseillée)."
         ),
     )
 
@@ -1134,10 +1235,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=10,
         required=False,
         help_text=(
-            "Nombre de sessions qu'un agent peut avoir ouvertes en même temps (de 1 à 10 ; laissé vide : 3, "
-            "la valeur conseillée). À la connexion de trop, la session la plus ancienne est fermée : l'agent "
-            "n'est jamais empêché de se connecter. Chacun voit et ferme ses sessions depuis la page « Mes "
-            "sessions »."
+            "Nombre de sessions qu'un agent peut avoir ouvertes en même temps, de 1 à 10 (laissé vide\u00a0: 3, la "
+            "valeur conseillée)."
         ),
     )
 
@@ -1147,11 +1246,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         choices=SiteSettings.Accessibility.choices,
         required=False,
         widget=forms.RadioSelect,
-        help_text=(
-            "Tant qu'aucun audit n'a été fait, gardez «\u00a0non conforme\u00a0». Après un audit, choisissez l'état "
-            "qu'il donne (partiellement conforme : au moins 50\u00a0% des critères respectés ; totalement conforme : "
-            "100\u00a0%). Cet état est écrit dans le pied de chaque page."
-        ),
+        help_text="Gardez «\u00a0non conforme\u00a0» tant qu'aucun audit d'accessibilité n'a été fait.",
     )
     accessibility_schema_url = forms.URLField(
         label="Adresse du schéma pluriannuel de mise en accessibilité",
@@ -1184,70 +1279,101 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         error_messages={"invalid": "Saisissez une date valide, par exemple 15/01/2027."},
     )
 
-    GROUPS = [
-        (
-            "identite",
-            "Établissement et contacts",
-            "Ces informations s'affichent sur le site public, dans les e-mails et sur les pages d'information.",
-            ["organization_name", "service_name", "contact_email", "contact_phone"],
+    # Explications longues, derrière « En savoir plus » (la phrase d'aide du champ dit seulement quoi faire).
+    MORE_HELP = {
+        "contact_email": (
+            "Proposée aux familles pour toute question, et quand elles ne peuvent pas réserver ou modifier leur "
+            "rendez-vous en ligne (aucun professeur ou aucun créneau proposé, réservation refusée, délai dépassé)."
         ),
-        (
-            "reservation",
-            "Réservation par les familles",
-            "",
-            [
-                "booking_horizon_days",
-                "max_active_bookings_per_email",
-                "family_cutoff_hours",
-                # Confirmation par e-mail (désactivée par défaut) : le professeur n'est prévenu qu'à la confirmation.
-                "require_email_confirmation",
-                "confirmation_minutes",
-                "priority_replace_hours",
-            ],
+        "contact_phone": (
+            "Proposé aux familles pour toute question, et quand elles ne peuvent pas réserver ou modifier leur "
+            "rendez-vous en ligne. Il devient un lien qui lance l'appel sur un téléphone."
         ),
-        ("rappels", "Rappels", "", ["reminder_hours"]),
-        (
-            "conservation",
-            "Conservation des données",
-            "Les durées sont appliquées chaque nuit. Elles doivent être validées avec le délégué "
-            "à la protection des données.",
-            ["retention_months", "log_retention_months", "access_log_retention_months", "blocklist_retention_months"],
+        "max_active_bookings_per_email": (
+            "Nombre maximal de rendez-vous à venir pour une même adresse e-mail (de 0 à 50). Les variantes comme "
+            "«\u00a0prenom+lea@…\u00a0» comptent avec «\u00a0prenom@…\u00a0»."
         ),
-        (
-            "rgpd",
-            "Information des personnes (RGPD)",
-            "",
-            # Domaines des adresses de notification : les e-mails aux professeurs citent le nom des élèves.
-            ["dpo_contact", "privacy_notice", "notification_domains"],
+        "require_email_confirmation": (
+            "Le créneau est bloqué dès la réservation\u00a0; sans confirmation dans le délai ci-dessous, il est "
+            "libéré automatiquement. Freine les robots et les fausses adresses. Sans effet sur les rendez-vous "
+            "saisis par un agent."
         ),
-        (
-            "accessibilite",
-            "Déclaration d'accessibilité",
-            "Ces informations s'affichent sur la page «\u00a0Accessibilité\u00a0» et dans le pied de chaque page. "
-            "Mettez-les à jour après chaque audit d'accessibilité.",
-            [
-                "accessibility_status",
-                "accessibility_date",
-                "accessibility_results",
-                "accessibility_schema_url",
-                "accessibility_plan_url",
-            ],
+        "confirmation_minutes": (
+            "1440\u00a0minutes font 24\u00a0heures. Le délai ne va jamais au-delà du début du rendez-vous."
         ),
-        (
-            "integration",
-            "Intégration dans d'autres sites",
-            "",
-            ["embed_allowed_origins"],
+        "reminder_hours": (
+            "Une réservation faite trop tard pour recevoir son rappel reçoit seulement sa confirmation."
         ),
-        # Lien avec Outlook (core/services/outlook.py) : deux moyens activés séparément, désactivés par défaut.
-        (
-            "outlook",
-            "Lien avec Outlook",
-            "Les rendez-vous de chaque professeur peuvent apparaître dans son agenda Outlook. Rien n'est envoyé "
-            "d'Outlook vers ce site : un rendez-vous se déplace ou s'annule toujours ici.",
-            ["outlook_feed_enabled", "outlook_invitations_enabled", "outlook_student_names"],
+        "priority_replace_hours": (
+            "Un élève prioritaire peut prendre la place d'un élève qui a répondu «\u00a0Non\u00a0» jusqu'à N heures "
+            "avant le rendez-vous. Le professeur ou le gestionnaire peut changer cette valeur pour chaque ajout de "
+            "créneaux prioritaires, ou choisir «\u00a0pas de remplacement\u00a0». La changer ici ne modifie pas les "
+            "créneaux prioritaires déjà enregistrés."
         ),
-    ]
+        "retention_months": (
+            "Passé ce délai, ils sont effacés\u00a0; les statistiques anonymes restent disponibles. À valider avec "
+            "le délégué à la protection des données."
+        ),
+        "access_log_retention_months": (
+            "Ce journal garde la trace des agents qui ont consulté les coordonnées des familles. À valider avec le "
+            "délégué à la protection des données."
+        ),
+        "blocklist_retention_months": (
+            "Les domaines bloqués ne sont pas concernés\u00a0: ils restent jusqu'à ce que vous les débloquiez. À "
+            "valider avec le délégué à la protection des données."
+        ),
+        "staff_idle_minutes": "Une session ne dure de toute façon jamais plus de 8\u00a0heures.",
+        "staff_max_sessions": (
+            "À la connexion de trop, la session la plus ancienne est fermée\u00a0: l'agent n'est jamais empêché de "
+            "se connecter. Chacun voit et ferme ses sessions depuis la page «\u00a0Mes sessions\u00a0»."
+        ),
+        "accessibility_status": (
+            "Après un audit, choisissez l'état qu'il donne (partiellement conforme\u00a0: au moins 50\u00a0% des "
+            "critères respectés\u00a0; totalement conforme\u00a0: 100\u00a0%). Cet état est écrit dans le pied de "
+            "chaque page."
+        ),
+        "accessibility_results": (
+            "Séparez les paragraphes par une ligne vide. Laissé vide, la page indique qu'aucun audit d'accessibilité "
+            "n'a encore été fait."
+        ),
+        "privacy_notice": (
+            "Ce texte s'affiche sur la page «\u00a0Confidentialité\u00a0» et depuis le formulaire de réservation."
+        ),
+        "dpo_contact": (
+            "Il s'affiche sur la page «\u00a0Confidentialité\u00a0», sous le formulaire de réservation et en bas des "
+            "e-mails aux familles. Laissé vide, la page invite à passer par le conservatoire."
+        ),
+        "notification_domains": (
+            "Laissé vide (réglage par défaut)\u00a0: aucune restriction, toutes les adresses de notification "
+            "reçoivent ces e-mails, y compris une messagerie personnelle, et la page «\u00a0Confidentialité\u00a0» le "
+            "signale aux familles. Si vous indiquez un ou plusieurs domaines, un par ligne ou séparés par des "
+            "virgules, seules les adresses qui s'y terminent (sous-domaines compris) recevront ces e-mails, et un "
+            "professeur ne pourra pas en choisir une autre. La règle est vérifiée à chaque envoi, y compris pour les "
+            "adresses déjà enregistrées\u00a0: elles ne sont pas modifiées, mais celles qui sont hors de ces domaines "
+            "ne reçoivent plus rien (elles sont listées ci-dessous)."
+        ),
+        "embed_allowed_origins": (
+            "Seuls ces sites peuvent afficher la réservation dans leurs pages\u00a0; ailleurs, le cadre reste vide. "
+            "Uniquement en https, sans chemin ni joker (*), 20\u00a0sites au plus. Un port est possible, par exemple "
+            "https://www.exemple.fr:8443."
+        ),
+        "outlook_feed_enabled": (
+            "Chaque professeur peut obtenir une adresse secrète à ajouter dans Outlook (« Ajouter un "
+            "calendrier », « À partir d'Internet ») : Outlook y lit ses rendez-vous de lui-même, "
+            "environ toutes les heures. Décoché, toutes ces adresses cessent aussitôt de fonctionner (elles "
+            "reprennent si vous cochez de nouveau la case)."
+        ),
+        "outlook_invitations_enabled": (
+            "Une invitation est jointe à l'e-mail que le professeur reçoit pour un nouveau rendez-vous, un "
+            "déplacement ou une annulation : Outlook place le rendez-vous dans son agenda, le met à jour ou le "
+            "retire. Seuls les professeurs qui reçoivent un e-mail à chaque événement sont concernés."
+        ),
+        "outlook_student_names": (
+            "Décoché, Outlook affiche seulement « Rendez-vous – instrument » et l'heure. Coché, il "
+            "affiche aussi le prénom et le nom de l'élève. Jamais l'adresse e-mail ni le téléphone de la "
+            "famille."
+        ),
+    }
 
     class Meta:
         model = SiteSettings
@@ -1288,7 +1414,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "contact_email": "Adresse e-mail de contact",
             "contact_phone": "Téléphone de contact",
             "privacy_notice": "Mentions d'information sur les données personnelles",
-            "embed_allowed_origins": "Sites autorisés à intégrer la réservation",
+            "embed_allowed_origins": "Sites autorisés à afficher la réservation",
             "notification_domains": "Domaines autorisés pour les adresses de notification des professeurs",
             "dpo_contact": "Contact du délégué à la protection des données",
             "accessibility_results": "Résultats de l'audit et contenus non accessibles",
@@ -1297,62 +1423,38 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "outlook_student_names": "Nom de l'élève dans Outlook",
         }
         help_texts = {
-            "organization_name": "Par exemple «\u00a0Conservatoire de Montluçon\u00a0».",
+            "organization_name": (
+                "Écrivez le nom tel que les familles le connaissent, par exemple «\u00a0Conservatoire de "
+                "Montluçon\u00a0»."
+            ),
             "service_name": "Par exemple «\u00a0Accompagnement musical\u00a0».",
-            "contact_email": (
-                "Proposée aux familles pour toute question, et quand elles ne peuvent pas réserver ou modifier leur "
-                "rendez-vous en ligne. Renseignez au moins le téléphone ou cette adresse."
-            ),
-            "contact_phone": (
-                "Proposé aux familles pour toute question, et quand elles ne peuvent pas réserver ou modifier leur "
-                "rendez-vous en ligne. Renseignez au moins ce téléphone ou l'adresse e-mail."
-            ),
+            "contact_email": "Renseignez au moins cette adresse ou le téléphone.",
+            "contact_phone": "Renseignez au moins ce téléphone ou l'adresse e-mail, par exemple 04 70 00 00 00.",
             "privacy_notice": (
-                "Texte affiché sur la page «\u00a0Confidentialité\u00a0» et depuis le formulaire de réservation. "
-                "Séparez les paragraphes par une ligne vide. Laissez vide pour afficher le texte standard."
+                "Laissez vide pour afficher le texte standard. Séparez les paragraphes par une ligne vide."
             ),
             "embed_allowed_origins": (
-                "Les sites qui ont le droit d'afficher la réservation dans leur page. Une adresse par ligne, "
-                "sous la forme https://www.exemple.fr (ou https://www.exemple.fr:8443). "
-                "Uniquement en https, sans chemin ni joker (*). Laissez vide pour n'autoriser aucun site."
+                "Une adresse par ligne, sous la forme https://www.exemple.fr. Laissez vide pour n'autoriser aucun site."
             ),
             # Décision du propriétaire (version 0.4.1) : réglage gardé, facultatif et vide par défaut. Le libellé dit
             # déjà « (facultatif) » (gabarit admin_field.html) : l'aide ne le répète pas.
             "notification_domains": (
-                "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Laissé vide (réglage par "
-                "défaut)\u00a0: aucune restriction, toutes les adresses de notification reçoivent ces e-mails, y "
-                "compris une messagerie personnelle, et la page «\u00a0Confidentialité\u00a0» le signale aux "
-                "familles. Si vous indiquez un ou plusieurs domaines (par exemple montlucon.fr), un par ligne ou "
-                "séparés par des virgules, seules les adresses qui s'y terminent (sous-domaines compris) recevront "
-                "ces e-mails, et un professeur ne pourra pas en choisir une autre. La règle est vérifiée à chaque "
-                "envoi, y compris pour les adresses déjà enregistrées\u00a0: elles ne sont pas modifiées, mais celles "
-                "qui sont hors de ces domaines ne reçoivent plus rien (elles sont listées ci-dessous)."
+                "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Laissez vide pour n'imposer "
+                "aucune restriction, ou indiquez un domaine par ligne, par exemple montlucon.fr."
             ),
             "dpo_contact": (
-                "Adresse e-mail ou postale du délégué de la collectivité, par exemple «\u00a0dpo@montlucon.fr\u00a0». "
-                "Affichée sur la page «\u00a0Confidentialité\u00a0», sous le formulaire de réservation et en bas des "
-                "e-mails aux familles. Laissée vide, la page invite à passer par le conservatoire."
+                "Adresse e-mail ou postale du délégué de la collectivité, par exemple «\u00a0dpo@montlucon.fr\u00a0»."
             ),
             "accessibility_results": (
-                "Après un audit : taux de conformité, liste des contenus non accessibles et dérogations. Séparez les "
-                "paragraphes par une ligne vide. Laissé vide, la page indique qu'aucun audit d'accessibilité n'a "
-                "encore été fait."
+                "Après un audit\u00a0: taux de conformité, liste des contenus non accessibles et dérogations."
             ),
-            "outlook_feed_enabled": (
-                "Chaque professeur peut obtenir une adresse secrète à ajouter dans Outlook (« Ajouter un "
-                "calendrier », « À partir d'Internet ») : Outlook y lit ses rendez-vous de lui-même, "
-                "environ toutes les heures. Décoché, toutes ces adresses cessent aussitôt de fonctionner (elles "
-                "reprennent si vous cochez de nouveau la case)."
-            ),
+            "outlook_feed_enabled": "Cochez pour que chaque professeur puisse voir ses rendez-vous dans Outlook.",
             "outlook_invitations_enabled": (
-                "Une invitation est jointe à l'e-mail que le professeur reçoit pour un nouveau rendez-vous, un "
-                "déplacement ou une annulation : Outlook place le rendez-vous dans son agenda, le met à jour ou le "
-                "retire. Seuls les professeurs qui reçoivent un e-mail à chaque événement sont concernés."
+                "Cochez pour qu'Outlook ajoute, déplace ou retire le rendez-vous de lui-même à la réception de "
+                "l'e-mail du professeur."
             ),
             "outlook_student_names": (
-                "Décoché, Outlook affiche seulement « Rendez-vous – instrument » et l'heure. Coché, il "
-                "affiche aussi le prénom et le nom de l'élève. Jamais l'adresse e-mail ni le téléphone de la "
-                "famille."
+                "Cochez pour afficher aussi le prénom et le nom de l'élève (jamais son e-mail ni son téléphone)."
             ),
         }
         widgets = {
@@ -1378,9 +1480,19 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "service_name": {"required": "Indiquez le nom du service."},
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, subject=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.before = settings_snapshot(self.instance)
+        # Un sujet : seuls ses champs restent dans le formulaire. Les autres ne sont ni lus, ni validés, ni
+        # enregistrés (ModelForm n'écrit que les champs du formulaire ; la vue n'enregistre que ces colonnes).
+        self.subject = SUBJECTS_BY_KEY[subject] if subject else None
+        if self.subject is not None:
+            for name in list(self.fields):
+                if name not in self.subject.fields:
+                    del self.fields[name]
+            # Ordre de la page : celui du sujet.
+            self.order_fields(self.subject.fields)
+        self.tracked = [name for name in self.Meta.fields if name in self.fields]
+        self.before = settings_snapshot(self.instance, self.tracked)
         # Le modèle n'impose pas de longueur maximale aux textes longs : on la fixe ici.
         for name, limit in (
             ("privacy_notice", 20000),
@@ -1388,22 +1500,16 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ("notification_domains", 2000),
             ("accessibility_results", 20000),
         ):
-            self.fields[name].validators.append(MaxLengthValidator(limit))
-            self.fields[name].widget.attrs["maxlength"] = str(limit)
+            if name in self.fields:
+                self.fields[name].validators.append(MaxLengthValidator(limit))
+                self.fields[name].widget.attrs["maxlength"] = str(limit)
+        for name, text in self.MORE_HELP.items():
+            if name in self.fields:
+                self.fields[name].more_help = text
 
-    def groups(self):
-        """Les champs regroupés par thème, pour le gabarit."""
-        return [
-            {"id": key, "title": title, "intro": intro, "fields": [self[name] for name in names]}
-            for key, title, intro, names in self.GROUPS
-        ]
-
-    # Section à part (après les groupes ci-dessus) : elle concerne l'espace agents, pas le site public.
-    SECURITY_GROUP = ("securite", "Sécurité de l'espace agents", "", ["staff_idle_minutes", "staff_max_sessions"])
-
-    def security_group(self):
-        key, title, intro, names = self.SECURITY_GROUP
-        return {"id": key, "title": title, "intro": intro, "fields": [self[name] for name in names]}
+    def changes(self):
+        """Réglages de ce formulaire modifiés par l'enregistrement : {champ: {"old": …, "new": …}} (après save)."""
+        return snapshot_changes(self.before, settings_snapshot(self.instance, self.tracked), self.tracked)
 
     def clean_access_log_retention_months(self):
         """Champ laissé vide : la valeur par défaut (12 mois), et non une conservation illimitée."""
@@ -1510,10 +1616,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         return "\n".join(origins)
 
 
-def settings_snapshot(site):
-    """Valeurs des paramètres suivies dans le journal (le texte RGPD, trop long, est résumé)."""
+def settings_snapshot(site, fields=None):
+    """Valeurs des réglages suivies dans le journal (les textes longs sont résumés). `fields` : ceux d'un sujet."""
     values = {}
-    for field in SiteSettingsForm.Meta.fields:
+    for field in fields if fields is not None else SiteSettingsForm.Meta.fields:
         value = getattr(site, field)
         if field in ("privacy_notice", "accessibility_results"):
             fingerprint = hashlib.sha256(value.encode()).hexdigest()[:8]

@@ -19,6 +19,7 @@ Les e-mails des comptes de l'annuaire contiennent l'adresse de la page « Connex
 routes ne sont pas encore dans accounts/urls.py, le plan d'adresses de accounts.tests.test_services_ldap les fournit.
 """
 
+import datetime as dt
 import html
 import inspect as pyinspect
 import json
@@ -540,11 +541,21 @@ class InvitedAccountsTests(AdminLdapTestCase):
         self.pending = make_ldap_agent(with_mfa=False, full_name="Activation Attendue")
         self.activated = make_ldap_agent(with_mfa=True, full_name="Annuaire Active")
         self.invited = StaffUser.objects.create_user(email="invite@example.fr", full_name="Invité", role=Role.READER)
-        make_ldap_agent(with_mfa=False, is_active=False)  # désactivé : jamais compté
+        self.inactive = make_ldap_agent(with_mfa=False, is_active=False)  # désactivé : jamais compté
 
     def test_tableau_de_bord(self):
+        """« À traiter » (l'ancien tableau de bord, version 0.7.0-rc2) : les invitations et activations en attente dont
+        le lien n'est plus valable (3 jours), comptes désactivés exclus."""
         response = self.client.get(url("home"))
-        self.assertEqual(response.context["accounts_invited"], 2)
+        self.assertEqual([item for item in response.context["items"] if item.kind == "invitation"], [])
+        old = timeutils.now() - dt.timedelta(days=4)
+        StaffUser.objects.filter(pk__in=[self.pending.pk, self.invited.pk, self.inactive.pk]).update(created_at=old)
+        response = self.client.get(url("home"))
+        invitations = [item for item in response.context["items"] if item.kind == "invitation"]
+        self.assertEqual(
+            sorted(item.text.split(" n'a pas")[0] for item in invitations), ["Activation Attendue", "Invité"]
+        )
+        self.assertTrue(all(item.action_label == "Renvoyer l'invitation" and item.post for item in invitations))
 
     def test_filtre_invitation_ou_activation(self):
         response = self.client.get(url("users"), {"state": "invited"})
@@ -668,7 +679,8 @@ class UnlockTests(AdminLdapTestCase):
         locked = self.client.get(url("users"), {"state": "locked"})
         self.assertEqual([row["account"] for row in locked.context["rows"]], [self.suspended])
         self.assertTrue(locked.context["rows"][0]["locked"])
-        self.assertEqual(self.client.get(url("home")).context["accounts_locked"], 1)
+        locked = [item for item in self.client.get(url("home")).context["items"] if item.kind == "locked"]
+        self.assertEqual([item.url for item in locked], [url("user_unlock", pk=self.suspended.pk)])
 
     def test_deblocage_un_seul_essai_rendu(self):
         response = self.client.post(url("user_unlock", pk=self.suspended.pk))

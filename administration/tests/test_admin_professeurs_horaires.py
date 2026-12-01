@@ -225,5 +225,9 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         self.assertIn("demandez à un administrateur de le proposer aux familles", page)
 
     def test_accueil_compte_les_professeurs_sans_horaire(self):
+        """« À traiter » (l'ancien accueil, version 0.7.0-rc2) : une ligne par professeur proposé aux familles sans
+        aucun horaire, avec le lien vers ses horaires habituels."""
         page = text(self.client.get(url("home")))
-        self.assertIn("Dont 2 sans aucun horaire", page)
+        for teacher in (self.teacher, self.other_teacher):
+            self.assertIn(f"{teacher.display_name} n'a aucun horaire habituel", page)
+            self.assertIn(f"{reverse('administration:availability')}?prof={teacher.pk}#horaires-habituels", page)

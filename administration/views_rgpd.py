@@ -24,7 +24,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
@@ -67,7 +67,15 @@ def privacy_officer_required(view):
         if request.user.contacts_scope != Scope.ALL:
             if security.allow(f"admin-denied:{request.user.pk}", 20, 900):
                 security.log_event("admin_access_denied", request, user=request.user, path=request.path[:200])
-            return render(request, "administration/admin_rgpd_forbidden.html", status=403)
+            # Page de l'onglet « Données et sécurité » (entrée visible de tout administrateur) : elle dit à qui
+            # s'adresser. Le refus, lui, est inchangé (403, noté au journal).
+            return page(
+                request,
+                "administration/admin_rgpd_forbidden.html",
+                "rgpd",
+                "Demandes des familles",
+                status=403,
+            )
         return view(request, *args, **kwargs)
 
     return wrapper
@@ -187,8 +195,8 @@ def privacy_home(request):
         request,
         "administration/admin_rgpd.html",
         "rgpd",
-        "Données personnelles (RGPD)",
-        "Répondre à une demande d'effacement ou d'accès d'une famille, sans passer par le serveur.",
+        "Demandes des familles",
+        "Répondre à une demande d'effacement ou de copie des données d'une famille.",
         status=status,
         form=form,
         receipts=receipts,

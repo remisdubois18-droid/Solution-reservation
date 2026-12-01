@@ -23,7 +23,8 @@ class ListPageTests(AdminTestCase):
         response = self.client.get(url("lists"))
         self.assertContains(response, "Violon")
         self.assertContains(response, 'id="liste-instruments"')
-        self.assertEqual(response.context["page_title"], "Instruments")
+        # Espace « Formulaire de réservation » de l'onglet Réglages (version 0.7.0-rc2).
+        self.assertEqual(response.context["page_title"], "Formulaire de réservation")
         self.assertNotContains(response, 'id="liste-classes"')
         self.assertNotContains(response, "Cycle 1")
         self.assertNotContains(response, "Nouvelle classe")
@@ -399,7 +400,8 @@ class ListToggleOrderDeleteTests(AdminTestCase):
     def test_suppression_d_une_valeur_inutilisee_avec_confirmation(self):
         page = self.client.get(url("list_item_delete", kind="instruments", pk=self.piano.pk))
         self.assertContains(page, "Avant de confirmer")
-        self.assertContains(page, "Aucun rendez-vous n&#x27;utilise cette valeur")
+        self.assertContains(page, "Aucun rendez-vous n&#x27;utilise l&#x27;instrument «\u00a0Piano\u00a0».")
+        self.assertContains(page, "Supprimer cet instrument")
         self.assertTrue(Instrument.objects.filter(pk=self.piano.pk).exists())
         response = self.client.post(url("list_item_delete", kind="instruments", pk=self.piano.pk))
         self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
@@ -418,7 +420,7 @@ class ListToggleOrderDeleteTests(AdminTestCase):
             "et les exports. L&#x27;instrument ne sera plus proposé aux familles ni aux agents.",
         )
         self.assertContains(page, "Libellés enregistrés dans ces rendez-vous\u00a0: «\u00a0Piano\u00a0», «\u00a0piano\u00a0».")
-        self.assertContains(page, "Désactiver")
+        self.assertContains(page, "choisissez plutôt «\u00a0Retirer du formulaire\u00a0»")
         response = self.client.post(url("list_item_delete", kind="instruments", pk=self.piano.pk))
         self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
         self.assertIn(

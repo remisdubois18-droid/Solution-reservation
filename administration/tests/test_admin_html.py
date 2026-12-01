@@ -77,14 +77,18 @@ class PageQualityTests(AdminTestCase):
                 self.assertEqual(page.tables, page.captions)
 
     def test_le_menu_d_administration_indique_la_page_courante(self):
+        # Onglets (À traiter, Professeurs…) ou entrée de la sous-navigation de l'espace (Intégration, Formulaire de
+        # réservation, Journal de sécurité) : même forme de lien, aria-current="page".
         for name, section in (
             ("users", "Comptes"),
             ("teachers", "Professeurs"),
-            ("settings", "Paramètres"),
+            ("settings", "Réglages"),
             ("embed", "Intégration"),
             ("mail", "E-mails"),
             ("security", "Journal de sécurité"),
-            ("lists", "Instruments"),
+            ("lists", "Formulaire de réservation"),
+            ("tasks", "Que voulez-vous faire&nbsp;?"),
+            ("data_security", "Données et sécurité"),
         ):
             with self.subTest(page=name):
                 html = self.client.get(url(name)).content.decode()
@@ -100,10 +104,11 @@ class PageQualityTests(AdminTestCase):
         self.assertGreaterEqual(len(titles), 10)
 
     def test_titre_de_l_accueil_sans_mot_repete(self):
-        """Audit ui-accessibilite#13 : l'onglet de l'accueil disait « Administration · Administration · … »."""
+        """Audit ui-accessibilite#13 : l'onglet de l'accueil disait « Administration · Administration · … ». Depuis la
+        version 0.7.0-rc2, l'accueil s'appelle « À traiter »."""
         html = self.client.get(url("home")).content.decode()
         title = html[html.index("<title>") + 7 : html.index("</title>")]
-        self.assertTrue(title.startswith("Administration · "), title)
+        self.assertTrue(title.startswith("À traiter · Administration · "), title)
         self.assertNotIn("Administration · Administration", title)
         # Les autres pages gardent « Rubrique · Administration · … ».
         html = self.client.get(url("users")).content.decode()

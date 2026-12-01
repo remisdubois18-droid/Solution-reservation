@@ -82,7 +82,7 @@ EVENT_LABELS = {
     "admin_list_item_activation": "Valeur de liste activée ou désactivée",
     "admin_list_item_reordered": "Ordre d'une liste modifié",
     "admin_list_item_deleted": "Valeur de liste supprimée",
-    "admin_settings_updated": "Paramètres modifiés",
+    "admin_settings_updated": "Réglages modifiés",
     "admin_mail_requeued": "E-mail remis dans la file",
     "admin_mail_cancelled": "E-mail annulé",
     # Connexion par l'annuaire de la collectivité (section 13.1)

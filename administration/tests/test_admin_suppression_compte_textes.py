@@ -220,7 +220,7 @@ class NotificationDomainsHelpTests(AdminTestCase):
     def test_facultatif_dit_une_seule_fois(self):
         self.teacher.notification_email = "alice@messagerie.example"
         self.teacher.save(update_fields=["notification_email"])
-        response = self.client.get(url("settings"))
+        response = self.client.get(url("data_settings", subject="informations"))
         help_text = response.context["form"].fields["notification_domains"].help_text
         self.assertTrue(help_text.startswith("Les e-mails aux professeurs citent le nom"), help_text)
         self.assertNotIn("acultatif", help_text)

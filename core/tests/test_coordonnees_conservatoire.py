@@ -279,16 +279,22 @@ class AvertissementAdministrateurTests(TestCase):
             with self.subTest(config=config_name):
                 set_contact(**config)
                 settings_page = self.client.get(reverse("administration:settings")).content.decode()
-                home = self.client.get(reverse("administration:home")).content.decode()
+                home = html_module.unescape(self.client.get(reverse("administration:home")).content.decode())
                 missing = not (config["contact_phone"] or config["contact_email"])
                 self.assertEqual("Aucun moyen de contact n'est renseigné." in settings_page, missing)
                 self.assertEqual("aucun moyen de contact du conservatoire n'est renseigné" in home, missing)
                 if missing:
-                    self.assertIn(f'{reverse("administration:settings")}#parametres-identite', home)
+                    # « À traiter » (ancien accueil) mène à la page « Établissement et contact ».
+                    subject = reverse("administration:settings_subject", kwargs={"subject": "etablissement"})
+                    self.assertIn(f'href="{subject}"', home)
+                    page = self.client.get(subject).content.decode()
+                    self.assertIn('id="contact-manquant"', page)
 
     def test_telephone_sans_chiffre_compte_comme_aucun(self):
         set_contact(contact_phone="------", contact_email="")
-        self.assertContains(self.client.get(reverse("administration:settings")), 'id="contact-manquant"')
+        subject = reverse("administration:settings_subject", kwargs={"subject": "etablissement"})
+        self.assertContains(self.client.get(subject), 'id="contact-manquant"')
+        self.assertContains(self.client.get(reverse("administration:settings")), "Aucun moyen de contact n'est renseigné.")
         self.assertNotContains(self.client.get("/"), 'href="tel:')
 
 

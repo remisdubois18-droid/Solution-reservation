@@ -401,6 +401,8 @@ class PagesRenduesSansTraceTests(TestCase):
             "administration:security",
             "administration:access_log",
             "administration:blocklist",
+            "administration:tasks",
+            "administration:data_security",
             "reports:home",
         )
         for name in names:
@@ -410,6 +412,17 @@ class PagesRenduesSansTraceTests(TestCase):
                 html = response.content.decode()
                 self.assertIn(f"Rendevo, version&nbsp;{settings.RESCO_VERSION}", html)
                 self.assert_clean(name, response, staff=True)
+        # Une page par sujet des réglages (version 0.7.0-rc2), aides « En savoir plus » comprises.
+        from administration.forms_admin import SETTINGS_SUBJECTS
+
+        for subject in SETTINGS_SUBJECTS:
+            if subject.key == "integration":
+                continue  # page « Intégration », vérifiée ci-dessus
+            name = "administration:data_settings" if subject.space == "donnees" else "administration:settings_subject"
+            with self.subTest(page=subject.key):
+                response = self.client.get(reverse(name, kwargs={"subject": subject.key}))
+                self.assertEqual(response.status_code, 200, subject.key)
+                self.assert_clean(subject.key, response, staff=True)
 
 
 class TextesProduitsSansTraceTests(TestCase):

@@ -207,17 +207,17 @@ class PriorityOpeningTests(TestCase):
 
 class PrioritySettingTests(TestCase):
     def test_reglage_enregistre_et_exporte(self):
-        from administration.tests.test_admin_settings import settings_data
+        from administration.tests.test_admin_settings import settings_data, subject_url
         from reports.fulldump import SETTINGS_FIELDS
 
         admin = make_user(Role.ADMIN, contacts="all")
         login(self.client, admin)
-        response = self.client.post(reverse("administration:settings"), settings_data(priority_replace_hours="36"))
+        response = self.client.post(subject_url("priority_replace_hours"), settings_data(priority_replace_hours="36"))
         self.assertEqual(response.status_code, 302)
         self.assertEqual(SiteSettings.load().priority_replace_hours, 36)
         self.assertIn("priority_replace_hours", SETTINGS_FIELDS)
         # Laissé vide : la valeur proposée par défaut.
-        self.client.post(reverse("administration:settings"), settings_data(priority_replace_hours=""))
+        self.client.post(subject_url("priority_replace_hours"), settings_data(priority_replace_hours=""))
         self.assertEqual(SiteSettings.load().priority_replace_hours, 48)
 
 

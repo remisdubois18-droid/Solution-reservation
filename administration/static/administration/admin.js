@@ -6,7 +6,8 @@
  *   (le serveur ignore de toute façon ces champs : cela ne sert qu'à simplifier l'écran) ;
  * - adapter au rôle le libellé de la case « tous les professeurs » et les droits de départ d'un nouveau compte ;
  * - afficher la couleur choisie pour un professeur et son contraste avec le texte blanc ;
- * - proposer le bouton « Copier le code » de la page d'intégration.
+ * - proposer le bouton « Copier le code » de la page d'intégration ;
+ * - prévenir quand on quitte une page de réglages avec des modifications non enregistrées.
  */
 (function () {
   'use strict';
@@ -183,4 +184,103 @@
       }
     });
   });
+
+  // --- Quitter une page de réglages sans enregistrer ----------------------------------------
+  // Formulaire [data-unsaved-guard] : la saisie est comparée à celle du chargement ([data-unsaved] : la page revient
+  // avec des erreurs, rien n'est enregistré). S'il y a des modifications, les liens [data-leave-guard] (« Tous les
+  // réglages », « Annuler ») ouvrent une fenêtre : enregistrer, quitter sans enregistrer ou rester ; toute autre
+  // sortie de la page (onglets, retour du navigateur) déclenche l'avertissement du navigateur. Sans script, les
+  // liens restent de simples liens.
+  var guarded = document.querySelector('form[data-unsaved-guard]');
+  if (guarded) {
+    var snapshot = function () {
+      var parts = [];
+      Array.prototype.forEach.call(guarded.elements, function (field) {
+        if (!field.name || ['hidden', 'submit', 'button', 'reset'].indexOf(field.type) !== -1) return;
+        if (field.type === 'checkbox' || field.type === 'radio') {
+          parts.push(field.name + '=' + (field.checked ? field.value : ''));
+        } else {
+          parts.push(field.name + '=' + field.value);
+        }
+      });
+      return parts.join('\n');
+    };
+    var initial = snapshot();
+    var leaving = false;
+    var isDirty = function () {
+      return !leaving && (guarded.hasAttribute('data-unsaved') || snapshot() !== initial);
+    };
+    guarded.addEventListener('submit', function () {
+      leaving = true;
+    });
+    window.addEventListener('beforeunload', function (event) {
+      if (isDirty()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    });
+
+    var dialog = null;
+    var target = '';
+    var makeButton = function (label, className, onClick) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = className;
+      button.textContent = label;
+      button.addEventListener('click', onClick);
+      return button;
+    };
+    var buildDialog = function () {
+      dialog = document.createElement('dialog');
+      dialog.className = 'leave-dialog';
+      dialog.setAttribute('aria-labelledby', 'quitter-titre');
+      dialog.setAttribute('aria-describedby', 'quitter-texte');
+      var title = document.createElement('h2');
+      title.id = 'quitter-titre';
+      title.textContent = 'Vos modifications ne sont pas enregistrées';
+      var text = document.createElement('p');
+      text.id = 'quitter-texte';
+      text.textContent = 'Si vous quittez cette page maintenant, elles seront perdues.';
+      var row = document.createElement('div');
+      row.className = 'button-row';
+      row.appendChild(makeButton('Enregistrer', 'button', function () {
+        dialog.close();
+        if (guarded.requestSubmit) {
+          guarded.requestSubmit();
+        } else {
+          leaving = true;
+          guarded.submit();
+        }
+      }));
+      row.appendChild(makeButton('Quitter sans enregistrer', 'button secondary', function () {
+        leaving = true;
+        window.location.href = target;
+      }));
+      row.appendChild(makeButton('Rester sur cette page', 'button quiet', function () {
+        dialog.close();
+      }));
+      dialog.appendChild(title);
+      dialog.appendChild(text);
+      dialog.appendChild(row);
+      (document.querySelector('main') || document.body).appendChild(dialog);
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('a[data-leave-guard]'), function (link) {
+      link.addEventListener('click', function (event) {
+        if (!isDirty()) return;
+        event.preventDefault();
+        target = link.href;
+        if (typeof window.HTMLDialogElement !== 'function') {
+          // Navigateur sans fenêtre native : la question du navigateur.
+          if (window.confirm('Vos modifications ne sont pas enregistrées. Quitter cette page sans enregistrer ?')) {
+            leaving = true;
+            window.location.href = target;
+          }
+          return;
+        }
+        if (!dialog) buildDialog();
+        // La fenêtre native rend le focus au lien à sa fermeture (Échap ou « Rester sur cette page »).
+        dialog.showModal();
+      });
+    });
+  }
 })();
