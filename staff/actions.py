@@ -696,7 +696,7 @@ def booking_create(request):
             request,
             403,
             "Saisie non autorisée",
-            "Vous ne gérez aucun planning : vous ne pouvez pas enregistrer de rendez-vous.",
+            "Vous ne gérez aucun agenda : vous ne pouvez pas enregistrer de rendez-vous.",
             nav_section="bookings",
         )
 

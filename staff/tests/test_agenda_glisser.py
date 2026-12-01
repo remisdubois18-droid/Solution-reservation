@@ -885,7 +885,8 @@ class GridAttributesTests(GlisserTestCase):
     def test_liste_de_la_semaine_boutons(self):
         self.exception(series=series.new_id())
         html = self.agenda(self.prof_alice)
-        self.assertIn("Répétée chaque semaine", html)
+        # Créneaux ponctuels répétés (une fermeture répétée dirait « Répétée chaque semaine »).
+        self.assertIn("Répétés chaque semaine", html)
         self.assertIn("/gestion/agenda/deplacer/ouverture/", html)
         self.assertIn("/gestion/agenda/dupliquer/ouverture/", html)
 

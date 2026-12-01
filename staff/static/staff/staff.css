@@ -436,9 +436,10 @@
 }
 
 /* --- Barre de l'agenda : tablette 10 pouces d'abord ---------------------------------------------------------------
-   Deux lignes : la semaine, « Nouveau rendez-vous » et « Plus d'actions » ; puis la date, le professeur et Semaine /
-   Liste. Les autres actions sont des liens : visibles côte à côte sans script, rangés dans le menu « Plus d'actions »
-   par le script de l'agenda (classe is-menu). La grille commence ainsi à l'écran en 1280 × 800. */
+   Deux lignes : la semaine, « Nouveau rendez-vous », « Ajouter ou modifier » et « Plus d'actions » ; puis la date, le
+   professeur et Semaine / Liste. Les autres actions sont des liens : visibles sans script, rangés dans les menus
+   « Ajouter ou modifier » et « Plus d'actions » par le script de l'agenda (classe is-menu). La grille commence ainsi à
+   l'écran en 1280 × 800. */
 .agenda-toolbar {
   padding:12px 14px;
   margin-bottom:12px;
@@ -492,11 +493,12 @@
 .agenda-more-list > li[hidden] {
   display:none;
 }
-/* Avec le script : un bouton « Plus d'actions » (même flèche que « Mon compte ») et la liste en menu déroulant. */
+/* Avec le script : un bouton par menu (même flèche que « Mon compte ») et la liste en menu déroulant. Le script place
+   la liste sous son bouton et la garde dans l'écran (left, max-height). */
 .agenda-more.is-menu {
   position:relative;
 }
-.agenda-more-toggle::after {
+.agenda-menu-toggle::after {
   content:"";
   width:7px;
   height:7px;
@@ -505,7 +507,7 @@
   border-bottom:2px solid currentColor;
   transform:translateY(-2px) rotate(45deg);
 }
-.agenda-more-toggle[aria-expanded="true"]::after {
+.agenda-menu-toggle[aria-expanded="true"]::after {
   transform:translateY(2px) rotate(-135deg);
 }
 .agenda-more.is-menu .agenda-more-list {
@@ -524,10 +526,8 @@
   border:1px solid #cfc6cd;
   border-radius:10px;
   box-shadow:0 10px 30px #28202b24;
-}
-.agenda-more.is-menu.opens-right .agenda-more-list {
-  right:auto;
-  left:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
 }
 .agenda-more.is-menu .agenda-more-list[hidden] {
   display:none;
@@ -547,6 +547,99 @@
 }
 .agenda-more.is-menu .agenda-more-list .button .icon {
   color:var(--plum);
+}
+/* « Ajouter ou modifier » : deux groupes titrés (« Ajouter », « Modifier ») ; chaque entrée, un lien de 44 px au moins
+   avec son icône, son nom et une courte phrase d'aide. En menu : les deux groupes côte à côte sur une tablette (la liste
+   tient sous la barre en 1280 × 800), l'un sous l'autre sur un téléphone. Sans script : sous la première ligne de la
+   barre, en cases. */
+.agenda-edit-entries {
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.agenda-edit-title {
+  margin:0 0 4px;
+  padding:0 10px;
+  color:var(--muted);
+  font-size:.8125rem;
+  font-weight:700;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+}
+.agenda-edit-link {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  min-height:44px;
+  padding:8px 10px;
+  border-radius:8px;
+  color:var(--ink);
+  text-decoration:none;
+}
+.agenda-edit-link:hover {
+  background:var(--paper);
+}
+.agenda-edit-link:hover .agenda-edit-name {
+  color:var(--plum);
+}
+.agenda-edit-link:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:-3px;
+}
+.agenda-edit-link .icon {
+  flex:none;
+  margin-top:2px;
+  color:var(--plum);
+}
+.agenda-edit-text {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+}
+.agenda-edit-name {
+  font-weight:600;
+  line-height:1.3;
+}
+.agenda-edit-hint {
+  color:var(--muted);
+  font-size:.8125rem;
+  line-height:1.35;
+}
+.agenda-edit-menu.is-menu .agenda-edit-list {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:4px 12px;
+  width:min(46rem, calc(100vw - 16px));
+  max-width:calc(100vw - 16px);
+  padding:10px 8px;
+}
+.agenda-edit-menu.is-menu .agenda-edit-list[hidden] {
+  display:none;
+}
+@media(max-width:640px) {
+  .agenda-edit-menu.is-menu .agenda-edit-list {
+    grid-template-columns:minmax(0, 1fr);
+  }
+}
+/* Sans script : les liens restent visibles, sur une ligne à eux sous la semaine et les boutons. */
+.agenda-edit-menu:not(.is-menu) {
+  flex:1 0 100%;
+}
+.agenda-edit-menu:not(.is-menu) .agenda-edit-list {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.agenda-edit-menu:not(.is-menu) .agenda-edit-entries {
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap:6px;
+}
+.agenda-edit-menu:not(.is-menu) .agenda-edit-link {
+  height:100%;
+  border:1px solid var(--line);
+  background:var(--white);
 }
 .agenda-options {
   display:flex;

@@ -177,14 +177,18 @@ class AgendaTests(PersonalStaffBase):
 
     def test_bouton_d_ajout_selon_les_droits(self):
         self.login(self.prof_alice)
+        # Barre de l'agenda : « Ajouter ou modifier › Un créneau personnel » (version 0.7.0-rc2).
+        entry = 'data-menu-entry="creneau-personnel"'
         page = self.text(self.agenda(self.alice))
-        self.assertIn("Ajouter un créneau personnel", page)
+        self.assertIn(entry, page)
+        self.assertIn("Un créneau personnel", page)
         self.assertIn(f"{reverse('staff:personal_slot_add')}?", page)
         self.login(self.prof_bruno)
-        self.assertNotIn("Ajouter un créneau personnel", self.text(self.agenda(self.alice)))
-        self.assertIn("Ajouter un créneau personnel", self.text(self.agenda()))
+        self.assertNotIn(entry, self.text(self.agenda(self.alice)))
+        self.assertIn(entry, self.text(self.agenda()))
         self.login(self.reader)
-        self.assertNotIn("Ajouter un créneau personnel", self.text(self.agenda()))
+        self.assertNotIn(entry, self.text(self.agenda()))
+        self.assertNotIn("Un créneau personnel", self.text(self.agenda()))
 
     def test_ne_compte_pas_dans_les_rendez_vous_du_jour(self):
         self.personal()

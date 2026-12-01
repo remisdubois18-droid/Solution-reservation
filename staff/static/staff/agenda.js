@@ -206,109 +206,145 @@
   button.addEventListener('click', function () { window.print(); });
 })();
 
-/* « Plus d'actions » de la barre de l'agenda (tablette 10 pouces).
+/* « Ajouter ou modifier » et « Plus d'actions » de la barre de l'agenda (tablette 10 pouces).
  *
- * Sans ce script, les actions moins fréquentes (ajouter une ouverture prioritaire ou un créneau personnel, horaires
- * habituels, imprimer, actualiser, catégories, personnaliser) restent des liens visibles dans la barre. Avec lui, elles
- * passent sous un bouton « Plus d'actions » (motif « bouton qui déplie », WAI-ARIA) : aria-expanded et aria-controls ;
- * clic ou Entrée pour ouvrir ; Flèche bas ouvre et va au premier lien ; Flèches haut et bas, Début et Fin passent d'un
- * lien à l'autre ; Tab sort de la liste et la referme ; Échap la referme et rend le focus au bouton ; un clic ou un
- * appui à côté la referme. Les liens restent des liens : rien n'est fait à leur place. La fenêtre de rappels, en bas
- * à droite, se replie le temps que la liste est ouverte (comme pour la liste de la cloche) : sinon, elle en cacherait
- * les derniers liens (data-fold-reminders et l'événement « menu-toggle », lus par le script des rappels).
+ * Sans ce script, les liens de ces deux menus restent visibles dans la barre : « Ajouter ou modifier » (un rendez-vous,
+ * des créneaux ponctuels ou prioritaires, une fermeture, un créneau personnel, des horaires habituels ; modifier les
+ * horaires habituels, les créneaux, les fermetures, la durée, les catégories) et « Plus d'actions » (imprimer, les
+ * annulations, actualiser, personnaliser). Avec lui, chacun passe sous un bouton (motif « bouton qui déplie »,
+ * WAI-ARIA ; nom du bouton dans data-menu-label) : aria-expanded et aria-controls ; clic, appui, Entrée ou Espace pour
+ * ouvrir ; Flèche bas ouvre et va au premier lien, Flèche haut au dernier ; Flèches haut et bas, Début et Fin passent
+ * d'un lien à l'autre ; Tab sort de la liste et la referme ; Échap la referme et rend le focus au bouton ; un clic ou un
+ * appui à côté la referme ; ouvrir l'un referme l'autre. Les liens restent des liens : rien n'est fait à leur place.
+ * La liste reste dans l'écran : décalée de côté si elle déborderait, bornée en hauteur (elle défile alors dedans).
+ * La fenêtre de rappels, en bas à droite, se replie le temps qu'une liste est ouverte (comme pour la liste de la
+ * cloche) : sinon, elle en cacherait les derniers liens (data-fold-reminders et l'événement « menu-toggle », lus par
+ * le script des rappels).
  */
 (function () {
   'use strict';
 
-  var holder = document.querySelector('[data-more-actions]');
-  var list = holder && holder.querySelector('.agenda-more-list');
-  if (!list) return;
-  var toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'button secondary small-button agenda-more-toggle';
-  toggle.textContent = "Plus d'actions";
-  toggle.setAttribute('aria-expanded', 'false');
-  toggle.setAttribute('aria-controls', list.id);
-  toggle.setAttribute('data-fold-reminders', '');
-  holder.insertBefore(toggle, list);
-  holder.classList.add('is-menu');
-  list.hidden = true;
+  var MARGIN = 8; // écart minimal entre la liste et les bords de l'écran (pixels)
+  var MIN_HEIGHT = 240; // hauteur en dessous de laquelle la liste n'est plus bornée : la page défile
+  var menus = [];
 
-  function links() {
-    return Array.prototype.filter.call(list.querySelectorAll('a, button'), function (link) {
-      return !link.hidden && !(link.closest('li') || link).hidden;
-    });
-  }
-  function isOpen() {
-    return toggle.getAttribute('aria-expanded') === 'true';
-  }
-  function announce() {
-    toggle.dispatchEvent(new CustomEvent('menu-toggle', { bubbles: true }));
-  }
-  function open(focusFirst) {
-    list.hidden = false;
-    toggle.setAttribute('aria-expanded', 'true');
-    announce();
-    // Bouton à gauche de l'écran (barre sur plusieurs lignes) : la liste s'ouvre vers la droite, sans déborder.
-    var room = toggle.getBoundingClientRect().right;
-    holder.classList.toggle('opens-right', room < list.offsetWidth + 12);
-    if (focusFirst) {
-      var first = links()[0];
-      if (first) first.focus();
+  function setUp(holder) {
+    var list = holder.querySelector('.agenda-more-list');
+    if (!list || !list.id) return;
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = ('button secondary small-button agenda-menu-toggle ' + (holder.getAttribute('data-toggle-class') || '')).trim();
+    var icon = holder.querySelector('[data-menu-icon]');
+    if (icon) {
+      while (icon.firstChild) toggle.appendChild(icon.firstChild);
+      icon.parentNode.removeChild(icon);
     }
-  }
-  function close(giveFocusBack) {
-    if (!isOpen()) return;
-    list.hidden = true;
+    toggle.appendChild(document.createTextNode(holder.getAttribute('data-menu-label') || "Plus d'actions"));
     toggle.setAttribute('aria-expanded', 'false');
-    announce();
-    if (giveFocusBack) toggle.focus();
+    toggle.setAttribute('aria-controls', list.id);
+    toggle.setAttribute('data-fold-reminders', '');
+    holder.insertBefore(toggle, list);
+    holder.classList.add('is-menu');
+    list.hidden = true;
+
+    function links() {
+      return Array.prototype.filter.call(list.querySelectorAll('a, button'), function (link) {
+        return !link.hidden && !(link.closest('li') || link).hidden;
+      });
+    }
+    function isOpen() {
+      return toggle.getAttribute('aria-expanded') === 'true';
+    }
+    function announce() {
+      toggle.dispatchEvent(new CustomEvent('menu-toggle', { bubbles: true }));
+    }
+    // La liste sous le bouton, alignée sur son bord droit, puis ramenée dans l'écran (barre sur plusieurs lignes,
+    // tablette en portrait, téléphone) ; hauteur bornée à la place qui reste sous le bouton.
+    function place() {
+      list.style.left = '';
+      list.style.right = '';
+      list.style.maxHeight = '';
+      var width = list.offsetWidth;
+      var screenWidth = document.documentElement.clientWidth;
+      var box = toggle.getBoundingClientRect();
+      var left = Math.min(box.right - width, screenWidth - MARGIN - width);
+      left = Math.max(left, MARGIN);
+      list.style.right = 'auto';
+      list.style.left = Math.round(left - holder.getBoundingClientRect().left) + 'px';
+      var room = Math.floor(window.innerHeight - list.getBoundingClientRect().top - MARGIN);
+      if (room >= MIN_HEIGHT && room < list.scrollHeight) list.style.maxHeight = room + 'px';
+    }
+    function open(focusFirst) {
+      menus.forEach(function (other) { if (other.toggle !== toggle) other.close(false); });
+      list.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      announce();
+      place();
+      if (focusFirst) {
+        var first = links()[0];
+        if (first) first.focus();
+      }
+    }
+    function close(giveFocusBack) {
+      if (!isOpen()) return;
+      list.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      announce();
+      if (giveFocusBack) toggle.focus();
+    }
+
+    toggle.addEventListener('click', function () {
+      if (isOpen()) close(false); else open(false);
+    });
+    toggle.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        open(false);
+        var items = links();
+        var target = event.key === 'ArrowDown' ? items[0] : items[items.length - 1];
+        if (target) target.focus();
+      } else if (event.key === 'Escape' && isOpen()) {
+        event.preventDefault();
+        close(true);
+      }
+    });
+    list.addEventListener('keydown', function (event) {
+      var items = links();
+      var index = items.indexOf(document.activeElement);
+      var target = null;
+      if (event.key === 'ArrowDown') target = items[(index + 1) % items.length];
+      else if (event.key === 'ArrowUp') target = items[(index - 1 + items.length) % items.length];
+      else if (event.key === 'Home') target = items[0];
+      else if (event.key === 'End') target = items[items.length - 1];
+      else if (event.key === 'Escape') {
+        event.preventDefault();
+        close(true);
+        return;
+      }
+      if (target) {
+        event.preventDefault();
+        target.focus();
+      }
+    });
+    // Le focus quitte la liste et son bouton (Tab, clic ailleurs) : elle se referme.
+    holder.addEventListener('focusout', function (event) {
+      if (isOpen() && event.relatedTarget && !holder.contains(event.relatedTarget)) close(false);
+    });
+    document.addEventListener('click', function (event) {
+      if (isOpen() && !holder.contains(event.target)) close(false);
+    });
+    // L'écran tourne ou change de taille : la liste ouverte est replacée.
+    window.addEventListener('resize', function () {
+      if (isOpen()) place();
+    });
+    // « Imprimer la liste » : la liste se referme avant la feuille d'impression.
+    list.addEventListener('click', function (event) {
+      if (event.target.closest('[data-action="print-agenda"]')) close(false);
+    });
+    menus.push({ toggle: toggle, close: close });
   }
 
-  toggle.addEventListener('click', function () {
-    if (isOpen()) close(false); else open(false);
-  });
-  toggle.addEventListener('keydown', function (event) {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      open(false);
-      var items = links();
-      var target = event.key === 'ArrowDown' ? items[0] : items[items.length - 1];
-      if (target) target.focus();
-    } else if (event.key === 'Escape' && isOpen()) {
-      event.preventDefault();
-      close(true);
-    }
-  });
-  list.addEventListener('keydown', function (event) {
-    var items = links();
-    var index = items.indexOf(document.activeElement);
-    var target = null;
-    if (event.key === 'ArrowDown') target = items[(index + 1) % items.length];
-    else if (event.key === 'ArrowUp') target = items[(index - 1 + items.length) % items.length];
-    else if (event.key === 'Home') target = items[0];
-    else if (event.key === 'End') target = items[items.length - 1];
-    else if (event.key === 'Escape') {
-      event.preventDefault();
-      close(true);
-      return;
-    }
-    if (target) {
-      event.preventDefault();
-      target.focus();
-    }
-  });
-  // Le focus quitte la liste et son bouton (Tab, clic ailleurs) : elle se referme.
-  holder.addEventListener('focusout', function (event) {
-    if (isOpen() && event.relatedTarget && !holder.contains(event.relatedTarget)) close(false);
-  });
-  document.addEventListener('click', function (event) {
-    if (isOpen() && !holder.contains(event.target)) close(false);
-  });
-  // « Imprimer la liste » : la liste se referme avant la feuille d'impression.
-  list.addEventListener('click', function (event) {
-    if (event.target.closest('[data-action="print-agenda"]')) close(false);
-  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-more-actions]'), setUp);
 })();
 
 /* Cadre de la grille à la hauteur de l'écran (tablette 10 pouces).
