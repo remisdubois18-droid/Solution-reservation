@@ -29,6 +29,7 @@ from accounts import recent_proof  # noqa: F401 (ancien chemin d'accès)
 from accounts import services as account_services  # noqa: F401 (ancien chemin d'accès)
 from administration import todo
 from administration.common import (  # noqa: F401 (ancien chemin d'import)
+    DATA_SECTIONS,
     DEFAULT_COLOR,
     EMAIL_CHANGE_LEAD,
     FULL_ACCESS_LEAD,
@@ -36,10 +37,12 @@ from administration.common import (  # noqa: F401 (ancien chemin d'import)
     NBSP,
     PAGE_SIZE,
     SECURITY_LOG_SIZE,
+    SETTINGS_SECTIONS,
     TOO_MANY_MAILS,
     Role,
     Scope,
     Source,
+    admin_tab,
     allow_mail_action,
     confirmation_page,
     grants_full_access,
@@ -149,12 +152,27 @@ from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)
     teacher_fix_url,
 )
 from administration.views_settings import (  # noqa: F401 (ancien chemin d'import)
+    DATA_SPACE,
+    NO_FULL_ACCESS,
+    OLD_FORM_SENT,
+    SETTINGS_SPACE,
+    _entry,
+    _form_entry,
+    _hours,
+    _plural,
+    _requests_now,
+    _subject,
+    _subject_now,
+    _subject_page,
     data_security,
     data_settings,
     embed,
     notification_domains_in_use,
     settings_subject,
     site_settings,
+    subject_form,
+    subject_section,
+    subject_url,
     teachers_with_refused_address,
 )
 from administration.views_teachers import (  # noqa: F401 (ancien chemin d'import)
