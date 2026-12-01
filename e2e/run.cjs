@@ -76,7 +76,9 @@ const OLD_NAMES = [/\bplannings?\b/i, /habilitation/i, /ouvertures? (ponctuelle|
   // État d'un professeur sans accord et verbe de la fenêtre de l'agenda (choix du 1er décembre 2026). « proposé aux
   // familles » en minuscules reste juste pour un créneau ; « Proposé aux familles pour toute question » parle du contact.
   /Proposé aux familles(?! pour toute question)/, /Retiré de la réservation/, /\(retiré de la réservation\)/,
-  /Il n'est plus proposé aux familles/, /Changer les horaires habituels/];
+  /Il n'est plus proposé aux familles/, /Changer les horaires habituels/,
+  // Mêmes tournures en phrase (core/tests/test_noms_retenus.py).
+  /\best retirée? de la réservation/, /\ble remettre dans la réservation/, /plus aucun professeur n['’]est proposé/];
 
 async function shot(page, name, full = true) {
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });

@@ -10,8 +10,10 @@
   recherche ne tient pas compte des majuscules : un titre, un bouton ou un début de phrase écrit l'ancien nom avec une
   majuscule (« Planning du professeur », « Ouverture ponctuelle »).
 - État d'un professeur sans accord (choix du propriétaire du 1er décembre 2026) : « Réservation ouverte » et « Hors
-  réservation » remplacent « Proposé aux familles » et « Retiré de la réservation » ; les boutons « Retirer de la
-  réservation » et « Remettre dans la réservation » ne changent pas.
+  réservation » remplacent « Proposé aux familles » et « Retiré de la réservation », y compris dans une phrase (« est
+  retiré de la réservation », « le remettre dans la réservation ») ; les boutons « Retirer de la réservation » et
+  « Remettre dans la réservation » ne changent pas. La fenêtre de l'agenda dit « Modifier les horaires habituels du
+  mardi », jamais plus « Changer les horaires habituels ».
 """
 
 import ast
@@ -91,6 +93,16 @@ OLD_NAMES = [
     r"Il n['’]est plus proposé aux familles",
     r"(?-i:Retiré)e? de la réservation",
     r"\(retirée? de la réservation\)",
+    # Mêmes tournures accordées, en minuscules au milieu d'une phrase (« Ce professeur est retiré de la réservation pour
+    # le moment », « Un administrateur peut le remettre dans la réservation »). « il ne sera plus proposé aux
+    # familles » reste juste pour un créneau : la fenêtre de l'agenda le dit de l'heure à fermer, suivi de « Vous
+    # verrez les rendez-vous concernés avant de valider. ».
+    r"\best retirée? de la réservation",
+    r"\ble remettre dans la réservation",
+    r"plus aucun professeur n['’]est proposé",
+    r"\bil ne sera plus proposé aux familles(?!\. Vous verrez les rendez-vous concernés)",
+    # Verbe de la fenêtre de l'agenda (choix du 1er décembre 2026) : « Modifier les horaires habituels du mardi ».
+    r"Changer les horaires habituels",
 ]
 
 
@@ -165,6 +177,14 @@ class AnciensNomsTests(SimpleTestCase):
             "Il n'est plus proposé aux familles\u00a0; ses rendez-vous restent.",
             "Retiré de la réservation",
             "Inès Lambert (retiré de la réservation)",
+            # Formes en phrase, en minuscules, et ancien verbe de la fenêtre de l'agenda.
+            "Changer les horaires habituels du mardi",
+            "Ce professeur est retiré de la réservation pour le moment\u00a0: les familles ne voient pas ses créneaux.",
+            "Inès Lambert est retirée de la réservation.",
+            "Un administrateur peut le remettre dans la réservation depuis la page Professeurs.",
+            "Choisissez plutôt «\u00a0Retirer de la réservation\u00a0»\u00a0: il ne sera plus proposé aux familles et son "
+            "historique reste intact.",
+            "Attention\u00a0: plus aucun professeur n'est proposé aux familles.",
         ):
             with self.subTest(text=text):
                 self.assertNotEqual(old_names_in(text), [])
@@ -182,6 +202,14 @@ class AnciensNomsTests(SimpleTestCase):
             "Proposé aux familles pour toute question, et quand elles ne peuvent pas réserver",
             "Proposée aux familles pour toute question",
             "Professeur retiré de la réservation ou remis dans la réservation",
+            # Créneau à fermer, dans la fenêtre de l'agenda : « il » est le créneau.
+            "De 23:30 à la fin de la journée, ce jour-là seulement\u00a0: il ne sera plus proposé aux familles. Vous "
+            "verrez les rendez-vous concernés avant de valider.",
+            "«\u00a0Piano\u00a0» est retiré du formulaire de réservation.",
+            "L'instrument ne sera plus proposé aux familles ni aux agents.",
+            "Modifier les horaires habituels du mardi",
+            "Inès Lambert est hors réservation pour le moment.",
+            "Les familles ne peuvent plus réserver avec aucun professeur.",
         ):
             with self.subTest(text=text):
                 self.assertEqual(old_names_in(text), [])
