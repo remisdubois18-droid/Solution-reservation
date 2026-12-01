@@ -63,7 +63,7 @@ class TeacherWithUsedAccountTests(AdminTestCase):
     def test_la_note_donne_le_chemin_de_la_suppression_du_compte(self):
         page = text(self.client.get(url("teacher_edit", pk=self.mistaken.pk)))
         self.assertIn("un compte associé a déjà servi", page)
-        self.assertIn("désactivez son compte (bouton « Voir le compte »), puis supprimez-le définitivement", page)
+        self.assertIn("désactivez son compte (bouton « Ouvrir le compte »), puis supprimez-le définitivement", page)
         self.assertIn("changez son rôle ou retirez-lui ce professeur associé", page)
         self.assertIn("le bouton « Supprimer ce professeur » apparaîtra ensuite ici", page)
         self.assertNotIn(url("teacher_delete", pk=self.mistaken.pk), page)
@@ -156,15 +156,15 @@ class ConfirmationTextTests(DeletionTestCase):
         manager = make_user(Role.MANAGER, contacts=Scope.NONE, is_active=False)
         self.assertEqual(
             self.removed(manager),
-            f"Le compte d'{manager.full_name}, son mot de passe, son rôle (Gestionnaire) et ses agendas accessibles.",
+            f"Le compte d'{manager.full_name}, son mot de passe, son rôle (Gestionnaire) et ses agendas.",
         )
         for scope in (Scope.OWN, Scope.ALL):
             with self.subTest(scope=scope):
                 StaffUser.objects.filter(pk=manager.pk).update(contacts_scope=scope)
                 self.assertEqual(
                     self.removed(manager),
-                    f"Le compte d'{manager.full_name}, son mot de passe, son rôle (Gestionnaire), ses agendas "
-                    "accessibles et son accès aux coordonnées des familles.",
+                    f"Le compte d'{manager.full_name}, son mot de passe, son rôle (Gestionnaire), ses agendas et "
+                    "son droit de voir les coordonnées des familles.",
                 )
 
     def test_espace_insecable_avant_le_point_d_interrogation(self):

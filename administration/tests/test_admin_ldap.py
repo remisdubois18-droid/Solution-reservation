@@ -143,7 +143,7 @@ class DirectoryDisabledTests(AdminTestCase):
         html = response.content.decode()
         self.assertNotIn("Mode de connexion", html)
         self.assertNotIn("annuaire", html.lower())
-        self.assertContains(response, "Créer le compte et envoyer l'invitation")
+        self.assertContains(response, '<button class="button" type="submit">Créer un compte</button>')
 
     def test_une_valeur_postee_pour_le_mode_est_ignoree(self):
         data = account_data(auth_mode="ldap", directory_address="autre@example.fr")
@@ -191,7 +191,7 @@ class DirectoryDisabledTests(AdminTestCase):
     def test_pas_d_e_mail_d_activation_quand_la_fonction_est_fermee(self):
         agent = make_ldap_agent(with_mfa=False)
         fiche = self.client.get(url("user_edit", pk=agent.pk))
-        self.assertContains(fiche, "Activation en attente")
+        self.assertContains(fiche, "Invitation en attente")
         self.assertNotContains(fiche, url("user_invite", pk=agent.pk))
         response = self.client.post(url("user_invite", pk=agent.pk))
         self.assertIn(services.DIRECTORY_DISABLED, messages_of(response))
@@ -244,7 +244,7 @@ class AccountCreationTests(AdminLdapTestCase):
         self.assertFalse(form.fields["directory_address"].required)
         self.assertContains(response, 'name="auth_mode"', count=2)
         self.assertContains(response, 'name="directory_address"')
-        self.assertContains(response, "Créer le compte et envoyer l'e-mail")
+        self.assertContains(response, '<button class="button" type="submit">Créer un compte</button>')
         # Hors modèle : la source et l'identifiant ne sont jamais des champs du ModelForm.
         self.assertNotIn("auth_source", AccountForm.Meta.fields)
         self.assertNotIn("external_id", AccountForm.Meta.fields)
@@ -560,7 +560,9 @@ class InvitedAccountsTests(AdminLdapTestCase):
     def test_filtre_invitation_ou_activation(self):
         response = self.client.get(url("users"), {"state": "invited"})
         self.assertEqual({row["account"] for row in response.context["rows"]}, {self.pending, self.invited})
-        self.assertContains(response, "Invitation ou activation en attente")
+        # Un seul nom pour tous les modes de connexion (nom 21) : « Invitation en attente ».
+        self.assertContains(response, '<option value="invited" selected>Invitation en attente</option>', html=False)
+        self.assertNotContains(response, "Activation en attente")
 
     def test_ligne_de_liste(self):
         response = self.client.get(url("users"))
@@ -569,8 +571,8 @@ class InvitedAccountsTests(AdminLdapTestCase):
         self.assertTrue(invited[self.invited.pk])
         self.assertFalse(invited[self.activated.pk])  # mot de passe inutilisable, mais compte activé
         self.assertFalse(invited[self.agent.pk])
-        self.assertContains(response, "Activation en attente", count=1)
-        self.assertContains(response, "Invitation en attente", count=1)
+        self.assertContains(response, '<span class="status-badge queued">Invitation en attente</span>', count=2)
+        self.assertNotContains(response, "Activation en attente")
         self.assertContains(response, "Connexion par l'annuaire", count=3)
 
     def test_actions(self):
@@ -591,8 +593,9 @@ class InvitedAccountsTests(AdminLdapTestCase):
 
     def test_fiche_d_un_compte_en_attente_d_activation(self):
         response = self.client.get(url("user_edit", pk=self.pending.pk))
-        self.assertContains(response, "Activation en attente")
-        self.assertContains(response, "Renvoyer l'e-mail d'activation")
+        self.assertContains(response, "Invitation en attente")
+        self.assertContains(response, "Renvoyer l'invitation")
+        self.assertContains(response, "saisira le mot de passe de sa session")
         self.assertContains(response, url("user_invite", pk=self.pending.pk))
         self.assertNotContains(response, url("user_password_link", pk=self.pending.pk))
 
@@ -610,7 +613,9 @@ class InvitedAccountsTests(AdminLdapTestCase):
         self.assertRegex(mail.body_text, ACTIVATION_LINK)
         self.assertTrue(self.events("admin_invitation_resent").filter(user=self.pending).exists())
         self.assertIn(
-            f"Un nouvel e-mail d'activation est mis en file d'envoi à {self.pending.email}.", messages_of(response)
+            f"Une nouvelle invitation est mise en file d'envoi à {self.pending.email}\u00a0: le lien envoyé avant ne "
+            "fonctionne plus.",
+            messages_of(response),
         )
 
     def test_pas_de_renvoi_pour_un_compte_deja_active(self):
@@ -674,7 +679,7 @@ class UnlockTests(AdminLdapTestCase):
     def test_la_suspension_de_l_acces_par_l_annuaire_est_visible(self):
         self.assertTrue(views_admin.account_actions(self.suspended, self.admin, timeutils.now())["can_unlock"])
         fiche = self.client.get(url("user_edit", pk=self.suspended.pk))
-        self.assertContains(fiche, "Accès par l'annuaire suspendu jusqu'à")
+        self.assertContains(fiche, "Connexion par l'annuaire bloquée jusqu'à")
         self.assertContains(fiche, url("user_unlock", pk=self.suspended.pk))
         locked = self.client.get(url("users"), {"state": "locked"})
         self.assertEqual([row["account"] for row in locked.context["rows"]], [self.suspended])
@@ -697,7 +702,7 @@ class UnlockTests(AdminLdapTestCase):
         self.suspended.refresh_from_db()
         self.assertFalse(views_admin.account_actions(self.suspended, self.admin, timeutils.now())["can_unlock"])
         response = self.client.post(url("user_unlock", pk=self.suspended.pk))
-        self.assertIn("Ce compte n'est pas verrouillé.", messages_of(response))
+        self.assertIn("Ce compte n'est pas bloqué.", messages_of(response))
 
 
 class ResetMfaTests(AdminLdapTestCase):
@@ -1093,7 +1098,7 @@ class LabelsTests(AdminLdapTestCase):
 
     def test_la_file_d_e_mails_nomme_l_e_mail_d_activation(self):
         make_mail(kind="staff_ldap_welcome", to="agent@example.fr")
-        response = self.client.get(url("mail"))
+        response = self.client.get(url("mail"), {"state": "tous"})
         self.assertContains(response, "Activation d&#x27;un compte de l&#x27;annuaire")
         self.assertContains(response, "agent@example.fr")  # adresse d'un agent : toujours visible
 

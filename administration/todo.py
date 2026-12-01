@@ -27,12 +27,12 @@ from django.utils.http import urlencode
 
 from administration.views_accounts import account_actions, locked_filter
 from administration.views_availability import schedule_annotations
+from administration.views_mail import LATE_MINUTES, failed_mails, late_mails  # noqa: F401 (règle partagée)
 from administration.views_settings import teachers_with_refused_address
 from core import timeutils
 from core.francais import de
 from core.models import OutboundEmail, SiteSettings, StaffUser, Teacher
 
-LATE_MINUTES = 15
 # Au-delà de ce nombre de comptes (ou de professeurs) d'une même sorte, les suivants sont résumés en une ligne qui mène
 # à la liste complète : la page reste courte même à l'installation (beaucoup d'invitations d'un coup).
 SHOWN_PER_KIND = 5
@@ -56,16 +56,6 @@ def _site(request):
     if not hasattr(request, "_resco_site"):
         request._resco_site = SiteSettings.load()
     return request._resco_site
-
-
-def failed_mails():
-    return OutboundEmail.objects.filter(status=OutboundEmail.Status.FAILED)
-
-
-def late_mails(now):
-    return OutboundEmail.objects.filter(
-        status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=LATE_MINUTES)
-    )
 
 
 def locked_accounts(now):

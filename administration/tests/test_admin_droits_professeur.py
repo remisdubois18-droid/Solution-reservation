@@ -48,7 +48,7 @@ class CreateFromTeacherTests(AdminTestCase):
         page = text(self.client.get(url("teacher_edit", pk=self.teacher.pk)))
         self.assertIn(html.unescape(self.new_account_url()), page)
         page = text(self.client.get(self.new_account_url()))
-        self.assertEqual(checked_value(page, "all_teachers"), "off")
+        self.assertEqual(checked_value(page, "all_teachers"), "")  # « Ces agendas seulement »
         self.assertEqual(checked_value(page, "contacts_scope"), "own")
         # Mêmes valeurs que le formulaire « Ajouter un professeur ».
         create_page = text(self.client.get(url("teacher_create")))
@@ -99,18 +99,25 @@ class CreateFromTeacherTests(AdminTestCase):
 
 class AllTeachersWordingTests(AdminTestCase):
     def test_libelle_selon_le_role(self):
+        # « Tous les agendas » · « Ces agendas seulement » (nom 24) ; le titre du choix dit ce qu'il accorde au rôle.
         professor = make_user(role=Role.PROFESSOR, teacher=self.teacher, all_teachers=False)
         cases = (
-            (self.agent, "Voir les agendas de tous les professeurs"),
-            (make_user(role=Role.MANAGER), "Gérer les agendas de tous les professeurs"),
-            (professor, "Voir aussi les agendas de tous ses collègues (consultation seule)"),
+            (self.agent, "Agendas qu'il peut consulter"),
+            (make_user(role=Role.MANAGER), "Agendas qu'il peut gérer"),
+            (professor, "Agendas de ses collègues qu'il peut consulter (sans les modifier)"),
         )
         for account, label in cases:
             with self.subTest(role=account.role):
                 page = text(self.client.get(url("user_edit", pk=account.pk)))
-                self.assertIn('<label for="id_all_teachers"><input', page)
-                self.assertRegex(page, rf'<span>{re.escape(label)}</span></label>')
-                self.assertNotIn("<span>Tous les professeurs</span>", page)
+                group = page[page.index('<fieldset class="field choice-group" id="id_all_teachers"') :]
+                group = group[: group.index("</fieldset>")]
+                self.assertIn(f"<legend>{label}</legend>", group)
+                self.assertIn('<input type="radio" name="all_teachers" value="on"', group)
+                self.assertIn('<input type="radio" name="all_teachers" value=""', group)
+                self.assertIn("<span>Tous les agendas</span>", group)
+                self.assertIn("<span>Ces agendas seulement</span>", group)
+                self.assertNotIn("Tous les professeurs", page)
+                self.assertNotIn("Professeurs concernés", page)
 
     def test_le_script_recoit_les_libelles_de_chaque_role(self):
         page = text(self.client.get(url("user_create")))
@@ -125,12 +132,15 @@ class AllTeachersWordingTests(AdminTestCase):
         help_block = help_block[: help_block.index("</div>")]
         for role in (Role.READER, Role.MANAGER, Role.PROFESSOR):
             self.assertIn(f'data-visible-for="{role}"', help_block)
-        self.assertIn("Professeur : décoché (conseillé), il ne voit que son agenda", help_block)
+        self.assertIn(
+            f"Professeur{NBSP}: il voit toujours son agenda. «{NBSP}Ces agendas seulement{NBSP}» (conseillé)", help_block
+        )
         self.assertIn("donc les noms de leurs élèves", help_block)
 
-    def test_professeurs_concernes_masquable_quand_la_case_est_cochee(self):
+    def test_agendas_choisis_masquables_avec_tous_les_agendas(self):
         page = text(self.client.get(url("user_create")))
-        self.assertIn('data-hidden-when-checked="id_all_teachers"', page)
+        block = page[page.index("<div data-hidden-when-all-agendas>") :]
+        self.assertLess(block.index('id="id_perimeter"'), block.index("</fieldset>"))
 
     def test_son_propre_agenda_n_est_pas_garde_dans_professeurs_concernes(self):
         professor = make_user(role=Role.PROFESSOR, teacher=self.teacher, all_teachers=False)
@@ -154,9 +164,7 @@ class AllTeachersWordingTests(AdminTestCase):
             url("user_edit", pk=self.agent.pk),
             {"email": self.agent.email, "full_name": "Agent", "role": Role.READER, "contacts_scope": "none"},
         )
-        self.assertContains(
-            response, f"Choisissez au moins un professeur, ou cochez «{NBSP}Voir les agendas de tous les professeurs"
-        )
+        self.assertContains(response, f"Cochez au moins un agenda, ou choisissez «{NBSP}Tous les agendas{NBSP}».")
 
 
 class RoleHelpTests(AdminTestCase):
@@ -164,8 +172,8 @@ class RoleHelpTests(AdminTestCase):
         page = text(self.client.get(url("user_create")))
         self.assertNotIn("voit les autres en lecture seule", page)
         self.assertIn(
-            "Professeur : gère son agenda ; il voit aussi ceux de ses collègues, sans les modifier, "
-            "seulement si la case « Voir aussi les agendas de tous ses collègues » est cochée",
+            f"Professeur{NBSP}: gère son agenda{NBSP}; il voit ceux de ses collègues, sans les modifier, seulement si "
+            f"vous les choisissez dans «{NBSP}Agendas{NBSP}»",
             page,
         )
 

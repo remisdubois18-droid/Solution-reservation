@@ -112,7 +112,7 @@ class PageQualityTests(AdminTestCase):
         self.assertNotIn("Administration · Administration", title)
         # Les autres pages gardent « Rubrique · Administration · … ».
         html = self.client.get(url("users")).content.decode()
-        self.assertIn("<title>Comptes des agents · Administration · ", html)
+        self.assertIn("<title>Comptes · Administration · ", html)
 
     def test_la_rubrique_administration_est_surlignee_dans_le_menu_principal(self):
         html = self.client.get(url("users")).content.decode()

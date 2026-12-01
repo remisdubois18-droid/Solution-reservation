@@ -35,6 +35,7 @@ urlpatterns = [
     # Professeurs
     path("professeurs", views.teachers, name="teachers"),
     path("professeurs/nouveau", views.teacher_create, name="teacher_create"),
+    path("professeurs/ordre", views.teacher_order, name="teacher_order"),
     path("professeurs/<int:pk>", views.teacher_edit, name="teacher_edit"),
     path("professeurs/<int:pk>/activation", views.teacher_toggle, name="teacher_toggle"),
     path("professeurs/<int:pk>/ordre", views.teacher_move, name="teacher_move"),

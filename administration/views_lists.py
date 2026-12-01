@@ -252,7 +252,15 @@ def list_order(request, kind):
     config = list_config(kind)
     items = list(shown_items(config))
     rows = [
-        {"item": item, "is_first": index == 0, "is_last": index == len(items) - 1} for index, item in enumerate(items)
+        {
+            "pk": item.pk,
+            "name": item.name,
+            "retired": not item.active,
+            "move_url": reverse("administration:list_item_move", kwargs={"kind": kind, "pk": item.pk}),
+            "is_first": index == 0,
+            "is_last": index == len(items) - 1,
+        }
+        for index, item in enumerate(items)
     ]
     return page(
         request,
@@ -265,6 +273,10 @@ def list_order(request, kind):
         config=config,
         here=reverse("administration:list_order", kwargs={"kind": kind}),
         back_url=lists_url(kind),
+        back_label="Retour au formulaire de réservation",
+        list_label=f"{config['title']}, dans l'ordre où les familles les voient",
+        retired_label="Retiré",
+        empty_title="Aucun instrument dans la liste",
     )
 
 

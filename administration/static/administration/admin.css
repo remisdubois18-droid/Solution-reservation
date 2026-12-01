@@ -767,6 +767,41 @@ main .inline-warning li a {
   margin:0;
 }
 
+/* --- Fiche d'un professeur : l'état, la durée et « Disponibilités » en tête ------------------------- */
+.teacher-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px 24px;
+}
+.teacher-head-state {
+  display:grid;
+  gap:6px;
+  min-width:min(100%,280px);
+}
+.teacher-head-state .status-badge {
+  justify-self:start;
+}
+.teacher-head .detail-list > div {
+  grid-template-columns:auto minmax(0,1fr);
+  padding:6px 0;
+}
+.teacher-head .button-row form {
+  margin:0;
+}
+
+/* --- Fiche d'un compte : « Que faire pour ce compte ? » --------------------------------------------- */
+.account-actions .action-list strong {
+  display:block;
+}
+.account-actions .action-list .button-row {
+  flex:0 0 auto;
+}
+.account-actions .more-help {
+  margin-top:8px;
+}
+
 /* --- Avertissement « modifications non enregistrées » ---------------------------------------------- */
 .leave-dialog {
   max-width:min(440px,calc(100vw - 32px));

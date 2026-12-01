@@ -1,14 +1,14 @@
 {% extends "administration/admin_base.html" %}
 {% block admin_content %}
   {% with mail=row.mail %}
-    <p><a class="back-link" href="{% url 'administration:mail' %}">&larr; Retour à la file des e-mails</a></p>
+    <p><a class="back-link" href="{% url 'administration:mail' %}">&larr; Retour aux e-mails</a></p>
     <div class="section-stack">
       <section class="panel panel-padded" aria-labelledby="mail-title">
-        <h2 id="mail-title">{{ row.kind_label }}</h2>
+        <h2 id="mail-title">Ce message</h2>
         <dl class="detail-list">
           <div><dt>Objet</dt><dd>{{ mail.subject }}</dd></div>
-          <div><dt>Destinataire</dt><dd>{% if row.recipient %}{{ row.recipient }}{% else %}<span class="contact-hidden">Adresse masquée (habilitation requise)</span>{% endif %}</dd></div>
-          <div><dt>État</dt><dd><span class="status-badge {{ mail.status }}">{{ mail.get_status_display }}</span></dd></div>
+          <div><dt>Destinataire</dt><dd>{% if row.recipient %}{{ row.recipient }}{% else %}<span class="contact-hidden">Adresse masquée (droit «&nbsp;Toutes les coordonnées&nbsp;» nécessaire)</span>{% endif %}</dd></div>
+          <div><dt>État</dt><dd><span class="status-badge {{ mail.status }}">{{ row.state_label }}</span></dd></div>
           <div><dt>Tentatives d'envoi</dt><dd>{{ mail.attempts }}</dd></div>
           <div><dt>Mis en file le</dt><dd>{{ mail.created_at|date:"d/m/Y à H:i" }}</dd></div>
           {% if mail.status == "pending" %}<div><dt>Prochain essai</dt><dd>{{ mail.next_attempt_at|date:"d/m/Y à H:i" }}</dd></div>{% endif %}
@@ -32,7 +32,7 @@
 
       {% if mail.status == "failed" or mail.status == "pending" %}
         <section class="panel panel-padded" aria-labelledby="mail-actions-title">
-          <h2 id="mail-actions-title">Actions</h2>
+          <h2 id="mail-actions-title">Que faire pour cet e-mail&nbsp;?</h2>
           {% if row.stale %}
             <div class="inline-warning" role="note">
               <p><strong>Ce message n'est plus à jour&nbsp;: il ne partira pas, même renvoyé.</strong> {{ row.stale }}</p>
@@ -43,12 +43,12 @@
           <ul class="action-list">
             {% if not row.stale %}
             <li>
-              <div><strong>Renvoyer ce message</strong><p>Le message est remis dans la file et sera envoyé dans la minute qui suit.</p></div>
+              <div><strong>Renvoyer</strong><p>Le message repasse «&nbsp;En attente&nbsp;» et part dans la minute qui suit.</p></div>
               <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">{% csrf_token %}<button class="button" type="submit">Renvoyer</button></form>
             </li>
             {% endif %}
             <li>
-              <div><strong>Annuler ce message</strong><p>Le message ne sera pas envoyé. Cette action est définitive. Une confirmation vous sera demandée.</p></div>
+              <div><strong>Annuler l'envoi</strong><p>Le message ne sera pas envoyé&nbsp;: il passe à l'état «&nbsp;Annulé&nbsp;», sans retour possible.</p></div>
               <a class="button danger-quiet" href="{% url 'administration:mail_cancel' pk=mail.pk %}">Annuler l'envoi&hellip;</a>
             </li>
           </ul>

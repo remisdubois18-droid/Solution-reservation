@@ -256,7 +256,7 @@ class AccountPageTests(OidcAdminTestCase):
     def test_renvoyer_l_activation(self):
         self.oidc_agent(with_mfa=False)
         html = self.client.get(url("user_edit", pk=self.agent.pk)).content.decode()
-        self.assertIn("Renvoyer l'e-mail d'activation", html)
+        self.assertIn("Renvoyer l'invitation", html)
         self.assertIn("se connectera avec son compte Microsoft", html)
         self.client.post(url("user_invite", pk=self.agent.pk))
         self.assertIn("/gestion/connexion-oidc/activation/", self.last_mail("staff_oidc_welcome").body_text)
