@@ -240,11 +240,14 @@ prioritaires a sa **« Durée d'un rendez-vous »** : « Durée habituelle du pr
 rendez-vous de 30 minutes en général, mais chaque mardi des créneaux de 15 minutes de 09:00 à 12:00, puis des créneaux
 d'une heure de 14:00 à 16:00 : ajoutez deux horaires habituels le mardi, l'un en « Autre durée : 15 minutes », l'autre
 en « Autre durée : 60 minutes ». Les familles voient la durée de chaque créneau, et un rendez-vous dure la durée de son
-créneau. Deux durées différentes ne se mettent jamais sur les mêmes heures : le formulaire propose alors la durée déjà
-en place, à vérifier puis à enregistrer. Des créneaux ponctuels qui chevauchent ou touchent les horaires habituels
-suivent leur découpage : si leurs heures n'y tombent pas, le formulaire propose des heures ajustées, à vérifier puis
-à enregistrer ; après un changement d'horaire ou de durée, les créneaux à ajuster sont signalés dans la liste (guide
-du professeur, §8).
+créneau. Des créneaux ponctuels ou prioritaires ne se mettent jamais sur des heures déjà ouvertes avec une autre
+durée, et deux horaires habituels non plus : le formulaire propose alors la durée déjà en place, à vérifier puis à
+enregistrer. Des horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires d'une autre
+durée sont, eux, enregistrés : un message le signale aussitôt, et la page Disponibilités aussi, sur la ligne des
+créneaux concernés, avec quoi faire (modifier ces créneaux, ou les horaires habituels de ce jour-là). Des créneaux
+ponctuels qui chevauchent ou touchent les horaires habituels suivent leur découpage : si leurs heures n'y tombent pas,
+le formulaire propose des heures ajustées, à vérifier puis à enregistrer ; après un changement d'horaire ou de durée,
+les créneaux à ajuster sont signalés dans la liste (guide du professeur, §8).
 
 **Créneaux prioritaires** (par exemple pour les élèves qui préparent un examen) : voir le guide du professeur, §8.
 Ils se créent, se modifient et se suppriment aussi depuis l'agenda, et depuis « Que voulez-vous faire ? » →
@@ -773,7 +776,7 @@ lance `sudo resco-manage oidc_check --comptes`, qui liste les comptes Microsoft 
 
 | Ligne | Signification |
 |---|---|
-| « Échec de connexion », mode « Compte Microsoft de la collectivité » | Motif dans le détail : tentative expirée, compte non relié, activation en attente, jeton refusé… |
+| « Échec de connexion », mode « Compte Microsoft de la collectivité » | Motif dans le détail : tentative expirée, compte non relié, compte Microsoft pas encore activé, jeton refusé… |
 | « Service de connexion Microsoft injoignable », « Configuration de la connexion Microsoft fautive » | Panne ou réglage : prévenez l'exploitant ([incident.md, §9 bis](../exploitation/incident.md#9-bis-la-connexion-par-le-compte-microsoft-ne-fonctionne-plus)). Lignes plafonnées. |
 | « Jeton de connexion Microsoft refusé » | Une vérification du jeton a échoué ; en série, possible attaque : prévenez l'exploitant et le RSSI. |
 | « Activation avec un autre compte Microsoft » | La personne s'est connectée avec un compte qui n'est pas celui relié (poste partagé, erreur d'ID d'objet). |

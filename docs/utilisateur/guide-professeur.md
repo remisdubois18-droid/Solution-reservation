@@ -404,8 +404,8 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
   ou « Créneaux ponctuels ». Le motif n'est lu que par les agents qui gèrent votre agenda (et par les familles, dans l'e-mail,
   si vous annulez leurs rendez-vous en fermant).
 - Les fermetures sont écrites jour par jour (« jeudi 12 novembre, de 09:30 à la fin de la journée »). Une fermeture
-  qui ne touche aucun de vos horaires de la semaine (par exemple le début de matinée qui reste après « Rouvrir ce
-  créneau seulement ») est signalée : « Aucun horaire concerné cette semaine ».
+  qui ne touche aucun de vos horaires habituels cette semaine-là (par exemple le début de matinée qui reste après
+  « Rouvrir ce créneau seulement ») est signalée : « Aucun horaire concerné cette semaine ».
 
 ### Créneaux prioritaires dans l'agenda
 
@@ -747,8 +747,9 @@ mais chaque mardi des créneaux de 15 minutes de 09:00 à 12:00, puis des créne
 
 1. réglez la durée habituelle à 30 minutes (partie « Durée d'un rendez-vous ») ;
 2. **« Ajouter des horaires habituels »** : mardi, de 09:00 à 12:00, « Autre durée » : 15 minutes, puis
-   **« Enregistrer »** ;
-3. de nouveau **« Ajouter des horaires habituels »** : mardi, de 14:00 à 16:00, « Autre durée » : 60 minutes ;
+   **« Ajouter ces horaires »** ;
+3. de nouveau **« Ajouter des horaires habituels »** : mardi, de 14:00 à 16:00, « Autre durée » : 60 minutes, puis
+   **« Ajouter ces horaires »** ;
 4. vos autres jours gardent « Durée habituelle du professeur (30 minutes) ».
 
 Le mardi, les familles voient alors douze créneaux de 15 minutes le matin et deux créneaux d'une heure l'après-midi,
@@ -759,9 +760,16 @@ heures déjà ouvertes avec une autre durée, rien n'est enregistré : le formul
 par exemple « Ce jour-là, les rendez-vous de 14:00 à 16:00 durent 1 heure. Nous proposons des rendez-vous d'une
 heure : vérifiez puis enregistrez. » Vérifiez, puis enregistrez ; ou choisissez d'autres heures. Deux périodes de
 durées différentes peuvent se toucher (09:00 – 12:00 en 15 minutes, puis 12:00 – 13:00 en 1 heure) : ce sont deux
-découpages, l'un après l'autre. Si d'anciennes données mettent quand même deux durées sur les mêmes heures, la page
-Disponibilités le signale en haut et sur la ligne concernée, avec quoi faire ; en attendant, les familles ne voient
-que les créneaux qui commencent les premiers, jamais deux créneaux qui se chevauchent.
+découpages, l'un après l'autre.
+
+Cette règle vaut pour les créneaux ponctuels et prioritaires, et pour vos horaires habituels entre eux. **Un cas est
+seulement signalé** : des horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires déjà
+enregistrés avec une autre durée. Ces horaires habituels sont enregistrés ; un message le signale aussitôt, et la page
+Disponibilités aussi, en haut et sur la ligne des créneaux concernés, avec quoi faire : modifiez ces créneaux (même
+durée que vos horaires habituels, ou d'autres heures), ou modifiez vos horaires habituels de ce jour-là. En attendant,
+les familles ne voient jamais deux créneaux qui se chevauchent : sur ces heures, ce sont les créneaux qui commencent
+les premiers qui sont proposés et, s'ils commencent à la même heure, ceux des horaires habituels, avec leur durée.
+Vérifiez donc la page Disponibilités après avoir changé des horaires habituels.
 
 **Heures sur le découpage des rendez-vous.** Un professeur ne peut pas être à deux endroits à la fois. Quand des
 créneaux ponctuels chevauchent ou touchent, ce jour-là, vos horaires habituels ou d'autres créneaux ponctuels de même
@@ -797,7 +805,7 @@ texte et y répondent.
 entière »** au besoin) et un motif facultatif (lu par les agents qui gèrent votre agenda ; vos collègues et les
 lecteurs ne voient que « Fermé »).
 
-### Ajouter une fermeture quand des rendez-vous existent déjà
+### Fermer une période quand des rendez-vous existent déjà
 
 1. Saisissez la période puis **« Vérifier les rendez-vous concernés »**. **Rien n'est encore enregistré.**
 2. Le site liste les rendez-vous confirmés qui tombent pendant la fermeture et vous propose :
@@ -806,7 +814,11 @@ lecteurs ne voient que « Fermé »).
    - **« Fermer ET annuler… »** : les rendez-vous sont annulés et **chaque famille reçoit un e-mail** avec un lien
      pour choisir un autre créneau (le motif figure dans l'e-mail ; sans motif : « Absence du professeur »). Cette
      annulation ne peut pas être défaite.
-3. Cliquez sur **« Enregistrer la fermeture »**.
+
+**Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
+annuler… » annule aussitôt les rendez-vous et prévient les familles par e-mail ; choisissez-le seulement quand vous
+êtes sûr. Pour revenir en arrière avant de choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien
+enregistrer »**. Si aucun rendez-vous n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
 
 L'**aperçu**, replié en bas de la page, montre les **créneaux libres des 4 prochaines semaines** : c'est ce que
 voient les familles.
