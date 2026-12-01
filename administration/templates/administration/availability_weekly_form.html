@@ -13,6 +13,23 @@
       {% csrf_token %}
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       {% include "administration/availability_errors.html" %}
+      {% comment %}
+      Créneaux libres à venir qui changeraient de durée avec ces horaires : rien n'est enregistré. Le bloc reçoit le focus
+      (availability.js, comme le résumé des erreurs) ; sans script, il est en haut du formulaire et le titre de la page
+      commence par « Attention ». « Enregistrer quand même » renvoie l'empreinte de la liste lue : le serveur la
+      recalcule et la montre de nouveau si elle a changé.
+      {% endcomment %}
+      {% if duration_warning %}
+        <div class="duration-change-warning" id="changements-de-duree" role="group" aria-labelledby="changements-de-duree-titre" tabindex="-1" data-focus-on-load>
+          <h2 id="changements-de-duree-titre">Attention&nbsp;: ces créneaux changeront de durée pour les familles</h2>
+          {% if duration_warning.changed %}<p class="duration-change-again">Cette liste a changé depuis l'écran précédent&nbsp;: vérifiez-la de nouveau.</p>{% endif %}
+          <ul>
+            {% for line in duration_warning.lines %}<li>{{ line }}</li>{% endfor %}
+            {% if duration_warning.more %}<li>{{ duration_warning.more }}</li>{% endif %}
+          </ul>
+          <p>Les rendez-vous déjà pris gardent leur durée. Rien n'est encore enregistré&nbsp;: pour garder la durée de ces créneaux, corrigez les heures ou la durée ci-dessous&nbsp;; sinon, cliquez sur «&nbsp;Enregistrer quand même&nbsp;».</p>
+        </div>
+      {% endif %}
       {% include "administration/availability_field.html" with field=form.weekday %}
       <div class="form-grid">
         {% include "administration/availability_field.html" with field=form.start_time %}
@@ -24,7 +41,11 @@
         {% include "administration/availability_field.html" with field=form.valid_until %}
       </div>
       <div class="button-row">
-        <button class="button" type="submit">{% if adding %}Ajouter ces horaires{% else %}Enregistrer les modifications{% endif %}</button>
+        {% if duration_warning %}
+          <button class="button" type="submit" name="{{ confirm_field }}" value="{{ duration_warning.key }}" aria-describedby="changements-de-duree-titre">Enregistrer quand même</button>
+        {% else %}
+          <button class="button" type="submit">{% if adding %}Ajouter ces horaires{% else %}Enregistrer les modifications{% endif %}</button>
+        {% endif %}
         <a class="button secondary" href="{{ back_url }}">Annuler</a>
       </div>
     </form>

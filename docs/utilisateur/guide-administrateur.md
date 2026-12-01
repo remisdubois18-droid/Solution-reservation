@@ -247,9 +247,14 @@ durée : s'il n'y a qu'une durée en place sur ces heures, le formulaire la prop
 y en a plusieurs, ou si quelques dates seulement d'une série sont concernées, son message dit quelles heures ou quelles
 dates changer. Deux horaires habituels en vigueur le même jour ne se chevauchent jamais : le formulaire demande
 d'autres heures. Des horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires d'une
-autre durée sont, eux, enregistrés : un message le signale aussitôt, et la page Disponibilités aussi, sur la ligne des
-créneaux concernés, avec quoi faire (modifier ces créneaux, ou les horaires habituels de ce jour-là). Des créneaux
-ponctuels qui chevauchent ou touchent les horaires habituels suivent leur découpage : si leurs heures n'y tombent pas,
+autre durée sont, eux, enregistrés, après confirmation. **Avant d'enregistrer**, le formulaire des horaires habituels
+prévient quand des créneaux libres déjà proposés aux familles changeraient de durée : rien n'est enregistré, la liste
+des dates et heures concernées s'affiche avec l'ancienne et la nouvelle durée (« mardi 8 décembre 2026, de 14:00 à
+16:00 : rendez-vous de 30 minutes au lieu d'une heure. »), puis **« Enregistrer quand même »**, ou corrigez les heures
+ou la durée. Les rendez-vous déjà pris gardent leur durée ; si la liste change entre-temps, elle est montrée de
+nouveau avant d'enregistrer. Une fois ces horaires enregistrés, un message le signale aussitôt, et la page
+Disponibilités aussi, sur la ligne des créneaux concernés, avec quoi faire (modifier ces créneaux, ou les horaires
+habituels de ce jour-là). Des créneaux ponctuels qui chevauchent ou touchent les horaires habituels suivent leur découpage : si leurs heures n'y tombent pas,
 le formulaire propose des heures ajustées, à vérifier puis à enregistrer ; après un changement d'horaire ou de durée,
 les créneaux à ajuster sont signalés dans la liste (guide du professeur, §8).
 
