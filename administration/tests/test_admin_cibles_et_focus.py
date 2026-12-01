@@ -53,3 +53,14 @@ class AdminStylesheetTests(SimpleTestCase):
         # ne se distingue que par sa couleur, trop proche de celle du texte (1,31:1).
         rule = declarations(self.css, ".admin-page main dd a:not(.button)")
         self.assertEqual(rule["text-decoration"], "underline")
+
+
+class AvailabilityStylesheetTests(SimpleTestCase):
+    def test_groupe_de_boutons_radio_sans_le_cadre_du_navigateur(self):
+        # Les pages Disponibilités ne chargent pas admin.css : sans ces règles, « Durée d'un rendez-vous » (et « Un
+        # élève prioritaire peut-il… ») s'affichaient avec le cadre gris en relief par défaut et des choix espacés.
+        css = read("administration/availability.css")
+        group = declarations(css, ".availability-page main .choice-group")
+        self.assertEqual((group["border"], group["padding"]), ("0", "0"))
+        self.assertEqual(declarations(css, ".availability-page main .choice-group .choice-list")["gap"], "2px")
+        self.assertEqual(declarations(css, ".availability-page main .duration-other")["display"], "flex")

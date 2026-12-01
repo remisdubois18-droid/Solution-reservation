@@ -264,11 +264,55 @@
 .availability-page main .slot-length {
   color:var(--muted);
 }
+/* Groupe de boutons radio ou de cases (fieldset) : sans le cadre gris en relief du navigateur, légende présentée
+   comme un libellé, choix serrés. Mêmes règles que la feuille de l'administration (.choice-group), que ces pages ne
+   chargent pas. */
+.availability-page main .choice-group {
+  border:0;
+  padding:0;
+  margin:0 0 15px;
+  min-width:0;
+}
+.availability-page main .choice-group legend {
+  padding:0;
+  margin-bottom:6px;
+  font-size:.875rem;
+  font-weight:600;
+  color:#46404a;
+}
+.availability-page main .choice-group .choice-list {
+  gap:2px;
+  margin:4px 0 0;
+}
+.availability-page main .choice-group .checkbox-row {
+  margin:0;
+}
+.availability-page main .choice-group .checkbox-row label {
+  font-weight:400;
+  color:var(--ink);
+}
+/* « Durée d'un rendez-vous » : un cadre léger, et « Autre durée [__] minutes » sur une seule ligne (le champ passe
+   sous le choix sur un écran très étroit). */
 .availability-page main .duration-fields {
   padding:12px 14px 2px;
   margin:0 0 16px;
   border:1px solid var(--line);
   border-radius:10px;
+}
+.availability-page main .duration-other {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 12px;
+}
+.availability-page main .duration-minutes {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:.875rem;
+}
+.availability-page main .duration-minutes input {
+  width:6.5em;
 }
 
 /* --- Blocs de la page principale ------------------------------------------------------ */

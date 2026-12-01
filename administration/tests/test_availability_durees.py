@@ -124,6 +124,38 @@ class WeeklyDurationTests(DurationsTestCase):
         tag = re.search(r'<input[^>]*name="duration"[^>]*>', response.content.decode()).group(0)
         self.assertNotIn("required", tag)
 
+    def test_autre_duree_et_ses_minutes_sur_une_meme_ligne(self):
+        """« Autre durée : [__] minutes » : le champ des minutes est dans le groupe « Durée d'un rendez-vous », sur la
+        ligne de « Autre durée », avec le mot « minutes » après lui ; son nom complet reste lu par les lecteurs
+        d'écran. Avant : un second champ « Autre durée (minutes) » sous le cadre, loin du choix."""
+        for address in (url("weekly_add", self.teacher.pk), url("open_add", self.teacher.pk)):
+            with self.subTest(address=address):
+                html = self.client.get(address).content.decode()
+                group = re.search(r'<fieldset class="field choice-group" id="id_duration_choice".*?</fieldset>', html, re.S)
+                self.assertIsNotNone(group)
+                group = group.group(0)
+                self.assertIn("<legend>Durée d&#x27;un rendez-vous</legend>", group)
+                row = re.search(r'<div class="checkbox-row duration-other">.*?</div>', group, re.S).group(0)
+                self.assertIn('value="autre"', row)
+                self.assertIn('name="duration"', row)
+                self.assertIn('<label class="sr-only" for="id_duration">Autre durée (minutes)</label>', row)
+                self.assertRegex(row, r'name="duration"[^>]*>\s*<span aria-hidden="true">minutes</span>')
+                self.assertIn('id="aide-duration"', group)  # aide du champ des minutes, reliée par aria-describedby
+                self.assertEqual(html.count('name="duration"'), 1)
+
+    def test_erreur_sur_les_minutes_dans_le_groupe(self):
+        response = self.client.post(
+            url("weekly_add", self.teacher.pk), weekly_data(duration_choice="autre", duration="")
+        )
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        group = re.search(r'<fieldset class="field choice-group" id="id_duration_choice".*?</fieldset>', html, re.S)
+        self.assertIn('<ul class="errorlist" id="erreur-duration">', group.group(0))
+        tag = re.search(r'<input[^>]*name="duration"[^>]*>', html).group(0)
+        self.assertIn('aria-invalid="true"', tag)
+        self.assertIn('aria-describedby="aide-duration erreur-duration"', tag)
+        self.assertIn('href="#id_duration"', html)  # le résumé mène au champ des minutes
+
 
 class OpeningDurationTests(DurationsTestCase):
     def setUp(self):
