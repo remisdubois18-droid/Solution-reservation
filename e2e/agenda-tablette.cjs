@@ -30,7 +30,11 @@
 //   est dépliée, a un lien caché ou impossible à toucher (elementFromPoint), ou la fenêtre ne se replie pas le temps
 //   qu'elle est ouverte (et ne se déplie pas ensuite), ou Échap, Tab et le focus ne se comportent plus comme avant ;
 // - axe-core trouve une violation (WCAG 2.2 AA et bonnes pratiques) ; une erreur JavaScript ou une violation de la
-//   politique de sécurité du contenu apparaît.
+//   politique de sécurité du contenu apparaît ;
+// - (relecture de la version candidate 0.7.0-rc2) la barre prend plus de deux lignes de commandes sur une tablette de
+//   10,9 pouces en portrait (820 × 1180 au doigt) ou dans une fenêtre de 900 × 800 ; dans l'agenda d'un professeur
+//   qui reçoit en créneaux de 15 minutes, le nom de l'élève d'un rendez-vous de 15 minutes n'est pas entier dans sa
+//   case (case compacte, nom coupé), ou les créneaux libres font moins de 44 px de haut.
 //
 // Utilisation : node e2e/agenda-tablette.cjs <dossier>
 //   Le dossier vient de staff/tests/test_agenda_tablette_js.py : pages de l'agenda rendues par Django (*.html, heure
@@ -67,6 +71,8 @@ const DEVICES = [
   { name: 'tablette portrait 800×1280 (doigt)', key: 'portrait', viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true },
   { name: 'ordinateur 1280×900 (souris, clavier)', key: 'bureau', viewport: { width: 1280, height: 900 } },
   { name: 'téléphone 390×844 (doigt)', key: 'telephone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  { name: 'tablette 10,9 pouces portrait 820×1180 (doigt)', key: 'portrait-820', viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true },
+  { name: 'fenêtre 900×800 (souris, clavier)', key: 'fenetre-900', viewport: { width: 900, height: 800 } },
 ];
 
 function staticFile(pathname) {
@@ -296,6 +302,33 @@ async function checkMenuBox(page, where, device, menu, list) {
   }
 }
 
+// Rendez-vous de 15 minutes (créneaux de 15 minutes) : la case n'est pas compacte, le nom de l'élève y est entier, et
+// les créneaux libres qui suivent font 44 px de haut au moins (cibles au doigt).
+async function checkShortCases(page, where, short) {
+  const facts = await page.evaluate((short) => {
+    const cases = [...document.querySelectorAll('.agenda-grid-body .agenda-event')];
+    const booking = cases.find((e) => (e.getAttribute('title') || '').startsWith(short.booking));
+    if (!booking || !booking.getClientRects().length) return { missing: true };
+    const box = booking.getBoundingClientRect();
+    const name = [...booking.querySelectorAll('*')].find((e) => !e.children.length && e.textContent.trim() === short.name);
+    const n = name && name.getBoundingClientRect();
+    const free = short.free.map((time) => {
+      const slot = cases.find((e) => e.classList.contains('agenda-free-slot') && (e.getAttribute('title') || '').startsWith(time));
+      return slot ? [time, Math.round(slot.getBoundingClientRect().height)] : [time, 0];
+    });
+    return {
+      compact: booking.classList.contains('compact-event'),
+      height: Math.round(box.height),
+      name: n ? [Math.round(n.top - box.top), Math.round(n.bottom - box.top)] : null,
+      whole: !!n && n.top >= box.top - 0.5 && n.bottom <= box.bottom + 0.5 && n.width > 0,
+      free,
+    };
+  }, short);
+  if (facts.missing) { bad(`${where} — rendez-vous de 15 minutes absent de la grille`); return; }
+  check(where, !facts.compact && facts.whole, `rendez-vous de 15 minutes : « ${short.name} » entier dans sa case`, facts);
+  check(where, facts.free.every(([, h]) => h >= 44), 'créneaux libres de 15 minutes de 44 px de haut au moins', facts.free);
+}
+
 // Ouvrir un menu referme l'autre (souris).
 async function checkOneMenuAtATime(page, where) {
   const edit = page.locator(`button[aria-controls="${EDIT.listId}"]`);
@@ -491,6 +524,7 @@ async function checkWithoutScript(browser, target, folder) {
         await page.waitForTimeout(250);
         await checkToolbar(page, where, device, target);
         if (device.key !== 'telephone') await checkHiddenDays(page, where);
+        if (target.short && device.key !== 'telephone') await checkShortCases(page, where, target.short);
         if (target.order) {
           await checkMenuOverReminders(page, where, device);
           await checkReminders(page, where, device, target, log);
