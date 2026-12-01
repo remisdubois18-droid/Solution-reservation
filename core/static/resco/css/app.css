@@ -1849,6 +1849,14 @@ dialog::backdrop {
     padding:20px;
   }
 }
+/* Tablette de 10,9 pouces en portrait (820 px), fenêtre étroite : l'en-tête des agents tient sur une ligne sans le nom
+   de l'agent, qui reste dans le menu « Mon compte ». Sans cela, la page défilait de côté de 801 à 870 px (jusqu'à
+   940 px avec un nom long) et « Se déconnecter » sortait de l'écran. */
+@media(max-width:1000px) {
+  .header-user {
+    display:none;
+  }
+}
 @media(max-width:800px) {
   .site-header {
     min-height:76px;
