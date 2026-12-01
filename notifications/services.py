@@ -499,15 +499,31 @@ def _send_batch(emails, report, now):
     return True
 
 
+# Phrase que les versions 0.6.0 à 0.7.0-rc1 ajoutaient à l'avis d'un professeur quand une invitation d'agenda y était
+# jointe (« Pour votre agenda Outlook : une invitation est jointe à ce message. Elle place… »). Un avis mis en file
+# avant la mise à jour part sans pièce jointe : la phrase qui l'annonçait est retirée au moment de l'envoi.
+RETIRED_CALENDAR_SENTENCE = re.compile(
+    r"\nPour votre agenda Outlook[ \u00a0\u202f]?: une (?:invitation|annulation) est jointe à ce message\.[^\n]*\n"
+)
+
+
+def body_to_send(email):
+    """Texte envoyé : celui de la file, sans la phrase qui annonçait une invitation d'agenda jointe (voir plus haut)."""
+    if email.kind == mail.TEACHER_EVENT_KIND:
+        return RETIRED_CALENDAR_SENTENCE.sub("", email.body_text)
+    return email.body_text
+
+
 def _message_of(email, smtp):
     """Message à envoyer : texte seul.
 
     Aucune invitation d'agenda n'est jointe, même si `calendar_text` en contient une (message mis en file avant la
-    version 0.7.0-rc2, qui a retiré le lien avec Outlook) : elle est effacée avec le texte à l'envoi.
+    version 0.7.0-rc2, qui a retiré le lien avec Outlook) : elle est effacée avec le texte à l'envoi, et la phrase du
+    texte qui l'annonçait est retirée (`body_to_send`).
     """
     return EmailMessage(
         subject=email.subject,
-        body=email.body_text,
+        body=body_to_send(email),
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[email.to_address],
         # Indique aux robots de réponse automatique (absence du bureau…) de ne pas répondre.

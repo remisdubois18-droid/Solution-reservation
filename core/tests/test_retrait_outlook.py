@@ -35,7 +35,7 @@ from core.services import mail
 from core.services.booking import Actor, StudentInput
 from core.tests.factories import make_teacher, make_user
 from core.views_outlook import NOT_FOUND_TEXT
-from notifications.services import OUTLOOK_ONLY_REASON, send_pending_emails
+from notifications.services import OUTLOOK_ONLY_REASON, body_to_send, send_pending_emails
 
 NOW = timeutils.aware(dt.date(2035, 3, 1), dt.time(10, 0))
 MONDAY = dt.date(2035, 3, 5)
@@ -241,9 +241,9 @@ class QueuedBeforeUpdateTests(FrozenTestCase):
 
     INVITATION = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n"
 
-    def queued(self, subject, key):
+    def queued(self, subject, key, hour=10):
         booking, _ = booking_service.create_booking(
-            teacher_id=self.alice.pk, starts_at=at(0, 10), student=STUDENT, actor=Actor.family()
+            teacher_id=self.alice.pk, starts_at=at(0, hour), student=STUDENT, actor=Actor.family()
         )
         OutboundEmail.objects.filter(booking=booking).delete()
         return OutboundEmail.objects.create(
@@ -265,6 +265,41 @@ class QueuedBeforeUpdateTests(FrozenTestCase):
         self.assertNotIn("VCALENDAR", message.message().as_string())
         row.refresh_from_db()
         self.assertEqual((row.status, row.calendar_text), (OutboundEmail.Status.SENT, ""))
+
+    # Fin réelle de l'avis rendu par la version 0.7.0-rc1 (core/templates/emails/teacher_event.txt), selon l'invitation
+    # jointe : la phrase qui l'annonce doit disparaître du message envoyé, le reste rester tel quel.
+    RC1_TAIL = (
+        "Agenda : https://reservation.example.invalid/gestion/agenda\n"
+        "{sentence}"
+        "\nVous recevez ce message car vous avez demandé à être prévenu à chaque événement. "
+        "Ce réglage se modifie dans l'espace agents.\n"
+    )
+    RC1_SENTENCES = {
+        "REQUEST": "\nPour votre agenda Outlook : une invitation est jointe à ce message. Elle place ce rendez-vous "
+        "dans votre agenda, ou met à jour son horaire.\n",
+        "CANCEL": "\nPour votre agenda Outlook : une annulation est jointe à ce message. Elle retire ce rendez-vous "
+        "de votre agenda (bouton « Supprimer du calendrier »).\n",
+    }
+
+    def test_annonce_de_l_invitation_retiree_du_texte(self):
+        expected = "Bonjour Alice Martin,\n\n" + self.RC1_TAIL.format(sentence="")
+        for hour, (method, sentence) in enumerate(self.RC1_SENTENCES.items(), start=10):
+            with self.subTest(method=method):
+                row = self.queued(f"Rendez-vous {method}", f"created-{method}", hour=hour)
+                OutboundEmail.objects.filter(pk=row.pk).update(
+                    body_text="Bonjour Alice Martin,\n\n" + self.RC1_TAIL.format(sentence=sentence)
+                )
+                django_mail.outbox = []
+                send_pending_emails()
+                (message,) = django_mail.outbox
+                self.assertEqual(message.body, expected)
+                self.assertNotIn("jointe", message.body)
+                self.assertNotIn("Outlook", message.message().as_string())
+
+    def test_autres_messages_envoyes_tels_quels(self):
+        # Seuls les avis aux professeurs portaient cette phrase : un autre message part sans aucune retouche.
+        body = "Bonjour,\n" + self.RC1_SENTENCES["REQUEST"] + "Fin.\n"
+        self.assertEqual(body_to_send(OutboundEmail(kind="family_confirmation", body_text=body)), body)
 
     def test_e_mail_court_pour_outlook_annule(self):
         row = self.queued("Pour votre agenda Outlook, mise à jour : lundi 5 mars à 10:00", "moved")

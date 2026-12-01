@@ -151,8 +151,9 @@ Corrections de la relecture de cette version candidate, avant sa livraison :
   - Les anciennes adresses d'abonnement répondent « introuvable » (404), la même chose pour tout jeton : un calendrier
     déjà ajouté dans Outlook ne se met plus à jour, le professeur peut le supprimer. Les anciennes pages de l'espace
     agents et de l'administration ramènent à l'agenda, aux Réglages ou à la fiche du professeur, sans rien écrire.
-  - Un e-mail à un professeur mis en file avant la mise à jour part sans son invitation ; l'e-mail court « Pour votre
-    agenda Outlook… » encore en file est annulé (« Annulé » sur la page « E-mails »).
+  - Un e-mail à un professeur mis en file avant la mise à jour part sans son invitation, et sans la phrase qui
+    l'annonçait ; l'e-mail court « Pour votre agenda Outlook… » encore en file est annulé (« Annulé » sur la page
+    « E-mails »).
   - Les données restent en base, inutilisées : trois réglages (`outlook_feed_enabled`, `outlook_invitations_enabled`,
     `outlook_student_names`), la colonne `calendar_text` des e-mails et la table `core_calendarfeed`. Une version
     suivante les retirera (migration annoncée dans ses notes). Les anciens événements du journal de sécurité restent
