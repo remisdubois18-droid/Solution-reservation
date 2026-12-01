@@ -280,7 +280,9 @@ Demande du propriétaire : rendez-vous de 30 minutes en général, mais « tous 
   verrou du professeur : enregistrée si l'empreinte est la même ou s'il n'y a plus de changement, sinon montrée de
   nouveau (« Cette liste a changé depuis l'écran précédent… »). Gabarits `availability_weekly_form.html` (bloc
   `role="group"`, `data-focus-on-load`, focus placé par `availability.js`) et `availability_base.html` (titre de page
-  « Attention : … »). Le message après l'enregistrement et `warn_shifted_openings` restent. Tests :
+  « Attention : … »). Professeur hors réservation (`teacher.active` faux, relu sous le verrou) : aucun avertissement,
+  les familles ne voient pas ses créneaux ; enregistrement direct. Le message après l'enregistrement et
+  `warn_shifted_openings` restent. Tests :
   `administration/tests/test_availability_avertir_durees.py`, `core/tests/test_guides_a_jour.py` (les trois guides),
   `e2e/run.cjs` (section 5 bis).
 - **Rendez-vous** : un rendez-vous dure la durée de son créneau (`create_booking`). `move_booking(keep_duration=False)`
@@ -1060,7 +1062,9 @@ réglages par sujet, `administration/views_settings.py` (en-tête). En plus :
   supprime la colonne, donc les durées propres), `core.0027_noms_retenus` (libellés seulement, `sqlmigrate` n'écrit
   que « no-op ») et `core.0028_hauteur_fixe_et_reservation_ouverte` (choix « fixe » de `AgendaDisplay.scale` et
   libellé « réservation ouverte » de `Teacher.active`, « no-op » à l'aller ; au retour, un `RunPython` remet « fixe »
-  à « normal » avant que les choix de la rc1 reviennent, sinon la rc1 ferait `SCALES["fixe"]` : test
+  à « normal » avant que les choix de la rc1 reviennent. Sans cette conversion, la rc1 ne tomberait pas en erreur :
+  son agenda dessine une valeur inconnue en « normal » (`AgendaLook`), mais « Personnaliser mon agenda » n'y
+  cocherait aucune hauteur et en redemanderait une à l'enregistrement. Test :
   `core/tests/test_hauteur_fixe_migration.py`, aller-retour depuis `0027`). Le retour vers la rc1 annule donc `0028`,
   `0027` puis `0026`. Aucune pour le retrait d'Outlook (colonnes et table gardées, inutilisées).
 - **Export complet** : `FORMAT_VERSION = 2` (`reports/fulldump.py`) ; les en-têtes de chaque fichier CSV sont figés
@@ -1072,9 +1076,15 @@ réglages par sujet, `administration/views_settings.py` (en-tête). En plus :
   « (hors réservation) » dans les listes ; motifs interdits `(?-i:Proposé) aux familles(?! pour toute question)`,
   `Il n['’]est plus proposé aux familles`, `(?-i:Retiré)e? de la réservation` et `\(retirée? de la réservation\)`
   (majuscule exigée : « proposé aux familles » reste juste pour un créneau, comme la sorte d'événement « Professeur
-  retiré de la réservation ou remis dans la réservation » du journal) ; `e2e/run.cjs` refuse les mêmes textes et
-  « Changer les horaires habituels » (`OLD_NAMES`). Test de chaque écran :
-  `administration/tests/test_etat_professeur_sans_accord.py`.
+  retiré de la réservation ou remis dans la réservation » du journal), et leurs formes en phrase
+  `\best retirée? de la réservation`, `\ble remettre dans la réservation`, `plus aucun professeur n['’]est proposé`,
+  `\bil ne sera plus proposé aux familles` (sauf suivi de « . Vous verrez les rendez-vous concernés » : la fenêtre de
+  l'agenda le dit d'un créneau à fermer) ; « Changer les horaires habituels » aussi (décision 1, « Modifier les
+  horaires habituels du mardi »). `e2e/run.cjs` refuse les mêmes textes (`OLD_NAMES`). Test de chaque écran :
+  `administration/tests/test_etat_professeur_sans_accord.py` (messages de la suppression compris : « La fiche
+  d'Inès Lambert est supprimée. »). Journal de sécurité : un libellé propre à l'événement passe avant celui du champ
+  (`EVENT_DETAIL_LABELS`, aussi pour les champs de « changes ») ; « active » d'un instrument ou d'une classe s'écrit
+  « Proposé dans le formulaire », « Réservation ouverte » reste celui d'un professeur.
 - **Tests depuis le dépôt principal** : `accounts.tests.test_oidc_protocol` (test de confinement) parcourt tout le
   dépôt ; une copie de travail laissée dans `.claude/worktrees/` le fait échouer. Retirez-les (`git worktree remove`)
   avant de lancer la suite.

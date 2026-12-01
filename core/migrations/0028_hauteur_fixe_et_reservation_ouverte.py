@@ -6,16 +6,19 @@
 - État d'un professeur (`Teacher.active`) : le libellé devient « réservation ouverte ». Aucune requête SQL.
 
 Réversible. Au retour, la conversion passe d'abord : les agents réglés sur « fixe » retrouvent « normal », puis les
-choix et les libellés de la version précédente reviennent. La version 0.7.0-rc1 ne connaît pas « fixe » : son code
-ferait staff.agenda.SCALES["fixe"] sur la page de l'agenda de ces agents. Rien d'autre n'est perdu.
+choix et les libellés de la version précédente reviennent. La version 0.7.0-rc1 ne connaît pas « fixe » : son agenda
+la dessinerait en « normal » (staff.affichage.AgendaLook remplace une valeur inconnue), sans erreur, mais
+« Personnaliser mon agenda » n'y cocherait aucune hauteur et en redemanderait une (« Choisissez une hauteur. ») à
+l'enregistrement. La conversion au retour l'évite. Rien d'autre n'est perdu.
 """
 
 from django.db import migrations, models
 
 
 def fixed_scale_back_to_normal(apps, schema_editor):
-    """Retour vers la version 0.7.0-rc1 : elle ne connaît pas la hauteur « fixe » (« Normale, sans agrandissement »),
-    son code ferait SCALES["fixe"] sur la page de l'agenda. Ces agents retrouvent « Normale »."""
+    """Retour vers la version 0.7.0-rc1 : elle ne connaît pas la hauteur « fixe » (« Normale, sans agrandissement »).
+    Son agenda la dessinerait en « normal », mais « Personnaliser mon agenda » n'y cocherait aucune hauteur et en
+    redemanderait une. Ces agents retrouvent « Normale »."""
     AgendaDisplay = apps.get_model("core", "AgendaDisplay")
     AgendaDisplay.objects.filter(scale="fixe").update(scale="normal")
 

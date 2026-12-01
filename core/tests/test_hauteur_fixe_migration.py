@@ -1,8 +1,9 @@
 """Migration qui ajoute la hauteur « Normale, sans agrandissement » (valeur « fixe ») : aller-retour.
 
-Le code de la version 0.7.0-rc1 lit la hauteur des heures dans staff.agenda.SCALES, qui n'a pas « fixe » : une ligne
-gardée ainsi y ferait une erreur sur la page de l'agenda de cet agent. Au retour, la migration remet donc « fixe » à
-« normal » (RunPython réversible : rien à l'aller) ; les autres hauteurs ne bougent pas.
+La version 0.7.0-rc1 ne connaît pas « fixe » : son agenda dessine une valeur inconnue en « normal » (aucune erreur),
+mais son formulaire « Personnaliser mon agenda » ne cocherait aucune hauteur et en redemanderait une à
+l'enregistrement. Au retour, la migration remet donc « fixe » à « normal » (RunPython réversible : rien à l'aller) ;
+les autres hauteurs ne bougent pas.
 
 Ce test vise la migration qui suit core 0027 : il est ignoré tant qu'elle n'existe pas (branche du choix du
 propriétaire du 1er décembre 2026, avant la migration commune 0028).

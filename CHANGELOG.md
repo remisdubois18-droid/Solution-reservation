@@ -59,11 +59,13 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   rendez-vous de 30 minutes au lieu d'une heure. », cinq jours au plus, puis « et N autres dates. »), et propose
   « Enregistrer quand même ». La liste est recalculée au second envoi ; si elle a changé entre-temps, elle est montrée
   de nouveau (« Cette liste a changé depuis l'écran précédent : vérifiez-la de nouveau. »). Les rendez-vous déjà pris
-  gardent leur durée. Sans changement de durée, l'enregistrement se fait au premier envoi, comme avant ; le message
-  après l'enregistrement et les signalements de la page Disponibilités restent.
+  gardent leur durée. Sans changement de durée, l'enregistrement se fait au premier envoi, comme avant, et de même
+  pour un professeur hors réservation (les familles ne voient pas ses créneaux) ; le message après l'enregistrement
+  et les signalements de la page Disponibilités restent.
 - **Agents — hauteur « Normale, sans agrandissement »** dans « Personnaliser mon agenda », pour garder la même
   hauteur des heures toutes les semaines, même celles qui ont des créneaux de moins de 25 minutes. « Normale »
-  s'appelle désormais « Normale, agrandie les semaines de créneaux courts » ; l'aide du réglage dit quoi choisir.
+  s'appelle désormais « Normale, agrandie les semaines de créneaux courts » ; l'aide du réglage nomme ce choix en
+  entier et dit quoi choisir.
 - **Administrateurs — onglets « À traiter » et « Que voulez-vous faire ? »** (sept onglets : À traiter · Que
   voulez-vous faire ? · Professeurs · Comptes · E-mails · Réglages · Données et sécurité) :
   - **À traiter** (l'adresse de l'administration y mène) : seulement ce qui demande une action, chaque ligne avec son
@@ -118,9 +120,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (« Remettre dans la réservation »), sans confirmation. L'état d'un professeur s'écrit sans accord : « Réservation
   ouverte » ou « Hors réservation » (pastilles de la liste, de « Changer l'ordre » et de la fiche), « (hors
   réservation) » après son nom dans les listes de professeurs (comptes, Disponibilités, statistiques), case
-  « Réservation ouverte aux familles » à l'ajout, « Réservation ouverte : oui / non » au journal de sécurité ; les
-  messages disent « Les familles ne peuvent plus réserver avec ce professeur » ; les boutons « Retirer de la
-  réservation » et « Remettre dans la réservation » ne changent pas. La fiche d'un professeur commence par
+  « Réservation ouverte aux familles » à l'ajout, « Réservation ouverte : oui / non » au journal de sécurité (pour un
+  instrument retiré depuis sa fiche, « Proposé dans le formulaire : oui → non ») ; les messages disent « Les familles
+  ne peuvent plus réserver avec ce professeur », et la suppression d'un professeur ajouté par erreur « La fiche
+  d'Inès Lambert est supprimée. » ; les boutons « Retirer de la réservation » et « Remettre dans la réservation » ne
+  changent pas. La fiche d'un professeur commence par
   « Disponibilités » et dit sa « Durée habituelle » avec « Changer », et les horaires qui ont leur propre durée. La
   fiche d'un compte se lit dans l'ordre État du compte → Que faire pour ce compte ? → Identité et droits → Supprimer ;
   la recherche des comptes reste.
