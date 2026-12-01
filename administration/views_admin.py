@@ -270,7 +270,7 @@ def task_groups(request):
                     "et les heures.",
                 ),
                 Task(
-                    "Changer les horaires habituels d'un professeur",
+                    "Modifier les horaires habituels d'un professeur",
                     for_teacher("horaires-habituels"),
                     "Les créneaux qui reviennent chaque semaine.",
                 ),

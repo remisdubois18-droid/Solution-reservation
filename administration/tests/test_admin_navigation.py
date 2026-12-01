@@ -261,7 +261,12 @@ class TasksTests(AdminTestCase):
         self.assertEqual(
             tasks["Ajouter des créneaux prioritaires (examens…)"], f"{choose}?cible=ajouter-creneaux-prioritaires"
         )
-        self.assertEqual(tasks["Changer les horaires habituels d'un professeur"], f"{choose}?cible=horaires-habituels")
+        self.assertEqual(tasks["Modifier les horaires habituels d'un professeur"], f"{choose}?cible=horaires-habituels")
+        # Même verbe que la page où la tâche mène (« Modifier les horaires habituels ») : aucune tâche « Changer les
+        # horaires habituels ».
+        self.assertNotIn("Changer les horaires habituels d'un professeur", tasks)
+        page = self.client.get(tasks["Modifier les horaires habituels d'un professeur"])
+        self.assertContains(page, "<title>Modifier les horaires habituels")
         self.assertEqual(tasks["Fermer une période"], f"{choose}?cible=fermer-une-periode")
         self.assertEqual(tasks["Changer la durée d'un rendez-vous"], f"{choose}?cible=duree")
         self.assertEqual(tasks["Créer un compte"], url("user_create"))
@@ -295,7 +300,7 @@ class TasksTests(AdminTestCase):
         tasks = {task.label: task.url for _title, items in groups for task in items}
         availability = f"{url('availability')}?prof={self.teacher.pk}"
         expected = {
-            "Changer les horaires habituels d'un professeur": f"{availability}#horaires-habituels",
+            "Modifier les horaires habituels d'un professeur": f"{availability}#horaires-habituels",
             "Fermer une période": reverse("administration:availability_closure_add", args=[self.teacher.pk]),
             "Changer la durée d'un rendez-vous": f"{availability}&changer=duree#duree",
         }

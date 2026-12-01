@@ -911,7 +911,7 @@ def weekly_form_page(request, teacher, instance=None):
     return page(
         request,
         "administration/availability_weekly_form.html",
-        "Ajouter des horaires habituels" if adding else "Modifier des horaires habituels",
+        "Ajouter des horaires habituels" if adding else "Modifier ces horaires habituels",
         form=form,
         teacher=teacher,
         next_url=next_url,

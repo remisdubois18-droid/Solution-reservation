@@ -655,8 +655,8 @@ autrement (« piano » pour « Piano »), il est déjà choisi à sa place dans 
 
 1. **« Déplacer »**.
 2. Choisissez le **nouveau créneau**. Le rendez-vous prend ce créneau tel qu'il est proposé, avec sa durée (la page
-   le rappelle : « le rendez-vous prend sa durée »). Pour garder la durée d'origine, glissez plutôt la case dans
-   l'agenda.
+   le rappelle : « le rendez-vous prendra la durée du créneau choisi »). Pour garder la durée d'origine, glissez
+   plutôt la case dans l'agenda.
 3. **« Confirmer le déplacement »**. La famille est prévenue par e-mail, sauf si vous décochez **« Prévenir la famille
    par e-mail »** (prévenez-la alors vous-même ; l'historique du rendez-vous le note).
 
