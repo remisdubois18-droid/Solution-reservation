@@ -15,7 +15,11 @@
 #
 # ATTENTION — MIGRATIONS : annuler une migration peut SUPPRIMER des données (une colonne ajoutée
 # par la nouvelle version, par exemple, est supprimée avec son contenu). La sauvegarde faite au
-# début permet de les retrouver. Si une migration n'est pas réversible, ou si les DONNÉES de la base
+# début permet de les retrouver. Exemple : le retour de la 0.7.0-rc2 vers la 0.7.0-rc1 annule
+# core 0027 puis 0026 et perd la durée propre des horaires habituels et des créneaux ponctuels ou
+# prioritaires (ils reprennent la durée habituelle du professeur ; les rendez-vous gardent leurs
+# heures) : notez ces durées avant, avec un export complet (guide de mise à jour, « Version
+# 0.7.0-rc2 »). Si une migration n'est pas réversible, ou si les DONNÉES de la base
 # empêchent de la défaire (un compte en mode « Compte Microsoft » pour la migration core 0005, un
 # secret de double authentification illisible pour core 0004 : vérifié par un essai à blanc qui ne
 # modifie rien), le script s'arrête AVANT de modifier quoi que ce soit, le site restant en service ;

@@ -399,8 +399,8 @@ def send_pending_emails(*, limit=None, dry_run=False, now=None):
         "send_emails",
         {
             "envoyé(s)": report.sent,
-            "à réessayer": report.retry,
-            "abandonné(s)": report.failed,
+            "en attente d'un nouvel essai": report.retry,
+            f"en échec après {MAX_ATTEMPTS} essais": report.failed,
             "annulé(s)": report.cancelled,
         },
     )
@@ -520,14 +520,18 @@ def _record_failure(email, error, report, now):
     if email.attempts >= MAX_ATTEMPTS:
         still_pending.update(status=OutboundEmail.Status.FAILED, last_error=error)
         report.failed += 1
-        logger.error("E-mail %s (%s) abandonné après %s tentatives.", email.pk, email.kind, email.attempts)
+        logger.error("E-mail %s (%s) en échec après %s tentatives.", email.pk, email.kind, email.attempts)
         log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts)
         return
     delay = RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1]
     still_pending.update(next_attempt_at=_now(now) + dt.timedelta(minutes=delay), last_error=error)
     report.retry += 1
     logger.warning(
-        "E-mail %s (%s) : tentative %s en échec, nouvel essai dans %s min.", email.pk, email.kind, email.attempts, delay
+        "E-mail %s (%s) : tentative %s ratée, toujours en attente, nouvel essai dans %s min.",
+        email.pk,
+        email.kind,
+        email.attempts,
+        delay,
     )
 
 

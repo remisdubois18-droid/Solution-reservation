@@ -377,7 +377,8 @@ DETAIL_LABELS = {
     "before": "Avant",
     "after": "Après",
     "closure": "Fermeture n°",
-    "opening": "Créneaux ponctuels n°",
+    # Libellé de repli : detail_lines écrit « Créneaux ponctuels n° » ou « Créneaux prioritaires n° » (opening_label).
+    "opening": "Créneaux n°",
     "starts_at": "Début",
     "ends_at": "Fin",
     "cancel_bookings": "Rendez-vous annulés avec",
@@ -587,7 +588,7 @@ FIELD_LABELS = {
     "log_retention_months": "Conservation des journaux (mois)",
     "access_log_retention_months": "Conservation du journal des consultations (mois)",
     "privacy_notice": "Mentions RGPD",
-    "embed_allowed_origins": "Sites autorisés à intégrer",
+    "embed_allowed_origins": "Sites autorisés à afficher la réservation",
     "notification_domains": "Domaines autorisés pour les notifications des professeurs",
     "staff_idle_minutes": "Déconnexion après inactivité (minutes)",
     "staff_max_sessions": "Sessions simultanées par agent",
@@ -680,6 +681,18 @@ def author_label(value, agent_names, by_name=""):
     return deleted_account_label(by_name) if by_name else f"agent n°{value}"
 
 
+def opening_label(detail):
+    """Libellé du numéro des créneaux d'un événement « availability_open_… » : « Créneaux prioritaires n° » ou
+    « Créneaux ponctuels n° » (noms 1 et 2), d'après « priority » du détail (ajout, suppression) ou de « after »
+    (modification). « Créneaux n° » si le détail ne le dit pas."""
+    priority = detail.get("priority")
+    if priority is None and isinstance(detail.get("after"), dict):
+        priority = detail["after"].get("priority")
+    if priority is None:
+        return DETAIL_LABELS["opening"]
+    return "Créneaux prioritaires n°" if priority else "Créneaux ponctuels n°"
+
+
 def detail_lines(detail, agent_names, kind="", by_name=""):
     """Détail d'un événement sous forme de lignes « Libellé : valeur ».
 
@@ -709,6 +722,8 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
                 lines.append(f"{label}{NBSP}: {format_value(old)} → {format_value(new)}")
         elif key == "by" and isinstance(value, int):
             lines.append(f"Par{NBSP}: {author_label(value, agent_names, by_name)}")
+        elif key == "opening":
+            lines.append(f"{opening_label(detail)}{NBSP}: {detail_value(key, value)}")
         elif key == "source" and isinstance(value, str) and value in SOURCE_LABELS:
             # Mode de connexion (« local », « ldap ») : écrit en clair.
             lines.append(f"{DETAIL_LABELS['source']}{NBSP}: {SOURCE_LABELS[value]}")

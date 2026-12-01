@@ -238,12 +238,15 @@ professeur de vos agendas, la page réunit (voir le guide du professeur, §8) :
 Les quatre boutons du haut ajoutent des horaires habituels, des créneaux ponctuels, des créneaux prioritaires, ou
 ferment une période.
 
-**Des durées différentes selon les heures** : chaque horaire habituel et chaque ajout de créneaux ponctuels peut avoir
-sa propre durée (« Durée habituelle du professeur » ou « Autre durée »). Exemple : rendez-vous de 30 minutes en
-général, mais chaque mardi des créneaux de 15 minutes de 09:00 à 12:00, puis d'une heure de 14:00 à 16:00 : deux
-horaires habituels le mardi, l'un en « Autre durée : 15 minutes », l'autre en « Autre durée : 60 minutes ». Deux
-durées différentes ne se mettent jamais sur les mêmes heures : le formulaire propose alors la durée déjà en place, à
-vérifier puis à enregistrer.
+**Des durées différentes selon les heures** : chaque horaire habituel et chaque ajout de créneaux ponctuels ou
+prioritaires peut avoir sa propre durée (« Durée habituelle du professeur » ou « Autre durée »). Exemple : rendez-vous
+de 30 minutes en général, mais chaque mardi des créneaux de 15 minutes de 09:00 à 12:00, puis d'une heure de 14:00 à
+16:00 : deux horaires habituels le mardi, l'un en « Autre durée : 15 minutes », l'autre en « Autre durée : 60 minutes ». Des
+créneaux ponctuels ou prioritaires ne se mettent jamais sur des heures déjà ouvertes avec une autre durée, et deux
+horaires habituels non plus : le formulaire propose alors la durée déjà en place, à vérifier puis à enregistrer. Des
+horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires d'une autre durée sont, eux,
+enregistrés : un message le signale aussitôt, et la page Disponibilités aussi, sur la ligne des créneaux concernés,
+avec quoi faire (modifier ces créneaux, ou les horaires habituels de ce jour-là). Voir le guide du professeur, §8.
 
 Des créneaux ponctuels qui chevauchent ou touchent les horaires habituels du professeur (ou d'autres créneaux
 ponctuels du même jour, de même durée) suivent leur découpage : si leurs heures n'y tombent pas, le formulaire revient
@@ -268,7 +271,11 @@ C'est la situation la plus délicate, car elle touche des familles réelles. Ava
      choisir si vous préférez appeler les familles ou reporter vous-même ;
    - **« Fermer ET annuler… en prévenant les familles par e-mail »** : annulation groupée ; chaque famille reçoit un
      e-mail avec un lien pour choisir un autre créneau. **Irréversible.**
-5. **« Enregistrer la fermeture »**.
+
+   **Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
+   annuler… » annule aussitôt les rendez-vous et envoie les e-mails aux familles. Pour revenir en arrière avant de
+   choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien enregistrer »**. Si aucun rendez-vous
+   n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
 
 Si la liste a changé entre-temps (une famille a réservé ou annulé), le site vous le dit et n'enregistre rien tant que
 vous n'avez pas revu la liste à jour.

@@ -253,3 +253,38 @@ class SecurityPageTests(AdminTestCase):
         self.assertIn(f"Rendez-vous anonymisés{NBSP}: 2", page)
         self.assertIn(f"Entrées du journal de sécurité supprimées{NBSP}: 7", page)
         self.assertNotIn("security_events", page)
+
+
+class NomsRetenusDuJournalTests(AdminTestCase):
+    """Le journal nomme les choses comme les écrans : le champ de la page Intégration, et des créneaux prioritaires
+    (nom 1) ou ponctuels (nom 2) selon leur type."""
+
+    def security_page(self):
+        response = self.client.get(url("security"))
+        self.assertEqual(response.status_code, 200)
+        return html.unescape(response.content.decode())
+
+    def test_sites_autorises_meme_libelle_que_la_page_integration(self):
+        from administration.forms_admin import SiteSettingsForm
+        from administration.views_journal import FIELD_LABELS
+
+        form_label = str(SiteSettingsForm(subject="integration").fields["embed_allowed_origins"].label)
+        self.assertTrue(form_label.startswith(FIELD_LABELS["embed_allowed_origins"]), form_label)
+        response = self.client.post(url("embed"), {"embed_allowed_origins": "https://www.montlucon.example"})
+        self.assertEqual(response.status_code, 302)
+        page = self.security_page()
+        self.assertIn(f"Sites autorisés à afficher la réservation{NBSP}: aucun → https://www.montlucon.example", page)
+        self.assertNotIn("Sites autorisés à intégrer", page)
+
+    def test_numero_des_creneaux_selon_leur_type(self):
+        log = security.log_event
+        log("availability_open_added", None, user=self.admin, teacher=1, opening=2, priority=True)
+        log("availability_open_added", None, user=self.admin, teacher=1, opening=3, priority=False)
+        log("availability_open_updated", None, user=self.admin, teacher=1, opening=4, after={"priority": True})
+        log("availability_open_deleted", None, user=self.admin, teacher=1, opening=5)
+        page = self.security_page()
+        self.assertIn(f"Créneaux prioritaires n°{NBSP}: 2", page)
+        self.assertIn(f"Créneaux ponctuels n°{NBSP}: 3", page)
+        self.assertIn(f"Créneaux prioritaires n°{NBSP}: 4", page)
+        self.assertIn(f"Créneaux n°{NBSP}: 5", page)  # détail qui ne dit pas le type : rien de faux n'est écrit
+        self.assertNotIn(f"Créneaux ponctuels n°{NBSP}: 2", page)

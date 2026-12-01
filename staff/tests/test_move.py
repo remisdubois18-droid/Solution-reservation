@@ -49,6 +49,11 @@ class MovePageTests(MoveTestCase):
         self.assertContains(response, 'type="radio" name="creneau"')
         self.assertContains(response, "durée&nbsp;: 30\u00a0minutes")
         self.assertContains(response, "actuellement 60&nbsp;minutes")
+        # La phrase dit sans ambiguïté que c'est la durée du créneau choisi qui s'applique (et non « sa » durée).
+        self.assertContains(
+            response, "le rendez-vous prendra la durée du créneau choisi (il dure actuellement 60&nbsp;minutes)"
+        )
+        self.assertNotContains(response, "prend sa durée")
 
     def test_un_creneau_occupe_n_est_pas_propose(self):
         self.booking(self.alice, timeutils.aware(self.day, dt.time(16, 0)), minutes=60)

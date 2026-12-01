@@ -51,12 +51,13 @@ LDAP_LOGIN_FAILED_MESSAGE = (
 LDAP_PASSWORD_REFUSED_MESSAGE = (
     "L'annuaire de la collectivité a refusé ce mot de passe. Vérifiez le mot de passe de votre session. "
     "S'il a expiré, changez-le sur votre poste ; si votre compte est verrouillé, adressez-vous à la DSI. "
-    "Après plusieurs refus, l'accès par l'annuaire est suspendu un moment pour protéger votre compte."
+    "Après plusieurs refus, la connexion par l'annuaire est bloquée un moment pour protéger votre compte."
 )
-# {until} : « pour quelques secondes » ou « jusqu'à 14:35 » (voir ldap_suspended_message).
+# {until} : « pour quelques secondes » ou « jusqu'à 14:35 » (voir ldap_suspended_message). Mêmes mots que la fiche du
+# compte, côté administrateur : « Connexion par l'annuaire bloquée jusqu'à 14:35 », bouton « Débloquer ».
 LDAP_SUSPENDED_MESSAGE = (
-    "L'accès par l'annuaire est suspendu {until} après des mots de passe refusés. Cela évite de verrouiller "
-    "votre compte dans l'annuaire. Un administrateur peut lever la suspension."
+    "Votre connexion par l'annuaire est bloquée {until} après des mots de passe refusés. Cela évite de "
+    "verrouiller votre compte dans l'annuaire. Un administrateur peut la débloquer."
 )
 LDAP_UNAVAILABLE_MESSAGE = (
     "L'annuaire de la collectivité ne répond pas pour le moment. Réessayez dans quelques minutes ; "

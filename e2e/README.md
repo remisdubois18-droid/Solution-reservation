@@ -171,6 +171,11 @@ Alt + Maj + R, « Rappeler dans » et « Ignorer » enregistrés sur le serveur 
 « Ouvrir », le son, l'affichage à 390 px, la page « Mes rappels » sans JavaScript, et l'audit axe-core. Compter un peu
 plus de deux minutes (attente du second rappel et d'un nouveau code de double authentification).
 
+Il peut tourner sur la même base, juste après `run.cjs` : le rendez-vous de son rappel commence 15 minutes après le
+lancement ; si un autre rendez-vous d'Alice occupe déjà ces heures (celui que `run.cjs` vient de réserver, par
+exemple), il l'annule d'abord, sans e-mail à la famille, et le dit au début du compte rendu (« Préparation :
+rendez-vous d'Alice annulés… »).
+
 ```bash
 E2E_BASE=http://127.0.0.1:8801 E2E_DB=resco_e2e node rappels.cjs   # E2E_CHROMIUM=/usr/bin/chromium : navigateur déjà installé
 ```

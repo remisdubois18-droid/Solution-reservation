@@ -113,6 +113,7 @@ from administration.views_journal import (  # noqa: F401 (ancien chemin d'import
     detail_value,
     event_label,
     format_value,
+    opening_label,
     security_log,
 )
 from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
@@ -273,7 +274,7 @@ def task_groups(request):
                     "et les heures.",
                 ),
                 Task(
-                    "Changer les horaires habituels d'un professeur",
+                    "Modifier les horaires habituels d'un professeur",
                     for_teacher("horaires-habituels"),
                     "Les créneaux qui reviennent chaque semaine.",
                 ),

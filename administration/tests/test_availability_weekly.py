@@ -290,6 +290,11 @@ class WeeklyEditTests(AvailabilityTestCase):
         self.assertContains(response, 'value="14:00"')
         self.assertContains(response, 'value="17:00"')
         self.assertContains(response, "Enregistrer les modifications")
+        # Un seul verbe pour les horaires habituels (« Modifier », comme le menu « Ajouter ou modifier »), et le
+        # même démonstratif que la suppression (« Supprimer ces horaires habituels ? »).
+        self.assertContains(response, "<h1>Modifier ces horaires habituels</h1>", html=True)
+        self.assertContains(response, "<title>Modifier ces horaires habituels")
+        self.assertNotContains(response, "Modifier des horaires habituels")
 
     def test_on_ne_deplace_pas_une_plage_chez_un_autre_professeur(self):
         self.client.post(
