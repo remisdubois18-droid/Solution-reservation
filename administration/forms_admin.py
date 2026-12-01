@@ -1200,7 +1200,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         ),
     )
     priority_replace_hours = forms.IntegerField(
-        label="Créneaux prioritaires : délai de remplacement proposé (heures)",
+        label="Créneaux prioritaires\u00a0: délai de remplacement proposé (heures)",
         min_value=1,
         max_value=720,
         required=False,
@@ -1407,18 +1407,18 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "https://www.exemple.fr:8443."
         ),
         "outlook_feed_enabled": (
-            "Chaque professeur peut obtenir une adresse secrète à ajouter dans Outlook (« Ajouter un "
-            "calendrier », « À partir d'Internet ») : Outlook y lit ses rendez-vous de lui-même, "
+            "Chaque professeur peut obtenir une adresse secrète à ajouter dans Outlook («\u00a0Ajouter un "
+            "calendrier\u00a0», «\u00a0À partir d'Internet\u00a0»)\u00a0: Outlook y lit ses rendez-vous de lui-même, "
             "environ toutes les heures. Décoché, toutes ces adresses cessent aussitôt de fonctionner (elles "
             "reprennent si vous cochez de nouveau la case)."
         ),
         "outlook_invitations_enabled": (
             "Une invitation est jointe à l'e-mail que le professeur reçoit pour un nouveau rendez-vous, un "
-            "déplacement ou une annulation : Outlook place le rendez-vous dans son agenda, le met à jour ou le "
+            "déplacement ou une annulation\u00a0: Outlook place le rendez-vous dans son agenda, le met à jour ou le "
             "retire. Seuls les professeurs qui reçoivent un e-mail à chaque événement sont concernés."
         ),
         "outlook_student_names": (
-            "Décoché, Outlook affiche seulement « Rendez-vous – instrument » et l'heure. Coché, il "
+            "Décoché, Outlook affiche seulement «\u00a0Rendez-vous – instrument\u00a0» et l'heure. Coché, il "
             "affiche aussi le prénom et le nom de l'élève. Jamais l'adresse e-mail ni le téléphone de la "
             "famille."
         ),

@@ -468,9 +468,9 @@ def weekly_groups(teacher, today, conflicts=None):
 def replace_rule_text(opening):
     """Règle de remplacement de créneaux prioritaires, en français (liste, confirmation, journal lisible)."""
     if opening.replace_hours is None:
-        return "Pas de remplacement d'un élève qui a répondu « Non »."
+        return "Pas de remplacement d'un élève qui a répondu «\u00a0Non\u00a0»."
     return (
-        "Un élève prioritaire peut prendre la place d'un élève qui a répondu « Non » jusqu'à "
+        "Un élève prioritaire peut prendre la place d'un élève qui a répondu «\u00a0Non\u00a0» jusqu'à "
         f"{priority.hours_text(opening.replace_hours)} avant le rendez-vous."
     )
 

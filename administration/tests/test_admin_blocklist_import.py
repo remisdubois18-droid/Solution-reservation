@@ -68,9 +68,14 @@ class SameMinuteImportsTests(ImportTestCase):
         links = re.findall(r'href="([^"]+/import/[^"]+/retirer)"', page)
         self.assertEqual(len(links), 2)
         second = views_blocklist.choice_key("import", "Import du 03/11/2026 à 09h44, n°2 : e-mails temporaires")
-        confirm = text(self.client.get(url("blocklist_import_delete", key=second)))
+        response = self.client.get(url("blocklist_import_delete", key=second))
+        # Espaces insécables autour du motif et devant « ? » (le motif lui-même est gardé tel qu'il a été saisi).
+        self.assertIn(f"«{NBSP}Import du 03/11/2026 à 09h44, n°2 : e-mails temporaires{NBSP}»{NBSP}?",
+                      html.unescape(response.content.decode()))
+        confirm = text(response)
         self.assertIn("Débloquer l'entrée de l'import « Import du 03/11/2026 à 09h44, n°2 : e-mails temporaires » ?", confirm)
-        self.client.post(url("blocklist_import_delete", key=second))
+        response = self.client.post(url("blocklist_import_delete", key=second))
+        self.assertIn(f"Domaines débloqués{NBSP}: 1.", messages_of(response))
         self.assertEqual(self.blocked(), ["a.example", "b.example"])
 
     def test_un_troisieme_import_et_des_motifs_differents(self):
@@ -105,7 +110,7 @@ class SensitiveDomainsTests(ImportTestCase):
         response = self.upload("yopmail.com\nmontlucon.fr\nmailinator.com\n")
         self.assertEqual(self.blocked(), ["mailinator.com", "yopmail.com"])  # montlucon.fr n'est pas bloqué
         message = " ".join(messages_of(response))
-        self.assertIn("Domaines bloqués : 2.", message)
+        self.assertIn(f"Domaines bloqués{NBSP}: 2.", message)
         self.assertIn("Mis de côté, pas encore bloqués", message)
         page = text(self.client.get(url("blocklist")))
         self.assertIn("À vérifier : 1 domaine du fichier mis de côté", page)

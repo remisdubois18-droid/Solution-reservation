@@ -287,7 +287,7 @@
         target = link.href;
         if (typeof window.HTMLDialogElement !== 'function') {
           // Navigateur sans fenêtre native : la question du navigateur.
-          if (window.confirm('Vos modifications ne sont pas enregistrées. Quitter cette page sans enregistrer ?')) {
+          if (window.confirm('Vos modifications ne sont pas enregistrées. Quitter cette page sans enregistrer\u00a0?')) {
             leaving = true;
             window.location.href = target;
           }

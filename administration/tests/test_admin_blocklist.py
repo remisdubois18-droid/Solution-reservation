@@ -125,7 +125,7 @@ class FromOperationTests(AdminTestCase):
             [("address", "autre@spam.example"), ("address", "robot@spam.example"), ("address", "x@gmail.com"),
              ("domain", "spam.example")],
         )
-        self.assertIn("Adresses et domaines bloqués : 4.", messages_of(response))
+        self.assertIn("Adresses et domaines bloqués\u00a0: 4.", messages_of(response))
         self.assertEqual(self.events("admin_blocklist_added").count(), 4)
         # Déjà bloquées : seul le domaine grand public reste proposé.
         response = self.client.get(url("blocklist_from_operation", pk=self.operation.pk))
@@ -205,7 +205,7 @@ class ImportTests(AdminTestCase):
             {"added": 3, "source": "import", "skipped_invalid": 3, "skipped_public": 2, "skipped_existing": 2},
         )
         message = " ".join(messages_of(self.client.get(url("blocklist"))))
-        self.assertIn("Domaines bloqués : 3.", message)
+        self.assertIn("Domaines bloqués\u00a0: 3.", message)
         self.assertIn("2 messagerie(s) grand public ignorée(s)", message)
 
     def test_fichier_csv_et_encodage_windows(self):

@@ -488,7 +488,7 @@ def blocklist_import(request):
             # Une seule décision en attente à la fois : celle du nouvel import remplace la précédente, dont les
             # domaines restent autorisés (le message le dit). Sans domaine mis de côté, la précédente est gardée.
             request.session[HELD_SESSION_KEY] = {"reason": reason, "domains": sorted(sensitive.items())}
-        summary = f"Domaines bloqués : {len(domains)}."
+        summary = f"Domaines bloqués\u00a0: {len(domains)}."
         details = []
         if skipped["existing"]:
             details.append(f"{skipped['existing']} déjà présent(s)")
@@ -567,13 +567,13 @@ def blocklist_import_delete(request, key):
         if held and held["reason"] == batch["reason"]:
             request.session.pop(HELD_SESSION_KEY, None)  # domaines mis de côté de cet import : plus rien à décider
         log(request, "admin_blocklist_import_removed", removed=removed)
-        messages.success(request, f"Domaines débloqués : {removed}.")
+        messages.success(request, f"Domaines débloqués\u00a0: {removed}.")
         return redirect("administration:blocklist")
     single = batch["count"] == 1
     entries = "l'entrée" if single else f"les {batch['count']} entrées"
     return confirmation_page(
         request,
-        f"Débloquer {entries} de l'import «\u00a0{batch['reason']}\u00a0» ?",
+        f"Débloquer {entries} de l'import «\u00a0{batch['reason']}\u00a0»\u00a0?",
         ("Ce domaine pourra" if single else "Ces domaines pourront")
         + " de nouveau servir à réserver en ligne. Les autres adresses et domaines bloqués ne changent pas.",
         "Débloquer cet import",
@@ -649,7 +649,7 @@ def blocklist_from_operation(request, pk):
             for value in values:
                 if add_entry(request, kind, value, data["reason"], f"operation:{operation.pk}"):
                     created += 1
-        messages.success(request, f"Adresses et domaines bloqués : {created}.")
+        messages.success(request, f"Adresses et domaines bloqués\u00a0: {created}.")
         return redirect("administration:blocklist")
     if show and addresses:
         # Adresses de familles tirées des rendez-vous annulés : consultation (core/access_log.py).
