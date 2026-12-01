@@ -289,6 +289,25 @@ class ClashTests(GridCase):
         # Une ouverture en conflit de durée n'est pas signalée deux fois (découpage) ; l'autre, si.
         self.assertEqual([item.pk for item, _problem in availability.misaligned_openings(teacher, NOW)], [shifted.pk])
 
+    def test_ce_que_voient_les_familles_sur_les_heures_en_conflit(self):
+        # Créneaux prioritaires d'une heure, puis horaires habituels de 30 minutes sur les mêmes heures : à début égal,
+        # les horaires habituels l'emportent. Le conflit le dit (offered) et sait que des horaires habituels en sont.
+        teacher = make_teacher(duration=30, windows=())
+        exam = opening(teacher, TUESDAY, (14, 0), (16, 0), duration=60, priority_flag=True)
+        longer = opening(teacher, TUESDAY, (14, 0), (18, 0), duration=60)
+        weekly(teacher, TUESDAY, (14, 0), (17, 0))
+        conflicts = availability.duration_conflicts(teacher, NOW).openings
+        clash = conflicts[exam.pk]
+        self.assertTrue(clash.weekly)
+        self.assertEqual([(span.label, span.minutes) for span in clash.offered], [("de 14:00 à 16:00", 30)])
+        self.assertEqual(availability.offered_text(clash.offered), "des rendez-vous de 30 minutes")
+        self.assertEqual(
+            availability.offered_text(conflicts[longer.pk].offered),
+            "des rendez-vous de 30 minutes de 14:00 à 17:00, puis d'une heure de 17:00 à 18:00",
+        )
+        # Même calcul que les créneaux proposés.
+        self.assertEqual(self.summary(self.slots(teacher, TUESDAY))[-1], "17:00/60")
+
     def test_la_duree_habituelle_change_et_cree_un_conflit(self):
         teacher = make_teacher(duration=30, windows=())
         weekly(teacher, TUESDAY, (14, 0), (16, 0))  # durée habituelle

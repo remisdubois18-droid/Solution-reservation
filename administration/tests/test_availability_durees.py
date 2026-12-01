@@ -333,6 +333,86 @@ class PartOfASeriesTests(DurationsTestCase):
         )
 
 
+class WeeklyOverOpeningTests(DurationsTestCase):
+    """Horaires habituels ajoutés sur des créneaux prioritaires déjà enregistrés d'une autre durée : enregistrés et
+    signalés. Ce qui est montré est juste : le message nomme des « créneaux prioritaires », la ligne de la page dit ce
+    que voient vraiment les familles (à début égal, les horaires habituels l'emportent) et donne les deux issues."""
+
+    def setUp(self):
+        super().setUp()
+        WeeklyAvailability.objects.filter(teacher=self.teacher).delete()
+        self.exam = AvailabilityException.objects.create(
+            teacher=self.teacher, kind=Kind.OPEN, starts_at=paris(TUESDAY, 14), ends_at=paris(TUESDAY, 16),
+            duration=60, priority=True, priority_reason="élèves qui préparent un examen",
+        )
+
+    def priority_section(self, response):
+        html = response.content.decode()
+        return html.split('id="creneaux-prioritaires"')[1].split('id="fermetures"')[0]
+
+    def test_message_apres_l_ajout_des_horaires_habituels(self):
+        data = weekly_data(start_time="14:00", end_time="17:00", duration_choice="habituelle")
+        response = self.client.post(url("weekly_add", self.teacher.pk), data)
+        self.assertEqual(response.status_code, 302)
+        warnings = " ".join(messages_with_level(response, "warning"))
+        self.assertIn(
+            "Attention : les créneaux prioritaires du mardi 8 décembre 2026, de 14:00 à 16:00, chevauchent maintenant "
+            "des heures d'une autre durée.",
+            warnings,
+        )
+        self.assertNotIn("créneaux ponctuels", warnings)
+
+    def test_la_ligne_dit_ce_que_voient_les_familles_et_quoi_faire(self):
+        WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(14, 0), end_time=dt.time(17, 0)
+        )
+        # Ce que voient vraiment les familles : des rendez-vous de 30 minutes (les horaires habituels l'emportent).
+        self.assertEqual(self.tuesday_slots()[:2], ["14:00/30", "14:30/30"])
+        response = self.client.get(main_url(self.teacher))
+        section = self.priority_section(response)
+        text = " ".join(re.sub(r"<[^>]+>", " ", section).replace(" ", " ").replace("&#x27;", "'").split())
+        self.assertIn(
+            "Ce jour-là, les rendez-vous de 14:00 à 17:00 durent 30 minutes. Ces créneaux-ci durent 1 heure sur les "
+            "mêmes heures. Sur ces heures, les familles voient des rendez-vous de 30 minutes. Modifiez ces créneaux "
+            "pour qu'ils durent 30 minutes, ou pour qu'ils ne chevauchent plus ces heures. Pour proposer des "
+            "rendez-vous d'une heure sur ces heures, modifiez plutôt les horaires habituels du mardi pour qu'ils ne "
+            "les chevauchent plus. Horaires habituels du mardi",
+            text,
+        )
+        self.assertNotIn("commencent les premiers", text)
+        self.assertIn('<a href="#horaires-mardi">Horaires habituels du mardi</a>', section)
+        self.assertIn('id="horaires-mardi"', response.content.decode())
+
+    def test_des_creneaux_qui_commencent_avant_l_emportent(self):
+        AvailabilityException.objects.filter(pk=self.exam.pk).update(
+            starts_at=paris(TUESDAY, 13), ends_at=paris(TUESDAY, 15), duration=15
+        )
+        WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(14, 0), end_time=dt.time(17, 0)
+        )
+        self.assertEqual(
+            self.tuesday_slots(),
+            [f"{hour}/15" for hour in ("13:00", "13:15", "13:30", "13:45", "14:00", "14:15", "14:30", "14:45")]
+            + ["15:00/30", "15:30/30", "16:00/30", "16:30/30"],
+        )
+        text = page_text(self.client.get(main_url(self.teacher)))
+        self.assertIn(
+            "Sur ces heures, les familles voient ces créneaux-ci (rendez-vous de 15 minutes) : les autres heures n'y "
+            "sont pas proposées.",
+            text,
+        )
+        self.assertIn("Pour garder des rendez-vous de 15 minutes sur ces heures, modifiez plutôt les horaires", text)
+
+    def test_creneaux_ponctuels_entre_eux_pas_de_lien_vers_les_horaires(self):
+        AvailabilityException.objects.create(
+            teacher=self.teacher, kind=Kind.OPEN, starts_at=paris(TUESDAY, 15), ends_at=paris(TUESDAY, 17),
+            duration=30,
+        )
+        response = self.client.get(main_url(self.teacher))
+        self.assertNotIn('href="#horaires-mardi"', response.content.decode())
+        self.assertNotIn("modifiez plutôt les horaires habituels", page_text(response))
+
+
 class PageTests(DurationsTestCase):
     def test_rangee_de_boutons_et_sections(self):
         response = self.client.get(main_url(self.teacher))
@@ -390,6 +470,27 @@ class PageTests(DurationsTestCase):
         self.assertIn("Modifiez ces créneaux pour qu'ils durent 30 minutes", text)
         self.assertIn("3 périodes chevauchent des heures d'une autre durée.", text)
         self.assertTrue(rule.pk and other.pk and item.pk)
+        # Chaque ligne nomme les horaires que voient les familles sur les heures communes.
+        self.assertIn(
+            "Ces horaires chevauchent ceux de 16:00 à 18:00 (1 heure), avec une autre durée : sur les heures communes, "
+            "ce sont ces horaires-ci qui sont proposés aux familles.", text,
+        )
+        self.assertIn(
+            "Ces horaires chevauchent ceux de 14:00 à 17:00 (30 minutes), avec une autre durée : sur les heures "
+            "communes, ce sont ceux de 14:00 à 17:00 qui sont proposés aux familles.", text,
+        )
+        self.assertNotIn("commencent les premiers", text)
+
+    def test_horaires_habituels_qui_commencent_a_la_meme_heure(self):
+        # Données anciennes : deux horaires du mardi qui commencent tous deux à 14:00, avec des durées différentes.
+        # « Ceux qui commencent les premiers » ne disait rien : la ligne nomme ceux que voient les familles.
+        WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(14, 0), end_time=dt.time(16, 0), duration=60
+        )
+        self.assertEqual(self.tuesday_slots()[:2], ["14:00/30", "14:30/30"])
+        text = page_text(self.client.get(main_url(self.teacher)))
+        self.assertIn("ce sont ces horaires-ci qui sont proposés aux familles", text)
+        self.assertIn("ce sont ceux de 14:00 à 17:00 qui sont proposés aux familles", text)
 
     def test_changer_la_duree_habituelle_qui_cree_un_conflit_est_signale(self):
         AvailabilityException.objects.create(

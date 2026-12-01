@@ -130,17 +130,36 @@ def clash_sentence(clash, day_text=""):
 
 def clash_warning(clash):
     """Avertissement d'une ouverture déjà enregistrée qui chevauche des heures d'une autre durée (liste de la page
-    « Disponibilités ») : ce qui se passe, et quoi faire."""
-    text = (
-        f"{clash_sentence(clash)} Ces créneaux-ci durent {availability.duration_text(clash.minutes)} sur les mêmes "
-        f"heures{NBSP}: sur ces heures, seuls les créneaux qui commencent les premiers sont proposés aux familles."
-    )
-    if clash.proposed_minutes:
-        return (
-            f"{text} Modifiez ces créneaux pour qu'ils durent {availability.duration_text(clash.proposed_minutes)}, "
-            "ou pour qu'ils ne chevauchent plus ces heures."
+    « Disponibilités ») : ce que voient vraiment les familles sur ses heures (clash.offered : à début égal, par
+    exemple, les horaires habituels l'emportent), et les deux issues : modifier ces créneaux, ou, quand des horaires
+    habituels sont en cause, modifier plutôt ceux-ci pour garder la durée de ces créneaux."""
+    minutes = clash.minutes
+    text = f"{clash_sentence(clash)} Ces créneaux-ci durent {availability.duration_text(minutes)} sur les mêmes heures."
+    own = bool(clash.offered) and all(span.minutes == minutes for span in clash.offered)
+    if own:
+        text += (
+            f" Sur ces heures, les familles voient ces créneaux-ci (rendez-vous {availability.of_duration(minutes)})"
+            f"{NBSP}: les autres heures n'y sont pas proposées."
         )
-    return f"{text} Modifiez leurs heures pour qu'ils ne chevauchent plus ces heures."
+    elif clash.offered:
+        text += f" Sur ces heures, les familles voient {availability.offered_text(clash.offered)}."
+    if clash.proposed_minutes:
+        text += (
+            f" Modifiez ces créneaux pour qu'ils durent {availability.duration_text(clash.proposed_minutes)}, ou pour "
+            "qu'ils ne chevauchent plus ces heures."
+        )
+    else:
+        text += (
+            " Modifiez leurs heures pour qu'ils ne couvrent qu'une seule de ces durées, ou qu'ils ne les chevauchent "
+            "plus."
+        )
+    if clash.weekly:
+        weekday = timeutils.WEEKDAY_NAMES[clash.day.weekday()].lower()
+        text += (
+            f" Pour {'garder' if own else 'proposer'} des rendez-vous {availability.of_duration(minutes)} sur ces "
+            f"heures, modifiez plutôt les horaires habituels du {weekday} pour qu'ils ne les chevauchent plus."
+        )
+    return text
 
 
 # Durée d'un rendez-vous d'un horaire habituel ou de créneaux ponctuels (version 0.7.0-rc2).

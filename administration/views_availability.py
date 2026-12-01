@@ -369,6 +369,9 @@ class ExceptionRow:
     priority_text: str = ""
     replace_text: str = ""
     duration_text: str = ""  # « Rendez-vous de 15 minutes » (créneaux ponctuels ou prioritaires)
+    # Conflit de durée avec des horaires habituels : lien vers ceux du jour (« #horaires-mardi ») et son texte.
+    weekly_anchor: str = ""
+    weekly_link_text: str = ""
 
 
 @dataclass
@@ -418,17 +421,23 @@ def weekly_conflict_text(rule, clashes, teacher):
     if not clashes:
         return ""
     others = []
+    winners = []
     for clash in clashes:
         other = clash.cut if clash.kept.pk == rule.pk else clash.kept
-        others.append(
+        label = (
             f"ceux de {other.start_time:%H:%M} à {other.end_time:%H:%M} "
             f"({availability.duration_text(other.slot_minutes(teacher))})"
         )
+        others.append(label)
+        # Celui qui garde ses heures (WeeklyClash.kept, même règle que les créneaux proposés) : nommé, car « ceux qui
+        # commencent les premiers » ne dit rien quand les deux commencent à la même heure.
+        winners.append("ces horaires-ci" if clash.kept.pk == rule.pk else label.split(" (")[0])
     joined = others[0] if len(others) == 1 else f"{', '.join(others[:-1])} et {others[-1]}"
+    winners = list(dict.fromkeys(winners))
+    shown = winners[0] if len(winners) == 1 else f"{', '.join(winners[:-1])} et {winners[-1]}"
     return (
-        f"Ces horaires chevauchent {joined}, avec une autre durée{NBSP}: sur les heures communes, seuls ceux qui "
-        "commencent les premiers sont proposés aux familles. Modifiez les uns ou les autres pour qu'ils ne se "
-        "chevauchent plus."
+        f"Ces horaires chevauchent {joined}, avec une autre durée{NBSP}: sur les heures communes, ce sont {shown} qui "
+        "sont proposés aux familles. Modifiez les uns ou les autres pour qu'ils ne se chevauchent plus."
     )
 
 
@@ -489,8 +498,13 @@ def opening_rows(teacher, now, conflicts=None):
     rows = []
     for item in openings.order_by("starts_at"):
         minutes = item.slot_minutes(teacher)
+        weekly_anchor = weekly_link_text = ""
         if item.pk in conflicts.openings:
-            warning = clash_warning(conflicts.openings[item.pk])
+            clash = conflicts.openings[item.pk]
+            warning = clash_warning(clash)
+            if clash.weekly:
+                weekday = timeutils.WEEKDAY_NAMES[clash.day.weekday()].lower()
+                weekly_anchor, weekly_link_text = f"#horaires-{weekday}", f"Horaires habituels du {weekday}"
         elif item.pk in shifted:
             warning = grid_warning(shifted[item.pk])
         else:
@@ -508,6 +522,8 @@ def opening_rows(teacher, now, conflicts=None):
                 else "",
                 replace_text=replace_rule_text(item) if item.priority else "",
                 duration_text=duration_line(minutes, item.duration is not None),
+                weekly_anchor=weekly_anchor,
+                weekly_link_text=weekly_link_text,
             )
         )
     return rows
@@ -741,6 +757,17 @@ def _periods_text(items):
     return periods
 
 
+def openings_noun(items):
+    """« créneaux prioritaires », « créneaux ponctuels », ou « créneaux ponctuels ou prioritaires » (noms retenus :
+    des créneaux prioritaires ne s'appellent jamais « créneaux ponctuels »)."""
+    kinds = {bool(item.priority) for item in items}
+    if kinds == {True}:
+        return "créneaux prioritaires"
+    if kinds == {False}:
+        return "créneaux ponctuels"
+    return "créneaux ponctuels ou prioritaires"
+
+
 def warn_shifted_openings(request, teacher, before, now):
     """Après un changement d'horaires habituels ou de durée : avertit si des créneaux ponctuels à venir ne tombent PLUS
     sur le découpage de leur journée, ou chevauchent maintenant des heures d'une autre durée (ceux de `before` étaient
@@ -757,14 +784,15 @@ def warn_shifted_openings(request, teacher, before, now):
         if len(items) == 1:
             messages.warning(
                 request,
-                f"Attention : les créneaux ponctuels du {period_in_sentence(items[0].starts_at, items[0].ends_at)}"
-                ", chevauchent maintenant des heures d'une autre durée. Ils sont signalés dans la liste ci-dessous, "
+                f"Attention : les {openings_noun(items)} du "
+                f"{period_in_sentence(items[0].starts_at, items[0].ends_at)}, chevauchent maintenant des heures d'une "
+                "autre durée. Ils sont signalés dans la liste ci-dessous, "
                 "avec quoi faire : modifiez-les.",
             )
         elif items:
             messages.warning(
                 request,
-                f"Attention : {len(items)} dates de créneaux ponctuels chevauchent maintenant des heures "
+                f"Attention : {len(items)} dates de {openings_noun(items)} chevauchent maintenant des heures "
                 f"d'une autre durée ({_periods_text(items)}). Elles sont signalées dans la liste ci-dessous, avec "
                 "quoi faire : modifiez-les.",
             )
@@ -774,14 +802,14 @@ def warn_shifted_openings(request, teacher, before, now):
         item = found[0]
         messages.warning(
             request,
-            f"Attention : les créneaux ponctuels du {period_in_sentence(item.starts_at, item.ends_at)}, ne "
+            f"Attention : les {openings_noun(found)} du {period_in_sentence(item.starts_at, item.ends_at)}, ne "
             "tombent plus sur le découpage des rendez-vous de ce jour-là. Ils sont signalés dans la liste ci-dessous, "
             "avec des heures proposées : modifiez-les.",
         )
         return
     messages.warning(
         request,
-        f"Attention : {len(found)} dates de créneaux ponctuels ne tombent plus sur le découpage des "
+        f"Attention : {len(found)} dates de {openings_noun(found)} ne tombent plus sur le découpage des "
         f"rendez-vous de leur journée ({_periods_text(found)}). Elles sont signalées dans la liste ci-dessous, avec "
         "des heures proposées : modifiez-les.",
     )

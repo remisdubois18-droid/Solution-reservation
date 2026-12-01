@@ -585,6 +585,28 @@ def _weekly_rules_of(teacher, day):
     ]
 
 
+def _opening_conflicts(teacher, day, openings, now):
+    """{identifiant : availability.DurationClash} des créneaux ponctuels ou prioritaires `openings` (pas encore
+    terminés) qui chevauchent des heures d'une autre durée, avec ce que voient les familles. Deux requêtes, aucune
+    sans créneaux à vérifier."""
+    current = [item for item in openings if _utc(item.ends_at) > _utc(now)]
+    if not current:
+        return {}
+    day_start, day_end = timeutils.day_bounds(day)
+    rules = list(WeeklyAvailability.objects.filter(teacher=teacher))
+    known = list(
+        AvailabilityException.objects.filter(
+            teacher=teacher, kind=Kind.OPEN, starts_at__lt=day_end, ends_at__gt=day_start
+        )
+    )
+    found = {}
+    for item in current:
+        clash = availability.opening_conflict(teacher, item, rules=rules, openings=known)
+        if clash is not None:
+            found[item.pk] = clash
+    return found
+
+
 def _period(start, end):
     """Période en français, au milieu d'une phrase (heure de Paris), écrite jour par jour, sans « 00:00 » :
     « de 14:00 à 14:30 », « de 09:30 à la fin de la journée », « du début de la journée à 09:00 », « toute la journée
@@ -869,12 +891,29 @@ def _states(result, teacher, day, moment, found, agenda_url, now):
         reason = f" Motif{NBSP}: {closure.reason}." if closure.reason else ""
         text = f"Fermé{NBSP}: {_period(closure.starts_at, closure.ends_at)}. Aucun créneau n'est proposé aux familles."
         states.append(StateLine("closure", text + reason))
+    conflicts = _opening_conflicts(teacher, day, found.openings, now)
     for opening in found.openings:
         # Chaque plage dit la durée de ses rendez-vous (durées différentes selon les heures).
         kind = "Créneaux prioritaires" if opening.priority else "Créneaux ponctuels"
         reason = f" ({opening.reason})" if opening.reason else ""
         minutes = availability.of_duration(opening.duration or teacher.default_duration)
         text = f"{kind} {_period(opening.starts_at, opening.ends_at)}{reason}, rendez-vous {minutes}."
+        clash = conflicts.get(opening.pk)
+        if clash is not None:
+            # Des heures d'une autre durée chevauchent ces créneaux : la durée prévue n'est pas forcément celle que
+            # voient les familles (à début égal, les horaires habituels l'emportent). La fenêtre le dit.
+            offered = clash.offered
+            if offered and all(span.minutes == clash.minutes for span in offered):
+                text = (
+                    f"{text} D'autres heures de ce jour-là, d'une autre durée, les chevauchent et ne sont pas "
+                    f"proposées sur ces heures{NBSP}: corrigez-le sur la page Disponibilités."
+                )
+            else:
+                text = (
+                    f"{text[:-1]} prévus, mais d'autres heures de ce jour-là ont une autre durée{NBSP}: les familles "
+                    f"voient {availability.offered_text(offered)} sur ces heures. Corrigez-le sur la page "
+                    "Disponibilités."
+                )
         states.append(StateLine("opening", text))
     for rule in found.rules:
         minutes = availability.of_duration(rule.duration or teacher.default_duration)

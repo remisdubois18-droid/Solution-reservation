@@ -104,3 +104,35 @@ class AgentDurationTests(ActionTestCase):
         ]
         query = parse_qs(urlsplit(urls[0]).query)
         self.assertEqual((query["debut"], query["fin"]), (["15:00"], ["16:00"]))
+
+    def states(self, hour):
+        response = self.client.get(
+            reverse("staff:agenda_actions"), {"prof": self.alice.pk, "jour": self.day.isoformat(), "heure": hour}
+        )
+        return [state.text.replace("\u00a0", " ") for state in response.context["content"].states]
+
+    def test_fenetre_des_actions_creneaux_prioritaires_sur_des_horaires_d_une_autre_duree(self):
+        # Créneaux prioritaires d'une heure, puis horaires habituels de 30 minutes ajoutés sur les mêmes heures (même
+        # début : les horaires habituels l'emportent). La fenêtre dit la durée vraiment proposée aux familles.
+        WeeklyAvailability.objects.filter(teacher=self.alice, weekday=1).delete()
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="open", starts_at=self.at(14), ends_at=self.at(16), duration=60, priority=True,
+            priority_reason="élèves qui préparent un examen",
+        )
+        WeeklyAvailability.objects.create(
+            teacher=self.alice, weekday=1, start_time=dt.time(14), end_time=dt.time(17)
+        )
+        texts = self.states("14:30")
+        self.assertIn(
+            "Créneaux prioritaires de 14:00 à 16:00, rendez-vous d'une heure prévus, mais d'autres heures de ce jour-là "
+            "ont une autre durée : les familles voient des rendez-vous de 30 minutes sur ces heures. Corrigez-le sur la "
+            "page Disponibilités.",
+            texts,
+        )
+        self.assertTrue(any(text.startswith("Créneau prioritaire libre, de 14:30 à 15:00") for text in texts))
+
+    def test_fenetre_des_actions_sans_conflit_de_duree(self):
+        AvailabilityException.objects.create(
+            teacher=self.alice, kind="open", starts_at=self.at(16), ends_at=self.at(18), duration=60
+        )
+        self.assertIn("Créneaux ponctuels de 16:00 à 18:00, rendez-vous d'une heure.", self.states("16:30"))
