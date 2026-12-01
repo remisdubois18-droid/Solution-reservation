@@ -199,7 +199,7 @@ class OpeningSeriesGridTests(GridTestCase):
         self.assertText(
             response,
             "Les rendez-vous de ce jour-là sont découpés toutes les 30 minutes à partir de 14:00. Ce découpage n'est "
-            "pas le même toutes les semaines : répétez l'ouverture sur moins de semaines, ou ajoutez les autres "
+            "pas le même toutes les semaines : répétez ces créneaux sur moins de semaines, ou ajoutez les autres "
             "dates une par une.",
         )
         self.assertFalse(self.openings().exists())
@@ -232,7 +232,7 @@ class OpeningSeriesGridTests(GridTestCase):
         self.assertText(
             response,
             "Ce découpage n'est pas le même toutes les semaines : modifiez ces dates une par une, avec « Seulement "
-            "cette ouverture ».",
+            "cette date ».",
         )
         self.assertEqual([timeutils.format_time(item.starts_at) for item in self.openings()], ["17:00"] * 3)
 
@@ -268,8 +268,8 @@ class ScheduleChangeWarningTests(GridTestCase):
         response = self.client.get(main_url(self.teacher))
         self.assertText(
             response,
-            "Les rendez-vous de ce jour-là sont découpés toutes les 30 minutes à partir de 14:00. Modifiez cette "
-            "ouverture pour qu'elle commence et finisse sur ce découpage : nous proposons 14:30 – 15:00.",
+            "Les rendez-vous de ce jour-là sont découpés toutes les 30 minutes à partir de 14:00. Modifiez ces "
+            "créneaux pour qu'ils commencent et finissent sur ce découpage : nous proposons 14:30 – 15:00.",
         )
 
     def test_horaire_habituel_modifie(self):
@@ -279,13 +279,13 @@ class ScheduleChangeWarningTests(GridTestCase):
         response = self.client.post(url("weekly_edit", rule.pk), data)
         self.assertEqual(response.status_code, 302)
         self.assertIn(
-            "Attention : l'ouverture du mardi 8 décembre 2026, de 17:00 à 18:00, ne tombe plus sur le découpage des "
-            "rendez-vous de ce jour-là. Elle est signalée dans la liste ci-dessous, avec des heures proposées : "
-            "modifiez-la.",
+            "Attention : les créneaux ponctuels du mardi 8 décembre 2026, de 17:00 à 18:00, ne tombent plus sur le "
+            "découpage des rendez-vous de ce jour-là. Ils sont signalés dans la liste ci-dessous, avec des heures "
+            "proposées : modifiez-les.",
             messages_with_level(response, "warning"),
         )
         page = self.client.get(main_url(self.teacher))
-        self.assertText(page, "à partir de 14:15. Modifiez cette ouverture")
+        self.assertText(page, "à partir de 14:15. Modifiez ces créneaux")
         self.assertText(page, "nous proposons 17:15 – 17:45.")
 
     def test_rien_si_l_ouverture_etait_deja_decalee_ou_reste_alignee(self):
@@ -302,9 +302,9 @@ class ScheduleChangeWarningTests(GridTestCase):
         data = {"weekday": "2", "start_time": "09:00", "end_time": "10:30", "valid_from": "", "valid_until": ""}
         response = self.client.post(url("weekly_add", self.teacher.pk), data)
         self.assertIn(
-            "Attention : 2 ouvertures ponctuelles ne tombent plus sur le découpage des rendez-vous de leur journée "
-            "(mercredi 9 décembre 2026, de 10:15 à 11:15 ; mercredi 16 décembre 2026, de 10:15 à 11:15). Elles sont "
-            "signalées dans la liste ci-dessous, avec des heures proposées : modifiez-les.",
+            "Attention : 2 dates de créneaux ponctuels ne tombent plus sur le découpage des rendez-vous de leur "
+            "journée (mercredi 9 décembre 2026, de 10:15 à 11:15 ; mercredi 16 décembre 2026, de 10:15 à 11:15). "
+            "Elles sont signalées dans la liste ci-dessous, avec des heures proposées : modifiez-les.",
             messages_with_level(response, "warning"),
         )
         self.client.get(main_url(self.teacher))  # messages affichés (et donc consommés)
@@ -317,4 +317,7 @@ class ScheduleChangeWarningTests(GridTestCase):
         response = self.client.post(url("duration", self.teacher.pk), {"default_duration": "45"})
         self.assertEqual(response.status_code, 302)
         warnings = " ".join(messages_with_level(response, "warning"))
-        self.assertIn("l'ouverture du mardi 8 décembre 2026, de 17:00 à 18:00, ne tombe plus sur le découpage", warnings)
+        self.assertIn(
+            "les créneaux ponctuels du mardi 8 décembre 2026, de 17:00 à 18:00, ne tombent plus sur le découpage",
+            warnings,
+        )

@@ -360,7 +360,7 @@ class ReopenOutcomeTests(Base):
         self.closure(self.at(8), self.at(19))
         page = flat_text(self.client.get(url))
         self.assertIn("Une autre fermeture couvre aussi toute cette période", page)
-        self.assertIn("tant qu'elle n'est pas supprimée aussi", page)
+        self.assertIn("tant qu'elle n'est pas rouverte aussi", page)
 
 
 def flat_text(response):

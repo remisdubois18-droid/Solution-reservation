@@ -393,7 +393,6 @@ def availability(request, teacher_id):
         selected_day=selected_day,
         slots=shown["free"] + shown["replaceable"],
         shown=shown,
-        duration=teacher.default_duration,
         previous_url=previous_url,
         next_url=next_url,
         current_week_url=url_for(request, "availability", teacher_id=teacher.pk),

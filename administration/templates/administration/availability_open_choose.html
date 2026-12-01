@@ -1,5 +1,5 @@
 {% extends "administration/availability_base.html" %}
-{% comment %}Choix du professeur avant d'ajouter une ouverture depuis l'agenda en vue « Tous les professeurs ». Formulaire GET : rien n'est modifié ici.{% endcomment %}
+{% comment %}« Pour quel professeur ? » : choix du professeur avant d'ajouter ou de modifier ses disponibilités (agenda en vue « Tous les professeurs », administration). Formulaire GET : rien n'est modifié ici ; `params` renvoie la cible, le jour et le retour à l'agenda (views_availability.open_add_choose).{% endcomment %}
 {% block availability_content %}
   <a class="back-link" href="{{ back_url }}">{% icon "left" %} {% if next_url %}Retour à l'agenda{% else %}Retour aux disponibilités{% endif %}</a>
   <section class="panel panel-padded form-panel" aria-labelledby="choose-title">

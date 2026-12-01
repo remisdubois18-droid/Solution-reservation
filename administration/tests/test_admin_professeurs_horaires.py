@@ -185,7 +185,7 @@ class TeacherWithoutScheduleTests(AdminTestCase):
         availability = f"{reverse('administration:availability')}?prof={self.teacher.pk}"
         page = text(self.client.get(availability))
         self.assertNotIn("Aucun horaire n'est défini", page)
-        self.assertIn("Proposer Alice Martin aux familles", page)
+        self.assertIn("Remettre Alice Martin dans la réservation", page)
         self.assertIn(f'<input type="hidden" name="next" value="{availability}">', page)
         self.assertIn('<input type="hidden" name="active" value="1">', page)
         response = self.client.post(url("teacher_toggle", pk=self.teacher.pk), {"next": availability, "active": "1"})
@@ -221,8 +221,8 @@ class TeacherWithoutScheduleTests(AdminTestCase):
 
         login(self.client, professor)
         page = text(self.client.get(reverse("administration:availability")))
-        self.assertNotIn("Proposer Alice Martin aux familles", page)
-        self.assertIn("demandez à un administrateur de le proposer aux familles", page)
+        self.assertNotIn("Remettre Alice Martin dans la réservation", page)
+        self.assertIn("demandez à un administrateur de le remettre dans la réservation", page)
 
     def test_accueil_compte_les_professeurs_sans_horaire(self):
         page = text(self.client.get(url("home")))

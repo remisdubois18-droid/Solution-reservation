@@ -176,6 +176,101 @@
   margin-top:16px;
 }
 
+/* --- Rangée de boutons « Ajouter » et sommaire de la page ------------------------------ */
+.availability-page main .availability-actions ul {
+  list-style:none;
+  margin:12px 0 0;
+  padding:0;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:10px;
+}
+.availability-page main .availability-actions li {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.availability-page main .availability-actions .button {
+  justify-content:center;
+  gap:6px;
+}
+.availability-page main .action-help {
+  font-size:.8125rem;
+  color:var(--muted);
+}
+.availability-page main .availability-toc ul {
+  list-style:none;
+  margin:14px 0 0;
+  padding:0;
+  display:flex;
+  flex-wrap:wrap;
+  gap:0 18px;
+}
+.availability-page main .availability-toc a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  font-size:.875rem;
+  text-decoration:underline;
+}
+
+/* --- Durée d'un rendez-vous : « 30 minutes · Changer » ---------------------------------- */
+.availability-page main .duration-line {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:0 10px;
+}
+.availability-page main .duration-line .duration-value {
+  margin:0;
+  font-size:1rem;
+}
+.availability-page main .duration-change {
+  flex:1 1 auto;
+}
+.availability-page main .duration-change[open] {
+  flex-basis:100%;
+}
+.availability-page main .duration-change > summary,
+.availability-page main .more-info > summary,
+.availability-page main .preview-details > summary {
+  cursor:pointer;
+  list-style:none;
+}
+.availability-page main .duration-change > summary::-webkit-details-marker,
+.availability-page main .more-info > summary::-webkit-details-marker,
+.availability-page main .preview-details > summary::-webkit-details-marker {
+  display:none;
+}
+.availability-page main .duration-change .duration-form {
+  display:flex;
+  align-items:flex-end;
+  gap:10px;
+  margin-top:8px;
+}
+.availability-page main .more-info {
+  margin:-8px 0 16px;
+}
+.availability-page main .more-info p {
+  font-size:.875rem;
+  line-height:1.6;
+  margin:4px 0 0;
+  max-width:640px;
+}
+.availability-page main .rule-description .rule-duration,
+.availability-page main .rule-title .rule-duration {
+  color:var(--ink);
+}
+.availability-page main .slot-length {
+  color:var(--muted);
+}
+.availability-page main .duration-fields {
+  padding:12px 14px 2px;
+  margin:0 0 16px;
+  border:1px solid var(--line);
+  border-radius:10px;
+}
+
 /* --- Blocs de la page principale ------------------------------------------------------ */
 .availability-page main .block-head {
   display:flex;

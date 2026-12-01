@@ -30,9 +30,15 @@ class MainPageTests(AvailabilityTestCase):
     def test_la_page_s_affiche_avec_ses_trois_blocs_et_l_apercu(self):
         response = self.client.get(main_url(self.teacher))
         self.assertEqual(response.status_code, 200)
-        titles = ("Horaires de la semaine", "Ouvertures ponctuelles", "Fermetures", "Créneaux libres des 4 prochaines semaines")
+        titles = (
+            "Durée d'un rendez-vous", "Horaires habituels", "Créneaux ponctuels", "Créneaux prioritaires", "Fermetures",
+            "Aperçu", "créneaux libres des 4 prochaines semaines",
+        )
         for title in titles:
             self.assertIn(title, page_text(response))
+        html = response.content.decode()
+        for anchor in ("duree", "horaires-habituels", "creneaux-ponctuels", "creneaux-prioritaires", "fermetures"):
+            self.assertIn(f'id="{anchor}"', html)
         self.assertEqual(response.context["teacher"], self.teacher)
 
     def test_le_menu_met_la_rubrique_en_evidence(self):
@@ -56,8 +62,8 @@ class MainPageTests(AvailabilityTestCase):
         self.teacher.active = False
         self.teacher.save()
         response = self.client.get(main_url(self.teacher))
-        self.assertIn("n'est pas proposé au public", page_text(response))
-        self.assertIn("Alice Martin (inactif)", page_text(response))
+        self.assertIn("est retiré de la réservation pour le moment", page_text(response))
+        self.assertIn("Alice Martin (retiré de la réservation)", page_text(response))
 
     def test_horaires_groupes_du_lundi_au_dimanche(self):
         response = self.client.get(main_url(self.teacher))
@@ -66,7 +72,7 @@ class MainPageTests(AvailabilityTestCase):
         self.assertEqual([g.name for g in groups], names)
         self.assertEqual([len(g.rows) for g in groups], [0, 1, 0, 0, 0, 0, 0])
         self.assertEqual(groups[1].rows[0].label, "14:00\u00a0–\u00a017:00")
-        self.assertIn("Aucune plage ce jour-là", page_text(response))
+        self.assertIn("Aucun horaire ce jour-là", page_text(response))
 
     def test_plusieurs_plages_le_meme_jour_sont_triees(self):
         WeeklyAvailability.objects.create(teacher=self.teacher, weekday=1, start_time=dt.time(9), end_time=dt.time(10))
@@ -77,7 +83,9 @@ class MainPageTests(AvailabilityTestCase):
     def test_les_horaires_d_un_collegue_ne_sont_pas_affiches(self):
         response = self.client.get(main_url(self.teacher))
         self.assertEqual([len(g.rows) for g in response.context["weekly_groups"]], [0, 1, 0, 0, 0, 0, 0])
-        weekly_block = page_text(response).split("Ouvertures ponctuelles")[0].split("Horaires de la semaine")[1]
+        html = response.content.decode()
+        weekly_block = html.split('id="horaires-habituels"')[1].split('id="creneaux-ponctuels"')[0]
+        self.assertIn("14:00", weekly_block)
         self.assertNotIn("10:00", weekly_block)
 
     def test_plage_terminee_ou_pas_encore_en_vigueur(self):
@@ -115,8 +123,8 @@ class MainPageTests(AvailabilityTestCase):
 
     def test_les_boutons_d_action_ont_un_nom_complet_pour_les_lecteurs_d_ecran(self):
         text = page_text(self.client.get(main_url(self.teacher)))
-        self.assertIn("Modifier l'horaire du mardi de 14:00 à 17:00", text)
-        self.assertIn("Supprimer l'horaire du mardi de 14:00 à 17:00", text)
+        self.assertIn("Modifier les horaires du mardi de 14:00 à 17:00", text)
+        self.assertIn("Supprimer les horaires du mardi de 14:00 à 17:00", text)
 
     def test_la_duree_est_affichee_et_modifiable(self):
         response = self.client.get(main_url(self.teacher))
@@ -144,7 +152,7 @@ class ListsTests(AvailabilityTestCase):
         text = page_text(self.client.get(main_url(self.teacher)))
         self.assertNotIn("Chez Bruno", text)
         self.assertNotIn("Absence de Bruno", text)
-        self.assertIn("Aucune ouverture ponctuelle à venir", text)
+        self.assertIn("Aucun créneau ponctuel à venir", text)
         self.assertIn("Aucune fermeture en cours ou à venir", text)
 
     def test_fermetures_en_cours_ou_a_venir_seulement(self):
@@ -322,7 +330,7 @@ class CalendarTests(AvailabilityTestCase):
         empty = make_teacher("Sans horaire", windows=())
         response = self.client.get(main_url(empty))
         self.assertEqual(sum(d.count for d in calendar_days(response)), 0)
-        self.assertIn("Aucune plage ce jour-là", page_text(response))
+        self.assertIn("Aucun horaire ce jour-là", page_text(response))
 
 
 class AccessibilityTests(AvailabilityTestCase):
@@ -420,7 +428,7 @@ class AccessibilityTests(AvailabilityTestCase):
             {"weekday": 4, "start_time": "09:00", "end_time": "10:00"},
             follow=True,
         )
-        self.assertTrue(any("Horaire ajouté" in text for text in shown_messages(response)))
+        self.assertTrue(any("Horaires habituels ajoutés" in text for text in shown_messages(response)))
         self.assertContains(response, 'class="toast success"')
         self.assertContains(response, 'role="status"')
 

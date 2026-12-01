@@ -69,20 +69,20 @@ def plural(count, singular, plural_form):
 
 
 def range_warning(total_minutes, duration):
-    """Avertissement (texte) si une plage ne se découpe pas exactement en rendez-vous, sinon « ».
+    """Avertissement (texte) si des heures ne se découpent pas exactement en rendez-vous, sinon « ».
 
-    Les créneaux sont des rendez-vous consécutifs de `duration` minutes à partir du début de la
-    plage : le reste de la division est perdu (jamais proposé aux familles).
+    Les créneaux sont des rendez-vous consécutifs de `duration` minutes à partir du début des
+    heures : le reste de la division est perdu (jamais proposé aux familles).
     """
     if total_minutes < duration:
         return (
-            f"Cette plage dure {format_minutes(total_minutes)}, soit moins qu'un rendez-vous "
+            f"Ces heures durent {format_minutes(total_minutes)}, soit moins qu'un rendez-vous "
             f"({duration}{NBSP}minutes){NBSP}: aucun créneau ne sera proposé."
         )
     lost = total_minutes % duration
     if lost:
         return (
-            f"Cette plage dure {format_minutes(total_minutes)}, ce qui n'est pas un multiple de la durée d'un "
+            f"Ces heures durent {format_minutes(total_minutes)}, ce qui n'est pas un multiple de la durée d'un "
             f"rendez-vous ({duration}{NBSP}minutes){NBSP}: les {plural(lost, 'dernière minute', 'dernières minutes')} "
             "ne seront jamais proposées."
         )
@@ -104,10 +104,133 @@ def grid_sentence(problem, day_text=""):
 def grid_warning(problem):
     """Avertissement d'une ouverture déjà enregistrée qui ne tombe pas sur le découpage de sa journée (liste de la
     page « Disponibilités »)."""
-    text = f"{grid_sentence(problem)} Modifiez cette ouverture pour qu'elle commence et finisse sur ce découpage"
+    text = f"{grid_sentence(problem)} Modifiez ces créneaux pour qu'ils commencent et finissent sur ce découpage"
     if problem.proposed_label:
         return f"{text}{NBSP}: nous proposons {problem.proposed_label}."
     return f"{text}."
+
+
+def clash_sentence(clash, day_text=""):
+    """« Ce jour-là, les rendez-vous de 14:00 à 16:00 durent 1 heure. » (heures déjà ouvertes avec une autre durée)
+
+    `clash` : core.services.availability.DurationClash. `day_text` (« mardi 15 décembre 2026 ») nomme le jour quand ce
+    n'est pas celui que l'agent a saisi (une autre date d'une ouverture répétée).
+    """
+    parts = [
+        f"{'les rendez-vous' if index == 0 else 'ceux'} {span.label} durent {availability.duration_text(span.minutes)}"
+        for index, span in enumerate(clash.spans)
+    ]
+    joined = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} et {parts[-1]}"
+    if day_text:
+        return f"Le {day_text}, {joined}."
+    return f"Ce jour-là, {joined}."
+
+
+def clash_warning(clash):
+    """Avertissement d'une ouverture déjà enregistrée qui chevauche des heures d'une autre durée (liste de la page
+    « Disponibilités ») : ce qui se passe, et quoi faire."""
+    text = (
+        f"{clash_sentence(clash)} Ces créneaux-ci durent {availability.duration_text(clash.minutes)} sur les mêmes "
+        f"heures{NBSP}: seule la plage qui commence la première est proposée aux familles sur ces heures."
+    )
+    if clash.proposed_minutes:
+        return (
+            f"{text} Modifiez ces créneaux pour qu'ils durent {availability.duration_text(clash.proposed_minutes)}, "
+            "ou pour qu'ils ne chevauchent plus ces heures."
+        )
+    return f"{text} Modifiez leurs heures pour qu'ils ne chevauchent plus ces heures."
+
+
+# Durée d'un rendez-vous d'un horaire habituel ou de créneaux ponctuels (version 0.7.0-rc2).
+DURATION_USUAL = "habituelle"
+DURATION_OTHER = "autre"
+
+
+class SlotDurationFieldsMixin:
+    """Choix « Durée habituelle du professeur (30 minutes) » ou « Autre durée » (champ en minutes), dans les formulaires
+    des horaires habituels et des créneaux ponctuels ou prioritaires. La durée habituelle reste réglée à UN endroit
+    (page Disponibilités, section « Durée d'un rendez-vous ») ; ici, on choisit seulement de la suivre ou non.
+
+    Vide (« Durée habituelle ») : la plage suit la durée du professeur, même si elle change plus tard.
+    """
+
+    def add_duration_fields(self, teacher):
+        usual = availability.duration_text(teacher.default_duration)
+        self.fields["duration_choice"] = forms.ChoiceField(
+            label="Durée d'un rendez-vous",
+            choices=[
+                (DURATION_USUAL, f"Durée habituelle du professeur ({usual})"),
+                (DURATION_OTHER, "Autre durée"),
+            ],
+            initial=DURATION_USUAL,
+            # Absent (formulaire d'une version précédente, envoi sans ce choix) : durée habituelle, comme avant.
+            required=False,
+            widget=ServerCheckedRadioSelect,
+            help_text="Chaque créneau proposé aux familles durera ce temps.",
+            error_messages={
+                "required": "Choisissez la durée d'un rendez-vous.",
+                "invalid_choice": "Choisissez la durée d'un rendez-vous dans la liste.",
+            },
+        )
+        self.fields["duration"] = forms.IntegerField(
+            label="Autre durée (minutes)",
+            required=False,
+            min_value=MIN_DURATION,
+            max_value=MAX_DURATION,
+            widget=ServerCheckedNumberInput(attrs={"min": MIN_DURATION, "max": MAX_DURATION, "inputmode": "numeric"}),
+            help_text=f"Entre {MIN_DURATION} et {MAX_DURATION} minutes, si vous choisissez «{NBSP}Autre durée{NBSP}».",
+            error_messages={
+                "invalid": f"Indiquez un nombre entier de minutes. Exemple{NBSP}: 15.",
+                "min_value": f"La durée doit être d'au moins {MIN_DURATION}{NBSP}minutes.",
+                "max_value": f"La durée ne peut pas dépasser {MAX_DURATION}{NBSP}minutes.",
+                "required": f"Indiquez la durée d'un rendez-vous, en minutes. Exemple{NBSP}: 15.",
+            },
+        )
+        # Comme les réglages d'un créneau prioritaire : le nombre de minutes n'est obligatoire qu'avec « Autre durée »
+        # (vérifié par le serveur, jamais par l'attribut required), sans la mention « facultatif » qui tromperait.
+        if self.is_bound:
+            self.fields["duration"].required = self.data.get(self.add_prefix("duration_choice")) == DURATION_OTHER
+        else:
+            self.fields["duration"].required = True
+
+    @staticmethod
+    def duration_initial(duration):
+        """Valeurs initiales des deux champs pour une durée enregistrée (None : durée habituelle)."""
+        if duration is None:
+            return {"duration_choice": DURATION_USUAL, "duration": None}
+        return {"duration_choice": DURATION_OTHER, "duration": duration}
+
+    def clean_duration_fields(self, cleaned):
+        if cleaned.get("duration_choice") != DURATION_OTHER:
+            # « Durée habituelle » : le nombre de minutes est ignoré, même mal écrit (comme les heures d'une fermeture
+            # « Journée entière »).
+            self._errors.pop("duration", None)
+            cleaned["duration"] = None
+            return
+        if cleaned.get("duration") is None:
+            if "duration" not in self.errors:
+                self.add_error("duration", f"Indiquez la durée d'un rendez-vous, en minutes. Exemple{NBSP}: 15.")
+
+    def chosen_duration(self):
+        """Durée à enregistrer : None pour la durée habituelle du professeur, sinon le nombre de minutes."""
+        if self.cleaned_data.get("duration_choice") == DURATION_OTHER:
+            return self.cleaned_data.get("duration")
+        return None
+
+    def slot_minutes(self):
+        """Durée réelle d'un rendez-vous de cette plage (celle du professeur si « Durée habituelle »)."""
+        return self.chosen_duration() or self.teacher.default_duration
+
+    def propose_duration(self, minutes):
+        """Réécrit les deux champs avec la durée `minutes` (formulaire réaffiché : l'agent vérifie puis enregistre)."""
+        data = self.data.copy()
+        if minutes == self.teacher.default_duration:
+            data[self.add_prefix("duration_choice")] = DURATION_USUAL
+            data[self.add_prefix("duration")] = ""
+        else:
+            data[self.add_prefix("duration_choice")] = DURATION_OTHER
+            data[self.add_prefix("duration")] = str(minutes)
+        self.data = data
 
 
 def _periods_overlap(from_a, until_a, from_b, until_b):
@@ -179,10 +302,11 @@ def check_not_too_far(form, field_name, day):
 # ---------------------------------------------------------------------------
 
 
-class WeeklyAvailabilityForm(AccessibleFormMixin, forms.ModelForm):
-    """Ajout ou modification d'une plage hebdomadaire d'un professeur.
+class WeeklyAvailabilityForm(SlotDurationFieldsMixin, AccessibleFormMixin, forms.ModelForm):
+    """Ajout ou modification d'horaires habituels d'un professeur (une plage qui revient chaque semaine).
 
-    Le professeur ne vient JAMAIS du formulaire : la vue le donne (après avoir vérifié les droits).
+    Le professeur ne vient JAMAIS du formulaire : la vue le donne (après avoir vérifié les droits). Durée d'un
+    rendez-vous : celle du professeur, ou une autre pour ces horaires seulement (SlotDurationFieldsMixin).
     """
 
     weekday = forms.TypedChoiceField(
@@ -195,12 +319,12 @@ class WeeklyAvailabilityForm(AccessibleFormMixin, forms.ModelForm):
         },
     )
     start_time = time_field("Heure de début")
-    end_time = time_field("Heure de fin", help_text="Une plage ne peut pas dépasser minuit.")
+    end_time = time_field("Heure de fin", help_text="Les horaires ne peuvent pas dépasser minuit.")
     valid_from = date_field(
-        "À partir du", required=False, help_text="Laissez vide pour une plage valable dès maintenant."
+        "À partir du", required=False, help_text="Laissez vide pour des horaires valables dès maintenant."
     )
     valid_until = date_field(
-        "Jusqu'au (inclus)", required=False, help_text="Laissez vide pour une plage sans date de fin."
+        "Jusqu'au (inclus)", required=False, help_text="Laissez vide pour des horaires sans date de fin."
     )
 
     class Meta:
@@ -212,9 +336,18 @@ class WeeklyAvailabilityForm(AccessibleFormMixin, forms.ModelForm):
         self.teacher = teacher
         # Le modèle exige un professeur : on le pose avant la validation, jamais depuis la saisie.
         self.instance.teacher = teacher
+        self.add_duration_fields(teacher)
+        if not self.is_bound and self.instance.pk:
+            self.initial.update(self.duration_initial(self.instance.duration))
+        self._link_fields()
+
+    def save(self, commit=True):
+        self.instance.duration = self.chosen_duration()
+        return super().save(commit=commit)
 
     def clean(self):
         cleaned = super().clean()
+        self.clean_duration_fields(cleaned)
         start, end = cleaned.get("start_time"), cleaned.get("end_time")
         valid_from, valid_until = cleaned.get("valid_from"), cleaned.get("valid_until")
         weekday = cleaned.get("weekday")
@@ -224,7 +357,7 @@ class WeeklyAvailabilityForm(AccessibleFormMixin, forms.ModelForm):
             if end < start:
                 message = (
                     f"La fin ({end:%H:%M}) est avant le début ({start:%H:%M}). "
-                    "Une plage ne peut pas passer minuit\u00a0: créez-en une autre pour le jour suivant."
+                    "Les horaires ne peuvent pas passer minuit\u00a0: ajoutez-en d'autres pour le jour suivant."
                 )
             else:
                 message = "La fin doit être après le début."
@@ -242,9 +375,11 @@ class WeeklyAvailabilityForm(AccessibleFormMixin, forms.ModelForm):
         return cleaned
 
     def _check_overlap(self, weekday, start, end, valid_from, valid_until):
-        """Refuse une plage qui en chevauche une autre du même jour (aux mêmes dates de validité).
+        """Refuse des horaires qui en chevauchent d'autres du même jour (aux mêmes dates de validité) : deux durées
+        différentes sur les mêmes heures ne sont donc jamais enregistrées entre horaires habituels.
 
-        Deux plages qui se touchent (l'une finit à 14:00, l'autre commence à 14:00) sont acceptées.
+        Deux plages qui se touchent (l'une finit à 14:00, l'autre commence à 14:00) sont acceptées, même avec des
+        durées différentes : chacune garde son découpage (core.services.availability.day_blocks).
         """
         others = WeeklyAvailability.objects.filter(teacher=self.teacher, weekday=weekday)
         if self.instance.pk:
@@ -256,9 +391,9 @@ class WeeklyAvailabilityForm(AccessibleFormMixin, forms.ModelForm):
                 continue
             self.add_error(
                 "start_time",
-                f"Cette plage chevauche l'horaire du {other.get_weekday_display().lower()} de "
-                f"{other.start_time:%H:%M} à {other.end_time:%H:%M}, déjà enregistré. "
-                "Modifiez cet horaire existant ou choisissez d'autres heures.",
+                f"Ces heures chevauchent les horaires habituels du {other.get_weekday_display().lower()} de "
+                f"{other.start_time:%H:%M} à {other.end_time:%H:%M}, déjà enregistrés. "
+                "Modifiez ces horaires-là ou choisissez d'autres heures.",
             )
             return
 
@@ -297,8 +432,12 @@ class ServerCheckedRadioSelect(_ServerChecked, forms.RadioSelect):
     pass
 
 
-class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, forms.Form):
-    """Ouverture ponctuelle : un jour précis, de telle heure à telle heure ; éventuellement « prioritaire ».
+class OpeningForm(SlotDurationFieldsMixin, RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, forms.Form):
+    """Créneaux ponctuels : un jour précis, de telle heure à telle heure ; éventuellement « prioritaires ».
+
+    Durée d'un rendez-vous (version 0.7.0-rc2) : celle du professeur, ou une autre pour ces créneaux seulement
+    (SlotDurationFieldsMixin). Deux durées différentes sur les mêmes heures d'un même jour ne s'enregistrent jamais :
+    le formulaire revient avec la durée déjà en place (_check_duration).
 
     Ouverture prioritaire (demande du propriétaire) : ses créneaux restent proposés à tous, avec une autre présentation
     et une question à la famille. Le professeur (ou un gestionnaire) choisit, pour CETTE ouverture, jusqu'à quand un
@@ -376,7 +515,7 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
         if adding:
             self.add_repeat_fields()
         elif series_count:
-            self.add_scope_field(count=series_count, noun="cette ouverture")
+            self.add_scope_field(count=series_count, noun="cette date")
         # Catégorie, couleur propre et rappel dans l'agenda (version 0.6.0) : catégories communes et celles de l'agenda
         # de ce professeur. Sans professeur (anciens appels), pas de ces champs.
         self.teacher = teacher
@@ -384,6 +523,7 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
             self.add_look_fields(
                 category_list=categories.for_teacher(teacher.pk), base_name=categories.BASE_NAMES[categories.OPENING]
             )
+            self.add_duration_fields(teacher)
             self._link_fields()
         # Les réglages d'une ouverture prioritaire ne sont obligatoires que si la case est cochée (et le délai, que si
         # le remplacement est possible). Page affichée (formulaire non envoyé) : ils sont présentés comme obligatoires,
@@ -406,6 +546,7 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
                 "replacement": REPLACE_WITH_DELAY,
                 "replace_hours": site_settings.priority_replace_hours,
                 **cls.look_initial(),
+                **cls.duration_initial(None),
             }
         local_start, local_end = timeutils.to_local(instance.starts_at), timeutils.to_local(instance.ends_at)
         return {
@@ -420,6 +561,7 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
             ),
             "replace_hours": instance.replace_hours or site_settings.priority_replace_hours,
             **cls.look_initial(instance),
+            **cls.duration_initial(instance.duration),
         }
 
     def clean_reason(self):
@@ -452,6 +594,7 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
         cleaned = super().clean()
         if self.teacher is not None:
             self.clean_look(cleaned, self.teacher.pk)
+            self.clean_duration_fields(cleaned)
         self._clean_priority(cleaned)
         day, start, end = cleaned.get("date"), cleaned.get("start_time"), cleaned.get("end_time")
         self.check_repeat(cleaned, day)
@@ -464,10 +607,10 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
             return cleaned
         starts_at, ends_at = timeutils.aware(day, start), timeutils.aware(day, end)
         if to_utc(ends_at) <= timeutils.now():
-            self.add_error("date", "Cette ouverture est déjà passée\u00a0: choisissez un moment à venir.")
+            self.add_error("date", "Ces créneaux sont déjà passés\u00a0: choisissez un moment à venir.")
             return cleaned
         self.starts_at, self.ends_at = starts_at, ends_at
-        if self.teacher is not None:
+        if self.teacher is not None and "duration" not in self.errors:
             self._check_grid(cleaned)
         return cleaned
 
@@ -506,6 +649,7 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
         ranges, replaced = self._occurrences(cleaned)
         if not ranges:
             return
+        minutes = self.slot_minutes()
         first_start = min(to_utc(start) for start, _end in ranges)
         last_end = max(to_utc(end) for _start, end in ranges)
         # Deux requêtes pour toutes les dates, quel que soit leur nombre.
@@ -521,9 +665,18 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
 
         def problem_at(start, end):
             return availability.opening_misalignment(
-                self.teacher, start, end, exclude_ids=replaced, rules=rules, openings=known
+                self.teacher, start, end, exclude_ids=replaced, rules=rules, openings=known, duration=minutes
             )
 
+        def clash_at(start, end):
+            return availability.opening_duration_clash(
+                self.teacher, start, end, minutes=minutes, exclude_ids=replaced, rules=rules, openings=known
+            )
+
+        clashes = [found for found in (clash_at(start, end) for start, end in ranges) if found is not None]
+        if clashes:
+            self._check_duration(clashes, len(ranges) > 1)
+            return
         problems = [found for found in (problem_at(start, end) for start, end in ranges) if found is not None]
         if not problems:
             return
@@ -546,11 +699,11 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
             if several and self.instance is not None:
                 message += (
                     f" Ce découpage n'est pas le même toutes les semaines{NBSP}: modifiez ces dates une par une, avec "
-                    f"«{NBSP}Seulement cette ouverture{NBSP}»."
+                    f"«{NBSP}Seulement cette date{NBSP}»."
                 )
             elif several:
                 message += (
-                    f" Ce découpage n'est pas le même toutes les semaines{NBSP}: répétez l'ouverture sur moins de "
+                    f" Ce découpage n'est pas le même toutes les semaines{NBSP}: répétez ces créneaux sur moins de "
                     "semaines, ou ajoutez les autres dates une par une."
                 )
             else:
@@ -566,6 +719,34 @@ class OpeningForm(RepeatFieldsMixin, ItemLookFieldsMixin, AccessibleFormMixin, f
         self.data = data
         typed_start = timeutils.to_local(self.starts_at).time()
         self.add_error("start_time" if start_time != typed_start else "end_time", message)
+
+    def _check_duration(self, clashes, several):
+        """Les heures saisies chevauchent, ce jour-là (ou l'un des jours répétés), des heures déjà ouvertes avec une
+        AUTRE durée : rien n'est enregistré. Si une seule durée est en place sur toutes ces heures, le formulaire
+        revient avec elle (champs réécrits) et une phrase qui dit quoi faire ; l'agent vérifie puis enregistre. Sinon,
+        il choisit d'autres heures."""
+        first = clashes[0]
+        typed_day = timeutils.to_local(self.starts_at).date()
+        day_text = timeutils.format_day(first.day) if several and first.day != typed_day else ""
+        message = clash_sentence(first, day_text)
+        proposed = {clash.proposed_minutes for clash in clashes}
+        if len(proposed) == 1 and None not in proposed:
+            minutes = proposed.pop()
+            message += (
+                f" Nous proposons des rendez-vous {availability.of_duration(minutes)}{NBSP}: vérifiez puis "
+                "enregistrez."
+            )
+            self.propose_duration(minutes)
+        elif several:
+            message += (
+                f" La durée déjà en place n'est pas la même toutes les semaines{NBSP}: répétez sur moins de semaines, "
+                "ou choisissez d'autres heures."
+            )
+        else:
+            message += (
+                " Choisissez des heures qui ne couvrent qu'une seule de ces durées, ou qui ne les chevauchent pas."
+            )
+        self.add_error("duration_choice", message)
 
 
 # ---------------------------------------------------------------------------
@@ -674,13 +855,17 @@ class ClosureForm(AccessibleFormMixin, forms.Form):
 
 
 class DurationForm(AccessibleFormMixin, forms.Form):
-    """Durée par défaut d'un rendez-vous pour un professeur (EF-14)."""
+    """Durée habituelle d'un rendez-vous pour un professeur (EF-14), réglée à un seul endroit : la section « Durée d'un
+    rendez-vous » de la page Disponibilités. Les horaires et créneaux qui ont leur propre durée la gardent."""
 
     default_duration = forms.IntegerField(
         label="Durée d'un rendez-vous (minutes)",
         min_value=MIN_DURATION,
         max_value=MAX_DURATION,
-        help_text=f"Entre {MIN_DURATION} et {MAX_DURATION} minutes. Les rendez-vous déjà pris ne changent pas.",
+        help_text=(
+            f"Entre {MIN_DURATION} et {MAX_DURATION} minutes. Les rendez-vous déjà pris ne changent pas, ni les "
+            "horaires et créneaux qui ont leur propre durée."
+        ),
         error_messages={
             "required": "Indiquez la durée d'un rendez-vous, en minutes.",
             "invalid": "Indiquez un nombre entier de minutes. Exemple\u00a0: 30.",
@@ -691,15 +876,16 @@ class DurationForm(AccessibleFormMixin, forms.Form):
 
 
 class TeacherChoiceForm(AccessibleFormMixin, forms.Form):
-    """Choix du professeur avant d'ajouter une ouverture depuis l'agenda en vue « Tous les professeurs ».
+    """Page « Pour quel professeur ? » : choix du professeur avant d'ajouter ou de modifier ses disponibilités
+    (agenda en vue « Tous les professeurs », administration).
 
-    Seuls les professeurs dont l'agent gère le planning sont proposés (la vue revérifie les droits).
+    Seuls les professeurs dont l'agent gère les disponibilités sont proposés (la vue revérifie les droits).
     """
 
     prof = forms.TypedChoiceField(
         label="Professeur",
         coerce=int,
-        help_text="L'ouverture sera ajoutée au planning de ce professeur.",
+        help_text="Seuls les professeurs dont vous gérez les disponibilités sont proposés.",
         error_messages={
             "required": "Choisissez un professeur.",
             "invalid_choice": "Choisissez un professeur de la liste.",

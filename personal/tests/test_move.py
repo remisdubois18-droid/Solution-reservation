@@ -31,7 +31,7 @@ class MoveChoiceTests(PersonalTestCase):
         # Mardi 14 h à 17 h par pas de 30 minutes, sans le créneau actuel (14 h).
         self.assertEqual(labels, ["14:30", "15:00", "15:30", "16:00", "16:30"])
         self.assertEqual(response.context["selected_day"], self.tuesday)
-        self.assertContains(response, "30&nbsp;minutes")
+        self.assertContains(response, "Durée d'un rendez-vous ce jour-là&nbsp;: 30 min.")
 
     def test_le_creneau_d_un_autre_eleve_n_est_pas_propose(self):
         make_booking(self.teacher, self.start.replace(hour=15), email="autre@example.fr", student_last_name="Autre")
@@ -39,7 +39,9 @@ class MoveChoiceTests(PersonalTestCase):
         self.assertNotIn("15:00", labels)
         self.assertEqual(labels, ["14:30", "15:30", "16:00", "16:30"])
 
-    def test_la_duree_du_rendez_vous_est_conservee(self):
+    def test_les_creneaux_proposes_sont_ceux_de_la_grille(self):
+        """Un rendez-vous d'une heure (durée changée par un agent) se voit proposer les créneaux tels qu'ils sont
+        proposés aux familles : il prendra celui qu'il choisit, début et fin (version 0.7.0-rc2)."""
         long_booking = make_booking(
             self.teacher, self.start.replace(hour=16), minutes=60, email="long@example.fr", student_first_name="Max"
         )
@@ -50,9 +52,10 @@ class MoveChoiceTests(PersonalTestCase):
         response = client.get(reverse("personal:move"), {"jour": self.tuesday.isoformat()})
         slots = response.context["slots"]
         self.assertTrue(slots)
-        self.assertTrue(all(slot.duration == 60 for slot in slots))
-        # Créneaux d'une heure : 14 h est occupé par Léa (14 h à 14 h 30), 16 h est le créneau actuel.
-        self.assertEqual([slot.start_label for slot in slots], ["15:00"])
+        self.assertTrue(all(slot.duration == 30 for slot in slots))
+        # 14 h est occupé par Léa (14 h à 14 h 30), 16 h est le créneau actuel ; 16 h 30 est libre (le rendez-vous
+        # déplacé ne compte pas).
+        self.assertEqual([slot.start_label for slot in slots], ["14:30", "15:00", "15:30", "16:30"])
 
     def test_choix_d_un_autre_jour_et_navigation_par_semaine(self):
         wednesday = self.tuesday + dt.timedelta(days=1)

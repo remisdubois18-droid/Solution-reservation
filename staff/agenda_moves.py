@@ -42,7 +42,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from administration.forms_availability import grid_sentence
+from administration.forms_availability import clash_sentence, grid_sentence
 from administration.views_availability import opening_warnings
 from core import security, timeutils
 from core.francais import de
@@ -294,7 +294,22 @@ def opening_grid_error(form, item, *, copying):
     if teacher is None:
         return False
     excluded = set() if copying else {item.pk}
-    problem = availability.opening_misalignment(teacher, form.starts_at, form.ends_at, exclude_ids=excluded)
+    # Les créneaux gardent leur durée d'un rendez-vous (la leur, sinon celle du professeur d'arrivée) : deux durées
+    # différentes ne vont jamais sur les mêmes heures (même règle que la page « Modifier »).
+    minutes = item.duration or teacher.default_duration
+    clash = availability.opening_duration_clash(
+        teacher, form.starts_at, form.ends_at, minutes=minutes, exclude_ids=excluded
+    )
+    if clash is not None:
+        form.add_error(
+            "debut",
+            f"{clash_sentence(clash)} Ces créneaux durent {availability.duration_text(minutes)}{NBSP}: choisissez "
+            "d'autres heures, ou changez d'abord leur durée avec «\u00a0Modifier\u00a0».",
+        )
+        return True
+    problem = availability.opening_misalignment(
+        teacher, form.starts_at, form.ends_at, exclude_ids=excluded, duration=minutes
+    )
     if problem is None:
         return False
     message = grid_sentence(problem)

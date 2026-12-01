@@ -293,7 +293,7 @@ class AccessibilityTests(PersonalTestCase):
     def test_creneaux_et_jours_ont_un_nom_accessible_complet(self):
         move = self.client.get(reverse("personal:move")).content.decode()
         self.assertRegex(move, r'<span class="sr-only">mardi \d+ \w+ \d{4}, 5 créneaux libres</span>')
-        self.assertRegex(move, r'<span class="sr-only">, mardi \d+ \w+ \d{4}</span>')
+        self.assertRegex(move, r'<span class="sr-only">, mardi \d+ \w+ \d{4}, 30\xa0minutes</span>')
         # Les boutons de semaine ont un texte visible, comme dans la réservation (audit ux-familles#12).
         self.assertIn("<span>Semaine suivante</span>", move)
 

@@ -243,7 +243,9 @@ def picker_query(prof, next_url):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_move(request, pk):
-    """Déplacement vers un créneau libre, en conservant la durée (éventuellement chez un autre professeur géré)."""
+    """Déplacement vers un créneau libre de la liste (éventuellement chez un autre professeur géré). Le rendez-vous
+    prend le créneau choisi tel qu'il est proposé, début et fin (version 0.7.0-rc2 : la durée peut changer selon
+    l'heure) ; seul le glisser-déposer de l'agenda garde la durée de la case (staff/agenda_moves.py)."""
     snapshot = permissions_of(request)
     booking = get_visible_booking(request, pk)
     next_url = next_url_of(request)
@@ -304,6 +306,7 @@ def booking_move(request, pk):
                     priority_answer=form.priority_answer_value(),
                     allow_personal=allow_personal,
                     notify_family=form.notify_family(),
+                    keep_duration=False,
                 )
             except PersonalSlotConflict as error:
                 # Rien n'est modifié : la page est réaffichée avec le créneau choisi et la case de confirmation.
@@ -425,7 +428,7 @@ def move_page(request, booking, form, snapshot, teachers, next_url, now, source,
         target,
         chosen_day=chosen_day,
         default_day=booking_day,
-        duration=booking.duration,
+        duration=None,  # chaque créneau avec la durée de sa grille
         now=now,
         settings=SiteSettings.load(),
         query_for=picker_query(target.pk, next_url),
@@ -788,7 +791,7 @@ def booking_create(request):
             teacher,
             chosen_day=day_form.cleaned_data.get("jour"),
             default_day=timeutils.local_today(now),
-            duration=teacher.default_duration,
+            duration=None,  # chaque créneau avec la durée de sa grille (durées différentes selon l'heure)
             now=now,
             settings=SiteSettings.load(),
             query_for=picker_query(teacher.pk, next_url),

@@ -149,7 +149,7 @@ class PriorityOpeningTests(TestCase):
         login(self.client, self.prof)
         page = self.text(self.client.get(reverse("administration:availability"), {"prof": self.teacher.pk}))
         self.assertIn("Prioritaire", page)
-        self.assertIn("Proposée en priorité aux élèves qui préparent un examen.", page)
+        self.assertIn("Proposés en priorité aux élèves qui préparent un examen.", page)
         self.assertIn("jusqu'à 48 heures avant le rendez-vous", page)
         self.assertIn("Modifier", page)
 

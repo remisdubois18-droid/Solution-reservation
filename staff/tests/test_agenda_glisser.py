@@ -670,7 +670,7 @@ class ExceptionTests(GlisserTestCase):
             {"prof": self.alice.pk, "jour": "2035-03-08", "debut": "09:00", "jour_fin": "2035-03-08", "fin": "11:00"},
         )
         self.assertEqual(response.status_code, 302)
-        self.assertIn("une fermeture recouvre cette ouverture", " ".join(self.messages_of(response)))
+        self.assertIn("une fermeture recouvre ces créneaux", " ".join(self.messages_of(response)))
 
     def test_copie_d_une_ouverture_et_d_une_fermeture(self):
         opening = self.exception(reason="Stage", priority=True, priority_reason="élèves de 3e", replace_hours=48,

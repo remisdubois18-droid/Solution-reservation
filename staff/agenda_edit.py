@@ -451,18 +451,25 @@ def _capitalized(text):
     return f"{text[:1].upper()}{text[1:]}"
 
 
-def _aligned_slot(hours, moment, minutes):
-    """Créneau de `minutes` minutes qui contient `moment`, compté depuis le début de sa plage d'ouverture (comme le
-    découpage proposé aux familles), ou None si `moment` n'est dans aucune plage."""
-    step = dt.timedelta(minutes=minutes)
-    for start, end in hours:
-        if _contains(start, end, moment):
-            offset = (_utc(moment) - start) // step
-            slot_start = start + offset * step
-            if slot_start + step <= end:
-                return timeutils.to_local(slot_start), timeutils.to_local(slot_start + step)
-            return None
+def _aligned_slot(blocks, moment):
+    """Créneau qui contient `moment`, compté depuis le début de son bloc, à la durée de ce bloc (comme le découpage
+    proposé aux familles : 15 minutes le matin, 1 heure l'après-midi…), ou None si `moment` n'est dans aucun bloc."""
+    block = availability.block_at(blocks, moment)
+    if block is None:
+        return None
+    step = dt.timedelta(minutes=block.minutes)
+    offset = (_utc(moment) - block.starts_at) // step
+    slot_start = block.starts_at + offset * step
+    if slot_start + step <= block.ends_at:
+        return timeutils.to_local(slot_start), timeutils.to_local(slot_start + step)
     return None
+
+
+def _minutes_at(found, moment, teacher):
+    """Durée d'un rendez-vous à l'heure `moment` : celle du bloc qui la contient (horaires habituels ou créneaux
+    ponctuels, chacun avec sa durée), sinon la durée habituelle du professeur."""
+    block = availability.block_at(found.blocks, moment) if moment is not None else None
+    return block.minutes if block is not None else teacher.default_duration
 
 
 def _union(intervals):
@@ -541,7 +548,9 @@ def build_moment_actions(
     )
     day_closures = [item for item in exceptions if item.kind == Kind.CLOSED]
     openings = [item for item in exceptions if item.kind == Kind.OPEN]
-    hours = availability.opening_hours_by_day(teacher, day, day, openings=openings)[day]
+    # Blocs du jour, chacun avec sa durée (durées différentes selon l'heure), et heures d'ouverture qu'ils couvrent.
+    blocks = availability.blocks_by_day(teacher, day, day, openings=openings)[day]
+    hours = availability.merge_ranges((block.starts_at, block.ends_at) for block in blocks)
     bookings = list(
         Booking.objects.filter(teacher=teacher, starts_at__lt=day_end, ends_at__gt=day_start)
         .exclude(status__in=Booking.FREEING_STATUSES)
@@ -580,6 +589,7 @@ def build_moment_actions(
         personal_slots=personal_slots,
         rules=rules,
         hours=hours,
+        blocks=blocks,
         day_closures=day_closures,
         day_personal_free=day_personal_free,
         personal_free=personal_free,
@@ -627,6 +637,7 @@ class Found:
     personal_slots: list
     rules: list
     hours: list  # heures d'ouverture du jour (instants UTC), avant fermetures
+    blocks: list = field(default_factory=list)  # blocs du jour (availability.Block : début, fin, durée)
     day_closures: list = field(default_factory=list)
     day_personal_free: list = field(default_factory=list)  # créneaux bloqués par un créneau personnel
     personal_free: list = field(default_factory=list)
@@ -800,16 +811,16 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
         )
 
 
-def _slot_bounds(found, moment, duration):
+def _slot_bounds(found, moment):
     """Créneau qui contient `moment` : le créneau libre, le rendez-vous, le créneau bloqué par un créneau personnel,
-    sinon le découpage habituel de la plage."""
+    sinon le découpage du bloc qui contient cette heure, à sa durée."""
     if found.free:
         return found.free[0].starts_at, found.free[0].ends_at
     if found.bookings:
         return timeutils.to_local(found.bookings[0].starts_at), timeutils.to_local(found.bookings[0].ends_at)
     if found.personal_free:
         return found.personal_free[0].starts_at, found.personal_free[0].ends_at
-    return _aligned_slot(found.hours, moment, duration)
+    return _aligned_slot(found.blocks, moment)
 
 
 def _join(items):
@@ -936,7 +947,7 @@ def _closure_actions(result, teacher, day, moment, found, agenda_url):
     """Fermer ce créneau ou la journée ; rouvrir ce créneau seulement, ou toute la période fermée."""
     actions = result.actions
     day_iso = day.isoformat()
-    bounds = _slot_bounds(found, moment, teacher.default_duration) if moment is not None else None
+    bounds = _slot_bounds(found, moment) if moment is not None else None
     offered = list(found.closures)
     if moment is not None and not offered and found.hours_closed:
         # Heure hors des fermetures, mais toutes les heures d'ouverture du jour sont fermées : rouvrir est la première
@@ -1013,7 +1024,8 @@ def _opening_actions(result, teacher, day, moment, found, agenda_url, now):
         actions.append(ActionLink("ouvertures", f"Supprimer {kind}", url, hint, "trash", danger=True))
     # Heure préremplie quand le formulaire sait la désigner (pas pendant le changement d'heure) ; sinon le libellé dit
     # « ce jour-là », sans annoncer une heure que le formulaire n'aurait pas.
-    hours = _form_hours(moment, teacher.default_duration, day)
+    # Fin préremplie d'un créneau plus tard, à la durée des rendez-vous à cette heure-là.
+    hours = _form_hours(moment, _minutes_at(found, moment, teacher), day)
     params = {"jour": day.isoformat(), **hours}
     start_text = f" à partir de {_hm_text(moment)}" if hours else " ce jour-là"
     warning = _opening_warning(moment, found)

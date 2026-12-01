@@ -37,6 +37,51 @@ from core import timeutils
 from core.models import AvailabilityException, Booking, PersonalSlot, SiteSettings, WeeklyAvailability
 from core.services import priority
 
+NBSP = "\u00a0"
+
+
+def duration_text(minutes):
+    """Durée d'un rendez-vous en toutes lettres : « 15 minutes », « 1 heure », « 1 heure 30 », « 2 heures »."""
+    hours, rest = divmod(int(minutes), 60)
+    if not hours:
+        return f"{rest}{NBSP}minute" + ("s" if rest > 1 else "")
+    text = f"{hours}{NBSP}heure" + ("s" if hours > 1 else "")
+    return f"{text}{NBSP}{rest:02d}" if rest else text
+
+
+def of_duration(minutes):
+    """« de 15 minutes », « d'une heure », « d'une heure 30 », « de 2 heures » (« des rendez-vous d'une heure »)."""
+    text = duration_text(minutes)
+    if text.startswith(f"1{NBSP}heure"):
+        return "d'une" + text[1:]
+    return f"de {text}"
+
+
+def short_duration_text(minutes):
+    """Durée courte, pour une pastille ou un bouton : « 15 min », « 1 h », « 1 h 30 » (espaces ordinaires, comme la
+    pastille « 30 min » des pages des familles avant la version 0.7.0-rc2)."""
+    hours, rest = divmod(int(minutes), 60)
+    if not hours:
+        return f"{rest} min"
+    return f"{hours} h" + (f" {rest:02d}" if rest else "")
+
+
+def short_durations_text(values):
+    """« 30 min », « 15 min ou 1 h » (durées triées, sans doublon) : durée des créneaux d'une journée."""
+    texts = [short_duration_text(value) for value in sorted(set(values))]
+    if len(texts) <= 1:
+        return "".join(texts)
+    return f"{', '.join(texts[:-1])} ou {texts[-1]}"
+
+
+def durations_text(values):
+    """« 15 minutes », « 15 minutes ou 1 heure », « 15 minutes, 30 minutes ou 1 heure » (durées triées, sans
+    doublon)."""
+    texts = [duration_text(value) for value in sorted(set(values))]
+    if len(texts) <= 1:
+        return "".join(texts)
+    return f"{', '.join(texts[:-1])} ou {texts[-1]}"
+
 
 @dataclass(frozen=True)
 class PersonalBlock:
@@ -109,6 +154,16 @@ class Slot:
         # fausse la durée les jours de changement d'heure.
         utc = dt.timezone.utc
         return int((self.ends_at.astimezone(utc) - self.starts_at.astimezone(utc)).total_seconds() // 60)
+
+    @property
+    def duration_label(self):
+        """« 15 minutes », « 1 heure » : durée de CE créneau, telle que la famille la lit."""
+        return duration_text(self.duration)
+
+    @property
+    def short_duration_label(self):
+        """« 15 min », « 1 h » : durée de CE créneau, écrite sur son bouton quand la journée en mélange plusieurs."""
+        return short_duration_text(self.duration)
 
     @property
     def start_label(self):

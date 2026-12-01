@@ -1,0 +1,9 @@
+{% comment %}
+Durée d'un rendez-vous d'horaires habituels ou de créneaux ponctuels (administration.forms_availability,
+SlotDurationFieldsMixin) : « Durée habituelle du professeur (30 minutes) » ou « Autre durée » et son nombre de minutes.
+Le script de la page (availability.js) coche « Autre durée » quand l'agent écrit un nombre de minutes.
+{% endcomment %}
+<div class="duration-fields" data-duration-fields>
+  {% include "administration/availability_field.html" with field=form.duration_choice %}
+  {% include "administration/availability_field.html" with field=form.duration %}
+</div>

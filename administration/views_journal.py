@@ -268,7 +268,7 @@ BOOKING_FIELD_LABELS = {
 # début avant fin, jour avant les heures, réglages prioritaires à la fin. Les autres sous-clés suivent, dans leur ordre.
 NESTED_ORDER = (
     "weekday", "start", "end", "valid_from", "valid_until",
-    "starts_at", "ends_at", "priority", "priority_reason", "replace_hours", "blocks_bookings",
+    "starts_at", "ends_at", "duration", "priority", "priority_reason", "replace_hours", "blocks_bookings",
 )
 
 # Détails affichés dans cet ordre, quel que soit l'ordre relu en base (le reste de l'ordre ne change pas).
@@ -396,6 +396,8 @@ DETAIL_LABELS = {
     "priority_reason": "Proposés en priorité aux",
     "replace_hours": "Remplacement d'un «\u00a0Non\u00a0» par un élève prioritaire",
     "families_notified": "Familles prévenues d'une date limite repoussée",
+    # Durée d'un rendez-vous propre à des horaires habituels ou à des créneaux ponctuels (version 0.7.0-rc2).
+    "duration": "Durée d'un rendez-vous",
     # Agenda « comme Outlook » (version 0.6.0) : copie, série répétée chaque semaine, déplacement sans e-mail.
     "copied_from": "Copie de l'élément n°",
     "series_count": "Nombre de dates de la série concernées",
@@ -654,6 +656,8 @@ def detail_value(key, value):
         return format_value([BOOKING_FIELD_LABELS.get(item, item) for item in value])
     if key == "replace_hours" and (value is None or isinstance(value, int)):
         return "pas de remplacement" if value is None else f"jusqu'à {priority.hours_text(value)} avant le rendez-vous"
+    if key == "duration" and (value is None or isinstance(value, int)):
+        return "durée habituelle du professeur" if value is None else f"{value}\u00a0minutes"
     if key == "weekday" and isinstance(value, int) and 0 <= value < len(timeutils.WEEKDAY_NAMES):
         return timeutils.WEEKDAY_NAMES[value].lower()
     if key in ("valid_from", "valid_until") and isinstance(value, str):
