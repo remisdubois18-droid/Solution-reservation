@@ -86,6 +86,23 @@ def has_schedule(teacher, now=None):
     row = rows.values("has_weekly", "has_opening").first()
     return bool(row and (row["has_weekly"] or row["has_opening"]))
 
+
+def own_durations(teacher, now=None):
+    """Durées propres d'un professeur, différentes de sa durée habituelle (version 0.7.0-rc2) : celles de ses horaires
+    habituels en cours ou à venir et de ses créneaux ponctuels ou prioritaires à venir, en minutes, triées et sans
+    doublon ; liste vide si toutes ses plages suivent la durée habituelle. La fiche du professeur le dit sous « Durée
+    habituelle », pour ne pas laisser croire que tous ses rendez-vous durent ce temps."""
+    now = now or timeutils.now()
+    today = timeutils.local_today(now)
+    weekly = WeeklyAvailability.objects.filter(teacher=teacher, duration__isnull=False).filter(
+        Q(valid_until__isnull=True) | Q(valid_until__gte=today)
+    )
+    opening = AvailabilityException.objects.filter(
+        teacher=teacher, kind=Kind.OPEN, ends_at__gt=now, duration__isnull=False
+    )
+    found = set(weekly.values_list("duration", flat=True)) | set(opening.values_list("duration", flat=True))
+    return sorted(minutes for minutes in found if minutes != teacher.default_duration)
+
 NBSP = "\u00a0"
 
 # Limitation de débit des actions, par agent et par fenêtre de 10 minutes : un compte détourné ne peut pas

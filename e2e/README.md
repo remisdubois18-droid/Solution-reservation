@@ -6,9 +6,15 @@ authentification, agenda (menu « Ajouter ou modifier »), administration (ongle
 « Que voulez-vous faire ? », Réglages par sujet, Données et sécurité, « Changer l'ordre », « Pour quel
 professeur ? »), rapports, affichage sur téléphone (390 px), et audit d'accessibilité **axe-core**
 (WCAG 2.2 AA) de chaque page. Il vérifie aussi qu'aucun ancien nom (« planning », « habilitation »,
-« Paramètres du site », « Liste de blocage »…) ne s'affiche sur les pages de l'administration. Il échoue au moindre
-problème : erreur JavaScript, violation de la politique de sécurité du contenu (CSP),
-requête en échec, défilement horizontal sur téléphone, violation d'accessibilité.
+« Paramètres du site », « Liste de blocage »…) ne s'affiche sur les pages de l'administration. Dans
+l'administration, il vérifie aussi, en 800 × 1280, 1280 × 800 et 390 × 844 au doigt, qu'aucun champ qui reçoit le
+focus au clavier ne se cache sous la barre « Enregistrer » des Réglages, que les liens de « Que voulez-vous faire ? »
+font 44 px de haut et que « Autre durée [__] minutes » tient sur une ligne ; à 1280 px, qu'après « Retirer de la
+réservation » ou « Retirer du formulaire » le message est à l'écran avec le focus, que les menus « Autres actions »
+se referment par Échap ou par un clic à côté, et que les liens des fiches sont soulignés ; et qu'aucune page de
+l'espace agents ne défile de côté à 820 et 900 px. Il échoue au moindre problème : erreur JavaScript, violation de la
+politique de sécurité du contenu (CSP), requête en échec, défilement horizontal sur téléphone, violation
+d'accessibilité.
 
 Ce que les tests Django (`manage.py test`) ne peuvent pas voir : le comportement réel du
 navigateur (en-tête `Origin` des formulaires, exécution de la preuve anti-robot, CSP,
@@ -140,14 +146,16 @@ E2E_BASE=http://127.0.0.1:8801 CAL_PAGES='/professeur/1/?semaine=2026-11-30&jour
 
 ## Agenda des agents sur une tablette, sans serveur
 
-`agenda-tablette.cjs` vérifie dans Chromium l'agenda des agents en 1280 × 800 et 800 × 1280 au doigt, en 1280 × 900 à
-la souris et au clavier, et en 390 × 844 : barre de l'agenda sur deux lignes, boutons à menu « Ajouter ou modifier »
+`agenda-tablette.cjs` vérifie dans Chromium l'agenda des agents en 1280 × 800, 800 × 1280 et 820 × 1180 au doigt, en
+1280 × 900 et 900 × 800 à la souris et au clavier, et en 390 × 844 : barre de l'agenda sur deux lignes, rendez-vous de
+15 minutes lisible (nom de l'élève entier dans sa case, créneaux libres de 44 px), boutons à menu « Ajouter ou modifier »
 (présent pour qui gère l'agenda, groupes « Ajouter » et « Modifier », dans l'écran) et « Plus d'actions » (réduit à
 Imprimer la liste, les annulations, Actualiser, Personnaliser mon agenda), au clavier, au doigt et sans script ; ouvrir
 l'un referme l'autre ; grille à l'écran dès l'arrivée, jours cachés nommés, fenêtre de rappels repliable qui ne couvre ni
 la barre ni la liste « Plus d'actions », ordre des rappels, axe-core, CSP. Il n'a pas de mode « contre un serveur » :
 le test Django `staff/tests/test_agenda_tablette_js.py` rend les pages de l'agenda (heure figée, gestionnaire,
-professeur limité, lecteur) et les réponses de la liste des rappels dans un dossier, puis lance
+professeur limité, lecteur, professeur qui reçoit en créneaux de 15 minutes) et les réponses de la liste des rappels
+dans un dossier, puis lance
 `node agenda-tablette.cjs <dossier>`, quand Node, Playwright, axe-core et Chromium sont installés.
 
 ```bash

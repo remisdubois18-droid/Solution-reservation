@@ -196,9 +196,10 @@ dans lequel les familles voient les professeurs.
   autres champs de la fiche. Quand un professeur change lui-même son adresse, le journal de sécurité garde le domaine
   de la nouvelle adresse.
 
-**La fiche d'un professeur** commence par son état, **« Durée d'un rendez-vous : 30 minutes · Changer »** (« Changer »
-ouvre la partie « Durée d'un rendez-vous » de ses Disponibilités : la durée ne se règle qu'à cet endroit), le nombre de
-rendez-vous à venir, puis les boutons **« Disponibilités »**, **« Ajouter des créneaux prioritaires »** et **« Retirer
+**La fiche d'un professeur** commence par son état, **« Durée habituelle : 30 minutes · Changer »** (« Changer »
+ouvre la partie « Durée d'un rendez-vous » de ses Disponibilités : la durée ne se règle qu'à cet endroit ; si certains
+de ses horaires ont leur propre durée, une phrase le dit dessous, par exemple « Certains horaires ont leur propre
+durée : 15 minutes, 1 heure »), le nombre de rendez-vous à venir, puis les boutons **« Disponibilités »**, **« Ajouter des créneaux prioritaires »** et **« Retirer
 de la réservation »**. Le formulaire dessous ne garde que l'identité, la couleur dans l'agenda et les notifications.
 
 **Retirer de la réservation** : le professeur n'est plus proposé aux familles ; ses rendez-vous restent. Aucune
@@ -1061,7 +1062,7 @@ coordonnées » : sans lui, elle dit à qui s'adresser.
    son professeur, qui n'en avait jamais été prévenu, ne l'est pas non plus), case de confirmation. Dans les deux cas, le **professeur** de chaque rendez-vous
    à venir annulé est prévenu (s'il reçoit un e-mail à chaque événement) par un e-mail qui cite la date et l'heure,
    jamais le nom de l'élève ; son récapitulatif quotidien signale aussi l'annulation (« élève (données effacées à la
-   demande de la famille) »). Si l'adresse est dans la
+   demande de la famille) »). Si l'adresse fait partie des
    **adresses bloquées**, elle le reste, sauf si vous cochez « Débloquer aussi cette adresse » (à décider avec le
    délégué à la protection des données : une adresse bloquée pour un abus peut être gardée).
 4. **Code** : si votre dernière double authentification date de plus de 5 minutes, l'application redemande un code de

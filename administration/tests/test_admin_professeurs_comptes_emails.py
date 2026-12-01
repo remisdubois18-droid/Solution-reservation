@@ -13,6 +13,7 @@
 import datetime as dt
 import html
 import re
+from unittest import mock
 
 from django.test import Client
 from django.urls import reverse
@@ -21,7 +22,7 @@ from accounts import recent_proof, totp
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
 from core import timeutils
 from core.francais import de
-from core.models import SecurityEvent, SiteSettings, StaffUser, Teacher
+from core.models import AvailabilityException, SecurityEvent, SiteSettings, StaffUser, Teacher, WeeklyAvailability
 from core.services import outlook
 from core.tests.factories import make_user
 
@@ -70,6 +71,10 @@ class TeacherListTests(AdminTestCase):
         self.assertIn('<input type="hidden" name="active" value="0">', menu)
         self.assertIn('<button class="button quiet small-button" type="submit">Retirer de la réservation', menu)
         self.assertNotIn("danger", menu)
+        # Retour en haut de la liste, sans ancre : le message reçoit le focus et reste à l'écran. Une ancre
+        # (#professeur-N) faisait défiler la page après coup : le message sortait de l'écran et le focus se perdait.
+        self.assertIn(f'<input type="hidden" name="next" value="{url("teachers")}">', menu)
+        self.assertNotIn("#professeur-", menu)
 
     def test_retirer_puis_remettre_sans_confirmation_et_double_clic_sans_effet(self):
         here = url("teachers")
@@ -79,8 +84,8 @@ class TeacherListTests(AdminTestCase):
             self.teacher.refresh_from_db()
             self.assertFalse(self.teacher.active)
         self.assertIn(
-            f"Alice Martin est retiré de la réservation{NBSP}: il n'est plus proposé aux familles. Pour annuler, "
-            f"choisissez «{NBSP}Remettre dans la réservation{NBSP}».",
+            f"Les familles ne peuvent plus réserver avec Alice Martin. Pour annuler, choisissez «{NBSP}Remettre dans la "
+            f"réservation{NBSP}».",
             messages_of(response),
         )
         page = text(self.client.get(here))
@@ -91,6 +96,30 @@ class TeacherListTests(AdminTestCase):
             self.teacher.refresh_from_db()
             self.assertTrue(self.teacher.active)
         self.assertIn('<span class="status-badge active">Proposé aux familles</span>', text(self.client.get(here)))
+
+    def test_double_envoi_un_seul_changement_au_journal(self):
+        """Deux « Retirer de la réservation » de suite (double clic sans script, deux onglets, fiche puis liste) : le
+        journal de sécurité ne note qu'un retrait, et le second message dit que rien n'a changé."""
+        here = url("teachers")
+        toggle = url("teacher_toggle", pk=self.teacher.pk)
+        self.client.post(toggle, {"active": "0", "next": here})
+        response = self.client.post(toggle, {"active": "0", "next": here})
+        self.assertRedirects(response, here, fetch_redirect_response=False)
+        self.assertEqual(
+            messages_of(response)[-1:],
+            [f"Les familles ne peuvent déjà plus réserver avec Alice Martin{NBSP}: rien n'a changé."],
+        )
+        events = SecurityEvent.objects.filter(kind="admin_teacher_activation")
+        self.assertEqual([event.detail["active"] for event in events], [False])
+        # Même chose pour « Remettre dans la réservation ».
+        self.client.post(toggle, {"active": "1", "next": here})
+        response = self.client.post(toggle, {"active": "1", "next": here})
+        self.assertEqual(
+            messages_of(response)[-1:], [f"Les familles peuvent déjà réserver avec Alice Martin{NBSP}: rien n'a changé."]
+        )
+        self.assertEqual([event.detail["active"] for event in events.order_by("pk")], [False, True])
+        self.teacher.refresh_from_db()
+        self.assertTrue(self.teacher.active)
 
     def test_le_retrait_reste_un_post_avec_jeton(self):
         self.assertEqual(self.client.get(url("teacher_toggle", pk=self.teacher.pk)).status_code, 405)
@@ -106,6 +135,57 @@ class TeacherListTests(AdminTestCase):
         self.assertIn(f'<a class="button secondary" href="{url("teacher_order")}">Changer l\'ordre', page)
         Teacher.objects.exclude(pk=self.teacher.pk).delete()
         self.assertNotIn(url("teacher_order"), text(self.client.get(url("teachers"))))  # un seul professeur
+
+
+class TeacherMessagesWithoutGenderTests(AdminTestCase):
+    """Le genre d'un professeur n'est pas connu : les messages ne l'accordent pas au masculin par défaut
+    (« Inès Lambert est retiré… il n'est plus proposé »), ils sont tournés sans accord."""
+
+    GENDERED = (" il ", "Il n'a", "est retiré", "est ajouté", "est proposé", "est dans la réservation", "le voient")
+
+    def assertNeutral(self, messages):
+        for message in messages:
+            for word in self.GENDERED:
+                self.assertNotIn(word, message)
+
+    def test_retirer_et_remettre(self):
+        self.teacher.display_name = "Inès Lambert"
+        self.teacher.save()
+        toggle = url("teacher_toggle", pk=self.teacher.pk)
+        response = self.client.post(toggle, {"active": "0"})
+        retired = messages_of(response)
+        self.assertEqual(
+            retired[-1],
+            f"Les familles ne peuvent plus réserver avec Inès Lambert. Pour annuler, choisissez «{NBSP}Remettre dans "
+            f"la réservation{NBSP}».",
+        )
+        response = self.client.post(toggle, {"active": "1"})  # sans horaire habituel
+        back = messages_of(response)
+        self.assertEqual(
+            back[-1],
+            f"Les familles pourront réserver avec Inès Lambert dès que des horaires habituels seront enregistrés{NBSP}: "
+            "ajoutez-en dans ses Disponibilités.",
+        )
+        self.assertNeutral(retired + back)
+
+    def test_ajout_d_un_professeur(self):
+        response = self.client.post(
+            url("teacher_create"),
+            {
+                "display_name": "Zoé Test",
+                "default_duration": "30",
+                "color": "#2d5a87",
+                "notify_each_event": "on",
+                "digest_hour": "7",
+                "account_email": "zoe.test@example.fr",
+                "account_contacts": "own",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        created = messages_of(response)
+        self.assertTrue(created[0].startswith(f"Fiche et compte créés pour Zoé Test{NBSP}: une invitation est envoyée"))
+        self.assertIn("pour que les familles puissent réserver.", created[0])  # créé sans « Proposé aux familles »
+        self.assertNeutral(created)
 
 
 class TeacherOrderTests(AdminTestCase):
@@ -158,12 +238,61 @@ class TeacherSheetTests(AdminTestCase):
         self.assertIn(f'<a class="button" href="{availability}">', head)
         self.assertIn("Disponibilités</a>", head)
         self.assertIn(f'href="{availability}&changer=duree#duree">Changer', head)
-        self.assertIn(f"<dt>Durée d'un rendez-vous</dt><dd>30{NBSP}minutes · ", head)
+        self.assertIn(f"<dt>Durée habituelle</dt><dd>30{NBSP}minutes · ", head)
         self.assertIn('<span class="status-badge active">Proposé aux familles</span>', head)
         # L'en-tête vient avant le formulaire de la fiche.
         self.assertLess(page.index("teacher-head"), page.index('<form class="panel panel-padded admin-form"'))
         for old in ("Ordre d'affichage", "Durée par défaut", "Gérer ses disponibilités", "Proposé aux familles pour"):
             self.assertNotIn(old, page)
+
+    def head(self):
+        page = text(self.client.get(url("teacher_edit", pk=self.teacher.pk)))
+        head = page[page.index('<section class="panel panel-padded teacher-head"') :]
+        return head[: head.index("</section>")]
+
+    def test_horaires_avec_leur_propre_duree_signales_sous_la_duree_habituelle(self):
+        # Exemple du propriétaire : 30 minutes en général, le mardi de 09:00 à 12:00 en 15 minutes et de 14:00 à 16:00
+        # en 1 heure. La fiche ne doit pas laisser croire que tous les rendez-vous durent 30 minutes.
+        self.assertNotIn("leur propre durée", self.head())  # toutes les plages suivent la durée habituelle
+        WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(9), end_time=dt.time(12), duration=15
+        )
+        WeeklyAvailability.objects.create(
+            teacher=self.teacher, weekday=1, start_time=dt.time(14), end_time=dt.time(16), duration=60
+        )
+        WeeklyAvailability.objects.create(  # même durée que l'habituelle : rien à signaler pour elle
+            teacher=self.teacher, weekday=4, start_time=dt.time(14), end_time=dt.time(16), duration=30
+        )
+        head = self.head()
+        self.assertIn(f"<dt>Durée habituelle</dt><dd>30{NBSP}minutes · ", head)
+        self.assertIn(
+            f'<span class="detail-note">Certains horaires ont leur propre durée{NBSP}: 15{NBSP}minutes, 1{NBSP}heure '
+            "(voir les Disponibilités).</span>",
+            head,
+        )
+
+    def test_durees_propres_passees_ou_nombreuses(self):
+        today = dt.date(2026, 12, 1)  # heure figée : « terminé » et « à venir » ne dépendent pas du jour de la suite
+        patcher = mock.patch.object(timeutils, "now", return_value=timeutils.aware(today, dt.time(10)))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        WeeklyAvailability.objects.create(  # horaire terminé : ne compte plus
+            teacher=self.teacher, weekday=0, start_time=dt.time(9), end_time=dt.time(10), duration=20,
+            valid_until=today - dt.timedelta(days=1),
+        )
+        self.assertNotIn("leur propre durée", self.head())
+        start = timeutils.aware(today + dt.timedelta(days=3), dt.time(9))
+        for index, minutes in enumerate((10, 20, 45, 90)):  # créneaux ponctuels à venir : quatre durées
+            AvailabilityException.objects.create(
+                teacher=self.teacher, kind=AvailabilityException.Kind.OPEN,
+                starts_at=start + dt.timedelta(days=index), ends_at=start + dt.timedelta(days=index, hours=2),
+                duration=minutes,
+            )
+        # Plus de trois durées : la phrase renvoie aux Disponibilités sans les énumérer.
+        self.assertIn(
+            '<span class="detail-note">Certains horaires ont leur propre durée (voir les Disponibilités).</span>',
+            self.head(),
+        )
 
     def test_a_la_creation_la_duree_reste_demandee(self):
         page = text(self.client.get(url("teacher_create")))

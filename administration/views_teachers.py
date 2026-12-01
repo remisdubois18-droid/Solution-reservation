@@ -44,7 +44,7 @@ from administration.forms_admin import (
     snapshot_changes,
     teacher_snapshot,
 )
-from administration.views_availability import has_schedule, schedule_annotations
+from administration.views_availability import has_schedule, own_durations, schedule_annotations
 from core import timeutils
 from core.francais import de
 from core.models import (
@@ -54,6 +54,7 @@ from core.models import (
     StaffUser,
     Teacher,
 )
+from core.services import availability as availability_service
 from core.services import mail as mail_service
 from core.services import outlook
 
@@ -186,12 +187,13 @@ def teacher_create(request):
                     "fiche), pour que des créneaux soient proposés aux familles."
                     if teacher.active
                     else "Il reste à ajouter ses horaires habituels (bouton «\u00a0Disponibilités\u00a0» en haut de sa "
-                    "fiche), puis à choisir «\u00a0Remettre dans la réservation\u00a0» pour que les familles le "
-                    "voient."
+                    "fiche), puis à choisir «\u00a0Remettre dans la réservation\u00a0» pour que les familles puissent "
+                    "réserver."
                 )
+                # Phrases sans accord : le genre du professeur n'est pas connu.
                 messages.success(
                     request,
-                    f"{teacher.display_name} est ajouté, avec son compte\u00a0: une invitation est envoyée à "
+                    f"Fiche et compte créés pour {teacher.display_name}\u00a0: une invitation est envoyée à "
                     f"{account.email} pour choisir son mot de passe. {next_step}",
                 )
                 if not teacher.notification_email:
@@ -246,9 +248,26 @@ def teacher_edit(request, pk):
         notification_block=notification_block(teacher),
         outlook=outlook_block(teacher),
         here=reverse("administration:teacher_edit", kwargs={"pk": teacher.pk}),
+        own_durations_note=own_durations_note(teacher),
         **teacher_links(teacher),
         **teacher_usage(teacher),
     )
+
+
+# Au-delà, la phrase ne cite pas les durées : la page Disponibilités donne celle de chaque plage.
+OWN_DURATIONS_LISTED = 3
+
+
+def own_durations_note(teacher):
+    """Phrase de la fiche, sous « Durée habituelle », quand des horaires ou des créneaux ont leur propre durée
+    (« Certains horaires ont leur propre durée : 15 minutes, 1 heure (voir les Disponibilités). ») ; "" sinon."""
+    durations = own_durations(teacher)
+    if not durations:
+        return ""
+    if len(durations) > OWN_DURATIONS_LISTED:
+        return "Certains horaires ont leur propre durée (voir les Disponibilités)."
+    listed = ", ".join(availability_service.duration_text(minutes) for minutes in durations)
+    return f"Certains horaires ont leur propre durée\u00a0: {listed} (voir les Disponibilités)."
 
 
 # ---------------------------------------------------------------------------
@@ -447,26 +466,41 @@ def teacher_toggle(request, pk):
     réservation ». Sans confirmation : l'action se défait d'un clic, et rien n'est perdu (rendez-vous, horaires).
 
     Le champ « active » (« 1 » ou « 0 »), envoyé par les boutons, dit l'état voulu : un double clic ou un second
-    onglet ne défait pas l'action. Sans ce champ (ancien formulaire), l'état est inversé, comme avant."""
+    onglet ne défait pas l'action. Si le professeur est déjà dans cet état, rien n'est enregistré ni inscrit au
+    journal de sécurité (qui ne compte ainsi que les vrais changements), et un message le dit. Sans ce champ (ancien
+    formulaire), l'état est inversé, comme avant."""
     wanted = request.POST.get("active")
     with transaction.atomic():
         teacher = get_object_or_404(Teacher.objects.select_for_update(), pk=pk)
-        teacher.active = (wanted == "1") if wanted in ("0", "1") else not teacher.active
-        teacher.save(update_fields=["active"])
+        target = (wanted == "1") if wanted in ("0", "1") else not teacher.active
+        changed = target != teacher.active
+        if changed:
+            teacher.active = target
+            teacher.save(update_fields=["active"])
+    if not changed:
+        # Phrases sans accord : le genre du professeur n'est pas connu.
+        if teacher.active:
+            text = f"Les familles peuvent déjà réserver avec {teacher.display_name}\u00a0: rien n'a changé."
+        else:
+            text = f"Les familles ne peuvent déjà plus réserver avec {teacher.display_name}\u00a0: rien n'a changé."
+        messages.info(request, text)
+        return redirect(return_url(request, reverse("administration:teachers")))
     log(request, "admin_teacher_activation", teacher=teacher.pk, name=teacher.display_name, active=teacher.active)
+    # Phrases sans accord (« Les familles peuvent réserver avec… ») : le genre du professeur n'est pas connu.
     if teacher.active:
-        text = f"{teacher.display_name} est dans la réservation\u00a0: il est proposé aux familles."
-        if not has_schedule(teacher):
-            text += (
-                " Il n'a encore aucun horaire habituel\u00a0: ajoutez-en dans ses Disponibilités pour que les "
-                "familles puissent réserver."
+        if has_schedule(teacher):
+            text = f"Les familles peuvent de nouveau réserver avec {teacher.display_name}."
+        else:
+            text = (
+                f"Les familles pourront réserver avec {teacher.display_name} dès que des horaires habituels seront "
+                "enregistrés\u00a0: ajoutez-en dans ses Disponibilités."
             )
         messages.success(request, text)
     else:
         usage = teacher_usage(teacher)
         text = (
-            f"{teacher.display_name} est retiré de la réservation\u00a0: il n'est plus proposé aux familles. Pour "
-            "annuler, choisissez «\u00a0Remettre dans la réservation\u00a0»."
+            f"Les familles ne peuvent plus réserver avec {teacher.display_name}. Pour annuler, choisissez "
+            "«\u00a0Remettre dans la réservation\u00a0»."
         )
         upcoming = usage["bookings_upcoming"]
         if upcoming == 1:

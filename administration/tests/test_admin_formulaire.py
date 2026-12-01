@@ -15,6 +15,8 @@ from core.tests.factories import make_user
 
 Role = StaffUser.Role
 LISTS_ANCHOR = url("lists") + "#liste-instruments"
+# « next » des boutons « Retirer / Remettre dans le formulaire » : la liste sans ancre (le message prend le focus).
+LISTS = url("lists")
 
 
 class FormSpaceTests(AdminTestCase):
@@ -47,18 +49,62 @@ class FormSpaceTests(AdminTestCase):
             self.assertNotIn(old, html)
 
     def test_retirer_puis_remettre_dans_le_formulaire_revient_a_la_liste(self):
-        response = self.client.post(url("list_item_toggle", kind="instruments", pk=self.piano.pk), {"next": LISTS_ANCHOR})
-        self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
+        toggle = url("list_item_toggle", kind="instruments", pk=self.piano.pk)
+        response = self.client.post(toggle, {"next": LISTS, "active": "0"})
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
         self.piano.refresh_from_db()
         self.assertFalse(self.piano.active)
         self.assertIn(
             "« Piano » est retiré du formulaire de réservation. Les rendez-vous déjà pris le gardent.",
             messages_of(response),
         )
-        response = self.client.post(url("list_item_toggle", kind="instruments", pk=self.piano.pk), {"next": LISTS_ANCHOR})
+        response = self.client.post(toggle, {"next": LISTS, "active": "1"})
         self.piano.refresh_from_db()
         self.assertTrue(self.piano.active)
         self.assertIn("« Piano » est remis dans le formulaire de réservation.", messages_of(response))
+
+    def test_chaque_bouton_dit_l_etat_voulu(self):
+        html = self.client.get(url("lists")).content.decode()
+        forms = re.findall(r'<form method="post" action="[^"]*/activation">.*?</form>', html, flags=re.S)
+        self.assertEqual(len(forms), 3)
+        piano = next(form for form in forms if f"/{self.piano.pk}/activation" in form)
+        chant = next(form for form in forms if f"/{self.chant.pk}/activation" in form)
+        self.assertIn('<input type="hidden" name="active" value="0">', piano)  # proposé : « Retirer du formulaire »
+        self.assertIn("Retirer du formulaire", piano)
+        self.assertIn('<input type="hidden" name="active" value="1">', chant)  # retiré : « Remettre dans le formulaire »
+        self.assertIn("Remettre dans le formulaire", chant)
+        # Retour sans ancre : le message, en haut de page, reçoit le focus ; une ancre le ferait sortir de l'écran.
+        for form in forms:
+            self.assertIn(f'<input type="hidden" name="next" value="{LISTS}">', form)
+
+    def test_sans_next_retour_sans_ancre(self):
+        response = self.client.post(url("list_item_toggle", kind="instruments", pk=self.piano.pk), {"active": "0"})
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
+        response = self.client.post(url("list_item_toggle", kind="instruments", pk=self.piano.pk), {"active": "0"})
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)  # « déjà retiré » : un message aussi
+
+    def test_retirer_deux_fois_ne_remet_pas_l_instrument(self):
+        """Deux onglets, un collègue sur la même page, un double envoi : le second « Retirer » ne remet pas
+        l'instrument dans le formulaire des familles, et le journal ne note qu'un changement."""
+        toggle = url("list_item_toggle", kind="instruments", pk=self.piano.pk)
+        self.client.post(toggle, {"next": LISTS, "active": "0"})
+        response = self.client.post(toggle, {"next": LISTS, "active": "0"})
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
+        self.piano.refresh_from_db()
+        self.assertFalse(self.piano.active)
+        self.assertEqual(messages_of(response)[-1:], ["« Piano » est déjà retiré du formulaire de réservation."])
+        events = SecurityEvent.objects.filter(kind="admin_list_item_activation")
+        self.assertEqual([event.detail["active"] for event in events], [False])
+
+    def test_remettre_deux_fois_ne_retire_pas_l_instrument(self):
+        toggle = url("list_item_toggle", kind="instruments", pk=self.chant.pk)
+        self.client.post(toggle, {"next": LISTS, "active": "1"})
+        response = self.client.post(toggle, {"next": LISTS, "active": "1"})
+        self.chant.refresh_from_db()
+        self.assertTrue(self.chant.active)
+        self.assertEqual(messages_of(response)[-1:], ["« Chant » est déjà dans le formulaire de réservation."])
+        events = SecurityEvent.objects.filter(kind="admin_list_item_activation")
+        self.assertEqual([event.detail["active"] for event in events], [True])
 
     def test_page_changer_l_ordre(self):
         response = self.client.get(url("list_order", kind="instruments"))

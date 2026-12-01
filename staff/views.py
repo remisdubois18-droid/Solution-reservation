@@ -18,7 +18,7 @@ from core import access_log, security, teacher_colors, timeutils
 from core.models import AvailabilityException, Booking, PersonalLink, SiteSettings, StaffUser, Teacher
 from core.services import mail, personal, priority
 from staff import affichage, agenda_edit, categories, prioritaires
-from staff.agenda import build_week, week_label
+from staff.agenda import SCALES, build_week, week_label
 from staff.common import (
     get_visible_booking,
     message_page,
@@ -171,6 +171,10 @@ def agenda(request):
         )
         closures = []
     personal_rows = [personal_row(slot, snapshot, show_teacher=several) for slot in personal_slots]
+    # Hauteur des heures : celle de l'agent, ou « Très grande » pour une semaine de rendez-vous courts s'il a gardé
+    # « Normale » (staff.affichage.AgendaLook.week_scale).
+    scale = look.week_scale(rows + free_slots + personal_rows)
+    pixels_per_minute = SCALES[scale]
     grid = build_week(
         rows + free_slots + personal_rows + closures,
         monday,
@@ -178,7 +182,7 @@ def agenda(request):
         start_minute=look.start_minute,
         end_minute=look.end_minute,
         weekdays=look.weekdays,
-        pixels_per_minute=look.pixels_per_minute,
+        pixels_per_minute=pixels_per_minute,
         fixed_hours=look.fixed_hours and not all_hours,
     )
 
@@ -288,7 +292,8 @@ def agenda(request):
         "copy_base": reverse("staff:agenda_copy", args=["SORTE", 0]),
         "duration_base": reverse("staff:agenda_duration", args=["SORTE", 0]),
         "today": today,
-        "pixels_per_minute": f"{look.pixels_per_minute:g}",
+        "pixels_per_minute": f"{pixels_per_minute:g}",
+        "grid_scale_class": look.class_of_scale(scale),
         # Affichage choisi par l'agent (staff/affichage.py) et lien vers la page où il le règle.
         "look": look,
         "legend_statuses": look.legend_statuses(grid.booking_rows) if look.status_legend else [],

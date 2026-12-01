@@ -259,7 +259,7 @@ class TeacherEditTests(AdminTestCase):
         self.assertNotContains(page, "Ordre d'affichage")
         self.assertNotContains(page, 'name="default_duration"')
         # La fiche affiche la durée, avec un lien « Changer » vers la section de la page Disponibilités.
-        self.assertContains(page, "<dt>Durée d'un rendez-vous</dt><dd>30&nbsp;minutes · ", html=False)
+        self.assertContains(page, "<dt>Durée habituelle</dt><dd>30&nbsp;minutes · ", html=False)
         self.assertContains(page, f'href="{url("availability")}?prof={self.teacher.pk}&amp;changer=duree#duree">Changer<')
 
     def test_aucune_modification(self):

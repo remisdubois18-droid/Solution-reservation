@@ -67,8 +67,10 @@
   color:inherit;
   text-decoration:underline;
 }
-/* Les liens au milieu d'un texte restent soulignés : la couleur seule ne suffit pas. */
+/* Les liens au milieu d'un texte restent soulignés : la couleur seule ne suffit pas (listes de détails comprises :
+   « 30 minutes · Changer » de la fiche d'un professeur, « ouvrir le rendez-vous » d'un e-mail). */
 .admin-page main p a:not(.button),
+.admin-page main dd a:not(.button),
 .admin-page main li a:not(.button):not(.admin-subnav a),
 .admin-page main .back-link {
   text-decoration:underline;
@@ -318,6 +320,13 @@ main .inline-warning li a {
   font-size:.875rem;
   overflow-wrap:anywhere;
 }
+/* Précision sous une valeur (« Certains horaires ont leur propre durée… » sous la durée habituelle). */
+.detail-list .detail-note {
+  display:block;
+  margin-top:2px;
+  color:var(--muted);
+  font-size:.8125rem;
+}
 .action-list {
   list-style:none;
   margin:0;
@@ -513,9 +522,12 @@ main .inline-warning li a {
 .task-list li:first-child {
   border-top:0;
 }
+/* Cible de 44 px de haut pour chaque tâche, au doigt sur tablette. */
 .admin-page main .task-list a {
-  display:inline-block;
-  padding:4px 0;
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  padding:0;
   font-weight:600;
 }
 .task-hint {
@@ -620,6 +632,12 @@ main .inline-warning li a {
 }
 
 /* --- Page d'un sujet : « Enregistrer » à portée de main sur tablette -------------------------------- */
+/* La barre « Enregistrer / Annuler » reste collée en bas de l'écran : sans cette marge, le navigateur laisse sous la
+   barre le champ qui reçoit le focus au clavier (il est « dans » la fenêtre, mais caché). La marge (hauteur de la
+   barre, 69 px, plus un peu d'air) le fait défiler au-dessus. */
+html:has(.settings-form) {
+  scroll-padding-bottom:96px;
+}
 .settings-form {
   max-width:760px;
 }

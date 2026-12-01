@@ -5,7 +5,11 @@ Audit du 27 novembre 2026, point 5 : en 1280 × 800, la grille commençait sous 
 cachait « Nouveau rendez-vous », les filtres et Semaine / Liste, et la liste de la cloche s'ouvrait par-dessus.
 
 Version 0.7.0-rc2 : le scénario vérifie aussi le menu « Ajouter ou modifier » (présent pour qui gère l'agenda, ses deux
-groupes, clavier, doigt, dans l'écran) et « Plus d'actions » réduit à ses quatre entrées.
+groupes, clavier, doigt, dans l'écran) et « Plus d'actions » réduit à ses quatre entrées. Relecture de la version
+candidate : une quatrième page, l'agenda d'un professeur qui reçoit le jeudi en créneaux de 15 minutes (exemple du
+propriétaire), où le nom de l'élève d'un rendez-vous de 15 minutes doit se lire en entier dans sa case et les
+créneaux libres faire 44 px au moins ; et deux largeurs de plus (tablette de 10,9 pouces en portrait, 820 × 1180 au
+doigt ; fenêtre de 900 × 800 à la souris), où la barre doit tenir sur deux lignes de commandes.
 
 Ce test rend les vraies pages de l'agenda (heure figée, données fictives) pour un gestionnaire (tous les professeurs,
 semaine chargée, ouvertures et fermetures, quatre rappels à traiter), un professeur limité à son agenda et un lecteur,
@@ -14,6 +18,7 @@ Playwright, sans serveur) en tablette paysage et portrait au doigt, à l'ordinat
 Il est ignoré si Node, Playwright ou Chromium manquent (les tests Django n'en dépendent pas).
 """
 
+import datetime as dt
 import json
 import shutil
 import subprocess
@@ -25,8 +30,8 @@ from django.conf import settings
 from django.urls import reverse
 
 from core import timeutils
-from core.models import AgendaReminder, AvailabilityException, PersonalSlot, StaffUser
-from core.tests.factories import make_user
+from core.models import AgendaReminder, AvailabilityException, PersonalSlot, StaffUser, WeeklyAvailability
+from core.tests.factories import make_teacher, make_user
 from staff.tests.helpers import FAR_MONDAY, StaffTestCase, far
 
 SCRIPT = Path(settings.BASE_DIR) / "e2e" / "agenda-tablette.cjs"
@@ -66,6 +71,14 @@ class AgendaOnTabletInBrowserTests(StaffTestCase):
         AgendaReminder.objects.create(user=self.manager, personal_slot=meeting, minutes=60)
         AgendaReminder.objects.create(user=self.manager, personal_slot=rehearsal, minutes=60)
         self.limited = make_user(StaffUser.Role.PROFESSOR, teacher=self.bruno, all_teachers=False)
+        # Exemple du propriétaire : rendez-vous de 30 minutes en général, mais le jeudi de 09:00 à 12:00 des créneaux
+        # de 15 minutes ; un rendez-vous de 15 minutes à 09:00 (le jeudi est à venir à l'heure figée).
+        ines = make_teacher("Inès Lambert", color="#7b3f61", windows=())
+        WeeklyAvailability.objects.create(
+            teacher=ines, weekday=3, start_time=dt.time(9), end_time=dt.time(12), duration=15
+        )
+        self.booking(ines, far(3, 9), minutes=15, student_first_name="Lila", student_last_name="Morel", instrument="Chant")
+        self.short = make_user(StaffUser.Role.PROFESSOR, teacher=ines, all_teachers=False)
 
     def render(self, folder):
         week = {"semaine": FAR_MONDAY.isoformat()}
@@ -73,6 +86,7 @@ class AgendaOnTabletInBrowserTests(StaffTestCase):
             "1-gestionnaire": (self.manager, {**week, "prof": ""}),
             "2-professeur": (self.limited, week),
             "3-lecteur": (self.reader, {**week, "prof": ""}),
+            "4-creneaux-de-15-minutes": (self.short, week),
         }
         csp = ""
         for name, (user, query) in pages.items():
@@ -96,6 +110,13 @@ class AgendaOnTabletInBrowserTests(StaffTestCase):
             },
             "2-professeur": {"creates": True, "chooses": False, "edits": True},
             "3-lecteur": {"creates": False, "chooses": True, "edits": False},
+            # « short » : le rendez-vous de 15 minutes et les créneaux libres qui le suivent.
+            "4-creneaux-de-15-minutes": {
+                "creates": True,
+                "chooses": False,
+                "edits": True,
+                "short": {"booking": "09:00 – 09:15", "name": "Lila Morel", "free": ["09:15", "09:30", "09:45"]},
+            },
         }
         (folder / "attendu.json").write_text(json.dumps(expected, ensure_ascii=False), encoding="utf-8")
 

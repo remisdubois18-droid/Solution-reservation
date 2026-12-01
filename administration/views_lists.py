@@ -166,7 +166,17 @@ def spellings_note(used, labels):
 
 
 def lists_url(kind):
+    """La liste, à sa section (ancre) : liens « Retour », « Annuler », et retour de « Monter / Descendre » (sans
+    message)."""
     return f"{reverse('administration:lists')}#liste-{kind}"
+
+
+def lists_message_url():
+    """La liste SANS ancre, après une action qui affiche un message (ajout, modification, retrait, suppression) : le
+    message, en haut de page, reçoit le focus (core/static/resco/js/app.js) et un lecteur d'écran le lit. Avec une
+    ancre, le navigateur ferait défiler la page jusqu'à la section APRÈS ce focus : le message serait hors de l'écran
+    et le focus perdu."""
+    return reverse("administration:lists")
 
 
 def _next_position(model):
@@ -213,7 +223,7 @@ def lists(request):
                 item = model.objects.create(name=name, position=_next_position(model))
         log(request, "admin_list_item_created", list=posted_kind, item=item.name)
         messages.success(request, f"«\u00a0{item.name}\u00a0» est ajouté à la liste des {config['title'].lower()}.")
-        return redirect(lists_url(posted_kind))
+        return redirect(lists_message_url())
 
     sections = []
     for kind, config in LIST_KINDS.items():
@@ -228,7 +238,7 @@ def lists(request):
                 "form": add_forms[kind],
                 "rows": [{"item": item, "used": counts.get(comparable_label(item.name), 0)} for item in items],
                 "order_url": reverse("administration:list_order", kwargs={"kind": kind}),
-                "next_url": lists_url(kind),
+                "next_url": lists_message_url(),
             }
         )
     return page(
@@ -334,7 +344,7 @@ def list_item_edit(request, kind, pk):
             messages.success(request, text)
         else:
             messages.info(request, "Aucune modification à enregistrer.")
-        return redirect(lists_url(kind))
+        return redirect(lists_message_url())
     return page(
         request,
         "administration/admin_list_item_form.html",
@@ -353,11 +363,27 @@ def list_item_edit(request, kind, pk):
 @require_POST
 @known_list
 def list_item_toggle(request, kind, pk):
+    """« Retirer du formulaire » / « Remettre dans le formulaire » (POST + jeton CSRF, sans confirmation).
+
+    Le champ « active » (« 1 » ou « 0 »), envoyé par les boutons, dit l'état voulu : un double envoi, un second onglet
+    ou une page qui n'est plus à jour (un collègue vient d'agir) ne défait pas l'action. Si l'instrument est déjà dans
+    cet état, rien n'est enregistré ni inscrit au journal, et un message le dit. Sans ce champ (ancien formulaire),
+    l'état est inversé, comme avant (même règle que views_teachers.teacher_toggle)."""
     config = list_config(kind)
+    wanted = request.POST.get("active")
     with transaction.atomic():
         item = get_object_or_404(shown_items(config).select_for_update(), pk=pk)
-        item.active = not item.active
-        item.save(update_fields=["active"])
+        target = (wanted == "1") if wanted in ("0", "1") else not item.active
+        changed = target != item.active
+        if changed:
+            item.active = target
+            item.save(update_fields=["active"])
+    if not changed:
+        if item.active:
+            messages.info(request, f"«\u00a0{item.name}\u00a0» est déjà dans le formulaire de réservation.")
+        else:
+            messages.info(request, f"«\u00a0{item.name}\u00a0» est déjà retiré du formulaire de réservation.")
+        return redirect(return_url(request, lists_message_url()))
     log(request, "admin_list_item_activation", list=kind, item=item.name, active=item.active)
     if item.active:
         messages.success(request, f"«\u00a0{item.name}\u00a0» est remis dans le formulaire de réservation.")
@@ -366,7 +392,7 @@ def list_item_toggle(request, kind, pk):
             request,
             f"«\u00a0{item.name}\u00a0» est retiré du formulaire de réservation. Les rendez-vous déjà pris le gardent.",
         )
-    return redirect(return_url(request, lists_url(kind)))
+    return redirect(return_url(request, lists_message_url()))
 
 
 @administrator_required
@@ -410,7 +436,7 @@ def list_item_delete(request, kind, pk):
                 text += f" Les {used} rendez-vous qui l'utilisent gardent {'ce' if exact else 'leur'} libellé."
             text += " Pour le proposer de nouveau, ajoutez-le à la liste."
         messages.success(request, text)
-        return redirect(lists_url(kind))
+        return redirect(lists_message_url())
     if used:
         label = f"«\u00a0{item.name}\u00a0»"
         exact = not other_spellings(item.name, labels)

@@ -232,6 +232,69 @@ async function shot(page, name, full = true) {
     await a.keyboard.press('Escape');
   } else bad('agenda : pas de bouton « Ajouter ou modifier » pour l\'administrateur');
 
+  // Relecture de la version candidate 0.7.0-rc2 (administration, 1280 px).
+  // « Retirer de la réservation » / « Remettre… » et « Retirer du formulaire » / « Remettre… » : après l'action, le
+  // message est à l'écran et reçoit le focus (le retour vers une ancre le faisait sortir de l'écran). Chaque bouton
+  // est utilisé deux fois de suite, pour rendre la démonstration dans son état de départ.
+  const toastState = () => a.evaluate(() => {
+    const t = document.querySelector('#notifications .toast');
+    if (!t) return null;
+    const r = t.getBoundingClientRect();
+    return { inView: r.top >= 0 && r.bottom <= innerHeight, focused: document.activeElement === t, text: t.textContent.replace(/\s+/g, ' ').trim().slice(0, 90) };
+  });
+  for (const [listPath, label] of [['/gestion/administration/professeurs', 'professeur'], ['/gestion/administration/listes', 'instrument']]) {
+    for (let i = 0; i < 2; i++) {
+      await a.goto(BASE + listPath); await a.waitForLoadState('networkidle');
+      const row = a.locator('li.item-row').last();
+      await row.locator('summary').click();
+      const button = row.locator('form[action$="/activation"] button');
+      const action = (await button.innerText()).replace(/\s+/g, ' ').trim();
+      await button.click(); await a.waitForLoadState('networkidle');
+      const toast = await toastState();
+      if (toast && toast.inView && toast.focused) ok(`${label} : « ${action} » → message à l'écran, avec le focus`);
+      else bad(`${label} : « ${action} » → message hors de l'écran ou sans focus ${JSON.stringify(toast)}`);
+    }
+  }
+  // Menus « Autres actions » : Échap referme et rend le focus au bouton ; un seul ouvert ; un clic à côté referme.
+  for (const listPath of ['/gestion/administration/professeurs', '/gestion/administration/comptes', '/gestion/administration/listes']) {
+    await a.goto(BASE + listPath); await a.waitForLoadState('networkidle');
+    const menus = a.locator('details.more-actions');
+    if ((await menus.count()) < 2) { bad(`${listPath} : moins de deux menus « Autres actions »`); continue; }
+    const opened = () => a.evaluate(() => document.querySelectorAll('details.more-actions[open]').length);
+    await menus.nth(0).locator('summary').focus();
+    await a.keyboard.press('Enter');
+    await a.keyboard.press('Tab');
+    await a.keyboard.press('Escape');
+    const esc = await a.evaluate(() => ({ open: document.querySelectorAll('details.more-actions[open]').length, onButton: document.activeElement.tagName === 'SUMMARY' }));
+    await menus.nth(0).locator('summary').click();
+    await menus.nth(1).locator('summary').click();
+    const one = await opened();
+    await a.mouse.click(5, 300);
+    const none = await opened();
+    if (esc.open === 0 && esc.onButton && one === 1 && none === 0) ok(`${listPath} : « Autres actions » se referme (Échap, clic à côté), un seul ouvert`);
+    else bad(`${listPath} : menus « Autres actions » ${JSON.stringify({ esc, one, none })}`);
+  }
+  // Fiche d'un professeur et détail d'un e-mail : liens soulignés dans les listes de détails ; « Durée habituelle ».
+  await a.goto(BASE + '/gestion/administration/professeurs'); await a.waitForLoadState('networkidle');
+  const sheetUrl = await a.locator('li.item-row a', { hasText: 'Ouvrir la fiche' }).first().getAttribute('href');
+  await a.goto(BASE + '/gestion/administration/courriels?state=tous'); await a.waitForLoadState('networkidle');
+  const mailUrls = await a.evaluate(() => [...new Set([...document.querySelectorAll('main a[href]')].map((x) => x.getAttribute('href')).filter((h) => /\/courriels\/\d+$/.test(h)))].slice(0, 10));
+  let inLists = 0;
+  for (const detail of [sheetUrl, ...mailUrls].filter(Boolean)) {
+    await a.goto(BASE + detail); await a.waitForLoadState('networkidle');
+    const links = await a.evaluate(() => [...document.querySelectorAll('main dd a:not(.button)')].map((l) => ({ text: l.textContent.trim(), line: getComputedStyle(l).textDecorationLine })));
+    inLists += links.length;
+    const plain = links.filter((l) => !l.line.includes('underline')).map((l) => l.text);
+    if (plain.length) bad(`${detail} : liens non soulignés dans une liste de détails ${JSON.stringify(plain)}`);
+  }
+  // La fiche d'un professeur (« Changer ») et le détail d'un e-mail lié à un rendez-vous (« ouvrir le rendez-vous »).
+  if (inLists >= 2) ok(`fiche et e-mails : ${inLists} liens de listes de détails, tous soulignés`); else bad(`liens de listes de détails : ${inLists} trouvé(s)`);
+  if (sheetUrl) {
+    await a.goto(BASE + sheetUrl); await a.waitForLoadState('networkidle');
+    const head = await a.locator('.teacher-head .detail-list').innerText();
+    if (/Durée habituelle/.test(head)) ok('fiche du professeur : « Durée habituelle »'); else bad('fiche du professeur : ' + head.replace(/\s+/g, ' '));
+  }
+
   // ------------------------------------------------------------------ ANNULATION EN MASSE
   note('\n=== 3 bis. Annulation en masse puis adresses bloquées (administrateur) ===');
   // Trois réservations « parasites » loin dans le futur, la nuit (aucun créneau de démonstration ne les gêne).
@@ -311,6 +374,7 @@ async function shot(page, name, full = true) {
   // ------------------------------------------------------------------ 320 PX ET ZOOM À 200 %
   // Espace agents à 320 px (WCAG 1.4.10) et à 640 px (1280 px zoomé à 200 %) : aucune page ne défile de côté (les
   // tableaux larges défilent dans leur propre zone ; l'en-tête passe à la ligne au lieu de cacher « Se déconnecter »).
+  // Aussi à 820 px (tablette de 10,9 pouces en portrait) et 900 px : l'en-tête et les rubriques tiennent dans la largeur.
   note('\n=== 5. Espace agents à 320 px et zoom à 200 % ===');
   const adminState = await ctx2.storageState();
   const narrowPages = ['/gestion/agenda', '/gestion/agenda?vue=liste', '/gestion/reservations', '/gestion/reservations/nouveau/',
@@ -336,7 +400,7 @@ async function shot(page, name, full = true) {
   ].join(';'));
   narrowPages.push(`/gestion/reservations/${priorityBooking}/`, `/gestion/reservations/${priorityBooking}/modifier/`,
     `/gestion/reservations/${priorityBooking}/?fragment=1`);
-  for (const width of [320, 640]) {
+  for (const width of [320, 640, 820, 900]) {
     const ctxN = await browser.newContext({ viewport: { width, height: 700 }, locale: 'fr-FR', timezoneId: 'Europe/Paris', storageState: adminState });
     const n = await ctxN.newPage(); await watch(n, `${width} px`);
     for (const path of narrowPages) {
@@ -346,6 +410,63 @@ async function shot(page, name, full = true) {
     }
     ok(`${width} px : ${narrowPages.length} pages de l'espace agents vérifiées`);
     await ctxN.close();
+  }
+
+  // ------------------------------------------------------------------ TABLETTE ET TÉLÉPHONE : RÉGLAGES, TÂCHES, DURÉE
+  // Relecture de la version candidate 0.7.0-rc2. Réglages par sujet : au clavier, aucun élément qui a le focus n'est
+  // caché sous la barre « Enregistrer / Annuler » collée en bas de l'écran (WCAG 2.2, 2.4.11). « Que voulez-vous
+  // faire ? » : liens de 44 px de haut. Formulaires des Disponibilités : « Autre durée [__] minutes » sur une ligne,
+  // sans le cadre gris du navigateur.
+  note('\n=== 5 bis. Tablette et téléphone : réglages au clavier, tâches, durée d\'un rendez-vous ===');
+  const teacherId = py("import os,django;os.environ['DJANGO_SETTINGS_MODULE']='resco.settings';django.setup();from core.models import Teacher;print(Teacher.objects.filter(active=True).order_by('pk').first().pk)");
+  const SIZES = [
+    ['800×1280 (doigt)', { viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true }],
+    ['1280×800 (doigt)', { viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true }],
+    ['390×844 (doigt)', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+  ];
+  for (const [size, options] of SIZES) {
+    const ctxT = await browser.newContext({ ...options, locale: 'fr-FR', timezoneId: 'Europe/Paris', storageState: adminState });
+    const t = await ctxT.newPage(); await watch(t, size);
+    for (const subject of ['/gestion/administration/parametres/reservation', '/gestion/administration/parametres/etablissement', '/gestion/administration/donnees-et-securite/conservation']) {
+      await t.goto(BASE + subject); await t.waitForLoadState('networkidle');
+      const hidden = [];
+      for (let i = 0; i < 60; i++) {
+        await t.keyboard.press('Tab');
+        // Défilement doux (scroll-behavior: smooth) : on attend que la page ne bouge plus avant de mesurer.
+        let last = -1;
+        for (let k = 0; k < 20; k++) {
+          await t.waitForTimeout(80);
+          const y = await t.evaluate(() => window.scrollY);
+          if (y === last) break;
+          last = y;
+        }
+        const r = await t.evaluate(() => {
+          const el = document.activeElement;
+          const bar = document.querySelector('.settings-form .form-actions');
+          if (!el || el === document.body || !bar || bar.contains(el) || !el.closest('main')) return null;
+          const e = el.getBoundingClientRect(); const b = bar.getBoundingClientRect();
+          const covered = Math.max(0, Math.min(e.bottom, b.bottom) - Math.max(e.top, b.top));
+          return covered > 0 ? `${el.tagName} ${el.name || el.textContent.trim().slice(0, 30)} (${Math.round(covered)} px)` : null;
+        });
+        if (r) hidden.push(r);
+      }
+      if (hidden.length === 0) ok(`${size} ${subject} : aucun élément qui a le focus sous « Enregistrer »`);
+      else bad(`${size} ${subject} : focus caché sous la barre « Enregistrer » : ${hidden.slice(0, 4).join(' | ')}`);
+    }
+    await t.goto(BASE + '/gestion/administration/que-voulez-vous-faire'); await t.waitForLoadState('networkidle');
+    const small = await t.locator('main .task-list a').evaluateAll((links) => links.filter((l) => l.getBoundingClientRect().height < 44).map((l) => `${l.textContent.trim()} ${Math.round(l.getBoundingClientRect().height)}`));
+    if (small.length === 0) ok(`${size} « Que voulez-vous faire ? » : liens de 44 px au moins`); else bad(`${size} « Que voulez-vous faire ? » : liens trop petits ${JSON.stringify(small)}`);
+    await t.goto(BASE + `/gestion/administration/disponibilites/${teacherId}/horaires/nouveau`); await t.waitForLoadState('networkidle');
+    const duration = await t.evaluate(() => {
+      const other = document.querySelector('input[name="duration_choice"][value="autre"]').getBoundingClientRect();
+      const minutes = document.querySelector('input[name="duration"]').getBoundingClientRect();
+      const group = getComputedStyle(document.getElementById('id_duration_choice'));
+      return { sameLine: Math.abs((other.top + other.bottom) / 2 - (minutes.top + minutes.bottom) / 2) < 12, border: group.borderTopStyle };
+    });
+    if (duration.sameLine && duration.border === 'none') ok(`${size} durée d'un rendez-vous : « Autre durée [__] minutes » sur une ligne`);
+    else bad(`${size} durée d'un rendez-vous : ${JSON.stringify(duration)}`);
+    await axeCheck(t, `${size} ajouter des horaires habituels`);
+    await ctxT.close();
   }
 
   await browser.close();

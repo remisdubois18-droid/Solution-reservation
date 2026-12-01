@@ -28,6 +28,11 @@ DEFAULT_START_MINUTE = 8 * 60
 DEFAULT_END_MINUTE = 19 * 60
 # En dessous de cette hauteur (en pixels), le rendez-vous est dessiné en version compacte.
 COMPACT_HEIGHT = 60
+# Case « courte » : moins de 25 minutes, soit moins de COMPACT_HEIGHT à l'échelle d'origine (2,4 px par minute). Un
+# rendez-vous de 15 minutes y faisait 36 px : version compacte, nom de l'élève coupé sur la tablette en portrait, cases
+# libres de 36 px au doigt. Les semaines qui en comptent passent à l'échelle « xlarge » (60 px pour 15 minutes) quand
+# l'agent a gardé la hauteur « Normale » (staff.affichage.AgendaLook.week_scale).
+SHORT_MINUTES = round(COMPACT_HEIGHT / PIXELS_PER_MINUTE)
 # Largeur de la colonne de gauche (heures) et largeurs minimales des colonnes des jours.
 HOURS_COLUMN_WIDTH = 54
 EMPTY_DAY_WIDTH = 100
@@ -419,6 +424,18 @@ def write_grid_stylesheet():
     path = Path(__file__).resolve().parent / "static" / GRID_STYLESHEET
     path.write_text(grid_stylesheet(), encoding="utf-8")
     return path
+
+
+def has_short_cases(rows):
+    """Vrai si l'une des cases (rendez-vous, créneau libre ou personnel) dure moins de SHORT_MINUTES. Les heures
+    fermées ne comptent pas : on n'y lit aucun nom."""
+    for row in rows:
+        if getattr(row, "is_closure", False):
+            continue
+        start, end = _local_minutes(row)
+        if end - start < SHORT_MINUTES:
+            return True
+    return False
 
 
 def _must_show(row):

@@ -5,7 +5,9 @@ Liste des professeurs (views_teachers.teachers), dans l'ordre proposé aux famil
 principale (« Ouvrir la fiche ») et « Autres actions » (élément details, sans script) : Disponibilités, créneaux
 prioritaires, fermeture, et « Retirer de la réservation » / « Remettre dans la réservation » (POST + jeton CSRF, bouton
 qui n'est pas rouge et sans confirmation : l'action se défait d'un clic ; le champ « active » dit l'état voulu, un
-double clic est donc sans effet). L'ordre se change sur sa propre page (« Changer l'ordre »).
+double clic est donc sans effet). Le retour se fait en haut de la liste, sans ancre : le message reçoit le focus
+(core/static/resco/js/app.js) ; une ancre ferait défiler la page après coup et le cacherait. L'ordre se change sur
+sa propre page (« Changer l'ordre »).
 Une liste plutôt qu'un tableau : sur téléphone, les actions passent sous le nom au lieu de faire défiler de côté.
 {% endcomment %}
 {% block extra_head %}{{ block.super }}{% teacher_colors_stylesheet %}{% endblock %}
@@ -45,7 +47,7 @@ Une liste plutôt qu'un tableau : sur téléphone, les actions passent sous le n
                   <a class="button quiet small-button" href="{{ row.priority_url }}">Ajouter des créneaux prioritaires<span class="sr-only"> pour {{ teacher.display_name }}</span></a>
                   <a class="button quiet small-button" href="{{ row.closure_url }}">Fermer une période<span class="sr-only"> pour {{ teacher.display_name }}</span></a>
                   <form method="post" action="{% url 'administration:teacher_toggle' pk=teacher.pk %}">
-                    {% csrf_token %}<input type="hidden" name="next" value="{{ here }}#professeur-{{ teacher.pk }}"><input type="hidden" name="active" value="{{ teacher.active|yesno:'0,1' }}">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ here }}"><input type="hidden" name="active" value="{{ teacher.active|yesno:'0,1' }}">
                     <button class="button quiet small-button" type="submit">{% if teacher.active %}Retirer de la réservation{% else %}Remettre dans la réservation{% endif %}<span class="sr-only"> ({{ teacher.display_name }})</span></button>
                   </form>
                 </div>
