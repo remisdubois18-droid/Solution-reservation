@@ -468,7 +468,7 @@ reglages() {  # reglages SORTIE : ce que répond « check --deploy --database de
         set +e; reglages_ouverture /x; echo "KO=$RESULTATS_KO OK=$RESULTATS_OK"' _ "$REPO" 2>&1)"
 }
 reglages $'WARNINGS:\n?: (resco.W201) Aucun moyen de contact du conservatoire\n?: (resco.W202) Aucun domaine autorisé\n\nSystem check identified 2 issues (0 silenced).'
-[[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture"*"Paramètres"* && "$OUT" == *"KO=1 OK=0"* ]] &&
+[[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture"*"Réglages, « Établissement et contact »"* && "$OUT" == *"KO=1 OK=0"* ]] &&
     ok "aucun moyen de contact : ✗ qui dit où le renseigner" || fail "contact absent : $OUT"
 [[ "$OUT" == *"! Domaines autorisés pour les notifications des professeurs : aucun, donc aucune restriction"*"DSI"* ]] &&
     ok "aucun domaine autorisé : remarque « ! » (choix par défaut à confirmer), sans croix de plus" || fail "domaines : $OUT"
