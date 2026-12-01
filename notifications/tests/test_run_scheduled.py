@@ -177,7 +177,7 @@ class QuietModeAndLogsTests(NotificationTestCase):
                 "django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=OSError("panne")
             ):
                 services.send_pending_emails()
-        self.assertIn("tentative 1 en échec", "\n".join(logs.output))
+        self.assertIn("tentative 1 ratée, toujours en attente", "\n".join(logs.output))
         self.assertNotIn("example.invalid", "\n".join(logs.output))  # aucune adresse dans le journal
 
     def test_une_etape_en_echec_est_journalisee_avec_le_detail(self):
