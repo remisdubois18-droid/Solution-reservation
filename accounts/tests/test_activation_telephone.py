@@ -333,7 +333,7 @@ class CancelledActivationTests(AccountsTestCase):
         self.assertEqual(self.user.email, "bonne.adresse@example.invalid")
         self.assertGreater(self.user.links_revoked_at, revoked_before)
         # L'administrateur sait quoi faire ensuite : envoyer un lien à la nouvelle adresse.
-        self.assertIn("«\u00a0Envoyer le lien d'activation\u00a0»", " ".join(messages_of(response)))
+        self.assertIn("«\u00a0Envoyer le lien d'activation du téléphone\u00a0»", " ".join(messages_of(response)))
         page = self.other.get(SETUP)
         self.assertNotContains(page, "qr-code")
         self.assertContains(page, "Le lien que vous aviez ouvert ne fonctionne plus")

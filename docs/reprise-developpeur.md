@@ -1160,6 +1160,27 @@ Le contraire de « local » se dit « n'est pas local » (`not user.is_local`) :
 propriété `is_directory`, qui mentirait le jour où une autre source (OIDC) existera (§6). Dans l'interface :
 « annuaire de la collectivité », « mot de passe de votre session », « compte local », « Activation en attente ».
 
+### Professeurs, Comptes et E-mails de l'administration (version 0.7.0-rc2)
+
+- **Listes à une action principale** (`admin_teachers.html`, `admin_users.html`, `admin_mail.html`) : une ligne
+  `.item-row`, une action principale, puis « Autres actions » (`<details class="more-actions">`, sans script). Les
+  actions du menu restent des formulaires POST avec jeton CSRF (champ `next` vers la liste) ou des liens vers leur page
+  de confirmation ; chaque vue revérifie tout (`account_actions`, `teacher_toggle`, `mail_retry`…).
+- **Un réglage, un endroit** : la fiche d'un professeur (`TeacherForm`) n'a plus ni l'ordre ni la durée ni « Proposé
+  aux familles ». L'ordre se change sur `administration:teacher_order` (gabarit commun `admin_list_order.html`, aussi
+  utilisé par les instruments), la durée dans les Disponibilités (`#duree`), la présence par `teacher_toggle`
+  (« Retirer de la réservation » / « Remettre dans la réservation », champ `active` = état voulu). À la création,
+  `TeacherCreateForm` garde la durée et la case, et place le professeur en dernier.
+- **Libellés affichés qui diffèrent du modèle** (pour ne pas écrire de migration de `core` pour un texte) :
+  `forms_admin.CONTACTS_SCOPE_LABELS` (droit sur les coordonnées), `views_mail.MAIL_STATE_LABELS` (états d'un
+  e-mail), `views_rgpd.ACCESS_KIND_LABELS` (type d'accès « E-mails »). Dans l'administration, n'affichez pas
+  `get_contacts_scope_display`, `OutboundEmail.get_status_display` ni `DataAccessLog.get_kind_display` : passez par
+  ces tables.
+- **« Tous les agendas » / « Ces agendas seulement »** : le champ `all_teachers` reste un booléen, affiché en boutons
+  radio par `forms_admin.AllAgendasWidget` (« on » = tous, vide ou absent = ceux cochés, comme l'ancienne case).
+- **E-mails** : la page s'ouvre sur « À traiter » (`views_mail.todo_filter` : en échec, ou en attente depuis plus de
+  `LATE_MINUTES`) ; `?state=tous` montre tout. `todo.py` reprend `failed_mails` / `late_mails` de `views_mail`.
+
 ### Les noms d'adresses à ne pas renommer
 
 Les gabarits communs et les autres modules s'appuient sur : `public:home`, `personal:open`, `accounts:login`,
@@ -1171,7 +1192,7 @@ dans le menu « Mon compte », `resco/_account_links.html`), `staff:agenda_displ
 `administration:availability_open_add` / `_open_add_choose` / `_open_edit` / `_open_delete`,
 `administration:availability_closure_add` / `_closure_delete` / `_closure_reopen`. Depuis la version 0.6.0 :
 `calendar_feed` (adresse d'abonnement déjà copiée dans les agendas Outlook : ne jamais changer son chemin
-`/calendrier/<jeton>.ics`), `staff:outlook_help` (liée depuis les Paramètres et la fiche du professeur) ; côté familles, `personal:choose`
+`/calendrier/<jeton>.ics`), `staff:outlook_help` (« Aide Outlook pas à pas », liée depuis les Réglages et la fiche du professeur) ; côté familles, `personal:choose`
 (« Choisir un autre créneau » après un remplacement, depuis la page du lien personnel). Les espaces de noms `public` et `embed` pointent vers les **mêmes** `urls` (`public/urls.py`) :
 écrivez des vues et gabarits qui fonctionnent dans les deux, avec `{% url %}` (jamais de chemin en dur).
 

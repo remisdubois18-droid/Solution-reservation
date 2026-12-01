@@ -1090,7 +1090,7 @@ class LabelsTests(AdminLdapTestCase):
         # account_locked (codes faux ou budget de l'annuaire) s'affichait sous son nom brut.
         security.log_event("account_locked", None, user=self.agent, minutes=35, failures=3, source="ldap")
         html = self.client.get(url("security")).content.decode()
-        self.assertIn("Compte verrouillé (trop d&#x27;échecs)", html)
+        self.assertIn("Compte bloqué (trop d&#x27;essais)", html)
         self.assertIn(f"Durée (minutes){NBSP}: 35", html)
         self.assertIn(f"Échecs{NBSP}: 3", html)
         self.assertIn(f"Mode de connexion{NBSP}: Annuaire de la collectivité", html)

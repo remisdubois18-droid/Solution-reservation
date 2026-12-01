@@ -5,9 +5,13 @@
   d'un professeur depuis sa fiche (administration/views_teachers.py).
 - Rien ne désigne un autre professeur dans l'adresse : on ne peut agir que sur sa propre adresse d'abonnement.
 - Modifications en POST (jeton CSRF), limitées comme les autres actions des agents, notées au journal de sécurité
-  sans l'adresse. « Changer d'adresse » et « Désactiver l'adresse » passent par une page de confirmation (GET),
+  sans l'adresse. « Changer d'adresse » et « Couper le lien avec Outlook » passent par une page de confirmation (GET),
   sans script : l'abonnement déjà ajouté dans Outlook cesse alors de se mettre à jour.
-- La page d'aide est ouverte à tous les agents (l'administrateur y renvoie depuis les Paramètres et la fiche).
+- La page « Aide Outlook pas à pas » est ouverte à tous les agents (l'administrateur y renvoie depuis les Réglages et
+  la fiche du professeur).
+
+Noms retenus par le propriétaire (version 0.7.0-rc2, noms 14, 15 et 32) : « Lien avec Outlook », « Couper le lien avec
+Outlook », « Aide Outlook pas à pas ».
 """
 
 from django.contrib import messages
@@ -119,7 +123,7 @@ def outlook_renew(request):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def outlook_revoke(request):
-    """« Désactiver l'adresse » : confirmation (GET), puis suppression (POST)."""
+    """« Couper le lien avec Outlook » : confirmation (GET), puis suppression de l'adresse d'abonnement (POST)."""
     return _confirmed_action(request, renew=False)
 
 
@@ -153,7 +157,8 @@ def _confirmed_action(request, renew):
             security.log_event("outlook_feed_revoked", request, user=request.user, teacher=teacher.pk)
             messages.success(
                 request,
-                "Votre adresse d'abonnement est désactivée. Dans Outlook, vous pouvez supprimer ce calendrier.",
+                "Le lien avec Outlook est coupé\u00a0: votre adresse d'abonnement ne fonctionne plus. Dans Outlook, "
+                "vous pouvez supprimer ce calendrier.",
             )
         return redirect("staff:outlook")
     return render(request, "staff/outlook_confirm.html", {"nav_section": "", "renew": renew})

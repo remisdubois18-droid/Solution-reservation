@@ -57,10 +57,15 @@ from administration.common import (  # noqa: F401 (ancien chemin d'import)
 )
 from administration.decorators import administrator_required
 from administration.views_accounts import (  # noqa: F401 (ancien chemin d'import)
+    RESEND_INVITATION,
+    RESET_MFA,
+    RESET_PASSWORD,
+    SEND_PHONE_LINK,
     account_actions,
     account_initial,
     check_deactivation,
     entry_text,
+    invitation_effect,
     is_ldap_suspended,
     is_locked,
     ldap_link_refusal,
@@ -135,9 +140,16 @@ from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     usage_of,
 )
 from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)
+    ALL_STATE,
+    LATE_MINUTES,
     MAIL_KIND_LABELS,
+    MAIL_STATE_LABELS,
+    RETRY_ALL,
+    TODO_STATE,
     booking_state,
     cancel_hint,
+    failed_mails,
+    late_mails,
     mail_cancel,
     mail_detail,
     mail_kind_label,
@@ -145,11 +157,13 @@ from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)
     mail_retry,
     mail_retry_all,
     mail_row,
+    mail_state_label,
     record_family_addresses,
     requeuable,
     requeue,
     stale_hint,
     teacher_fix_url,
+    todo_filter,
 )
 from administration.views_settings import (  # noqa: F401 (ancien chemin d'import)
     DATA_SPACE,
@@ -177,6 +191,7 @@ from administration.views_settings import (  # noqa: F401 (ancien chemin d'impor
 )
 from administration.views_teachers import (  # noqa: F401 (ancien chemin d'import)
     ACCOUNT_BLOCKER_TEXTS,
+    OUTLOOK_FEED_OFF,
     account_blocker,
     account_never_used,
     account_used,

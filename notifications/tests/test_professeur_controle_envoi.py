@@ -111,7 +111,7 @@ class TeacherRecipientAtSendTimeTests(TestCase):
         self.assertContains(detail, url("teacher_edit", pk=self.teacher.pk))  # issue : corriger l'adresse sur la fiche
         # « Tout renvoyer » : rien ne part vers la messagerie personnelle.
         confirm = self.client.get(url("mail_retry_all"))
-        self.assertContains(confirm, "pas dans les domaines autorisés des paramètres ou a changé depuis")
+        self.assertContains(confirm, "pas dans les domaines autorisés ou a changé depuis")
         self.client.post(url("mail_retry_all"))
         send(timeutils.now() + dt.timedelta(minutes=1))
         self.assertEqual(subjects_to(PERSONAL), [])
@@ -262,8 +262,11 @@ class DomainesRemplisApresCoupTests(TestCase):
         self.assertIn(url("teacher_edit", pk=self.teacher.pk), settings_page)
         home = self.client.get(url("home")).content.decode()
         self.assertIn("1 adresse de notification hors des domaines autorisés", home)
-        # File des e-mails : le message est « Annulé », avec sa raison.
-        self.assertContains(self.client.get(url("mail")), "hors des domaines autorisés (@montlucon.fr) : message non envoyé")
+        # Page « E-mails » (filtre « Tous » : un message annulé n'est plus « À traiter ») : il est « Annulé », avec sa
+        # raison.
+        self.assertContains(
+            self.client.get(url("mail"), {"state": "tous"}), "hors des domaines autorisés (@montlucon.fr) : message non envoyé"
+        )
 
     def test_liste_vide_aucune_restriction_dite_clairement(self):
         login(self.client, self.admin)

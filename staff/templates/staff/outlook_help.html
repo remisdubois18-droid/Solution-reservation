@@ -1,11 +1,11 @@
 {% extends "staff/base.html" %}
-{% block title %}Aide : vos rendez-vous dans Outlook{% endblock %}
-{% block staff_title %}Vos rendez-vous dans Outlook{% endblock %}
+{% block title %}Aide Outlook pas à pas{% endblock %}
+{% block staff_title %}Aide Outlook pas à pas{% endblock %}
 {% block staff_intro %}<p>Deux moyens, que l'administrateur active séparément. Choisissez-en un seul&nbsp;: avec les deux, chaque rendez-vous apparaîtrait deux fois.</p>{% endblock %}
 {% block staff_content %}
   <div class="section-stack">
     {% if not feed_enabled and not invitations_enabled %}
-      <div class="inline-warning" role="note">Le lien avec Outlook n'est pas activé pour le moment. L'administrateur peut l'activer dans les paramètres du site.</div>
+      <div class="inline-warning" role="note">Le lien avec Outlook n'est pas activé pour le moment. L'administrateur peut l'activer dans les Réglages.</div>
     {% endif %}
     <section class="panel panel-padded" aria-labelledby="aide-abonnement">
       <h2 id="aide-abonnement">1. L'abonnement d'agenda (conseillé)</h2>
@@ -36,7 +36,7 @@
         <li>Un changement peut mettre jusqu'à une heure environ à apparaître. Pour voir tout de suite, dans Outlook&nbsp;: onglet <strong>Envoi/réception</strong>, <strong>Envoyer/Recevoir tout</strong>.</li>
         <li>Un rendez-vous annulé disparaît du calendrier. Les rendez-vous de plus d'un mois sont retirés.</li>
         <li>Gardez l'adresse pour vous&nbsp;: toute personne qui la connaît voit vos rendez-vous. Si vous l'avez donnée par erreur, cliquez sur «&nbsp;Changer d'adresse&nbsp;», puis remplacez-la dans Outlook.</li>
-        <li>Pour arrêter&nbsp;: dans Outlook, clic droit sur le calendrier, puis <strong>Supprimer le calendrier</strong>&nbsp;; dans ce site, «&nbsp;Désactiver l'adresse&nbsp;».</li>
+        <li>Pour arrêter&nbsp;: dans Outlook, clic droit sur le calendrier, puis <strong>Supprimer le calendrier</strong>&nbsp;; dans ce site, «&nbsp;Couper le lien avec Outlook&nbsp;».</li>
       </ul>
     </section>
     <section class="panel panel-padded" aria-labelledby="aide-invitations">

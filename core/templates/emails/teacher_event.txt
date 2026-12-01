@@ -31,6 +31,6 @@ Pour votre agenda Outlook : une invitation est jointe à ce message. Elle place 
 {% elif calendar_invitation == "CANCEL" %}
 Pour votre agenda Outlook : une annulation est jointe à ce message. Elle retire ce rendez-vous de votre agenda (bouton « Supprimer du calendrier »).
 {% endif %}
-Vous recevez ce message car vous avez demandé à être prévenu à chaque événement. Ce réglage se modifie dans l'espace agents.
+Vous recevez ce message car vous avez demandé à être prévenu à chaque événement. Ce réglage se modifie dans l'espace agents, page « Mes notifications ».
 
 {% include "emails/_footer.txt" %}{% endif %}

@@ -23,6 +23,7 @@ PAGE_ROUTES = [
     ("user_edit", {"pk": "user"}),
     ("teachers", {}),
     ("teacher_create", {}),
+    ("teacher_order", {}),  # « Changer l'ordre » des professeurs (version 0.7.0-rc2)
     ("teacher_edit", {"pk": "teacher"}),
     ("lists", {}),
     ("list_order", {"kind": "instruments"}),  # « Changer l'ordre »

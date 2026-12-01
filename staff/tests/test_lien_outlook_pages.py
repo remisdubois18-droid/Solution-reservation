@@ -135,7 +135,7 @@ class PageProfesseurTests(StaffTestCase):
     def test_desactiver_avec_confirmation(self):
         enable()
         outlook.issue_feed(self.alice)
-        self.assertContains(self.client.get(reverse("staff:outlook_revoke")), "Désactiver l'adresse")
+        self.assertContains(self.client.get(reverse("staff:outlook_revoke")), "Couper le lien avec Outlook")
         self.assertTrue(CalendarFeed.objects.exists())
         self.client.post(reverse("staff:outlook_revoke"))
         self.assertFalse(CalendarFeed.objects.exists())

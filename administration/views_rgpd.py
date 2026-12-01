@@ -384,10 +384,21 @@ def _filtered_log(form):
     return entries.order_by("-at", "-pk")
 
 
+# Nom affiché d'un type d'accès, quand il cite une page qui a changé de nom (nom 31 : « E-mails », plus « File des
+# e-mails »). Les libellés du modèle (core.models.DataAccessLog.Kind) restent ceux d'avant : les changer demanderait une
+# migration de core pour un simple texte. Page et export CSV passent par access_kind_label.
+ACCESS_KIND_LABELS = {DataAccessLog.Kind.MAIL: "E-mails"}
+
+
+def access_kind_label(entry):
+    return ACCESS_KIND_LABELS.get(entry.kind, entry.get_kind_display())
+
+
 def _log_row(entry):
     references = entry.references if isinstance(entry.references, list) else []
     return {
         "entry": entry,
+        "kind_label": access_kind_label(entry),
         "references": references[:10],
         "more": max(len(references) - 10, 0),
     }
@@ -426,7 +437,8 @@ EXPORT_HEADER = ["Date et heure", "Agent", "E-mail de l'agent", "Type d'accès",
 @administrator_required
 @require_POST
 def access_log_export(request):
-    """Export CSV du journal (mêmes filtres que la page), pour le DPO. POST : un lien ne peut rien télécharger."""
+    """Export CSV du journal (mêmes filtres que la page), pour le délégué à la protection des données. POST : un lien
+    ne peut rien télécharger."""
     form = AccessLogFilterForm(request.POST)
     if not form.is_valid():
         raise Http404("Filtres invalides.")
@@ -441,7 +453,7 @@ def access_log_export(request):
             entry.at,
             entry.agent_label,
             entry.agent_email,
-            entry.get_kind_display(),
+            access_kind_label(entry),
             entry.count,
             " ".join(entry.references) if isinstance(entry.references, list) else "",
         ]
