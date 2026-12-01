@@ -2,7 +2,7 @@
 
 > **Texte d'aide destiné au site de la ville** (à copier dans la page d'information du service de réservation).
 > Les éléments entre crochets sont à compléter par le conservatoire. Vouvoiement, phrases courtes, aucun terme
-> technique. Ce guide correspond à la réservation en ligne du conservatoire (exigences EF-01 à EF-09).
+> technique. Ce guide correspond à la réservation en ligne du conservatoire.
 
 ## En deux minutes
 
@@ -33,6 +33,9 @@ Vous voyez la semaine en cours.
 - Les boutons **« Semaine précédente »** et **« Semaine suivante »** vous font naviguer.
 - Vous pouvez aussi saisir une date dans **« Aller à une date »**.
 - Seuls les créneaux libres sont proposés. Cliquez sur un jour, puis sur l'horaire qui vous convient.
+- La durée d'un rendez-vous est écrite au-dessus des horaires du jour choisi (par exemple « 30 min »). Elle peut
+  changer selon l'heure : un professeur peut proposer des rendez-vous de 15 minutes le matin et d'une heure
+  l'après-midi. Le jour l'indique alors (« 15 min ou 1 h ») et chaque horaire porte sa durée.
 
 **Choisir un créneau ne réserve rien.** Vous confirmerez à l'étape suivante, en toute tranquillité.
 
@@ -148,7 +151,8 @@ modifie rien**.
 ### Déplacer le rendez-vous
 
 1. Sur la page « Mon rendez-vous », cliquez sur **« Déplacer »**.
-2. Choisissez un nouveau créneau (même durée que le rendez-vous actuel).
+2. Choisissez un nouveau créneau. Le rendez-vous prend la durée de ce créneau : si elle n'est pas la même que celle
+   de votre rendez-vous actuel, le récapitulatif l'indique (par exemple « 15 minutes (au lieu de 30 minutes) »).
 3. Cliquez sur **« Confirmer le déplacement »**.
 
 Le calendrier est le même que pour réserver : un jour marqué « – » n'a aucun créneau libre. Votre rendez-vous actuel
@@ -219,13 +223,13 @@ Non, la réservation en ligne est gratuite.
 
 Les informations que vous saisissez (nom et prénom de l'élève, instrument, adresse e-mail, téléphone et, pour un
 créneau prioritaire, votre réponse à la question posée) servent **uniquement** à organiser et à gérer le rendez-vous.
-La classe de l'élève n'est plus demandée. Elles sont réservées aux agents habilités du
+La classe de l'élève n'est plus demandée. Elles sont réservées aux agents autorisés du
 conservatoire, conservées **[12 mois]** après le rendez-vous, puis supprimées ou rendues anonymes. Elles ne sont ni
 vendues ni transmises à des tiers.
 
 Vous pouvez demander l'**accès**, la **rectification** ou l'**effacement** de vos données en contactant le
 conservatoire : [adresse e-mail] / [adresse postale]. Vous pouvez aussi contacter le délégué à la protection des
-données de la collectivité : [adresse e-mail du DPO]. En cas de difficulté, vous pouvez saisir la CNIL
+données de la collectivité : [son adresse e-mail]. En cas de difficulté, vous pouvez saisir la CNIL
 (<https://www.cnil.fr>).
 
 Le texte complet est accessible depuis le formulaire de réservation, sur la page **« Protection de vos données
