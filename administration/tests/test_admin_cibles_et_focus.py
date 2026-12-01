@@ -64,3 +64,16 @@ class AvailabilityStylesheetTests(SimpleTestCase):
         self.assertEqual((group["border"], group["padding"]), ("0", "0"))
         self.assertEqual(declarations(css, ".availability-page main .choice-group .choice-list")["gap"], "2px")
         self.assertEqual(declarations(css, ".availability-page main .duration-other")["display"], "flex")
+
+
+class MoreActionsScriptTests(SimpleTestCase):
+    def test_les_menus_autres_actions_se_referment_comme_mon_compte(self):
+        # Professeurs, Comptes, Formulaire de réservation, E-mails : Échap et un clic à côté ne refermaient pas le menu
+        # « Autres actions », et plusieurs restaient ouverts. Le comportement est vérifié dans Chromium par e2e/run.cjs ;
+        # ici, le script traite bien ces menus (amélioration progressive : sans script, rien ne change).
+        script = read("administration/admin.js")
+        start = script.index("details.more-actions")
+        block = script[start : script.index("// ---", start)]
+        for needed in ("'toggle'", "other.open = false", "'click'", "!menu.contains(event.target)", "'Escape'",
+                       "querySelector('summary').focus()"):
+            self.assertIn(needed, block)

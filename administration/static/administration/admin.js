@@ -7,6 +7,7 @@
  * - adapter au rôle le titre du choix des agendas et les droits de départ d'un nouveau compte ;
  * - afficher la couleur choisie pour un professeur et son contraste avec le texte blanc ;
  * - proposer le bouton « Copier le code » de la page d'intégration ;
+ * - refermer les menus « Autres actions » des listes par Échap ou par un clic à côté, un seul ouvert à la fois ;
  * - prévenir quand on quitte une page de réglages avec des modifications non enregistrées.
  */
 (function () {
@@ -161,6 +162,36 @@
         showContrast();
       });
     }
+  }
+
+  // --- Menus « Autres actions » des listes (élément details, qui s'ouvre sans script) -----------
+  // Comme le menu « Mon compte » : Échap referme le menu ouvert et rend le focus à son bouton (si le focus était dans
+  // le menu) ; un clic ou un appui à côté le referme ; en ouvrir un referme les autres. Sans script, chaque menu
+  // s'ouvre et se ferme par son bouton, comme avant.
+  var moreMenus = document.querySelectorAll('details.more-actions');
+  if (moreMenus.length) {
+    Array.prototype.forEach.call(moreMenus, function (menu) {
+      menu.addEventListener('toggle', function () {
+        if (!menu.open) return;
+        Array.prototype.forEach.call(moreMenus, function (other) {
+          if (other !== menu && other.open) other.open = false;
+        });
+      });
+    });
+    document.addEventListener('click', function (event) {
+      Array.prototype.forEach.call(moreMenus, function (menu) {
+        if (menu.open && !menu.contains(event.target)) menu.open = false;
+      });
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      Array.prototype.forEach.call(moreMenus, function (menu) {
+        if (!menu.open) return;
+        var focusWasInside = menu.contains(document.activeElement);
+        menu.open = false;
+        if (focusWasInside) menu.querySelector('summary').focus();
+      });
+    });
   }
 
   // --- Copier le code d'intégration -------------------------------------------------------
