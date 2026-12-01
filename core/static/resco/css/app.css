@@ -703,6 +703,15 @@ a.day-button {
   font-size:.75rem;
   opacity:1;
 }
+/* Jour à plusieurs durées : chaque bouton écrit la sienne (« – 09:45 · 15 min »). Cette fin ne se coupe jamais au
+   milieu : si la place manque, elle passe entière sous l'heure de début. */
+.slot-grid-mixed .slot-button {
+  flex-wrap:wrap;
+  row-gap:2px;
+}
+.slot-grid-mixed .slot-end {
+  white-space:nowrap;
+}
 .select-help {
   background:#f1f3ed;
   padding:24px;

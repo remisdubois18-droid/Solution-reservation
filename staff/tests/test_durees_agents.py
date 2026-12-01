@@ -53,8 +53,11 @@ class AgentDurationTests(ActionTestCase):
         self.assertEqual([slot.duration for slot in slots], [15] * 12 + [60] * 2)
         html = unescape(self.html(response)).replace(" ", " ")
         self.assertIn("(durée : 15 minutes ou 1 heure)", html)
-        self.assertIn("– 09:15 · 15 min", html)
-        self.assertIn("– 15:00 · 1 h", html)
+        # Durée courte écrite sur chaque créneau, cachée aux lecteurs d'écran : ils la lisent une fois, en toutes lettres.
+        self.assertIn('– 09:15<span aria-hidden="true"> · 15 min</span>', html)
+        self.assertIn('– 15:00<span aria-hidden="true"> · 1 h</span>', html)
+        self.assertIn(", 15 minutes", html)
+        self.assertIn(", 1 heure", html)
 
     def test_le_rendez_vous_prend_la_duree_du_creneau(self):
         self.create(self.at(14))

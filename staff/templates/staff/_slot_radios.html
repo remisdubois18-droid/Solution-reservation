@@ -1,7 +1,8 @@
 {% comment %}
 Liste des créneaux libres du jour choisi, sous forme de boutons radio (fonctionne sans JavaScript).
 À placer DANS le formulaire POST. Variables : picker, chosen_slot. La durée est celle des créneaux du jour (une seule
-dans la légende, ou, quand elle change selon l'heure, écrite sur chaque créneau : picker.mixed_durations).
+dans la légende, ou, quand elle change selon l'heure, écrite sur chaque créneau : picker.mixed_durations ; la
+durée courte visible y est cachée aux lecteurs d'écran, qui lisent la durée en toutes lettres une seule fois).
 Chaque créneau porte dans data-priority-note la phrase qui dit ce que la réponse implique sur lui (date limite de
 remplacement d'un « Non » comprise) : staff/staff.js la recopie sous la question quand l'agent coche le créneau.
 La légende « Prioritaire » n'est écrite que s'il y a un créneau prioritaire libre, et la phrase « Déjà réservé » que
@@ -24,13 +25,13 @@ aussi prioritaire (ou « Déjà réservé »), il porte les DEUX mentions : la q
     <p class="priority-legend"><span class="personal-badge is-blocking">{% icon "lock" %}Personnel</span> Créneau bloqué par un créneau personnel de l'agenda&nbsp;: vous pouvez quand même y placer le rendez-vous, en le confirmant plus bas.</p>
   {% endif %}
   {% if picker.slots %}
-    <ul class="slot-grid slot-list">
+    <ul class="slot-grid slot-list{% if picker.mixed_durations %} slot-grid-mixed{% endif %}">
       {% for entry in picker.entries %}
         {% with slot=entry.slot %}
         <li>
           <label class="slot-choice">
             <input class="slot-radio sr-only" type="radio" name="creneau" value="{{ slot.iso }}"{% if forloop.first %} id="id_creneau"{% endif %}{% if slot.iso == chosen_slot %} checked{% endif %} data-priority-note="{{ entry.note }}" required>
-            <span class="slot-button{% if slot.personal %} slot-personal{% elif slot.is_replaceable %} slot-replaceable{% elif slot.priority %} slot-priority{% endif %}"><span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}{% if picker.mixed_durations %} · {{ slot.short_duration_label }}{% endif %}</span>{% if slot.personal %}<span class="slot-flag">{% icon "lock" %}Personnel</span>{% endif %}{% if slot.is_replaceable %}<span class="slot-flag">Déjà réservé («&nbsp;Non&nbsp;»)</span>{% elif slot.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}<span class="sr-only">, {{ picker.selected_day|local_day }}, {{ slot.duration_label }}{% if slot.personal %}, bloqué par le créneau personnel {{ slot.personal_titles }}&nbsp;: confirmation demandée{% endif %}{% if slot.is_replaceable %}, créneau prioritaire déjà réservé avec la réponse «&nbsp;Non&nbsp;»&nbsp;: un élève prioritaire peut prendre sa place jusqu'au {{ slot.replace_until|local_day }} à {{ slot.replace_until|local_time }}{% elif slot.priority %}, créneau prioritaire{% endif %}</span></span>
+            <span class="slot-button{% if slot.personal %} slot-personal{% elif slot.is_replaceable %} slot-replaceable{% elif slot.priority %} slot-priority{% endif %}"><span>{{ slot.start_label }}</span> <span class="slot-end">– {{ slot.end_label }}{% if picker.mixed_durations %}<span aria-hidden="true"> · {{ slot.short_duration_label }}</span>{% endif %}</span>{% if slot.personal %}<span class="slot-flag">{% icon "lock" %}Personnel</span>{% endif %}{% if slot.is_replaceable %}<span class="slot-flag">Déjà réservé («&nbsp;Non&nbsp;»)</span>{% elif slot.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}<span class="sr-only">, {{ picker.selected_day|local_day }}, {{ slot.duration_label }}{% if slot.personal %}, bloqué par le créneau personnel {{ slot.personal_titles }}&nbsp;: confirmation demandée{% endif %}{% if slot.is_replaceable %}, créneau prioritaire déjà réservé avec la réponse «&nbsp;Non&nbsp;»&nbsp;: un élève prioritaire peut prendre sa place jusqu'au {{ slot.replace_until|local_day }} à {{ slot.replace_until|local_time }}{% elif slot.priority %}, créneau prioritaire{% endif %}</span></span>
           </label>
         </li>
         {% endwith %}

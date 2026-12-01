@@ -38,7 +38,7 @@ réservé porte « Déjà réservé » (bordure en tirets et motif). Journée o�
   <p class="priority-legend"><span class="priority-badge">{% icon "star" %}Prioritaire</span> Créneau proposé en priorité aux {{ shown.priority_reason }}. Tous les élèves peuvent le réserver.</p>
 {% endif %}
 {% if shown.free %}
-  <ul class="slot-grid" role="list">
+  <ul class="slot-grid{% if shown.mixed_durations %} slot-grid-mixed{% endif %}" role="list">
     {% for item in shown.free %}
       <li>
         <a class="slot-button{% if item.slot.priority %} slot-priority{% endif %}" href="{{ item.url }}">
@@ -55,7 +55,7 @@ réservé porte « Déjà réservé » (bordure en tirets et motif). Journée o�
   <section class="replaceable-slots" aria-labelledby="replaceable-title">
     <h4 id="replaceable-title"><span class="day-reserved" aria-hidden="true">{% icon "star" %}</span> {{ shown.reserved_label|capfirst_fr }}</h4>
     <p class="subtle small">Possible seulement {{ shown.reserved_condition }}&nbsp;: l'élève déjà inscrit n'est pas concerné, il cède sa place et sa famille choisit un autre créneau.</p>
-    <ul class="slot-grid" role="list">
+    <ul class="slot-grid{% if shown.mixed_durations %} slot-grid-mixed{% endif %}" role="list">
       {% for item in shown.replaceable %}
         <li>
           <a class="slot-button slot-replaceable" href="{{ item.url }}">

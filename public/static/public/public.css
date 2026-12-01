@@ -235,6 +235,10 @@ body.embedded {
   padding:0;
   grid-template-columns:repeat(auto-fill,minmax(132px,1fr));
 }
+/* Jour à plusieurs durées : colonnes assez larges pour « 09:30 – 09:45 · 15 min » sur une seule ligne. */
+.slot-grid.slot-grid-mixed {
+  grid-template-columns:repeat(auto-fill,minmax(172px,1fr));
+}
 .slot-grid > li {
   display:flex;
   min-width:0;
@@ -451,7 +455,8 @@ body.embedded {
   .day-button .day-name {
     font-size:.75rem;
   }
-  .slot-grid {
+  .slot-grid,
+  .slot-grid.slot-grid-mixed {
     grid-template-columns:repeat(2,minmax(0,1fr));
   }
   .public-page .booking-step .button-row {
