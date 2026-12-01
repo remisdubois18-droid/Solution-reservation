@@ -9,7 +9,7 @@ faire ? ». Ne figure ici que ce que l'application sait déjà calculer, et rien
 - comptes bloqués après trop d'essais (bouton « Débloquer » : la vue user_unlock revérifie tout) ;
 - invitations en attente dont le lien n'est plus valable (PASSWORD_RESET_TIMEOUT, 3 jours) : « Renvoyer
   l'invitation » (la vue user_invite demande le code récent si besoin, et applique la limite d'envois) ;
-- professeurs proposés aux familles sans aucun horaire (views_availability.schedule_annotations) ;
+- professeurs en « Réservation ouverte » sans aucun horaire (views_availability.schedule_annotations) ;
 - adresses de notification de professeurs hors des domaines autorisés.
 
 Le nombre de l'onglet (`todo_count`) compte ces points : un par sorte pour le contact, les e-mails et les domaines,

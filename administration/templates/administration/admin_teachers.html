@@ -1,7 +1,7 @@
 {% extends "administration/admin_base.html" %}
 {% comment %}
 Liste des professeurs (views_teachers.teachers), dans l'ordre proposé aux familles. Une ligne par professeur : son
-état (« Proposé aux familles » / « Retiré de la réservation », « Aucun horaire », « Sans compte »), une action
+état (« Réservation ouverte » / « Hors réservation », « Aucun horaire », « Sans compte »), une action
 principale (« Ouvrir la fiche ») et « Autres actions » (élément details, sans script) : Disponibilités, créneaux
 prioritaires, fermeture, et « Retirer de la réservation » / « Remettre dans la réservation » (POST + jeton CSRF, bouton
 qui n'est pas rouge et sans confirmation : l'action se défait d'un clic ; le champ « active » dit l'état voulu, un
@@ -30,7 +30,7 @@ Une liste plutôt qu'un tableau : sur téléphone, les actions passent sous le n
             <div class="item-main">
               <span class="item-name"><span class="swatch {{ teacher.pk|teacher_color_class }}" aria-hidden="true"></span>{{ teacher.display_name }}</span>
               <span class="item-meta">
-                {% if teacher.active %}<span class="status-badge active">Proposé aux familles</span>{% else %}<span class="status-badge inactive">Retiré de la réservation</span>{% endif %}
+                {% if teacher.active %}<span class="status-badge active">Réservation ouverte</span>{% else %}<span class="status-badge inactive">Hors réservation</span>{% endif %}
                 {% if not row.has_schedule %}<span class="status-badge queued">Aucun horaire</span>{% endif %}
                 {% if not teacher.accounts_total %}<span class="status-badge failed">Sans compte</span>{% endif %}
               </span>
@@ -59,7 +59,7 @@ Une liste plutôt qu'un tableau : sur téléphone, les actions passent sous le n
     </ul>
     <details class="more-help">
       <summary>En savoir plus<span class="sr-only"> sur le retrait et la suppression d'un professeur</span></summary>
-      <p>«&nbsp;Retirer de la réservation&nbsp;» enlève le professeur du site des familles sans toucher à ses rendez-vous, à ses horaires ni à son historique&nbsp;; «&nbsp;Remettre dans la réservation&nbsp;» le propose de nouveau. La suppression définitive n'est possible que pour un professeur qui n'a jamais eu de rendez-vous (avec son compte, s'il n'a jamais servi)&nbsp;: elle se fait depuis sa fiche.</p>
+      <p>«&nbsp;Retirer de la réservation&nbsp;» enlève le professeur du site des familles sans toucher à ses rendez-vous, à ses horaires ni à son historique&nbsp;; «&nbsp;Remettre dans la réservation&nbsp;» rouvre la réservation aux familles. La suppression définitive n'est possible que pour un professeur qui n'a jamais eu de rendez-vous (avec son compte, s'il n'a jamais servi)&nbsp;: elle se fait depuis sa fiche.</p>
     </details>
   {% else %}
     <div class="panel empty-state">

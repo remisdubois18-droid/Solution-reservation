@@ -93,7 +93,7 @@ TEACHER_FIELDS = [
     ("discipline", "discipline", "Discipline"),
     ("default_duration", "default_duration", "Durée habituelle d'un rendez-vous (minutes)"),
     ("color", "color", "Couleur"),
-    ("active", "active", "Proposé aux familles"),
+    ("active", "active", "Réservation ouverte"),
     ("position", "position", "Ordre dans la liste"),
     ("notification_email", "notification_email", "E-mail de notification"),
     ("notify_each_event", "notify_each_event", "E-mail à chaque événement"),

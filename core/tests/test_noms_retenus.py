@@ -9,6 +9,9 @@
   chaînes Python (hors docstrings et commentaires) et scripts (hors commentaires) des modules de l'application. La
   recherche ne tient pas compte des majuscules : un titre, un bouton ou un début de phrase écrit l'ancien nom avec une
   majuscule (« Planning du professeur », « Ouverture ponctuelle »).
+- État d'un professeur sans accord (choix du propriétaire du 1er décembre 2026) : « Réservation ouverte » et « Hors
+  réservation » remplacent « Proposé aux familles » et « Retiré de la réservation » ; les boutons « Retirer de la
+  réservation » et « Remettre dans la réservation » ne changent pas.
 """
 
 import ast
@@ -79,6 +82,15 @@ OLD_NAMES = [
     r"liste de blocage",
     r"Données personnelles \(RGPD\)",
     r"\bDPO\b(?!@)",
+    # État d'un professeur (choix du 1er décembre 2026) : ces tournures accordaient au masculin l'état d'une
+    # professeure. Seulement avec une majuscule : « proposé aux familles » reste juste pour un créneau (« Créneau
+    # libre… : proposé aux familles. »), et « Proposé aux familles pour toute question » parle du téléphone de contact.
+    # De même, « Professeur retiré de la réservation ou remis dans la réservation » (sorte d'événement du journal de
+    # sécurité, comme « Professeur ajouté ») n'est pas l'état affiché à côté d'un nom.
+    r"(?-i:Proposé) aux familles(?! pour toute question)",
+    r"Il n['’]est plus proposé aux familles",
+    r"(?-i:Retiré)e? de la réservation",
+    r"\(retirée? de la réservation\)",
 ]
 
 
@@ -149,12 +161,30 @@ class AnciensNomsTests(SimpleTestCase):
             "Renvoyer l'e-mail d'activation",
             "renvoyez-lui l'e-mail d'activation",
             "Un administrateur peut lever la suspension.",
+            "Proposé aux familles",
+            "Il n'est plus proposé aux familles\u00a0; ses rendez-vous restent.",
+            "Retiré de la réservation",
+            "Inès Lambert (retiré de la réservation)",
         ):
             with self.subTest(text=text):
                 self.assertNotEqual(old_names_in(text), [])
         # Les noms retenus, eux, ne sont pas pris pour des anciens noms.
-        retained = "Horaires habituels · Créneaux ponctuels · Adresses bloquées · Disponibilités · Réglages"
+        retained = (
+            "Horaires habituels · Créneaux ponctuels · Adresses bloquées · Disponibilités · Réglages · Réservation "
+            "ouverte · Hors réservation · Inès Lambert (hors réservation) · Retirer de la réservation · Remettre dans "
+            "la réservation · Réservation ouverte aux familles"
+        )
         self.assertEqual(old_names_in(retained), [])
+        # « proposé aux familles » qui ne parle pas de l'état d'un professeur reste permis.
+        for text in (
+            "Créneau libre, de 09:00 à 09:30\u00a0: proposé aux familles.",
+            "Ce créneau sera de nouveau proposé aux familles.",
+            "Proposé aux familles pour toute question, et quand elles ne peuvent pas réserver",
+            "Proposée aux familles pour toute question",
+            "Professeur retiré de la réservation ou remis dans la réservation",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(old_names_in(text), [])
 
     def test_la_recherche_voit_bien_les_gabarits_et_les_chaines(self):
         # Garde-fou : le test ci-dessus lit vraiment les fichiers (un chemin faux le rendrait toujours vert).

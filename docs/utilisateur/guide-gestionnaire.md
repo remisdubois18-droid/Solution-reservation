@@ -162,7 +162,7 @@ l'agenda directement ») : choisissez un professeur dans l'agenda pour voir ses 
 - Un clic sur une heure vide, un créneau libre ou des heures fermées ouvre **« Que voulez-vous faire ? »** : nouveau
   rendez-vous sur ce créneau (heure, professeur et durée déjà choisis), fermer ce créneau ou ce jour-là, rouvrir,
   ajouter des créneaux ponctuels ou prioritaires à partir de cette heure, modifier ou supprimer ceux de ce moment,
-  ajouter un créneau personnel, **« Changer les horaires habituels du mardi »** (le jour cliqué). En vue « Tous les
+  ajouter un créneau personnel, **« Modifier les horaires habituels du mardi »** (le jour cliqué). En vue « Tous les
   professeurs », la fenêtre vous demande d'abord le professeur.
 - Un lecteur ne voit aucune de ces commandes. Le **motif** d'une fermeture ou de créneaux ponctuels n'est montré
   qu'aux agents qui gèrent cet agenda : les lecteurs et les professeurs qui consultent un collègue lisent seulement
@@ -255,8 +255,9 @@ ponctuels du même jour, de même durée) suivent leur découpage : si leurs heu
 avec des heures ajustées à vérifier puis à enregistrer. Même règle depuis l'agenda (ajouter, déplacer, étirer ou
 dupliquer des créneaux ponctuels). Voir le guide du professeur, §8, « Heures sur le découpage des rendez-vous ».
 
-Un professeur retiré de la réservation est signalé en haut de la page (« Ce professeur est retiré de la réservation
-pour le moment ») : quand ses horaires sont prêts, demandez à un administrateur de le remettre dans la réservation.
+Un professeur « Hors réservation » est signalé en haut de la page (par exemple « Inès Lambert est hors réservation
+pour le moment ») : quand ses horaires sont prêts, demandez à un administrateur de choisir « Remettre dans la
+réservation ».
 
 ### Absence d'un professeur : fermer et prévenir les familles
 

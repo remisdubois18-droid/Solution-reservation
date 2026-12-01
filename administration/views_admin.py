@@ -289,7 +289,7 @@ def task_groups(request):
                 Task(
                     "Retirer un professeur de la réservation",
                     reverse("administration:teachers"),
-                    "Il n'est plus proposé aux familles\u00a0; ses rendez-vous restent.",
+                    "Les familles ne peuvent plus réserver avec ce professeur\u00a0; ses rendez-vous restent.",
                 ),
                 Task(
                     "Créer une catégorie commune à tous les agendas",

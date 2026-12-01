@@ -108,7 +108,7 @@ class Teacher(models.Model):
         default="#76546e",
         validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Couleur au format #RRGGBB.")],
     )
-    active = models.BooleanField("proposé aux familles", default=True)
+    active = models.BooleanField("réservation ouverte", default=True)
     position = models.PositiveSmallIntegerField("ordre dans la liste", default=0)
     notification_email = models.EmailField("e-mail de notification", blank=True)
     notify_each_event = models.BooleanField("e-mail à chaque événement", default=True)

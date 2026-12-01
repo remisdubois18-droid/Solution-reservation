@@ -21,7 +21,7 @@ SERIES = "Série (même valeur pour toutes les dates répétées chaque semaine)
 EXPECTED = {
     "professeurs.csv": [
         "Identifiant", "Nom affiché", "Discipline", "Durée habituelle d'un rendez-vous (minutes)", "Couleur",
-        "Proposé aux familles", "Ordre dans la liste", "E-mail de notification", "E-mail à chaque événement",
+        "Réservation ouverte", "Ordre dans la liste", "E-mail de notification", "E-mail à chaque événement",
         "Récapitulatif quotidien", "Heure du récapitulatif", "Créé le",
     ],
     "instruments.csv": [

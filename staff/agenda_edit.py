@@ -952,8 +952,8 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
     actions = result.actions
     if not teacher.active:
         result.notes.append(
-            f"Ce professeur est retiré de la réservation pour l'instant{NBSP}: aucun rendez-vous ne peut être ajouté "
-            f"dans l'agenda {de(teacher.display_name)}. Un administrateur peut le remettre dans la réservation depuis "
+            f"{teacher.display_name} est hors réservation pour l'instant{NBSP}: aucun rendez-vous ne peut être "
+            f"ajouté dans son agenda. Un administrateur peut choisir «{NBSP}Remettre dans la réservation{NBSP}» sur "
             "la page Professeurs."
         )
         return
@@ -1294,13 +1294,13 @@ def weekly_link(teacher, day=None):
 
 
 def _weekly_action(result, teacher, day):
-    """« Changer les horaires habituels du mardi » (le jour cliqué) : ses horaires habituels, sur la page
+    """« Modifier les horaires habituels du mardi » (le jour cliqué) : ses horaires habituels, sur la page
     Disponibilités. Proposé même pour un moment passé : ces horaires valent pour les semaines à venir."""
     name = timeutils.WEEKDAY_NAMES[day.weekday()].lower()
     result.actions.append(
         ActionLink(
             "horaires",
-            f"Changer les horaires habituels du {name}",
+            f"Modifier les horaires habituels du {name}",
             weekly_link(teacher, day),
             f"Les créneaux qui reviennent chaque {name}, et la durée de leurs rendez-vous, sur la page Disponibilités.",
             "clock",

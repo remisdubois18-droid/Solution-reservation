@@ -62,8 +62,9 @@ class MainPageTests(AvailabilityTestCase):
         self.teacher.active = False
         self.teacher.save()
         response = self.client.get(main_url(self.teacher))
-        self.assertIn("est retiré de la réservation pour le moment", page_text(response))
-        self.assertIn("Alice Martin (retiré de la réservation)", page_text(response))
+        self.assertIn("Alice Martin est hors réservation pour le moment", page_text(response))
+        self.assertIn("Alice Martin (hors réservation)", page_text(response))
+        self.assertNotIn("retiré de la réservation", page_text(response))  # sans accord : le genre n'est pas connu
 
     def test_horaires_groupes_du_lundi_au_dimanche(self):
         response = self.client.get(main_url(self.teacher))
