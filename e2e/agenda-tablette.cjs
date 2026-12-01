@@ -1,5 +1,6 @@
-// Agenda des agents sur une tablette de 10 pouces, dans Chromium : barre de l'agenda, menu « Plus d'actions »,
-// grille à l'écran, jours cachés signalés, fenêtre de rappels repliable, liste de la cloche, toucher et clavier.
+// Agenda des agents sur une tablette de 10 pouces, dans Chromium : barre de l'agenda, menus « Ajouter ou modifier » et
+// « Plus d'actions », grille à l'écran, jours cachés signalés, fenêtre de rappels repliable, liste de la cloche, toucher
+// et clavier.
 //
 // Constats corrigés (audit du 27 novembre 2026, point 5) : en 1280 × 800, aucune partie de la grille n'était
 // visible à l'arrivée ; samedi et dimanche étaient coupés sans le dire ; en 800 × 1280, pas de grille ni de choix
@@ -13,8 +14,14 @@
 //   de 44 px ; la page défile de côté ;
 // - le haut de la grille n'est pas à l'écran à l'arrivée, ou son cadre dépasse le bas de l'écran (tablette) ;
 // - une semaine plus large que l'écran ne nomme pas les jours cachés (« Voir samedi et dimanche → ») ;
-// - « Plus d'actions » n'est pas un bouton à menu accessible (aria-expanded, Entrée, flèches, Début / Fin, Échap qui
-//   rend le focus, Tab ou un appui à côté qui referme), ou ses liens ne sont pas visibles sans script ;
+// - « Ajouter ou modifier » ou « Plus d'actions » n'est pas un bouton à menu accessible (aria-expanded, Entrée,
+//   flèches, Début / Fin, Échap qui rend le focus, Tab ou un appui à côté qui referme), ou ses liens ne sont pas
+//   visibles sans script ; un menu ouvert sort de l'écran ou a des liens de moins de 44 px ; « Ajouter ou modifier »
+//   n'a pas ses deux groupes (Ajouter : un rendez-vous, des créneaux ponctuels, des créneaux prioritaires, une
+//   fermeture, un créneau personnel, des horaires habituels ; Modifier : les horaires habituels, les créneaux
+//   ponctuels et prioritaires, les fermetures, la durée, les catégories) pour qui gère l'agenda, ou apparaît pour un
+//   lecteur ; « Plus d'actions » garde autre chose qu'Imprimer la liste, Afficher / Masquer les annulations,
+//   Actualiser, Personnaliser mon agenda ; ouvrir un menu ne referme pas l'autre ;
 // - la fenêtre de rappels couvre la barre de l'agenda, dépasse la moitié de l'écran, a des boutons de moins de
 //   44 × 44 px, ne se replie pas en pastille (au doigt, gardée repliée d'une page à l'autre), ou se superpose à la
 //   liste de la cloche ; Échap ne la replie pas en rendant le focus à l'élément d'origine ; « Ignorer » et
@@ -44,6 +51,15 @@ const ok = (message) => console.log('  ok  ' + message);
 const check = (where, condition, message, detail) => {
   if (condition) ok(message);
   else bad(`${where} — ${message}${detail !== undefined ? ' : ' + JSON.stringify(detail) : ''}`);
+};
+
+// Les deux boutons à menu de la barre (staff/agenda.js) : le bouton est créé par le script, relié à sa liste.
+const MORE = { name: 'Plus d\'actions', listId: 'agenda-autres-actions' };
+const EDIT = { name: 'Ajouter ou modifier', listId: 'agenda-ajouter-modifier' };
+const MORE_ENTRIES = ['Imprimer la liste', 'Afficher les annulations', 'Actualiser', 'Personnaliser mon agenda'];
+const EDIT_ENTRIES = {
+  Ajouter: ['Un rendez-vous', 'Des créneaux ponctuels', 'Des créneaux prioritaires', 'Une fermeture', 'Un créneau personnel', 'Des horaires habituels'],
+  Modifier: ['Les horaires habituels', 'Les créneaux ponctuels et prioritaires', 'Les fermetures (rouvrir)', 'La durée des rendez-vous', 'Les catégories de l\'agenda'],
 };
 
 const DEVICES = [
@@ -212,47 +228,83 @@ async function checkHiddenDays(page, where) {
   check(where, after.shown.length === 1 && /←\s*Voir lundi/.test(after.shown[0]), 'puis seuls les jours cachés à gauche sont nommés', after.shown);
 }
 
-async function checkMenu(page, where, device) {
-  const toggle = page.locator('.agenda-more-toggle');
-  const list = page.locator('#agenda-autres-actions');
-  check(where, (await toggle.count()) === 1 && (await toggle.getAttribute('aria-controls')) === 'agenda-autres-actions', 'bouton « Plus d\'actions » relié à sa liste');
-  check(where, (await toggle.getAttribute('aria-expanded')) === 'false' && await list.isHidden(), 'liste fermée à l\'arrivée');
+async function checkMenu(page, where, device, menu) {
+  const toggle = page.locator(`button[aria-controls="${menu.listId}"]`);
+  const list = page.locator(`#${menu.listId}`);
+  const label = `« ${menu.name} »`;
+  const focusOnToggle = () => page.evaluate((id) => document.activeElement.getAttribute('aria-controls') === id, menu.listId);
+  check(where, (await toggle.count()) === 1 && (await toggle.innerText()).trim() === menu.name, `bouton ${label} relié à sa liste`);
+  check(where, (await toggle.getAttribute('aria-expanded')) === 'false' && await list.isHidden(), `${label} : liste fermée à l'arrivée`);
   if (!device.hasTouch) {
     await toggle.focus();
     await page.keyboard.press('Enter');
-    check(where, (await toggle.getAttribute('aria-expanded')) === 'true' && await list.isVisible(), 'Entrée ouvre la liste');
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'true' && await list.isVisible(), `${label} : Entrée ouvre la liste`);
     await page.keyboard.press('Escape');
-    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', 'Échap la ferme');
-    check(where, await page.evaluate(() => document.activeElement.classList.contains('agenda-more-toggle')), 'Échap rend le focus au bouton');
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', `${label} : Échap la ferme`);
+    check(where, await focusOnToggle(), `${label} : Échap rend le focus au bouton`);
     await page.keyboard.press('ArrowDown');
-    const first = await page.evaluate(() => document.activeElement.closest('#agenda-autres-actions') ? document.activeElement.textContent.trim() : '');
-    check(where, !!first, 'Flèche bas ouvre la liste et va au premier lien', first);
+    const inList = (id) => (document.activeElement.closest('#' + id) ? document.activeElement.textContent.replace(/\s+/g, ' ').trim() : '');
+    const first = await page.evaluate(inList, menu.listId);
+    check(where, !!first, `${label} : Flèche bas ouvre la liste et va au premier lien`, first);
+    const text = () => page.evaluate(() => document.activeElement.textContent.replace(/\s+/g, ' ').trim());
     await page.keyboard.press('End');
-    const last = await page.evaluate(() => document.activeElement.textContent.trim());
+    const last = await text();
     await page.keyboard.press('ArrowDown');
-    const wrapped = await page.evaluate(() => document.activeElement.textContent.trim());
+    const wrapped = await text();
     await page.keyboard.press('Home');
-    const home = await page.evaluate(() => document.activeElement.textContent.trim());
-    check(where, last !== first && wrapped === first && home === first, 'Fin, Flèche bas (retour au début) et Début', { first, last, wrapped, home });
+    const home = await text();
+    check(where, last !== first && wrapped === first && home === first, `${label} : Fin, Flèche bas (retour au début) et Début`, { first, last, wrapped, home });
     await page.keyboard.press('ArrowUp');
-    check(where, (await page.evaluate(() => document.activeElement.textContent.trim())) === last, 'Flèche haut depuis le premier va au dernier');
+    check(where, (await text()) === last, `${label} : Flèche haut depuis le premier va au dernier`);
     const count = await list.locator('a:visible, button:visible').count();
     for (let i = 0; i < count + 1; i++) await page.keyboard.press('Tab');
-    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', 'Tab hors de la liste la referme');
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', `${label} : Tab hors de la liste la referme`);
     await toggle.click();
-    await axe(page, where, 'menu ouvert');
+    await checkMenuBox(page, where, device, menu, list);
+    await axe(page, where, `${menu.name} ouvert`);
     await page.mouse.click(4, device.viewport.height - 4);
-    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', 'un clic à côté referme la liste');
+    check(where, (await toggle.getAttribute('aria-expanded')) === 'false', `${label} : un clic à côté referme la liste`);
   } else {
     await toggle.tap();
-    check(where, await list.isVisible(), 'un appui ouvre la liste');
-    const box = await list.boundingBox();
-    check(where, box && box.x >= 0 && box.x + box.width <= device.viewport.width, 'liste dans l\'écran', box);
-    const sizes = await list.locator('a:visible, button:visible').evaluateAll((items) => items.map((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]));
-    check(where, sizes.length > 0 && sizes.every(([w, h]) => w >= 44 && h >= 44), 'liens de 44 px au moins', sizes);
+    check(where, await list.isVisible(), `${label} : un appui ouvre la liste`);
+    await checkMenuBox(page, where, device, menu, list);
     await page.tap('h1');
-    check(where, await list.isHidden(), 'un appui à côté la referme');
+    check(where, await list.isHidden(), `${label} : un appui à côté la referme`);
   }
+}
+
+// Menu ouvert : dans l'écran (largeur et hauteur ; s'il est long, il défile en lui-même), liens de 44 px, entrées
+// attendues.
+async function checkMenuBox(page, where, device, menu, list) {
+  const label = `« ${menu.name} »`;
+  const box = await list.boundingBox();
+  check(where, box && box.x >= 0 && box.x + box.width <= device.viewport.width && box.y >= 0 && box.y + box.height <= device.viewport.height,
+    `${label} : liste entière dans l'écran`, box);
+  const sizes = await list.locator('a:visible, button:visible').evaluateAll((items) => items.map((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]));
+  check(where, sizes.length > 0 && sizes.every(([w, h]) => w >= 44 && h >= 44), `${label} : liens de 44 px au moins`, sizes);
+  if (menu === MORE) {
+    const names = await list.locator('a:visible, button:visible').evaluateAll((items) => items.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+    check(where, JSON.stringify(names) === JSON.stringify(MORE_ENTRIES), `${label} : seulement ${MORE_ENTRIES.join(', ')}`, names);
+  } else {
+    const groups = await list.locator('.agenda-edit-group').evaluateAll((items) => items.map((g) => ({
+      title: g.querySelector('.agenda-edit-title').textContent.trim(),
+      names: [...g.querySelectorAll('.agenda-edit-name')].map((e) => e.textContent.trim()),
+      hints: [...g.querySelectorAll('.agenda-edit-hint')].every((e) => e.textContent.trim().length > 0),
+    })));
+    const expected = Object.entries(EDIT_ENTRIES).map(([title, names]) => ({ title, names, hints: true }));
+    check(where, JSON.stringify(groups) === JSON.stringify(expected), `${label} : groupes Ajouter et Modifier, chaque entrée avec sa phrase d'aide`, groups);
+  }
+}
+
+// Ouvrir un menu referme l'autre (souris).
+async function checkOneMenuAtATime(page, where) {
+  const edit = page.locator(`button[aria-controls="${EDIT.listId}"]`);
+  const more = page.locator(`button[aria-controls="${MORE.listId}"]`);
+  await edit.click();
+  await more.click();
+  check(where, (await edit.getAttribute('aria-expanded')) === 'false' && await page.locator(`#${EDIT.listId}`).isHidden()
+    && (await more.getAttribute('aria-expanded')) === 'true', 'ouvrir « Plus d\'actions » referme « Ajouter ou modifier »');
+  await page.keyboard.press('Escape');
 }
 
 // « Plus d'actions » ouvert alors que la fenêtre de rappels est dépliée (4 rappels) : la fenêtre se replie le temps
@@ -399,11 +451,13 @@ async function checkWithoutScript(browser, target, folder) {
   await serve(page, target, folder, { reads: [], actions: [] });
   await page.goto(`${ORIGIN}/${target.label}.html`);
   const state = await page.evaluate(() => ({
-    toggle: document.querySelectorAll('.agenda-more-toggle').length,
+    toggle: document.querySelectorAll('.agenda-menu-toggle').length,
     links: [...document.querySelectorAll('#agenda-autres-actions a')].filter((a) => a.getBoundingClientRect().height >= 44).length,
+    edit: [...document.querySelectorAll('#agenda-ajouter-modifier a')].filter((a) => a.getBoundingClientRect().height >= 44).length,
     grid: !!document.querySelector('.agenda-scroll') && document.querySelector('.agenda-scroll').getBoundingClientRect().height > 0,
   }));
-  check(where, state.toggle === 0 && state.links >= 3 && state.grid, 'actions secondaires visibles en liens, grille affichée', state);
+  const edits = target.edits ? state.edit === 11 : state.edit === 0;
+  check(where, state.toggle === 0 && state.links >= 3 && edits && state.grid, 'actions des deux menus visibles en liens, grille affichée', state);
   await context.close();
 }
 
@@ -443,7 +497,13 @@ async function checkWithoutScript(browser, target, folder) {
           // Fenêtre repliée pour la suite : le menu et axe-core voient la page elle-même.
           if (await page.locator('.reminder-window-list').isVisible()) await page.locator('.reminder-window-fold').click();
         }
-        await checkMenu(page, where, device);
+        await checkMenu(page, where, device, MORE);
+        const editMenus = await page.locator(`#${EDIT.listId}`).count();
+        check(where, editMenus === (target.edits ? 1 : 0), `« Ajouter ou modifier » ${target.edits ? 'présent' : 'absent'}`);
+        if (target.edits) {
+          await checkMenu(page, where, device, EDIT);
+          if (!device.hasTouch) await checkOneMenuAtATime(page, where);
+        }
         await axe(page, where, 'page');
         await context.close();
       }

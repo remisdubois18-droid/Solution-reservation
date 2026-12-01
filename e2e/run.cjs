@@ -45,6 +45,36 @@ async function axeCheck(page, name) {
   for (const v of result) bad(`axe ${name} [${v.impact}] ${v.id} — ${v.help} → ${v.nodes.join(' | ')}`);
 }
 
+// Pages de l'administration ouvertes par l'administrateur (statut 200, axe-core, aucun ancien nom affiché).
+const ADMIN_PAGES = [
+  ['/gestion/reservations', '14-reservations'],
+  ['/gestion/administration/', '15-admin-a-traiter'],
+  ['/gestion/administration/que-voulez-vous-faire', '15b-que-voulez-vous-faire'],
+  ['/gestion/administration/professeurs', '15c-professeurs'],
+  ['/gestion/administration/professeurs/ordre', '15d-professeurs-changer-l-ordre'],
+  ['/gestion/administration/comptes', '15e-comptes'],
+  ['/gestion/administration/courriels', '15f-e-mails'],
+  ['/gestion/administration/parametres', '15g-reglages'],
+  ['/gestion/administration/parametres/reservation', '15h-reglages-reservation-et-rappels'],
+  ['/gestion/administration/parametres/etablissement', '15i-reglages-etablissement'],
+  ['/gestion/administration/integration', '15j-integration'],
+  ['/gestion/administration/parametres/outlook', '15k-lien-avec-outlook'],
+  ['/gestion/administration/listes', '15l-formulaire-de-reservation'],
+  ['/gestion/administration/listes/instruments/ordre', '15m-instruments-changer-l-ordre'],
+  ['/gestion/administration/donnees-et-securite', '15n-donnees-et-securite'],
+  ['/gestion/administration/donnees-et-securite/informations', '15o-informations-aux-familles'],
+  ['/gestion/administration/liste-de-blocage', '15p-adresses-bloquees'],
+  ['/gestion/administration/disponibilites', '16-disponibilites'],
+  ['/gestion/administration/disponibilites/ouvertures/nouvelle?cible=horaires-habituels', '16a-pour-quel-professeur'],
+  ['/gestion/administration/consultations', '16b-consultations'],
+  ['/gestion/administration/donnees-personnelles', '16c-demandes-des-familles'],
+  ['/gestion/rapports/', '17-rapports'],
+];
+// Anciens noms qui ne doivent plus s'afficher (noms retenus de la version 0.7.0).
+const OLD_NAMES = [/\bplannings?\b/i, /habilitation/i, /ouvertures? (ponctuelle|prioritaire)/i, /Paramètres du site/,
+  /Liste de blocage/i, /File des e-mails/, /Échec définitif/, /Durée par défaut/, /Gérer ses disponibilités/,
+  /Données personnelles \(RGPD\)/, /horaires? hebdomadaires?/i];
+
 async function shot(page, name, full = true) {
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
 }
@@ -172,15 +202,38 @@ async function shot(page, name, full = true) {
     if (open) ok('détail ouvert dans une boîte de dialogue'); else note('  (pas de dialog : page complète ouverte → ' + a.url() + ')');
     await axeCheck(a, 'détail');
   } else bad('aucun rendez-vous cliquable dans l\'agenda');
-  for (const [path, name] of [['/gestion/reservations', '14-reservations'], ['/gestion/administration/', '15-admin'], ['/gestion/administration/disponibilites', '16-disponibilites'], ['/gestion/administration/consultations', '16b-consultations'], ['/gestion/administration/donnees-personnelles', '16c-rgpd'], ['/gestion/rapports/', '17-rapports']]) {
+  // Administration (onglets « À traiter », « Que voulez-vous faire ? », Réglages par sujet, Données et sécurité) et
+  // page Disponibilités (durée d'un rendez-vous, horaires habituels, créneaux ponctuels et prioritaires, fermetures).
+  for (const [path, name] of ADMIN_PAGES) {
     const r = await a.goto(BASE + path); await a.waitForLoadState('networkidle');
     if (r.status() !== 200) bad(`${path} → HTTP ${r.status()}`); else ok(`${path} → 200`);
     await shot(a, name);
     await axeCheck(a, name);
+    const body = await a.innerText('body');
+    const old = OLD_NAMES.filter((word) => word.test(body));
+    if (old.length) bad(`${path} : ancien nom affiché ${old.join(', ')}`);
   }
+  // Onglets de l'administration : sept onglets dans l'ordre, l'onglet de la page en cours marqué (aria-current).
+  await a.goto(BASE + '/gestion/administration/'); await a.waitForLoadState('networkidle');
+  const tabs = await a.locator('.admin-tabs a').evaluateAll((items) => items.map((e) => ({ text: e.textContent.replace(/\s+/g, ' ').trim(), current: e.getAttribute('aria-current') })));
+  const tabNames = tabs.map((t) => t.text.replace(/\s*\d+$/, '').replace(/\s*\(\d+\)$/, ''));
+  const expectedTabs = ['À traiter', 'Que voulez-vous faire ?', 'Professeurs', 'Comptes', 'E-mails', 'Réglages', 'Données et sécurité'];
+  if (expectedTabs.every((t, i) => (tabNames[i] || '').startsWith(t.replace(' ?', '')))) ok('onglets : ' + expectedTabs.join(' · ')); else bad('onglets inattendus : ' + JSON.stringify(tabNames));
+  if (tabs[0] && tabs[0].current === 'page') ok('« À traiter » marqué comme page en cours'); else bad('aria-current absent sur « À traiter » : ' + JSON.stringify(tabs[0]));
+  // Agenda : menu « Ajouter ou modifier » (deux groupes), « Plus d'actions » réduit.
+  await a.goto(BASE + '/gestion/agenda'); await a.waitForLoadState('networkidle');
+  const editToggle = a.locator('button[aria-controls="agenda-ajouter-modifier"]');
+  if (await editToggle.count()) {
+    await editToggle.click();
+    const groups = await a.locator('#agenda-ajouter-modifier .agenda-edit-title').evaluateAll((items) => items.map((e) => e.textContent.trim()));
+    if (JSON.stringify(groups) === JSON.stringify(['Ajouter', 'Modifier'])) ok('menu « Ajouter ou modifier » : Ajouter, Modifier'); else bad('menu « Ajouter ou modifier » : ' + JSON.stringify(groups));
+    await shot(a, '17b-agenda-ajouter-ou-modifier', false);
+    await axeCheck(a, 'agenda, menu « Ajouter ou modifier » ouvert');
+    await a.keyboard.press('Escape');
+  } else bad('agenda : pas de bouton « Ajouter ou modifier » pour l\'administrateur');
 
   // ------------------------------------------------------------------ ANNULATION EN MASSE
-  note('\n=== 3 bis. Annulation en masse puis liste de blocage (administrateur) ===');
+  note('\n=== 3 bis. Annulation en masse puis adresses bloquées (administrateur) ===');
   // Trois réservations « parasites » loin dans le futur, la nuit (aucun créneau de démonstration ne les gêne).
   // Les traces d'une exécution précédente sont d'abord neutralisées : le script peut être relancé sur la même base.
   py("import os,django,datetime as dt;os.environ['DJANGO_SETTINGS_MODULE']='resco.settings';django.setup();" +
@@ -217,9 +270,9 @@ async function shot(page, name, full = true) {
   await a.getByRole('link', { name: /Bloquer ces adresses/ }).click(); await a.waitForLoadState('networkidle');
   await axeCheck(a, 'blocage depuis une annulation');
   await a.getByRole('button', { name: /Bloquer la sélection/ }).click(); await a.waitForLoadState('networkidle');
-  await shot(a, '19c-liste-de-blocage');
-  if (/spam\.example/.test(await a.innerText('body'))) ok('adresses ajoutées à la liste de blocage (domaines jamais cochés d\'office)'); else bad('liste de blocage vide après blocage');
-  await axeCheck(a, 'liste de blocage');
+  await shot(a, '19c-adresses-bloquees');
+  if (/spam\.example/.test(await a.innerText('body'))) ok('adresses bloquées (domaines jamais cochés d\'office)'); else bad('aucune adresse bloquée après « Bloquer la sélection »');
+  await axeCheck(a, 'adresses bloquées');
 
   // ------------------------------------------------------------------ MOBILE
   note('\n=== 4. Téléphone (390 px) ===');
@@ -265,7 +318,11 @@ async function shot(page, name, full = true) {
     '/gestion/administration/listes', '/gestion/administration/parametres', '/gestion/administration/courriels',
     '/gestion/administration/liste-de-blocage', '/gestion/administration/securite', '/gestion/administration/consultations',
     '/gestion/administration/donnees-personnelles', '/gestion/administration/disponibilites', '/gestion/rapports/',
-    '/gestion/rapports/generateur/', '/gestion/mes-sessions'];
+    '/gestion/rapports/generateur/', '/gestion/mes-sessions', '/gestion/administration/que-voulez-vous-faire',
+    '/gestion/administration/parametres/reservation', '/gestion/administration/donnees-et-securite',
+    '/gestion/administration/donnees-et-securite/conservation', '/gestion/administration/professeurs/ordre',
+    '/gestion/administration/listes/instruments/ordre', '/gestion/administration/comptes/nouveau',
+    '/gestion/administration/disponibilites/ouvertures/nouvelle?cible=horaires-habituels'];
   // Rendez-vous pris sur un créneau prioritaire avec la réponse « Non » : la question (intitulé long) passe à la ligne,
   // la réponse reste à l'écran (détail, fenêtre de l'agenda, « Modifier »).
   const priorityBooking = py([

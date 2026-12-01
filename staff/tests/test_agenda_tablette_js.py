@@ -4,6 +4,9 @@ Audit du 27 novembre 2026, point 5 : en 1280 × 800, la grille commençait sous 
 étaient coupés sans le dire ; en 800 × 1280, plus de grille ni de choix Semaine / Liste ; la fenêtre de rappels
 cachait « Nouveau rendez-vous », les filtres et Semaine / Liste, et la liste de la cloche s'ouvrait par-dessus.
 
+Version 0.7.0-rc2 : le scénario vérifie aussi le menu « Ajouter ou modifier » (présent pour qui gère l'agenda, ses deux
+groupes, clavier, doigt, dans l'écran) et « Plus d'actions » réduit à ses quatre entrées.
+
 Ce test rend les vraies pages de l'agenda (heure figée, données fictives) pour un gestionnaire (tous les professeurs,
 semaine chargée, ouvertures et fermetures, quatre rappels à traiter), un professeur limité à son agenda et un lecteur,
 avec la liste des rappels que le script relit, puis les fait vérifier par e2e/agenda-tablette.cjs (Chromium piloté par
@@ -83,13 +86,16 @@ class AgendaOnTabletInBrowserTests(StaffTestCase):
                 (folder / f"{name}.rappels.json").write_bytes(reminders.content)
         (folder / "csp.txt").write_text(csp, encoding="utf-8")
         expected = {
+            # « edits » : le menu « Ajouter ou modifier » (gestionnaire en vue « Tous les professeurs », professeur sur
+            # son agenda ; jamais un lecteur).
             "1-gestionnaire": {
                 "creates": True,
                 "chooses": True,
+                "edits": True,
                 "order": ["Tom Girard – Guitare", "Léa Durand – Piano", "Réunion pédagogique", "Répétition de l'orchestre"],
             },
-            "2-professeur": {"creates": True, "chooses": False},
-            "3-lecteur": {"creates": False, "chooses": True},
+            "2-professeur": {"creates": True, "chooses": False, "edits": True},
+            "3-lecteur": {"creates": False, "chooses": True, "edits": False},
         }
         (folder / "attendu.json").write_text(json.dumps(expected, ensure_ascii=False), encoding="utf-8")
 
