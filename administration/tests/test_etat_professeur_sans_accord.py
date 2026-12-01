@@ -7,13 +7,17 @@ professeur ; ses rendez-vous restent. ». Les boutons « Retirer de la réservat
 ne changent pas.
 
 Vérifié ici, page par page (administration, espace agents, statistiques), avec une professeure : liste et ordre des
-professeurs, fiche, « Que voulez-vous faire ? », Disponibilités, fenêtre de l'agenda, refus de suppression, liste des
-professeurs d'un compte, journal de sécurité et libellé du champ du modèle.
+professeurs, fiche, « Que voulez-vous faire ? », Disponibilités, fenêtre de l'agenda, refus et messages de la
+suppression (« La fiche d'Inès Lambert est supprimée. »), liste des professeurs d'un compte, journal de sécurité et
+libellé du champ du modèle. Le journal garde « Réservation ouverte » pour un professeur seulement : la fiche d'un
+instrument y écrit « Proposé dans le formulaire ».
 """
 
 import html
 import re
+from unittest import mock
 
+from django.db.models import ProtectedError
 from django.urls import reverse
 
 from administration.tests.admin_helpers import AdminTestCase, messages_of, url
@@ -28,6 +32,8 @@ GENDERED = (
     "Il n'est plus",
     "il ne sera plus proposé",
     "ne peut pas être supprimé",
+    "ne peut plus être supprimé",
+    "a déjà été supprimé",
     "le remettre dans la réservation",
     "le voient",
     "plus aucun professeur n'est proposé",
@@ -114,6 +120,45 @@ class EtatSansAccordTests(AdminTestCase):
         self.assertIn("Pour que les familles ne puissent plus réserver avec ce professeur, choisissez", message)
         self.assertNeutral(message)
 
+    def test_messages_apres_la_suppression_sans_accord(self):
+        # Professeure ajoutée par erreur, sans rendez-vous ni compte : supprimée.
+        response = self.client.post(url("teacher_delete", pk=self.teacher.pk))
+        self.assertFalse(Teacher.objects.filter(pk=self.teacher.pk).exists())
+        message = " ".join(messages_of(response))
+        self.assertEqual(message, "La fiche d'Inès Lambert est supprimée.")
+        self.assertNotIn("est supprimé.", message)
+        self.assertNeutral(message)
+
+    def test_suppression_deja_faite_entre_temps(self):
+        # Deux onglets, ou un collègue : la fiche disparaît entre la lecture et la suppression.
+        from administration import views_teachers
+
+        real_usage = views_teachers.teacher_usage
+
+        def usage_then_deleted(teacher):
+            usage = real_usage(teacher)
+            Teacher.objects.filter(pk=teacher.pk).delete()
+            return usage
+
+        with mock.patch.object(views_teachers, "teacher_usage", side_effect=usage_then_deleted):
+            response = self.client.post(url("teacher_delete", pk=self.teacher.pk))
+        message = " ".join(messages_of(response))
+        self.assertEqual(message, "La fiche d'Inès Lambert était déjà supprimée.")
+        self.assertNeutral(message)
+
+    def test_rendez_vous_arrive_entre_la_confirmation_et_le_clic(self):
+        # La base refuse la suppression (rendez-vous enregistré entre-temps) : refus sans accord.
+        with mock.patch.object(Teacher, "delete", side_effect=ProtectedError("rendez-vous", [])):
+            response = self.client.post(url("teacher_delete", pk=self.teacher.pk))
+        self.assertTrue(Teacher.objects.filter(pk=self.teacher.pk).exists())
+        message = " ".join(messages_of(response))
+        self.assertEqual(
+            message,
+            f"Suppression impossible{NBSP}: Inès Lambert vient de recevoir un rendez-vous, ou son compte vient d'être "
+            f"activé. Choisissez plutôt «{NBSP}Retirer de la réservation{NBSP}».",
+        )
+        self.assertNeutral(message)
+
     def test_confirmation_de_suppression(self):
         page = visible(self.client.get(url("teacher_delete", pk=self.other_teacher.pk)))
         self.assertIn(
@@ -132,6 +177,19 @@ class EtatSansAccordTests(AdminTestCase):
         page = visible(self.client.get(url("security")))
         self.assertIn(f"Réservation ouverte{NBSP}: non", page)
         self.assertNotIn("Proposé aux familles", page)
+
+    def test_journal_d_un_instrument_modifie_par_sa_fiche(self):
+        # « Proposé dans le formulaire de réservation » décoché sur la fiche d'un instrument : son « active » n'est
+        # pas l'état d'un professeur, le journal ne doit pas écrire « Réservation ouverte ».
+        response = self.client.post(
+            url("list_item_edit", kind="instruments", pk=self.instrument.pk), {"name": self.instrument.name}
+        )
+        self.assertEqual(response.status_code, 302)
+        page = visible(self.client.get(url("security")))
+        start = page.rindex("Valeur de liste modifiée")  # la ligne du tableau (le menu du filtre vient avant)
+        line = page[start : start + 300]
+        self.assertIn(f"Proposé dans le formulaire{NBSP}: oui → non", line)
+        self.assertNotIn("Réservation ouverte", line)
 
     def test_libelle_du_champ(self):
         self.assertEqual(Teacher._meta.get_field("active").verbose_name, "réservation ouverte")

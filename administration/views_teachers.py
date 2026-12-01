@@ -474,14 +474,15 @@ def teacher_delete(request, pk):
                 locked.delete()
         except ProtectedError:
             # Un rendez-vous vient d'être pris, ou le compte vient d'être activé, entre la confirmation et le clic.
+            # Messages sans accord, comme les refus plus haut : le genre du professeur n'est pas connu.
             messages.error(
                 request,
-                f"{name} vient de recevoir un rendez-vous, ou son compte vient d'être activé\u00a0: il ne peut plus "
-                "être supprimé. Choisissez plutôt «\u00a0Retirer de la réservation\u00a0».",
+                f"Suppression impossible\u00a0: {name} vient de recevoir un rendez-vous, ou son compte vient d'être "
+                "activé. Choisissez plutôt «\u00a0Retirer de la réservation\u00a0».",
             )
             return redirect(edit_url)
         except Teacher.DoesNotExist:
-            messages.info(request, f"{name} a déjà été supprimé.")
+            messages.info(request, f"La fiche {de(name)} était déjà supprimée.")
             return redirect("administration:teachers")
         log(request, "admin_teacher_deleted", teacher=pk, name=name)
         if accounts:
@@ -489,7 +490,7 @@ def teacher_delete(request, pk):
                 request, f"{name} et son compte sont supprimés\u00a0; l'invitation envoyée ne fonctionne plus."
             )
         else:
-            messages.success(request, f"{name} est supprimé.")
+            messages.success(request, f"La fiche {de(name)} est supprimée.")
         return redirect("administration:teachers")
     points = ["Ses horaires habituels, créneaux ponctuels et prioritaires, fermetures et créneaux personnels sont "
         "supprimés avec lui."]

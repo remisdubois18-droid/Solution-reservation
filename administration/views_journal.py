@@ -238,6 +238,8 @@ EVENT_DETAIL_LABELS = {
     # « Retirer de la réservation » / « Remettre dans la réservation » (nom 11) ; « Retirer du formulaire » (nom 13).
     "admin_teacher_activation": {"active": "Réservation ouverte"},
     "admin_list_item_activation": {"active": "Proposé dans le formulaire"},
+    # Fiche d'un instrument ou d'une classe : son « active » (dans « changes ») n'est pas l'état d'un professeur.
+    "admin_list_item_updated": {"active": "Proposé dans le formulaire"},
     # Plages hebdomadaires : « rule » est le numéro de la plage (ailleurs, une règle de la liste de blocage).
     "availability_weekly_added": {"rule": "Horaire n°"},
     "availability_weekly_updated": {"rule": "Horaire n°"},
@@ -717,7 +719,8 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
                 new = change.get("new") if isinstance(change, dict) else change
                 if field == "auth_source":
                     old, new = SOURCE_LABELS.get(old, old), SOURCE_LABELS.get(new, new)
-                label = FIELD_LABELS.get(field, field)
+                # Libellé propre à l'événement d'abord (EVENT_DETAIL_LABELS), puis libellé commun du champ.
+                label = EVENT_DETAIL_LABELS.get(kind, {}).get(field) or FIELD_LABELS.get(field, field)
                 if field == "external_id" and any(str(value).startswith(("oid:", "sub:")) for value in (old, new)):
                     label = "Identifiant du compte Microsoft"  # source « oidc » (docs/cadrage/06-connexion-oidc.md)
                 lines.append(f"{label}{NBSP}: {format_value(old)} → {format_value(new)}")

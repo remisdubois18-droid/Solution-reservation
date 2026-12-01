@@ -288,3 +288,20 @@ class NomsRetenusDuJournalTests(AdminTestCase):
         self.assertIn(f"Créneaux prioritaires n°{NBSP}: 4", page)
         self.assertIn(f"Créneaux n°{NBSP}: 5", page)  # détail qui ne dit pas le type : rien de faux n'est écrit
         self.assertNotIn(f"Créneaux ponctuels n°{NBSP}: 2", page)
+
+    def test_champ_active_selon_l_evenement(self):
+        # « active » dans les changements d'une fiche : « Proposé dans le formulaire » pour un instrument ou une
+        # classe ; « Réservation ouverte » reste celui d'un professeur (entrées écrites avant que sa fiche ne l'ait
+        # plus, et bouton « Retirer de la réservation »).
+        from administration.views_journal import detail_lines
+
+        changes = {"changes": {"active": {"old": True, "new": False}}}
+        self.assertEqual(
+            detail_lines(changes, {}, kind="admin_list_item_updated"), [f"Proposé dans le formulaire{NBSP}: oui → non"]
+        )
+        self.assertEqual(
+            detail_lines(changes, {}, kind="admin_teacher_updated"), [f"Réservation ouverte{NBSP}: oui → non"]
+        )
+        self.assertEqual(
+            detail_lines({"active": False}, {}, kind="admin_teacher_activation"), [f"Réservation ouverte{NBSP}: non"]
+        )
