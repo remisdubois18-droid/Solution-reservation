@@ -12,7 +12,9 @@ ponctuels ou prioritaires. Ces tests lisent les documents :
   document, entre parenthèses après « délégué à la protection des données » ;
 - aucun lien vers une ancre absente (`fichier.md#ancre` ou `#ancre`), ancres calculées comme GitHub ;
 - les boutons cités pour fermer une période et pour ajouter des horaires habituels sont ceux des pages ;
-- la règle des durées dit le cas des horaires habituels ajoutés par-dessus des créneaux d'une autre durée.
+- la règle des durées dit le cas des horaires habituels ajoutés par-dessus des créneaux d'une autre durée ;
+- le retour arrière de la 0.7.0-rc2 (migrations 0027 puis 0026, durées propres perdues, export complet avant) est
+  décrit pour la DSI.
 """
 
 import pathlib
@@ -213,3 +215,37 @@ class RegleDesDureesTests(SimpleTestCase):
                 self.assertIn("horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires", text)
                 self.assertRegex(text, r"sont(, eux,)? enregistrés")
 
+
+class RetourArriereRc2Tests(SimpleTestCase):
+    def test_section_de_la_mise_a_jour(self):
+        text = " ".join((ROOT / "docs" / "exploitation" / "mise-a-jour.md").read_text(encoding="utf-8").split())
+        part = text[text.index("**Version 0.7.0-rc2**") :]
+        for expected in (
+            "core.0026_durees_par_plage",
+            "core.0027_noms_retenus",
+            "**Retour arrière vers la 0.7.0-rc1** (`rollback.sh`, qui annule `0027` puis `0026`",
+            "reprennent la durée habituelle de leur professeur",
+            "Une nouvelle mise à jour vers la 0.7.0-rc2 ne rend pas ces durées",
+            "les **rendez-vous déjà pris** gardent leurs heures",
+            "export_data --format csv",
+            "« Durée d'un rendez-vous (minutes ; vide = durée habituelle du professeur) »",
+            "cd /root/livraisons/0.7.0-rc2/resco-0.7.0-rc2 && sudo ./deploy/upgrade.sh",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, part)
+        # Là où le retour manuel est décrit (§7), et dans l'aide du script.
+        manual = text[text.index("## 7. Retour manuel") : text.index("## 8.")]
+        self.assertIn("**Retour de la 0.7.0-rc2 vers la 0.7.0-rc1**", manual)
+        script = " ".join(
+            line.lstrip("# ") for line in (ROOT / "deploy" / "rollback.sh").read_text(encoding="utf-8").splitlines()[:45]
+        )
+        self.assertIn("le retour de la 0.7.0-rc2 vers la 0.7.0-rc1 annule core 0027 puis 0026", script)
+
+    def test_la_colonne_citee_est_celle_de_l_export(self):
+        from reports import fulldump
+
+        labels = {label for _key, _attr, label in fulldump.WEEKLY_FIELDS + fulldump.EXCEPTION_FIELDS}
+        self.assertIn("Durée d'un rendez-vous (minutes ; vide = durée habituelle du professeur)", labels)
+        files = dict(fulldump.CSV_FILES)
+        self.assertEqual(files["horaires-hebdomadaires"], "weekly_availabilities")
+        self.assertEqual(files["ouvertures-et-fermetures"], "availability_exceptions")
