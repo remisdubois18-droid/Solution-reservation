@@ -474,6 +474,18 @@ class ScriptEtStyleDuMenuTests(SimpleTestCase):
         self.assertIn(".agenda-edit-menu.is-menu .agenda-edit-list", css)
         self.assertIn(".agenda-edit-menu:not(.is-menu)", css)
         self.assertNotIn("opens-right", css)
+        # Sans script : les deux groupes l'un sous l'autre, sans boîte flexible en colonne qui se replie (Chromium
+        # laissait un grand vide entre « Ajouter » et « Modifier »).
+        rule = re.search(r"\.agenda-edit-menu:not\(\.is-menu\) \.agenda-edit-list \{([^}]*)\}", css).group(1)
+        self.assertIn("display:block", rule)
+        # Tablette en portrait : la semaine sur sa propre ligne, pour que « Nouveau rendez-vous » et les deux menus
+        # tiennent sur la ligne des flèches (la barre gardait sinon trois lignes de commandes en 800 × 1280).
+        block = css[css.index("@media(max-width:1199px)") :]
+        block = block[: block.index("\n}\n")]
+        self.assertIn(".agenda-toolbar .agenda-week-nav {\n    display:contents;", block)
+        self.assertIn("order:-1;", block)
+        # Lien commun d'une liste souligné (app.css) : le menu le retire avec une règle au moins aussi précise.
+        self.assertIn(".agenda-toolbar .agenda-edit-entries li a.agenda-edit-link {\n  text-decoration:none;", css)
 
 
 class EditMenuUnitTests(StaffTestCase):

@@ -858,21 +858,22 @@ d'alerte. Mesures avant / après dans Chromium : grille à 1 131 px → 441 px e
 compris), cadre entier à l'écran.
 
 - **Barre** (`staff/agenda.html`, section `.agenda-toolbar`, styles en fin de « Imprimer la liste » dans `staff.css`) :
-  ligne 1 = semaine (`<h2 class="agenda-week-title">`, titre de niveau 2 de la page), « Nouveau rendez-vous », et la
-  liste `#agenda-autres-actions` (`[data-more-actions]`) des actions secondaires (ouverture prioritaire, créneau
-  personnel, horaires habituels, impression, annulations, actualiser, catégories, personnaliser) ; ligne 2 = date,
+  ligne 1 = semaine (`<h2 class="agenda-week-title">`, titre de niveau 2 de la page), « Nouveau rendez-vous », le menu
+  « Ajouter ou modifier » (version 0.7.0-rc2, section suivante) et la liste `#agenda-autres-actions`
+  (`[data-more-actions]`) des actions secondaires (depuis la 0.7.0-rc2 : impression, annulations, actualiser,
+  personnaliser seulement) ; sous 1 200 px, la semaine passe sur une ligne à elle, au-dessus ; ligne 2 = date,
   professeur (seulement si `teachers|length > 1`, sinon champ caché `prof` ; `staff.views.agenda_errors` écrit alors
   l'erreur de ce champ sans lien vers lui ; la liste des réservations, elle, affiche toujours la liste « Professeur »
   et garde `form.error_list`), « Afficher », Semaine / Liste. Les conditions d'affichage des liens n'ont
   pas changé (rôles) ; « Mes notifications » n'est plus que dans le menu de gauche. Étiquettes à gauche des champs à
   partir de 1 240 px de large. En-tête de page resserré par la classe `agenda-page` du `<body>`.
-- **« Plus d'actions »** (`staff/agenda.js`, bloc qui suit « Imprimer la liste ») : sans script, la liste reste des
-  liens visibles ; avec lui, bouton à déplier (`aria-expanded`, `aria-controls`), Entrée, Flèches, Début / Fin,
-  Échap qui rend le focus, Tab ou clic à côté qui referme ; ouverture vers la droite si le bouton est à gauche
-  (`opens-right`). Pas de `role="menu"` : ce sont des liens.
-- **Liste « Ouvertures et fermetures de la semaine »** : `<details>` replié, titre résumé par
-  `staff.views.changes_summary` (« 2 ouvertures prioritaires, 1 fermeture »). **Légende** et phrase « Pour voir les
-  créneaux libres… » sous la grille.
+- **« Plus d'actions »** (`staff/agenda.js`, bloc qui suit « Imprimer la liste », commun aux deux menus de la barre
+  depuis la 0.7.0-rc2) : sans script, la liste reste des liens visibles ; avec lui, bouton à déplier
+  (`aria-expanded`, `aria-controls`), Entrée, Flèches, Début / Fin, Échap qui rend le focus, Tab ou clic à côté qui
+  referme ; liste placée sous le bouton et ramenée dans l'écran (`place()`). Pas de `role="menu"` : ce sont des liens.
+- **Liste « Créneaux ponctuels, prioritaires et fermetures de la semaine »** (avant la 0.7.0-rc2 : « Ouvertures et
+  fermetures de la semaine ») : `<details>` replié, titre résumé par `staff.views.changes_summary` (« 2 périodes de
+  créneaux prioritaires, 1 fermeture »). **Légende** et phrase « Pour voir les créneaux libres… » sous la grille.
 - **Grille** : tablette en portrait gardée (la liste n'est forcée que sous 640 px, `app.css`) ; sous 900 px, largeurs
   minimales des jours multipliées par `--ag-zoom` (0,72), variable lue par `agenda-grille.css` (produite par
   `staff.agenda.grid_stylesheet`). `agenda.js` : cadre réduit à la place qui reste sous la barre (au moins 260 px,
@@ -893,6 +894,43 @@ compris), cadre entier à l'écran.
   ordre des rappels, feuilles et scripts) ; `staff/tests/test_agenda_tablette_js.py` lance `e2e/agenda-tablette.cjs`
   (Chromium, sans serveur : pages rendues par Django, heure figée) en 1280 × 800 et 800 × 1280 au doigt, 1280 × 900 à
   la souris et au clavier, 390 × 844 ; ignoré sans Node, Playwright ou Chromium.
+
+### Menu « Ajouter ou modifier » de l'agenda (version 0.7.0-rc2)
+
+Choix du propriétaire : proposition A (un bouton à côté de « Nouveau rendez-vous »), avec les horaires habituels et
+tout ce qui change l'agenda, pour tout modifier depuis l'agenda.
+
+- **Contenu** (`staff.agenda_edit.edit_menu` → `EditMenu`, entrées `MenuEntry` : `key`, `label`, `hint`, `url`, `icon`) :
+  groupe « Ajouter » (un rendez-vous, des créneaux ponctuels, des créneaux prioritaires, une fermeture, un créneau
+  personnel, des horaires habituels) et groupe « Modifier » (les horaires habituels, les créneaux ponctuels et
+  prioritaires, les fermetures, la durée des rendez-vous, les catégories de l'agenda). Adresses : celles du tableau
+  « Pour l'étape agenda » de la section « Durées différentes selon les heures » (ajouts avec `jour` = premier jour à
+  venir de la semaine affichée et `next` = l'agenda ; « Modifier » vers les ancres `#horaires-habituels`,
+  `#creneaux-ponctuels`, `#fermetures`, `#duree` de la page Disponibilités). Professeur : celui de l'agenda affiché
+  s'il est géré ; vue « Tous les professeurs » : le seul agenda géré, sinon `administration:availability_open_add_choose`
+  avec `cible` (même nom que l'ancre pour les « Modifier »). « Un rendez-vous », « Un créneau personnel » et « Les
+  catégories de l'agenda » reprennent les liens de la vue (`new_booking_url`, `add_personal_url`, liste des
+  catégories). Entrée sans adresse = absente ; menu vide (lecteur) = pas de menu. Les pages visées revérifient tout.
+- **Gabarit** : `staff/agenda.html` (`[data-more-actions][data-menu-label="Ajouter ou modifier"]`, liste
+  `#agenda-ajouter-modifier`, groupes `role="group"` titrés), entrée `staff/_agenda_menu_entry.html` (nom lu = titre du
+  groupe + nom de l'entrée par `aria-labelledby`, phrase d'aide en `aria-describedby`, `data-menu-entry` = `key`).
+- **Script** (`staff/agenda.js`) : chaque `[data-more-actions]` reçoit son bouton (`data-menu-label`, classe
+  `agenda-menu-toggle`, plus `data-toggle-class` : « Plus d'actions » garde `agenda-more-toggle`, que lit
+  `e2e/agenda-tablette.cjs`) ; icône du bouton prise dans `[data-menu-icon]` ; ouvrir l'un referme l'autre ; la liste
+  est placée sous son bouton, alignée à droite et ramenée dans l'écran, hauteur bornée à la place qui reste
+  (`max-height` par le CSSOM, la liste défile dedans) ; `data-fold-reminders` replie la fenêtre de rappels.
+- **Feuille** (`staff/staff.css`) : en menu, deux colonnes (une sous 640 px) ; sans script, cases sous la première
+  ligne de la barre ; entrées de 44 px au moins, sans soulignement (règle commune des liens d'une liste contournée :
+  icône, place, bordure sans script). Sous 1 200 px, `.agenda-week-nav` passe en `display:contents` et le titre de la
+  semaine prend une ligne à lui : flèches, « Aujourd'hui », « Nouveau rendez-vous » et les deux menus tiennent sur une
+  ligne en 800 × 1280.
+- **Fenêtre « Que voulez-vous faire ? »** : noms retenus (« Nouveau rendez-vous sur ce créneau », « Fermer ce
+  créneau », « Fermer ce jour-là », « Ajouter des créneaux ponctuels / prioritaires … », « Modifier ces créneaux… »),
+  durée des rendez-vous de chaque plage dans « Ce jour-là » / « À cette heure », et groupe « Horaires habituels » avec
+  « Changer les horaires habituels du mardi » (`_weekly_action`, `weekly_link(teacher, day)` → `#horaires-mardi`),
+  proposé même pour un moment passé.
+- **Tests** : `staff/tests/test_agenda_menu.py` (adresses de chaque entrée, parcours par « Pour quel professeur ? »,
+  droits et refus serveur, fenêtre, pages liées, script et feuille) ; `test_agenda_tablette.py` (barre et rôles).
 
 ### Coordonnées du conservatoire, version, traces internes (version 0.7.0)
 

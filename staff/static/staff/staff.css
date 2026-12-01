@@ -472,6 +472,37 @@
     font-size:.9375rem;
   }
 }
+/* Tablette en portrait et écran moyen : la semaine passe sur une ligne à elle, au-dessus ; dessous, les flèches,
+   « Aujourd'hui », « Nouveau rendez-vous » et les deux menus tiennent sur une seule ligne (sinon « Nouveau rendez-vous »
+   descendait sur une deuxième ligne et la barre en prenait trois). L'ordre de tabulation ne change pas : le titre
+   n'est pas focalisable ; seule sa place à l'écran change. */
+@media(max-width:1199px) {
+  .agenda-toolbar-top {
+    gap:8px;
+  }
+  .agenda-toolbar .agenda-week-nav {
+    display:contents;
+  }
+  .agenda-toolbar .agenda-week-title {
+    order:-1;
+    flex:1 0 100%;
+    min-width:0;
+  }
+}
+/* Téléphone : « Nouveau rendez-vous » et les deux menus prennent toute la largeur (deux lignes au plus). */
+@media(max-width:640px) {
+  .agenda-actions {
+    flex:1 1 100%;
+  }
+  .agenda-actions > * {
+    flex:1 1 auto;
+  }
+  .agenda-actions > .button,
+  .agenda-actions .agenda-menu-toggle {
+    width:100%;
+    justify-content:center;
+  }
+}
 .agenda-actions {
   display:flex;
   flex:0 1 auto;
@@ -576,11 +607,17 @@
   color:var(--ink);
   text-decoration:none;
 }
+/* Pas de soulignement (règle commune des liens d'une liste) : une entrée de menu se reconnaît à son icône, à sa place
+   dans le menu et, sans script, à sa bordure ; son nom se souligne au survol. */
+.agenda-toolbar .agenda-edit-entries li a.agenda-edit-link {
+  text-decoration:none;
+}
 .agenda-edit-link:hover {
   background:var(--paper);
 }
 .agenda-edit-link:hover .agenda-edit-name {
   color:var(--plum);
+  text-decoration:underline;
 }
 .agenda-edit-link:focus-visible {
   outline:3px solid var(--focus);
@@ -627,9 +664,10 @@
   flex:1 0 100%;
 }
 .agenda-edit-menu:not(.is-menu) .agenda-edit-list {
-  display:flex;
-  flex-direction:column;
-  gap:8px;
+  display:block;
+}
+.agenda-edit-menu:not(.is-menu) .agenda-edit-group + .agenda-edit-group {
+  margin-top:10px;
 }
 .agenda-edit-menu:not(.is-menu) .agenda-edit-entries {
   display:grid;
