@@ -158,11 +158,13 @@ class BarreDeLAgendaTests(AgendaBarBase):
             # agent : (nouveau rendez-vous, liste des professeurs, entrées « Ajouter ou modifier »)
             "administrateur": (self.admin, {"prof": ""}, True, True, EDIT_ALL),
             "gestionnaire": (self.manager, {"prof": ""}, True, True, EDIT_ALL),
-            "lecteur": (self.reader, {"prof": ""}, False, True, set()),
-            "lecteur d'un seul agenda": (self.reader_alice, {}, False, False, set()),
+            # Version 0.7.0-rc3 : le lecteur saisit un rendez-vous dans les agendas qu'il consulte (créneau libre).
+            "lecteur": (self.reader, {"prof": ""}, True, True, set()),
+            "lecteur d'un seul agenda": (self.reader_alice, {}, True, False, set()),
             "professeur, son agenda": (self.prof_alice, {}, True, True, EDIT_ALL),
-            # Agenda d'un collègue, en lecture seule : ni ajout chez lui, ni horaires ; « Nouveau rendez-vous » et
-            # « Un rendez-vous » restent (la saisie ne propose que ses propres agendas), et ses catégories.
+                # Agenda d'un collègue, en lecture seule : ni ajout chez lui, ni horaires ; « Nouveau rendez-vous » et
+            # « Un rendez-vous » restent (saisie sur un créneau libre de ce collègue ou dans ses propres agendas),
+            # et ses catégories.
             "professeur, agenda d'un collègue": (
                 self.prof_alice, {"prof": self.bruno.pk}, True, True, {"Un rendez-vous", "Les catégories de l'agenda"},
             ),
@@ -209,7 +211,9 @@ class BarreDeLAgendaTests(AgendaBarBase):
     def test_controle_serveur_inchange(self):
         """Les liens ne sont qu'un raccourci : les pages visées refusent toujours ce que l'agent ne peut pas faire."""
         self.login(self.reader)
-        for name in ("staff:booking_create", "staff:personal_slot_add", "staff:category_list"):
+        # Version 0.7.0-rc3 : la saisie d'un rendez-vous est ouverte au lecteur (créneau libre seulement :
+        # staff/tests/test_create.py) ; le reste lui reste refusé.
+        for name in ("staff:personal_slot_add", "staff:category_list"):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 403)
         self.login(self.prof_alice)

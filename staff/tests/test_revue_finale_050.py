@@ -109,13 +109,17 @@ class NouveauRendezVousTests(AgendaEditBase):
         self.assertNotIn("jour", query)
         self.assertEqual(query["next"], self.agenda_url())
 
-    def test_agenda_en_lecture_seule_sans_professeur_impose(self):
-        # Carla gère l'agenda d'Alice, pas celui de Bruno : dans l'agenda de Bruno, la saisie ne le propose pas.
+    def test_agenda_en_lecture_seule_propose_ce_professeur(self):
+        # Version 0.7.0-rc3 : Carla gère l'agenda d'Alice et consulte celui de Bruno. Depuis l'agenda de Bruno,
+        # la saisie s'ouvre sur Bruno (créneau libre seulement), sans repasser par l'accueil.
         self.login(self.prof_carla)
         response = self.agenda(self.bruno)
         self.assertEqual(response.status_code, 200)
         query = self.new_booking_href(response)
-        self.assertNotIn("prof", query)
+        self.assertEqual(query["prof"], str(self.bruno.pk))
+        page = self.text(self.client.get(reverse("staff:booking_create"), query))
+        self.assertIn(f'<option value="{self.bruno.pk}" selected>', page)
+        self.assertIn("vous pouvez y enregistrer un rendez-vous sur un créneau libre", page)
 
 
 class FinDuCreneauPersonnelTests(AgendaEditBase):
@@ -256,9 +260,14 @@ class LectureSeuleTests(PersonalStaffBase):
         )
         self.login(self.reader)
         page = self.text(self.agenda(self.alice))
-        free = re.search(r'<span class="agenda-event agenda-free-slot.*?class="sr-only">[^<]*', page, re.S).group(0)
-        self.assertIn('<span class="event-head" aria-hidden="true">', free)
-        self.assertIn("créneau libre, proposé aux familles", free.rsplit(">", 1)[1])
+        # Version 0.7.0-rc3 : le lecteur peut saisir un rendez-vous sur un créneau libre. Le créneau devient un
+        # lien dont le nom lu (aria-label) dit tout ; pas de phrase sr-only en double.
+        free = re.search(r'<a class="agenda-event agenda-free-slot[^>]*>.*?</a>', page, re.S).group(0)
+        label = re.search(r'aria-label="([^"]*)"', free).group(1)
+        self.assertIn("créneau libre, proposé aux familles", label)
+        self.assertTrue(label.endswith(", saisir un rendez-vous"))
+        self.assertNotIn("sr-only", free)
+        self.assertNotIn("data-booking-link", free)
         closed = re.search(r'<span class="agenda-event agenda-closure.*?class="sr-only"', page, re.S).group(0)
         self.assertIn('<span class="event-head" aria-hidden="true">', closed)
 

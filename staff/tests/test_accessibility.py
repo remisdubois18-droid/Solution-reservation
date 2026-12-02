@@ -8,6 +8,7 @@ import datetime as dt
 from html.parser import HTMLParser
 
 from core import timeutils
+from core.models import Teacher
 from staff.tests.helpers import StaffTestCase
 
 VOID = {"input", "br", "hr", "img", "meta", "link", "source", "area", "base", "col", "embed", "wbr"}
@@ -274,10 +275,12 @@ class AccessibilityTests(StaffTestCase):
 
     def test_pages_de_refus_bien_formees(self):
         self.login(self.reader)
-        for response in (
-            self.client.get(self.url("staff:booking_edit", self.b.pk)),
-            self.client.get(self.url("staff:booking_create")),
-        ):
+        # Version 0.7.0-rc3 : le lecteur peut saisir un rendez-vous ; la page de saisie n'est refusée que si aucun
+        # agenda consulté n'est ouvert.
+        responses = [self.client.get(self.url("staff:booking_edit", self.b.pk))]
+        Teacher.objects.update(active=False)
+        responses.append(self.client.get(self.url("staff:booking_create")))
+        for response in responses:
             self.assertEqual(response.status_code, 403)
             self.assertEqual(BalancedTags(response.content.decode()).problems, [])
 

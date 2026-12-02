@@ -239,7 +239,11 @@ class AddLinksTests(AgendaEditBase):
 
 
 class ReadOnlyAgendaTests(AgendaEditBase):
-    """Lecteurs et collègues en lecture seule : aucune commande de modification dans l'agenda."""
+    """Lecteurs et collègues en lecture seule : aucune commande de modification dans l'agenda.
+
+    Version 0.7.0-rc3 : ils peuvent saisir un rendez-vous sur un créneau libre. La case ouvre directement la saisie
+    (pas « Que voulez-vous faire ? »), sans déplacement, redimensionnement ni copie de l'ouverture.
+    """
 
     FORBIDDEN = (
         "/gestion/agenda/actions/",
@@ -258,13 +262,23 @@ class ReadOnlyAgendaTests(AgendaEditBase):
         for text in self.FORBIDDEN:
             with self.subTest(user=user.role, text=text):
                 self.assertNotIn(text, page)
-        # Les créneaux libres restent visibles, sans lien.
-        self.assertIn('<span class="agenda-event agenda-free-slot', page)
-        self.assertNotIn('<a class="agenda-event agenda-free-slot', page)
+        # Les créneaux libres ouvrent la saisie d'un rendez-vous sur ce créneau, et rien d'autre.
+        self.assertNotIn('<span class="agenda-event agenda-free-slot', page)
+        tags = re.findall(r'<a class="agenda-event agenda-free-slot[^>]*>', page)
+        self.assertTrue(tags)
+        create = reverse("staff:booking_create")
+        for tag in tags:
+            with self.subTest(user=user.role, tag=tag[:80]):
+                href = re.search(r'href="([^"]*)"', tag).group(1)
+                self.assertTrue(href.startswith(create + "?"), href)
+                self.assertIn(f"prof={prof.pk}", href)
+                for attribute in ("data-booking-link", "data-can-edit", "data-copyable", "data-resizable",
+                                  "data-opening-id"):
+                    self.assertNotIn(attribute, tag)
 
     def test_lecteur(self):
         self.check(self.reader, self.alice)
-        self.assertNotIn("/gestion/reservations/nouveau/", self.text(self.agenda(self.alice)))
+        self.assertIn("/gestion/reservations/nouveau/", self.text(self.agenda(self.alice)))
 
     def test_professeur_qui_consulte_un_collegue(self):
         self.check(self.prof_bruno, self.alice)

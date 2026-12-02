@@ -146,6 +146,8 @@ def agenda(request):
             monday,
             now,
             can_manage=can_edit_single,
+            # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous (version 0.7.0-rc3).
+            can_book=True,
             agenda_url=full_path,
             show_teacher=False,
             settings=request._resco_site,
@@ -236,7 +238,10 @@ def agenda(request):
         actions_query = urlencode({"prof": actions_teacher, "next": full_path})
         grid_actions_url = f"{reverse('staff:agenda_actions')}?{actions_query}"
     booking_url = new_booking_url(snapshot, single, monday, today, full_path)
-    can_create = any(t.active and t.pk in snapshot.managed for t in teachers)
+    # « Nouveau rendez-vous » : pour tout agenda consulté (version 0.7.0-rc3) ; le menu « Ajouter ou modifier » ne le
+    # reprend que pour qui gère un agenda affiché (ses autres entrées lui sont réservées).
+    can_create = any(t.active for t in teachers)
+    can_manage_create = any(t.active and t.pk in snapshot.managed for t in teachers)
     categories_url = f"{reverse('staff:category_list')}?{urlencode({'next': full_path})}" if snapshot.managed else ""
     # Menu « Ajouter ou modifier » de la barre (staff/agenda_edit.py) : tout ce qui change l'agenda (rendez-vous,
     # créneaux, fermetures, horaires habituels, durée, catégories), chaque entrée seulement pour qui peut s'en servir.
@@ -247,7 +252,7 @@ def agenda(request):
         monday,
         today,
         full_path,
-        booking_url=booking_url if can_create else "",
+        booking_url=booking_url if can_manage_create else "",
         personal_url=add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
         categories_url=categories_url,
     )
@@ -354,13 +359,13 @@ def add_personal_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
 
 
 def new_booking_url(snapshot, single, monday, today, agenda_url):
-    """« Nouveau rendez-vous » de l'agenda : dans l'agenda d'un seul professeur que l'agent gère, la saisie s'ouvre
-    sur ce professeur et sur le premier jour à venir de la semaine affichée (aujourd'hui pour une semaine passée),
-    comme « Ajouter un créneau personnel ». Sinon (plusieurs agendas, ou agenda en lecture seule), le professeur se
-    choisit dans la page de saisie. Retour à l'agenda par `next` dans tous les cas.
+    """« Nouveau rendez-vous » de l'agenda : dans l'agenda d'un seul professeur (qu'il le gère ou le consulte
+    seulement, version 0.7.0-rc3), la saisie s'ouvre sur ce professeur et sur le premier jour à venir de la semaine
+    affichée (aujourd'hui pour une semaine passée), comme « Ajouter un créneau personnel ». Sinon (plusieurs agendas),
+    le professeur se choisit dans la page de saisie. Retour à l'agenda par `next` dans tous les cas.
     """
     query = {}
-    if single is not None and single.active and single.pk in snapshot.managed:
+    if single is not None and single.active and single.pk in snapshot.visible:
         query = {"prof": single.pk, "jour": max(monday, today).isoformat()}
     query["next"] = agenda_url
     return f"{reverse('staff:booking_create')}?{urlencode(query)}"
@@ -514,7 +519,7 @@ def bookings(request):
         "next_url": f"{base}?{query_string(page=page.next_page_number())}" if page.has_next() else "",
         "next_qs": urlencode({"next": full_path}),
         "show_contacts_column": snapshot.scope != StaffUser.ContactsScope.NONE,
-        "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
+        "can_create": any(t.active for t in teachers),
         "can_bulk_cancel": request.user.role in (StaffUser.Role.ADMIN, StaffUser.Role.MANAGER),
     }
     return render(request, "staff/bookings.html", context)

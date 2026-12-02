@@ -15,7 +15,9 @@ Rien n'est modifié ici : chaque action mène à la page qui la fait (saisie d'u
 créneau personnel), qui revérifie les droits et passe par les services habituels (core.services.booking pour les
 rendez-vous), avec POST, jeton CSRF et journal de sécurité. Le retour se fait vers l'agenda (paramètre « next »).
 Droits : seuls les agents qui GÈRENT l'agenda d'un professeur (core.permissions.managed_teacher_ids) voient ces
-actions ; les autres (lecteurs, collègues en lecture seule) voient les créneaux libres et les fermetures, sans lien.
+actions ; les autres (lecteurs, collègues en lecture seule) voient les créneaux libres et les fermetures. Depuis la
+version 0.7.0-rc3, un créneau libre les mène directement à la saisie d'un rendez-vous sur ce créneau (free_slot_rows,
+`can_book`) ; rien d'autre.
 """
 
 import datetime as dt
@@ -285,6 +287,7 @@ def free_slot_rows(
     *,
     can_manage,
     agenda_url,
+    can_book=False,
     show_teacher=False,
     settings=None,
     personal_slots=None,
@@ -297,6 +300,8 @@ def free_slot_rows(
     ligne : aucun. `personal_slots` : créneaux personnels de CE professeur pour la semaine, déjà lus par l'agenda
     (None : lus par le moteur). `openings` : ouvertures ponctuelles de la semaine (week_exceptions) : un créneau pris
     dans une ouverture prend sa catégorie et sa couleur (opening_for).
+    `can_manage` : la case ouvre « Que voulez-vous faire ? » (actions_url) ; sinon, avec `can_book` (agenda consulté
+    sans le gérer, version 0.7.0-rc3), elle ouvre directement la saisie d'un rendez-vous sur ce créneau (create_url).
     """
     if not teacher.active:
         return []
@@ -322,7 +327,9 @@ def free_slot_rows(
                     starts_at=slot.starts_at,
                     ends_at=slot.ends_at,
                     reason=slot.priority_reason if slot.priority else "",
-                    create_url=prioritaires.create_url(teacher.pk, day, slot, agenda_url) if can_manage else "",
+                    create_url=prioritaires.create_url(teacher.pk, day, slot, agenda_url)
+                    if can_manage or can_book
+                    else "",
                     actions_url=actions_url(teacher.pk, day, agenda_url, moment=slot.starts_at) if can_manage else "",
                     show_teacher=show_teacher,
                     **opening_look(openings, teacher.pk, slot.starts_at),

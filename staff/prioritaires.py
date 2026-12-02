@@ -152,7 +152,8 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
         teacher = shown[teacher_pk]
         if not teacher.active:
             continue  # professeur qui ne propose plus de rendez-vous en ligne : aucun créneau libre à montrer
-        can_create = teacher_pk in snapshot.managed
+        # Saisie directe : tout agenda consulté (version 0.7.0-rc3) ; « Que voulez-vous faire ? » : qui le gère.
+        manages = teacher_pk in snapshot.managed
         by_day = availability.free_slots_by_day(teacher, monday, monday + dt.timedelta(days=6), now=now)
         for day, slots in sorted(by_day.items()):
             for slot in slots:
@@ -166,8 +167,8 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
                         starts_at=slot.starts_at,
                         ends_at=slot.ends_at,
                         reason=slot.priority_reason,
-                        create_url=create_url(teacher.pk, day, slot, agenda_url) if can_create else "",
-                        actions_url=moment_url(teacher.pk, day, slot, agenda_url) if can_create else "",
+                        create_url=create_url(teacher.pk, day, slot, agenda_url),
+                        actions_url=moment_url(teacher.pk, day, slot, agenda_url) if manages else "",
                         **opening_look(openings, teacher.pk, slot.starts_at),
                     )
                 )

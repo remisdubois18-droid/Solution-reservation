@@ -388,6 +388,7 @@ def create_booking(
     email_verified=False,
     priority_answer=None,
     allow_personal=False,
+    allow_replace=True,
 ):
     """Réserve un créneau. Renvoie (booking, created).
 
@@ -402,6 +403,8 @@ def create_booking(
     famille : une demande prioritaire (statut CLAIM, sans occuper le créneau) attend la confirmation (confirm_claim).
     Créneau bloqué par un créneau personnel : jamais pour une famille (il ne lui est pas proposé : SlotUnavailable) ;
     un agent y place le rendez-vous seulement avec `allow_personal` (sinon PersonalSlotConflict, rien n'est créé).
+    `allow_replace` faux (agent qui consulte l'agenda sans le gérer, version 0.7.0-rc3) : un créneau occupé par un
+    rendez-vous « Non » remplaçable est refusé comme un créneau pris (SlotUnavailable) ; rien n'est retiré à personne.
     """
     now = now or timeutils.now()
     actor = actor or Actor.family()
@@ -422,6 +425,8 @@ def create_booking(
                 teacher, starts_at, now=now, settings=settings, include_replaceable=True, include_personal=by_staff
             )
             if slot is None:
+                raise SlotUnavailable()
+            if slot.replaces is not None and not allow_replace:
                 raise SlotUnavailable()
             if slot.personal and not allow_personal:
                 raise PersonalSlotConflict(slot.personal)

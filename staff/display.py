@@ -183,7 +183,8 @@ class FreeSlotRow:
       bordure en tirets ambre et motif rayé.
     Jamais la couleur seule : le texte dit toujours de quoi il s'agit.
     `actions_url` : fenêtre (ou page) des actions possibles sur ce créneau, pour un agent qui gère ce professeur ;
-    `create_url` : saisie directe d'un rendez-vous sur ce créneau. Vides pour un agent en lecture seule.
+    `create_url` : saisie directe d'un rendez-vous sur ce créneau, aussi pour un agent qui consulte l'agenda sans le
+    gérer (version 0.7.0-rc3) ; `actions_url` reste vide pour lui.
     """
 
     teacher_id: int
@@ -243,7 +244,8 @@ class FreeRange:
     """Créneaux libres consécutifs regroupés sur une ligne de la vue Liste (« 6 créneaux libres de 14:00 à 17:00 »).
 
     Sur téléphone, une ligne par créneau rendait la liste interminable. `actions_url` : actions sur le premier
-    créneau (le choix d'une autre heure y reste possible).
+    créneau (le choix d'une autre heure y reste possible) pour qui gère l'agenda ; pour qui le consulte seulement
+    (version 0.7.0-rc3), saisie d'un rendez-vous sur ce créneau, ouverte comme une page (`opens_dialog` faux).
     """
 
     teacher_id: int
@@ -253,6 +255,7 @@ class FreeRange:
     reason: str
     count: int
     actions_url: str = ""
+    opens_dialog: bool = True
     show_teacher: bool = True
     opening_id: int | None = None
     # Catégorie et couleur propre dans l'agenda (version 0.6.0, core/services/categories.py) : nom et couleur commune
@@ -326,6 +329,7 @@ def list_entries(rows):
                 reason=first.reason,
                 count=len(pending),
                 actions_url=first.link_url,
+                opens_dialog=bool(getattr(first, "actions_url", first.link_url)),
                 show_teacher=first.show_teacher,
                 opening_id=getattr(first, "opening_id", None),
                 **look_values(first),

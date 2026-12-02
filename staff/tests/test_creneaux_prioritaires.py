@@ -68,11 +68,14 @@ class AgendaTests(PriorityStaffBase):
         self.assertIn("0 rendez-vous affiché", page)
         self.assertIn("2 créneaux prioritaires libres", page)
 
-    def test_lecteur_voit_sans_lien_de_saisie(self):
+    def test_lecteur_voit_avec_le_seul_lien_de_saisie(self):
+        """Version 0.7.0-rc3 : le créneau libre mène à la saisie ; aucune autre action sur l'agenda."""
         self.login(self.reader)
         page = self.text(self.agenda())
         self.assertIn("Prioritaire · libre", page)
-        self.assertNotIn("saisir un rendez-vous", page)
+        self.assertIn("saisir un rendez-vous", page)
+        self.assertNotIn("voir les autres actions", page)
+        self.assertNotIn(reverse("staff:agenda_actions"), page)
         self.assertNotIn('data-menu-entry="creneaux-prioritaires"', page)
         self.assertNotIn("Des créneaux prioritaires", page)
         self.assertNotIn(reverse("administration:availability_open_edit", args=[self.opening.pk]), page)
@@ -226,11 +229,29 @@ class CreateTests(PriorityStaffBase):
         old.refresh_from_db()
         self.assertEqual(old.status, Booking.Status.CONFIRMED)
 
-    def test_lecteur_ne_peut_pas_saisir(self):
+    def test_lecteur_saisit_sur_un_creneau_prioritaire_libre(self):
+        """Version 0.7.0-rc3 : un agenda consulté propose la saisie sur ses créneaux libres, prioritaires compris."""
         self.login(self.reader)
         response = self.post_create(priority_answer="yes")
-        self.assertEqual(response.status_code, 403)
-        self.assertFalse(Booking.objects.exists())
+        booking = Booking.objects.get(email="oui@example.invalid")
+        self.assertRedirects(response, reverse("staff:booking_detail", args=[booking.pk]), fetch_redirect_response=False)
+        self.assertEqual(booking.priority_answer, "yes")
+
+    def test_lecteur_ne_remplace_pas_un_rendez_vous_non(self):
+        """Prendre la place d'un rendez-vous « Non » reste à qui gère l'agenda : le créneau n'est pas proposé au
+        lecteur, et un envoi forgé est refusé comme un créneau pris ; rien n'est retiré à l'autre famille."""
+        old = self.book("no")
+        self.login(self.reader)
+        page = self.text(self.client.get(self.create_url(reponse="yes")))
+        self.assertNotIn("Déjà réservé", page)
+        response = self.post_create(priority_answer="yes")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Ce créneau n'est plus disponible", self.text(response))
+        old.refresh_from_db()
+        self.assertEqual(old.status, Booking.Status.CONFIRMED)
+        self.assertIsNone(old.replaced_by)
+        self.assertFalse(Booking.objects.filter(email="oui@example.invalid").exists())
+        self.assertFalse(OutboundEmail.objects.filter(booking=old, kind="family_replaced").exists())
 
 
 class MoveEditTests(PriorityStaffBase):

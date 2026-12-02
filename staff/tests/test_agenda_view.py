@@ -398,8 +398,9 @@ class AgendaDroitsTests(StaffTestCase):
     def test_bouton_nouveau_rendez_vous_selon_les_droits(self):
         self.assertContains(self.agenda(self.manager), "Nouveau rendez-vous")
         self.assertContains(self.agenda(self.prof_alice), "Nouveau rendez-vous")
-        self.assertNotContains(self.agenda(self.reader), "Nouveau rendez-vous")
-        self.assertNotContains(self.agenda(self.reader_contacts), "Nouveau rendez-vous")
+        # Version 0.7.0-rc3 : tout compte qui consulte un agenda peut y saisir un rendez-vous sur un créneau libre.
+        self.assertContains(self.agenda(self.reader), "Nouveau rendez-vous")
+        self.assertContains(self.agenda(self.reader_contacts), "Nouveau rendez-vous")
 
 
 class AgendaPerformanceTests(StaffTestCase):

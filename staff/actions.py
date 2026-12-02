@@ -57,6 +57,7 @@ from staff.common import (
     permissions_of,
     refuse_unless_manager,
     too_many_actions,
+    visible_teachers,
 )
 from staff.forms import (
     AttendanceForm,
@@ -687,22 +688,34 @@ def save_new_booking_look(request, booking, form):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_create(request):
-    """Choix du professeur, du jour et d'un créneau libre, puis saisie des informations de l'élève."""
+    """Choix du professeur, du jour et d'un créneau libre, puis saisie des informations de l'élève.
+
+    Tout agent qui consulte l'agenda d'un professeur peut y saisir un rendez-vous (version 0.7.0-rc3, demande du
+    conservatoire : pas besoin de repasser par le site des familles). Ce qui touche à l'agenda ou à un autre rendez-vous
+    reste à qui gère l'agenda : prendre la place d'un rendez-vous « Non » (créneau prioritaire), placer le rendez-vous
+    sur un créneau personnel, choisir sa catégorie et sa couleur. Ensuite, le déplacer, le modifier ou l'annuler reste
+    aussi réservé à qui gère l'agenda.
+    """
     snapshot = permissions_of(request)
-    teachers = [t for t in managed_teachers(request) if t.active]
+    teachers = [t for t in visible_teachers(request) if t.active]
+    managed = [t for t in teachers if t.pk in snapshot.managed]
     next_url = next_url_of(request)
     if not teachers:
         return message_page(
             request,
             403,
-            "Saisie non autorisée",
-            "Vous ne gérez aucun agenda : vous ne pouvez pas enregistrer de rendez-vous.",
+            "Saisie impossible",
+            "Aucun agenda que vous consultez ne propose de rendez-vous : vous ne pouvez pas en enregistrer.",
             nav_section="bookings",
         )
 
     form = None
-    # Créneau bloqué par un créneau personnel : l'agent confirme avec une case (sinon, message et saisie gardée).
-    allow_personal = request.method == "POST" and request.POST.get("malgre_personnel") == "1"
+    posted = request.POST if request.method == "POST" else {}
+    # Professeur envoyé : il décide des options réservées à qui gère son agenda (formulaire, liste des créneaux).
+    posted_manages = (posted.get("prof") or "") in {str(t.pk) for t in managed}
+    # Créneau bloqué par un créneau personnel : l'agent qui gère l'agenda confirme avec une case (sinon, message et
+    # saisie gardée).
+    allow_personal = posted_manages and posted.get("malgre_personnel") == "1"
     personal_error = ""
     if request.method == "POST":
         limited = too_many_actions(request, "create")
@@ -711,11 +724,11 @@ def booking_create(request):
         form = BookingCreateForm(
             request.POST,
             priority_question=posted_priority_question(request.POST, teachers),
-            category_list=look_categories(teachers),
+            category_list=look_categories(managed) if posted_manages else None,
         )
         if form.is_valid():
             teacher_id = form.cleaned_data["prof"]
-            if teacher_id not in snapshot.managed or teacher_id not in {t.pk for t in teachers}:
+            if teacher_id not in snapshot.visible or teacher_id not in {t.pk for t in teachers}:
                 security.log_event(
                     "staff_action_refused", request, user=request.user, teacher=teacher_id, action="create"
                 )
@@ -734,6 +747,7 @@ def booking_create(request):
                 instrument=values["instrument"],
                 phone=values.get("phone", ""),
             )
+            manages = teacher_id in snapshot.managed
             try:
                 created, is_new = create_booking(
                     teacher_id=teacher_id,
@@ -742,11 +756,16 @@ def booking_create(request):
                     idempotency_key=idempotency_key(request.user, request.POST.get("cle")),
                     actor=Actor.staff(request.user),
                     priority_answer=values.get("priority_answer"),
-                    allow_personal=allow_personal,
+                    allow_personal=allow_personal and manages,
+                    allow_replace=manages,
                 )
             except PersonalSlotConflict as error:
-                # Rien n'est enregistré : la saisie reste à l'écran, avec le créneau choisi et la case à cocher.
-                personal_error = personal_conflict_message(error, form.cleaned_data["creneau"], CREATE_BUTTON)
+                if manages:
+                    # Rien n'est enregistré : la saisie reste à l'écran, avec le créneau choisi et la case à cocher.
+                    personal_error = personal_conflict_message(error, form.cleaned_data["creneau"], CREATE_BUTTON)
+                else:
+                    # Agenda consulté sans le gérer : un créneau personnel du professeur n'est pas un créneau libre.
+                    form.add_error(None, SlotUnavailable.message)
             except ReplacementRefused:
                 form.add_error(None, REPLACEMENT_REFUSED_MESSAGE)
             except (SlotUnavailable, LimitReached) as error:
@@ -782,8 +801,12 @@ def booking_create(request):
 
     day_form = DayChoiceForm(source, teachers=teachers)
     day_form.is_valid()
-    chosen = day_form.cleaned_data.get("prof") or (str(teachers[0].pk) if len(teachers) == 1 else "")
+    # Sans choix : le seul agenda consulté, sinon le seul agenda géré (un professeur arrive sur le sien, et choisit
+    # dans la liste celui d'un collègue qu'il consulte).
+    default = teachers if len(teachers) == 1 else managed if len(managed) == 1 else []
+    chosen = day_form.cleaned_data.get("prof") or (str(default[0].pk) if default else "")
     teacher = next((t for t in teachers if str(t.pk) == chosen), None)
+    manages = teacher is not None and teacher.pk in snapshot.managed
     now = timeutils.now()
     picker = None
     if teacher is not None:
@@ -796,22 +819,28 @@ def booking_create(request):
             settings=SiteSettings.load(),
             query_for=picker_query(teacher.pk, next_url),
             enforce_horizon=True,  # comme pour les familles : create_booking applique l'horizon
-            include_replaceable=True,  # un agent peut placer un élève prioritaire sur un créneau « Non »
-            include_personal=True,  # créneaux bloqués par un créneau personnel : marqués, confirmation demandée
+            # Agent qui gère l'agenda : il peut placer un élève prioritaire sur un créneau « Non », et un rendez-vous
+            # sur un créneau personnel (marqué, confirmation demandée). Agenda seulement consulté : créneaux libres.
+            include_replaceable=manages,
+            include_personal=manages,
         )
     if form is None:
         # Arrivée depuis l'agenda (créneau prioritaire libre, « Remplacer par un élève prioritaire ») : le créneau et
         # la réponse sont déjà choisis.
         answer = request.GET.get("reponse", "")
         answer = answer if answer in priority.ANSWERS else ""
+        if teacher is not None:
+            category_list = look_categories([teacher]) if manages else None
+        else:
+            category_list = look_categories(managed) if managed else None
         form = BookingCreateForm(
             initial={
                 "prof": teacher.pk if teacher else "",
                 "priority_answer": answer,
-                **BookingCreateForm.look_initial(),
+                **(BookingCreateForm.look_initial() if category_list is not None else {}),
             },
             priority_question=picker.priority_slot.priority_question if picker and picker.priority_slot else "",
-            category_list=look_categories([teacher] if teacher else teachers),
+            category_list=category_list,
         )
     chosen_slot = request.POST.get("creneau", "") if request.method == "POST" else request.GET.get("creneau", "")
     context = {
@@ -825,6 +854,8 @@ def booking_create(request):
         "page_url": reverse("staff:booking_create"),
         "personal_error": personal_error,
         "personal_confirmed": allow_personal,
+        # Agenda consulté sans le gérer : la page dit que la suite (déplacer, modifier, annuler) revient à qui le gère.
+        "read_only_teacher": teacher is not None and not manages,
         "next_url": next_url,
         "key": uuid.uuid4().hex,
         "chosen_slot": chosen_slot,

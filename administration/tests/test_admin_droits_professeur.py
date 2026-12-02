@@ -104,7 +104,7 @@ class AllTeachersWordingTests(AdminTestCase):
         cases = (
             (self.agent, "Agendas qu'il peut consulter"),
             (make_user(role=Role.MANAGER), "Agendas qu'il peut gérer"),
-            (professor, "Agendas de ses collègues qu'il peut consulter (sans les modifier)"),
+            (professor, "Agendas de ses collègues qu'il peut consulter (sans les gérer)"),
         )
         for account, label in cases:
             with self.subTest(role=account.role):
@@ -172,10 +172,17 @@ class RoleHelpTests(AdminTestCase):
         page = text(self.client.get(url("user_create")))
         self.assertNotIn("voit les autres en lecture seule", page)
         self.assertIn(
-            f"Professeur{NBSP}: gère son agenda{NBSP}; il voit ceux de ses collègues, sans les modifier, seulement si "
+            f"Professeur{NBSP}: gère son agenda{NBSP}; il voit ceux de ses collègues seulement si "
             f"vous les choisissez dans «{NBSP}Agendas{NBSP}»",
             page,
         )
+        # Version 0.7.0-rc3 : saisie sur un créneau libre d'un agenda consulté.
+        self.assertIn(
+            f"Lecteur et professeur peuvent enregistrer un rendez-vous sur un créneau libre d'un agenda qu'ils "
+            f"consultent{NBSP}; le déplacer, le modifier ou l'annuler reste à qui gère cet agenda.",
+            page,
+        )
+        self.assertNotIn("consulte seulement", page)
 
 
 class ProfessorMenuTests(AdminTestCase):
@@ -207,7 +214,12 @@ class ProfessorMenuTests(AdminTestCase):
         self.professor.all_teachers = True
         self.professor.save(update_fields=["all_teachers"])
         page = text(self.client.get(reverse("staff:agenda")))
-        self.assertIn("Les agendas de vos collègues sont en consultation seule.", page)
+        # Version 0.7.0-rc3 : saisie d'un rendez-vous sur un créneau libre d'un collègue.
+        self.assertIn(
+            "Vous gérez votre agenda. Dans ceux de vos collègues, vous pouvez consulter et enregistrer un rendez-vous "
+            "sur un créneau libre.",
+            page,
+        )
 
     def test_agenda_sans_choix_inutile(self):
         page = text(self.client.get(reverse("staff:agenda")))

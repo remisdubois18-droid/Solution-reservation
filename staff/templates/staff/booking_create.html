@@ -4,6 +4,9 @@
 {% block staff_intro %}<p>Pour une demande reçue par téléphone ou au guichet&nbsp;: choisissez le professeur, le jour et un créneau libre, puis saisissez l'élève. La famille reçoit la confirmation et son lien personnel par e-mail.</p>{% endblock %}
 {% block staff_content %}
   {% include "staff/_error_summary.html" %}
+  {% if read_only_teacher %}
+    <p class="inline-notice mb12" role="note">Vous consultez l'agenda {{ target.display_name|de }}&nbsp;: vous pouvez y enregistrer un rendez-vous sur un créneau libre. Pour le déplacer, le modifier ou l'annuler ensuite, adressez-vous à un agent qui gère cet agenda.</p>
+  {% endif %}
   <section class="panel panel-padded" aria-labelledby="create-slot-title">
     <h2 id="create-slot-title">1. Professeur, jour et créneau</h2>
     {% include "staff/_slot_picker.html" %}

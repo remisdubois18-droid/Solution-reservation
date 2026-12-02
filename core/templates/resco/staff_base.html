@@ -68,8 +68,8 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
         {% endif %}
         {% block nav_extra %}{% endblock %}
         <div class="nav-note">
-          {% if request.user.role == "reader" %}Consultation uniquement. Les données affichées correspondent à vos droits.
-          {% elif request.user.role == "professor" %}{% sees_only_own_agendas request.user as own_only %}{% if own_only %}Vous voyez et gérez votre agenda.{% else %}Vous gérez votre agenda. Les agendas de vos collègues sont en consultation seule.{% endif %}
+          {% if request.user.role == "reader" %}Consultation, et saisie d'un rendez-vous sur un créneau libre. Les données affichées correspondent à vos droits.
+          {% elif request.user.role == "professor" %}{% sees_only_own_agendas request.user as own_only %}{% if own_only %}Vous voyez et gérez votre agenda.{% else %}Vous gérez votre agenda. Dans ceux de vos collègues, vous pouvez consulter et enregistrer un rendez-vous sur un créneau libre.{% endif %}
           {% else %}Vous pouvez intervenir sur les agendas qui vous sont confiés.{% endif %}
         </div>
       </nav>

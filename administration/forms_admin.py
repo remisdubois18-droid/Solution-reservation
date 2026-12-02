@@ -215,7 +215,7 @@ CHOSEN_AGENDAS = "Ces agendas seulement"
 ALL_TEACHERS_LABELS = {
     Role.READER: "Agendas qu'il peut consulter",
     Role.MANAGER: "Agendas qu'il peut gérer",
-    Role.PROFESSOR: "Agendas de ses collègues qu'il peut consulter (sans les modifier)",
+    Role.PROFESSOR: "Agendas de ses collègues qu'il peut consulter (sans les gérer)",
 }
 ALL_TEACHERS_HELP = {
     Role.READER: (
@@ -229,7 +229,7 @@ ALL_TEACHERS_HELP = {
     Role.PROFESSOR: (
         f"Professeur\u00a0: il voit toujours son agenda. «\u00a0{CHOSEN_AGENDAS}\u00a0» (conseillé)\u00a0: il voit "
         f"en plus ceux cochés dans «\u00a0Agendas choisis\u00a0»\u00a0; «\u00a0{ALL_AGENDAS}\u00a0»\u00a0: il voit "
-        "aussi, sans les modifier, ceux de tous ses collègues, donc les noms de leurs élèves."
+        "aussi ceux de tous ses collègues, donc les noms de leurs élèves."
     ),
 }
 
@@ -251,10 +251,14 @@ class AllAgendasWidget(forms.RadioSelect):
         return False
 
 
+# Version 0.7.0-rc3 : lecteur et professeur saisissent un rendez-vous sur un créneau libre d'un agenda consulté
+# (staff.actions.booking_create) ; le reste de cet agenda reste en lecture seule pour eux.
 ROLE_MORE_HELP = (
-    "Lecteur\u00a0: consulte seulement. Professeur\u00a0: gère son agenda\u00a0; il voit ceux de ses collègues, sans "
-    "les modifier, seulement si vous les choisissez dans «\u00a0Agendas\u00a0». Gestionnaire\u00a0: gère les "
-    "rendez-vous des agendas choisis. Administrateur\u00a0: tous les droits, y compris l'administration."
+    "Lecteur\u00a0: consulte les agendas choisis. Professeur\u00a0: gère son agenda\u00a0; il voit ceux de ses "
+    "collègues seulement si vous les choisissez dans «\u00a0Agendas\u00a0». Lecteur et professeur peuvent "
+    "enregistrer un rendez-vous sur un créneau libre d'un agenda qu'ils consultent\u00a0; le déplacer, le modifier "
+    "ou l'annuler reste à qui gère cet agenda. Gestionnaire\u00a0: gère les rendez-vous des agendas choisis. "
+    "Administrateur\u00a0: tous les droits, y compris l'administration."
 )
 TEACHER_MORE_HELP = (
     "Pour les autres rôles, ce choix est facultatif\u00a0: il propose seulement cet agenda en premier dans les "
@@ -769,7 +773,7 @@ class TeacherForm(AccessibleFormMixin, forms.ModelForm):
         }
         help_texts = {
             "display_name": "Le nom que les familles voient, par exemple «\u00a0Alice Martin\u00a0».",
-            "discipline": "Par exemple «\u00a0Violon\u00a0» ou «\u00a0Accompagnement piano\u00a0».",
+            "discipline": "Par exemple «\u00a0Violon\u00a0» ou «\u00a0Formation musicale\u00a0».",
             "default_duration": (
                 "De 5 à 240 minutes. C'est la durée des créneaux proposés aux familles\u00a0; elle se change ensuite "
                 "dans ses Disponibilités."
@@ -880,7 +884,7 @@ class TeacherCreateForm(TeacherForm):
         widget=forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
     )
     account_all_teachers = forms.BooleanField(
-        label="Voir aussi tous les agendas de ses collègues (consultation seule)",
+        label="Voir aussi tous les agendas de ses collègues (sans les gérer)",
         required=False,
         help_text="Décoché\u00a0: il ne voit que son propre agenda. Réglable ensuite dans «\u00a0Comptes\u00a0».",
     )
@@ -1443,7 +1447,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 "Écrivez le nom tel que les familles le connaissent, par exemple «\u00a0Conservatoire de "
                 "Montluçon\u00a0»."
             ),
-            "service_name": "Par exemple «\u00a0Accompagnement musical\u00a0».",
+            "service_name": "Par exemple «\u00a0Réservation de créneaux\u00a0».",
             "contact_email": "Renseignez au moins cette adresse ou le téléphone.",
             "contact_phone": "Renseignez au moins ce téléphone ou l'adresse e-mail, par exemple 04 70 00 00 00.",
             "privacy_notice": (

@@ -27,7 +27,7 @@ from django.test import SimpleTestCase
 from django.urls import reverse
 
 from core import timeutils
-from core.models import AvailabilityException, StaffUser, WeeklyAvailability
+from core.models import AvailabilityException, StaffUser, Teacher, WeeklyAvailability
 from core.tests.factories import make_user
 from staff import agenda_edit
 from staff.tests.helpers import FAR_MONDAY, StaffTestCase, far
@@ -449,10 +449,16 @@ class PagesLieesTests(StaffTestCase):
         self.assertNotContains(response, "Catégorie et rappel<")
 
     def test_saisie_sans_agenda_gere(self):
+        # Version 0.7.0-rc3 : un compte qui consulte des agendas sans en gérer aucun peut y saisir un rendez-vous
+        # sur un créneau libre.
         self.login(make_user(Role.PROFESSOR, teacher=None, all_teachers=True))
         response = self.client.get(reverse("staff:booking_create"))
+        self.assertEqual(response.status_code, 200)
+        # Aucun agenda consulté encore ouvert : refus, avec le nom retenu (« agenda », pas « planning »).
+        Teacher.objects.update(active=False)
+        response = self.client.get(reverse("staff:booking_create"))
         self.assertEqual(response.status_code, 403)
-        self.assertContains(response, "Vous ne gérez aucun agenda", status_code=403)
+        self.assertContains(response, "Aucun agenda que vous consultez", status_code=403)
         self.assertNotContains(response, "aucun planning", status_code=403)
 
 

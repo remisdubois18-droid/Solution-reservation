@@ -114,7 +114,8 @@ class AgendaOnTabletInBrowserTests(StaffTestCase):
         (folder / "csp.txt").write_text(csp, encoding="utf-8")
         expected = {
             # « edits » : le menu « Ajouter ou modifier » (gestionnaire en vue « Tous les professeurs », professeur sur
-            # son agenda ; jamais un lecteur).
+            # son agenda ; jamais un lecteur). « creates » : « Nouveau rendez-vous », ouvert au lecteur depuis la
+            # version 0.7.0-rc3 (créneau libre d'un agenda qu'il consulte).
             "1-gestionnaire": {
                 "creates": True,
                 "chooses": True,
@@ -122,7 +123,7 @@ class AgendaOnTabletInBrowserTests(StaffTestCase):
                 "order": ["Tom Girard – Guitare", "Léa Durand – Piano", "Réunion pédagogique", "Répétition de l'orchestre"],
             },
             "2-professeur": {"creates": True, "chooses": False, "edits": True},
-            "3-lecteur": {"creates": False, "chooses": True, "edits": False},
+            "3-lecteur": {"creates": True, "chooses": True, "edits": False},
             # « short » : le rendez-vous de 15 minutes et les créneaux libres qui le suivent.
             "4-creneaux-de-15-minutes": {
                 "creates": True,
