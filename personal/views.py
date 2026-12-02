@@ -602,13 +602,19 @@ def cancel(request, link):
         return redirect("personal:home")
 
     if request.method == "POST":
-        return perform_cancel(request, link, now)
+        return perform_cancel(request, link, now, pending)
+    return render_cancel(request, booking, now, pending, CancelForm())
 
+
+def render_cancel(request, booking, now, pending, form):
+    """Page « Annuler » : récapitulatif, motif à choisir (avec ses erreurs éventuelles) et confirmation."""
     context = {
         "summary": display.booking_summary(booking, now),
         "pending": pending,
         # Demande prioritaire : elle n'occupe pas le créneau, son annulation ne « libère » donc rien.
         "is_claim": booking.status == Booking.Status.CLAIM,
+        "form": form,
+        "error_list": form.error_list() if form.is_bound else [],
     }
     return render(request, "personal/cancel.html", context)
 
@@ -629,22 +635,30 @@ def cancelled_by_family(booking):
     return last is not None and last.actor_type == BookingEvent.ActorType.FAMILY
 
 
-def perform_cancel(request, link, now):
-    """Traite le formulaire de confirmation (POST) et annule le rendez-vous."""
+def perform_cancel(request, link, now, pending):
+    """Traite le formulaire de confirmation (POST) et annule le rendez-vous, avec le motif choisi (obligatoire)."""
     booking = link.booking
     if not security.allow(f"personal-change:{link.pk}", CHANGE_LIMIT, CHANGE_WINDOW_SECONDS):
         return too_many_attempts(request)
     form = CancelForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Votre demande n'a pas pu être enregistrée. Veuillez recommencer.")
-        return redirect(f"{reverse('personal:cancel')}?{urlencode({'ref': booking.reference})}")
+        if form.has_error("version"):
+            messages.error(request, "Votre demande n'a pas pu être enregistrée. Veuillez recommencer.")
+            return redirect(f"{reverse('personal:cancel')}?{urlencode({'ref': booking.reference})}")
+        if form.cleaned_data["version"] != booking.version:
+            # Rendez-vous modifié depuis l'affichage : même réponse que si l'annulation avait été tentée, plutôt qu'une
+            # page qui montrerait en silence la nouvelle version à confirmer.
+            messages.error(request, VersionConflict.message)
+            return redirect("personal:home")
+        # Motif manquant ou à préciser : la page revient avec le message, le choix déjà fait reste coché.
+        return render_cancel(request, booking, now, pending, form)
 
     try:
         cancel_booking(
             booking_id=booking.pk,
             expected_version=form.cleaned_data["version"],
             actor=Actor.family(),
-            reason="Annulé par la famille",
+            reason=form.reason(),
             now=now,
         )
     except BookingError as error:  # version périmée, délai dépassé, rendez-vous déjà annulé…

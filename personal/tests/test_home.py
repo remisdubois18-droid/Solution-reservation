@@ -49,7 +49,7 @@ class HomeAccessTests(PersonalTestCase):
     def test_revocation_arrete_aussi_les_actions(self):
         self.login_as_family()
         tokens.revoke_links(self.booking)
-        response = self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
+        response = self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.booking.reference})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 

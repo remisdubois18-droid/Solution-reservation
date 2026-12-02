@@ -410,9 +410,10 @@ class MoveForm(ErrorSummaryMixin, VersionedForm):
 class CancelForm(ErrorSummaryMixin, VersionedForm):
     motif = OneLineField(
         label="Motif de l'annulation",
-        required=False,
         max_length=300,
-        help_text="Facultatif. Le motif figure dans l'historique et dans l'e-mail envoyé à la famille.",
+        help_text="Quelques mots suffisent. Le motif figure dans l'historique et dans l'e-mail envoyé à la famille "
+        "et au professeur.",
+        error_messages={"required": "Indiquez le motif de l'annulation."},
     )
     prevenir = forms.BooleanField(label="Prévenir la famille par e-mail", required=False, initial=True)
 

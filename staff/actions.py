@@ -474,7 +474,7 @@ def move_page(request, booking, form, snapshot, teachers, next_url, now, source,
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_cancel(request, pk):
-    """Annulation après confirmation : motif facultatif, famille prévenue par e-mail (case cochée par défaut)."""
+    """Annulation après confirmation : motif obligatoire, famille prévenue par e-mail (case cochée par défaut)."""
     booking = get_visible_booking(request, pk)
     next_url = next_url_of(request)
     refused = refuse_unless_manager(request, booking, "cancel")

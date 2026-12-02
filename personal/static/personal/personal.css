@@ -245,6 +245,77 @@
   margin-bottom:20px;
 }
 
+/* --- Motif d'annulation : une réponse à choisir, des cibles de 44 px ------------ */
+.personal-page main .cancel-reason-block {
+  border-top:1px solid var(--line);
+}
+.personal-page main .cancel-reason {
+  margin:0 0 18px;
+  padding:0;
+  border:0;
+  min-width:0;
+}
+.personal-page main .cancel-reason legend {
+  padding:0;
+  margin-bottom:10px;
+  font-weight:700;
+  font-size:.9375rem;
+}
+.personal-page main .cancel-reasons {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+}
+.personal-page main .cancel-reason-choice {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:44px;
+  padding:8px 14px;
+  border:1px solid var(--faint);
+  border-radius:8px;
+  background:var(--white);
+  font-size:.875rem;
+  font-weight:600;
+  cursor:pointer;
+}
+.personal-page main .cancel-reason-choice input {
+  width:20px;
+  height:20px;
+  min-height:0;
+  margin:0;
+  flex:0 0 auto;
+  accent-color:var(--plum);
+}
+.personal-page main .cancel-reason-choice:has(input:checked) {
+  border:2px solid var(--plum);
+  background:var(--plum-wash);
+}
+.personal-page main .cancel-reason-choice:has(input:focus-visible) {
+  outline:3px solid var(--focus);
+  outline-offset:3px;
+}
+.personal-page main .cancel-precision {
+  margin-bottom:0;
+}
+.personal-page main .cancel-precision input {
+  min-height:44px;
+  font-size:.9375rem;
+}
+.personal-page main .field-error {
+  margin:0 0 8px;
+  color:#8f2230;
+  font-size:.875rem;
+  font-weight:600;
+}
+.personal-page main .cancel-precision .field-error {
+  margin:0;
+}
+.personal-page main .cancel-reason.has-error .cancel-reason-choice,
+.personal-page main .cancel-precision.has-error input {
+  border:2px solid var(--red);
+}
+
 /* --- Écrans étroits (jusqu'à 320 px) ------------------------------------------ */
 @media(max-width:600px) {
   .personal-page main .move-compare {
@@ -319,6 +390,9 @@
   }
 }
 @media(max-width:480px) {
+  .personal-page main .cancel-reason-choice {
+    flex:1 1 100%;
+  }
   .personal-page main .personal-actions {
     flex-direction:column;
     align-items:stretch;

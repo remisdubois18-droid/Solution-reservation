@@ -170,6 +170,11 @@ async function shot(page, name, full = true) {
     await p2.goBack(); await p2.waitForLoadState('networkidle');
     await p2.getByRole('link', { name: /Annuler le rendez-vous/ }).first().click(); await p2.waitForLoadState('networkidle');
     await shot(p2, '08-annuler');
+    await axeCheck(p2, 'annuler (motif à choisir)');
+    // Motif obligatoire : sans choix, le navigateur bloque l'envoi ; « Maladie » suffit, sans autre détail.
+    await p2.getByRole('button', { name: /Oui, annuler/ }).click(); await p2.waitForLoadState('networkidle');
+    if (await p2.getByRole('radio', { name: 'Maladie', exact: true }).count()) ok('annulation sans motif refusée'); else bad('annulation partie sans motif');
+    await p2.getByRole('radio', { name: 'Maladie', exact: true }).check();
     await p2.getByRole('button', { name: /Oui, annuler/ }).click(); await p2.waitForLoadState('networkidle');
     await shot(p2, '09-annule');
     if (/annulé/i.test(await p2.innerText('body'))) ok('annulation par la famille OK'); else bad('annulation non confirmée');

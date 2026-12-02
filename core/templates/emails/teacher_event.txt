@@ -9,7 +9,8 @@ Nouvel horaire :{% elif event == "moved_in" %}Un rendez-vous a été déplacé d
 Horaire : {{ previous_start_label }} – {{ previous_end_label }} ({{ previous_minutes|default:booking.duration }} min){% else %}Date : {{ day_label|capfirst_fr }}
 Horaire : {{ start_label }} – {{ end_label }} ({{ booking.duration }} min){% endif %}
 Instrument : {{ booking.instrument }}
-Référence : {{ booking.reference }}{% if priority %}
+Référence : {{ booking.reference }}{% if event == "cancelled" and not replaced and booking.cancellation_reason %}
+Motif de l'annulation : {{ booking.cancellation_reason }}{% endif %}{% if priority %}
 Créneau prioritaire ({{ priority.reason }}) : {{ priority.question }} {{ priority.answer_label }}.{% if priority.replaceable %} Un élève prioritaire peut prendre cette place jusqu'au {{ priority.deadline_label }}.{% endif %}{% endif %}
 
 Agenda : {{ site_url }}{% url 'staff:agenda' %}
