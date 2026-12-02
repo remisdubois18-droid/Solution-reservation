@@ -28,8 +28,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (Debian, puis Rendevo), « Debian seulement », « Rendevo seulement » ou « Voir l'état » ; mêmes choix en options
   (`--tout`, `--debian`, `--rendevo`, `--etat`). **Debian** : paquets pris aux sources déjà réglées sur le serveur
   (miroir ou proxy de la DSI, le serveur n'ayant pas accès à internet) ; sources injoignables : rien n'est modifié et
-  le script le dit ; sinon liste des mises à jour, question, sauvegarde de la base, installation sans retrait de
-  paquet ni changement de version de Debian, réglages adaptés à la main gardés, puis Rendevo redémarré et contrôlé.
+  le script le dit ; sinon liste des mises à jour, question, téléchargement (un échec ne modifie rien), sauvegarde
+  de la base, installation sans retrait de paquet ni changement de version de Debian, réglages adaptés à la main
+  gardés, puis Rendevo redémarré et contrôlé.
   **Rendevo** : le kit `resco-<version>.tar.gz` déposé par WinSCP est trouvé seul (le plus récent), copié dans un
   dossier réservé à `root`, vérifié avant d'être ouvert (signature de l'auteur si sa clé est installée, sinon
   empreinte reçue à part, tapée ou comparée à l'écran), puis installé par `deploy/upgrade.sh` du kit (sauvegarde et

@@ -6,15 +6,20 @@
 #
 # Vérifié :
 #   1. aide ; sans choix et sans écran : refus clair ; « --etat » ne change rien ;
-#   2. Debian : sources injoignables (même quand apt-get répond 0) → rien modifié, code 1 ; déjà à jour ; mises à jour
-#      installées APRÈS la sauvegarde, réglages gardés (--force-confold), aucun paquet retiré, Rendevo redémarré et
-#      contrôlé ; installation interrompue ou site muet ensuite → code 2 ; secrets de resco.env jamais transmis ;
+#   2. Debian : sources injoignables (même quand apt-get répond 0) ou liste verrouillée par la mise à jour automatique
+#      → rien modifié, code 1 ; déjà à jour ; sans écran ni --oui → code 1 ; téléchargement, puis sauvegarde, puis
+#      installation, réglages gardés (--force-confold), aucun paquet retiré, Rendevo redémarré et contrôlé ;
+#      téléchargement impossible ou verrou de dpkg tenu → rien modifié, code 1 ; installation interrompue ou site
+#      muet ensuite → code 2 ; secrets de resco.env jamais transmis ;
 #   3. Rendevo : kit le plus récent trouvé (kit des sources ignoré), copié chez root avant d'être vérifié, empreinte
 #      exigée sans écran, bonne ou mauvaise empreinte, kit déjà en service ou plus ancien, contenu inattendu refusé,
-#      codes 0 / 1 / 2 de upgrade.sh, options transmises ; signature de l'auteur vérifiée quand sa clé est installée ;
-#   4. « --tout » : Debian puis Rendevo ; Rendevo pas lancé si Debian demande une intervention ;
-#   5. redémarrage : demandé par Debian (fichier ou noyau plus récent), jamais sans --redemarrer, jamais après un échec ;
-#   6. un seul lancement à la fois ; journal de chaque lancement, les 30 derniers gardés.
+#      codes 0 / 1 / 2 / imprévu de upgrade.sh, options transmises, copies de travail abandonnées retirées ; signature
+#      de l'auteur vérifiée quand sa clé est installée, ancien SHA256SUMS d'une autre livraison sans effet ;
+#   4. « --tout » : Debian puis Rendevo ; Rendevo pas lancé si Debian demande une intervention ; --kit inexistant
+#      refusé avant de toucher à Debian ;
+#   5. redémarrage : demandé par Debian (fichier, noyau plus récent ou nouvelle révision du même noyau), jamais sans
+#      --redemarrer, jamais après un échec ;
+#   6. un seul lancement à la fois (verrou dans le dossier de root) ; journal de chaque lancement, 30 gardés.
 #
 # Prérequis : bash, coreutils, tar, util-linux (flock), ssh-keygen (paquet openssh-client), être root (le script
 # l'exige). Ni réseau, ni base.
@@ -56,14 +61,20 @@ SH
     ln -sfn "$PREFIX/releases/$1" "$PREFIX/current"
 }
 
-# Faux outils. apt-get : FAKE_APT_UPDATE=ko (source injoignable, réponse 0 quand même), FAKE_APT_SIM (sortie de la
-# simulation), FAKE_APT_INSTALL=ko (installation interrompue). curl : FAKE_HEALTH=ko (site muet).
+# Faux outils. apt-get : FAKE_APT_UPDATE=ko (source injoignable, réponse 0 quand même) ou verrou (mise à jour
+# automatique en cours), FAKE_APT_SIM (sortie de la simulation), FAKE_APT_DOWNLOAD=ko (paquets pas téléchargés),
+# FAKE_APT_INSTALL=ko (installation interrompue) ou verrou (dpkg occupé). curl : FAKE_HEALTH=ko (site muet).
+# dpkg-query : FAKE_KERNEL_PKG (version du paquet du noyau qui tourne).
 cat >"$WORK/bin/apt-get" <<'SH'
 #!/usr/bin/env bash
 echo "apt-get $*" >>"$FAKE_LOG"
 env | grep -q 'secret-tres-reconnaissable' && echo "SECRET VU PAR APT" >>"$FAKE_LOG"
 case " $* " in
     *" update "*)
+        if [[ "${FAKE_APT_UPDATE:-ok}" == "verrou" ]]; then
+            echo "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 4242 (apt-get)"
+            exit 100
+        fi
         if [[ "${FAKE_APT_UPDATE:-ok}" == "ko" ]]; then
             echo "Err:1 http://miroir.exemple.invalid/debian trixie InRelease"
             echo "  Could not resolve 'miroir.exemple.invalid'"
@@ -72,9 +83,14 @@ case " $* " in
         fi
         exit 0 ;;
     *" -s "*) printf '%s\n' "${FAKE_APT_SIM:-}"; exit 0 ;;
+    *" --download-only "*)
+        echo "TÉLÉCHARGEMENT" >>"$FAKE_LOG"
+        [[ "${FAKE_APT_DOWNLOAD:-ok}" == "ko" ]] && { echo "E: Failed to fetch http://miroir.exemple.invalid/debian/pool/main/o/openssl/openssl_3.5.1-1+deb13u1_amd64.deb  403  Forbidden"; exit 100; }
+        exit 0 ;;
     *" -y "*)
         echo "INSTALLATION" >>"$FAKE_LOG"
         [[ "${FAKE_APT_INSTALL:-ok}" == "ko" ]] && { echo "E: Sub-process /usr/bin/dpkg returned an error code (1)"; exit 100; }
+        [[ "${FAKE_APT_INSTALL:-ok}" == "verrou" ]] && { echo "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 4242 (unattended-upgr)"; exit 100; }
         exit 0 ;;
 esac
 exit 0
@@ -82,6 +98,11 @@ SH
 cat >"$WORK/bin/systemctl" <<'SH'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$FAKE_LOG"
+exit 0
+SH
+cat >"$WORK/bin/dpkg-query" <<'SH'
+#!/usr/bin/env bash
+[[ "$*" == *"linux-image-6.12.1-amd64"* ]] && printf '%s' "${FAKE_KERNEL_PKG:-6.12.1-1}"
 exit 0
 SH
 cat >"$WORK/bin/curl" <<'SH'
@@ -125,8 +146,9 @@ maj() {
     : >"$WORK/log"
     OUT="$(PATH="$WORK/bin:$PATH" FAKE_LOG="$WORK/log" FAKE_BACKUPS="$WORK/backups" RESCO_PREFIX="$PREFIX" \
         RESCO_ETC="$WORK/etc" RESCO_USER=root RESCO_KIT_DIRS="$WORK/root $WORK/home" RESCO_MAJ_WORK="$WORK/travail" \
-        RESCO_MAJ_LOG_DIR="$WORK/journaux" RESCO_MAJ_LOCK="$WORK/verrou" RESCO_REBOOT_FLAG="$WORK/reboot-required" \
-        RESCO_BOOT_DIR="$WORK/boot" RESCO_RUNNING_KERNEL="6.12.1-amd64" "$WORK/scripts/mise_a_jour.sh" "$@" </dev/null 2>&1)"
+        RESCO_MAJ_LOG_DIR="$WORK/journaux" RESCO_REBOOT_FLAG="$WORK/reboot-required" RESCO_BOOT_DIR="$WORK/boot" \
+        RESCO_RUNNING_KERNEL="6.12.1-amd64" RESCO_KERNEL_BUILD="#1 SMP PREEMPT_DYNAMIC Debian 6.12.1-1 (2026-01-01)" \
+        "$WORK/scripts/mise_a_jour.sh" "$@" </dev/null 2>&1)"
     RC=$?
 }
 logged() { grep -qF -- "$1" "$WORK/log"; }
@@ -155,6 +177,22 @@ FAKE_APT_UPDATE=ko FAKE_APT_SIM="$SIM_3" maj --debian --oui
     ok "sources injoignables (apt-get a répondu 0) : message clair, code 1" || fail "sources injoignables : $RC $OUT"
 ! logged "INSTALLATION" && ! logged "sauvegarde" && ok "rien n'est installé ni sauvegardé" || fail "modifié : $(cat "$WORK/log")"
 
+FAKE_APT_UPDATE=verrou FAKE_APT_SIM="$SIM_3" maj --debian --oui
+[[ "$RC" -eq 1 && "$OUT" == *"mise à jour automatique"*"Relancez resco-mise-a-jour dans quelques minutes"* && "$OUT" != *"miroir Debian"* ]] &&
+    ! logged "INSTALLATION" && ok "liste verrouillée par la mise à jour automatique : « relancez », pas « voir la DSI »" || fail "verrou de la liste : $RC $OUT"
+
+FAKE_APT_SIM="$SIM_3" maj --debian
+[[ "$RC" -eq 1 && "$OUT" == *"ajoutez --oui"* ]] && ! logged "TÉLÉCHARGEMENT" && ! logged "INSTALLATION" &&
+    ok "sans écran ni --oui : rien installé, code 1 (pas un « non » silencieux)" || fail "sans --oui : $RC $OUT"
+
+FAKE_APT_SIM="$SIM_3" FAKE_APT_DOWNLOAD=ko maj --debian --oui
+[[ "$RC" -eq 1 && "$OUT" == *"403  Forbidden"*"pas pu être téléchargées"* && "$OUT" != *"INTERVENTION"* ]] &&
+    ! logged "INSTALLATION" && ! logged "sauvegarde" && ok "téléchargement impossible : rien modifié, ni sauvegarde, code 1" || fail "téléchargement : $RC $OUT"
+
+FAKE_APT_SIM="$SIM_3" FAKE_APT_INSTALL=verrou maj --debian --oui
+[[ "$RC" -eq 1 && "$OUT" == *"occupé par une autre installation"* && "$OUT" != *"dpkg --configure"* ]] &&
+    ok "verrou de dpkg tenu : rien installé, code 1, pas d'intervention" || fail "verrou de dpkg : $RC $OUT"
+
 FAKE_APT_SIM="$SIM_0" maj --debian --oui
 [[ "$RC" -eq 0 && "$OUT" == *"Debian  : ✓ déjà à jour"* ]] && ok "déjà à jour (code 0)" || fail "déjà à jour : $RC $OUT"
 ! logged "INSTALLATION" && ! logged "sauvegarde" && ! logged "try-restart" && ok "ni sauvegarde, ni installation, ni redémarrage de Rendevo" || fail "à jour : $(cat "$WORK/log")"
@@ -162,8 +200,10 @@ FAKE_APT_SIM="$SIM_0" maj --debian --oui
 FAKE_APT_SIM="$SIM_3" maj --debian --oui
 [[ "$RC" -eq 0 && "$OUT" == *"3 mise(s) à jour à installer"*"linux-image-6.12.99-amd64 6.12.99-1"*"✓ 3 mise(s) à jour installée(s)"* ]] &&
     ok "trois mises à jour listées puis installées (code 0)" || fail "installation : $RC $OUT"
-s="$(line_of "sauvegarde --type avant-maj")"; i="$(line_of "INSTALLATION")"; r="$(line_of "systemctl try-restart resco.service")"
-[[ -n "$s" && -n "$i" && -n "$r" && "$s" -lt "$i" && "$i" -lt "$r" ]] && ok "sauvegarde, puis installation, puis redémarrage de Rendevo" || fail "ordre : $(cat "$WORK/log")"
+t="$(line_of "TÉLÉCHARGEMENT")"; s="$(line_of "sauvegarde --type avant-maj")"; i="$(line_of "INSTALLATION")"
+r="$(line_of "systemctl try-restart resco.service")"
+[[ -n "$t" && -n "$s" && -n "$i" && -n "$r" && "$t" -lt "$s" && "$s" -lt "$i" && "$i" -lt "$r" ]] &&
+    ok "téléchargement, puis sauvegarde, puis installation, puis redémarrage de Rendevo" || fail "ordre : $(cat "$WORK/log")"
 logged "PGDATABASE=resco" && ok "sauvegarde avec les réglages de la base" || fail "réglages de la base absents : $(cat "$WORK/log")"
 grep -F -- " -y " "$WORK/log" | grep -q -- "--force-confold" && grep -F -- " -y " "$WORK/log" | grep -q -- "--with-new-pkgs upgrade" &&
     ! grep -qE "apt-get .*(dist-upgrade|full-upgrade|autoremove|remove)" "$WORK/log" &&
@@ -207,12 +247,20 @@ maj --rendevo --oui --empreinte "0000 $BON"
 [[ "$RC" -eq 1 && "$OUT" == *"ne correspond pas"*"n'est PAS installé"* ]] && ! logged "upgrade.sh" && ok "mauvaise empreinte : refus, rien lancé" || fail "mauvaise empreinte : $RC $OUT"
 
 FAKE_UPGRADE_RC=1 maj --rendevo --oui --empreinte "$BON" --restauration-auto
-[[ "$RC" -eq 1 && "$OUT" == *"l'ancienne version 0.7.0-rc2 a été remise en service"* ]] && ok "échec avec retour à l'ancienne version : code 1" || fail "code 1 : $RC $OUT"
+[[ "$RC" -eq 1 && "$OUT" == *"pas faite : la version 0.7.0-rc2 reste en service"* ]] && ok "échec ou refus de upgrade.sh : code 1, ancienne version en service" || fail "code 1 : $RC $OUT"
 logged "upgrade.sh --oui --restauration-auto" && ok "--restauration-auto transmise à upgrade.sh" || fail "option non transmise : $(cat "$WORK/log")"
 FAKE_UPGRADE_RC=2 maj --rendevo --oui --empreinte "$BON"
 [[ "$RC" -eq 2 && "$OUT" == *"INTERVENTION nécessaire : le site est arrêté"* ]] && ok "intervention nécessaire : code 2" || fail "code 2 : $RC $OUT"
 [[ -n "$(find "$WORK/travail" -maxdepth 1 -name 'rendevo-0.7.0.*')" ]] && ok "kit gardé pour l'intervention" || fail "kit retiré"
 [[ "$OUT" != *"Site    :"* ]] && ok "pas de contrôle du site arrêté exprès" || fail "contrôle du site : $OUT"
+FAKE_UPGRADE_RC=7 maj --rendevo --oui --empreinte "$BON"
+[[ "$RC" -eq 2 && "$OUT" == *"arrêt imprévu de la mise à jour (code 7)"*"Site    : ✓ répond"* ]] &&
+    ok "code imprévu de upgrade.sh : code 2, et le site est contrôlé (rien n'est supposé)" || fail "code imprévu : $RC $OUT"
+mkdir -p "$WORK/travail/rendevo-0.6.9.abandon"
+FAKE_UPGRADE_RC=1 maj --rendevo --oui --empreinte "$BON"
+[[ ! -e "$WORK/travail/rendevo-0.6.9.abandon" && "$(find "$WORK/travail" -maxdepth 2 -name .intervention | wc -l)" -eq 2 ]] &&
+    ok "copie abandonnée (lancement interrompu) retirée, copies gardées pour une intervention conservées" || fail "copies : $(ls -a "$WORK/travail")"
+rm -rf "${WORK:?}/travail"
 
 make_installed 0.7.0
 maj --rendevo --oui --empreinte "$BON"
@@ -243,6 +291,10 @@ maj --rendevo --oui
 echo "ajout" >>"$LIV/resco-0.7.0.tar.gz"
 maj --rendevo --oui
 [[ "$RC" -eq 1 && "$OUT" == *"PAS installé"* ]] && ! logged "upgrade.sh" && ok "kit modifié après signature : refusé" || fail "modifié : $RC $OUT"
+make_kit 0.7.1 "$LIV/resco-0.7.1.tar.gz"
+maj --rendevo --oui --empreinte "$(empreinte "$LIV/resco-0.7.1.tar.gz")"
+[[ "$RC" -eq 0 && "$OUT" == *"Empreinte du kit conforme"*"✓ version 0.7.1 en service"* ]] &&
+    ok "SHA256SUMS d'une autre livraison à côté : sans effet, empreinte vérifiée" || fail "ancien SHA256SUMS : $RC $OUT"
 rm -f "$WORK/etc/signataires-autorises"
 
 echo "== 4. Tout : Debian, puis Rendevo"
@@ -256,6 +308,8 @@ FAKE_APT_UPDATE=ko maj --tout --oui --empreinte "$BON"
 FAKE_APT_SIM="$SIM_3" FAKE_APT_INSTALL=ko maj --tout --oui --empreinte "$BON"
 [[ "$RC" -eq 2 && "$OUT" == *"pas lancé : Debian demande d'abord une intervention"* ]] && ! logged "upgrade.sh" &&
     ok "installation de Debian interrompue : Rendevo n'est pas lancé" || fail "tout après échec : $RC $OUT"
+FAKE_APT_SIM="$SIM_3" maj --tout --oui --kit "$WORK/root/resco-0.7.9.tar.gz"
+[[ "$RC" -eq 1 && "$OUT" == *"Kit introuvable"* ]] && ! logged "apt-get" && ok "--kit inexistant : refusé avant de toucher à Debian" || fail "--kit : $RC $OUT"
 
 echo "== 5. Redémarrage"
 FAKE_APT_SIM="$SIM_0" maj --debian --oui
@@ -268,13 +322,16 @@ logged "systemctl reboot" && ok "--redemarrer : redémarrage" || fail "--redemar
 FAKE_APT_SIM="$SIM_3" FAKE_APT_INSTALL=ko maj --debian --oui --redemarrer
 [[ "$RC" -eq 2 && "$OUT" == *"Ne redémarrez pas avant l'intervention"* ]] && ! logged "systemctl reboot" && ok "jamais de redémarrage après un échec" || fail "redémarrage après échec : $OUT"
 rm -f "$WORK/boot/"*
+FAKE_KERNEL_PKG="6.12.1-2" FAKE_APT_SIM="$SIM_0" maj --debian --oui
+[[ "$OUT" == *"Debian le demande"* ]] && ok "même noyau, nouvelle révision du paquet : demandé" || fail "révision du noyau : $OUT"
 touch "$WORK/reboot-required"
 FAKE_APT_SIM="$SIM_0" maj --debian --oui
 [[ "$OUT" == *"Debian le demande"* ]] && ok "fichier reboot-required : demandé" || fail "reboot-required : $OUT"
 rm -f "$WORK/reboot-required"
 
 echo "== 6. Un seul lancement, journaux"
-exec 8>"$WORK/verrou"
+mkdir -p "$WORK/travail"
+exec 8>"$WORK/travail/verrou"
 flock -n 8
 FAKE_APT_SIM="$SIM_0" maj --debian --oui
 [[ "$RC" -eq 1 && "$OUT" == *"déjà en cours"* ]] && ! logged "apt-get" && ok "deuxième lancement refusé pendant le premier" || fail "verrou : $RC $OUT"

@@ -12,7 +12,7 @@
 #
 # DEBIAN : les paquets viennent des sources déjà réglées sur le serveur (/etc/apt/sources.list.d/), en général un
 # miroir ou un proxy de la DSI, puisque le serveur n'accède pas à internet. Si ces sources ne répondent pas, rien
-# n'est modifié et le script le dit. Avant d'installer : liste des mises à jour, question, sauvegarde de la base.
+# n'est modifié et le script le dit. Avant d'installer : liste, question, téléchargement, sauvegarde de la base.
 # Les fichiers de réglage modifiés à la main sont gardés (--force-confold), aucun paquet n'est retiré, et Debian ne
 # change pas de version majeure. Après : Rendevo est redémarré, puis contrôlé (page /sante).
 #
@@ -63,10 +63,12 @@ RESCO_KIT_DIRS="${RESCO_KIT_DIRS:-/root /home}"
 RESCO_MAJ_WORK="${RESCO_MAJ_WORK:-/var/lib/resco-mise-a-jour}"
 RESCO_MAJ_LOG_DIR="${RESCO_MAJ_LOG_DIR:-/var/log/resco-mise-a-jour}"
 RESCO_MAJ_LOGS_TO_KEEP="${RESCO_MAJ_LOGS_TO_KEEP:-30}"
-RESCO_MAJ_LOCK="${RESCO_MAJ_LOCK:-/run/lock/resco-mise-a-jour.lock}"
+# Verrou dans le dossier de root (0700) : dans /run/lock, ouvert à tous, un autre compte pourrait le tenir.
+RESCO_MAJ_LOCK="${RESCO_MAJ_LOCK:-$RESCO_MAJ_WORK/verrou}"
 RESCO_REBOOT_FLAG="${RESCO_REBOOT_FLAG:-/run/reboot-required}"
 RESCO_BOOT_DIR="${RESCO_BOOT_DIR:-/boot}"
 RESCO_RUNNING_KERNEL="${RESCO_RUNNING_KERNEL:-$(uname -r)}"
+RESCO_KERNEL_BUILD="${RESCO_KERNEL_BUILD:-$(uname -v)}"
 
 ACTION=""
 KIT=""
@@ -161,11 +163,21 @@ installed_version() {
 # Vrai si Debian demande un redémarrage : fichier posé par les paquets, ou noyau installé plus récent que celui qui
 # tourne (le cas d'une machine virtuelle mise à jour sans redémarrer).
 reboot_needed() {
-    local newest
+    local newest running installed
     [[ -e "$RESCO_REBOOT_FLAG" ]] && return 0
     newest="$(find "$RESCO_BOOT_DIR" -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' 2>/dev/null |
         sed 's/^vmlinuz-//' | sort -V | tail -n 1)"
-    [[ -n "$newest" && "$newest" != "$RESCO_RUNNING_KERNEL" ]]
+    [[ -n "$newest" && "$newest" != "$RESCO_RUNNING_KERNEL" ]] && return 0
+    # Même nom de noyau, nouvelle révision (Debian 13 : 6.12.38+deb13-amd64 passe de 6.12.38-1 à 6.12.38-2) : le
+    # paquet installé n'est plus celui qui tourne (« Debian 6.12.38-1 » dans uname -v). Le fichier reboot-required
+    # n'est posé que si le paquet unattended-upgrades est installé.
+    running="$(sed -n 's/.*Debian \([^ ]*\).*/\1/p' <<<"$RESCO_KERNEL_BUILD")"
+    if [[ -n "$running" ]] && command -v dpkg-query >/dev/null 2>&1; then
+        # shellcheck disable=SC2016  # ${Version} est lu par dpkg-query, pas par bash
+        installed="$(dpkg-query -W -f='${Version}' "linux-image-$RESCO_RUNNING_KERNEL" 2>/dev/null || true)"
+        [[ -n "$installed" && "$installed" != "$running" ]] && return 0
+    fi
+    return 1
 }
 
 # apt-get avec des réponses fixes : aucune question de Debian à l'écran, réglages adaptés à la main gardés.
@@ -205,12 +217,13 @@ DEBIAN_CODE=0
 RENDEVO_RESULT="non demandé"
 RENDEVO_CODE=0
 SITE_RESULT=""
+SITE_STOPPED=0
 
 # =============================================================================
 # Debian
 # =============================================================================
 update_debian() {
-    local pending count kept backup current log_apt
+    local pending count kept backup current log_apt start
     step "Debian : logiciels du serveur"
     if ! command -v apt-get >/dev/null 2>&1; then
         DEBIAN_RESULT="✗ impossible : ce serveur n'a pas apt-get (ce n'est pas Debian)"
@@ -220,8 +233,15 @@ update_debian() {
     # Détail d'apt-get (long, en anglais) à part, à côté du journal du lancement.
     log_apt="${LOG_FILE%.log}-apt.txt"
     log_info "Lecture de la liste des mises à jour (sources du serveur : /etc/apt/sources.list.d/)…"
-    if ! apt_run update >"$log_apt" 2>&1 || grep -qE '^(Err|E):|Failed to fetch|Some index files failed' "$log_apt"; then
-        sed -n '/^\(Err\|E\|W\):/p' "$log_apt" | head -n 8 >&2
+    if ! apt_run update >"$log_apt" 2>&1 </dev/null || grep -qE '^(Err|E):|Failed to fetch|Some index files failed' "$log_apt"; then
+        grep -m 8 -E '^(Err|E|W):' "$log_apt" >&2 || true
+        if grep -q 'Could not get lock' "$log_apt"; then
+            log_error "Debian fait déjà une mise à jour automatique en ce moment. Rien n'a été modifié."
+            log_info "Relancez resco-mise-a-jour dans quelques minutes."
+            DEBIAN_RESULT="✗ Debian occupé par une mise à jour automatique : rien n'a été modifié (relancez dans quelques minutes)"
+            DEBIAN_CODE=1
+            return 0
+        fi
         log_error "Le serveur ne joint pas ses sources de mises à jour Debian. Rien n'a été modifié."
         log_info "Sans accès à internet, la DSI doit fournir un miroir Debian ou un proxy (réglé dans /etc/apt/)."
         DEBIAN_RESULT="✗ sources de mises à jour injoignables : rien n'a été modifié (voir la DSI)"
@@ -249,8 +269,27 @@ update_debian() {
     log_info "$count mise(s) à jour à installer :"
     head -n 15 <<<"$pending" | sed 's/^/    /' >&2
     if [[ "$count" -gt 15 ]]; then log_info "    … et $((count - 15)) autre(s)."; fi
+    if [[ ! -t 0 && "${RESCO_ASSUME_YES:-0}" != "1" ]]; then
+        log_error "Aucun écran pour poser la question : ajoutez --oui pour les installer. Rien n'a été modifié."
+        DEBIAN_RESULT="✗ $count mise(s) à jour pas installées : aucun écran pour la question (ajoutez --oui)"
+        DEBIAN_CODE=1
+        return 0
+    fi
     if ! ask_yes_no "Installer ces $count mise(s) à jour de Debian ?" o; then
         DEBIAN_RESULT="— $count mise(s) à jour disponibles, pas installées (réponse « non »)"
+        return 0
+    fi
+
+    # Téléchargement d'abord : miroir incomplet, proxy qui refuse les paquets, place insuffisante dans /var… Un échec
+    # à ce stade ne modifie rien (ni sauvegarde à faire, ni intervention).
+    log_info "Téléchargement des mises à jour…"
+    if ! apt_run -y -q --download-only --with-new-pkgs upgrade >>"$log_apt" 2>&1 </dev/null; then
+        grep -m 8 -E '^(Err|E|W):' "$log_apt" >&2 || true
+        log_error "Les mises à jour de Debian n'ont pas pu être téléchargées. Rien n'a été modifié."
+        log_info "Causes possibles : miroir ou proxy injoignable, place insuffisante dans /var, mise à jour automatique en cours."
+        log_info "Relancez plus tard ; si cela continue, voir la DSI (détail : $log_apt)."
+        DEBIAN_RESULT="✗ téléchargement impossible : rien n'a été modifié (détail : $log_apt)"
+        DEBIAN_CODE=1
         return 0
     fi
 
@@ -271,9 +310,17 @@ update_debian() {
     fi
 
     log_info "Installation en cours (quelques minutes ; détail dans $log_apt)…"
+    start="$(($(wc -l <"$log_apt") + 1))"
     if ! apt_run -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
-        --with-new-pkgs upgrade >>"$log_apt" 2>&1; then
+        --with-new-pkgs upgrade >>"$log_apt" 2>&1 </dev/null; then
         tail -n 20 "$log_apt" >&2
+        # Verrou de dpkg encore tenu au bout de 10 minutes : apt-get s'arrête avant d'installer quoi que ce soit.
+        if awk -v s="$start" 'NR >= s && /Could not get lock|Unable to acquire the dpkg frontend lock/ { f = 1 } END { exit !f }' "$log_apt"; then
+            log_error "Debian est occupé par une autre installation : rien n'a été installé. Relancez plus tard."
+            DEBIAN_RESULT="✗ Debian occupé par une autre installation : rien n'a été installé (relancez plus tard)"
+            DEBIAN_CODE=1
+            return 0
+        fi
         log_error "L'installation des mises à jour de Debian s'est arrêtée en cours de route."
         log_info "À faire par la DSI : lire $log_apt, puis « dpkg --configure -a » et « apt-get -f install »."
         DEBIAN_RESULT="✗ installation interrompue : INTERVENTION de la DSI nécessaire (journal : $log_apt)"
@@ -307,7 +354,8 @@ update_debian() {
 # Vérifie le kit copié dans DOSSIER : signature si possible, sinon empreinte. 0 = authentique, 1 = refusé.
 check_kit() {
     local dir="$1" kit="$2" actual typed tries
-    if [[ -f "$RESCO_TRUSTED_SIGNERS" && -f "$dir/SHA256SUMS" && -f "$dir/SHA256SUMS.sig" ]]; then
+    if [[ -f "$RESCO_TRUSTED_SIGNERS" && -f "$dir/SHA256SUMS.sig" ]] &&
+        awk -v k="$kit" '$2 == k || $2 == "*" k { f = 1 } END { exit !f }' "$dir/SHA256SUMS" 2>/dev/null; then
         log_info "Clé de l'auteur installée et kit signé : vérification de la signature."
         if "$SCRIPT_DIR/verify_release.sh" "$dir"; then
             return 0
@@ -368,10 +416,7 @@ update_rendevo() {
         RENDEVO_RESULT="✓ rien à faire : aucun nouveau kit (version $current en service)"
         return 0
     fi
-    [[ -f "$KIT" ]] || die "Kit introuvable : $KIT"
     version="$(kit_version "$KIT")"
-    [[ -n "$version" ]] || die "Ce fichier n'est pas un kit de Rendevo (nom attendu : resco-<version>.tar.gz) : $KIT"
-    validate_version "$version"
     log_info "Version en service : $current. Kit trouvé : $KIT (version $version)."
     if [[ "$version" == "$current" ]]; then
         RENDEVO_RESULT="✓ déjà à jour (version $current) : vous pouvez supprimer $KIT"
@@ -383,6 +428,10 @@ update_rendevo() {
         log_warn "Ce kit est plus ancien que la version en service : rien n'est fait (pour revenir en arrière : rollback.sh)."
         return 0
     fi
+    # Copies de travail laissées par un lancement interrompu (Ctrl-C à la question de l'empreinte, coupure…) :
+    # retirées avant de mesurer la place libre. Celle gardée pour une intervention porte le fichier « .intervention ».
+    find "$RESCO_MAJ_WORK" -mindepth 1 -maxdepth 1 -type d -name 'rendevo-*' ! -exec test -e '{}/.intervention' \; \
+        -exec rm -rf -- '{}' + 2>/dev/null || true
     if [[ "$(free_mb "$RESCO_MAJ_WORK")" -lt 1024 ]]; then
         log_error "Moins de 1 Go libre dans $RESCO_MAJ_WORK pour ouvrir le kit : libérez de la place. Rien n'a été modifié."
         RENDEVO_RESULT="✗ place insuffisante sur le disque : rien n'a été modifié"
@@ -439,12 +488,22 @@ update_rendevo() {
             rm -rf -- "$dir"
             ;;
         1)
-            RENDEVO_RESULT="✗ échec : l'ancienne version $current a été remise en service (voir les messages ci-dessus)"
+            # Échec avec retour à l'ancienne version, ou mise à jour pas lancée (réponse « non ») : dans les deux cas,
+            # l'ancienne version reste en service.
+            RENDEVO_RESULT="✗ pas faite : la version $current reste en service (voir les messages ci-dessus)"
             RENDEVO_CODE=1
             rm -rf -- "$dir"
             ;;
-        *)
+        2)
+            touch "$dir/.intervention"
             RENDEVO_RESULT="✗ INTERVENTION nécessaire : le site est arrêté (voir les messages ci-dessus ; kit gardé dans $dir)"
+            RENDEVO_CODE=2
+            SITE_STOPPED=1
+            ;;
+        *)
+            # Code imprévu (arrêt brutal de upgrade.sh) : le site est contrôlé à la fin, rien n'est supposé.
+            touch "$dir/.intervention"
+            RENDEVO_RESULT="✗ arrêt imprévu de la mise à jour (code $code) : INTERVENTION nécessaire (kit gardé dans $dir)"
             RENDEVO_CODE=2
             ;;
     esac
@@ -478,6 +537,14 @@ show_state() {
 # =============================================================================
 require_root
 require_command sha256sum tar find flock awk
+
+# Kit donné par --kit : vérifié tout de suite, pas après les mises à jour de Debian.
+if [[ -n "$KIT" ]]; then
+    [[ -f "$KIT" ]] || die "Kit introuvable : $KIT"
+    [[ -n "$(kit_version "$KIT")" ]] ||
+        die "Ce fichier n'est pas un kit de Rendevo (nom attendu : resco-<version>.tar.gz) : $KIT"
+    validate_version "$(kit_version "$KIT")"
+fi
 
 if [[ -z "$ACTION" ]]; then
     [[ -t 0 ]] || die "Choisissez quoi mettre à jour : --tout, --debian ou --rendevo (voir --aide)."
@@ -517,7 +584,9 @@ exec 9>"$RESCO_MAJ_LOCK"
 flock -n 9 || die "Une autre mise à jour est déjà en cours sur ce serveur : attendez qu'elle se termine."
 
 LOG_FILE="$RESCO_MAJ_LOG_DIR/$(date +%Y-%m-%d_%H%M%S).log"
-exec > >(tee -a "$LOG_FILE") 2>&1
+# tee -i : Ctrl-C ne l'arrête pas. Sinon il meurt, et le script avec lui au message suivant, sans marche à suivre
+# ni bilan (apt-get, lui, finit proprement le paquet en cours avant de s'arrêter).
+exec > >(exec tee -ai "$LOG_FILE") 2>&1
 log_info "Journal de cette mise à jour : $LOG_FILE"
 find "$RESCO_MAJ_LOG_DIR" -maxdepth 1 -name '*.log' -printf '%T@ %p\n' | sort -rn |
     tail -n +"$((RESCO_MAJ_LOGS_TO_KEEP + 1))" | cut -d' ' -f2- | xargs -r rm -f --
@@ -535,7 +604,7 @@ if [[ "$ACTION" == "tout" || "$ACTION" == "rendevo" ]]; then
 fi
 
 # Contrôle final du site (sauf s'il est arrêté exprès pour une intervention).
-if [[ -n "$(current_release)" && "$RENDEVO_CODE" -ne 2 ]]; then
+if [[ -n "$(current_release)" && "$SITE_STOPPED" -eq 0 ]]; then
     if site_ok 10 2; then SITE_RESULT="✓ répond"; else SITE_RESULT="✗ ne répond pas : INTERVENTION nécessaire"; fi
 fi
 
