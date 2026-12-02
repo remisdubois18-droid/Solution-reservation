@@ -1,4 +1,4 @@
-# Réserver un accompagnement musical au conservatoire
+# Réserver un créneau au conservatoire
 
 > **Texte d'aide destiné au site de la ville** (à copier dans la page d'information du service de réservation).
 > Les éléments entre crochets sont à compléter par le conservatoire. Vouvoiement, phrases courtes, aucun terme
@@ -6,7 +6,7 @@
 
 ## En deux minutes
 
-Vous souhaitez réserver un rendez-vous d'accompagnement musical pour votre enfant (ou pour vous) ?
+Vous souhaitez réserver un rendez-vous avec un professeur pour votre enfant (ou pour vous) ?
 **Vous n'avez pas de compte à créer.** Il suffit de :
 
 1. choisir un professeur ;
@@ -23,7 +23,7 @@ Les heures affichées sont celles de Paris.
 
 ### 1. Choisir un professeur
 
-Sur la page **« Réserver un accompagnement »**, la liste des professeurs s'affiche. Choisissez-en un, puis
+Sur la page **« Réserver un créneau »**, la liste des professeurs s'affiche. Choisissez-en un, puis
 **« Voir les disponibilités »**. À ce stade, on ne vous demande aucune information personnelle.
 
 ### 2. Choisir un créneau
@@ -130,8 +130,9 @@ confirmation »**, et après l'étape 4, la page **« Votre réservation reste �
   nouveau ce créneau »** le réserve en un clic, sans rien ressaisir : la réservation est confirmée tout de suite et
   vous recevez un e-mail avec un nouveau lien. Sinon, « Choisir un autre créneau » ouvre le calendrier, et le
   formulaire est déjà rempli.
-- Vous vous êtes trompé de créneau ? Ouvrez le lien de l'e-mail et cliquez sur **« Annuler cette réservation »** :
-  le créneau est libéré tout de suite.
+- Vous vous êtes trompé de créneau ? Ouvrez le lien de l'e-mail et cliquez sur **« Annuler cette réservation »**,
+  choisissez le motif (par exemple « Erreur de date ou d'horaire ») et confirmez : le créneau est libéré tout de
+  suite.
 - Vous recevez cet e-mail sans avoir rien réservé ? Ne cliquez pas : la réservation sera annulée automatiquement.
 
 ## Après la réservation : votre lien personnel
@@ -172,7 +173,10 @@ est confirmé tout de suite et vous recevez un e-mail avec son lien personnel.
 ### Annuler le rendez-vous
 
 1. Cliquez sur **« Annuler le rendez-vous »**.
-2. Vérifiez les informations, puis cliquez sur **« Oui, annuler le rendez-vous »**.
+2. Vérifiez les informations, puis choisissez le **motif de l'annulation** (obligatoire) : « Maladie », « Empêchement »,
+   « Erreur de date ou d'horaire », « Rendez-vous plus nécessaire » ou « Autre ». Pour une maladie, aucun détail
+   n'est demandé. Avec « Autre », écrivez le motif en quelques mots dans le champ en dessous.
+3. Cliquez sur **« Oui, annuler le rendez-vous »**.
 
 L'annulation est **définitive** et libère le créneau pour d'autres familles. Vous recevez un e-mail d'annulation.
 Si vous voulez seulement changer d'horaire, utilisez plutôt **« Déplacer »**. Vous pouvez ensuite **« Reprendre un

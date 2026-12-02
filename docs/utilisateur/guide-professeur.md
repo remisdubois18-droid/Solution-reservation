@@ -1,13 +1,14 @@
 # Guide du professeur
 
-> Pour les professeurs du conservatoire qui gèrent leur agenda de rendez-vous d'accompagnement musical.
+> Pour les professeurs du conservatoire qui gèrent leur agenda de rendez-vous.
 > Phrases courtes, pas à pas. Si un mot vous échappe, demandez à l'administrateur de l'application.
 
 ## Ce que vous pouvez faire
 
 - Consulter **votre agenda**, et ceux de vos collègues si l'administrateur vous les a ouverts (en **lecture
   seule**, sauf s'il vous a confié leur gestion). Par défaut, un nouveau compte Professeur ne voit que son agenda : la
-  note sous le menu vous dit lequel des deux cas est le vôtre.
+  note sous le menu vous dit lequel des deux cas est le vôtre. Dans l'agenda d'un collègue que vous consultez, vous
+  pouvez quand même **enregistrer un rendez-vous sur un créneau libre** (voir « 6. Créer un rendez-vous »).
 - Gérer **vos** rendez-vous : modifier, déplacer, annuler, noter la présence.
 - Créer un rendez-vous à la main (par exemple pour une famille qui téléphone).
 - **Tout faire depuis l'agenda** : ajouter un rendez-vous sur un créneau libre, fermer ou rouvrir un créneau, ajouter
@@ -322,8 +323,9 @@ confirmation dans le délai (30 minutes en général), elle est annulée automat
 ### Le menu « Ajouter ou modifier »
 
 Il ne montre que ce que vous avez le droit de faire : tout pour votre agenda et ceux qu'on vous a confiés ; sur
-l'agenda d'un collègue que vous consultez seulement, « Un rendez-vous » (dans vos propres agendas) et « Les catégories
-de l'agenda ». Un lecteur ne voit pas ce menu.
+l'agenda d'un collègue que vous consultez seulement, « Un rendez-vous » (sur un créneau libre de ce collègue, ou dans
+vos propres agendas) et « Les catégories de l'agenda ». Un lecteur ne voit pas ce menu : il passe par « Nouveau
+rendez-vous » ou touche un créneau libre.
 
 | Entrée | Ce qui s'ouvre |
 |---|---|
@@ -400,7 +402,8 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
 - Sur **téléphone**, la semaine est présentée en liste : les créneaux libres qui se suivent sont regroupés sur une
   ligne (« 6 créneaux libres, de 14:00 à 17:00 ») ; touchez-la, ou **« Ajouter »** à côté du jour.
 - Un collègue qui ne gère pas votre agenda (ou un lecteur) voit les créneaux libres et les heures fermées, sans aucun
-  bouton pour les modifier. Il ne voit pas le **motif** d'une fermeture ou de créneaux ponctuels : seulement « Fermé »
+  bouton pour les modifier. En touchant un créneau libre, il peut seulement **y enregistrer un rendez-vous** : vous
+  en êtes prévenu comme pour tout rendez-vous saisi par un agent. Il ne voit pas le **motif** d'une fermeture ou de créneaux ponctuels : seulement « Fermé »
   ou « Créneaux ponctuels ». Le motif n'est lu que par les agents qui gèrent votre agenda (et par les familles, dans l'e-mail,
   si vous annulez leurs rendez-vous en fermant).
 - Les fermetures sont écrites jour par jour (« jeudi 12 novembre, de 09:30 à la fin de la journée »). Une fermeture
@@ -642,7 +645,9 @@ Un rendez-vous dont les données ont été effacées (durée de conservation) re
 
 ## 5. Agir sur un rendez-vous
 
-Les boutons apparaissent **seulement pour vos rendez-vous** (ceux des collègues sont en lecture seule).
+Les boutons apparaissent **seulement pour vos rendez-vous** (ceux des collègues sont en lecture seule, même un
+rendez-vous que vous avez enregistré vous-même dans leur agenda : pour le déplacer ou l'annuler, adressez-vous à qui
+gère cet agenda).
 
 ### Modifier
 
@@ -667,7 +672,9 @@ aurait perdu sa place pour rien). Attendez sa confirmation, ou choisissez un cr�
 ### Annuler
 
 1. **« Annuler le rendez-vous »**.
-2. Vérifiez, puis **« Confirmer l'annulation »**. Le créneau redevient libre et la famille est prévenue.
+2. Écrivez le **motif de l'annulation** (obligatoire, quelques mots suffisent) : il figure dans l'historique du
+   rendez-vous et dans l'e-mail envoyé à la famille.
+3. Vérifiez, puis **« Annuler ce rendez-vous »**. Le créneau redevient libre et la famille est prévenue.
 
 L'annulation est **définitive** : pour rétablir le rendez-vous, il faut en saisir un nouveau.
 
@@ -694,6 +701,13 @@ créneau et renseignez l'élève. Depuis l'agenda d'un professeur que vous gére
 et sur la semaine affichée (à partir d'aujourd'hui pour la semaine en cours). La famille reçoit la confirmation avec son lien personnel si une adresse e-mail est
 saisie. Le rendez-vous dure la durée du créneau choisi : si vos rendez-vous durent 15 minutes le mardi matin et
 une heure l'après-midi, la liste des créneaux le dit pour chaque créneau.
+
+**Dans l'agenda d'un collègue que vous consultez** (sans le gérer) : touchez un créneau libre, ou **« Nouveau
+rendez-vous »**. La page s'ouvre sur ce collègue, avec la phrase « Vous consultez l'agenda de … : vous pouvez y
+enregistrer un rendez-vous sur un créneau libre ». Vous choisissez seulement parmi ses **créneaux libres** : pas de
+rendez-vous « Déjà réservé » à remplacer, pas de créneau bloqué par un créneau personnel, pas de catégorie ni de
+couleur. Votre collègue est prévenu comme pour tout rendez-vous saisi par un agent. Pour déplacer, modifier ou annuler
+ce rendez-vous ensuite, adressez-vous à un agent qui gère cet agenda.
 
 Sur un **créneau prioritaire**, indiquez la réponse de la famille à la question (« Oui », « Non », ou « Non
 renseignée » si vous ne la connaissez pas). Les règles sont celles du site : avec « Non », un élève prioritaire peut
@@ -852,7 +866,8 @@ voient les familles.
 
 Menu **« Mes notifications »** (dans le menu de gauche, sur toutes les pages) : choisissez entre un e-mail **à chaque rendez-vous pris, déplacé
 ou annulé**, un **récapitulatif quotidien** (à l'heure de votre choix), ou les deux. Sans adresse de notification
-renseignée, aucun e-mail n'est envoyé. Si le réglage est « fait par l'administrateur », demandez-lui de le modifier.
+renseignée, aucun e-mail n'est envoyé. L'e-mail d'un rendez-vous annulé donne le motif de l'annulation, qu'elle vienne
+de la famille (le motif choisi dans sa liste) ou du conservatoire. Si le réglage est « fait par l'administrateur », demandez-lui de le modifier.
 
 Ces e-mails citent le nom de vos élèves : utilisez votre adresse de la collectivité. Si le conservatoire l'exige, la
 page n'accepte que les adresses de la collectivité (elle vous dit par quoi l'adresse doit se terminer) ; une ancienne

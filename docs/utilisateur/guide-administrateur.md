@@ -96,7 +96,7 @@ immédiats.
 
 | Réglage (sujet) | Quoi mettre | Conseil |
 |---|---|---|
-| Nom de l'établissement, nom du service (Établissement et contact) | « Conservatoire de Montluçon », « Accompagnement musical » | Affichés aux familles et dans les e-mails. |
+| Nom de l'établissement, nom du service (Établissement et contact) | « Conservatoire de Montluçon », « Réservation de créneaux » | Affichés aux familles et dans les e-mails. |
 | Adresse e-mail et téléphone de contact (Établissement et contact) | Ceux du secrétariat | **À renseigner avant l'ouverture (au moins l'un des deux).** Proposés aux familles pour toute question et chaque fois qu'elles ne peuvent pas réserver ou modifier en ligne (aucun professeur, aucun créneau, réservation refusée, délai dépassé, lien personnel inutilisable, e-mails) : le téléphone est un lien d'appel, l'e-mail un lien d'écriture. Vides, ces pages disent seulement « adressez-vous directement au conservatoire », l'onglet « À traiter » le signale (bouton « Renseigner le contact »), et la vérification de l'installation par la DSI le rappelle aussi. |
 | Réservations ouvertes à l'avance (jours) (Réservation et rappels) | 180 (de 1 à 730) | Jusqu'à quand une famille peut réserver. |
 | Rendez-vous à venir par adresse e-mail (Réservation et rappels) | 0 (sans limite) | **Laissez 0** : une famille peut avoir plusieurs enfants. Si vous fixez une limite, les variantes « prenom+lea@… » comptent avec « prenom@… », et deux demandes simultanées ne peuvent pas la dépasser. |
@@ -180,7 +180,7 @@ dans lequel les familles voient les professeurs.
   fiche reste **« Hors réservation »** jusqu'à ce que vous choisissiez **« Remettre dans la réservation »**, en haut
   de sa fiche. Le nouveau professeur passe en dernier dans l'ordre.
 - **Compte de l'espace agents** (à l'ajout seulement) : **adresse e-mail professionnelle** du professeur
-  (obligatoire), case **« Voir aussi tous les agendas de ses collègues (consultation seule) »** (décochée : il ne voit
+  (obligatoire), case **« Voir aussi tous les agendas de ses collègues (sans les gérer) »** (décochée : il ne voit
   que son agenda) et **coordonnées des familles** de ses rendez-vous. Le compte (rôle Professeur, relié à ce
   professeur) est créé en même temps et reçoit une **invitation** pour choisir son mot de passe : sans compte, le
   professeur ne peut ni confirmer, ni déplacer, ni annuler ses rendez-vous. Adresse déjà utilisée par un compte :
@@ -326,10 +326,17 @@ fiche »** et un menu **« Autres actions »** qui ne propose que ce qui a un se
 
 | Rôle | Ce que la personne peut faire |
 |---|---|
-| **Lecteur** | Consulter, dans ses agendas. Ne modifie rien. |
-| **Professeur** | Arrive sur son agenda. Gère ses rendez-vous et ceux qu'on lui confie en plus. Ne voit les agendas de ses collègues (sans les modifier) que si « Tous les agendas » est choisi, ou s'ils sont cochés dans « Agendas choisis ». |
+| **Lecteur** | Consulter, dans ses agendas, et y enregistrer un rendez-vous sur un créneau libre. Ne modifie rien d'autre. |
+| **Professeur** | Arrive sur son agenda. Gère ses rendez-vous et ceux qu'on lui confie en plus. Ne voit les agendas de ses collègues (sans les gérer) que si « Tous les agendas » est choisi, ou s'ils sont cochés dans « Agendas choisis » ; il peut y enregistrer un rendez-vous sur un créneau libre. |
 | **Gestionnaire** | Gère les rendez-vous et les disponibilités de tous les professeurs de ses agendas. Peut composer des rapports. |
 | **Administrateur** | Tous les droits, y compris cette partie. |
+
+**Rendez-vous saisi dans un agenda consulté.** Tout compte qui voit un agenda peut y enregistrer un rendez-vous, depuis
+cet agenda (un créneau libre, ou « Nouveau rendez-vous »), sans repasser par la page d'accueil. S'il ne gère pas cet
+agenda, il ne choisit que parmi les **créneaux libres** : il ne remplace pas un rendez-vous « Déjà réservé », ne passe
+pas outre un créneau personnel qui bloque les réservations, ne choisit ni catégorie ni couleur. Le professeur est
+prévenu comme pour tout rendez-vous saisi par un agent. Déplacer, modifier ou annuler ce rendez-vous reste à qui gère
+l'agenda. L'historique du rendez-vous dit qui l'a saisi.
 
 ### 2.2 Les droits
 
@@ -339,9 +346,9 @@ fiche »** et un menu **« Autres actions »** qui ne propose que ce qui a un se
 - **Agendas** (lecteur, gestionnaire, professeur) : deux choix, **« Tous les agendas »** ou **« Ces agendas
   seulement »** (les professeurs cochés dans **« Agendas choisis »**). Le titre du choix suit le rôle : « Agendas qu'il
   peut consulter » pour un lecteur, « Agendas qu'il peut gérer » pour un gestionnaire, « Agendas de ses collègues qu'il
-  peut consulter (sans les modifier) » pour un professeur. Pour un **professeur**, « Ces agendas seulement » sans rien
+  peut consulter (sans les gérer) » pour un professeur. Pour un **professeur**, « Ces agendas seulement » sans rien
   cocher (conseillé, et valeur de départ) : il ne voit **que son agenda** et ceux qu'il gère en plus ; « Tous les
-  agendas » : il voit aussi, sans les modifier, tous les agendas, donc les noms des élèves de ses collègues. Son propre
+  agendas » : il voit aussi, sans les gérer, tous les agendas, donc les noms des élèves de ses collègues. Son propre
   agenda n'est pas proposé dans les listes : il le voit toujours. Les longues explications sont derrière « En savoir
   plus ».
 - **Droits de départ d'un compte Professeur** : par « Ajouter un professeur » comme par le bouton « Créer un compte »

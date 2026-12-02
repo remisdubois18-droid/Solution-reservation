@@ -14,6 +14,88 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc3] - 2026-12-02
+
+> **Troisième version candidate pour la recette interne de la DSI** : elle réalise les demandes du conservatoire du
+> 2 décembre 2026 (deux instruments, motif d'annulation obligatoire, « Réservation de créneaux » à la place
+> d'« accompagnement », saisie d'un rendez-vous depuis tout agenda consulté). **Deux migrations réversibles**, sur les
+> données seulement. L'adresse `reservation-conservatoire.montlucon.fr` se règle sur le serveur par la DSI (voir
+> « Mise à jour »). Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
+
+### Ajouté
+
+- **Formulaire de réservation — deux instruments** : **« Violoncelle »**, entre « Alto » et « Contrebasse », et
+  **« Autre »** (au singulier : la famille choisit un seul instrument), tout en bas de la liste. Liste de départ des
+  nouvelles installations et migration `0029` pour les installations existantes.
+- **Familles — motif d'annulation obligatoire.** Sur la page « Annuler mon rendez-vous », la famille choisit un motif :
+  Maladie · Empêchement · Erreur de date ou d'horaire · Rendez-vous plus nécessaire · Autre (avec quelques mots, 150
+  caractères au plus ; « Maladie » ne demande aucun détail). Sans motif, rien n'est annulé et la page le dit (résumé
+  des erreurs en haut, lien vers le choix, focus posé dessus, cases de 44 px). Le motif est enregistré dans
+  l'historique (« Annulé par la famille : Maladie ») et figure dans l'e-mail d'annulation envoyé au professeur
+  (« Motif de l'annulation : … »).
+- **Agents — saisie d'un rendez-vous depuis tout agenda consulté.** Un lecteur, ou un professeur qui voit l'agenda
+  d'un collègue sans le gérer, peut y enregistrer un rendez-vous, sans repasser par la page d'accueil : en touchant un
+  créneau libre (la case mène directement à la saisie sur ce créneau), ou par « Nouveau rendez-vous », qui s'ouvre sur
+  l'agenda affiché. La page le dit : « Vous consultez l'agenda de … : vous pouvez y enregistrer un rendez-vous sur un
+  créneau libre ». Seulement des **créneaux libres** : pas de rendez-vous « Déjà réservé » à remplacer (le serveur
+  refuse aussi une demande fabriquée), pas de passage outre un créneau personnel qui bloque les réservations, ni
+  catégorie ni couleur. Le professeur est prévenu comme pour tout rendez-vous saisi par un agent ; l'historique dit qui
+  l'a saisi. Déplacer, modifier ou annuler ce rendez-vous reste à qui gère l'agenda (aucun autre bouton ne s'ajoute :
+  ni « Que voulez-vous faire ? », ni glisser-déposer, ni menu « Ajouter ou modifier » pour un lecteur).
+
+### Modifié
+
+- **Agents — motif d'annulation obligatoire** aussi pour un agent (champ « Motif », marqué obligatoire, message
+  « Indiquez le motif de l'annulation. »). Le motif figure dans l'historique et dans l'e-mail envoyé à la famille et au
+  professeur.
+- **« Accompagnement » retiré des pages et des e-mails.** Accueil : le surtitre « Accompagnement musical » disparaît,
+  le titre devient **« Réserver un créneau »**, et la discipline d'un professeur ne s'affiche que si elle est
+  renseignée. E-mails aux familles (confirmation, rappel, annulation, déplacement, remplacement, demande de
+  confirmation, changement d'adresse, effacement) : « votre rendez-vous » sans « d'accompagnement musical ». Page
+  « Données personnelles », espace de la famille, titre de la réservation intégrée au site de la ville (« Réserver un
+  créneau »), exemples de l'administration (« Formation musicale »).
+- **Nom du service** : **« Réservation de créneaux »** (valeur de départ ; migration `0030` pour une installation qui
+  avait gardé « Accompagnement musical »). Un nom choisi par l'administrateur n'est pas touché.
+- **Aides sur les rôles** (Administration → Comptes, et note sous le menu de l'espace agents) : elles disent la
+  nouvelle règle. « Agendas de ses collègues qu'il peut consulter (sans les gérer) » ; case « Voir aussi tous les
+  agendas de ses collègues (sans les gérer) » dans « Ajouter un professeur » ; « Consultation, et saisie d'un
+  rendez-vous sur un créneau libre » pour un lecteur.
+- **Guides** : famille (motif d'annulation, « Réserver un créneau »), professeur (saisie dans l'agenda d'un collègue,
+  motif obligatoire), gestionnaire, administrateur (rôles, saisie dans un agenda consulté).
+- **Registre des traitements** (`docs/securite/registre-rgpd.md`) : le motif d'annulation choisi par la famille est
+  décrit ; **point à apprécier par le DPO** : « Maladie », seul, peut être lu comme une donnée de santé (voir « À faire
+  par la DSI »).
+
+### Mise à jour
+
+- **Deux migrations, réversibles**, appliquées par `deploy/upgrade.sh` comme les autres ; aucune table ni colonne
+  (« no-op » pour le schéma) :
+  - `core.0029_instruments_violoncelle_et_autre` ajoute « Violoncelle » après « Alto » et « Autre » à la fin (rien
+    n'est ajouté si l'instrument existe déjà, quelle que soit son écriture ; aucun instrument existant n'est modifié) ;
+  - `core.0030_nom_du_service_reservation_de_creneaux` renomme le service seulement s'il valait exactement
+    « Accompagnement musical ».
+- **Retour arrière vers la 0.7.0-rc2** (`deploy/rollback.sh`, qui annule `0030`, puis `0029`) : le nom du service
+  revient à « Accompagnement musical » (s'il n'a pas été changé à la main) ; « Violoncelle » et « Autre » quittent la
+  liste s'ils ne servent à aucun rendez-vous (sinon ils restent). Aucun rendez-vous n'est touché ; les motifs déjà
+  enregistrés restent dans l'historique. Détail : `docs/exploitation/mise-a-jour.md`, « Version 0.7.0-rc3 ».
+- Aucune variable, aucun fichier nginx ni unité systemd ; les adresses des pages ne changent pas. Export complet :
+  `format_version` reste 2 ; la colonne « Motif d'annulation » contient aussi le motif choisi par la famille.
+
+### À faire par la DSI
+
+- **Adresse du site `reservation-conservatoire.montlucon.fr`** (avec un « s » : « conservatoire ») : enregistrement
+  DNS, ports 80 et 443, certificat (celui de la DSI ou Let's Encrypt), puis `./deploy/assistant.sh --changer-domaine`
+  depuis le dossier du kit. **À décider** : l'ancienne adresse cesse d'être acceptée, et les liens déjà envoyés par
+  e-mail (liens personnels des familles, invitations des agents) la portent ; garder une redirection de l'ancienne
+  adresse vers la nouvelle, ou accepter qu'ils ne répondent plus. Connexion Microsoft activée : nouvelle adresse de
+  retour à déclarer dans Entra ID. Réservation affichée dans le site de la ville : recopier le code d'intégration.
+  Étapes : `docs/exploitation/mise-a-jour.md`, « Version 0.7.0-rc3 ».
+- **DPO** : apprécier le motif « Maladie » (donnée de santé au sens de l'article 9 du RGPD, ou simple motif
+  d'absence) ; s'il faut le retirer, la liste se réduit sans migration. Mettre à jour le **nom du traitement** dans le
+  registre (il parle encore d'« accompagnements musicaux » : laissé tel quel, c'est au DPO de le renommer).
+- Prévenir les agents des trois changements (motif obligatoire, motif des familles dans l'e-mail du professeur,
+  saisie depuis un agenda consulté).
+
 ## [0.7.0-rc2] - 2026-12-01
 
 > **Deuxième version candidate pour la recette interne de la DSI** : elle réalise les choix du conservatoire pour

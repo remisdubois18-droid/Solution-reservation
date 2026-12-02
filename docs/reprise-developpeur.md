@@ -6,7 +6,7 @@
 
 ## 1. Ce que fait l'application, en dix lignes
 
-Rendevo permet aux familles de réserver un rendez-vous d'accompagnement musical avec un professeur du
+Rendevo permet aux familles de réserver un créneau (un rendez-vous ponctuel) avec un professeur du
 Conservatoire de Montluçon, **sans compte** : elles reçoivent un lien personnel par e-mail pour consulter, déplacer
 ou annuler. Les agents (lecteur, professeur, gestionnaire, administrateur) se connectent avec mot de passe **et**
 double authentification pour gérer agendas, plannings, notifications, rapports et paramètres. Le mot de passe est
@@ -1102,6 +1102,55 @@ réglages par sujet, `administration/views_settings.py` (en-tête). En plus :
   pour la 0.7.0-rc2.
 - Django 5.2.20, annoncée pour le 2 décembre 2026, n'est pas dans cette version (Django 5.2.19) : prévoir la version
   corrective (`docs/exploitation/mise-a-jour.md`, §8).
+
+### Version 0.7.0-rc3 : ce qui change pour un développeur
+
+Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
+
+- **Instruments** : `core/instruments.py` (liste de départ : « Violoncelle » après « Alto », « Autre » à la fin, au
+  singulier : la famille choisit un seul instrument) et `core.0029_instruments_violoncelle_et_autre` (données
+  seulement ; libellés écrits dans la migration ; retour : retire les deux s'ils viennent de la liste de départ, ne
+  sont pas retirés et ne servent à aucun rendez-vous). Test : `core/tests/test_instruments_depart.py` (0018 puis 0029
+  = liste du code ; écritures voisines « violoncelle », « Autres » non doublées ; aller-retour).
+- **Motif d'annulation** :
+  - familles : `personal/forms.py` (`CancelForm` : `motif` parmi `CANCEL_REASONS`, `precision` obligatoire avec
+    « autre », 150 caractères ; `reason()` écrit « Annulé par la famille : … » dans `Booking.cancellation_reason`) ;
+    `personal/views.py` (`perform_cancel` : une version périmée garde l'ancien message de conflit, avant toute erreur
+    de motif ; sinon la page est rendue de nouveau avec le résumé des erreurs) ;
+  - agents : `staff/forms.py` (`CancelForm.motif` obligatoire) ;
+  - e-mail au professeur : `core/templates/emails/teacher_event.txt` (« Motif de l'annulation », sauf remplacement).
+  Tests : `personal/tests/test_cancel.py` (`CancelReasonTests`), `staff/tests/test_cancel.py`. Le registre des
+  traitements laisse au DPO l'appréciation de « Maladie ».
+- **« Accompagnement » retiré** : `core.0030_nom_du_service_reservation_de_creneaux` (valeur par défaut de
+  `SiteSettings.service_name` ; `RunPython` qui ne renomme que la valeur exacte « Accompagnement musical », retour
+  symétrique). Gabarits des e-mails aux familles, `public/templates/public/home.html` (plus de surtitre ; discipline
+  affichée seulement si renseignée), `seed_demo` (disciplines Piano, Cordes, Chant). Test :
+  `core/tests/test_nom_du_service.py`.
+- **Saisie depuis un agenda consulté** (`staff/actions.py`, `booking_create`) : la page s'ouvre pour tout agent qui
+  consulte au moins un agenda ouvert (`visible_teachers`) ; refus 403 seulement s'il n'y en a aucun. Pour un agenda
+  consulté sans être géré (`snapshot.managed`) : `create_booking(..., allow_replace=False, allow_personal=False)`
+  (`SlotUnavailable` si le créneau est un « Déjà réservé » remplaçable, `PersonalSlotConflict` rendu comme créneau
+  indisponible), ni catégorie ni couleur, créneaux libres seulement dans le choix (`include_replaceable`,
+  `include_personal` faux), phrase `read_only_teacher` en haut de la page. Agenda : `free_slot_rows(..., can_book=True)`
+  donne un `create_url` sans `actions_url` (`staff/agenda_edit.py`) ; `staff/prioritaires.py` idem pour les créneaux
+  prioritaires ; `FreeRange.opens_dialog` (`staff/display.py`) : la vue Liste ouvre la saisie comme une page.
+  `agenda.html` : pour une case sans `actions_url`, pas de `data-booking-link`, `data-can-edit`, `data-copyable`,
+  `data-resizable` ni `data-opening-id` (ni fenêtre, ni glisser, ni copie). Menu « Ajouter ou modifier » inchangé
+  (« Un rendez-vous » seulement pour qui gère au moins un agenda). Tests : `staff/tests/test_create.py`,
+  `staff/tests/test_creneaux_prioritaires.py` (lecteur sur un créneau prioritaire libre ; pas de remplacement d'un
+  « Non », même par une demande fabriquée), `staff/tests/test_agenda_modifiable.py` (`ReadOnlyAgendaTests`),
+  `staff/tests/test_agenda_tablette_js.py` (« Nouveau rendez-vous » pour le lecteur).
+- **Textes des rôles** : `administration/forms_admin.py` (`ROLE_MORE_HELP`, `ALL_TEACHERS_LABELS`, case « Voir aussi
+  tous les agendas de ses collègues (sans les gérer) ») et la note sous le menu (`core/templates/resco/staff_base.html`).
+- **Ordre des versions** : 0.7.0-rc2 < 0.7.0-rc3 < 0.7.0 (`scripts/tests/test_versions.sh`).
+- **Retour vers la rc2** : `rollback.sh` annule `0030` puis `0029` ; aucune colonne en jeu.
+- **Adresse du site** : aucun changement de code. `reservation-conservatoire.montlucon.fr` se règle sur le serveur
+  (`deploy/assistant.sh --changer-domaine`) ; liste des décisions de la DSI dans `docs/exploitation/mise-a-jour.md`,
+  « Version 0.7.0-rc3 ».
+- **État de la branche** : la 0.7.0-rc2 s'arrête à `1c8f6d4` ; la 0.7.0-rc3 est `1c8f6d4..HEAD`.
+- **Aperçu** : `docs/maquette/Rendevo-0.7.0-rc3-apercu.html`, fait comme celui de la 0.7.0-rc2 (captures de
+  l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
+  `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
 ### Lien avec Outlook : retiré (version 0.7.0-rc2)
 

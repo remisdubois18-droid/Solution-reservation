@@ -8,7 +8,7 @@
 
 | | Professeur | Gestionnaire |
 |---|---|---|
-| Agendas qu'on **voit** | Tous, en lecture seule (sauf le sien et ceux qui lui sont confiés) | **Ses agendas** (voir ci-dessous) |
+| Agendas qu'on **voit** | Tous, en lecture seule (sauf le sien et ceux qui lui sont confiés) ; il peut y enregistrer un rendez-vous sur un créneau libre | **Ses agendas** (voir ci-dessous) |
 | Rendez-vous qu'on **gère** | Les siens, et ceux de collègues qu'on lui a confiés | **Tous ceux de ses agendas** |
 | Disponibilités (horaires, fermetures) | Les siennes | Celles de tous les professeurs de ses agendas |
 | Générateur de rapports | Rapports standard seulement | Rapports standard **et** générateur, rapports enregistrés |
@@ -47,7 +47,11 @@ site : c'est précisément ce que ce droit sépare.
 
 Ouvrez le rendez-vous (depuis l'agenda ou la liste), puis **« Déplacer »**, **« Modifier »** ou **« Annuler le
 rendez-vous »**. La famille est prévenue par e-mail pour un déplacement ou une annulation. L'annulation est
-définitive et libère le créneau. Chaque action est inscrite dans l'**historique** du rendez-vous (qui, quand, quoi).
+définitive et libère le créneau ; son **motif** est obligatoire (quelques mots) et figure dans l'historique, dans
+l'e-mail à la famille et dans celui au professeur. Une famille qui annule choisit elle aussi un motif dans une liste
+(« Maladie », « Empêchement », « Erreur de date ou d'horaire », « Rendez-vous plus nécessaire », « Autre ») : vous le
+lisez dans l'historique du rendez-vous, précédé de « Annulé par la famille ». Chaque action est inscrite dans
+l'**historique** du rendez-vous (qui, quand, quoi).
 
 Une réservation **« En attente de confirmation »** (confirmation par e-mail activée par l'administrateur) se déplace et
 s'annule de la même façon, mais **personne n'est prévenu par e-mail** : l'adresse n'a pas encore été vérifiée et le
@@ -164,7 +168,9 @@ l'agenda directement ») : choisissez un professeur dans l'agenda pour voir ses 
   ajouter des créneaux ponctuels ou prioritaires à partir de cette heure, modifier ou supprimer ceux de ce moment,
   ajouter un créneau personnel, **« Modifier les horaires habituels du mardi »** (le jour cliqué). En vue « Tous les
   professeurs », la fenêtre vous demande d'abord le professeur.
-- Un lecteur ne voit aucune de ces commandes. Le **motif** d'une fermeture ou de créneaux ponctuels n'est montré
+- Un lecteur, ou un professeur qui consulte un agenda sans le gérer, ne voit aucune de ces commandes : un créneau
+  libre le mène seulement à la saisie d'un rendez-vous sur ce créneau (créneaux libres uniquement, sans catégorie ;
+  le déplacer, le modifier ou l'annuler ensuite vous revient). Le **motif** d'une fermeture ou de créneaux ponctuels n'est montré
   qu'aux agents qui gèrent cet agenda : les lecteurs et les professeurs qui consultent un collègue lisent seulement
   « Fermé » ou « Créneaux ponctuels ». Sur un jour fermé ou trop lointain (au-delà de la date jusqu'à laquelle les
   réservations sont ouvertes), la fenêtre dit quoi faire d'abord.
