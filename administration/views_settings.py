@@ -359,7 +359,7 @@ def embed(request):
         script_url = site_url + script_url
     snippet = (
         f'<iframe src="{embed_url}" data-resco-embed\n'
-        '        title="Réserver un rendez-vous d\'accompagnement musical"\n'
+        '        title="Réserver un créneau"\n'
         '        width="100%" height="700" style="border:0"></iframe>\n'
         f'<script src="{script_url}" defer></script>'
     )

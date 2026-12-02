@@ -76,9 +76,9 @@ def demo_address(name):
 # Horaires habituels : (jour, début, fin), ou (jour, début, fin, durée d'un rendez-vous en minutes) quand ils ont leur
 # propre durée (sinon, celle du professeur).
 TEACHERS = [
-    ("Alice Martin", "Accompagnement piano", 30, "#76546e", [(1, "14:00", "17:00"), (3, "09:00", "12:00")]),
-    ("Hugo Bernard", "Accompagnement instrumental", 45, "#43796b", [(2, "14:00", "17:30"), (4, "10:00", "12:15")]),
-    ("Claire Dubois", "Accompagnement vocal", 30, "#47759a", [(0, "10:00", "12:00"), (3, "14:00", "16:00")]),
+    ("Alice Martin", "Piano", 30, "#76546e", [(1, "14:00", "17:00"), (3, "09:00", "12:00")]),
+    ("Hugo Bernard", "Cordes", 45, "#43796b", [(2, "14:00", "17:30"), (4, "10:00", "12:15")]),
+    ("Claire Dubois", "Chant", 30, "#47759a", [(0, "10:00", "12:00"), (3, "14:00", "16:00")]),
     (
         "Inès Lambert",
         "Formation musicale",

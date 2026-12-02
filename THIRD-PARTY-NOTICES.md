@@ -1,6 +1,6 @@
 # Composants tiers : licences et mentions obligatoires
 
-**Projet Rendevo** : application de réservation de rendez-vous ponctuels d'accompagnement musical du Conservatoire de Montluçon.
+**Projet Rendevo** : application de réservation de rendez-vous ponctuels avec un professeur du Conservatoire de Montluçon.
 Inventaire établi le 16 octobre 2026 pour la version 0.3.0 du code (dépôt au commit `3577e69`, archive de livraison `dist/resco-0.3.0.tar.gz` construite au commit `b4eaa5d`).
 **Mis à jour le 16 octobre 2026** pour la connexion facultative des agents par l'annuaire (LDAP / Active Directory) : ajout de `ldap3` 2.9.1 et de sa dépendance `pyasn1` 0.6.4, soit **14 roues** (`requirements.txt` du commit `f1eb2b1`) ; les deux nouvelles roues ont été téléchargées depuis PyPI, contrôlées par leurs empreintes SHA-256 et examinées fichier par fichier (§10).
 **Mis à jour le 4 novembre 2026** : `pyasn1` passe de 0.6.4 à 0.6.5 (correctifs de sécurité, §10.3) ; même licence, mêmes fichiers et mêmes en-têtes que la 0.6.4, toujours **14 roues**.

@@ -954,7 +954,7 @@ class SiteSettings(models.Model):
     """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
 
     organization_name = models.CharField("nom de l'établissement", max_length=150, default="Conservatoire de Montluçon")
-    service_name = models.CharField("nom du service", max_length=150, default="Accompagnement musical")
+    service_name = models.CharField("nom du service", max_length=150, default="Réservation de créneaux")
     contact_email = models.EmailField("e-mail de contact", blank=True)
     contact_phone = models.CharField("téléphone de contact", max_length=40, blank=True)
     booking_horizon_days = models.PositiveSmallIntegerField(

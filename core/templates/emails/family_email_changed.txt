@@ -1,6 +1,6 @@
 Bonjour,
 
-Une réservation d'accompagnement musical avait été faite avec cette adresse e-mail. Juste après la réservation, l'adresse de contact a été remplacée par {{ masked_email }}. Les messages concernant ce rendez-vous partiront désormais à cette adresse, et le lien personnel reçu ici ne fonctionne plus.
+Une réservation avait été faite avec cette adresse e-mail. Juste après la réservation, l'adresse de contact a été remplacée par {{ masked_email }}. Les messages concernant ce rendez-vous partiront désormais à cette adresse, et le lien personnel reçu ici ne fonctionne plus.
 
 Si l'adresse a été corrigée par vous ou par la personne qui a réservé, vous n'avez rien à faire.
 {% include "emails/_contact.txt" with contact_lead="Si vous n'êtes pas à l'origine de ce changement" %} Indiquez la référence {{ booking.reference }}.

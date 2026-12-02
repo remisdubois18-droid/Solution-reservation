@@ -1,7 +1,7 @@
 # Rendevo — réservation de rendez-vous en ligne
 
 Application web de **prise de rendez-vous en ligne**, utilisable pour tout service qui reçoit sur rendez-vous.
-Première utilisation : les rendez-vous d'accompagnement musical du Conservatoire de Montluçon. Les familles réservent en ligne, sans compte ; les agents (professeurs, gestionnaires,
+Première utilisation : la réservation de créneaux du Conservatoire de Montluçon. Les familles réservent en ligne, sans compte ; les agents (professeurs, gestionnaires,
 administrateur) gèrent les disponibilités des professeurs et les rendez-vous depuis un espace protégé par double
 authentification.
 

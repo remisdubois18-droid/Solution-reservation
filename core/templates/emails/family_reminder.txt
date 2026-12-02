@@ -1,6 +1,6 @@
 Bonjour,
 
-Nous vous rappelons votre rendez-vous d'accompagnement musical.
+Nous vous rappelons votre rendez-vous.
 
 {% include "emails/_details.txt" %}
 

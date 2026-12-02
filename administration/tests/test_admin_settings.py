@@ -29,7 +29,7 @@ def subject_url(field):
 def settings_data(**overrides):
     data = {
         "organization_name": "Conservatoire de Montluçon",
-        "service_name": "Accompagnement musical",
+        "service_name": "Réservation de créneaux",
         "contact_email": "contact@example.fr",
         "contact_phone": "04 70 00 00 00",
         "booking_horizon_days": "90",

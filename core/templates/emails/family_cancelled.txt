@@ -1,6 +1,6 @@
 Bonjour,
 
-Le rendez-vous d'accompagnement musical suivant est annulé.
+Le rendez-vous suivant est annulé.
 
 {% include "emails/_details.txt" %}
 {% if booking.cancellation_reason and not hide_reason %}

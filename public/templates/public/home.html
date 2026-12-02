@@ -6,8 +6,7 @@
 <div class="page">
   <div class="page-heading">
     <div>
-      <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
-      <h1>Réserver un accompagnement</h1>
+      <h1>Réserver un créneau</h1>
       <p>Un rendez-vous ponctuel avec un professeur, sans compte à créer.</p>
     </div>
   </div>
@@ -25,7 +24,7 @@
                 <span class="avatar avatar-teacher {{ teacher.pk|teacher_color_class }}" aria-hidden="true">{{ teacher.initials }}</span>
                 <span>
                   <strong>{{ teacher.display_name }}</strong>
-                  <span class="teacher-discipline">{{ teacher.discipline|default:"Accompagnement musical" }}</span>
+                  {% if teacher.discipline %}<span class="teacher-discipline">{{ teacher.discipline }}</span>{% endif %}
                   <span class="teacher-choice-link">Voir les disponibilités {% icon "right" %}</span>
                 </span>
               </a>
