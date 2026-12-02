@@ -150,8 +150,8 @@ class Instrument(ListItem):
     # son libellé en texte ; cette ligne sert à l'anonymisation (notifications.services._anonymize_booking), qui ne
     # garde pour les statistiques qu'un instrument connu de la liste. Toujours inactif (jamais proposé).
     retired = models.BooleanField("retiré de la liste", default=False, db_default=False)
-    # Ajouté par la migration 0018 (liste de départ, core/instruments.py) : son retour arrière retire ceux-là
-    # seulement, et seulement s'ils ne servent à aucun rendez-vous.
+    # Ajouté par les migrations 0018 et 0029 (liste de départ, core/instruments.py) : leur retour arrière retire
+    # ceux-là seulement, et seulement s'ils ne servent à aucun rendez-vous.
     from_default_list = models.BooleanField(
         "inscrit avec la liste de départ", default=False, db_default=False, editable=False
     )
