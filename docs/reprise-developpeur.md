@@ -1147,6 +1147,14 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
 - **Adresse du site** : aucun changement de code. `reservation-conservatoire.montlucon.fr` se règle sur le serveur
   (`deploy/assistant.sh --changer-domaine`) ; liste des décisions de la DSI dans `docs/exploitation/mise-a-jour.md`,
   « Version 0.7.0-rc3 ».
+- **Mise à jour sans question** : `scripts/mise_a_jour_automatique.sh` est un modèle (`@VERSION@`, `@EMPREINTE@`) ;
+  `scripts/build_release.sh` le remplit pour chaque version (`dist/Rendevo-mise-a-jour-automatique-<version>.sh`) et
+  fabrique le kit de mise à jour (`dist/Rendevo-mise-a-jour-<version>.zip`). Le script ne fait que trouver et vérifier
+  le kit, puis lance `scripts/mise_a_jour.sh` **du kit** avec `--tout --oui --kit --empreinte --redemarrer` : toute
+  règle de mise à jour se change dans `mise_a_jour.sh`, pas dans le modèle. Son dossier de travail s'appelle
+  `automatique.*` (jamais `rendevo-*`, que `mise_a_jour.sh` retire). Test : `scripts/tests/test_mise_a_jour_automatique.sh`
+  (kits contenant le vrai `mise_a_jour.sh` ; il échoue si `build_release.sh` ne remplit plus le modèle de la même
+  façon).
 - **État de la branche** : la 0.7.0-rc2 s'arrête à `1c8f6d4` ; la 0.7.0-rc3 est `1c8f6d4..HEAD`.
 - **Aperçu** : `docs/maquette/Rendevo-0.7.0-rc3-apercu.html`, fait comme celui de la 0.7.0-rc2 (captures de
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
@@ -1495,6 +1503,7 @@ sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-fe
 sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplacés, adaptations gardées
 sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
 sudo scripts/tests/test_mise_a_jour.sh          # resco-mise-a-jour : Debian (faux apt-get), kit, empreinte, signature
+sudo scripts/tests/test_mise_a_jour_automatique.sh  # mise à jour sans question : empreinte écrite dans le script
 scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd
 scripts/tests/test_journal_systeme.sh           # durée maximale du journal système
 sudo scripts/tests/test_signature.sh           # vérification de l'archive et de sa signature
@@ -1869,7 +1878,12 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
    **kit remis à l'installateur**, `dist/Rendevo-kit-installation-<version>.zip` : les deux archives, les empreintes,
    la procédure (`PROCEDURE-INSTALLATION.md`, et `PROCEDURE-INSTALLATION.pdf` avec `--procedure-pdf`), le guide simple
    (`GUIDE-INSTALLATION-SIMPLE.md`) et `reponses-modele.conf` (`deploy/assistant.sh --modele`), à la racine du `.zip`
-   (installation pas à pas, §4). L'intégration continue produit les mêmes fichiers (sans le PDF).
+   (installation pas à pas, §4). Pour les serveurs déjà installés : le **kit de mise à jour**,
+   `dist/Rendevo-mise-a-jour-<version>.zip` (archive d'installation, empreintes, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
+   `domaines-email-temporaires.txt`), et le **script de mise à jour sans question**,
+   `dist/Rendevo-mise-a-jour-automatique-<version>.sh` : `scripts/mise_a_jour_automatique.sh` avec la version et
+   l'empreinte de l'archive d'installation écrites dedans. Ce script est remis **à part** des kits, comme l'empreinte.
+   L'intégration continue produit les mêmes fichiers (sans le PDF).
    **Le PDF de la procédure** se fait à partir de `docs/exploitation/installation-pas-a-pas.md`, avec l'outil de votre
    choix, avant la construction : par exemple `pandoc docs/exploitation/installation-pas-a-pas.md -o /tmp/procedure.pdf`
    (pandoc et un moteur PDF installés sur votre poste), ou la page du dépôt ouverte dans le navigateur puis « Imprimer

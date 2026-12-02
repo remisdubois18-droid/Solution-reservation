@@ -131,6 +131,10 @@ jobs:
       - name: Mise à jour du serveur, Debian et Rendevo (resco-mise-a-jour)
         run: scripts/tests/test_mise_a_jour.sh
 
+      # Même faux serveur ; les kits contiennent le vrai outil de mise à jour.
+      - name: Mise à jour sans question (Rendevo-mise-a-jour-automatique-<version>.sh)
+        run: scripts/tests/test_mise_a_jour_automatique.sh
+
       # Bases jetables du service PostgreSQL (supprimées à la fin de chaque test) ; mot de passe du service.
       - name: Rétention des sauvegardes et restauration (bases jetables)
         env:
@@ -158,7 +162,7 @@ jobs:
       - name: Audit des dépendances d'exécution (failles connues)
         run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
 
-      - name: Archive de livraison (avec wheelhouse pour Debian 13) et kit d'installation (.zip)
+      - name: Archive de livraison (avec wheelhouse pour Debian 13), kits d'installation et de mise à jour (.zip)
         run: scripts/build_release.sh
 
       - name: Dépôt de l'archive (artefact téléchargeable)
@@ -169,6 +173,8 @@ jobs:
             dist/resco-*.tar.gz
             dist/SHA256SUMS
             dist/Rendevo-kit-installation-*.zip
+            dist/Rendevo-mise-a-jour-*.zip
+            dist/Rendevo-mise-a-jour-automatique-*.sh
           if-no-files-found: error
           retention-days: 30
 

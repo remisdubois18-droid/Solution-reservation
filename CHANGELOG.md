@@ -42,6 +42,18 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   catégorie ni couleur. Le professeur est prévenu comme pour tout rendez-vous saisi par un agent ; l'historique dit qui
   l'a saisi. Déplacer, modifier ou annuler ce rendez-vous reste à qui gère l'agenda (aucun autre bouton ne s'ajoute :
   ni « Que voulez-vous faire ? », ni glisser-déposer, ni menu « Ajouter ou modifier » pour un lecteur).
+- **Exploitation — mise à jour sans aucune question.** `scripts/build_release.sh` fabrique, à côté des kits,
+  `Rendevo-mise-a-jour-automatique-<version>.sh` (depuis `scripts/mise_a_jour_automatique.sh`). Ce script contient
+  l'empreinte de son kit : lancé en `root` (`bash Rendevo-mise-a-jour-automatique-<version>.sh`), il trouve le kit à
+  côté de lui, dans `/root` ou dans `/home/…`, garde la copie qui a cette empreinte, puis lance l'outil de mise à jour
+  du kit avec toutes les réponses : Debian, sauvegarde, Rendevo, contrôle du site, redémarrage seulement si Debian le
+  demande (`--sans-redemarrage` pour ne jamais redémarrer). Kit absent, abîmé ou remplacé, ou Rendevo pas installé :
+  rien n'est touché. À transmettre **à part du kit**, comme l'empreinte. Test : `scripts/tests/test_mise_a_jour_automatique.sh`
+  (lancé par l'intégration continue).
+- **Exploitation — kit de mise à jour** `Rendevo-mise-a-jour-<version>.zip`, fabriqué lui aussi par
+  `scripts/build_release.sh` : l'archive d'installation, `SHA256SUMS` (et `SHA256SUMS.sig`), le guide de mise à jour
+  simple (`GUIDE-MISE-A-JOUR-SIMPLE.md`) et `domaines-email-temporaires.txt`. Le guide le citait déjà, sans qu'aucun
+  outil ne le fabrique. Le guide passe à trois étapes : copier le kit et le script, se connecter, lancer le script.
 
 ### Modifié
 
@@ -80,6 +92,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   enregistrés restent dans l'historique. Détail : `docs/exploitation/mise-a-jour.md`, « Version 0.7.0-rc3 ».
 - Aucune variable, aucun fichier nginx ni unité systemd ; les adresses des pages ne changent pas. Export complet :
   `format_version` reste 2 ; la colonne « Motif d'annulation » contient aussi le motif choisi par la famille.
+- **Comment mettre à jour** : `Rendevo-mise-a-jour-automatique-0.7.0-rc3.sh` (guide de mise à jour simple, étape 3),
+  ou comme avant `resco-mise-a-jour` ou `deploy/upgrade.sh`. Le script fonctionne aussi depuis une version qui n'a pas
+  encore `resco-mise-a-jour`.
 
 ### À faire par la DSI
 
@@ -95,6 +110,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   registre (il parle encore d'« accompagnements musicaux » : laissé tel quel, c'est au DPO de le renommer).
 - Prévenir les agents des trois changements (motif obligatoire, motif des familles dans l'e-mail du professeur,
   saisie depuis un agenda consulté).
+- **Mise à jour sans question** : choisir par quel canal le script `Rendevo-mise-a-jour-automatique-<version>.sh`
+  parvient à l'installateur (jamais dans le même envoi que le kit), et s'il peut redémarrer le serveur tout seul quand
+  Debian le demande (sinon : `--sans-redemarrage`). La partie Debian demande le miroir ou le proxy déjà signalé pour
+  `resco-mise-a-jour` ; sans lui, Rendevo est mis à jour et Debian ne l'est pas.
 
 ## [0.7.0-rc2] - 2026-12-01
 
