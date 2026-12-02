@@ -1445,6 +1445,7 @@ scripts/check_deploy.sh                        # configuration de production
 sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, administrateur, vérifications
 sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplacés, adaptations gardées
 sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
+sudo scripts/tests/test_mise_a_jour.sh          # resco-mise-a-jour : Debian (faux apt-get), kit, empreinte, signature
 scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd
 scripts/tests/test_journal_systeme.sh           # durée maximale du journal système
 sudo scripts/tests/test_signature.sh           # vérification de l'archive et de sa signature

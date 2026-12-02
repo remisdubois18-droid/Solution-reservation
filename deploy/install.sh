@@ -19,7 +19,8 @@
 #   5.  crée /etc/resco/resco.env (clés générées : secrète, liens personnels, double authentification) s'il n'existe
 #       pas, et y ajoute une clé manquante ;
 #   6.  installe l'application dans /opt/resco/releases/<version>/ et active le lien « current », et les raccourcis
-#       resco-manage, resco-backup, resco-restore, resco-verifier-livraison et resco-copie-hors-serveur ;
+#       resco-manage, resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur et
+#       resco-mise-a-jour ;
 #   7.  applique les migrations de la base ;
 #   8.  installe les unités systemd (et la durée maximale du journal système) et la configuration nginx, puis démarre
 #       tout ;
@@ -243,7 +244,8 @@ fi
 manage_in "$RELEASE" check
 
 # Raccourcis stables (le lien « current » change à chaque mise à jour, ces commandes non) : resco-manage,
-# resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur (scripts/lib/release.sh).
+# resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur, resco-mise-a-jour
+# (scripts/lib/release.sh).
 install_shortcuts "$RELEASE"
 
 # =============================================================================

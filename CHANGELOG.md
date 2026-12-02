@@ -24,6 +24,19 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- **Exploitation — `resco-mise-a-jour`**, une seule commande pour mettre à jour le serveur, avec un menu : « Tout »
+  (Debian, puis Rendevo), « Debian seulement », « Rendevo seulement » ou « Voir l'état » ; mêmes choix en options
+  (`--tout`, `--debian`, `--rendevo`, `--etat`). **Debian** : paquets pris aux sources déjà réglées sur le serveur
+  (miroir ou proxy de la DSI, le serveur n'ayant pas accès à internet) ; sources injoignables : rien n'est modifié et
+  le script le dit ; sinon liste des mises à jour, question, sauvegarde de la base, installation sans retrait de
+  paquet ni changement de version de Debian, réglages adaptés à la main gardés, puis Rendevo redémarré et contrôlé.
+  **Rendevo** : le kit `resco-<version>.tar.gz` déposé par WinSCP est trouvé seul (le plus récent), copié dans un
+  dossier réservé à `root`, vérifié avant d'être ouvert (signature de l'auteur si sa clé est installée, sinon
+  empreinte reçue à part, tapée ou comparée à l'écran), puis installé par `deploy/upgrade.sh` du kit (sauvegarde et
+  retour automatique comme avant). À la fin : un bilan, puis « Redémarrer le serveur maintenant ? » si Debian le
+  demande (réponse par défaut : non). Journal de chaque lancement dans `/var/log/resco-mise-a-jour/`. Raccourci posé
+  par l'installation et par chaque mise à jour, comme les autres ; la mise à jour vers cette version se fait encore
+  à la main (le serveur n'a pas la commande avant).
 - **Agents — menu « Ajouter ou modifier »** dans la barre de l'agenda, à côté de « Nouveau rendez-vous ». Deux
   groupes, chaque entrée avec une courte phrase d'aide :
   - **Ajouter** : Un rendez-vous · Des créneaux ponctuels · Des créneaux prioritaires · Une fermeture · Un créneau

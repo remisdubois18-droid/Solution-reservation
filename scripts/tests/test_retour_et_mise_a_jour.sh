@@ -14,7 +14,8 @@
 #      quitter) : refusé AVANT toute question, sauvegarde ou arrêt, avec la commande upgrade.sh ; après un retour qui
 #      a annulé des migrations, le message final donne upgrade.sh, pas rollback.sh ; sans migration, rollback.sh ;
 #   4. upgrade.sh réussie sur un serveur installé avec une version qui n'avait que quatre raccourcis : les raccourcis
-#      sont posés, resco-copie-hors-serveur compris (avant : seulement par install.sh, « commande introuvable »).
+#      sont posés, resco-copie-hors-serveur et resco-mise-a-jour compris (avant : seulement par install.sh,
+#      « commande introuvable »).
 #   5. versions candidates : upgrade.sh passe de la 0.7.0-rc1 à la 0.7.0-rc2, puis de la 0.7.0-rc2 à la 0.7.0, sans
 #      demander « version plus ANCIENNE » (il le demande dans l'autre sens) ; rollback.sh ramène la 0.7.0-rc2 à la
 #      0.7.0-rc1 en annulant core 0028, 0027 puis 0026 (base ramenée à core 0025) et donne upgrade.sh pour revenir à
@@ -219,6 +220,8 @@ FAKE_BACKUP=ok run "$ARCHIVE/deploy/upgrade.sh" --oui
 [[ -L "$WORK/sbin/resco-copie-hors-serveur" && "$(readlink "$WORK/sbin/resco-copie-hors-serveur")" == "$PREFIX/current/scripts/copie_hors_serveur.sh" &&
     "$(readlink -f "$WORK/sbin/resco-copie-hors-serveur")" == "$PREFIX/releases/0.4.0/scripts/copie_hors_serveur.sh" ]] &&
     ok "resco-copie-hors-serveur posé, vers le script de la version en service" || fail "raccourci absent : $(ls -l "$WORK/sbin" 2>&1)"
+[[ -L "$WORK/sbin/resco-mise-a-jour" && "$(readlink -f "$WORK/sbin/resco-mise-a-jour")" == "$PREFIX/releases/0.4.0/scripts/mise_a_jour.sh" ]] &&
+    ok "resco-mise-a-jour posé aussi" || fail "raccourci resco-mise-a-jour absent : $(ls -l "$WORK/sbin" 2>&1)"
 for raccourci in resco-manage resco-backup resco-restore resco-verifier-livraison; do
     [[ -L "$WORK/sbin/$raccourci" && -f "$(readlink -f "$WORK/sbin/$raccourci")" ]] || fail "raccourci $raccourci cassé"
 done && ok "les quatre anciens raccourcis mènent toujours à un script"

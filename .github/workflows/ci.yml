@@ -127,6 +127,10 @@ jobs:
       - name: Copie chiffrée des clés et des sauvegardes hors du serveur (resco-copie-hors-serveur)
         run: scripts/tests/test_copie_hors_serveur.sh
 
+      # Faux apt-get, systemctl, curl et faux kits : rien n'est installé, aucune base n'est utilisée.
+      - name: Mise à jour du serveur, Debian et Rendevo (resco-mise-a-jour)
+        run: scripts/tests/test_mise_a_jour.sh
+
       # Bases jetables du service PostgreSQL (supprimées à la fin de chaque test) ; mot de passe du service.
       - name: Rétention des sauvegardes et restauration (bases jetables)
         env:
