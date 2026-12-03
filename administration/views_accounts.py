@@ -5,6 +5,15 @@ Mêmes règles que tout l'espace d'administration (administration/views_admin.py
 CSRF pour toute modification, page de confirmation pour les actions graves, journal de sécurité. La connexion par
 l'annuaire (docs/cadrage/05-connexion-annuaire.md, section 9) passe uniquement par accounts.services, qui écrit lui-même
 son journal (bascule, nouveau rattachement).
+
+Noms retenus par le propriétaire (version 0.7.0-rc2, noms 16 à 24) : « Comptes », « Créer un compte », « Désactiver le
+compte » / « Réactiver le compte », « Réinitialiser la double authentification » (téléphone perdu ou changé),
+« Réinitialiser le mot de passe », « Renvoyer l'invitation » / « Annuler l'invitation » et l'état « Invitation en
+attente » (pour tous les modes de connexion : l'e-mail d'activation d'un compte de l'annuaire ou Microsoft est aussi
+une invitation), « Débloquer » et l'état « Bloqué », « Tous les agendas » / « Ces agendas seulement », et les trois
+droits sur les coordonnées (forms_admin.CONTACTS_SCOPE_LABELS). La liste a une action principale par ligne et un menu
+« Autres actions » ; la fiche suit l'ordre État → Que faire pour ce compte ? → Identité et droits → Supprimer. Les
+vues, leurs contrôles et leurs preuves récentes n'ont pas changé.
 """
 
 
@@ -43,6 +52,7 @@ from administration.forms_admin import (
     GuardError,
     account_snapshot,
     check_admin_guard,
+    contacts_scope_label,
     snapshot_changes,
 )
 from administration.views_accounts_delete import deletion_refusal
@@ -58,6 +68,21 @@ from core.services import mail as mail_service
 # Comptes des agents
 # ---------------------------------------------------------------------------
 
+# Noms des actions, repris tels quels par les messages et les pages de confirmation (un seul nom par action).
+RESEND_INVITATION = "Renvoyer l'invitation"
+SEND_PHONE_LINK = "Envoyer le lien d'activation du téléphone"
+RESET_PASSWORD = "Réinitialiser le mot de passe"
+RESET_MFA = "Réinitialiser la double authentification"
+
+
+def invitation_effect(account):
+    """Ce que la personne fera avec l'invitation, selon le mode de connexion de son compte."""
+    if account.auth_source == Source.OIDC:
+        return "Elle s'y connectera avec son compte Microsoft, puis configurera sa double authentification."
+    if account.auth_source == Source.LDAP:
+        return "Elle y saisira le mot de passe de sa session, puis configurera sa double authentification."
+    return "Elle y choisira son mot de passe, puis configurera sa double authentification."
+
 
 def is_locked(account, now):
     """Compte verrouillé après des codes de double authentification faux (politique locale, toutes sources)."""
@@ -70,7 +95,7 @@ def is_ldap_suspended(account, now):
 
 
 def locked_filter(now):
-    """Requête « verrouillé » : codes faux, ou accès par l'annuaire suspendu (filtre « Verrouillés »)."""
+    """Requête « bloqué » : codes faux, ou accès par l'annuaire suspendu (filtre « Bloqués »)."""
     return Q(locked_until__gt=now) | Q(ldap_locked_until__gt=now)
 
 
@@ -127,23 +152,24 @@ def account_actions(account, acting_user, now):
 
 
 def perimeter_text(account):
-    """Ce que le compte peut consulter, en une phrase courte."""
+    """Agendas que le compte peut gérer ou consulter, en une phrase courte (« Tous les agendas », « Ces agendas
+    seulement : … »)."""
     if account.role == Role.ADMIN:
         return "Tous les agendas, tous les droits"
     if account.role == Role.PROFESSOR:
         own = account.teacher.display_name if account.teacher_id else "aucun agenda associé"
         extra = [t.display_name for t in account.extra_managed.all()]
         if account.all_teachers:
-            text = f"Son agenda ({own})\u00a0; les autres en lecture seule"
+            text = f"Son agenda ({own})\u00a0; tous les agendas en consultation"
         else:
             seen = [t.display_name for t in account.perimeter.all()]
             text = f"Son agenda ({own})"
             text += f"\u00a0; consulte aussi\u00a0: {', '.join(seen)}" if seen else " seulement"
         return f"{text}\u00a0; gère aussi\u00a0: {', '.join(extra)}" if extra else text
     if account.all_teachers:
-        return "Tous les professeurs"
+        return "Tous les agendas"
     names = [t.display_name for t in account.perimeter.all()]
-    return ", ".join(names) if names else "Aucun professeur"
+    return f"Ces agendas seulement\u00a0: {', '.join(names)}" if names else "Aucun agenda"
 
 
 @administrator_required
@@ -176,8 +202,11 @@ def users(request):
         {
             "account": account,
             "perimeter": perimeter_text(account),
+            "contacts": contacts_scope_label(account.contacts_scope),
             "locked": is_locked(account, now) or is_ldap_suspended(account, now),
             "invited": account.is_active and account.is_invited,
+            "is_self": account.pk == request.user.pk,
+            **account_actions(account, request.user, now),
         }
         for account in page_obj
     ]
@@ -185,14 +214,13 @@ def users(request):
         request,
         "administration/admin_users.html",
         "users",
-        "Comptes des agents",
-        "Créez les comptes, attribuez les rôles et les habilitations. "
-        "L'accès aux coordonnées des familles est un droit distinct du droit de voir les agendas.",
+        "Comptes",
         filter_form=form,
         filters_active=bool(term or filters.get("role") or state),
         page_obj=page_obj,
         query=query,
         rows=rows,
+        here=request.get_full_path(),
     )
 
 
@@ -293,8 +321,8 @@ def user_create(request):
                     messages.success(
                         request,
                         f"Compte créé et relié au compte Microsoft d'identifiant "
-                        f"{account_services.short_external_id(oidc_id)}. Un e-mail d'activation a été mis en file "
-                        f"d'envoi à {account.email}\u00a0: la personne s'y connectera avec son compte Microsoft, puis "
+                        f"{account_services.short_external_id(oidc_id)}. Une invitation a été mise en file d'envoi "
+                        f"à {account.email}\u00a0: la personne s'y connectera avec son compte Microsoft, puis "
                         "configurera sa double authentification.",
                     )
                 elif entry is None:
@@ -308,9 +336,9 @@ def user_create(request):
                     log_about(request, "admin_user_created", account, source=account.auth_source, **rights)
                     messages.success(
                         request,
-                        f"Compte créé et relié à {entry_text(entry)}. Un e-mail d'activation a été mis en file "
-                        f"d'envoi à {account.email}\u00a0: la personne y saisira le mot de passe de sa session, "
-                        "puis configurera sa double authentification.",
+                        f"Compte créé et relié à {entry_text(entry)}. Une invitation a été mise en file d'envoi à "
+                        f"{account.email}\u00a0: la personne y saisira le mot de passe de sa session, puis "
+                        "configurera sa double authentification.",
                     )
                 return redirect("administration:users")
     intro = (
@@ -398,15 +426,11 @@ def user_edit(request, pk):
                 actions = account_actions(saved, request.user, timeutils.now())
                 if email_changes and (actions["can_invite"] or actions["can_send_phone_activation"]):
                     # Activation pas finie : sans nouvel envoi, la personne n'aurait aucun lien valable.
-                    if not actions["can_invite"]:
-                        button = "Envoyer le lien d'activation"
-                    elif saved.is_local:
-                        button = "Renvoyer l'invitation"
-                    else:
-                        button = "Renvoyer l'e-mail d'activation"
+                    button = RESEND_INVITATION if actions["can_invite"] else SEND_PHONE_LINK
                     text += (
-                        " Les liens envoyés à l'ancienne adresse ne fonctionnent plus\u00a0: cliquez sur "
-                        f"«\u00a0{button}\u00a0» plus bas pour en envoyer un à la nouvelle adresse."
+                        " Les liens envoyés à l'ancienne adresse ne fonctionnent plus\u00a0: choisissez "
+                        f"«\u00a0{button}\u00a0», dans «\u00a0Que faire pour ce compte\u00a0?\u00a0», pour en envoyer "
+                        "un à la nouvelle adresse."
                     )
                 messages.success(request, text)
             else:
@@ -493,10 +517,12 @@ def user_deactivate(request, pk):
         request,
         f"Désactiver le compte {de(account.full_name)}\u00a0?",
         "La personne ne pourra plus se connecter. Ses rendez-vous et l'historique sont conservés.",
-        "Désactiver ce compte",
+        "Désactiver le compte",
         edit_url,
         points=points,
         danger=True,
+        cancel_label="Garder le compte actif",
+        section="users",
     )
 
 
@@ -535,16 +561,11 @@ def user_invite(request, pk):
     elif not (proof := recent_proof.verify_posted_code(request, "invitation"))[0]:
         # Double authentification de plus de 5 minutes : code demandé, comme pour le lien de mot de passe.
         # L'invitation d'un compte local permet de choisir le mot de passe puis d'enregistrer un téléphone.
-        local = account.is_local
         return recent_proof.step_up_page(
             request,
-            title=f"Compte {de(account.full_name)}",
-            lead=(
-                f"Vous renvoyez l'invitation à {account.email}. La personne y choisira son mot de passe."
-                if local
-                else f"Vous renvoyez l'e-mail d'activation à {account.email}."
-            ),
-            submit_label="Confirmer et renvoyer l'invitation" if local else "Confirmer et renvoyer l'e-mail",
+            title=f"{RESEND_INVITATION} à {account.full_name}",
+            lead=f"Vous renvoyez l'invitation à {account.email}. {invitation_effect(account)}",
+            submit_label=f"Confirmer et {RESEND_INVITATION[0].lower()}{RESEND_INVITATION[1:]}",
             cancel_url=back,
             error=proof[1],
         )
@@ -553,10 +574,11 @@ def user_invite(request, pk):
     else:
         account_services.send_invitation(account, request)
         log_about(request, "admin_invitation_resent", account)
-        if account.is_local:
-            messages.success(request, f"Une nouvelle invitation est mise en file d'envoi à {account.email}.")
-        else:
-            messages.success(request, f"Un nouvel e-mail d'activation est mis en file d'envoi à {account.email}.")
+        messages.success(
+            request,
+            f"Une nouvelle invitation est mise en file d'envoi à {account.email}\u00a0: le lien envoyé avant ne "
+            "fonctionne plus.",
+        )
     return redirect(return_url(request, back))
 
 
@@ -610,11 +632,17 @@ def user_links_cancel(request, pk):
     else:
         account_services.revoke_links(account)
         log_about(request, "admin_links_cancelled", account)
-        messages.success(
-            request,
-            "Les liens déjà envoyés à cette personne ne fonctionnent plus. Vous pourrez lui en renvoyer un nouveau à "
-            "tout moment depuis cette page.",
-        )
+        if actions["can_invite"]:
+            text = (
+                f"L'invitation {de(account.full_name)} est annulée\u00a0: le lien envoyé ne fonctionne plus. Vous "
+                f"pourrez choisir «\u00a0{RESEND_INVITATION}\u00a0» à tout moment."
+            )
+        else:
+            text = (
+                f"Le lien d'activation du téléphone {de(account.full_name)} est annulé\u00a0: il ne fonctionne plus. "
+                f"Vous pourrez choisir «\u00a0{SEND_PHONE_LINK}\u00a0» à tout moment."
+            )
+        messages.success(request, text)
     return redirect(return_url(request, back))
 
 
@@ -636,9 +664,12 @@ def user_password_link(request, pk):
         # changée juste avant donnerait le compte).
         return recent_proof.step_up_page(
             request,
-            title=f"Compte {de(account.full_name)}",
-            lead=f"Vous envoyez à {account.email} un lien pour choisir un nouveau mot de passe.",
-            submit_label="Confirmer et envoyer le lien",
+            title=f"{RESET_PASSWORD} {de(account.full_name)}",
+            lead=(
+                f"Vous envoyez à {account.email} un lien pour choisir un nouveau mot de passe. Vous ne voyez jamais "
+                "ce mot de passe."
+            ),
+            submit_label=RESET_PASSWORD,
             cancel_url=back,
             error=proof[1],
         )
@@ -649,7 +680,7 @@ def user_password_link(request, pk):
         log_about(request, "admin_password_link_sent", account)
         messages.success(
             request,
-            f"Un lien de réinitialisation du mot de passe est mis en file d'envoi à {account.email}.",
+            f"Un lien pour réinitialiser le mot de passe est mis en file d'envoi à {account.email}.",
         )
     return redirect(return_url(request, back))
 
@@ -725,10 +756,11 @@ def user_reset_mfa(request, pk):
         )
     return confirmation_page(
         request,
-        f"Réinitialiser la double authentification {de(account.full_name)}\u00a0?",
-        "À utiliser quand la personne a perdu ou changé de téléphone et ne peut plus se connecter.",
-        "Réinitialiser la double authentification",
+        f"{RESET_MFA} {de(account.full_name)}\u00a0?",
+        "Téléphone perdu ou changé\u00a0: à utiliser quand la personne ne peut plus se connecter avec son téléphone.",
+        RESET_MFA,
         edit_url,
+        section="users",
         points=[
             first_point,
             "Vérifiez son identité avant de confirmer (par exemple en l'appelant).",
@@ -750,12 +782,12 @@ def user_unlock(request, pk):
         if account.auth_source == Source.LDAP:
             # Le compteur d'échecs de l'annuaire, lui, n'est pas remis à zéro (section 8.4).
             text += (
-                " Si l'accès par l'annuaire était suspendu, un seul nouvel essai de mot de passe lui est rendu\u00a0: "
-                "en cas d'erreur, la suspension reviendra."
+                " Si sa connexion par l'annuaire était bloquée, un seul nouvel essai de mot de passe lui est "
+                "rendu\u00a0: en cas d'erreur, elle sera de nouveau bloquée."
             )
         messages.success(request, text)
     else:
-        messages.info(request, "Ce compte n'est pas verrouillé.")
+        messages.info(request, "Ce compte n'est pas bloqué.")
     return redirect(return_url(request, reverse("administration:user_edit", kwargs={"pk": pk})))
 
 
@@ -830,9 +862,9 @@ def user_ldap_link(request, pk):
         # l'agent garde au plus ses essais restants), comme le dit le message de « Débloquer le compte ».
         points[0] = (
             "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro. Si l'entrée "
-            "trouvée est celle déjà reliée, le compteur de l'annuaire n'est pas remis à zéro\u00a0: si l'accès par "
-            "l'annuaire était suspendu, un seul nouvel essai de mot de passe est rendu, comme par «\u00a0Débloquer "
-            "le compte\u00a0»."
+            "trouvée est celle déjà reliée, le compteur de l'annuaire n'est pas remis à zéro\u00a0: si la connexion "
+            "par l'annuaire était bloquée, un seul nouvel essai de mot de passe est rendu, comme par "
+            "«\u00a0Débloquer\u00a0»."
         )
         points[:0] = [
             "Le compte est relié à l'entrée trouvée\u00a0: l'ancienne entrée ne permet plus de se connecter.",

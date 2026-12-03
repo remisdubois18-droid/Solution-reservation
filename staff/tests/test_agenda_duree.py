@@ -28,8 +28,8 @@ from core.models import (
 from core.services import availability, mail, priority
 from core.services import booking as booking_service
 from core.services.booking import Actor, StudentInput
-from core.tests import ical_validator
 from core.tests.factories import make_booking, make_teacher, make_user
+from notifications.services import send_pending_emails
 from staff.tests.helpers import FAR_MONDAY, StaffTestCase, far, hidden_value
 
 NOW = timeutils.aware(dt.date(2035, 3, 1), dt.time(10, 0))
@@ -307,15 +307,14 @@ class ChangeOverClockChangeTests(DureeTestCase):
 
 
 # ---------------------------------------------------------------------------
-# Lien avec Outlook : invitation mise à jour pour le professeur
+# E-mail au professeur : la nouvelle durée, sans invitation d'agenda jointe (lien avec Outlook retiré)
 # ---------------------------------------------------------------------------
 
 
-class DurationInvitationTests(DureeTestCase):
-    def test_invitation_mise_a_jour(self):
-        site = SiteSettings.load()
-        site.outlook_invitations_enabled = True
-        site.save()
+class DurationTeacherEmailTests(DureeTestCase):
+    def test_nouvel_horaire_sans_invitation_jointe(self):
+        # Base venue d'une version qui avait le lien avec Outlook : l'ancienne case « invitations » vaut « activé ».
+        SiteSettings.objects.filter(pk=SiteSettings.load().pk).update(outlook_invitations_enabled=True)
         self.alice.notify_each_event = True
         self.alice.save()
         booking, _ = booking_service.create_booking(
@@ -324,13 +323,13 @@ class DurationInvitationTests(DureeTestCase):
             student=StudentInput("Dupont", "Camille", "famille@example.invalid", "Piano", "", ""),
             actor=Actor.family(),
         )
+        send_pending_emails()  # l'annonce du rendez-vous est partie : le changement de durée est un nouvel avis
         self.change(booking, far(1, 15))
         row = OutboundEmail.objects.filter(kind=mail.TEACHER_EVENT_KIND).order_by("pk").last()
-        parsed = ical_validator.parse(row.calendar_text.encode("utf-8"), method="REQUEST")
-        (event,) = parsed.events
-        self.assertEqual(event["DTSTART"][0][1], far(1, 14))
-        self.assertEqual(event["DTEND"][0][1], far(1, 15))
-        self.assertEqual(event["SEQUENCE"][0][1], str(booking.version + 1))
+        self.assertTrue(row.subject.startswith("Durée modifiée"), row.subject)
+        self.assertIn("Horaire : 14:00 – 15:00 (60 min)", row.body_text)
+        self.assertEqual(row.calendar_text, "")
+        self.assertNotIn("Outlook", row.subject + row.body_text)
 
 
 # ---------------------------------------------------------------------------
@@ -375,7 +374,7 @@ class DurationPageTests(DureeTestCase):
         booking = self.booking(starts_at=far(1, 17, 30))
         self.login(self.manager)
         html = self.html(self.client.get(self.duration_url(booking, fin="18:30")))
-        self.assertIn("dépasserait les heures d'ouverture habituelles", html)
+        self.assertIn("dépasserait les horaires habituels", html)
 
     def test_confirmer(self):
         booking = self.booking()
@@ -395,7 +394,7 @@ class DurationPageTests(DureeTestCase):
         self.login(self.manager)
         response = self.post(booking, fin="18:30", vu="18:30")
         self.assertEqual(hhmm(self.refresh(booking).ends_at), "18:30")
-        self.assertTrue(any("dépasse les heures d'ouverture" in text for text in self.messages_of(response)))
+        self.assertTrue(any("dépasse les horaires habituels" in text for text in self.messages_of(response)))
         event = SecurityEvent.objects.get(kind="staff_booking_duration_changed")
         self.assertTrue(event.detail["outside_hours"])
 

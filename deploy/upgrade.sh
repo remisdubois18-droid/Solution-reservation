@@ -3,7 +3,7 @@
 # Rendevo — mise à jour vers une nouvelle version, avec retour automatique en cas d'échec.
 #
 # À lancer en root, depuis le dossier de la NOUVELLE archive décompressée :
-#     tar xzf resco-0.6.2.tar.gz && cd resco-0.6.2
+#     tar xzf resco-0.7.0-rc3.tar.gz && cd resco-0.7.0-rc3
 #     sudo ./deploy/upgrade.sh
 #
 # Déroulement :
@@ -96,7 +96,7 @@ NEW_VERSION="$(release_version "$SRC_DIR")"
 validate_version "$NEW_VERSION"
 NEW="$RESCO_PREFIX/releases/$NEW_VERSION"
 [[ "$NEW_VERSION" != "$OLD_VERSION" ]] || die "La version $NEW_VERSION est déjà en service."
-if [[ "$(printf '%s\n%s\n' "$OLD_VERSION" "$NEW_VERSION" | sort -V | head -n 1)" != "$OLD_VERSION" ]]; then
+if version_older_than "$NEW_VERSION" "$OLD_VERSION"; then
     log_warn "La version $NEW_VERSION est plus ANCIENNE que la version en service ($OLD_VERSION)."
     ask_yes_no "Continuer quand même (pour un simple retour en arrière, préférez rollback.sh) ?" n || die "Opération annulée."
 fi

@@ -12,7 +12,8 @@
 # changement du nom d'un site installé (durée HSTS de l'essai retirée avec le vrai certificat, remise en état d'un
 # essai interne sans refus des noms inconnus) ; premier administrateur (3 essais, nom vide distingué d'un mot de passe
 # refusé) ; vérifications finales (administrateur, nom public, copie hors du serveur, relais et frontal relus dans la
-# configuration après --changer-domaine) et rappel « mettre à l'abri ».
+# configuration après --changer-domaine, coordonnées du conservatoire et domaines des notifications) et rappel « mettre
+# à l'abri ».
 # Avec nginx et nft installés, les fichiers produits sont aussi validés par eux (sinon ces contrôles sont signalés
 # « ignoré »).
 #
@@ -121,16 +122,16 @@ run 'rendu_nftables "192.0.2.0/24" "192.0.2.10,198.51.100.0/24" "80"'
 printf '%s\n' "$OUT" >"$WORK/nft-frontal.conf"
 grep -qx '        tcp dport { 80 } ip saddr { 192.0.2.10/32, 198.51.100.0/24 } accept' "$WORK/nft-frontal.conf" &&
     ! grep -qE 'dport.*443' "$WORK/nft-frontal.conf" && ok "frontal : port 80 réservé au frontal et à la supervision, pas de 443" || fail "frontal : $OUT"
-if command -v nft >/dev/null && nft -c -f "$WORK/nft-standard.conf" >/dev/null 2>&1; then
+# Sortie de nft lue d'abord : avec « pipefail », « nft … | grep -q » valait l'échec de nft même quand grep trouvait
+# le refus de droits, et le contrôle échouait au lieu d'être signalé comme ignoré.
+if ! command -v nft >/dev/null; then
+    ignore "nft n'est pas installé"
+elif NFT_OUT="$(nft -c -f "$WORK/nft-standard.conf" 2>&1)"; then
     nft -c -f "$WORK/nft-frontal.conf" >/dev/null 2>&1 && ok "nft valide les deux fichiers" || fail "nft refuse le fichier du mode frontal"
+elif grep -qiE 'operation not permitted|permission' <<<"$NFT_OUT"; then
+    ignore "nft n'a pas les droits réseau dans ce conteneur"
 else
-    if command -v nft >/dev/null && nft -c -f "$WORK/nft-standard.conf" 2>&1 | grep -qiE 'operation not permitted|permission'; then
-        ignore "nft n'a pas les droits réseau dans ce conteneur"
-    elif command -v nft >/dev/null; then
-        fail "nft refuse le fichier : $(nft -c -f "$WORK/nft-standard.conf" 2>&1 | head -3)"
-    else
-        ignore "nft n'est pas installé"
-    fi
+    fail "nft refuse le fichier : $(head -3 <<<"$NFT_OUT")"
 fi
 printf '#!/usr/sbin/nft -f\n\nflush ruleset\n\ntable inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter;\n\t}\n\tchain forward {\n\t\ttype filter hook forward priority filter;\n\t}\n\tchain output {\n\t\ttype filter hook output priority filter;\n\t}\n}\n' >"$WORK/nft-debian.conf"
 yes_no "nft_remplacable '$WORK/nft-debian.conf'" && ok "fichier livré par Debian (sans règle) : remplaçable" || fail "fichier Debian jugé non remplaçable"
@@ -459,6 +460,27 @@ verif rdv.ville.fr 1
 echo dsi >"$V/backups/derniere-copie-hors-serveur"
 verif rdv.ville.fr 1
 [[ "$OUT" == *"✓ Sauvegardes et clés copiées hors du serveur (assurée par la DSI"* ]] && ok "copie assurée par la DSI : ✓" || fail "copie DSI : $OUT"
+
+echo "== 12 bis. Vérifications finales : coordonnées du conservatoire et domaines des notifications (lus dans la base)"
+reglages() {  # reglages SORTIE : ce que répond « check --deploy --database default » (core/checks.py)
+    OUT="$(SORTIE="$1" bash -c '. "$1/deploy/assistant.sh"
+        manage_in() { if [[ " $* " == *" --database default "* ]]; then printf "%s\n" "$SORTIE"; fi; return 0; }
+        set +e; reglages_ouverture /x; echo "KO=$RESULTATS_KO OK=$RESULTATS_OK"' _ "$REPO" 2>&1)"
+}
+reglages $'WARNINGS:\n?: (resco.W201) Aucun moyen de contact du conservatoire\n?: (resco.W202) Aucun domaine autorisé\n\nSystem check identified 2 issues (0 silenced).'
+[[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture"*"Réglages, « Établissement et contact »"* && "$OUT" == *"KO=1 OK=0"* ]] &&
+    ok "aucun moyen de contact : ✗ qui dit où le renseigner" || fail "contact absent : $OUT"
+[[ "$OUT" == *"! Domaines autorisés pour les notifications des professeurs : aucun, donc aucune restriction"*"DSI"* ]] &&
+    ok "aucun domaine autorisé : remarque « ! » (choix par défaut à confirmer), sans croix de plus" || fail "domaines : $OUT"
+reglages $'?: (resco.W202) Aucun domaine autorisé\nSystem check identified 1 issue (0 silenced).'
+[[ "$OUT" == *"✓ Coordonnées du conservatoire pour les familles renseignées"* && "$OUT" == *"KO=0 OK=1"* && "$OUT" == *"! Domaines"* ]] &&
+    ok "coordonnées renseignées : ✓, la remarque sur les domaines reste" || fail "contact présent : $OUT"
+reglages 'System check identified no issues (0 silenced).'
+[[ "$OUT" == *"✓ Coordonnées du conservatoire"* && "$OUT" != *"! Domaines"* ]] && ok "domaines renseignés : plus de remarque" || fail "tout renseigné : $OUT"
+reglages 'connection to server failed'
+[[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : contrôle impossible"* && "$OUT" == *"KO=1"* ]] &&
+    ok "base injoignable : ✗ « contrôle impossible », jamais un ✓ par défaut" || fail "contrôle impossible : $OUT"
+
 rm -f "$V/backups/derniere-copie-hors-serveur"
 OUT="$(RESCO_BACKUP_DIR="$V/backups" bash -c '. "$1/deploy/assistant.sh"; a_mettre_a_l_abri' _ "$REPO" 2>&1)"
 [[ "$OUT" == *"mettre à l'abri, HORS de ce serveur"*"resco.env"*"resco-copie-hors-serveur --pour"* ]] && ok "rappel final bien en vue tant que la copie n'est pas faite" || fail "rappel : $OUT"

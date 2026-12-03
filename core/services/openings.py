@@ -56,6 +56,8 @@ class Outcome:
     kept: int = 0
     skipped: list = field(default_factory=list)
     unchanged: list = field(default_factory=list)
+    # Plages déjà enregistrées à l'identique, pas ajoutées une seconde fois (create_openings, skip_existing).
+    already: list = field(default_factory=list)
 
     @property
     def item(self):
@@ -107,17 +109,48 @@ def kept_bookings(teacher_id, starts_at, ends_at, now):
     return sum(1 for booking in bookings_in_period(teacher_id, starts_at, ends_at) if booking.starts_at > now)
 
 
+def _identical(teacher, ranges, priority, duration):
+    """Plages de `ranges` déjà enregistrées à l'identique pour ce professeur : créneaux ponctuels (ou prioritaires,
+    selon `priority`) qui commencent et finissent aux mêmes instants, avec la même durée d'un rendez-vous (la durée
+    habituelle du professeur compte comme telle). Ensemble de (début, fin) en UTC."""
+    utc = series.utc
+    minutes = duration or teacher.default_duration
+    found = AvailabilityException.objects.filter(
+        teacher_id=teacher.pk, kind=Kind.OPEN, priority=priority, starts_at__in=[start for start, _end in ranges]
+    )
+    return {
+        (utc(item.starts_at), utc(item.ends_at))
+        for item in found
+        if (item.duration or teacher.default_duration) == minutes
+    }
+
+
 def create_openings(teacher_id, ranges, *, reason="", priority=False, priority_reason="", replace_hours=None,
-                    category_id=None, color="", user=None, series_id=None, now=None):
+                    category_id=None, color="", user=None, series_id=None, duration=None, now=None,
+                    skip_existing=False):
     """Ajoute une ouverture (une plage) ou une ouverture répétée chaque semaine (plusieurs plages, même `series_id`).
 
+    `duration` : durée d'un rendez-vous de ces créneaux (None : durée habituelle du professeur).
+
+    `skip_existing` (formulaire « Ajouter des créneaux ponctuels ») : une plage déjà enregistrée à l'identique (mêmes
+    heures, même sorte, même durée) n'est pas ajoutée une seconde fois ; elle est rendue dans Outcome.already. Un
+    second envoi du même formulaire (double appui sur une tablette lente, retour arrière) n'enregistre donc rien de
+    plus. Vérifié sous le verrou du professeur : deux envois simultanés passent l'un après l'autre.
+
     Rendez-vous « Non » déjà pris sur ces plages : ils redeviennent remplaçables, ou leur date limite change ; si elle
-    est repoussée, la famille est prévenue. Renvoie Outcome (éléments, familles prévenues).
+    est repoussée, la famille est prévenue. Renvoie Outcome (éléments, familles prévenues, plages déjà enregistrées).
     """
     now = now or timeutils.now()
     with transaction.atomic():
-        _lock_teachers({teacher_id})
+        (teacher,) = _lock_teachers({teacher_id})
         category = categories.category_for(category_id, teacher_id)
+        already = []
+        if skip_existing:
+            identical = _identical(teacher, ranges, priority, duration)
+            already = [(start, end) for start, end in ranges if (series.utc(start), series.utc(end)) in identical]
+            ranges = [(start, end) for start, end in ranges if (start, end) not in already]
+            if len(ranges) < 2:
+                series_id = None  # une seule date reste : pas de série
         before = current_deadlines(teacher_id, ranges, now)
         items = [
             AvailabilityException.objects.create(
@@ -133,11 +166,12 @@ def create_openings(teacher_id, ranges, *, reason="", priority=False, priority_r
                 category=category,
                 color=categories.clean_color(color),
                 series=series_id,
+                duration=duration,
             )
             for start, end in ranges
         ]
-        notified = notify_postponed_deadlines(before, current_deadlines(teacher_id, ranges, now))
-    return Outcome(items=items, notified=notified)
+        notified = notify_postponed_deadlines(before, current_deadlines(teacher_id, ranges, now)) if items else 0
+    return Outcome(items=items, notified=notified, already=already)
 
 
 def reschedule(item_id, *, starts_at, ends_at, teacher_id=None, now=None):
@@ -204,6 +238,7 @@ def _families_to_notify(item, pairs, starts_at, ends_at, target, copying, now):
                 priority=item.priority,
                 priority_reason=item.priority_reason,
                 replace_hours=item.replace_hours,
+                duration=item.duration,
             )
         else:
             AvailabilityException.objects.filter(pk=item.pk).update(
@@ -217,8 +252,8 @@ def _families_to_notify(item, pairs, starts_at, ends_at, target, copying, now):
 
 def copy(item_id, *, starts_at, ends_at, teacher_id=None, user=None, now=None):
     """Copie d'une ouverture ou d'une fermeture à un autre moment (Ctrl+C / Ctrl+V, « Dupliquer ») : mêmes motif,
-    réglages prioritaires, catégorie (si proposée dans l'agenda d'arrivée) et couleur. Copie seule, hors série. Une
-    fermeture copiée laisse en place les rendez-vous déjà pris. Renvoie Outcome."""
+    réglages prioritaires, durée d'un rendez-vous, catégorie (si proposée dans l'agenda d'arrivée) et couleur. Copie
+    seule, hors série. Une fermeture copiée laisse en place les rendez-vous déjà pris. Renvoie Outcome."""
     now = now or timeutils.now()
     source = AvailabilityException.objects.filter(pk=item_id).first()
     if source is None:
@@ -237,6 +272,7 @@ def copy(item_id, *, starts_at, ends_at, teacher_id=None, user=None, now=None):
             category_id=category_id,
             color=source.color,
             user=user,
+            duration=source.duration,
             now=now,
         )
     with transaction.atomic():
@@ -270,13 +306,45 @@ def series_members(item, now=None):
     return members
 
 
+def series_moments(item, members, starts_at, ends_at, now):
+    """Heures de chaque occurrence quand on modifie toute la série de `item` (update_series), sans rien écrire :
+    ({pk: (début, fin)}, occurrences laissées à leurs heures).
+
+    Si le jour ou les heures de `item` changent, les autres occurrences sont décalées d'autant de jours et prennent les
+    mêmes heures de Paris, sauf celles qui tomberaient dans le changement d'heure ou dans le passé (`unchanged`). Sert
+    aussi au formulaire, qui vérifie chaque date avant d'enregistrer (heures alignées sur le découpage du jour).
+    """
+    utc = series.utc
+    times_changed = utc(item.starts_at) != utc(starts_at) or utc(item.ends_at) != utc(ends_at)
+    days, _minutes = series.wall_delta(item.starts_at, starts_at)
+    start_l, end_l = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
+    span = (end_l.date() - start_l.date()).days
+    moments, unchanged = {}, []
+    for member in members:
+        moment = (member.starts_at, member.ends_at)
+        if member.pk == item.pk:
+            moment = (starts_at, ends_at)
+        elif times_changed:
+            shifted = series.series_moment(
+                member.starts_at, member.ends_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
+                span_days=span,
+            )
+            if shifted is None or utc(shifted[1]) <= now:
+                unchanged.append(member)
+            else:
+                moment = shifted
+        moments[member.pk] = moment
+    return moments, unchanged
+
+
 def update_series(item_id, *, starts_at, ends_at, reason, priority, priority_reason, replace_hours, category_id,
-                  color, now=None):
+                  color, duration=None, now=None):
     """Modifie cette ouverture et toutes les occurrences à venir de sa série.
 
-    Motif, réglages prioritaires, catégorie et couleur : recopiés partout. Jour et heures : seulement s'ils changent
-    pour cette ouverture ; les autres occurrences sont alors décalées d'autant de jours et prennent les mêmes heures de
-    Paris (celles qui tomberaient dans le changement d'heure ou dans le passé gardent les leurs : `unchanged`).
+    Motif, réglages prioritaires, durée d'un rendez-vous, catégorie et couleur : recopiés partout. Jour et heures :
+    seulement s'ils changent pour cette ouverture ; les autres occurrences sont alors décalées d'autant de jours et
+    prennent les mêmes heures de Paris (celles qui tomberaient dans le changement d'heure ou dans le passé gardent les
+    leurs : `unchanged`).
     """
     now = now or timeutils.now()
     teacher_id = AvailabilityException.objects.filter(pk=item_id).values_list("teacher_id", flat=True).first()
@@ -290,26 +358,7 @@ def update_series(item_id, *, starts_at, ends_at, reason, priority, priority_rea
         category = categories.category_for(category_id, teacher_id)
         members = series_members(item, now)
         before = snapshot(item)
-        utc = series.utc
-        times_changed = utc(item.starts_at) != utc(starts_at) or utc(item.ends_at) != utc(ends_at)
-        days, _minutes = series.wall_delta(item.starts_at, starts_at)
-        start_l, end_l = timeutils.to_local(starts_at), timeutils.to_local(ends_at)
-        span = (end_l.date() - start_l.date()).days
-        moments, unchanged = {}, []
-        for member in members:
-            moment = (member.starts_at, member.ends_at)
-            if member.pk == item.pk:
-                moment = (starts_at, ends_at)
-            elif times_changed:
-                shifted = series.series_moment(
-                    member.starts_at, member.ends_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
-                    span_days=span,
-                )
-                if shifted is None or utc(shifted[1]) <= now:
-                    unchanged.append(member)
-                else:
-                    moment = shifted
-            moments[member.pk] = moment
+        moments, unchanged = series_moments(item, members, starts_at, ends_at, now)
         ranges = [(m.starts_at, m.ends_at) for m in members] + list(moments.values())
         deadlines_before = current_deadlines(teacher_id, ranges, now)
         for member in members:
@@ -318,10 +367,11 @@ def update_series(item_id, *, starts_at, ends_at, reason, priority, priority_rea
             member.priority, member.priority_reason, member.replace_hours = priority, priority_reason, replace_hours
             member.category = category
             member.color = categories.clean_color(color)
+            member.duration = duration
             member.save(
                 update_fields=[
                     "starts_at", "ends_at", "reason", "priority", "priority_reason", "replace_hours", "category",
-                    "color",
+                    "color", "duration",
                 ]
             )
         notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher_id, ranges, now))

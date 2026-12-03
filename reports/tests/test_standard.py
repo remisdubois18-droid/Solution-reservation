@@ -419,7 +419,7 @@ class DefinitionsTests(ReportsTestCase):
         rows, _ = self.table_of(response)
         self.assertIn("Bruno Petit", rows)
         labels = [label for _, label in response.context["form"].fields["prof"].choices]
-        self.assertIn("Bruno Petit (inactif)", labels)
+        self.assertIn("Bruno Petit (hors réservation)", labels)
 
     def test_professeur_inactif_sans_rendez_vous_omis_du_rapport_par_professeur(self):
         from core.tests.factories import make_teacher

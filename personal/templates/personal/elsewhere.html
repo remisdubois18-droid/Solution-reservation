@@ -26,7 +26,7 @@ explication, puis « Choisir un autre créneau » chez le même professeur, sans
       {% if replaced %}
         <div class="inline-notice" role="note">Ce créneau était proposé en priorité&nbsp;: {{ someone }} l'a réservé avant la date limite prévue. Nous vous prions de nous excuser pour ce changement.</div>
       {% else %}
-        <div class="inline-notice" role="note">Au moment de votre confirmation, ce créneau ne pouvait plus être remplacé (date limite passée, ou un autre élève prioritaire l'a pris avant vous). Rien n'a été réservé.</div>
+        <div class="inline-notice" role="note">Ce créneau ne pouvait plus vous être attribué (date limite passée, ou un autre élève prioritaire l'a pris avant vous). Rien n'a été réservé.</div>
       {% endif %}
       {% include "personal/_summary.html" %}
       {% if rebooked %}
@@ -36,12 +36,16 @@ explication, puis « Choisir un autre créneau » chez le même professeur, sans
         {% if rebooked_reachable %}
           <p class="subtle">Pour consulter, déplacer ou annuler ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation.</p>
         {% else %}
-          <p class="subtle">Pour consulter ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation, ou contactez le conservatoire.</p>
-          {% include "personal/_contact.html" %}
+          <p class="subtle">Pour consulter ce rendez-vous, utilisez le lien reçu dans son e-mail de confirmation.</p>
         {% endif %}
       {% elif not can_choose %}
-        <p class="subtle">Ce professeur ne propose plus de rendez-vous en ligne. Contactez le conservatoire pour organiser un autre rendez-vous.</p>
-        {% include "personal/_contact.html" %}
+        <p class="subtle">Ce professeur ne propose plus de rendez-vous en ligne.</p>
+      {% endif %}
+      {% comment %}Toujours sur la page : les messages « Contactez le conservatoire » (réservation refusée en ligne) y ramènent.{% endcomment %}
+      {% if not rebooked and not can_choose %}
+        {% include "resco/_contact.html" with contact_lead="Pour organiser un autre rendez-vous" %}
+      {% else %}
+        {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
       {% endif %}
     </div>
     <div class="personal-actions">

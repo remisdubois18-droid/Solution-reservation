@@ -78,6 +78,40 @@
 .availability-page main .error-prefix {
   font-weight:700;
 }
+/* Horaires habituels qui changeraient la durée de créneaux déjà proposés aux familles : avertissement avant
+   l'enregistrement, présenté comme le résumé des erreurs (cadre épais, titre), en orangé : rien n'est faux, il faut
+   seulement confirmer. Texte foncé sur fond clair (contraste supérieur à 4,5:1). */
+.availability-page main .duration-change-warning {
+  border:2px solid var(--amber);
+  background:var(--amber-wash);
+  border-radius:10px;
+  padding:14px 16px;
+  margin-bottom:18px;
+  color:#5c3d12;
+  font-size:.875rem;
+  line-height:1.6;
+}
+.availability-page main .duration-change-warning h2 {
+  font-size:.9375rem;
+  color:#5c3d12;
+  margin:0 0 8px;
+}
+.availability-page main .duration-change-warning ul {
+  margin:0 0 10px;
+  padding-left:20px;
+}
+.availability-page main .duration-change-warning li + li {
+  margin-top:4px;
+}
+.availability-page main .duration-change-warning p {
+  margin:0 0 8px;
+}
+.availability-page main .duration-change-warning p:last-child {
+  margin-bottom:0;
+}
+.availability-page main .duration-change-warning .duration-change-again {
+  font-weight:700;
+}
 .availability-page main .error-summary a {
   color:inherit;
   text-decoration:underline;
@@ -106,7 +140,7 @@
   flex:0 0 auto;
   margin-top:2px;
 }
-/* Professeur pas encore proposé aux familles : le texte, puis le bouton « Proposer … aux familles » (administrateur). */
+/* Professeur hors réservation : le texte, puis le bouton « Remettre … dans la réservation » (administrateur). */
 .availability-page main .publish-note {
   flex-wrap:wrap;
   align-items:center;
@@ -174,6 +208,145 @@
 }
 .availability-page main .section-stack {
   margin-top:16px;
+}
+
+/* --- Rangée de boutons « Ajouter » et sommaire de la page ------------------------------ */
+.availability-page main .availability-actions ul {
+  list-style:none;
+  margin:12px 0 0;
+  padding:0;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:10px;
+}
+.availability-page main .availability-actions li {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.availability-page main .availability-actions .button {
+  justify-content:center;
+  gap:6px;
+}
+.availability-page main .action-help {
+  font-size:.8125rem;
+  color:var(--muted);
+}
+.availability-page main .availability-toc ul {
+  list-style:none;
+  margin:14px 0 0;
+  padding:0;
+  display:flex;
+  flex-wrap:wrap;
+  gap:0 18px;
+}
+.availability-page main .availability-toc a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  font-size:.875rem;
+  text-decoration:underline;
+}
+
+/* --- Durée d'un rendez-vous : « 30 minutes · Changer » ---------------------------------- */
+.availability-page main .duration-line {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:0 10px;
+}
+.availability-page main .duration-line .duration-value {
+  margin:0;
+  font-size:1rem;
+}
+.availability-page main .duration-change {
+  flex:1 1 auto;
+}
+.availability-page main .duration-change[open] {
+  flex-basis:100%;
+}
+.availability-page main .duration-change > summary,
+.availability-page main .more-info > summary,
+.availability-page main .preview-details > summary {
+  cursor:pointer;
+  list-style:none;
+}
+.availability-page main .duration-change > summary::-webkit-details-marker,
+.availability-page main .more-info > summary::-webkit-details-marker,
+.availability-page main .preview-details > summary::-webkit-details-marker {
+  display:none;
+}
+.availability-page main .duration-change .duration-form {
+  display:flex;
+  align-items:flex-end;
+  gap:10px;
+  margin-top:8px;
+}
+.availability-page main .more-info {
+  margin:-8px 0 16px;
+}
+.availability-page main .more-info p {
+  font-size:.875rem;
+  line-height:1.6;
+  margin:4px 0 0;
+  max-width:640px;
+}
+.availability-page main .rule-description .rule-duration,
+.availability-page main .rule-title .rule-duration {
+  color:var(--ink);
+}
+.availability-page main .slot-length {
+  color:var(--muted);
+}
+/* Groupe de boutons radio ou de cases (fieldset) : sans le cadre gris en relief du navigateur, légende présentée
+   comme un libellé, choix serrés. Mêmes règles que la feuille de l'administration (.choice-group), que ces pages ne
+   chargent pas. */
+.availability-page main .choice-group {
+  border:0;
+  padding:0;
+  margin:0 0 15px;
+  min-width:0;
+}
+.availability-page main .choice-group legend {
+  padding:0;
+  margin-bottom:6px;
+  font-size:.875rem;
+  font-weight:600;
+  color:#46404a;
+}
+.availability-page main .choice-group .choice-list {
+  gap:2px;
+  margin:4px 0 0;
+}
+.availability-page main .choice-group .checkbox-row {
+  margin:0;
+}
+.availability-page main .choice-group .checkbox-row label {
+  font-weight:400;
+  color:var(--ink);
+}
+/* « Durée d'un rendez-vous » : un cadre léger, et « Autre durée [__] minutes » sur une seule ligne (le champ passe
+   sous le choix sur un écran très étroit). */
+.availability-page main .duration-fields {
+  padding:12px 14px 2px;
+  margin:0 0 16px;
+  border:1px solid var(--line);
+  border-radius:10px;
+}
+.availability-page main .duration-other {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 12px;
+}
+.availability-page main .duration-minutes {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:.875rem;
+}
+.availability-page main .duration-minutes input {
+  width:6.5em;
 }
 
 /* --- Blocs de la page principale ------------------------------------------------------ */

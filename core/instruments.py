@@ -1,10 +1,12 @@
 """Liste de départ des instruments proposés aux familles et comparaison des libellés.
 
-La liste ci-dessous est celle demandée par le conservatoire (ordre compris). Elle est inscrite une fois par la
-migration core 0018 (qui en garde sa propre copie : une migration ne doit pas changer si ce fichier change), puis
-l'administrateur la modifie librement (Administration → Instruments). `seed_demo` l'utilise aussi, pour que la
-démonstration ressemble à une vraie installation. core/tests/test_instruments_depart.py vérifie que les deux copies
-sont identiques.
+La liste ci-dessous est celle demandée par le conservatoire (ordre compris). Elle est inscrite une fois par les
+migrations core 0018 (seize instruments) et 0029 (« Violoncelle » après « Alto », « Autre » à la fin), qui gardent
+leur propre copie (une migration ne doit pas changer si ce fichier change), puis l'administrateur la modifie
+librement (Administration → Instruments). `seed_demo` l'utilise aussi, pour que la démonstration ressemble à une
+vraie installation. core/tests/test_instruments_depart.py vérifie que les deux migrations donnent cette liste.
+
+« Autre » (au singulier : la famille choisit un seul instrument) sert à l'élève dont l'instrument n'est pas proposé.
 
 `comparable_label` est LA comparaison des libellés d'instruments, partout dans le site (voir `same_label`).
 """
@@ -23,11 +25,13 @@ DEFAULT_INSTRUMENTS = (
     "Trombone",
     "Violon",
     "Alto",
+    "Violoncelle",
     "Contrebasse",
     "Percussions",
     "Art dramatique",
     "Piano",
     "Chant",
+    "Autre",
 )
 
 

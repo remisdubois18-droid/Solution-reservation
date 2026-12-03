@@ -63,7 +63,7 @@ imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (
   {% endfor %}
 
   <section class="panel panel-padded rgpd-extract-section" aria-labelledby="titre-autres">
-    <h2 id="titre-autres">E-mails, liens personnels et liste de blocage</h2>
+    <h2 id="titre-autres">E-mails, liens personnels et adresses bloquées</h2>
     {% if data.emails %}
       <div class="table-scroll" tabindex="0" role="region" aria-label="E-mails">
         <table>
@@ -82,7 +82,7 @@ imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (
     <p>Liens personnels&nbsp;: {% for link in data.liens_personnels %}créé le {{ link.cree_le }}{% if link.revoque_le %}, révoqué le {{ link.revoque_le }}{% endif %}{% if link.utilise_le %}, utilisé le {{ link.utilise_le }}{% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% empty %}aucun{% endfor %}.</p>
     <p>Journal de sécurité (actions faites depuis le site, avec l'adresse IP enregistrée)&nbsp;: {% for item in data.journal_de_securite %}{{ item.date }}, {{ item.action|lower }}{% if item.adresse_ip %} (adresse IP {{ item.adresse_ip }}){% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% empty %}aucune action enregistrée{% endfor %}.</p>
     <p>Consultations de ces coordonnées par les agents du conservatoire&nbsp;: {% for item in data.consultations %}{{ item.date }} ({{ item.type|lower }}){% if not forloop.last %}&nbsp;; {% endif %}{% empty %}aucune{% endfor %}.</p>
-    <p>Liste de blocage&nbsp;: {% for entry in data.liste_de_blocage %}{{ entry.valeur }}, depuis le {{ entry.date }}{% if entry.motif %} (motif&nbsp;: {{ entry.motif }}){% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% empty %}l'adresse n'y figure pas{% endfor %}.</p>
+    <p>Adresses bloquées&nbsp;: {% for entry in data.liste_de_blocage %}{{ entry.valeur }}, depuis le {{ entry.date }}{% if entry.motif %} (motif&nbsp;: {{ entry.motif }}){% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% empty %}l'adresse n'y figure pas{% endfor %}.</p>
   </section>
 
   <div class="button-row">

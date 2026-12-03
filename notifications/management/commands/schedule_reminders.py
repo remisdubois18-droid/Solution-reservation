@@ -13,7 +13,10 @@ from notifications.management.base import NotificationCommand
 
 
 class Command(NotificationCommand):
-    help = "Met en file les rappels des rendez-vous qui approchent (délai réglé dans les paramètres du site)."
+    help = (
+        "Met en file les rappels des rendez-vous qui approchent (délai choisi dans les Réglages, « Réservation et "
+        "rappels »)."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -25,7 +28,7 @@ class Command(NotificationCommand):
         if report.locked:
             self.say("Une autre mise en file est déjà en cours : rien à faire pour cette exécution.")
         elif report.disabled:
-            self.say("Rappels désactivés dans les paramètres du site (délai de 0 heure).")
+            self.say("Rappels désactivés dans les Réglages, « Réservation et rappels » (délai de 0 heure).")
         else:
             prefix = "Mode essai : " if report.dry_run else ""
             self.say(

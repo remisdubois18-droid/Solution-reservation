@@ -18,7 +18,7 @@ from core import access_log, security, teacher_colors, timeutils
 from core.models import AvailabilityException, Booking, PersonalLink, SiteSettings, StaffUser, Teacher
 from core.services import mail, personal, priority
 from staff import affichage, agenda_edit, categories, prioritaires
-from staff.agenda import build_week, week_label
+from staff.agenda import SCALES, build_week, week_label
 from staff.common import (
     get_visible_booking,
     message_page,
@@ -146,6 +146,8 @@ def agenda(request):
             monday,
             now,
             can_manage=can_edit_single,
+            # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous (version 0.7.0-rc3).
+            can_book=True,
             agenda_url=full_path,
             show_teacher=False,
             settings=request._resco_site,
@@ -171,6 +173,11 @@ def agenda(request):
         )
         closures = []
     personal_rows = [personal_row(slot, snapshot, show_teacher=several) for slot in personal_slots]
+    # Hauteur des heures : celle de l'agent, ou « Très grande » pour une semaine de rendez-vous courts s'il a gardé
+    # « Normale » (staff.affichage.AgendaLook.week_scale). Toujours un nom de SCALES : « Normale, sans agrandissement »
+    # (« fixe ») y est déjà traduite en « normal ».
+    scale = look.week_scale(rows + free_slots + personal_rows)
+    pixels_per_minute = SCALES[scale]
     grid = build_week(
         rows + free_slots + personal_rows + closures,
         monday,
@@ -178,7 +185,7 @@ def agenda(request):
         start_minute=look.start_minute,
         end_minute=look.end_minute,
         weekdays=look.weekdays,
-        pixels_per_minute=look.pixels_per_minute,
+        pixels_per_minute=pixels_per_minute,
         fixed_hours=look.fixed_hours and not all_hours,
     )
 
@@ -221,23 +228,38 @@ def agenda(request):
     category_legend = look.category_legend(all_rows)
     agenda_tints_url = categories.tints_url(look.tints(all_rows))
 
-    def query(week, mode_value=mode, all_hours_value=all_hours):
-        return agenda_query(week, teacher_id, show_cancelled, mode_value, look, all_hours=all_hours_value)
+    def query(week, mode_value=mode, all_hours_value=all_hours, cancelled=show_cancelled):
+        return agenda_query(week, teacher_id, cancelled, mode_value, look, all_hours=all_hours_value)
 
     base = reverse("staff:agenda")
+    changes = agenda_edit.week_changes(snapshot, shown, exceptions, full_path, hours=hours or None)
     grid_actions_url = ""
     if can_add_here:
         actions_query = urlencode({"prof": actions_teacher, "next": full_path})
         grid_actions_url = f"{reverse('staff:agenda_actions')}?{actions_query}"
-    weekly_url = ""
-    if can_edit_single:
-        weekly_url = agenda_edit.weekly_link(single)
-    elif single is None and can_edit_shown:
-        weekly_url = reverse("administration:availability")
+    booking_url = new_booking_url(snapshot, single, monday, today, full_path)
+    # « Nouveau rendez-vous » : pour tout agenda consulté (version 0.7.0-rc3) ; le menu « Ajouter ou modifier » ne le
+    # reprend que pour qui gère un agenda affiché (ses autres entrées lui sont réservées).
+    can_create = any(t.active for t in teachers)
+    can_manage_create = any(t.active and t.pk in snapshot.managed for t in teachers)
+    categories_url = f"{reverse('staff:category_list')}?{urlencode({'next': full_path})}" if snapshot.managed else ""
+    # Menu « Ajouter ou modifier » de la barre (staff/agenda_edit.py) : tout ce qui change l'agenda (rendez-vous,
+    # créneaux, fermetures, horaires habituels, durée, catégories), chaque entrée seulement pour qui peut s'en servir.
+    menu = agenda_edit.edit_menu(
+        snapshot,
+        teachers,
+        single,
+        monday,
+        today,
+        full_path,
+        booking_url=booking_url if can_manage_create else "",
+        personal_url=add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
+        categories_url=categories_url,
+    )
     context = {
         "nav_section": "agenda",
         "form": form,
-        "error_list": form.error_list(),
+        "error_list": agenda_errors(form, teachers),
         "teachers": teachers,
         "selected_teacher": teacher_id,
         "show_cancelled": show_cancelled,
@@ -252,14 +274,15 @@ def agenda(request):
         "week_mode_url": f"{base}?{query(monday, 'semaine')}",
         "list_mode_url": f"{base}?{query(monday, 'liste')}",
         "refresh_url": full_path,
+        # Lien « Afficher les annulations » / « Masquer les annulations » de la ligne sous la barre de l'agenda.
+        "cancelled_toggle_url": f"{base}?{query(monday, cancelled=not show_cancelled)}",
         "next_qs": urlencode({"next": full_path}),
-        "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
-        "has_own_notifications": user.role == StaffUser.Role.PROFESSOR and user.teacher_id is not None,
+        "can_create": can_create,
         "priority_openings": priority_openings,
-        "changes": agenda_edit.week_changes(snapshot, shown, exceptions, full_path, hours=hours or None),
-        "add_priority_url": prioritaires.add_opening_url(snapshot, teachers, teacher_id, monday, today, full_path),
-        "add_personal_url": add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
-        "new_booking_url": new_booking_url(snapshot, single, monday, today, full_path),
+        "changes": changes,
+        "changes_summary": changes_summary(priority_openings, changes),
+        "new_booking_url": booking_url,
+        "edit_menu": menu,
         # Nom du professeur sur les cases : seulement quand plusieurs agendas sont superposés (« Tous les
         # professeurs ») ; dans l'agenda d'un professeur, il serait répété partout.
         "show_teacher_names": several,
@@ -275,8 +298,8 @@ def agenda(request):
         "copy_base": reverse("staff:agenda_copy", args=["SORTE", 0]),
         "duration_base": reverse("staff:agenda_duration", args=["SORTE", 0]),
         "today": today,
-        "pixels_per_minute": f"{look.pixels_per_minute:g}",
-        "weekly_url": weekly_url,
+        "pixels_per_minute": f"{pixels_per_minute:g}",
+        "grid_scale_class": look.class_of_scale(scale),
         # Affichage choisi par l'agent (staff/affichage.py) et lien vers la page où il le règle.
         "look": look,
         "legend_statuses": look.legend_statuses(grid.booking_rows) if look.status_legend else [],
@@ -291,11 +314,34 @@ def agenda(request):
         "display_url": f"{reverse('staff:agenda_display')}?{urlencode({'next': full_path})}",
         "category_legend": category_legend,
         "tints_url": agenda_tints_url,
-        "categories_url": f"{reverse('staff:category_list')}?{urlencode({'next': full_path})}"
-        if snapshot.managed
-        else "",
     }
     return render(request, "staff/agenda.html", context)
+
+
+def agenda_errors(form, teachers):
+    """Résumé des erreurs des filtres de l'agenda. Un seul agenda visible : la liste « Professeur » n'est pas
+    affichée (rien à choisir), l'erreur sur ce champ (adresse modifiée à la main) est donc dite sans lien vers lui.
+    Réservé à l'agenda : la liste des réservations affiche toujours cette liste (form.error_list)."""
+    entries = form.error_list()
+    if len(teachers) > 1:
+        return entries
+    target = form["prof"].id_for_label
+    return [
+        ("", "", message) if field_id == target else (field_id, label, message) for field_id, label, message in entries
+    ]
+
+
+def changes_summary(priority_openings, changes):
+    """Ce que contient la liste repliée « Créneaux ponctuels, prioritaires et fermetures de la semaine » : « 2 périodes
+    de créneaux prioritaires, 1 fermeture ». Écrit dans son titre, pour qu'on sache s'il vaut la peine de la déplier.
+    Une ligne de la liste est une période ajoutée (plusieurs créneaux) : on compte les périodes."""
+    closures = sum(1 for item in changes if item.is_closure)
+    counts = (
+        (len(priority_openings), "période de créneaux prioritaires", "périodes de créneaux prioritaires"),
+        (len(changes) - closures, "période de créneaux ponctuels", "périodes de créneaux ponctuels"),
+        (closures, "fermeture", "fermetures"),
+    )
+    return ", ".join(f"{count} {one if count == 1 else many}" for count, one, many in counts if count)
 
 
 def add_personal_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
@@ -313,13 +359,13 @@ def add_personal_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
 
 
 def new_booking_url(snapshot, single, monday, today, agenda_url):
-    """« Nouveau rendez-vous » de l'agenda : dans l'agenda d'un seul professeur que l'agent gère, la saisie s'ouvre
-    sur ce professeur et sur le premier jour à venir de la semaine affichée (aujourd'hui pour une semaine passée),
-    comme « Ajouter un créneau personnel ». Sinon (plusieurs agendas, ou agenda en lecture seule), le professeur se
-    choisit dans la page de saisie. Retour à l'agenda par `next` dans tous les cas.
+    """« Nouveau rendez-vous » de l'agenda : dans l'agenda d'un seul professeur (qu'il le gère ou le consulte
+    seulement, version 0.7.0-rc3), la saisie s'ouvre sur ce professeur et sur le premier jour à venir de la semaine
+    affichée (aujourd'hui pour une semaine passée), comme « Ajouter un créneau personnel ». Sinon (plusieurs agendas),
+    le professeur se choisit dans la page de saisie. Retour à l'agenda par `next` dans tous les cas.
     """
     query = {}
-    if single is not None and single.active and single.pk in snapshot.managed:
+    if single is not None and single.active and single.pk in snapshot.visible:
         query = {"prof": single.pk, "jour": max(monday, today).isoformat()}
     query["next"] = agenda_url
     return f"{reverse('staff:booking_create')}?{urlencode(query)}"
@@ -458,6 +504,8 @@ def bookings(request):
     context = {
         "nav_section": "bookings",
         "form": form,
+        # La liste « Professeur » est toujours affichée ici (même avec un seul professeur) : chaque erreur mène à son
+        # champ, contrairement à l'agenda (agenda_errors).
         "error_list": form.error_list(),
         "teachers": teachers,
         "selected_teacher": int(cleaned["prof"]) if cleaned.get("prof") else None,
@@ -471,7 +519,7 @@ def bookings(request):
         "next_url": f"{base}?{query_string(page=page.next_page_number())}" if page.has_next() else "",
         "next_qs": urlencode({"next": full_path}),
         "show_contacts_column": snapshot.scope != StaffUser.ContactsScope.NONE,
-        "can_create": any(t.active and t.pk in snapshot.managed for t in teachers),
+        "can_create": any(t.active for t in teachers),
         "can_bulk_cancel": request.user.role in (StaffUser.Role.ADMIN, StaffUser.Role.MANAGER),
     }
     return render(request, "staff/bookings.html", context)

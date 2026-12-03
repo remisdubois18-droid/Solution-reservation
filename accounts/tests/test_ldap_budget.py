@@ -900,10 +900,13 @@ class LdapMessagesTests(LdapTestCase):
             lock = ldap_attempt_message(LdapAttempt("suspended", retry_at=now + dt.timedelta(minutes=LOCK_MINUTES)))
         self.assertEqual(
             lease,
-            "L'accès par l'annuaire est suspendu pour quelques secondes après des mots de passe refusés. Cela évite "
-            "de verrouiller votre compte dans l'annuaire. Un administrateur peut lever la suspension.",
+            "Votre connexion par l'annuaire est bloquée pour quelques secondes après des mots de passe refusés. Cela "
+            "évite de verrouiller votre compte dans l'annuaire. Un administrateur peut la débloquer.",
         )
-        self.assertIn("suspendu jusqu'à 14:35 après", lock)
+        self.assertIn("bloquée jusqu'à 14:35 après", lock)
+        # Mêmes mots que la fiche du compte (« Connexion par l'annuaire bloquée », bouton « Débloquer ») : aucune
+        # « suspension » que l'administrateur ne retrouverait nulle part.
+        self.assertNotIn("suspen", lease + lock)
 
 
 class ContractTests(LdapTestCase):

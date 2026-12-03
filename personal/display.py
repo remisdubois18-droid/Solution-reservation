@@ -12,6 +12,7 @@ import datetime as dt
 
 from core import timeutils
 from core.models import Booking
+from core.services import priority
 
 
 def mask_email(address):
@@ -51,19 +52,8 @@ def week_label(monday):
 
 
 def count_label(count):
-    """« aucun créneau libre », « 1 créneau libre », « 3 créneaux libres » (le français met 0 au singulier)."""
-    if count == 0:
-        return "aucun créneau libre"
-    if count == 1:
-        return "1 créneau libre"
-    return f"{count} créneaux libres"
-
-
-def replaceable_label(count):
-    """« 1 créneau déjà réservé, encore possible pour un élève prioritaire » (créneaux « Déjà réservé »)."""
-    if count == 1:
-        return "1 créneau déjà réservé, encore possible pour un élève prioritaire"
-    return f"{count} créneaux déjà réservés, encore possibles pour un élève prioritaire"
+    """« aucun créneau libre », « 1 créneau libre », « 3 créneaux libres » (même texte que la réservation en ligne)."""
+    return priority.free_count_label(count)
 
 
 def hours_label(hours):

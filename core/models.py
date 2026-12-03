@@ -54,6 +54,31 @@ def item_color_field():
     return models.CharField("couleur propre", max_length=7, blank=True, default="", db_default="")
 
 
+# Durée d'un rendez-vous propre à un horaire habituel ou à des créneaux ponctuels (version 0.7.0-rc2, demande du
+# propriétaire : « tous les mardis de 9:00 à 12:00 des créneaux de 15 minutes, puis de 14:00 à 16:00 des créneaux
+# d'une heure »). Vide : la durée habituelle du professeur (Teacher.default_duration). Mêmes bornes qu'elle.
+SLOT_DURATION_MIN = 5
+SLOT_DURATION_MAX = 240
+
+
+def slot_duration_field():
+    return models.PositiveSmallIntegerField(
+        "durée d'un rendez-vous (minutes)",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(SLOT_DURATION_MIN), MaxValueValidator(SLOT_DURATION_MAX)],
+    )
+
+
+def slot_duration_constraint(prefix):
+    """Durée vide, ou comprise entre SLOT_DURATION_MIN et SLOT_DURATION_MAX minutes (vérifiée aussi par la base)."""
+    return models.CheckConstraint(
+        condition=Q(duration__isnull=True)
+        | Q(duration__gte=SLOT_DURATION_MIN, duration__lte=SLOT_DURATION_MAX),
+        name=f"{prefix}_duration_bounds",
+    )
+
+
 def item_series_field():
     """Série d'un élément répété chaque semaine (version 0.6.0) : même valeur sur toutes ses occurrences, vide pour un
     élément seul. Chaque occurrence est une ligne ordinaire (modifiable ou supprimable seule) ; la série permet de
@@ -73,7 +98,7 @@ class Teacher(models.Model):
     display_name = models.CharField("nom affiché", max_length=120)
     discipline = models.CharField("discipline", max_length=120, blank=True)
     default_duration = models.PositiveSmallIntegerField(
-        "durée par défaut (minutes)",
+        "durée habituelle d'un rendez-vous (minutes)",
         default=30,
         validators=[MinValueValidator(5), MaxValueValidator(240)],
     )
@@ -83,8 +108,8 @@ class Teacher(models.Model):
         default="#76546e",
         validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Couleur au format #RRGGBB.")],
     )
-    active = models.BooleanField("proposé au public", default=True)
-    position = models.PositiveSmallIntegerField("ordre d'affichage", default=0)
+    active = models.BooleanField("réservation ouverte", default=True)
+    position = models.PositiveSmallIntegerField("ordre dans la liste", default=0)
     notification_email = models.EmailField("e-mail de notification", blank=True)
     notify_each_event = models.BooleanField("e-mail à chaque événement", default=True)
     notify_daily_digest = models.BooleanField("récapitulatif quotidien", default=False)
@@ -125,8 +150,8 @@ class Instrument(ListItem):
     # son libellé en texte ; cette ligne sert à l'anonymisation (notifications.services._anonymize_booking), qui ne
     # garde pour les statistiques qu'un instrument connu de la liste. Toujours inactif (jamais proposé).
     retired = models.BooleanField("retiré de la liste", default=False, db_default=False)
-    # Ajouté par la migration 0018 (liste de départ, core/instruments.py) : son retour arrière retire ceux-là
-    # seulement, et seulement s'ils ne servent à aucun rendez-vous.
+    # Ajouté par les migrations 0018 et 0029 (liste de départ, core/instruments.py) : leur retour arrière retire
+    # ceux-là seulement, et seulement s'ils ne servent à aucun rendez-vous.
     from_default_list = models.BooleanField(
         "inscrit avec la liste de départ", default=False, db_default=False, editable=False
     )
@@ -189,8 +214,8 @@ class StaffUser(AbstractBaseUser):
 
     class ContactsScope(models.TextChoices):
         NONE = "none", "Aucune coordonnée"
-        OWN = "own", "Coordonnées des rendez-vous qu'il gère"
-        ALL = "all", "Toutes les coordonnées de son périmètre"
+        OWN = "own", "Coordonnées de ses rendez-vous"
+        ALL = "all", "Toutes les coordonnées"
 
     class AuthSource(models.TextChoices):
         """Qui vérifie le mot de passe de l'agent (docs/cadrage/05-connexion-annuaire.md, section 6)."""
@@ -213,25 +238,28 @@ class StaffUser(AbstractBaseUser):
         help_text="Pour un compte Professeur : son propre agenda.",
     )
     all_teachers = models.BooleanField(
-        "périmètre : tous les professeurs",
+        "tous les agendas",
         default=True,
         help_text=(
-            "Lecteurs, gestionnaires et professeurs : voir tous les professeurs, ou seulement ceux cochés (un "
-            "professeur voit toujours son agenda et ceux qu'il gère en plus)."
+            "Lecteurs, gestionnaires et professeurs : tous les agendas, ou ces agendas seulement (un professeur voit "
+            "toujours son agenda et ceux qu'il gère en plus)."
         ),
     )
     perimeter = models.ManyToManyField(
-        Teacher, verbose_name="périmètre", blank=True, related_name="+"
+        Teacher, verbose_name="agendas choisis", blank=True, related_name="+"
     )
     extra_managed = models.ManyToManyField(
         Teacher,
         verbose_name="professeurs gérés en plus",
         blank=True,
         related_name="+",
-        help_text="Habilitation supplémentaire d'un professeur sur l'agenda de collègues.",
+        help_text="Droit supplémentaire d'un professeur sur l'agenda de collègues.",
     )
     contacts_scope = models.CharField(
-        "accès aux coordonnées", max_length=8, choices=ContactsScope.choices, default=ContactsScope.NONE
+        "droit de voir les coordonnées des familles",
+        max_length=8,
+        choices=ContactsScope.choices,
+        default=ContactsScope.NONE,
     )
     is_active = models.BooleanField("actif", default=True)
 
@@ -394,23 +422,31 @@ class WeeklyAvailability(models.Model):
     end_time = models.TimeField("fin")
     valid_from = models.DateField("à partir du", null=True, blank=True)
     valid_until = models.DateField("jusqu'au", null=True, blank=True)
+    # Durée d'un rendez-vous sur ces horaires ; vide : durée habituelle du professeur (slot_minutes).
+    duration = slot_duration_field()
 
     class Meta:
         ordering = ["teacher", "weekday", "start_time"]
         constraints = [
             models.CheckConstraint(condition=Q(end_time__gt=F("start_time")), name="weekly_end_after_start"),
+            slot_duration_constraint("weekly"),
         ]
-        verbose_name = "horaire hebdomadaire"
+        verbose_name = "horaire habituel"
 
     def __str__(self):
         return f"{self.get_weekday_display()} {self.start_time:%H:%M}–{self.end_time:%H:%M}"
+
+    def slot_minutes(self, teacher=None):
+        """Durée réelle d'un rendez-vous sur ces horaires : la sienne, sinon celle du professeur (`teacher` évite une
+        requête quand il est déjà lu)."""
+        return self.duration or (teacher or self.teacher).default_duration
 
 
 class AvailabilityException(models.Model):
     """Ouverture ponctuelle ou fermeture (absence, vacances…)."""
 
     class Kind(models.TextChoices):
-        OPEN = "open", "Ouverture ponctuelle"
+        OPEN = "open", "Créneaux ponctuels ou prioritaires"
         CLOSED = "closed", "Fermeture"
 
     teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="exceptions")
@@ -441,14 +477,22 @@ class AvailabilityException(models.Model):
     color = item_color_field()
     # Ouverture répétée chaque semaine (même valeur sur chaque occurrence) ; vide pour une ouverture seule.
     series = item_series_field()
+    # Créneaux ponctuels ou prioritaires : durée d'un rendez-vous ; vide : durée habituelle du professeur. Sans objet
+    # pour une fermeture (toujours vide).
+    duration = slot_duration_field()
 
     class Meta:
         ordering = ["starts_at"]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="exception_end_after_start"),
             item_color_constraint("exception"),
+            slot_duration_constraint("exception"),
         ]
-        verbose_name = "ouverture ou fermeture"
+        verbose_name = "créneaux ponctuels ou fermeture"
+
+    def slot_minutes(self, teacher=None):
+        """Durée réelle d'un rendez-vous sur ces créneaux : la sienne, sinon celle du professeur."""
+        return self.duration or (teacher or self.teacher).default_duration
 
 
 class PersonalSlot(models.Model):
@@ -811,9 +855,9 @@ class BlockedEmail(models.Model):
 
 class OutboundEmail(models.Model):
     class Status(models.TextChoices):
-        PENDING = "pending", "À envoyer"
+        PENDING = "pending", "En attente"
         SENT = "sent", "Envoyé"
-        FAILED = "failed", "Échec définitif"
+        FAILED = "failed", "En échec"
         CANCELLED = "cancelled", "Annulé"
 
     kind = models.CharField(max_length=40)
@@ -822,9 +866,10 @@ class OutboundEmail(models.Model):
     to_address = models.EmailField(max_length=254)
     subject = models.CharField(max_length=250)
     body_text = models.TextField()
-    # Invitation d'agenda (texte iCalendar, core/services/outlook.py) jointe à l'e-mail d'un professeur quand le
-    # réglage « invitations » du lien avec Outlook est activé ; vide sinon. Elle cite l'horaire et parfois le nom de
-    # l'élève : effacée en même temps que le texte du message (envoi, annulation : core.services.mail.cancel).
+    # Ancienne invitation d'agenda (texte iCalendar) jointe à l'e-mail d'un professeur par le lien avec Outlook,
+    # retiré en version 0.7.0-rc2 : plus rien ne l'écrit ni ne l'envoie (toujours vide pour un nouveau message). Une
+    # valeur venue d'une version précédente est effacée avec le texte du message (envoi, annulation :
+    # core.services.mail.cancel). Colonne gardée pour un retour arrière simple ; une version suivante pourra la retirer.
     calendar_text = models.TextField(blank=True, default="", db_default="")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     attempts = models.PositiveSmallIntegerField(default=0)
@@ -909,7 +954,7 @@ class SiteSettings(models.Model):
     """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
 
     organization_name = models.CharField("nom de l'établissement", max_length=150, default="Conservatoire de Montluçon")
-    service_name = models.CharField("nom du service", max_length=150, default="Accompagnement musical")
+    service_name = models.CharField("nom du service", max_length=150, default="Réservation de créneaux")
     contact_email = models.EmailField("e-mail de contact", blank=True)
     contact_phone = models.CharField("téléphone de contact", max_length=40, blank=True)
     booking_horizon_days = models.PositiveSmallIntegerField(
@@ -1026,10 +1071,10 @@ class SiteSettings(models.Model):
     accessibility_plan_url = models.URLField(
         "adresse du plan d'action de l'année", max_length=500, blank=True, default="", db_default=""
     )
-    # Lien avec Outlook (core/services/outlook.py), dans un seul sens (Rendevo vers Outlook). Désactivé par défaut,
-    # chaque partie séparément : l'abonnement d'agenda (adresse secrète de chaque professeur ; désactivé, toutes les
-    # adresses répondent « introuvable » aussitôt, sans être effacées) et les invitations jointes aux e-mails des
-    # professeurs. Le nom de l'élève n'y figure que si l'administrateur le choisit (sinon l'instrument et l'heure).
+    # Ancien lien avec Outlook (abonnement d'agenda, invitations jointes aux e-mails des professeurs, nom de l'élève),
+    # retiré en version 0.7.0-rc2 : le code ne lit plus ces trois réglages, même s'ils valent « activé » dans une base
+    # venue d'une version précédente. Colonnes gardées pour un retour arrière simple ; une version suivante pourra les
+    # retirer (docs/reprise-developpeur.md).
     outlook_feed_enabled = models.BooleanField("abonnement d'agenda pour Outlook", default=False, db_default=False)
     outlook_invitations_enabled = models.BooleanField(
         "invitations jointes aux e-mails des professeurs", default=False, db_default=False
@@ -1038,7 +1083,7 @@ class SiteSettings(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "paramètres"
+        verbose_name = "réglages"
 
     @classmethod
     def load(cls):
@@ -1059,6 +1104,39 @@ class SiteSettings(models.Model):
             if domain and domain not in domains:
                 domains.append(domain)
         return domains
+
+    @property
+    def contact_phone_href(self):
+        """Numéro du conservatoire pour un lien « tel: » (chiffres seulement), ou "" s'il n'y en a pas d'utilisable.
+
+        Un téléphone saisi sans aucun chiffre (le formulaire accepte « ------ ») ne compte pas : jamais de lien vide.
+        """
+        return phone_href(self.contact_phone)
+
+    @property
+    def has_contact(self):
+        """Vrai si les familles ont au moins un moyen de joindre le conservatoire (téléphone ou e-mail).
+
+        Faux : les pages et les e-mails qui renvoient vers le conservatoire le disent sans lien ni coordonnée
+        (gabarits resco/_contact.html et emails/_contact.txt), et l'administrateur en est averti (Paramètres, tableau
+        de bord, contrôle resco.W201 de core/checks.py).
+        """
+        return bool((self.contact_email or "").strip() or self.contact_phone_href)
+
+
+def phone_href(phone):
+    """Numéro utilisable dans un lien « tel: » : chiffres, et « + » initial seulement ("" sans aucun chiffre).
+
+    « +33 (0)4 70 00 00 00 » donne « +33470000000 » : le « (0) » des numéros internationaux écrits à la française
+    ne se compose pas.
+    """
+    text = str(phone or "").strip()
+    if text.startswith("+"):
+        text = text.replace("(0)", "")
+    digits = "".join(c for c in text if c in "0123456789")
+    if not digits:
+        return ""
+    return ("+" if text.startswith("+") else "") + digits
 
 
 class SecurityEvent(models.Model):
@@ -1125,7 +1203,7 @@ class UsedChallenge(models.Model):
 class SavedReport(models.Model):
     name = models.CharField("nom", max_length=120)
     owner = models.ForeignKey(StaffUser, on_delete=models.CASCADE, related_name="reports")
-    shared = models.BooleanField("partagé avec les autres agents habilités", default=False)
+    shared = models.BooleanField("partagé avec les autres agents autorisés", default=False)
     config = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1168,6 +1246,11 @@ class AgendaDisplay(models.Model):
       d'elle-même pour un rendez-vous ou un créneau personnel en dehors. Avec d'autres heures que celles d'origine
       (8 h – 19 h), un créneau libre ou des heures fermées en dehors ne sont pas dessinés : l'agenda les nomme, avec un
       lien pour afficher toutes les heures. Avec les heures d'origine, la grille s'agrandit aussi pour eux.
+    - Hauteur des heures (`scale`) : « normal » (la valeur d'origine) passe d'elle-même à « Très grande » les semaines
+      de rendez-vous ou de créneaux de moins de 25 minutes (staff.affichage.AgendaLook.week_scale) ; « fixe »
+      (« Normale, sans agrandissement », choix du propriétaire du 1er décembre 2026) garde l'échelle normale toutes
+      les semaines. « fixe » n'est PAS une échelle de staff.agenda.SCALES : seule AgendaLook la traduit en « normal ».
+      Le code de la version 0.7.0-rc1 ne la connaît pas : la migration qui l'ajoute la remet à « normal » au retour.
     """
 
     class BookingColors(models.TextChoices):
@@ -1179,7 +1262,8 @@ class AgendaDisplay(models.Model):
         LIST = "liste", "Liste"
 
     class Scale(models.TextChoices):
-        NORMAL = "normal", "Normale (affichage d'origine)"
+        NORMAL = "normal", "Normale, agrandie les semaines de créneaux courts"
+        FIXED = "fixe", "Normale, sans agrandissement"
         LARGE = "large", "Grande"
         XLARGE = "xlarge", "Très grande"
 
@@ -1403,7 +1487,12 @@ class AgendaReminderState(models.Model):
 
 
 class CalendarFeed(models.Model):
-    """Abonnement d'agenda d'un professeur pour Outlook (adresse secrète, core/services/outlook.py).
+    """Ancien abonnement d'agenda d'un professeur pour Outlook (adresse secrète), retiré en version 0.7.0-rc2.
+
+    Table gardée pour un retour arrière simple, inutilisée : plus rien ne la lit ni ne l'écrit, l'adresse
+    /calendrier/<jeton>.ics répond « introuvable » pour tout jeton (core/views_outlook.py), l'export complet donne une
+    liste vide. Une version suivante pourra la supprimer (docs/reprise-developpeur.md). Ce qui suit décrit l'usage
+    d'avant.
 
     Une seule adresse par professeur. Comme pour les liens personnels des familles, le jeton n'est pas stocké : il
     est recalculé (HMAC) depuis le sel et une clé du serveur, pour que le professeur puisse revoir son adresse ; la
@@ -1445,11 +1534,11 @@ class DataAccessLog(models.Model):
         LIST = "list", "Liste des réservations"
         BULK = "bulk", "Annulation en masse"
         EXPORT = "export", "Export complet des données"
-        MAIL = "mail", "File des e-mails"
+        MAIL = "mail", "E-mails"
         PRIVACY_SEARCH = "privacy_search", "Recherche d'une personne (RGPD)"
         ACCESS_EXTRACT = "access_extract", "Extrait pour une demande d'accès (RGPD)"
         ERASURE = "erasure", "Effacement à la demande (RGPD)"
-        BLOCKLIST = "blocklist", "Liste de blocage (adresses)"
+        BLOCKLIST = "blocklist", "Adresses bloquées"
 
     # Au-delà (export complet), seul le nombre de lignes est gardé : la liste serait sans intérêt et très longue.
     MAX_REFERENCES = 500

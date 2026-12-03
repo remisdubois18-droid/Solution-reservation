@@ -321,13 +321,13 @@ def run_config(config, user, now=None):
         allowed = visible & wanted
         if allowed != wanted:
             notes.append(
-                "Certains professeurs de ce rapport ne font pas partie de votre périmètre\u00a0: "
+                "Certains professeurs de ce rapport ne font pas partie de vos agendas\u00a0: "
                 "leurs chiffres ne sont pas affichés."
             )
     else:
         allowed = visible
     if not visible:
-        notes.append("Aucun professeur ne fait partie de votre périmètre\u00a0: aucun chiffre n'est disponible.")
+        notes.append("Aucun professeur ne fait partie de vos agendas\u00a0: aucun chiffre n'est disponible.")
 
     first, last = resolve_period(config, timeutils.local_today(now))
     filters = queries.Filters(

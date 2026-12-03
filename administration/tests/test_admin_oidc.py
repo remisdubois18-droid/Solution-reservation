@@ -73,6 +73,10 @@ class CreateTests(OidcAdminTestCase):
     def test_creation_d_un_compte_microsoft(self):
         response = self.client.post(url("user_create"), self.create_payload())
         self.assertRedirects(response, url("users"), fetch_redirect_response=False)
+        # Même nom que la fiche du compte (« Invitation en attente », « Renvoyer l'invitation »).
+        [text] = [str(message) for message in response.wsgi_request._messages]
+        self.assertIn("Une invitation a été mise en file d'envoi à nouveau.prof@example.invalid", text)
+        self.assertNotIn("e-mail d'activation", text)
         account = StaffUser.objects.get(email="nouveau.prof@example.invalid")
         self.assertEqual((account.auth_source, account.external_id), (Source.OIDC, PINNED))
         self.assertFalse(account.has_usable_password())
@@ -256,7 +260,7 @@ class AccountPageTests(OidcAdminTestCase):
     def test_renvoyer_l_activation(self):
         self.oidc_agent(with_mfa=False)
         html = self.client.get(url("user_edit", pk=self.agent.pk)).content.decode()
-        self.assertIn("Renvoyer l'e-mail d'activation", html)
+        self.assertIn("Renvoyer l'invitation", html)
         self.assertIn("se connectera avec son compte Microsoft", html)
         self.client.post(url("user_invite", pk=self.agent.pk))
         self.assertIn("/gestion/connexion-oidc/activation/", self.last_mail("staff_oidc_welcome").body_text)

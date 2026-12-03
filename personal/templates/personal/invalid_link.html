@@ -12,9 +12,9 @@ pour ne rien révéler sur l'existence d'un rendez-vous.
       <h1>Ce lien n'est plus utilisable</h1>
       <p>
         Ce lien personnel peut être expiré, révoqué ou incorrect. Vérifiez que vous avez copié l'adresse complète
-        reçue par e-mail, ou contactez le conservatoire si vous avez besoin d'aide.
+        reçue par e-mail.
       </p>
-      {% include "personal/_contact.html" %}
+      {% include "resco/_contact.html" with contact_lead="Si vous avez besoin d'aide" %}
       <p><a class="button secondary" href="{% url 'public:home' %}">Consulter les disponibilités</a></p>
     </div>
   </section>

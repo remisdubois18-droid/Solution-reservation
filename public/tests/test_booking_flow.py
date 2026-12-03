@@ -111,7 +111,8 @@ class FlowChecks:
             "14:00 – 14:30",
             "30 min",
             "Piano",
-            "Un e-mail de confirmation contenant votre lien personnel vous a été envoyé à "
+            # E-mail encore dans la file d'envoi : annoncé à venir, jamais « envoyé ».
+            "Vous allez recevoir un e-mail de confirmation avec votre lien personnel à l'adresse "
             "famille.dupont@example.invalid",
         ):
             self.assertIn(expected, text)

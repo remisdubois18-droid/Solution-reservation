@@ -28,7 +28,7 @@ from core.models import StaffUser
 
 
 class Command(BaseCommand):
-    help = "Supprime la double authentification d'un compte (téléphone perdu) et lève son verrouillage."
+    help = "Supprime la double authentification d'un compte (téléphone perdu) et le débloque."
 
     def add_arguments(self, parser):
         parser.add_argument("--email", required=True, help="Adresse e-mail du compte.")
@@ -69,7 +69,8 @@ class Command(BaseCommand):
                 self.stdout.write(
                     self.style.WARNING(
                         "Compte désactivé : aucun e-mail d'activation n'a été envoyé. Réactivez-le depuis "
-                        "l'administration, puis renvoyez-lui l'e-mail d'activation depuis sa fiche."
+                        "l'administration, puis, sur sa fiche, cliquez sur « Envoyer le lien d'activation du "
+                        "téléphone » (ou sur « Renvoyer l'invitation » s'il n'a pas encore choisi son mot de passe)."
                     )
                 )
             if not options["password_enough"]:
@@ -88,7 +89,8 @@ class Command(BaseCommand):
                     self.style.WARNING(
                         "Compte Microsoft, mais la connexion par le compte Microsoft est désactivée sur ce serveur : "
                         "aucun e-mail d'activation n'a été envoyé. Repassez ce compte en local depuis "
-                        "l'administration, ou renvoyez l'e-mail d'activation une fois la fonction réactivée."
+                        "l'administration ; ou, une fois la fonction réactivée, cliquez sur « Renvoyer "
+                        "l'invitation » sur sa fiche."
                     )
                 )
         elif activation_sent:
@@ -101,6 +103,7 @@ class Command(BaseCommand):
                 self.style.WARNING(
                     "Compte de l'annuaire, mais la connexion par l'annuaire est désactivée sur ce serveur : "
                     "aucun e-mail d'activation n'a été envoyé. Repassez ce compte en local depuis "
-                    "l'administration, ou renvoyez l'e-mail d'activation une fois la fonction réactivée."
+                    "l'administration ; ou, une fois la fonction réactivée, cliquez sur « Renvoyer l'invitation » "
+                    "sur sa fiche."
                 )
             )

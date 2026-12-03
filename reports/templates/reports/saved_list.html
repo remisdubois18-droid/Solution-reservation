@@ -1,7 +1,7 @@
 {% extends "reports/base.html" %}
 {% block title_text %}Rapports enregistrés{% endblock %}
 {% block page_title %}Rapports enregistrés{% endblock %}
-{% block page_intro %}<p>Retrouvez les rapports que vous avez composés et ceux que vos collègues ont partagés. Un rapport partagé affiche toujours les chiffres de <strong>votre</strong> périmètre.</p>{% endblock %}
+{% block page_intro %}<p>Retrouvez les rapports que vous avez composés et ceux que vos collègues ont partagés. Un rapport partagé affiche toujours les chiffres de <strong>vos</strong> agendas.</p>{% endblock %}
 {% block report_content %}
   <div class="button-row report-actions">
     <a class="button" href="{% url 'reports:builder' %}">{% icon "plus" %} Composer un rapport</a>
@@ -59,7 +59,7 @@
     {% else %}
       <div class="empty-state">
         <h3>Aucun rapport partagé</h3>
-        <p>Les rapports que vos collègues partagent avec les agents habilités apparaîtront ici.</p>
+        <p>Les rapports que vos collègues partagent avec les agents autorisés apparaîtront ici.</p>
       </div>
     {% endif %}
   </section>

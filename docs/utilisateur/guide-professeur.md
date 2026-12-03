@@ -1,21 +1,23 @@
 # Guide du professeur
 
-> Pour les professeurs du conservatoire qui gèrent leur agenda de rendez-vous d'accompagnement musical.
-> Phrases courtes, pas à pas. Si un mot vous échappe, demandez à l'administrateur de l'application. (EF-10 à EF-13,
-> EF-17.)
+> Pour les professeurs du conservatoire qui gèrent leur agenda de rendez-vous.
+> Phrases courtes, pas à pas. Si un mot vous échappe, demandez à l'administrateur de l'application.
 
 ## Ce que vous pouvez faire
 
 - Consulter **votre agenda**, et ceux de vos collègues si l'administrateur vous les a ouverts (en **lecture
   seule**, sauf s'il vous a confié leur gestion). Par défaut, un nouveau compte Professeur ne voit que son agenda : la
-  note sous le menu vous dit lequel des deux cas est le vôtre.
+  note sous le menu vous dit lequel des deux cas est le vôtre. Dans l'agenda d'un collègue que vous consultez, vous
+  pouvez quand même **enregistrer un rendez-vous sur un créneau libre** (voir « 6. Créer un rendez-vous »).
 - Gérer **vos** rendez-vous : modifier, déplacer, annuler, noter la présence.
 - Créer un rendez-vous à la main (par exemple pour une famille qui téléphone).
 - **Tout faire depuis l'agenda** : ajouter un rendez-vous sur un créneau libre, fermer ou rouvrir un créneau, ajouter
-  une ouverture (ordinaire ou **prioritaire**, pour les élèves qui préparent un examen par exemple), noter un
-  **créneau personnel** (réunion, concert, simple note) que les familles ne voient pas (§3).
+  des **créneaux ponctuels** ou des **créneaux prioritaires** (pour les élèves qui préparent un examen par exemple),
+  noter un **créneau personnel** (réunion, concert, simple note) que les familles ne voient pas, changer vos horaires
+  habituels (§3).
 - **Personnaliser l'affichage** de votre agenda : couleurs, contenu des cases, heures et jours (§3).
-- Gérer **vos disponibilités** : horaires de la semaine, ouvertures ponctuelles, fermetures.
+- Gérer **vos disponibilités** : horaires habituels, créneaux ponctuels et prioritaires, fermetures, durée d'un
+  rendez-vous (§8).
 - Choisir **les e-mails** que vous recevez.
 - Consulter des rapports chiffrés (sans noms d'élèves).
 
@@ -78,7 +80,7 @@ le lien de l'e-mail** et recommencez : il reste valable (trois jours au plus) ta
 
 Le site affiche **« Ce lien n'est plus valable »** ? Le lien a expiré, ou il a déjà servi. Si vous avez déjà terminé
 votre activation, connectez-vous avec le bouton **« Connexion avec l'annuaire »** de cette page (§2.2). Sinon,
-**demandez à l'administrateur de vous renvoyer l'e-mail d'activation.**
+**demandez à l'administrateur de vous renvoyer l'invitation** (un nouvel e-mail d'activation).
 
 **Votre compte local vient d'être relié à l'annuaire ?** Vous recevez l'e-mail « Votre accès à l'espace agents par
 l'annuaire ». Votre application d'authentification reste la même : connectez-vous tout de suite sur la page
@@ -126,9 +128,9 @@ sur la page et votre saisie est remise dans le formulaire (vérifiez-la, puis en
 - **Vous recevez cet e-mail sans l'avoir demandé** : ouvrez le second lien de l'e-mail (« Vous n'êtes pas à l'origine
   de cette demande ? »), puis cliquez sur **Annuler le lien**. Le lien de réinitialisation ne fonctionne plus ; votre
   mot de passe ne change pas. Prévenez l'administrateur.
-- **Compte verrouillé** après plusieurs échecs de connexion : patientez quelques minutes (1, puis 5, puis 15, puis
+- **Compte bloqué** après plusieurs échecs de connexion : patientez quelques minutes (1, puis 5, puis 15, puis
   60 minutes si vous insistez) ou demandez à l'administrateur de vous débloquer. Sur l'ordinateur et le navigateur
-  que vous utilisez d'habitude, ce verrouillage ne vous gêne pas : il vise les inconnus (voir §11).
+  que vous utilisez d'habitude, ce blocage ne vous gêne pas : il vise les inconnus (voir §11).
 - **Téléphone oublié ou en panne** : sur la page du code, cliquez sur « Utiliser un code de secours » (§2.6).
 - **Nouveau téléphone, ou un second téléphone de secours** : menu **« Mon compte » → « Changer de téléphone »**.
   Saisissez le code de votre téléphone actuel (si vous venez de vous connecter, attendez le code suivant), scannez
@@ -170,8 +172,8 @@ l'annuaire n'a pas de mot de passe propre à l'espace agents.
 |---|---|---|
 | « Identifiants incorrects. Vérifiez votre adresse e-mail, votre mot de passe de session et le code affiché par votre application d'authentification, puis réessayez. » | L'un des éléments est faux, ou votre compte ne peut pas encore se connecter sur cette page. Pour votre sécurité, le site ne dit pas lequel. | Attendez un nouveau code, puis réessayez. Vérifiez que l'heure de votre téléphone se règle automatiquement. Première connexion : utilisez le lien de l'e-mail (§1.2). Compte local : utilisez la page « Connexion au conservatoire ». Après plusieurs codes faux, la connexion est bloquée quelques minutes, comme pour un compte local (§2.1). |
 | « L'annuaire de la collectivité a refusé ce mot de passe. […] » | Le code était bon, mais pas le mot de passe de votre session : faute de frappe, mot de passe changé récemment, mot de passe expiré, ou compte verrouillé par la DSI. | Vérifiez votre saisie (touche majuscule, disposition du clavier). **Ne réessayez pas en boucle.** Mot de passe expiré ou oublié : §2.4. Compte verrouillé : la DSI. |
-| « L'accès par l'annuaire est suspendu pour quelques secondes […] » | Une autre tentative avec votre compte est en cours (double clic, deux onglets ouverts). | Patientez quelques secondes, puis réessayez avec un nouveau code. (Si cette autre tentative est votre dernier essai autorisé, le message indique une heure, comme ci-dessous ; si ce mot de passe était le bon, la suspension est levée dès la fin de sa vérification.) |
-| « L'accès par l'annuaire est suspendu jusqu'à 14:35 […] » (par exemple) | Plusieurs mots de passe ont été refusés. Le site s'arrête **avant** que l'annuaire ne verrouille votre compte de la collectivité, ce qui bloquerait aussi votre ordinateur et votre messagerie. | Attendez l'heure indiquée. Ou demandez à l'administrateur de lever la suspension : il ne peut vous rendre qu'**un seul** essai. Assurez-vous donc d'abord de connaître le bon mot de passe (par exemple, qu'il ouvre bien votre session sur votre ordinateur de travail). |
+| « Votre connexion par l'annuaire est bloquée pour quelques secondes […] » | Une autre tentative avec votre compte est en cours (double clic, deux onglets ouverts). | Patientez quelques secondes, puis réessayez avec un nouveau code. (Si cette autre tentative est votre dernier essai autorisé, le message indique une heure, comme ci-dessous ; si ce mot de passe était le bon, le blocage est levé dès la fin de sa vérification.) |
+| « Votre connexion par l'annuaire est bloquée jusqu'à 14:35 […] » (par exemple) | Plusieurs mots de passe ont été refusés. Le site s'arrête **avant** que l'annuaire ne verrouille votre compte de la collectivité, ce qui bloquerait aussi votre ordinateur et votre messagerie. | Attendez l'heure indiquée. Ou demandez à l'administrateur de vous débloquer : il ne peut vous rendre qu'**un seul** essai. Assurez-vous donc d'abord de connaître le bon mot de passe (par exemple, qu'il ouvre bien votre session sur votre ordinateur de travail). |
 | « L'annuaire de la collectivité ne répond pas pour le moment. […] » | L'annuaire ou le réseau de la collectivité est en panne. | Réessayez dans quelques minutes. Si cela dure, prévenez l'administrateur. |
 | « La connexion par l'annuaire est momentanément indisponible. […] » | Un problème de réglage entre l'espace agents et l'annuaire. | Prévenez l'administrateur. |
 | « Votre compte n'est plus reconnu par l'annuaire de la collectivité […] » | Votre compte de la collectivité a été désactivé, retiré du groupe d'accès, ou recréé. | Contactez l'administrateur. |
@@ -265,20 +267,40 @@ authentification ; vous recevez alors un nouvel e-mail d'activation (§1.3). **S
 
 L'agenda est la page d'accueil. Les heures sont celles de Paris.
 
+La barre au-dessus de l'agenda tient sur deux lignes, aussi sur une tablette : la semaine (flèches, **« Aujourd'hui »**),
+**« Nouveau rendez-vous »**, **« Ajouter ou modifier »** et **« Plus d'actions »** ; puis **« Aller à la semaine
+du »**, **« Professeur »** et **« Semaine »** / **« Liste »**.
+
+- **« Ajouter ou modifier »** ouvre un menu en deux parties : **Ajouter** (un rendez-vous, des créneaux ponctuels, des
+  créneaux prioritaires, une fermeture, un créneau personnel, des horaires habituels) et **Modifier** (les horaires
+  habituels, les créneaux ponctuels et prioritaires, les fermetures pour les rouvrir, la durée des rendez-vous, les
+  catégories de l'agenda). Une courte phrase sous chaque entrée dit à quoi elle sert. Voir « Le menu « Ajouter ou
+  modifier » », plus bas.
+- **« Plus d'actions »** garde le reste : **« Imprimer la liste »**, **« Afficher les annulations »** (ou **« Masquer
+  les annulations »**), **« Actualiser »**, **« Personnaliser mon agenda »**.
+
+Chaque menu se ferme par un nouvel appui, un appui à côté ou la touche Échap ; au clavier, les flèches passent d'une
+entrée à l'autre. Si votre navigateur n'exécute pas les scripts, ces entrées restent des liens visibles sous la
+semaine.
+
 | Pour… | Faites… |
 |---|---|
 | Voir la semaine | Choisissez **« Semaine »** (lundi à dimanche). |
-| Voir une liste jour par jour | Choisissez **« Liste »**. Sur téléphone, la semaine s'affiche automatiquement en liste. |
+| Voir une liste jour par jour | Choisissez **« Liste »**. Sur téléphone, la semaine s'affiche automatiquement en liste ; sur une tablette, vous gardez le choix. |
 | Revenir à la semaine en cours | Cliquez sur **« Aujourd'hui »**. |
 | Aller à une date | Saisissez-la dans **« Aller à la semaine du »**, puis **« Afficher »**. |
-| Ne voir qu'un professeur | Choisissez-le dans **« Professeur »** (ou laissez « Tous les professeurs »), puis **« Afficher »**. Si vous ne voyez que votre agenda, la liste ne propose que lui. |
-| Voir les annulations | Cochez **« Afficher les annulations »**, puis **« Afficher »**. Elles sont masquées par défaut. |
-| Mettre à jour | Cliquez sur **« Actualiser »**. |
-| Imprimer la semaine | Cliquez sur **« Imprimer la liste »** (ou utilisez l'impression du navigateur) : la feuille présente les rendez-vous jour par jour, avec une case « Présent » à cocher à la main, **sans les coordonnées des familles**. Notez ensuite la présence dans l'application (« Noter la présence », plus bas). |
+| Ne voir qu'un professeur | Choisissez-le dans **« Professeur »** (ou laissez « Tous les professeurs »), puis **« Afficher »**. Si vous ne voyez que votre agenda, la liste n'est pas affichée : il n'y a rien à choisir. |
+| Voir les annulations | **« Plus d'actions »** → **« Afficher les annulations »** (puis **« Masquer les annulations »**). Elles sont masquées par défaut. |
+| Mettre à jour | **« Plus d'actions »** → **« Actualiser »**. |
+| Imprimer la semaine | **« Plus d'actions »** → **« Imprimer la liste »** (ou utilisez l'impression du navigateur) : la feuille présente les rendez-vous jour par jour, avec une case « Présent » à cocher à la main, **sans les coordonnées des familles**. Notez ensuite la présence dans l'application (« Noter la présence », plus bas). |
 
 La grille de la semaine s'ouvre sur le premier rendez-vous de la semaine (par exemple l'après-midi) ; si d'autres
 rendez-vous restent plus bas dans la grille, un bouton **« N rendez-vous plus bas dans la grille ↓ »**, à côté du
 nombre de rendez-vous affichés, y mène, et l'en-tête de chaque jour concerné l'indique (**« 1 plus bas ↓ »**).
+La grille tient dans la hauteur de l'écran : les heures défilent à l'intérieur. Quand la semaine est plus large que
+l'écran (plusieurs professeurs à la même heure, tablette), un bouton nomme les jours cachés (**« Voir samedi et
+dimanche → »**) et y mène ; vous pouvez aussi faire glisser la grille de côté. Pour ne plus voir certains jours, voyez
+« Personnaliser l'affichage de votre agenda ».
 
 Chaque professeur a sa couleur (vous pouvez choisir à la place une couleur par statut : « Personnaliser l'affichage
 de votre agenda », plus bas). Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
@@ -298,6 +320,31 @@ n'a pas encore confirmée apparaît **« En attente de confirmation »** (écrit
 « Semaine ») : le créneau est pris, mais la réservation n'est pas définitive. Vous n'êtes prévenu (e-mail, récapitulatif quotidien) qu'une fois la réservation confirmée. Sans
 confirmation dans le délai (30 minutes en général), elle est annulée automatiquement et le créneau redevient libre.
 
+### Le menu « Ajouter ou modifier »
+
+Il ne montre que ce que vous avez le droit de faire : tout pour votre agenda et ceux qu'on vous a confiés ; sur
+l'agenda d'un collègue que vous consultez seulement, « Un rendez-vous » (sur un créneau libre de ce collègue, ou dans
+vos propres agendas) et « Les catégories de l'agenda ». Un lecteur ne voit pas ce menu : il passe par « Nouveau
+rendez-vous » ou touche un créneau libre.
+
+| Entrée | Ce qui s'ouvre |
+|---|---|
+| Ajouter › **Un rendez-vous** | La saisie d'un rendez-vous (comme « Nouveau rendez-vous »). |
+| Ajouter › **Des créneaux ponctuels** | Le formulaire « Ajouter des créneaux ponctuels » : un jour précis, en plus des horaires habituels. |
+| Ajouter › **Des créneaux prioritaires** | Le même formulaire, case « Créneaux prioritaires » cochée (par exemple pour les élèves qui préparent un examen). |
+| Ajouter › **Une fermeture** | Le formulaire « Fermer une période » (absence, vacances, jour férié). |
+| Ajouter › **Un créneau personnel** | Réunion, concert, simple note, vus seulement des agents. |
+| Ajouter › **Des horaires habituels** | Le formulaire « Ajouter des horaires habituels » : les créneaux qui reviennent chaque semaine. |
+| Modifier › **Les horaires habituels** | La page **Disponibilités**, partie « Horaires habituels ». |
+| Modifier › **Les créneaux ponctuels et prioritaires** | La page **Disponibilités**, partie « Créneaux ponctuels » (les prioritaires sont juste dessous). |
+| Modifier › **Les fermetures (rouvrir)** | La page **Disponibilités**, partie « Fermetures », avec le bouton « Rouvrir ». |
+| Modifier › **La durée des rendez-vous** | La page **Disponibilités**, partie « Durée d'un rendez-vous », formulaire ouvert. |
+| Modifier › **Les catégories de l'agenda** | La page « Catégories de l'agenda ». |
+
+Les formulaires d'ajout s'ouvrent sur la semaine affichée et vous ramènent à l'agenda après l'enregistrement. En vue
+**« Tous les professeurs »**, si vous gérez plusieurs agendas, une page **« Pour quel professeur ? »** vous demande
+d'abord le professeur.
+
 ### Modifier l'agenda directement
 
 Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ceux qu'on vous a confiés) :
@@ -309,61 +356,70 @@ Tout se fait depuis l'agenda, pour les agendas que vous gérez (le vôtre, et ce
 - **Les heures fermées** un jour donné (absence, créneau fermé) portent le mot **« Fermé »**, avec un fond hachuré gris.
 - **Cliquez sur une heure vide** de la grille, sur un **créneau libre** ou sur des **heures fermées** : une fenêtre
   **« Que voulez-vous faire ? »** dit ce qui se trouve à ce moment et propose ce que vous pouvez y faire :
-  - **« Ajouter un rendez-vous sur ce créneau »** (le professeur, le jour et l'heure sont déjà choisis ; s'il n'y a
-    pas de créneau libre à cette heure, « Ajouter un rendez-vous ce jour-là » propose les autres créneaux du jour) ;
-  - **« Fermer ce créneau ce jour-là »** ou **« Fermer toute la journée »** (vous voyez les rendez-vous concernés avant
-    de valider) ; sur des heures fermées, **« Rouvrir ce créneau seulement »** (le reste de la fermeture est gardé),
-    **« Rouvrir toute la période fermée »** (la période est écrite dessous : c'est toute cette fermeture qui sera
-    rouverte), ou **« Rouvrir ce créneau »** quand la fermeture ne couvre que ce créneau. L'aide sous chaque lien dit
-    si les créneaux seront vraiment proposés aux familles : pas s'ils restent occupés par un rendez-vous (il est
-    gardé), par un créneau personnel qui bloque les réservations, ou fermés par une autre fermeture (à rouvrir aussi).
-    Quand deux fermetures couvrent la même heure, chaque lien porte la période de sa fermeture ;
-  - **« Ajouter une ouverture ponctuelle »** ou **« Ajouter une ouverture prioritaire »** à partir de cette heure ;
-    **« Modifier »** ou **« Supprimer »** l'ouverture de ce moment ;
+  - **« Nouveau rendez-vous sur ce créneau »** (le professeur, le jour et l'heure sont déjà choisis, et la durée est
+    celle de ce créneau ; s'il n'y a pas de créneau libre à cette heure, « Nouveau rendez-vous ce jour-là » propose
+    les autres créneaux du jour) ;
+  - **« Fermer ce créneau »** (ce jour-là seulement) ou **« Fermer ce jour-là »** (vous voyez les rendez-vous
+    concernés avant de valider) ; sur des heures fermées, **« Rouvrir ce créneau seulement »** (le reste de la
+    fermeture est gardé), **« Rouvrir toute la période fermée »** (la période est écrite dessous : c'est toute cette
+    fermeture qui sera rouverte), ou **« Rouvrir ce créneau »** quand la fermeture ne couvre que ce créneau. L'aide
+    sous chaque lien dit si les créneaux seront vraiment proposés aux familles : pas s'ils restent occupés par un
+    rendez-vous (il est gardé), par un créneau personnel qui bloque les réservations, ou fermés par une autre
+    fermeture (à rouvrir aussi). Quand deux fermetures couvrent la même heure, chaque lien porte la période de sa
+    fermeture ;
+  - **« Ajouter des créneaux ponctuels »** ou **« Ajouter des créneaux prioritaires »** à partir de cette heure ;
+    **« Modifier ces créneaux ponctuels »** ou **« Supprimer ces créneaux ponctuels »** (ou prioritaires) pour ceux
+    de ce moment ;
   - **« Ajouter un créneau personnel »** à cette heure (une heure proposée ; depuis un créneau libre, il finit avec
-    ce créneau, et jamais après le début du rendez-vous suivant).
-  Chaque action ouvre la page habituelle, déjà remplie, puis vous ramène à l'agenda.
+    ce créneau, et jamais après le début du rendez-vous suivant) ;
+  - **« Modifier les horaires habituels du mardi »** (le jour cliqué) : la page **Disponibilités**, à vos horaires
+    habituels de ce jour-là.
+  La fenêtre dit aussi les horaires de ce moment et la durée de leurs rendez-vous, par exemple « Horaires habituels :
+  chaque mardi, de 09:00 à 12:00, rendez-vous de 15 minutes ». Chaque action ouvre la page habituelle, déjà remplie,
+  puis vous ramène à l'agenda.
 - **Quand rien ne peut être ajouté**, la fenêtre dit pourquoi et quoi faire d'abord : jour fermé (rouvrez d'abord le
-  créneau ou la période fermée), jour sans horaire (ajoutez d'abord une ouverture ponctuelle), jour trop lointain (les
+  créneau ou la période fermée), jour sans horaire (ajoutez d'abord des créneaux ponctuels), jour trop lointain (les
   réservations ne sont ouvertes que jusqu'à une certaine date, pour les familles comme pour vous : la fenêtre donne
   cette date et le jour où ce jour-là pourra être réservé ; l'agenda de ces semaines le rappelle aussi).
 - **Un créneau qui finit à minuit** (par exemple de 23:30 à 00:00) se ferme comme les autres : la fermeture va
   jusqu'à la fin de la journée.
 - **La nuit du passage à l'heure d'hiver** (fin octobre), les heures de 02:00 à 02:59 reviennent deux fois : la
   fenêtre précise « (heure d'été) » ou « (heure d'hiver) ». Ces heures-là ne peuvent pas être préremplies dans une
-  fermeture, une ouverture ou un créneau personnel : la fenêtre propose alors l'action « ce jour-là », et vous
+  fermeture, des créneaux ponctuels ou un créneau personnel : la fenêtre propose alors l'action « ce jour-là », et vous
   choisissez l'heure dans le formulaire.
-- **Une heure bloquée par un créneau personnel** : **« Ajouter un rendez-vous sur ce créneau (confirmation
+- **Une heure bloquée par un créneau personnel** : **« Nouveau rendez-vous sur ce créneau (confirmation
   demandée) »** ouvre la saisie avec ce créneau déjà choisi ; cochez la case de confirmation pour l'enregistrer.
 - **Au clavier ou sans souris** : le lien **« Ajouter »** à côté du nombre de rendez-vous de chaque jour ouvre la même
   fenêtre pour la journée (la liste de ses créneaux libres, et un petit formulaire pour choisir une heure).
 - **Un rendez-vous** : cliquez dessus pour **Modifier**, **Déplacer** ou **Annuler** (voir plus bas). **Un créneau
   personnel** : cliquez dessus pour **Modifier** ou **Supprimer**.
-- Les **horaires habituels** (chaque semaine) se modifient sur la page **Disponibilités** : bouton **« Horaires
-  habituels »** au-dessus de l'agenda.
-- La liste **« Ouvertures et fermetures de la semaine »**, au-dessus de la grille, permet aussi de modifier ou
-  supprimer une ouverture, et de rouvrir une fermeture.
+- Les **horaires habituels** (chaque semaine) se modifient sur la page **Disponibilités** : **« Ajouter ou
+  modifier »** → **« Les horaires habituels »**, ou **« Modifier les horaires habituels du … »** dans la fenêtre.
+- La liste **« Créneaux ponctuels, prioritaires et fermetures de la semaine »**, au-dessus de la grille, permet aussi
+  de modifier ou supprimer des créneaux ponctuels ou prioritaires, et de rouvrir une fermeture. Elle est repliée : son
+  titre dit ce qu'elle contient (« 2 périodes de créneaux prioritaires, 1 fermeture ») ; touchez-le pour la déplier.
 - Un rendez-vous ajouté depuis l'agenda **disparaît aussitôt** des créneaux proposés aux familles sur le site.
 - Sur **téléphone**, la semaine est présentée en liste : les créneaux libres qui se suivent sont regroupés sur une
   ligne (« 6 créneaux libres, de 14:00 à 17:00 ») ; touchez-la, ou **« Ajouter »** à côté du jour.
 - Un collègue qui ne gère pas votre agenda (ou un lecteur) voit les créneaux libres et les heures fermées, sans aucun
-  bouton pour les modifier. Il ne voit pas le **motif** d'une fermeture ou d'une ouverture : seulement « Fermé » ou
-  « Ouverture ». Le motif n'est lu que par les agents qui gèrent votre agenda (et par les familles, dans l'e-mail,
+  bouton pour les modifier. En touchant un créneau libre, il peut seulement **y enregistrer un rendez-vous** : vous
+  en êtes prévenu comme pour tout rendez-vous saisi par un agent. Il ne voit pas le **motif** d'une fermeture ou de créneaux ponctuels : seulement « Fermé »
+  ou « Créneaux ponctuels ». Le motif n'est lu que par les agents qui gèrent votre agenda (et par les familles, dans l'e-mail,
   si vous annulez leurs rendez-vous en fermant).
 - Les fermetures sont écrites jour par jour (« jeudi 12 novembre, de 09:30 à la fin de la journée »). Une fermeture
-  qui ne touche aucune de vos heures d'ouverture de la semaine (par exemple le début de matinée qui reste après
-  « Rouvrir ce créneau seulement ») est signalée : « Aucune heure d'ouverture concernée cette semaine ».
+  qui ne touche aucun de vos horaires habituels cette semaine-là (par exemple le début de matinée qui reste après
+  « Rouvrir ce créneau seulement ») est signalée : « Aucun horaire concerné cette semaine ».
 
 ### Créneaux prioritaires dans l'agenda
 
-Une **ouverture prioritaire** propose ses créneaux d'abord à certains élèves (par défaut, ceux qui préparent un
+Des **créneaux prioritaires** sont proposés d'abord à certains élèves (par défaut, ceux qui préparent un
 examen), mais **tous les élèves peuvent les réserver** : la famille répond à une question (« Oui » / « Non »).
 
-- Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille (liste « Ouvertures et fermetures de
-  la semaine »), avec leur règle de remplacement :
-  **« Modifier »** et **« Supprimer »** pour celles que vous gérez. **« Ajouter une ouverture prioritaire »** ouvre le
-  formulaire (voir « Vos disponibilités »), puis vous ramène à l'agenda. En vue **« Tous les professeurs »**, si vous
-  gérez plusieurs plannings, le bouton vous demande d'abord pour quel professeur.
+- Les créneaux prioritaires de la semaine sont listés au-dessus de la grille (liste repliée « Créneaux ponctuels,
+  prioritaires et fermetures de la semaine »), avec leur règle de remplacement : **« Modifier »** et **« Supprimer »**
+  pour ceux que vous gérez. **« Ajouter ou modifier »** → **« Des créneaux prioritaires »** ouvre le formulaire (voir
+  « Vos disponibilités »), puis vous ramène à l'agenda. En vue **« Tous les professeurs »**, si vous gérez plusieurs
+  agendas, la page « Pour quel professeur ? » vous demande d'abord le professeur.
 - Un créneau prioritaire encore libre apparaît dans la grille, avec une bordure en tirets, des rayures et la mention
   **« Prioritaire · libre »**. Cliquez dessus : la fenêtre « Que voulez-vous faire ? » propose d'y saisir un
   rendez-vous (le créneau est déjà choisi).
@@ -382,17 +438,17 @@ examen), mais **tous les élèves peuvent les réserver** : la famille répond �
   **« Remplacé par le rendez-vous … »**) ; la liste **« Réservations »**, filtre **« Créneaux prioritaires »**, les
   regroupe. Si un élève a pris une place sans y avoir droit : contactez sa famille, corrigez sa réponse
   (**« Modifier »**) ou annulez son rendez-vous, puis replacez l'autre élève (un rendez-vous remplacé ne revient pas
-  tout seul). Pour une ouverture où ce risque n'est pas acceptable, choisissez **« Pas de remplacement »** : les
+  tout seul). Pour des créneaux où ce risque n'est pas acceptable, choisissez **« Pas de remplacement »** : les
   créneaux restent prioritaires, mais personne ne perd sa place. En cas d'abus répété, l'administrateur peut bloquer
-  l'adresse e-mail de la famille (liste de blocage).
+  l'adresse e-mail de la famille (« Adresses bloquées »).
 
 ### Créneaux personnels dans l'agenda
 
 Un **créneau personnel** note dans votre agenda une réunion, un concert, une répétition ou une simple information.
 **Les familles ne le voient jamais** : seuls les agents qui ont accès à votre agenda le voient (l'administrateur, les
-gestionnaires et les lecteurs de votre périmètre, les collègues qui voient tous les agendas).
+gestionnaires et les lecteurs qui ont votre agenda, les collègues qui voient tous les agendas).
 
-- **« Ajouter un créneau personnel »** (au-dessus de l'agenda) : date, heure de début et de fin (une seule journée),
+- **« Ajouter ou modifier »** → **« Un créneau personnel »**, au-dessus de l'agenda : date, heure de début et de fin (une seule journée),
   **titre court** (obligatoire, par exemple « Réunion »), note facultative. N'y écrivez rien sur la santé ou la vie
   privée d'une personne.
 - **« Bloquer les réservations »** est cochée d'avance : ces heures ne sont plus proposées aux familles. Décochez-la
@@ -424,14 +480,14 @@ gestionnaires et les lecteurs de votre périmètre, les collègues qui voient to
   nombre au-dessus).
 - La page **Disponibilités** (aperçu des créneaux libres) signale les jours où un créneau personnel bloque des heures
   et, pour le jour choisi, les heures bloquées avec un lien vers le créneau. Elle marque aussi **« Prioritaire »** les
-  jours et les créneaux libres d'une ouverture prioritaire, comme les familles les voient.
+  jours et les créneaux libres prioritaires, comme les familles les voient.
 - Un créneau personnel est supprimé automatiquement quand il est terminé depuis la durée de conservation des données
   (12 mois par défaut).
 
 ### Personnaliser l'affichage de votre agenda
 
-Le bouton **« Personnaliser mon agenda »** (au-dessus de l'agenda, et dans le menu **« Mon compte »** en haut à
-droite) ouvre une page où vous choisissez l'affichage de **votre** agenda. Ces choix ne valent que pour vous : vos
+Le bouton **« Personnaliser mon agenda »** (« Plus d'actions », au-dessus de l'agenda, et dans le menu
+**« Mon compte »** en haut à droite) ouvre une page où vous choisissez l'affichage de **votre** agenda. Ces choix ne valent que pour vous : vos
 collègues gardent leur propre affichage, et rien ne change pour les familles.
 
 | Vous pouvez choisir… | Comment |
@@ -441,7 +497,7 @@ collègues gardent leur propre affichage, et rien ne change pour les familles.
 | Ce qui est écrit dans les cases | Heure, nom de l'élève, instrument, statut, mention « Prioritaire » et réponse à la question, nom du professeur (proposé seulement si vous pouvez afficher plusieurs agendas ensemble ; décoché, seule la couleur de chaque professeur le distingue dans la grille, et la vue « Liste » ne l'écrit pas), titre d'un créneau personnel : décochez ce que vous ne voulez pas voir. |
 | Les heures de la grille | De 08:00 à 19:00 au départ ; par exemple de 13:00 à 21:00 si vous recevez l'après-midi. Vos créneaux libres et vos heures fermées en dehors de ces heures ne sont alors pas dessinés dans la grille : une phrase sous le titre de l'agenda les nomme (« 16 créneaux libres en dehors de vos heures… »), avec le lien **« Afficher toutes les heures »** (puis **« Revenir à vos heures »**). Un rendez-vous ou un créneau personnel en dehors de vos heures agrandit toujours la grille. Avec 08:00 – 19:00, la grille s'agrandit pour tout montrer, comme au départ. La vue « Liste » et le téléphone, qui n'ont pas de grille, montrent toujours toutes les heures. |
 | Les jours affichés | Toute la semaine au départ ; décochez par exemple le dimanche. L'agenda nomme les jours non affichés, avec un lien vers « Personnaliser mon agenda » pour les cocher de nouveau. |
-| La présentation à l'ouverture | Vue « Semaine » ou « Liste », annulations affichées ou non, hauteur des heures (normale, grande, très grande : plus de place pour lire les rendez-vous courts). |
+| La présentation à l'ouverture | Vue « Semaine » ou « Liste », annulations affichées ou non, et hauteur des heures dans la grille : **« Normale, agrandie les semaines de créneaux courts »** (au départ) : une semaine qui a des rendez-vous ou des créneaux de moins de 25 minutes (créneaux de 15 minutes) s'affiche d'elle-même en très grande, pour que le nom de l'élève se lise dans chaque case ; **« Normale, sans agrandissement »** : la même hauteur toutes les semaines (une case de 15 minutes est alors petite, le nom de l'élève peut y être coupé : il reste dans la bulle au survol et dans le détail) ; **« Grande »** ou **« Très grande »** : plus de place dans chaque case, toutes les semaines. |
 | Le son des rappels | Coupé au départ. Cochez « Jouer un petit son à l'arrivée d'un rappel » (partie « Rappels ») ; « Écouter le son » le fait entendre. |
 
 Cliquez sur **« Enregistrer »** : vous revenez à l'agenda (à la même semaine si vous veniez de l'agenda), déjà
@@ -469,26 +525,27 @@ Ce qui reste toujours vrai, quels que soient vos choix :
 
 ### Catégories, couleurs et rappels
 
-**Catégories.** En ajoutant quelque chose dans l'agenda (créneau personnel, ouverture), vous choisissez une
+**Catégories.** En ajoutant quelque chose dans l'agenda (créneau personnel, créneaux ponctuels), vous choisissez une
 **catégorie** dans la liste **« Catégorie »**. « Libre » (créneaux proposés aux familles) et « Personnel » (créneaux
 personnels) existent toujours. Vous pouvez créer les vôtres pour votre agenda (« Réunion », « Examen blanc »,
-« Concert »…) : bouton **« Catégories »** au-dessus de l'agenda, puis **« Ajouter une catégorie »** (un nom et une
-couleur). Sur cette page, vous renommez une catégorie, changez sa couleur ou la supprimez ; les éléments d'une
+« Concert »…) : **« Ajouter ou modifier »** → **« Les catégories de l'agenda »**, au-dessus de l'agenda, puis
+**« Ajouter une catégorie »** (un nom et une couleur). Sur cette page, vous renommez une catégorie, changez sa couleur ou la supprimez ; les éléments d'une
 catégorie supprimée reprennent leur catégorie de base (« Libre », « Personnel »…) : rien n'est perdu. L'administrateur
 peut créer des catégories communes à tous les agendas. Le nom de la catégorie est écrit dans chaque case et dans la
 légende sous la grille : la couleur n'est jamais le seul repère.
 
 **Couleur.** La couleur d'une catégorie est la même pour tous les agents. Pour la changer **pour vous seul**, ouvrez
 « Personnaliser mon agenda », partie **« Couleur des catégories »**, et cochez « Utiliser ma couleur ». Vous pouvez
-aussi donner une couleur à **un élément précis** (un rendez-vous, un créneau personnel, une ouverture) : cochez
+aussi donner une couleur à **un élément précis** (un rendez-vous, un créneau personnel, des créneaux ponctuels) : cochez
 **« Donner une couleur propre à cet élément »** ; elle remplace celle de sa catégorie.
 
 **Rappels.** Dans la liste **« Me prévenir »** (5 minutes, 15 minutes, 1 heure ou 1 jour avant), choisissez quand
 vous voulez être prévenu. Ce rappel n'est que pour vous ; rien n'est envoyé par e-mail ni sur votre téléphone. Voir
 [« Vos rappels : la cloche et la fenêtre de rappel »](#vos-rappels--la-cloche-et-la-fenêtre-de-rappel).
 
-Pour un rendez-vous, une ouverture ou une fermeture déjà enregistrés : bouton **« Catégorie et rappel »** dans le
-détail du rendez-vous, du créneau personnel, ou dans la liste « Ouvertures et fermetures de la semaine ».
+Pour un rendez-vous, des créneaux ponctuels ou une fermeture déjà enregistrés : bouton **« Catégorie, couleur et
+rappel »** dans le détail du rendez-vous, du créneau personnel, ou dans la liste « Créneaux ponctuels, prioritaires et
+fermetures de la semaine ».
 
 ### Vos rappels : la cloche et la fenêtre de rappel
 
@@ -496,24 +553,29 @@ Comme dans Outlook, sur **toutes les pages** de l'espace agents (agenda, réserv
 que l'une d'elles est ouverte dans votre navigateur :
 
 - **La fenêtre de rappel** s'ouvre toute seule **en bas à droite** à l'heure du rappel, sans bloquer la page : vous
-  pouvez finir ce que vous tapez. Son titre dit combien de rappels attendent (« 🔔 2 rappels ») ; pour chacun :
-  l'heure, l'élève et l'instrument (ou le titre du créneau) et le temps qui reste (« Dans 15 minutes »). Trois
-  boutons :
+  pouvez finir ce que vous tapez. Son titre dit combien de rappels attendent (« 🔔 2 rappels ») ; les rappels sont
+  rangés par heure du rendez-vous ou du créneau (comme dans la liste de la cloche) ; pour chacun : l'heure, l'élève et
+  l'instrument (ou le titre du créneau) et le temps qui reste (« Dans 15 minutes »). Elle ne prend pas plus de la
+  moitié de la hauteur de l'écran (s'il y a beaucoup de rappels, la liste défile dedans). Trois boutons :
   - **« Ouvrir »** : ouvre le rendez-vous (ou la semaine de l'agenda) ;
   - **« Rappeler dans »** : choisissez **5 min**, **15 min** ou **1 h** ; le rappel revient à cette heure-là ;
   - **« Ignorer »** : le rappel est terminé.
   Un rappel ouvert ou ignoré **ne revient plus, sur aucun de vos postes** (ordinateur du bureau, téléphone…). Un
-  rappel reporté revient partout à la nouvelle heure. Vos collègues gardent leurs propres rappels. La croix en haut de
-  la fenêtre la masque ; les rappels restent dans la cloche.
+  rappel reporté revient partout à la nouvelle heure. Vos collègues gardent leurs propres rappels.
+  **« Réduire »**, en haut de la fenêtre, la replie en une pastille « 🔔 2 rappels » en bas à droite, qui ne cache
+  plus l'agenda : **« Afficher »** la déplie. Elle reste repliée d'une page à l'autre, jusqu'à l'arrivée d'un nouveau
+  rappel. La croix la masque ; les rappels restent dans la cloche.
 - **La cloche**, en haut de chaque page, porte une **pastille rouge** avec le nombre de rappels à traiter. Un clic
-  ouvre la liste des rappels du jour, vus ou non, avec « Ouvrir ». Sans pastille : rien à traiter.
+  ouvre la liste des rappels du jour, vus ou non, avec « Ouvrir ». Sans pastille : rien à traiter. Pendant que cette
+  liste est ouverte, la fenêtre de rappel se replie ; elle revient quand vous refermez la liste. Il en va de même
+  pour les menus « Ajouter ou modifier » et « Plus d'actions » de l'agenda.
 - **Le titre de l'onglet** commence par « (1) Rappel – » tant qu'un rappel attend : vous le voyez même depuis un autre
   onglet.
 - **Un petit son**, si vous le voulez : « Personnaliser mon agenda », partie **« Rappels »**, case **« Jouer un petit
   son à l'arrivée d'un rappel »** (coupée au départ ; bouton « Écouter le son » pour l'essayer). Le navigateur ne joue
   le son qu'après un premier clic ou une première touche dans la page.
 - **Au clavier** : **Alt + Maj + R** mène à la fenêtre de rappel (ou ouvre la liste de la cloche s'il n'y a rien à
-  traiter) ; **Échap** vous ramène là où vous étiez. Les lecteurs d'écran annoncent chaque nouveau rappel, sans
+  traiter) ; **Échap** replie la fenêtre et vous ramène là où vous étiez. Les lecteurs d'écran annoncent chaque nouveau rappel, sans
   déplacer le curseur.
 - Sur **téléphone**, la fenêtre se place en bas de l'écran, sur toute la largeur.
 - Si votre navigateur n'exécute pas les scripts, la cloche mène à la page **« Mes rappels »**, qui offre les mêmes
@@ -528,13 +590,16 @@ Les boutons habituels restent. À la souris, dans la vue **Semaine** de votre ag
     jeudi 12 novembre à 14:00 ? ». La case **« Prévenir la famille par e-mail »** est cochée. Décochez-la si vous
     prévenez la famille vous-même. Rien ne bouge avant **« Confirmer le déplacement »**. Le rendez-vous doit
     commencer à l'heure d'un créneau libre : sinon, la fenêtre propose les heures libres de ce jour-là.
-  - **Créneau personnel, fermeture, ouverture** (pour une ouverture, glissez un de ses créneaux libres) : l'élément est
-    déplacé aussitôt. Si des rendez-vous sont déjà pris sur les nouvelles heures, une fenêtre vous le dit d'abord.
-    Rien n'est jamais annulé.
+  - **Créneau personnel, fermeture, créneaux ponctuels** (pour des créneaux ponctuels, glissez l'un d'eux) : l'élément
+    est déplacé aussitôt. Si des rendez-vous sont déjà pris sur les nouvelles heures, une fenêtre vous le dit d'abord.
+    Rien n'est jamais annulé. Des créneaux ponctuels posés sur vos horaires habituels doivent tomber sur leur
+    découpage et garder la même durée (§8, « Heures sur le découpage des rendez-vous ») : sinon, la fenêtre propose des
+    heures ajustées et rien ne bouge avant **« Confirmer le déplacement »**. Il en va de même pour des créneaux
+    ponctuels étirés ou dupliqués.
   - Dans la vue **« Tous les professeurs »**, la fenêtre s'ouvre toujours : vous pouvez y choisir un autre
     professeur.
 - **Tirer le bas d'une case** (petite barre en bas) pour changer sa fin : créneau personnel, fermeture, dernier
-  créneau libre d'une ouverture, ou **rendez-vous** (depuis la version 0.6.1).
+  créneau libre de créneaux ponctuels, ou **rendez-vous**.
   - **Rendez-vous** : une fenêtre demande toujours la confirmation, par exemple « Changer la durée du rendez-vous de
     Léa : 14:00 – 15:00 ? ». La case **« Prévenir la famille par e-mail »** est cochée : la famille reçoit l'e-mail
     habituel de changement d'horaire. Rien ne change avant **« Confirmer la nouvelle durée »**.
@@ -542,11 +607,11 @@ Les boutons habituels restent. À la souris, dans la vue **Semaine** de votre ag
   - **Rien ne doit déjà occuper les heures ajoutées** : un autre rendez-vous (même en attente de confirmation), une
     demande prioritaire, un créneau personnel « Bloquer les réservations » ou une fermeture. Sinon, la fenêtre dit
     ce qui gêne et rien ne change. Raccourcir est toujours possible.
-  - Après les heures d'ouverture habituelles : c'est permis si rien n'y est réservé, mais la fenêtre vous prévient.
+  - Après vos horaires habituels : c'est permis si rien n'y est réservé, mais la fenêtre vous prévient.
     Vérifiez que le professeur est disponible.
   - Les créneaux libres recouverts ne sont plus proposés aux familles. Ceux libérés en raccourcissant le sont de
     nouveau.
-  - Le professeur reçoit l'avis habituel (et l'invitation Outlook mise à jour, si les invitations sont activées).
+  - Le professeur reçoit l'avis habituel.
     L'historique du rendez-vous note « Changement de durée ».
 - **Copier-coller** : placez la souris sur une case (ou donnez-lui le focus avec la touche Tab) et appuyez sur
   **Ctrl+C** ; placez ensuite la souris sur une heure et appuyez sur **Ctrl+V**. La copie garde le titre, la note, la
@@ -556,12 +621,12 @@ Les boutons habituels restent. À la souris, dans la vue **Semaine** de votre ag
   rendez-vous **« Changer la durée… »**.
 
 Au clavier, sur téléphone ou sans la souris : les boutons **« Déplacer »** et **« Dupliquer »** du détail d'un créneau
-personnel, et ceux de la liste « Ouvertures et fermetures de la semaine », ouvrent une page où vous choisissez la date
+personnel, et ceux de la liste « Créneaux ponctuels, prioritaires et fermetures de la semaine », ouvrent une page où vous choisissez la date
 et les heures. Un rendez-vous se déplace par son bouton **« Déplacer »** habituel ; sa durée se change par le
 bouton **« Changer la durée »** de son détail (choisissez la nouvelle heure de fin). Sur écran tactile, le doigt fait
 défiler l'agenda : rien ne glisse par erreur, utilisez ces boutons.
 
-**Répéter chaque semaine.** En ajoutant un créneau personnel ou une ouverture, cochez **« Répéter chaque semaine »**
+**Répéter chaque semaine.** En ajoutant un créneau personnel ou des créneaux ponctuels, cochez **« Répéter chaque semaine »**
 et choisissez **« Jusqu'au »** (un an au plus). Le même jour de la semaine, aux mêmes heures, est ajouté chaque semaine,
 même après un changement d'heure. Ensuite, dans **« Modifier »** ou **« Supprimer »** d'une de ces dates, choisissez
 **« Seulement ce créneau »** ou **« Toute la série »**. « Toute la série » change toutes les dates à venir de la série,
@@ -580,7 +645,9 @@ Un rendez-vous dont les données ont été effacées (durée de conservation) re
 
 ## 5. Agir sur un rendez-vous
 
-Les boutons apparaissent **seulement pour vos rendez-vous** (ceux des collègues sont en lecture seule).
+Les boutons apparaissent **seulement pour vos rendez-vous** (ceux des collègues sont en lecture seule, même un
+rendez-vous que vous avez enregistré vous-même dans leur agenda : pour le déplacer ou l'annuler, adressez-vous à qui
+gère cet agenda).
 
 ### Modifier
 
@@ -592,7 +659,9 @@ autrement (« piano » pour « Piano »), il est déjà choisi à sa place dans 
 ### Déplacer
 
 1. **« Déplacer »**.
-2. Choisissez le **nouveau créneau** (la durée est conservée).
+2. Choisissez le **nouveau créneau**. Le rendez-vous prend ce créneau tel qu'il est proposé, avec sa durée (la page
+   le rappelle : « le rendez-vous prendra la durée du créneau choisi »). Pour garder la durée d'origine, glissez
+   plutôt la case dans l'agenda.
 3. **« Confirmer le déplacement »**. La famille est prévenue par e-mail, sauf si vous décochez **« Prévenir la famille
    par e-mail »** (prévenez-la alors vous-même ; l'historique du rendez-vous le note).
 
@@ -603,7 +672,9 @@ aurait perdu sa place pour rien). Attendez sa confirmation, ou choisissez un cr�
 ### Annuler
 
 1. **« Annuler le rendez-vous »**.
-2. Vérifiez, puis **« Confirmer l'annulation »**. Le créneau redevient libre et la famille est prévenue.
+2. Écrivez le **motif de l'annulation** (obligatoire, quelques mots suffisent) : il figure dans l'historique du
+   rendez-vous et dans l'e-mail envoyé à la famille.
+3. Vérifiez, puis **« Annuler ce rendez-vous »**. Le créneau redevient libre et la famille est prévenue.
 
 L'annulation est **définitive** : pour rétablir le rendez-vous, il faut en saisir un nouveau.
 
@@ -628,7 +699,15 @@ recommencez. Rien n'est perdu.
 Cliquez sur **« Nouveau rendez-vous »** (dans l'agenda ou la liste des réservations). Choisissez le professeur, le
 créneau et renseignez l'élève. Depuis l'agenda d'un professeur que vous gérez, la page s'ouvre déjà sur ce professeur
 et sur la semaine affichée (à partir d'aujourd'hui pour la semaine en cours). La famille reçoit la confirmation avec son lien personnel si une adresse e-mail est
-saisie.
+saisie. Le rendez-vous dure la durée du créneau choisi : si vos rendez-vous durent 15 minutes le mardi matin et
+une heure l'après-midi, la liste des créneaux le dit pour chaque créneau.
+
+**Dans l'agenda d'un collègue que vous consultez** (sans le gérer) : touchez un créneau libre, ou **« Nouveau
+rendez-vous »**. La page s'ouvre sur ce collègue, avec la phrase « Vous consultez l'agenda de … : vous pouvez y
+enregistrer un rendez-vous sur un créneau libre ». Vous choisissez seulement parmi ses **créneaux libres** : pas de
+rendez-vous « Déjà réservé » à remplacer, pas de créneau bloqué par un créneau personnel, pas de catégorie ni de
+couleur. Votre collègue est prévenu comme pour tout rendez-vous saisi par un agent. Pour déplacer, modifier ou annuler
+ce rendez-vous ensuite, adressez-vous à un agent qui gère cet agenda.
 
 Sur un **créneau prioritaire**, indiquez la réponse de la famille à la question (« Oui », « Non », ou « Non
 renseignée » si vous ne la connaissez pas). Les règles sont celles du site : avec « Non », un élève prioritaire peut
@@ -648,37 +727,124 @@ confirmer ne se modifie pas.
 
 ## 7. La liste « Réservations »
 
-Un tableau de tous les rendez-vous de votre périmètre. Filtres : **période** (« Du » / « Au »), **professeur**,
+Un tableau de tous les rendez-vous de vos agendas. Filtres : **période** (« Du » / « Au »), **professeur**,
 **statut**, **créneaux prioritaires** (réponse « Oui », « Non », ou rendez-vous « Non » encore remplaçables),
 **recherche d'un élève**, **tri par date** (cliquez sur l'en-tête « Date et horaire »). **« Toute la
 période »** supprime le filtre de dates. Pour retrouver un ancien rendez-vous, élargissez la période.
 
 ## 8. Vos disponibilités
 
-Menu **« Disponibilités »**. Choisissez votre planning, puis :
+Menu **« Disponibilités »** (ou, depuis l'agenda, **« Ajouter ou modifier »**). Si vous gérez plusieurs agendas,
+choisissez d'abord le professeur, puis **« Afficher ses disponibilités »**. En haut de la page, quatre boutons :
+**« Ajouter des horaires habituels »**, **« Ajouter des créneaux ponctuels »**, **« Ajouter des créneaux
+prioritaires »** et **« Fermer une période »**. Dessous, les parties de la page, dans cet ordre :
 
-- **Durée des rendez-vous** : modifiez-la (de 5 à 240 minutes) et **« Enregistrer la durée »**. Cette durée est aussi
-  celle des créneaux proposés. Elle ne change pas celle des rendez-vous déjà pris.
-- **Horaires de la semaine** : les plages qui se répètent chaque semaine. **« Ajouter un horaire »**, ou modifier /
-  supprimer une plage. Chaque plage est découpée en créneaux de la durée choisie, à partir de son heure de début.
-- **Ouvertures ponctuelles** : des créneaux en plus, un jour précis. **« Ajouter une ouverture »**, ou
-  **« Modifier »** / **« Supprimer »** une ouverture à venir.
-  - Cochez **« Proposer ces créneaux en priorité »** pour une **ouverture prioritaire**, puis complétez la phrase
-    « Ce créneau est proposé en priorité aux… » (par défaut : élèves qui préparent un examen). N'y écrivez jamais
-    une information de santé ou de handicap : les familles lisent ce texte et y répondent.
-  - **Remplacement** : choisissez jusqu'à combien d'heures avant chaque rendez-vous un élève prioritaire peut prendre
-    la place d'un élève qui a répondu « Non » (48 heures proposées par défaut), ou **« Pas de remplacement »**.
-  - Changer ce délai vaut aussi pour les rendez-vous « Non » déjà pris : leurs familles voient la nouvelle date sur
-    la page de leur lien personnel. Si la date limite est **repoussée**, elles reçoivent un e-mail ; avancée ou
-    supprimée, aucun e-mail. Il en va de même quand vous **ajoutez** (ou supprimez) une ouverture prioritaire sur
-    des horaires où des rendez-vous « Non » sont déjà pris, par exemple après avoir supprimé puis recréé une
-    ouverture : les familles qui peuvent de nouveau être remplacées, ou plus tard qu'annoncé, reçoivent un e-mail
-    avec la date limite. Le message affiché après l'enregistrement dit combien de familles sont prévenues.
-- **Fermetures** : absences, vacances, jours fériés. Aucun créneau n'est proposé pendant une fermeture.
-  **« Ajouter une fermeture »** : indiquez la période (cochez **« Journée entière »** au besoin) et un motif facultatif
-  (lu par les agents qui gèrent votre agenda ; vos collègues et les lecteurs ne voient que « Fermé »).
+- **Durée d'un rendez-vous** : la durée habituelle de vos rendez-vous, par exemple « 30 minutes · Changer ».
+  **« Changer »** ouvre le formulaire (de 5 à 240 minutes), puis **« Enregistrer »**. C'est la durée des créneaux
+  proposés quand vos horaires n'en disent pas d'autre. Elle ne change pas celle des rendez-vous déjà pris.
+- **Horaires habituels** : les créneaux qui reviennent chaque semaine, rangés par jour. **« Ajouter des horaires
+  habituels »**, ou **« Modifier »** / **« Supprimer »** sur une ligne. Chaque ligne dit la durée de ses rendez-vous
+  (« Rendez-vous de 15 minutes », ou « … (durée habituelle) »). Les heures sont découpées en créneaux de cette durée, à
+  partir de l'heure de début.
+- **Créneaux ponctuels** : des créneaux en plus, un jour précis. **« Ajouter des créneaux ponctuels »**, ou
+  **« Modifier »** / **« Supprimer »** ceux à venir.
+- **Créneaux prioritaires** : des créneaux ponctuels proposés d'abord à certains élèves (voir plus bas).
+- **Fermetures** : absences, vacances, jours fériés. **« Fermer une période »** pour en ajouter une,
+  **« Rouvrir »** pour la retirer (les rendez-vous déjà annulés ne sont pas rétablis).
+- **Aperçu** (replié) : les créneaux libres des 4 prochaines semaines, tels que les familles les voient, avec la durée
+  de chaque créneau.
 
-### Ajouter une fermeture quand des rendez-vous existent déjà
+**Des durées différentes selon les heures.** Dans le formulaire des horaires habituels comme dans celui des créneaux
+ponctuels ou prioritaires, la question **« Durée d'un rendez-vous »** propose **« Durée habituelle du professeur
+(30 minutes) »** ou **« Autre durée »**, avec le nombre de minutes. Exemple : des rendez-vous de 30 minutes en général,
+mais chaque mardi des créneaux de 15 minutes de 09:00 à 12:00, puis des créneaux d'une heure de 14:00 à 16:00 :
+
+1. réglez la durée habituelle à 30 minutes (partie « Durée d'un rendez-vous ») ;
+2. **« Ajouter des horaires habituels »** : mardi, de 09:00 à 12:00, « Autre durée » : 15 minutes, puis
+   **« Ajouter ces horaires »** ;
+3. de nouveau **« Ajouter des horaires habituels »** : mardi, de 14:00 à 16:00, « Autre durée » : 60 minutes, puis
+   **« Ajouter ces horaires »** ;
+4. vos autres jours gardent « Durée habituelle du professeur (30 minutes) ».
+
+Le mardi, les familles voient alors douze créneaux de 15 minutes le matin et deux créneaux d'une heure l'après-midi,
+avec la durée écrite sur chaque créneau. Un rendez-vous pris sur un créneau dure la durée de ce créneau.
+
+**On ne met pas deux durées sur les mêmes heures.** Si les heures que vous saisissez chevauchent, ce jour-là, des
+heures déjà ouvertes avec une autre durée, rien n'est enregistré : le formulaire revient avec la durée déjà en place,
+par exemple « Ce jour-là, les rendez-vous de 14:00 à 16:00 durent 1 heure. Nous proposons des rendez-vous d'une
+heure : vérifiez puis enregistrez. » Vérifiez, puis enregistrez ; ou choisissez d'autres heures. Deux périodes de
+durées différentes peuvent se toucher (09:00 – 12:00 en 15 minutes, puis 12:00 – 13:00 en 1 heure) : ce sont deux
+découpages, l'un après l'autre.
+
+Le formulaire ne propose pas de durée quand ces heures couvrent déjà plusieurs durées ce jour-là : choisissez des
+heures qui ne couvrent qu'une seule de ces durées, ou qui ne les chevauchent pas. Pour des créneaux répétés chaque
+semaine dont quelques dates seulement sont concernées, le message nomme ces dates : répétez ces créneaux sur moins de
+semaines, ou choisissez la durée déjà en place pour toutes les dates.
+
+Cette règle vaut pour les créneaux ponctuels et prioritaires. Vos horaires habituels, eux, ne se chevauchent jamais
+d'un horaire à l'autre le même jour : le formulaire demande d'autres heures. **Un cas demande seulement votre
+confirmation** : des horaires habituels ajoutés ou modifiés par-dessus des créneaux ponctuels ou prioritaires déjà
+enregistrés avec une autre durée. Les familles ne voient jamais deux créneaux qui se chevauchent : sur ces heures, ce
+sont les créneaux qui commencent les premiers qui sont proposés et, s'ils commencent à la même heure, ceux des
+horaires habituels, avec leur durée.
+
+**Avant d'enregistrer, le formulaire des horaires habituels vous prévient** si des créneaux libres déjà proposés aux
+familles changeraient de durée : des créneaux prioritaires d'une heure qui passeraient à 30 minutes, par exemple, ou
+vos propres horaires dont vous changez la durée. Rien n'est alors enregistré : le formulaire revient avec vos valeurs
+et la liste des dates et heures concernées, avec l'ancienne et la nouvelle durée, par exemple « mardi 8 décembre 2026,
+de 14:00 à 16:00 : rendez-vous de 30 minutes au lieu d'une heure. » (cinq dates au plus, puis « et 3 autres dates »).
+Les rendez-vous déjà pris gardent leur durée. Ensuite :
+
+- pour garder la durée de ces créneaux, corrigez les heures ou la durée, puis cliquez sur **« Enregistrer quand
+  même »** : si plus aucun créneau ne change de durée, vos horaires sont enregistrés aussitôt ;
+- sinon, cliquez directement sur **« Enregistrer quand même »** : vos horaires sont enregistrés tels que vous les avez
+  saisis.
+
+Si la liste a changé entre-temps (une famille a réservé, un collègue a ajouté des créneaux, ou d'autres dates sont
+concernées après votre correction), rien n'est enregistré : le formulaire montre la liste à jour, à relire avant de
+cliquer de nouveau. Envoyé deux fois, le formulaire n'ajoute jamais deux fois les mêmes horaires. Quand aucun créneau
+ne change de durée, vos horaires sont enregistrés dès le premier envoi.
+
+Une fois ces horaires enregistrés, les créneaux ponctuels ou prioritaires qu'ils chevauchent avec une autre durée
+restent signalés : un message le dit aussitôt, et la page Disponibilités aussi, en haut et sur la ligne des créneaux
+concernés, avec quoi faire : modifiez ces créneaux (même durée que vos horaires habituels, ou d'autres heures), ou
+modifiez vos horaires habituels de ce jour-là.
+
+**Heures sur le découpage des rendez-vous.** Un professeur ne peut pas être à deux endroits à la fois. Quand des
+créneaux ponctuels chevauchent ou touchent, ce jour-là, vos horaires habituels ou d'autres créneaux ponctuels de même
+durée, ils suivent leur découpage (par exemple toutes les 30 minutes à partir de 14:00). Si vos heures n'y tombent
+pas (14:15 – 15:15, par exemple), rien n'est enregistré : le formulaire revient avec des heures ajustées et une
+phrase comme « Les rendez-vous de ce jour-là sont découpés toutes les 30 minutes à partir de 14:00. Nous proposons
+14:30 – 15:00 : vérifiez puis enregistrez. » Vérifiez-les, puis enregistrez ; ou choisissez d'autres heures qui
+tombent sur ce découpage (14:00 – 15:30, par exemple). Les heures proposées restent dans celles que vous avez
+demandées ; seule exception, quand il n'y resterait pas un rendez-vous entier : un créneau complet du découpage. Des
+heures décalées ne sont jamais enregistrées. Des créneaux répétés chaque semaine sont vérifiés à chaque date ; si le
+découpage change d'une semaine à l'autre, répétez-les sur moins de semaines.
+
+Si vous changez ensuite vos horaires habituels ou la durée habituelle, un message signale les créneaux ponctuels à
+venir qui ne tombent plus sur le découpage, ou qui chevauchent des heures d'une autre durée, et la liste les marque
+avec ce qu'il faut faire : modifiez-les. En attendant, leurs créneaux suivent le découpage de la journée (aucun
+créneau ne se chevauche).
+
+**Créneaux prioritaires.** **« Ajouter des créneaux prioritaires »** ouvre le formulaire des créneaux ponctuels, case
+**« Créneaux prioritaires »** cochée. Complétez la phrase « Ce créneau est proposé en priorité aux… » (par défaut :
+élèves qui préparent un examen). N'y écrivez jamais une information de santé ou de handicap : les familles lisent ce
+texte et y répondent.
+
+- **Remplacement** : choisissez jusqu'à combien d'heures avant chaque rendez-vous un élève prioritaire peut prendre la
+  place d'un élève qui a répondu « Non » (48 heures proposées par défaut), ou **« Pas de remplacement »**.
+- Changer ce délai vaut aussi pour les rendez-vous « Non » déjà pris : leurs familles voient la nouvelle date sur la
+  page de leur lien personnel. Si la date limite est **repoussée**, elles reçoivent un e-mail ; avancée ou supprimée,
+  aucun e-mail. Il en va de même quand vous **ajoutez** (ou supprimez) des créneaux prioritaires sur des horaires où
+  des rendez-vous « Non » sont déjà pris, par exemple après les avoir supprimés puis recréés : les familles qui
+  peuvent de nouveau être remplacées, ou plus tard qu'annoncé, reçoivent un e-mail avec la date limite. Le message
+  affiché après l'enregistrement dit combien de familles sont prévenues.
+
+**Fermer une période.** Aucun créneau n'est proposé pendant une fermeture. Indiquez la période (cochez **« Journée
+entière »** au besoin) et un motif facultatif (lu par les agents qui gèrent votre agenda ; vos collègues et les
+lecteurs ne voient que « Fermé »).
+
+### Fermer une période quand des rendez-vous existent déjà
 
 1. Saisissez la période puis **« Vérifier les rendez-vous concernés »**. **Rien n'est encore enregistré.**
 2. Le site liste les rendez-vous confirmés qui tombent pendant la fermeture et vous propose :
@@ -687,15 +853,21 @@ Menu **« Disponibilités »**. Choisissez votre planning, puis :
    - **« Fermer ET annuler… »** : les rendez-vous sont annulés et **chaque famille reçoit un e-mail** avec un lien
      pour choisir un autre créneau (le motif figure dans l'e-mail ; sans motif : « Absence du professeur »). Cette
      annulation ne peut pas être défaite.
-3. Cliquez sur **« Enregistrer la fermeture »**.
 
-Le bas de la page montre les **créneaux libres des 4 prochaines semaines** : c'est ce que voient les familles.
+**Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
+annuler… » annule aussitôt les rendez-vous et prévient les familles par e-mail ; choisissez-le seulement quand vous
+êtes sûr. Pour revenir en arrière avant de choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien
+enregistrer »**. Si aucun rendez-vous n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
+
+L'**aperçu**, replié en bas de la page, montre les **créneaux libres des 4 prochaines semaines** : c'est ce que
+voient les familles.
 
 ## 9. Vos notifications par e-mail
 
 Menu **« Mes notifications »** (dans le menu de gauche, sur toutes les pages) : choisissez entre un e-mail **à chaque rendez-vous pris, déplacé
 ou annulé**, un **récapitulatif quotidien** (à l'heure de votre choix), ou les deux. Sans adresse de notification
-renseignée, aucun e-mail n'est envoyé. Si le réglage est « fait par l'administrateur », demandez-lui de le modifier.
+renseignée, aucun e-mail n'est envoyé. L'e-mail d'un rendez-vous annulé donne le motif de l'annulation, qu'elle vienne
+de la famille (le motif choisi dans sa liste) ou du conservatoire. Si le réglage est « fait par l'administrateur », demandez-lui de le modifier.
 
 Ces e-mails citent le nom de vos élèves : utilisez votre adresse de la collectivité. Si le conservatoire l'exige, la
 page n'accepte que les adresses de la collectivité (elle vous dit par quoi l'adresse doit se terminer) ; une ancienne
@@ -710,35 +882,17 @@ Un rendez-vous déplacé puis remis à son horaire vous vaut « Rendez-vous main
 recevez pas d'e-mail pour ce que vous faites vous-même. Quand une famille demande l'effacement de ses données, ses
 rendez-vous à venir sont annulés et vous en êtes prévenu, sans le nom de l'élève.
 
-### Vos rendez-vous dans Outlook
+### Et Outlook ?
 
-Si l'administrateur l'a activé, vos rendez-vous peuvent apparaître dans votre agenda Outlook. Rendevo envoie vers
-Outlook, jamais l'inverse : un rendez-vous se déplace et s'annule toujours dans Rendevo (la famille ne saurait rien
-d'un changement fait dans Outlook). Menu **« Mon compte » → « Lien avec Outlook »** ; la page **« Comment faire dans
-Outlook, pas à pas »** détaille chaque clic. Deux moyens, choisissez-en **un seul** (avec les deux, chaque rendez-vous
-apparaîtrait deux fois) :
-
-- **L'abonnement d'agenda (conseillé)**. Cliquez sur « Créer mon adresse d'abonnement », puis « Copier l'adresse ».
-  Dans Outlook : **Calendrier → Accueil → Ouvrir le calendrier (ou Ajouter un calendrier) → À partir d'Internet**,
-  collez l'adresse, **OK**, puis **Oui**. Le calendrier s'ajoute sous « Autres calendriers » ; Outlook le relit de
-  lui-même, environ toutes les heures (Envoi/réception → Envoyer/Recevoir tout pour voir tout de suite). Il suit tous
-  les changements, même ceux que vous faites vous-même ; un rendez-vous annulé disparaît. Case « Ajouter aussi mes
-  créneaux personnels » : leur titre, leur catégorie et leur horaire, jamais leur note. **Gardez l'adresse pour
-  vous** : toute personne qui la connaît voit vos rendez-vous. Donnée par erreur : « Changer d'adresse », puis
-  remplacez le calendrier dans Outlook. Pour arrêter : « Désactiver l'adresse ».
-- **Les invitations jointes aux e-mails**. Si vous recevez un e-mail à chaque événement (« Mes notifications »), une
-  invitation y est jointe : Outlook place le rendez-vous dans votre propre agenda (cliquez sur **Accepter**, puis
-  **Ne pas envoyer de réponse**), met à jour son horaire s'il est déplacé, et le retire s'il est annulé (**Supprimer
-  du calendrier**). Quand vous déplacez ou annulez vous-même un rendez-vous, vous recevez un e-mail court « Pour
-  votre agenda Outlook » qui ne contient que la mise à jour : acceptez-la de la même façon.
-
-Outlook affiche « Rendez-vous – instrument » et l'heure ; le prénom et le nom de l'élève seulement si l'administrateur
-l'a choisi. Jamais l'adresse e-mail ni le téléphone de la famille.
+Rendevo n'envoie pas vos rendez-vous vers Outlook : consultez-les dans l'agenda de l'espace agents (ordinateur,
+tablette ou téléphone), et dans les e-mails ci-dessus si vous les avez demandés. Si vous aviez ajouté votre agenda
+Rendevo dans Outlook, ce calendrier ne se met plus à jour : supprimez-le d'Outlook (clic droit sur le calendrier,
+« Supprimer le calendrier »).
 
 ## 10. Les rapports
 
 Menu **« Rapports »** : rendez-vous par période, professeur, instrument ; taux de présence ; annulations.
-Les chiffres sont limités à votre périmètre. **Aucun nom d'élève ni coordonnée** n'y figure.
+Les chiffres sont limités à vos agendas. **Aucun nom d'élève ni coordonnée** n'y figure.
 
 ## 11. Bonnes pratiques de sécurité
 

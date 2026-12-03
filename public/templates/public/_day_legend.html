@@ -1,9 +1,10 @@
 {% comment %}
-Sous la bande des jours, seulement si un jour de la semaine a un créneau prioritaire « Déjà réservé » : explique
-l'étoile de public/_day_label.html (texte visible ; les lecteurs d'écran ont déjà la phrase complète de chaque jour).
-Variable : week_has_replaceable.
+Sous la bande des jours, seulement si un jour de la semaine a un créneau prioritaire « Déjà réservé » : explique les
+deux chiffres de public/_day_label.html (texte visible ; les lecteurs d'écran ont déjà la phrase complète de chaque
+jour). Le public est celui que le conservatoire a réglé pour ces ouvertures (« élèves qui préparent un examen »).
+Variables : week_has_replaceable, week_audience (core.services.priority.audience_of).
 {% endcomment %}
 {% if week_has_replaceable %}
   {# Étoile dans le texte (alignée sur la première ligne, même sur trois lignes à 320 px), puis une phrase complète. #}
-  <p class="day-legend subtle small"><span class="day-replaceable">{% icon "star" %}</span> L'étoile sous un jour signale un créneau prioritaire déjà réservé, encore possible pour un élève prioritaire.</p>
+  <p class="day-legend subtle small">Sous chaque jour&nbsp;: le nombre de créneaux libres, puis, après l'étoile <span class="day-reserved">{% icon "star" %}</span>, le nombre de créneaux déjà réservés, accessibles aux {{ week_audience }}.</p>
 {% endif %}

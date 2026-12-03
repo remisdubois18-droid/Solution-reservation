@@ -114,7 +114,7 @@ def _rate_text(counts):
 
 def _scope_note(filters):
     if not filters.teacher_ids:
-        return ["Aucun professeur ne fait partie de votre périmètre\u00a0: aucun chiffre n'est disponible."]
+        return ["Aucun professeur ne fait partie de vos agendas\u00a0: aucun chiffre n'est disponible."]
     return []
 
 
@@ -381,8 +381,9 @@ STANDARD_REPORTS = [
         "Les créneaux proposés selon les horaires, et la part déjà réservée.",
         (
             COMMON_DEFINITION,
-            "Créneaux proposés = créneaux encore libres selon les horaires de chaque professeur (ouvertures "
-            "ponctuelles et fermetures comprises) + rendez-vous déjà pris. Il s'agit d'une approximation\u00a0: les "
+            "Créneaux proposés = créneaux encore libres selon les horaires de chaque professeur (créneaux "
+            "ponctuels, créneaux prioritaires et fermetures compris) + rendez-vous déjà pris. Il s'agit d'une "
+            "approximation\u00a0: les "
             "horaires utilisés sont ceux d'aujourd'hui, appliqués aussi aux semaines passées, et un rendez-vous "
             "saisi hors des horaires habituels compte comme un créneau proposé. "
             "Les semaines sont du lundi au dimanche.",

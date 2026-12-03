@@ -1,6 +1,6 @@
 --
-{{ site.organization_name }} · {{ site.service_name }}{% if site.contact_email or site.contact_phone %}
-Contact : {% if site.contact_email %}{{ site.contact_email }}{% endif %}{% if site.contact_email and site.contact_phone %} · {% endif %}{% if site.contact_phone %}{{ site.contact_phone }}{% endif %}{% endif %}
+{{ site.organization_name }} · {{ site.service_name }}{% if site.has_contact %}
+Contact : {% if site.contact_email %}{{ site.contact_email }}{% endif %}{% if site.contact_email and site.contact_phone_href %} · {% endif %}{% if site.contact_phone_href %}{{ site.contact_phone }}{% endif %}{% endif %}
 Ce message est envoyé automatiquement, merci de ne pas y répondre.
 Informations sur vos données personnelles : {{ site_url }}{% url 'privacy' %}{% if site.dpo_contact %}
 Délégué à la protection des données : {{ site.dpo_contact }}{% endif %}

@@ -35,6 +35,9 @@ jobs:
     timeout-minutes: 30
     container:
       image: debian:trixie
+      # Droits réseau du conteneur (lui seul) : scripts/tests/test_assistant.sh fait valider le pare-feu par
+      # « nft -c », qui en a besoin même pour une simple vérification.
+      options: --cap-add=NET_ADMIN
     services:
       # Même famille de PostgreSQL que Debian 13 (version 17).
       postgres:
@@ -97,6 +100,9 @@ jobs:
       - name: Signature des archives livrées (signature, archive modifiée, mauvaise clé, absence de signature)
         run: scripts/tests/test_signature.sh
 
+      - name: Ordre des versions pour upgrade.sh (version candidate avant la version finale)
+        run: scripts/tests/test_versions.sh
+
       # Fausses versions installées et faux systemctl : rien n'est installé, aucune base n'est utilisée (conteneur root).
       - name: Clé RESCO_TOTP_KEY dans resco.env (valeur vue par systemd, lignes en double ou mal formées)
         run: scripts/tests/test_cles_env.sh
@@ -120,6 +126,14 @@ jobs:
 
       - name: Copie chiffrée des clés et des sauvegardes hors du serveur (resco-copie-hors-serveur)
         run: scripts/tests/test_copie_hors_serveur.sh
+
+      # Faux apt-get, systemctl, curl et faux kits : rien n'est installé, aucune base n'est utilisée.
+      - name: Mise à jour du serveur, Debian et Rendevo (resco-mise-a-jour)
+        run: scripts/tests/test_mise_a_jour.sh
+
+      # Même faux serveur ; les kits contiennent le vrai outil de mise à jour.
+      - name: Mise à jour sans question (Rendevo-mise-a-jour-automatique-<version>.sh)
+        run: scripts/tests/test_mise_a_jour_automatique.sh
 
       # Bases jetables du service PostgreSQL (supprimées à la fin de chaque test) ; mot de passe du service.
       - name: Rétention des sauvegardes et restauration (bases jetables)
@@ -148,7 +162,7 @@ jobs:
       - name: Audit des dépendances d'exécution (failles connues)
         run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
 
-      - name: Archive de livraison (avec wheelhouse pour Debian 13) et kit d'installation (.zip)
+      - name: Archive de livraison (avec wheelhouse pour Debian 13), kits d'installation et de mise à jour (.zip)
         run: scripts/build_release.sh
 
       - name: Dépôt de l'archive (artefact téléchargeable)
@@ -159,6 +173,8 @@ jobs:
             dist/resco-*.tar.gz
             dist/SHA256SUMS
             dist/Rendevo-kit-installation-*.zip
+            dist/Rendevo-mise-a-jour-*.zip
+            dist/Rendevo-mise-a-jour-automatique-*.sh
           if-no-files-found: error
           retention-days: 30
 

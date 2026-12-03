@@ -3,7 +3,7 @@
 Gabarit commun des pages de la rubrique « Disponibilités ». Les vues fournissent `page_title` (titre unique de la
 page, repris dans le <h1>), `page_intro` (facultatif) et `nav_section` (voir views_availability.page).
 {% endcomment %}
-{% block title %}{% if has_errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Espace agents{% endblock %}
+{% block title %}{% if has_errors %}Erreur&nbsp;: {% elif duration_warning %}Attention&nbsp;: {% endif %}{{ page_title }} · Espace agents{% endblock %}
 {% block body_class %}availability-page{% endblock %}
 {% block extra_head %}
   <link rel="stylesheet" href="{% static 'administration/availability.css' %}">

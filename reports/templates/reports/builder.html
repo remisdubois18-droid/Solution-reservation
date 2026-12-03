@@ -3,7 +3,7 @@
 {% block page_title %}{% if saved %}{{ saved.name }}{% else %}Générateur de rapports{% endif %}{% endblock %}
 {% block page_intro %}
   {% if saved %}
-    <p>Rapport enregistré par {{ saved.owner.full_name }}{% if saved.shared %}, partagé avec les agents habilités{% endif %}. Les chiffres affichés sont ceux de <strong>votre</strong> périmètre, même si l'auteur voit plus de professeurs que vous.</p>
+    <p>Rapport enregistré par {{ saved.owner.full_name }}{% if saved.shared %}, partagé avec les agents autorisés{% endif %}. Les chiffres affichés sont ceux de <strong>vos</strong> agendas, même si l'auteur voit plus de professeurs que vous.</p>
   {% else %}
     <p>Composez votre propre rapport&nbsp;: choisissez un ou deux regroupements, une mesure et des filtres. L'aperçu s'affiche aussitôt et peut être exporté vers un tableur ou enregistré.</p>
   {% endif %}

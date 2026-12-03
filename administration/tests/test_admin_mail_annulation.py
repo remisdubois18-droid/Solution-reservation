@@ -55,7 +55,7 @@ class CancelConfirmationTests(AdminTestCase):
         self.assertRedirects(response, suite, fetch_redirect_response=False)
         mail.refresh_from_db()
         self.assertEqual(mail.status, Status.CANCELLED)
-        self.assertIn("Le message est annulé : il ne sera pas envoyé.", messages_of(response))
+        self.assertIn("L'envoi est annulé\u00a0: le message passe à l'état «\u00a0Annulé\u00a0».", messages_of(response))
 
     def test_adresse_de_retour_etrangere_ignoree(self):
         mail = make_mail(Status.PENDING)
@@ -67,7 +67,9 @@ class CancelConfirmationTests(AdminTestCase):
         mail = make_mail(Status.SENT)
         response = self.client.get(url("mail_cancel", pk=mail.pk))
         self.assertRedirects(response, url("mail_detail", pk=mail.pk), fetch_redirect_response=False)
-        self.assertIn("Ce message n'est plus en attente : il ne peut plus être annulé.", messages_of(response))
+        self.assertIn(
+            "Ce message n'est plus «\u00a0En attente\u00a0»\u00a0: il ne peut plus être annulé.", messages_of(response)
+        )
 
     def test_conseil_pour_une_famille_et_pour_un_agent(self):
         import datetime as dt
@@ -82,7 +84,7 @@ class CancelConfirmationTests(AdminTestCase):
         self.assertIn("« Envoyer un nouveau lien »", page)
         invitation = make_mail(Status.FAILED, kind="staff_invitation", to="agent@example.fr")
         page = text(self.client.get(url("mail_cancel", pk=invitation.pk)))
-        self.assertIn("renvoyez-le depuis « Actions sur ce compte »", page)
+        self.assertIn("renvoyez-le depuis «\u00a0Que faire pour ce compte\u00a0?\u00a0»", page)
 
     def test_lien_de_la_liste_encode(self):
         make_mail(Status.FAILED)

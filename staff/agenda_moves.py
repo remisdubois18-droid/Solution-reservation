@@ -42,6 +42,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from administration.forms_availability import clash_sentence, grid_sentence
 from administration.views_availability import opening_warnings
 from core import security, timeutils
 from core.francais import de
@@ -76,13 +77,20 @@ URL_KINDS = {
     "fermeture": categories.CLOSURE,
 }
 KIND_SLUGS = {kind: slug for slug, kind in URL_KINDS.items()}
-# Ce qu'on déplace ou duplique, dans les titres et les boutons.
+# Ce qu'on déplace ou duplique, dans les titres et les boutons (créneaux prioritaires : opening_noun).
 NOUNS = {
     categories.BOOKING: "le rendez-vous",
     categories.PERSONAL: "le créneau personnel",
-    categories.OPENING: "l'ouverture",
+    categories.OPENING: "les créneaux ponctuels",
     categories.CLOSURE: "la fermeture",
 }
+
+
+def noun_of(kind, item):
+    """« le rendez-vous », « les créneaux ponctuels », « les créneaux prioritaires »… (noms retenus de l'agenda)."""
+    if kind == categories.OPENING and item.priority:
+        return "les créneaux prioritaires"
+    return NOUNS[kind]
 HOUR = re.compile(r"([01][0-9]|2[0-3]):([0-5][0-9])")
 DIGITS = re.compile(r"[0-9]{1,9}")
 
@@ -152,7 +160,9 @@ def item_title(kind, item):
         return f"Rendez-vous {de(item.student_first_name or item.student_name)}"
     if kind == categories.PERSONAL:
         return f"Créneau personnel «{NBSP}{item.title}{NBSP}»"
-    return "Ouverture" if kind == categories.OPENING else "Fermeture"
+    if kind == categories.OPENING:
+        return "Créneaux prioritaires" if item.priority else "Créneaux ponctuels"
+    return "Fermeture"
 
 
 def _hour(value):
@@ -264,7 +274,7 @@ def render_page(request, context):
 
 
 def base_context(request, kind, item, form, *, copying, next_url):
-    noun = NOUNS[kind]
+    noun = noun_of(kind, item)
     return {
         "nav_section": "agenda",
         "kind": kind,
@@ -281,6 +291,56 @@ def base_context(request, kind, item, form, *, copying, next_url):
         "action_url": request.path,
         "single_teacher": len(form.fields["prof"].choices) == 2,
     }
+
+
+def opening_grid_error(form, item, *, copying):
+    """Ouverture déplacée, étirée ou dupliquée dont les heures ne tombent pas sur le découpage des rendez-vous du jour
+    d'arrivée (horaires habituels ou autre ouverture qu'elle chevauche ou touche, core.services.availability) : même
+    règle et même phrase que la page « Modifier une ouverture ». L'erreur est ajoutée au formulaire, les heures
+    proposées remplacent celles du formulaire (l'agent les relit et confirme) ; rien n'est enregistré. Vrai s'il y a
+    une erreur. Formulaire valide seulement (form.starts_at et form.ends_at connus)."""
+    teacher = Teacher.objects.filter(pk=form.teacher_id()).first()
+    if teacher is None:
+        return False
+    excluded = set() if copying else {item.pk}
+    # Les créneaux gardent leur durée d'un rendez-vous (la leur, sinon celle du professeur d'arrivée) : deux durées
+    # différentes ne vont jamais sur les mêmes heures (même règle que la page « Modifier »).
+    minutes = item.duration or teacher.default_duration
+    clash = availability.opening_duration_clash(
+        teacher, form.starts_at, form.ends_at, minutes=minutes, exclude_ids=excluded
+    )
+    if clash is not None:
+        if clash.proposed_minutes is None:
+            # Plusieurs durées déjà en place sur ces heures : changer la durée de ces créneaux ne suffirait pas.
+            advice = "choisissez d'autres heures, qui ne couvrent qu'une seule de ces durées."
+        else:
+            advice = "choisissez d'autres heures, ou changez d'abord leur durée avec «\u00a0Modifier\u00a0»."
+        form.add_error(
+            "debut",
+            f"{clash_sentence(clash)} Ces créneaux durent {availability.duration_text(minutes)}{NBSP}: {advice}",
+        )
+        return True
+    problem = availability.opening_misalignment(
+        teacher, form.starts_at, form.ends_at, exclude_ids=excluded, duration=minutes
+    )
+    if problem is None:
+        return False
+    message = grid_sentence(problem)
+    field = "debut"
+    if problem.proposed is None:
+        message += " Choisissez une heure de début et une heure de fin qui tombent sur ce découpage."
+    else:
+        message += f" Nous proposons {problem.proposed_label}{NBSP}: vérifiez puis confirmez."
+        start, end = (timeutils.to_local(moment) for moment in problem.proposed)
+        if start == timeutils.to_local(form.starts_at):
+            field = "fin"
+        data = form.data.copy()  # QueryDict.update ajouterait des valeurs : chaque champ est remplacé un à un.
+        data["jour"], data["debut"], data["fin"] = start.date().isoformat(), f"{start:%H:%M}", f"{end:%H:%M}"
+        if "jour_fin" in form.fields:
+            data["jour_fin"] = end.date().isoformat()
+        form.data = data
+    form.add_error(field, message)
+    return True
 
 
 def stale(item, now):
@@ -327,6 +387,8 @@ def agenda_move(request, kind_slug, pk):
                     item_id=item.pk,
                 )
                 return message_page(request, 403, "Action non autorisée", "Vous ne pouvez pas modifier cet agenda.")
+            if kind == categories.OPENING and opening_grid_error(form, item, copying=False):
+                return render_page(request, move_context(request, kind, item, form, next_url, now))
             handler = {
                 categories.BOOKING: _move_booking,
                 categories.PERSONAL: _move_personal,
@@ -345,6 +407,10 @@ def move_context(request, kind, item, form, next_url, now, conflict=None, person
     context.update(state="", slot_links=[], conflict=[], conflict_counts={}, kept=0, personal_error=personal_error)
     valid = form.is_bound and form.is_valid() and form.starts_at is not None
     if valid and form.teacher_id() not in permissions_of(request).managed:
+        valid = False
+    if valid and kind == categories.OPENING and opening_grid_error(form, item, copying=copying):
+        # Heures proposées dans les champs, erreur en tête : jamais d'envoi direct après un glisser-déposer.
+        context["error_list"] = form.error_list()
         valid = False
     if valid:
         target = next((t for t, label in form.fields["prof"].choices if t == str(form.teacher_id())), None)
@@ -537,7 +603,7 @@ def _move_exception(request, kind, item, form, next_url, now):
             after=openings.snapshot(saved),
             families_notified=outcome.notified,
         )
-        text = f"Ouverture déplacée : {period_text(saved.starts_at, saved.ends_at)}."
+        text = f"{item_title(kind, saved)} déplacés : {period_text(saved.starts_at, saved.ends_at)}."
         if saved.series is not None:
             text += " Les autres dates de la série ne changent pas."
     else:
@@ -619,6 +685,8 @@ def agenda_copy(request, kind_slug, pk):
                 return message_page(request, 403, "Action non autorisée", "Vous ne pouvez pas modifier cet agenda.")
             if kind == categories.PERSONAL:
                 return _copy_personal(request, kind, item, form, next_url, now)
+            if kind == categories.OPENING and opening_grid_error(form, item, copying=True):
+                return render_page(request, copy_context(request, kind, item, form, next_url, now))
             return _copy_exception(request, kind, item, form, next_url, now)
         return render_page(request, copy_context(request, kind, item, form, next_url, now))
     data, bound = form_data(request, item, kind, copying=True)
@@ -699,7 +767,7 @@ def _copy_exception(request, kind, item, form, next_url, now):
         security.log_event(
             "availability_open_added", request, user=request.user, teacher=copy.teacher_id, opening=copy.pk, **detail
         )
-        text = f"Ouverture dupliquée : {period_text(copy.starts_at, copy.ends_at)}."
+        text = f"{item_title(kind, copy)} dupliqués : {period_text(copy.starts_at, copy.ends_at)}."
     else:
         security.log_event(
             "availability_closure_created",
@@ -865,7 +933,7 @@ def _change_duration(request, booking, form, next_url, now):
     if changed.outside_hours:
         messages.warning(
             request,
-            "Le rendez-vous dépasse les heures d'ouverture habituelles du professeur ce jour-là. Vérifiez qu'il est "
+            "Le rendez-vous dépasse les horaires habituels du professeur ce jour-là. Vérifiez qu'il est "
             "disponible.",
         )
     return _back_to_agenda(next_url, changed)

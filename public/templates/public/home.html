@@ -6,18 +6,17 @@
 <div class="page">
   <div class="page-heading">
     <div>
-      <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
-      <h1>Réserver un accompagnement</h1>
-      <p>Choisissez votre professeur et un horaire, puis renseignez les informations de l'élève.</p>
+      <h1>Réserver un créneau</h1>
+      <p>Un rendez-vous ponctuel avec un professeur, sans compte à créer.</p>
     </div>
-    <div class="heading-aside">Un rendez-vous ponctuel,<br>sans compte famille à créer.</div>
   </div>
   {% include "public/_steps.html" %}
   <div class="reservation-layout">
     <section class="panel panel-padded" aria-labelledby="teacher-choice-title">
+      {% comment %}La seule consigne de la page pour choisir un professeur : la question ci-dessous.{% endcomment %}
       <h2 id="teacher-choice-title">Avec quel professeur souhaitez-vous réserver&nbsp;?</h2>
-      <p class="subtle">Choisissez un professeur pour consulter ses disponibilités. Aucune coordonnée n'est demandée à cette étape.</p>
       {% if teachers %}
+        <p class="subtle">Aucune coordonnée n'est demandée à cette étape.</p>
         <ul class="teacher-choice-grid" role="list">
           {% for teacher in teachers %}
             <li>
@@ -25,7 +24,7 @@
                 <span class="avatar avatar-teacher {{ teacher.pk|teacher_color_class }}" aria-hidden="true">{{ teacher.initials }}</span>
                 <span>
                   <strong>{{ teacher.display_name }}</strong>
-                  <span class="teacher-discipline">{{ teacher.discipline|default:"Accompagnement musical" }}</span>
+                  {% if teacher.discipline %}<span class="teacher-discipline">{{ teacher.discipline }}</span>{% endif %}
                   <span class="teacher-choice-link">Voir les disponibilités {% icon "right" %}</span>
                 </span>
               </a>
@@ -36,8 +35,7 @@
         <div class="empty-state">
           <div class="empty-icon" aria-hidden="true">{% icon "calendar" %}</div>
           <h3>Aucun professeur disponible</h3>
-          <p>Contactez le conservatoire pour organiser votre rendez-vous.</p>
-          {% include "public/_contact.html" %}
+          {% include "resco/_contact.html" with contact_lead="Pour organiser votre rendez-vous" %}
         </div>
       {% endif %}
     </section>

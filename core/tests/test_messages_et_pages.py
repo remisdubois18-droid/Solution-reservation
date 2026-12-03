@@ -113,7 +113,7 @@ class ExportCompletRefuseTests(TestCase):
         export = f'href="{reverse("reports:export_all")}"'
         home = self.client.get(reverse("reports:home"))
         self.assertNotContains(home, export)
-        self.assertContains(home, "il demande l'habilitation")
+        self.assertContains(home, "il demande le droit «&nbsp;Toutes les coordonnées&nbsp;»")
         self.admin.contacts_scope = StaffUser.ContactsScope.ALL
         self.admin.save()
         self.assertContains(self.client.get(reverse("reports:home")), export)

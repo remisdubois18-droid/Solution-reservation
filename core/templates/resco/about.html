@@ -5,17 +5,18 @@
   <div class="page-heading"><div><div class="eyebrow">{{ site.organization_name }}</div><h1>À propos de ce service</h1></div></div>
   <section class="panel panel-padded">
     <h2>Le logiciel</h2>
-    <p>Le service de réservation «&nbsp;{{ site.service_name }}&nbsp;» fonctionne avec le logiciel <strong class="text-nowrap">Rendevo</strong>, version&nbsp;{{ version }}.</p>
+    <p>Le service de réservation «&nbsp;{{ site.service_name }}&nbsp;» fonctionne avec le logiciel <strong class="text-nowrap">Rendevo</strong>.</p>
 
     <h2>Droits sur le logiciel</h2>
-    <p><span class="text-nowrap">Rendevo</span> est la propriété de son auteur{% if author_name %}, {{ author_name }}{% endif %}&nbsp;; la collectivité qui exploite ce service{% if licensee_name %}, {{ licensee_name }},{% endif %} dispose d'un droit d'utilisation gratuit.</p>
+    {% comment %}Mention de titularité gardée pour tous (LICENSE, articles 7.1 f et 19). Le droit d'utilisation gratuit n'est annoncé qu'une fois la collectivité bénéficiaire nommée (RESCO_LICENSEE_NAME, renseigné par la DSI après la signature de la Convention) : avant, la licence ne concède aucun droit (préambule et article 15.1). Le numéro de version est dans le pied de page de l'espace agents (resco/staff_base.html).{% endcomment %}
+    <p><span class="text-nowrap">Rendevo</span> est la propriété de son auteur{% if author_name %}, {{ author_name }}{% endif %}{% if licensee_name %}&nbsp;; la collectivité qui exploite ce service, {{ licensee_name }}, dispose d'un droit d'utilisation gratuit{% endif %}.</p>
 
     <h2>Composants tiers</h2>
     <p>Rendevo s'appuie sur des composants libres développés par d'autres auteurs. Ils restent soumis à leur propre licence, qui n'est pas celle de Rendevo.</p>
     <p><a href="{% url 'third_party' %}">Consulter la liste des composants tiers et de leurs licences</a></p>
 
     <h2>Contact</h2>
-    <p>Pour toute question sur ce service, contactez le conservatoire{% if site.contact_email %} par courriel à {{ site.contact_email }}{% endif %}{% if site.contact_phone %}{% if site.contact_email %} ou{% endif %} par téléphone au {{ site.contact_phone }}{% endif %}.</p>
+    {% include "resco/_contact.html" with contact_lead="Pour toute question sur ce service" %}
   </section>
 </div>
 {% endblock %}

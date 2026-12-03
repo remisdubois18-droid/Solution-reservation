@@ -1,12 +1,15 @@
 {% comment %}
-Contenu d'une case de jour. Le texte visible est masqué aux lecteurs d'écran
-(aria-hidden) et remplacé par une phrase complète : « mardi 20 octobre,
-3 créneaux libres ». Variable attendue : d.
-Le chiffre visible ne compte que les créneaux LIBRES (d.free). Un créneau prioritaire « Déjà réservé », possible
-seulement pour un élève prioritaire, n'y entre pas : une étoile le signale à côté du chiffre (expliquée sous la
-semaine par public/_day_legend.html), et la phrase lue par les lecteurs d'écran le compte à part.
+Contenu d'une case de jour. Le texte visible est masqué aux lecteurs d'écran (aria-hidden) et remplacé par une phrase
+complète, calculée avec les mêmes mots que les titres des groupes de créneaux (core.services.priority.day_counts_text) :
+« mardi 1 décembre, 2 créneaux libres, 1 créneau déjà réservé, accessible aux élèves qui préparent un examen ».
+Variable attendue : d.
+Premier chiffre : créneaux LIBRES (d.free), « – » s'il n'y en a aucun. Créneaux prioritaires « Déjà réservé »,
+possibles seulement pour un élève prioritaire (d.replaceable) : une étoile suivie de leur nombre, sur une seconde ligne
+(expliquée sous la semaine par public/_day_legend.html). Ainsi la case, la liste des horaires et la phrase lue
+comptent la même chose.
 {% endcomment %}
 <span class="day-name" aria-hidden="true">{{ d.short }}</span>
 <span class="day-number" aria-hidden="true">{{ d.number }}</span>
-<span class="day-count" aria-hidden="true">{% if d.free %}<span class="count-number">{{ d.free }}</span><span class="count-word"> créneau{{ d.free|pluralize:"x" }}</span>{% endif %}{% if d.replaceable %}<span class="day-replaceable">{% icon "star" %}</span>{% elif not d.free %}&ndash;{% endif %}</span>
-<span class="sr-only">{{ d.long }}{% if d.is_today %} (aujourd'hui){% endif %}, {% if d.free %}{{ d.free }} créneau{{ d.free|pluralize:"x" }} libre{{ d.free|pluralize }}{% else %}aucun créneau libre{% endif %}{% if d.replaceable %}, {{ d.replaceable }} créneau{{ d.replaceable|pluralize:"x" }} déjà réservé{{ d.replaceable|pluralize }} et encore possible{{ d.replaceable|pluralize }} pour un élève prioritaire{% endif %}</span>
+<span class="day-count" aria-hidden="true">{% if d.free %}<span class="count-number">{{ d.free }}</span><span class="count-word"> créneau{{ d.free|pluralize:"x" }}</span>{% else %}&ndash;{% endif %}</span>
+{% if d.replaceable %}<span class="day-reserved" aria-hidden="true">{% icon "star" %}<span class="reserved-number">{{ d.replaceable }}</span></span>{% endif %}
+<span class="sr-only">{{ d.long }}{% if d.is_today %} (aujourd'hui){% endif %}, {{ d.counts_text }}</span>

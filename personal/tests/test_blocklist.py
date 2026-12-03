@@ -46,7 +46,7 @@ class MoveBlockedTests(PersonalTestCase):
 
     def test_l_annulation_reste_possible(self):
         self.block()
-        response = self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference}, follow=True)
+        response = self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.booking.reference}, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.booking_now().status, "cancelled")
 

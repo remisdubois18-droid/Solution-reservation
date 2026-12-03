@@ -31,7 +31,7 @@ REQUEST_NUMBER_PATTERN = re.compile(r"^(?:[A-Z]{1,10}[-/_]?)?[0-9][0-9\-/_.]{0,2
 
 CODE_HELP = "Les 6 chiffres affichés par votre application d'authentification."
 REQUEST_NUMBER_HELP = (
-    "Le numéro du dossier de la demande, par exemple « DPO-2026-014 » (lettres facultatives, puis "
+    "Le numéro du dossier de la demande, par exemple « DEM-2026-014 » (lettres facultatives, puis "
     "chiffres et tirets). Il figure sur le reçu et dans le journal de sécurité : ni nom, ni adresse."
 )
 
@@ -103,7 +103,7 @@ class RequestFormMixin(forms.Form):
         # 10 chiffres ou plus : un téléphone ou un numéro de sécurité sociale, pas un numéro de dossier.
         if not REQUEST_NUMBER_PATTERN.fullmatch(value) or len(re.sub(r"\D", "", value)) >= 10:
             raise forms.ValidationError(
-                "Saisissez un numéro de dossier comme DPO-2026-014 : quelques lettres facultatives, puis des "
+                "Saisissez un numéro de dossier comme DEM-2026-014 : quelques lettres facultatives, puis des "
                 "chiffres et des tirets."
             )
         return value
@@ -132,7 +132,7 @@ class ErasureForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
         ),
     )
     remove_blocklist = forms.BooleanField(
-        label="Retirer aussi cette adresse de la liste de blocage",
+        label="Débloquer aussi cette adresse",
         required=False,
         help_text=(
             "Laissez décoché si l'adresse a été bloquée pour un abus (intérêt légitime à la garder, à apprécier "

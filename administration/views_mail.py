@@ -1,7 +1,15 @@
-"""Administration : file des e-mails (liste, détail, renvoi, annulation d'un envoi). Règles communes :
+"""Administration : page « E-mails » (liste, détail, renvoi, annulation d'un envoi). Règles communes :
 administration/views_admin.py.
+
+Choix du propriétaire (version 0.7.0-rc2, noms 25 et 31) : la page s'appelle « E-mails » (onglet et titre) et s'ouvre
+sur « À traiter » (e-mails en échec, e-mails en attente depuis plus de 15 minutes) ; les états s'écrivent « En
+attente », « Envoyé », « En échec », « Annulé » partout (MAIL_STATE_LABELS : les libellés du modèle, migration core
+0027). Une action principale par ligne et
+« Autres actions » (élément details, sans script). Masquage des adresses des familles, journal des consultations,
+renvoi et annulation : inchangés.
 """
 
+import datetime as dt
 import re
 
 from django.contrib import messages
@@ -30,8 +38,36 @@ from core.services import mail as mail_service
 from notifications import services as notification_services
 
 # ---------------------------------------------------------------------------
-# File des e-mails
+# E-mails
 # ---------------------------------------------------------------------------
+
+# Noms des états (nom 25) : un seul mot par état, dans les filtres, les badges, « À traiter » et les confirmations.
+MAIL_STATE_LABELS = dict(OutboundEmail.Status.choices)
+# Un e-mail en attente depuis plus longtemps que cela est « en retard » (« À traiter » de la page et de l'onglet).
+LATE_MINUTES = 15
+TODO_STATE = ""  # « À traiter » : la vue par défaut
+ALL_STATE = "tous"
+
+
+def mail_state_label(status):
+    return MAIL_STATE_LABELS.get(status, status)
+
+
+def failed_mails():
+    return OutboundEmail.objects.filter(status=OutboundEmail.Status.FAILED)
+
+
+def late_mails(now):
+    return OutboundEmail.objects.filter(
+        status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=LATE_MINUTES)
+    )
+
+
+def todo_filter(now):
+    """« À traiter » : en échec, ou en attente depuis plus de LATE_MINUTES (même règle que l'onglet « À traiter »)."""
+    return Q(status=OutboundEmail.Status.FAILED) | Q(
+        status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=LATE_MINUTES)
+    )
 
 MAIL_KIND_LABELS = {
     "family_confirmation": "Confirmation à la famille",
@@ -67,7 +103,7 @@ def mail_row(email, can_see_families, now=None):
     """Un message prêt à afficher.
 
     L'adresse d'une famille (et toute trace de cette adresse dans le message d'erreur du serveur de
-    messagerie) n'est montrée qu'à l'administrateur qui a l'habilitation «\u00a0toutes les coordonnées\u00a0».
+    messagerie) n'est montrée qu'à l'administrateur qui a le droit « Toutes les coordonnées ».
     `stale` : pour un message pas encore parti, la raison pour laquelle il ne partira plus (rendez-vous annulé ou
     passé, message plus récent, adresse corrigée…), ou "" s'il peut partir.
     """
@@ -80,17 +116,22 @@ def mail_row(email, can_see_families, now=None):
     stale = ""
     if email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED):
         stale = notification_services.skip_reason(email, now or timeutils.now()) or ""
+    unsent = email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
     return {
         "mail": email,
         "kind_label": mail_kind_label(email.kind),
+        "state_label": mail_state_label(email.status),
         "recipient": None if hidden else email.to_address,
         "error": error,
         "stale": stale,
+        "unsent": unsent,
+        # Renvoyer : un message pas encore parti et encore à jour (la vue mail_retry revérifie tout).
+        "can_retry": unsent and not stale,
     }
 
 
 def record_family_addresses(request, rows):
-    """Journal des consultations (core/access_log.py) : adresses de familles affichées dans la file des e-mails.
+    """Journal des consultations (core/access_log.py) : adresses de familles affichées dans la page « E-mails ».
 
     On garde le nombre de messages concernés et les références de leurs rendez-vous (une seule requête)."""
     staff_kinds = ("staff_", "teacher_")
@@ -107,35 +148,41 @@ def record_family_addresses(request, rows):
 @administrator_required
 @require_safe
 def mail_queue(request):
+    """Page « E-mails » : s'ouvre sur « À traiter » (en échec, ou en attente depuis plus de 15 minutes) ; les autres
+    filtres (« En attente », « Envoyés », « En échec », « Annulés », « Tous ») gardent leur adresse (?state=…)."""
     form = MailFilterForm(request.GET)
-    state = form.cleaned_data["state"] if form.is_valid() else ""
+    state = form.cleaned_data["state"] if form.is_valid() else TODO_STATE
+    now = timeutils.now()
     emails = OutboundEmail.objects.select_related("booking")
-    if state:
+    if state == TODO_STATE:
+        emails = emails.filter(todo_filter(now))
+    elif state != ALL_STATE:
         emails = emails.filter(status=state)
     page_obj, query = paginate(request, emails.order_by("-created_at", "-pk"))
     counts = dict(OutboundEmail.objects.order_by().values_list("status").annotate(total=Count("id")))
+    totals = {TODO_STATE: OutboundEmail.objects.filter(todo_filter(now)).count(), ALL_STATE: sum(counts.values())}
     can_see_families = request.user.contacts_scope == Scope.ALL
     tabs = [
-        {"value": value, "label": label, "count": sum(counts.values()) if not value else counts.get(value, 0)}
+        {"value": value, "label": label, "count": totals[value] if value in totals else counts.get(value, 0)}
         for value, label in MailFilterForm.STATES
     ]
-    now = timeutils.now()
     rows = [mail_row(email, can_see_families, now) for email in page_obj]
     record_family_addresses(request, rows)
     return page(
         request,
         "administration/admin_mail.html",
         "mail",
-        "File des e-mails",
-        "Tous les e-mails (confirmations, rappels, invitations) passent par cette file\u00a0: une panne de messagerie "
-        "retarde l'envoi sans rien perdre.",
+        "E-mails",
         rows=rows,
         page_obj=page_obj,
         query=query,
         tabs=tabs,
         state=state,
+        state_label=dict(MailFilterForm.STATES).get(state, ""),
+        todo=state == TODO_STATE,
+        here=request.get_full_path(),
         can_see_families=can_see_families,
-        requeuable_count=OutboundEmail.objects.filter(requeuable(timeutils.now())).count(),
+        requeuable_count=OutboundEmail.objects.filter(requeuable(now)).count(),
     )
 
 
@@ -151,7 +198,7 @@ def mail_detail(request, pk):
         request,
         "administration/admin_mail_detail.html",
         "mail",
-        "Détail d'un e-mail",
+        f"E-mail\u00a0: {row['kind_label']}",
         row=row,
         can_see_families=can_see_families,
         booking_state=booking_state(email.booking, now),
@@ -207,7 +254,7 @@ def stale_hint(email, now):
 
 
 def requeuable(now):
-    """Messages qu'un administrateur peut faire repartir tout de suite : en échec définitif, ou en attente d'un
+    """Messages qu'un administrateur peut faire repartir tout de suite : en échec, ou en attente d'un
     nouvel essai programmé plus tard. Un message en attente dont l'envoi est dû (ou EN COURS : _claim_batch le
     réserve pour CLAIM_DELAY) part déjà au prochain passage ; le remettre à zéro risquerait un double envoi."""
     return (
@@ -250,11 +297,13 @@ def mail_retry(request, pk):
         )
     elif requeue(OutboundEmail.objects.filter(pk=pk), now):
         log(request, "admin_mail_requeued", mail=pk, mail_kind=email.kind)
-        messages.success(request, "Le message est remis dans la file\u00a0: il sera envoyé dans la minute qui suit.")
+        messages.success(
+            request, "Le message est renvoyé\u00a0: il est «\u00a0En attente\u00a0» et part dans la minute qui suit."
+        )
     elif email.status == OutboundEmail.Status.PENDING:
         messages.info(request, "Ce message part déjà dans la minute qui suit\u00a0: rien à faire.")
     else:
-        messages.error(request, "Seul un message en attente ou en échec peut être renvoyé.")
+        messages.error(request, "Seul un message «\u00a0En attente\u00a0» ou «\u00a0En échec\u00a0» peut être renvoyé.")
     return redirect(return_url(request, reverse("administration:mail_detail", kwargs={"pk": pk})))
 
 
@@ -268,7 +317,9 @@ def mail_retry_all(request):
         log(request, "admin_mail_requeued_all", count=count)
         if count:
             messages.success(
-                request, f"E-mails remis dans la file\u00a0: {count}. Ils partent dans la minute qui suit."
+                request,
+                f"E-mails renvoyés\u00a0: {count}. Ils sont «\u00a0En attente\u00a0» et partent dans la minute qui "
+                "suit.",
             )
         else:
             messages.info(request, "Aucun e-mail à renvoyer.")
@@ -276,12 +327,12 @@ def mail_retry_all(request):
     count = OutboundEmail.objects.filter(requeuable(now)).count()
     return confirmation_page(
         request,
-        f"Renvoyer les e-mails en attente et en échec ({count})\u00a0?",
+        f"{RETRY_ALL} ({count})\u00a0?",
         # Audit ux-agents#9 : plus de commande du serveur à l'écran (l'administrateur ne peut pas la lancer). Pour la
         # DSI, l'essai se fait avec « sudo resco-manage sendtestemail <adresse> ».
         "Ils partiront dans la minute qui suit, si l'envoi des e-mails fonctionne. Si des e-mails sont en échec "
         "depuis plusieurs heures, demandez d'abord à la DSI de vérifier que l'envoi fonctionne de nouveau.",
-        "Tout renvoyer",
+        RETRY_ALL,
         reverse("administration:mail"),
         points=[
             "Les messages devenus inutiles ou faux ne partiront pas\u00a0: rappel, confirmation, déplacement ou "
@@ -289,12 +340,16 @@ def mail_retry_all(request):
             "«\u00a0déplacé\u00a0» à un professeur pour un rendez-vous passé, annulé ou repris par un collègue, "
             "message remplacé par un plus récent sur le même rendez-vous, message pour une adresse de famille "
             "corrigée depuis, demande de confirmation périmée, message à un professeur dont le compte Professeur "
-            "est désactivé, dont l'adresse n'est pas dans les domaines autorisés des paramètres ou a changé depuis. "
-            "Ils sont annulés automatiquement.",
-            "Les autres partiront même s'ils sont anciens (par exemple un lien de mot de passe expiré)\u00a0: annulez "
-            "d'abord ceux qui ne servent plus, depuis la liste.",
+            "est désactivé, dont l'adresse n'est pas dans les domaines autorisés ou a changé depuis. "
+            "Ils passent à l'état «\u00a0Annulé\u00a0».",
+            "Les autres partiront même s'ils sont anciens (par exemple un lien expiré pour réinitialiser un mot de "
+            "passe)\u00a0: annulez d'abord ceux qui ne servent plus, depuis la liste.",
         ],
+        section="mail",
     )
+
+
+RETRY_ALL = "Renvoyer les e-mails en attente et en échec"
 
 
 def cancel_hint(email):
@@ -307,7 +362,7 @@ def cancel_hint(email):
     if email.kind in ("staff_invitation", "staff_ldap_welcome", "staff_oidc_welcome", "staff_mfa_activation"):
         return (
             "Si la personne a besoin plus tard de ce lien, ouvrez son compte dans «\u00a0Comptes\u00a0» et "
-            "renvoyez-le depuis «\u00a0Actions sur ce compte\u00a0»."
+            "renvoyez-le depuis «\u00a0Que faire pour ce compte\u00a0?\u00a0»."
         )
     if email.kind == "staff_password_reset":
         return "La personne pourra demander un nouveau lien avec «\u00a0Mot de passe oublié\u00a0»."
@@ -329,13 +384,15 @@ def mail_cancel(request, pk):
         updated = mail_service.cancel_unsent(OutboundEmail.objects.filter(pk=pk))
         if updated:
             log(request, "admin_mail_cancelled", mail=pk, mail_kind=email.kind)
-            messages.success(request, "Le message est annulé\u00a0: il ne sera pas envoyé.")
+            messages.success(request, "L'envoi est annulé\u00a0: le message passe à l'état «\u00a0Annulé\u00a0».")
         else:
-            messages.error(request, "Seul un message en attente ou en échec peut être annulé.")
+            messages.error(
+                request, "Seul un message «\u00a0En attente\u00a0» ou «\u00a0En échec\u00a0» peut être annulé."
+            )
         return redirect(return_url(request, detail_url))
     back = return_url(request, detail_url, source=request.GET.get("suite", ""))
     if email.status not in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED):
-        messages.info(request, "Ce message n'est plus en attente\u00a0: il ne peut plus être annulé.")
+        messages.info(request, "Ce message n'est plus «\u00a0En attente\u00a0»\u00a0: il ne peut plus être annulé.")
         return redirect(detail_url)
     hint = cancel_hint(email)
     return confirmation_page(
@@ -353,4 +410,5 @@ def mail_cancel(request, pk):
         danger=True,
         cancel_label="Garder le message",
         next_url=back,
+        section="mail",
     )

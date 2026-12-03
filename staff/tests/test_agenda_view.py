@@ -225,7 +225,12 @@ class AgendaContentTests(StaffTestCase):
         self.assertContains(response, "3 rendez-vous affichés")
         self.assertContains(response, "is-cancelled")
         self.assertContains(response, 'class="event-status">Annulé<')
-        self.assertContains(response, 'id="id_annules" name="annules" value="1" checked')
+        # Audit du 27 novembre 2026 : le choix passe par un lien des autres actions (plus de case dans la barre) ; le
+        # formulaire des filtres le garde.
+        self.assertContains(response, "Les annulations sont affichées.")
+        self.assertContains(response, "Masquer les annulations</a>")
+        self.assertContains(response, '<input type="hidden" name="annules" value="1">')
+        self.assertNotIn("annules=", response.context["cancelled_toggle_url"])
 
     def test_annules_0_ne_coche_pas_la_case(self):
         self.booking(self.alice, far(2, 10), status=Booking.Status.CANCELLED, student_last_name="Annulée")
@@ -393,8 +398,9 @@ class AgendaDroitsTests(StaffTestCase):
     def test_bouton_nouveau_rendez_vous_selon_les_droits(self):
         self.assertContains(self.agenda(self.manager), "Nouveau rendez-vous")
         self.assertContains(self.agenda(self.prof_alice), "Nouveau rendez-vous")
-        self.assertNotContains(self.agenda(self.reader), "Nouveau rendez-vous")
-        self.assertNotContains(self.agenda(self.reader_contacts), "Nouveau rendez-vous")
+        # Version 0.7.0-rc3 : tout compte qui consulte un agenda peut y saisir un rendez-vous sur un créneau libre.
+        self.assertContains(self.agenda(self.reader), "Nouveau rendez-vous")
+        self.assertContains(self.agenda(self.reader_contacts), "Nouveau rendez-vous")
 
 
 class AgendaPerformanceTests(StaffTestCase):

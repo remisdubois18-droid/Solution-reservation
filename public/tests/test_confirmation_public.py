@@ -69,7 +69,7 @@ class CheckEmailPageTests(ConfirmationPublicMixin, PublicTestCase):
         _, response = self.book()
         page = parse(self.check_page(response))
         self.assertEqual([level for level, _ in page.headings][:1], [1])
-        self.assertEqual(page.headings[0][1], "Vérifiez votre boîte e-mail")
+        self.assertEqual(page.headings[0][1], "Votre réservation reste à confirmer")
         self.assertEqual(page.style_tags, 0)
         self.assertEqual(page.inline_handlers, [])
         self.assertFalse([src for src, has_content in page.scripts if has_content])
@@ -118,7 +118,7 @@ class ResendTests(ConfirmationPublicMixin, PublicTestCase):
             answer = self.resend(page)
             shown = self.client.get(answer["Location"])
         self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["ok"])
-        self.assertShows(shown, "Un nouvel e-mail vous a été envoyé")
+        self.assertShows(shown, "Un nouvel e-mail va vous être envoyé")
         self.assertIn('role="status"', shown.content.decode())
         self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST, status=OutboundEmail.Status.PENDING).count(), 1)
         self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST).count(), 2)
@@ -337,7 +337,7 @@ class PageWindowMixin(ConfirmationPublicMixin):
         with self.at(11):
             answer = self.resend(page)
             self.assertEqual(parse_qs(urlsplit(answer["Location"]).query)["renvoi"], ["ok"])
-            self.assertShows(self.client.get(answer["Location"]), "Un nouvel e-mail vous a été envoyé")
+            self.assertShows(self.client.get(answer["Location"]), "Un nouvel e-mail va vous être envoyé")
         self.assertEqual(OutboundEmail.objects.filter(kind=REQUEST).count(), 2)
 
     def test_delai_long_page_toujours_consultable(self):

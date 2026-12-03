@@ -111,7 +111,7 @@ class TeacherRecipientAtSendTimeTests(TestCase):
         self.assertContains(detail, url("teacher_edit", pk=self.teacher.pk))  # issue : corriger l'adresse sur la fiche
         # « Tout renvoyer » : rien ne part vers la messagerie personnelle.
         confirm = self.client.get(url("mail_retry_all"))
-        self.assertContains(confirm, "pas dans les domaines autorisés des paramètres ou a changé depuis")
+        self.assertContains(confirm, "pas dans les domaines autorisés ou a changé depuis")
         self.client.post(url("mail_retry_all"))
         send(timeutils.now() + dt.timedelta(minutes=1))
         self.assertEqual(subjects_to(PERSONAL), [])
@@ -219,6 +219,64 @@ class TeacherRecipientAtSendTimeTests(TestCase):
         set_domains("montlucon.fr")
         self.assertIsNone(mail_service.teacher_recipient(email))
         self.assertIsNone(notif.skip_reason(email, timeutils.now()))
+
+
+class DomainesRemplisApresCoupTests(TestCase):
+    """Domaines autorisés remplis APRÈS l'enregistrement des adresses (audit du 27 novembre 2026, point 4).
+
+    La règle s'applique au moment de l'envoi et à chaque nouvelle mise en file, adresses déjà enregistrées comprises ;
+    aucune adresse n'est modifiée ; ce qui ne part pas se voit (file des e-mails, Paramètres, tableau de bord).
+    """
+
+    def setUp(self):
+        self.teacher = make_teacher(
+            "Alice Martin", notification_email=PERSONAL, notify_each_event=True, windows=((1, "09:00", "18:00"),)
+        )
+        self.admin = make_user(Role.ADMIN, contacts="all")
+        self.start = next_weekday(1, 14, weeks_ahead=2)
+
+    def test_adresse_enregistree_avant_le_reglage(self):
+        svc.create_booking(teacher_id=self.teacher.pk, starts_at=self.start, student=student())
+        queued = OutboundEmail.objects.get(kind="teacher_event")
+        self.assertEqual((queued.status, queued.to_address), (Status.PENDING, PERSONAL))
+        set_domains("montlucon.fr")
+        # À l'envoi : le message déjà en file ne part pas, et la raison reste lisible dans la file des e-mails.
+        send(timeutils.now() + dt.timedelta(minutes=1))
+        self.assertEqual(subjects_to(PERSONAL), [])
+        queued.refresh_from_db()
+        self.assertEqual(queued.status, Status.CANCELLED)
+        self.assertIn("hors des domaines autorisés (@montlucon.fr)", queued.last_error)
+        # Nouvel événement : rien n'est mis en file pour cette adresse ; la famille, elle, est prévenue.
+        svc.create_booking(
+            teacher_id=self.teacher.pk, starts_at=self.start + dt.timedelta(hours=1), student=student("b@example.invalid")
+        )
+        self.assertEqual(OutboundEmail.objects.filter(kind="teacher_event").count(), 1)
+        self.assertTrue(OutboundEmail.objects.filter(to_address="b@example.invalid").exists())
+        # Aucune adresse modifiée en silence.
+        self.teacher.refresh_from_db()
+        self.assertEqual(self.teacher.notification_email, PERSONAL)
+        # L'administrateur le voit : Paramètres (liste des professeurs concernés) et tableau de bord.
+        login(self.client, self.admin)
+        settings_page = self.client.get(url("data_settings", subject="informations")).content.decode()
+        self.assertIn("aucun e-mail ne leur est envoyé", settings_page)
+        self.assertIn(url("teacher_edit", pk=self.teacher.pk), settings_page)
+        home = self.client.get(url("home")).content.decode()
+        self.assertIn("1 adresse de notification hors des domaines autorisés", home)
+        # Page « E-mails » (filtre « Tous » : un message annulé n'est plus « À traiter ») : il est « Annulé », avec sa
+        # raison.
+        self.assertContains(
+            self.client.get(url("mail"), {"state": "tous"}), "hors des domaines autorisés (@montlucon.fr) : message non envoyé"
+        )
+
+    def test_liste_vide_aucune_restriction_dite_clairement(self):
+        login(self.client, self.admin)
+        settings_page = self.client.get(url("data_settings", subject="informations")).content.decode()
+        self.assertIn('id="domaines-non-restreints"', settings_page)
+        self.assertIn("Aucun domaine indiqué&nbsp;: aucune restriction.", settings_page)
+        self.assertIn("La règle est vérifiée à chaque envoi, y compris pour les adresses déjà enregistrées", settings_page)
+        self.assertNotIn("hors des domaines autorisés", self.client.get(url("home")).content.decode())
+        set_domains("montlucon.fr")
+        self.assertNotIn('id="domaines-non-restreints"', self.client.get(url("data_settings", subject="informations")).content.decode())
 
 
 class DualRoleAuthorTests(TestCase):

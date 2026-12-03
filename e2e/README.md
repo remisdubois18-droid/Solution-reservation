@@ -2,10 +2,21 @@
 
 Ce script pilote l'application dans Chromium comme le ferait une famille ou un agent :
 réservation complète, lien personnel (consulter, déplacer, annuler), connexion avec double
-authentification, agenda, administration, rapports, affichage sur téléphone (390 px), et
-audit d'accessibilité **axe-core** (WCAG 2.2 AA) de chaque page. Il échoue au moindre
-problème : erreur JavaScript, violation de la politique de sécurité du contenu (CSP),
-requête en échec, défilement horizontal sur téléphone, violation d'accessibilité.
+authentification, agenda (menu « Ajouter ou modifier »), administration (onglets « À traiter » et
+« Que voulez-vous faire ? », Réglages par sujet, Données et sécurité, « Changer l'ordre », « Pour quel
+professeur ? »), rapports, affichage sur téléphone (390 px), et audit d'accessibilité **axe-core**
+(WCAG 2.2 AA) de chaque page. Il vérifie aussi qu'aucun ancien nom (« planning », « habilitation »,
+« Paramètres du site », « Liste de blocage »…) ne s'affiche sur les pages de l'administration. Dans
+l'administration, il vérifie aussi, en 800 × 1280, 1280 × 800 et 390 × 844 au doigt, qu'aucun champ qui reçoit le
+focus au clavier ne se cache sous la barre « Enregistrer » des Réglages, que les liens de « Que voulez-vous faire ? »
+font 44 px de haut, que « Autre durée [__] minutes » tient sur une ligne et que le formulaire des horaires habituels
+prévient avant d'enregistrer des créneaux qui changeraient de durée (avertissement qui reçoit le focus, bouton
+« Enregistrer quand même » de 44 px, rien d'enregistré au premier envoi) ; à 1280 px, qu'après « Retirer de la
+réservation » ou « Retirer du formulaire » le message est à l'écran avec le focus, que les menus « Autres actions »
+se referment par Échap ou par un clic à côté, et que les liens des fiches sont soulignés ; et qu'aucune page de
+l'espace agents ne défile de côté à 820 et 900 px. Il échoue au moindre problème : erreur JavaScript, violation de la
+politique de sécurité du contenu (CSP), requête en échec, défilement horizontal sur téléphone, violation
+d'accessibilité.
 
 Ce que les tests Django (`manage.py test`) ne peuvent pas voir : le comportement réel du
 navigateur (en-tête `Origin` des formulaires, exécution de la preuve anti-robot, CSP,
@@ -120,6 +131,39 @@ l'hôte ; une ancre (`#creneaux`) est respectée ; la première page ne fait rie
 node integre.cjs
 ```
 
+## Bande des jours : couleurs réellement rendues, sans serveur
+
+`calendrier.cjs` mesure dans Chromium (`getComputedStyle`, fond effectivement peint sous chaque texte) chaque état
+d'un jour de la bande des jours : normal, survolé, choisi, choisi et survolé, focus clavier (Tab), focus et survol,
+après un appui au doigt, sans créneau ; à 1280 × 900 (souris), 390 × 844 (téléphone tactile), 800 × 1280 et
+1280 × 800 (tablette tactile). Il échoue si un texte du jour passe sous 4,5:1, si la bordure d'un jour proposé ou le
+contour de focus passe sous 3:1, si le jour choisi n'a pas d'autre repère que sa couleur, ou si la page défile de
+côté. Le test Django `public/tests/test_calendrier_couleurs_js.py` rend les vraies pages (réservation, version
+intégrable, déplacement du lien personnel) et le lance quand Node, Playwright et Chromium sont installés. Contre un
+serveur de démonstration :
+
+```bash
+E2E_BASE=http://127.0.0.1:8801 CAL_PAGES='/professeur/1/?semaine=2026-11-30&jour=2026-12-01' node calendrier.cjs
+```
+
+## Agenda des agents sur une tablette, sans serveur
+
+`agenda-tablette.cjs` vérifie dans Chromium l'agenda des agents en 1280 × 800, 800 × 1280 et 820 × 1180 au doigt, en
+1280 × 900 et 900 × 800 à la souris et au clavier, et en 390 × 844 : barre de l'agenda sur deux lignes, rendez-vous de
+15 minutes lisible (nom de l'élève entier dans sa case, créneaux libres de 44 px), boutons à menu « Ajouter ou modifier »
+(présent pour qui gère l'agenda, groupes « Ajouter » et « Modifier », dans l'écran) et « Plus d'actions » (réduit à
+Imprimer la liste, les annulations, Actualiser, Personnaliser mon agenda), au clavier, au doigt et sans script ; ouvrir
+l'un referme l'autre ; grille à l'écran dès l'arrivée, jours cachés nommés, fenêtre de rappels repliable qui ne couvre ni
+la barre ni la liste « Plus d'actions », ordre des rappels, axe-core, CSP. Il n'a pas de mode « contre un serveur » :
+le test Django `staff/tests/test_agenda_tablette_js.py` rend les pages de l'agenda (heure figée, gestionnaire,
+professeur limité, lecteur, professeur qui reçoit en créneaux de 15 minutes) et les réponses de la liste des rappels
+dans un dossier, puis lance
+`node agenda-tablette.cjs <dossier>`, quand Node, Playwright, axe-core et Chromium sont installés.
+
+```bash
+RESCO_ENV=test RESCO_DB_NAME=resco_test ../.venv/bin/python ../manage.py test staff.tests.test_agenda_tablette_js --parallel 1
+```
+
 ## Rappels des agents : cloche et fenêtre de rappel (version 0.6.2)
 
 `rappels.cjs` vérifie dans Chromium, contre le site de démonstration (comptes de `seed_demo`), la cloche et la fenêtre
@@ -128,6 +172,11 @@ puis vérifie que la fenêtre s'ouvre seule sans prendre le focus, le titre de l
 Alt + Maj + R, « Rappeler dans » et « Ignorer » enregistrés sur le serveur (rien ne revient sur un second poste),
 « Ouvrir », le son, l'affichage à 390 px, la page « Mes rappels » sans JavaScript, et l'audit axe-core. Compter un peu
 plus de deux minutes (attente du second rappel et d'un nouveau code de double authentification).
+
+Il peut tourner sur la même base, juste après `run.cjs` : le rendez-vous de son rappel commence 15 minutes après le
+lancement ; si un autre rendez-vous d'Alice occupe déjà ces heures (celui que `run.cjs` vient de réserver, par
+exemple), il l'annule d'abord, sans e-mail à la famille, et le dit au début du compte rendu (« Préparation :
+rendez-vous d'Alice annulés… »).
 
 ```bash
 E2E_BASE=http://127.0.0.1:8801 E2E_DB=resco_e2e node rappels.cjs   # E2E_CHROMIUM=/usr/bin/chromium : navigateur déjà installé

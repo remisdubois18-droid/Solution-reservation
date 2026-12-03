@@ -208,7 +208,7 @@ RECEIPT_LABELS = [
     ("events", "Lignes d'historique expurgées"),
     ("links", "Liens personnels supprimés"),
     ("family_emails", "E-mails liés supprimés de la file"),
-    ("blocked_entries", "Entrées retirées de la liste de blocage"),
+    ("blocked_entries", "Adresses débloquées"),
     ("bulk_criteria", "Annulations en masse dont l'adresse a été effacée"),
     # Droit d'accès
     ("extract_bookings", "Rendez-vous figurant dans l'extrait"),

@@ -50,26 +50,47 @@ class CreatePageTests(CreateTestCase):
         self.assertIsNone(response.context["picker"])
         self.assertContains(response, "Choisissez un professeur")
 
-    def test_professeur_ne_voit_que_son_propre_agenda(self):
+    def test_professeur_arrive_sur_son_agenda_et_peut_choisir_un_agenda_consulte(self):
+        """Version 0.7.0-rc3 : tout agenda consulté propose la saisie ; le professeur arrive sur le sien."""
         response = self.get(self.prof_bruno)
-        self.assertEqual([t.pk for t in response.context["teachers"]], [self.bruno.pk])
+        self.assertEqual({t.pk for t in response.context["teachers"]}, {self.alice.pk, self.bruno.pk, self.carla.pk})
         self.assertEqual(response.context["target"], self.bruno)
         self.assertIsNotNone(response.context["picker"])
-        # Pas de liste des professeurs (les listes « Catégorie » et « Me prévenir » existent depuis la 0.6.0).
-        self.assertNotRegex(self.html(response), r'<select[^>]*name="prof"')
+        self.assertFalse(response.context["read_only_teacher"])
+        self.assertRegex(self.html(response), r'<select[^>]*name="prof"')
 
     def test_professeur_avec_gestion_supplementaire(self):
+        """Deux agendas gérés : aucun n'est choisi d'avance."""
         response = self.get(self.prof_carla)
-        self.assertEqual({t.pk for t in response.context["teachers"]}, {self.alice.pk, self.carla.pk})
+        self.assertEqual({t.pk for t in response.context["teachers"]}, {self.alice.pk, self.bruno.pk, self.carla.pk})
+        self.assertIsNone(response.context["target"])
 
     def test_gestionnaire_a_perimetre_restreint(self):
         response = self.get(self.manager_alice)
         self.assertEqual([t.pk for t in response.context["teachers"]], [self.alice.pk])
 
-    def test_lecteurs_refuses(self):
-        for user in (self.reader, self.reader_contacts, self.reader_alice):
+    def test_lecteurs_saisissent_dans_les_agendas_consultes(self):
+        for user in (self.reader, self.reader_contacts):
             response = self.get(user)
-            self.assertEqual(response.status_code, 403, user.role)
+            self.assertEqual(response.status_code, 200, user.role)
+            self.assertEqual(
+                {t.pk for t in response.context["teachers"]}, {self.alice.pk, self.bruno.pk, self.carla.pk}
+            )
+        response = self.get(self.reader_alice)
+        self.assertEqual([t.pk for t in response.context["teachers"]], [self.alice.pk])
+        self.assertEqual(response.context["target"], self.alice)
+        self.assertTrue(response.context["read_only_teacher"])
+        self.assertContains(response, "Vous consultez l'agenda d&#x27;Alice Martin")
+        # Ni catégorie ni couleur : l'apparence d'un rendez-vous dans l'agenda revient à qui le gère.
+        self.assertNotIn("category", response.context["form"].fields)
+
+    def test_aucun_agenda_consulte_ouvert(self):
+        for teacher in (self.alice, self.bruno, self.carla):
+            teacher.active = False
+            teacher.save(update_fields=["active"])
+        response = self.get(self.reader)
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Aucun agenda que vous consultez ne propose de rendez-vous", status_code=403)
 
     def test_professeur_desactive_non_propose(self):
         self.bruno.active = False
@@ -86,8 +107,8 @@ class CreatePageTests(CreateTestCase):
         self.assertContains(response, 'name="next" value="/gestion/agenda?semaine=2035-03-05&amp;prof="')
 
     def test_professeur_unique_transmis_dans_le_formulaire_de_recherche(self):
-        response = self.get(self.prof_bruno, jour=self.day.isoformat())
-        self.assertContains(response, f'<input type="hidden" name="prof" value="{self.bruno.pk}">')
+        response = self.get(self.reader_alice, jour=self.day.isoformat())
+        self.assertContains(response, f'<input type="hidden" name="prof" value="{self.alice.pk}">')
 
     def test_creneaux_libres_du_jour(self):
         response = self.get(self.admin, prof=self.alice.pk, jour=self.day.isoformat())
@@ -119,9 +140,14 @@ class CreatePageTests(CreateTestCase):
         self.assertEqual(response.context["picker"].selected_day, monday)
         self.assertEqual(response.context["picker"].slots, [])
 
-    def test_professeur_non_gere_ignore(self):
-        response = self.get(self.prof_alice, prof=self.bruno.pk, jour=self.day.isoformat())
+    def test_professeur_non_consulte_ignore(self):
+        response = self.get(self.reader_alice, prof=self.bruno.pk, jour=self.day.isoformat())
         self.assertEqual(response.context["target"], self.alice)
+
+    def test_agenda_d_un_collegue_consulte(self):
+        response = self.get(self.prof_alice, prof=self.bruno.pk, jour=self.day.isoformat())
+        self.assertEqual(response.context["target"], self.bruno)
+        self.assertTrue(response.context["read_only_teacher"])
 
     def test_jour_sans_creneau(self):
         sunday = self.day + dt.timedelta(days=5)
@@ -162,19 +188,28 @@ class CreatePostTests(CreateTestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Booking.objects.get(student_last_name="Dupont").teacher, self.alice)
 
-    def test_professeur_non_gere_refuse(self):
-        self.login(self.prof_alice)
+    def test_agenda_non_consulte_refuse(self):
+        self.login(self.reader_alice)
         response = self.submit(teacher=self.bruno)
         self.assertEqual(response.status_code, 403)
         self.assertFalse(Booking.objects.filter(student_last_name="Dupont").exists())
         self.assertFalse(OutboundEmail.objects.exists())
 
-    def test_lecteur_refuse(self):
-        for user in (self.reader, self.reader_contacts, self.reader_alice, self.prof_bruno):
+    def test_lecteur_et_collegue_saisissent_dans_un_agenda_consulte(self):
+        """Version 0.7.0-rc3 : lecteur, ou professeur dans l'agenda d'un collègue : le rendez-vous est enregistré."""
+        cases = (
+            (self.reader_alice, self.start, "Lecteur"),
+            (self.prof_bruno, self.start + dt.timedelta(hours=1), "Collegue"),
+        )
+        for user, start, name in cases:
             self.login(user)
-            response = self.submit(teacher=self.alice)
-            self.assertEqual(response.status_code, 403, user.role)
-        self.assertFalse(Booking.objects.filter(student_last_name="Dupont").exists())
+            response = self.submit(teacher=self.alice, start=start, student_last_name=name)
+            booking = Booking.objects.get(student_last_name=name)
+            self.assertRedirects(response, self.detail_url(booking), fetch_redirect_response=False)
+            self.assertEqual(booking.teacher, self.alice)
+            self.assertEqual(booking.source, Booking.Source.STAFF)
+            self.assertEqual(booking.events.get().actor, user)
+            self.assertTrue(OutboundEmail.objects.filter(booking=booking, kind="family_confirmation").exists())
 
     def test_gestionnaire_a_perimetre_restreint_hors_perimetre(self):
         self.login(self.manager_alice)

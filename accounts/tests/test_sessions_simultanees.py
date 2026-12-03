@@ -280,7 +280,7 @@ class ReglageTests(AccountsTestCase):
         self.force_agent_session(self.client, self.admin)
 
     def post(self, value):
-        return self.client.post(reverse("administration:settings"), settings_data(staff_max_sessions=value))
+        return self.client.post(reverse("administration:data_settings", kwargs={"subject": "connexions"}), settings_data(staff_max_sessions=value))
 
     def test_bornes(self):
         for value in ("0", "11", "-1", "x"):
@@ -297,7 +297,7 @@ class ReglageTests(AccountsTestCase):
         self.assertEqual(SiteSettings.load().staff_max_sessions, 3)
 
     def test_champ_dans_la_section_securite(self):
-        response = self.client.get(reverse("administration:settings"))
+        response = self.client.get(reverse("administration:data_settings", kwargs={"subject": "connexions"}))
         self.assertContains(response, 'name="staff_max_sessions"')
         self.assertContains(response, 'aria-describedby="aide-staff_max_sessions"')
 

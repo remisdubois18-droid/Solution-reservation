@@ -91,9 +91,9 @@ class OpeningNotificationTests(TestCase):
         self.assertFalse(priority.priority_of(self.no).replaceable)
         self.assertFalse(self.deadline_emails().exists())  # date limite supprimée : aucun e-mail
         page = self.text(self.add(replace_hours="24"))
-        self.assertIn("Ouverture prioritaire ajoutée", page)
+        self.assertIn("Créneaux prioritaires ajoutés", page)
         self.assertIn(
-            "Des rendez-vous déjà pris sur cette plage avec la réponse « Non » peuvent maintenant être remplacés "
+            "Des rendez-vous déjà pris sur ces heures avec la réponse « Non » peuvent maintenant être remplacés "
             "par un élève prioritaire : 1 famille concernée est prévenue par e-mail, avec la date limite.",
             page,
         )
@@ -181,7 +181,7 @@ class OpeningNotificationTests(TestCase):
         login(self.client, self.prof)
         url = reverse("administration:availability_open_delete", args=[self.opening.pk])
         page = self.text(self.client.get(url))
-        self.assertIn("sauf aux horaires couverts par une autre ouverture prioritaire", page)
+        self.assertIn("sauf aux heures couvertes par d'autres créneaux prioritaires", page)
         self.assertNotIn("aucun rendez-vous déjà pris ne pourra plus être remplacé", page)
         page = self.text(self.delete(self.opening))
         self.assertIn("avec une date limite de remplacement plus tardive : 1 famille concernée est prévenue", page)

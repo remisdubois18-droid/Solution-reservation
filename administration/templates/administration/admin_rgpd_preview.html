@@ -17,12 +17,12 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
           <div><dt>Rendez-vous</dt><dd>{{ preview.bookings|length }} (dont {{ preview.past|length }} passé{{ preview.past|length|pluralize }} ou annulé{{ preview.past|length|pluralize }}, {{ preview.upcoming|length }} à venir)</dd></div>
           <div><dt>Historique</dt><dd>{{ preview.events }} ligne{{ preview.events|pluralize }}&nbsp;: les valeurs personnelles seront remplacées par «&nbsp;[effacé]&nbsp;»</dd></div>
           <div><dt>Liens personnels</dt><dd>{{ preview.links }} supprimé{{ preview.links|pluralize }} (dont {{ preview.active_links }} encore valable{{ preview.active_links|pluralize }})</dd></div>
-          <div><dt>E-mails en attente d'envoi</dt><dd>{% for label, total in pending_email_lines %}{{ label }}&nbsp;: {{ total }}{% if not forloop.last %}<br>{% endif %}{% empty %}aucun{% endfor %}{% if pending_email_lines %} (supprimés, ils ne partiront pas){% endif %}</dd></div>
+          <div><dt>E-mails en attente</dt><dd>{% for label, total in pending_email_lines %}{{ label }}&nbsp;: {{ total }}{% if not forloop.last %}<br>{% endif %}{% empty %}aucun{% endfor %}{% if pending_email_lines %} (supprimés, ils ne partiront pas){% endif %}</dd></div>
           <div><dt>E-mails déjà envoyés ou annulés</dt><dd>{{ preview.sent_emails }} supprimé{{ preview.sent_emails|pluralize }} de la file</dd></div>
           {% if preview.teachers_notified %}<div><dt>Professeurs</dt><dd>Prévenus par e-mail de l'annulation des rendez-vous à venir (s'ils reçoivent un e-mail à chaque événement), sans le nom de l'élève&nbsp;; leur récapitulatif quotidien la signale aussi.</dd></div>{% endif %}
           <div><dt>Récapitulatifs de professeur en attente</dt><dd>{{ preview.digests }}{% if preview.digests %} (annulés&nbsp;: ils citent le nom de l'élève){% endif %}</dd></div>
           {% if preview.criterion.email %}
-            <div><dt>Liste de blocage</dt><dd>{% if preview.blocked %}{{ preview.blocked|length }} entrée{{ preview.blocked|length|pluralize }} pour cette adresse (gardée{{ preview.blocked|length|pluralize }} sauf si vous cochez l'option ci-dessous)&nbsp;: {% for entry in preview.blocked %}n°&nbsp;{{ entry.pk }}{% if entry.reason %}, motif «&nbsp;{{ entry.reason }}&nbsp;»{% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% endfor %}{% else %}aucune entrée pour cette adresse{% endif %}</dd></div>
+            <div><dt>Adresses bloquées</dt><dd>{% if preview.blocked %}{{ preview.blocked|length }} entrée{{ preview.blocked|length|pluralize }} pour cette adresse (gardée{{ preview.blocked|length|pluralize }} sauf si vous cochez l'option ci-dessous)&nbsp;: {% for entry in preview.blocked %}n°&nbsp;{{ entry.pk }}{% if entry.reason %}, motif «&nbsp;{{ entry.reason }}&nbsp;»{% endif %}{% if not forloop.last %}&nbsp;; {% endif %}{% endfor %}{% else %}aucune entrée pour cette adresse{% endif %}</dd></div>
             <div><dt>Annulations en masse</dt><dd>{{ preview.bulk_operations }} opération{{ preview.bulk_operations|pluralize }} dont les critères citent l'adresse (elle y sera remplacée par «&nbsp;[effacée]&nbsp;»)</dd></div>
           {% endif %}
         </dl>
@@ -102,7 +102,7 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
         {% csrf_token %}
         {% include "administration/admin_errors.html" with form=access_form %}
         <h2 id="titre-extrait">Produire l'extrait des données (droit d'accès)</h2>
-        <p>Toutes les données que l'application détient sur ces rendez-vous&nbsp;: informations saisies, historique, e-mails, liens personnels, liste de blocage. Rien n'est modifié&nbsp;; un reçu est gardé.</p>
+        <p>Toutes les données que l'application détient sur ces rendez-vous&nbsp;: informations saisies, historique, e-mails, liens personnels, adresses bloquées. Rien n'est modifié&nbsp;; un reçu est gardé.</p>
         {{ access_form.reference }}{{ access_form.email }}
         {% include "administration/admin_field.html" with field=access_form.request_number %}
         {% include "administration/admin_field.html" with field=access_form.output %}

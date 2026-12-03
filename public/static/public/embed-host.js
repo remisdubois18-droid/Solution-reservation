@@ -5,7 +5,7 @@
  * Bloc à coller dans la page du site hôte (remplacez l'adresse par celle du service) :
  *
  *   <iframe src="https://reservation.exemple.fr/integre/" data-resco-embed
- *           title="Réserver un rendez-vous d'accompagnement musical"
+ *           title="Réserver un créneau"
  *           width="100%" height="700" style="border:0"></iframe>
  *   <script src="https://reservation.exemple.fr/static/public/embed-host.js" defer></script>
  *
