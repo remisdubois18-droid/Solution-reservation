@@ -1144,7 +1144,7 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   tous les agendas de ses collègues (sans les gérer) ») et la note sous le menu (`core/templates/resco/staff_base.html`).
 - **Ordre des versions** : 0.7.0-rc2 < 0.7.0-rc3 < 0.7.0 (`scripts/tests/test_versions.sh`).
 - **Retour vers la rc2** : `rollback.sh` annule `0030` puis `0029` ; aucune colonne en jeu.
-- **Adresse du site** : aucun changement de code. `reservation-conservatoire.montlucon.fr` se règle sur le serveur
+- **Adresse du site** : aucun changement de code. `permanences.montlucon.fr` se règle sur le serveur
   (`deploy/assistant.sh --changer-domaine`) ; liste des décisions de la DSI dans `docs/exploitation/mise-a-jour.md`,
   « Version 0.7.0-rc3 ».
 - **Mise à jour sans question** : `scripts/mise_a_jour_automatique.sh` est un modèle (`@VERSION@`, `@EMPREINTE@`) ;

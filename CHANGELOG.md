@@ -19,7 +19,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > **Troisième version candidate pour la recette interne de la DSI** : elle réalise les demandes du conservatoire du
 > 2 décembre 2026 (deux instruments, motif d'annulation obligatoire, « Réservation de créneaux » à la place
 > d'« accompagnement », saisie d'un rendez-vous depuis tout agenda consulté). **Deux migrations réversibles**, sur les
-> données seulement. L'adresse `reservation-conservatoire.montlucon.fr` se règle sur le serveur par la DSI (voir
+> données seulement. L'adresse `permanences.montlucon.fr` se règle sur le serveur par la DSI (voir
 > « Mise à jour »). Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
 
 ### Ajouté
@@ -98,9 +98,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### À faire par la DSI
 
-- **Adresse du site `reservation-conservatoire.montlucon.fr`** (avec un « s » : « conservatoire ») : enregistrement
-  DNS, ports 80 et 443, certificat (celui de la DSI ou Let's Encrypt), puis `./deploy/assistant.sh --changer-domaine`
-  depuis le dossier du kit. **À décider** : l'ancienne adresse cesse d'être acceptée, et les liens déjà envoyés par
+- **Adresse du site `permanences.montlucon.fr`** : enregistrement DNS, ports 80 et 443, certificat (celui de la DSI
+  ou Let's Encrypt), puis `./deploy/assistant.sh --changer-domaine` depuis le dossier du kit. **À décider** : l'ancienne adresse cesse d'être acceptée, et les liens déjà envoyés par
   e-mail (liens personnels des familles, invitations des agents) la portent ; garder une redirection de l'ancienne
   adresse vers la nouvelle, ou accepter qu'ils ne répondent plus. Connexion Microsoft activée : nouvelle adresse de
   retour à déclarer dans Entra ID. Réservation affichée dans le site de la ville : recopier le code d'intégration.
