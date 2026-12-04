@@ -19,11 +19,14 @@
 #   5.  crée /etc/resco/resco.env (clés générées : secrète, liens personnels, double authentification) s'il n'existe
 #       pas, et y ajoute une clé manquante ;
 #   6.  installe l'application dans /opt/resco/releases/<version>/ et active le lien « current », et les raccourcis
-#       resco-manage, resco-backup, resco-restore, resco-verifier-livraison et resco-copie-hors-serveur ;
+#       resco-manage, resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur et
+#       resco-infos-relais ;
 #   7.  applique les migrations de la base ;
 #   8.  installe les unités systemd (et la durée maximale du journal système) et la configuration nginx, puis démarre
 #       tout ;
-#   9.  contrôle /sante, fait une première sauvegarde, propose de créer l'administrateur.
+#   9.  contrôle /sante, fait une première sauvegarde, propose de créer l'administrateur, puis affiche les
+#       informations à donner à la personne qui gère le relais placé devant ce serveur (Nginx Proxy Manager de la
+#       DSI) : nom du site, adresse IPv4 du serveur, protocole et port (à réafficher à tout moment : resco-infos-relais).
 #
 # Options :
 #   --server-name NOM    nom de domaine public du site (obligatoire ; ou variable RESCO_SERVER_NAME)
@@ -47,6 +50,8 @@ DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$DEPLOY_DIR/../scripts/lib/common.sh"
 # shellcheck source=scripts/lib/release.sh
 . "$DEPLOY_DIR/../scripts/lib/release.sh"
+# shellcheck source=scripts/lib/frontal.sh
+. "$DEPLOY_DIR/../scripts/lib/frontal.sh"
 
 usage() {
     sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
@@ -243,7 +248,8 @@ fi
 manage_in "$RELEASE" check
 
 # Raccourcis stables (le lien « current » change à chaque mise à jour, ces commandes non) : resco-manage,
-# resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur (scripts/lib/release.sh).
+# resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur, resco-infos-relais
+# (scripts/lib/release.sh).
 install_shortcuts "$RELEASE"
 
 # =============================================================================
@@ -389,3 +395,10 @@ $TLS_NOTE
   - mettre à l'abri, HORS du serveur et chaque semaine, $RESCO_ETC (les clés) et $RESCO_BACKUP_DIR : copie par
     la DSI avec ses outils (jamais la copie à chaud des fichiers PostgreSQL), ou  resco-copie-hors-serveur --aide
 EOF
+
+# Informations pour la personne qui gère le relais placé devant ce serveur (Nginx Proxy Manager) : nom du site, adresse
+# IPv4, protocole et port (scripts/lib/frontal.sh). Le protocole et le port sont lus dans le site nginx réellement en
+# place. Simple affichage : l'installation, terminée, n'échoue pas à cause de lui.
+if [[ -n "$FRONTAL" ]]; then MODE_RELAIS=frontal; else MODE_RELAIS=standard; fi
+afficher_infos_relais "$SERVER_NAME" "$MODE_RELAIS" >&2 || true
+printf '   Pour réafficher ces informations à tout moment, sans rien modifier :  sudo resco-infos-relais\n' >&2

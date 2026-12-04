@@ -14,6 +14,32 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+> **Publication sur Internet derrière le relais de la DSI (Nginx Proxy Manager)** : l'installation dit à la personne
+> qui gère le relais ce qu'elle doit renseigner. Aucune migration.
+
+### Ajouté
+
+- **Informations pour le relais** placé devant le serveur (Nginx Proxy Manager, ou tout autre frontal) : à la fin de
+  `deploy/install.sh`, un bloc « Informations à donner à la personne qui gère le relais » donne le nom du site,
+  l'adresse IPv4 du serveur sur le réseau interne (toutes s'il en a plusieurs, sans `127.0.0.1` ni les adresses de
+  Docker), le protocole et le port à renseigner (`http` et `80` en mode `--frontal`, `https` et `443` sinon). Le port
+  est lu dans le site nginx en place et comparé à celui sur lequel nginx écoute vraiment ; un écart est signalé. Derrière
+  le relais, le bloc rappelle aussi l'adresse du relais attendue par le serveur et les réglages de NPM ; en mode
+  standard, une ligne conseille de réinstaller avec `--frontal <adresse du relais>`.
+- Nouvelle commande **`resco-infos-relais`** (`scripts/infos_relais.sh`) : réaffiche ces informations à tout moment,
+  sans rien modifier. Fonction commune avec `install.sh` dans `scripts/lib/frontal.sh`.
+- `installation.md`, §7 : **réglages côté Nginx Proxy Manager** (`http`, adresse du serveur, port `80`, « Block Common
+  Exploits » ; onglet SSL : certificat et « Force SSL », sans « HSTS Enabled », que l'application envoie déjà), rappel
+  des trois conditions du frontal, et marche à suivre pour passer derrière le relais une installation déjà faite en
+  mode standard (`install.sh` garde le site nginx existant : relancé avec `--frontal`, il ne change pas le mode seul, et
+  le signale désormais).
+
+### Mise à jour
+
+- Aucune migration, aucune variable, aucun fichier nginx ni unité systemd à reporter. `deploy/upgrade.sh` pose le
+  nouveau raccourci `resco-infos-relais`. Rien ne change pour une installation sans relais, à part le bloc
+  d'informations affiché à la fin de `install.sh`.
+
 ## [0.6.2] - 2026-11-17
 
 > **Version de confort, décidée par le conservatoire** : les rappels « sautent aux yeux », comme dans Outlook, sur

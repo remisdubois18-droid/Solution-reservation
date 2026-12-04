@@ -1061,6 +1061,7 @@ sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplac
 sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
 scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd
 scripts/tests/test_journal_systeme.sh           # durée maximale du journal système
+scripts/tests/test_infos_relais.sh              # informations pour le relais (Nginx Proxy Manager), resco-infos-relais
 sudo scripts/tests/test_signature.sh           # vérification de l'archive et de sa signature
 sudo scripts/tests/test_cles_env.sh            # clés de /etc/resco/resco.env
 sudo scripts/tests/test_retour_et_mise_a_jour.sh   # retour arrière puis nouvelle mise à jour
