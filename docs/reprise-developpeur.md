@@ -1056,7 +1056,7 @@ scripts/check_deploy.sh                        # configuration de production
 
 # Scripts d'exploitation (en root ; rien n'est installé sur la machine, tout se passe dans un dossier temporaire ;
 # l'intégration continue les lance tous, PostgreSQL compris)
-sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, administrateur, vérifications
+sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, annuaire, administrateur, vérifications
 sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplacés, adaptations gardées
 sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
 scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd

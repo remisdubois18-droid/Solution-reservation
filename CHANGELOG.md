@@ -15,7 +15,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 ## [Non publié]
 
 > **Publication sur Internet derrière le relais de la DSI (Nginx Proxy Manager)** : l'installation dit à la personne
-> qui gère le relais ce qu'elle doit renseigner. Aucune migration.
+> qui gère le relais ce qu'elle doit renseigner. **Connexion des agents par l'annuaire** : l'assistant d'installation
+> demande, si on le souhaite, toutes les informations nécessaires et met la connexion en place. Aucune migration.
 
 ### Ajouté
 
@@ -33,12 +34,35 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   des trois conditions du frontal, et marche à suivre pour passer derrière le relais une installation déjà faite en
   mode standard (`install.sh` garde le site nginx existant : relancé avec `--frontal`, il ne change pas le mode seul, et
   le signale désormais).
+- **Connexion par l'annuaire dans l'assistant d'installation** (`deploy/assistant.sh`), facultative : une question
+  « Régler maintenant la connexion des agents par l'annuaire ? » (réponse par défaut : non), puis, si oui, les
+  éléments fournis par la DSI : adresse du contrôleur (un nom seul vaut `ldaps://nom:636`), son adresse IPv4 pour
+  `/etc/hosts`, fichier de l'autorité de certification (PEM, `.cer` ou `.p7b`, converti), compte de service et son mot
+  de passe (jamais affiché), unité d'organisation des agents, groupe d'admission (le filtre Active Directory est
+  construit avec lui : comptes actifs, groupes imbriqués, caractères spéciaux du nom codés), attribut de l'adresse
+  e-mail, seuil et fenêtre de verrouillage de l'annuaire. Chaque réponse est contrôlée avec les règles de
+  l'application : une réponse acceptée ne ferme pas la fonction ensuite. Mêmes clés `ANNUAIRE_…` dans le fichier de
+  réponses (`--modele`). L'assistant dépose l'autorité dans `/etc/resco/ldap-ca.pem` (`root:resco`, `0640`), inscrit
+  le contrôleur dans `/etc/hosts` (une ligne de la DSI n'est jamais touchée), écrit les neuf variables `RESCO_LDAP_*`
+  (`RESCO_LDAP_URI` en dernier), installe les unités du contrôle quotidien sans activer le minuteur, puis vérifie
+  avec `ldap_check` et `resco-ldap-check.service`. Il refuse d'ouvrir la fonction si nginx ne masque pas le jeton du
+  lien d'activation. Relancé, il propose les valeurs déjà enregistrées et garde le mot de passe si on ne le retape
+  pas ; « non » ne change rien. Les rappels de fin disent ce qui reste à faire par des personnes (essai de bout en
+  bout, recette avec la DSI, administrateurs locaux, minuteur). Guide : `installation-pas-a-pas.md`, §6.
+
+### Corrigé
+
+- `annuaire-ldap.md` (§8, étape 1) et `mise-a-jour.md` : la commande qui vérifie que nginx masque le jeton du lien
+  d'activation cherchait un texte qui n'existe plus depuis l'ajout des comptes Microsoft (elle n'affichait rien même
+  avec le bon fichier, et faisait recopier `resco-http.inc` pour rien).
 
 ### Mise à jour
 
 - Aucune migration, aucune variable, aucun fichier nginx ni unité systemd à reporter. `deploy/upgrade.sh` pose le
   nouveau raccourci `resco-infos-relais`. Rien ne change pour une installation sans relais, à part le bloc
   d'informations affiché à la fin de `install.sh`.
+- Un fichier de réponses préparé pour une version précédente de l'assistant reste valable : les clés `ANNUAIRE_…` sont
+  facultatives (absentes = « non », rien ne change).
 
 ## [0.6.2] - 2026-11-17
 
