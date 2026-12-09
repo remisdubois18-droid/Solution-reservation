@@ -3,7 +3,7 @@
 # Rendevo — assistant d'installation : TOUT installer sur un serveur Debian 13 neuf, en une commande.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-0.7.0-rc4.tar.gz && cd resco-0.7.0-rc4
+#     tar xzf resco-0.7.0-rc5.tar.gz && cd resco-0.7.0-rc5
 #     sudo ./deploy/assistant.sh                              questions à l'écran, puis installation
 #     sudo ./deploy/assistant.sh --reponses /root/reponses.conf    sans aucune question (automatique)
 #     ./deploy/assistant.sh --modele > reponses.conf          modèle du fichier de réponses, à remplir
@@ -70,6 +70,12 @@ REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVI
 # Réponses secrètes : jamais affichées, et le fichier de réponses qui en contient doit être protégé (chmod 600).
 REPONSES_SECRETES=(SMTP_MOT_DE_PASSE ANNUAIRE_MOT_DE_PASSE)
 declare -A REP=()
+# Réglages gardés par deploy/desinstaller.sh (fichier $RESCO_REGLAGES_GARDES, sans aucun secret) : proposés entre
+# crochets à la place des valeurs par défaut. SUPPLEMENTS : réglages « RESCO_…=valeur » à recopier dans resco.env.
+declare -A GARDES=()
+FILTRE_GARDE=""
+SUPPLEMENTS=()
+GARDES_LUS=0
 INTERACTIF=0
 RESULTATS_OK=0
 RESULTATS_KO=0
@@ -162,6 +168,9 @@ ANNUAIRE_FENETRE=
 # Premier administrateur. Son mot de passe sera demandé à l'écran à la fin (jamais écrit dans ce fichier).
 ADMIN_EMAIL=
 ADMIN_NOM=
+
+# Facultatif : réglages supplémentaires de /etc/resco/resco.env, une ligne RESCO_…=valeur (configuration.md), sans
+# mot de passe ni clé. Ils y sont recopiés après l'installation, sauf ceux qui y sont déjà.
 EOF
 }
 
@@ -196,6 +205,10 @@ lire_reponses() {
         if [[ ${#valeur} -ge 2 && ( ( "$valeur" == \"*\" ) || ( "$valeur" == \'*\' ) ) ]]; then
             valeur="${valeur:1:${#valeur}-2}"
         fi
+        if ! cle_connue "$cle" && reglage_a_reprendre "$cle"; then
+            SUPPLEMENTS+=("$cle=$valeur")
+            continue
+        fi
         cle_connue "$cle" || die "$fichier, ligne $n : clé inconnue « $cle » (liste des clés : $0 --modele)."
         REP[$cle]="$valeur"
     done <"$fichier"
@@ -205,6 +218,31 @@ lire_reponses() {
             die "$fichier contient un mot de passe mais d'autres comptes peuvent le lire : chmod 600 $fichier, puis relancez."
         fi
     fi
+}
+
+# lire_reglages_gardes : réglages gardés par deploy/desinstaller.sh, s'il y en a (réinstallation, questions posées à
+# l'écran). Les mots de passe n'y sont jamais : ils sont redemandés. Une ligne inattendue est ignorée.
+lire_reglages_gardes() {
+    local fichier="$RESCO_REGLAGES_GARDES" ligne cle valeur
+    [[ -f "$fichier" && -r "$fichier" ]] || return 0
+    while IFS= read -r ligne || [[ -n "$ligne" ]]; do
+        ligne="$(trim "${ligne%$'\r'}")"
+        if [[ -z "$ligne" || "$ligne" == \#* || "$ligne" != *=* ]]; then continue; fi
+        cle="$(trim "${ligne%%=*}")"
+        valeur="$(trim "${ligne#*=}")"
+        if [[ " ${REPONSES_SECRETES[*]} " == *" $cle "* ]]; then
+            continue
+        elif [[ "$cle" == "ANNUAIRE_FILTRE" ]]; then
+            # Proposé seulement sans groupe d'admission (demander_annuaire) : un groupe tapé donne un autre filtre.
+            FILTRE_GARDE="$valeur"
+        elif cle_connue "$cle"; then
+            GARDES[$cle]="$valeur"
+        elif reglage_a_reprendre "$cle"; then
+            SUPPLEMENTS+=("$cle=$valeur")
+        fi
+    done <"$fichier"
+    GARDES_LUS=1
+    log_info "Réglages gardés à la désinstallation ($fichier) : ils sont proposés entre crochets, Entrée pour garder chacun. Seuls les mots de passe sont à retaper."
 }
 
 # contient_un_secret : 0 si l'une des réponses secrètes (mots de passe) est renseignée.
@@ -282,6 +320,7 @@ vide_ou() {
 # répondu) jusqu'à obtenir une réponse valide. Sans terminal : valeur par défaut, et arrêt si elle est invalide.
 demander() {
     local cle="$1" question="$2" defaut="$3" validateur="$4" secret="${5:-}" reponse invite affichee
+    if [[ -n "${GARDES[$cle]:-}" ]]; then defaut="${GARDES[$cle]}"; fi
     while true; do
         if [[ ! -v "REP[$cle]" ]]; then
             if [[ "$INTERACTIF" == "1" ]]; then
@@ -636,6 +675,7 @@ EOF
         "" valide_groupe_annuaire
     # Sans groupe, à la relance : le filtre déjà enregistré est proposé (il peut contenir le groupe).
     filtre_actuel="$(valeur_reglage RESCO_LDAP_USER_FILTER)"
+    filtre_actuel="${filtre_actuel:-$FILTRE_GARDE}"
     if [[ -z "${REP[ANNUAIRE_GROUPE]}" && -n "$filtre_actuel" ]]; then
         defaut_filtre="$filtre_actuel"
     else
@@ -674,6 +714,10 @@ recapitulatif() {
         fi
         printf '  %-22s %s\n' "$cle" "${valeur:-(vide)}" >&2
     done
+    if [[ ${#SUPPLEMENTS[@]} -gt 0 ]]; then
+        printf "  Réglages supplémentaires (recopiés s'ils manquent) : %s\n" \
+            "$(printf '%s\n' "${SUPPLEMENTS[@]%%=*}" | paste -sd ' ' -)" >&2
+    fi
     printf '\n' >&2
 }
 
@@ -701,6 +745,24 @@ ecrire_reglage() {
     valeur="$(valeur_env "$2")" ||
         die "La valeur de $cle contient un retour à la ligne, ou à la fois une apostrophe et un caractère spécial : impossible de l'écrire sans risque. Renseignez-la à la main dans $RESCO_ENV_FILE (configuration.md)."
     set_env_value "$cle" "$valeur"
+}
+
+# recopier_supplements : écrit dans resco.env les réglages supplémentaires (réglages gardés à la désinstallation, ou
+# lignes RESCO_… du fichier de réponses) qui n'y sont pas déjà : une valeur déjà enregistrée n'est jamais remplacée.
+recopier_supplements() {
+    local supplement cle valeur n=0
+    for supplement in "${SUPPLEMENTS[@]}"; do
+        cle="${supplement%%=*}"
+        valeur="${supplement#*=}"
+        if [[ -z "$valeur" || -n "$(valeur_reglage "$cle")" ]]; then continue; fi
+        if valeur_env "$valeur" >/dev/null; then
+            ecrire_reglage "$cle" "$valeur"
+            n=$((n + 1))
+        else
+            log_warn "$cle non recopié (valeur impossible à écrire sans risque) : à renseigner à la main dans $RESCO_ENV_FILE."
+        fi
+    done
+    if [[ "$n" -gt 0 ]]; then log_info "$n réglage(s) supplémentaire(s) recopié(s) dans $RESCO_ENV_FILE."; fi
 }
 
 # --- Connexion par l'annuaire : mise en place (annuaire-ldap.md, §8, étapes 2, 3, 5 et 6) ---------------------------
@@ -988,9 +1050,22 @@ installer_certificat_dsi() {
         cp -p "$TLS_DIR/fullchain.pem" "$TLS_DIR/fullchain.pem.ancien"
         cp -p "$TLS_DIR/privkey.pem" "$TLS_DIR/privkey.pem.ancien" 2>/dev/null || true
     fi
-    install -m 0644 -o root -g root "${REP[CERTIFICAT_FULLCHAIN]}" "$TLS_DIR/fullchain.pem"
-    install -m 0600 -o root -g root "${REP[CERTIFICAT_CLE]}" "$TLS_DIR/privkey.pem"
+    # Le certificat déjà en place (réinstallation : il est gardé par deploy/desinstaller.sh) n'est pas recopié sur
+    # lui-même, ce qui échouerait ; ses droits sont remis.
+    copier_certificat "${REP[CERTIFICAT_FULLCHAIN]}" "$TLS_DIR/fullchain.pem" 0644
+    copier_certificat "${REP[CERTIFICAT_CLE]}" "$TLS_DIR/privkey.pem" 0600
     log_info "Certificat de la DSI installé dans $TLS_DIR."
+}
+
+# copier_certificat SOURCE CIBLE DROITS : copie SOURCE en CIBLE (root, DROITS), ou remet seulement les droits si
+# SOURCE est déjà CIBLE.
+copier_certificat() {
+    if [[ "$1" -ef "$2" ]]; then
+        chown root:root "$2"
+        chmod "$3" "$2"
+    else
+        install -m "$3" -o root -g root "$1" "$2"
+    fi
 }
 
 # site_vers_letsencrypt FICHIER DOMAINE : fait lire à nginx le certificat de Let's Encrypt.
@@ -1414,6 +1489,21 @@ Connexion par l'annuaire, avant de relier le premier vrai agent (docs/exploitati
 EOF
 }
 
+# rappel_connexion_microsoft : la connexion par le compte Microsoft n'est pas réinstallée (son secret n'est jamais
+# gardé). Ses réglages, notés en commentaire par deploy/desinstaller.sh, sont affichés avant la suppression du fichier
+# des réglages gardés.
+rappel_connexion_microsoft() {
+    local ligne lignes=()
+    while IFS= read -r ligne; do
+        if [[ "$ligne" =~ ^#[[:space:]]*(RESCO_OIDC_[A-Z_]+=.*)$ ]]; then lignes+=("${BASH_REMATCH[1]}"); fi
+    done <"$RESCO_REGLAGES_GARDES"
+    [[ ${#lignes[@]} -gt 0 ]] || return 0
+    printf '\nConnexion par le compte Microsoft : pas réinstallée (son secret n%s jamais gardé). La DSI la règle de\n' \
+        "'est" >&2
+    printf 'nouveau (docs/exploitation/connexion-oidc.md), avec son secret et ces réglages, à noter maintenant :\n' >&2
+    printf '    %s\n' "${lignes[@]}" >&2
+}
+
 # changer_domaine_seulement : option --changer-domaine (installation existante).
 changer_domaine_seulement() {
     local ancien release site="$NGINX_DIR/sites-available/resco"
@@ -1534,6 +1624,7 @@ main() {
     elif [[ -t 0 ]]; then
         INTERACTIF=1
         log_info "Répondez aux questions (Entrée = valeur entre crochets). Rien n'est modifié avant votre confirmation."
+        lire_reglages_gardes
     else
         die "Pas de terminal pour poser les questions : utilisez --reponses FICHIER (modèle : $0 --modele)."
     fi
@@ -1631,6 +1722,7 @@ main() {
         set_env_value RESCO_HSTS_SECONDS 300
         log_info "RESCO_HSTS_SECONDS=300 (certificat temporaire) : l'assistant retire cette ligne quand le vrai certificat est posé avec lui (relance, ou --changer-domaine) ; certificat posé à la main : retirez-la, puis systemctl restart resco."
     fi
+    recopier_supplements
     load_env_file "$RESCO_ENV_FILE"
     systemctl restart resco.service
     wait_health 30 2 || die "L'application ne répond plus après les réglages : journalctl -u resco -n 100 --no-pager"
@@ -1697,6 +1789,11 @@ EOF
     fi
     rappel_essai_interne "${REP[DOMAINE]}"
     a_mettre_a_l_abri
+    if [[ "$GARDES_LUS" == "1" ]]; then
+        rappel_connexion_microsoft
+        rm -f -- "$RESCO_REGLAGES_GARDES" "$RESCO_ANNUAIRE_GARDEE"
+        log_info "Réglages gardés à la désinstallation repris : $RESCO_REGLAGES_GARDES supprimé."
+    fi
 }
 
 # Le fichier peut être « sourcé » par les tests (scripts/tests/test_assistant.sh) sans rien lancer.

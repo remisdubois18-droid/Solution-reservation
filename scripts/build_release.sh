@@ -19,7 +19,8 @@
 #                                   SHA256SUMS (et SHA256SUMS.sig), la procédure d'installation à imprimer
 #                                   (PROCEDURE-INSTALLATION.pdf si --procedure-pdf est donné ; toujours en texte :
 #                                   PROCEDURE-INSTALLATION.md), le guide d'installation simple
-#                                   (GUIDE-INSTALLATION-SIMPLE.md) et le fichier de réponses à remplir
+#                                   (GUIDE-INSTALLATION-SIMPLE.md), le guide pour tout effacer et réinstaller
+#                                   (GUIDE-TOUT-EFFACER-ET-REINSTALLER.md) et le fichier de réponses à remplir
 #                                   (reponses-modele.conf, produit par deploy/assistant.sh --modele). Fichiers à la
 #                                   racine du .zip : « Extraire tout » de Windows donne un dossier
 #                                   Rendevo-kit-installation-<version> qui les contient directement.
@@ -440,6 +441,7 @@ cp "$OUTPUT_DIR/$NAME.tar.gz" "$OUTPUT_DIR/$SRC_NAME.tar.gz" "$OUTPUT_DIR/SHA256
 if [[ -f "$OUTPUT_DIR/SHA256SUMS.sig" ]]; then cp "$OUTPUT_DIR/SHA256SUMS.sig" "$KIT_DIR/"; fi
 cp "$STAGE/docs/exploitation/installation-pas-a-pas.md" "$KIT_DIR/PROCEDURE-INSTALLATION.md"
 cp "$STAGE/docs/exploitation/guide-installation-simple.md" "$KIT_DIR/GUIDE-INSTALLATION-SIMPLE.md"
+cp "$STAGE/docs/exploitation/repartir-de-zero.md" "$KIT_DIR/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
 if [[ -n "$PROCEDURE_PDF" ]]; then
     cp "$PROCEDURE_PDF" "$KIT_DIR/PROCEDURE-INSTALLATION.pdf"
 else

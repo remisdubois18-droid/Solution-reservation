@@ -14,6 +14,61 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc5] - 2026-12-09
+
+> **Cinquième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc4, plus **la
+> désinstallation complète**, pour repartir de zéro sur le même serveur (ou arrêter le service), et **la
+> réinstallation avec les réglages gardés** : l'assistant propose les réponses déjà données, seuls les mots de passe
+> sont à retaper. Le kit d'installation contient le guide pas à pas. **Aucune migration.** Elle n'est pas destinée à la
+> production tant que la recette n'est pas terminée.
+
+### Ajouté
+
+- **Désinstallation complète** : `deploy/desinstaller.sh`, lancé en root depuis le dossier de l'archive. Il affiche
+  ce qui sera supprimé (nombre de rendez-vous et de comptes d'agents, demandes des familles encore à traiter) et ce
+  qui est gardé, puis demande de taper le nom du site : toute autre réponse annule sans rien toucher. Il supprime les
+  services (`resco*`, contrôle de l'annuaire compris, et leurs liens d'activation), le site nginx et ses fichiers
+  (snippets, refus des noms inconnus, page de maintenance, journaux `resco-*`), la base PostgreSQL et son rôle,
+  l'application, les commandes `resco-*` (un vrai fichier posé à leur place par la DSI est laissé), la configuration
+  et ses clés, les données, les sauvegardes, les dossiers de travail et journaux de `resco-mise-a-jour`, la ligne du
+  contrôleur de l'annuaire dans `/etc/hosts` (les autres lignes restent) et l'utilisateur système ; puis il contrôle
+  qu'il ne reste rien. Il garde le certificat (sauf un certificat temporaire, que la réinstallation recrée), la clé de
+  confiance des livraisons signées, le pare-feu, l'heure synchronisée, les mises à jour de sécurité automatiques, la
+  durée maximale du journal système et les paquets Debian. Une base placée sur un autre serveur n'est jamais
+  supprimée (la DSI est prévenue). Options : `--garder-sauvegardes`, `--supprimer-certificat` (Let's Encrypt compris),
+  `--ne-rien-garder`. À la fin, rappels : copies hors du serveur, application d'authentification des agents, éléments
+  côté DSI, kits et copies encore présents. Il va jusqu'au bout même lancé depuis l'application installée.
+- **Réglages gardés** pour la réinstallation, dans `/root/rendevo-reglages-gardes.conf` (lisible par root seulement),
+  au format du fichier de réponses de l'assistant, **sans aucun mot de passe ni aucune clé** : nom du site, relais de
+  la DSI, réseaux (SSH, supervision), pare-feu, serveurs de temps, mises à jour automatiques, certificat, relais
+  d'envoi et expéditeur, annuaire (l'autorité est copiée dans `/root/rendevo-annuaire-ca.pem`), premier
+  administrateur, réglages ajoutés à la main dans `resco.env` ; la connexion par le compte Microsoft y est seulement
+  notée en commentaire (elle se règle de nouveau avec son secret ; l'assistant affiche ces réglages à la fin de la
+  réinstallation).
+- **L'assistant reprend les réglages gardés** : chaque question propose la réponse gardée entre crochets (jamais un
+  mot de passe) ; le filtre de l'annuaire gardé n'est proposé que si aucun groupe n'est tapé ; les réglages ajoutés à
+  la main sont recopiés dans `resco.env` sans remplacer une valeur déjà enregistrée. Le fichier est supprimé à la fin
+  d'une installation réussie. Un fichier de réponses peut aussi contenir des lignes `RESCO_…=valeur` (sans secret),
+  recopiées de la même façon.
+- Guides : `docs/exploitation/desinstallation.md` (ce qui est supprimé et gardé, options, après) et
+  `docs/exploitation/repartir-de-zero.md` (tout effacer et réinstaller, pas à pas, pour une personne non
+  informaticienne), ajouté au kit d'installation sous le nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
+- Test `scripts/tests/test_desinstaller.sh`, lancé par l'intégration continue (faux serveur dans un dossier de test).
+
+### Corrigé
+
+- L'assistant s'arrêtait en erreur quand le certificat de la DSI indiqué était déjà celui de `/etc/ssl/resco` (même
+  fichier) : il le laisse maintenant en place et remet ses droits.
+
+### Mise à jour
+
+- **Aucune migration**, aucune variable, aucun fichier nginx ni unité systemd à reporter. La désinstallation ne se
+  lance jamais d'elle-même : rien ne change pour un serveur mis à jour.
+- **Retour arrière vers la 0.7.0-rc4** (`deploy/rollback.sh`) : rien à annuler, rien n'est perdu.
+- **Comment mettre à jour** depuis la 0.7.0-rc4 : `Rendevo-mise-a-jour-automatique-0.7.0-rc5.sh` (guide de mise à
+  jour simple), ou comme avant `resco-mise-a-jour` ou `deploy/upgrade.sh`. Depuis une version plus ancienne, les
+  remarques des versions intermédiaires s'appliquent aussi (migrations `0031` et `0032` de la 0.7.0-rc4, notamment).
+
 ## [0.7.0-rc4] - 2026-12-09
 
 > **Quatrième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc3, plus

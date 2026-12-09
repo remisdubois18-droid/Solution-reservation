@@ -139,6 +139,10 @@ jobs:
       - name: Mise à jour sans question (Rendevo-mise-a-jour-automatique-<version>.sh)
         run: scripts/tests/test_mise_a_jour_automatique.sh
 
+      # Faux serveur écrit dans un dossier de test ; faux systemctl, nginx, certbot, psql, getent et userdel.
+      - name: Désinstallation complète et réinstallation avec les réglages gardés (deploy/desinstaller.sh)
+        run: scripts/tests/test_desinstaller.sh
+
       # Bases jetables du service PostgreSQL (supprimées à la fin de chaque test) ; mot de passe du service.
       - name: Rétention des sauvegardes et restauration (bases jetables)
         env:

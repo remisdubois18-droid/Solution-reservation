@@ -5,8 +5,8 @@
 #
 # Garantie vérifiée : l'ordre suit SemVer. Une version candidate passe avant la version finale
 # (0.7.0-rc1 < 0.7.0) ; ce qui suit « + » (version modifiée par la collectivité) ne compte pas ; deux versions
-# candidates se rangent par leur numéro (rc2 < rc10) : la suite 0.7.0-rc1 → 0.7.0-rc2 → 0.7.0-rc3 → 0.7.0-rc4 → 0.7.0 ne pose
-# aucune question.
+# candidates se rangent par leur numéro (rc2 < rc10) : la suite 0.7.0-rc1 → 0.7.0-rc2 → 0.7.0-rc3 → 0.7.0-rc4 →
+# 0.7.0-rc5 → 0.7.0 ne pose aucune question.
 # « sort -V » seul rangeait 0.7.0-rc1 après 0.7.0.
 #
 # Prérequis : bash, coreutils. Ni root, ni réseau, ni base.
@@ -38,6 +38,8 @@ done <<'EOF'
 0.7.0-rc3 0.7.0
 0.7.0-rc3 0.7.0-rc4
 0.7.0-rc4 0.7.0
+0.7.0-rc4 0.7.0-rc5
+0.7.0-rc5 0.7.0
 0.7.0 0.7.1
 0.7.0-rc1 0.7.1
 0.6.2 0.10.0
@@ -55,6 +57,7 @@ done <<'EOF'
 0.7.0-rc10 0.7.0-rc2
 0.7.0-rc3 0.7.0-rc2
 0.7.0-rc4 0.7.0-rc3
+0.7.0-rc5 0.7.0-rc4
 0.7.0-rc1 0.6.2
 0.7.1 0.7.0
 0.7.0 0.7.0

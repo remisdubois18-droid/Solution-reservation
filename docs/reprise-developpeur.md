@@ -1160,6 +1160,34 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 0.7.0-rc5 : ce qui change pour un développeur
+
+Cinquième version candidate : la 0.7.0-rc4, plus la désinstallation complète et la réinstallation avec les réglages
+gardés. Aucune migration.
+
+- **Désinstallation** : `deploy/desinstaller.sh` (tout dans `main()`, pour pouvoir supprimer `/opt/resco` même lancé
+  depuis `/opt/resco/current/deploy`). Inventaire, confirmation par le nom du site, puis services (`resco*`, liens
+  d'activation compris), site nginx et ses fichiers, base et rôle (`pg_admin`, jamais une base distante),
+  application, configuration (sauf `signataires-autorises`), sauvegardes, commandes (liens seulement), ligne du
+  contrôleur dans `/etc/hosts`, utilisateur ; contrôle final. Garde le certificat (sauf le temporaire), le pare-feu,
+  l'heure, les mises à jour automatiques, la durée du journal système. Chaque emplacement se remplace par une variable
+  d'environnement (`RESCO_NGINX_DIR`, `RESCO_TLS_DIR`, `RESCO_HOSTS_FILE`…), pour le test.
+- **Réglages gardés** : `ecrire_reglages_gardes` écrit `$RESCO_REGLAGES_GARDES` (`/root/rendevo-reglages-gardes.conf`,
+  0600) au format du fichier de réponses de l'assistant, sans aucun secret, et copie l'autorité de l'annuaire dans
+  `$RESCO_ANNUAIRE_GARDEE`. Les réglages supplémentaires sont ceux que `reglage_a_reprendre` (`scripts/lib/common.sh`)
+  accepte : jamais un secret (`PASSWORD`, `SECRET`, `TOKEN`, `_KEY`, `_KEYS`), ni un réglage repris par une question
+  ou écrit par l'installation, ni la base, ni `RESCO_STATIC_ROOT`, ni la connexion Microsoft (notée en commentaire).
+- **Assistant** : `lire_reglages_gardes` (questions à l'écran seulement) remplit `GARDES`, qui remplace la valeur par
+  défaut dans `demander` ; le filtre de l'annuaire gardé (`FILTRE_GARDE`) n'est proposé que sans groupe tapé ;
+  `recopier_supplements` écrit les réglages supplémentaires absents de `resco.env` (aussi les lignes `RESCO_…` d'un
+  fichier de réponses) ; `copier_certificat` réinstalle un certificat déjà dans `/etc/ssl/resco` sans le copier sur
+  lui-même. Le fichier des réglages gardés est supprimé à la fin d'une installation réussie.
+- **Test** : `scripts/tests/test_desinstaller.sh` (faux serveur dans un dossier de test ; faux `systemctl`, `nginx`,
+  `certbot`, `getent`, `userdel`, `groupdel` et `psql` par `RESCO_PG_ADMIN_CMD` ; utilisateur système inexistant).
+- **Kit** : `scripts/build_release.sh` ajoute `docs/exploitation/repartir-de-zero.md` au kit d'installation, sous le
+  nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
+- **Ordre des versions** : 0.7.0-rc4 < 0.7.0-rc5 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
 ### Version 0.7.0-rc4 : ce qui change pour un développeur
 
 Quatrième version candidate : la 0.7.0-rc3, plus le relais de la DSI, l'annuaire dans l'assistant d'installation, une
@@ -1910,7 +1938,8 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
    source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
    **kit remis à l'installateur**, `dist/Rendevo-kit-installation-<version>.zip` : les deux archives, les empreintes,
    la procédure (`PROCEDURE-INSTALLATION.md`, et `PROCEDURE-INSTALLATION.pdf` avec `--procedure-pdf`), le guide simple
-   (`GUIDE-INSTALLATION-SIMPLE.md`) et `reponses-modele.conf` (`deploy/assistant.sh --modele`), à la racine du `.zip`
+   (`GUIDE-INSTALLATION-SIMPLE.md`), le guide pour tout effacer et réinstaller (`GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`)
+   et `reponses-modele.conf` (`deploy/assistant.sh --modele`), à la racine du `.zip`
    (installation pas à pas, §4). Pour les serveurs déjà installés : le **kit de mise à jour**,
    `dist/Rendevo-mise-a-jour-<version>.zip` (archive d'installation, empreintes, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
    `domaines-email-temporaires.txt`), et le **script de mise à jour sans question**,

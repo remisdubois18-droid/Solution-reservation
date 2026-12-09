@@ -22,6 +22,10 @@ RESCO_BACKUP_DIR="${RESCO_BACKUP_DIR:-/var/backups/resco}"
 RESCO_USER="${RESCO_USER:-resco}"                        # utilisateur système de l'application
 RESCO_PORT="${RESCO_PORT:-8000}"                         # port local de gunicorn (voir resco.service)
 RESCO_RELEASES_TO_KEEP="${RESCO_RELEASES_TO_KEEP:-3}"    # nombre de versions conservées sur le disque
+# Réglages SANS secret gardés par deploy/desinstaller.sh, proposés par deploy/assistant.sh à la réinstallation, et copie
+# du certificat de l'autorité de l'annuaire (le dossier /etc/resco, où il était, est supprimé).
+RESCO_REGLAGES_GARDES="${RESCO_REGLAGES_GARDES:-/root/rendevo-reglages-gardes.conf}"
+RESCO_ANNUAIRE_GARDEE="${RESCO_ANNUAIRE_GARDEE:-/root/rendevo-annuaire-ca.pem}"
 
 # Dossier racine du code qui contient CE script (archive décompressée ou version installée).
 COMMON_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -185,6 +189,25 @@ pg_admin() {
 # est_adresse_ip VALEUR : 0 si VALEUR est une adresse IP (IPv4 en chiffres, ou IPv6) et non un nom de domaine.
 est_adresse_ip() {
     [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "$1" == *:* ]]
+}
+
+# reglage_a_reprendre NOM : 0 si le réglage NOM de resco.env peut être gardé à la désinstallation et recopié tel quel à
+# la réinstallation (« réglage supplémentaire »). Jamais : un secret (mot de passe, clé), un réglage repris par une
+# question de l'assistant ou écrit par l'installation (adresse du site, relais d'envoi, annuaire, durée HSTS de l'essai),
+# la base de données (créée de nouveau), le dossier des fichiers statiques (propre à la version installée), le mode de
+# mise au point, ni la connexion par le compte Microsoft (elle ne marche pas sans son secret : à régler de nouveau à
+# la main, connexion-oidc.md).
+reglage_a_reprendre() {
+    [[ "$1" =~ ^RESCO_[A-Z0-9_]+$ ]] || return 1
+    [[ ! "$1" =~ (PASSWORD|SECRET|TOKEN|_KEY$|_KEYS$) ]] || return 1
+    case "$1" in
+        RESCO_ENV | RESCO_DEBUG | RESCO_SITE_URL | RESCO_ALLOWED_HOSTS | RESCO_MAIL_FROM | RESCO_SMTP_HOST | \
+            RESCO_SMTP_PORT | RESCO_SMTP_USER | RESCO_HSTS_SECONDS | RESCO_STATIC_ROOT | RESCO_DB_* | RESCO_LDAP_* | \
+            RESCO_OIDC_*)
+            return 1
+            ;;
+    esac
+    return 0
 }
 
 # Les noms de base et de rôle sont insérés dans des ordres SQL : on n'accepte que des caractères sûrs.
