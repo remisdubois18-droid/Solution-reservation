@@ -132,6 +132,35 @@ class ConfidentialiteTests(TestCase):
         text = text_of(self.client.get(reverse("privacy")))
         self.assertIn("Texte validé par le délégué.", text)
         self.assertNotIn("Quelles données", text)
+        # Sous le texte de l'administrateur : toujours le moyen d'exercer ses droits.
+        self.assertIn("Pour exercer vos droits", text)
+        self.assertIn("Ouvrez le lien personnel reçu dans l'e-mail de votre rendez-vous", text)
+        self.assertNotIn("délégué à la protection des données de la collectivité", text)
+
+    def test_contact_du_delegue_meme_avec_le_texte_de_l_administrateur(self):
+        site = SiteSettings.load()
+        site.privacy_notice = "Texte validé par le délégué."
+        site.dpo_contact = "dpo@montlucon.fr — Hôtel de ville, 03100 Montluçon"
+        site.contact_email = "conservatoire@montlucon.fr"
+        site.save()
+        response = self.client.get(reverse("privacy"))
+        text = text_of(response)
+        self.assertIn(
+            "Ou écrire au délégué à la protection des données de la collectivité : dpo@montlucon.fr — Hôtel de ville",
+            text,
+        )
+        self.assertContains(response, '<a href="mailto:dpo@montlucon.fr">dpo@montlucon.fr</a> — Hôtel de ville')
+        self.assertContains(response, '<a href="mailto:conservatoire@montlucon.fr">conservatoire@montlucon.fr</a>')
+
+    def test_texte_standard_adresse_du_delegue_cliquable_et_lien_personnel(self):
+        site = SiteSettings.load()
+        site.dpo_contact = "dpo@montlucon.fr"
+        site.save()
+        response = self.client.get(reverse("privacy"))
+        self.assertContains(response, '<a href="mailto:dpo@montlucon.fr">dpo@montlucon.fr</a>', count=2)
+        text = text_of(response)
+        self.assertIn("choisissez « Demander mes données ou leur effacement »", text)
+        self.assertIn("saisir la CNIL", text)
 
 
 class DureesTests(TestCase):
@@ -161,8 +190,12 @@ class MentionDuFormulaireTests(PublicTestCase):
         self.assertNotIn("délégué à la protection des données (", text)
         self.site.dpo_contact = "dpo@montlucon.fr"
         self.site.save()
-        text = unescape(re.sub(r"\s+", " ", self.client.get(self.booking_url(self.slot())).content.decode()))
-        self.assertIn("ou le délégué à la protection des données (dpo@montlucon.fr)", text)
+        html = self.client.get(self.booking_url(self.slot())).content.decode()
+        text = unescape(re.sub(r"\s+", " ", html))
+        self.assertIn(
+            'ou le délégué à la protection des données (<a href="mailto:dpo@montlucon.fr">dpo@montlucon.fr</a>)', text
+        )
+        self.assertIn("depuis le lien personnel qui vous sera envoyé par e-mail", text)
 
 
 class PiedDesEmailsTests(TestCase):
@@ -222,3 +255,29 @@ class LogoTests(TestCase):
         }
         for name, expected in cases.items():
             self.assertEqual(brand_parts(name), expected, name)
+
+
+class LienDesAdressesTests(TestCase):
+    """Filtre email_links : adresse e-mail cliquable dans un texte libre, le reste échappé."""
+
+    def render(self, value):
+        from django.template import Context, Template
+
+        return Template("{{ value|email_links }}").render(Context({"value": value}))
+
+    def test_adresses_et_texte(self):
+        self.assertEqual(self.render(""), "")
+        self.assertEqual(
+            self.render("dpo@montlucon.fr — Mairie <b>"),
+            '<a href="mailto:dpo@montlucon.fr">dpo@montlucon.fr</a> — Mairie &lt;b&gt;',
+        )
+        self.assertEqual(
+            self.render("Écrire à dpo@ville.fr."), 'Écrire à <a href="mailto:dpo@ville.fr">dpo@ville.fr</a>.'
+        )
+        self.assertEqual(self.render("Hôtel de ville, 1 place Jean-Jaurès"), "Hôtel de ville, 1 place Jean-Jaurès")
+
+    def test_rien_d_injecte(self):
+        html = self.render('x@y.fr" onclick="alert(1) <script>')
+        self.assertNotIn("<script>", html)
+        self.assertNotIn('" onclick', html)
+        self.assertIn('<a href="mailto:x@y.fr">x@y.fr</a>', html)

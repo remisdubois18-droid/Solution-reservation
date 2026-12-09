@@ -163,3 +163,22 @@
     color: #000;
   }
 }
+
+/* Demandes envoyées par une famille depuis son lien personnel (fiche de l'inscrit). */
+.family-request {
+  margin:0 0 14px;
+}
+.family-request p {
+  margin:0;
+}
+.family-request .family-request-message,
+.family-request .family-request-hint {
+  margin-top:8px;
+}
+.family-request .family-request-message {
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.family-request form {
+  margin-top:10px;
+}

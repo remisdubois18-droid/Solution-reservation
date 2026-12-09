@@ -9,8 +9,9 @@ ni par un nom (ils passeraient dans le journal de nginx et dans l'historique du 
 
 Ce fichier PRÉPARE ce que les pages montrent ; il ne modifie rien.
 - `family_rows()` : la liste des inscrits (noms des élèves, nombre de rendez-vous, dates), sans aucune coordonnée ;
-- `family_of()` : la fiche d'une famille (élèves, coordonnées, rendez-vous à venir et passés, date de
-  l'anonymisation automatique).
+- `family_of()` : la fiche d'une famille (élèves, coordonnées, rendez-vous à venir et passés, demandes envoyées
+  depuis le lien personnel, date de l'anonymisation automatique) ;
+- `pending_rows()` : les demandes des familles en attente, pour le haut de la page.
 """
 
 import datetime as dt
@@ -19,7 +20,8 @@ from dataclasses import dataclass, field
 
 from administration import privacy
 from core import francais, timeutils
-from core.models import Booking, SiteSettings
+from core.models import Booking, FamilyRequest, SiteSettings
+from core.services import family_requests
 from notifications.services import (
     ERASURE_UPCOMING_STATUSES,
     anonymization_day,
@@ -146,6 +148,15 @@ class Family:
     blocked: list  # entrées « adresse » de la liste de blocage
     retention_months: int
     erased_by: dt.date  # jour où l'anonymisation automatique aura traité le dernier rendez-vous, au plus tard
+    requests: list = field(default_factory=list)  # FamilyRequest annotées (`_annotate`), en attente d'abord
+
+    @property
+    def pending_requests(self):
+        return [item for item in self.requests if item.handled_at is None]
+
+    @property
+    def handled_requests(self):
+        return [item for item in self.requests if item.handled_at is not None]
 
     @property
     def criterion(self):
@@ -210,4 +221,25 @@ def family_of(pk, now=None):
         blocked=list(blocked_address_entries(email)),
         retention_months=months,
         erased_by=max(anonymization_day(booking, months) for booking in bookings),
+        requests=[
+            _annotate(item, now)
+            for item in FamilyRequest.objects.filter(booking__in=bookings)
+            .select_related("handled_by")
+            .order_by("handled_at", "created_at", "pk")
+        ],
     )
+
+
+def _annotate(item, now):
+    """Ajoute à une demande sa date limite de réponse (`answer_by`) et si elle est dépassée (`late`)."""
+    item.answer_by = family_requests.answer_by(item.created_at)
+    item.late = item.handled_at is None and timeutils.to_local(now).date() > item.answer_by
+    return item
+
+
+def pending_rows(now=None):
+    """Demandes des familles en attente, les plus anciennes en premier : nom de l'élève du rendez-vous du lien,
+    type de demande, dates. Aucune coordonnée (la page qui les montre n'est pas inscrite au journal des consultations).
+    """
+    now = now or timeutils.now()
+    return [_annotate(item, now) for item in family_requests.pending()]

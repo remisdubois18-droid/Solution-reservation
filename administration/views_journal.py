@@ -59,6 +59,7 @@ EVENT_LABELS = {
     "public_booking_created": "Réservation en ligne",
     "personal_move": "Rendez-vous déplacé par la famille",
     "personal_cancel": "Rendez-vous annulé par la famille",
+    "personal_privacy_request": "Demande de la famille sur ses données (lien personnel)",
     "personal_token_invalid": "Lien personnel inconnu",
     "personal_rate_limited": "Lien personnel\u00a0: limite de débit atteinte",
     "personal_session_refused": "Lien personnel\u00a0: session refusée",
@@ -116,6 +117,7 @@ EVENT_LABELS = {
     "privacy_mfa_failed": "Code refusé avant une opération sensible (données personnelles, export, droits, comptes)",
     "access_log_exported": "Export du journal des consultations",
     "privacy_erasure_conflict": "Effacement refusé (situation changée depuis l'aperçu)",
+    "privacy_family_request_handled": "Demande d'une famille marquée comme traitée",
     # Sécurité des comptes : codes de secours, inactivité, appareil reconnu, clé TOTP
     "recovery_code_used": "Code de secours utilisé",
     "recovery_codes_generated": "Codes de secours générés",
@@ -331,6 +333,7 @@ DETAIL_LABELS = {
     "bookings": "Rendez-vous",
     "cancelled_future": "Rendez-vous à venir annulés",
     "request_number": "Numéro de la demande",
+    "request_kind": "Demande de la famille",
     "notified": "E-mails envoyés à la famille",
     "teachers_notified": "E-mails envoyés aux professeurs",
     "notification_domain": "Domaine de la nouvelle adresse de notification",
@@ -548,6 +551,11 @@ DETAIL_VALUE_LABELS = {
     "mail_kind": MAIL_KIND_LABELS,
     "rule_kind": {"address": "adresse e-mail", "domain": "domaine"},
     "search_by": {"reference": "numéro de rendez-vous", "email": "adresse e-mail"},
+    "request_kind": {
+        "access": "copie de ses données",
+        "rectification": "correction d'une information",
+        "erasure": "effacement de ses données",
+    },
 }
 
 FIELD_LABELS = {

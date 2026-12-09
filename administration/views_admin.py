@@ -174,6 +174,7 @@ from core.models import (
     StaffUser,
     Teacher,
 )
+from core.services import family_requests
 from core.services import mail as mail_service  # noqa: F401 (ancien chemin d'accès)
 from notifications import services as notification_services  # noqa: F401 (ancien chemin d'accès)
 
@@ -205,6 +206,8 @@ def home(request):
             status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=15)
         ).count(),
         "mail_failed": mails.filter(status=OutboundEmail.Status.FAILED).count(),
+        # Demandes envoyées par les familles depuis leur lien personnel, à traiter (rubrique RGPD).
+        "family_requests_pending": family_requests.pending().count(),
     }
     return page(
         request,

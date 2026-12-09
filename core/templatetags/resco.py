@@ -3,10 +3,13 @@
 import re
 
 from django import template
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import DatabaseError
 from django.middleware.csrf import get_token
 from django.urls import reverse
-from django.utils.html import format_html
+from django.utils.html import escape, format_html
+from django.utils.safestring import mark_safe
 
 from core import francais, teacher_colors, timeutils
 from core.middleware import SESSION_LOGIN_AT, login_url_for, session_time_left
@@ -106,6 +109,30 @@ def month_name(value):
 def de_filter(name):
     """{{ nom|de }} : « de Jean » ou « d'Inès » (core/francais.py). Échappé par Django comme toute variable."""
     return francais.de(name)
+
+
+# Adresse e-mail dans un texte libre (contact du délégué à la protection des données, réglé par l'administrateur).
+_EMAIL_IN_TEXT = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+
+
+@register.filter
+def email_links(text):
+    """{{ texte|email_links }} : le texte échappé, chaque adresse e-mail valable devenue un lien « mailto: ».
+
+    Pour un contact écrit librement, par exemple « dpo@montlucon.fr — Hôtel de ville, … » : l'adresse devient
+    cliquable, le reste est affiché tel quel. Une forme refusée par le contrôle de Django reste du texte.
+    """
+
+    def link(match):
+        address = match.group(0).rstrip(".")
+        try:
+            validate_email(address)
+        except ValidationError:
+            return match.group(0)
+        return f'<a href="mailto:{address}">{address}</a>' + match.group(0)[len(address):]
+
+    # Le texte est échappé d'abord : une adresse ne contient aucun caractère que l'échappement change.
+    return mark_safe(_EMAIL_IN_TEXT.sub(link, escape(text or "")))  # noqa: S308 - texte échappé juste avant
 
 
 # Mot qui sépare le nom de l'établissement de sa ville : « de », « du », « des », « de la », « d' », « de l' ».

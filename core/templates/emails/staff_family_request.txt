@@ -1,0 +1,13 @@
+Bonjour {{ user.full_name }},
+
+Une famille a envoyé une demande sur ses données personnelles depuis son lien personnel, le {{ received_at|local_day }} à {{ received_at|local_time }} (heure de Paris) :
+{{ kind_label }}.
+
+Pour la traiter, ouvrez l'espace agents, rubrique « Données personnelles (RGPD) » de l'administration, partie « Demandes des familles » :
+{{ site_url }}{% url 'administration:rgpd' %}
+
+La famille doit recevoir une réponse au plus tard le {{ answer_by|local_day }}, un mois après sa demande.
+
+Ce message ne contient volontairement ni le nom ni les coordonnées de la famille.
+
+{% include "emails/_footer.txt" %}

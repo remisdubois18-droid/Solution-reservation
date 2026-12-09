@@ -1017,7 +1017,7 @@ sans autre réglage. `administration:user_ldap_link` et `administration:user_lda
 | EF-18, EF-21 | `administration/` |
 | EF-19, EF-22 | `reports/` |
 | EF-20 | `notifications/services.py` (`purge_old_data`) |
-| EF-25 | `administration/views_rgpd.py`, `administration/families.py` (liste des inscrits et fiche d'un inscrit), `administration/privacy.py`, `accounts/recent_proof.py`, `notifications/services.py` (`erase_personal_data`) |
+| EF-25 | `administration/views_rgpd.py`, `administration/families.py` (liste des inscrits, fiche d'un inscrit, demandes en attente), `administration/privacy.py`, `accounts/recent_proof.py`, `notifications/services.py` (`erase_personal_data` ; `_anonymize_booking` supprime aussi les demandes), `core/services/family_requests.py` et modèle `FamilyRequest` (demandes envoyées depuis le lien personnel : dédoublonnage par famille, e-mail `staff_family_request` sans nom, date limite à un mois, traitement), `personal/views_privacy.py` et `PrivacyRequestForm` (page « Mes données personnelles » du lien personnel), `core/templates/resco/_privacy_rights.html` (« Pour exercer vos droits », toujours ajouté à la page Confidentialité), filtre `email_links` |
 | EF-26 | `core/access_log.py`, modèle `DataAccessLog`, `administration/views_rgpd.py` (page du journal) |
 | EF-27 | `core/services/confirmation.py` (tout le cycle), `public/views_confirmation.py`, `personal/views_confirmation.py`, étape 0 de `run_scheduled`, `reports/confirmations.py` |
 | EF-28 | `core/services/priority.py`, `core/services/booking.py` (remplacement, `confirm_claim`, `rebook_elsewhere`), `personal/views_priority.py`, `staff/prioritaires.py`, `administration/views_availability.py` (`open_add`, `open_edit`) |

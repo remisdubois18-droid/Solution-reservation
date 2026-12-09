@@ -1303,7 +1303,9 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "contact_phone": "Proposé aux familles pour toute question.",
             "privacy_notice": (
                 "Texte affiché sur la page «\u00a0Confidentialité\u00a0» et depuis le formulaire de réservation. "
-                "Séparez les paragraphes par une ligne vide. Laissez vide pour afficher le texte standard."
+                "Séparez les paragraphes par une ligne vide. Laissez vide pour afficher le texte standard. Sous votre "
+                "texte, la page ajoute toujours la partie «\u00a0Pour exercer vos droits\u00a0» (lien personnel, "
+                "coordonnées du conservatoire et du délégué)\u00a0: inutile de les répéter."
             ),
             "embed_allowed_origins": (
                 "Les sites qui ont le droit d'afficher la réservation dans leur page. Une adresse par ligne, "
@@ -1322,8 +1324,9 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ),
             "dpo_contact": (
                 "Adresse e-mail ou postale du délégué de la collectivité, par exemple «\u00a0dpo@montlucon.fr\u00a0». "
-                "Affichée sur la page «\u00a0Confidentialité\u00a0», sous le formulaire de réservation et en bas des "
-                "e-mails aux familles. Laissée vide, la page invite à passer par le conservatoire."
+                "Affichée sur la page «\u00a0Confidentialité\u00a0» (même avec vos propres mentions), sous le "
+                "formulaire de réservation et en bas des e-mails aux familles\u00a0; une adresse e-mail y devient un "
+                "lien cliquable. Laissée vide, la page invite à passer par le conservatoire."
             ),
             "accessibility_results": (
                 "Après un audit : taux de conformité, liste des contenus non accessibles et dérogations. Séparez les "

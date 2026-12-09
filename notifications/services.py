@@ -43,6 +43,7 @@ from core.models import (
     Booking,
     BookingEvent,
     BulkCancellation,
+    FamilyRequest,
     Instrument,
     OutboundEmail,
     PersonalLink,
@@ -1082,6 +1083,9 @@ def _anonymize_booking(booking, report, now, retention_months):
     )
     report.links += PersonalLink.objects.filter(booking=booking).delete()[0]
     report.family_emails += OutboundEmail.objects.filter(booking=booking).delete()[0]
+    # Demandes envoyées depuis le lien personnel (core/services/family_requests.py) : leurs précisions sont un texte
+    # libre de la famille. Le reçu de l'extrait ou de l'effacement reste la preuve du traitement.
+    FamilyRequest.objects.filter(booking=booking).delete()
     # Récapitulatifs du professeur : ils citent le nom de l'élève. Ceux encore en attente sont annulés ; le texte
     # de tous les autres (en échec, ou annulés avant cette règle) est effacé, quel que soit leur état (audit
     # rgpd-donnees#2). Ceux déjà envoyés ont vu leur texte effacé à l'envoi (SENT_BODY).

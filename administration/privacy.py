@@ -24,6 +24,7 @@ from core.models import (
     BookingEvent,
     BulkCancellation,
     DataAccessLog,
+    FamilyRequest,
     OutboundEmail,
     PersonalLink,
     PersonalSlot,
@@ -403,6 +404,16 @@ def extract(criterion, request_number, now=None):
             for link in PersonalLink.objects.filter(booking_id__in=ids).order_by("created_at", "pk")
         ],
         "liste_de_blocage": blocked,
+        # Demandes envoyées depuis le lien personnel (copie, correction, effacement), sans le nom de l'agent.
+        "demandes_de_la_famille": [
+            {
+                "demande": item.get_kind_display(),
+                "recue_le": _iso(item.created_at),
+                "precisions": item.message,
+                "traitee_le": _iso(item.handled_at),
+            }
+            for item in FamilyRequest.objects.filter(booking_id__in=ids).order_by("created_at", "pk")
+        ],
         # Consultations des coordonnées par les agents (journal des consultations), sans le nom de l'agent.
         "consultations": consultations,
         # Actions de la famille inscrites au journal de sécurité, avec l'adresse IP conservée.

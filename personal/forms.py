@@ -1,13 +1,16 @@
 """Formulaires du lien personnel.
 
-Aucun champ n'est saisi librement par la famille, sauf la date de recherche :
-les autres valeurs (créneau choisi, numéro de version) viennent de champs
-cachés. Elles sont tout de même validées ici, comme toute donnée reçue.
+La famille ne saisit librement que la date de recherche et les précisions d'une demande sur ses données : les autres
+valeurs (créneau choisi, numéro de version, type de demande) viennent de champs cachés ou d'une liste de choix. Elles
+sont tout de même validées ici, comme toute donnée reçue.
 """
+
+import re
 
 from django import forms
 
 from core import timeutils
+from core.models import FamilyRequest
 
 
 class DayChoiceForm(forms.Form):
@@ -63,3 +66,48 @@ class CancelForm(forms.Form):
     """Confirmation d'une annulation : la version du rendez-vous affichée à l'écran."""
 
     version = forms.IntegerField(min_value=1)
+
+
+# Caractères de contrôle (sauf retour à la ligne) retirés des précisions : rien d'invisible n'arrive dans l'écran
+# de l'administrateur.
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]")
+
+
+class PrivacyRequestForm(forms.Form):
+    """Demande sur ses données personnelles : copie, correction ou effacement, avec des précisions facultatives."""
+
+    CHOICES = [
+        (FamilyRequest.Kind.ACCESS, "Recevoir une copie de mes données"),
+        (FamilyRequest.Kind.RECTIFICATION, "Faire corriger une information"),
+        (FamilyRequest.Kind.ERASURE, "Faire effacer mes données"),
+    ]
+
+    demande = forms.ChoiceField(
+        label="Que souhaitez-vous\u00a0?",
+        choices=CHOICES,
+        widget=forms.RadioSelect,
+        error_messages={"required": "Choisissez votre demande.", "invalid_choice": "Choisissez votre demande."},
+    )
+    precisions = forms.CharField(
+        label="Précisions",
+        required=False,
+        max_length=FamilyRequest.MESSAGE_MAX_LENGTH,
+        widget=forms.Textarea(attrs={"rows": 4, "maxlength": FamilyRequest.MESSAGE_MAX_LENGTH}),
+        help_text=(
+            "Obligatoire pour une correction\u00a0: indiquez ce qu'il faut corriger. Inutile de redonner vos "
+            "coordonnées, le conservatoire les a déjà."
+        ),
+        error_messages={
+            "max_length": "Les précisions sont trop longues\u00a0: %(limit_value)d caractères au plus.",
+        },
+    )
+
+    def clean_precisions(self):
+        text = _CONTROL_CHARACTERS.sub(" ", self.cleaned_data["precisions"].replace("\r\n", "\n"))
+        return "\n".join(line.strip() for line in text.strip().split("\n"))
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("demande") == FamilyRequest.Kind.RECTIFICATION and not cleaned.get("precisions"):
+            self.add_error("precisions", "Indiquez l'information à corriger.")
+        return cleaned

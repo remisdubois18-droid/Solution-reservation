@@ -2,7 +2,8 @@
 {% comment %}
 Fiche d'un inscrit (une famille : une adresse e-mail de réservation), administration/views_rgpd.family_card.
 Préparée par administration/families.family_of. Rien n'est modifié par l'affichage ; il est inscrit au journal des
-consultations (la fiche montre l'adresse e-mail et les téléphones).
+consultations (la fiche montre l'adresse e-mail et les téléphones). En tête : les demandes envoyées par la famille
+depuis son lien personnel (core/services/family_requests.py), avec « Marquer comme traitée ».
 {% endcomment %}
 {% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
 {% block admin_content %}
@@ -13,11 +14,25 @@ consultations (la fiche montre l'adresse e-mail et les téléphones).
         <span class="family-avatar large" aria-hidden="true">{{ family.initials }}</span>
         <p class="m0"><strong>{{ family.students|length }} élève{{ family.students|length|pluralize }}</strong> · {{ family.bookings|length }} rendez-vous{% if family.upcoming %}, dont {{ family.upcoming|length }} à venir{% endif %}{% if family.blocked %} · <span class="status-badge absent">Adresse bloquée</span>{% endif %}</p>
       </div>
+      {% for item in family.pending_requests %}
+        <div class="inline-warning family-request" role="note">
+          <p class="m0"><strong>La famille a demandé&nbsp;: {{ item.get_kind_display|lower }}</strong>, le {{ item.created_at|local_day }}, depuis son lien personnel. {% if item.late %}<span class="status-badge absent">En retard</span> La réponse était attendue le {{ item.answer_by|local_day }}.{% else %}Réponse au plus tard le {{ item.answer_by|local_day }}.{% endif %}</p>
+          {% if item.message %}<p class="family-request-message">Précisions de la famille&nbsp;: «&nbsp;{{ item.message|linebreaksbr }}&nbsp;»</p>{% endif %}
+          <p class="family-request-hint">{% if item.kind == "access" %}Cliquez sur «&nbsp;Exporter ses données&nbsp;»&nbsp;: la demande sera marquée comme traitée d'elle-même. Envoyez ensuite l'extrait à la famille.{% elif item.kind == "erasure" %}Cliquez sur «&nbsp;Anonymiser la fiche&nbsp;»&nbsp;: la demande disparaîtra avec les données.{% else %}Ouvrez le rendez-vous concerné (dates ci-dessous), corrigez-le, puis marquez la demande comme traitée.{% endif %}</p>
+          <form method="post" action="{% url 'administration:rgpd_family_request_done' family.pk item.pk %}">
+            {% csrf_token %}
+            <button class="button secondary small-button" type="submit">{% icon "check" %} Marquer comme traitée</button>
+          </form>
+        </div>
+      {% endfor %}
       <h2 id="titre-demande">La famille fait une demande&nbsp;?</h2>
       <ul class="quick-links family-actions">
         <li><a class="quick-link" href="{% url 'administration:rgpd_family_export' family.pk %}">{% icon "download" %}<span><strong>Exporter ses données</strong><span>Droit d'accès&nbsp;: une page à imprimer ou un fichier avec tout ce que l'application garde sur cette famille. Rien n'est modifié.</span></span></a></li>
         <li><a class="quick-link danger" href="{% url 'administration:rgpd_family_erase' family.pk %}">{% icon "trash" %}<span><strong>Anonymiser la fiche</strong><span>Droit à l'effacement&nbsp;: noms, e-mail et téléphone effacés définitivement. Les statistiques restent.</span></span></a></li>
       </ul>
+      {% if family.handled_requests %}
+        <p class="subtle mt12 mb0">Demandes déjà traitées&nbsp;: {% for item in family.handled_requests %}{{ item.get_kind_display|lower }}, reçue le {{ item.created_at|local_day:False }}, traitée le {{ item.handled_at|local_day:False }} par {{ item.handled_by_label }}{% if not forloop.last %}&nbsp;; {% endif %}{% endfor %}.</p>
+      {% endif %}
     </section>
 
     <section class="panel panel-padded" aria-labelledby="titre-coordonnees">

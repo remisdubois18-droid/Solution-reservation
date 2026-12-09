@@ -69,5 +69,11 @@
       {% endif %}
     </div>
   </section>
+
+  <section class="panel panel-padded mt20 personal-privacy" aria-labelledby="privacy-title">
+    <h2 id="privacy-title">Vos données personnelles</h2>
+    <p>Vous pouvez demander au conservatoire une copie de vos données, leur correction ou leur effacement.</p>
+    <a class="button secondary" href="{% url 'personal:privacy_request' %}?ref={{ summary.reference }}">{% icon "user" %} Demander mes données ou leur effacement</a>
+  </section>
 </div>
 {% endblock %}

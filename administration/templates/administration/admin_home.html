@@ -45,7 +45,7 @@
       <li><a class="quick-link" href="{% url 'administration:mail' %}">{% icon "mail" %}<span><strong>File des e-mails</strong><span>Suivre, renvoyer ou annuler les messages.</span></span></a></li>
       <li><a class="quick-link" href="{% url 'administration:security' %}">{% icon "lock" %}<span><strong>Journal de sécurité</strong><span>Connexions, échecs et changements de droits.</span></span></a></li>
       <li><a class="quick-link" href="{% url 'administration:access_log' %}">{% icon "eye" %}<span><strong>Journal des consultations</strong><span>Qui a consulté les coordonnées des familles, et quand.</span></span></a></li>
-      {% if request.user.contacts_scope == "all" %}<li><a class="quick-link" href="{% url 'administration:rgpd' %}">{% icon "info" %}<span><strong>Données personnelles (RGPD)</strong><span>Effacement ou extrait des données d'une famille, à sa demande.</span></span></a></li>{% endif %}
+      {% if request.user.contacts_scope == "all" %}<li><a class="quick-link" href="{% url 'administration:rgpd' %}">{% icon "info" %}<span><strong>Données personnelles (RGPD)</strong><span>Fiche de chaque inscrit&nbsp;: export ou effacement de ses données, à sa demande.{% if family_requests_pending %} <strong>{{ family_requests_pending }} demande{{ family_requests_pending|pluralize }} de famille à traiter.</strong>{% endif %}</span></span></a></li>{% endif %}
     </ul>
   </section>
 {% endblock %}

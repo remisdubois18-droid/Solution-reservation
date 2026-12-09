@@ -47,7 +47,8 @@ from administration.forms_rgpd import (
 )
 from administration.views_mail import mail_kind_label
 from core import access_log, francais, security, timeutils
-from core.models import DataAccessLog, PrivacyRequest, SiteSettings, StaffUser
+from core.models import DataAccessLog, FamilyRequest, PrivacyRequest, SiteSettings, StaffUser
+from core.services import family_requests
 from notifications import services
 from reports import csvutil
 
@@ -223,6 +224,8 @@ def _extract_response(request, criterion, number, output, back_url=""):
             references,
         )
         access_log.record(request, access_log.Kind.ACCESS_EXTRACT, references)
+        # Demande de copie envoyée par la famille depuis son lien personnel : traitée par cet extrait.
+        family_requests.handle_access_requests(references, request.user)
         security.log_event(
             "privacy_access_extract",
             request,
@@ -281,6 +284,7 @@ def privacy_home(request):
         status=status,
         form=form,
         families=families.family_rows(),
+        pending_requests=families.pending_rows(),
         receipts=receipts,
         receipts_shown=RECEIPTS_SHOWN,
     )
@@ -480,6 +484,34 @@ def family_erase(request, pk):
         fingerprint=_fingerprint(preview),
         pending_email_lines=[(mail_kind_label(kind), total) for kind, total in preview.pending_emails],
     )
+
+
+@administrator_required
+@privacy_officer_required
+@require_POST
+def family_request_done(request, pk, request_pk):
+    """« Marquer comme traitée » : une demande envoyée par la famille depuis son lien personnel.
+
+    Pour une correction (faite en modifiant le rendez-vous), ou une demande traitée autrement (téléphone, courrier).
+    Une demande de copie est traitée d'elle-même par l'export ; une demande d'effacement disparaît avec la fiche.
+    Ses précisions sont effacées.
+    """
+    family, gone = _family_or_redirect(request, pk)
+    if gone:
+        return gone
+    item = FamilyRequest.objects.filter(pk=request_pk, booking__in=family.bookings).first()
+    if item is None:
+        raise Http404
+    if family_requests.mark_handled(FamilyRequest.objects.filter(pk=item.pk), request.user):
+        security.log_event(
+            "privacy_family_request_handled",
+            request,
+            user=request.user,
+            booking=item.booking_id,
+            request_kind=item.kind,
+        )
+        messages.success(request, f"Demande marquée comme traitée\u00a0: {item.get_kind_display().lower()}.")
+    return redirect("administration:rgpd_family", pk=pk)
 
 
 # ---------------------------------------------------------------------------

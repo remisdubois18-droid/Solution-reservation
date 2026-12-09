@@ -221,9 +221,21 @@ La classe de l'élève n'est plus demandée. Elles sont réservées aux agents h
 conservatoire, conservées **[12 mois]** après le rendez-vous, puis supprimées ou rendues anonymes. Elles ne sont ni
 vendues ni transmises à des tiers.
 
-Vous pouvez demander l'**accès**, la **rectification** ou l'**effacement** de vos données en contactant le
-conservatoire : [adresse e-mail] / [adresse postale]. Vous pouvez aussi contacter le délégué à la protection des
-données de la collectivité : [adresse e-mail du DPO]. En cas de difficulté, vous pouvez saisir la CNIL
+Vous pouvez demander une **copie** de vos données, leur **correction** ou leur **effacement** :
+
+1. Ouvrez le lien personnel reçu dans l'e-mail de votre rendez-vous.
+2. Sous votre rendez-vous, cliquez sur **« Demander mes données ou leur effacement »**.
+3. Choisissez votre demande. Pour une correction, indiquez ce qu'il faut corriger (inutile de redonner vos
+   coordonnées).
+4. Cliquez sur **« Envoyer ma demande »**.
+
+La demande vaut pour tous les rendez-vous pris avec la même adresse e-mail, frères et sœurs compris. Le conservatoire
+vous répond par e-mail, à l'adresse de vos réservations, **dans un délai d'un mois au plus** ; la date limite
+s'affiche sur la page, avec l'état de votre demande (« En cours » ou « Traitée »). Un effacement annule aussi vos
+rendez-vous à venir.
+
+Vous pouvez aussi contacter le conservatoire : [adresse e-mail] / [adresse postale], ou le délégué à la protection
+des données de la collectivité : [adresse e-mail du DPO]. En cas de difficulté, vous pouvez saisir la CNIL
 (<https://www.cnil.fr>).
 
 Le texte complet est accessible depuis le formulaire de réservation, sur la page **« Protection de vos données

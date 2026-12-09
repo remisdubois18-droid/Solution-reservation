@@ -17,8 +17,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > **Publication sur Internet derrière le relais de la DSI (Nginx Proxy Manager)** : l'installation dit à la personne
 > qui gère le relais ce qu'elle doit renseigner. **Connexion des agents par l'annuaire** : l'assistant d'installation
 > demande, si on le souhaite, toutes les informations nécessaires et met la connexion en place. **Une fiche par
-> inscrit** dans « Données personnelles (RGPD) », d'où l'on exporte ou anonymise ses données en deux clics. Une
-> migration réversible, sans effet sur la base.
+> inscrit** dans « Données personnelles (RGPD) », d'où l'on exporte ou anonymise ses données en deux clics. **Les
+> familles demandent leurs données depuis leur lien personnel** (copie, correction ou effacement) ; la demande arrive
+> dans l'administration, avec le délai de réponse. La page Confidentialité affiche toujours le contact du délégué à
+> la protection des données. Deux migrations réversibles.
 
 ### Ajouté
 
@@ -63,6 +65,32 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   jamais l'e-mail ni le nom. La recherche par référence ou par adresse reste possible, plus bas sur la même page.
 - Bouton **« Fiche de la famille (données personnelles) »** sur la fiche d'un rendez-vous, pour les administrateurs
   qui ont l'habilitation « Toutes les coordonnées ». Guide de l'administrateur, §7.1 et §7.2.
+- **Demande d'une famille sur ses données, depuis son lien personnel** : sous « Mon rendez-vous », un bloc « Vos
+  données personnelles » et un bouton **« Demander mes données ou leur effacement »**. La page qui s'ouvre dit ce que
+  le conservatoire garde et combien de temps, quels rendez-vous sont concernés (tous ceux de la même adresse e-mail),
+  et propose trois choix : recevoir une copie, faire corriger une information (précision obligatoire), faire effacer
+  ses données (avec le nombre de rendez-vous à venir qui seraient annulés). La famille voit ensuite ses demandes,
+  « En cours » ou « Traitée le … », et la date limite de réponse (un mois). Une même demande déjà en attente n'est pas
+  envoyée deux fois ; cinq envois au plus par heure et par lien. Guide des familles, « Vos données personnelles ».
+- **Alerte des administrateurs** : chaque demande envoie un e-mail aux administrateurs qui ont l'habilitation
+  « Toutes les coordonnées », avec le type de demande, la date limite et l'adresse de la page « Données personnelles
+  (RGPD) » ; il ne contient ni le nom ni les coordonnées de la famille.
+- **Demandes à traiter dans l'administration** : en haut de « Données personnelles (RGPD) », la liste « Demandes des
+  familles à traiter », la plus ancienne d'abord, avec la date limite ou « En retard ». Sur la fiche de la famille, un
+  encadré par demande (type, date, précisions, ce qu'il faut faire) et un bouton **« Marquer comme traitée »** ; les
+  demandes déjà traitées sont rappelées en dessous. Une demande de copie est marquée traitée d'elle-même quand l'extrait
+  des données est produit ; une demande d'effacement disparaît avec les données. L'accueil de l'administration compte
+  les demandes en attente. Les demandes figurent dans l'extrait remis à la famille. Guide de l'administrateur, §7.
+
+### Modifié
+
+- **Page Confidentialité** : quand le contact du délégué à la protection des données est renseigné dans Paramètres,
+  il apparaît toujours, même si l'établissement a remplacé le texte standard par ses propres mentions. Une partie
+  « Pour exercer vos droits » est ajoutée à la suite de ces mentions : le lien personnel, les coordonnées du
+  conservatoire et celles du délégué. Une adresse e-mail écrite dans ce contact devient un lien cliquable, ici comme
+  dans la note du formulaire de réservation. Le numéro de téléphone du conservatoire est cliquable lui aussi.
+- Note du formulaire de réservation : elle indique que la demande peut se faire depuis le lien personnel envoyé par
+  e-mail. Aides de Paramètres (mentions d'information, contact du délégué) mises à jour en conséquence.
 
 ### Corrigé
 
@@ -72,9 +100,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Mise à jour
 
-- **Une migration réversible** (`core.0026_journal_fiche_inscrit` : nouveau type « Fiche d'un inscrit (RGPD) » dans la
-  liste des choix du journal des consultations ; aucune instruction SQL, la base ne change pas). Retour arrière par
-  `deploy/rollback.sh` : les lignes déjà notées restent, affichées sous leur code `family`. Aucune variable, aucun
+- **Deux migrations réversibles**. `core.0026_journal_fiche_inscrit` : nouveau type « Fiche d'un inscrit (RGPD) »
+  dans la liste des choix du journal des consultations ; aucune instruction SQL, la base ne change pas. Retour arrière
+  par `deploy/rollback.sh` : les lignes déjà notées restent, affichées sous leur code `family`.
+  `core.0027_demandes_des_familles` : nouvelle table des demandes des familles. Le retour arrière supprime la table et
+  les demandes reçues : traitez ou notez les demandes en attente avant de revenir à la version précédente. Aucune variable, aucun
   fichier nginx ni unité systemd à reporter. `deploy/upgrade.sh` pose le nouveau raccourci `resco-infos-relais`. Rien
   ne change pour une installation sans relais, à part le bloc d'informations affiché à la fin de `install.sh`.
 - Un fichier de réponses préparé pour une version précédente de l'assistant reste valable : les clés `ANNUAIRE_…` sont

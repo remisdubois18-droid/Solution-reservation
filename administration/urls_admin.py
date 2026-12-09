@@ -86,6 +86,11 @@ urlpatterns = [
     path("donnees-personnelles/fiches/<int:pk>", views_rgpd.family_card, name="rgpd_family"),
     path("donnees-personnelles/fiches/<int:pk>/exporter", views_rgpd.family_export, name="rgpd_family_export"),
     path("donnees-personnelles/fiches/<int:pk>/anonymiser", views_rgpd.family_erase, name="rgpd_family_erase"),
+    path(
+        "donnees-personnelles/fiches/<int:pk>/demandes/<int:request_pk>/traitee",
+        views_rgpd.family_request_done,
+        name="rgpd_family_request_done",
+    ),
     path("consultations", views_rgpd.access_log_page, name="access_log"),
     path("consultations/export", views_rgpd.access_log_export, name="access_log_export"),
 ]
