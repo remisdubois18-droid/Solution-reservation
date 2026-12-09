@@ -1,6 +1,7 @@
 {% comment %}
 Contenu du détail d'un rendez-vous, partagé par la page complète et la boîte de dialogue.
-Variables : row (BookingRow), flags, link_active, history, links, next_url.
+Variables : row (BookingRow), flags, link_active, history, links, next_url, family_url (fiche de la famille, si
+l'agent peut l'ouvrir).
 Les coordonnées ne figurent dans row que si l'agent y a droit.
 {% endcomment %}
 <div class="button-row spread mb12">
@@ -48,6 +49,10 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
 
 {% if row.status == "cancelled" and row.cancellation_reason %}
   <div class="inline-notice mt12">Motif de l'annulation&nbsp;: {{ row.cancellation_reason }}</div>
+{% endif %}
+
+{% if family_url %}
+  <p class="mt12 mb0"><a class="button quiet small-button" href="{{ family_url }}">{% icon "user" %} Fiche de la famille (données personnelles)</a></p>
 {% endif %}
 
 {% if row.anonymized %}

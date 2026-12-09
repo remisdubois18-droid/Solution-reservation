@@ -14,7 +14,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
-from core import access_log, security, teacher_colors, timeutils
+from core import access_log, permissions, security, teacher_colors, timeutils
 from core.models import AvailabilityException, Booking, PersonalLink, SiteSettings, StaffUser, Teacher
 from core.services import mail, personal, priority
 from staff import affichage, agenda_edit, categories, prioritaires
@@ -556,6 +556,8 @@ def booking_detail(request, pk):
         # Rendez-vous remplacés par celui-ci (qui remplace qui).
         "replaced_references": list(booking.replaced.values_list("reference", flat=True)),
         "link_active": link_active,
+        # Fiche de la famille (page « Données personnelles » de l'administration) : seulement pour qui peut l'ouvrir.
+        "family_url": family_url(request.user, booking),
         "history": history_items(list(booking.events.all()), row.can_view_contacts),
         "links": booking_links(booking.pk, next_url),
         "next_url": next_url,
@@ -564,6 +566,19 @@ def booking_detail(request, pk):
     }
     template = "staff/booking_fragment.html" if request.GET.get("fragment") == "1" else "staff/booking_detail.html"
     return render(request, template, context)
+
+
+def family_url(user, booking):
+    """Adresse de la fiche de la famille du rendez-vous (export, anonymisation), ou "" si l'agent ne peut pas l'ouvrir.
+
+    Mêmes droits que les pages « Données personnelles » (administration/views_rgpd.py) : administrateur qui voit
+    toutes les coordonnées. Un rendez-vous anonymisé n'a plus de fiche.
+    """
+    if booking.anonymized_at is not None or not permissions.is_admin(user):
+        return ""
+    if user.contacts_scope != StaffUser.ContactsScope.ALL:
+        return ""
+    return reverse("administration:rgpd_family", args=[booking.pk])
 
 
 # ---------------------------------------------------------------------------

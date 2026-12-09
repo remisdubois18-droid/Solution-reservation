@@ -2,13 +2,17 @@
 
 Limites n° 7 et 8 de docs/securite/mesures.md ; guide : docs/utilisateur/guide-administrateur.md.
 
-1. Recherche d'une personne (POST : l'adresse ne doit apparaître ni dans l'adresse de la page, ni dans les
-   journaux de nginx, ni dans l'historique du navigateur) par référence de rendez-vous ou adresse e-mail exacte.
-2. Aperçu (aucun effet) : ce qui sera effacé ou anonymisé ; deux formulaires : effacement, extrait (accès).
+1. Liste des inscrits (noms des élèves seulement) et FICHE de chaque famille (administration/families.py) : ses
+   élèves, ses coordonnées, ses rendez-vous, avec deux boutons « Exporter ses données » et « Anonymiser la fiche ».
+   La fiche est désignée par le numéro d'un de ses rendez-vous, jamais par l'adresse e-mail.
+2. Ou recherche d'une personne (POST : l'adresse ne doit apparaître ni dans l'adresse de la page, ni dans les
+   journaux de nginx, ni dans l'historique du navigateur) par référence de rendez-vous ou adresse e-mail exacte,
+   puis aperçu (aucun effet) : ce qui sera effacé ou anonymisé ; deux formulaires : effacement, extrait (accès).
 3. Exécution, après confirmation explicite (numéro de la demande, case cochée) et double authentification
    RÉCENTE (accounts/recent_proof.py) : effacement par notifications.services.erase_personal_data (le service de
    la commande, sans duplication), ou extrait (page lisible ou JSON). Un reçu sans nom ni coordonnée
-   (PrivacyRequest) est gardé pour le dossier du DPO.
+   (PrivacyRequest) est gardé pour le dossier du DPO. La fiche et l'aperçu passent par les mêmes fonctions
+   d'exécution (`_erase`, `_extract_response`).
 
 Droits : administrateur AVEC l'habilitation « toutes les coordonnées » (pages RGPD) ; administrateur
 (journal des consultations, qui ne contient aucune coordonnée). Chaque affichage de données d'une famille est
@@ -25,16 +29,24 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from accounts import recent_proof
-from administration import privacy
-from administration.common import page
+from administration import families, privacy
+from administration.common import page, posted_data
 from administration.decorators import administrator_required
-from administration.forms_rgpd import AccessForm, AccessLogFilterForm, ErasureForm, SearchForm
+from administration.forms_rgpd import (
+    AccessForm,
+    AccessLogFilterForm,
+    ErasureForm,
+    FamilyAccessForm,
+    FamilyErasureForm,
+    SearchForm,
+)
 from administration.views_mail import mail_kind_label
-from core import access_log, security, timeutils
+from core import access_log, francais, security, timeutils
 from core.models import DataAccessLog, PrivacyRequest, SiteSettings, StaffUser
 from notifications import services
 from reports import csvutil
@@ -163,6 +175,83 @@ def _record_receipt(request, kind, criterion, request_number, counts, references
     )
 
 
+def _erase(request, criterion, preview, data):
+    """Effacement, reçu et journal, tout ou rien. Renvoie le reçu.
+
+    Lève services.ErasureError si la sélection a changé depuis l'aperçu (rendez-vous réservé, effacé ou devenu « à
+    venir » entre-temps) : rien n'est modifié, et la tentative est gardée au journal de sécurité, hors de la
+    transaction annulée.
+    """
+    try:
+        with transaction.atomic():
+            report = services.erase_personal_data(
+                **criterion.as_kwargs(),
+                cancel_future=bool(preview.upcoming),
+                notify_family=data.get("upcoming") == "notify",
+                remove_blocklist=bool(data.get("remove_blocklist")),
+                request=request,
+                request_number=data["request_number"],
+                expected_references=preview.references,
+            )
+            receipt = _record_receipt(
+                request,
+                PrivacyRequest.Kind.ERASURE,
+                criterion,
+                data["request_number"],
+                privacy.counts_for_receipt(report),
+                report.references,
+            )
+            access_log.record(request, access_log.Kind.ERASURE, report.references)
+    except services.ErasureError:
+        number = data["request_number"]
+        security.log_event("privacy_erasure_conflict", request, user=request.user, request_number=number)
+        raise
+    return receipt
+
+
+def _extract_response(request, criterion, number, output, back_url=""):
+    """Extrait des données (droit d'accès) : reçu, journaux, puis fichier JSON ou page lisible."""
+    data = privacy.extract(criterion, number)
+    references = [item["reference"] for item in data["rendez_vous"]]
+    with transaction.atomic():
+        receipt = _record_receipt(
+            request,
+            PrivacyRequest.Kind.ACCESS,
+            criterion,
+            number,
+            {"extract_bookings": len(references)},
+            references,
+        )
+        access_log.record(request, access_log.Kind.ACCESS_EXTRACT, references)
+        security.log_event(
+            "privacy_access_extract",
+            request,
+            user=request.user,
+            request_number=number,
+            bookings=len(references),
+            search_by=criterion.search_by,
+            receipt=receipt.pk,
+            format=output,
+        )
+    if output == "json":
+        content = json.dumps(data, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+        stamp = timeutils.local_today().isoformat()
+        name = csvutil.file_name("rendevo-extrait", slugify(number), stamp, extension="json")
+        return csvutil.attachment(content, name, "application/json; charset=utf-8")
+    for item in data["rendez_vous"]:  # page lisible : historique en lignes « Libellé : valeur »
+        for event in item["historique"]:
+            event["lignes"] = privacy.change_lines(event["valeurs"])
+    return page(
+        request,
+        "administration/admin_rgpd_extract.html",
+        "rgpd",
+        "Extrait des données d'une personne",
+        data=data,
+        receipt=receipt,
+        back_url=back_url,
+    )
+
+
 # ---------------------------------------------------------------------------
 # 1. Recherche
 # ---------------------------------------------------------------------------
@@ -188,9 +277,10 @@ def privacy_home(request):
         "administration/admin_rgpd.html",
         "rgpd",
         "Données personnelles (RGPD)",
-        "Répondre à une demande d'effacement ou d'accès d'une famille, sans passer par le serveur.",
+        "Une famille demande ses données ou leur effacement : ouvrez sa fiche, puis exportez ou anonymisez.",
         status=status,
         form=form,
+        families=families.family_rows(),
         receipts=receipts,
         receipts_shown=RECEIPTS_SHOWN,
     )
@@ -229,32 +319,9 @@ def privacy_erase(request):
     if not form.is_valid() or not _check_code(request, form, "erasure"):
         return _preview_page(request, preview, erasure_form=form, status=400)
 
-    data = form.cleaned_data
     try:
-        with transaction.atomic():  # effacement, reçu et journal : tout ou rien
-            report = services.erase_personal_data(
-                **criterion.as_kwargs(),
-                cancel_future=bool(preview.upcoming),
-                notify_family=data.get("upcoming") == "notify",
-                remove_blocklist=bool(data.get("remove_blocklist")),
-                request=request,
-                request_number=data["request_number"],
-                expected_references=preview.references,
-            )
-            receipt = _record_receipt(
-                request,
-                PrivacyRequest.Kind.ERASURE,
-                criterion,
-                data["request_number"],
-                privacy.counts_for_receipt(report),
-                report.references,
-            )
-            access_log.record(request, access_log.Kind.ERASURE, report.references)
+        receipt = _erase(request, criterion, preview, form.cleaned_data)
     except services.ErasureError:
-        # Course : rendez-vous réservé, effacé ou devenu « à venir » entre l'aperçu et l'exécution. Tout a été
-        # annulé (journal compris) : on garde une trace de la tentative, hors de la transaction.
-        number = data["request_number"]
-        security.log_event("privacy_erasure_conflict", request, user=request.user, request_number=number)
         form.add_error(None, CHANGED_MESSAGE)
         return _preview_page(request, privacy.preview(criterion), erasure_form=form, status=409)
     messages.success(request, "Les données ont été effacées. Imprimez ou enregistrez ce reçu pour le dossier.")
@@ -285,49 +352,138 @@ def privacy_extract(request):
     if not form.is_valid() or not _check_code(request, form, "access_extract"):
         return _preview_page(request, preview, access_form=form, status=400)
 
-    number, output = form.cleaned_data["request_number"], form.cleaned_data["output"]
-    data = privacy.extract(criterion, number)
-    references = [item["reference"] for item in data["rendez_vous"]]
-    with transaction.atomic():
-        receipt = _record_receipt(
-            request,
-            PrivacyRequest.Kind.ACCESS,
-            criterion,
-            number,
-            {"extract_bookings": len(references)},
-            references,
-        )
-        access_log.record(request, access_log.Kind.ACCESS_EXTRACT, references)
-        security.log_event(
-            "privacy_access_extract",
-            request,
-            user=request.user,
-            request_number=number,
-            bookings=len(references),
-            search_by=criterion.search_by,
-            receipt=receipt.pk,
-            format=output,
-        )
-    if output == "json":
-        content = json.dumps(data, ensure_ascii=False, indent=2, default=str).encode("utf-8")
-        stamp = timeutils.local_today().isoformat()
-        name = csvutil.file_name("rendevo-extrait", slugify(number), stamp, extension="json")
-        return csvutil.attachment(content, name, "application/json; charset=utf-8")
-    for item in data["rendez_vous"]:  # page lisible : historique en lignes « Libellé : valeur »
-        for event in item["historique"]:
-            event["lignes"] = privacy.change_lines(event["valeurs"])
+    return _extract_response(request, criterion, form.cleaned_data["request_number"], form.cleaned_data["output"])
+
+
+# ---------------------------------------------------------------------------
+# 4. Fiche d'un inscrit (une famille) : consultation, export, anonymisation
+# ---------------------------------------------------------------------------
+
+GONE_MESSAGE = "Cette fiche n'existe plus : ses rendez-vous ont été anonymisés entre-temps."
+
+
+def _family_or_redirect(request, pk):
+    """(famille, None), ou (None, redirection vers la liste) si la fiche n'existe plus (déjà anonymisée)."""
+    family = families.family_of(pk)
+    if family is None:
+        messages.info(request, GONE_MESSAGE)
+        return None, redirect("administration:rgpd")
+    return family, None
+
+
+def _family_page(request, template, family, title, status=200, **context):
     return page(
         request,
-        "administration/admin_rgpd_extract.html",
+        template,
         "rgpd",
-        "Extrait des données d'une personne",
-        data=data,
-        receipt=receipt,
+        title,
+        status=status,
+        family=family,
+        family_url=reverse("administration:rgpd_family", args=[family.pk]),
+        needs_code=_needs_code(request),
+        can_enter_code=recent_proof.can_enter_code(request.user),
+        **context,
+    )
+
+
+@administrator_required
+@privacy_officer_required
+@require_safe
+def family_card(request, pk):
+    family, gone = _family_or_redirect(request, pk)
+    if gone:
+        return gone
+    # La fiche montre l'adresse e-mail et les téléphones : consultation (une ligne au journal par affichage).
+    access_log.record_bookings(request, access_log.Kind.FAMILY, family.bookings)
+    return page(
+        request,
+        "administration/admin_rgpd_family.html",
+        "rgpd",
+        family.title,
+        family=family,
+    )
+
+
+@administrator_required
+@privacy_officer_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def family_export(request, pk):
+    """Exporter les données de la famille (droit d'accès) : numéro de la demande, format, code si besoin."""
+    family, gone = _family_or_redirect(request, pk)
+    if gone:
+        return gone
+    form = FamilyAccessForm(posted_data(request), needs_code=_needs_code(request))
+    status = 200
+    if request.method == "POST":
+        if form.is_valid() and _check_code(request, form, "access_extract"):
+            data = form.cleaned_data
+            back_url = reverse("administration:rgpd_family", args=[family.pk])
+            return _extract_response(request, family.criterion, data["request_number"], data["output"], back_url)
+        status = 400
+    return _family_page(
+        request,
+        "administration/admin_rgpd_family_export.html",
+        family,
+        f"Exporter les données {francais.de(family.name)}",
+        status=status,
+        form=form,
+        preview=privacy.preview(family.criterion),  # créneaux personnels de l'agenda qui citent l'élève
+    )
+
+
+@administrator_required
+@privacy_officer_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def family_erase(request, pk):
+    """Anonymiser la fiche (droit à l'effacement) : ce qui va se passer, puis confirmation."""
+    family, gone = _family_or_redirect(request, pk)
+    if gone:
+        return gone
+    preview = privacy.preview(family.criterion)
+    form = FamilyErasureForm(
+        posted_data(request),
+        has_upcoming=bool(preview.upcoming),
+        has_blocked=bool(preview.blocked),
+        needs_code=_needs_code(request),
+    )
+    status = 200
+    if request.method == "POST":
+        if request.POST.get("fingerprint") != _fingerprint(preview):
+            form.is_valid()
+            form.add_error(None, CHANGED_MESSAGE)
+            status = 409
+        elif form.is_valid() and _check_code(request, form, "erasure"):
+            try:
+                receipt = _erase(request, family.criterion, preview, form.cleaned_data)
+            except services.ErasureError:
+                family, gone = _family_or_redirect(request, pk)
+                if gone:
+                    return gone
+                form.add_error(None, CHANGED_MESSAGE)
+                status = 409
+                preview = privacy.preview(family.criterion)
+            else:
+                messages.success(
+                    request, "La fiche a été anonymisée. Imprimez ou enregistrez ce reçu pour le dossier."
+                )
+                return redirect("administration:rgpd_receipt", pk=receipt.pk)
+        else:
+            status = 400
+    return _family_page(
+        request,
+        "administration/admin_rgpd_family_erase.html",
+        family,
+        f"Anonymiser la fiche {francais.de(family.name)}",
+        status=status,
+        form=form,
+        preview=preview,
+        fingerprint=_fingerprint(preview),
+        pending_email_lines=[(mail_kind_label(kind), total) for kind, total in preview.pending_emails],
     )
 
 
 # ---------------------------------------------------------------------------
-# 4. Reçu
+# 5. Reçu
 # ---------------------------------------------------------------------------
 
 
@@ -348,7 +504,7 @@ def privacy_receipt(request, pk):
 
 
 # ---------------------------------------------------------------------------
-# 5. Journal des consultations (administrateurs)
+# 6. Journal des consultations (administrateurs)
 # ---------------------------------------------------------------------------
 
 

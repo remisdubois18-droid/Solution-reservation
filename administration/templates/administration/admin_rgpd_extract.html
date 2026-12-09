@@ -87,6 +87,7 @@ imprimer ou à enregistrer en PDF pour la réponse ; elle n'est pas conservée (
 
   <div class="button-row">
     <a class="button secondary" href="{% url 'administration:rgpd_receipt' receipt.pk %}">Voir le reçu</a>
+    {% if back_url %}<a class="button secondary" href="{{ back_url }}">Retour à la fiche</a>{% endif %}
     <a class="button secondary" href="{% url 'administration:rgpd' %}">Retour aux données personnelles</a>
   </div>
 {% endblock %}

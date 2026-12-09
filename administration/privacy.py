@@ -104,7 +104,7 @@ class Preview:
         return len(self.personal_slots) > PERSONAL_SLOTS_SHOWN
 
 
-def _upcoming(bookings, now):
+def upcoming_of(bookings, now):
     # Même règle que erase_personal_data (même ensemble de statuts) : confirmé, en attente de confirmation par e-mail
     # (EF-27) ou demande prioritaire à confirmer, et pas encore terminé. Une réservation en attente oubliée ici ferait
     # refuser l'effacement à chaque essai ; une demande prioritaire oubliée serait annulée sans avoir été annoncée.
@@ -152,7 +152,7 @@ def preview(criterion, now=None):
     bookings = list(
         erasure_queryset(**criterion.as_kwargs()).select_related("teacher").order_by("starts_at", "pk")
     )
-    result = Preview(criterion=criterion, bookings=bookings, upcoming=_upcoming(bookings, now))
+    result = Preview(criterion=criterion, bookings=bookings, upcoming=upcoming_of(bookings, now))
     if not bookings:
         return result
     ids = [booking.pk for booking in bookings]

@@ -1,0 +1,42 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Exporter les données d'une fiche d'inscrit (droit d'accès), administration/views_rgpd.family_export.
+Même extrait que depuis l'aperçu d'une recherche par adresse (administration.privacy.extract) ; un reçu est gardé.
+{% endcomment %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
+{% block admin_content %}
+  <p><a class="button quiet small-button" href="{{ family_url }}">{% icon "left" %} Retour à la fiche</a></p>
+  <div class="section-stack">
+    <section class="panel panel-padded" aria-labelledby="titre-contenu">
+      <h2 id="titre-contenu">Ce que contient l'extrait</h2>
+      <p>Tout ce que l'application garde sur {% if family.students|length == 1 %}cet élève et sa famille{% else %}ces élèves et leur famille{% endif %} ({{ family.bookings|length }} rendez-vous)&nbsp;:</p>
+      <ul class="plain-list">
+        <li>les informations saisies à la réservation (noms, instrument, e-mail, téléphone) et l'historique de chaque rendez-vous&nbsp;;</li>
+        <li>les e-mails préparés pour la famille (objet et dates)&nbsp;;</li>
+        <li>les liens personnels, la liste de blocage, les actions faites depuis le site&nbsp;;</li>
+        <li>les consultations de ses coordonnées par les agents (date et type, sans nom d'agent)&nbsp;;</li>
+        <li>les durées de conservation.</li>
+      </ul>
+      <p class="mb0">Rien n'est modifié. L'extrait contient des données personnelles&nbsp;: envoyez-le seulement à la personne qui l'a demandé, et supprimez votre copie après l'envoi.</p>
+    </section>
+
+    {% include "administration/admin_rgpd_slots.html" with for_extract=True %}
+
+    {% if needs_code and not can_enter_code %}
+      <div class="inline-warning" role="note">L'export demande une double authentification de moins de 5&nbsp;minutes. Votre compte n'a pas de code d'application à saisir ici&nbsp;: déconnectez-vous, reconnectez-vous, puis revenez sur cette fiche.</div>
+    {% else %}
+      <form class="panel panel-padded add-form" method="post" novalidate aria-labelledby="titre-exporter">
+        {% csrf_token %}
+        {% include "administration/admin_errors.html" with form=form %}
+        <h2 id="titre-exporter">Exporter</h2>
+        {% include "administration/admin_field.html" with field=form.request_number %}
+        {% include "administration/admin_field.html" with field=form.output %}
+        {% if form.code %}{% include "administration/admin_field.html" with field=form.code %}{% endif %}
+        <div class="button-row">
+          <button class="button" type="submit">{% icon "download" %} Exporter les données</button>
+          <a class="button secondary" href="{{ family_url }}">Annuler</a>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

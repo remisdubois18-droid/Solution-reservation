@@ -75,7 +75,7 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   venir sont annulés par `core.services.booking.cancel_before_erasure` (la règle « toute écriture de rendez-vous
   passe par `core.services.booking` » vaut donc ici aussi). « À venir » = `notifications.services.
   ERASURE_UPCOMING_STATUSES` (confirmé, en attente, **demande prioritaire**), un seul ensemble pour le garde-fou
-  (`cancel_future`), la boucle et l'aperçu (`administration.privacy._upcoming`, « Sera annulé ») ; la phrase sur les
+  (`cancel_future`), la boucle et l'aperçu (`administration.privacy.upcoming_of`, « Sera annulé ») ; la phrase sur les
   professeurs prévenus n'apparaît que pour un rendez-vous confirmé (`Preview.teachers_notified`). Leurs professeurs sont prévenus par
   `booking.notify_teachers_of_erasure` (e-mail `teacher_erasure_cancelled`, rattaché à aucun rendez-vous, sans nom
   d'élève ni référence). `erasure_queryset(email=…)` cherche la forme normalisée de l'adresse
@@ -1017,7 +1017,7 @@ sans autre réglage. `administration:user_ldap_link` et `administration:user_lda
 | EF-18, EF-21 | `administration/` |
 | EF-19, EF-22 | `reports/` |
 | EF-20 | `notifications/services.py` (`purge_old_data`) |
-| EF-25 | `administration/views_rgpd.py`, `administration/privacy.py`, `accounts/recent_proof.py`, `notifications/services.py` (`erase_personal_data`) |
+| EF-25 | `administration/views_rgpd.py`, `administration/families.py` (liste des inscrits et fiche d'un inscrit), `administration/privacy.py`, `accounts/recent_proof.py`, `notifications/services.py` (`erase_personal_data`) |
 | EF-26 | `core/access_log.py`, modèle `DataAccessLog`, `administration/views_rgpd.py` (page du journal) |
 | EF-27 | `core/services/confirmation.py` (tout le cycle), `public/views_confirmation.py`, `personal/views_confirmation.py`, étape 0 de `run_scheduled`, `reports/confirmations.py` |
 | EF-28 | `core/services/priority.py`, `core/services/booking.py` (remplacement, `confirm_claim`, `rebook_elsewhere`), `personal/views_priority.py`, `staff/prioritaires.py`, `administration/views_availability.py` (`open_add`, `open_edit`) |

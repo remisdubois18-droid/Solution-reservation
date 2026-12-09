@@ -1,0 +1,57 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Fiche d'un inscrit (une famille : une adresse e-mail de réservation), administration/views_rgpd.family_card.
+Préparée par administration/families.family_of. Rien n'est modifié par l'affichage ; il est inscrit au journal des
+consultations (la fiche montre l'adresse e-mail et les téléphones).
+{% endcomment %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
+{% block admin_content %}
+  <p><a class="button quiet small-button" href="{% url 'administration:rgpd' %}">{% icon "left" %} Tous les inscrits</a></p>
+  <div class="section-stack">
+    <section class="panel panel-padded" aria-labelledby="titre-demande">
+      <div class="family-head">
+        <span class="family-avatar large" aria-hidden="true">{{ family.initials }}</span>
+        <p class="m0"><strong>{{ family.students|length }} élève{{ family.students|length|pluralize }}</strong> · {{ family.bookings|length }} rendez-vous{% if family.upcoming %}, dont {{ family.upcoming|length }} à venir{% endif %}{% if family.blocked %} · <span class="status-badge absent">Adresse bloquée</span>{% endif %}</p>
+      </div>
+      <h2 id="titre-demande">La famille fait une demande&nbsp;?</h2>
+      <ul class="quick-links family-actions">
+        <li><a class="quick-link" href="{% url 'administration:rgpd_family_export' family.pk %}">{% icon "download" %}<span><strong>Exporter ses données</strong><span>Droit d'accès&nbsp;: une page à imprimer ou un fichier avec tout ce que l'application garde sur cette famille. Rien n'est modifié.</span></span></a></li>
+        <li><a class="quick-link danger" href="{% url 'administration:rgpd_family_erase' family.pk %}">{% icon "trash" %}<span><strong>Anonymiser la fiche</strong><span>Droit à l'effacement&nbsp;: noms, e-mail et téléphone effacés définitivement. Les statistiques restent.</span></span></a></li>
+      </ul>
+    </section>
+
+    <section class="panel panel-padded" aria-labelledby="titre-coordonnees">
+      <h2 id="titre-coordonnees">Élèves et coordonnées</h2>
+      <dl class="summary-list">
+        <div><dt>Élève{{ family.students|length|pluralize }}</dt><dd>{% for student in family.students %}<div>{{ student.name }}{% if student.instruments %} <span class="subtle">· {{ student.instruments|join:", " }}</span>{% endif %}</div>{% endfor %}</dd></div>
+        <div><dt>E-mail</dt><dd><span class="break-anywhere">{{ family.email }}</span></dd></div>
+        <div><dt>Téléphone</dt><dd>{% for phone in family.phones %}<div>{{ phone }}</div>{% empty %}Non renseigné{% endfor %}</dd></div>
+        {% if family.blocked %}<div><dt>Liste de blocage</dt><dd>Cette adresse est bloquée&nbsp;: elle ne peut plus réserver en ligne.</dd></div>{% endif %}
+      </dl>
+      <p class="subtle mt12 mb0">Pour corriger un nom ou une coordonnée (droit de rectification), ouvrez le rendez-vous concerné et modifiez-le.</p>
+    </section>
+
+    <section class="panel table-panel" aria-labelledby="titre-a-venir">
+      <h2 class="panel-padded" id="titre-a-venir">À venir</h2>
+      {% if family.upcoming %}
+        {% include "administration/admin_rgpd_family_bookings.html" with bookings=family.upcoming caption="Rendez-vous à venir, du plus proche au plus lointain" %}
+      {% else %}
+        <p class="panel-padded subtle mb0">Aucun rendez-vous à venir.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel table-panel" aria-labelledby="titre-historique">
+      <h2 class="panel-padded" id="titre-historique">Historique</h2>
+      {% if family.history %}
+        {% include "administration/admin_rgpd_family_bookings.html" with bookings=family.history caption="Rendez-vous passés ou annulés, du plus récent au plus ancien" %}
+      {% else %}
+        <p class="panel-padded subtle mb0">Pas encore d'historique.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel panel-padded" aria-labelledby="titre-conservation">
+      <h2 id="titre-conservation">Effacement automatique</h2>
+      <p class="mb0">Sans demande de la famille, ses données s'effacent d'elles-mêmes&nbsp;: chaque rendez-vous est anonymisé {{ family.retention_months }}&nbsp;mois après sa date. Si rien ne change, toute la fiche le sera au plus tard le <strong>{{ family.erased_by|local_day }}</strong>. Un nouveau rendez-vous repousse cette date.</p>
+    </section>
+  </div>
+{% endblock %}

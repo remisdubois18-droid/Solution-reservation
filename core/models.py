@@ -1447,6 +1447,7 @@ class DataAccessLog(models.Model):
         EXPORT = "export", "Export complet des données"
         MAIL = "mail", "File des e-mails"
         PRIVACY_SEARCH = "privacy_search", "Recherche d'une personne (RGPD)"
+        FAMILY = "family", "Fiche d'un inscrit (RGPD)"
         ACCESS_EXTRACT = "access_extract", "Extrait pour une demande d'accès (RGPD)"
         ERASURE = "erasure", "Effacement à la demande (RGPD)"
         BLOCKLIST = "blocklist", "Liste de blocage (adresses)"

@@ -6,7 +6,8 @@
  *   (le serveur ignore de toute façon ces champs : cela ne sert qu'à simplifier l'écran) ;
  * - adapter au rôle le libellé de la case « tous les professeurs » et les droits de départ d'un nouveau compte ;
  * - afficher la couleur choisie pour un professeur et son contraste avec le texte blanc ;
- * - proposer le bouton « Copier le code » de la page d'intégration.
+ * - proposer le bouton « Copier le code » de la page d'intégration ;
+ * - chercher un nom dans la liste des inscrits (page « Données personnelles »), sans rien envoyer au serveur.
  */
 (function () {
   'use strict';
@@ -183,4 +184,39 @@
       }
     });
   });
+
+  // --- Liste des inscrits : recherche d'un nom -------------------------------------------
+  // Le filtre se fait dans la page (le nom tapé ne part pas au serveur, donc ni dans l'adresse ni dans les
+  // journaux). Sans ce script, la liste reste entière et la recherche n'apparaît pas.
+  var familySearch = document.querySelector('[data-family-search]');
+  var familyInput = document.querySelector('[data-family-filter]');
+  var familyList = familyInput && document.getElementById(familyInput.getAttribute('data-family-filter'));
+  if (familySearch && familyInput && familyList) {
+    var familyRows = familyList.querySelectorAll('li[data-search]');
+    var familyCount = document.querySelector('[data-family-count]');
+    var familyEmpty = document.querySelector('[data-family-empty]');
+    var countText = familyCount ? familyCount.textContent : '';
+    var plain = function (text) {
+      // Mêmes règles que le serveur : minuscules, sans accents.
+      return text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    };
+    var filterFamilies = function () {
+      var words = plain(familyInput.value).split(/\s+/).filter(Boolean);
+      var shown = 0;
+      Array.prototype.forEach.call(familyRows, function (row) {
+        var text = row.getAttribute('data-search');
+        var match = words.every(function (word) { return text.indexOf(word) !== -1; });
+        row.classList.toggle('hidden', !match);
+        if (match) shown += 1;
+      });
+      if (familyEmpty) familyEmpty.classList.toggle('hidden', shown > 0);
+      if (familyCount) {
+        familyCount.textContent = words.length
+          ? shown + NBSP + (shown > 1 ? 'fiches trouvées' : 'fiche trouvée') + ' sur ' + familyCount.getAttribute('data-total') + '.'
+          : countText;
+      }
+    };
+    familySearch.classList.remove('hidden');
+    familyInput.addEventListener('input', filterFamilies);
+  }
 })();

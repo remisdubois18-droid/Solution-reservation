@@ -13,6 +13,123 @@
   margin-top: 20px;
 }
 
+/* --- Liste des inscrits et fiche d'un inscrit (views_rgpd.family_*) ------------------------------------------- */
+
+.family-search {
+  max-width: 420px;
+}
+
+.family-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.family-list li {
+  border-bottom: 1px solid var(--line);
+}
+
+.family-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 6px;
+  color: var(--ink);
+}
+
+/* Liens en forme de carte : seul le titre est souligné (le reste de la carte se lit mieux sans). Sélecteurs assez
+   précis pour l'emporter sur la règle commune « li a » qui souligne tout lien d'une liste. */
+.admin-page main .family-list li a.family-row,
+.admin-page main .family-actions li a.quick-link {
+  text-decoration: none;
+}
+
+.family-row-text strong,
+.family-actions .quick-link strong {
+  text-decoration: underline;
+}
+
+.family-row:hover,
+.family-row:focus-visible {
+  background: var(--plum-wash);
+}
+
+.family-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.family-row-text strong {
+  display: block;
+  color: var(--plum);
+  font-size: .9375rem;
+  overflow-wrap: anywhere;
+}
+
+.family-row-text span {
+  display: block;
+  color: var(--muted);
+  font-size: .8125rem;
+}
+
+.family-row-arrow {
+  color: var(--faint);
+}
+
+.family-avatar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--plum-wash);
+  color: var(--plum);
+  font-size: .8125rem;
+  font-weight: 700;
+}
+
+.family-avatar.large {
+  width: 52px;
+  height: 52px;
+  font-size: 1rem;
+}
+
+.family-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.quick-link.danger svg,
+.quick-link.danger strong {
+  color: var(--red);
+}
+
+.quick-link.danger:hover {
+  border-color: var(--red);
+  background: var(--red-wash);
+}
+
+.rgpd-details {
+  margin-top: 12px;
+}
+
+.rgpd-details summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--plum);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 @media print {
   .site-header,
   .site-footer,

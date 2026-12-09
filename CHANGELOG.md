@@ -16,7 +16,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 > **Publication sur Internet derrière le relais de la DSI (Nginx Proxy Manager)** : l'installation dit à la personne
 > qui gère le relais ce qu'elle doit renseigner. **Connexion des agents par l'annuaire** : l'assistant d'installation
-> demande, si on le souhaite, toutes les informations nécessaires et met la connexion en place. Aucune migration.
+> demande, si on le souhaite, toutes les informations nécessaires et met la connexion en place. **Une fiche par
+> inscrit** dans « Données personnelles (RGPD) », d'où l'on exporte ou anonymise ses données en deux clics. Une
+> migration réversible, sans effet sur la base.
 
 ### Ajouté
 
@@ -49,6 +51,18 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   lien d'activation. Relancé, il propose les valeurs déjà enregistrées et garde le mot de passe si on ne le retape
   pas ; « non » ne change rien. Les rappels de fin disent ce qui reste à faire par des personnes (essai de bout en
   bout, recette avec la DSI, administrateurs locaux, minuteur). Guide : `installation-pas-a-pas.md`, §6.
+- **Une fiche par inscrit** (Administration > Données personnelles (RGPD)) : la page commence par la liste de tous les
+  inscrits dont les données ne sont pas encore effacées, rangés par nom de l'élève, avec le nombre de rendez-vous et
+  la date du prochain (ou du dernier), sans e-mail ni téléphone ; un champ filtre la liste par nom ou prénom. Une fiche
+  regroupe les rendez-vous d'une même adresse e-mail (frères et sœurs compris) : élèves et instruments, e-mail,
+  téléphones, rendez-vous à venir et historique, date à laquelle tout sera effacé de lui-même. Deux boutons :
+  **« Exporter ses données »** (page lisible ou JSON) et **« Anonymiser la fiche »** (ce qui va se passer, dit
+  simplement, avec le détail à déplier). Les protections de l'effacement et de l'extrait restent les mêmes (numéro du
+  dossier du DPO, code de double authentification récent, aperçu revérifié, reçu, journal de sécurité). L'ouverture
+  d'une fiche est notée au journal des consultations ; l'adresse de la page porte le numéro interne d'un rendez-vous,
+  jamais l'e-mail ni le nom. La recherche par référence ou par adresse reste possible, plus bas sur la même page.
+- Bouton **« Fiche de la famille (données personnelles) »** sur la fiche d'un rendez-vous, pour les administrateurs
+  qui ont l'habilitation « Toutes les coordonnées ». Guide de l'administrateur, §7.1 et §7.2.
 
 ### Corrigé
 
@@ -58,9 +72,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Mise à jour
 
-- Aucune migration, aucune variable, aucun fichier nginx ni unité systemd à reporter. `deploy/upgrade.sh` pose le
-  nouveau raccourci `resco-infos-relais`. Rien ne change pour une installation sans relais, à part le bloc
-  d'informations affiché à la fin de `install.sh`.
+- **Une migration réversible** (`core.0026_journal_fiche_inscrit` : nouveau type « Fiche d'un inscrit (RGPD) » dans la
+  liste des choix du journal des consultations ; aucune instruction SQL, la base ne change pas). Retour arrière par
+  `deploy/rollback.sh` : les lignes déjà notées restent, affichées sous leur code `family`. Aucune variable, aucun
+  fichier nginx ni unité systemd à reporter. `deploy/upgrade.sh` pose le nouveau raccourci `resco-infos-relais`. Rien
+  ne change pour une installation sans relais, à part le bloc d'informations affiché à la fin de `install.sh`.
 - Un fichier de réponses préparé pour une version précédente de l'assistant reste valable : les clés `ANNUAIRE_…` sont
   facultatives (absentes = « non », rien ne change).
 
