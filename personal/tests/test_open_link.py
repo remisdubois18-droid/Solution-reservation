@@ -86,7 +86,7 @@ class OpenInvalidLinkTests(PersonalTestCase):
         self.assertEqual(response.status_code, 404)
         self.assertContains(response, "Ce lien n'est plus utilisable", status_code=404)
         self.assertContains(response, "expiré, révoqué ou incorrect", status_code=404)
-        self.assertContains(response, "contactez le conservatoire", status_code=404)
+        self.assertContains(response, "adressez-vous directement au conservatoire", status_code=404)
         self.assertIsNone(self.client.session.get(SESSION_KEY))
 
     def test_jeton_revoque(self):

@@ -35,6 +35,7 @@ from .views import (
     base_context,
     booking_page_url,
     correction_context,
+    email_state,
     has_several_teachers,
     is_embed,
     page_booking,
@@ -55,8 +56,9 @@ RESEND_RECIPIENT_WINDOW = 24 * 60 * 60
 # la version intégrable n'a pas de cookie.
 # (réussite ?, texte) ; annoncés aux lecteurs d'écran par role="status".
 RESEND_NOTICES = {
-    "ok": (True, "Un nouvel e-mail vous a été envoyé. Il peut mettre quelques minutes à arriver."),
-    "attendre": (False, "Un e-mail vient d'être envoyé. Patientez quelques minutes avant d'en demander un autre."),
+    # Le nouvel envoi est mis en file (envoi par le minuteur, chaque minute) : jamais « envoyé » à cet instant.
+    "ok": (True, "Un nouvel e-mail va vous être envoyé. Il arrive en général en quelques minutes."),
+    "attendre": (False, "Un e-mail est déjà en route. Patientez quelques minutes avant d'en demander un autre."),
     "limite": (
         False,
         "Vous ne pouvez plus demander de nouvel envoi pour le moment. Vérifiez l'adresse indiquée et vos courriers "
@@ -126,6 +128,15 @@ def check_email_page(request, booking, *, correction_form=None, status=200):
         return render_booking_page(request, booking, correction_form=correction_form, status=status)
     expired = state == confirmation.EXPIRED
     notice = RESEND_NOTICES.get(request.GET.get("renvoi", ""))
+    # Demande prioritaire : ce que donnerait sa confirmation maintenant (booking.confirm_claim). Encore possible : la
+    # date limite de remplacement de l'élève inscrit, si elle tombe avant l'échéance. Plus possible (date limite
+    # passée, autre élève prioritaire…) : confirmer annulerait la demande ; la page le dit et propose tout de suite un
+    # autre créneau, sans le mode d'emploi de la confirmation. Rien n'est changé à la demande.
+    prospect = (
+        availability.claim_prospect(booking, now)
+        if booking.status == Booking.Status.CLAIM and not expired
+        else availability.ClaimProspect(True)
+    )
     context = base_context(
         STEP_DONE,
         booking=booking,
@@ -134,12 +145,19 @@ def check_email_page(request, booking, *, correction_form=None, status=200):
         deadline=booking.confirm_by,
         overdue=expired,
         was_claim=was_claim,
+        claim_until=prospect.until if prospect.possible else None,
+        claim_lost=prospect.lost,
+        claim_closed_at=prospect.until if prospect.lost else None,
+        # Le créneau n'est proposé à d'autres familles après l'échéance que si elle tombe avant son début
+        # (confirmation.deadline_for : jamais au-delà du début du rendez-vous).
+        deadline_before_start=booking.confirm_by is not None and booking.confirm_by < booking.starts_at,
+        email_state=email_state(booking),
         resends_left=0 if expired else confirmation.resends_left(booking),
         notice_ok=bool(notice and notice[0]),
         notice_text=notice[1] if notice else "",
         new_booking_url=url_for(request, "availability", teacher_id=booking.teacher_id),
         rebook_url=rebook_url(request, booking, now) if expired else "",
-        prefill=prefill_data(booking, all_fields=expired),
+        prefill=prefill_data(booking, all_fields=expired or prospect.lost),
         **correction_context(request, booking, correction_form),
     )
     return render(request, "public/check_email.html", context, status=status)

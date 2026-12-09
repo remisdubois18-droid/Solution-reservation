@@ -1,4 +1,4 @@
-"""Fiches des inscrits (page « Données personnelles (RGPD) ») : liste, fiche d'une famille, export et anonymisation
+"""Fiches des inscrits (page « Demandes des familles ») : liste, fiche d'une famille, export et anonymisation
 depuis la fiche (administration/families.py, administration/views_rgpd.family_*).
 
 Une famille = une adresse e-mail de réservation. La fiche montre exactement ce que l'export et l'anonymisation
@@ -249,7 +249,7 @@ class AnonymisationDepuisLaFicheTests(FicheTestCase):
         self.assertContains(response, "Les 3 rendez-vous de cette fiche seront <strong>anonymisés</strong>")
         self.assertContains(response, "Le rendez-vous à venir sera d'abord <strong>annulé</strong>")
         self.assertContains(response, "Rendez-vous à venir")  # choix : prévenir ou non la famille
-        self.assertNotContains(response, "Retirer aussi cette adresse")  # adresse non bloquée
+        self.assertNotContains(response, "Débloquer aussi cette adresse")  # adresse non bloquée
         self.assertFalse(self.anonymized(self.past))
         self.assertNotContains(response, EMAIL)
 
@@ -309,7 +309,7 @@ class AnonymisationDepuisLaFicheTests(FicheTestCase):
 
     def test_liste_de_blocage(self):
         BlockedEmail.objects.create(kind=BlockedEmail.Kind.ADDRESS, value=EMAIL, reason="Abus")
-        self.assertContains(self.erase_page(), "Retirer aussi cette adresse")
+        self.assertContains(self.erase_page(), "Débloquer aussi cette adresse")
         self.erase(remove_blocklist="on")
         self.assertFalse(BlockedEmail.objects.filter(value=EMAIL).exists())
 

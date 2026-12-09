@@ -39,13 +39,19 @@ Environment="RES_OPTIONS=timeout:1 attempts:2"
 #
 # Pas de journal d'accès (--access-logfile absent) : il contiendrait l'adresse /rendez-vous/<jeton>/ complète.
 # Les accès sont journalisés par nginx, jeton masqué (voir deploy/nginx/resco-http.inc).
+#
+# --no-control-socket : pas d'interface de pilotage « gunicornc » (ajoutée par gunicorn 25.1, active par défaut).
+# systemctl suffit (reload, restart) ; sans cette option, gunicorn essaierait de créer un fichier de pilotage dans le
+# répertoire personnel de « resco », interdit d'écriture ici (ProtectSystem=strict), et l'écrirait au journal à chaque
+# démarrage. Chaque option est vérifiée par le vrai gunicorn épinglé (core/tests/test_service_gunicorn.py).
 ExecStart=/opt/resco/current/venv/bin/gunicorn resco.wsgi:application \
     --bind 127.0.0.1:8000 \
     --workers 3 --worker-class sync \
     --timeout 30 --graceful-timeout 30 --keep-alive 2 \
     --max-requests 1000 --max-requests-jitter 100 \
     --limit-request-line 4094 --limit-request-fields 50 --limit-request-field_size 8190 \
-    --error-logfile - --log-level info --capture-output
+    --error-logfile - --log-level info --capture-output \
+    --no-control-socket
 # Rechargement sans coupure du code et de la configuration : systemctl reload resco
 ExecReload=/bin/kill -s HUP $MAINPID
 KillMode=mixed

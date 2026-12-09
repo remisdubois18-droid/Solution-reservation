@@ -1,7 +1,7 @@
 {% extends "staff/base.html" %}
 {% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Déplacer le rendez-vous{% endblock %}
 {% block staff_title %}Déplacer le rendez-vous{% endblock %}
-{% block staff_intro %}<p>Choisissez un nouveau créneau de {{ booking.duration }}&nbsp;minutes. Le rendez-vous actuel est conservé jusqu'à votre confirmation.</p>{% endblock %}
+{% block staff_intro %}<p>Choisissez un nouveau créneau&nbsp;: le rendez-vous prendra la durée du créneau choisi (il dure actuellement {{ booking.duration }}&nbsp;minutes). Le rendez-vous actuel est conservé jusqu'à votre confirmation.</p>{% endblock %}
 {% block staff_content %}
   {% include "staff/_booking_summary.html" %}
   {% include "staff/_error_summary.html" %}
@@ -17,7 +17,7 @@
       <input type="hidden" name="prof" value="{{ target.pk }}">
       <input type="hidden" name="jour" value="{{ picker.selected_day|date:'Y-m-d' }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-      {% include "staff/_slot_radios.html" with duration=booking.duration %}
+      {% include "staff/_slot_radios.html" %}
       {% include "staff/_personal_confirm.html" %}
       {% if not awaiting_confirmation %}
         {# Cochée par défaut ; « prevenir_vu » dit au serveur que la case était affichée (décochée = pas d'e-mail). #}

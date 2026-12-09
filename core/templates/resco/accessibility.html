@@ -37,11 +37,12 @@ audit, l'état légal est « non conforme » (audit ui-accessibilite#1).
         {% if site.accessibility_plan_url %}<li><a href="{{ site.accessibility_plan_url }}">Plan d'action de l'année</a></li>{% endif %}
       </ul>
     {% else %}
-      <p>Le schéma pluriannuel de mise en accessibilité de la collectivité et son plan d'action de l'année vous sont envoyés sur simple demande au conservatoire{% if site.contact_email %} (<a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>){% endif %}.</p>
+      <p>Le schéma pluriannuel de mise en accessibilité de la collectivité et son plan d'action de l'année vous sont envoyés sur simple demande au conservatoire (voir «&nbsp;Retour d'information et contact&nbsp;» ci-dessous).</p>
     {% endif %}
 
     <h2>Retour d'information et contact</h2>
-    <p>Si vous n'arrivez pas à accéder à un contenu ou à un service, contactez le conservatoire{% if site.contact_email %}&nbsp;: <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% endif %}{% if site.contact_phone %}{% if site.contact_email %} ou{% endif %} par téléphone au {{ site.contact_phone }}{% endif %}. Nous organiserons votre rendez-vous autrement et vous renverrons l'information sous une autre forme.</p>
+    {% include "resco/_contact.html" with contact_lead="Si vous n'arrivez pas à accéder à un contenu ou à un service" %}
+    <p>Nous organiserons votre rendez-vous autrement et vous renverrons l'information sous une autre forme.</p>
 
     <h2>Voies de recours</h2>
     <p>Si vous constatez un défaut d'accessibilité qui vous empêche d'accéder à un contenu ou à une fonctionnalité du site, que vous nous l'avez signalé et que vous n'avez pas obtenu de réponse satisfaisante, vous pouvez&nbsp;:</p>

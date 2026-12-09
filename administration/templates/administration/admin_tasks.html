@@ -1,0 +1,19 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+« Que voulez-vous faire ? » : des tâches écrites avec des verbes, rangées par groupe (views_admin.task_groups). Chaque
+lien mène à la page qui fait la tâche ; aucune tuile ne recopie les onglets.
+{% endcomment %}
+{% block admin_content %}
+  <div class="task-groups">
+    {% for title, tasks in groups %}
+      <section class="panel task-group" aria-labelledby="taches-{{ forloop.counter }}">
+        <h2 id="taches-{{ forloop.counter }}">{{ title }}</h2>
+        <ul class="task-list">
+          {% for task in tasks %}
+            <li><a href="{{ task.url }}">{{ task.label }}</a>{% if task.hint %}<span class="task-hint">{{ task.hint }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  </div>
+{% endblock %}

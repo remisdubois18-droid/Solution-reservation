@@ -92,6 +92,16 @@ class SlotPicker:
         return any(day.personal for day in self.days)
 
     @property
+    def durations_label(self):
+        """« 30 minutes », ou « 15 minutes ou 1 heure » : durée des créneaux du jour choisi (version 0.7.0-rc2)."""
+        return availability.durations_text(slot.duration for slot in self.slots)
+
+    @property
+    def mixed_durations(self):
+        """Vrai si la durée des créneaux du jour choisi change selon l'heure : chaque créneau écrit alors la sienne."""
+        return len({slot.duration for slot in self.slots}) > 1
+
+    @property
     def entries(self):
         """Créneaux du jour avec leur phrase (staff/_slot_radios.html : attribut lu par staff/staff.js)."""
         return [SlotEntry(slot, slot_note(slot, self.now)) for slot in self.slots]
@@ -175,7 +185,7 @@ def build_slot_picker(
     *,
     chosen_day,
     default_day,
-    duration,
+    duration=None,
     now,
     settings,
     query_for,
@@ -189,6 +199,7 @@ def build_slot_picker(
 
     - chosen_day : le jour demandé par l'agent (ou None) ;
     - default_day : le jour affiché quand rien n'est demandé ;
+    - duration : durée imposée (None : chaque créneau avec la durée de sa grille, comme pour les familles) ;
     - query_for(jour) : paramètres d'adresse (sans « ? ») qui affichent ce jour ;
     - hide_start : un créneau à ne pas proposer (celui du rendez-vous qu'on déplace) ;
     - include_replaceable : proposer aussi les créneaux prioritaires réservés avec « Non » et encore remplaçables

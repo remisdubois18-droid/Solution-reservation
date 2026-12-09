@@ -422,9 +422,10 @@
 .agenda-as-list .agenda-day-more {
   display:none;
 }
-@media(max-width:800px) {
+@media(max-width:640px) {
   .agenda-more-below,
   .agenda-day-more,
+  .agenda-toolbar .agenda-options .agenda-view-switch,
   .agenda-grid-note {
     display:none;
   }
@@ -432,6 +433,454 @@
 /* Bouton « Imprimer la liste » de l'agenda : affiché seulement par le script de l'agenda. */
 [data-action="print-agenda"][hidden] {
   display:none;
+}
+
+/* --- Barre de l'agenda : tablette 10 pouces d'abord ---------------------------------------------------------------
+   Deux lignes : la semaine, « Nouveau rendez-vous », « Ajouter ou modifier » et « Plus d'actions » ; puis la date, le
+   professeur et Semaine / Liste. Les autres actions sont des liens : visibles sans script, rangés dans les menus
+   « Ajouter ou modifier » et « Plus d'actions » par le script de l'agenda (classe is-menu). La grille commence ainsi à
+   l'écran en 1280 × 800. */
+.agenda-toolbar {
+  padding:12px 14px;
+  margin-bottom:12px;
+}
+.agenda-toolbar-top {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px 16px;
+}
+.agenda-toolbar .agenda-week-nav {
+  flex:1 1 0;
+  flex-wrap:wrap;
+  min-width:min(100%, 22rem);
+  gap:8px;
+}
+.agenda-toolbar .agenda-week-title {
+  flex:1 1 9rem;
+  min-width:9rem;
+  margin:0;
+  font-size:1.0625rem;
+  line-height:1.25;
+  text-align:center;
+}
+.agenda-toolbar .agenda-week-nav > .button {
+  flex:none;
+}
+@media(max-width:800px) {
+  .agenda-toolbar .agenda-week-title {
+    font-size:.9375rem;
+  }
+}
+/* Tablette en portrait et écran moyen : la semaine passe sur une ligne à elle, au-dessus ; dessous, les flèches,
+   « Aujourd'hui », « Nouveau rendez-vous » et les deux menus tiennent sur une seule ligne (sinon « Nouveau rendez-vous »
+   descendait sur une deuxième ligne et la barre en prenait trois). L'ordre de tabulation ne change pas : le titre
+   n'est pas focalisable ; seule sa place à l'écran change. */
+@media(max-width:1199px) {
+  .agenda-toolbar-top {
+    gap:8px;
+  }
+  .agenda-toolbar .agenda-week-nav {
+    display:contents;
+  }
+  .agenda-toolbar .agenda-week-title {
+    order:-1;
+    flex:1 0 100%;
+    min-width:0;
+  }
+}
+/* Téléphone : « Nouveau rendez-vous » et les deux menus prennent toute la largeur (deux lignes au plus). */
+@media(max-width:640px) {
+  .agenda-actions {
+    flex:1 1 100%;
+  }
+  .agenda-actions > * {
+    flex:1 1 auto;
+  }
+  .agenda-actions > .button,
+  .agenda-actions .agenda-menu-toggle {
+    width:100%;
+    justify-content:center;
+  }
+}
+.agenda-actions {
+  display:flex;
+  flex:0 1 auto;
+  margin-left:auto;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  align-items:center;
+  gap:8px;
+}
+.agenda-more-list {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  gap:8px;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.agenda-more-list > li[hidden] {
+  display:none;
+}
+/* Avec le script : un bouton par menu (même flèche que « Mon compte ») et la liste en menu déroulant. Le script place
+   la liste sous son bouton et la garde dans l'écran (left, max-height). */
+.agenda-more.is-menu {
+  position:relative;
+}
+.agenda-menu-toggle::after {
+  content:"";
+  width:7px;
+  height:7px;
+  margin-left:2px;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:translateY(-2px) rotate(45deg);
+}
+.agenda-menu-toggle[aria-expanded="true"]::after {
+  transform:translateY(2px) rotate(-135deg);
+}
+.agenda-more.is-menu .agenda-more-list {
+  position:absolute;
+  right:0;
+  top:calc(100% + 6px);
+  z-index:55;
+  flex-direction:column;
+  flex-wrap:nowrap;
+  gap:2px;
+  width:max-content;
+  min-width:260px;
+  max-width:calc(100vw - 24px);
+  padding:6px;
+  background:var(--white);
+  border:1px solid #cfc6cd;
+  border-radius:10px;
+  box-shadow:0 10px 30px #28202b24;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.agenda-more.is-menu .agenda-more-list[hidden] {
+  display:none;
+}
+.agenda-more.is-menu .agenda-more-list .button {
+  width:100%;
+  justify-content:flex-start;
+  border-color:transparent;
+  background:transparent;
+  color:var(--ink);
+  font-size:.875rem;
+  font-weight:500;
+}
+.agenda-more.is-menu .agenda-more-list .button:hover {
+  background:var(--paper);
+  color:var(--plum);
+}
+.agenda-more.is-menu .agenda-more-list .button .icon {
+  color:var(--plum);
+}
+/* « Ajouter ou modifier » : deux groupes titrés (« Ajouter », « Modifier ») ; chaque entrée, un lien de 44 px au moins
+   avec son icône, son nom et une courte phrase d'aide. En menu : les deux groupes côte à côte sur une tablette (la liste
+   tient sous la barre en 1280 × 800), l'un sous l'autre sur un téléphone. Sans script : sous la première ligne de la
+   barre, en cases. */
+.agenda-edit-entries {
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.agenda-edit-title {
+  margin:0 0 4px;
+  padding:0 10px;
+  color:var(--muted);
+  font-size:.8125rem;
+  font-weight:700;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+}
+.agenda-edit-link {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  min-height:44px;
+  padding:8px 10px;
+  border-radius:8px;
+  color:var(--ink);
+  text-decoration:none;
+}
+/* Pas de soulignement (règle commune des liens d'une liste) : une entrée de menu se reconnaît à son icône, à sa place
+   dans le menu et, sans script, à sa bordure ; son nom se souligne au survol. */
+.agenda-toolbar .agenda-edit-entries li a.agenda-edit-link {
+  text-decoration:none;
+}
+.agenda-edit-link:hover {
+  background:var(--paper);
+}
+.agenda-edit-link:hover .agenda-edit-name {
+  color:var(--plum);
+  text-decoration:underline;
+}
+.agenda-edit-link:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:-3px;
+}
+.agenda-edit-link .icon {
+  flex:none;
+  margin-top:2px;
+  color:var(--plum);
+}
+.agenda-edit-text {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+}
+.agenda-edit-name {
+  font-weight:600;
+  line-height:1.3;
+}
+.agenda-edit-hint {
+  color:var(--muted);
+  font-size:.8125rem;
+  line-height:1.35;
+}
+.agenda-edit-menu.is-menu .agenda-edit-list {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:4px 12px;
+  width:min(46rem, calc(100vw - 16px));
+  max-width:calc(100vw - 16px);
+  padding:10px 8px;
+}
+.agenda-edit-menu.is-menu .agenda-edit-list[hidden] {
+  display:none;
+}
+@media(max-width:640px) {
+  .agenda-edit-menu.is-menu .agenda-edit-list {
+    grid-template-columns:minmax(0, 1fr);
+  }
+}
+/* Sans script : les liens restent visibles, sur une ligne à eux sous la semaine et les boutons. */
+.agenda-edit-menu:not(.is-menu) {
+  flex:1 0 100%;
+}
+.agenda-edit-menu:not(.is-menu) .agenda-edit-list {
+  display:block;
+}
+.agenda-edit-menu:not(.is-menu) .agenda-edit-group + .agenda-edit-group {
+  margin-top:10px;
+}
+.agenda-edit-menu:not(.is-menu) .agenda-edit-entries {
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap:6px;
+}
+.agenda-edit-menu:not(.is-menu) .agenda-edit-link {
+  height:100%;
+  border:1px solid var(--line);
+  background:var(--white);
+}
+.agenda-options {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-end;
+  gap:10px 12px;
+  margin-top:10px;
+}
+.agenda-options .field {
+  flex:0 1 auto;
+  min-width:0;
+  margin:0;
+}
+.agenda-options .field.agenda-date-field {
+  flex:0 1 175px;
+}
+.agenda-options .field.agenda-teacher-field {
+  flex:1 1 190px;
+  max-width:320px;
+}
+.agenda-options .field select,
+.agenda-options .field input {
+  width:100%;
+}
+.agenda-options .agenda-view-switch {
+  display:flex;
+  margin-left:auto;
+}
+/* Ligne sous la barre : nombre de rendez-vous, et les boutons « N plus bas » et « Voir samedi et dimanche » ajoutés
+   par le script. La phrase « Les annulations sont masquées. » reste lue par les lecteurs d'écran et imprimée sur la
+   feuille ; à l'écran, le lien « Afficher les annulations » des autres actions le dit. */
+.agenda-caption {
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 16px;
+  min-height:44px; /* place des boutons ajoutés par le script : la grille ne bouge pas quand ils paraissent */
+  margin:0 0 10px;
+}
+.agenda-day-label {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:baseline;
+  column-gap:5px;
+}
+.agenda-day-heading .agenda-day-label strong {
+  margin:0;
+}
+.agenda-day-heading .agenda-day-tools {
+  margin-top:4px;
+}
+.agenda-scroll .agenda-day-heading {
+  padding:7px 4px;
+}
+/* Écran large (tablette en paysage, ordinateur) : étiquettes à gauche des champs, la barre perd une ligne de texte. */
+@media(min-width:1240px) {
+  .agenda-options {
+    align-items:center;
+  }
+  .agenda-options .field {
+    flex-direction:row;
+    align-items:center;
+    gap:8px;
+  }
+  .agenda-options .field label {
+    margin:0;
+    white-space:nowrap;
+  }
+  .agenda-options .field.agenda-date-field {
+    flex:0 1 auto;
+  }
+  .agenda-options .field.agenda-date-field input {
+    width:170px;
+  }
+}
+@media screen {
+  .agenda-cancelled-state {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip:rect(0,0,0,0);
+    white-space:nowrap;
+  }
+}
+/* Tablette en portrait (et petit écran d'ordinateur) : jours plus étroits, pour que les sept jours d'une semaine
+   ordinaire tiennent dans la largeur ; une semaine chargée défile de côté, et le script le signale. */
+@media(max-width:900px) {
+  .agenda-scroll {
+    --ag-zoom:.72;
+  }
+}
+/* Grille plus large que son cadre : le bord s'assombrit du côté où elle continue (classes posées par le script, qui
+   nomme aussi les jours cachés à côté du nombre de rendez-vous). La colonne des heures reste à gauche. */
+.agenda-surface {
+  position:relative;
+}
+.agenda-surface.more-right::after,
+.agenda-surface.more-left::before {
+  content:"";
+  position:absolute;
+  top:0;
+  bottom:0;
+  z-index:6;
+  width:22px;
+  pointer-events:none;
+}
+.agenda-surface.more-right::after {
+  right:0;
+  background:linear-gradient(to left,#28202b33,#28202b00);
+}
+.agenda-surface.more-left::before {
+  left:54px;
+  background:linear-gradient(to right,#28202b33,#28202b00);
+}
+.agenda-side-days {
+  margin-left:0;
+}
+/* Au doigt, une fois en haut ou en bas de la grille, le glissement continue sur la page (sinon la page ne défile
+   plus quand la grille occupe l'écran) ; de côté, il reste dans la grille. */
+@media (pointer:coarse) {
+  .agenda-scroll {
+    overscroll-behavior:contain auto;
+  }
+}
+/* Légende sous la grille. */
+.agenda-surface + .agenda-legend {
+  margin:12px 0 8px;
+}
+/* En-tête de la page de l'agenda resserré : titre et phrase d'introduction sur une ligne, sans le nom de
+   l'établissement (déjà dans le logo). Sur une tablette en paysage, la grille commence ainsi à l'écran. */
+.agenda-page .page.internal-page {
+  padding-top:18px;
+}
+.agenda-page .internal-heading {
+  align-items:center;
+  margin-bottom:14px;
+}
+.agenda-page .internal-heading > div:first-child {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 14px;
+}
+.agenda-page .internal-heading .eyebrow {
+  display:none;
+}
+.agenda-page .internal-heading h1 {
+  margin:0;
+  font-size:1.75rem;
+}
+.agenda-page .internal-heading p {
+  margin:0;
+}
+/* Liste repliée « Ouvertures et fermetures de la semaine » : une ligne au chargement, son contenu en la dépliant. */
+.priority-openings {
+  margin-bottom:12px;
+  padding:0;
+}
+.priority-openings-summary {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:2px 12px;
+  min-height:44px;
+  padding:8px 16px;
+  border-radius:inherit;
+  cursor:pointer;
+  list-style:none;
+}
+.priority-openings-summary::-webkit-details-marker {
+  display:none;
+}
+.priority-openings-summary::before {
+  content:"";
+  flex:none;
+  width:7px;
+  height:7px;
+  margin:0 4px 0 2px;
+  border-right:2px solid var(--plum);
+  border-bottom:2px solid var(--plum);
+  transform:rotate(-45deg);
+}
+.priority-openings[open] > .priority-openings-summary::before {
+  transform:translateY(-2px) rotate(45deg);
+}
+.priority-openings-summary:hover {
+  background:var(--paper);
+}
+.priority-openings-summary:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:2px;
+}
+.priority-openings-name {
+  font-weight:650;
+  font-size:.9375rem;
+}
+.priority-openings-count {
+  color:var(--muted);
+  font-size:.8125rem;
+}
+.priority-openings-body {
+  padding:0 16px 8px;
 }
 
 /* --- Créneaux prioritaires dans l'agenda --------------------------------------------------
@@ -880,9 +1329,20 @@ a.agenda-event.agenda-free-slot:hover {
   width:13px;
   height:13px;
 }
+/* Semaine vide où l'on peut ajouter : la grille suit ; le message tient en deux ou trois lignes, aligné à gauche,
+   pour que la grille commence à l'écran d'une tablette en paysage. */
 .empty-state.empty-state-compact {
-  padding:16px 20px;
-  margin-bottom:12px;
+  padding:10px 16px;
+  margin-bottom:10px;
+  text-align:left;
+}
+.empty-state.empty-state-compact h3 {
+  margin:0;
+}
+.empty-state.empty-state-compact p {
+  max-width:none;
+  margin:4px 0 0;
+  line-height:1.5;
 }
 .empty-state.empty-state-compact .empty-icon {
   display:none;
@@ -1210,27 +1670,4 @@ a.agenda-event.agenda-free-slot:hover {
 }
 .repeat-fields {
   margin-top:12px;
-}
-
-/* --- Lien avec Outlook : adresse d'abonnement à copier, aide pas à pas ------------------------ */
-.outlook-address {
-  width:100%;
-  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-  font-size:.875rem;
-}
-.copy-status {
-  color:var(--green);
-  font-size:.875rem;
-  font-weight:600;
-}
-.outlook-form {
-  margin:16px 0;
-}
-.outlook-steps {
-  margin:0 0 .9375rem;
-  padding-left:22px;
-  line-height:1.7;
-}
-.outlook-steps li {
-  margin-bottom:6px;
 }

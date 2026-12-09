@@ -63,7 +63,7 @@ class PageChecks:
         response = self.client.get(self.url("/"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Aucun professeur disponible")
-        self.assertContains(response, "Contactez le conservatoire")
+        self.assertContains(response, "Pour organiser votre rendez-vous, contactez le conservatoire")
         self.assertContains(response, "tel:0470000000")
         self.assertContains(response, "mailto:contact@exemple.fr")
 
@@ -102,7 +102,7 @@ class PageChecks:
         text = parse(response).text
         self.assertIn("Semaine du ", text)
         self.assertIn("6 créneaux libres", text)  # mardi 14 h → 17 h par pas de 30 min
-        self.assertIn("6 créneaux · 30 min", text)
+        self.assertIn("6 créneaux libres · 30 min", text)
         starts = slot_starts(response)
         self.assertEqual(len(starts), 6)
         self.assertEqual(starts[0], self.slot(14, 0).isoformat())

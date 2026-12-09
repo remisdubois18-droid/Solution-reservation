@@ -22,7 +22,7 @@ NBSP = "\u00a0"
 
 DEFINITION = (
     "Ce rapport ne compte que les réservations faites en ligne alors que la confirmation par e-mail était exigée "
-    "(paramètres de l'administration), rattachées au jour de leur début (heure de Paris). Une réservation non "
+    "(Réglages de l'administration), rattachées au jour de leur début (heure de Paris). Une réservation non "
     "confirmée n'est pas un rendez-vous\u00a0: elle n'apparaît dans aucun autre rapport.",
     "Taux de confirmation = confirmées ÷ (confirmées + délai dépassé + annulées avant confirmation)\u00a0; les "
     "réservations encore en attente n'y entrent pas.",
@@ -94,10 +94,10 @@ def report_confirmations(ctx):
     ]
     notes = []
     if not ctx.filters.teacher_ids:
-        notes.append("Aucun professeur ne fait partie de votre périmètre\u00a0: aucun chiffre n'est disponible.")
+        notes.append("Aucun professeur ne fait partie de vos agendas\u00a0: aucun chiffre n'est disponible.")
     elif not summed["total"]:
         notes.append(
             "Aucune réservation soumise à la confirmation par e-mail sur cette période (la confirmation est peut-être "
-            "désactivée dans les paramètres)."
+            "désactivée dans les Réglages)."
         )
     return ReportResult(kpis=kpis, tables=[table], notes=notes)

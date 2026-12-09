@@ -1,6 +1,6 @@
 {% extends "administration/admin_base.html" %}
 {% block admin_content %}
-  <p><a class="back-link" href="{% url 'administration:lists' %}#liste-{{ kind }}">&larr; Retour à la liste des instruments</a></p>
+  <p><a class="back-link" href="{% url 'administration:lists' %}#liste-{{ kind }}">&larr; Retour au formulaire de réservation</a></p>
   <form class="panel panel-padded admin-form narrow-form" method="post" novalidate>
     {% csrf_token %}
     {% include "administration/admin_errors.html" %}
@@ -17,4 +17,5 @@
       <a class="button secondary" href="{% url 'administration:lists' %}#liste-{{ kind }}">Annuler</a>
     </div>
   </form>
+  <p class="danger-link"><a class="button danger-quiet" href="{% url 'administration:list_item_delete' kind=kind pk=item.pk %}">Supprimer cet {{ config.singular }}</a></p>
 {% endblock %}

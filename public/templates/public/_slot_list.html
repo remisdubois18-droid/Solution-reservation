@@ -1,21 +1,51 @@
 {% comment %}
 Créneaux d'une journée (page des disponibilités, déplacement et nouveau créneau depuis le lien personnel).
-Variables : shown = {"free": [...], "replaceable": [...], "priority_reason": …, "replaceable_someone": …}, chaque
-élément étant {"slot": Slot, "url": adresse} ; slot_day (facultatif) : jour lu par les lecteurs d'écran après l'horaire. Un créneau prioritaire porte la mention « Prioritaire » (texte et icône,
-pas la couleur seule) ; un créneau déjà réservé mais encore possible pour un élève prioritaire est présenté à part,
-avec la mention « Déjà réservé » (bordure en tirets et motif).
+Variables : shown (core.services.priority.slot_groups : « free », « replaceable », titres « free_label » et
+« reserved_label », « reserved_condition », « priority_reason »), chaque élément étant {"slot", "url", "audience"} ;
+slot_day (facultatif) : jour lu par les lecteurs d'écran après l'horaire ; next_free (facultatif) : {"url", "text"},
+jour de la semaine qui a des créneaux libres, proposé quand ce jour-là n'en a pas ; à défaut (rien à proposer à un élève
+qui n'est pas prioritaire), les coordonnées du conservatoire, après `contact_lead` (« Pour déplacer ce rendez-vous »…) ;
+week_notice (facultatif, page des disponibilités) : la page vient de dire « Aucun créneau libre cette semaine », avec
+la semaine libre suivante ou les coordonnées : la liste ne le redit pas pour le jour.
+Un seul groupe (tout est libre) : pas de titre, le nombre est dans la pastille de la page. Deux groupes : « 2 créneaux
+libres » puis « 1 créneau déjà réservé, accessible aux élèves qui préparent un examen », mêmes mots que la case du jour.
+Aucun créneau libre, seulement des créneaux « Déjà réservé » : la page le dit d'abord, et propose un jour libre.
+Un créneau prioritaire porte la mention « Prioritaire » (texte et icône, pas la couleur seule) ; un créneau déjà
+réservé porte « Déjà réservé » (bordure en tirets et motif). Journée où la durée change selon l'heure
+(shown.mixed_durations : par exemple 15 minutes le matin, 1 heure l'après-midi) : une phrase le dit, et chaque bouton
+écrit sa durée ; sinon la durée unique est dans la pastille de la page ou dans le titre de la page du lien personnel.
 {% endcomment %}
+{% if shown.mixed_durations %}
+  <p class="subtle small slot-durations-note">Ce jour-là, la durée d'un rendez-vous change selon l'heure ({{ shown.durations_label }})&nbsp;: elle est écrite sur chaque créneau.</p>
+{% elif slot_day and shown.durations_label %}
+  <p class="subtle small slot-durations-note">Durée d'un rendez-vous ce jour-là&nbsp;: {{ shown.durations_label }}.</p>
+{% endif %}
+{% if shown.replaceable %}
+  {% if shown.free %}
+    <h4 class="slot-group-title">{{ shown.free_label|capfirst_fr }}</h4>
+  {% elif not week_notice %}
+    <div class="slot-group-empty">
+      <h4 class="slot-group-title">Aucun créneau libre ce jour-là</h4>
+      {% if next_free %}
+        <p><a href="{{ next_free.url }}">{{ next_free.text }}</a></p>
+      {% else %}
+        {% include "resco/_contact.html" with contact_lead=contact_lead|default:"Pour organiser votre rendez-vous" %}
+      {% endif %}
+    </div>
+  {% endif %}
+{% endif %}
 {% if shown.priority_reason %}
   <p class="priority-legend"><span class="priority-badge">{% icon "star" %}Prioritaire</span> Créneau proposé en priorité aux {{ shown.priority_reason }}. Tous les élèves peuvent le réserver.</p>
 {% endif %}
 {% if shown.free %}
-  <ul class="slot-grid" role="list">
+  <ul class="slot-grid{% if shown.mixed_durations %} slot-grid-mixed{% endif %}" role="list">
     {% for item in shown.free %}
       <li>
         <a class="slot-button{% if item.slot.priority %} slot-priority{% endif %}" href="{{ item.url }}">
-          <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}</span>
+          {# Durée courte visible (« · 15 min ») cachée aux lecteurs d'écran : ils lisent la durée en toutes lettres, une seule fois (sr-only plus bas). #}
+          <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}{% if shown.mixed_durations %}<span aria-hidden="true"> · {{ item.slot.short_duration_label }}</span>{% endif %}</span>
           {% if item.slot.priority %}<span class="slot-flag">{% icon "star" %}Prioritaire</span>{% endif %}
-          <span class="sr-only">{% if slot_day %}, {{ slot_day|local_day }}{% else %}, {{ item.slot.duration }} minutes{% endif %}{% if item.slot.priority %}, créneau prioritaire{% endif %}{% if not slot_day %}, réserver ce créneau{% endif %}</span>
+          <span class="sr-only">{% if slot_day %}, {{ slot_day|local_day }}{% endif %}, {{ item.slot.duration_label }}{% if item.slot.priority %}, créneau prioritaire{% endif %}{% if not slot_day %}, réserver ce créneau{% endif %}</span>
         </a>
       </li>
     {% endfor %}
@@ -23,15 +53,15 @@ avec la mention « Déjà réservé » (bordure en tirets et motif).
 {% endif %}
 {% if shown.replaceable %}
   <section class="replaceable-slots" aria-labelledby="replaceable-title">
-    <h4 id="replaceable-title">Déjà réservés&nbsp;: encore possibles pour {{ shown.replaceable_someone }}</h4>
-    <p class="subtle small">Ces créneaux prioritaires ont été réservés pour un élève qui n'est pas concerné. {{ shown.replaceable_someone|capfirst_fr }} peut encore les prendre&nbsp;: l'autre famille est alors prévenue et choisit un autre créneau.</p>
-    <ul class="slot-grid" role="list">
+    <h4 id="replaceable-title"><span class="day-reserved" aria-hidden="true">{% icon "star" %}</span> {{ shown.reserved_label|capfirst_fr }}</h4>
+    <p class="subtle small">Possible seulement {{ shown.reserved_condition }}&nbsp;: l'élève déjà inscrit n'est pas concerné, il cède sa place et sa famille choisit un autre créneau.</p>
+    <ul class="slot-grid{% if shown.mixed_durations %} slot-grid-mixed{% endif %}" role="list">
       {% for item in shown.replaceable %}
         <li>
           <a class="slot-button slot-replaceable" href="{{ item.url }}">
-            <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}</span>
+            <span>{{ item.slot.start_label }}</span><span class="slot-end">– {{ item.slot.end_label }}{% if shown.mixed_durations %} · {{ item.slot.short_duration_label }}{% endif %}</span>
             <span class="slot-flag">Déjà réservé</span>
-            <span class="sr-only">{% if slot_day %}, {{ slot_day|local_day }}{% endif %}, déjà réservé&nbsp;: encore possible pour {{ item.slot.priority_someone }}</span>
+            <span class="sr-only">{% if slot_day %}, {{ slot_day|local_day }}{% endif %}, déjà réservé, accessible aux {{ item.audience }}</span>
           </a>
         </li>
       {% endfor %}

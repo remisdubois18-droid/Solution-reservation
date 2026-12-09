@@ -3,7 +3,7 @@
 Page « Mes données personnelles » (personal/views_privacy.py) : copie, correction ou effacement, précisions
 facultatives. La demande est enregistrée une seule fois par fiche (même adresse e-mail), prévient par e-mail les
 administrateurs qui ont toutes les coordonnées (sans nom ni coordonnée de la famille) et apparaît dans la rubrique
-« Données personnelles (RGPD) ». Traitée, elle perd ses précisions ; elle disparaît quand les rendez-vous sont
+« Demandes des familles ». Traitée, elle perd ses précisions ; elle disparaît quand les rendez-vous sont
 anonymisés. Voir aussi administration/tests/test_rgpd_demandes.py (côté administration).
 """
 

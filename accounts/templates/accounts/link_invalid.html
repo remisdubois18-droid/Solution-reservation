@@ -16,11 +16,11 @@
       {% endif %}
       {% if ldap_activation %}
       {# Lien d'activation de l'annuaire : « Mot de passe oublié » n'enverrait rien à ce compte. #}
-      <p>Votre accès est déjà activé&nbsp;? Connectez-vous sur la page «&nbsp;Connexion avec l'annuaire&nbsp;». Sinon, demandez à votre administrateur de vous renvoyer l'e-mail d'activation.</p>
+      <p>Votre accès est déjà activé&nbsp;? Connectez-vous sur la page «&nbsp;Connexion avec l'annuaire&nbsp;». Sinon, demandez à votre administrateur de vous renvoyer l'invitation.</p>
       <a class="button full" href="{% url 'accounts:ldap_login' %}">Connexion avec l'annuaire {% icon "arrow" %}</a>
       {% elif oidc_activation %}
       {# Lien d'activation d'un compte Microsoft : « Mot de passe oublié » n'enverrait rien à ce compte. #}
-      <p>Votre accès est déjà activé&nbsp;? Connectez-vous sur la page «&nbsp;Connexion avec le compte Microsoft&nbsp;». Sinon, demandez à votre administrateur de vous renvoyer l'e-mail d'activation.</p>
+      <p>Votre accès est déjà activé&nbsp;? Connectez-vous sur la page «&nbsp;Connexion avec le compte Microsoft&nbsp;». Sinon, demandez à votre administrateur de vous renvoyer l'invitation.</p>
       <a class="button full" href="{% url 'accounts:oidc_login' %}">Connexion avec le compte Microsoft {% icon "arrow" %}</a>
       {% elif mfa_activation %}
       {# Lien d'activation du téléphone d'un compte local : un nouveau lien se demande après le mot de passe. #}

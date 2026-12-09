@@ -1,12 +1,15 @@
 {% extends "public/base_public.html" %}
 {% load public_extras %}
-{% block title %}{% if overdue %}Délai de confirmation dépassé{% else %}Vérifiez votre boîte e-mail{% endif %}{% endblock %}
+{% block title %}{% if overdue %}Délai de confirmation dépassé{% elif claim_lost %}Créneau plus disponible{% elif booking.status == "claim" %}Demande à confirmer{% else %}Réservation à confirmer{% endif %}{% endblock %}
 {% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block content %}
 {% comment %}
 Réservation en ligne en attente de confirmation par e-mail (core/services/confirmation.py). Le créneau est déjà
 bloqué ; la famille doit cliquer sur le lien reçu avant l'échéance. Échéance passée (overdue) : la page le dit dès
-son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CSP).
+son titre et propose de réserver de nouveau. Demande prioritaire qui ne peut plus aboutir (claim_lost : date limite de
+remplacement passée, autre élève prioritaire arrivé avant…) : la confirmer l'annulerait (booking.confirm_claim) ; la page
+le dit et propose tout de suite un autre créneau, sans le mode d'emploi de la confirmation
+(core.services.availability.claim_prospect). Aucun style ni script en ligne (CSP).
 {% endcomment %}
 <div class="page">
   {% include "public/_steps.html" %}
@@ -25,7 +28,7 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
         <p>Vous pouvez réserver de nouveau&nbsp;: les informations de l'élève seront déjà remplies. Il faudra ensuite confirmer la réservation depuis l'e-mail que vous recevrez.</p>
         <div class="button-row">
           <a class="button" href="{{ rebook_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}">Réserver de nouveau</a>
-          {% if multiple_teachers %}<a class="text-button" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
+          {% if multiple_teachers %}<a class="button secondary" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
         </div>
         <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
         <h2 class="sr-only">Récapitulatif de la réservation annulée</h2>
@@ -35,37 +38,72 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
           <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
           <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
         </dl>
-        {% include "public/_contact.html" %}
+        {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
+      </div>
+    {% elif claim_lost %}
+      <div class="success-banner pending-banner">
+        <div class="success-icon" aria-hidden="true">{% icon "info" %}</div>
+        <h1 id="check-title">Votre demande ne peut plus aboutir</h1>
+        <p>Ce créneau ne peut plus vous être attribué{% if claim_closed_at %}&nbsp;: l'élève déjà inscrit pouvait être remplacé jusqu'au {{ claim_closed_at|local_day }} à {{ claim_closed_at|local_time }}{% endif %}.</p>
+        <p>Votre demande sera annulée automatiquement&nbsp;: vous n'avez rien à confirmer.</p>
+      </div>
+      <div class="success-body">
+        <p>Choisissez un autre créneau&nbsp;: les informations de l'élève seront déjà remplies.</p>
+        <div class="button-row">
+          <a class="button" href="{{ new_booking_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}" data-prefill-last-name="{{ prefill.student_last_name }}" data-prefill-first-name="{{ prefill.student_first_name }}" data-prefill-instrument="{{ prefill.instrument }}">Choisir un autre créneau</a>
+          {% if multiple_teachers %}<a class="button secondary" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
+        </div>
+        <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
+        <h2 class="sr-only">Récapitulatif de la demande</h2>
+        <dl class="summary-list">
+          <div><dt>Élève</dt><dd>{{ booking.student_name }}</dd></div>
+          <div><dt>Professeur</dt><dd>{{ teacher.display_name }}</dd></div>
+          <div><dt>Date</dt><dd>{{ booking.starts_at|local_day|capfirst_fr }}</dd></div>
+          <div><dt>Horaire</dt><dd>{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.duration }} min</dd></div>
+        </dl>
+        {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
       </div>
     {% else %}
       <div class="success-banner pending-banner">
         <div class="success-icon" aria-hidden="true">{% icon "mail" %}</div>
-        <h1 id="check-title">Vérifiez votre boîte e-mail</h1>
-        <p>Votre réservation n'est pas encore confirmée. Un e-mail a été envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
+        {% if booking.status == "claim" %}
+          <h1 id="check-title">Votre demande reste à confirmer</h1>
+        {% else %}
+          <h1 id="check-title">Votre réservation reste à confirmer</h1>
+        {% endif %}
+        {% comment %}L'e-mail part par la file d'envoi : « a été envoyé » seulement s'il est vraiment parti (public.views.email_state).{% endcomment %}
+        {% if email_state == "sent" %}
+          <p>Le lien de confirmation a été envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
+        {% elif email_state == "failed" %}
+          <p>L'e-mail avec le lien de confirmation n'a pas pu être envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>&nbsp;: vérifiez cette adresse et corrigez-la ci-dessous si besoin.</p>
+        {% else %}
+          <p>Le lien de confirmation va être envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>. L'e-mail arrive en général en quelques minutes.</p>
+        {% endif %}
+        <p>Confirmez avant le <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>&nbsp;: sans confirmation, {% if booking.status == "claim" %}la demande{% else %}la réservation{% endif %} sera annulée.</p>
       </div>
       <div class="success-body">
         {% if notice_text %}
           <div class="{% if notice_ok %}inline-notice{% else %}inline-warning{% endif %}" role="status" tabindex="-1" data-focus-on-load>{{ notice_text }}</div>
         {% endif %}
-        <h2>Pour confirmer votre réservation</h2>
+        <h2>Vérifiez votre boîte e-mail</h2>
         <ol class="check-steps">
           <li>Ouvrez l'e-mail «&nbsp;À confirmer&nbsp;: votre réservation…&nbsp;».</li>
           <li>Cliquez sur le lien qu'il contient.</li>
           <li>Sur la page qui s'ouvre, cliquez sur «&nbsp;Confirmer ma réservation&nbsp;».</li>
         </ol>
         {% if booking.status == "claim" %}
+          {% comment %}Demande prioritaire : elle n'occupe pas le créneau ; la place n'est attribuée qu'à la confirmation, si l'élève inscrit peut encore être remplacé (core.services.booking.confirm_claim). Rien n'est promis d'avance.{% endcomment %}
           <div class="inline-warning" role="note">
-            Ce créneau prioritaire est déjà réservé pour un élève qui n'est pas concerné. Votre réservation prendra sa place au moment où vous la confirmerez, si c'est encore possible à ce moment-là&nbsp;; sinon, la page de confirmation vous proposera d'autres créneaux.
-            Confirmez avant le <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>&nbsp;: sans confirmation, la demande est annulée.
+            Ce créneau n'est pas encore à vous&nbsp;: il reste réservé pour un élève qui n'est pas concerné. Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé{% if claim_until %} (possible jusqu'au {{ claim_until|local_day }} à {{ claim_until|local_time }}){% endif %}&nbsp;; sinon, la page de confirmation vous proposera d'autres créneaux.
           </div>
         {% else %}
+          {% comment %}À l'échéance, la réservation non confirmée est annulée (core.services.confirmation) : le créneau est de nouveau proposé, sauf si l'échéance est le début du rendez-vous (deadline_before_start faux).{% endcomment %}
           <div class="inline-warning" role="note">
-            Ce créneau vous est réservé jusqu'au <strong>{{ deadline|local_day }} à {{ deadline|local_time }}</strong>.
-            Sans confirmation avant cette heure, la réservation est annulée et le créneau est proposé à d'autres familles.
+            Le créneau vous est réservé jusqu'au {{ deadline|local_day }} à {{ deadline|local_time }}{% if deadline_before_start %}&nbsp;; ensuite, il est proposé à d'autres familles{% endif %}.
           </div>
         {% endif %}
         <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
-        <h2 class="sr-only">Récapitulatif de la réservation</h2>
+        <h2 class="sr-only">Récapitulatif {% if booking.status == "claim" %}de la demande{% else %}de la réservation{% endif %}</h2>
         <dl class="summary-list">
           <div><dt>Élève</dt><dd>{{ booking.student_name }}</dd></div>
           <div><dt>Professeur</dt><dd>{{ teacher.display_name }}</dd></div>
@@ -74,20 +112,20 @@ son titre et propose de réserver de nouveau. Aucun style ni script en ligne (CS
         </dl>
         <hr class="summary-divider">
         <h2>Vous n'avez rien reçu&nbsp;?</h2>
-        <p class="subtle">L'e-mail peut mettre quelques minutes à arriver. Regardez aussi dans vos courriers indésirables, et vérifiez l'adresse ci-dessus.</p>
+        <p class="subtle">Regardez dans vos courriers indésirables et vérifiez l'adresse ci-dessus. Toujours rien après quelques minutes&nbsp;? Demandez un nouvel envoi, ou corrigez l'adresse si elle est fausse.</p>
         {% if resends_left %}
           <form method="post" action="{% url 'public:resend_confirmation' %}" class="button-row">
             {% if is_embed %}<input type="hidden" name="r" value="{{ embed_token }}">{% else %}{% csrf_token %}{% endif %}
             <button class="button secondary" type="submit">{% icon "refresh" %} Renvoyer l'e-mail</button>
           </form>
         {% else %}
-          <p class="subtle">Le nombre maximal d'envois est atteint. Vérifiez l'adresse et vos courriers indésirables, ou contactez le conservatoire.</p>
+          <p class="subtle">Le nombre maximal d'envois est atteint. Vérifiez l'adresse et vos courriers indésirables.</p>
         {% endif %}
         {% include "public/_correct_email.html" %}
-        {% include "public/_contact.html" %}
+        {% include "resco/_contact.html" with contact_lead="Si vous n'avez toujours rien reçu, ou pour toute question" %}
         <div class="button-row">
           <a class="button secondary" href="{{ new_booking_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}">Réserver pour un autre élève</a>
-          {% if multiple_teachers %}<a class="text-button" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
+          {% if multiple_teachers %}<a class="button secondary" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
         </div>
       </div>
     {% endif %}

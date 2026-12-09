@@ -81,7 +81,7 @@ class BlockedEmailForm(AccessibleFormMixin, forms.Form):
         if kind == Kind.DOMAIN and blocklist.is_public_provider(cleaned["value"]) and not cleaned.get("confirm_public"):
             self.add_error("confirm_public", PUBLIC_WARNING.format(nbsp=NBSP, domain=cleaned["value"]))
         if BlockedEmail.objects.filter(kind=kind, value=cleaned["value"]).exists():
-            self.add_error("value", "Cette entrée figure déjà dans la liste.")
+            self.add_error("value", "Cette adresse ou ce domaine est déjà bloqué.")
         cleaned["reason"] = " ".join((cleaned.get("reason") or "").split())
         return cleaned
 
@@ -393,9 +393,9 @@ def blocklist_page(request):
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         if add_entry(request, data["kind"], data["value"], data["reason"], "manual"):
-            messages.success(request, "L'entrée est ajoutée à la liste de blocage.")
+            messages.success(request, "L'adresse ou le domaine est bloqué.")
         else:
-            messages.info(request, "Cette entrée figure déjà dans la liste.")
+            messages.info(request, "Cette adresse ou ce domaine est déjà bloqué.")
         return redirect("administration:blocklist")
     # Recherche par l'adresse de la page (?q=…) : encore acceptée (favori, ancien lien), le formulaire passe en POST.
     return blocklist_response(request, form, ImportForm(prefix="import"), request.GET.get("q", ""))
@@ -427,15 +427,16 @@ def blocklist_response(request, form, import_form, query="", held_form=None):
     retention = SiteSettings.load().blocklist_retention_months
     for row in rows:
         if row["entry"].kind == Kind.ADDRESS:
-            # Date du retrait automatique par la purge de nuit (durée réglée dans les Paramètres) : même calcul que
+            # Date du retrait automatique par la purge de nuit (durée réglée dans « Conservation des données ») :
+            # même calcul que
             # la purge (notifications.services.purge_old_data), pas seulement « même jour, N mois plus tard ».
             row["removed_on"] = blocklist_removal_day(row["entry"].created_at, retention)
     return page(
         request,
         "administration/admin_blocklist.html",
         "blocklist",
-        "Liste de blocage",
-        "Adresses e-mail et domaines interdits pour les nouvelles réservations en ligne. La famille voit "
+        "Adresses bloquées",
+        "Adresses e-mail et domaines qui ne peuvent plus servir à réserver en ligne. La famille voit "
         "seulement «\u00a0Réservation impossible en ligne pour le moment\u00a0» et l'invitation à contacter le "
         "conservatoire. Les rendez-vous "
         "déjà pris ne changent pas, et un agent peut toujours saisir un rendez-vous pour la famille.",
@@ -487,7 +488,7 @@ def blocklist_import(request):
             # Une seule décision en attente à la fois : celle du nouvel import remplace la précédente, dont les
             # domaines restent autorisés (le message le dit). Sans domaine mis de côté, la précédente est gardée.
             request.session[HELD_SESSION_KEY] = {"reason": reason, "domains": sorted(sensitive.items())}
-        summary = f"Domaines ajoutés à la liste de blocage : {len(domains)}."
+        summary = f"Domaines bloqués\u00a0: {len(domains)}."
         details = []
         if skipped["existing"]:
             details.append(f"{skipped['existing']} déjà présent(s)")
@@ -505,7 +506,7 @@ def blocklist_import(request):
             if previous:
                 summary += (
                     f" Les domaines mis de côté par l'import «\u00a0{previous['reason']}\u00a0» restent "
-                    "autorisés\u00a0; pour en bloquer un, ajoutez-le ci-dessous."
+                    "autorisés\u00a0; pour en bloquer un, bloquez-le ci-dessous."
                 )
         (messages.success if domains else messages.info)(request, summary)
         return redirect("administration:blocklist")
@@ -558,7 +559,7 @@ def blocklist_import_held(request):
 def blocklist_import_delete(request, key):
     batch = next((batch for batch in import_batches() if batch["key"] == key), None)
     if batch is None:
-        messages.info(request, "Cet import ne figure plus dans la liste.")
+        messages.info(request, "Les domaines de cet import ne sont plus bloqués.")
         return redirect("administration:blocklist")
     if request.method == "POST":
         removed, _ = BlockedEmail.objects.filter(reason=batch["reason"]).delete()
@@ -566,18 +567,19 @@ def blocklist_import_delete(request, key):
         if held and held["reason"] == batch["reason"]:
             request.session.pop(HELD_SESSION_KEY, None)  # domaines mis de côté de cet import : plus rien à décider
         log(request, "admin_blocklist_import_removed", removed=removed)
-        messages.success(request, f"Entrées retirées de la liste de blocage : {removed}.")
+        messages.success(request, f"Domaines débloqués\u00a0: {removed}.")
         return redirect("administration:blocklist")
     single = batch["count"] == 1
     entries = "l'entrée" if single else f"les {batch['count']} entrées"
     return confirmation_page(
         request,
-        f"Retirer {entries} de l'import «\u00a0{batch['reason']}\u00a0» ?",
+        f"Débloquer {entries} de l'import «\u00a0{batch['reason']}\u00a0»\u00a0?",
         ("Ce domaine pourra" if single else "Ces domaines pourront")
-        + " de nouveau servir à réserver en ligne. Les autres entrées de la liste ne changent pas.",
-        "Retirer cet import",
+        + " de nouveau servir à réserver en ligne. Les autres adresses et domaines bloqués ne changent pas.",
+        "Débloquer cet import",
         reverse("administration:blocklist"),
         danger=True,
+        section="blocklist",
     )
 
 
@@ -591,13 +593,13 @@ def blocklist_delete(request, pk):
     if request.method == "POST":
         entry.delete()
         log(request, "admin_blocklist_removed", entry=pk, rule_kind=entry.kind)
-        messages.success(request, f"« {label} » est retiré de la liste de blocage.")
+        messages.success(request, f"« {label} » est débloqué : il peut de nouveau servir à réserver en ligne.")
         return redirect("administration:blocklist")
     return confirmation_page(
         request,
-        f"Retirer « {label} » de la liste de blocage ?",
+        f"Débloquer « {label} » ?",
         "Cette adresse ou ce domaine pourra de nouveau servir à réserver en ligne.",
-        "Retirer de la liste",
+        "Débloquer",
         reverse("administration:blocklist"),
         danger=True,
     )
@@ -647,7 +649,7 @@ def blocklist_from_operation(request, pk):
             for value in values:
                 if add_entry(request, kind, value, data["reason"], f"operation:{operation.pk}"):
                     created += 1
-        messages.success(request, f"Entrées ajoutées à la liste de blocage : {created}.")
+        messages.success(request, f"Adresses et domaines bloqués\u00a0: {created}.")
         return redirect("administration:blocklist")
     if show and addresses:
         # Adresses de familles tirées des rendez-vous annulés : consultation (core/access_log.py).

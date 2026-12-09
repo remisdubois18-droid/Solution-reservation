@@ -201,7 +201,7 @@ class DetailCoordonneesTests(StaffTestCase):
             self.assertFalse(row.can_view_contacts)
             self.assertEqual((row.email, row.phone), ("", ""))
             self.assertNotIn("booking", response.context)
-            self.assertIn("Réservées aux agents habilités", html)
+            self.assertIn("Réservées aux agents qui ont le droit de les voir", html)
 
     def assert_visible(self, user):
         self.login(user)

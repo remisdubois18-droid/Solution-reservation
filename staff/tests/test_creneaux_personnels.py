@@ -120,7 +120,9 @@ class AgendaTests(PersonalStaffBase):
         """Relecture 1 : « Personnel · bloqué » était écrit sous le titre et coupé (« Personnel · blo… ») dans une case
         d'une heure, caché dans une case de 15 minutes. La mention courte, avec son icône, est maintenant à côté de
         l'heure, comme le statut d'un rendez-vous : elle passe à la ligne plutôt que d'être coupée (staff.css)."""
-        self.personal(start=self.at(10), end=self.at(10, 15), title="Appel")
+        # 10 minutes : la case reste compacte même quand la semaine passe à l'échelle « Très grande » (semaine de
+        # rendez-vous courts, staff.affichage.AgendaLook.week_scale), où une case de 15 minutes ne l'est plus.
+        self.personal(start=self.at(10), end=self.at(10, 10), title="Appel")
         self.login(self.admin)
         case = self.case(self.text(self.agenda(self.alice)))
         self.assertEqual(self.mark_of(case), "Bloqué")
@@ -177,14 +179,18 @@ class AgendaTests(PersonalStaffBase):
 
     def test_bouton_d_ajout_selon_les_droits(self):
         self.login(self.prof_alice)
+        # Barre de l'agenda : « Ajouter ou modifier › Un créneau personnel » (version 0.7.0-rc2).
+        entry = 'data-menu-entry="creneau-personnel"'
         page = self.text(self.agenda(self.alice))
-        self.assertIn("Ajouter un créneau personnel", page)
+        self.assertIn(entry, page)
+        self.assertIn("Un créneau personnel", page)
         self.assertIn(f"{reverse('staff:personal_slot_add')}?", page)
         self.login(self.prof_bruno)
-        self.assertNotIn("Ajouter un créneau personnel", self.text(self.agenda(self.alice)))
-        self.assertIn("Ajouter un créneau personnel", self.text(self.agenda()))
+        self.assertNotIn(entry, self.text(self.agenda(self.alice)))
+        self.assertIn(entry, self.text(self.agenda()))
         self.login(self.reader)
-        self.assertNotIn("Ajouter un créneau personnel", self.text(self.agenda()))
+        self.assertNotIn(entry, self.text(self.agenda()))
+        self.assertNotIn("Un créneau personnel", self.text(self.agenda()))
 
     def test_ne_compte_pas_dans_les_rendez_vous_du_jour(self):
         self.personal()

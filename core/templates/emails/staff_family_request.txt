@@ -3,7 +3,7 @@ Bonjour {{ user.full_name }},
 Une famille a envoyé une demande sur ses données personnelles depuis son lien personnel, le {{ received_at|local_day }} à {{ received_at|local_time }} (heure de Paris) :
 {{ kind_label }}.
 
-Pour la traiter, ouvrez l'espace agents, rubrique « Données personnelles (RGPD) » de l'administration, partie « Demandes des familles » :
+Pour la traiter, ouvrez l'espace agents : Administration, Données et sécurité, « Demandes des familles » :
 {{ site_url }}{% url 'administration:rgpd' %}
 
 La famille doit recevoir une réponse au plus tard le {{ answer_by|local_day }}, un mois après sa demande.

@@ -1,9 +1,16 @@
 {% extends "administration/admin_base.html" %}
+{% comment %}
+Liste des comptes (views_accounts.users), avec la recherche et les filtres (formulaire GET). Une ligne par compte :
+nom, adresse, rôle et agendas, droit sur les coordonnées, état ; une action principale (« Ouvrir la fiche ») et
+« Autres actions » (élément details, sans script) avec seulement ce qui a un sens dans l'état du compte (mêmes règles
+que la fiche : views_accounts.account_actions, revérifiées par chaque vue). Les actions sans retour en arrière ou
+sensibles passent par leur page de confirmation (lien suivi de « … ») ; les autres sont des formulaires POST avec
+jeton CSRF qui reviennent à cette liste (champ « next »). Les vues demandent le code récent quand il le faut.
+{% endcomment %}
 {% block admin_content %}
   <div class="view-title">
     <div>
-      <h2>Les comptes</h2>
-      <p>{{ page_obj.paginator.count }} compte{{ page_obj.paginator.count|pluralize }}{% if filters_active %} correspondant aux filtres{% endif %}.</p>
+      <p>{{ page_obj.paginator.count }} compte{{ page_obj.paginator.count|pluralize }}{% if filters_active %} correspondant{{ page_obj.paginator.count|pluralize }} aux filtres{% endif %}.</p>
     </div>
     <div class="button-row">
       <a class="button" href="{% url 'administration:user_create' %}">{% icon "plus" %} Créer un compte</a>
@@ -28,51 +35,65 @@
   </form>
 
   {% if rows %}
-    <section class="panel table-panel">
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des comptes">
-        <table>
-          <caption class="sr-only">Comptes des agents, avec leur rôle, leur périmètre et leur état</caption>
-          <thead>
-            <tr>
-              <th scope="col">Agent</th>
-              <th scope="col">Rôle et périmètre</th>
-              <th scope="col">Coordonnées des familles</th>
-              <th scope="col">État</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in rows %}
-              <tr>
-                <th scope="row">
-                  <span class="cell-primary">{{ row.account.full_name }}</span>
-                  <span class="cell-secondary">{{ row.account.email }}</span>
-                </th>
-                <td>
-                  <div>{{ row.account.get_role_display }}</div>
-                  <div class="cell-secondary">{{ row.perimeter }}</div>
-                </td>
-                <td class="cell-secondary">{{ row.account.get_contacts_scope_display }}</td>
-                <td>
-                  {% if row.account.is_active %}<span class="status-badge active">Actif</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}
-                  {% if row.invited %}<span class="status-badge queued">{% if row.account.is_local %}Invitation en attente{% else %}Activation en attente{% endif %}</span>{% endif %}
-                  {% if row.locked %}<span class="status-badge failed">Verrouillé</span>{% endif %}
-                  <div class="cell-secondary">Double authentification&nbsp;: {% if row.account.has_mfa %}activée{% else %}à configurer{% endif %}</div>
-                  {% if row.account.auth_source == "ldap" %}<div class="cell-secondary">Connexion par l'annuaire</div>{% elif row.account.auth_source == "oidc" %}<div class="cell-secondary">Connexion par le compte Microsoft</div>{% endif %}
-                </td>
-                <td class="table-actions">
-                  <a class="button quiet small-button" href="{% url 'administration:user_edit' pk=row.account.pk %}">Modifier<span class="sr-only"> le compte {{ row.account.full_name|de }}</span></a>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <ul class="panel item-rows" aria-label="Comptes des agents">
+      {% for row in rows %}
+        {% with account=row.account %}
+          <li class="item-row" id="compte-{{ account.pk }}">
+            <div class="item-main">
+              <span class="item-name">{{ account.full_name }}{% if row.is_self %} <span class="status-badge">Vous</span>{% endif %}</span>
+              <span class="item-meta">{{ account.email }}</span>
+              <span class="item-meta">
+                {% if account.is_active %}<span class="status-badge active">Actif</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}
+                {% if row.invited %}<span class="status-badge queued">Invitation en attente</span>{% endif %}
+                {% if row.locked %}<span class="status-badge failed">Bloqué</span>{% endif %}
+                {% if account.is_active and not row.invited and not account.has_mfa %}<span class="status-badge queued">Double authentification à configurer</span>{% endif %}
+              </span>
+              <span class="item-meta">{{ account.get_role_display }} · {{ row.perimeter }}</span>
+              <span class="item-meta">Coordonnées des familles&nbsp;: {{ row.contacts }}{% if account.auth_source == "ldap" %} · Connexion par l'annuaire{% elif account.auth_source == "oidc" %} · Connexion par le compte Microsoft{% endif %}</span>
+            </div>
+            <div class="row-actions">
+              <a class="button quiet small-button" href="{% url 'administration:user_edit' pk=account.pk %}">Ouvrir la fiche<span class="sr-only"> du compte {{ account.full_name|de }}</span></a>
+              {% if row.can_invite or row.can_unlock or row.can_reset_mfa or row.can_password_link or row.can_send_phone_activation or row.can_deactivate or row.can_reactivate or row.can_delete %}
+                <details class="more-actions">
+                  <summary class="button quiet small-button">Autres actions<span class="sr-only"> pour {{ account.full_name }}</span></summary>
+                  <div class="more-actions-panel">
+                    {% if row.can_unlock %}
+                      <form method="post" action="{% url 'administration:user_unlock' pk=account.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}"><button class="button quiet small-button" type="submit">Débloquer<span class="sr-only"> le compte {{ account.full_name|de }}</span></button></form>
+                    {% endif %}
+                    {% if row.can_invite %}
+                      <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}"><button class="button quiet small-button" type="submit">Renvoyer l'invitation<span class="sr-only"> à {{ account.full_name }}</span></button></form>
+                      <form method="post" action="{% url 'administration:user_links_cancel' pk=account.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}"><button class="button quiet small-button" type="submit">Annuler l'invitation<span class="sr-only"> {{ account.full_name|de }}</span></button></form>
+                    {% endif %}
+                    {% if row.can_send_phone_activation %}
+                      <form method="post" action="{% url 'administration:user_phone_activation' pk=account.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}"><button class="button quiet small-button" type="submit">Envoyer le lien d'activation du téléphone<span class="sr-only"> à {{ account.full_name }}</span></button></form>
+                    {% endif %}
+                    {% if row.can_reset_mfa %}
+                      <a class="button quiet small-button" href="{% url 'administration:user_reset_mfa' pk=account.pk %}">Réinitialiser la double authentification&hellip;<span class="sr-only"> {{ account.full_name|de }} (téléphone perdu ou changé)</span></a>
+                    {% endif %}
+                    {% if row.can_password_link %}
+                      <form method="post" action="{% url 'administration:user_password_link' pk=account.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}"><button class="button quiet small-button" type="submit">Réinitialiser le mot de passe<span class="sr-only"> {{ account.full_name|de }}</span></button></form>
+                    {% endif %}
+                    {% if row.can_reactivate %}
+                      <form method="post" action="{% url 'administration:user_reactivate' pk=account.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}"><button class="button quiet small-button" type="submit">Réactiver le compte<span class="sr-only"> {{ account.full_name|de }}</span></button></form>
+                    {% endif %}
+                    {% if row.can_deactivate %}
+                      <a class="button danger-quiet small-button" href="{% url 'administration:user_deactivate' pk=account.pk %}">Désactiver le compte&hellip;<span class="sr-only"> {{ account.full_name|de }}</span></a>
+                    {% endif %}
+                    {% if row.can_delete %}
+                      <a class="button danger-quiet small-button" href="{% url 'administration:user_delete' pk=account.pk %}">Supprimer définitivement ce compte&hellip;<span class="sr-only"> ({{ account.full_name }})</span></a>
+                    {% endif %}
+                  </div>
+                </details>
+              {% endif %}
+            </div>
+          </li>
+        {% endwith %}
+      {% endfor %}
+    </ul>
     {% include "administration/admin_pager.html" %}
   {% else %}
     <div class="panel empty-state">
-      <h3>Aucun compte à afficher</h3>
+      <h2>Aucun compte à afficher</h2>
       <p>{% if filters_active %}Aucun compte ne correspond à votre recherche. Essayez avec moins de filtres.{% else %}Les comptes créés apparaîtront dans cette liste.{% endif %}</p>
     </div>
   {% endif %}

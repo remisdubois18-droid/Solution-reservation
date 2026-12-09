@@ -20,6 +20,7 @@ from django.db import IntegrityError, connection, transaction
 from django.test import Client, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils.html import escape
 
 from accounts import services as account_services
 from core import teacher_colors, timeutils
@@ -717,9 +718,14 @@ class AgendaAffichageTests(StaffTestCase):
         response = self.agenda(self.admin, prof="")
         self.assertTrue(response.context["show_cancelled"])
         self.assertEqual(response.context["grid"].event_count, 1)
-        # Case décochée : « annules=0 » envoyé avant la case, gardé par les liens.
+        # Audit du 27 novembre 2026 : plus de case dans la barre, un lien « Masquer les annulations » (« annules=0 »,
+        # puisque l'agent les affiche d'habitude) ; le formulaire n'envoie rien tant que le choix est celui d'habitude.
         page = self.html(response)
-        self.assertLess(page.index('name="annules" value="0"'), page.index('type="checkbox" id="id_annules"'))
+        self.assertNotIn('type="checkbox" id="id_annules"', page)
+        self.assertNotIn('name="annules"', page)
+        self.assertIn("annules=0", response.context["cancelled_toggle_url"])
+        self.assertIn(f'href="{escape(response.context["cancelled_toggle_url"])}">', page)
+        self.assertIn("Masquer les annulations</a>", page)
         response = self.client.get(self.url("staff:agenda", semaine=FAR_MONDAY.isoformat(), prof="", annules="0"))
         self.assertFalse(response.context["show_cancelled"])
         self.assertEqual(response.context["grid"].event_count, 0)
@@ -1209,8 +1215,10 @@ class HeuresChoisiesAgendaTests(StaffTestCase):
         self.assertNotContains(response, "Toutes les heures sont affichées")
 
     def test_phrases_de_la_grille_cachees_sur_telephone(self):
+        # Audit du 27 novembre 2026 : une tablette en portrait (800 px) garde la grille ; seul le téléphone (640 px et
+        # moins) montre toujours la liste, et ces phrases y sont cachées.
         sheet = (Path(agenda.__file__).parent / "static" / "staff" / "staff.css").read_text(encoding="utf-8")
-        self.assertRegex(sheet, r"@media\(max-width:800px\) \{\n[^}]*\.agenda-grid-note \{\n    display:none;")
+        self.assertRegex(sheet, r"@media\(max-width:640px\) \{\n[^}]*\.agenda-grid-note \{\n    display:none;")
 
     def test_semaine_sans_autre_case_que_des_creneaux_libres_en_dehors(self):
         """Lecteur (aucun ajout possible) : la semaine n'est pas « vide » quand ses seuls créneaux libres sont en dehors

@@ -5,9 +5,7 @@
   <h1>Une erreur est survenue</h1>
   <p>Le service rencontre un problème. Réessayez dans quelques minutes.</p>
   <p>Si vous étiez en train de réserver, regardez d'abord si vous avez reçu un e-mail de confirmation&nbsp;: il peut mettre quelques minutes à arriver. S'il est arrivé, votre réservation est enregistrée&nbsp;; ne réservez pas une seconde fois.</p>
-  {% if site.contact_phone or site.contact_email %}
-    <p>Pas d'e-mail&nbsp;? Contactez le conservatoire{% if site.contact_phone %} au <a href="tel:{{ site.contact_phone|cut:' ' }}">{{ site.contact_phone }}</a>{% endif %}{% if site.contact_phone and site.contact_email %} ou{% endif %}{% if site.contact_email %} à <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% endif %}.</p>
-  {% endif %}
+  {% include "resco/_contact.html" with contact_lead="Pas d'e-mail ? Pour savoir si votre réservation est enregistrée" %}
   <p><a class="button" href="{{ home_url|default:'/' }}">{{ home_label|default:"Retour à l'accueil" }}</a></p>
 </section></div>
 {% endblock %}

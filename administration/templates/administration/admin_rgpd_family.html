@@ -41,7 +41,7 @@ depuis son lien personnel (core/services/family_requests.py), avec « Marquer co
         <div><dt>Élève{{ family.students|length|pluralize }}</dt><dd>{% for student in family.students %}<div>{{ student.name }}{% if student.instruments %} <span class="subtle">· {{ student.instruments|join:", " }}</span>{% endif %}</div>{% endfor %}</dd></div>
         <div><dt>E-mail</dt><dd><span class="break-anywhere">{{ family.email }}</span></dd></div>
         <div><dt>Téléphone</dt><dd>{% for phone in family.phones %}<div>{{ phone }}</div>{% empty %}Non renseigné{% endfor %}</dd></div>
-        {% if family.blocked %}<div><dt>Liste de blocage</dt><dd>Cette adresse est bloquée&nbsp;: elle ne peut plus réserver en ligne.</dd></div>{% endif %}
+        {% if family.blocked %}<div><dt>Adresses bloquées</dt><dd>Cette adresse est bloquée&nbsp;: elle ne peut plus réserver en ligne.</dd></div>{% endif %}
       </dl>
       <p class="subtle mt12 mb0">Pour corriger un nom ou une coordonnée (droit de rectification), ouvrez le rendez-vous concerné et modifiez-le.</p>
     </section>

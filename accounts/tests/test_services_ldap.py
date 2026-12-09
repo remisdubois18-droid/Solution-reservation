@@ -697,7 +697,20 @@ class ResetMfaCommandTests(ServicesLdapTestCase):
         with ldap_settings(RESCO_LDAP_URI=""):
             output = self.run_command(agent)
         self.assertIn("aucun e-mail d'activation n'a été envoyé", output)
+        # Le bouton que la fiche du compte propose vraiment (compte en « Invitation en attente »).
+        self.assertIn("cliquez sur « Renvoyer l'invitation » sur sa fiche", output)
+        self.assertNotIn("renvoyez l'e-mail d'activation", output)
         self.assertEqual(self.emails(agent), [])
+
+    def test_compte_local_desactive_le_bouton_de_la_fiche(self):
+        user = make_agent()
+        StaffUser.objects.filter(pk=user.pk).update(is_active=False)
+        output = self.run_command(user)
+        self.assertIn("aucun e-mail d'activation n'a été envoyé", output)
+        self.assertIn("« Envoyer le lien d'activation du téléphone »", output)
+        self.assertIn("« Renvoyer l'invitation »", output)
+        self.assertNotIn("renvoyez-lui l'e-mail d'activation", output)
+        self.assertEqual(self.emails(user), [])
 
     def test_compte_local_message(self):
         user = make_agent()

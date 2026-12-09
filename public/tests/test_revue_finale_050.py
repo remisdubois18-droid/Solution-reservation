@@ -72,8 +72,11 @@ class LegendeDeLEtoileTests(PublicTestCase):
         from django.contrib.staticfiles import finders
         from django.template.loader import render_to_string
 
-        html = render_to_string("public/_day_legend.html", {"week_has_replaceable": True})
-        self.assertIn("L'étoile sous un jour signale un créneau prioritaire déjà réservé", html)
+        html = render_to_string(
+            "public/_day_legend.html", {"week_has_replaceable": True, "week_audience": "élèves en fin de cycle"}
+        )
+        self.assertIn("après l'étoile", html)
+        self.assertIn("le nombre de créneaux déjà réservés, accessibles aux élèves en fin de cycle.", html)
         self.assertNotIn("sr-only", html)
         css = open(finders.find("resco/css/app.css"), encoding="utf-8").read()
         rule = css[css.index(".day-legend {"):]

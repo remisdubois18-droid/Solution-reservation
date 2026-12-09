@@ -191,7 +191,10 @@ class AnswerChangedCarriedTests(PriorityBase, TestCase):
         self.assertEqual(answer_email.status, OutboundEmail.Status.CANCELLED)
         self.assertIn("un élève prioritaire peut prendre cette place", newest.subject)
         self.assertIn("la réponse à la question posée est maintenant « Non »", newest.body_text)
-        self.assertIn("Si cette réponse est inexacte, contactez le conservatoire pour la corriger.", newest.body_text)
+        self.assertIn(
+            "Si cette réponse est inexacte, pour la faire corriger, adressez-vous directement au conservatoire.",
+            newest.body_text,
+        )
         deadline = priority.deadline_text(self.start - dt.timedelta(hours=24))
         self.assertIn(f"jusqu'au {deadline}", newest.body_text)
         self.assertNotIn("La date limite a changé", newest.body_text)

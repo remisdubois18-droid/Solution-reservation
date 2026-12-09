@@ -54,7 +54,7 @@ class CancelPostTests(ActionTestCase):
         self.assertIn("La famille a été prévenue", self.messages_of(response)[0])
 
     def test_annulation_sans_prevenir_la_famille(self):
-        response = self.post("staff:booking_cancel", self.b, motif="")
+        response = self.post("staff:booking_cancel", self.b, motif="Professeur absent")
         self.assertEqual(response.status_code, 302)
         b = self.refresh(self.b)
         self.assertEqual(b.status, Booking.Status.CANCELLED)
@@ -64,9 +64,35 @@ class CancelPostTests(ActionTestCase):
     def test_le_creneau_est_libere(self):
         from core.services import availability
 
-        self.post("staff:booking_cancel", self.b, prevenir="on")
+        self.post("staff:booking_cancel", self.b, motif="Professeur absent", prevenir="on")
         slot = availability.find_slot(self.alice, self.b.starts_at)
         self.assertIsNotNone(slot)
+
+    def test_motif_obligatoire(self):
+        """Sans motif (vide ou fait d'espaces), rien n'est annulé : la page revient avec le message à côté du champ."""
+        for motif in ("", "   "):
+            before = self.snapshot(self.b)
+            response = self.post("staff:booking_cancel", self.b, motif=motif, prevenir="on")
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, 'id="error-summary"')
+            self.assertContains(response, "Indiquez le motif de l&#x27;annulation.")
+            self.assertUnchanged(self.b, before)
+            self.assertFalse(OutboundEmail.objects.filter(booking=self.b).exists())
+
+    def test_champ_motif_marque_obligatoire(self):
+        html = self.html(self.client.get(self.url("staff:booking_cancel", self.b.pk)))
+        self.assertRegex(html, r'<input type="text" name="motif"[^>]*\brequired\b')
+        self.assertNotIn("Facultatif", html)
+
+    def test_motif_dans_l_e_mail_au_professeur(self):
+        """Le professeur qui reçoit un message à chaque événement lit le motif, quel que soit l'auteur."""
+        self.alice.notify_each_event = True
+        self.alice.save(update_fields=["notify_each_event"])
+        self.login(self.manager)
+        self.post("staff:booking_cancel", self.b, motif="Salle indisponible", prevenir="on")
+        mail = OutboundEmail.objects.get(booking=self.b, kind="teacher_event", dedupe_key__startswith="teacher:cancelled:")
+        self.assertIn("Un rendez-vous a été annulé.", mail.body_text)
+        self.assertIn("Motif de l'annulation : Salle indisponible", mail.body_text)
 
     def test_motif_trop_long(self):
         before = self.snapshot(self.b)
@@ -82,9 +108,9 @@ class CancelPostTests(ActionTestCase):
         self.assertUnchanged(self.b, before)
 
     def test_deja_annule(self):
-        self.post("staff:booking_cancel", self.b, prevenir="on")
+        self.post("staff:booking_cancel", self.b, motif="Professeur absent", prevenir="on")
         before = self.snapshot(self.b)
-        response = self.post("staff:booking_cancel", self.refresh(self.b), prevenir="on")
+        response = self.post("staff:booking_cancel", self.refresh(self.b), motif="Professeur absent", prevenir="on")
         self.assertRedirects(response, self.detail_url(self.b), fetch_redirect_response=False)
         self.assertUnchanged(self.b, before)
         self.assertEqual(OutboundEmail.objects.filter(booking=self.b, kind="family_cancelled").count(), 1)
@@ -92,13 +118,13 @@ class CancelPostTests(ActionTestCase):
     def test_presence_deja_renseignee_pas_d_annulation(self):
         attended = self.past_booking(status=Booking.Status.ATTENDED)
         before = self.snapshot(attended)
-        response = self.post("staff:booking_cancel", attended)
+        response = self.post("staff:booking_cancel", attended, motif="Professeur absent")
         self.assertRedirects(response, self.detail_url(attended), fetch_redirect_response=False)
         self.assertUnchanged(attended, before)
 
     def test_rendez_vous_passe_non_renseigne_peut_etre_annule(self):
         past = self.past_booking()
-        response = self.post("staff:booking_cancel", past, prevenir="on")
+        response = self.post("staff:booking_cancel", past, motif="Professeur absent", prevenir="on")
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.refresh(past).status, Booking.Status.CANCELLED)
 
@@ -106,7 +132,7 @@ class CancelPostTests(ActionTestCase):
         shown_version = self.b.version
         cancel_booking(booking_id=self.b.pk, expected_version=shown_version, actor=Actor.staff(self.manager))
         before = self.snapshot(self.b)
-        response = self.post("staff:booking_cancel", self.b, version=shown_version, prevenir="on")
+        response = self.post("staff:booking_cancel", self.b, motif="Professeur absent", version=shown_version, prevenir="on")
         self.assertRedirects(response, self.detail_url(self.b), fetch_redirect_response=False)
         self.assertUnchanged(self.b, before)
 
@@ -122,7 +148,7 @@ class CancelPostTests(ActionTestCase):
             allow_contacts=True,
         )
         before = self.snapshot(self.b)
-        response = self.post("staff:booking_cancel", self.b, version=shown_version, prevenir="on")
+        response = self.post("staff:booking_cancel", self.b, motif="Professeur absent", version=shown_version, prevenir="on")
         self.assertRedirects(response, self.detail_url(self.b), fetch_redirect_response=False)
         self.assertIn("modifié entre-temps", self.messages_of(response)[0])
         self.assertEqual(self.refresh(self.b).status, Booking.Status.CONFIRMED)
@@ -145,7 +171,7 @@ class CancelRightsTests(ActionTestCase):
         for user in (self.reader, self.reader_contacts, self.reader_alice, self.prof_bruno):
             self.login(user)
             self.assertRefused(self.client.get(self.url("staff:booking_cancel", self.b.pk)))
-            self.assertRefused(self.post("staff:booking_cancel", self.b, prevenir="on"))
+            self.assertRefused(self.post("staff:booking_cancel", self.b, motif="Professeur absent", prevenir="on"))
             self.assertUnchanged(self.b, before)
 
     def test_hors_perimetre(self):
@@ -153,21 +179,21 @@ class CancelRightsTests(ActionTestCase):
         before = self.snapshot(bruno_booking)
         self.login(self.manager_alice)
         self.assertEqual(self.client.get(self.url("staff:booking_cancel", bruno_booking.pk)).status_code, 404)
-        self.assertEqual(self.post("staff:booking_cancel", bruno_booking, prevenir="on").status_code, 404)
+        self.assertEqual(self.post("staff:booking_cancel", bruno_booking, motif="Professeur absent", prevenir="on").status_code, 404)
         self.assertUnchanged(bruno_booking, before)
 
     def test_agents_autorises(self):
         for number, user in enumerate((self.admin, self.manager, self.manager_alice, self.prof_alice, self.prof_carla)):
             booking = self.future_booking(self.alice, weeks_ahead=number + 2)
             self.login(user)
-            response = self.post("staff:booking_cancel", booking, prevenir="on")
+            response = self.post("staff:booking_cancel", booking, motif="Professeur absent", prevenir="on")
             self.assertEqual(response.status_code, 302, user.role)
             self.assertEqual(self.refresh(booking).status, Booking.Status.CANCELLED, user.role)
 
     def test_un_professeur_ne_peut_pas_annuler_le_rendez_vous_d_un_collegue(self):
         self.login(self.prof_bruno)
         before = self.snapshot(self.b)
-        self.assertRefused(self.post("staff:booking_cancel", self.b, prevenir="on"))
+        self.assertRefused(self.post("staff:booking_cancel", self.b, motif="Professeur absent", prevenir="on"))
         self.assertUnchanged(self.b, before)
 
     def test_annulation_journalisee_sans_donnee_personnelle(self):

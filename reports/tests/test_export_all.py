@@ -15,6 +15,7 @@ from core.models import (
     AgendaCategory,
     AvailabilityException,
     Booking,
+    CalendarFeed,
     OutboundEmail,
     PersonalLink,
     PersonalSlot,
@@ -22,7 +23,7 @@ from core.models import (
     SiteSettings,
     StaffUser,
 )
-from core.services import outlook, tokens
+from core.services import tokens
 from reports import fulldump
 from reports.tests.helpers import ReportsTestCase, Role, at, book, login, make_user, url
 
@@ -141,7 +142,7 @@ class JsonTests(ExportTestCase):
         self.assertIn("rendevo-export-complet", response["Content-Disposition"])
         self.assertTrue(response["Content-Disposition"].rstrip('"').endswith(".json"))
         self.assertEqual(data["format"], "resco-export")
-        self.assertEqual(data["format_version"], 1)
+        self.assertEqual(data["format_version"], 2)  # en-têtes CSV renommés en 0.7.0 (test_export_en_tetes)
         self.assertEqual(data["timezone"], "Europe/Paris")
         self.assertTrue(data["contains_personal_data"])
         self.assertEqual(data["exported_by"], f"{self.admin.full_name} <{self.admin.email}>")
@@ -285,7 +286,9 @@ class CsvZipTests(ExportTestCase):
 
 
 class AgendaVersion060Tests(ExportTestCase):
-    """Catégories, couleurs, séries et abonnements d'agenda (version 0.6.0) : dans l'export, sans aucun secret."""
+    """Catégories, couleurs, séries (version 0.6.0) : dans l'export. Abonnements d'agenda pour Outlook (lien retiré en
+    version 0.7.0-rc2) : liste et fichier gardés mais toujours vides, anciens réglages à false, même quand la base
+    venue d'une version précédente garde une adresse et des cases « activé » ; aucun secret."""
 
     def setUp(self):
         super().setUp()
@@ -302,13 +305,12 @@ class AgendaVersion060Tests(ExportTestCase):
             teacher=self.bruno, kind="open", starts_at=at("2026-03-19", "09:00"), ends_at=at("2026-03-19", "12:00"),
             color="#654321", series=self.series,
         )
-        site = SiteSettings.load()
-        site.outlook_feed_enabled = True
-        site.save()
-        self.feed = outlook.issue_feed(self.alice)
-        self.feed.include_personal = True
-        self.feed.save()
-        self.token = outlook.feed_url(self.feed).rsplit("/", 1)[1].removesuffix(".ics")
+        SiteSettings.objects.filter(pk=SiteSettings.load().pk).update(
+            outlook_feed_enabled=True, outlook_invitations_enabled=True, outlook_student_names=True
+        )
+        self.feed = CalendarFeed.objects.create(
+            teacher=self.alice, salt="5a17" * 8, token_hash="e1" * 32, include_personal=True
+        )
 
     def test_json(self):
         data, response = self.json_export()
@@ -323,23 +325,21 @@ class AgendaVersion060Tests(ExportTestCase):
         self.assertEqual((slot["category_id"], slot["series"]), (self.own.pk, str(self.series)))
         opening = next(row for row in data["availability_exceptions"] if row["id"] == self.opening.pk)
         self.assertEqual((opening["color"], opening["series"]), ("#654321", str(self.series)))
-        (feed,) = data["calendar_feeds"]
-        self.assertEqual(
-            feed,
-            {"id": self.feed.pk, "teacher_id": self.alice.pk, "teacher_name": "Alice Martin", "include_personal": True,
-             "created_at": feed["created_at"], "active": True},
-        )
-        self.assertEqual(data["counts"]["calendar_feeds"], 1)
+        self.assertEqual(data["calendar_feeds"], [])
+        self.assertEqual(data["counts"]["calendar_feeds"], 0)
         self.assertEqual(data["counts"]["agenda_categories"], 2)
-        for secret in (self.token, self.feed.salt, self.feed.token_hash, "token_hash", "salt", "last_used"):
+        self.assertEqual(data["format_version"], 2)
+        for secret in (self.feed.salt, self.feed.token_hash, "token_hash", "salt", "last_used"):
             self.assertNotIn(secret, text)
 
-    def test_abonnement_inactif_si_desactive_dans_les_parametres(self):
-        site = SiteSettings.load()
-        site.outlook_feed_enabled = False
-        site.save()
+    def test_anciens_reglages_du_lien_avec_outlook_a_false(self):
         data, _ = self.json_export()
-        self.assertIs(data["calendar_feeds"][0]["active"], False)
+        for name in ("outlook_feed_enabled", "outlook_invitations_enabled", "outlook_student_names"):
+            with self.subTest(name=name):
+                self.assertIs(data["settings"][name], False)
+        # La mémoire et la ligne de commande donnent la même chose que la page.
+        self.assertEqual(fulldump.collect()["calendar_feeds"], [])
+        self.assertEqual(fulldump.counts_in_database()["calendar_feeds"], 0)
 
     def test_csv_et_lisez_moi(self):
         archive, response = self.zip_export()
@@ -352,18 +352,20 @@ class AgendaVersion060Tests(ExportTestCase):
             ["Identifiant", "Professeur", "Professeur (nom)", "Créneaux personnels compris", "Adresse créée le",
              "Adresse active"],
         )
-        cells = feeds[1].split(";")
-        self.assertEqual((cells[1], cells[3], cells[5]), (str(self.alice.pk), "oui", "oui"))
+        self.assertEqual(feeds[1:], [""])  # en-têtes seulement
+        parameters = archive.read("parametres.csv").decode("utf-8-sig")
+        for name in ("outlook_feed_enabled", "outlook_invitations_enabled", "outlook_student_names"):
+            self.assertIn(f"{name};non", parameters)
         bookings = archive.read("rendez-vous.csv").decode("utf-8-sig")
         self.assertIn("Couleur propre (vide = celle de la catégorie)", bookings)
         self.assertIn("#123456", bookings)
         self.assertIn(str(self.series), archive.read("creneaux-personnels.csv").decode("utf-8-sig"))
         readme = archive.read("LISEZMOI.txt").decode("utf-8")
         self.assertIn("categories-agenda.csv", readme)
-        self.assertIn("L'adresse secrète n'est jamais exportée", readme)
+        self.assertIn("(abonnements-outlook.csv)\u00a0: toujours vide", readme)
         for name in archive.namelist():
             content = archive.read(name).decode("utf-8-sig")
-            for secret in (self.token, self.feed.salt, self.feed.token_hash):
+            for secret in (self.feed.salt, self.feed.token_hash):
                 self.assertNotIn(secret, content)
 
 
@@ -499,7 +501,9 @@ class ClasseEtInstrumentsTests(ExportTestCase):
         Instrument.objects.create(name="Piano", position=1)
         Instrument.objects.create(name="Ocarina", position=2, active=False, retired=True)
         data, _ = self.json_export()
-        self.assertEqual(data["format_version"], 1)  # format inchangé : colonne ajoutée à la fin
+        # Colonne ajoutée à la fin : la version ne change pas pour cela (elle est passée à 2 en 0.7.0, pour des
+        # en-têtes CSV renommés).
+        self.assertEqual(data["format_version"], 2)
         self.assertIn("class_name", data["bookings"][0])
         rows = {row["name"]: row for row in data["instruments"]}
         self.assertEqual((rows["Piano"]["retired"], rows["Ocarina"]["retired"]), (False, True))

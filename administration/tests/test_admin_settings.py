@@ -1,16 +1,35 @@
-"""Paramètres du site (EF-09, EF-18) : formulaire groupé, validation stricte des sites autorisés, journalisation."""
+"""Réglages du site (EF-09, EF-18) : une page par sujet, validation stricte des sites autorisés, journalisation.
+
+Depuis la version 0.7.0-rc2, chaque sujet a sa page et son « Enregistrer » (administration/views_settings.py). Les
+tests d'avant passent par la page du sujet du réglage vérifié (`subject_url`) ; ce qu'ils vérifient n'a pas changé.
+"""
 
 from django.test import Client, SimpleTestCase
+from django.urls import reverse
 
-from administration.forms_admin import normalize_origin
+from administration.forms_admin import SETTINGS_SUBJECTS, normalize_origin
 from administration.tests.admin_helpers import AdminTestCase, messages_of, url
 from core.models import SecurityEvent, SiteSettings
+
+
+def subject_of(field):
+    """Le sujet des réglages qui contient ce champ."""
+    return next(subject for subject in SETTINGS_SUBJECTS if field in subject.fields)
+
+
+def subject_url(field):
+    """Adresse de la page du sujet qui contient ce réglage (« Intégration » : la page Intégration)."""
+    subject = subject_of(field)
+    if subject.key == "integration":
+        return reverse("administration:embed")
+    name = "administration:data_settings" if subject.space == "donnees" else "administration:settings_subject"
+    return reverse(name, kwargs={"subject": subject.key})
 
 
 def settings_data(**overrides):
     data = {
         "organization_name": "Conservatoire de Montluçon",
-        "service_name": "Accompagnement musical",
+        "service_name": "Réservation de créneaux",
         "contact_email": "contact@example.fr",
         "contact_phone": "04 70 00 00 00",
         "booking_horizon_days": "90",
@@ -76,31 +95,35 @@ class OriginNormalizationTests(SimpleTestCase):
 
 
 class SettingsPageTests(AdminTestCase):
-    def test_formulaire_groupe_par_themes(self):
+    def test_reglages_s_ouvre_sur_la_liste_des_sujets(self):
         response = self.client.get(url("settings"))
-        for title in (
-            "Établissement et contacts",
-            "Réservation par les familles",
-            "Rappels",
-            "Conservation des données",
-            "Information des personnes (RGPD)",
-            "Intégration dans d&#x27;autres sites",
-            "Déclaration d&#x27;accessibilité",
+        for title, address in (
+            ("Formulaire de réservation", url("lists")),
+            ("Réservation et rappels", url("settings_subject", subject="reservation")),
+            ("Établissement et contact", url("settings_subject", subject="etablissement")),
+            ("Intégration", url("embed")),
+            ("Déclaration d&#x27;accessibilité", url("settings_subject", subject="accessibilite")),
         ):
-            self.assertContains(response, title)
-        self.assertContains(response, "0 signifie sans limite")
-        self.assertEqual(len(response.context["form"].groups()), 8)  # 0.6.0 : « Lien avec Outlook »
+            self.assertContains(response, f'<a href="{address}">{title}</a>', html=True)
+        # Les trois sujets rangés dans « Données et sécurité » n'y sont pas, ni le lien avec Outlook (retiré).
+        self.assertNotContains(response, url("data_settings", subject="conservation"))
+        self.assertNotContains(response, url("settings_subject", subject="outlook"))
+        self.assertNotContains(response, "Outlook")
+        self.assertNotIn("form", response.context)  # aucune saisie sur cette page
+        page = self.client.get(url("settings_subject", subject="reservation"))
+        self.assertContains(page, "0 signifie sans limite")
+        self.assertEqual(len(SETTINGS_SUBJECTS), 7)  # 0.7.0-rc2 : « Lien avec Outlook » retiré
 
     def test_enregistrement_et_journal(self):
-        response = self.client.post(
-            url("settings"),
-            settings_data(booking_horizon_days="120", reminder_hours="0", contact_phone="04.70.00.00.01"),
-        )
-        self.assertRedirects(response, url("settings"))
+        data = settings_data(booking_horizon_days="120", reminder_hours="0", contact_phone="04.70.00.00.01")
+        response = self.client.post(subject_url("booking_horizon_days"), data)
+        self.assertRedirects(response, subject_url("booking_horizon_days"))
+        response = self.client.post(subject_url("contact_phone"), data)
+        self.assertRedirects(response, subject_url("contact_phone"))
         site = SiteSettings.load()
         self.assertEqual((site.booking_horizon_days, site.reminder_hours, site.family_cutoff_hours), (120, 0, 24))
         self.assertEqual(site.contact_phone, "04.70.00.00.01")
-        event = SecurityEvent.objects.get(kind="admin_settings_updated")
+        event = SecurityEvent.objects.filter(kind="admin_settings_updated").earliest("pk")
         self.assertEqual(event.user, self.admin)
         self.assertEqual(event.detail["changes"]["booking_horizon_days"], {"old": 180, "new": 120})
         self.assertEqual(event.detail["changes"]["reminder_hours"], {"old": 24, "new": 0})
@@ -114,21 +137,22 @@ class SettingsPageTests(AdminTestCase):
             contact_email=site.contact_email,
             contact_phone=site.contact_phone,
         )
-        response = self.client.post(url("settings"), data)
-        self.assertTrue(any("Aucune modification" in text for text in messages_of(response)))
+        for field in ("booking_horizon_days", "contact_email"):
+            response = self.client.post(subject_url(field), data)
+            self.assertTrue(any("Aucune modification" in text for text in messages_of(response)))
         self.assertFalse(SecurityEvent.objects.filter(kind="admin_settings_updated").exists())
 
     def test_le_texte_rgpd_n_est_pas_recopie_dans_le_journal(self):
-        self.client.post(url("settings"), settings_data(privacy_notice="Texte confidentiel très long. " * 20))
+        self.client.post(subject_url("privacy_notice"), settings_data(privacy_notice="Texte confidentiel très long. " * 20))
         event = SecurityEvent.objects.get(kind="admin_settings_updated")
         change = event.detail["changes"]["privacy_notice"]
         self.assertIn("caractères", change["new"])
         self.assertNotIn("confidentiel", str(event.detail))
 
     def test_modifier_le_texte_rgpd_a_longueur_egale_est_detecte(self):
-        self.client.post(url("settings"), settings_data(privacy_notice="AAAA"))
+        self.client.post(subject_url("privacy_notice"), settings_data(privacy_notice="AAAA"))
         SecurityEvent.objects.all().delete()
-        self.client.post(url("settings"), settings_data(privacy_notice="BBBB"))
+        self.client.post(subject_url("privacy_notice"), settings_data(privacy_notice="BBBB"))
         self.assertTrue(SecurityEvent.objects.filter(kind="admin_settings_updated").exists())
 
     def test_bornes_des_valeurs_numeriques(self):
@@ -143,24 +167,28 @@ class SettingsPageTests(AdminTestCase):
         for field, values in invalid.items():
             for value in values:
                 with self.subTest(field=field, value=value):
-                    response = self.client.post(url("settings"), settings_data(**{field: value}))
+                    response = self.client.post(subject_url(field), settings_data(**{field: value}))
                     self.assertEqual(response.status_code, 200)
                     self.assertTrue(response.context["form"].errors[field])
         self.assertEqual(SiteSettings.load().booking_horizon_days, 180)
 
     def test_valeurs_limites_acceptees(self):
-        response = self.client.post(
-            url("settings"),
-            settings_data(
-                booking_horizon_days="1",
-                max_active_bookings_per_email="50",
-                family_cutoff_hours="720",
-                reminder_hours="336",
-                retention_months="120",
-                log_retention_months="60",
-            ),
+        data = settings_data(
+            booking_horizon_days="1",
+            max_active_bookings_per_email="50",
+            family_cutoff_hours="720",
+            reminder_hours="336",
+            retention_months="120",
+            log_retention_months="60",
         )
-        self.assertEqual(response.status_code, 302)
+        for field in ("booking_horizon_days", "retention_months"):
+            self.assertEqual(self.client.post(subject_url(field), data).status_code, 302)
+        site = SiteSettings.load()
+        self.assertEqual(
+            (site.booking_horizon_days, site.max_active_bookings_per_email, site.family_cutoff_hours),
+            (1, 50, 720),
+        )
+        self.assertEqual((site.reminder_hours, site.retention_months, site.log_retention_months), (336, 120, 60))
 
     def test_champs_obligatoires_et_formats(self):
         for overrides in (
@@ -171,14 +199,15 @@ class SettingsPageTests(AdminTestCase):
             {"contact_phone": "0470"},
         ):
             with self.subTest(overrides=overrides):
-                self.assertEqual(self.client.post(url("settings"), settings_data(**overrides)).status_code, 200)
+                field = next(iter(overrides))
+                self.assertEqual(self.client.post(subject_url(field), settings_data(**overrides)).status_code, 200)
 
     def test_contacts_facultatifs(self):
-        response = self.client.post(url("settings"), settings_data(contact_email="", contact_phone=""))
+        response = self.client.post(subject_url("contact_email"), settings_data(contact_email="", contact_phone=""))
         self.assertEqual(response.status_code, 302)
 
     def test_erreurs_reliees_aux_champs(self):
-        html = self.client.post(url("settings"), settings_data(booking_horizon_days="0")).content.decode()
+        html = self.client.post(subject_url("booking_horizon_days"), settings_data(booking_horizon_days="0")).content.decode()
         self.assertIn('id="error-summary"', html)
         self.assertIn('aria-describedby="aide-booking_horizon_days erreur-booking_horizon_days"', html)
         self.assertIn('href="#id_booking_horizon_days"', html)
@@ -192,43 +221,44 @@ class DeclarationsSettingsTests(AdminTestCase):
         site = SiteSettings.load()
         self.assertEqual(site.accessibility_status, "non")
         self.assertEqual(site.dpo_contact, "")
-        response = self.client.get(url("settings"))
+        response = self.client.get(subject_url("accessibility_status"))
         self.assertContains(response, 'name="accessibility_status" value="non"')
+        response = self.client.get(subject_url("dpo_contact"))
         self.assertContains(response, "Contact du délégué à la protection des données")
 
     def test_enregistrement_apres_un_audit(self):
-        response = self.client.post(
-            url("settings"),
-            settings_data(
-                dpo_contact="  Délégué de la Ville  —  dpo@montlucon.fr  ",
-                accessibility_status="partial",
-                accessibility_date="15/03/2027",
-                accessibility_results="Taux de conformité : 82 %.\n\nNon accessible : l'agenda.",
-                accessibility_schema_url="www.montlucon.fr/accessibilite",
-                accessibility_plan_url="https://www.montlucon.fr/accessibilite/plan-2027",
-            ),
+        data = settings_data(
+            dpo_contact="  Délégué de la Ville  —  dpo@montlucon.fr  ",
+            accessibility_status="partial",
+            accessibility_date="15/03/2027",
+            accessibility_results="Taux de conformité : 82 %.\n\nNon accessible : l'agenda.",
+            accessibility_schema_url="www.montlucon.fr/accessibilite",
+            accessibility_plan_url="https://www.montlucon.fr/accessibilite/plan-2027",
         )
-        self.assertRedirects(response, url("settings"))
+        response = self.client.post(subject_url("accessibility_status"), data)
+        self.assertRedirects(response, subject_url("accessibility_status"))
+        response = self.client.post(subject_url("dpo_contact"), data)
+        self.assertRedirects(response, subject_url("dpo_contact"))
         site = SiteSettings.load()
         self.assertEqual(site.dpo_contact, "Délégué de la Ville — dpo@montlucon.fr")
         self.assertEqual(site.accessibility_status, "partial")
         self.assertEqual(site.accessibility_date.isoformat(), "2027-03-15")
         self.assertEqual(site.accessibility_schema_url, "https://www.montlucon.fr/accessibilite")
-        changes = SecurityEvent.objects.get(kind="admin_settings_updated").detail["changes"]
+        changes = SecurityEvent.objects.filter(kind="admin_settings_updated").earliest("pk").detail["changes"]
         self.assertEqual(changes["accessibility_status"], {"old": "non", "new": "partial"})
         self.assertEqual(changes["accessibility_date"], {"old": "2026-11-04", "new": "2027-03-15"})
         self.assertIn("caractères", changes["accessibility_results"]["new"])  # texte résumé, pas recopié
         # Date au format du calendrier du navigateur, et champs laissés vides : valeurs gardées ou par défaut.
-        self.client.post(url("settings"), settings_data(accessibility_date="2027-04-01"))
+        self.client.post(subject_url("accessibility_date"), settings_data(accessibility_date="2027-04-01"))
         site = SiteSettings.load()
         self.assertEqual(site.accessibility_date.isoformat(), "2027-04-01")
         self.assertEqual(site.accessibility_status, "non")
-        self.client.post(url("settings"), settings_data(accessibility_date=""))
+        self.client.post(subject_url("accessibility_date"), settings_data(accessibility_date=""))
         self.assertEqual(SiteSettings.load().accessibility_date.isoformat(), "2027-04-01")
 
     def test_erreurs_claires(self):
         response = self.client.post(
-            url("settings"),
+            subject_url("accessibility_schema_url"),
             settings_data(accessibility_schema_url="pas une adresse", accessibility_date="31/02/2027"),
         )
         self.assertEqual(response.status_code, 200)
@@ -239,7 +269,7 @@ class DeclarationsSettingsTests(AdminTestCase):
 
 class EmbedOriginSettingsTests(AdminTestCase):
     def save_origins(self, text):
-        return self.client.post(url("settings"), settings_data(embed_allowed_origins=text))
+        return self.client.post(url("embed"), settings_data(embed_allowed_origins=text))
 
     def test_origines_normalisees_et_dedoublonnees(self):
         response = self.save_origins("HTTPS://www.Exemple.fr/\n\nhttps://www.exemple.fr\r\nhttps://autre.fr:8443\n")

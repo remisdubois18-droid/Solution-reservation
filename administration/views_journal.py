@@ -52,7 +52,7 @@ EVENT_LABELS = {
     "invitation_sent": "Invitation envoyée",
     "invitation_accepted": "Invitation acceptée",
     "link_invalid": "Lien de compte invalide ou expiré",
-    "account_locked": "Compte verrouillé (trop d'échecs)",
+    "account_locked": "Compte bloqué (trop d'essais)",
     "account_unlocked": "Compte débloqué",
     "rate_limited": "Limite de débit atteinte",
     "admin_created": "Premier administrateur créé",
@@ -71,21 +71,21 @@ EVENT_LABELS = {
     "admin_user_reactivated": "Compte réactivé",
     "admin_invitation_resent": "Invitation renvoyée",
     "admin_phone_activation_sent": "Lien d'activation du téléphone envoyé par un administrateur",
-    "admin_links_cancelled": "Invitation ou lien d'activation annulé par un administrateur",
-    "admin_password_link_sent": "Lien de mot de passe envoyé par un administrateur",
+    "admin_links_cancelled": "Invitation ou lien d'activation du téléphone annulé par un administrateur",
+    "admin_password_link_sent": "Lien pour réinitialiser le mot de passe envoyé par un administrateur",
     "admin_teacher_created": "Professeur ajouté",
     "admin_teacher_updated": "Professeur modifié",
-    "admin_teacher_activation": "Professeur activé ou désactivé",
+    "admin_teacher_activation": "Professeur retiré de la réservation ou remis dans la réservation",
     "admin_teacher_reordered": "Ordre des professeurs modifié",
     "admin_teacher_deleted": "Professeur supprimé",
     "admin_list_item_created": "Valeur de liste ajoutée",
     "admin_list_item_updated": "Valeur de liste modifiée",
-    "admin_list_item_activation": "Valeur de liste activée ou désactivée",
+    "admin_list_item_activation": "Valeur retirée du formulaire ou remise dans le formulaire",
     "admin_list_item_reordered": "Ordre d'une liste modifié",
     "admin_list_item_deleted": "Valeur de liste supprimée",
-    "admin_settings_updated": "Paramètres modifiés",
-    "admin_mail_requeued": "E-mail remis dans la file",
-    "admin_mail_cancelled": "E-mail annulé",
+    "admin_settings_updated": "Réglages modifiés",
+    "admin_mail_requeued": "E-mail renvoyé",
+    "admin_mail_cancelled": "Envoi d'un e-mail annulé",
     # Connexion par l'annuaire de la collectivité (section 13.1)
     "admin_auth_source_changed": "Mode de connexion modifié",
     "admin_ldap_relinked": "Compte relié de nouveau à l'annuaire",
@@ -105,10 +105,10 @@ EVENT_LABELS = {
     "password_reset_cancelled": "Lien de réinitialisation annulé par l'agent (« pas à l'origine de la demande »)",
     "admin_mail_requeued_all": "Tous les e-mails en attente et en échec renvoyés",
     "admin_blocklist_imported": "Domaines bloqués par import d'un fichier",
-    "admin_blocklist_import_removed": "Import de domaines retiré de la liste de blocage",
+    "admin_blocklist_import_removed": "Import de domaines débloqués (adresses bloquées)",
     "admin_blocklist_held_added": "Domaines mis de côté lors d'un import, bloqués après vérification",
-    "public_booking_blocked": "Réservation en ligne refusée (liste de blocage)",
-    "personal_move_blocked": "Déplacement par la famille refusé (liste de blocage)",
+    "public_booking_blocked": "Réservation en ligne refusée (adresse bloquée)",
+    "personal_move_blocked": "Déplacement par la famille refusé (adresse bloquée)",
     "staff_bulk_cancel": "Annulation en masse",
     "staff_bulk_cancel_failed": "Annulation en masse interrompue",
     # Données personnelles (RGPD) : administration/views_rgpd.py et commande erase_personal_data
@@ -125,7 +125,7 @@ EVENT_LABELS = {
     "session_expired": "Session terminée automatiquement",
     "session_limit_closed": "Session la plus ancienne fermée (limite de sessions simultanées)",
     "session_closed": "Session fermée par l'agent (page « Mes sessions »)",
-    "trusted_device_bypass": "Connexion depuis un appareil reconnu malgré le verrouillage du compte",
+    "trusted_device_bypass": "Connexion depuis un appareil reconnu malgré le blocage du compte",
     "device_locked": "Appareil reconnu suspendu (trop d'essais)",
     "totp_key_rotated": "Secrets de double authentification rechiffrés (nouvelle clé)",
     # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py)
@@ -145,14 +145,14 @@ EVENT_LABELS = {
     # informatique (« export_all », « staff_action_refused »…). Le test test_admin_journal_libelles relève dans le
     # code chaque type passé au journal et exige un libellé ici.
     "export_all": "Export complet des données téléchargé",
-    "export_all_refused": "Export complet des données refusé (habilitation manquante)",
+    "export_all_refused": "Export complet des données refusé (droit «\u00a0Toutes les coordonnées\u00a0» manquant)",
     "reports_access_denied": "Accès refusé aux rapports",
     "report_saved": "Rapport enregistré",
     "report_updated": "Rapport modifié",
     "report_deleted": "Rapport supprimé",
     "purge_data": "Purge automatique des anciennes données",
-    "email_failed": "Échec d'envoi d'un e-mail (abandonné après plusieurs essais)",
-    "mail_queue_neutralized": "File d'e-mails neutralisée après une restauration",
+    "email_failed": "E-mail en échec (abandonné après plusieurs essais)",
+    "mail_queue_neutralized": "E-mails en attente annulés après une restauration",
     "staff_action_refused": "Action refusée à un agent (droits insuffisants)",
     "staff_booking_refused": "Accès refusé à un rendez-vous (hors de ses agendas)",
     "staff_rate_limited": "Espace agents : trop d'actions en peu de temps",
@@ -181,12 +181,12 @@ EVENT_LABELS = {
     "availability_refused": "Accès refusé aux disponibilités",
     "availability_rate_limited": "Disponibilités : trop de modifications en peu de temps",
     "availability_duration_changed": "Durée des rendez-vous d'un professeur modifiée",
-    "availability_weekly_added": "Horaire hebdomadaire ajouté",
-    "availability_weekly_updated": "Horaire hebdomadaire modifié",
-    "availability_weekly_deleted": "Horaire hebdomadaire supprimé",
-    "availability_open_added": "Ouverture ponctuelle ajoutée",
-    "availability_open_updated": "Ouverture ponctuelle modifiée",
-    "availability_open_deleted": "Ouverture ponctuelle supprimée",
+    "availability_weekly_added": "Horaires habituels ajoutés",
+    "availability_weekly_updated": "Horaires habituels modifiés",
+    "availability_weekly_deleted": "Horaires habituels supprimés",
+    "availability_open_added": "Créneaux ponctuels ou prioritaires ajoutés",
+    "availability_open_updated": "Créneaux ponctuels ou prioritaires modifiés",
+    "availability_open_deleted": "Créneaux ponctuels ou prioritaires supprimés",
     "availability_closure_created": "Fermeture ajoutée",
     "availability_closure_deleted": "Fermeture supprimée",
     # Fermeture déplacée ou étirée depuis l'agenda (staff/agenda_moves.py) : aucun rendez-vous annulé.
@@ -201,10 +201,11 @@ EVENT_LABELS = {
     # Suppression définitive d'un compte désactivé (administration, views_accounts_delete.user_delete).
     "admin_account_deleted": "Compte supprimé",
     "mfa_phone_changed": "Téléphone de double authentification changé par l'agent",
-    # Lien avec Outlook (core/services/outlook.py, staff/outlook.py, fiche du professeur) : jamais l'adresse elle-même.
+    # Ancien lien avec Outlook (retiré en version 0.7.0-rc2 : plus aucun nouvel événement de ces types). Libellés
+    # gardés pour que les anciens événements restent lisibles. Jamais l'adresse elle-même.
     "outlook_feed_created": "Adresse d'abonnement d'agenda créée",
     "outlook_feed_renewed": "Adresse d'abonnement d'agenda changée (l'ancienne ne fonctionne plus)",
-    "outlook_feed_revoked": "Adresse d'abonnement d'agenda désactivée",
+    "outlook_feed_revoked": "Lien avec Outlook coupé (l'adresse d'abonnement ne fonctionne plus)",
     "outlook_feed_updated": "Contenu de l'abonnement d'agenda modifié",
     "calendar_feed_rate_limited": "Abonnement d'agenda : trop de lectures en peu de temps",
 }
@@ -232,10 +233,15 @@ EVENT_DETAIL_LABELS = {
         "challenges": "Défis anti-robot expirés supprimés",
         "old_emails": "Anciens e-mails de la file supprimés",
         "access_logs": "Entrées du journal des consultations supprimées",
-        "blocked_addresses": "Adresses retirées de la liste de blocage",
+        "blocked_addresses": "Adresses débloquées",
         "personal_slots": "Créneaux personnels de l'agenda supprimés",
     },
     "mail_queue_neutralized": {"count": "E-mails annulés"},
+    # « Retirer de la réservation » / « Remettre dans la réservation » (nom 11) ; « Retirer du formulaire » (nom 13).
+    "admin_teacher_activation": {"active": "Réservation ouverte"},
+    "admin_list_item_activation": {"active": "Proposé dans le formulaire"},
+    # Fiche d'un instrument ou d'une classe : son « active » (dans « changes ») n'est pas l'état d'un professeur.
+    "admin_list_item_updated": {"active": "Proposé dans le formulaire"},
     # Plages hebdomadaires : « rule » est le numéro de la plage (ailleurs, une règle de la liste de blocage).
     "availability_weekly_added": {"rule": "Horaire n°"},
     "availability_weekly_updated": {"rule": "Horaire n°"},
@@ -270,7 +276,7 @@ BOOKING_FIELD_LABELS = {
 # début avant fin, jour avant les heures, réglages prioritaires à la fin. Les autres sous-clés suivent, dans leur ordre.
 NESTED_ORDER = (
     "weekday", "start", "end", "valid_from", "valid_until",
-    "starts_at", "ends_at", "priority", "priority_reason", "replace_hours", "blocks_bookings",
+    "starts_at", "ends_at", "duration", "priority", "priority_reason", "replace_hours", "blocks_bookings",
 )
 
 # Détails affichés dans cet ordre, quel que soit l'ordre relu en base (le reste de l'ordre ne change pas).
@@ -303,10 +309,10 @@ DETAIL_LABELS = {
     "reason": "Raison",
     "scope": "Zone",
     "booking": "Rendez-vous n°",
-    "all_teachers": "Agendas de tous les professeurs",
-    "perimeter": "Périmètre",
-    "extra_managed": "Professeurs gérés en plus",
-    "contacts_scope": "Accès aux coordonnées",
+    "all_teachers": "Tous les agendas",
+    "perimeter": "Agendas choisis",
+    "extra_managed": "Agendas gérés en plus",
+    "contacts_scope": "Coordonnées des familles",
     "minutes": "Durée (minutes)",
     "failures": "Échecs",
     # Connexion par l'annuaire de la collectivité (section 13.1)
@@ -320,8 +326,8 @@ DETAIL_LABELS = {
     "problem": "Problème",
     "detail": "Précision",
     # Liste de blocage et annulation en masse (EF-23, EF-24)
-    "entry": "Entrée de la liste de blocage n°",
-    "rule": "Règle de la liste de blocage n°",
+    "entry": "Adresse bloquée n°",
+    "rule": "Règle des adresses bloquées n°",
     "rule_kind": "Type de règle",
     "domain": "Domaine",
     "operation": "Annulation en masse n°",
@@ -337,7 +343,7 @@ DETAIL_LABELS = {
     "notified": "E-mails envoyés à la famille",
     "teachers_notified": "E-mails envoyés aux professeurs",
     "notification_domain": "Domaine de la nouvelle adresse de notification",
-    "unblocked": "Entrées retirées de la liste de blocage",
+    "unblocked": "Adresses débloquées",
     "search_by": "Recherche par",
     "receipt": "Reçu n°",
     "rows": "Lignes",
@@ -347,7 +353,7 @@ DETAIL_LABELS = {
     "method": "Méthode",
     "context": "Page",
     "idle_minutes": "Délai d'inactivité (minutes)",
-    # Lien avec Outlook : créneaux personnels compris dans l'abonnement d'agenda.
+    # Ancien lien avec Outlook (retiré) : créneaux personnels compris dans l'abonnement d'agenda.
     "include_personal": "Créneaux personnels compris",
     "recovery_codes_deleted": "Codes de secours supprimés",
     "accounts": "Comptes",
@@ -377,7 +383,8 @@ DETAIL_LABELS = {
     "before": "Avant",
     "after": "Après",
     "closure": "Fermeture n°",
-    "opening": "Ouverture ponctuelle n°",
+    # Libellé de repli : detail_lines écrit « Créneaux ponctuels n° » ou « Créneaux prioritaires n° » (opening_label).
+    "opening": "Créneaux n°",
     "starts_at": "Début",
     "ends_at": "Fin",
     "cancel_bookings": "Rendez-vous annulés avec",
@@ -399,6 +406,8 @@ DETAIL_LABELS = {
     "priority_reason": "Proposés en priorité aux",
     "replace_hours": "Remplacement d'un «\u00a0Non\u00a0» par un élève prioritaire",
     "families_notified": "Familles prévenues d'une date limite repoussée",
+    # Durée d'un rendez-vous propre à des horaires habituels ou à des créneaux ponctuels (version 0.7.0-rc2).
+    "duration": "Durée d'un rendez-vous",
     # Agenda « comme Outlook » (version 0.6.0) : copie, série répétée chaque semaine, déplacement sans e-mail.
     "copied_from": "Copie de l'élément n°",
     "series_count": "Nombre de dates de la série concernées",
@@ -414,7 +423,7 @@ DETAIL_LABELS = {
     "over_personal_slot": "Placé sur un créneau personnel qui bloque les réservations",
     "minutes_before": "Durée avant (minutes)",
     "minutes_after": "Durée après (minutes)",
-    "outside_hours": "En dehors des heures d'ouverture du professeur",
+    "outside_hours": "En dehors des horaires du professeur",
     # Catégories de l'agenda
     "category": "Catégorie n°",
     "items_back_to_base": "Éléments revenus à leur catégorie de base",
@@ -458,13 +467,13 @@ DETAIL_VALUE_LABELS = {
     "item_kind": {
         "booking": "rendez-vous",
         "personal": "créneau personnel",
-        "opening": "ouverture",
+        "opening": "créneaux ponctuels",
         "closure": "fermeture",
     },
     "reason": {
         "unknown_account": "aucun compte avec cette adresse",
         "inactive_account": "compte désactivé",
-        "locked_account": "compte verrouillé",
+        "locked_account": "compte bloqué",
         "no_password_yet": "mot de passe pas encore choisi (invitation en attente)",
         "bad_password": "mot de passe incorrect",
         "not_ldap_account": "compte qui n'est pas relié à l'annuaire",
@@ -474,7 +483,7 @@ DETAIL_VALUE_LABELS = {
         "ldap_bad_recovery_code": "code de secours incorrect",
         "ldap_recovery_replay": "code de secours déjà utilisé",
         "ldap_bad_password": "mot de passe refusé par l'annuaire",
-        "ldap_locked": "accès par l'annuaire suspendu (trop de mots de passe refusés)",
+        "ldap_locked": "connexion par l'annuaire bloquée (trop de mots de passe refusés)",
         "ldap_unavailable": "annuaire injoignable",
         "ldap_not_found": "compte introuvable dans l'annuaire",
         "ldap_misconfigured": "configuration de l'annuaire fautive",
@@ -516,7 +525,7 @@ DETAIL_VALUE_LABELS = {
         "reservation": "réservation",
         "nouvel_envoi": "nouvel envoi de la demande de confirmation",
         "correction_adresse": "correction de l'adresse e-mail",
-        # Abonnement d'agenda pour Outlook (core/views_outlook.py) : limite par adresse IP, ou par adresse d'abonnement.
+        # Ancien abonnement d'agenda pour Outlook (retiré) : limite par adresse IP, ou par adresse d'abonnement.
         "ip": "lectures depuis une même adresse IP",
         "abonnement": "lectures d'une même adresse d'abonnement",
     },
@@ -529,7 +538,7 @@ DETAIL_VALUE_LABELS = {
         "account_email": "changement d'adresse d'un compte",
         "invitation": "invitation",
         "phone_activation": "activation du téléphone",
-        "password_link": "lien de mot de passe",
+        "password_link": "réinitialisation du mot de passe",
         "reset_mfa": "réinitialisation de la double authentification",
         "phone_change": "changement de téléphone",
         "delete_account": "suppression d'un compte",
@@ -563,15 +572,15 @@ FIELD_LABELS = {
     "full_name": "Nom",
     "role": "Rôle",
     "teacher": "Professeur associé",
-    "all_teachers": "Agendas de tous les professeurs",
-    "perimeter": "Périmètre",
-    "extra_managed": "Professeurs gérés en plus",
-    "contacts_scope": "Accès aux coordonnées",
+    "all_teachers": "Tous les agendas",
+    "perimeter": "Agendas choisis",
+    "extra_managed": "Agendas gérés en plus",
+    "contacts_scope": "Coordonnées des familles",
     "display_name": "Nom affiché",
     "discipline": "Discipline",
-    "default_duration": "Durée par défaut",
+    "default_duration": "Durée d'un rendez-vous",
     "color": "Couleur",
-    "active": "Actif",
+    "active": "Réservation ouverte",
     "position": "Ordre",
     "notification_email": "E-mail de notification",
     "notify_each_event": "E-mail à chaque événement",
@@ -590,7 +599,7 @@ FIELD_LABELS = {
     "log_retention_months": "Conservation des journaux (mois)",
     "access_log_retention_months": "Conservation du journal des consultations (mois)",
     "privacy_notice": "Mentions RGPD",
-    "embed_allowed_origins": "Sites autorisés à intégrer",
+    "embed_allowed_origins": "Sites autorisés à afficher la réservation",
     "notification_domains": "Domaines autorisés pour les notifications des professeurs",
     "staff_idle_minutes": "Déconnexion après inactivité (minutes)",
     "staff_max_sessions": "Sessions simultanées par agent",
@@ -606,7 +615,7 @@ FIELD_LABELS = {
     "auth_source": "Mode de connexion",
     "external_id": "Identifiant dans l'annuaire",
     "priority_replace_hours": "Délai de remplacement proposé (heures)",
-    # Lien avec Outlook (version 0.6.0)
+    # Ancien lien avec Outlook (versions 0.6.0 à 0.7.0-rc1, retiré) : réglages des anciens événements du journal.
     "outlook_feed_enabled": "Abonnement d'agenda pour Outlook",
     "outlook_invitations_enabled": "Invitations jointes aux e-mails des professeurs",
     "outlook_student_names": "Nom de l'élève dans Outlook",
@@ -662,6 +671,8 @@ def detail_value(key, value):
         return format_value([BOOKING_FIELD_LABELS.get(item, item) for item in value])
     if key == "replace_hours" and (value is None or isinstance(value, int)):
         return "pas de remplacement" if value is None else f"jusqu'à {priority.hours_text(value)} avant le rendez-vous"
+    if key == "duration" and (value is None or isinstance(value, int)):
+        return "durée habituelle du professeur" if value is None else f"{value}\u00a0minutes"
     if key == "weekday" and isinstance(value, int) and 0 <= value < len(timeutils.WEEKDAY_NAMES):
         return timeutils.WEEKDAY_NAMES[value].lower()
     if key in ("valid_from", "valid_until") and isinstance(value, str):
@@ -679,6 +690,18 @@ def author_label(value, agent_names, by_name=""):
     if value in agent_names:
         return agent_names[value]
     return deleted_account_label(by_name) if by_name else f"agent n°{value}"
+
+
+def opening_label(detail):
+    """Libellé du numéro des créneaux d'un événement « availability_open_… » : « Créneaux prioritaires n° » ou
+    « Créneaux ponctuels n° » (noms 1 et 2), d'après « priority » du détail (ajout, suppression) ou de « after »
+    (modification). « Créneaux n° » si le détail ne le dit pas."""
+    priority = detail.get("priority")
+    if priority is None and isinstance(detail.get("after"), dict):
+        priority = detail["after"].get("priority")
+    if priority is None:
+        return DETAIL_LABELS["opening"]
+    return "Créneaux prioritaires n°" if priority else "Créneaux ponctuels n°"
 
 
 def detail_lines(detail, agent_names, kind="", by_name=""):
@@ -704,18 +727,21 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
                 new = change.get("new") if isinstance(change, dict) else change
                 if field == "auth_source":
                     old, new = SOURCE_LABELS.get(old, old), SOURCE_LABELS.get(new, new)
-                label = FIELD_LABELS.get(field, field)
+                # Libellé propre à l'événement d'abord (EVENT_DETAIL_LABELS), puis libellé commun du champ.
+                label = EVENT_DETAIL_LABELS.get(kind, {}).get(field) or FIELD_LABELS.get(field, field)
                 if field == "external_id" and any(str(value).startswith(("oid:", "sub:")) for value in (old, new)):
                     label = "Identifiant du compte Microsoft"  # source « oidc » (docs/cadrage/06-connexion-oidc.md)
                 lines.append(f"{label}{NBSP}: {format_value(old)} → {format_value(new)}")
         elif key == "by" and isinstance(value, int):
             lines.append(f"Par{NBSP}: {author_label(value, agent_names, by_name)}")
+        elif key == "opening":
+            lines.append(f"{opening_label(detail)}{NBSP}: {detail_value(key, value)}")
         elif key == "source" and isinstance(value, str) and value in SOURCE_LABELS:
             # Mode de connexion (« local », « ldap ») : écrit en clair.
             lines.append(f"{DETAIL_LABELS['source']}{NBSP}: {SOURCE_LABELS[value]}")
         elif key == "source" and value == "manual":
             # Origine d'une entrée de la liste de blocage (EF-24) : saisie par un administrateur…
-            lines.append(f"Origine{NBSP}: saisie dans la liste de blocage")
+            lines.append(f"Origine{NBSP}: saisie dans les adresses bloquées")
         elif key == "source" and isinstance(value, str) and value.startswith("operation:"):
             # … ou proposée après une annulation en masse (EF-23).
             lines.append(f"Origine{NBSP}: annulation en masse n°{value.removeprefix('operation:')}")

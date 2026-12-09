@@ -14,13 +14,16 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
-> **Publication sur Internet derrière le relais de la DSI (Nginx Proxy Manager)** : l'installation dit à la personne
-> qui gère le relais ce qu'elle doit renseigner. **Connexion des agents par l'annuaire** : l'assistant d'installation
-> demande, si on le souhaite, toutes les informations nécessaires et met la connexion en place. **Une fiche par
-> inscrit** dans « Données personnelles (RGPD) », d'où l'on exporte ou anonymise ses données en deux clics. **Les
-> familles demandent leurs données depuis leur lien personnel** (copie, correction ou effacement) ; la demande arrive
-> dans l'administration, avec le délai de réponse. La page Confidentialité affiche toujours le contact du délégué à
-> la protection des données. Deux migrations réversibles.
+## [0.7.0-rc4] - 2026-12-09
+
+> **Quatrième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc3, plus
+> **la publication derrière le relais de la DSI** (l'installation dit à la personne qui gère Nginx Proxy Manager ce
+> qu'elle doit renseigner), **la connexion des agents par l'annuaire réglée depuis l'assistant d'installation**,
+> **une fiche par inscrit** dans « Demandes des familles », d'où l'on exporte ou anonymise ses données, et **les
+> demandes des familles sur leurs données envoyées depuis leur lien personnel** (copie, correction ou effacement), qui
+> arrivent dans l'administration avec le délai de réponse. La page Confidentialité affiche toujours le contact du
+> délégué à la protection des données. **Deux migrations réversibles.** Elle n'est pas destinée à la production tant
+> que la recette n'est pas terminée.
 
 ### Ajouté
 
@@ -53,18 +56,18 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   lien d'activation. Relancé, il propose les valeurs déjà enregistrées et garde le mot de passe si on ne le retape
   pas ; « non » ne change rien. Les rappels de fin disent ce qui reste à faire par des personnes (essai de bout en
   bout, recette avec la DSI, administrateurs locaux, minuteur). Guide : `installation-pas-a-pas.md`, §6.
-- **Une fiche par inscrit** (Administration > Données personnelles (RGPD)) : la page commence par la liste de tous les
+- **Une fiche par inscrit** (Administration → Données et sécurité → Demandes des familles) : la page commence par la liste de tous les
   inscrits dont les données ne sont pas encore effacées, rangés par nom de l'élève, avec le nombre de rendez-vous et
   la date du prochain (ou du dernier), sans e-mail ni téléphone ; un champ filtre la liste par nom ou prénom. Une fiche
   regroupe les rendez-vous d'une même adresse e-mail (frères et sœurs compris) : élèves et instruments, e-mail,
   téléphones, rendez-vous à venir et historique, date à laquelle tout sera effacé de lui-même. Deux boutons :
   **« Exporter ses données »** (page lisible ou JSON) et **« Anonymiser la fiche »** (ce qui va se passer, dit
   simplement, avec le détail à déplier). Les protections de l'effacement et de l'extrait restent les mêmes (numéro du
-  dossier du DPO, code de double authentification récent, aperçu revérifié, reçu, journal de sécurité). L'ouverture
+  dossier du délégué à la protection des données, code de double authentification récent, aperçu revérifié, reçu, journal de sécurité). L'ouverture
   d'une fiche est notée au journal des consultations ; l'adresse de la page porte le numéro interne d'un rendez-vous,
   jamais l'e-mail ni le nom. La recherche par référence ou par adresse reste possible, plus bas sur la même page.
 - Bouton **« Fiche de la famille (données personnelles) »** sur la fiche d'un rendez-vous, pour les administrateurs
-  qui ont l'habilitation « Toutes les coordonnées ». Guide de l'administrateur, §7.1 et §7.2.
+  qui ont le droit « Toutes les coordonnées ». Guide de l'administrateur, §7.1 et §7.2.
 - **Demande d'une famille sur ses données, depuis son lien personnel** : sous « Mon rendez-vous », un bloc « Vos
   données personnelles » et un bouton **« Demander mes données ou leur effacement »**. La page qui s'ouvre dit ce que
   le conservatoire garde et combien de temps, quels rendez-vous sont concernés (tous ceux de la même adresse e-mail),
@@ -72,25 +75,27 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   ses données (avec le nombre de rendez-vous à venir qui seraient annulés). La famille voit ensuite ses demandes,
   « En cours » ou « Traitée le … », et la date limite de réponse (un mois). Une même demande déjà en attente n'est pas
   envoyée deux fois ; cinq envois au plus par heure et par lien. Guide des familles, « Vos données personnelles ».
-- **Alerte des administrateurs** : chaque demande envoie un e-mail aux administrateurs qui ont l'habilitation
-  « Toutes les coordonnées », avec le type de demande, la date limite et l'adresse de la page « Données personnelles
-  (RGPD) » ; il ne contient ni le nom ni les coordonnées de la famille.
-- **Demandes à traiter dans l'administration** : en haut de « Données personnelles (RGPD) », la liste « Demandes des
+- **Alerte des administrateurs** : chaque demande envoie un e-mail aux administrateurs qui ont le droit « Toutes
+  les coordonnées », avec le type de demande, la date limite et l'adresse de la page « Demandes des familles » ; il
+  ne contient ni le nom ni les coordonnées de la famille.
+- **Demandes à traiter dans l'administration** : en haut de la page « Demandes des familles », la liste « Demandes des
   familles à traiter », la plus ancienne d'abord, avec la date limite ou « En retard ». Sur la fiche de la famille, un
   encadré par demande (type, date, précisions, ce qu'il faut faire) et un bouton **« Marquer comme traitée »** ; les
   demandes déjà traitées sont rappelées en dessous. Une demande de copie est marquée traitée d'elle-même quand l'extrait
-  des données est produit ; une demande d'effacement disparaît avec les données. L'accueil de l'administration compte
-  les demandes en attente. Les demandes figurent dans l'extrait remis à la famille. Guide de l'administrateur, §7.
+  des données est produit ; une demande d'effacement disparaît avec les données. La page « À traiter » de l'administration
+  les signale (« Voir les demandes »), avec la date limite de la plus ancienne ou le nombre de demandes en retard, et
+  les compte dans son onglet. Les demandes figurent dans l'extrait remis à la famille. Guide de l'administrateur, §7.
 
 ### Modifié
 
-- **Page Confidentialité** : quand le contact du délégué à la protection des données est renseigné dans Paramètres,
-  il apparaît toujours, même si l'établissement a remplacé le texte standard par ses propres mentions. Une partie
+- **Page Confidentialité** : quand le contact du délégué à la protection des données est renseigné (Données et
+  sécurité → Informations aux familles), il apparaît toujours, même si l'établissement a remplacé le texte standard par ses propres mentions. Une partie
   « Pour exercer vos droits » est ajoutée à la suite de ces mentions : le lien personnel, les coordonnées du
   conservatoire et celles du délégué. Une adresse e-mail écrite dans ce contact devient un lien cliquable, ici comme
   dans la note du formulaire de réservation. Le numéro de téléphone du conservatoire est cliquable lui aussi.
 - Note du formulaire de réservation : elle indique que la demande peut se faire depuis le lien personnel envoyé par
-  e-mail. Aides de Paramètres (mentions d'information, contact du délégué) mises à jour en conséquence.
+  e-mail. Aides de la page « Informations aux familles » (mentions d'information, contact du délégué) mises à jour en
+  conséquence.
 
 ### Corrigé
 
@@ -100,15 +105,502 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Mise à jour
 
-- **Deux migrations réversibles**. `core.0026_journal_fiche_inscrit` : nouveau type « Fiche d'un inscrit (RGPD) »
-  dans la liste des choix du journal des consultations ; aucune instruction SQL, la base ne change pas. Retour arrière
-  par `deploy/rollback.sh` : les lignes déjà notées restent, affichées sous leur code `family`.
-  `core.0027_demandes_des_familles` : nouvelle table des demandes des familles. Le retour arrière supprime la table et
-  les demandes reçues : traitez ou notez les demandes en attente avant de revenir à la version précédente. Aucune variable, aucun
-  fichier nginx ni unité systemd à reporter. `deploy/upgrade.sh` pose le nouveau raccourci `resco-infos-relais`. Rien
-  ne change pour une installation sans relais, à part le bloc d'informations affiché à la fin de `install.sh`.
+- **Deux migrations, réversibles**, appliquées par `deploy/upgrade.sh` comme les autres :
+  - `core.0031_journal_fiche_inscrit` ajoute le type « Fiche d'un inscrit » à la liste des choix du journal des
+    consultations ; aucune instruction SQL, la base ne change pas ;
+  - `core.0032_demandes_des_familles` crée la table des demandes des familles.
+- **Retour arrière vers la 0.7.0-rc3** (`deploy/rollback.sh`, qui annule `0032`, puis `0031`) : la table des demandes
+  est supprimée avec les demandes reçues, traitées ou non. **Traitez ou notez les demandes en attente avant de
+  revenir en arrière.** Les ouvertures de fiche déjà notées au journal restent, affichées sous leur code `family`.
+  Aucun rendez-vous n'est touché. Détail : `docs/exploitation/mise-a-jour.md`, « Version 0.7.0-rc4 ».
+- Aucune variable, aucun fichier nginx ni unité systemd à reporter ; les adresses des pages existantes ne changent
+  pas. `deploy/upgrade.sh` pose le nouveau raccourci `resco-infos-relais`. Rien ne change pour une installation sans
+  relais, à part le bloc d'informations affiché à la fin de `install.sh`.
 - Un fichier de réponses préparé pour une version précédente de l'assistant reste valable : les clés `ANNUAIRE_…` sont
   facultatives (absentes = « non », rien ne change).
+- **Comment mettre à jour** depuis la 0.7.0-rc3 : `Rendevo-mise-a-jour-automatique-0.7.0-rc4.sh` (guide de mise à
+  jour simple), ou comme avant `resco-mise-a-jour` ou `deploy/upgrade.sh`. Depuis une version plus ancienne, les
+  remarques des versions intermédiaires s'appliquent aussi (migrations `0029` et `0030` de la 0.7.0-rc3, notamment).
+
+### À faire par la DSI
+
+- **Délégué à la protection des données** : renseigner son contact (Données et sécurité → Informations aux familles)
+  s'il ne l'est pas ; il s'affiche désormais sur la page Confidentialité. Lui signaler le nouveau canal de demande
+  (le lien personnel) et l'alerte envoyée aux administrateurs qui ont le droit « Toutes les coordonnées » : au moins
+  un tel administrateur doit avoir une adresse e-mail qui est lue.
+- **Publication derrière le relais** : transmettre à la personne qui gère Nginx Proxy Manager le bloc affiché à la fin
+  de l'installation (ou `sudo resco-infos-relais`).
+- **Connexion par l'annuaire** (facultative) : réunir avec l'équipe de l'annuaire les éléments demandés par
+  l'assistant, puis faire l'essai de bout en bout et la recette avec elle (`installation-pas-a-pas.md`, §6).
+
+## [0.7.0-rc3] - 2026-12-02
+
+> **Troisième version candidate pour la recette interne de la DSI** : elle réalise les demandes du conservatoire du
+> 2 décembre 2026 (deux instruments, motif d'annulation obligatoire, « Réservation de créneaux » à la place
+> d'« accompagnement », saisie d'un rendez-vous depuis tout agenda consulté). **Deux migrations réversibles**, sur les
+> données seulement. L'adresse `permanences.montlucon.fr` se règle sur le serveur par la DSI (voir
+> « Mise à jour »). Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
+
+### Ajouté
+
+- **Formulaire de réservation — deux instruments** : **« Violoncelle »**, entre « Alto » et « Contrebasse », et
+  **« Autre »** (au singulier : la famille choisit un seul instrument), tout en bas de la liste. Liste de départ des
+  nouvelles installations et migration `0029` pour les installations existantes.
+- **Familles — motif d'annulation obligatoire.** Sur la page « Annuler mon rendez-vous », la famille choisit un motif :
+  Maladie · Empêchement · Erreur de date ou d'horaire · Rendez-vous plus nécessaire · Autre (avec quelques mots, 150
+  caractères au plus ; « Maladie » ne demande aucun détail). Sans motif, rien n'est annulé et la page le dit (résumé
+  des erreurs en haut, lien vers le choix, focus posé dessus, cases de 44 px). Le motif est enregistré dans
+  l'historique (« Annulé par la famille : Maladie ») et figure dans l'e-mail d'annulation envoyé au professeur
+  (« Motif de l'annulation : … »).
+- **Agents — saisie d'un rendez-vous depuis tout agenda consulté.** Un lecteur, ou un professeur qui voit l'agenda
+  d'un collègue sans le gérer, peut y enregistrer un rendez-vous, sans repasser par la page d'accueil : en touchant un
+  créneau libre (la case mène directement à la saisie sur ce créneau), ou par « Nouveau rendez-vous », qui s'ouvre sur
+  l'agenda affiché. La page le dit : « Vous consultez l'agenda de … : vous pouvez y enregistrer un rendez-vous sur un
+  créneau libre ». Seulement des **créneaux libres** : pas de rendez-vous « Déjà réservé » à remplacer (le serveur
+  refuse aussi une demande fabriquée), pas de passage outre un créneau personnel qui bloque les réservations, ni
+  catégorie ni couleur. Le professeur est prévenu comme pour tout rendez-vous saisi par un agent ; l'historique dit qui
+  l'a saisi. Déplacer, modifier ou annuler ce rendez-vous reste à qui gère l'agenda (aucun autre bouton ne s'ajoute :
+  ni « Que voulez-vous faire ? », ni glisser-déposer, ni menu « Ajouter ou modifier » pour un lecteur).
+- **Exploitation — mise à jour sans aucune question.** `scripts/build_release.sh` fabrique, à côté des kits,
+  `Rendevo-mise-a-jour-automatique-<version>.sh` (depuis `scripts/mise_a_jour_automatique.sh`). Ce script contient
+  l'empreinte de son kit : lancé en `root` (`bash Rendevo-mise-a-jour-automatique-<version>.sh`), il trouve le kit à
+  côté de lui, dans `/root` ou dans `/home/…`, garde la copie qui a cette empreinte, puis lance l'outil de mise à jour
+  du kit avec toutes les réponses : Debian, sauvegarde, Rendevo, contrôle du site, redémarrage seulement si Debian le
+  demande (`--sans-redemarrage` pour ne jamais redémarrer). Kit absent, abîmé ou remplacé, ou Rendevo pas installé :
+  rien n'est touché. À transmettre **à part du kit**, comme l'empreinte. Test : `scripts/tests/test_mise_a_jour_automatique.sh`
+  (lancé par l'intégration continue).
+- **Exploitation — kit de mise à jour** `Rendevo-mise-a-jour-<version>.zip`, fabriqué lui aussi par
+  `scripts/build_release.sh` : l'archive d'installation, `SHA256SUMS` (et `SHA256SUMS.sig`), le guide de mise à jour
+  simple (`GUIDE-MISE-A-JOUR-SIMPLE.md`) et `domaines-email-temporaires.txt`. Le guide le citait déjà, sans qu'aucun
+  outil ne le fabrique. Le guide passe à trois étapes : copier le kit et le script, se connecter, lancer le script.
+
+### Modifié
+
+- **Agents — motif d'annulation obligatoire** aussi pour un agent (champ « Motif », marqué obligatoire, message
+  « Indiquez le motif de l'annulation. »). Le motif figure dans l'historique et dans l'e-mail envoyé à la famille et au
+  professeur.
+- **« Accompagnement » retiré des pages et des e-mails.** Accueil : le surtitre « Accompagnement musical » disparaît,
+  le titre devient **« Réserver un créneau »**, et la discipline d'un professeur ne s'affiche que si elle est
+  renseignée. E-mails aux familles (confirmation, rappel, annulation, déplacement, remplacement, demande de
+  confirmation, changement d'adresse, effacement) : « votre rendez-vous » sans « d'accompagnement musical ». Page
+  « Données personnelles », espace de la famille, titre de la réservation intégrée au site de la ville (« Réserver un
+  créneau »), exemples de l'administration (« Formation musicale »).
+- **Nom du service** : **« Réservation de créneaux »** (valeur de départ ; migration `0030` pour une installation qui
+  avait gardé « Accompagnement musical »). Un nom choisi par l'administrateur n'est pas touché.
+- **Aides sur les rôles** (Administration → Comptes, et note sous le menu de l'espace agents) : elles disent la
+  nouvelle règle. « Agendas de ses collègues qu'il peut consulter (sans les gérer) » ; case « Voir aussi tous les
+  agendas de ses collègues (sans les gérer) » dans « Ajouter un professeur » ; « Consultation, et saisie d'un
+  rendez-vous sur un créneau libre » pour un lecteur.
+- **Guides** : famille (motif d'annulation, « Réserver un créneau »), professeur (saisie dans l'agenda d'un collègue,
+  motif obligatoire), gestionnaire, administrateur (rôles, saisie dans un agenda consulté).
+- **Registre des traitements** (`docs/securite/registre-rgpd.md`) : le motif d'annulation choisi par la famille est
+  décrit ; **point à apprécier par le DPO** : « Maladie », seul, peut être lu comme une donnée de santé (voir « À faire
+  par la DSI »).
+
+### Mise à jour
+
+- **Deux migrations, réversibles**, appliquées par `deploy/upgrade.sh` comme les autres ; aucune table ni colonne
+  (« no-op » pour le schéma) :
+  - `core.0029_instruments_violoncelle_et_autre` ajoute « Violoncelle » après « Alto » et « Autre » à la fin (rien
+    n'est ajouté si l'instrument existe déjà, quelle que soit son écriture ; aucun instrument existant n'est modifié) ;
+  - `core.0030_nom_du_service_reservation_de_creneaux` renomme le service seulement s'il valait exactement
+    « Accompagnement musical ».
+- **Retour arrière vers la 0.7.0-rc2** (`deploy/rollback.sh`, qui annule `0030`, puis `0029`) : le nom du service
+  revient à « Accompagnement musical » (s'il n'a pas été changé à la main) ; « Violoncelle » et « Autre » quittent la
+  liste s'ils ne servent à aucun rendez-vous (sinon ils restent). Aucun rendez-vous n'est touché ; les motifs déjà
+  enregistrés restent dans l'historique. Détail : `docs/exploitation/mise-a-jour.md`, « Version 0.7.0-rc3 ».
+- Aucune variable, aucun fichier nginx ni unité systemd ; les adresses des pages ne changent pas. Export complet :
+  `format_version` reste 2 ; la colonne « Motif d'annulation » contient aussi le motif choisi par la famille.
+- **Comment mettre à jour** : `Rendevo-mise-a-jour-automatique-0.7.0-rc3.sh` (guide de mise à jour simple, étape 3),
+  ou comme avant `resco-mise-a-jour` ou `deploy/upgrade.sh`. Le script fonctionne aussi depuis une version qui n'a pas
+  encore `resco-mise-a-jour`.
+
+### À faire par la DSI
+
+- **Adresse du site `permanences.montlucon.fr`** : enregistrement DNS, ports 80 et 443, certificat (celui de la DSI
+  ou Let's Encrypt), puis `./deploy/assistant.sh --changer-domaine` depuis le dossier du kit. **À décider** : l'ancienne adresse cesse d'être acceptée, et les liens déjà envoyés par
+  e-mail (liens personnels des familles, invitations des agents) la portent ; garder une redirection de l'ancienne
+  adresse vers la nouvelle, ou accepter qu'ils ne répondent plus. Connexion Microsoft activée : nouvelle adresse de
+  retour à déclarer dans Entra ID. Réservation affichée dans le site de la ville : recopier le code d'intégration.
+  Étapes : `docs/exploitation/mise-a-jour.md`, « Version 0.7.0-rc3 ».
+- **DPO** : apprécier le motif « Maladie » (donnée de santé au sens de l'article 9 du RGPD, ou simple motif
+  d'absence) ; s'il faut le retirer, la liste se réduit sans migration. Mettre à jour le **nom du traitement** dans le
+  registre (il parle encore d'« accompagnements musicaux » : laissé tel quel, c'est au DPO de le renommer).
+- Prévenir les agents des trois changements (motif obligatoire, motif des familles dans l'e-mail du professeur,
+  saisie depuis un agenda consulté).
+- **Mise à jour sans question** : choisir par quel canal le script `Rendevo-mise-a-jour-automatique-<version>.sh`
+  parvient à l'installateur (jamais dans le même envoi que le kit), et s'il peut redémarrer le serveur tout seul quand
+  Debian le demande (sinon : `--sans-redemarrage`). La partie Debian demande le miroir ou le proxy déjà signalé pour
+  `resco-mise-a-jour` ; sans lui, Rendevo est mis à jour et Debian ne l'est pas.
+
+## [0.7.0-rc2] - 2026-12-01
+
+> **Deuxième version candidate pour la recette interne de la DSI** : elle réalise les choix du conservatoire pour
+> l'agenda, les disponibilités des professeurs et l'administration, avec des rendez-vous de durées différentes selon
+> les heures. Un seul nom par fonction, partout. Le lien avec Outlook est retiré. **Trois migrations réversibles**
+> (le retour arrière fait perdre les durées propres : voir « Mise à jour »). Elle n'est pas destinée à la production
+> tant que la recette n'est pas terminée.
+
+### Ajouté
+
+- **Exploitation — `resco-mise-a-jour`**, une seule commande pour mettre à jour le serveur, avec un menu : « Tout »
+  (Debian, puis Rendevo), « Debian seulement », « Rendevo seulement » ou « Voir l'état » ; mêmes choix en options
+  (`--tout`, `--debian`, `--rendevo`, `--etat`). **Debian** : paquets pris aux sources déjà réglées sur le serveur
+  (miroir ou proxy de la DSI, le serveur n'ayant pas accès à internet) ; sources injoignables : rien n'est modifié et
+  le script le dit ; sinon liste des mises à jour, question, téléchargement (un échec ne modifie rien), sauvegarde
+  de la base, installation sans retrait de paquet ni changement de version de Debian, réglages adaptés à la main
+  gardés, puis Rendevo redémarré et contrôlé.
+  **Rendevo** : le kit `resco-<version>.tar.gz` déposé par WinSCP est trouvé seul (le plus récent), copié dans un
+  dossier réservé à `root`, vérifié avant d'être ouvert (signature de l'auteur si sa clé est installée, sinon
+  empreinte reçue à part, tapée ou comparée à l'écran), puis installé par `deploy/upgrade.sh` du kit (sauvegarde et
+  retour automatique comme avant). À la fin : un bilan, puis « Redémarrer le serveur maintenant ? » si Debian le
+  demande (réponse par défaut : non). Journal de chaque lancement dans `/var/log/resco-mise-a-jour/`. Raccourci posé
+  par l'installation et par chaque mise à jour, comme les autres ; la mise à jour vers cette version se fait encore
+  à la main (le serveur n'a pas la commande avant).
+- **Agents — menu « Ajouter ou modifier »** dans la barre de l'agenda, à côté de « Nouveau rendez-vous ». Deux
+  groupes, chaque entrée avec une courte phrase d'aide :
+  - **Ajouter** : Un rendez-vous · Des créneaux ponctuels · Des créneaux prioritaires · Une fermeture · Un créneau
+    personnel · Des horaires habituels ;
+  - **Modifier** : Les horaires habituels · Les créneaux ponctuels et prioritaires · Les fermetures (rouvrir) · La
+    durée des rendez-vous · Les catégories de l'agenda.
+
+  Chaque entrée mène au formulaire, ou à la bonne partie de la page Disponibilités du professeur affiché ; sans
+  professeur choisi, une page « Pour quel professeur ? » vient d'abord. Une entrée n'est écrite que pour qui a le droit
+  de s'en servir (jamais pour un lecteur) et la page visée revérifie tout. Sans script, ce sont des liens ordinaires ;
+  avec, un bouton à menu au clavier (Entrée, Espace, flèches, Début, Fin, Échap) et au doigt, qui ne sort pas de
+  l'écran d'une tablette.
+- **Agents — durées différentes selon les heures** (demande du conservatoire : rendez-vous de 30 minutes en général,
+  mais le mardi de 9:00 à 12:00 des créneaux de 15 minutes, puis de 14:00 à 16:00 des créneaux d'une heure) :
+  - chaque horaire habituel et chaque ajout de créneaux ponctuels ou prioritaires a sa « Durée d'un rendez-vous » :
+    « Durée habituelle du professeur (30 minutes) » ou « Autre durée : [__] minutes » (5 à 240) ;
+  - les heures d'un même jour sont découpées par blocs de même durée ; deux durées différentes ne s'enregistrent
+    jamais sur les mêmes heures : le formulaire dit quelles heures ont déjà une autre durée, propose la durée en place
+    quand il n'y en a qu'une, et nomme les dates concernées d'une série ;
+  - un rendez-vous pris sur un créneau dure la durée de ce créneau (familles, agents, « Nouveau rendez-vous » depuis
+    une heure de l'agenda) ; le glisser-déposer et l'étirement dans l'agenda ne changent pas ;
+  - des horaires habituels ajoutés par-dessus des créneaux d'une autre durée sont signalés (message, page
+    Disponibilités, fenêtre de l'agenda) avec ce que voient les familles et quoi faire ;
+  - le rapport « Remplissage » et les créneaux libres suivent ce découpage ; la démonstration (`seed_demo`) reprend
+    l'exemple du conservatoire avec la professeure fictive Inès Lambert.
+- **Familles — la durée de chaque créneau** : quand elle change dans la journée, chaque horaire la dit (« 09:15 –
+  09:30 · 15 min », « 14:00 – 15:00 · 1 h ») et le haut de la liste résume « 15 min ou 1 h » ; le formulaire redit la
+  durée du créneau choisi (« Durée : 1 heure »). Les lecteurs d'écran l'entendent une seule fois, en toutes lettres.
+- **Agents — avertissement avant d'enregistrer des horaires habituels** qui changeraient la durée de créneaux libres
+  déjà proposés aux familles : rien n'est enregistré au premier envoi ; le formulaire (« Ajouter des horaires
+  habituels » ou « Modifier ces horaires habituels ») revient avec les valeurs saisies et le bloc « Attention : ces
+  créneaux changeront de durée pour les familles », une ligne par jour (« mardi 8 décembre 2026, de 14:00 à 16:00 :
+  rendez-vous de 30 minutes au lieu d'une heure. », cinq jours au plus, puis « et N autres dates. »), et propose
+  « Enregistrer quand même ». La liste est recalculée au second envoi ; si elle a changé entre-temps, elle est montrée
+  de nouveau (« Cette liste a changé depuis l'écran précédent : vérifiez-la de nouveau. »). Les rendez-vous déjà pris
+  gardent leur durée. Sans changement de durée, l'enregistrement se fait au premier envoi, comme avant, et de même
+  pour un professeur hors réservation (les familles ne voient pas ses créneaux) ; le message après l'enregistrement
+  et les signalements de la page Disponibilités restent.
+- **Agents — hauteur « Normale, sans agrandissement »** dans « Personnaliser mon agenda », pour garder la même
+  hauteur des heures toutes les semaines, même celles qui ont des créneaux de moins de 25 minutes. « Normale »
+  s'appelle désormais « Normale, agrandie les semaines de créneaux courts » ; l'aide du réglage nomme ce choix en
+  entier et dit quoi choisir.
+- **Administrateurs — onglets « À traiter » et « Que voulez-vous faire ? »** (sept onglets : À traiter · Que
+  voulez-vous faire ? · Professeurs · Comptes · E-mails · Réglages · Données et sécurité) :
+  - **À traiter** (l'adresse de l'administration y mène) : seulement ce qui demande une action, chaque ligne avec son
+    bouton : e-mails en échec ou en attente depuis plus de 15 minutes, comptes bloqués (« Débloquer »), invitations
+    dont le lien n'est plus valable (« Renvoyer l'invitation »), professeurs dont la réservation est ouverte sans aucun
+    horaire, contact du conservatoire manquant, adresses de notification hors des domaines autorisés. Un nombre sur
+    l'onglet ; sinon « Rien à traiter pour le moment. » ;
+  - **Que voulez-vous faire ?** : des tâches écrites avec des verbes, en quatre groupes (Professeurs et créneaux,
+    Comptes des agents, Familles et e-mails, Site et réglages). Les tâches sur un professeur passent par « Pour quel
+    professeur ? ».
+- **Administrateurs — « Changer l'ordre »** des professeurs et des instruments : une page avec « Monter » et
+  « Descendre » (le champ « Ordre d'affichage » quitte les fiches).
+- **Administrateurs — « Données et sécurité »** : Demandes des familles, Adresses bloquées, Journal des consultations,
+  Journal de sécurité, Conservation des données, Informations aux familles, Sécurité des connexions, et un lien vers
+  l'export complet. « Demandes des familles » est visible de tout administrateur ; sans le droit « Toutes les
+  coordonnées », la page dit à qui s'adresser (le refus reste vérifié par le serveur).
+
+### Modifié
+
+- **Un seul nom par fonction**, sur les écrans, dans les messages, les titres d'onglet du navigateur, les e-mails aux
+  agents, le journal de sécurité, les commandes d'exploitation et les guides : « Horaires habituels », « Créneaux
+  ponctuels », « Créneaux prioritaires », « Fermer une période » et « Rouvrir », « Disponibilités », « agenda »
+  (« planning » disparaît), « Nouveau rendez-vous », « Catégorie, couleur et rappel », « Retirer de la réservation »,
+  « Retirer du formulaire », « Comptes », « Créer un compte », « Désactiver le compte », « Réinitialiser la double
+  authentification », « Réinitialiser le mot de passe », « Renvoyer l'invitation », « Débloquer », « Tous les agendas
+  · Ces agendas seulement », « Aucune coordonnée · Coordonnées de ses rendez-vous · Toutes les coordonnées » (le mot
+  « habilitation » disparaît), états d'un e-mail « En attente · Envoyé · En échec · Annulé », « Réglages » (plus
+  « Paramètres »), « Adresses bloquées » (plus « Liste de blocage »), « Intégration », « Demandes des familles »,
+  « délégué à la protection des données », « E-mails », « Catégories de l'agenda ».
+- **Agenda** : « Plus d'actions » ne garde que Imprimer la liste, Afficher / Masquer les annulations, Actualiser et
+  Personnaliser mon agenda. La fenêtre « Que voulez-vous faire ? » donne la durée des rendez-vous à l'heure choisie et
+  propose « Modifier les horaires habituels du mardi » (le jour cliqué). La liste repliée s'appelle « Créneaux
+  ponctuels, prioritaires et fermetures de la semaine ». Une semaine qui compte des rendez-vous ou des créneaux de
+  moins de 25 minutes est dessinée plus haute avec la hauteur « Normale, agrandie les semaines de créneaux courts »
+  (l'ancienne « Normale ») ; un choix « Normale, sans agrandissement », « Grande » ou « Très grande » reste respecté.
+- **Page Disponibilités** : en haut, Ajouter des horaires habituels · Ajouter des créneaux ponctuels · Ajouter des
+  créneaux prioritaires · Fermer une période ; puis Durée d'un rendez-vous (« 30 minutes · Changer », la durée
+  habituelle se règle à ce seul endroit), Horaires habituels, Créneaux ponctuels, Créneaux prioritaires, Fermetures
+  (« Rouvrir ») et Aperçu (replié). Chaque ligne dit la durée de ses rendez-vous.
+- **Déplacer un rendez-vous** (famille par son lien personnel, ou agent par la page « Déplacer ») : le rendez-vous
+  prend le créneau choisi tel qu'il est proposé, début et fin ; sa durée peut donc changer, et le récapitulatif le
+  dit (« 15 minutes (au lieu de 30 minutes) »).
+- **Réglages : une page courte par sujet**, chacune avec son « Enregistrer » : Formulaire de réservation (ce que
+  remplissent les familles : la liste des instruments, « Retirer du formulaire », « Supprimer cet instrument »,
+  « Changer l'ordre »), Réservation et rappels, Établissement et contact, Intégration (le code à coller et les sites
+  autorisés sur une seule page), Déclaration d'accessibilité. Conservation des données, Informations aux familles et
+  Sécurité des connexions sont dans « Données et sécurité ». Chaque réglage a une phrase qui dit quoi faire, le reste
+  derrière « En savoir plus ». Enregistrer un sujet ne touche à aucun autre réglage. En quittant une page modifiée
+  sans enregistrer, la page prévient. Bornes, valeurs par défaut, contrôles et journal de sécurité sont inchangés.
+- **Professeurs** et **Comptes** : une action principale par ligne (« Ouvrir la fiche ») et un menu « Autres actions »
+  (qui marche sans script ; Échap ou un appui à côté le referme). « Retirer de la réservation » se défait d'un clic
+  (« Remettre dans la réservation »), sans confirmation. L'état d'un professeur s'écrit sans accord : « Réservation
+  ouverte » ou « Hors réservation » (pastilles de la liste, de « Changer l'ordre » et de la fiche), « (hors
+  réservation) » après son nom dans les listes de professeurs (comptes, Disponibilités, statistiques), case
+  « Réservation ouverte aux familles » à l'ajout, « Réservation ouverte : oui / non » au journal de sécurité (pour un
+  instrument retiré depuis sa fiche, « Proposé dans le formulaire : oui → non ») ; les messages disent « Les familles
+  ne peuvent plus réserver avec ce professeur », et la suppression d'un professeur ajouté par erreur « La fiche
+  d'Inès Lambert est supprimée. » ; les boutons « Retirer de la réservation » et « Remettre dans la réservation » ne
+  changent pas. La fiche d'un professeur commence par
+  « Disponibilités » et dit sa « Durée habituelle » avec « Changer », et les horaires qui ont leur propre durée. La
+  fiche d'un compte se lit dans l'ordre État du compte → Que faire pour ce compte ? → Identité et droits → Supprimer ;
+  la recherche des comptes reste.
+- **E-mails** : la page s'ouvre sur « À traiter » (en échec, en retard) ; « Renvoyer » et « Annuler l'envoi »
+  restent.
+- **Export complet** : `format_version` passe à 2 ; sept en-têtes de colonnes CSV prennent les noms de l'application ;
+  colonne « Durée d'un rendez-vous » ajoutée (détail sous « Mise à jour »).
+- **Espace agents entre 801 et 1000 px de large** : les rubriques passent en bande au-dessus du contenu (comme sous
+  800 px) et le nom de l'agent n'est plus que dans « Mon compte » : plus de défilement de côté, barre de l'agenda sur
+  deux lignes.
+
+### Corrigé
+
+Corrections de la relecture de cette version candidate, avant sa livraison :
+
+- **Durées** : l'avis au professeur qui perd un rendez-vous déplacé vers un collègue donne la durée de l'ancien
+  horaire ; le formulaire des créneaux ne proposait pas toujours la même durée d'un envoi à l'autre, et l'étendait
+  sans le dire à toute une série ; « Ajouter des créneaux… » depuis une heure de l'agenda arrive avec la durée de
+  cette heure-là ; un conflit de durées dit ce que voient vraiment les familles et quoi faire (page, message après
+  l'enregistrement, fenêtre de l'agenda).
+- **Double envoi** : un second envoi de « Ajouter des créneaux ponctuels » n'enregistre pas les mêmes créneaux deux
+  fois ; « Retirer du formulaire » envoyé deux fois ne remet plus l'instrument ; « Retirer de la réservation » envoyé
+  deux fois n'écrit plus deux retraits au journal de sécurité ; « Ajouter des horaires habituels » envoyé deux fois
+  dit « Ces horaires habituels sont déjà enregistrés… : rien n'a été ajouté une seconde fois. » au lieu d'une erreur
+  de chevauchement.
+- **Familles** : la durée d'un créneau est lue une seule fois par les lecteurs d'écran et écrite de la même façon
+  d'une page à l'autre (« 1 h », « 1 heure », plus « 60 min »).
+- **Administration** : le champ qui a le focus n'est plus caché sous la barre « Enregistrer » ; liens de « Que
+  voulez-vous faire ? » de 44 px de haut ; liens soulignés dans les fiches ; le message après « Retirer… » ou
+  « Remettre… » reste à l'écran ; messages sans accord au masculin pour un professeur ; « Autre durée : [__]
+  minutes » sur une ligne.
+- **Agenda sur tablette** : une semaine de rendez-vous de 15 minutes se lit en portrait (cases de 60 px).
+- **Textes** : la commande d'envoi des e-mails, les messages des comptes (invitation, « bloquée », « Débloquer ») et
+  le journal de sécurité (« Sites autorisés à afficher la réservation », « Créneaux prioritaires n° ») disent les
+  mêmes mots que les pages ; espaces insécables dans les textes ajoutés par cette version.
+- **Scénarios de bout en bout** : `e2e/rappels.cjs` libère l'heure de son rendez-vous d'essai au lieu de s'arrêter
+  sur une erreur.
+
+### Supprimé
+
+- **Le lien avec Outlook**, à la demande du conservatoire (ce n'est pas un besoin exprimé aujourd'hui) : l'abonnement
+  d'agenda (`/calendrier/<jeton>.ics`) et les invitations jointes aux e-mails des professeurs. Disparaissent : le sujet
+  « Lien avec Outlook » des Réglages, la page « Lien avec Outlook » du menu « Mon compte » et ses pages de
+  confirmation, « Aide Outlook pas à pas », la partie Outlook de la fiche d'un professeur, la tâche « Régler le lien
+  avec Outlook », l'e-mail court « Pour votre agenda Outlook… » et les phrases sur l'invitation jointe. Les e-mails
+  aux professeurs sont en texte seul.
+  - Les anciennes adresses d'abonnement répondent « introuvable » (404), la même chose pour tout jeton : un calendrier
+    déjà ajouté dans Outlook ne se met plus à jour, le professeur peut le supprimer. Les anciennes pages de l'espace
+    agents et de l'administration ramènent à l'agenda, aux Réglages ou à la fiche du professeur, sans rien écrire.
+  - Un e-mail à un professeur mis en file avant la mise à jour part sans son invitation, et sans la phrase qui
+    l'annonçait ; l'e-mail court « Pour votre agenda Outlook… » encore en file est annulé (« Annulé » sur la page
+    « E-mails »).
+  - Les données restent en base, inutilisées : trois réglages (`outlook_feed_enabled`, `outlook_invitations_enabled`,
+    `outlook_student_names`), la colonne `calendar_text` des e-mails et la table `core_calendarfeed`. Une version
+    suivante les retirera (migration annoncée dans ses notes). Les anciens événements du journal de sécurité restent
+    lisibles.
+
+### Mise à jour
+
+- **Trois migrations, réversibles**, appliquées par `deploy/upgrade.sh` comme les autres :
+  - `core.0026_durees_par_plage` ajoute une colonne facultative `duration` (5 à 240 minutes, contrôlée aussi par la
+    base) aux horaires habituels et aux créneaux ponctuels ou prioritaires ; vide pour toutes les lignes existantes,
+    elle ne change rien tant qu'un agent ne choisit pas « Autre durée » ;
+  - `core.0027_noms_retenus` ne change que des libellés (aucune requête SQL) ;
+  - `core.0028_hauteur_fixe_et_reservation_ouverte` ajoute le choix « Normale, sans agrandissement » (valeur `fixe`)
+    à la hauteur des heures de l'agenda et renomme deux libellés (« Normale, agrandie les semaines de créneaux
+    courts », « réservation ouverte ») ; aucune requête SQL à l'aller.
+- **Retour arrière vers la 0.7.0-rc1** (`deploy/rollback.sh`, qui annule `0028`, puis `0027`, puis `0026`) : les
+  agents réglés sur « Normale, sans agrandissement » retrouvent « Normale » (la 0.7.0-rc1 ne connaît pas ce choix) ;
+  surtout, la **durée propre de chaque horaire habituel et de chaque ajout de créneaux est perdue** ; tous reprennent
+  la durée habituelle de leur professeur, et une nouvelle mise à jour vers la 0.7.0-rc2 ne la rend pas. Les
+  rendez-vous déjà pris gardent leurs heures. **Notez ces durées avant le retour** avec un export complet (colonne
+  « Durée d'un rendez-vous » de `horaires-hebdomadaires.csv` et `ouvertures-et-fermetures.csv`) :
+  `docs/exploitation/mise-a-jour.md`, « Version 0.7.0-rc2 ». Pour Outlook, le retour n'a rien de plus à faire : le
+  lien y revient tel qu'il était.
+- **Aucune migration pour le retrait d'Outlook**, aucune nouvelle variable, aucune unité systemd. **Fichiers nginx
+  inchangés, à garder tels quels** : l'emplacement `^/calendrier/` et le masquage `cal_debut` du journal d'accès
+  restent utiles (un retour à la 0.7.0-rc1 rendrait les anciens jetons valables). Les adresses des pages ne changent
+  pas (favoris, guides, liens des e-mails aux agents).
+- **Export complet** (`reports/EXPORT.md`) : **`format_version` passe à 2**. Sept en-têtes de colonnes CSV sont
+  renommés — `professeurs.csv` : « Durée par défaut (minutes) » → « Durée habituelle d'un rendez-vous (minutes) »,
+  « Proposé au public » → « Réservation ouverte », « Ordre d'affichage » → « Ordre dans la liste » ;
+  `comptes-agents.csv` : « Périmètre : tous les professeurs » → « Tous les agendas », « Accès aux coordonnées » →
+  « Droit de voir les coordonnées (none = aucune, own = de ses rendez-vous, all = toutes) », « Périmètre
+  (professeurs) » → « Agendas choisis (professeurs) » ; `ouvertures-et-fermetures.csv` : « Type (open = ouverture,
+  closed = fermeture) » → « Type (open = créneaux ponctuels ou prioritaires, closed = fermeture) ». Colonne « Durée
+  d'un rendez-vous (minutes ; vide = durée habituelle du professeur) » ajoutée à la fin de
+  `horaires-hebdomadaires.csv` et `ouvertures-et-fermetures.csv` (clé JSON `duration`). Clés JSON, noms de fichiers
+  et ordre des colonnes existantes inchangés. Lien avec Outlook : `abonnements-outlook.csv` (liste `calendar_feeds`)
+  toujours vide et les trois réglages `outlook_*` toujours à « non » (`false`), sans changer de version. **Tout outil
+  qui repère les colonnes de ces trois fichiers par leur en-tête, ou qui exige `format_version` 1, doit être
+  adapté** ; un outil qui les lit par leur position n'a rien à changer.
+- **Après la mise à jour** : ouvrir l'onglet « À traiter » de l'administration (contact du conservatoire manquant,
+  professeurs sans horaire, e-mails en échec…) ; prévenir les professeurs qui avaient ajouté leur agenda dans Outlook
+  qu'ils peuvent le supprimer ; lancer `sudo resco-manage check --deploy --database default` (seuls `security.W005` et
+  `security.W021` sont attendus, plus `resco.W201` sans contact du conservatoire et `resco.W202` sans domaine choisi
+  pour les notifications des professeurs). Django 5.2.20, annoncée pour le 2 décembre 2026, n'est pas encore dans
+  cette version (Django 5.2.19).
+
+## [0.7.0-rc1] - 2026-11-27
+
+> **Version candidate pour la recette interne de la DSI**, après l'audit de l'interface, de l'ergonomie et de la
+> sécurité de la 0.6.2 : réservation plus claire pour les familles, agenda utilisable sur une tablette de 10 pouces,
+> coordonnées du conservatoire partout où une famille en a besoin, Django et gunicorn à jour. **Aucune migration de
+> base de données.** Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
+
+### Corrigé
+
+- **Calendrier des familles** (réservation en ligne, version intégrée, « Déplacer » et « Choisir un autre créneau » du
+  lien personnel)
+  - Le jour choisi reste lisible quand le pointeur ou le doigt est dessus (le texte devenait blanc sur blanc). Un
+    jour sans créneau ne change plus d'aspect au survol. Contour des jours plus visible, et barre sous le jour choisi :
+    la couleur n'est plus le seul repère.
+  - La case du jour, la phrase lue par les lecteurs d'écran et la liste des horaires comptent la même chose : « 2
+    créneaux » puis « ★ 1 » sous le jour ; dans la liste, « 2 créneaux libres », puis « 1 créneau déjà réservé,
+    accessible aux élèves qui préparent un examen » (motif réglé par le conservatoire). « Uniquement les créneaux
+    libres » n'est écrit que si c'est vrai pour le jour affiché.
+  - Jour sans créneau libre : « – » dans la case, « Aucun créneau libre ce jour-là » et un lien vers le jour libre le
+    plus proche ; la page s'ouvre sur un jour qui a des créneaux libres.
+  - Semaine sans créneau libre et aucune semaine libre ensuite : la page donne les coordonnées du conservatoire au lieu
+    de s'arrêter là, et ne répète plus « Aucun créneau libre ». Même chose dans le lien personnel quand aucun autre
+    créneau ne peut être proposé.
+  - Créneau « Déjà réservé » : avant de valider, chaque réponse dit ce qu'elle donne (place prise tout de suite, ou
+    attribuée seulement à la confirmation par e-mail, et jusqu'à quelle date).
+- **Formulaire de réservation** : le bouton dit ce qui va se passer. « Confirmer la réservation » quand la réservation
+  est enregistrée tout de suite ; « Recevoir le lien de confirmation » quand la confirmation par e-mail est exigée,
+  avec, juste avant, l'étape à venir et le délai (ou l'heure limite, si le rendez-vous commence avant la fin du délai).
+- **Pages qui suivent l'envoi**
+  - Un e-mail encore en file d'envoi n'est plus annoncé « envoyé » : « Vous allez recevoir un e-mail… » ; « a été
+    envoyé » seulement s'il est parti ; un échec d'envoi est dit, avec quoi faire.
+  - Réservation à confirmer : titre « Votre réservation reste à confirmer », heure limite, « Le créneau vous est réservé
+    jusqu'au … ».
+  - Demande sur un créneau « Déjà réservé » : « Votre demande reste à confirmer », « Ce créneau n'est pas encore à
+    vous », et jusqu'à quand l'élève inscrit peut être remplacé. La page qu'ouvre le lien de l'e-mail dit la même
+    chose. Si l'élève inscrit ne peut plus être remplacé, la page, la page du lien et l'e-mail le disent et proposent
+    tout de suite un autre créneau.
+  - Lien personnel (déplacer, confirmer, choisir un autre créneau) : « Un e-mail de confirmation va vous être envoyé ».
+- **Boutons des pages publiques** : contours des boutons secondaires, des horaires et de « Changer de créneau » assez
+  contrastés ; « Réserver » et « Espace agents » de l'en-tête à 44 px de haut partout ; « Réserver pour un autre
+  élève » et « Choisir un autre professeur » ont la même apparence.
+- **Coordonnées du conservatoire sans impasse** : un seul bloc de contact, avec le téléphone et l'e-mail en liens
+  cliquables (appel, messagerie), sur toutes les pages où une famille doit joindre le conservatoire (accueil sans
+  professeur, semaine sans créneau, réservation refusée en ligne, pages « merci », lien personnel, « À propos »,
+  « Confidentialité », « Accessibilité », page d'erreur) et dans les e-mails. Sans aucune coordonnée renseignée, la
+  phrase dit « adressez-vous directement au conservatoire », jamais un lien vide.
+- **Agenda sur une tablette de 10 pouces** (1280 × 800 et 800 × 1280)
+  - La grille est à l'écran dès l'arrivée : barre de l'agenda sur deux lignes (semaine, « Aujourd'hui », « Nouveau
+    rendez-vous », **« Plus d'actions »** ; puis date, professeur, Semaine / Liste), liste « Ouvertures et fermetures
+    de la semaine » repliée avec son résumé, légende sous la grille.
+  - En portrait, la grille et le choix Semaine / Liste restent ; seul le téléphone montre toujours la liste.
+  - Les jours qui dépassent sont nommés (« Voir samedi et dimanche → »).
+- **Fenêtre de rappels** : elle ne cache plus la barre de l'agenda (hauteur limitée, la liste défile dedans) ; bouton
+  **« Réduire »** qui la replie en petite pastille, gardée repliée d'une page à l'autre jusqu'au rappel suivant ;
+  la liste de la cloche et « Plus d'actions » la replient le temps d'être ouvertes ; Échap la replie et rend le
+  focus ; boutons de 44 px. Les rappels sont rangés par heure de l'élément (comme Outlook), dans la fenêtre, la
+  cloche et « Mes rappels ».
+- En-tête de l'espace agents : il ne déborde plus sur un écran étroit (mot « Rappels » de la cloche caché sous 700 px).
+- Liens de la liste des professeurs dont l'adresse de notification est refusée : cibles agrandies.
+- **Mise à jour depuis une version candidate** : `deploy/upgrade.sh` range maintenant une version candidate avant
+  la version finale (0.7.0-rc1 < 0.7.0) ; passer de la 0.7.0-rc1 à la 0.7.0 ne demandera plus « version plus
+  ANCIENNE, continuer ? ».
+- **Créneaux qui se chevauchaient** quand une ouverture ponctuelle était « décalée » par rapport aux horaires de la
+  semaine : avec des horaires de 14:00 à 16:00 et une ouverture prioritaire de 14:15 à 15:15, les familles voyaient
+  14:00, 14:15, 14:30, 14:45… alors qu'un professeur ne peut pas être à deux endroits à la fois.
+  - Pour un professeur et un jour, les plages qui se chevauchent ou se touchent forment un seul bloc, découpé à
+    partir de son début : deux créneaux proposés ne se chevauchent jamais (pages des familles, lien personnel, agenda,
+    aperçu des disponibilités, rapport « Remplissage »). Un créneau reste prioritaire si son début tombe dans une
+    ouverture prioritaire.
+  - Formulaire d'une ouverture (ajout, modification, toute une série, depuis l'agenda aussi) : des heures qui ne
+    tombent pas sur ce découpage ne sont plus enregistrées ; le formulaire revient avec des heures ajustées, par
+    exemple « Les rendez-vous de ce jour-là sont découpés toutes les 30 minutes à partir de 14:00. Nous proposons
+    14:30 – 15:00 : vérifiez puis enregistrez. » Une ouverture répétée chaque semaine est vérifiée à chaque date.
+    Même règle pour une ouverture déplacée, étirée ou dupliquée dans l'agenda.
+  - Après un changement d'horaire de la semaine ou de durée des rendez-vous, un message signale les ouvertures à venir
+    qui ne tombent plus sur le découpage ; la page « Disponibilités » les marque, avec des heures proposées.
+
+### Modifié
+
+- **Accueil** : une seule consigne pour choisir un professeur ; bloc « Bon à savoir » qui commence par « Plusieurs
+  enfants ? Faites une réservation par enfant, avec la même adresse e-mail ».
+- **Numéro de version** : il n'est plus sur la page publique « À propos » ; il est dans le pied de page de toutes les
+  pages de l'espace agents (« Rendevo, version 0.7.0-rc1 »). La mention « droit d'utilisation gratuit » n'apparaît
+  que si la collectivité bénéficiaire est renseignée (`RESCO_LICENSEE_NAME`).
+- « Mon rendez-vous » (lien personnel) donne toujours les coordonnées du conservatoire ; la page d'erreur affiche une
+  phrase même sans coordonnées.
+- **Agenda** : « Afficher les annulations » / « Masquer les annulations » est un lien de « Plus d'actions » (les
+  anciennes adresses restent lues) ; la liste « Professeur » n'apparaît que s'il y a un choix ; « Mes notifications »
+  reste dans le menu de gauche seulement.
+- **Administrateur averti** quand aucun moyen de contact n'est renseigné (Paramètres, tableau de bord) ; domaines
+  autorisés pour les notifications des professeurs mieux expliqués (liste vide = aucune restriction, règle vérifiée à
+  chaque envoi, adresses déjà enregistrées comprises, sans en modifier aucune ; adresses refusées signalées au tableau
+  de bord). Deux nouveaux contrôles dans `manage.py check --deploy --database default` : **`resco.W201`** (aucun
+  moyen de contact) et **`resco.W202`** (aucun domaine autorisé), repris par les vérifications finales de l'assistant
+  d'installation.
+
+### Sécurité
+
+- En-tête `Cross-Origin-Resource-Policy` : `same-origin` sur toutes les pages (aucun autre site ne peut les
+  charger comme ressource), `cross-origin` pour la version intégrable `/integre/`.
+- En-tête `Cross-Origin-Embedder-Policy: require-corp` sur toutes les pages (la CSP n'autorisait déjà que les
+  ressources du site lui-même).
+- **Django 5.2.18 → 5.2.19** (3 novembre 2026, dernier correctif de la 5.2 LTS), qui corrige CVE-2026-108147
+  (mémoire épuisable par l'analyse d'un envoi de fichier ; la seule qui concerne Rendevo, bornée par nginx à 1 Mo),
+  CVE-2026-111211, CVE-2026-111362, CVE-2026-114582 (géographie, non utilisée) et CVE-2026-113593 (cache, non
+  utilisé).
+- **gunicorn 23.0.0 → 27.0.1** (12 novembre 2026, seule version entretenue ; aucun avis de sécurité publié après la
+  23.0.0, analyse des requêtes HTTP renforcée). Option **`--no-control-socket`** ajoutée à `resco.service` : sans
+  elle, gunicorn 27 tenterait de créer une interface de pilotage dans le répertoire de `resco` (interdit d'écriture)
+  et écrirait une erreur au journal à chaque démarrage. Des requêtes anormales arrivées jusqu'à gunicorn peuvent
+  recevoir de nouveaux codes (414, 431, 400) ; aucun pour un navigateur normal.
+- **Django 5.2.20 est pré-annoncée pour le 2 décembre 2026** (liste django-announce, 25 novembre : sept failles, dont
+  deux de gravité « haute », sans détail avant la publication). Prévoir une version corrective dès sa sortie (seule
+  la ligne Django change). `pip-audit` ne signalait pas les failles corrigées par la 5.2.19 : suivre aussi les
+  annonces de Django (`docs/exploitation/mise-a-jour.md`, §8).
+- Plus aucune trace du travail interne ni numéro de version sur les pages publiques, et plus de commentaires de
+  travail dans les feuilles de style et scripts servis.
+
+### Supprimé
+
+- Dépendance `packaging` (gunicorn n'en a plus besoin) : 13 roues livrées au lieu de 14.
+- Sur « Composants tiers », la consigne d'emplacement des fichiers de licences (les licences et les mentions
+  obligatoires restent).
+- Dans la barre de l'agenda, la case « Afficher les annulations » et son bouton « Afficher », et le doublon « Mes
+  notifications ».
+
+### Mise à jour
+
+- **Aucune migration**, aucune nouvelle variable, aucun fichier nginx à reporter. Mise à jour habituelle
+  (`deploy/upgrade.sh`).
+- **Ouvertures ponctuelles déjà enregistrées** : dès la mise à jour, une ouverture « décalée » ne propose plus les
+  créneaux qui chevauchaient les autres ; ses créneaux suivent le découpage du jour. Les rendez-vous déjà pris à un
+  ancien horaire décalé restent en place et bloquent les créneaux qu'ils chevauchent ; une demande prioritaire à un
+  tel horaire n'aboutit pas à sa confirmation (la famille se voit proposer un autre créneau). Après la mise à jour,
+  ouvrir la page « Disponibilités » de chaque professeur et ajuster les ouvertures signalées.
+- **L'unité `resco.service` change** (`--no-control-socket`) : `upgrade.sh` la réinstalle avec la version (et
+  `systemctl daemon-reload`). Si un complément local redéfinit `ExecStart` (`systemctl cat resco.service`), il faut y
+  ajouter l'option, sinon une ligne d'erreur s'écrit au journal à chaque démarrage (sans autre effet).
+- **Retour arrière vers 0.6.2** par `deploy/rollback.sh`, sans migration à annuler : il remet l'unité de la 0.6.2
+  (gunicorn 23, sans l'option).
+- Après la mise à jour : renseigner le téléphone ou l'e-mail du conservatoire (Administration → Paramètres) avant
+  d'ouvrir le service aux familles, décider des domaines autorisés pour les notifications, puis lancer
+  `sudo resco-manage check --deploy --database default` (seuls `security.W005` et `security.W021` sont attendus,
+  plus `resco.W202` si aucun domaine n'est choisi).
 
 ## [0.6.2] - 2026-11-17
 

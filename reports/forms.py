@@ -43,7 +43,9 @@ class AccessibleFormMixin(BaseAccessibleFormMixin):
 def visible_teacher_choices(teacher_ids):
     """Professeurs du périmètre, sous la forme (identifiant en texte, nom)."""
     teachers = Teacher.objects.filter(id__in=teacher_ids)
-    return [(str(t.id), t.display_name if t.active else f"{t.display_name} (inactif)") for t in teachers]
+    return [
+        (str(t.id), t.display_name if t.active else f"{t.display_name} (hors réservation)") for t in teachers
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -79,7 +81,7 @@ class PeriodForm(AccessibleFormMixin, forms.Form):
         if not filled.get("au"):
             filled["au"] = last.isoformat()
         super().__init__(filled)
-        choices = [("", "Tous les professeurs de mon périmètre")] + visible_teacher_choices(self.teacher_ids)
+        choices = [("", "Tous les professeurs de mes agendas")] + visible_teacher_choices(self.teacher_ids)
         self.fields["prof"].choices = choices
         if with_grouping:
             self.fields["par"].choices = GROUPINGS
@@ -158,7 +160,7 @@ class BuilderForm(AccessibleFormMixin, forms.Form):
     )
     profs = forms.MultipleChoiceField(
         label="Professeurs", required=False, widget=forms.CheckboxSelectMultiple,
-        help_text="Sans choix, tous les professeurs de votre périmètre sont inclus.",
+        help_text="Sans choix, tous les professeurs de vos agendas sont inclus.",
     )
     instruments = forms.MultipleChoiceField(
         label="Instruments",
@@ -293,11 +295,11 @@ MAX_SAVED_PER_USER = 100
 class SaveReportForm(AccessibleFormMixin, forms.Form):
     name = forms.CharField(label="Nom du rapport", max_length=120)
     shared = forms.BooleanField(
-        label="Partager avec les autres agents habilités",
+        label="Partager avec les autres agents autorisés",
         required=False,
         help_text=(
             "Les administrateurs et les gestionnaires pourront ouvrir ce rapport. "
-            "Chacun voit les chiffres de son propre périmètre."
+            "Chacun ne voit que les chiffres de ses propres agendas."
         ),
     )
     config_json = forms.CharField(widget=forms.HiddenInput, max_length=MAX_CONFIG_BYTES)

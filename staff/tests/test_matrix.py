@@ -57,7 +57,7 @@ class RightsMatrixTests(ActionTestCase):
                 "prof": booking.teacher_id,
                 "creneau": timeutils.aware(day, dt.time(10, 0)).isoformat(),
             },
-            "staff:booking_cancel": {"prevenir": "on"},
+            "staff:booking_cancel": {"prevenir": "on", "motif": "Professeur absent"},
             "staff:booking_link": {"nouveau_lien": "on"},
         }[name]
 
@@ -118,13 +118,13 @@ class RightsMatrixTests(ActionTestCase):
                     self.assertEqual(self.refresh(booking).status, Booking.Status.ATTENDED, label)
 
     def test_saisie_d_un_rendez_vous(self):
-        can_create = {"reader": False, "reader_contacts": False, "reader_alice": False}
+        # Version 0.7.0-rc3 : chaque rôle consulte au moins un agenda, donc chacun peut ouvrir la saisie (créneau
+        # libre seulement pour un agenda qu'il ne gère pas : staff/tests/test_create.py).
         for user_name in RIGHTS:
             user = getattr(self, user_name)
             self.login(user)
             response = self.client.get(self.url("staff:booking_create"))
-            expected = 200 if can_create.get(user_name, True) else 403
-            self.assertEqual(response.status_code, expected, user_name)
+            self.assertEqual(response.status_code, 200, user_name)
 
     def test_pages_de_consultation_ouvertes_a_tous_les_roles(self):
         for user_name in RIGHTS:

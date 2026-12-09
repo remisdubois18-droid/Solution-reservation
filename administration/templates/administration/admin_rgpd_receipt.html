@@ -21,12 +21,12 @@ la famille : numéro de la demande, agent, date, critère utilisé (jamais sa va
       <div><dt>Références des rendez-vous</dt><dd>{% for reference in receipt.references %}{{ reference }}{% if not forloop.last %}, {% endif %}{% empty %}aucune{% endfor %}</dd></div>
     </dl>
     {% if receipt.kind == "erasure" %}
-      <p>Les rendez-vous ci-dessus ont été <strong>anonymisés</strong> dans l'application&nbsp;: nom, prénom, e-mail, téléphone et motif d'annulation remplacés, réponse à la question d'un créneau prioritaire effacée, liens personnels et e-mails liés supprimés, valeurs personnelles de l'historique effacées. Seules subsistent des informations de planning et de statistiques qui ne permettent plus d'identifier l'élève ou sa famille.</p>
+      <p>Les rendez-vous ci-dessus ont été <strong>anonymisés</strong> dans l'application&nbsp;: nom, prénom, e-mail, téléphone et motif d'annulation remplacés, réponse à la question d'un créneau prioritaire effacée, liens personnels et e-mails liés supprimés, valeurs personnelles de l'historique effacées. Seules subsistent des informations d'agenda et de statistiques qui ne permettent plus d'identifier l'élève ou sa famille.</p>
       <p><strong>Sauvegardes</strong>&nbsp;: les copies de sauvegarde faites avant cette date contiennent encore les données jusqu'à leur suppression automatique, au plus tard {{ backup_days }}&nbsp;jours après leur création (copie externe&nbsp;: selon la durée fixée avec la DSI). Si une sauvegarde antérieure est restaurée, cet effacement doit être refait pour chacune des références ci-dessus&nbsp;: gardez ce reçu au dossier, hors de l'application (la restauration l'effacerait aussi).</p>
     {% else %}
       <p>Un extrait des données a été produit pour répondre à la demande d'accès. Il n'est pas conservé par l'application&nbsp;: seul ce reçu l'est.</p>
     {% endif %}
-    <p class="field-help">Ce reçu ne contient ni nom ni coordonnée de la famille. Les références et le numéro de la demande restent des données pseudonymes&nbsp;: rangez-le avec le dossier du DPO.</p>
+    <p class="field-help">Ce reçu ne contient ni nom ni coordonnée de la famille. Les références et le numéro de la demande restent des données pseudonymes&nbsp;: rangez-le avec le dossier du délégué à la protection des données.</p>
     <div class="button-row">
       <a class="button secondary" href="{% url 'administration:rgpd' %}">Retour aux données personnelles</a>
     </div>

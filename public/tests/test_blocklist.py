@@ -14,7 +14,7 @@ class BlocklistChecks:
         response = self.post_booking(email="Famille.Dupont+X@Example.invalid")
         self.assertEqual(response.status_code, 200)
         self.assertShows(response, "Réservation impossible en ligne pour le moment")
-        self.assertShows(response, "Contactez le conservatoire")
+        self.assertShows(response, "Pour organiser votre rendez-vous, adressez-vous directement au conservatoire.")
         # Rien ne dit que l'adresse est bloquée, et la saisie est conservée.
         self.assertNotShows(response, "bloqu")
         self.assertNotShows(response, "liste")

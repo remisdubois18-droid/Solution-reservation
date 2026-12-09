@@ -39,7 +39,7 @@ from core.tests.factories import make_booking, make_teacher, make_user, next_wee
 
 NON = StudentInput("Martin", "Léa", "non@example.invalid", "Violon")
 OUI = StudentInput("Durand", "Hugo", "oui@example.invalid", "Piano")
-AUTRE_OUI = StudentInput("Petit", "Inès", "inès@example.invalid", "Alto")
+AUTRE_OUI = StudentInput("Petit", "Inès", "ines@example.invalid", "Alto")
 
 
 def make_opening(teacher, starts_at, ends_at, *, priority_on=True, hours=48, reason=""):

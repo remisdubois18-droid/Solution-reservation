@@ -1,9 +1,9 @@
-"""Demandes des familles dans la rubrique « Données personnelles (RGPD) » (côté administration).
+"""Demandes des familles dans la rubrique « Demandes des familles » (côté administration).
 
 La famille envoie sa demande depuis son lien personnel (personal/tests/test_demande_donnees.py). Ici : la liste des
 demandes à traiter en haut de la page, la demande et ses précisions sur la fiche de l'inscrit, « Marquer comme
-traitée », le traitement d'elle-même d'une demande de copie par l'export, l'extrait qui reprend les demandes, et le
-nombre de demandes sur l'accueil de l'administration.
+traitée », le traitement d'elle-même d'une demande de copie par l'export, l'extrait qui reprend les demandes, et la
+ligne de « À traiter », l'accueil de l'administration.
 """
 
 import datetime as dt
@@ -56,10 +56,50 @@ class ListeDesDemandesTests(DemandesTestCase):
         self.assertNotContains(response, "1 rue des Lilas")
         self.assertNotContains(response, "0611223344")
 
-    def test_nombre_sur_l_accueil_de_l_administration(self):
-        self.ask(Kind.ERASURE)
+
+
+class AccueilATraiterTests(DemandesTestCase):
+    """« À traiter » (accueil de l'administration) : une ligne pour les demandes en attente, sans nom ni coordonnée."""
+
+    def test_une_demande(self):
+        self.ask(Kind.ERASURE, "Mon adresse secrète : 1 rue des Lilas")
         response = self.client.get(reverse("administration:home"))
-        self.assertContains(response, "1 demande de famille à traiter.")
+        deadline = timeutils.format_day(family_requests.answer_by(timeutils.now()))
+        self.assertContains(
+            response,
+            "1\u00a0demande d'une famille sur ses données personnelles, envoyée depuis le lien personnel\u00a0: "
+            f"réponse au plus tard le {deadline}.".replace("'", "&#x27;"),
+        )
+        self.assertContains(response, f'href="{url("rgpd")}#titre-demandes"')
+        self.assertContains(response, "Voir les demandes")
+        for secret in ("Secretnom", "Secretprenom", EMAIL, "1 rue des Lilas"):
+            self.assertNotContains(response, secret)
+
+    def test_plusieurs_demandes_dont_une_en_retard(self):
+        self.ask(Kind.ERASURE)
+        self.ask(Kind.ACCESS, booking=self.other, days_ago=40)
+        response = self.client.get(reverse("administration:home"))
+        self.assertContains(response, "2\u00a0demandes de familles sur leurs données personnelles")
+        self.assertContains(response, "1\u00a0en retard (la plus ancienne attendait une réponse le ")
+
+    def test_compte_dans_l_onglet(self):
+        from administration import todo
+
+        request = Client().get("/").wsgi_request
+        request.user = self.admin
+        before = todo.todo_count(request)
+        self.ask(Kind.ERASURE)
+        self.ask(Kind.ACCESS, booking=self.other)
+        self.assertEqual(todo.todo_count(request), before + 2)
+        self.assertEqual(sum(item.points for item in todo.todo_items(request)), before + 2)
+
+    def test_pas_pour_un_administrateur_sans_toutes_les_coordonnees(self):
+        self.ask(Kind.ERASURE)
+        client = login(Client(), make_user(Role.ADMIN, contacts="none"))
+        response = client.get(reverse("administration:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "données personnelles, envoyée")
+        self.assertNotContains(response, "Voir les demandes")
 
 
 class FicheTests(DemandesTestCase):

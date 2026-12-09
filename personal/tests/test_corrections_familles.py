@@ -52,7 +52,7 @@ class TwoLinksTests(PersonalTestCase):
         self.open_second_link()
         response = self.client.post(
             reverse("personal:cancel"),
-            {"version": hidden_value(page, "version"), "reference": hidden_value(page, "reference")},
+            {"motif": "empechement", "version": hidden_value(page, "version"), "reference": hidden_value(page, "reference")},
         )
         self.assertEqual(response.status_code, 409)
         self.assertContains(response, "Un autre rendez-vous est ouvert", status_code=409)
@@ -67,7 +67,7 @@ class TwoLinksTests(PersonalTestCase):
         Booking.objects.filter(pk=self.other.pk).update(status=Booking.Status.CANCELLED)
         self.open_second_link()
         response = self.client.post(
-            reverse("personal:cancel"), {"version": 1, "reference": hidden_value(page, "reference")}
+            reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": hidden_value(page, "reference")}
         )
         self.assertEqual(response.status_code, 409)
 
@@ -121,14 +121,14 @@ class TwoLinksTests(PersonalTestCase):
         self.open_second_link()
         page = self.client.get(reverse("personal:cancel"))
         self.assertEqual(hidden_value(page, "reference"), self.other.reference)
-        response = self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.other.reference})
+        response = self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.other.reference})
         self.assertRedirects(response, reverse("personal:cancelled"))
         self.other.refresh_from_db()
         self.booking.refresh_from_db()
         self.assertEqual((self.other.status, self.booking.status), (Booking.Status.CANCELLED, Booking.Status.CONFIRMED))
 
     def test_formulaire_sans_reference_refuse(self):
-        response = self.client.post(reverse("personal:cancel"), {"version": 1})
+        response = self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1})
         self.assertContains(response, "Cette page n'est plus à jour", status_code=409)
         self.assertUntouched(self.booking)
 
@@ -155,7 +155,7 @@ class PendingBookingTests(PersonalTestCase):
         cancel_page = self.client.get(reverse("personal:cancel"), {"ref": self.booking.reference})
         self.assertContains(cancel_page, "Oui, annuler la réservation")
         response = self.client.post(
-            reverse("personal:cancel"), {"version": self.booking.version, "reference": self.booking.reference},
+            reverse("personal:cancel"), {"motif": "empechement", "version": self.booking.version, "reference": self.booking.reference},
             follow=True,
         )
         self.assertRedirects(response, reverse("personal:cancelled"))

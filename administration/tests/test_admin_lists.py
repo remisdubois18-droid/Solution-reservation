@@ -14,7 +14,8 @@ from core.tests.factories import make_booking, make_teacher, make_user, next_wee
 from notifications import services as notifications
 from public.forms import BookingForm
 
-LISTS_ANCHOR = url("lists") + "#liste-instruments"
+# Après une action qui affiche un message : la liste SANS ancre (le message, en haut de page, reçoit le focus).
+LISTS = url("lists")
 
 
 class ListPageTests(AdminTestCase):
@@ -23,7 +24,8 @@ class ListPageTests(AdminTestCase):
         response = self.client.get(url("lists"))
         self.assertContains(response, "Violon")
         self.assertContains(response, 'id="liste-instruments"')
-        self.assertEqual(response.context["page_title"], "Instruments")
+        # Espace « Formulaire de réservation » de l'onglet Réglages (version 0.7.0-rc2).
+        self.assertEqual(response.context["page_title"], "Formulaire de réservation")
         self.assertNotContains(response, 'id="liste-classes"')
         self.assertNotContains(response, "Cycle 1")
         self.assertNotContains(response, "Nouvelle classe")
@@ -85,7 +87,7 @@ class ListAddTests(AdminTestCase):
 
     def test_ajout_d_un_instrument_en_fin_de_liste(self):
         response = self.add("  Flûte   traversière ")
-        self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
         item = Instrument.objects.get(name="Flûte traversière")
         self.assertTrue(item.active)
         self.assertFalse(item.retired)
@@ -142,7 +144,7 @@ class ListAddTests(AdminTestCase):
         ocarina = Instrument.objects.create(name="Ocarina", position=1, active=False, retired=True)
         Instrument.objects.create(name="OCARINA", position=1, active=False, retired=True)  # doublon caché
         response = self.add("ocarina")
-        self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
         ocarina.refresh_from_db()
         self.assertEqual(ocarina.name, "ocarina")
         self.assertTrue(ocarina.active)
@@ -155,7 +157,7 @@ class ListAddTests(AdminTestCase):
         flute = Instrument.objects.create(name="Flûte", position=1, active=False, retired=True)
         Instrument.objects.create(name="flute", position=1, active=False, retired=True)  # doublon caché
         response = self.add("Flute")
-        self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
         flute.refresh_from_db()
         self.assertEqual((flute.name, flute.active, flute.retired), ("Flute", True, False))
         self.assertEqual(list(Instrument.objects.values_list("name", flat=True).order_by("pk")), ["Violon", "Flute"])
@@ -167,7 +169,7 @@ class ListEditTests(AdminTestCase):
 
     def test_renommage_journalise(self):
         response = self.edit({"name": "Violon alto", "active": "on"})
-        self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
         self.instrument.refresh_from_db()
         self.assertEqual(self.instrument.name, "Violon alto")
         event = SecurityEvent.objects.get(kind="admin_list_item_updated")
@@ -399,10 +401,11 @@ class ListToggleOrderDeleteTests(AdminTestCase):
     def test_suppression_d_une_valeur_inutilisee_avec_confirmation(self):
         page = self.client.get(url("list_item_delete", kind="instruments", pk=self.piano.pk))
         self.assertContains(page, "Avant de confirmer")
-        self.assertContains(page, "Aucun rendez-vous n&#x27;utilise cette valeur")
+        self.assertContains(page, "Aucun rendez-vous n&#x27;utilise l&#x27;instrument «\u00a0Piano\u00a0».")
+        self.assertContains(page, "Supprimer cet instrument")
         self.assertTrue(Instrument.objects.filter(pk=self.piano.pk).exists())
         response = self.client.post(url("list_item_delete", kind="instruments", pk=self.piano.pk))
-        self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
         self.assertFalse(Instrument.objects.filter(pk=self.piano.pk).exists())
         self.assertTrue(SecurityEvent.objects.filter(kind="admin_list_item_deleted").exists())
 
@@ -418,9 +421,9 @@ class ListToggleOrderDeleteTests(AdminTestCase):
             "et les exports. L&#x27;instrument ne sera plus proposé aux familles ni aux agents.",
         )
         self.assertContains(page, "Libellés enregistrés dans ces rendez-vous\u00a0: «\u00a0Piano\u00a0», «\u00a0piano\u00a0».")
-        self.assertContains(page, "Désactiver")
+        self.assertContains(page, "choisissez plutôt «\u00a0Retirer du formulaire\u00a0»")
         response = self.client.post(url("list_item_delete", kind="instruments", pk=self.piano.pk))
-        self.assertRedirects(response, LISTS_ANCHOR, fetch_redirect_response=False)
+        self.assertRedirects(response, LISTS, fetch_redirect_response=False)
         self.assertIn(
             "«\u00a0Piano\u00a0» est supprimé de la liste. Les 2 rendez-vous qui l'utilisent gardent leur libellé. "
             "Pour le proposer de nouveau, ajoutez-le à la liste.",

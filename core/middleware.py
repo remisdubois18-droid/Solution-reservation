@@ -254,6 +254,11 @@ class SecurityHeadersMiddleware:
             ancestors = "'none'"
         response.setdefault("Content-Security-Policy", f"{self.BASE_POLICY}; frame-ancestors {ancestors}")
         response.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        # Isolation de type Spectre. Aucun autre site ne peut charger une page comme ressource ; les pages de
+        # /integre/ restent affichables dans le cadre du site du conservatoire. « require-corp » ne change rien à ce
+        # que la page charge : la CSP n'autorise déjà que des ressources du site lui-même (ou data:).
+        response.setdefault("Cross-Origin-Resource-Policy", "cross-origin" if in_embed else "same-origin")
+        response.setdefault("Cross-Origin-Embedder-Policy", "require-corp")
         if settings.RESCO_ENV != "production":
             response.setdefault("X-Robots-Tag", "noindex, nofollow")
         return response

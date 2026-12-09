@@ -3,6 +3,7 @@
 import re
 
 from django import template
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import DatabaseError
@@ -13,6 +14,7 @@ from django.utils.safestring import mark_safe
 
 from core import francais, teacher_colors, timeutils
 from core.middleware import SESSION_LOGIN_AT, login_url_for, session_time_left
+from core.models import phone_href
 
 register = template.Library()
 
@@ -86,6 +88,18 @@ def local_day(value, with_year=True):
         return ""
     day = timeutils.to_local(value).date() if hasattr(value, "hour") else value
     return timeutils.format_day(day, with_year=with_year)
+
+
+@register.simple_tag
+def resco_version():
+    """Numéro de version du logiciel (fichier VERSION), affiché seulement dans l'espace agents (resco/staff_base.html)."""
+    return settings.RESCO_VERSION
+
+
+@register.filter
+def tel_href(phone):
+    """Numéro utilisable dans un lien « tel: » (chiffres et « + » initial seulement ; "" sans aucun chiffre)."""
+    return phone_href(phone)
 
 
 @register.filter

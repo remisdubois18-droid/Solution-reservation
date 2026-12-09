@@ -163,7 +163,7 @@ class ClosuresInAgendaTests(AgendaEditBase):
         # La grille ne s'étend pas de minuit à minuit.
         self.assertEqual(response.context["grid"].start_minute, 8 * 60)
         # Liste des ouvertures et fermetures de la semaine : « Rouvrir » (suppression de la fermeture, retour agenda).
-        self.assertIn("Ouvertures et fermetures de la semaine", page)
+        self.assertIn("Créneaux ponctuels, prioritaires et fermetures de la semaine", page)
         delete = reverse("administration:availability_closure_delete", args=[closure.pk])
         self.assertIn(f'{delete}?next=%2Fgestion%2Fagenda', page.replace("&amp;", "&"))
 
@@ -232,12 +232,18 @@ class AddLinksTests(AgendaEditBase):
     def test_lien_vers_les_horaires_habituels(self):
         self.login(self.prof_alice)
         page = self.text(self.agenda(self.alice))
-        self.assertIn(f'{reverse("administration:availability")}?prof={self.alice.pk}', page)
-        self.assertIn("Horaires habituels", page)
+        # « Ajouter ou modifier › Les horaires habituels » de la barre (version 0.7.0-rc2).
+        self.assertIn(f'{reverse("administration:availability")}?prof={self.alice.pk}#horaires-habituels', page)
+        self.assertIn("Les horaires habituels", page)
+        self.assertIn("Des horaires habituels", page)
 
 
 class ReadOnlyAgendaTests(AgendaEditBase):
-    """Lecteurs et collègues en lecture seule : aucune commande de modification dans l'agenda."""
+    """Lecteurs et collègues en lecture seule : aucune commande de modification dans l'agenda.
+
+    Version 0.7.0-rc3 : ils peuvent saisir un rendez-vous sur un créneau libre. La case ouvre directement la saisie
+    (pas « Que voulez-vous faire ? »), sans déplacement, redimensionnement ni copie de l'ouverture.
+    """
 
     FORBIDDEN = (
         "/gestion/agenda/actions/",
@@ -256,13 +262,23 @@ class ReadOnlyAgendaTests(AgendaEditBase):
         for text in self.FORBIDDEN:
             with self.subTest(user=user.role, text=text):
                 self.assertNotIn(text, page)
-        # Les créneaux libres restent visibles, sans lien.
-        self.assertIn('<span class="agenda-event agenda-free-slot', page)
-        self.assertNotIn('<a class="agenda-event agenda-free-slot', page)
+        # Les créneaux libres ouvrent la saisie d'un rendez-vous sur ce créneau, et rien d'autre.
+        self.assertNotIn('<span class="agenda-event agenda-free-slot', page)
+        tags = re.findall(r'<a class="agenda-event agenda-free-slot[^>]*>', page)
+        self.assertTrue(tags)
+        create = reverse("staff:booking_create")
+        for tag in tags:
+            with self.subTest(user=user.role, tag=tag[:80]):
+                href = re.search(r'href="([^"]*)"', tag).group(1)
+                self.assertTrue(href.startswith(create + "?"), href)
+                self.assertIn(f"prof={prof.pk}", href)
+                for attribute in ("data-booking-link", "data-can-edit", "data-copyable", "data-resizable",
+                                  "data-opening-id"):
+                    self.assertNotIn(attribute, tag)
 
     def test_lecteur(self):
         self.check(self.reader, self.alice)
-        self.assertNotIn("/gestion/reservations/nouveau/", self.text(self.agenda(self.alice)))
+        self.assertIn("/gestion/reservations/nouveau/", self.text(self.agenda(self.alice)))
 
     def test_professeur_qui_consulte_un_collegue(self):
         self.check(self.prof_bruno, self.alice)
@@ -286,7 +302,7 @@ class ActionsPageTests(AgendaEditBase):
         page = self.text(response)
         self.assertIn("Que voulez-vous faire", page)
         self.assertIn("Créneau libre, de 14:00 à 14:30", page)
-        self.assertIn("Horaire habituel : chaque mardi, de 09:00 à 18:00.", page)
+        self.assertIn("Horaires habituels : chaque mardi, de 09:00 à 18:00, rendez-vous de 30 minutes.", page)
         links = self.links(response)
 
         def find(path, **params):
@@ -318,14 +334,14 @@ class ActionsPageTests(AgendaEditBase):
         self.assertIn('<h2 id="booking-dialog-title" tabindex="-1">', page)
         self.assertIn('data-action="close-dialog"', page)
         self.assertIn("data-dialog-form", page)
-        self.assertIn("Ajouter un rendez-vous sur ce créneau", page)
+        self.assertIn("Nouveau rendez-vous sur ce créneau", page)
 
     def test_heure_sans_creneau_libre(self):
         self.booking(self.alice, self.at(14))
         self.login(self.prof_alice)
         page = self.text(self.actions(self.alice, heure="14:00"))
         self.assertIn("Rendez-vous : ", page)
-        self.assertIn("Ajouter un rendez-vous ce jour-là", page)
+        self.assertIn("Nouveau rendez-vous ce jour-là", page)
         self.assertIn("Aucun créneau libre à 14:00.", page)
         # Fermer ce créneau : celui du rendez-vous.
         self.assertIn("debut=14:00&fin=14:30", page.replace("%3A", ":").replace("&amp;", "&"))
@@ -334,24 +350,24 @@ class ActionsPageTests(AgendaEditBase):
         self.login(self.prof_alice)
         page = self.text(self.actions(self.alice, heure="20:00"))
         self.assertIn("Aucun créneau n'est proposé aux familles à cette heure.", page)
-        self.assertIn("Ajouter une ouverture ponctuelle à partir de 20:00", page)
-        self.assertNotIn("Fermer ce créneau ce jour-là", page)
+        self.assertIn("Ajouter des créneaux ponctuels à partir de 20:00", page)
+        self.assertNotIn("Fermer ce créneau", page)
 
     def test_journee_entiere(self):
         self.login(self.prof_alice)
         page = self.text(self.actions(self.alice))
         self.assertIn("Créneaux libres ce jour-là", page)
         self.assertIn(">09:00</a>", page)
-        self.assertIn("Ajouter un rendez-vous ce jour-là", page)
-        self.assertIn("Ajouter une ouverture ponctuelle ce jour-là", page)
-        self.assertIn("Fermer toute la journée", page)
+        self.assertIn("Nouveau rendez-vous ce jour-là", page)
+        self.assertIn("Ajouter des créneaux ponctuels ce jour-là", page)
+        self.assertIn("Fermer ce jour-là", page)
 
     def test_jour_sans_creneau(self):
         self.login(self.prof_alice)
         monday = self.day - dt.timedelta(days=1)
         page = self.text(self.actions(self.alice, jour=monday.isoformat()))
-        self.assertIn("Aucune heure d'ouverture ce jour-là. Pour y placer un rendez-vous, ajoutez d'abord", page)
-        self.assertNotIn("Ajouter un rendez-vous", page)
+        self.assertIn("Aucun horaire ce jour-là. Pour y placer un rendez-vous, ajoutez d'abord", page)
+        self.assertNotIn("Nouveau rendez-vous", page)
 
     def test_ouverture_modifiable_et_supprimable(self):
         opening = AvailabilityException.objects.create(
@@ -361,10 +377,10 @@ class ActionsPageTests(AgendaEditBase):
         self.login(self.prof_alice)
         page = self.text(self.actions(self.alice, heure="19:00"))
         self.assertIn("Créneau prioritaire libre, de 19:00 à 19:30", page)
-        self.assertIn("Ouverture prioritaire de 19:00 à 20:00.", page)
+        self.assertIn("Créneaux prioritaires de 19:00 à 20:00, rendez-vous de 30 minutes.", page)
         self.assertIn(reverse("administration:availability_open_edit", args=[opening.pk]), page)
         self.assertIn(reverse("administration:availability_open_delete", args=[opening.pk]), page)
-        self.assertIn("Modifier l'ouverture prioritaire", page)
+        self.assertIn("Modifier ces créneaux prioritaires", page)
 
     def test_creneau_ferme_rouvrir(self):
         closure = self.closure(self.at(9), self.at(18), reason="Stage")
@@ -377,7 +393,7 @@ class ActionsPageTests(AgendaEditBase):
         self.assertIn("Rouvrir ce créneau seulement", page)
         self.assertIn("Rouvrir toute la période fermée", page)
         self.assertIn(reverse("administration:availability_closure_delete", args=[closure.pk]), page)
-        self.assertNotIn("Fermer ce créneau ce jour-là", page)
+        self.assertNotIn("Fermer ce créneau", page)
 
     def test_fermeture_d_un_seul_creneau_rouvrir(self):
         closure = self.closure(self.at(14), self.at(14, 30))
@@ -390,10 +406,19 @@ class ActionsPageTests(AgendaEditBase):
     def test_moment_passe(self):
         self.login(self.prof_alice)
         past = timeutils.local_today() - dt.timedelta(days=1)
-        page = self.text(self.actions(self.alice, jour=past.isoformat(), heure="10:00"))
+        response = self.actions(self.alice, jour=past.isoformat(), heure="10:00")
+        page = self.text(response)
         self.assertIn("Ce moment est passé", page)
-        self.assertNotIn("Que voulez-vous faire ?</h3>", page)
         self.assertNotIn(reverse("staff:booking_create"), page)
+        # Rien ne s'ajoute à un moment passé ; seuls les horaires habituels de ce jour de la semaine (qui valent pour
+        # les semaines à venir) restent proposés (version 0.7.0-rc2).
+        content = response.context["content"]
+        self.assertEqual(
+            [action.label for action in content.actions],
+            [f"Modifier les horaires habituels du {timeutils.WEEKDAY_NAMES[past.weekday()].lower()}"],
+        )
+        self.assertNotIn("<h4>Rendez-vous</h4>", page)
+        self.assertNotIn("Ajouter des créneaux", page)
 
     def test_creneau_personnel_et_rendez_vous_listes(self):
         slot = PersonalSlot.objects.create(
@@ -418,7 +443,7 @@ class ActionsPageTests(AgendaEditBase):
         self.assertIn('name="heure" value="10:15"', page)
         self.assertIn("Choisissez l'agenda", page)
         self.assertIn('<option value="">Choisir un professeur</option>', page)
-        self.assertNotIn("Ajouter une ouverture", page)
+        self.assertNotIn("Ajouter des créneaux", page)
 
     def test_professeur_par_defaut_le_sien(self):
         self.login(self.prof_carla)  # gère Carla et Alice
@@ -452,7 +477,7 @@ class ActionsRightsTests(AgendaEditBase):
         self.assertEqual(response.status_code, 200)
         page = self.text(response)
         self.assertIn("Vous ne pouvez pas modifier l'agenda de ce professeur.", page)
-        self.assertNotIn("Ajouter un rendez-vous", page)
+        self.assertNotIn("Nouveau rendez-vous", page)
         self.assertNotIn("Alice Martin", page)
         self.assertTrue(SecurityEvent.objects.filter(kind="staff_action_refused", user=self.prof_bruno).exists())
 
@@ -484,7 +509,7 @@ class ClockChangeActionsTests(AgendaEditBase):
         self.assertIn("Choisissez une heure avant 02:00 ou à partir de 03:00.", page)
         self.assertNotIn("à partir de 02:30", page)
         # Les actions de la journée restent proposées.
-        self.assertIn("Ajouter une ouverture ponctuelle ce jour-là", page)
+        self.assertIn("Ajouter des créneaux ponctuels ce jour-là", page)
 
     def test_heure_qui_revient_deux_fois(self):
         day = next_clock_change(10)
@@ -757,8 +782,8 @@ class EndToEndTests(AgendaEditBase):
             if href.startswith("/gestion/agenda/actions/") and local.replace(":", "%3A").replace("+", "%2B") in href
         )
         actions = self.page(actions_url)
-        # 2. « Ajouter un rendez-vous sur ce créneau » : professeur, jour et créneau déjà choisis.
-        create_url = next(unescape(href) for _c, href, text in actions.links if "Ajouter un rendez-vous" in text)
+        # 2. « Nouveau rendez-vous sur ce créneau » : professeur, jour et créneau déjà choisis.
+        create_url = next(unescape(href) for _c, href, text in actions.links if "Nouveau rendez-vous" in text)
         create = self.page(create_url)
         form = create.form("/reservations/nouveau/")
         data = form_data(

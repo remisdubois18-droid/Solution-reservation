@@ -46,7 +46,7 @@ class InvalidActivationLinkPageTests(ActivationTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "accounts/link_invalid.html")
         self.assertContains(response, f'href="{reverse("accounts:ldap_login")}"')
-        self.assertContains(response, "renvoyer l'e-mail d'activation")
+        self.assertContains(response, "renvoyer l'invitation")
         self.assertNotContains(response, reverse("accounts:password_reset_request"))
         self.assertNotContains(response, "Recevoir un nouveau lien")
         self.assertEqual(inline_code_problems(response.content.decode()), [])
@@ -190,7 +190,7 @@ class PasswordFieldErrorTests(PasswordFieldErrorMixin, LdapLoginTestCase):
         self.assertPasswordFieldMarked(response)
         general = response.context["form"].non_field_errors()
         self.assertEqual(len(general), 1)
-        self.assertIn("suspendu jusqu'à", general[0])
+        self.assertIn("bloquée jusqu'à", general[0])
 
     def test_autres_issues_messages_generaux(self):
         self.authenticate.return_value = UNAVAILABLE
@@ -213,7 +213,7 @@ class ActivationPasswordFieldErrorTests(PasswordFieldErrorMixin, ActivationTestC
         for _ in range(3):
             response = self.activate()
         self.assertPasswordFieldMarked(response)
-        self.assertIn("suspendu jusqu'à", response.context["form"].non_field_errors()[0])
+        self.assertIn("bloquée jusqu'à", response.context["form"].non_field_errors()[0])
 
     def test_annuaire_indisponible_message_general(self):
         self.authenticate.return_value = UNAVAILABLE

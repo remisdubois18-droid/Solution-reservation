@@ -15,6 +15,6 @@ Nouveautés des dernières 24 heures
 {% endfor %}{% endif %}
 Agenda : {{ site_url }}{% url 'staff:agenda' %}
 
-Vous recevez ce message car vous avez demandé un récapitulatif quotidien. Ce réglage se modifie dans l'espace agents.
+Vous recevez ce message car vous avez demandé un récapitulatif quotidien. Ce réglage se modifie dans l'espace agents, page « Mes notifications ».
 
 {% include "emails/_footer.txt" %}

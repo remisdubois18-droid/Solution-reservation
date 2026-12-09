@@ -1,8 +1,9 @@
 """Formulaires du lien personnel.
 
-La famille ne saisit librement que la date de recherche et les précisions d'une demande sur ses données : les autres
-valeurs (créneau choisi, numéro de version, type de demande) viennent de champs cachés ou d'une liste de choix. Elles
-sont tout de même validées ici, comme toute donnée reçue.
+La famille ne saisit librement que la date de recherche, pour une annulation au motif « Autre » quelques mots, et
+les précisions d'une demande sur ses données. Les autres valeurs (créneau choisi, numéro de version, motif ou type de
+demande choisi dans une liste) viennent de champs cachés ou de boutons : elles sont tout de même validées ici, comme
+toute donnée reçue.
 """
 
 import re
@@ -11,6 +12,23 @@ from django import forms
 
 from core import timeutils
 from core.models import FamilyRequest
+from core.validators import OneLineField
+
+# Motifs proposés à la famille qui annule (version 0.7.0-rc3, motif obligatoire). « Maladie » seul, sans détail : rien
+# de plus n'est demandé sur la santé. Avec « Autre », la famille écrit quelques mots ; sinon, rien de ce qu'elle aurait
+# pu écrire n'est gardé.
+CANCEL_REASONS = (
+    ("maladie", "Maladie"),
+    ("empechement", "Empêchement"),
+    ("erreur", "Erreur de date ou d'horaire"),
+    ("plus_necessaire", "Rendez-vous plus nécessaire"),
+    ("autre", "Autre"),
+)
+OTHER_REASON = "autre"
+REASON_REQUIRED = "Choisissez le motif de l'annulation."
+PRECISION_REQUIRED = "Précisez le motif en quelques mots."
+# Début du motif enregistré : l'historique, l'e-mail au professeur et celui à la famille disent qui a annulé.
+FAMILY_CANCEL_PREFIX = "Annulé par la famille"
 
 
 class DayChoiceForm(forms.Form):
@@ -63,9 +81,43 @@ class MoveConfirmForm(SlotChoiceForm):
 
 
 class CancelForm(forms.Form):
-    """Confirmation d'une annulation : la version du rendez-vous affichée à l'écran."""
+    """Confirmation d'une annulation : la version du rendez-vous affichée à l'écran et le motif, obligatoire."""
 
     version = forms.IntegerField(min_value=1)
+    motif = forms.ChoiceField(
+        label="Motif de l'annulation",
+        choices=CANCEL_REASONS,
+        widget=forms.RadioSelect,
+        error_messages={"required": REASON_REQUIRED, "invalid_choice": REASON_REQUIRED},
+    )
+    precision = OneLineField(
+        label="Précisez le motif",
+        max_length=150,
+        required=False,
+        error_messages={"max_length": "Écrivez 150 caractères au plus (vous en avez écrit %(show_value)d)."},
+    )
+
+    def clean(self):
+        data = super().clean()
+        if data.get("motif") == OTHER_REASON and not data.get("precision"):
+            self.add_error("precision", PRECISION_REQUIRED)
+        return data
+
+    def reason(self):
+        """Motif enregistré : « Annulé par la famille : Maladie », ou les mots écrits avec « Autre »."""
+        motif = self.cleaned_data["motif"]
+        text = self.cleaned_data["precision"] if motif == OTHER_REASON else dict(CANCEL_REASONS)[motif]
+        return f"{FAMILY_CANCEL_PREFIX} : {text}"
+
+    def error_list(self):
+        """[(identifiant visé, message), …] pour le résumé d'erreurs de la page (sans la version), comme
+        personal/_error_summary.html : chaque message dit déjà de quel champ il s'agit."""
+        targets = {"motif": "motif-annulation", "precision": "id_precision"}
+        return [
+            (targets[name], message)
+            for name in ("motif", "precision")
+            for message in self.errors.get(name, [])
+        ]
 
 
 # Caractères de contrôle (sauf retour à la ligne) retirés des précisions : rien d'invisible n'arrive dans l'écran

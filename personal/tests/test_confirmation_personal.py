@@ -108,7 +108,7 @@ class PendingPageTests(UnconfirmedTestCase):
         page = self.client.get(reverse("personal:cancel"))
         self.assertContains(page, "<h1>Annuler ma réservation</h1>", html=True)
         response = self.client.post(
-            reverse("personal:cancel"), {"version": self.booking.version, "reference": self.booking.reference},
+            reverse("personal:cancel"), {"motif": "empechement", "version": self.booking.version, "reference": self.booking.reference},
             follow=True,
         )
         self.assertRedirects(response, reverse("personal:cancelled"))

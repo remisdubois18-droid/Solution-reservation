@@ -87,6 +87,52 @@ def answer_label(answer):
     return {YES: "Oui", NO: "Non"}.get(answer, "Non renseignée")
 
 
+# Public des créneaux « Déjà réservé » d'une journée ou d'une semaine quand leurs ouvertures n'ont pas le même motif.
+MIXED_AUDIENCE = "élèves prioritaires"
+
+
+def audience_of(slots):
+    """À qui s'adressent les créneaux « Déjà réservé » de cette liste : « élèves qui préparent un examen » (motif
+    commun de leurs ouvertures, tel que le conservatoire l'a réglé), ou « élèves prioritaires » si les motifs
+    diffèrent. Complète « accessible aux … »."""
+    reasons = {reason_text(slot.priority_reason) for slot in slots if slot.is_replaceable}
+    return reasons.pop() if len(reasons) == 1 else MIXED_AUDIENCE
+
+
+def free_count_label(count):
+    """« aucun créneau libre », « 1 créneau libre », « 3 créneaux libres » (le français met 0 au singulier)."""
+    if count == 0:
+        return "aucun créneau libre"
+    return "1 créneau libre" if count == 1 else f"{count} créneaux libres"
+
+
+def reserved_count_label(count, audience):
+    """« 1 créneau déjà réservé, accessible aux élèves qui préparent un examen » : créneaux prioritaires déjà réservés
+    avec la réponse « Non », qu'un élève prioritaire peut encore prendre. `audience` : audience_of()."""
+    if count == 1:
+        return f"1 créneau déjà réservé, accessible aux {audience}"
+    return f"{count} créneaux déjà réservés, accessibles aux {audience}"
+
+
+def day_counts_text(free, reserved, audience):
+    """Ce que propose un jour, en une phrase (lecteurs d'écran, bande des jours) : « 2 créneaux libres, 1 créneau déjà
+    réservé, accessible aux élèves qui préparent un examen ». Mêmes mots que les titres des groupes de créneaux
+    (slot_groups) : la case du jour, la liste des horaires et la phrase lue disent la même chose."""
+    text = free_count_label(free)
+    if reserved:
+        text += f", {reserved_count_label(reserved, audience)}"
+    return text
+
+
+def only_if(audience):
+    """Condition pour prendre un créneau « Déjà réservé » : « si l'élève prépare un examen »."""
+    if audience == DEFAULT_REASON:
+        return "si l'élève prépare un examen"
+    if audience == MIXED_AUDIENCE:
+        return "si l'élève est prioritaire"
+    return f"si l'élève fait partie des {audience}"
+
+
 def deadline_text(moment):
     """« mardi 10 novembre 2026 à 14:00 » (heure de Paris)."""
     return f"{timeutils.format_day(timeutils.to_local(moment).date())} à {timeutils.format_time(moment)}"
@@ -317,19 +363,30 @@ def staff_no_answer_warning(slot, now):
     )
 
 
-def form_warning(slot, now):
+def form_warning(slot, now, *, on_confirmation=False):
     """Phrase sous la question d'un créneau prioritaire (réservation, déplacement, nouveau créneau), ou "".
 
-    Créneau déjà réservé avec « Non » : seule la réponse « Oui » permet de le prendre. Créneau libre : ce que la
-    réponse « Non » implique (no_answer_warning).
+    Créneau déjà réservé avec « Non » : ce que donne chaque réponse, AVANT de valider. Avec « Oui », la place est prise
+    dès la validation ; `on_confirmation` (réservation en ligne soumise à la confirmation par e-mail) : elle n'est
+    attribuée qu'à la confirmation, si l'élève inscrit peut encore être remplacé à ce moment-là (date limite de
+    remplacement du créneau), jamais promise d'avance (core.services.booking.confirm_claim). Avec « Non », le créneau
+    ne peut pas être pris. Créneau libre : ce que la réponse « Non » implique (no_answer_warning).
     """
     if slot is None or not slot.priority:
         return ""
     if slot.is_replaceable:
-        return (
-            "Si l'élève n'est pas concerné, choisissez un autre créneau\u00a0: avec la réponse «\u00a0Non\u00a0», "
-            "ce créneau déjà réservé ne peut pas être pris."
-        )
+        if on_confirmation:
+            until = f" (jusqu'au {deadline_text(slot.replace_until)})" if slot.replace_until else ""
+            yes = (
+                "Avec «\u00a0Oui\u00a0», la place ne vous est pas encore attribuée\u00a0: elle le sera quand vous "
+                f"confirmerez depuis l'e-mail, si l'élève déjà inscrit peut encore être remplacé{until}."
+            )
+        else:
+            yes = (
+                "Avec «\u00a0Oui\u00a0», vous prenez cette place dès la validation\u00a0: la famille de l'élève déjà "
+                "inscrit est prévenue par e-mail."
+            )
+        return f"{yes} Avec «\u00a0Non\u00a0», ce créneau ne peut pas être pris\u00a0: choisissez-en un autre."
     return no_answer_warning(slot, now)
 
 
@@ -338,17 +395,35 @@ def slot_groups(slots, url_of):
 
     `url_of(slot)` donne l'adresse de chaque créneau. Renvoie {"free": [...], "replaceable": [...],
     "priority_reason": motif du premier créneau prioritaire ENCORE LIBRE ("" s'il n'y en a pas : la légende « Tous
-    les élèves peuvent le réserver » ne vaut pas pour un créneau déjà réservé), "replaceable_someone": …}.
+    les élèves peuvent le réserver » ne vaut pas pour un créneau déjà réservé), "replaceable_someone": …,
+    "free_label" / "reserved_label" : titres des deux groupes (« 2 créneaux libres », « 1 créneau déjà réservé,
+    accessible aux élèves qui préparent un examen »), "reserved_condition" : « si l'élève prépare un examen »,
+    "durations_label" : durée des créneaux (« 30 min », ou « 15 min ou 1 h » quand elle change selon l'heure),
+    "mixed_durations" : vrai dans ce second cas (chaque bouton dit alors sa durée)}.
+    Chaque élément : {"slot", "url", "audience"} (« élèves qui préparent un examen », motif de son ouverture).
     """
-    items = [{"slot": slot, "url": url_of(slot)} for slot in slots]
+    items = [{"slot": slot, "url": url_of(slot), "audience": reason_text(slot.priority_reason)} for slot in slots]
     free = [item for item in items if not item["slot"].is_replaceable]
+    replaceable = [item for item in items if item["slot"].is_replaceable]
+    audience = audience_of(slots)
+    # Durées des créneaux de la journée (version 0.7.0-rc2 : elles peuvent changer selon l'heure) : « 30 min » si elles
+    # sont toutes les mêmes, « 15 min ou 1 h » sinon ; chaque bouton dit alors la sienne (`mixed_durations`).
+    labels = {item["slot"].duration: item["slot"].short_duration_label for item in items}
+    texts = [labels[minutes] for minutes in sorted(labels)]
+    durations_label = f"{', '.join(texts[:-1])} ou {texts[-1]}" if len(texts) > 1 else "".join(texts)
     return {
+        "durations_label": durations_label,
+        "mixed_durations": len(texts) > 1,
         "free": free,
-        "replaceable": [item for item in items if item["slot"].is_replaceable],
+        "replaceable": replaceable,
         "priority_reason": next((item["slot"].priority_reason for item in free if item["slot"].priority), ""),
         "replaceable_someone": next(
             (item["slot"].priority_someone for item in items if item["slot"].is_replaceable), ""
         ),
+        # Titres des deux groupes (mêmes mots que la case du jour : day_counts_text) et condition du second.
+        "free_label": free_count_label(len(free)),
+        "reserved_label": reserved_count_label(len(replaceable), audience) if replaceable else "",
+        "reserved_condition": only_if(audience),
     }
 
 

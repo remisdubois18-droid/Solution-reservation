@@ -189,6 +189,21 @@ strong {
 .header-nav .nav-current {
   font-weight:650;
 }
+/* Cibles tactiles de l'en-tête : « Réserver » (un lien texte) a 44 px de haut, et « Espace agents » a la même taille
+   sur toutes les pages publiques (réservation, lien personnel, « À propos », « Confidentialité »…). */
+.header-nav a.nav-reserve {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+}
+.header-nav a.header-staff-link {
+  min-height:44px;
+  font-size:.875rem;
+  border-color:#8f7889;
+}
+.header-nav a.header-staff-link:hover {
+  border-color:var(--plum);
+}
 .header-user {
   max-width:165px;
   overflow:hidden;
@@ -539,7 +554,14 @@ main {
   font-weight:550;
   line-height:1.1;
 }
-.day-button:hover:not(:disabled) {
+/* Jour proposé (un lien) : bordure à plus de 3:1 sur le fond blanc ; un jour sans créneau garde ses tirets pâles. */
+a.day-button {
+  border-color:#8f7889;
+}
+/* Survol d'un jour qui n'est NI choisi NI sans créneau : fond très clair. Le jour choisi garde son fond foncé au survol
+   (il fonce encore un peu) : sinon son texte blanc passait sur un fond presque blanc, à la souris comme après un appui
+   au doigt (survol « collant » des tablettes et téléphones). */
+.day-button:hover:not(:disabled):not(.selected):not(.is-disabled) {
   border-color:var(--plum);
   background:#fbf9fb;
 }
@@ -547,6 +569,10 @@ main {
   background:var(--plum);
   border-color:var(--plum);
   color:#e5d7e1;
+}
+.day-button.selected:not(.is-disabled):hover {
+  background:var(--plum-dark);
+  border-color:var(--plum-dark);
 }
 .day-button.selected .day-number {
   color:#fff;
@@ -578,8 +604,11 @@ main {
   color:var(--muted);
   padding:0 1px 13px;
 }
-.availability-caption span:first-child {
+.availability-caption .caption-free {
   color:var(--green);
+}
+.availability-caption .caption-time {
+  margin-left:auto;
 }
 .teacher-cards {
   display:grid;
@@ -673,6 +702,15 @@ main {
 .slot-button .slot-end {
   font-size:.75rem;
   opacity:1;
+}
+/* Jour à plusieurs durées : chaque bouton écrit la sienne (« – 09:45 · 15 min »). Cette fin ne se coupe jamais au
+   milieu : si la place manque, elle passe entière sous l'heure de début. */
+.slot-grid-mixed .slot-button {
+  flex-wrap:wrap;
+  row-gap:2px;
+}
+.slot-grid-mixed .slot-end {
+  white-space:nowrap;
 }
 .select-help {
   background:#f1f3ed;
@@ -1824,6 +1862,36 @@ a[href^="tel:"] {
     padding:20px;
   }
 }
+/* Tablette de 10,9 pouces en portrait (820 px), fenêtre étroite : l'en-tête des agents tient sur une ligne sans le nom
+   de l'agent, qui reste dans le menu « Mon compte ». Sans cela, la page défilait de côté de 801 à 870 px (jusqu'à
+   940 px avec un nom long) et « Se déconnecter » sortait de l'écran.
+   Les rubriques de l'espace agents passent en bande au-dessus du contenu, comme en 800 px : le contenu garde toute la
+   largeur, et la barre de l'agenda tient sur deux lignes de commandes (quatre lignes avant, de 801 à 870 px, et la
+   grille descendait d'une centaine de pixels). */
+@media(max-width:1000px) {
+  .header-user {
+    display:none;
+  }
+  .management-layout {
+    display:block;
+  }
+  .side-nav {
+    display:flex;
+    overflow:auto;
+    gap:4px;
+    margin:0 0 24px;
+    padding:0 0 5px;
+    scrollbar-width:thin;
+  }
+  .side-nav button,
+.side-nav a {
+    padding:10px 12px;
+    flex-shrink:0;
+  }
+  .nav-note {
+    display:none;
+  }
+}
 @media(max-width:800px) {
   .site-header {
     min-height:76px;
@@ -2002,7 +2070,7 @@ a[href^="tel:"] {
     padding:8px 10px;
     min-height:34px;
   }
-  .header-nav .nav-reserve {
+  .header-nav a.nav-reserve {
     display:none;
   }
   .page {
@@ -2358,7 +2426,7 @@ a[href^="tel:"] {
     border-right-color:var(--plum);
   }
 }
-/* Évolution 0.2.0 — parcours guidé et agenda hebdomadaire. */
+/* Parcours guidé et agenda hebdomadaire. */
 .teacher-choice-grid {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
@@ -2760,11 +2828,7 @@ a[href^="tel:"] {
     padding:15px;
     gap:10px;
   }
-  .agenda-scroll,.agenda-view-switch {
-    display:none;
-  }
   .agenda-day-list {
-    display:block;
     padding:4px 15px;
   }
   .agenda-options .field {
@@ -2804,6 +2868,16 @@ a[href^="tel:"] {
   }
   .steps {
     row-gap:10px;
+  }
+}
+/* Téléphone : la semaine est toujours présentée en liste (sept colonnes ne tiennent pas). Une tablette en portrait
+   (800 px) garde le choix Semaine / Liste. */
+@media(max-width:640px) {
+  .agenda-scroll,.agenda-view-switch {
+    display:none;
+  }
+  .agenda-day-list {
+    display:block;
   }
 }
 @media(max-width:480px) {
@@ -2849,7 +2923,7 @@ a[href^="tel:"] {
     scroll-behavior:auto;
   }
 }
-/* 0.2.1 — keep the edit actions reachable on short and mobile screens. */
+/* Fenêtre de modification d'un rendez-vous : ses boutons restent atteignables sur un écran bas ou un téléphone. */
 #app-dialog[open][data-type="booking-edit"] {
   display:flex;
   flex-direction:column;
@@ -2920,6 +2994,20 @@ a[href^="tel:"] {
 }
 .prose h2 {
   margin-top:1.5rem;
+}
+/* Coordonnées du conservatoire (pages des familles, pages d'information, page d'erreur) : un lien de 44 px de haut
+   par moyen de contact, facile à toucher. */
+.contact-block {
+  margin:.75rem 0;
+}
+.contact-lead,
+.contact-lines {
+  margin:0;
+}
+.contact-lines a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
 }
 /* Page « Composants tiers » : tableaux des licences. */
 .third-party-section {
@@ -3379,13 +3467,67 @@ li a:not(.button):not(.text-button):not(.slot-button) {
 .day-button.selected .day-replaceable {
   color:inherit;
 }
-/* Légende de l'étoile : un simple paragraphe, l'étoile dans le texte, sur la première ligne (et non centrée à côté
+/* Second chiffre sous un jour (bande des familles) : une étoile suivie du nombre de créneaux prioritaires « Déjà
+   réservé », sur sa propre ligne, à part du nombre de créneaux libres. Sur le jour choisi, couleur du texte du bouton. */
+.day-reserved {
+  display:inline-flex;
+  align-items:center;
+  gap:1px;
+  color:var(--amber);
+  font-size:.75rem;
+  font-weight:600;
+  line-height:1.2;
+  white-space:nowrap;
+}
+.day-reserved svg {
+  width:12px;
+  height:12px;
+}
+.day-button.selected .day-reserved {
+  color:inherit;
+}
+/* Jour proposé sans créneau libre (seulement des créneaux « Déjà réservé ») : son « – » est gris, comme celui des
+   jours sans créneau, et non vert comme un nombre de créneaux libres. */
+.day-button:not(.selected) .day-count:not(:has(.count-number)) {
+  color:var(--muted);
+}
+/* Légende des chiffres : un simple paragraphe, l'étoile dans le texte, sur la première ligne (et non centrée à côté
    d'un texte de plusieurs lignes sur téléphone). */
 .day-legend {
   margin:8px 0 0;
 }
-.day-legend .day-replaceable {
+.day-legend .day-replaceable,
+.day-legend .day-reserved {
   vertical-align:-2px;
+}
+/* Créneaux d'un jour en deux groupes : « 2 créneaux libres », puis « 1 créneau déjà réservé, accessible aux … ». */
+.slot-group-title {
+  margin:0 0 8px;
+  font-size:.9375rem;
+}
+.slot-group-empty {
+  margin:0 0 4px;
+}
+.slot-group-empty p {
+  margin:0;
+}
+.replaceable-slots h4 .day-reserved {
+  vertical-align:-1px;
+}
+.week-full-notice {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+  margin:0 0 16px;
+}
+.week-full-notice p {
+  margin:0;
+}
+/* Plus aucune semaine libre à proposer : les coordonnées du conservatoire, sur leur propre ligne. */
+.week-full-notice .contact-block {
+  flex-basis:100%;
+  margin:0;
 }
 /* Rappels de l'espace agents : cloche de l'en-tête, liste du jour et fenêtre de rappel en bas à droite, comme dans
    Outlook. La fenêtre ne recouvre pas la page entière et ne prend pas le focus. */
@@ -3451,7 +3593,8 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   z-index:60;
   width:22rem;
   max-width:calc(100vw - 24px);
-  max-height:70vh;
+  /* Assez court pour ne jamais atteindre la pastille de la fenêtre repliée, en bas de l'écran. */
+  max-height:min(70vh, calc(100vh - 220px));
   overflow:auto;
   padding:8px 0;
   background:var(--white);
@@ -3510,6 +3653,9 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   border-top:1px solid var(--line);
 }
 .reminder-panel-link {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
   text-decoration:underline;
 }
 .reminder-panel-hint {
@@ -3518,6 +3664,8 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   color:var(--muted);
   font-size:.8125rem;
 }
+/* Fenêtre de rappel : hauteur bornée (moins de la moitié de l'écran ; la liste défile dedans), pour ne pas couvrir
+   la barre de l'agenda ni la grille d'une tablette ; « Réduire » la replie en une pastille (classe is-folded). */
 .reminder-window {
   position:fixed;
   right:16px;
@@ -3525,8 +3673,9 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   z-index:70;
   width:24rem;
   max-width:calc(100vw - 32px);
-  max-height:calc(100vh - 32px);
+  max-height:min(28rem, 45vh);
   overflow:auto;
+  overscroll-behavior:contain;
   background:var(--white);
   border:1px solid #cfc6cd;
   border-radius:12px;
@@ -3554,22 +3703,63 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   font-size:1rem;
   line-height:1.3;
 }
-.reminder-window-close {
-  min-width:40px;
-  min-height:40px;
+.reminder-window-close,
+.reminder-window-fold {
+  min-width:44px;
+  min-height:44px;
   border:1px solid transparent;
   border-radius:7px;
   background:transparent;
   color:#fff;
   font-size:1.375rem;
   line-height:1;
+  cursor:pointer;
 }
-.reminder-window-close:hover {
+.reminder-window-fold {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:0 10px;
+  border-color:#ffffff99;
+  font:inherit;
+  font-size:.875rem;
+  font-weight:600;
+}
+/* Flèche : vers le bas pour replier, vers le haut pour déplier. */
+.reminder-window-fold::after {
+  content:"";
+  width:7px;
+  height:7px;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:translateY(-2px) rotate(45deg);
+}
+.reminder-window.is-folded .reminder-window-fold::after {
+  transform:translateY(2px) rotate(-135deg);
+}
+.reminder-window-close:hover,
+.reminder-window-fold:hover {
   border-color:#fff;
 }
-.reminder-window-close:focus-visible {
+.reminder-window-close:focus-visible,
+.reminder-window-fold:focus-visible {
   outline:3px solid #fff;
   outline-offset:-3px;
+}
+/* Repliée : une pastille en bas à droite, avec le nombre de rappels, « Afficher » et la croix. */
+.reminder-window.is-folded {
+  width:auto;
+  overflow:hidden;
+}
+.reminder-window.is-folded .reminder-window-error {
+  display:none;
+}
+.reminder-window-list[hidden] {
+  display:none;
+}
+.reminder-window .button,
+.reminder-panel .button {
+  min-height:44px;
 }
 .reminder-window-list {
   margin:0;
@@ -3670,7 +3860,9 @@ kbd {
   font:inherit;
   font-size:.875em;
 }
-@media(max-width:520px) {
+/* Cloche sans son mot sous 700 px (lu par les lecteurs d'écran) : avec lui, l'en-tête de l'espace agents débordait
+   de 18 px à 640 px (téléphone en paysage, petite tablette). */
+@media(max-width:700px) {
   .reminder-bell-label {
     position:absolute;
     width:1px;
@@ -3688,7 +3880,7 @@ kbd {
     bottom:0;
     width:auto;
     max-width:none;
-    max-height:60vh;
+    max-height:50vh;
     border-radius:12px 12px 0 0;
     border-bottom:0;
   }

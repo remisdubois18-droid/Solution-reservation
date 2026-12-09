@@ -5,11 +5,14 @@ sont la seule source de vérité sur « qui voit quoi » et « qui modifie quoi 
 
 - Administrateur : tout.
 - Gestionnaire : voit et gère les professeurs de son périmètre.
-- Lecteur : voit les professeurs de son périmètre, ne modifie rien.
+- Lecteur : voit les professeurs de son périmètre, ne modifie rien. Seule exception (version 0.7.0-rc3) : comme
+  tout agent qui consulte un agenda, il peut y enregistrer un rendez-vous sur un créneau libre
+  (staff.actions.booking_create) ; le déplacer, le modifier ou l'annuler reste à qui gère l'agenda.
 - Professeur : gère son agenda et ceux qu'on lui a confiés en plus
   (habilitation supplémentaire). Il voit tous les agendas si « Tous les
   professeurs » est coché (réglage par défaut) ; sinon seulement le sien,
-  ceux qu'il gère en plus et ceux de son périmètre (consultation seule).
+  ceux qu'il gère en plus et ceux de son périmètre (consultation seule, plus la saisie d'un rendez-vous sur un
+  créneau libre depuis la version 0.7.0-rc3).
 - Coordonnées (e-mail, téléphone) : habilitation distincte —
   aucune / celles des rendez-vous qu'il gère / toutes celles qu'il voit.
 """

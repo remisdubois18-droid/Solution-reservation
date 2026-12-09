@@ -449,7 +449,7 @@ class DomainsInUseTests(TestCase):
         login(self.client, make_user(Role.ADMIN, contacts="all"))
 
     def test_reglage_vide_domaines_et_nombres(self):
-        html = self.client.get(url("settings")).content.decode()
+        html = self.client.get(url("data_settings", subject="informations")).content.decode()
         self.assertIn("<strong>montlucon.fr</strong>&nbsp;: 2", html)
         self.assertIn("<strong>gmail.com</strong>&nbsp;: 1", html)
         self.assertLess(html.index("montlucon.fr</strong>"), html.index("gmail.com</strong>"))
@@ -457,18 +457,18 @@ class DomainsInUseTests(TestCase):
 
     def test_reglage_rempli_la_page_liste_les_adresses_refusees(self):
         set_domains("montlucon.fr")
-        html = self.client.get(url("settings")).content.decode()
+        html = self.client.get(url("data_settings", subject="informations")).content.decode()
         self.assertNotIn("<strong>montlucon.fr</strong>&nbsp;: 2", html)
         self.assertIn("hors des domaines autorisés", html)
 
     def test_domaines_separes_par_des_virgules_acceptes(self):
-        page = self.client.get(url("settings"))
+        page = self.client.get(url("data_settings", subject="informations"))
         data = {key: value for key, value in page.context["form"].initial.items() if value is not None}
         data.update(notification_domains="montlucon.fr, agglo-montluçon.fr ;@Montlucon.FR")
-        response = self.client.post(url("settings"), data)
+        response = self.client.post(url("data_settings", subject="informations"), data)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(SiteSettings.load().notification_domain_list(), ["montlucon.fr", "agglo-montluçon.fr"])
         data.update(notification_domains="https://montlucon.fr")
-        response = self.client.post(url("settings"), data)
+        response = self.client.post(url("data_settings", subject="informations"), data)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "sans adresse ni")

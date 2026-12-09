@@ -193,7 +193,7 @@ class PartageTests(SavedTestCase):
         response = restricted.get(url("saved_open", report.pk))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.rows_of(response), {})
-        self.assertContains(response, "ne font pas partie de votre périmètre")
+        self.assertContains(response, "ne font pas partie de vos agendas")
         self.assertNotContains(response, "Alice Martin")
         # Pas de bouton d'export vers une adresse qui élargirait le résultat.
         self.assertEqual(restricted.get(url("saved_csv", report.pk)).content.decode("utf-8-sig").count("Alice"), 0)

@@ -1,8 +1,9 @@
-"""Liste de départ des instruments (migration core 0018, core/instruments.py) et son retour arrière.
+"""Liste de départ des instruments (migrations core 0018 et 0029, core/instruments.py) et son retour arrière.
 
 Demande du conservatoire : seize instruments, ces libellés exacts et dans cet ordre, ajoutés à la fin de la liste en
 sautant ceux qui existent déjà (sans tenir compte des majuscules ni des accents), sans toucher aux instruments déjà
-présents. Retour arrière : seuls ceux qu'elle a ajoutés, inchangés, et qu'aucun rendez-vous n'utilise sont retirés.
+présents (0018). Puis « Violoncelle » entre « Alto » et « Contrebasse », et « Autre » tout en bas (0029). Retour
+arrière : seuls ceux qu'elles ont ajoutés, inchangés, et qu'aucun rendez-vous n'utilise sont retirés.
 """
 
 import importlib
@@ -16,10 +17,13 @@ from core.models import Instrument
 from core.tests.factories import make_booking, make_teacher, next_weekday
 
 MIGRATION = importlib.import_module("core.migrations.0018_instruments_liste_de_depart")
+MIGRATION_0029 = importlib.import_module("core.migrations.0029_instruments_violoncelle_et_autre")
 BEFORE_DATA = [("core", "0017_instruments_retires_et_liste_de_depart")]
 BEFORE_COLUMNS = [("core", "0016_noms_des_comptes_supprimes")]
+BEFORE_0029 = [("core", "0028_hauteur_fixe_et_reservation_ouverte")]
 
-EXPECTED = [
+# Les seize de la migration 0018.
+EXPECTED_0018 = [
     "Flûte traversière",
     "Hautbois",
     "Basson",
@@ -38,12 +42,21 @@ EXPECTED = [
     "Chant",
 ]
 
+# La liste complète : « Violoncelle » après « Alto », « Autre » (au singulier) tout en bas (migration 0029).
+EXPECTED = [*EXPECTED_0018[:11], "Violoncelle", *EXPECTED_0018[11:], "Autre"]
+
 
 class DefaultListTests(TestCase):
     def test_libelles_exacts_dans_l_ordre_demande(self):
         self.assertEqual(list(instruments.DEFAULT_INSTRUMENTS), EXPECTED)
-        # La migration garde sa propre copie (elle ne doit pas changer si le code change) : les deux sont égales.
-        self.assertEqual(list(MIGRATION.DEFAULT_INSTRUMENTS), EXPECTED)
+        self.assertEqual(EXPECTED[10:13], ["Alto", "Violoncelle", "Contrebasse"])
+        self.assertEqual(EXPECTED[-1], "Autre")
+        # Les migrations gardent leur propre copie (elles ne doivent pas changer si le code change) : la 0018 puis la
+        # 0029 donnent la liste du code.
+        self.assertEqual(list(MIGRATION.DEFAULT_INSTRUMENTS), EXPECTED_0018)
+        self.assertEqual(
+            (MIGRATION_0029.AFTER_CELLO, MIGRATION_0029.CELLO, MIGRATION_0029.OTHER), ("Alto", "Violoncelle", "Autre")
+        )
 
     def test_la_base_de_test_part_d_une_liste_vide(self):
         # resco/test_runner.py vide la liste après les migrations : chaque test part du même état.
@@ -70,7 +83,7 @@ class DefaultListTests(TestCase):
         self.assertFalse(instruments.has_label(Instrument.objects.all(), "Flûtiste"))
         self.assertFalse(instruments.has_label(Instrument.objects.all(), ""))
 
-    def test_liste_vide_les_seize_instruments_dans_l_ordre(self):
+    def test_liste_vide_les_dix_huit_instruments_dans_l_ordre(self):
         added = instruments.add_default_instruments(Instrument)
         self.assertEqual(added, EXPECTED)
         rows = list(Instrument.objects.values_list("name", "position", "active", "retired", "from_default_list"))
@@ -97,7 +110,7 @@ class DefaultListTests(TestCase):
     def test_deuxieme_passage_sans_effet(self):
         instruments.add_default_instruments(Instrument)
         self.assertEqual(instruments.add_default_instruments(Instrument), [])
-        self.assertEqual(Instrument.objects.count(), 16)
+        self.assertEqual(Instrument.objects.count(), 18)
 
     def test_le_formulaire_des_familles_propose_la_liste_dans_l_ordre(self):
         from public.forms import BookingForm
@@ -161,3 +174,69 @@ class DefaultListMigrationTests(TransactionTestCase):
         names = self.rows()
         self.assertEqual(len(names), len({name.casefold() for name in names}))
         self.assertIn("Chant", names)  # « Chant lyrique » est un autre libellé : « Chant » est de nouveau ajouté
+
+
+class CelloAndOtherMigrationTests(TransactionTestCase):
+    """Migration 0029 : « Violoncelle » après « Alto », « Autre » à la fin ; aller et retour sur une vraie base."""
+
+    def setUp(self):
+        self.executor = MigrationExecutor(connection)
+        self.addCleanup(self.migrate, None)
+        self.migrate(BEFORE_0029)
+        Instrument.objects.all().delete()
+
+    def migrate(self, targets):
+        self.executor.loader.build_graph()
+        self.executor.migrate(targets or self.executor.loader.graph.leaf_nodes())
+        self.executor.loader.build_graph()
+
+    def rows(self):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT name FROM core_instrument ORDER BY position, name")
+            return [row[0] for row in cursor.fetchall()]
+
+    def add(self, *names, **extra):
+        for position, name in enumerate(names, start=1):
+            Instrument.objects.create(name=name, position=position, **extra)
+
+    def test_violoncelle_apres_alto_et_autre_a_la_fin_puis_retour(self):
+        # Liste de l'administrateur : l'ordre de départ, un instrument ajouté (Guitare), Piano désactivé.
+        self.add(*EXPECTED_0018[:12], "Guitare", *EXPECTED_0018[12:])
+        Instrument.objects.filter(name="Piano").update(active=False)
+        self.migrate(None)
+        self.assertEqual(
+            self.rows(), [*EXPECTED_0018[:11], "Violoncelle", "Contrebasse", "Guitare", *EXPECTED_0018[12:], "Autre"]
+        )
+        cello = Instrument.objects.get(name="Violoncelle")
+        other = Instrument.objects.get(name="Autre")
+        self.assertTrue(cello.active and other.active and cello.from_default_list and other.from_default_list)
+        self.assertFalse(Instrument.objects.get(name="Piano").active)  # intact
+
+        # Retour : les deux ajouts, inutilisés, disparaissent ; l'ordre des autres ne change pas.
+        self.migrate(BEFORE_0029)
+        self.assertEqual(self.rows(), [*EXPECTED_0018[:12], "Guitare", *EXPECTED_0018[12:]])
+
+        # Nouvelle mise à jour : pas de doublon.
+        self.migrate(None)
+        self.assertEqual(self.rows().count("Violoncelle"), 1)
+        self.assertEqual(self.rows().count("Autre"), 1)
+
+    def test_deja_presents_sous_une_autre_ecriture_pas_de_doublon(self):
+        self.add("Violon", "Alto", "VIOLONCELLE", "Autres")
+        self.migrate(None)
+        self.assertEqual(self.rows(), ["Violon", "Alto", "VIOLONCELLE", "Autres"])
+
+    def test_sans_alto_violoncelle_a_la_fin_avant_autre(self):
+        self.add("Violon", "Alto (retiré)", "Piano")
+        Instrument.objects.create(name="Alto", position=9, active=False, retired=True)  # ancien libellé, caché
+        self.migrate(None)
+        self.assertEqual(self.rows(), ["Violon", "Alto (retiré)", "Piano", "Alto", "Violoncelle", "Autre"])
+
+    def test_retour_garde_un_ajout_utilise_ou_renomme(self):
+        teacher = make_teacher()
+        self.add("Violon", "Alto", "Contrebasse")
+        self.migrate(None)
+        make_booking(teacher, next_weekday(1), instrument="violoncelle")  # utilisé, autre écriture
+        Instrument.objects.filter(name="Autre").update(name="Autre instrument")  # renommé par l'administrateur
+        self.migrate(BEFORE_0029)
+        self.assertEqual(self.rows(), ["Violon", "Alto", "Violoncelle", "Contrebasse", "Autre instrument"])

@@ -1,17 +1,4 @@
-{% if outlook_only %}Bonjour {{ teacher.display_name }},
-
-Ce message sert seulement à tenir votre agenda Outlook à jour. Vous avez vous-même {% if event == "cancelled" %}annulé ce rendez-vous{% elif event == "moved_out" %}déplacé ce rendez-vous vers un autre professeur ({{ booking.teacher.display_name }}){% elif event == "moved" and previous_day_label == day_label and previous_start_label == start_label %}changé la durée de ce rendez-vous{% elif event == "moved" %}déplacé ce rendez-vous{% elif event == "moved_in" %}placé ce rendez-vous dans votre agenda{% else %}ajouté ce rendez-vous{% endif %} dans l'espace agents.
-
-{% if event == "moved_out" %}Date : {{ previous_day_label|capfirst_fr }}
-Horaire : {{ previous_start_label }} – {{ previous_end_label }}{% else %}Date : {{ day_label|capfirst_fr }}
-Horaire : {{ start_label }} – {{ end_label }}{% endif %}
-Instrument : {{ booking.instrument }}
-
-{% if calendar_invitation == "CANCEL" %}L'annulation jointe retire ce rendez-vous de votre agenda Outlook : ouvrez-la et choisissez « Supprimer du calendrier ».{% else %}L'invitation jointe place ce rendez-vous dans votre agenda Outlook, ou met à jour son horaire : ouvrez-la et choisissez « Accepter », puis « Ne pas envoyer de réponse ».{% endif %}
-
-Vous recevez ce message car les invitations pour Outlook sont activées sur ce site.
-
-{% include "emails/_footer.txt" %}{% else %}Bonjour {{ teacher.display_name }},
+Bonjour {{ teacher.display_name }},
 
 {% if event == "created" %}Un nouveau rendez-vous a été réservé.{% elif event == "moved" and unchanged %}Un rendez-vous de votre agenda a été déplacé, puis remis à son horaire : rien ne change pour vous. Si vous avez reçu un message qui annonçait un autre horaire ou son retrait de votre agenda, ne le prenez pas en compte.{% elif event == "moved" %}{% if previous_day_label == day_label and previous_start_label == start_label %}La durée d'un rendez-vous a changé.{% else %}Un rendez-vous a été déplacé.{% endif %}{% if previous_day_label %}
 Ancien horaire, annulé : {{ previous_day_label|capfirst_fr }}, {{ previous_start_label }} – {{ previous_end_label }}.{% endif %}
@@ -19,18 +6,15 @@ Nouvel horaire :{% elif event == "moved_in" %}Un rendez-vous a été déplacé d
 
 Élève : {{ booking.student_first_name }} {{ booking.student_last_name }}
 {% if event == "moved_out" %}Date : {{ previous_day_label|capfirst_fr }}
-Horaire : {{ previous_start_label }} – {{ previous_end_label }} ({{ booking.duration }} min){% else %}Date : {{ day_label|capfirst_fr }}
+Horaire : {{ previous_start_label }} – {{ previous_end_label }} ({{ previous_minutes|default:booking.duration }} min){% else %}Date : {{ day_label|capfirst_fr }}
 Horaire : {{ start_label }} – {{ end_label }} ({{ booking.duration }} min){% endif %}
 Instrument : {{ booking.instrument }}
-Référence : {{ booking.reference }}{% if priority %}
+Référence : {{ booking.reference }}{% if event == "cancelled" and not replaced and booking.cancellation_reason %}
+Motif de l'annulation : {{ booking.cancellation_reason }}{% endif %}{% if priority %}
 Créneau prioritaire ({{ priority.reason }}) : {{ priority.question }} {{ priority.answer_label }}.{% if priority.replaceable %} Un élève prioritaire peut prendre cette place jusqu'au {{ priority.deadline_label }}.{% endif %}{% endif %}
 
 Agenda : {{ site_url }}{% url 'staff:agenda' %}
-{% if calendar_invitation == "REQUEST" %}
-Pour votre agenda Outlook : une invitation est jointe à ce message. Elle place ce rendez-vous dans votre agenda, ou met à jour son horaire.
-{% elif calendar_invitation == "CANCEL" %}
-Pour votre agenda Outlook : une annulation est jointe à ce message. Elle retire ce rendez-vous de votre agenda (bouton « Supprimer du calendrier »).
-{% endif %}
-Vous recevez ce message car vous avez demandé à être prévenu à chaque événement. Ce réglage se modifie dans l'espace agents.
 
-{% include "emails/_footer.txt" %}{% endif %}
+Vous recevez ce message car vous avez demandé à être prévenu à chaque événement. Ce réglage se modifie dans l'espace agents, page « Mes notifications ».
+
+{% include "emails/_footer.txt" %}

@@ -52,7 +52,7 @@ class ClaimPagesTests(PriorityPersonalBase):
                       page)
         self.assertNotIn("son créneau sera libéré", page)
         response = self.client.post(
-            reverse("personal:cancel"), {"version": self.claim.version, "reference": self.claim.reference},
+            reverse("personal:cancel"), {"motif": "empechement", "version": self.claim.version, "reference": self.claim.reference},
             follow=True,
         )
         page = self.text(response).replace(NBSP, " ")

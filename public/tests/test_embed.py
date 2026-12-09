@@ -79,6 +79,20 @@ class EmbedHeadersTests(PublicTestCase):
                 self.assertIn("frame-ancestors 'none'", response["Content-Security-Policy"])
                 self.assertEqual(response["X-Frame-Options"], "DENY")
 
+    def test_chargement_par_un_autre_site(self):
+        """Cross-Origin-Resource-Policy : les pages autonomes refusent d'être chargées par un autre site ; les pages
+        intégrables l'acceptent (elles s'affichent dans le cadre du site du conservatoire)."""
+        for url in ("/", f"/professeur/{self.teacher.pk}/", "/a-propos"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response["Cross-Origin-Resource-Policy"], "same-origin")
+                self.assertEqual(response["Cross-Origin-Embedder-Policy"], "require-corp")
+        for url in ("/integre/", f"/integre/professeur/{self.teacher.pk}/"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response["Cross-Origin-Resource-Policy"], "cross-origin")
+                self.assertEqual(response["Cross-Origin-Embedder-Policy"], "require-corp")
+
     def test_politique_de_securite_du_contenu_stricte(self):
         csp = self.client.get(self.booking_url(self.slot()))["Content-Security-Policy"]
         for directive in ("default-src 'self'", "script-src 'self'", "style-src 'self'", "form-action 'self'",

@@ -335,7 +335,7 @@ class ActivationPasswordTests(ActivationTestCase):
         self.assertEqual(self.events("account_locked").get().detail, {"minutes": 35, "failures": 3, "source": "ldap"})
         self.authenticate.return_value = ACCEPTED
         response = self.activate()
-        self.assertContains(response, "L&#x27;accès par l&#x27;annuaire est suspendu")
+        self.assertContains(response, "Votre connexion par l&#x27;annuaire est bloquée")
         self.assertEqual(self.authenticate.call_count, 3)
         self.assertNotIn("pre_mfa_user_id", self.client.session)
 

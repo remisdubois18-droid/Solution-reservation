@@ -410,9 +410,10 @@ class MoveForm(ErrorSummaryMixin, VersionedForm):
 class CancelForm(ErrorSummaryMixin, VersionedForm):
     motif = OneLineField(
         label="Motif de l'annulation",
-        required=False,
         max_length=300,
-        help_text="Facultatif. Le motif figure dans l'historique et dans l'e-mail envoyé à la famille.",
+        help_text="Quelques mots suffisent. Le motif figure dans l'historique et dans l'e-mail envoyé à la famille "
+        "et au professeur.",
+        error_messages={"required": "Indiquez le motif de l'annulation."},
     )
     prevenir = forms.BooleanField(label="Prévenir la famille par e-mail", required=False, initial=True)
 
@@ -544,7 +545,7 @@ class BulkSearchForm(ErrorSummaryMixin, forms.Form):
     def __init__(self, *args, teachers, with_contacts, **kwargs):
         super().__init__(*args, **kwargs)
         # Seuls les professeurs que l'agent GÈRE sont proposés (et acceptés).
-        self.fields["prof"].choices = _teacher_choices(teachers, "Tous les professeurs de votre périmètre")
+        self.fields["prof"].choices = _teacher_choices(teachers, "Tous les professeurs de vos agendas")
         self.fields["prof"].error_messages["invalid_choice"] = "Ce professeur n'est pas disponible."
         self.with_contacts = with_contacts
         if not with_contacts:
@@ -1273,7 +1274,16 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
         label="Hauteur des heures dans la grille",
         choices=AgendaDisplay.Scale.choices,
         widget=forms.RadioSelect,
-        help_text="Plus grande\u00a0: plus de place pour lire les rendez-vous courts.",
+        # « Normale, sans agrandissement » (choix du propriétaire du 1er décembre 2026) : la même hauteur toutes les
+        # semaines (staff.affichage.AgendaLook.week_scale). L'aide dit quoi choisir, avec les libellés exacts des choix
+        # (deux commencent par « Normale »).
+        help_text=(
+            "«\u00a0Normale, agrandie les semaines de créneaux courts\u00a0» passe d'elle-même à "
+            "«\u00a0Très grande\u00a0» les semaines qui ont des rendez-vous ou des créneaux de moins "
+            "de 25\u00a0minutes. Pour garder la même hauteur toutes les semaines, choisissez "
+            "«\u00a0Normale, sans agrandissement\u00a0». Pour plus de place dans chaque case, choisissez "
+            "«\u00a0Grande\u00a0» ou «\u00a0Très grande\u00a0»."
+        ),
         error_messages={"required": "Choisissez une hauteur.", "invalid_choice": "Choix inconnu."},
     )
     show_cancelled = forms.BooleanField(label="Afficher les annulations à l'ouverture de l'agenda", required=False)

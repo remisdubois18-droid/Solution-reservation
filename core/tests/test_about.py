@@ -5,6 +5,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 
 from core import third_party
 from core.models import SiteSettings
@@ -31,21 +32,21 @@ class AboutPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response, response.content.decode()
 
-    def test_version_lue_dans_le_fichier_version(self):
+    def test_version_lue_dans_le_fichier_version_et_absente_de_la_page_publique(self):
+        """La version n'est plus sur la page publique : elle est dans le pied de page de l'espace agents."""
         version = (REPO / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(settings.RESCO_VERSION, version)
         _, html = self.get()
-        self.assertIn(f"version&nbsp;{version}", html)
         self.assertIn("Rendevo", html)
+        self.assertNotIn(version, html)
+        self.assertNotIn("version&nbsp;", html)
 
     @override_settings(RESCO_AUTHOR_NAME="", RESCO_LICENSEE_NAME="")
     def test_mention_de_titularite_sans_nom_reste_correcte(self):
         _, html = self.get()
-        self.assertIn(
-            '<span class="text-nowrap">Rendevo</span> est la propriété de son auteur&nbsp;; la collectivité qui '
-            "exploite ce service dispose d'un droit d'utilisation gratuit.",
-            html,
-        )
+        self.assertIn('<span class="text-nowrap">Rendevo</span> est la propriété de son auteur.</p>', html)
+        # Collectivité bénéficiaire non renseignée (Convention pas encore signée) : aucun droit annoncé.
+        self.assertNotIn("utilisation gratuit", html)
         # Aucun nom inventé ni champ à remplir laissé visible.
         self.assertNotIn("[NOM", html)
         self.assertNotIn("None", html)
@@ -55,22 +56,38 @@ class AboutPageTests(TestCase):
         _, html = self.get()
         self.assertIn(
             "propriété de son auteur, Camille &lt;Exemple&gt;&nbsp;; la collectivité qui exploite ce service, "
-            "Ville d&#x27;Exemple, dispose d'un droit",
+            "Ville d&#x27;Exemple, dispose d'un droit d'utilisation gratuit.</p>",
             html,
         )
         self.assertNotIn("<Exemple>", html)
 
-    def test_contact_du_conservatoire_si_parametre(self):
+    @override_settings(RESCO_AUTHOR_NAME="Camille Exemple", RESCO_LICENSEE_NAME="")
+    def test_droit_gratuit_annonce_seulement_avec_la_collectivite(self):
         _, html = self.get()
-        self.assertIn("contactez le conservatoire.", html)
+        self.assertIn("est la propriété de son auteur, Camille Exemple.</p>", html)
+        self.assertNotIn("utilisation gratuit", html)
+
+    @override_settings(RESCO_AUTHOR_NAME="", RESCO_LICENSEE_NAME="Ville d'Exemple")
+    def test_collectivite_nommee_sans_nom_d_auteur(self):
+        _, html = self.get()
+        self.assertIn(
+            "propriété de son auteur&nbsp;; la collectivité qui exploite ce service, Ville d&#x27;Exemple, dispose "
+            "d'un droit d'utilisation gratuit.</p>",
+            html,
+        )
+
+    def test_contact_du_conservatoire_par_le_composant_commun(self):
+        _, html = self.get()
+        self.assertIn("Pour toute question sur ce service, adressez-vous directement au conservatoire.", html)
+        self.assertNotIn("mailto:", html)
         site = SiteSettings.load()
         site.contact_email = "conservatoire@exemple.invalid"
         site.contact_phone = "04 70 00 00 00"
         site.save()
         _, html = self.get()
-        self.assertIn(
-            "conservatoire par courriel à conservatoire@exemple.invalid ou par téléphone au 04 70 00 00 00.", html
-        )
+        self.assertIn("Pour toute question sur ce service, contactez le conservatoire&nbsp;:", html)
+        self.assertIn('<a href="mailto:conservatoire@exemple.invalid">conservatoire@exemple.invalid</a>', html)
+        self.assertIn('<a href="tel:0470000000">04 70 00 00 00</a>', html)
 
     def test_lien_vers_les_composants_tiers(self):
         _, html = self.get()
@@ -96,13 +113,64 @@ class AboutPageTests(TestCase):
             self.assertIn('<html lang="fr">', html)
 
 
+class VersionDansLEspaceAgentsTests(TestCase):
+    """Le numéro de version est déplacé de la page publique « À propos » vers le pied de page de l'espace agents.
+
+    La licence (LICENSE, article 7.1 f) protège les mentions de version « qui figurent dans l'interface » : la mention
+    reste dans l'interface, vue de tout agent connecté (lecteur compris), et disparaît de ce que voit le public.
+    """
+
+    def setUp(self):
+        from core.tests.factories import make_teacher
+
+        self.version = settings.RESCO_VERSION
+        self.teacher = make_teacher("Élodie N'Guessan")
+
+    def test_pied_de_page_de_l_espace_agents_pour_chaque_role(self):
+        from administration.tests.admin_helpers import login
+        from core.models import StaffUser
+        from core.tests.factories import make_user
+
+        for role in StaffUser.Role.values:
+            with self.subTest(role=role):
+                teacher = self.teacher if role == StaffUser.Role.PROFESSOR else None
+                client = login(self.client_class(), make_user(role, teacher=teacher))
+                response = client.get(reverse("staff:agenda"))
+                self.assertEqual(response.status_code, 200)
+                html = response.content.decode()
+                self.assertIn(f'<span class="footer-version">Rendevo, version&nbsp;{self.version}</span>', html)
+
+    def test_aucune_page_publique_ni_point_de_supervision_ne_donne_la_version(self):
+        version = re.escape(self.version)
+        for url in (
+            "/",
+            f"/professeur/{self.teacher.pk}/",
+            "/integre/",
+            "/a-propos",
+            "/a-propos/composants-tiers",
+            "/confidentialite",
+            "/accessibilite",
+            "/page-inexistante",
+            "/rendez-vous/" + "x" * 43 + "/",
+            "/gestion/connexion",
+            "/sante",
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                headers = " ".join(f"{key}: {value}" for key, value in response.headers.items())
+                self.assertNotRegex(response.content.decode(), rf"(?<![\d.]){version}(?![\d.])")
+                self.assertNotRegex(headers, rf"(?<![\d.]){version}(?![\d.])")
+                self.assertNotIn('name="generator"', response.content.decode())
+
+
 class ThirdPartyPageTests(TestCase):
     def test_tous_les_composants_et_licences_affiches(self):
         html = self.client.get("/a-propos/composants-tiers").content.decode()
         for component in (*third_party.PYTHON_PACKAGES, *third_party.EMBEDDED):
             self.assertIn(component.name.replace("'", "&#x27;"), html)
         self.assertIn('href="https://spdx.org/licenses/LGPL-3.0-only.html"', html)
-        self.assertIn(">Apache-2.0</a> ou <a", html)
+        # Licence au choix (implémentation de référence d'Argon2) : les deux identifiants, reliés par « ou ».
+        self.assertIn(">CC0-1.0</a> ou <a", html)
         self.assertIn("(au choix)", html)
         self.assertIn("domaine public", html)
 
@@ -176,7 +244,7 @@ class ThirdPartyListConsistencyTests(SimpleTestCase):
 
     def test_identifiants_spdx(self):
         by_name = {c.name: c for c in (*third_party.PYTHON_PACKAGES, *third_party.EMBEDDED)}
-        self.assertEqual(by_name["packaging"].spdx_ids, ["Apache-2.0", "BSD-2-Clause"])
+        self.assertEqual(by_name["Argon2 (implémentation de référence)"].spdx_ids, ["CC0-1.0", "Apache-2.0"])
         self.assertEqual(by_name["Django"].spdx_ids, ["BSD-3-Clause"])
         self.assertEqual(by_name["libselinux"].spdx_ids, [])
         self.assertEqual(by_name["MIT Kerberos 5"].spdx_ids, [])

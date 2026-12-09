@@ -3,7 +3,7 @@
 # Rendevo — première installation sur un serveur Debian 13 (« trixie »).
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-0.6.2.tar.gz && cd resco-0.6.2
+#     tar xzf resco-0.7.0-rc4.tar.gz && cd resco-0.7.0-rc4
 #     sudo ./deploy/install.sh --server-name reservation.exemple.fr
 #
 # Le serveur n'a PAS besoin d'accès à Internet pour ce script (seuls les paquets Debian sont
@@ -19,8 +19,8 @@
 #   5.  crée /etc/resco/resco.env (clés générées : secrète, liens personnels, double authentification) s'il n'existe
 #       pas, et y ajoute une clé manquante ;
 #   6.  installe l'application dans /opt/resco/releases/<version>/ et active le lien « current », et les raccourcis
-#       resco-manage, resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur et
-#       resco-infos-relais ;
+#       resco-manage, resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur,
+#       resco-infos-relais et resco-mise-a-jour ;
 #   7.  applique les migrations de la base ;
 #   8.  installe les unités systemd (et la durée maximale du journal système) et la configuration nginx, puis démarre
 #       tout ;
@@ -248,8 +248,8 @@ fi
 manage_in "$RELEASE" check
 
 # Raccourcis stables (le lien « current » change à chaque mise à jour, ces commandes non) : resco-manage,
-# resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur, resco-infos-relais
-# (scripts/lib/release.sh).
+# resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur, resco-infos-relais,
+# resco-mise-a-jour (scripts/lib/release.sh).
 install_shortcuts "$RELEASE"
 
 # =============================================================================

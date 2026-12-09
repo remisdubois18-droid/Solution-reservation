@@ -3,9 +3,10 @@
 - Les créneaux prioritaires encore LIBRES de la semaine sont montrés dans la grille et la liste (FreeSlotRow), avec
   une présentation propre (couleur, bordure en tirets, mention « Prioritaire · libre ») : un agent qui gère le
   professeur y saisit un rendez-vous en un clic.
-- Les ouvertures prioritaires de la semaine sont listées au-dessus de la grille, avec leur règle de remplacement et,
-  pour l'agent qui gère le professeur, « Modifier » et « Supprimer » (pages de la rubrique Disponibilités, retour à
-  l'agenda). « Ajouter une ouverture prioritaire » mène au même formulaire.
+- Les créneaux prioritaires de la semaine (une ligne par période ajoutée, AvailabilityException prioritaire) sont
+  listés au-dessus de la grille, avec leur règle de remplacement et, pour l'agent qui gère le professeur, « Modifier »
+  et « Supprimer » (pages de la rubrique Disponibilités, retour à l'agenda). « Ajouter ou modifier › Des créneaux
+  prioritaires » de la barre de l'agenda (staff.agenda_edit.edit_menu) mène au même formulaire.
 Rien n'est modifié ici : ce module prépare l'affichage. Les droits sont ceux de core.permissions (PermissionSnapshot).
 """
 
@@ -28,14 +29,14 @@ NBSP = " "
 
 @dataclass(frozen=True)
 class OpeningItem:
-    """Une ouverture prioritaire de la semaine, telle que la liste de l'agenda la présente."""
+    """Des créneaux prioritaires de la semaine (une période ajoutée), tels que la liste de l'agenda les présente."""
 
     teacher_name: str
     period: str  # « Jeudi 12 novembre, de 14:00 à 17:00 »
-    # Même période, à placer dans une phrase après « l'ouverture prioritaire » (texte des lecteurs d'écran) :
+    # Même période, à placer dans une phrase après « les créneaux prioritaires » (texte des lecteurs d'écran) :
     # « du jeudi 12 novembre, de 14:00 à 17:00 », « du jeudi 12 novembre à 14:00 au vendredi 13 novembre à 10:00 ».
     period_phrase: str
-    offered_to: str  # « Proposée en priorité aux élèves qui préparent un examen. »
+    offered_to: str  # « Proposés en priorité aux élèves qui préparent un examen. »
     rule: str  # règle de remplacement en français
     edit_url: str = ""  # vides si l'agent ne gère pas ce professeur
     delete_url: str = ""
@@ -129,7 +130,7 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
                 teacher_name=shown[opening.teacher_id].display_name,
                 period=period_text(opening.starts_at, opening.ends_at),
                 period_phrase=period_phrase(opening.starts_at, opening.ends_at),
-                offered_to=f"Proposée en priorité aux {priority.reason_text(opening.priority_reason)}.",
+                offered_to=f"Proposés en priorité aux {priority.reason_text(opening.priority_reason)}.",
                 rule=rule_text(opening),
                 edit_url=_with_next("administration:availability_open_edit", opening.pk, agenda_url) if managed else "",
                 delete_url=_with_next("administration:availability_open_delete", opening.pk, agenda_url)
@@ -151,7 +152,8 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
         teacher = shown[teacher_pk]
         if not teacher.active:
             continue  # professeur qui ne propose plus de rendez-vous en ligne : aucun créneau libre à montrer
-        can_create = teacher_pk in snapshot.managed
+        # Saisie directe : tout agenda consulté (version 0.7.0-rc3) ; « Que voulez-vous faire ? » : qui le gère.
+        manages = teacher_pk in snapshot.managed
         by_day = availability.free_slots_by_day(teacher, monday, monday + dt.timedelta(days=6), now=now)
         for day, slots in sorted(by_day.items()):
             for slot in slots:
@@ -165,8 +167,8 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
                         starts_at=slot.starts_at,
                         ends_at=slot.ends_at,
                         reason=slot.priority_reason,
-                        create_url=create_url(teacher.pk, day, slot, agenda_url) if can_create else "",
-                        actions_url=moment_url(teacher.pk, day, slot, agenda_url) if can_create else "",
+                        create_url=create_url(teacher.pk, day, slot, agenda_url),
+                        actions_url=moment_url(teacher.pk, day, slot, agenda_url) if manages else "",
                         **opening_look(openings, teacher.pk, slot.starts_at),
                     )
                 )
@@ -189,25 +191,6 @@ def create_url(teacher_id, day, slot, agenda_url, answer=""):
     if answer:
         query["reponse"] = answer
     return f"{reverse('staff:booking_create')}?{urlencode(query)}"
-
-
-def add_opening_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
-    """« Ajouter une ouverture prioritaire » depuis l'agenda : pour le professeur choisi (ou le seul géré).
-
-    Vue « Tous les professeurs » d'un agent qui en gère plusieurs : le bouton mène d'abord au choix du professeur
-    (administration:availability_open_add_choose). Professeur choisi que l'agent ne gère pas : pas de bouton.
-    """
-    managed = [teacher for teacher in teachers if teacher.pk in snapshot.managed]
-    target = next((teacher for teacher in managed if teacher.pk == teacher_id), None)
-    if target is None and teacher_id is None and len(managed) == 1:
-        target = managed[0]
-    day = max(monday, today)
-    query = {"prioritaire": "1", "jour": day.isoformat(), "next": agenda_url}
-    if target is None:
-        if teacher_id is None and managed:
-            return f"{reverse('administration:availability_open_add_choose')}?{urlencode(query)}"
-        return ""
-    return f"{reverse('administration:availability_open_add', args=[target.pk])}?{urlencode(query)}"
 
 
 def edit_answer_note(booking, now):

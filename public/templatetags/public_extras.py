@@ -1,13 +1,12 @@
-"""Filtres de gabarit propres au parcours public."""
+"""Filtres de gabarit propres au parcours public.
+
+`tel_href` est désormais une balise commune (core/templatetags/resco.py, chargée dans tous les gabarits) : ce module
+la garde sous le même nom pour les gabarits qui chargent encore « public_extras ».
+"""
 
 from django import template
 
+from core.templatetags.resco import tel_href
+
 register = template.Library()
-
-
-@register.filter
-def tel_href(phone):
-    """Numéro utilisable dans un lien tel: (chiffres et « + » initial seulement)."""
-    text = str(phone or "")
-    digits = "".join(c for c in text if c in "0123456789")
-    return ("+" if text.strip().startswith("+") else "") + digits
+register.filter("tel_href", tel_href)

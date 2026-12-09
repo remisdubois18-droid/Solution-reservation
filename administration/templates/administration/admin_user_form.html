@@ -1,4 +1,13 @@
 {% extends "administration/admin_base.html" %}
+{% comment %}
+« Créer un compte » (account=None) et fiche d'un compte (views_accounts.user_create, user_edit).
+Fiche, dans l'ordre (choix du propriétaire, version 0.7.0-rc2) : État du compte → « Que faire pour ce compte ? »
+(seulement les actions utiles dans son état, chacune avec sa situation : invitation en attente, compte bloqué,
+téléphone perdu ou changé, mot de passe oublié…) → Identité et droits (le formulaire) → Supprimer. Gabarit seulement :
+les vues, leurs contrôles et leurs preuves récentes (code demandé) n'ont pas changé ; un bouton suivi de « … » mène à
+une page de confirmation. Le mode de connexion (annuaire, compte Microsoft) se change derrière « Changer le mode de
+connexion » (élément details, sans script).
+{% endcomment %}
 {% block admin_content %}
   <p><a class="back-link" href="{% url 'administration:users' %}">&larr; Retour à la liste des comptes</a></p>
   <div class="section-stack">
@@ -11,9 +20,9 @@
             <dt>État</dt>
             <dd>
               {% if account.is_active %}<span class="status-badge active">Actif</span>{% else %}<span class="status-badge inactive">Désactivé</span>{% endif %}
-              {% if account.is_active and account.is_invited %}<span class="status-badge queued">{% if account.is_local %}Invitation en attente{% else %}Activation en attente{% endif %}</span>{% endif %}
-              {% if locked %}<span class="status-badge failed">Verrouillé jusqu'à {{ account.locked_until|date:"H:i" }}</span>{% endif %}
-              {% if ldap_suspended %}<span class="status-badge failed">Accès par l'annuaire suspendu jusqu'à {{ account.ldap_locked_until|date:"H:i" }}</span>{% endif %}
+              {% if account.is_active and account.is_invited %}<span class="status-badge queued">Invitation en attente</span>{% endif %}
+              {% if locked %}<span class="status-badge failed">Bloqué jusqu'à {{ account.locked_until|date:"H:i" }}</span>{% endif %}
+              {% if ldap_suspended %}<span class="status-badge failed">Connexion par l'annuaire bloquée jusqu'à {{ account.ldap_locked_until|date:"H:i" }}</span>{% endif %}
             </dd>
           </div>
           {% if ldap_enabled or oidc_enabled or not account.is_local %}
@@ -25,15 +34,118 @@
           <div><dt>Compte créé le</dt><dd>{{ account.created_at|local_day }}</dd></div>
         </dl>
       </section>
+
+      <section class="panel panel-padded account-actions" id="que-faire" aria-labelledby="actions-title">
+        <h2 id="actions-title">Que faire pour ce compte&nbsp;?</h2>
+        {% if can_unlock or can_invite or can_send_phone_activation or can_reset_mfa or can_password_link or can_deactivate or can_reactivate %}
+          <ul class="action-list">
+            {% if can_unlock %}
+              <li>
+                <div><strong>{% if locked %}Compte bloqué jusqu'à {{ account.locked_until|date:"H:i" }}{% elif ldap_suspended %}Connexion par l'annuaire bloquée jusqu'à {{ account.ldap_locked_until|date:"H:i" }}{% else %}Essais de connexion manqués{% endif %}</strong><p>Après trop d'essais de connexion. «&nbsp;Débloquer&nbsp;» rouvre le compte aussitôt.{% if account.auth_source == "ldap" %} Si la connexion par l'annuaire est bloquée après des mots de passe refusés, un seul nouvel essai est rendu, pour ne pas faire bloquer le compte dans l'annuaire.{% endif %}</p></div>
+                <form method="post" action="{% url 'administration:user_unlock' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Débloquer</button></form>
+              </li>
+            {% endif %}
+            {% if can_invite %}
+              <li>
+                <div><strong>Invitation en attente</strong><p>La personne n'a pas encore utilisé son invitation. Une nouvelle invitation lui est envoyée par e-mail&nbsp;: elle y {% if account.auth_source == "oidc" %}se connectera avec son compte Microsoft{% elif account.auth_source == "ldap" %}saisira le mot de passe de sa session{% else %}choisira son mot de passe{% endif %}. Le lien envoyé avant ne fonctionne plus.</p></div>
+                <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Renvoyer l'invitation</button></form>
+              </li>
+              <li>
+                <div><strong>Annuler l'invitation</strong><p>E-mail perdu, transféré ou envoyé à une mauvaise adresse&nbsp;: le lien envoyé cesse de fonctionner, même déjà ouvert. Vous pourrez renvoyer l'invitation à tout moment.</p></div>
+                <form method="post" action="{% url 'administration:user_links_cancel' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Annuler l'invitation</button></form>
+              </li>
+            {% endif %}
+            {% if can_send_phone_activation %}
+              <li>
+                <div><strong>Téléphone pas encore enregistré</strong><p>La personne a choisi son mot de passe mais n'a pas de téléphone pour la double authentification. Elle reçoit un lien&nbsp;: elle y saisira son mot de passe, puis scannera le code QR.</p></div>
+                <form method="post" action="{% url 'administration:user_phone_activation' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Envoyer le lien d'activation du téléphone</button></form>
+              </li>
+              <li>
+                <div><strong>Annuler le lien d'activation du téléphone</strong><p>E-mail perdu, transféré ou envoyé à une mauvaise adresse&nbsp;: le lien envoyé cesse de fonctionner, même déjà ouvert.</p></div>
+                <form method="post" action="{% url 'administration:user_links_cancel' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Annuler le lien d'activation du téléphone</button></form>
+              </li>
+            {% endif %}
+            {% if can_reset_mfa %}
+              <li>
+                <div><strong>Téléphone perdu ou changé</strong><p>La personne ne peut plus se connecter avec son téléphone&nbsp;: sa double authentification est remise à zéro, puis elle enregistre son nouveau téléphone.</p></div>
+                <a class="button secondary" href="{% url 'administration:user_reset_mfa' pk=account.pk %}">Réinitialiser la double authentification&hellip;</a>
+              </li>
+            {% endif %}
+            {% if can_password_link %}
+              <li>
+                <div><strong>Réinitialiser le mot de passe</strong><p>Mot de passe oublié&nbsp;: la personne reçoit un lien pour en choisir un nouveau. Vous ne voyez jamais ce mot de passe.</p></div>
+                <form method="post" action="{% url 'administration:user_password_link' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Réinitialiser le mot de passe</button></form>
+              </li>
+            {% endif %}
+            {% if can_reactivate %}
+              <li>
+                <div><strong>Réactiver le compte</strong><p>La personne pourra de nouveau se connecter avec ses identifiants.</p></div>
+                <form method="post" action="{% url 'administration:user_reactivate' pk=account.pk %}">{% csrf_token %}<button class="button" type="submit">Réactiver le compte</button></form>
+              </li>
+            {% endif %}
+            {% if can_deactivate %}
+              <li>
+                <div><strong>Désactiver le compte</strong><p>La personne ne peut plus se connecter. Rien n'est supprimé, et vous pourrez réactiver le compte.</p></div>
+                <a class="button danger-quiet" href="{% url 'administration:user_deactivate' pk=account.pk %}">Désactiver le compte&hellip;</a>
+              </li>
+            {% endif %}
+          </ul>
+        {% else %}
+          <p>Rien à faire pour ce compte en ce moment.</p>
+        {% endif %}
+        {% if can_ldap_link or can_oidc_link or can_oidc_unlink or can_ldap_unlink %}
+          <details class="more-help">
+            <summary>Changer le mode de connexion</summary>
+            <ul class="action-list">
+              {% if can_ldap_link %}
+                <li>
+                  {% if account.auth_source != "ldap" %}
+                    <div><strong>Relier à l'annuaire</strong><p>La personne se connectera avec le mot de passe de sa session, vérifié par l'annuaire de la collectivité.</p></div>
+                  {% else %}
+                    <div><strong>Relier de nouveau à l'annuaire</strong><p>Si l'entrée de l'annuaire a été recréée, ou si le compte a été relié à la mauvaise entrée.</p></div>
+                  {% endif %}
+                  <a class="button secondary" href="{% url 'administration:user_ldap_link' pk=account.pk %}">Relier&hellip;</a>
+                </li>
+              {% endif %}
+              {% if can_oidc_link %}
+                <li>
+                  {% if account.auth_source == "oidc" %}
+                    <div><strong>Relier à un autre compte Microsoft</strong><p>Si le compte a été relié au mauvais compte Microsoft, ou si celui-ci a été recréé. La double authentification sera réinitialisée et une invitation envoyée.</p></div>
+                  {% else %}
+                    <div><strong>Relier au compte Microsoft</strong><p>La personne se connectera sur la page de Microsoft, avec son compte de la collectivité. Elle activera son accès par un lien reçu par e-mail.</p></div>
+                  {% endif %}
+                  <a class="button secondary" href="{% url 'administration:user_oidc_link' pk=account.pk %}">Relier&hellip;</a>
+                </li>
+              {% endif %}
+              {% if can_oidc_unlink %}
+                <li>
+                  <div><strong>Repasser en compte local</strong><p>La personne choisira un mot de passe propre à cette application, grâce à une invitation envoyée par e-mail. Utile si Microsoft est indisponible pour elle.</p></div>
+                  <a class="button secondary" href="{% url 'administration:user_oidc_unlink' pk=account.pk %}">Repasser en local&hellip;</a>
+                </li>
+              {% endif %}
+              {% if can_ldap_unlink %}
+                <li>
+                  <div><strong>Repasser en compte local</strong><p>La personne choisira un mot de passe propre à cette application, grâce à une invitation envoyée par e-mail. Utile si le mot de passe de sa session a expiré.</p></div>
+                  <a class="button secondary" href="{% url 'administration:user_ldap_unlink' pk=account.pk %}">Repasser en local&hellip;</a>
+                </li>
+              {% endif %}
+            </ul>
+          </details>
+        {% endif %}
+        {% if is_self %}
+          <p class="form-note">Il s'agit de votre propre compte&nbsp;: pour éviter de vous enfermer dehors, vous ne pouvez ni le désactiver, ni le supprimer, ni réinitialiser votre double authentification, ni vous retirer le rôle d'administrateur.</p>
+        {% endif %}
+      </section>
     {% endif %}
 
     {# data-new-account : à la création, le script règle les droits de départ selon le rôle choisi (audit ux-agents#3), tant que l'administrateur n'y a pas touché. #}
-    <form class="panel panel-padded admin-form" method="post" novalidate{% if not account %} data-new-account{% endif %}>
+    <form class="panel panel-padded admin-form" method="post" novalidate{% if account %} aria-labelledby="rights-title"{% else %} data-new-account{% endif %}>
       {% csrf_token %}
+      {% if account %}<h2 id="rights-title">Identité et droits</h2>{% endif %}
       {% include "administration/admin_errors.html" %}
 
       <section class="form-section" aria-labelledby="identity-title">
-        <h2 id="identity-title">Identité</h2>
+        {% if account %}<h3 id="identity-title">Identité</h3>{% else %}<h2 id="identity-title">Identité</h2>{% endif %}
         <div class="form-grid">
           {% include "administration/admin_field.html" with field=form.full_name %}
           {% include "administration/admin_field.html" with field=form.email %}
@@ -50,17 +162,17 @@
       {% endif %}
 
       <section class="form-section" aria-labelledby="role-title">
-        <h2 id="role-title">Rôle</h2>
+        {% if account %}<h3 id="role-title">Rôle</h3>{% else %}<h2 id="role-title">Rôle</h2>{% endif %}
         {% include "administration/admin_field.html" with field=form.role %}
         {% include "administration/admin_field.html" with field=form.teacher %}
       </section>
 
       <section class="form-section" aria-labelledby="scope-title">
-        <h2 id="scope-title">Agendas accessibles</h2>
+        {% if account %}<h3 id="scope-title">Agendas</h3>{% else %}<h2 id="scope-title">Agendas</h2>{% endif %}
         <div data-visible-for="reader manager professor">
           {% include "administration/admin_field.html" with field=form.all_teachers %}
-          {# Masquée par le script quand la case précédente est cochée : elle est alors ignorée (audit ux-agents#7). #}
-          <div data-hidden-when-checked="{{ form.all_teachers.id_for_label }}">
+          {# Masquée par le script avec « Tous les agendas » : elle est alors ignorée (audit ux-agents#7). #}
+          <div data-hidden-when-all-agendas>
             {% include "administration/admin_field.html" with field=form.perimeter %}
           </div>
         </div>
@@ -71,114 +183,26 @@
       </section>
 
       <section class="form-section" aria-labelledby="contacts-title">
-        <h2 id="contacts-title">Coordonnées des familles</h2>
+        {% if account %}<h3 id="contacts-title">Coordonnées des familles</h3>{% else %}<h2 id="contacts-title">Coordonnées des familles</h2>{% endif %}
         {% include "administration/admin_field.html" with field=form.contacts_scope %}
       </section>
 
       <div class="button-row">
-        <button class="button" type="submit">{% if account %}Enregistrer les modifications{% elif form.asks_auth_mode %}Créer le compte et envoyer l'e-mail{% else %}Créer le compte et envoyer l'invitation{% endif %}</button>
+        <button class="button" type="submit">{% if account %}Enregistrer les modifications{% else %}Créer un compte{% endif %}</button>
         <a class="button secondary" href="{% url 'administration:users' %}">Annuler</a>
       </div>
     </form>
 
     {% if account %}
-      <section class="panel panel-padded" aria-labelledby="actions-title">
-        <h2 id="actions-title">Actions sur ce compte</h2>
-        <ul class="action-list">
-          {% if can_invite and account.is_local %}
-            <li>
-              <div><strong>Renvoyer l'invitation</strong><p>Cette personne n'a pas encore choisi son mot de passe. Un nouveau lien lui est envoyé par e-mail.</p></div>
-              <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Renvoyer l'invitation</button></form>
-            </li>
-          {% elif can_invite %}
-            <li>
-              <div><strong>Renvoyer l'e-mail d'activation</strong><p>Cette personne n'a pas encore activé son compte. Un nouveau lien lui est envoyé par e-mail&nbsp;: elle y {% if account.auth_source == "oidc" %}se connectera avec son compte Microsoft{% else %}saisira le mot de passe de sa session{% endif %}, puis configurera sa double authentification.</p></div>
-              <form method="post" action="{% url 'administration:user_invite' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Renvoyer l'e-mail d'activation</button></form>
-            </li>
-          {% endif %}
-          {% if can_send_phone_activation %}
-            <li>
-              <div><strong>Envoyer le lien d'activation du téléphone</strong><p>Cette personne a choisi son mot de passe mais n'a pas de téléphone enregistré pour la double authentification. Elle reçoit un lien&nbsp;: elle y saisira son mot de passe, puis scannera le code QR.</p></div>
-              <form method="post" action="{% url 'administration:user_phone_activation' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Envoyer le lien d'activation</button></form>
-            </li>
-          {% endif %}
-          {% if can_invite or can_send_phone_activation %}
-            <li>
-              <div><strong>{% if can_invite and account.is_local %}Annuler l'invitation{% else %}Annuler le lien d'activation{% endif %}</strong><p>L'e-mail a été perdu, transféré ou envoyé à une mauvaise adresse&nbsp;? Le lien déjà envoyé cesse de fonctionner, même si quelqu'un l'a déjà ouvert et n'a pas fini l'activation. Vous pourrez en renvoyer un nouveau à tout moment. Un nouvel envoi remplace d'ailleurs toujours l'ancien lien.</p></div>
-              <form method="post" action="{% url 'administration:user_links_cancel' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">{% if can_invite and account.is_local %}Annuler l'invitation{% else %}Annuler le lien d'activation{% endif %}</button></form>
-            </li>
-          {% endif %}
-          {% if can_password_link %}
-            <li>
-              <div><strong>Envoyer un lien de réinitialisation du mot de passe</strong><p>La personne reçoit un lien pour choisir un nouveau mot de passe. Vous ne voyez jamais ce mot de passe.</p></div>
-              <form method="post" action="{% url 'administration:user_password_link' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Envoyer le lien de mot de passe</button></form>
-            </li>
-          {% endif %}
-          {% if can_unlock %}
-            <li>
-              <div><strong>Débloquer le compte</strong><p>Le compte est verrouillé après plusieurs échecs de connexion. Cette action le rouvre aussitôt.{% if account.auth_source == "ldap" %} Si l'accès par l'annuaire est suspendu après des mots de passe refusés, un seul nouvel essai est rendu, pour ne pas faire verrouiller le compte dans l'annuaire.{% endif %}</p></div>
-              <form method="post" action="{% url 'administration:user_unlock' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Débloquer le compte</button></form>
-            </li>
-          {% endif %}
-          {% if can_ldap_link %}
-            <li>
-              {% if account.auth_source != "ldap" %}
-                <div><strong>Relier à l'annuaire</strong><p>La personne se connectera avec le mot de passe de sa session, vérifié par l'annuaire de la collectivité. Une confirmation vous sera demandée.</p></div>
-              {% else %}
-                <div><strong>Relier de nouveau à l'annuaire</strong><p>Si l'entrée de l'annuaire a été recréée, ou si le compte a été relié à la mauvaise entrée. Une confirmation vous sera demandée.</p></div>
-              {% endif %}
-              <a class="button secondary" href="{% url 'administration:user_ldap_link' pk=account.pk %}">Relier&hellip;</a>
-            </li>
-          {% endif %}
-          {% if can_oidc_link %}
-            <li>
-              {% if account.auth_source == "oidc" %}
-                <div><strong>Relier à un autre compte Microsoft</strong><p>Si le compte a été relié au mauvais compte Microsoft, ou si celui-ci a été recréé. La double authentification sera réinitialisée et un e-mail d'activation envoyé. Une confirmation vous sera demandée.</p></div>
-              {% else %}
-                <div><strong>Relier au compte Microsoft</strong><p>La personne se connectera sur la page de Microsoft, avec son compte de la collectivité. Elle activera son accès par un lien reçu par e-mail. Une confirmation vous sera demandée.</p></div>
-              {% endif %}
-              <a class="button secondary" href="{% url 'administration:user_oidc_link' pk=account.pk %}">Relier&hellip;</a>
-            </li>
-          {% endif %}
-          {% if can_oidc_unlink %}
-            <li>
-              <div><strong>Repasser en compte local</strong><p>La personne choisira un mot de passe propre à cette application, grâce à une invitation envoyée par e-mail. Utile si Microsoft est indisponible pour elle. Une confirmation vous sera demandée.</p></div>
-              <a class="button secondary" href="{% url 'administration:user_oidc_unlink' pk=account.pk %}">Repasser en local&hellip;</a>
-            </li>
-          {% endif %}
-          {% if can_ldap_unlink %}
-            <li>
-              <div><strong>Repasser en compte local</strong><p>La personne choisira un mot de passe propre à cette application, grâce à une invitation envoyée par e-mail. Utile si le mot de passe de sa session a expiré. Une confirmation vous sera demandée.</p></div>
-              <a class="button secondary" href="{% url 'administration:user_ldap_unlink' pk=account.pk %}">Repasser en local&hellip;</a>
-            </li>
-          {% endif %}
-          {% if can_reset_mfa %}
-            <li>
-              <div><strong>Réinitialiser la double authentification</strong><p>À utiliser si la personne a perdu son téléphone. Une confirmation vous sera demandée.</p></div>
-              <a class="button secondary" href="{% url 'administration:user_reset_mfa' pk=account.pk %}">Réinitialiser&hellip;</a>
-            </li>
-          {% endif %}
-          {% if can_deactivate %}
-            <li>
-              <div><strong>Désactiver le compte</strong><p>La personne ne peut plus se connecter. Rien n'est supprimé, et vous pouvez le réactiver. Une confirmation vous sera demandée. Pour supprimer définitivement ce compte, désactivez-le d'abord&nbsp;: le bouton de suppression apparaîtra ensuite ici.</p></div>
-              <a class="button danger-quiet" href="{% url 'administration:user_deactivate' pk=account.pk %}">Désactiver&hellip;</a>
-            </li>
-          {% endif %}
-          {% if can_reactivate %}
-            <li>
-              <div><strong>Réactiver le compte</strong><p>La personne pourra de nouveau se connecter avec ses identifiants.</p></div>
-              <form method="post" action="{% url 'administration:user_reactivate' pk=account.pk %}">{% csrf_token %}<button class="button" type="submit">Réactiver le compte</button></form>
-            </li>
-          {% endif %}
-          {% if can_delete %}
-            <li>
-              <div><strong>Supprimer définitivement ce compte</strong><p>Le compte disparaît pour de bon&nbsp;: il ne pourra plus être réactivé. Les rendez-vous, l'historique et les journaux sont gardés, avec son nom. Une confirmation vous sera demandée.</p></div>
-              <a class="button danger-quiet" href="{% url 'administration:user_delete' pk=account.pk %}">Supprimer définitivement ce compte&hellip;</a>
-            </li>
-          {% endif %}
-        </ul>
-        {% if is_self %}
-          <p class="form-note">Il s'agit de votre propre compte&nbsp;: pour éviter de vous enfermer dehors, vous ne pouvez ni le désactiver, ni le supprimer, ni réinitialiser votre double authentification, ni vous retirer le rôle d'administrateur.</p>
+      <section class="panel panel-padded" id="supprimer" aria-labelledby="delete-title">
+        <h2 id="delete-title">Supprimer ce compte</h2>
+        {% if can_delete %}
+          <p>Le compte disparaît pour de bon&nbsp;: il ne pourra plus être réactivé. Les rendez-vous, l'historique et les journaux sont gardés, avec son nom.</p>
+          <div class="button-row"><a class="button danger-quiet" href="{% url 'administration:user_delete' pk=account.pk %}">Supprimer définitivement ce compte&hellip;</a></div>
+        {% elif is_self %}
+          <p>Vous ne pouvez pas supprimer votre propre compte.</p>
+        {% else %}
+          <p>Pour supprimer définitivement ce compte, désactivez-le d'abord («&nbsp;Désactiver le compte&nbsp;», plus haut)&nbsp;: le bouton «&nbsp;Supprimer définitivement ce compte&nbsp;» apparaîtra ensuite ici.</p>
         {% endif %}
       </section>
     {% endif %}

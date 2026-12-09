@@ -41,9 +41,52 @@ TOO_MANY_MAILS = "Trop d'envois d'e-mails en peu de temps. Patientez quelques mi
 # ---------------------------------------------------------------------------
 
 
+# Onglet de chaque rubrique (gabarit admin_base.html). Les rubriques des deux espaces « Réglages » et « Données et
+# sécurité » ont aussi leur entrée dans la sous-navigation de l'espace (même nom que la rubrique).
+SETTINGS_SECTIONS = (
+    "settings",
+    "lists",
+    "settings-reservation",
+    "settings-etablissement",
+    "embed",
+    "settings-accessibilite",
+)
+DATA_SECTIONS = (
+    "data",
+    "rgpd",
+    "blocklist",
+    "access_log",
+    "security",
+    "data-conservation",
+    "data-informations",
+    "data-connexions",
+)
+
+
+def admin_tab(section):
+    """Onglet surligné pour une rubrique : « todo » (À traiter, accueil), « tasks », « teachers », « users », « mail »,
+    « settings » ou « data » ; "" pour une page qui n'appartient à aucun onglet."""
+    if section == "home":
+        return "todo"
+    if section in SETTINGS_SECTIONS:
+        return "settings"
+    if section in DATA_SECTIONS:
+        return "data"
+    return section
+
+
 def page(request, template, section, title, intro="", status=200, **context):
-    """Affiche une page d'administration (rubrique `section` surlignée dans le menu)."""
-    context.update(nav_section="admin", admin_section=section, page_title=title, page_intro=intro)
+    """Affiche une page d'administration (rubrique `section` surlignée dans le menu).
+
+    `todo_count` (nombre de l'onglet « À traiter ») n'est calculé que si le gabarit l'affiche : c'est une fonction,
+    que le moteur de gabarits appelle à la lecture (administration/todo.py)."""
+    context.update(
+        nav_section="admin", admin_section=section, admin_tab=admin_tab(section), page_title=title, page_intro=intro
+    )
+    if "todo_count" not in context:
+        from administration.todo import todo_count  # import ici : todo importe des vues qui importent ce module
+
+        context["todo_count"] = lambda: todo_count(request)
     return render(request, template, context, status=status)
 
 
@@ -102,17 +145,19 @@ def confirmation_page(
     code_error=None,
     cancel_label="Annuler",
     next_url="",
+    section="",
 ):
     """Page « Êtes-vous sûr ? » : un formulaire POST (avec jeton CSRF) et un lien pour renoncer.
 
     `code_error` (chaîne, éventuellement vide) : l'opération demande une double authentification récente
     (accounts/recent_proof.py) ; la page ajoute le champ du code, avec ce message d'erreur s'il y en a un.
     `cancel_label` : texte du lien pour renoncer (« Annuler » prête à confusion quand l'action est elle-même une
-    annulation). `next_url` : page où revenir après l'action, transmise dans le formulaire (champ « next »)."""
+    annulation). `next_url` : page où revenir après l'action, transmise dans le formulaire (champ « next »).
+    `section` : rubrique de la page d'où vient l'action (onglet et sous-navigation surlignés)."""
     return page(
         request,
         "administration/admin_confirm.html",
-        "",
+        section,
         title,
         lead=lead,
         points=points,
