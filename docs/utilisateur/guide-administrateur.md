@@ -73,10 +73,10 @@ Administration → **Paramètres**.
 | Conservation des journaux (mois) | 12 | À valider avec le DPO. |
 | Conservation du journal des consultations (mois) | 12 (de 1 à 60 ; vide = 12) | **À valider avec le DPO.** Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles (§7.3). |
 | Conservation des adresses bloquées (mois) | 12 (de 1 à 120 ; vide = 12) | **À valider avec le DPO.** Une adresse e-mail de la liste de blocage en est retirée automatiquement après ce délai ; les domaines restent jusqu'à ce que vous les retiriez (§4 bis). |
-| Contact du délégué à la protection des données, section « Information des personnes (RGPD) » | Adresse e-mail (ou postale) du DPO de la collectivité | Affiché sur la page « Confidentialité », sous le formulaire de réservation et en bas des e-mails aux familles. Vide : la page invite à demander ses coordonnées au conservatoire. |
+| Contact du délégué à la protection des données, section « Information des personnes (RGPD) » | Adresse e-mail (ou postale) du DPO de la collectivité | Affiché sur la page « Confidentialité » (même si vous avez écrit vos propres mentions), sous le formulaire de réservation, sur la page de demande du lien personnel et en bas des e-mails aux familles. Une adresse e-mail devient un lien cliquable. Vide : la page invite à demander ses coordonnées au conservatoire. |
 | Sites autorisés à intégrer la réservation | Voir §6 | Une adresse par ligne, en https. |
 | Domaines autorisés pour les adresses de notification des professeurs, section « Information des personnes (RGPD) » | Vide (toutes les adresses acceptées) | **Facultatif.** Les e-mails aux professeurs citent le nom et l'instrument des élèves. Vide (choix retenu par défaut), toutes les adresses de notification sont acceptées, y compris une messagerie personnelle, et la page « Confidentialité » le dit aux familles. Si vous indiquez un domaine (par exemple `montlucon.fr`), seules les adresses qui s'y terminent (sous-domaines compris) reçoivent ces e-mails, et un professeur ne peut plus en choisir une autre dans « Mes notifications » ; une adresse déjà enregistrée hors de la liste ne reçoit plus rien : la section liste ces professeurs, avec un lien vers leur fiche. Tant que le réglage est vide, la section indique les domaines des adresses de notification enregistrées et leur nombre. |
-| Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard (il reprend les durées réglées ici et celles de l'installation : sauvegardes, journal du serveur). Paragraphes séparés par une ligne vide. |
+| Mentions d'information sur les données personnelles | Texte validé par le DPO | Vide = texte standard (il reprend les durées réglées ici et celles de l'installation : sauvegardes, journal du serveur). Paragraphes séparés par une ligne vide. Avec votre propre texte, la page ajoute toujours à la suite une partie « Pour exercer vos droits » (lien personnel, coordonnées du conservatoire et du délégué) : inutile de la répéter. |
 | Déclaration d'accessibilité, section du même nom | État « non conforme » tant qu'aucun audit n'a été fait | Après un audit : choisissez l'état qu'il donne, la date, collez les résultats (taux, contenus non accessibles, dérogations) et les adresses du schéma pluriannuel et du plan d'action de la collectivité. La page « Accessibilité » et la mention « Accessibilité : … » du pied de page suivent aussitôt. |
 | Exiger la confirmation par e-mail des réservations en ligne | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
 | Créneaux prioritaires : délai de remplacement proposé (heures) | 48 (de 1 à 720 ; vide = 48) | Valeur proposée dans le formulaire d'une **ouverture prioritaire** : un élève prioritaire peut prendre la place d'un élève qui a répondu « Non » jusqu'à ce nombre d'heures avant le rendez-vous. Le professeur ou le gestionnaire la règle pour chaque ouverture (ou choisit « Pas de remplacement ») ; la changer ici ne modifie pas les ouvertures déjà enregistrées. |
@@ -928,9 +928,11 @@ période, instrument, présence) restent disponibles dans les rapports.
 
 - faire valider les **durées de conservation** (12 mois par défaut) et les **mentions d'information** ;
 - tenir à jour le **registre des traitements** ([modèle fourni](../securite/registre-rgpd.md)) ;
-- répondre aux **demandes des personnes** : accès, rectification, effacement. La **rectification** se fait en
-  modifiant le rendez-vous. L'**accès** et l'**effacement** se font depuis la page **Administration > Données
-  personnelles (RGPD)** (§7.1 et §7.2), sans passer par le serveur ;
+- répondre aux **demandes des personnes** (accès, rectification, effacement) **dans un délai d'un mois**. Les familles
+  peuvent les envoyer depuis leur lien personnel : elles arrivent en haut de **Administration > Données personnelles
+  (RGPD)** et un e-mail prévient les administrateurs habilités (§7.1). La **rectification** se fait en modifiant le
+  rendez-vous. L'**accès** et l'**effacement** se font depuis la **fiche de l'inscrit**, dans la même rubrique (§7.1
+  et §7.2), sans passer par le serveur ;
 - consulter de temps en temps le **journal des consultations** (§7.3), et le transmettre au DPO s'il le demande ;
 - **ne pas conserver** de copies des données en dehors de l'application (exports, captures d'écran, tableurs).
 
@@ -938,19 +940,58 @@ Une **violation de données** (compte piraté, fichier envoyé à la mauvaise pe
 signalée **immédiatement** au DPO et au RSSI : la collectivité a 72 heures pour notifier la CNIL
 ([incident.md, §6](../exploitation/incident.md)).
 
-### 7.1 Effacer les données d'une famille à sa demande (droit à l'effacement)
+### 7.1 La fiche d'un inscrit ; effacer ses données à sa demande (droit à l'effacement)
 
-L'anonymisation automatique efface les données après la durée de conservation réglée dans les paramètres (12 mois par
-défaut). Une famille peut demander l'effacement **plus tôt**. La page est réservée aux administrateurs qui ont
-l'habilitation « Toutes les coordonnées » (rubrique **Données personnelles (RGPD)** de l'administration).
+La rubrique **Données personnelles (RGPD)** de l'administration est réservée aux administrateurs qui ont
+l'habilitation « Toutes les coordonnées ».
+
+**La liste des inscrits.** La rubrique commence par la liste de **tous les inscrits** dont les données ne sont pas
+encore effacées, rangés par nom de l'élève. Elle montre seulement les noms, le nombre de rendez-vous et la date du
+prochain (ou du dernier) : ni e-mail ni téléphone. Pour filtrer la liste, tapez un nom ou un prénom dans le champ
+« Chercher un nom ou un prénom ». Une **fiche** regroupe tous les rendez-vous pris avec **une même adresse e-mail** :
+des frères et sœurs réservés avec la même adresse sont sur la même fiche.
+
+**Les demandes des familles.** Depuis son lien personnel, une famille peut cliquer sur **« Demander mes données ou
+leur effacement »** et choisir : recevoir une copie de ses données, faire corriger une information (elle précise
+laquelle) ou faire effacer ses données. La demande vaut pour toute la fiche. Chaque demande envoie un **e-mail** aux
+administrateurs qui ont l'habilitation « Toutes les coordonnées » : type de demande et date limite de réponse, sans
+nom ni coordonnée de la famille. En haut de la rubrique, la liste **« Demandes des familles à traiter »** les montre,
+la plus ancienne d'abord, avec la date limite (un mois après la demande) ou **« En retard »** ; l'accueil de
+l'administration en donne le nombre. Chaque ligne ouvre la fiche, où un encadré rappelle la demande, les précisions de
+la famille et ce qu'il faut faire :
+
+- **copie** : « Exporter ses données » (§7.2) ; la demande est marquée traitée d'elle-même quand l'extrait est
+  produit ;
+- **correction** : modifiez le rendez-vous concerné, répondez à la famille, puis cliquez sur **« Marquer comme
+  traitée »** ;
+- **effacement** : « Anonymiser la fiche » (ci-dessous) ; la demande disparaît avec les données.
+
+La réponse à la famille part de la messagerie du conservatoire, à l'adresse de la fiche : l'application ne l'envoie
+pas. La famille voit l'état de sa demande sur son lien personnel (« En cours », puis « Traitée le … »). Une demande
+traitée reste rappelée sur la fiche (« Demandes déjà traitées »), sans ses précisions, qui sont effacées. Une demande
+envoyée depuis le lien personnel vient de la personne qui a reçu l'e-mail de réservation ; le numéro du dossier du
+DPO reste demandé pour l'export et l'effacement.
+
+**La fiche.** Elle montre les élèves et leurs instruments, l'adresse e-mail et les téléphones, les rendez-vous à venir
+et l'historique (chaque date ouvre le rendez-vous), et la date à laquelle toute la fiche sera effacée d'elle-même si
+rien ne change. En haut, deux boutons : **« Exporter ses données »** (§7.2) et **« Anonymiser la fiche »**. Chaque
+ouverture d'une fiche est notée au journal des consultations (§7.3). Depuis un rendez-vous (sa fiche dans l'agenda ou
+la liste des réservations), le bouton **« Fiche de la famille (données personnelles) »** y mène directement. Pour
+corriger un nom ou une coordonnée (droit de rectification), modifiez le rendez-vous concerné.
+
+**Effacer à la demande.** L'anonymisation automatique efface les données après la durée de conservation réglée dans
+les paramètres (12 mois par défaut). Une famille peut demander l'effacement **plus tôt** :
 
 1. **Avant** : vérifiez l'identité du demandeur (par exemple, la demande vient de l'adresse e-mail utilisée pour
    réserver) et demandez au DPO le **numéro du dossier** (par exemple `DPO-2026-014`).
-2. **Rechercher** : saisissez **soit** la référence d'un rendez-vous (ce seul rendez-vous), **soit** l'adresse e-mail
-   exacte de la famille (tous ses rendez-vous). Rien n'est modifié : un **aperçu** s'affiche (rendez-vous passés et à
-   venir, lignes d'historique, liens personnels, e-mails en attente, entrées de la liste de blocage, annulations en
-   masse qui citent l'adresse). Avec une référence, l'aperçu signale les autres rendez-vous de la même adresse, qui ne
-   seront **pas** effacés : recherchez alors par adresse.
+2. **Ouvrir la fiche**, puis **« Anonymiser la fiche »**. Rien n'est encore modifié : la page dit ce qui va se passer
+   (nombre de rendez-vous anonymisés, rendez-vous à venir annulés et créneaux libérés). Le détail (lignes d'historique,
+   liens personnels, e-mails en attente, entrées de la liste de blocage, annulations en masse qui citent l'adresse)
+   s'ouvre avec « Voir le détail de ce qui sera traité ». **Autre façon de faire**, si vous n'avez que la référence
+   d'un rendez-vous ou l'adresse e-mail : le formulaire **« Rechercher une personne »**, plus bas sur la même page,
+   affiche le même aperçu. Avec une référence, seul ce rendez-vous est concerné ; l'aperçu signale les autres
+   rendez-vous de la même adresse, qui ne seront **pas** effacés : recherchez alors par adresse, ou passez par la
+   fiche.
 3. **Confirmer** : numéro du dossier (sans nom ni adresse : il figure sur le reçu et dans le journal de sécurité),
    choix pour les rendez-vous **à venir** (annulés **sans** prévenir, ou annulés **avec** un e-mail récapitulatif qui
    cite la date, l'heure et le professeur, jamais le nom de l'élève ; une réservation encore **en attente de
@@ -965,7 +1006,7 @@ l'habilitation « Toutes les coordonnées » (rubrique **Données personnelles (
 4. **Code** : si votre dernière double authentification date de plus de 5 minutes, l'application redemande un code de
    votre application d'authentification (les codes de secours ne sont pas acceptés ici). Un compte Microsoft sans
    code d'application doit se déconnecter puis se reconnecter.
-5. **Reçu** : la page affiche un **reçu** (numéro, date, auteur, nombres, références des rendez-vous effacés), sans
+5. **Reçu** : après « Anonymiser définitivement », la page affiche un **reçu** (numéro, date, auteur, nombres, références des rendez-vous effacés), sans
    nom ni coordonnée de la famille (références et numéro de dossier restent des données pseudonymes). Imprimez-le ou enregistrez-le en PDF (Ctrl+P) pour le dossier du DPO. Les reçus restent
    consultables depuis la même rubrique (« Demandes traitées »).
 
@@ -996,23 +1037,27 @@ sudo resco-manage erase_personal_data --email famille@exemple.fr [--cancel-futur
 
 ### 7.2 Répondre à une demande d'accès (extrait des données)
 
-Depuis le même aperçu (étapes 1 et 2 ci-dessus), le formulaire **« Produire l'extrait des données »** donne tout ce
-que l'application détient sur ces rendez-vous : informations saisies, historique, e-mails préparés (objet et dates,
+Sur la fiche de l'inscrit (§7.1), le bouton **« Exporter ses données »** ouvre une page qui dit ce que contient
+l'extrait et demande le numéro du dossier du DPO, le format et, si besoin, un code de votre application
+d'authentification (comme pour l'effacement, étape 4). L'extrait donne tout ce que l'application détient sur les
+rendez-vous de la fiche : informations saisies, historique, e-mails préparés (objet et dates,
 le texte d'un e-mail envoyé n'étant pas gardé), liens personnels, liste de blocage, consultations de ses coordonnées
 par les agents (date et type, sans nom d'agent), actions faites depuis le site (réservation, confirmation, déplacement,
 annulation) avec l'adresse IP enregistrée au journal de sécurité, durées de conservation. Deux
 formats : une **page lisible** (à imprimer ou enregistrer en PDF) ou un **fichier JSON**. Rien n'est modifié ; un reçu
-est gardé. L'extrait contient des données personnelles : envoyez-le seulement au demandeur, ne le laissez pas sur un
+est gardé. Le même extrait se produit aussi depuis l'aperçu de « Rechercher une personne » (formulaire « Produire
+l'extrait des données »). L'extrait contient des données personnelles : envoyez-le seulement au demandeur, ne le laissez pas sur un
 poste partagé et supprimez votre copie après l'envoi.
 
-L'extrait ne reprend pas les **créneaux personnels de l'agenda** (textes libres des agents). L'aperçu signale ceux qui
+L'extrait ne reprend pas les **créneaux personnels de l'agenda** (textes libres des agents). La page d'export signale ceux qui
 contiennent le prénom ou le nom de l'élève (§7.1) : si l'un d'eux concerne la personne, joignez son titre et sa note à
 votre réponse, ou corrigez-le s'il n'avait pas à la citer.
 
 ### 7.3 Le journal des consultations
 
 Chaque affichage des **coordonnées** d'une famille (fiche ou modification d'un rendez-vous, liste des réservations,
-annulation en masse, export complet, file des e-mails, pages RGPD, adresses de la liste de blocage) ajoute une ligne au **journal des consultations**
+annulation en masse, export complet, file des e-mails, fiche d'un inscrit et autres pages RGPD, adresses de la liste
+de blocage) ajoute une ligne au **journal des consultations**
 (**Administration > Journal des consultations**) : l'agent, la date, le type d'accès, les références des rendez-vous
 affichés (ou leur nombre pour un gros export). Le journal ne contient **jamais** la donnée elle-même. Filtrez par agent,
 par période ou par référence de rendez-vous ; le bouton « Exporter » produit un fichier CSV pour le DPO (l'export est

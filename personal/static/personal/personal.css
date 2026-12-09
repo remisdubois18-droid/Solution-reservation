@@ -334,3 +334,72 @@
 .personal-page .footer-links {
   row-gap:0;
 }
+
+/* --- Page « Mes données personnelles » : choix de la demande et demandes envoyées ------------------------ */
+.personal-page main .privacy-choices {
+  margin:18px 0;
+  padding:0;
+  border:0;
+  min-width:0;
+}
+.personal-page main .privacy-choices legend {
+  font-weight:700;
+  font-size:.9375rem;
+  margin-bottom:8px;
+}
+.personal-page main .privacy-choice {
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  min-height:44px;
+  margin:0 0 10px;
+  padding:12px 14px;
+  border:1px solid var(--faint);
+  border-radius:8px;
+  background:var(--white);
+  cursor:pointer;
+}
+.personal-page main .privacy-choice input {
+  flex:0 0 auto;
+  width:20px;
+  height:20px;
+  margin:2px 0 0;
+}
+.personal-page main .privacy-choice strong,
+.personal-page main .privacy-choice-hint {
+  display:block;
+}
+.personal-page main .privacy-choice-hint {
+  font-size:.875rem;
+  color:var(--muted);
+  margin-top:2px;
+}
+.personal-page main .privacy-choice:has(input:checked) {
+  border:2px solid var(--plum);
+  background:var(--plum-wash);
+}
+.personal-page main .privacy-choice:has(input:focus-visible) {
+  outline:3px solid var(--focus);
+  outline-offset:3px;
+}
+.personal-page main .privacy-choices.has-error .privacy-choice {
+  border-color:var(--red);
+}
+.personal-page main .privacy-sent {
+  margin-bottom:20px;
+}
+.personal-page main .privacy-sent ul {
+  margin:0;
+  padding-left:20px;
+}
+.personal-page main .privacy-sent li {
+  margin:0 0 8px;
+}
+.personal-page main .personal-privacy p {
+  margin:0 0 12px;
+}
+@media (forced-colors:active) {
+  .personal-page main .privacy-choice:has(input:checked) {
+    border:3px solid Highlight;
+  }
+}

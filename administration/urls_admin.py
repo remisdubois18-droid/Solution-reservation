@@ -82,6 +82,15 @@ urlpatterns = [
     path("donnees-personnelles/effacer", views_rgpd.privacy_erase, name="rgpd_erase"),
     path("donnees-personnelles/extrait", views_rgpd.privacy_extract, name="rgpd_extract"),
     path("donnees-personnelles/recus/<int:pk>", views_rgpd.privacy_receipt, name="rgpd_receipt"),
+    # Fiche d'un inscrit (une famille), désignée par le numéro d'un de ses rendez-vous (jamais par l'adresse e-mail)
+    path("donnees-personnelles/fiches/<int:pk>", views_rgpd.family_card, name="rgpd_family"),
+    path("donnees-personnelles/fiches/<int:pk>/exporter", views_rgpd.family_export, name="rgpd_family_export"),
+    path("donnees-personnelles/fiches/<int:pk>/anonymiser", views_rgpd.family_erase, name="rgpd_family_erase"),
+    path(
+        "donnees-personnelles/fiches/<int:pk>/demandes/<int:request_pk>/traitee",
+        views_rgpd.family_request_done,
+        name="rgpd_family_request_done",
+    ),
     path("consultations", views_rgpd.access_log_page, name="access_log"),
     path("consultations/export", views_rgpd.access_log_export, name="access_log_export"),
 ]

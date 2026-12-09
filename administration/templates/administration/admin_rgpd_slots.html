@@ -1,0 +1,20 @@
+{% comment %}
+Créneaux personnels de l'agenda dont le titre ou la note citent l'élève (administration.privacy.personal_slots_citing).
+Variables : preview ; family (pages d'une fiche : « rechargez cette page » au lieu de « refaites la recherche ») ;
+for_extract (page d'export d'une fiche : l'extrait ne reprend pas ces créneaux).
+{% endcomment %}
+{% if preview.personal_slots %}
+  <div class="inline-warning mb12" role="note">
+    {% if for_extract %}
+      <p>Créneaux personnels de l'agenda à regarder&nbsp;: leur titre ou leur note contient le prénom ou le nom {% if preview.bookings|length == 1 %}de l'élève{% else %}d'un élève{% endif %}. L'extrait ne les reprend pas (ce sont des textes écrits par les agents). Ouvrez chacun&nbsp;: s'il concerne cette personne, joignez son titre et sa note à votre réponse, ou corrigez-le s'il n'avait pas à la citer.</p>
+    {% else %}
+      <p>Créneaux personnels de l'agenda à vérifier <strong>avant d'effacer</strong>&nbsp;: leur titre ou leur note contient le prénom ou le nom {% if preview.bookings|length == 1 %}de l'élève{% else %}d'un élève{% endif %}. L'effacement ne les modifie pas, et après lui le nom de l'élève n'est plus connu de l'application. Ouvrez chacun&nbsp;: s'il concerne cette personne, corrigez-le ou supprimez-le, puis {% if family %}revenez sur cette page{% else %}refaites la recherche{% endif %}.</p>
+    {% endif %}
+    <ul class="plain-list">
+      {% for slot in preview.personal_slots_shown %}<li><a href="{% url 'staff:personal_slot_detail' slot.pk %}">{{ slot.starts_at|local_day|capfirst_fr }}, {{ slot.starts_at|local_time }} – {{ slot.ends_at|local_time }}&nbsp;: «&nbsp;{{ slot.title }}&nbsp;»</a> ({{ slot.teacher.display_name }})</li>{% endfor %}
+    </ul>
+    {% if preview.more_personal_slots %}<p class="mb0">D'autres créneaux personnels contiennent aussi ce prénom ou ce nom&nbsp;: corrigez d'abord ceux-ci, puis {% if family %}revenez sur cette page{% else %}refaites la recherche{% endif %} pour voir les suivants.</p>{% endif %}
+  </div>
+{% elif not for_extract %}
+  <p class="subtle">Créneaux personnels de l'agenda&nbsp;: aucun ne contient le prénom ou le nom {% if preview.bookings|length == 1 %}de l'élève{% else %}d'un élève{% endif %} dans l'agenda de {% if preview.bookings|length == 1 %}son professeur{% else %}ses professeurs{% endif %}. L'effacement ne les modifie pas&nbsp;: si l'un d'eux cite cette personne autrement (surnom, autre orthographe), corrigez-le depuis l'agenda.</p>
+{% endif %}

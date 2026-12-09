@@ -1,0 +1,47 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Anonymiser une fiche d'inscrit (droit à l'effacement), administration/views_rgpd.family_erase.
+Même traitement que depuis l'aperçu d'une recherche par adresse (notifications.services.erase_personal_data) ;
+l'empreinte de ce qui est montré ici est revérifiée à l'envoi : rien n'est effacé si la situation a changé.
+{% endcomment %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
+{% block admin_content %}
+  <p><a class="button quiet small-button" href="{{ family_url }}">{% icon "left" %} Retour à la fiche</a></p>
+  <div class="section-stack">
+    <section class="panel panel-padded" aria-labelledby="titre-effet">
+      <h2 id="titre-effet">Ce qui va se passer</h2>
+      <ul class="plain-list">
+        <li>{% if preview.bookings|length == 1 %}Le rendez-vous de cette fiche sera <strong>anonymisé</strong>{% else %}Les {{ preview.bookings|length }} rendez-vous de cette fiche seront <strong>anonymisés</strong>{% endif %}&nbsp;: nom et prénom de l'élève, e-mail, téléphone et motif d'annulation remplacés, liens personnels et e-mails liés supprimés.</li>
+        {% if preview.upcoming %}<li>{% if preview.upcoming|length == 1 %}Le rendez-vous à venir sera d'abord <strong>annulé</strong>{% else %}Les {{ preview.upcoming|length }} rendez-vous à venir seront d'abord <strong>annulés</strong>{% endif %}&nbsp;: {% for booking in preview.upcoming %}{{ booking.starts_at|local_day }} à {{ booking.starts_at|local_time }} avec {{ booking.teacher.display_name }}{% if not forloop.last %}&nbsp;; {% endif %}{% endfor %}. {% if preview.upcoming|length == 1 %}Le créneau redevient libre{% else %}Les créneaux redeviennent libres{% endif %}.</li>{% endif %}
+        <li>Les statistiques restent (dates, instrument, présence)&nbsp;: elles ne permettent plus de reconnaître l'élève.</li>
+        <li>C'est <strong>définitif</strong>. Les sauvegardes déjà faites gardent les données {{ backup_days }}&nbsp;jours au plus&nbsp;: si l'une d'elles est restaurée, il faudra refaire l'anonymisation. Gardez le reçu, il le permet.</li>
+      </ul>
+      <details class="rgpd-details">
+        <summary>Voir le détail de ce qui sera traité</summary>
+        {% include "administration/admin_rgpd_counts.html" %}
+      </details>
+    </section>
+
+    {% include "administration/admin_rgpd_slots.html" %}
+
+    {% if needs_code and not can_enter_code %}
+      <div class="inline-warning" role="note">L'anonymisation demande une double authentification de moins de 5&nbsp;minutes. Votre compte n'a pas de code d'application à saisir ici&nbsp;: déconnectez-vous, reconnectez-vous, puis revenez sur cette fiche.</div>
+    {% else %}
+      <form class="panel panel-padded add-form" method="post" novalidate aria-labelledby="titre-confirmer">
+        {% csrf_token %}
+        {% include "administration/admin_errors.html" with form=form %}
+        <h2 id="titre-confirmer">Confirmer</h2>
+        <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+        {% include "administration/admin_field.html" with field=form.request_number %}
+        {% if form.upcoming %}{% include "administration/admin_field.html" with field=form.upcoming %}{% endif %}
+        {% if form.remove_blocklist %}{% include "administration/admin_field.html" with field=form.remove_blocklist %}{% endif %}
+        {% include "administration/admin_field.html" with field=form.confirm %}
+        {% if form.code %}{% include "administration/admin_field.html" with field=form.code %}{% endif %}
+        <div class="button-row">
+          <button class="button danger" type="submit">{% icon "trash" %} Anonymiser définitivement</button>
+          <a class="button secondary" href="{{ family_url }}">Annuler</a>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

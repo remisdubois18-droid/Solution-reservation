@@ -75,7 +75,7 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   venir sont annulés par `core.services.booking.cancel_before_erasure` (la règle « toute écriture de rendez-vous
   passe par `core.services.booking` » vaut donc ici aussi). « À venir » = `notifications.services.
   ERASURE_UPCOMING_STATUSES` (confirmé, en attente, **demande prioritaire**), un seul ensemble pour le garde-fou
-  (`cancel_future`), la boucle et l'aperçu (`administration.privacy._upcoming`, « Sera annulé ») ; la phrase sur les
+  (`cancel_future`), la boucle et l'aperçu (`administration.privacy.upcoming_of`, « Sera annulé ») ; la phrase sur les
   professeurs prévenus n'apparaît que pour un rendez-vous confirmé (`Preview.teachers_notified`). Leurs professeurs sont prévenus par
   `booking.notify_teachers_of_erasure` (e-mail `teacher_erasure_cancelled`, rattaché à aucun rendez-vous, sans nom
   d'élève ni référence). `erasure_queryset(email=…)` cherche la forme normalisée de l'adresse
@@ -1017,7 +1017,7 @@ sans autre réglage. `administration:user_ldap_link` et `administration:user_lda
 | EF-18, EF-21 | `administration/` |
 | EF-19, EF-22 | `reports/` |
 | EF-20 | `notifications/services.py` (`purge_old_data`) |
-| EF-25 | `administration/views_rgpd.py`, `administration/privacy.py`, `accounts/recent_proof.py`, `notifications/services.py` (`erase_personal_data`) |
+| EF-25 | `administration/views_rgpd.py`, `administration/families.py` (liste des inscrits, fiche d'un inscrit, demandes en attente), `administration/privacy.py`, `accounts/recent_proof.py`, `notifications/services.py` (`erase_personal_data` ; `_anonymize_booking` supprime aussi les demandes), `core/services/family_requests.py` et modèle `FamilyRequest` (demandes envoyées depuis le lien personnel : dédoublonnage par famille, e-mail `staff_family_request` sans nom, date limite à un mois, traitement), `personal/views_privacy.py` et `PrivacyRequestForm` (page « Mes données personnelles » du lien personnel), `core/templates/resco/_privacy_rights.html` (« Pour exercer vos droits », toujours ajouté à la page Confidentialité), filtre `email_links` |
 | EF-26 | `core/access_log.py`, modèle `DataAccessLog`, `administration/views_rgpd.py` (page du journal) |
 | EF-27 | `core/services/confirmation.py` (tout le cycle), `public/views_confirmation.py`, `personal/views_confirmation.py`, étape 0 de `run_scheduled`, `reports/confirmations.py` |
 | EF-28 | `core/services/priority.py`, `core/services/booking.py` (remplacement, `confirm_claim`, `rebook_elsewhere`), `personal/views_priority.py`, `staff/prioritaires.py`, `administration/views_availability.py` (`open_add`, `open_edit`) |
@@ -1056,11 +1056,12 @@ scripts/check_deploy.sh                        # configuration de production
 
 # Scripts d'exploitation (en root ; rien n'est installé sur la machine, tout se passe dans un dossier temporaire ;
 # l'intégration continue les lance tous, PostgreSQL compris)
-sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, administrateur, vérifications
+sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, annuaire, administrateur, vérifications
 sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplacés, adaptations gardées
 sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
 scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd
 scripts/tests/test_journal_systeme.sh           # durée maximale du journal système
+scripts/tests/test_infos_relais.sh              # informations pour le relais (Nginx Proxy Manager), resco-infos-relais
 sudo scripts/tests/test_signature.sh           # vérification de l'archive et de sa signature
 sudo scripts/tests/test_cles_env.sh            # clés de /etc/resco/resco.env
 sudo scripts/tests/test_retour_et_mise_a_jour.sh   # retour arrière puis nouvelle mise à jour

@@ -118,6 +118,10 @@ jobs:
       - name: Durée de conservation du journal système (réglage de la DSI respecté)
         run: scripts/tests/test_journal_systeme.sh
 
+      # Faux ip et ss, site nginx écrit dans un dossier de test : rien n'est installé ni modifié.
+      - name: Informations pour le relais placé devant le serveur (Nginx Proxy Manager, resco-infos-relais)
+        run: scripts/tests/test_infos_relais.sh
+
       - name: Copie chiffrée des clés et des sauvegardes hors du serveur (resco-copie-hors-serveur)
         run: scripts/tests/test_copie_hors_serveur.sh
 

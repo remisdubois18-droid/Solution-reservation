@@ -1,0 +1,92 @@
+{% extends "personal/base.html" %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}Mes données personnelles{% endblock %}
+{% block content %}
+<div class="page personal-layout">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
+      <h1>Mes données personnelles</h1>
+      <p>Demandez au conservatoire une copie de vos données, leur correction ou leur effacement.</p>
+    </div>
+  </div>
+
+  {% if form.errors %}
+    <div class="error-summary" id="error-summary" role="group" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
+      <h2 id="error-summary-title">Un problème a été détecté</h2>
+      <ul class="errorlist">
+        {% for error in form.demande.errors %}<li><a href="#choix-demande">{{ error }}</a></li>{% endfor %}
+        {% for error in form.precisions.errors %}<li><a href="#{{ form.precisions.id_for_label }}">{{ error }}</a></li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  {% if sent %}
+    <section class="panel panel-padded privacy-sent" aria-labelledby="sent-title">
+      <h2 id="sent-title">Vos demandes</h2>
+      <ul>
+        {% for item in sent %}
+          <li>
+            <strong>{{ item.label }}</strong>, envoyée le {{ item.created_at|local_day }}.
+            {% if item.handled_at %}
+              <span class="status-badge accepted">Traitée le {{ item.handled_at|local_day:False }}</span>
+            {% else %}
+              <span class="status-badge queued">En cours</span> Réponse par e-mail au plus tard le {{ item.answer_by|local_day }}.
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <section class="panel personal-card" aria-labelledby="request-title">
+    <div class="panel-head">
+      <div>
+        <div class="overline">Référence {{ summary.reference }}</div>
+        <h2 id="request-title">Faire une demande</h2>
+      </div>
+    </div>
+    <form method="post" action="{% url 'personal:privacy_request' %}">
+      {% csrf_token %}
+      <input type="hidden" name="reference" value="{{ summary.reference }}">
+      <div class="personal-content">
+        <p>Le conservatoire garde les informations de vos rendez-vous&nbsp;: nom et prénom de l'élève, instrument, adresse e-mail, téléphone et historique des rendez-vous. Sans demande de votre part, elles sont effacées automatiquement {{ retention_months }}&nbsp;mois après chaque rendez-vous.</p>
+        <p class="subtle">Votre demande concerne {% if bookings_count > 1 %}les {{ bookings_count }} rendez-vous pris avec la même adresse e-mail que celui-ci, y compris ceux des frères et sœurs{% else %}ce rendez-vous et tous ceux que vous prendrez avec la même adresse e-mail{% endif %}.</p>
+
+        <fieldset class="privacy-choices{% if form.demande.errors %} has-error{% endif %}" id="choix-demande" tabindex="-1"{% if form.demande.errors %} aria-describedby="erreur-demande"{% endif %}>
+          <legend>Que souhaitez-vous&nbsp;? <span aria-hidden="true">*</span><span class="sr-only"> (obligatoire)</span></legend>
+          {% if form.demande.errors %}<p class="field-error" id="erreur-demande"><span class="sr-only">Erreur&nbsp;: </span>{{ form.demande.errors.0 }}</p>{% endif %}
+          {% for choice in choices %}
+            <label class="privacy-choice" for="{{ choice.id }}">
+              <input type="radio" id="{{ choice.id }}" name="demande" value="{{ choice.value }}" required aria-describedby="{{ choice.id }}-aide"{% if chosen == choice.value %} checked{% endif %}>
+              <span>
+                <strong>{{ choice.label }}</strong>
+                <span class="privacy-choice-hint" id="{{ choice.id }}-aide">{{ choice.hint }}{% if choice.value == "erasure" and upcoming_count %} Vos {{ upcoming_count }} rendez-vous à venir seront annulés et leurs créneaux libérés.{% endif %}</span>
+              </span>
+            </label>
+          {% endfor %}
+        </fieldset>
+
+        <div class="field{% if form.precisions.errors %} has-error{% endif %}">
+          <label for="{{ form.precisions.id_for_label }}">{{ form.precisions.label }} <span class="optional">(facultatif)</span></label>
+          {% if form.precisions.errors %}<p class="field-error" id="erreur-precisions"><span class="sr-only">Erreur&nbsp;: </span>{{ form.precisions.errors.0 }}</p>{% endif %}
+          <textarea name="precisions" id="{{ form.precisions.id_for_label }}" rows="4" maxlength="{{ form.fields.precisions.max_length }}" aria-describedby="aide-precisions{% if form.precisions.errors %} erreur-precisions{% endif %}">{{ form.precisions.value|default_if_none:"" }}</textarea>
+          <span class="field-help" id="aide-precisions">{{ form.precisions.help_text }}</span>
+        </div>
+
+        <p class="subtle mb0">Le conservatoire vous répond par e-mail, à l'adresse de vos réservations, dans un délai d'un mois au plus.</p>
+      </div>
+      <div class="personal-actions">
+        <a class="button secondary" href="{% url 'personal:home' %}">Retour à mon rendez-vous</a>
+        <button type="submit" class="button">{% icon "mail" %} Envoyer ma demande</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel panel-padded mt20" aria-labelledby="contact-title">
+    <h2 id="contact-title">Une question&nbsp;?</h2>
+    {% include "personal/_contact.html" %}
+    {% if site.dpo_contact %}<p class="subtle contact-line">Vous pouvez aussi écrire au délégué à la protection des données de la collectivité&nbsp;: {{ site.dpo_contact|email_links }}.</p>{% endif %}
+    <p class="subtle mb0"><a href="{% url 'privacy' %}">Lire la page Confidentialité</a></p>
+  </section>
+</div>
+{% endblock %}

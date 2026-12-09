@@ -91,6 +91,7 @@ RESCO_SHORTCUTS=(
     "resco-restore restore.sh"
     "resco-verifier-livraison verify_release.sh"
     "resco-copie-hors-serveur copie_hors_serveur.sh"
+    "resco-infos-relais infos_relais.sh"
 )
 
 # install_shortcuts VERSION_INSTALLÉE : pose (ou repose) les raccourcis vers les scripts de la version en service.

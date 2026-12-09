@@ -1,0 +1,6 @@
+{# Comment exercer ses droits : lien personnel, conservatoire, délégué à la protection des données (s'il est réglé). #}
+<ul>
+  <li><strong>Vous avez réservé&nbsp;?</strong> Ouvrez le lien personnel reçu dans l'e-mail de votre rendez-vous, puis choisissez «&nbsp;Demander mes données ou leur effacement&nbsp;». Le conservatoire reçoit votre demande et vous répond par e-mail.</li>
+  <li>Vous pouvez aussi contacter le conservatoire{% if site.contact_email %}&nbsp;: <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% endif %}{% if site.contact_phone %}{% if site.contact_email %}, {% else %}&nbsp;: {% endif %}<a href="tel:{{ site.contact_phone|cut:' ' }}">{{ site.contact_phone }}</a>{% endif %}.</li>
+  {% if site.dpo_contact %}<li>Ou écrire au délégué à la protection des données de la collectivité&nbsp;: {{ site.dpo_contact|email_links }}.</li>{% endif %}
+</ul>

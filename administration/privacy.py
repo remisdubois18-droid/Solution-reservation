@@ -24,6 +24,7 @@ from core.models import (
     BookingEvent,
     BulkCancellation,
     DataAccessLog,
+    FamilyRequest,
     OutboundEmail,
     PersonalLink,
     PersonalSlot,
@@ -104,7 +105,7 @@ class Preview:
         return len(self.personal_slots) > PERSONAL_SLOTS_SHOWN
 
 
-def _upcoming(bookings, now):
+def upcoming_of(bookings, now):
     # Même règle que erase_personal_data (même ensemble de statuts) : confirmé, en attente de confirmation par e-mail
     # (EF-27) ou demande prioritaire à confirmer, et pas encore terminé. Une réservation en attente oubliée ici ferait
     # refuser l'effacement à chaque essai ; une demande prioritaire oubliée serait annulée sans avoir été annoncée.
@@ -152,7 +153,7 @@ def preview(criterion, now=None):
     bookings = list(
         erasure_queryset(**criterion.as_kwargs()).select_related("teacher").order_by("starts_at", "pk")
     )
-    result = Preview(criterion=criterion, bookings=bookings, upcoming=_upcoming(bookings, now))
+    result = Preview(criterion=criterion, bookings=bookings, upcoming=upcoming_of(bookings, now))
     if not bookings:
         return result
     ids = [booking.pk for booking in bookings]
@@ -403,6 +404,16 @@ def extract(criterion, request_number, now=None):
             for link in PersonalLink.objects.filter(booking_id__in=ids).order_by("created_at", "pk")
         ],
         "liste_de_blocage": blocked,
+        # Demandes envoyées depuis le lien personnel (copie, correction, effacement), sans le nom de l'agent.
+        "demandes_de_la_famille": [
+            {
+                "demande": item.get_kind_display(),
+                "recue_le": _iso(item.created_at),
+                "precisions": item.message,
+                "traitee_le": _iso(item.handled_at),
+            }
+            for item in FamilyRequest.objects.filter(booking_id__in=ids).order_by("created_at", "pk")
+        ],
         # Consultations des coordonnées par les agents (journal des consultations), sans le nom de l'agent.
         "consultations": consultations,
         # Actions de la famille inscrites au journal de sécurité, avec l'adresse IP conservée.

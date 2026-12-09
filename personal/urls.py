@@ -6,7 +6,7 @@ doit donc rester la dernière pour ne pas masquer les autres pages.
 
 from django.urls import path
 
-from personal import views, views_confirmation, views_priority
+from personal import views, views_confirmation, views_priority, views_privacy
 
 app_name = "personal"
 urlpatterns = [
@@ -23,6 +23,9 @@ urlpatterns = [
     # Rendez-vous remplacé par un élève prioritaire (ou demande prioritaire non aboutie) : autre créneau chez le même
     # professeur, sans rien ressaisir. Chemin court, comme « reserver/ ».
     path("autre-creneau/", views_priority.choose, name="choose"),
+    # Demande de la famille sur ses données personnelles (copie, correction, effacement). Chemin court, comme
+    # « reserver/ ».
+    path("mes-donnees/", views_privacy.privacy_request, name="privacy_request"),
     # Adresse envoyée par e-mail (core.services.tokens.link_url) : ne modifie rien, redirige vers « home ».
     path("<str:token>/", views.open_link, name="open"),
 ]

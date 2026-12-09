@@ -2,11 +2,45 @@
 {% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'administration/rgpd.css' %}">{% endblock %}
 {% block admin_content %}
   <div class="section-stack">
+    {% if pending_requests %}
+      <section class="panel panel-padded family-requests-panel" aria-labelledby="titre-demandes">
+        <h2 id="titre-demandes">Demandes des familles à traiter ({{ pending_requests|length }})</h2>
+        <p>Envoyées par les familles depuis leur lien personnel. Ouvrez la fiche pour traiter la demande&nbsp;: la famille doit recevoir une réponse dans un délai d'un mois.</p>
+        <ul class="family-list">
+          {% for item in pending_requests %}
+            <li><a class="family-row" href="{% url 'administration:rgpd_family' item.booking_id %}"><span class="family-avatar" aria-hidden="true">{% icon "mail" %}</span><span class="family-row-text"><strong>{{ item.booking.student_last_name }} {{ item.booking.student_first_name }}</strong><span>{{ item.get_kind_display }} · reçue le {{ item.created_at|local_day }} · {% if item.late %}<span class="status-badge absent">En retard</span> réponse attendue le {{ item.answer_by|local_day }}{% else %}réponse au plus tard le {{ item.answer_by|local_day }}{% endif %}</span></span>{% icon "right" "family-row-arrow" %}</a></li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+    <section class="panel panel-padded" aria-labelledby="titre-inscrits">
+      <h2 id="titre-inscrits">Les inscrits</h2>
+      <p>Chaque famille a sa fiche&nbsp;: ses élèves, ses coordonnées et ses rendez-vous. Ouvrez-la pour <strong>exporter ses données</strong> ou pour <strong>l'anonymiser</strong>. Une famille, c'est une adresse e-mail de réservation&nbsp;: les frères et sœurs réservés avec la même adresse sont sur la même fiche.</p>
+      {% if families %}
+        <div class="field family-search hidden" data-family-search>
+          <label for="recherche-inscrit">Chercher un nom ou un prénom</label>
+          <input id="recherche-inscrit" type="search" autocomplete="off" spellcheck="false" aria-describedby="nombre-inscrits" data-family-filter="liste-inscrits">
+        </div>
+        <p class="subtle" id="nombre-inscrits" aria-live="polite" data-family-count data-total="{{ families|length }}">{{ families|length }} fiche{{ families|length|pluralize }}, rangée{{ families|length|pluralize }} par nom de l'élève.</p>
+        <ul class="family-list" id="liste-inscrits">
+          {% for row in families %}
+            <li data-search="{{ row.search_text }}"><a class="family-row" href="{% url 'administration:rgpd_family' row.pk %}"><span class="family-avatar" aria-hidden="true">{{ row.initials }}</span><span class="family-row-text"><strong>{{ row.names }}</strong><span>{{ row.total }} rendez-vous{% if row.next_start %} · prochain le {{ row.next_start|local_day }}{% elif row.last_start %} · dernier le {{ row.last_start|local_day }}{% endif %}</span></span>{% icon "right" "family-row-arrow" %}</a></li>
+          {% endfor %}
+        </ul>
+        <p class="subtle hidden" data-family-empty>Aucune fiche ne correspond à ce nom. Essayez le nom de famille seul, ou cherchez ci-dessous par adresse e-mail.</p>
+      {% else %}
+        <div class="empty-state">
+          <h3>Aucune fiche</h3>
+          <p>Aucune famille n'a de rendez-vous avec des données personnelles&nbsp;: ceux qui ont dépassé la durée de conservation sont déjà anonymisés.</p>
+        </div>
+      {% endif %}
+    </section>
+
     <form class="panel panel-padded add-form" method="post" action="{% url 'administration:rgpd' %}" novalidate aria-labelledby="titre-recherche">
       {% csrf_token %}
       {% include "administration/admin_errors.html" with form=form %}
       <h2 id="titre-recherche">Rechercher une personne</h2>
-      <p>Indiquez <strong>soit</strong> la référence d'un rendez-vous (ce seul rendez-vous), <strong>soit</strong> l'adresse e-mail exacte de la famille (tous ses rendez-vous). Rien n'est modifié à cette étape&nbsp;: un aperçu s'affiche d'abord. La recherche est inscrite au journal des consultations.</p>
+      <p>Vous avez seulement la référence d'un rendez-vous, ou l'adresse e-mail de la famille&nbsp;? Indiquez <strong>soit</strong> la référence (ce seul rendez-vous), <strong>soit</strong> l'adresse e-mail exacte (tous ses rendez-vous). Rien n'est modifié à cette étape&nbsp;: un aperçu s'affiche d'abord. La recherche est inscrite au journal des consultations.</p>
       {% include "administration/admin_field.html" with field=form.reference %}
       {% include "administration/admin_field.html" with field=form.email %}
       <div class="button-row">

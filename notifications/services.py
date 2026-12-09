@@ -43,6 +43,7 @@ from core.models import (
     Booking,
     BookingEvent,
     BulkCancellation,
+    FamilyRequest,
     Instrument,
     OutboundEmail,
     PersonalLink,
@@ -915,12 +916,30 @@ def blocklist_removal_day(created_at, months):
     1er du mois suivant quand le mois d'arrivée est plus court (ajout un 31). Une adresse ajoutée entre 03 h 15 et
     03 h 30 peut partir un jour plus tard que la date annoncée, selon le délai aléatoire de la purge.
     """
-    local = timeutils.to_local(created_at)
+    return purge_day(created_at, months)
+
+
+def anonymization_day(booking, months):
+    """Jour (calendrier de Paris) où la purge de nuit anonymise ce rendez-vous, s'il l'est par la durée de
+    conservation : `months` mois après sa fin (_anonymize_old_bookings), même calcul que blocklist_removal_day.
+
+    Une réservation jamais confirmée puis annulée l'est plus tôt (_anonymize_unconfirmed_bookings) : la date donnée
+    ici est donc la plus tardive possible.
+    """
+    return purge_day(booking.ends_at, months)
+
+
+def purge_day(moment, months):
+    """Premier jour dont la purge de nuit (PURGE_TIME) a lieu plus de `months` mois après `moment`.
+
+    Calcul détaillé : voir blocklist_removal_day.
+    """
+    local = timeutils.to_local(moment)
     index = local.year * 12 + (local.month - 1) + months
     year, month = divmod(index, 12)
     day = dt.date(year, month + 1, min(local.day, calendar.monthrange(year, month + 1)[1])) - dt.timedelta(days=1)
     for _ in range(10):  # au plus 4 jours d'écart (fin de mois, changement d'heure) : la boucle s'arrête avant
-        if created_at < months_before(timeutils.aware(day, PURGE_TIME), months):
+        if moment < months_before(timeutils.aware(day, PURGE_TIME), months):
             return day
         day += dt.timedelta(days=1)
     return day
@@ -1064,6 +1083,9 @@ def _anonymize_booking(booking, report, now, retention_months):
     )
     report.links += PersonalLink.objects.filter(booking=booking).delete()[0]
     report.family_emails += OutboundEmail.objects.filter(booking=booking).delete()[0]
+    # Demandes envoyées depuis le lien personnel (core/services/family_requests.py) : leurs précisions sont un texte
+    # libre de la famille. Le reçu de l'extrait ou de l'effacement reste la preuve du traitement.
+    FamilyRequest.objects.filter(booking=booking).delete()
     # Récapitulatifs du professeur : ils citent le nom de l'élève. Ceux encore en attente sont annulés ; le texte
     # de tous les autres (en échec, ou annulés avant cette règle) est effacé, quel que soit leur état (audit
     # rgpd-donnees#2). Ceux déjà envoyés ont vu leur texte effacé à l'envoi (SENT_BODY).

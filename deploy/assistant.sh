@@ -10,12 +10,13 @@
 #
 # L'assistant enchaîne, dans l'ordre (guide : docs/exploitation/installation-pas-a-pas.md) :
 #   1. contrôles (Debian 13, archive complète) ;
-#   2. vos réponses (nom de domaine, réseaux de la DSI, certificat, relais d'envoi, administrateur), puis un
-#      récapitulatif à confirmer ;
+#   2. vos réponses (nom de domaine, réseaux de la DSI, certificat, relais d'envoi, connexion des agents par
+#      l'annuaire de la collectivité si la DSI l'a préparée, administrateur), puis un récapitulatif à confirmer ;
 #   3. préparation du système : heure synchronisée, mises à jour de sécurité automatiques, pare-feu ;
 #   4. certificat HTTPS fourni par la DSI (s'il y en a un), déposé AVANT l'installation ;
 #   5. installation de l'application par deploy/install.sh (paquets, base, configuration, services, nginx) ;
-#   6. réglages : relais d'envoi des e-mails, supervision de /sante, certificat Let's Encrypt (si choisi) ;
+#   6. réglages : relais d'envoi des e-mails, connexion par l'annuaire (si choisie), supervision de /sante,
+#      certificat Let's Encrypt (si choisi) ;
 #   7. création du premier administrateur (le mot de passe se tape à l'écran, jamais dans un fichier) ;
 #   8. vérifications automatiques, puis la liste de ce qui reste à faire par des personnes.
 #
@@ -35,7 +36,7 @@
 # Relancer l'assistant avec un AUTRE nom de domaine fait la même chose que --changer-domaine, en plus du reste.
 #
 # Journal de l'assistant (sans aucun mot de passe) : /root/resco-assistant-<date>.log
-# Variables facultatives (surtout pour les essais) : RESCO_SKIP_OS_CHECK=1, RESCO_SKIP_APT=1.
+# Variables facultatives (surtout pour les essais) : RESCO_SKIP_OS_CHECK=1, RESCO_SKIP_APT=1, RESCO_HOSTS_FILE.
 # =============================================================================
 set -Eeuo pipefail
 umask 022
@@ -54,12 +55,20 @@ NFT_FILE="${RESCO_NFT_FILE:-/etc/nftables.conf}"
 # Marque écrite en tête du pare-feu : l'assistant ne remplace qu'un fichier qu'il a lui-même écrit, ou celui,
 # vide de toute règle, livré par Debian.
 NFT_MARK="# Pare-feu écrit par deploy/assistant.sh (Rendevo)"
+# Connexion par l'annuaire : /etc/hosts (nom du contrôleur) et dossier des unités du contrôle quotidien.
+HOSTS_FILE="${RESCO_HOSTS_FILE:-/etc/hosts}"
+HOSTS_MARK="# Rendevo : contrôleur de l'annuaire (deploy/assistant.sh)"
+SYSTEMD_DIR="${RESCO_SYSTEMD_DIR:-/etc/systemd/system}"
 
 # Les réponses : une clé par question. Le fichier de réponses utilise exactement ces noms.
 REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP MISES_A_JOUR_AUTO
     CERTIFICAT CERTIFICAT_FULLCHAIN CERTIFICAT_CLE LETSENCRYPT_EMAIL
     MAIL_EXPEDITEUR SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR SMTP_MOT_DE_PASSE EMAIL_TEST
+    ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_MOT_DE_PASSE ANNUAIRE_BASE
+    ANNUAIRE_GROUPE ANNUAIRE_FILTRE ANNUAIRE_ATTRIBUT ANNUAIRE_SEUIL ANNUAIRE_FENETRE
     ADMIN_EMAIL ADMIN_NOM)
+# Réponses secrètes : jamais affichées, et le fichier de réponses qui en contient doit être protégé (chmod 600).
+REPONSES_SECRETES=(SMTP_MOT_DE_PASSE ANNUAIRE_MOT_DE_PASSE)
 declare -A REP=()
 INTERACTIF=0
 RESULTATS_OK=0
@@ -73,7 +82,7 @@ modele_reponses() {
     cat <<'EOF'
 # Réponses pour deploy/assistant.sh (Rendevo). Une ligne CLE=valeur ; les lignes en # sont ignorées.
 # Une clé laissée vide = « non » ou « rien ». Protégez ce fichier (chmod 600) et SUPPRIMEZ-LE après
-# l'installation : il contient le mot de passe du relais d'envoi.
+# l'installation : il contient des mots de passe (relais d'envoi, annuaire).
 
 # Nom de domaine public du site (obligatoire).
 DOMAINE=reservation.exemple.fr
@@ -115,6 +124,41 @@ SMTP_MOT_DE_PASSE=
 # Adresse qui recevra un e-mail d'essai à la fin de l'installation (la vôtre). Vide = pas d'essai.
 EMAIL_TEST=
 
+# Connexion des agents avec le mot de passe de l'annuaire de la collectivité (LDAP / Active Directory), FACULTATIVE
+# (docs/exploitation/annuaire-ldap.md). oui = la régler maintenant : seulement si la DSI a fourni TOUS les éléments
+# ci-dessous (§3.2) et ouvert le passage vers son contrôleur. non = ne rien changer (un réglage déjà en place est
+# gardé) ; on peut la régler plus tard en relançant l'assistant. Avec oui, une ligne laissée vide garde la valeur
+# déjà enregistrée sur le serveur (relance), sauf ANNUAIRE_GROUPE.
+ANNUAIRE=non
+# Adresse du contrôleur, par son NOM (celui que porte son certificat), jamais par une adresse IP :
+# ldaps://dc1.ville.fr:636 (recommandé) ou ldap://dc1.ville.fr:389. Un nom seul vaut ldaps://nom:636.
+ANNUAIRE_ADRESSE=
+# Adresse IPv4 fixe de ce contrôleur, inscrite dans /etc/hosts (recommandé). Vide = le DNS sera utilisé.
+ANNUAIRE_IP=
+# Fichier de l'autorité de certification de la DSI (racine ET intermédiaires) : .pem, .cer ou .p7b. Il est copié,
+# au format PEM, dans /etc/resco/ldap-ca.pem.
+ANNUAIRE_AUTORITE=
+# Compte de service en lecture seule (DN ou UPN), jamais le compte d'une personne, et son mot de passe
+# (32 caractères parmi les lettres sans accent, les chiffres, - et _ ; " ' \ # $ refusés).
+ANNUAIRE_COMPTE=
+ANNUAIRE_MOT_DE_PASSE=
+# Unité d'organisation des agents (pas la racine du domaine), par exemple OU=Agents,DC=ville,DC=local.
+ANNUAIRE_BASE=
+# Groupe d'admission (recommandé) : nom complet du groupe des agents autorisés, par exemple
+# CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local. Il doit déjà contenir au moins un membre (le compte de test de la
+# DSI). Vide = pas de groupe.
+ANNUAIRE_GROUPE=
+# Filtre de recherche des agents. Vide = filtre Active Directory construit avec le groupe (comptes de personnes
+# actifs, membres du groupe) ; à la relance sans groupe, le filtre déjà enregistré. À remplir seulement pour un autre
+# annuaire (OpenLDAP…), sur indication de la DSI.
+ANNUAIRE_FILTRE=
+# Attribut qui porte l'adresse e-mail des agents : mail, ou userPrincipalName si c'est l'adresse e-mail.
+ANNUAIRE_ATTRIBUT=mail
+# Verrouillage des comptes dans l'annuaire, fourni par la DSI : seuil = nombre de mots de passe faux avant blocage
+# (0 = jamais bloqué ; 1 et 2 refusés) ; fenêtre = minutes avant la remise à zéro du compteur d'échecs.
+ANNUAIRE_SEUIL=
+ANNUAIRE_FENETRE=
+
 # Premier administrateur. Son mot de passe sera demandé à l'écran à la fin (jamais écrit dans ce fichier).
 ADMIN_EMAIL=
 ADMIN_NOM=
@@ -155,12 +199,21 @@ lire_reponses() {
         cle_connue "$cle" || die "$fichier, ligne $n : clé inconnue « $cle » (liste des clés : $0 --modele)."
         REP[$cle]="$valeur"
     done <"$fichier"
-    if [[ -n "${REP[SMTP_MOT_DE_PASSE]:-}" ]]; then
+    if contient_un_secret; then
         droits="$(stat -c '%a' "$fichier")"
         if (((8#$droits & 8#077) != 0)); then
             die "$fichier contient un mot de passe mais d'autres comptes peuvent le lire : chmod 600 $fichier, puis relancez."
         fi
     fi
+}
+
+# contient_un_secret : 0 si l'une des réponses secrètes (mots de passe) est renseignée.
+contient_un_secret() {
+    local cle
+    for cle in "${REPONSES_SECRETES[@]}"; do
+        if [[ -n "${REP[$cle]:-}" ]]; then return 0; fi
+    done
+    return 1
 }
 
 # --- Contrôle des réponses -------------------------------------------------------
@@ -264,6 +317,22 @@ aide_reponse() {
         SMTP_UTILISATEUR | SMTP_MOT_DE_PASSE)
             printf ' Une valeur qui contient à la fois une apostrophe et un guillemet ou une barre oblique inverse ne peut pas être enregistrée : demandez-en une autre à la DSI, ou renseignez-la à la main (configuration.md).' ;;
         DOMAINE) printf ' Exemple : reservation.ville.fr (sans https:// ni barre oblique).' ;;
+        ANNUAIRE_ADRESSE)
+            printf '%s' " Exemple : ldaps://dc1.ville.fr:636. Le NOM du contrôleur, celui que porte son certificat, jamais son adresse IP (elle va dans la question suivante, pour /etc/hosts)." ;;
+        ANNUAIRE_IP) printf '%s' " Une adresse IPv4, par exemple 192.0.2.10 (l'annuaire se joint en IPv4 seulement)." ;;
+        ANNUAIRE_AUTORITE)
+            printf '%s' " Chemin complet d'un fichier lisible (PEM, .cer ou .p7b) qui contient la racine ET les intermédiaires de l'autorité de la DSI (annuaire-ldap.md, §8, étape 2)." ;;
+        ANNUAIRE_COMPTE) printf '%s' " Par exemple CN=svc-resco,OU=Comptes de service,DC=ville,DC=local (ou svc-resco@ville.local)." ;;
+        ANNUAIRE_MOT_DE_PASSE)
+            printf '%s' " Les caractères \" ' \\ # \$ sont refusés (altérés à la lecture du fichier de configuration) : demandez à la DSI un mot de passe de 32 caractères pris parmi les lettres sans accent, les chiffres, - et _." ;;
+        ANNUAIRE_BASE) printf '%s' " Par exemple OU=Agents,DC=ville,DC=local." ;;
+        ANNUAIRE_GROUPE) printf '%s' " Le nom COMPLET du groupe, par exemple CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local (Entrée = pas de groupe)." ;;
+        ANNUAIRE_FILTRE)
+            printf '%s' " Un seul filtre entre parenthèses, parenthèses équilibrées, sans espace autour ; une parenthèse dans un nom de groupe s'écrit \\28 ou \\29." ;;
+        ANNUAIRE_ATTRIBUT) printf '%s' " mail, ou userPrincipalName si c'est l'adresse e-mail des agents." ;;
+        ANNUAIRE_SEUIL)
+            printf '%s' " Un nombre entier, fourni par la DSI (0 si l'annuaire ne bloque jamais les comptes). 1 et 2 sont refusés : trop bas pour laisser une marge aux autres appareils de l'agent ; demandez à la DSI d'en appliquer au moins 3 (5 de préférence)." ;;
+        ANNUAIRE_FENETRE) printf '%s' " Un nombre entier de minutes, au moins 1, fourni par la DSI." ;;
         *) ;;
     esac
 }
@@ -277,6 +346,148 @@ v_hote_facultatif() { vide_ou valide_hote "$1"; }
 # Identifiant et mot de passe du relais : tout est permis, sauf ce qui ne pourrait pas être relu à l'identique (valeur_env).
 v_ecrivable() { valeur_env "$1" >/dev/null; }
 v_expediteur() { valide_expediteur "$1" && valeur_env "$1" >/dev/null; }
+
+# --- Connexion par l'annuaire (LDAP / Active Directory) : contrôle des réponses ------------------------------------
+# Mêmes règles que l'application (accounts/directory.py, config_problems) : une réponse acceptée ici ne ferme pas la
+# fonction ensuite (avertissement resco.W101). Référence : docs/exploitation/annuaire-ldap.md, §5.1.
+
+# uri_annuaire VALEUR : l'adresse du contrôleur écrite « ldaps://nom:port » ou « ldap://nom:port » (nom en minuscules ;
+# un nom seul vaut ldaps://nom:636), ou retour 1 : un NOM DNS, jamais une adresse IP (le certificat porte ce nom).
+uri_annuaire() {
+    python3 -I - "$1" <<'PY'
+import re, sys
+value = sys.argv[1].strip()
+if "://" not in value:
+    value = "ldaps://" + value
+match = re.fullmatch(r"(ldaps?)://([^:/?#@\s\[\]]+)(?::([0-9]{1,5}))?/?", value, re.IGNORECASE)
+if not match:
+    sys.exit(1)
+scheme, host, port = match.group(1).lower(), match.group(2).lower(), match.group(3)
+port = int(port) if port else (636 if scheme == "ldaps" else 389)
+labels = host.split(".")
+if not 1 <= port <= 65535 or len(host) > 253 or all(label.isdigit() for label in labels):
+    sys.exit(1)
+if not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels):
+    sys.exit(1)
+print(f"{scheme}://{host}:{port}")
+PY
+}
+
+# nom_controleur URI : le nom du contrôleur dans une adresse écrite par uri_annuaire.
+nom_controleur() {
+    local nom="${1#*://}"
+    printf '%s' "${nom%:*}"
+}
+
+valide_ipv4() {
+    python3 -I - "$1" <<'PY'
+import ipaddress, sys
+try:
+    ipaddress.IPv4Address(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+PY
+}
+
+# autorite_en_pem FICHIER : les certificats du fichier de l'autorité, au format PEM (seuls les blocs CERTIFICATE sont
+# gardés). Accepte le PEM, un certificat DER (.cer) et une chaîne PKCS#7 (.p7b, DER ou PEM).
+autorite_en_pem() {
+    local fichier="$1"
+    [[ -f "$fichier" && -r "$fichier" ]] || return 1
+    if grep -q -- '-----BEGIN CERTIFICATE-----' "$fichier"; then
+        tr -d '\r' <"$fichier" | sed -n '/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p'
+    elif grep -q -- '-----BEGIN PKCS7-----' "$fichier"; then
+        openssl pkcs7 -in "$fichier" -print_certs 2>/dev/null |
+            sed -n '/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p'
+    elif openssl x509 -inform der -in "$fichier" -noout 2>/dev/null; then
+        openssl x509 -inform der -in "$fichier" 2>/dev/null
+    else
+        openssl pkcs7 -inform der -in "$fichier" -print_certs 2>/dev/null |
+            sed -n '/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p'
+    fi
+}
+
+# valide_autorite FICHIER : le fichier se lit comme le lit l'application (au moins un certificat, aucun abîmé), et ne
+# dépasse pas la taille d'un fichier d'autorité (1 Mo).
+valide_autorite() {
+    [[ -f "$1" && -r "$1" ]] && (($(stat -c '%s' "$1") <= 1000000)) || return 1
+    autorite_en_pem "$1" | python3 -I -c '
+import ssl, sys
+data = sys.stdin.read()
+if "-----BEGIN CERTIFICATE-----" not in data:
+    sys.exit(1)
+try:
+    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=data)
+except (ssl.SSLError, ValueError):
+    sys.exit(1)
+'
+}
+
+# sans_controle VALEUR : au moins un caractère visible, et aucun caractère de contrôle (retour à la ligne, tabulation…).
+sans_controle() { [[ "$1" == *[![:space:]]* && "$1" != *[[:cntrl:]]* ]]; }
+
+# Compte de service : DN ou UPN ; base : un DN (contient « = »). Les deux doivent pouvoir être relus à l'identique.
+valide_compte_annuaire() { sans_controle "$1" && valeur_env "$1" >/dev/null; }
+valide_base_annuaire() { valide_compte_annuaire "$1" && [[ "$1" == *=* ]]; }
+
+# Mot de passe du compte de service : caractères que la lecture du fichier d'environnement n'altère pas. Vide accepté
+# seulement si un mot de passe est déjà enregistré (relance : il est gardé).
+valide_mdp_annuaire() {
+    if [[ -z "$1" ]]; then [[ -n "$(valeur_reglage RESCO_LDAP_BIND_PASSWORD)" ]]; return; fi
+    sans_controle "$1" && [[ "$1" != *[\"\'\\\#\$]* && "$1" == "$(trim "$1")" ]]
+}
+
+# Groupe d'admission : vide (pas de groupe), ou le nom complet du groupe (« CN=…,… »).
+valide_groupe_annuaire() {
+    [[ -z "$1" ]] || { sans_controle "$1" && [[ "${1,,}" == cn=*,* ]]; }
+}
+
+# filtre_annuaire GROUPE : le filtre Active Directory des agents : comptes de personnes, actifs (un compte désactivé
+# devient « introuvable »), membres du groupe d'admission, groupes imbriqués compris. Dans le nom du groupe, les
+# caractères \ ( ) * s'écrivent avec les codes des filtres LDAP (\5c \28 \29 \2a).
+filtre_annuaire() {
+    local filtre='(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))' groupe
+    if [[ -n "$1" ]]; then
+        groupe="$(printf '%s' "$1" | sed -e 's/\\/\\5c/g' -e 's/(/\\28/g' -e 's/)/\\29/g' -e 's/\*/\\2a/g')"
+        filtre+="(memberOf:1.2.840.113556.1.4.1941:=$groupe)"
+    fi
+    printf '%s)' "$filtre"
+}
+
+# valide_filtre_annuaire FILTRE : un seul filtre entre parenthèses, parenthèses équilibrées, sans espace autour, et
+# relu à l'identique dans resco.env.
+valide_filtre_annuaire() {
+    local filtre="$1" i c profondeur=0
+    sans_controle "$filtre" && [[ "$filtre" == \(*\) ]] && valeur_env "$filtre" >/dev/null || return 1
+    for ((i = 0; i < ${#filtre}; i++)); do
+        c="${filtre:i:1}"
+        if [[ "$c" == "(" ]]; then
+            profondeur=$((profondeur + 1))
+        elif [[ "$c" == ")" ]]; then
+            profondeur=$((profondeur - 1))
+            if ((profondeur < 0 || (profondeur == 0 && i != ${#filtre} - 1))); then return 1; fi
+        fi
+    done
+    ((profondeur == 0))
+}
+
+# attribut_annuaire VALEUR : mail ou userPrincipalName, écrit comme l'application l'attend ; retour 1 sinon.
+attribut_annuaire() {
+    case "${1,,}" in
+        mail) printf 'mail' ;;
+        userprincipalname) printf 'userPrincipalName' ;;
+        *) return 1 ;;
+    esac
+}
+
+# Seuil de verrouillage de l'annuaire : un entier ; 0 = jamais bloqué ; 1 et 2 refusés (pas de marge pour les autres
+# appareils de l'agent). Fenêtre : un entier de minutes, au moins 1.
+valide_seuil() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && ((10#$1 != 1 && 10#$1 != 2)); }
+valide_fenetre() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && ((10#$1 >= 1)); }
+
+v_adresse_annuaire() { uri_annuaire "$1" >/dev/null; }
+v_ipv4_facultative() { vide_ou valide_ipv4 "$1"; }
+v_attribut_annuaire() { attribut_annuaire "$1" >/dev/null; }
 
 # domaine_configure : le nom du site déjà enregistré dans resco.env (RESCO_SITE_URL), ou rien (première installation).
 domaine_configure() {
@@ -366,9 +577,85 @@ poser_les_questions() {
             "Conservatoire de Montluçon <ne-pas-repondre@${REP[DOMAINE]}>" v_expediteur
         demander EMAIL_TEST "Votre adresse, pour recevoir un e-mail d'essai (Entrée = pas d'essai)" "" v_email_facultatif
     fi
+    demander_annuaire
     demander ADMIN_EMAIL "Adresse e-mail du premier administrateur (Entrée = plus tard)" "" v_email_facultatif
     if [[ -n "${REP[ADMIN_EMAIL]}" ]]; then
         demander ADMIN_NOM "Nom complet de l'administrateur (par exemple Camille Durand)" "" valide_nom
+    fi
+}
+
+# vide_vers_defaut CLE… : une réponse laissée vide dans le fichier de réponses prend la valeur par défaut de la question
+# (pour l'annuaire : la valeur déjà enregistrée sur le serveur).
+vide_vers_defaut() {
+    local cle
+    for cle in "$@"; do
+        if [[ -v "REP[$cle]" && -z "${REP[$cle]}" ]]; then unset "REP[$cle]"; fi
+    done
+}
+
+# demander_annuaire : connexion des agents par l'annuaire de la collectivité (facultative). « non » ne change rien :
+# un réglage déjà en place est gardé (le retirer : annuaire-ldap.md, §16). À la relance, chaque question propose la
+# valeur déjà enregistrée ; le mot de passe du compte de service n'est jamais proposé ni affiché (Entrée = le garder).
+demander_annuaire() {
+    local actuelle filtre_actuel defaut_filtre
+    actuelle="$(valeur_reglage RESCO_LDAP_URI)"
+    if [[ "$INTERACTIF" == "1" && ! -v "REP[ANNUAIRE]" ]]; then
+        cat >&2 <<'EOF'
+
+Connexion des agents avec le mot de passe de l'annuaire de la collectivité (LDAP / Active Directory), facultative.
+Répondez « oui » seulement si la DSI a déjà fourni tous les éléments (docs/exploitation/annuaire-ldap.md, §3.2) et
+ouvert le passage vers son contrôleur. Sinon « non » : vous pourrez la régler plus tard en relançant l'assistant.
+EOF
+    fi
+    if [[ -n "$actuelle" ]]; then
+        demander ANNUAIRE "Connexion par l'annuaire déjà réglée ($actuelle) : la modifier ? oui/non" "non" valide_oui_non
+    else
+        demander ANNUAIRE "Régler maintenant la connexion des agents par l'annuaire ? oui/non" "non" valide_oui_non
+    fi
+    if [[ "${REP[ANNUAIRE]}" != "oui" ]]; then return 0; fi
+    vide_vers_defaut ANNUAIRE_ADRESSE ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_BASE ANNUAIRE_FILTRE \
+        ANNUAIRE_ATTRIBUT ANNUAIRE_SEUIL ANNUAIRE_FENETRE
+    demander ANNUAIRE_ADRESSE "Adresse du contrôleur, par son nom, par exemple ldaps://dc1.ville.fr:636" "$actuelle" \
+        v_adresse_annuaire
+    REP[ANNUAIRE_ADRESSE]="$(uri_annuaire "${REP[ANNUAIRE_ADRESSE]}")"
+    demander ANNUAIRE_IP "Adresse IPv4 fixe de ce contrôleur, à inscrire dans /etc/hosts (Entrée = passer par le DNS)" \
+        "$(ip_dans_hosts "$(nom_controleur "${REP[ANNUAIRE_ADRESSE]}")")" v_ipv4_facultative
+    demander ANNUAIRE_AUTORITE "Chemin du fichier de l'autorité de certification de la DSI (racine et intermédiaires)" \
+        "$(valeur_reglage RESCO_LDAP_CA_FILE)" valide_autorite
+    demander ANNUAIRE_COMPTE "Compte de service en lecture seule, par exemple CN=svc-resco,OU=Comptes de service,DC=ville,DC=local" \
+        "$(valeur_reglage RESCO_LDAP_BIND_DN)" valide_compte_annuaire
+    if [[ -n "$(valeur_reglage RESCO_LDAP_BIND_PASSWORD)" ]]; then
+        demander ANNUAIRE_MOT_DE_PASSE "Mot de passe du compte de service (ne s'affiche pas ; Entrée = garder celui déjà enregistré)" \
+            "" valide_mdp_annuaire secret
+    else
+        demander ANNUAIRE_MOT_DE_PASSE "Mot de passe du compte de service (ne s'affiche pas)" "" valide_mdp_annuaire secret
+    fi
+    demander ANNUAIRE_BASE "Unité d'organisation des agents, par exemple OU=Agents,DC=ville,DC=local" \
+        "$(valeur_reglage RESCO_LDAP_BASE_DN)" valide_base_annuaire
+    demander ANNUAIRE_GROUPE "Groupe d'admission (recommandé), par exemple CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local (Entrée = aucun)" \
+        "" valide_groupe_annuaire
+    # Sans groupe, à la relance : le filtre déjà enregistré est proposé (il peut contenir le groupe).
+    filtre_actuel="$(valeur_reglage RESCO_LDAP_USER_FILTER)"
+    if [[ -z "${REP[ANNUAIRE_GROUPE]}" && -n "$filtre_actuel" ]]; then
+        defaut_filtre="$filtre_actuel"
+    else
+        defaut_filtre="$(filtre_annuaire "${REP[ANNUAIRE_GROUPE]}")"
+    fi
+    if [[ -z "${REP[ANNUAIRE_GROUPE]}" && -z "$filtre_actuel" ]]; then
+        log_warn "Sans groupe d'admission, l'administrateur pourra relier tout compte actif de l'unité, et la DSI ne pourra pas fermer l'accès d'un agent en le retirant d'un groupe. Recommandé : un groupe (annuaire-ldap.md, §3.2)."
+    fi
+    demander ANNUAIRE_FILTRE "Filtre de recherche des agents (Entrée = celui proposé, pour Active Directory)" "$defaut_filtre" \
+        valide_filtre_annuaire
+    demander ANNUAIRE_ATTRIBUT "Attribut qui porte l'adresse e-mail des agents : mail ou userPrincipalName" \
+        "$(valeur_reglage RESCO_LDAP_LOGIN_ATTRIBUTE | grep . || echo mail)" v_attribut_annuaire
+    REP[ANNUAIRE_ATTRIBUT]="$(attribut_annuaire "${REP[ANNUAIRE_ATTRIBUT]}")"
+    demander ANNUAIRE_SEUIL "Seuil de verrouillage des comptes dans l'annuaire, fourni par la DSI (mots de passe faux avant blocage ; 0 = jamais)" \
+        "$(valeur_reglage RESCO_LDAP_AD_LOCKOUT_THRESHOLD)" valide_seuil
+    if ((10#${REP[ANNUAIRE_SEUIL]} > 0)); then
+        demander ANNUAIRE_FENETRE "Minutes avant que l'annuaire remette à zéro son compteur d'échecs, fournies par la DSI" \
+            "$(valeur_reglage RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES | grep -vx 0 || true)" valide_fenetre
+    else
+        REP[ANNUAIRE_FENETRE]=0
     fi
 }
 
@@ -378,8 +665,14 @@ recapitulatif() {
     for cle in "${REPONSE_CLES[@]}"; do
         if [[ ! -v "REP[$cle]" ]]; then continue; fi
         valeur="${REP[$cle]}"
-        if [[ "$cle" == "SMTP_MOT_DE_PASSE" && -n "$valeur" ]]; then valeur="(renseigné, non affiché)"; fi
-        printf '  %-20s %s\n' "$cle" "${valeur:-(vide)}" >&2
+        if [[ " ${REPONSES_SECRETES[*]} " == *" $cle "* ]]; then
+            if [[ -n "$valeur" ]]; then
+                valeur="(renseigné, non affiché)"
+            elif [[ "$cle" == "ANNUAIRE_MOT_DE_PASSE" ]]; then
+                valeur="(celui déjà enregistré est gardé)"
+            fi
+        fi
+        printf '  %-22s %s\n' "$cle" "${valeur:-(vide)}" >&2
     done
     printf '\n' >&2
 }
@@ -408,6 +701,102 @@ ecrire_reglage() {
     valeur="$(valeur_env "$2")" ||
         die "La valeur de $cle contient un retour à la ligne, ou à la fois une apostrophe et un caractère spécial : impossible de l'écrire sans risque. Renseignez-la à la main dans $RESCO_ENV_FILE (configuration.md)."
     set_env_value "$cle" "$valeur"
+}
+
+# --- Connexion par l'annuaire : mise en place (annuaire-ldap.md, §8, étapes 2, 3, 5 et 6) ---------------------------
+# hosts_adresse NOM : lit un fichier au format /etc/hosts sur l'entrée standard ; l'adresse de la première ligne qui
+# porte NOM (commentaires ignorés), ou rien.
+hosts_adresse() {
+    awk -v nom="${1,,}" '{ sub(/#.*/, ""); for (i = 2; i <= NF; i++) if (tolower($i) == nom) { print $1; exit } }'
+}
+
+# ip_dans_hosts NOM : l'adresse inscrite pour NOM dans /etc/hosts, ou rien.
+ip_dans_hosts() {
+    [[ -n "$1" && -r "$HOSTS_FILE" ]] || return 0
+    hosts_adresse "$1" <"$HOSTS_FILE"
+}
+
+# inscrire_controleur IP NOM : la ligne « IP  NOM » dans /etc/hosts (recommandé : la connexion ne dépend plus du DNS ;
+# le nom reste celui du certificat). Une ligne écrite par l'assistant est remplacée ; une ligne écrite par quelqu'un
+# d'autre pour ce nom n'est jamais touchée (avertissement si son adresse diffère).
+inscrire_controleur() {
+    local ip="$1" nom="$2" autre tmp
+    autre="$({ grep -vF "$HOSTS_MARK" "$HOSTS_FILE" 2>/dev/null || true; } | hosts_adresse "$nom")"
+    if [[ -n "$autre" ]]; then
+        if [[ "$autre" == "$ip" ]]; then
+            log_info "$HOSTS_FILE : $nom y est déjà inscrit avec l'adresse $ip."
+        else
+            log_warn "$HOSTS_FILE associe déjà $nom à l'adresse $autre (ligne qui n'a pas été écrite par l'assistant) : laissée telle quelle. Vérifiez avec la DSI laquelle de $autre et $ip est la bonne, puis corrigez ce fichier à la main."
+        fi
+        return 0
+    fi
+    tmp="$(mktemp)"
+    { grep -vF "$HOSTS_MARK" "$HOSTS_FILE" 2>/dev/null || true; printf '%s  %s  %s\n' "$ip" "$nom" "$HOSTS_MARK"; } >"$tmp"
+    # Contenu remplacé, fichier gardé (mêmes droits, même propriétaire).
+    cat -- "$tmp" >"$HOSTS_FILE"
+    rm -f -- "$tmp"
+    log_info "$HOSTS_FILE : $nom inscrit avec l'adresse $ip."
+    if grep -q 'manage_etc_hosts' "$HOSTS_FILE"; then
+        log_warn "$HOSTS_FILE est réécrit par cloud-init à chaque démarrage : ajoutez aussi la ligne « $ip  $nom » au modèle /etc/cloud/templates/hosts.debian.tmpl, sinon elle disparaîtra au prochain redémarrage."
+    fi
+}
+
+# deposer_autorite SOURCE CIBLE : le fichier de l'autorité de la DSI, converti au format PEM (seuls les certificats sont
+# gardés), déposé dans CIBLE, lisible par le service et par personne d'autre (root:resco, 0640). Le durcissement de
+# systemd masque /home et /tmp au service : le fichier doit être dans /etc/resco.
+deposer_autorite() {
+    local source="$1" cible="$2" tmp nombre
+    tmp="$(mktemp "$(dirname "$cible")/.ldap-ca.XXXXXX")"
+    if ! autorite_en_pem "$source" >"$tmp" || ! grep -q -- '-----BEGIN CERTIFICATE-----' "$tmp"; then
+        rm -f -- "$tmp"
+        die "Fichier de l'autorité illisible : $source (annuaire-ldap.md, §8, étape 2)."
+    fi
+    chown root:"$RESCO_USER" "$tmp"
+    chmod 0640 "$tmp"
+    mv -f -- "$tmp" "$cible"
+    nombre="$(grep -c -- '-----BEGIN CERTIFICATE-----' "$cible")"
+    log_info "Autorité de la DSI déposée dans $cible : $nombre certificat(s). Il faut la racine ET les intermédiaires : sinon, le contrôle de l'étape 8 le signale."
+}
+
+# jeton_masque_par_nginx : 0 si nginx masque, dans son journal, le jeton du lien d'activation reçu par e-mail par un
+# agent relié à l'annuaire (ligne « mdp_debut » de resco-http.inc). Sinon, ne pas ouvrir la fonction (§8, étape 1).
+jeton_masque_par_nginx() {
+    grep -qE '^[^#]*mdp_debut[^#]*connexion-annuaire/activation' "$NGINX_DIR/snippets/resco-http.inc" 2>/dev/null
+}
+
+# installer_unites_annuaire VERSION : les deux unités du contrôle quotidien de l'annuaire, sans activer le minuteur (il
+# s'active après la recette avec la DSI : systemctl enable --now resco-ldap-check.timer).
+installer_unites_annuaire() {
+    local release="$1" unite
+    install -d -m 0755 "$SYSTEMD_DIR"
+    for unite in resco-ldap-check.service resco-ldap-check.timer; do
+        install -m 0644 -o root -g root "$release/deploy/systemd/$unite" "$SYSTEMD_DIR/$unite"
+    done
+    systemctl daemon-reload
+}
+
+# regler_annuaire VERSION : écrit la connexion par l'annuaire d'après les réponses ANNUAIRE_*. RESCO_LDAP_URI, qui
+# ouvre la fonction, est écrite en dernier. L'appelant redémarre ensuite l'application.
+regler_annuaire() {
+    local release="$1" cible
+    cible="$(dirname "$RESCO_ENV_FILE")/ldap-ca.pem"
+    deposer_autorite "${REP[ANNUAIRE_AUTORITE]}" "$cible"
+    if [[ -n "${REP[ANNUAIRE_IP]:-}" ]]; then
+        inscrire_controleur "${REP[ANNUAIRE_IP]}" "$(nom_controleur "${REP[ANNUAIRE_ADRESSE]}")"
+    fi
+    ecrire_reglage RESCO_LDAP_CA_FILE "$cible"
+    ecrire_reglage RESCO_LDAP_BIND_DN "${REP[ANNUAIRE_COMPTE]}"
+    if [[ -n "${REP[ANNUAIRE_MOT_DE_PASSE]:-}" ]]; then
+        ecrire_reglage RESCO_LDAP_BIND_PASSWORD "${REP[ANNUAIRE_MOT_DE_PASSE]}"
+    fi
+    ecrire_reglage RESCO_LDAP_BASE_DN "${REP[ANNUAIRE_BASE]}"
+    ecrire_reglage RESCO_LDAP_USER_FILTER "${REP[ANNUAIRE_FILTRE]}"
+    ecrire_reglage RESCO_LDAP_LOGIN_ATTRIBUTE "${REP[ANNUAIRE_ATTRIBUT]}"
+    ecrire_reglage RESCO_LDAP_AD_LOCKOUT_THRESHOLD "$((10#${REP[ANNUAIRE_SEUIL]}))"
+    ecrire_reglage RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES "$((10#${REP[ANNUAIRE_FENETRE]}))"
+    ecrire_reglage RESCO_LDAP_URI "${REP[ANNUAIRE_ADRESSE]}"
+    installer_unites_annuaire "$release"
+    log_info "Connexion par l'annuaire enregistrée dans $RESCO_ENV_FILE ; contrôle complet à l'étape 8 (ldap_check)."
 }
 
 # --- Pare-feu (nftables) ---------------------------------------------------------------
@@ -925,6 +1314,38 @@ verifications() {
     egal "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" yes
     resultat $? "Heure synchronisée (NTP)"
     if egal "$relais" ""; then resultat 1 "Relais d'envoi des e-mails renseigné"; else resultat 0 "Relais d'envoi des e-mails renseigné ($relais)"; fi
+    if [[ -n "$(valeur_reglage RESCO_LDAP_URI)" ]]; then
+        verifier_annuaire "$release"
+    fi
+}
+
+# verifier_annuaire VERSION : la connexion par l'annuaire, contrôlée par ldap_check (contrôleur, certificat, compte de
+# service, recherche d'essai avec le filtre), puis par l'unité du contrôle quotidien, qui lit resco.env comme systemd et
+# tourne dans le bac à sable réel du service (annuaire-ldap.md, §8, étapes 5 et 6). Code 2 de ldap_check = des
+# avertissements seulement (à la première installation, toujours celui des deux administrateurs locaux de secours, pas
+# encore créés) : la connexion fonctionne, les avertissements sont affichés sous la coche.
+verifier_annuaire() {
+    local release="$1" sortie code
+    sortie="$(manage_in "$release" ldap_check --silencieux 2>&1)"
+    code=$?
+    case "$code" in
+        0) resultat 0 "Connexion par l'annuaire : contrôleur, certificat, compte de service et recherche d'essai (ldap_check)" ;;
+        2) resultat 0 "Connexion par l'annuaire : contrôleur, certificat, compte de service et recherche d'essai (ldap_check), avec des avertissements à lire :" ;;
+        *) resultat 1 "Connexion par l'annuaire (ldap_check, code $code ; détail : sudo resco-manage ldap_check ; annuaire-ldap.md, §10) :" ;;
+    esac
+    if [[ "$code" != "0" && -n "$sortie" ]]; then printf '%s\n' "$sortie" | sed 's/^/      /' >&2; fi
+    if [[ -f "$SYSTEMD_DIR/resco-ldap-check.service" ]]; then
+        systemctl start resco-ldap-check.service >/dev/null 2>&1
+        code="$(systemctl show -p ExecMainStatus --value resco-ldap-check.service 2>/dev/null)"
+        # Contrôle ponctuel : l'unité ne reste pas « failed » à cause d'un simple avertissement (la supervision la
+        # signalerait) ; son journal est gardé.
+        systemctl reset-failed resco-ldap-check.service >/dev/null 2>&1
+        if [[ "$code" == "0" || "$code" == "2" ]]; then
+            resultat 0 "Contrôle de l'annuaire dans les conditions réelles du service (resco-ldap-check.service)"
+        else
+            resultat 1 "Contrôle de l'annuaire dans les conditions réelles du service (resco-ldap-check.service, code ${code:-inconnu} ; détail : journalctl -u resco-ldap-check -n 30 --no-pager)"
+        fi
+    fi
 }
 
 # --- Programme principal ----------------------------------------------------------------
@@ -954,6 +1375,20 @@ rappel_essai_interne() {
 ESSAI INTERNE : le site répond sur l'adresse IP $1, depuis le réseau du bâtiment seulement. Les familles ne peuvent
 pas encore réserver depuis chez elles ni ouvrir les liens reçus par e-mail. Pour l'ouvrir au public : obtenir un nom
 de domaine dirigé vers ce serveur (service informatique ou DSI), puis lancer  ./deploy/assistant.sh --changer-domaine
+EOF
+}
+
+# rappel_annuaire : ce qui reste à faire, par des personnes, avant d'ouvrir la connexion par l'annuaire aux agents.
+rappel_annuaire() {
+    cat >&2 <<'EOF'
+
+Connexion par l'annuaire, avant de relier le premier vrai agent (docs/exploitation/annuaire-ldap.md) :
+  - essai de bout en bout avec le compte de test de la DSI (§8, étape 7), puis la recette avec la DSI (§9) ;
+  - garder au moins deux administrateurs en comptes LOCAUX, jamais reliés à l'annuaire, avec la double
+    authentification (§8, étape 10) ;
+  - après la recette, activer le contrôle quotidien :  systemctl enable --now resco-ldap-check.timer
+  - ensuite seulement, l'administrateur ouvre l'accès aux agents, un par un : mode « Annuaire de la collectivité »
+    à la création du compte, ou « Relier à l'annuaire » dans la fiche d'un compte existant.
 EOF
 }
 
@@ -1158,6 +1593,15 @@ main() {
     else
         log_warn "Relais d'envoi non renseigné : les e-mails attendent dans la file. Plus tard : installation.md, §5, étape 5."
     fi
+    if [[ "${REP[ANNUAIRE]:-non}" == "oui" ]]; then
+        if jeton_masque_par_nginx; then
+            regler_annuaire "$release"
+        else
+            log_warn "Connexion par l'annuaire NON réglée : $NGINX_DIR/snippets/resco-http.inc (adapté à la main) ne masque pas, dans le journal de nginx, le jeton du lien d'activation envoyé aux agents. Reportez-y la ligne « mdp_debut » de $release/deploy/nginx/resco-http.inc, puis : nginx -t && systemctl reload nginx, et relancez l'assistant (annuaire-ldap.md, §8, étape 1)."
+        fi
+    elif [[ -n "$(valeur_reglage RESCO_LDAP_URI)" ]]; then
+        log_info "Connexion par l'annuaire déjà réglée ($(valeur_reglage RESCO_LDAP_URI)) : conservée."
+    fi
     if [[ "${REP[CERTIFICAT]}" == "temporaire" ]] && certificat_temporaire_en_service "${REP[DOMAINE]}" &&
         ! grep -qE '^RESCO_HSTS_SECONDS=' "$RESCO_ENV_FILE"; then
         # Avec un certificat d'essai, les navigateurs ne « retiennent » HTTPS que 5 minutes (installation.md, §6).
@@ -1221,8 +1665,11 @@ Ce qui reste à faire par des personnes (docs/exploitation/installation-pas-a-pa
   - faire un essai complet depuis un téléphone (réserver, ouvrir le lien reçu, annuler) ;
   - mettre les clés et les sauvegardes à l'abri, hors du serveur (ci-dessous).
 EOF
-    if [[ -n "$fichier_reponses" && -n "${REP[SMTP_MOT_DE_PASSE]:-}" ]]; then
-        log_warn "Supprimez maintenant le fichier de réponses, qui contient le mot de passe du relais : shred -u $fichier_reponses"
+    if [[ -n "$(valeur_reglage RESCO_LDAP_URI)" ]]; then
+        rappel_annuaire
+    fi
+    if [[ -n "$fichier_reponses" ]] && contient_un_secret; then
+        log_warn "Supprimez maintenant le fichier de réponses, qui contient un mot de passe : shred -u $fichier_reponses"
     fi
     rappel_essai_interne "${REP[DOMAINE]}"
     a_mettre_a_l_abri

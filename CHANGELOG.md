@@ -14,6 +14,102 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+> **Publication sur Internet derrière le relais de la DSI (Nginx Proxy Manager)** : l'installation dit à la personne
+> qui gère le relais ce qu'elle doit renseigner. **Connexion des agents par l'annuaire** : l'assistant d'installation
+> demande, si on le souhaite, toutes les informations nécessaires et met la connexion en place. **Une fiche par
+> inscrit** dans « Données personnelles (RGPD) », d'où l'on exporte ou anonymise ses données en deux clics. **Les
+> familles demandent leurs données depuis leur lien personnel** (copie, correction ou effacement) ; la demande arrive
+> dans l'administration, avec le délai de réponse. La page Confidentialité affiche toujours le contact du délégué à
+> la protection des données. Deux migrations réversibles.
+
+### Ajouté
+
+- **Informations pour le relais** placé devant le serveur (Nginx Proxy Manager, ou tout autre frontal) : à la fin de
+  `deploy/install.sh`, un bloc « Informations à donner à la personne qui gère le relais » donne le nom du site,
+  l'adresse IPv4 du serveur sur le réseau interne (toutes s'il en a plusieurs, sans `127.0.0.1` ni les adresses de
+  Docker), le protocole et le port à renseigner (`http` et `80` en mode `--frontal`, `https` et `443` sinon). Le port
+  est lu dans le site nginx en place et comparé à celui sur lequel nginx écoute vraiment ; un écart est signalé. Derrière
+  le relais, le bloc rappelle aussi l'adresse du relais attendue par le serveur et les réglages de NPM ; en mode
+  standard, une ligne conseille de réinstaller avec `--frontal <adresse du relais>`.
+- Nouvelle commande **`resco-infos-relais`** (`scripts/infos_relais.sh`) : réaffiche ces informations à tout moment,
+  sans rien modifier. Fonction commune avec `install.sh` dans `scripts/lib/frontal.sh`.
+- `installation.md`, §7 : **réglages côté Nginx Proxy Manager** (`http`, adresse du serveur, port `80`, « Block Common
+  Exploits » ; onglet SSL : certificat et « Force SSL », sans « HSTS Enabled », que l'application envoie déjà), rappel
+  des trois conditions du frontal, et marche à suivre pour passer derrière le relais une installation déjà faite en
+  mode standard (`install.sh` garde le site nginx existant : relancé avec `--frontal`, il ne change pas le mode seul, et
+  le signale désormais).
+- **Connexion par l'annuaire dans l'assistant d'installation** (`deploy/assistant.sh`), facultative : une question
+  « Régler maintenant la connexion des agents par l'annuaire ? » (réponse par défaut : non), puis, si oui, les
+  éléments fournis par la DSI : adresse du contrôleur (un nom seul vaut `ldaps://nom:636`), son adresse IPv4 pour
+  `/etc/hosts`, fichier de l'autorité de certification (PEM, `.cer` ou `.p7b`, converti), compte de service et son mot
+  de passe (jamais affiché), unité d'organisation des agents, groupe d'admission (le filtre Active Directory est
+  construit avec lui : comptes actifs, groupes imbriqués, caractères spéciaux du nom codés), attribut de l'adresse
+  e-mail, seuil et fenêtre de verrouillage de l'annuaire. Chaque réponse est contrôlée avec les règles de
+  l'application : une réponse acceptée ne ferme pas la fonction ensuite. Mêmes clés `ANNUAIRE_…` dans le fichier de
+  réponses (`--modele`). L'assistant dépose l'autorité dans `/etc/resco/ldap-ca.pem` (`root:resco`, `0640`), inscrit
+  le contrôleur dans `/etc/hosts` (une ligne de la DSI n'est jamais touchée), écrit les neuf variables `RESCO_LDAP_*`
+  (`RESCO_LDAP_URI` en dernier), installe les unités du contrôle quotidien sans activer le minuteur, puis vérifie
+  avec `ldap_check` et `resco-ldap-check.service`. Il refuse d'ouvrir la fonction si nginx ne masque pas le jeton du
+  lien d'activation. Relancé, il propose les valeurs déjà enregistrées et garde le mot de passe si on ne le retape
+  pas ; « non » ne change rien. Les rappels de fin disent ce qui reste à faire par des personnes (essai de bout en
+  bout, recette avec la DSI, administrateurs locaux, minuteur). Guide : `installation-pas-a-pas.md`, §6.
+- **Une fiche par inscrit** (Administration > Données personnelles (RGPD)) : la page commence par la liste de tous les
+  inscrits dont les données ne sont pas encore effacées, rangés par nom de l'élève, avec le nombre de rendez-vous et
+  la date du prochain (ou du dernier), sans e-mail ni téléphone ; un champ filtre la liste par nom ou prénom. Une fiche
+  regroupe les rendez-vous d'une même adresse e-mail (frères et sœurs compris) : élèves et instruments, e-mail,
+  téléphones, rendez-vous à venir et historique, date à laquelle tout sera effacé de lui-même. Deux boutons :
+  **« Exporter ses données »** (page lisible ou JSON) et **« Anonymiser la fiche »** (ce qui va se passer, dit
+  simplement, avec le détail à déplier). Les protections de l'effacement et de l'extrait restent les mêmes (numéro du
+  dossier du DPO, code de double authentification récent, aperçu revérifié, reçu, journal de sécurité). L'ouverture
+  d'une fiche est notée au journal des consultations ; l'adresse de la page porte le numéro interne d'un rendez-vous,
+  jamais l'e-mail ni le nom. La recherche par référence ou par adresse reste possible, plus bas sur la même page.
+- Bouton **« Fiche de la famille (données personnelles) »** sur la fiche d'un rendez-vous, pour les administrateurs
+  qui ont l'habilitation « Toutes les coordonnées ». Guide de l'administrateur, §7.1 et §7.2.
+- **Demande d'une famille sur ses données, depuis son lien personnel** : sous « Mon rendez-vous », un bloc « Vos
+  données personnelles » et un bouton **« Demander mes données ou leur effacement »**. La page qui s'ouvre dit ce que
+  le conservatoire garde et combien de temps, quels rendez-vous sont concernés (tous ceux de la même adresse e-mail),
+  et propose trois choix : recevoir une copie, faire corriger une information (précision obligatoire), faire effacer
+  ses données (avec le nombre de rendez-vous à venir qui seraient annulés). La famille voit ensuite ses demandes,
+  « En cours » ou « Traitée le … », et la date limite de réponse (un mois). Une même demande déjà en attente n'est pas
+  envoyée deux fois ; cinq envois au plus par heure et par lien. Guide des familles, « Vos données personnelles ».
+- **Alerte des administrateurs** : chaque demande envoie un e-mail aux administrateurs qui ont l'habilitation
+  « Toutes les coordonnées », avec le type de demande, la date limite et l'adresse de la page « Données personnelles
+  (RGPD) » ; il ne contient ni le nom ni les coordonnées de la famille.
+- **Demandes à traiter dans l'administration** : en haut de « Données personnelles (RGPD) », la liste « Demandes des
+  familles à traiter », la plus ancienne d'abord, avec la date limite ou « En retard ». Sur la fiche de la famille, un
+  encadré par demande (type, date, précisions, ce qu'il faut faire) et un bouton **« Marquer comme traitée »** ; les
+  demandes déjà traitées sont rappelées en dessous. Une demande de copie est marquée traitée d'elle-même quand l'extrait
+  des données est produit ; une demande d'effacement disparaît avec les données. L'accueil de l'administration compte
+  les demandes en attente. Les demandes figurent dans l'extrait remis à la famille. Guide de l'administrateur, §7.
+
+### Modifié
+
+- **Page Confidentialité** : quand le contact du délégué à la protection des données est renseigné dans Paramètres,
+  il apparaît toujours, même si l'établissement a remplacé le texte standard par ses propres mentions. Une partie
+  « Pour exercer vos droits » est ajoutée à la suite de ces mentions : le lien personnel, les coordonnées du
+  conservatoire et celles du délégué. Une adresse e-mail écrite dans ce contact devient un lien cliquable, ici comme
+  dans la note du formulaire de réservation. Le numéro de téléphone du conservatoire est cliquable lui aussi.
+- Note du formulaire de réservation : elle indique que la demande peut se faire depuis le lien personnel envoyé par
+  e-mail. Aides de Paramètres (mentions d'information, contact du délégué) mises à jour en conséquence.
+
+### Corrigé
+
+- `annuaire-ldap.md` (§8, étape 1) et `mise-a-jour.md` : la commande qui vérifie que nginx masque le jeton du lien
+  d'activation cherchait un texte qui n'existe plus depuis l'ajout des comptes Microsoft (elle n'affichait rien même
+  avec le bon fichier, et faisait recopier `resco-http.inc` pour rien).
+
+### Mise à jour
+
+- **Deux migrations réversibles**. `core.0026_journal_fiche_inscrit` : nouveau type « Fiche d'un inscrit (RGPD) »
+  dans la liste des choix du journal des consultations ; aucune instruction SQL, la base ne change pas. Retour arrière
+  par `deploy/rollback.sh` : les lignes déjà notées restent, affichées sous leur code `family`.
+  `core.0027_demandes_des_familles` : nouvelle table des demandes des familles. Le retour arrière supprime la table et
+  les demandes reçues : traitez ou notez les demandes en attente avant de revenir à la version précédente. Aucune variable, aucun
+  fichier nginx ni unité systemd à reporter. `deploy/upgrade.sh` pose le nouveau raccourci `resco-infos-relais`. Rien
+  ne change pour une installation sans relais, à part le bloc d'informations affiché à la fin de `install.sh`.
+- Un fichier de réponses préparé pour une version précédente de l'assistant reste valable : les clés `ANNUAIRE_…` sont
+  facultatives (absentes = « non », rien ne change).
+
 ## [0.6.2] - 2026-11-17
 
 > **Version de confort, décidée par le conservatoire** : les rappels « sautent aux yeux », comme dans Outlook, sur

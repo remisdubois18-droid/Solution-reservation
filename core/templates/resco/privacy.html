@@ -6,11 +6,14 @@
   <section class="panel panel-padded">
     {% if site.privacy_notice %}
       {{ site.privacy_notice|linebreaks }}
+      {# Texte de l'administrateur : le moyen d'exercer ses droits et le contact du délégué sont toujours ajoutés. #}
+      <h2>Pour exercer vos droits</h2>
+      {% include "resco/_privacy_rights.html" %}
     {% else %}
       <h2>Qui est responsable de vos données&nbsp;?</h2>
       <p>{{ site.organization_name }} est responsable du traitement. Pour toute question&nbsp;:
         {% if site.contact_email %}<a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% else %}contactez le conservatoire{% endif %}{% if site.contact_phone %}, {{ site.contact_phone }}{% endif %}.
-        {% if site.dpo_contact %}Vous pouvez aussi écrire au délégué à la protection des données de la collectivité&nbsp;: {{ site.dpo_contact }}.{% else %}Vous pouvez aussi demander au conservatoire les coordonnées du délégué à la protection des données de la collectivité, ou lui faire transmettre votre question.{% endif %}</p>
+        {% if site.dpo_contact %}Vous pouvez aussi écrire au délégué à la protection des données de la collectivité&nbsp;: {{ site.dpo_contact|email_links }}.{% else %}Vous pouvez aussi demander au conservatoire les coordonnées du délégué à la protection des données de la collectivité, ou lui faire transmettre votre question.{% endif %}</p>
 
       <h2>Pourquoi vos données sont-elles utilisées&nbsp;?</h2>
       <p>Pour organiser et gérer votre rendez-vous d'accompagnement musical&nbsp;: réservation, confirmation, rappel, déplacement ou annulation, et statistiques anonymes de fréquentation. Ce traitement relève de la mission de service public du conservatoire.</p>
@@ -25,7 +28,9 @@
       <p>Les données personnelles d'un rendez-vous sont conservées {{ site.retention_months }}&nbsp;mois après sa date, puis rendues anonymes. Le journal de sécurité est conservé {{ site.log_retention_months }}&nbsp;mois. Les journaux techniques du serveur, qui contiennent aussi l'adresse IP, sont effacés automatiquement {% if server_log_retention %}au bout de {{ server_log_retention }} au plus{% else %}après une durée limitée fixée par la collectivité{% endif %}. Les consultations de vos coordonnées par les agents dans l'application sont tracées (agent, date, référence du rendez-vous, sans copie de vos données)&nbsp;; cette trace est conservée {{ site.access_log_retention_months }}&nbsp;mois. Si vous demandez l'effacement de vos données, la référence de vos rendez-vous est gardée sur le reçu de votre demande, comme preuve de son traitement. Une adresse e-mail bloquée parce qu'elle a servi à des réservations abusives est gardée {{ site.blocklist_retention_months }}&nbsp;mois au plus, puis retirée automatiquement. Les sauvegardes du serveur sont effacées au bout de {{ backup_days }}&nbsp;jours au plus&nbsp;; la collectivité peut en garder une copie de secours hors du serveur, pour une durée limitée.</p>
 
       <h2>Quels sont vos droits&nbsp;?</h2>
-      <p>Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, ou vous opposer à leur traitement, en contactant le conservatoire{% if site.dpo_contact %} ou le délégué à la protection des données{% endif %}. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (<a href="https://www.cnil.fr">www.cnil.fr</a>). Aucune décision automatisée n'est prise à partir de vos données.</p>
+      <p>Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, la limitation de leur utilisation, ou vous opposer à leur traitement.</p>
+      {% include "resco/_privacy_rights.html" %}
+      <p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (<a href="https://www.cnil.fr">www.cnil.fr</a>). Aucune décision automatisée n'est prise à partir de vos données.</p>
     {% endif %}
   </section>
 </div>

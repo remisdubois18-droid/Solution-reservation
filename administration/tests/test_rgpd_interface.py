@@ -145,11 +145,16 @@ class RechercheTests(RgpdTestCase):
         response = self.client.get(url("rgpd"))
         self.assertContains(response, "sauvegardes")
         self.assertContains(response, "35&nbsp;jours")
-        self.assertNotContains(response, "Secretnom")
+        # La liste des inscrits donne les noms des élèves (fiches), jamais les coordonnées : rien au journal.
+        self.assertContains(response, "Secretnom Secretprenom")
+        for secret in (EMAIL, "0611223344"):
+            self.assertNotContains(response, secret)
+        self.assertFalse(DataAccessLog.objects.exists())
 
     def test_la_recherche_ne_se_fait_jamais_par_get(self):
         response = self.client.get(url("rgpd"), {"email": EMAIL})
-        self.assertNotContains(response, "Secretnom")
+        self.assertNotIn("preview", response.context)
+        self.assertNotContains(response, EMAIL)
         self.assertFalse(DataAccessLog.objects.exists())
 
     def test_apercu_par_adresse_sans_effet(self):

@@ -109,11 +109,20 @@ class RequestFormMixin(forms.Form):
         return value
 
 
-class ErasureForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
-    """Confirmation de l'effacement. Les champs facultatifs n'existent que si l'aperçu les rend utiles."""
+def _ask_code(form, needs_code):
+    """Le champ du code n'existe que si la dernière double authentification date de plus de 5 minutes."""
+    if needs_code:
+        form.fields["code"].required = True
+        form.fields["code"].error_messages["required"] = "Saisissez le code de votre application."
+    else:
+        del form.fields["code"]
 
-    # Préfixe : les deux formulaires de l'aperçu ont des champs de même nom (identifiants uniques dans la page).
-    prefix = "effacement"
+
+class ErasureChoicesMixin(RequestFormMixin):
+    """Choix et confirmation de l'effacement, communs à l'aperçu d'une recherche et à la fiche d'un inscrit.
+
+    Les champs facultatifs n'existent que si la situation les rend utiles (rendez-vous à venir, adresse bloquée).
+    """
 
     UPCOMING_CHOICES = [
         ("silent", "Annuler les rendez-vous à venir sans prévenir la famille"),
@@ -153,18 +162,24 @@ class ErasureForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
             del self.fields["upcoming"]
         if not has_blocked:
             del self.fields["remove_blocklist"]
-        if needs_code:
-            self.fields["code"].required = True
-            self.fields["code"].error_messages["required"] = "Saisissez le code de votre application."
-        else:
-            del self.fields["code"]
+        _ask_code(self, needs_code)
         self._link_fields()
 
 
-class AccessForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
-    """Production de l'extrait des données (droit d'accès)."""
+class ErasureForm(AccessibleFormMixin, HiddenCriterionMixin, ErasureChoicesMixin):
+    """Confirmation de l'effacement depuis l'aperçu d'une recherche (le critère voyage en champs cachés)."""
 
-    prefix = "extrait"
+    # Préfixe : les deux formulaires de l'aperçu ont des champs de même nom (identifiants uniques dans la page).
+    prefix = "effacement"
+
+
+class FamilyErasureForm(AccessibleFormMixin, ErasureChoicesMixin):
+    """Confirmation de l'anonymisation depuis la fiche d'un inscrit : la famille est désignée par l'adresse de la
+    page (le numéro d'un de ses rendez-vous), jamais par le formulaire."""
+
+
+class AccessChoicesMixin(RequestFormMixin):
+    """Production de l'extrait des données (droit d'accès), commune à l'aperçu et à la fiche d'un inscrit."""
 
     FORMATS = [
         ("page", "Page lisible, à imprimer ou à enregistrer en PDF"),
@@ -178,12 +193,18 @@ class AccessForm(AccessibleFormMixin, HiddenCriterionMixin, RequestFormMixin):
 
     def __init__(self, *args, needs_code, **kwargs):
         super().__init__(*args, **kwargs)
-        if needs_code:
-            self.fields["code"].required = True
-            self.fields["code"].error_messages["required"] = "Saisissez le code de votre application."
-        else:
-            del self.fields["code"]
+        _ask_code(self, needs_code)
         self._link_fields()
+
+
+class AccessForm(AccessibleFormMixin, HiddenCriterionMixin, AccessChoicesMixin):
+    """Extrait demandé depuis l'aperçu d'une recherche (le critère voyage en champs cachés)."""
+
+    prefix = "extrait"
+
+
+class FamilyAccessForm(AccessibleFormMixin, AccessChoicesMixin):
+    """Extrait demandé depuis la fiche d'un inscrit (famille désignée par l'adresse de la page)."""
 
 
 def deleted_agent_choice(name, email):

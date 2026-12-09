@@ -1447,6 +1447,7 @@ class DataAccessLog(models.Model):
         EXPORT = "export", "Export complet des données"
         MAIL = "mail", "File des e-mails"
         PRIVACY_SEARCH = "privacy_search", "Recherche d'une personne (RGPD)"
+        FAMILY = "family", "Fiche d'un inscrit (RGPD)"
         ACCESS_EXTRACT = "access_extract", "Extrait pour une demande d'accès (RGPD)"
         ERASURE = "erasure", "Effacement à la demande (RGPD)"
         BLOCKLIST = "blocklist", "Liste de blocage (adresses)"
@@ -1524,3 +1525,48 @@ class PrivacyRequest(models.Model):
         if self.created_by is not None:
             return self.created_by_name or self.created_by.full_name or self.created_by.email
         return deleted_account_label(self.created_by_name)
+
+
+class FamilyRequest(models.Model):
+    """Demande d'une famille sur ses données personnelles, envoyée depuis son lien personnel (EF-25).
+
+    La famille choisit : recevoir une copie de ses données, faire corriger une information ou les faire effacer, avec
+    des précisions facultatives. La demande vise toute la fiche de l'inscrit (les rendez-vous de la même adresse
+    e-mail) ; elle est rattachée au rendez-vous du lien ouvert, qui suffit à retrouver la fiche. Les administrateurs
+    qui ont toutes les coordonnées la voient dans « Données personnelles (RGPD) » et en sont prévenus par un e-mail
+    sans nom ni coordonnée (core/services/family_requests.py).
+
+    Les précisions sont un texte libre de la famille : elles sont effacées dès que la demande est traitée. La demande
+    elle-même est supprimée quand le rendez-vous est anonymisé (notifications.services._anonymize_booking) : le reçu
+    de l'extrait ou de l'effacement (PrivacyRequest) reste la preuve du traitement.
+    """
+
+    class Kind(models.TextChoices):
+        ACCESS = "access", "Copie de ses données"
+        RECTIFICATION = "rectification", "Correction d'une information"
+        ERASURE = "erasure", "Effacement de ses données"
+
+    MESSAGE_MAX_LENGTH = 1000
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="family_requests")
+    kind = models.CharField("demande", max_length=16, choices=Kind.choices)
+    message = models.TextField("précisions de la famille", blank=True, default="")
+    created_at = models.DateTimeField("reçue le", default=timezone.now, db_index=True)
+    handled_at = models.DateTimeField("traitée le", null=True, blank=True)
+    handled_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Nom de l'agent noté au traitement : la ligne dit toujours qui l'a traitée, même après la suppression du compte.
+    handled_by_name = models.CharField("traitée par", max_length=150, blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["handled_at", "created_at"], name="familyrequest_pending")]
+        verbose_name = "demande d'une famille sur ses données"
+
+    @property
+    def handled_by_label(self):
+        """Qui l'a traitée (« Prénom Nom (compte supprimé) » si le compte n'existe plus), vide si elle attend."""
+        if self.handled_at is None:
+            return ""
+        if self.handled_by is not None:
+            return self.handled_by_name or self.handled_by.full_name or self.handled_by.email
+        return deleted_account_label(self.handled_by_name)

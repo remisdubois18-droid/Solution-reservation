@@ -12,7 +12,10 @@
 # changement du nom d'un site installé (durée HSTS de l'essai retirée avec le vrai certificat, remise en état d'un
 # essai interne sans refus des noms inconnus) ; premier administrateur (3 essais, nom vide distingué d'un mot de passe
 # refusé) ; vérifications finales (administrateur, nom public, copie hors du serveur, relais et frontal relus dans la
-# configuration après --changer-domaine) et rappel « mettre à l'abri ».
+# configuration après --changer-domaine) et rappel « mettre à l'abri » ; connexion par l'annuaire (adresse du contrôleur
+# par son nom, mot de passe du compte de service, filtre construit avec le groupe et relu à l'identique, autorité PEM,
+# .cer ou .p7b déposée sans clé privée, /etc/hosts sans toucher une ligne de la DSI, neuf variables écrites,
+# RESCO_LDAP_URI en dernier, relance qui garde le mot de passe, minuteur non activé, vérifications et rappels).
 # Avec nginx et nft installés, les fichiers produits sont aussi validés par eux (sinon ces contrôles sont signalés
 # « ignoré »).
 #
@@ -465,6 +468,178 @@ OUT="$(RESCO_BACKUP_DIR="$V/backups" bash -c '. "$1/deploy/assistant.sh"; a_mett
 date -u +%F >"$V/backups/derniere-copie-hors-serveur"
 OUT="$(RESCO_BACKUP_DIR="$V/backups" bash -c '. "$1/deploy/assistant.sh"; a_mettre_a_l_abri' _ "$REPO" 2>&1)"
 [[ -z "$OUT" ]] && ok "copie récente : pas de rappel" || fail "rappel inutile : $OUT"
+
+echo "== 13. Connexion par l'annuaire (LDAP) : réponses, mise en place, vérifications"
+A="$WORK/annuaire"
+mkdir -p "$A/etc" "$A/nginx/snippets" "$A/systemd" "$A/bin"
+export RESCO_HOSTS_FILE="$A/hosts" RESCO_SYSTEMD_DIR="$A/systemd" RESCO_NGINX_DIR="$A/nginx"
+for paire in "dc1.ville.fr|ldaps://dc1.ville.fr:636" "ldap://DC1.Ville.fr|ldap://dc1.ville.fr:389" "ldaps://dc1.ville.fr:3269/|ldaps://dc1.ville.fr:3269"; do
+    run "uri_annuaire '${paire%%|*}'"
+    [[ "$RC" -eq 0 && "$OUT" == "${paire#*|}" ]] && ok "adresse « ${paire%%|*} » écrite ${paire#*|}" || fail "adresse « ${paire%%|*} » : $RC $OUT"
+done
+for v in "ldaps://192.0.2.10" "https://dc1.ville.fr" "ldaps://dc1.ville.fr:70000" "ldaps://dc1 ville.fr" "ldaps://[2001:db8::1]" "ldaps://-dc1.ville.fr" "ldaps://dc_1.ville.fr" ""; do
+    yes_no "uri_annuaire '$v' >/dev/null" && fail "adresse « $v » acceptée" || ok "adresse « $v » refusée"
+done
+yes_no 'valide_mdp_annuaire "Svc-Resco_Test-1"' && ok "mot de passe du compte de service : lettres, chiffres, - et _" || fail "mot de passe ordinaire refusé"
+for c in '"' "'" "\\" '#' '$'; do
+    export VALEUR="ab${c}cd"
+    yes_no 'valide_mdp_annuaire "$VALEUR"' && fail "mot de passe avec « $c » accepté" || ok "mot de passe avec « $c » refusé (altéré à la lecture de resco.env)"
+done
+yes_no 'valide_mdp_annuaire ""' && fail "mot de passe vide accepté sans mot de passe enregistré" || ok "mot de passe vide refusé à la première installation"
+printf 'RESCO_LDAP_BIND_PASSWORD=Ancien-Mot-1\n' >"$WORK/resco.env"
+yes_no 'valide_mdp_annuaire ""' && ok "mot de passe vide à la relance = celui déjà enregistré est gardé" || fail "relance : mot de passe vide refusé"
+rm -f "$WORK/resco.env"
+
+run 'filtre_annuaire "CN=Rendevo (agents)*,OU=Dupont\\, Jean,DC=ville,DC=local"'
+FILTRE_ATTENDU='(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=CN=Rendevo \28agents\29\2a,OU=Dupont\5c, Jean,DC=ville,DC=local))'
+[[ "$OUT" == "$FILTRE_ATTENDU" ]] && ok "filtre construit avec le groupe : comptes actifs, groupes imbriqués, ( ) * \\ codés" || fail "filtre : $OUT"
+export FILTRE="$OUT"
+yes_no 'valide_filtre_annuaire "$FILTRE"' && ok "ce filtre passe le contrôle de forme de l'application" || fail "filtre construit refusé"
+printf 'RESCO_ENV=production\n' >"$WORK/resco.env"
+run 'ecrire_reglage RESCO_LDAP_USER_FILTER "$FILTRE"; unset RESCO_LDAP_USER_FILTER; load_env_file "$RESCO_ENV_FILE"; printf "%s" "$RESCO_LDAP_USER_FILTER"'
+[[ "$OUT" == "$FILTRE" ]] && grep -qxF "RESCO_LDAP_USER_FILTER='$FILTRE'" "$WORK/resco.env" &&
+    ok "filtre relu à l'identique (entre apostrophes : systemd garde les \\28)" || fail "filtre relu « $OUT »"
+rm -f "$WORK/resco.env"
+for v in "(a=b)(c=d)" "(&(a=b)" " (a=b)" "a=b" "(a=b))("; do
+    yes_no "valide_filtre_annuaire '$v'" && fail "filtre « $v » accepté" || ok "filtre « $v » refusé"
+done
+for v in 0 3 5; do yes_no "valide_seuil '$v'" && ok "seuil $v" || fail "seuil $v refusé"; done
+for v in 1 2 abc "" 123456; do yes_no "valide_seuil '$v'" && fail "seuil « $v » accepté" || ok "seuil « $v » refusé"; done
+yes_no "valide_fenetre 30" && ! yes_no "valide_fenetre 0" && ok "fenêtre : 30 accepté, 0 refusé" || fail "fenêtre"
+run 'attribut_annuaire USERPRINCIPALNAME; attribut_annuaire uid || echo " refusé"'
+[[ "$OUT" == "userPrincipalName refusé" ]] && ok "attribut : userPrincipalName (casse corrigée), uid refusé" || fail "attribut : $OUT"
+yes_no "valide_ipv4 192.0.2.10" && ! yes_no "valide_ipv4 2001:db8::1" && ! yes_no "valide_ipv4 192.0.2.300" &&
+    ok "adresse du contrôleur : IPv4 seulement" || fail "adresse IPv4 du contrôleur"
+yes_no "valide_groupe_annuaire 'CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local'" && ! yes_no "valide_groupe_annuaire Rendevo-Agents" &&
+    yes_no "valide_groupe_annuaire ''" && ok "groupe : nom complet exigé (vide = pas de groupe)" || fail "groupe d'admission"
+
+# Fichier de l'autorité : PEM, .cer (DER) ou .p7b, converti en PEM ; seuls les certificats sont gardés.
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$A/ca.key" -out "$A/ca.pem" -subj "/CN=Autorite essai" -days 2 2>/dev/null
+openssl x509 -in "$A/ca.pem" -outform der -out "$A/ca.cer"
+openssl crl2pkcs7 -nocrl -certfile "$A/ca.pem" -outform der -out "$A/ca.p7b"
+cat "$A/ca.key" "$A/ca.pem" >"$A/cle-et-ca.pem"
+printf 'pas un certificat\n' >"$A/faux.pem"
+printf -- '-----BEGIN CERTIFICATE-----\nabime\n-----END CERTIFICATE-----\n' >"$A/abime.pem"
+for f in ca.pem ca.cer ca.p7b; do
+    yes_no "valide_autorite '$A/$f'" && ok "autorité au format $f acceptée" || fail "autorité $f refusée"
+done
+for f in faux.pem abime.pem absent.pem; do
+    yes_no "valide_autorite '$A/$f'" && fail "autorité $f acceptée" || ok "autorité $f refusée"
+done
+for f in ca.cer cle-et-ca.pem; do
+    run "deposer_autorite '$A/$f' '$A/etc/ldap-ca.pem'"
+    [[ "$RC" -eq 0 && "$(stat -c '%a' "$A/etc/ldap-ca.pem")" == "640" ]] && grep -q 'BEGIN CERTIFICATE' "$A/etc/ldap-ca.pem" &&
+        ! grep -q 'PRIVATE KEY' "$A/etc/ldap-ca.pem" && openssl x509 -in "$A/etc/ldap-ca.pem" -noout 2>/dev/null &&
+        ok "$f déposé en PEM, 0640, sans rien d'autre que les certificats" || fail "dépôt de $f : $OUT"
+done
+
+# /etc/hosts : une ligne de l'assistant, remplacée à la relance ; une ligne de la DSI n'est jamais touchée.
+printf '127.0.0.1\tlocalhost\n192.0.2.99  dc2.ville.fr\n' >"$A/hosts"
+run 'inscrire_controleur 192.0.2.10 dc1.ville.fr; inscrire_controleur 192.0.2.11 dc1.ville.fr; ip_dans_hosts dc1.ville.fr'
+[[ "$(grep -c 'dc1.ville.fr' "$A/hosts")" -eq 1 && "$OUT" == *"192.0.2.11" ]] && grep -q '^192.0.2.11  dc1.ville.fr  # Rendevo' "$A/hosts" &&
+    ok "contrôleur inscrit dans /etc/hosts, une seule ligne après la relance" || fail "hosts : $OUT / $(cat "$A/hosts")"
+cp "$A/hosts" "$A/hosts.avant"
+run 'inscrire_controleur 192.0.2.12 DC2.ville.fr'
+cmp -s "$A/hosts" "$A/hosts.avant" && [[ "$OUT" == *"192.0.2.99"*"laissée telle quelle"* ]] &&
+    ok "ligne de la DSI pour ce nom : jamais touchée, avertissement" || fail "ligne de la DSI : $OUT"
+printf "# Your system has configured 'manage_etc_hosts' as True.\n127.0.0.1 localhost\n" >"$A/hosts"
+run 'inscrire_controleur 192.0.2.10 dc1.ville.fr'
+[[ "$OUT" == *"cloud-init"*"hosts.debian.tmpl"* ]] && ok "/etc/hosts géré par cloud-init : avertissement" || fail "cloud-init : $OUT"
+
+# Fichier de réponses complet, puis mise en place (resco.env, autorité, unités) comme à l'étape 6.
+printf 'RESCO_ENV=production\n' >"$A/etc/resco.env"
+chmod 0640 "$A/etc/resco.env"
+printf '127.0.0.1\tlocalhost\n' >"$A/hosts"
+cp "$REPO/deploy/nginx/resco-http.inc" "$A/nginx/snippets/"
+reponses_annuaire() {  # reponses_annuaire FICHIER [lignes ajoutées…]
+    local f="$1"; shift
+    { printf 'DOMAINE=rdv.ville.fr\nANNUAIRE=oui\nANNUAIRE_ADRESSE=dc1.ville.fr\nANNUAIRE_IP=192.0.2.10\n'
+      printf 'ANNUAIRE_AUTORITE=%s\nANNUAIRE_COMPTE=CN=svc-resco,OU=Comptes de service,DC=ville,DC=local\n' "$A/ca.cer"
+      printf 'ANNUAIRE_MOT_DE_PASSE=Svc-Resco_Test-1\nANNUAIRE_BASE=OU=Agents,DC=ville,DC=local\n'
+      printf 'ANNUAIRE_GROUPE=CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local\nANNUAIRE_FILTRE=\nANNUAIRE_ATTRIBUT=mail\n'
+      printf 'ANNUAIRE_SEUIL=5\nANNUAIRE_FENETRE=30\n'
+      printf '%s\n' "$@"; } >"$f"
+    chmod 0600 "$f"
+}
+annuaire() {  # annuaire FICHIER 'code' : questions lues dans FICHIER, puis le code ; RC et OUT.
+    OUT="$(F="$1" RESCO_ENV_FILE="$A/etc/resco.env" RESCO_USER=root bash -c '. "$1/deploy/assistant.sh"
+        systemctl() { echo "(systemctl $*)"; }; PREPARATION=0; lire_reponses "$F"; poser_les_questions; set +e; eval "$2"' _ "$REPO" "$2" 2>&1 </dev/null)"
+    RC=$?
+}
+reponses_annuaire "$A/r1.conf"
+annuaire "$A/r1.conf" 'recapitulatif; regler_annuaire "$1"'
+[[ "$RC" -eq 0 && "$OUT" == *"ANNUAIRE_ADRESSE       ldaps://dc1.ville.fr:636"* && "$OUT" == *"ANNUAIRE_MOT_DE_PASSE  (renseigné, non affiché)"* &&
+    "$OUT" != *"Svc-Resco_Test-1"* ]] && ok "récapitulatif : adresse complétée, mot de passe jamais affiché" || fail "récapitulatif : $OUT"
+LU="$(RESCO_ENV_FILE="$A/etc/resco.env" bash -c '. "$1/scripts/lib/common.sh"; load_env_file "$RESCO_ENV_FILE"
+    printf "%s|" "$RESCO_LDAP_URI" "$RESCO_LDAP_CA_FILE" "$RESCO_LDAP_BIND_DN" "$RESCO_LDAP_BIND_PASSWORD" "$RESCO_LDAP_BASE_DN" \
+        "$RESCO_LDAP_LOGIN_ATTRIBUTE" "$RESCO_LDAP_AD_LOCKOUT_THRESHOLD" "$RESCO_LDAP_AD_LOCKOUT_WINDOW_MINUTES" "$RESCO_LDAP_USER_FILTER"' _ "$REPO")"
+[[ "$LU" == "ldaps://dc1.ville.fr:636|$A/etc/ldap-ca.pem|CN=svc-resco,OU=Comptes de service,DC=ville,DC=local|Svc-Resco_Test-1|OU=Agents,DC=ville,DC=local|mail|5|30|(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local))|" ]] &&
+    ok "les neuf variables RESCO_LDAP_* écrites et relues comme systemd les lit" || fail "resco.env : $LU"
+[[ "$(tail -n 1 "$A/etc/resco.env")" == "RESCO_LDAP_URI=ldaps://dc1.ville.fr:636" ]] && ok "RESCO_LDAP_URI (l'interrupteur) écrite en dernier" || fail "ordre : $(tail -n 1 "$A/etc/resco.env")"
+[[ -f "$A/systemd/resco-ldap-check.service" && -f "$A/systemd/resco-ldap-check.timer" && "$OUT" == *"(systemctl daemon-reload)"* &&
+    "$OUT" != *"enable"* ]] && ok "unités du contrôle quotidien installées, minuteur NON activé (après la recette)" || fail "unités : $OUT"
+grep -q '^192.0.2.10  dc1.ville.fr  # Rendevo' "$A/hosts" && ok "contrôleur inscrit dans /etc/hosts" || fail "hosts : $(cat "$A/hosts")"
+
+# Relance : lignes vides = valeurs déjà enregistrées ; mot de passe vide = gardé (jamais proposé, jamais réécrit).
+printf 'DOMAINE=rdv.ville.fr\nANNUAIRE=oui\nANNUAIRE_ADRESSE=\nANNUAIRE_AUTORITE=\nANNUAIRE_COMPTE=\nANNUAIRE_MOT_DE_PASSE=\nANNUAIRE_BASE=\nANNUAIRE_SEUIL=\nANNUAIRE_FENETRE=\n' >"$A/r2.conf"
+chmod 0600 "$A/r2.conf"
+cp "$A/etc/resco.env" "$A/resco.env.avant"
+annuaire "$A/r2.conf" 'recapitulatif; regler_annuaire "$1"'
+[[ "$RC" -eq 0 && "$OUT" == *"ANNUAIRE_ADRESSE       ldaps://dc1.ville.fr:636"* && "$OUT" == *"ANNUAIRE_IP            192.0.2.10"* &&
+    "$OUT" == *"(celui déjà enregistré est gardé)"* ]] && cmp -s "$A/etc/resco.env" "$A/resco.env.avant" &&
+    ok "relance : valeurs enregistrées reprises, mot de passe gardé, resco.env identique" || fail "relance : $RC $OUT $(diff "$A/resco.env.avant" "$A/etc/resco.env")"
+
+printf 'DOMAINE=rdv.ville.fr\n' >"$A/r3.conf"
+annuaire "$A/r3.conf" 'printf "<%s>" "${REP[ANNUAIRE]}" "${REP[ANNUAIRE_ADRESSE]-absente}"'
+[[ "$RC" -eq 0 && "$OUT" == *"<non><absente>" ]] && ok "sans réponse : « non », aucune question sur l'annuaire (réglage en place gardé)" || fail "défaut : $OUT"
+
+reponses_annuaire "$A/r4.conf"
+chmod 0644 "$A/r4.conf"
+OUT="$(F="$A/r4.conf" bash -c '. "$1/deploy/assistant.sh"; lire_reponses "$F"' _ "$REPO" 2>&1)"; RC=$?
+[[ "$RC" -ne 0 && "$OUT" == *"chmod 600"* ]] && ok "mot de passe de l'annuaire dans un fichier lisible par tous : refusé" || fail "fichier 0644 accepté : $OUT"
+reponses_annuaire "$A/r5.conf" "ANNUAIRE_MOT_DE_PASSE=Secr3t'Annuaire"
+annuaire "$A/r5.conf" 'true'
+[[ "$RC" -ne 0 && "$OUT" == *"ANNUAIRE_MOT_DE_PASSE"*"non affichée"* && "$OUT" != *"Secr3t"* ]] &&
+    ok "mot de passe de l'annuaire refusé sans être recopié" || fail "mot de passe refusé : $OUT"
+for ligne in "ANNUAIRE_SEUIL=2" "ANNUAIRE_ADRESSE=ldaps://192.0.2.10" "ANNUAIRE_GROUPE=Rendevo-Agents" "ANNUAIRE_AUTORITE=$A/faux.pem"; do
+    reponses_annuaire "$A/r6.conf" "$ligne"
+    annuaire "$A/r6.conf" 'true'
+    [[ "$RC" -ne 0 && "$OUT" == *"${ligne%%=*}"* ]] && ok "« $ligne » : arrêt qui nomme la clé" || fail "« $ligne » accepté : $OUT"
+done
+reponses_annuaire "$A/r7.conf" "ANNUAIRE_SEUIL=0" "ANNUAIRE_FENETRE="
+annuaire "$A/r7.conf" 'printf "<%s>" "${REP[ANNUAIRE_FENETRE]}"'
+[[ "$RC" -eq 0 && "$OUT" == *"<0>" ]] && ok "seuil 0 (jamais de blocage) : pas de fenêtre demandée" || fail "seuil 0 : $OUT"
+
+grep -v 'mdp_debut' "$REPO/deploy/nginx/resco-http.inc" >"$A/nginx/snippets/resco-http.inc"
+yes_no 'jeton_masque_par_nginx' && fail "resco-http.inc sans masquage du jeton accepté" || ok "resco-http.inc sans masquage du jeton : fonction non ouverte"
+cp "$REPO/deploy/nginx/resco-http.inc" "$A/nginx/snippets/"
+yes_no 'jeton_masque_par_nginx' && ok "resco-http.inc livré : jeton masqué" || fail "resco-http.inc livré non reconnu"
+
+# Vérifications finales : ldap_check, puis l'unité du contrôle quotidien (jamais laissée « failed »).
+printf '#!/bin/sh\necho "$*" >>"%s"\ncase "$1" in show) echo "${STATUT_UNITE:-0}" ;; esac\nexit 0\n' "$A/systemctl.log" >"$A/bin/systemctl"
+chmod 755 "$A/bin/systemctl"
+verif_annuaire() {  # verif_annuaire CODE_DE_LDAP_CHECK CODE_DE_L_UNITE
+    rm -f "$A/systemctl.log"
+    OUT="$(PATH="$A/bin:$PATH" STATUT_UNITE="$2" RESCO_ENV_FILE="$A/etc/resco.env" bash -c '. "$1/deploy/assistant.sh"; CODE="$2"
+        manage_in() { if [[ "$CODE" == 1 ]]; then echo "[ÉCHEC]     Recherche d'"'"'essai : le filtre ne retient AUCUNE entrée"; fi
+            if [[ "$CODE" == 2 ]]; then echo "[ATTENTION] 0 administrateur(s) local(aux) actif(s)"; fi; return "$CODE"; }
+        set +e; verifier_annuaire /x' _ "$REPO" "$1" 2>&1)"
+}
+verif_annuaire 0 0
+[[ "$OUT" == *"✓ Connexion par l'annuaire"*"(ldap_check)"* && "$OUT" == *"✓ Contrôle de l'annuaire dans les conditions réelles"* ]] &&
+    grep -qx 'start resco-ldap-check.service' "$A/systemctl.log" && grep -qx 'reset-failed resco-ldap-check.service' "$A/systemctl.log" &&
+    ok "ldap_check et resco-ldap-check.service réussis : ✓ (unité remise à zéro après le contrôle)" || fail "vérification annuaire : $OUT"
+verif_annuaire 2 2
+[[ "$OUT" == *"✓ Connexion par l'annuaire"*"avec des avertissements à lire"*"      [ATTENTION] 0 administrateur"* &&
+    "$OUT" == *"✓ Contrôle de l'annuaire dans les conditions réelles"* && "$OUT" != *"✗"* ]] &&
+    ok "avertissements seulement (code 2, administrateurs de secours pas encore créés) : ✓, avertissements affichés" || fail "code 2 : $OUT"
+verif_annuaire 1 1
+[[ "$OUT" == *"✗ Connexion par l'annuaire (ldap_check, code 1"*"      [ÉCHEC]     Recherche d'essai"* &&
+    "$OUT" == *"✗ Contrôle de l'annuaire dans les conditions réelles du service (resco-ldap-check.service, code 1 ; détail : journalctl"* ]] &&
+    ok "ldap_check en échec : ✗, avec la raison affichée" || fail "échec ldap_check : $OUT"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; rappel_annuaire' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"recette"*"LOCAUX"*"systemctl enable --now resco-ldap-check.timer"* ]] && ok "rappel final : recette, administrateurs locaux, minuteur" || fail "rappel : $OUT"
+unset RESCO_HOSTS_FILE RESCO_SYSTEMD_DIR RESCO_NGINX_DIR
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then
