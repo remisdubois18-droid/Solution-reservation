@@ -237,7 +237,12 @@ desinstaller() {
     local confirmation="$1" script="$S/opt/resco/current/deploy/desinstaller.sh"
     shift
     [[ -x "$script" ]] || script="$REPO/deploy/desinstaller.sh"
-    OUT="$(env PATH="$BIN:$PATH" RESCO_PG_ADMIN_CMD="$BIN/psql" RESCO_USER="$USAGER" \
+    OUT="$(faux_serveur "$script" "$@" <<<"$confirmation" 2>&1)"
+    RC=$?
+}
+# faux_serveur COMMANDE… : lance COMMANDE avec les emplacements du faux serveur.
+faux_serveur() {
+    env PATH="$BIN:$PATH" RESCO_PG_ADMIN_CMD="$BIN/psql" RESCO_USER="$USAGER" \
         RESCO_PREFIX="$S/opt/resco" RESCO_ETC="$S/etc/resco" RESCO_DATA="$S/var/lib/resco" \
         RESCO_BACKUP_DIR="$S/var/backups/resco" RESCO_SYSTEMD_DIR="$S/systemd" RESCO_BIN_DIR="$S/sbin" \
         RESCO_NGINX_DIR="$S/nginx" RESCO_NGINX_PAGES="$S/pages" RESCO_NGINX_LOG_DIR="$S/log/nginx" \
@@ -246,9 +251,8 @@ desinstaller() {
         RESCO_APT_AUTO_FILE="$S/20auto-upgrades" RESCO_MAJ_WORK="$S/var/lib/resco-mise-a-jour" \
         RESCO_MAJ_LOG_DIR="$S/var/log/resco-mise-a-jour" RESCO_LIEUX_DES_KITS="$S/root" \
         RESCO_REGLAGES_GARDES="$S/root/rendevo-reglages-gardes.conf" \
-        RESCO_ANNUAIRE_GARDEE="$S/root/rendevo-annuaire-ca.pem" \
-        "$script" "$@" <<<"$confirmation" 2>&1)"
-    RC=$?
+        RESCO_ANNUAIRE_GARDEE="$S/root/rendevo-annuaire-ca.pem" RESCO_ENV_FILE="$S/etc/resco/resco.env" \
+        "$@"
 }
 GARDES="$S/root/rendevo-reglages-gardes.conf"
 valeur() { sed -n "s/^$1=//p" "$GARDES" | head -n 1; }
@@ -410,6 +414,44 @@ OUT="$(TLS="$S/tls" RESCO_TLS_DIR="$S/tls" RESCO_USER=root bash -c '. "$1/deploy
     chmod 0640 "$TLS/privkey.pem"; installer_certificat_dsi' _ "$REPO" 2>&1)"; RC=$?
 [[ "$RC" -eq 0 && "$(stat -c '%a' "$S/tls/privkey.pem")" == "600" ]] && cmp -s "$S/tls/fullchain.pem" "$C/dsi.pem" &&
     ok "certificat gardé dans le dossier des certificats : réinstallé sur lui-même, droits remis" || fail "certificat gardé ($RC) : $OUT"
+
+echo "== 4 bis. Relance de l'assistant sur un serveur installé : réglages en place proposés, rien supprimé"
+installer_faux_serveur
+EN_PLACE="$WORK/en-place.conf"
+rm -f "$EN_PLACE"
+OUT="$(faux_serveur "$REPO/deploy/desinstaller.sh" --reglages-seulement "$EN_PLACE" </dev/null 2>&1)"; RC=$?
+restes=""
+for p in opt/resco etc/resco/resco.env etc/resco/ldap-ca.pem var/backups/resco nginx/sites-enabled/resco; do
+    [[ -e "$S/$p" ]] || restes+=" $p"
+done
+[[ "$RC" -eq 0 && -z "$restes" && -f "$NOTES/base" && ! -e "$GARDES" && ! -e "$S/root/rendevo-annuaire-ca.pem" ]] &&
+    ! grep -q DROP "$NOTES/sql" 2>/dev/null &&
+    ok "--reglages-seulement : rien n'est supprimé, ni le fichier gardé ni l'autorité copiés" ||
+    fail "--reglages-seulement ($RC) : manquent :$restes ; $OUT"
+[[ "$(sed -n 's/^SMTP_HOTE=//p' "$EN_PLACE")" == "relais.ville.fr" && "$(sed -n 's/^ADMIN_EMAIL=//p' "$EN_PLACE")" == "admin@ville.fr" &&
+    "$(sed -n 's/^ANNUAIRE_AUTORITE=//p' "$EN_PLACE")" == "$S/etc/resco/ldap-ca.pem" ]] && ! grep -q 'valeur-secrete' "$EN_PLACE" &&
+    ok "--reglages-seulement : relais, administrateur, autorité en place, aucun mot de passe" || fail "réglages en place : $(cat "$EN_PLACE")"
+
+# assistant_installe 'code' : fonctions de l'assistant chargées, sur le faux serveur installé ; OUT.
+assistant_installe() {
+    OUT="$(faux_serveur bash -c '. "$1/deploy/assistant.sh"; set +e; lire_reglages_gardes 2>/dev/null
+        proposer_reglages_en_place 2>&1; eval "$2"' _ "$REPO" "$1" 2>&1 </dev/null)"
+}
+assistant_installe 'for c in SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR MAIL_EXPEDITEUR RESEAU_SUPERVISION ADMIN_EMAIL; do
+        printf "%s=%s\n" "$c" "${GARDES[$c]:-}"; done; for c in "${!GARDES[@]}"; do printf "garde:%s\n" "$c"; done
+    printf "lus=%s\n" "$GARDES_LUS"'
+[[ "$OUT" == *"Rendevo est déjà installé : ses réglages sont proposés entre crochets"* && "$OUT" == *"SMTP_HOTE=relais.ville.fr"* &&
+    "$OUT" == *"SMTP_PORT=587"* && "$OUT" == *"SMTP_UTILISATEUR=rendevo"* && "$OUT" == *"ADMIN_EMAIL=admin@ville.fr"* &&
+    "$OUT" == *"lus=0"* ]] && ok "relance sur un serveur installé : relais, expéditeur, administrateur proposés" ||
+    fail "relance : $OUT"
+grep -qE '^garde:(ANNUAIRE|SMTP_MOT_DE_PASSE)' <<<"$OUT" && fail "annuaire ou mot de passe repris des réglages en place : $OUT" ||
+    ok "relance : ni l'annuaire (déjà proposé par ses questions) ni aucun mot de passe repris"
+[[ -d "$S/opt/resco" && -f "$S/etc/resco/resco.env" && ! -e "$GARDES" ]] && ok "relance : rien n'est supprimé ni gardé" ||
+    fail "relance : fichiers modifiés"
+assistant_installe 'REP[SMTP_UTILISATEUR]=rendevo; mdp_smtp_gardable && echo garde-meme; REP[SMTP_UTILISATEUR]=autre
+    mdp_smtp_gardable || echo pas-autre'
+[[ "$OUT" == *"garde-meme"* && "$OUT" == *"pas-autre"* ]] &&
+    ok "mot de passe du relais : Entrée le garde pour le même identifiant, pas pour un autre" || fail "mot de passe gardé : $OUT"
 
 echo "== 5. Options et cas particuliers"
 installer_faux_serveur

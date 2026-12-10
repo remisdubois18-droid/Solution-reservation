@@ -1182,6 +1182,12 @@ gardés. Aucune migration.
   `recopier_supplements` écrit les réglages supplémentaires absents de `resco.env` (aussi les lignes `RESCO_…` d'un
   fichier de réponses) ; `copier_certificat` réinstalle un certificat déjà dans `/etc/ssl/resco` sans le copier sur
   lui-même. Le fichier des réglages gardés est supprimé à la fin d'une installation réussie.
+- **Relance sur un serveur installé** : sans réglages gardés, `proposer_reglages_en_place` appelle
+  `deploy/desinstaller.sh --reglages-seulement FICHIER` (ne supprime rien, entrée fermée ; `reglages_en_place` écrit
+  le même fichier qu'à la désinstallation, sans copier l'autorité de l'annuaire), puis `lire_reglages_gardes FICHIER`
+  (sans les clés `ANNUAIRE*`, que `demander_annuaire` propose déjà ; `GARDES_LUS` reste à 0, rien n'est supprimé à
+  la fin). `mdp_smtp_gardable` : Entrée au mot de passe du relais garde celui de `resco.env` pour le même
+  identifiant.
 - **Test** : `scripts/tests/test_desinstaller.sh` (faux serveur dans un dossier de test ; faux `systemctl`, `nginx`,
   `certbot`, `getent`, `userdel`, `groupdel` et `psql` par `RESCO_PG_ADMIN_CMD` ; utilisateur système inexistant).
 - **Kit** : `scripts/build_release.sh` ajoute `docs/exploitation/repartir-de-zero.md` au kit d'installation, sous le

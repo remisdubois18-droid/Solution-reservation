@@ -33,6 +33,8 @@
 #   --garder-sauvegardes     ne supprime pas /var/backups/resco
 #   --supprimer-certificat   supprime aussi le certificat (/etc/ssl/resco, et celui de Let's Encrypt pour ce site)
 #   --ne-rien-garder         n'écrit pas les réglages gardés (et supprime ceux qui existent), ni la clé de confiance
+#   --reglages-seulement F   NE SUPPRIME RIEN : écrit seulement dans F les réglages sans secret de l'installation en
+#                            place (utilisé par deploy/assistant.sh, qui les propose quand on le relance)
 #   --aide                   affiche cette aide
 #
 # Guide pas à pas : docs/exploitation/repartir-de-zero.md ; détail : docs/exploitation/desinstallation.md.
@@ -194,9 +196,11 @@ EOF
         fi
         if [[ -n "$(reglage RESCO_LDAP_URI)" ]]; then
             autorite=""
-            if [[ -r "$(reglage RESCO_LDAP_CA_FILE)" ]]; then
+            if [[ -r "$(reglage RESCO_LDAP_CA_FILE)" && "${COPIER_AUTORITE:-1}" == "1" ]]; then
                 install -m 0644 -o root -g root "$(reglage RESCO_LDAP_CA_FILE)" "$RESCO_ANNUAIRE_GARDEE"
                 autorite="$RESCO_ANNUAIRE_GARDEE"
+            elif [[ -r "$(reglage RESCO_LDAP_CA_FILE)" ]]; then
+                autorite="$(reglage RESCO_LDAP_CA_FILE)"
             fi
             nom="$(reglage RESCO_LDAP_URI)"
             nom="${nom#*://}"
@@ -236,13 +240,31 @@ EOF
     rm -f -- "$tmp"
 }
 
+# reglages_en_place FICHIER : --reglages-seulement. Écrit les réglages sans secret de l'installation en place, comme
+# avant une désinstallation, mais NE SUPPRIME RIEN et ne copie pas le certificat de l'autorité de l'annuaire (son
+# chemin actuel est écrit). deploy/assistant.sh les propose entre crochets quand on le relance.
+reglages_en_place() {
+    local fichier="$1" db base=0
+    [[ -r "$RESCO_ENV_FILE" ]] || die "Rendevo n'est pas installé ici ($RESCO_ENV_FILE absent) : aucun réglage à lire."
+    db="$(reglage RESCO_DB_NAME)"
+    db="${db:-resco}"
+    validate_identifier "$db"
+    if base_locale && [[ "$(sql postgres "SELECT 1 FROM pg_database WHERE datname = '$db'")" == "1" ]]; then base=1; fi
+    COPIER_AUTORITE=0 ecrire_reglages_gardes "$fichier" "$base"
+}
+
 # Tout est dans main() : bash lit la fonction en entier avant de commencer, il peut donc supprimer /opt/resco même si
 # le script est lancé depuis /opt/resco/current/deploy/.
 main() {
-    local garder_sauvegardes=0 garder_reglages=1
+    local garder_sauvegardes=0 garder_reglages=1 reglages_seulement=""
     SUPPRIMER_CERTIFICAT=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
+            --reglages-seulement)
+                [[ -n "${2:-}" ]] || die "--reglages-seulement attend un nom de fichier."
+                reglages_seulement="$2"
+                shift 2
+                ;;
             --garder-sauvegardes) garder_sauvegardes=1; shift ;;
             --supprimer-certificat) SUPPRIMER_CERTIFICAT=1; shift ;;
             --ne-rien-garder) garder_reglages=0; shift ;;
@@ -251,6 +273,10 @@ main() {
         esac
     done
     require_root
+    if [[ -n "$reglages_seulement" ]]; then
+        reglages_en_place "$reglages_seulement"
+        return 0
+    fi
     cd /
 
     # --- Ce qui est installé -----------------------------------------------------------------------------------

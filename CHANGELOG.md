@@ -93,6 +93,13 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Corrigé
 
+- **L'assistant relancé sur un serveur déjà installé propose les réglages en place**, comme pour les autres
+  applications de la DSI : nom du site, relais de la DSI, réseaux, pare-feu, serveurs de temps, certificat, relais
+  d'envoi des e-mails (adresse, port, identifiant), expéditeur, administrateur ; Entrée garde chacun. Avant, seul le
+  nom du site était proposé et tout était à retaper. Les réglages sont lus par `deploy/desinstaller.sh
+  --reglages-seulement FICHIER`, qui ne supprime rien.
+- **Le mot de passe du relais d'envoi se garde avec Entrée** à la relance (`Entrée = garder celui déjà enregistré`,
+  pour le même identifiant) : une réponse vide l'effaçait.
 - L'assistant s'arrêtait en erreur quand le certificat de la DSI indiqué était déjà celui de `/etc/ssl/resco` (même
   fichier) : il le laisse maintenant en place et remet ses droits.
 

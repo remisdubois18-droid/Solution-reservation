@@ -220,10 +220,12 @@ lire_reponses() {
     fi
 }
 
-# lire_reglages_gardes : réglages gardés par deploy/desinstaller.sh, s'il y en a (réinstallation, questions posées à
-# l'écran). Les mots de passe n'y sont jamais : ils sont redemandés. Une ligne inattendue est ignorée.
+# lire_reglages_gardes [FICHIER] : réglages gardés par deploy/desinstaller.sh, s'il y en a (réinstallation, questions
+# posées à l'écran). Les mots de passe n'y sont jamais : ils sont redemandés. Une ligne inattendue est ignorée.
+# Avec FICHIER (réglages de l'installation en place, voir proposer_reglages_en_place) : lus de la même façon, sauf
+# ceux de l'annuaire, que demander_annuaire propose déjà ; le fichier gardé n'est alors pas marqué comme repris.
 lire_reglages_gardes() {
-    local fichier="$RESCO_REGLAGES_GARDES" ligne cle valeur
+    local fichier="${1:-$RESCO_REGLAGES_GARDES}" en_place="${1:+1}" ligne cle valeur
     [[ -f "$fichier" && -r "$fichier" ]] || return 0
     while IFS= read -r ligne || [[ -n "$ligne" ]]; do
         ligne="$(trim "${ligne%$'\r'}")"
@@ -231,6 +233,8 @@ lire_reglages_gardes() {
         cle="$(trim "${ligne%%=*}")"
         valeur="$(trim "${ligne#*=}")"
         if [[ " ${REPONSES_SECRETES[*]} " == *" $cle "* ]]; then
+            continue
+        elif [[ -n "$en_place" && "$cle" == ANNUAIRE* ]]; then
             continue
         elif [[ "$cle" == "ANNUAIRE_FILTRE" ]]; then
             # Proposé seulement sans groupe d'admission (demander_annuaire) : un groupe tapé donne un autre filtre.
@@ -241,8 +245,32 @@ lire_reglages_gardes() {
             SUPPLEMENTS+=("$cle=$valeur")
         fi
     done <"$fichier"
+    if [[ -n "$en_place" ]]; then
+        log_info "Rendevo est déjà installé : ses réglages sont proposés entre crochets, Entrée pour garder chacun. Mots de passe : Entrée pour garder ceux déjà enregistrés."
+        return 0
+    fi
     GARDES_LUS=1
     log_info "Réglages gardés à la désinstallation ($fichier) : ils sont proposés entre crochets, Entrée pour garder chacun. Seuls les mots de passe sont à retaper."
+}
+
+# proposer_reglages_en_place : relance sur un serveur où Rendevo est installé, sans réglages gardés : les réglages en
+# place (relais d'envoi, expéditeur, réseaux, certificat, administrateur…) sont lus par deploy/desinstaller.sh
+# --reglages-seulement, qui NE SUPPRIME RIEN (entrée fermée : aucune question ne peut lui être répondue), puis
+# proposés entre crochets, comme après une désinstallation. Échec de lecture : questions sans proposition, comme avant.
+proposer_reglages_en_place() {
+    local tmp
+    [[ "$GARDES_LUS" == "0" && -r "$RESCO_ENV_FILE" && -r "$DEPLOY_DIR/desinstaller.sh" ]] || return 0
+    tmp="$(mktemp)"
+    if bash "$DEPLOY_DIR/desinstaller.sh" --reglages-seulement "$tmp" </dev/null >/dev/null 2>&1; then
+        lire_reglages_gardes "$tmp"
+    fi
+    rm -f -- "$tmp"
+}
+
+# mdp_smtp_gardable : 0 si un mot de passe du relais est déjà enregistré pour le même identifiant (Entrée le garde).
+mdp_smtp_gardable() {
+    [[ -n "$(valeur_reglage RESCO_SMTP_PASSWORD)" && -n "${REP[SMTP_UTILISATEUR]:-}" &&
+        "${REP[SMTP_UTILISATEUR]}" == "$(valeur_reglage RESCO_SMTP_USER)" ]]
 }
 
 # contient_un_secret : 0 si l'une des réponses secrètes (mots de passe) est renseignée.
@@ -609,7 +637,10 @@ poser_les_questions() {
     if [[ -n "${REP[SMTP_HOTE]}" ]]; then
         demander SMTP_PORT "Port du relais (587 ou 465)" "587" valide_port
         demander SMTP_UTILISATEUR "Identifiant sur le relais (Entrée = aucun)" "" v_ecrivable
-        if [[ -n "${REP[SMTP_UTILISATEUR]}" ]]; then
+        if [[ -n "${REP[SMTP_UTILISATEUR]}" ]] && mdp_smtp_gardable; then
+            demander SMTP_MOT_DE_PASSE "Mot de passe sur le relais (ne s'affiche pas ; Entrée = garder celui déjà enregistré)" \
+                "" v_ecrivable secret
+        elif [[ -n "${REP[SMTP_UTILISATEUR]}" ]]; then
             demander SMTP_MOT_DE_PASSE "Mot de passe sur le relais (ne s'affiche pas)" "" v_ecrivable secret
         fi
         demander MAIL_EXPEDITEUR "Expéditeur des e-mails" \
@@ -708,7 +739,7 @@ recapitulatif() {
         if [[ " ${REPONSES_SECRETES[*]} " == *" $cle "* ]]; then
             if [[ -n "$valeur" ]]; then
                 valeur="(renseigné, non affiché)"
-            elif [[ "$cle" == "ANNUAIRE_MOT_DE_PASSE" ]]; then
+            elif [[ "$cle" == "ANNUAIRE_MOT_DE_PASSE" ]] || { [[ "$cle" == "SMTP_MOT_DE_PASSE" ]] && mdp_smtp_gardable; }; then
                 valeur="(celui déjà enregistré est gardé)"
             fi
         fi
@@ -1625,6 +1656,7 @@ main() {
         INTERACTIF=1
         log_info "Répondez aux questions (Entrée = valeur entre crochets). Rien n'est modifié avant votre confirmation."
         lire_reglages_gardes
+        proposer_reglages_en_place
     else
         die "Pas de terminal pour poser les questions : utilisez --reponses FICHIER (modèle : $0 --modele)."
     fi
@@ -1696,7 +1728,9 @@ main() {
         ecrire_reglage RESCO_MAIL_FROM "${REP[MAIL_EXPEDITEUR]}"
         ecrire_reglage RESCO_SMTP_HOST "${REP[SMTP_HOTE]}"
         ecrire_reglage RESCO_SMTP_PORT "${REP[SMTP_PORT]}"
-        if [[ -n "${REP[SMTP_UTILISATEUR]}" ]]; then
+        if [[ -n "${REP[SMTP_UTILISATEUR]}" && -z "${REP[SMTP_MOT_DE_PASSE]}" ]] && mdp_smtp_gardable; then
+            log_info "Mot de passe du relais déjà enregistré : gardé."
+        elif [[ -n "${REP[SMTP_UTILISATEUR]}" ]]; then
             ecrire_reglage RESCO_SMTP_USER "${REP[SMTP_UTILISATEUR]}"
             ecrire_reglage RESCO_SMTP_PASSWORD "${REP[SMTP_MOT_DE_PASSE]}"
         fi
