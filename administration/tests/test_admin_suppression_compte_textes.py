@@ -290,7 +290,9 @@ class DocumentationTests(AdminTestCase):
         )
         self.assertNotIn("Faites valider ces valeurs par le délégué", guide)
         self.assertIn(
-            "Faites valider le contact du délégué et la conservation des adresses bloquées par le délégué", guide
+            "Ces durées sont celles retenues par le délégué à la protection des données : ne les changez qu'avec son "
+            "accord.",
+            guide,
         )
 
     def test_mesures_l_adresse_seulement_la_ou_elle_est_recopiee(self):

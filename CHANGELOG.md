@@ -106,6 +106,16 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   l'assistant (ou `deploy/install.sh`) remet un fichier existant dans cet ordre **sans changer aucune valeur** (chaque
   valeur est relue avant de remplacer le fichier ; au moindre écart, il est gardé tel quel). Dans l'application, une
   valeur vide vaut désormais la valeur par défaut, comme une ligne absente.
+- **Page « Confidentialité »** : elle reprend le texte du délégué à la protection des données de la collectivité.
+  Montluçon Communauté est nommée responsable du traitement (nouveau réglage « Responsable du traitement », dans
+  Administration → Données et sécurité → Informations aux familles) ; la base légale est l'intérêt légitime du
+  responsable de traitement ; les droits s'exercent en contactant le conservatoire (ou depuis le lien personnel). Un **encadré en haut de page** donne
+  l'adresse e-mail du délégué, en lien : un clic ouvre la messagerie pour lui écrire. Le contact du délégué vaut
+  `dpo@montlucon-communaute.fr` au départ ; la mise à jour le remplit s'il était vide (un contact déjà saisi reste).
+  Migration `core.0033_responsable_et_delegue`, réversible.
+- Durées de conservation (12 mois pour les données d'un rendez-vous, le journal de sécurité, le journal des
+  consultations et les adresses bloquées) : le guide de l'administrateur et le registre RGPD les donnent comme
+  retenues par le délégué à la protection des données.
 - **Page « Accessibilité »** : sans adresse de schéma pluriannuel ni de plan d'action renseignée, elle dit que la
   collectivité ne les a pas encore publiés (elle annonçait un envoi « sur simple demande » d'un document qui peut ne
   pas exister). L'exemple d'adresse de l'administration devient `https://www.ville.fr/accessibilite`.

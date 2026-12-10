@@ -291,6 +291,8 @@ SETTINGS_FIELDS = [
     "accessibility_plan_url",
     # Créneaux prioritaires : délai de remplacement proposé par défaut.
     "priority_replace_hours",
+    # Responsable du traitement, nommé sur la page « Confidentialité ».
+    "controller_name",
     "updated_at",
     # Ancien lien avec Outlook (abonnement d'agenda, invitations, nom de l'élève) : toujours false (RETIRED_SETTINGS).
     "outlook_feed_enabled",

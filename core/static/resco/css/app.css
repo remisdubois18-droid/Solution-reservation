@@ -2995,6 +2995,35 @@ a[href^="tel:"] {
 .prose h2 {
   margin-top:1.5rem;
 }
+/* Page « Confidentialité » : encadré du délégué à la protection des données, en haut de page, bien visible ; son
+   adresse e-mail est un lien de 44 px de haut, facile à toucher. */
+.delegue-box {
+  margin:0 0 18px;
+  padding:16px 20px;
+  background:var(--plum-wash);
+  border:1px solid #dccbd7;
+  border-left:5px solid var(--plum);
+  border-radius:var(--radius);
+}
+.delegue-box h2 {
+  margin:0 0 6px;
+  font-size:1.0625rem;
+}
+.delegue-box p {
+  margin:0;
+}
+.delegue-box .delegue-box-contact {
+  margin-top:4px;
+  font-size:1.0625rem;
+  font-weight:600;
+  overflow-wrap:anywhere;
+}
+.delegue-box-contact a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  color:var(--plum-dark);
+}
 /* Coordonnées du conservatoire (pages des familles, pages d'information, page d'erreur) : un lien de 44 px de haut
    par moyen de contact, facile à toucher. */
 .contact-block {

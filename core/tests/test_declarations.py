@@ -77,14 +77,18 @@ class DeclarationAccessibiliteTests(TestCase):
 
 class ConfidentialiteTests(TestCase):
     def test_contact_du_delegue_affiche(self):
+        site = SiteSettings.load()
+        site.dpo_contact = ""
+        site.save()
         text = text_of(self.client.get(reverse("privacy")))
         self.assertIn("demander au conservatoire les coordonnées du délégué à la protection des données", text)
-        site = SiteSettings.load()
+        self.assertNotIn("Une question sur vos données personnelles", text)
         site.dpo_contact = "dpo@montlucon.fr — Hôtel de ville, 1 place Jean-Jaurès, 03100 Montluçon"
         site.save()
         text = text_of(self.client.get(reverse("privacy")))
         self.assertIn(
-            "écrire au délégué à la protection des données de la collectivité : dpo@montlucon.fr — Hôtel de ville", text
+            "contacter le délégué à la protection des données de la collectivité : dpo@montlucon.fr — Hôtel de ville",
+            text,
         )
 
     def test_la_classe_des_anciens_rendez_vous_est_mentionnee(self):
@@ -130,6 +134,7 @@ class ConfidentialiteTests(TestCase):
     def test_texte_de_l_administrateur_garde(self):
         site = SiteSettings.load()
         site.privacy_notice = "Texte validé par le délégué."
+        site.dpo_contact = ""
         site.save()
         text = text_of(self.client.get(reverse("privacy")))
         self.assertIn("Texte validé par le délégué.", text)
@@ -189,7 +194,11 @@ class MentionDuFormulaireTests(PublicTestCase):
         text = unescape(re.sub(r"\s+", " ", html))
         self.assertIn("le professeur peut recevoir par e-mail le nom, le prénom et l'instrument de l'élève", text)
         self.assertNotIn("classe", text)
-        self.assertNotIn("délégué à la protection des données (", text)
+        self.assertIn("délégué à la protection des données (", text)  # adresse donnée par le délégué, au départ
+        self.site.dpo_contact = ""
+        self.site.save()
+        html = self.client.get(self.booking_url(self.slot())).content.decode()
+        self.assertNotIn("délégué à la protection des données (", unescape(re.sub(r"\s+", " ", html)))
         self.site.dpo_contact = "dpo@montlucon.fr"
         self.site.save()
         html = self.client.get(self.booking_url(self.slot())).content.decode()
@@ -203,6 +212,8 @@ class MentionDuFormulaireTests(PublicTestCase):
 class PiedDesEmailsTests(TestCase):
     def test_contact_du_delegue_dans_le_pied_des_e_mails(self):
         site = SiteSettings.load()
+        site.dpo_contact = ""
+        site.save()
         context = {"site": site, "site_url": "https://reservation.example"}
         self.assertNotIn("Délégué à la protection des données", render_to_string("emails/_footer.txt", context))
         site.dpo_contact = "dpo@montlucon.fr"

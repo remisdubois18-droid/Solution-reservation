@@ -1136,17 +1136,18 @@ SETTINGS_SUBJECTS = (
         "Combien de temps garder les données personnelles, les journaux et les adresses bloquées.",
         ["retention_months", "log_retention_months", "access_log_retention_months", "blocklist_retention_months"],
         lead=(
-            "Les durées sont appliquées chaque nuit. Faites-les valider par le délégué à la protection des données."
+            "Les durées sont appliquées chaque nuit. Ne les changez qu'avec l'accord du délégué à la protection des "
+            "données."
         ),
     ),
     SettingsSubject(
         "informations",
         "donnees",
         "Informations aux familles",
-        "Contact du délégué à la protection des données, texte sur les données personnelles, domaines autorisés pour "
-        "les e-mails aux professeurs.",
+        "Responsable du traitement, contact du délégué à la protection des données, texte sur les données "
+        "personnelles, domaines autorisés pour les e-mails aux professeurs.",
         # Domaines des adresses de notification : les e-mails aux professeurs citent le nom des élèves.
-        ["dpo_contact", "privacy_notice", "notification_domains"],
+        ["controller_name", "dpo_contact", "privacy_notice", "notification_domains"],
         lead="Ce que les familles lisent sur leurs données personnelles, et à qui leurs questions sont adressées.",
     ),
     SettingsSubject(
@@ -1382,9 +1383,14 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         "privacy_notice": (
             "Ce texte s'affiche sur la page «\u00a0Confidentialité\u00a0» et depuis le formulaire de réservation."
         ),
+        "controller_name": (
+            "Il est nommé sur la page «\u00a0Confidentialité\u00a0» («\u00a0… est le responsable du "
+            "traitement\u00a0»)."
+        ),
         "dpo_contact": (
-            "Il s'affiche sur la page «\u00a0Confidentialité\u00a0», sous le formulaire de réservation et en bas des "
-            "e-mails aux familles. Laissé vide, la page invite à passer par le conservatoire."
+            "Il s'affiche en haut de la page «\u00a0Confidentialité\u00a0», l'adresse e-mail en lien pour écrire "
+            "directement, sous le formulaire de réservation et en bas des e-mails aux familles. Laissé vide, la page "
+            "invite à passer par le conservatoire."
         ),
         "notification_domains": (
             "Laissé vide (réglage par défaut)\u00a0: aucune restriction, toutes les adresses de notification "
@@ -1423,6 +1429,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "staff_max_sessions",
             "require_email_confirmation",
             "confirmation_minutes",
+            "controller_name",
             "dpo_contact",
             "blocklist_retention_months",
             "accessibility_status",
@@ -1440,6 +1447,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "privacy_notice": "Mentions d'information sur les données personnelles",
             "embed_allowed_origins": "Sites autorisés à afficher la réservation",
             "notification_domains": "Domaines autorisés pour les adresses de notification des professeurs",
+            "controller_name": "Responsable du traitement",
             "dpo_contact": "Contact du délégué à la protection des données",
             "accessibility_results": "Résultats de l'audit et contenus non accessibles",
         }
@@ -1465,9 +1473,13 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 "Les e-mails aux professeurs citent le nom et l'instrument des élèves. Laissez vide pour n'imposer "
                 "aucune restriction, ou indiquez un domaine par ligne, par exemple montlucon.fr."
             ),
+            "controller_name": (
+                "La collectivité responsable des données des familles, par exemple «\u00a0Montluçon Communauté\u00a0»."
+            ),
             "dpo_contact": (
-                "Adresse e-mail ou postale du délégué de la collectivité, par exemple «\u00a0dpo@montlucon.fr\u00a0». "
-                "Toujours affichée sur la page «\u00a0Confidentialité\u00a0», même avec vos propres mentions."
+                "Adresse e-mail ou postale du délégué de la collectivité, par exemple "
+                "«\u00a0dpo@montlucon-communaute.fr\u00a0». Toujours affichée sur la page "
+                "«\u00a0Confidentialité\u00a0», même avec vos propres mentions."
             ),
             "accessibility_results": (
                 "Après un audit\u00a0: taux de conformité, liste des contenus non accessibles et dérogations."
@@ -1494,6 +1506,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         error_messages = {
             "organization_name": {"required": "Indiquez le nom de l'établissement."},
             "service_name": {"required": "Indiquez le nom du service."},
+            "controller_name": {"required": "Indiquez le responsable du traitement, par exemple Montluçon Communauté."},
         }
 
     def __init__(self, *args, subject=None, **kwargs):
@@ -1565,6 +1578,9 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
 
     def clean_privacy_notice(self):
         return self.cleaned_data["privacy_notice"].strip()
+
+    def clean_controller_name(self):
+        return " ".join(self.cleaned_data["controller_name"].split())
 
     def clean_dpo_contact(self):
         return " ".join(self.cleaned_data["dpo_contact"].split())

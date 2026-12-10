@@ -43,6 +43,7 @@ CHANGED = {
     "log_retention_months": "6",
     "access_log_retention_months": "6",
     "blocklist_retention_months": "6",
+    "controller_name": "Communauté d'exemple",
     "dpo_contact": "dpo@exemple.fr",
     "privacy_notice": "Texte des familles.",
     "notification_domains": "exemple.fr",
@@ -65,10 +66,11 @@ def values(site):
 
 
 class SubjectsTests(AdminTestCase):
-    def test_chaque_reglage_dans_un_seul_sujet_et_les_26_reglages_couverts(self):
+    def test_chaque_reglage_dans_un_seul_sujet_et_les_27_reglages_couverts(self):
         names = [name for subject in SETTINGS_SUBJECTS for name in subject.fields]
-        # 29 en version 0.7.0-rc1, moins les trois cases du lien avec Outlook (retiré).
-        self.assertEqual(len(names), 26)
+        # 29 en version 0.7.0-rc1, moins les trois cases du lien avec Outlook (retiré), plus le responsable du
+        # traitement (version 0.7.0-rc5).
+        self.assertEqual(len(names), 27)
         self.assertFalse(set(RETIRED) & set(names))
         self.assertFalse(set(RETIRED) & set(SiteSettingsForm.Meta.fields))
         self.assertEqual(sorted(names), sorted(SiteSettingsForm.Meta.fields))

@@ -50,8 +50,10 @@ class ServiceNameMigrationTests(TransactionTestCase):
             return cursor.fetchone()[0]
 
     def save_name(self, name):
-        SiteSettings.load()
-        SiteSettings.objects.filter(pk=1).update(service_name=name)
+        # Modèle des Paramètres tel qu'il était avant la 0030 : le modèle actuel a des colonnes ajoutées depuis.
+        settings_then = self.executor.loader.project_state(BEFORE_0030).apps.get_model("core", "SiteSettings")
+        settings_then.objects.get_or_create(pk=1)
+        settings_then.objects.filter(pk=1).update(service_name=name)
 
     def test_l_ancien_nom_par_defaut_est_remplace_puis_remis(self):
         self.save_name("Accompagnement musical")

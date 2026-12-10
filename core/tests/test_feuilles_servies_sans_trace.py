@@ -296,8 +296,11 @@ class InstallationNeuveSansTraceTests(TestCase):
                 with self.subTest(champ=field.name):
                     self.assertEqual(visible_traces(value), [])
                     self.assertNotRegex(value, r"exemple|example|\[[A-ZÉ ]+\]")
-        # Aucune coordonnée inventée : le conservatoire les renseigne lui-même.
-        self.assertEqual((site.contact_email, site.contact_phone, site.dpo_contact), ("", "", ""))
+        # Aucune coordonnée inventée : le conservatoire renseigne les siennes ; celle du délégué à la protection des
+        # données est l'adresse qu'il a donnée.
+        self.assertEqual((site.contact_email, site.contact_phone), ("", ""))
+        self.assertEqual(site.dpo_contact, "dpo@montlucon-communaute.fr")
+        self.assertEqual(site.controller_name, "Montluçon Communauté")
         self.assertFalse(site.has_contact)
         self.assertEqual(site.notification_domain_list(), [])
 

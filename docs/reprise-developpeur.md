@@ -1164,7 +1164,8 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
 ### Version 0.7.0-rc5 : ce qui change pour un développeur
 
 Cinquième version candidate : la 0.7.0-rc4, plus la désinstallation complète et la réinstallation avec les réglages
-gardés. Aucune migration.
+gardés, et la page « Confidentialité » reprise du texte du délégué à la protection des données. Une migration
+(`0033`).
 
 - **Désinstallation** : `deploy/desinstaller.sh` (tout dans `main()`, pour pouvoir supprimer `/opt/resco` même lancé
   depuis `/opt/resco/current/deploy`). Inventaire, confirmation par le nom du site, puis services (`resco*`, liens
@@ -1211,6 +1212,14 @@ gardés. Aucune migration.
   modèle (dernière ligne retenue pour chaque nom, réglages hors modèle à la fin, commentaires retirés) et ne le
   remplace que si `valeurs_env` relit exactement les mêmes valeurs (codes 0, 2 = déjà en ordre, 1 = rien changé).
   Tests : `scripts/tests/test_cles_env.sh` (cas 8 à 10), `core.tests.test_ldap_settings.EnvExampleTests`.
+- **Page « Confidentialité »** (`core/templates/resco/privacy.html`) : texte du délégué à la protection des données
+  (base légale : intérêt légitime ; droits exercés en contactant le conservatoire). Nouveau
+  réglage `SiteSettings.controller_name` (« responsable du traitement », sujet « Informations aux familles »,
+  obligatoire) ; `dpo_contact` vaut au départ l'adresse du délégué (`CONTROLLER_NAME` et `DPO_CONTACT` dans
+  `core/models.py`). Encadré `.delegue-box` en haut de page, adresse en lien `mailto:` (filtre `email_links`), avec le
+  texte standard comme avec celui de l'administrateur. Migration `core.0033_responsable_et_delegue` : ajoute le champ,
+  remplit `dpo_contact` s'il est vide (un contact saisi reste) ; au retour, le champ disparaît et le contact garde sa
+  valeur. Tests : `core/tests/test_mentions_du_delegue.py`.
 - **Kit** : `scripts/build_release.sh` ajoute `docs/exploitation/repartir-de-zero.md` au kit d'installation, sous le
   nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
 - **Ordre des versions** : 0.7.0-rc4 < 0.7.0-rc5 < 0.7.0 (`scripts/tests/test_versions.sh`).
@@ -1240,8 +1249,8 @@ fiche par inscrit et les demandes des familles sur leurs données.
   `administration/todo.py` (élément `family_request` et nombre dans l'onglet, seulement pour ces administrateurs).
   Tests : `personal/tests/test_demande_donnees.py`, `administration/tests/test_rgpd_demandes.py`.
 - **Page Confidentialité** : `core/templates/resco/privacy.html` et `_privacy_rights.html` (partie « Pour exercer vos
-  droits » toujours ajoutée, contact du délégué toujours affiché) ; filtre `email_links` (`core/templatetags/resco.py`).
-  Test : `core/tests/test_declarations.py`.
+  droits » toujours ajoutée sous le texte de l'administrateur, contact du délégué toujours affiché) ; filtre
+  `email_links` (`core/templatetags/resco.py`). Test : `core/tests/test_declarations.py`.
 - **Migrations** : `0031` et `0032`, numérotées après celles de la 0.7.0-rc3 ; retour vers la rc3 : `rollback.sh`
   annule `0032` (table supprimée, demandes perdues) puis `0031`.
 - **Ordre des versions** : 0.7.0-rc3 < 0.7.0-rc4 < 0.7.0 (`scripts/tests/test_versions.sh`).

@@ -950,6 +950,12 @@ def accessibility_declared_on():
     return ACCESSIBILITY_DECLARED_ON
 
 
+# Valeurs de départ des mentions sur les données personnelles, données par le délégué à la protection des données de
+# la collectivité ; l'administrateur peut les changer (Administration → Paramètres, « Informations aux familles »).
+CONTROLLER_NAME = "Montluçon Communauté"
+DPO_CONTACT = "dpo@montlucon-communaute.fr"
+
+
 class SiteSettings(models.Model):
     """Paramètres modifiables par l'administrateur (ligne unique, id = 1)."""
 
@@ -999,10 +1005,20 @@ class SiteSettings(models.Model):
         help_text="Une adresse par ligne, par exemple https://www.exemple.fr",
     )
     privacy_notice = models.TextField("mentions d'information (RGPD)", blank=True)
-    # Coordonnées du délégué à la protection des données (RGPD, article 13) : page « Confidentialité », mention du
-    # formulaire de réservation et pied des e-mails. Vide : la page invite à passer par le conservatoire.
+    # Responsable du traitement (RGPD, article 13) : la collectivité dont relève le conservatoire, nommée sur la page
+    # « Confidentialité ». Distinct du nom de l'établissement, que les familles connaissent.
+    controller_name = models.CharField(
+        "responsable du traitement", max_length=150, default=CONTROLLER_NAME, db_default=CONTROLLER_NAME
+    )
+    # Coordonnées du délégué à la protection des données (RGPD, article 13) : page « Confidentialité » (encadré en
+    # haut de page, adresse e-mail cliquable), mention du formulaire de réservation et pied des e-mails. Vide : la
+    # page invite à passer par le conservatoire.
     dpo_contact = models.CharField(
-        "contact du délégué à la protection des données", max_length=300, blank=True, default="", db_default=""
+        "contact du délégué à la protection des données",
+        max_length=300,
+        blank=True,
+        default=DPO_CONTACT,
+        db_default=DPO_CONTACT,
     )
     # Domaines acceptés pour les adresses de notification des professeurs (core/services/mail.py). Vide : toutes les
     # adresses sont acceptées (comportement d'avant ce réglage). Un domaine par ligne, sans « @ ».

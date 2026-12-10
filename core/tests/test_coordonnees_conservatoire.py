@@ -38,6 +38,9 @@ CONFIGS = {
 
 def set_contact(**values):
     SiteSettings.load()  # la ligne des Paramètres existe (installation neuve : créée au premier accès)
+    # Le contact du délégué à la protection des données (rempli au départ) est vidé : ces tests ne regardent que les
+    # coordonnées du conservatoire, et il ajouterait son propre lien « mailto: ».
+    values.setdefault("dpo_contact", "")
     SiteSettings.objects.filter(pk=1).update(**values)
 
 
@@ -210,8 +213,8 @@ class PagesDInformationEtErreurTests(ContactAssertions, TestCase):
 
     def test_informations_de_confidentialite_et_d_accessibilite_conservees(self):
         privacy = html_module.unescape(self.client.get("/confidentialite").content.decode())
-        self.assertIn("est responsable du traitement.", privacy)
-        self.assertIn("coordonnées du délégué à la protection des données", privacy)
+        self.assertIn("Montluçon Communauté est le responsable du traitement.", privacy)
+        self.assertIn("contacter le délégué à la protection des données de la collectivité", privacy)
         accessibility = html_module.unescape(self.client.get("/accessibilite").content.decode())
         self.assertIn("pas encore publié de schéma pluriannuel", accessibility)
         self.assertIn("Nous organiserons votre rendez-vous autrement", accessibility)

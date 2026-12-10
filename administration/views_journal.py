@@ -605,6 +605,7 @@ FIELD_LABELS = {
     "staff_max_sessions": "Sessions simultanées par agent",
     "require_email_confirmation": "Confirmation par e-mail des réservations",
     "confirmation_minutes": "Délai de confirmation (minutes)",
+    "controller_name": "Responsable du traitement",
     "dpo_contact": "Contact du délégué à la protection des données",
     "blocklist_retention_months": "Conservation des adresses bloquées (mois)",
     "accessibility_status": "État de conformité (accessibilité)",

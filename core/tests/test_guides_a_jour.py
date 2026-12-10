@@ -40,7 +40,7 @@ DOC_OLD_NAMES = [
     r"Sites autorisés à intégrer",
     r"accès par l'annuaire est suspendu",
     r"(?<!M')\benvoyer le lien d'activation\b(?! du téléphone)",
-    r"\bDPO\b",
+    r"\bDPO\b(?!@)",  # une adresse e-mail en « dpo@… » n'est pas le sigle (même règle que OLD_NAMES)
 ]
 
 

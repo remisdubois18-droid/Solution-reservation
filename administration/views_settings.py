@@ -180,7 +180,7 @@ def _subject_now(key, site):
         )
     if key == "informations":
         dpo = site.dpo_contact or "non renseigné"
-        return f"Délégué à la protection des données\u00a0: {dpo}"
+        return f"Responsable\u00a0: {site.controller_name} · délégué à la protection des données\u00a0: {dpo}"
     if key == "connexions":
         return (
             f"Déconnexion après {site.staff_idle_minutes}\u00a0minutes sans activité · "

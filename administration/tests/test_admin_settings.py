@@ -40,6 +40,7 @@ def settings_data(**overrides):
         "log_retention_months": "12",
         "privacy_notice": "",
         "embed_allowed_origins": "",
+        "controller_name": "Montluçon Communauté",
     }
     data.update(overrides)
     return data
@@ -220,7 +221,8 @@ class DeclarationsSettingsTests(AdminTestCase):
     def test_valeurs_par_defaut(self):
         site = SiteSettings.load()
         self.assertEqual(site.accessibility_status, "non")
-        self.assertEqual(site.dpo_contact, "")
+        self.assertEqual(site.dpo_contact, "dpo@montlucon-communaute.fr")
+        self.assertEqual(site.controller_name, "Montluçon Communauté")
         response = self.client.get(subject_url("accessibility_status"))
         self.assertContains(response, 'name="accessibility_status" value="non"')
         response = self.client.get(subject_url("dpo_contact"))
