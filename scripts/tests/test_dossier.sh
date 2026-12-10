@@ -152,10 +152,7 @@ MESSAGES=(
     "M'envoyer le lien d'activation"
     "Enregistrer votre téléphone"
     "Rendevo, version"
-    "peut maintenant modifier les textes du site."
-    "Aucun compte ne correspond à l'adresse"
-    "n'est pas administrateur"
-    "Textes du site"
+    "Modifier les textes du site"
 )
 SOURCES=("$REPO/deploy" "$REPO/scripts/lib" "$REPO/scripts/mise_a_jour.sh" "$REPO/scripts/mise_a_jour_automatique.sh"
     "$REPO/scripts/copie_hors_serveur.sh" "$REPO/scripts/infos_relais.sh" "$REPO/accounts" "$REPO/administration"

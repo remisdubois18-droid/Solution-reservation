@@ -262,12 +262,10 @@ class StaffUser(AbstractBaseUser):
         default=ContactsScope.NONE,
     )
     is_active = models.BooleanField("actif", default=True)
-    # Droit de modifier les textes du site (Réglages → Textes du site), en plus du rôle Administrateur. Il ne se donne
-    # QUE sur le serveur (commande « resco-manage textes --autoriser ADRESSE », administration/management/commands/
-    # textes.py) : aucune page de l'application ne le modifie (editable=False). Voir core.permissions.can_edit_texts.
-    can_edit_texts = models.BooleanField(
-        "peut modifier les textes du site", default=False, db_default=False, editable=False
-    )
+    # Droit de modifier les textes du site (Réglages → Textes du site), en plus du rôle Administrateur : case
+    # « Modifier les textes du site » de la fiche d'un compte d'administrateur (Administration → Comptes), décochée au
+    # départ. Voir core.permissions.can_edit_texts.
+    can_edit_texts = models.BooleanField("peut modifier les textes du site", default=False, db_default=False)
 
     # Chiffré en base avec la clé du serveur RESCO_TOTP_KEY (core/totp_key.py) : en clair en Python seulement.
     totp_secret = EncryptedTotpSecretField(max_length=200, blank=True, editable=False)

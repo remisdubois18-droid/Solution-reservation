@@ -496,7 +496,10 @@ class AccountEditTests(AdminLdapTestCase):
         with mock.patch.object(StaffUser, "save", spy), transaction.atomic():
             form.save()
         self.assertEqual(len(written), 1)
-        self.assertEqual(set(written[0]), {"email", "full_name", "role", "teacher", "contacts_scope", "all_teachers"})
+        self.assertEqual(
+            set(written[0]),
+            {"email", "full_name", "role", "teacher", "contacts_scope", "all_teachers", "can_edit_texts"},
+        )
         self.ldap_agent.refresh_from_db()
         self.assertEqual(self.ldap_agent.full_name, "Nouveau Nom")
         self.assertEqual((self.ldap_agent.external_id, self.ldap_agent.ldap_failures), (relinked, 2))

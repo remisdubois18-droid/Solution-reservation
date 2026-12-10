@@ -58,7 +58,7 @@ urlpatterns = [
     path("parametres", views.site_settings, name="settings"),
     path("parametres/<slug:subject>", views.settings_subject, name="settings_subject"),
     path("integration", views.embed, name="embed"),
-    # Textes du site : administrateurs autorisés sur le serveur (resco-manage textes --autoriser ADRESSE)
+    # Textes du site : administrateurs qui ont le droit « Modifier les textes du site » (fiche de leur compte)
     path("textes-du-site", views_texts.site_texts_page, name="site_texts"),
     path("textes-du-site/<str:key>", views_texts.site_text_edit, name="site_text_edit"),
     path("textes-du-site/<str:key>/texte-d-origine", views_texts.site_text_reset, name="site_text_reset"),

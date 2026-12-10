@@ -84,11 +84,9 @@ EVENT_LABELS = {
     "admin_list_item_reordered": "Ordre d'une liste modifié",
     "admin_list_item_deleted": "Valeur de liste supprimée",
     "admin_settings_updated": "Réglages modifiés",
-    # Textes du site (administration/views_texts.py) et droit de les modifier, donné sur le serveur
+    # Textes du site (administration/views_texts.py)
     "admin_site_text_updated": "Texte du site modifié",
     "admin_site_text_reset": "Texte du site remis à l'origine",
-    "texts_editor_granted": "Droit de modifier les textes du site donné",
-    "texts_editor_revoked": "Droit de modifier les textes du site retiré",
     "admin_mail_requeued": "E-mail renvoyé",
     "admin_mail_cancelled": "Envoi d'un e-mail annulé",
     # Connexion par l'annuaire de la collectivité (section 13.1)
@@ -319,6 +317,7 @@ DETAIL_LABELS = {
     "perimeter": "Agendas choisis",
     "extra_managed": "Agendas gérés en plus",
     "contacts_scope": "Coordonnées des familles",
+    "can_edit_texts": "Modifier les textes du site",
     "minutes": "Durée (minutes)",
     "failures": "Échecs",
     # Connexion par l'annuaire de la collectivité (section 13.1)
@@ -582,6 +581,7 @@ FIELD_LABELS = {
     "perimeter": "Agendas choisis",
     "extra_managed": "Agendas gérés en plus",
     "contacts_scope": "Coordonnées des familles",
+    "can_edit_texts": "Modifier les textes du site",
     "display_name": "Nom affiché",
     "discipline": "Discipline",
     "default_duration": "Durée d'un rendez-vous",
@@ -756,9 +756,9 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
         elif key == "source" and value == "import":
             # Domaines bloqués par l'import d'un fichier (liste de blocage).
             lines.append(f"Origine{NBSP}: import d'un fichier")
-        elif key == "source" and value in ("createadmin", "contact", "textes"):
-            # Premier administrateur créé, coordonnées du conservatoire enregistrées (assistant d'installation), ou
-            # droit de modifier les textes du site donné ou retiré : en ligne de commande sur le serveur.
+        elif key == "source" and value in ("createadmin", "contact"):
+            # Premier administrateur créé, coordonnées du conservatoire enregistrées (assistant d'installation) : en
+            # ligne de commande sur le serveur.
             lines.append(f"Origine{NBSP}: commande lancée sur le serveur")
         elif key == "source":
             # Autre origine : ce n'est pas un mode de connexion, la valeur est affichée telle quelle.

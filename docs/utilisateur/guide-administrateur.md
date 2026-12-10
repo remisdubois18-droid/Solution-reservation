@@ -134,17 +134,13 @@ que voient les familles :
 - la première ligne (« Bonjour, ») et la phrase du bas de tous les e-mails ; l'objet et la phrase principale des
   e-mails « Rendez-vous confirmé », « À confirmer », de rappel, « Rendez-vous déplacé » et « Rendez-vous annulé ».
 
-**Qui peut s'en servir.** Un administrateur qui a, en plus, un droit donné **sur le serveur** par la personne qui le
-gère (la DSI) : aucune page de l'administration ne donne ce droit. Sans lui, la page dit comment l'obtenir. La DSI
-lance, en root :
-
-```
-resco-manage textes --autoriser prenom.nom@ville.fr
-```
-
-`resco-manage textes` seul liste les comptes autorisés ; `resco-manage textes --retirer prenom.nom@ville.fr` retire le
-droit. Il ne sert qu'à un compte Administrateur actif : un compte qui n'est plus administrateur ne peut plus ouvrir la
-page.
+**Qui peut s'en servir.** Un administrateur qui a, en plus, le droit **« Modifier les textes du site »**, décoché au
+départ. Il se donne dans la fiche du compte, comme les autres droits (§2.2) : **Comptes**, **« Ouvrir la fiche »** sur
+la ligne de la personne (ou sur la vôtre), cochez **« Modifier les textes du site »** dans « Textes du site », puis
+**« Enregistrer les modifications »**. La page des textes s'ouvre aussitôt. Décochez la case pour retirer le droit. Il ne concerne que
+les comptes Administrateur : pour un autre rôle, la case est retirée à l'enregistrement. Sans ce droit, la page
+« Textes du site » dit comment l'obtenir. Chaque droit donné ou retiré est noté au journal de sécurité
+(« Modifier les textes du site : non → oui »).
 
 **Modifier un texte.** Cliquez sur **« Modifier »** à côté du texte. Le texte d'origine est rappelé sous le champ.
 Écrivez le nouveau texte, puis **« Enregistrer »** : il s'affiche aussitôt sur le site, et dans les e-mails préparés
@@ -406,6 +402,8 @@ l'agenda. L'historique du rendez-vous dit qui l'a saisi.
   « Comptes → Créer un compte », choisir le rôle Professeur règle aussi ces valeurs (tant que vous n'y avez pas
   touché).
 - **Agendas qu'il gère en plus** (pour un professeur) : agendas de collègues dont il peut aussi gérer les rendez-vous.
+- **Modifier les textes du site** (administrateurs seulement, décoché au départ) : ouvre Réglages → Textes du site
+  (§1.2 bis). Ne le donnez qu'aux personnes chargées des textes que voient les familles.
 - **Professeur associé** : obligatoire pour un compte Professeur (c'est l'agenda sur lequel la personne arrive).
   Facultatif pour les autres rôles : cet agenda est alors proposé en premier sur la page des disponibilités, et le
   professeur reste prévenu par e-mail des changements faits par ce compte. Exception : un compte Administrateur ou

@@ -120,6 +120,8 @@ class TabsTests(AdminTestCase):
             with self.subTest(address=address):
                 html = self.client.get(address).content.decode()
                 main = html[html.index("<main") :]
+                # Jetons de sécurité tirés au hasard : ils peuvent contenir « DPO » par hasard.
+                main = re.sub(r'(csrfmiddlewaretoken" value|data-csrf)="[^"]*"', "", main)
                 for old in ("Paramètres", "paramètres", "Liste de blocage", "DPO", "habilitation", "Désactiver"):
                     self.assertNotIn(old, main)
 

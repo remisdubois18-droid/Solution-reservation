@@ -210,12 +210,12 @@ def _form_entry():
 
 
 def _texts_entry(user):
-    """« Textes du site » (administration/views_texts.py) : réservée aux administrateurs autorisés sur le serveur."""
+    """« Textes du site » (administration/views_texts.py) : réservée aux administrateurs qui en ont le droit."""
     if permissions.can_edit_texts(user):
         changed = SiteText.objects.filter(key__in=site_texts.TEXTS).count()
         now = _plural(changed, "texte modifié", "textes modifiés") if changed else "Tous les textes sont ceux d'origine"
     else:
-        now = "Réservé aux administrateurs autorisés sur le serveur (la page explique comment obtenir ce droit)."
+        now = "Il faut le droit «\u00a0Modifier les textes du site\u00a0», dans la fiche de votre compte."
     return {
         "key": "textes",
         "title": "Textes du site",

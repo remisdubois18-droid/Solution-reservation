@@ -1,10 +1,9 @@
 """Administration, Réglages → « Textes du site » : les textes des pages des familles et des e-mails, modifiables sans
 toucher au code (liste des textes, texte d'origine et règles : core/site_texts.py).
 
-Qui : un administrateur AUTORISÉ SUR LE SERVEUR (core.permissions.can_edit_texts ; commande « resco-manage textes
---autoriser ADRESSE », administration/management/commands/textes.py). Un administrateur sans ce droit voit une page
-qui explique comment l'obtenir (code 403) ; un agent qui n'est pas administrateur est refusé comme partout dans
-l'administration (administrator_required).
+Qui : un administrateur dont la fiche a la case « Modifier les textes du site » cochée (Administration → Comptes ;
+core.permissions.can_edit_texts). Un administrateur sans ce droit voit une page qui explique comment l'obtenir (code
+403) ; un agent qui n'est pas administrateur est refusé comme partout dans l'administration (administrator_required).
 
 - liste : les textes rangés par page ou par e-mail, avec leur état (texte d'origine, ou modifié le … par …) ;
 - modifier : un texte à la fois, avec son texte d'origine sous les yeux ; « Enregistrer » le met en ligne aussitôt ;
@@ -29,11 +28,9 @@ from administration.forms_texts import SiteTextForm
 from core import permissions, site_texts
 from core.models import SiteText
 
-GRANT_COMMAND = "resco-manage textes --autoriser"
-
 
 def texts_editor_required(view):
-    """Administrateur autorisé sur le serveur ; un autre administrateur lit comment obtenir le droit (403)."""
+    """Administrateur qui a le droit ; un autre administrateur lit comment l'obtenir (403)."""
 
     @administrator_required
     @functools.wraps(view)
@@ -45,7 +42,7 @@ def texts_editor_required(view):
                 "texts",
                 "Textes du site",
                 status=403,
-                grant_command=f"{GRANT_COMMAND} {request.user.email}",
+                own_account_url=reverse("administration:user_edit", kwargs={"pk": request.user.pk}),
             )
         return view(request, *args, **kwargs)
 

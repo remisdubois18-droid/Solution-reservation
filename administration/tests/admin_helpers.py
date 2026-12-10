@@ -38,7 +38,7 @@ PAGE_ROUTES = [
     ("data_settings", {"subject": "conservation"}),
     ("data_settings", {"subject": "informations"}),
     ("data_settings", {"subject": "connexions"}),
-    # Textes du site (version 0.7.0-rc5) : l'administrateur des tests a le droit donné sur le serveur.
+    # Textes du site (version 0.7.0-rc5) : l'administrateur des tests a le droit « Modifier les textes du site ».
     ("site_texts", {}),
     ("site_text_edit", {"key": "accueil.titre"}),
     ("site_text_edit", {"key": "annulation.motifs"}),
@@ -194,8 +194,8 @@ class AdminTestCase(TestCase):
     def setUp(self):
         from core.models import Instrument
 
-        # Droit de modifier les textes du site, donné sur le serveur (resco-manage textes --autoriser) : les pages
-        # « Textes du site » sont essayées avec les autres pages. Sans lui : administration/tests/test_admin_textes.py.
+        # Droit « Modifier les textes du site » : les pages « Textes du site » sont essayées avec les autres pages.
+        # Sans lui : administration/tests/test_admin_textes.py.
         self.admin = make_user(role=Role.ADMIN, contacts="all", can_edit_texts=True)
         login(self.client, self.admin)
         self.teacher = Teacher.objects.create(display_name="Alice Martin", discipline="Violon", position=1)

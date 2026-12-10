@@ -163,12 +163,13 @@ def account_snapshot(account):
         "perimeter": sorted(account.perimeter.values_list("display_name", flat=True)),
         "extra_managed": sorted(account.extra_managed.values_list("display_name", flat=True)),
         "contacts_scope": contacts_scope_label(account.contacts_scope),
+        "can_edit_texts": "oui" if account.can_edit_texts else "non",
     }
 
 
 # Les deux familles de changements journalisées séparément.
 IDENTITY_FIELDS = ("email", "full_name")
-RIGHTS_FIELDS = ("role", "teacher", "all_teachers", "perimeter", "extra_managed", "contacts_scope")
+RIGHTS_FIELDS = ("role", "teacher", "all_teachers", "perimeter", "extra_managed", "contacts_scope", "can_edit_texts")
 
 
 def snapshot_changes(before, after, fields):
@@ -299,6 +300,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             "all_teachers",
             "perimeter",
             "extra_managed",
+            "can_edit_texts",
         ]
         field_classes = {
             "teacher": TeacherChoiceField,
@@ -316,6 +318,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             "all_teachers": "Agendas",
             "perimeter": "Agendas choisis",
             "extra_managed": "Agendas qu'il gère en plus",
+            "can_edit_texts": "Modifier les textes du site",
         }
         help_texts = {
             "email": (
@@ -334,6 +337,11 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             "perimeter": f"À cocher avec «\u00a0{CHOSEN_AGENDAS}\u00a0».",
             "extra_managed": (
                 "Pour un compte Professeur\u00a0: agendas de collègues dont il gère aussi les rendez-vous."
+            ),
+            "can_edit_texts": (
+                "Titres et phrases des pages des familles, e-mails qu'elles reçoivent, motifs d'annulation et message "
+                "d'information (Réglages → Textes du site). Ce qui est enregistré s'affiche aussitôt à toutes les "
+                "familles."
             ),
         }
         widgets = {
@@ -510,6 +518,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             )
         if role != Role.PROFESSOR:
             cleaned["extra_managed"] = Teacher.objects.none()
+        if role != Role.ADMIN:
+            cleaned["can_edit_texts"] = False  # droit réservé aux administrateurs
         elif teacher and cleaned.get("extra_managed") is not None:
             cleaned["extra_managed"] = cleaned["extra_managed"].exclude(pk=teacher.pk)
         if role == Role.PROFESSOR and teacher and cleaned.get("perimeter") is not None:

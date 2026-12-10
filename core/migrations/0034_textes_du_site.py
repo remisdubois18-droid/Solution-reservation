@@ -1,8 +1,8 @@
 """Textes du site modifiables (version 0.7.0-rc5).
 
 Aller :
-- droit « peut modifier les textes du site » sur les comptes (`StaffUser.can_edit_texts`), non donné au départ : il se
-  donne seulement sur le serveur (resco-manage textes --autoriser ADRESSE) ;
+- droit « peut modifier les textes du site » sur les comptes (`StaffUser.can_edit_texts`), non donné au départ : un
+  administrateur le donne dans la fiche d'un compte d'administrateur (Administration → Comptes) ;
 - table des textes modifiés (`SiteText`), vide au départ : le site affiche ses textes d'origine, rien ne change.
 
 Retour : le droit et les textes modifiés disparaissent ; la version précédente affiche ses propres textes.
@@ -26,7 +26,6 @@ class Migration(migrations.Migration):
             field=models.BooleanField(
                 db_default=False,
                 default=False,
-                editable=False,
                 verbose_name="peut modifier les textes du site",
             ),
         ),

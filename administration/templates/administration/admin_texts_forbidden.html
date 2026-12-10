@@ -1,15 +1,17 @@
 {% extends "administration/admin_base.html" %}
 {% comment %}
 « Textes du site » pour un administrateur qui n'a pas le droit de les modifier (code 403, administration/views_texts.py) :
-ce droit ne se donne que sur le serveur, la page dit comment l'obtenir.
+la page dit comment l'obtenir (une case de la fiche de son compte).
 {% endcomment %}
 {% block admin_content %}
   <section class="panel panel-padded" aria-labelledby="droit-textes-titre">
-    <h2 id="droit-textes-titre">Réservé aux administrateurs autorisés sur le serveur</h2>
-    <p>Les textes du site s'affichent à toutes les familles. Pour les modifier, il faut en plus un droit que seule la personne qui gère le serveur peut donner (la DSI, en général)&nbsp;: aucune page de l'administration ne le donne.</p>
-    <p>Pour l'obtenir, demandez-lui de lancer cette commande sur le serveur, en root&nbsp;:</p>
-    <pre class="command-line"><code>{{ grant_command }}</code></pre>
-    <p>La page s'ouvre ensuite dès son prochain affichage, sans nouvelle connexion.</p>
+    <h2 id="droit-textes-titre">Il faut le droit «&nbsp;Modifier les textes du site&nbsp;»</h2>
+    <p>Les textes du site s'affichent à toutes les familles&nbsp;: pour les modifier, il faut, en plus du rôle Administrateur, le droit «&nbsp;Modifier les textes du site&nbsp;». Il se donne dans la fiche du compte, comme les autres droits.</p>
+    <ol>
+      <li>Ouvrez <a href="{{ own_account_url }}">votre compte</a> (ou, pour une autre personne, <strong>Comptes</strong>, puis <strong>Ouvrir la fiche</strong> sur sa ligne).</li>
+      <li>Dans «&nbsp;Textes du site&nbsp;», cochez <strong>Modifier les textes du site</strong>.</li>
+      <li>Cliquez sur <strong>Enregistrer les modifications</strong>&nbsp;: la page des textes s'ouvre aussitôt, sans nouvelle connexion.</li>
+    </ol>
     <p>Sans ce droit, vous pouvez toujours modifier les autres réglages&nbsp;: nom et contact de l'établissement, délais, instruments, professeurs, pages Confidentialité et Accessibilité (voir <a href="{% url 'administration:tasks' %}">Que voulez-vous faire&nbsp;?</a>).</p>
   </section>
 {% endblock %}

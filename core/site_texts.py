@@ -14,8 +14,8 @@ Comment :
 Variables : un texte peut contenir {date} ou {heure} (seulement celles de son champ `variables`), remplacées au moment
 d'afficher la page ou de préparer l'e-mail.
 
-Droit de modifier : administrateur ET droit donné sur le serveur (core.permissions.can_edit_texts ; commande
-« resco-manage textes --autoriser ADRESSE »).
+Droit de modifier : administrateur ET case « Modifier les textes du site » cochée dans la fiche de son compte
+(Administration → Comptes ; core.permissions.can_edit_texts).
 
 Ajouter un texte modifiable : une entrée dans TEXTS (texte d'origine = celui du gabarit, mot pour mot), puis la balise
 {% texte "clé" %} à sa place dans le gabarit. Les tests (core/tests/test_textes_du_site.py) vérifient que chaque clé

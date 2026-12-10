@@ -187,6 +187,12 @@ connexion » (élément details, sans script).
         {% include "administration/admin_field.html" with field=form.contacts_scope %}
       </section>
 
+      {# Administrateurs seulement : pour un autre rôle, la case est décochée à l'enregistrement (forms_admin.py). #}
+      <section class="form-section" aria-labelledby="texts-title" data-visible-for="admin">
+        {% if account %}<h3 id="texts-title">Textes du site</h3>{% else %}<h2 id="texts-title">Textes du site</h2>{% endif %}
+        {% include "administration/admin_field.html" with field=form.can_edit_texts %}
+      </section>
+
       <div class="button-row">
         <button class="button" type="submit">{% if account %}Enregistrer les modifications{% else %}Créer un compte{% endif %}</button>
         <a class="button secondary" href="{% url 'administration:users' %}">Annuler</a>

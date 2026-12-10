@@ -683,16 +683,6 @@ html:has(.settings-form) {
 .reset-text-form p {
   margin:0 0 10px;
 }
-.command-line {
-  margin:0 0 14px;
-  padding:12px 14px;
-  background:var(--paper);
-  border:1px solid var(--line);
-  border-radius:8px;
-  overflow-x:auto;
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-}
 
 /* --- Formulaire de réservation : lignes, « Autres actions », « Changer l'ordre » --------------------- */
 .item-rows {

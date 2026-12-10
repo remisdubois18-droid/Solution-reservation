@@ -32,10 +32,8 @@ def is_admin(user):
 
 
 def can_edit_texts(user):
-    """Modifier les textes du site (Réglages → Textes du site) : administrateur ET droit donné sur le serveur.
-
-    Le droit (StaffUser.can_edit_texts) ne se donne qu'avec la commande « resco-manage textes --autoriser ADRESSE » ;
-    un compte qui n'est plus administrateur le garde en base, mais il ne sert plus à rien."""
+    """Modifier les textes du site (Réglages → Textes du site) : administrateur ET case « Modifier les textes du site »
+    cochée dans la fiche de son compte (StaffUser.can_edit_texts ; le formulaire la décoche pour un autre rôle)."""
     return is_admin(user) and user.can_edit_texts
 
 

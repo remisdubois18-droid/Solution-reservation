@@ -1,13 +1,12 @@
-"""Réglages → Textes du site (version 0.7.0-rc5) : réservés aux administrateurs autorisés sur le serveur.
+"""Réglages → Textes du site (version 0.7.0-rc5) : réservés aux administrateurs qui ont le droit « Modifier les
+textes du site », une case de la fiche de leur compte (Administration → Comptes).
 
-Le droit se donne seulement avec « resco-manage textes --autoriser ADRESSE » (aucune page ne le donne) ; un texte
-enregistré s'affiche aussitôt, « Remettre le texte d'origine » annule, et chaque changement est noté au journal.
+Un texte enregistré s'affiche aussitôt, « Remettre le texte d'origine » annule, et chaque changement (texte ou droit)
+est noté au journal.
 """
 
 import html
-import io
 
-from django.core.management import CommandError, call_command
 from django.test import Client
 from django.urls import reverse
 
@@ -28,8 +27,20 @@ def text_of(response):
     return html.unescape(response.content.decode())
 
 
+def admin_account_data(account, **extra):
+    """Envoi du formulaire « Identité et droits » d'un compte d'administrateur, sans rien changer d'autre."""
+    return {
+        "email": account.email,
+        "full_name": account.full_name,
+        "role": "admin",
+        "contacts_scope": "all",
+        "all_teachers": "on",
+        **extra,
+    }
+
+
 class SansLeDroitTests(AdminTestCase):
-    """Un administrateur sans le droit donné sur le serveur lit comment l'obtenir, et ne peut rien modifier."""
+    """Un administrateur sans le droit lit comment l'obtenir, et ne peut rien modifier."""
 
     def setUp(self):
         super().setUp()
@@ -40,8 +51,9 @@ class SansLeDroitTests(AdminTestCase):
         response = self.other.get(url("site_texts"))
         self.assertEqual(response.status_code, 403)
         page = text_of(response)
-        self.assertIn("Réservé aux administrateurs autorisés sur le serveur", page)
-        self.assertIn(f"resco-manage textes --autoriser {self.other_admin.email}", page)
+        self.assertIn("Il faut le droit «\u00a0Modifier les textes du site\u00a0»", page)
+        self.assertIn(f'href="{url("user_edit", pk=self.other_admin.pk)}"', page)  # lien vers sa fiche
+        self.assertNotIn("resco-manage", page)
         self.assertNotIn("Réserver un créneau", page)  # aucun texte montré
 
     def test_aucune_modification_possible(self):
@@ -53,23 +65,18 @@ class SansLeDroitTests(AdminTestCase):
                 self.assertEqual(self.other.post(url(name, **kwargs), data).status_code, 403)
         self.assertFalse(SiteText.objects.exists())
 
-    def test_aucune_page_ne_donne_le_droit(self):
-        # La fiche du compte ne propose pas ce droit, et un envoi qui l'ajoute ne change rien.
-        response = self.client.get(url("user_edit", pk=self.other_admin.pk))
-        self.assertNotContains(response, "can_edit_texts")
-        self.client.post(
-            url("user_edit", pk=self.other_admin.pk),
-            {
-                "email": self.other_admin.email,
-                "full_name": self.other_admin.full_name,
-                "role": "admin",
-                "contacts_scope": "all",
-                "all_teachers": "on",
-                "can_edit_texts": "on",
-            },
+    def test_s_attribuer_le_droit_dans_sa_fiche(self):
+        """Le lien de la page mène à sa fiche ; la case cochée, la page des textes s'ouvre aussitôt."""
+        page = text_of(self.other.get(url("user_edit", pk=self.other_admin.pk)))
+        self.assertIn("Modifier les textes du site", page)
+        self.assertIn('name="can_edit_texts"', page)
+        response = self.other.post(
+            url("user_edit", pk=self.other_admin.pk), admin_account_data(self.other_admin, can_edit_texts="on")
         )
+        self.assertEqual(response.status_code, 302)
         self.other_admin.refresh_from_db()
-        self.assertFalse(self.other_admin.can_edit_texts)
+        self.assertTrue(self.other_admin.can_edit_texts)
+        self.assertEqual(self.other.get(url("site_texts")).status_code, 200)
 
     def test_un_compte_qui_n_est_plus_administrateur_perd_l_usage_du_droit(self):
         self.admin.role = Role.MANAGER
@@ -79,10 +86,61 @@ class SansLeDroitTests(AdminTestCase):
     def test_reglages_et_que_voulez_vous_faire(self):
         page = text_of(self.other.get(url("settings")))
         self.assertIn("Textes du site", page)
-        self.assertIn("Réservé aux administrateurs autorisés sur le serveur", page)
+        self.assertIn(
+            "Il faut le droit «\u00a0Modifier les textes du site\u00a0», dans la fiche de votre compte.", page
+        )
         page = text_of(self.other.get(url("tasks")))
         self.assertIn("Changer un titre ou une phrase d'une page, ou un e-mail envoyé aux familles", page)
         self.assertIn(f'href="{url("site_texts")}"', page)
+
+
+class DroitDansLaFicheDuCompteTests(AdminTestCase):
+    """Le droit se donne et se retire dans la fiche d'un compte d'administrateur, comme les autres droits."""
+
+    def setUp(self):
+        super().setUp()
+        self.other_admin = make_user(role=Role.ADMIN, contacts="all")
+
+    def save(self, account, **extra):
+        return self.client.post(url("user_edit", pk=account.pk), admin_account_data(account, **extra))
+
+    def test_donner_puis_retirer(self):
+        self.assertEqual(self.save(self.other_admin, can_edit_texts="on").status_code, 302)
+        self.other_admin.refresh_from_db()
+        self.assertTrue(self.other_admin.can_edit_texts)
+        event = SecurityEvent.objects.filter(kind="admin_rights_changed").latest("pk")
+        self.assertEqual(event.detail["changes"], {"can_edit_texts": {"old": "non", "new": "oui"}})
+        self.save(self.other_admin)  # case décochée
+        self.other_admin.refresh_from_db()
+        self.assertFalse(self.other_admin.can_edit_texts)
+        page = text_of(self.client.get(url("security")))
+        self.assertIn(f"Modifier les textes du site{NBSP}: non → oui", page)
+        self.assertIn(f"Modifier les textes du site{NBSP}: oui → non", page)
+
+    def test_reserve_aux_administrateurs(self):
+        manager = make_user(role=Role.MANAGER)
+        data = {
+            "email": manager.email,
+            "full_name": manager.full_name,
+            "role": "manager",
+            "contacts_scope": "none",
+            "all_teachers": "on",
+            "can_edit_texts": "on",
+        }
+        self.assertEqual(self.client.post(url("user_edit", pk=manager.pk), data).status_code, 302)
+        manager.refresh_from_db()
+        self.assertFalse(manager.can_edit_texts)
+        # Un administrateur qui devient gestionnaire perd le droit (pas de réglage « fantôme »).
+        self.save(self.other_admin, can_edit_texts="on")
+        data.update(email=self.other_admin.email, full_name=self.other_admin.full_name)
+        self.client.post(url("user_edit", pk=self.other_admin.pk), data)
+        self.other_admin.refresh_from_db()
+        self.assertEqual((self.other_admin.role, self.other_admin.can_edit_texts), (Role.MANAGER, False))
+
+    def test_nouveau_compte_sans_le_droit_par_defaut(self):
+        page = text_of(self.client.get(url("user_create")))
+        self.assertIn('name="can_edit_texts"', page)
+        self.assertNotIn('name="can_edit_texts" checked', page)
 
 
 class ListeDesTextesTests(AdminTestCase):
@@ -220,13 +278,10 @@ class RemettreLeTexteDOrigineTests(AdminTestCase):
 class JournalTests(AdminTestCase):
     def test_changement_lisible_dans_le_journal(self):
         self.client.post(url("site_text_edit", key="accueil.titre"), {"text": "Prendre rendez-vous"})
-        call_command("textes", retirer=self.admin.email, stdout=io.StringIO())
         page = text_of(self.client.get(url("security")))
         self.assertIn("Texte du site modifié", page)
         self.assertIn(f"Texte{NBSP}: Page d'accueil (choix du professeur) · Titre de la page", page)
         self.assertIn(f"Texte affiché{NBSP}: Réserver un créneau → Prendre rendez-vous", page)
-        self.assertIn("Droit de modifier les textes du site retiré", page)
-        self.assertIn(f"Origine{NBSP}: commande lancée sur le serveur", page)
 
 
 class GuidesTests(AdminTestCase):
@@ -244,55 +299,11 @@ class GuidesTests(AdminTestCase):
     def test_guide_de_l_administrateur_explique_les_textes_du_site(self):
         content = self.client.get(guide_url("administrateur")).content.decode()
         self.assertIn("Textes du site", content)
-        self.assertIn("resco-manage textes --autoriser", content)
+        self.assertIn("Modifier les textes du site", content)
+        self.assertNotIn("resco-manage textes", content)
 
     def test_guide_inconnu_et_autres_roles(self):
         self.assertEqual(self.client.get("/gestion/administration/guides/..%2Fsettings").status_code, 404)
         self.assertEqual(self.client.get(guide_url("inconnu")).status_code, 404)
         manager = login(Client(), make_user(role=Role.MANAGER))
         self.assertEqual(manager.get(guide_url("administrateur")).status_code, 403)
-
-
-class CommandeTextesTests(AdminTestCase):
-    def run_command(self, **options):
-        out = io.StringIO()
-        call_command("textes", stdout=out, **options)
-        return out.getvalue()
-
-    def test_autoriser_puis_retirer(self):
-        other = make_user(role=Role.ADMIN)
-        output = self.run_command(autoriser=other.email.upper())
-        self.assertIn(f"{other.email} peut maintenant modifier les textes du site", output)
-        other.refresh_from_db()
-        self.assertTrue(other.can_edit_texts)
-        event = SecurityEvent.objects.get(kind="texts_editor_granted")
-        self.assertEqual((event.user, event.detail), (other, {"source": "textes"}))
-        self.assertEqual(login(Client(), other).get(url("site_texts")).status_code, 200)
-        self.assertIn("pouvait déjà", self.run_command(autoriser=other.email))
-        output = self.run_command(retirer=other.email)
-        self.assertIn("ne peut plus modifier les textes du site", output)
-        other.refresh_from_db()
-        self.assertFalse(other.can_edit_texts)
-        self.assertTrue(SecurityEvent.objects.filter(kind="texts_editor_revoked", user=other).exists())
-
-    def test_liste(self):
-        output = self.run_command()
-        self.assertIn("Comptes qui peuvent modifier les textes du site", output)
-        self.assertIn(self.admin.email, output)
-        StaffUser.objects.filter(pk=self.admin.pk).update(role=Role.MANAGER)
-        self.assertIn("n'est plus administrateur : sans effet", self.run_command())
-        StaffUser.objects.update(can_edit_texts=False)
-        output = self.run_command()
-        self.assertIn("Aucun compte ne peut modifier les textes du site", output)
-        self.assertIn("resco-manage textes --autoriser", output)
-
-    def test_refus(self):
-        manager = make_user(role=Role.MANAGER)
-        with self.assertRaisesMessage(CommandError, "n'est pas administrateur (gestionnaire)"):
-            self.run_command(autoriser=manager.email)
-        disabled = make_user(role=Role.ADMIN, is_active=False)
-        with self.assertRaisesMessage(CommandError, "est désactivé"):
-            self.run_command(autoriser=disabled.email)
-        with self.assertRaisesMessage(CommandError, "Aucun compte ne correspond"):
-            self.run_command(autoriser="personne@example.invalid")
-        self.assertFalse(StaffUser.objects.filter(can_edit_texts=True).exclude(pk=self.admin.pk).exists())

@@ -22,7 +22,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > sont à retaper. **Un seul kit**, `kit-rendevo-0.7.0-rc5.zip`, réunit tout (archives, script de mise à jour, guides,
 > **dossier d'exploitation** au format de la DSI en PDF) ; sur le serveur, tout se range dans `/root`. Les **textes du
 > site** (pages des familles, e-mails, motifs d'annulation, message d'information) se modifient dans le navigateur,
-> par les seuls administrateurs autorisés sur le serveur. **Deux migrations, réversibles.** Elle n'est pas destinée à
+> par les administrateurs qui en ont reçu le droit. **Deux migrations, réversibles.** Elle n'est pas destinée à
 > la production tant que la recette n'est pas terminée.
 
 ### Ajouté
@@ -83,11 +83,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   aussitôt (« Voir la page ») et se remet à l'origine d'un clic (« Remettre le texte d'origine »). Les objets et
   phrases des e-mails acceptent `{date}` et `{heure}` ; une variable inconnue est refusée avec la liste de celles
   permises. Chaque modification est notée au journal de sécurité (« Texte du site modifié », avant et après).
-- **Droit de modifier les textes donné seulement sur le serveur** : `resco-manage textes --autoriser ADRESSE` (un
-  compte administrateur actif), `--retirer ADRESSE`, et sans option la liste des comptes autorisés. Aucune page de
-  l'application ne donne ce droit. Un administrateur sans ce droit voit, sur la page « Textes du site », la commande à
-  demander à la personne qui gère le serveur. Chaque droit donné ou retiré est noté au journal (« Origine : commande
-  lancée sur le serveur »).
+- **Droit « Modifier les textes du site »**, en plus du rôle Administrateur : une case de la fiche d'un compte
+  d'administrateur (Administration → Comptes), décochée au départ, comme les autres droits. Pour un autre rôle, elle
+  est retirée à l'enregistrement. Un administrateur sans ce droit voit, sur la page « Textes du site », comment
+  l'obtenir, avec un lien vers sa fiche. Chaque droit donné ou retiré est noté au journal (« Modifier les textes du
+  site : non → oui »).
 - **Message d'information** en haut de l'accueil et du choix du créneau (fermeture pendant les vacances,
   permanence…), vide au départ : rien ne s'affiche tant qu'il n'est pas rempli. Il se règle dans les textes du site.
 - **Motifs d'annulation modifiables** (liste proposée à la famille qui annule) : un motif par ligne, 10 au plus,
@@ -169,8 +169,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   contact du délégué rempli s'il était vide) et `core.0034_textes_du_site` (textes modifiés et droit de les
   modifier, vides au départ : le site garde ses textes). Aucune variable, aucun fichier nginx ni unité systemd à
   reporter. La désinstallation ne se lance jamais d'elle-même : rien ne change pour un serveur mis à jour.
-- **Après la mise à jour**, personne n'a le droit de modifier les textes : la personne qui gère le serveur le donne
-  avec `resco-manage textes --autoriser ADRESSE` (adresse de connexion d'un compte administrateur).
+- **Après la mise à jour**, personne n'a le droit de modifier les textes : un administrateur le donne dans la fiche
+  d'un compte (Administration → Comptes, case « Modifier les textes du site »). Rien à faire sur le serveur.
 - **Retour arrière vers la 0.7.0-rc4** (`deploy/rollback.sh`) : les deux migrations sont annulées. Les textes modifiés
   et le droit de les modifier sont perdus (le site reprend les textes de la 0.7.0-rc4), ainsi que le réglage
   « Responsable du traitement » ; le contact du délégué garde sa valeur.

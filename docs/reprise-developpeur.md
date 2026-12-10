@@ -1234,12 +1234,12 @@ gardés, et la page « Confidentialité » reprise du texte du délégué à la 
   `site_texts.cancel_reasons()`, valeur envoyée = libellé simplifié (`slugify`), « autre » toujours en dernier
   (`personal/forms.py`, `CancelForm`). Pages : `administration/views_texts.py`, `forms_texts.py`, gabarits
   `admin_texts*.html` ; journal : `admin_site_text_updated` (avant/après), `admin_site_text_reset`.
-- **Droit de modifier les textes** : `StaffUser.can_edit_texts` (non modifiable par un formulaire, `editable=False`),
-  vérifié par `core.permissions.can_edit_texts` (administrateur ET droit). Il se donne seulement sur le serveur :
-  `resco-manage textes --autoriser ADRESSE` / `--retirer ADRESSE` / sans option, la liste
-  (`administration/management/commands/textes.py`, journal `texts_editor_granted`/`texts_editor_revoked`, origine
-  « commande lancée sur le serveur »). Un administrateur sans ce droit voit la page `admin_texts_forbidden.html` (403)
-  avec la commande à demander. Migration `core.0034_textes_du_site` (champ et table ; retour : tout disparaît).
+- **Droit de modifier les textes** : `StaffUser.can_edit_texts`, vérifié par `core.permissions.can_edit_texts`
+  (administrateur ET droit). Case « Modifier les textes du site » du formulaire des comptes (`AccountForm`,
+  `administration/forms_admin.py`), affichée pour le rôle Administrateur et remise à faux pour un autre rôle dans
+  `clean()` ; elle fait partie de `RIGHTS_FIELDS` (journal `admin_rights_changed`, « non → oui »). Un administrateur
+  sans ce droit voit la page `admin_texts_forbidden.html` (403), avec un lien vers sa fiche. Migration
+  `core.0034_textes_du_site` (champ et table ; retour : tout disparaît).
 - **Ajouter un texte modifiable** : une entrée dans `TEXTS` (texte d'origine = celui du gabarit), puis la balise
   `{% texte "clé" %}` à sa place. `core/tests/test_textes_du_site.py` vérifie que chaque clé sert dans un gabarit, que
   chaque balise vise une clé connue et que les textes d'origine passent la vérification ;

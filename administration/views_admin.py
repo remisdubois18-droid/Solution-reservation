@@ -365,8 +365,8 @@ def task_groups(request):
                 Task(
                     "Changer un titre ou une phrase d'une page, ou un e-mail envoyé aux familles",
                     reverse("administration:site_texts"),
-                    "Textes du site, avec le texte d'origine à côté. Réservé aux administrateurs autorisés sur le "
-                    "serveur.",
+                    "Textes du site, avec le texte d'origine à côté (droit «\u00a0Modifier les textes du site\u00a0» "
+                    "du compte).",
                 ),
                 Task(
                     "Changer les motifs d'annulation proposés aux familles",
