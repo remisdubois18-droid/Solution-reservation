@@ -79,6 +79,12 @@ def anchors(path):
             continue
         match = None if fence else re.match(r"^#{1,6}\s+(.*?)\s*#*\s*$", line)
         if match:
+            # Ancre écrite à la main, à la façon de pandoc (« ## Titre {#ancre .classe} ») : la source du dossier
+            # d'exploitation (docs/exploitation/dossier-exploitation.md), mise en PDF par pandoc.
+            explicit = re.search(r"\{#([\w-]+)[^}]*\}$", match.group(1))
+            if explicit:
+                found.add(explicit.group(1))
+                continue
             base = slug(match.group(1))
             number = counts.get(base, 0)
             counts[base] = number + 1
@@ -138,6 +144,11 @@ class AncresTests(SimpleTestCase):
             slug("7. Clé de la double authentification (`RESCO_TOTP_KEY`) : sauvegarde, rotation, perte"),
             "7-clé-de-la-double-authentification-resco_totp_key--sauvegarde-rotation-perte",
         )
+
+    def test_ancre_ecrite_a_la_main(self):
+        dossier = ROOT / "docs" / "exploitation" / "dossier-exploitation.md"
+        self.assertIn("partie-a", anchors(dossier))
+        self.assertIn("rgpd", anchors(dossier))
 
     def test_aucun_lien_vers_une_ancre_absente(self):
         files = sorted((ROOT / "docs").rglob("*.md")) + [ROOT / "README.md"]

@@ -16,9 +16,9 @@
 #                                   fournie (voir « Signature » ci-dessous et docs/exploitation/signature.md).
 #   Rendevo-kit-installation-<version>.zip
 #                                   le KIT remis à l'installateur (guides d'installation) : les deux archives,
-#                                   SHA256SUMS (et SHA256SUMS.sig), la procédure d'installation à imprimer
-#                                   (PROCEDURE-INSTALLATION.pdf si --procedure-pdf est donné ; toujours en texte :
-#                                   PROCEDURE-INSTALLATION.md), le guide d'installation simple
+#                                   SHA256SUMS (et SHA256SUMS.sig), le dossier d'exploitation à imprimer
+#                                   (DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf, voir plus bas), la procédure
+#                                   d'installation en texte (PROCEDURE-INSTALLATION.md), le guide d'installation simple
 #                                   (GUIDE-INSTALLATION-SIMPLE.md), le guide pour tout effacer et réinstaller
 #                                   (GUIDE-TOUT-EFFACER-ET-REINSTALLER.md) et le fichier de réponses à remplir
 #                                   (reponses-modele.conf, produit par deploy/assistant.sh --modele). Fichiers à la
@@ -26,7 +26,7 @@
 #                                   Rendevo-kit-installation-<version> qui les contient directement.
 #   Rendevo-mise-a-jour-<version>.zip
 #                                   le KIT DE MISE À JOUR (guide de mise à jour simple) : l'archive d'installation,
-#                                   SHA256SUMS (et SHA256SUMS.sig), le guide de mise à jour simple
+#                                   SHA256SUMS (et SHA256SUMS.sig), le dossier d'exploitation, le guide de mise à jour simple
 #                                   (GUIDE-MISE-A-JOUR-SIMPLE.md) et la liste des domaines d'e-mails temporaires
 #                                   (domaines-email-temporaires.txt).
 #   Rendevo-mise-a-jour-automatique-<version>.sh
@@ -49,10 +49,14 @@
 #     scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison    construction signée
 #     scripts/build_release.sh --sans-audit    construit même si pip-audit signale des failles (en connaissance de
 #                                              cause : à noter dans le CHANGELOG)
-#     scripts/build_release.sh --procedure-pdf PROCEDURE.pdf
-#                                              met ce PDF dans le kit (PROCEDURE-INSTALLATION.pdf) : la procédure
-#                                              docs/exploitation/installation-pas-a-pas.md imprimée en PDF (comment le
-#                                              faire : docs/reprise-developpeur.md, « Livrer une version »)
+#     scripts/build_release.sh --sans-dossier-pdf
+#                                              kits SANS le dossier d'exploitation en PDF (intégration continue, poste
+#                                              sans les outils ci-dessous) : à ne jamais remettre à la DSI
+#
+# Dossier d'exploitation : docs/exploitation/dossier-exploitation.md, mis en PDF par scripts/fabriquer_dossier_pdf.sh
+# (charte documentaire de la DSI) et mis dans les DEUX kits. Outils nécessaires sur le poste qui construit : pandoc,
+# node avec playwright, pdftotext, la police Calibri ou Carlito ; absents, la construction s'arrête au début (sauf
+# avec --sans-dossier-pdf).
 #
 # Failles connues : les bibliothèques livrées sont passées à pip-audit (requirements-dev.txt ; il faut Internet). Une
 # faille connue arrête la construction ; pip-audit absent : simple avertissement (lancez-le alors à la main :
@@ -97,7 +101,7 @@ ALLOW_DIRTY=0
 SKIP_AUDIT=0
 OUTPUT_DIR="$REPO_DIR/dist"
 SIGNING_KEY="${RESCO_SIGNING_KEY:-}"
-PROCEDURE_PDF=""
+DOSSIER_PDF=1
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-dirty)
@@ -117,10 +121,12 @@ while [[ $# -gt 0 ]]; do
             SIGNING_KEY="$2"
             shift 2
             ;;
+        --sans-dossier-pdf)
+            DOSSIER_PDF=0
+            shift
+            ;;
         --procedure-pdf)
-            [[ -n "${2:-}" ]] || die "L'option --procedure-pdf attend le chemin du PDF de la procédure d'installation."
-            PROCEDURE_PDF="$2"
-            shift 2
+            die "L'option --procedure-pdf n'existe plus : le dossier d'exploitation en PDF est fabriqué et mis dans les kits tout seul (scripts/fabriquer_dossier_pdf.sh)."
             ;;
         -h | --help | --aide)
             usage
@@ -136,17 +142,19 @@ VERSION="$(tr -d '[:space:]' <VERSION)"
 validate_version "$VERSION"
 # Chemin relatif : relatif au dossier d'où le script a été lancé (« cd "$REPO_DIR" » plus haut l'a changé).
 if [[ -n "$SIGNING_KEY" && "$SIGNING_KEY" != /* ]]; then SIGNING_KEY="$OLDPWD/$SIGNING_KEY"; fi
-if [[ -n "$PROCEDURE_PDF" ]]; then
-    if [[ "$PROCEDURE_PDF" != /* ]]; then PROCEDURE_PDF="$OLDPWD/$PROCEDURE_PDF"; fi
-    [[ -f "$PROCEDURE_PDF" && -r "$PROCEDURE_PDF" ]] || die "PDF de la procédure introuvable : $PROCEDURE_PDF"
-    [[ "$(head -c 5 "$PROCEDURE_PDF")" == "%PDF-" ]] || die "$PROCEDURE_PDF n'est pas un fichier PDF."
-fi
 # shellcheck source=scripts/lib/signature.sh
 . "$REPO_DIR/scripts/lib/signature.sh"
 if [[ -n "$SIGNING_KEY" ]]; then
     check_signing_key "$SIGNING_KEY"
 else
     log_warn "Aucune clé de signature (--cle-signature ou RESCO_SIGNING_KEY) : les archives ne seront pas signées."
+fi
+if [[ "$DOSSIER_PDF" == "1" ]]; then
+    # Vérifié dès le début (après la clé de signature) : inutile de construire pendant des minutes pour s'arrêter à la fin.
+    "$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --verifier ||
+        die "Le dossier d'exploitation en PDF ne peut pas être fabriqué sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-dossier-pdf (kits à ne pas remettre à la DSI)."
+else
+    log_warn "--sans-dossier-pdf : les kits n'auront PAS le dossier d'exploitation en PDF. Ne les remettez pas à la DSI."
 fi
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Ce n'est pas un dépôt git : impossible de lister les fichiers."
 
@@ -194,8 +202,9 @@ done >"$ALL_LIST"
 # faux fournisseur OpenID Connect des tests (e2e/faux_fournisseur_oidc.py : il importe accounts/tests/, exclu ;
 # il reste dans l'archive source), lanceur de la cible du scan ZAP (scripts/zap/demarrer_cible.sh : il crée des
 # données de démonstration ; scan.sh et regles.conf restent livrés, pour un scan de la recette), ancienne maquette,
-# éventuels résultats de construction.
-EXCLUDE='(^|/)tests/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
+# source du dossier d'exploitation et ses outils de mise en page (le PDF fabriqué est dans les kits ; la source reste
+# dans l'archive source), éventuels résultats de construction.
+EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_pdf\.sh$|^docs/exploitation/dossier-exploitation\.md$|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"
@@ -442,10 +451,12 @@ if [[ -f "$OUTPUT_DIR/SHA256SUMS.sig" ]]; then cp "$OUTPUT_DIR/SHA256SUMS.sig" "
 cp "$STAGE/docs/exploitation/installation-pas-a-pas.md" "$KIT_DIR/PROCEDURE-INSTALLATION.md"
 cp "$STAGE/docs/exploitation/guide-installation-simple.md" "$KIT_DIR/GUIDE-INSTALLATION-SIMPLE.md"
 cp "$STAGE/docs/exploitation/repartir-de-zero.md" "$KIT_DIR/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
-if [[ -n "$PROCEDURE_PDF" ]]; then
-    cp "$PROCEDURE_PDF" "$KIT_DIR/PROCEDURE-INSTALLATION.pdf"
-else
-    log_warn "Pas de PDF de la procédure (--procedure-pdf) : le kit la contient en texte seulement (PROCEDURE-INSTALLATION.md)."
+DOSSIER=""
+if [[ "$DOSSIER_PDF" == "1" ]]; then
+    # Fabriqué depuis le dépôt (propre, vérifié plus haut) : la source du dossier n'est pas dans l'archive d'installation.
+    DOSSIER="$("$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --sortie "$WORK/dossier" | tail -n 1)"
+    [[ -f "$DOSSIER" ]] || die "Dossier d'exploitation en PDF non fabriqué (scripts/fabriquer_dossier_pdf.sh)."
+    cp "$DOSSIER" "$KIT_DIR/"
 fi
 bash "$STAGE/deploy/assistant.sh" --modele >"$KIT_DIR/reponses-modele.conf"
 grep -q '^DOMAINE=' "$KIT_DIR/reponses-modele.conf" ||
@@ -466,6 +477,7 @@ cp "$OUTPUT_DIR/$NAME.tar.gz" "$OUTPUT_DIR/SHA256SUMS" "$UPDATE_DIR/"
 if [[ -f "$OUTPUT_DIR/SHA256SUMS.sig" ]]; then cp "$OUTPUT_DIR/SHA256SUMS.sig" "$UPDATE_DIR/"; fi
 cp "$STAGE/docs/exploitation/guide-mise-a-jour-simple.md" "$UPDATE_DIR/GUIDE-MISE-A-JOUR-SIMPLE.md"
 cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$UPDATE_DIR/"
+if [[ -n "$DOSSIER" ]]; then cp "$DOSSIER" "$UPDATE_DIR/"; fi
 make_zip "$UPDATE_DIR" "$OUTPUT_DIR/$UPDATE_KIT"
 log_info "Contenu du kit de mise à jour : $(zip_content "$OUTPUT_DIR/$UPDATE_KIT")"
 

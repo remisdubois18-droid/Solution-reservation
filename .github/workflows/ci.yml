@@ -143,6 +143,10 @@ jobs:
       - name: Désinstallation complète et réinstallation avec les réglages gardés (deploy/desinstaller.sh)
         run: scripts/tests/test_desinstaller.sh
 
+      # Sans pandoc ni navigateur ici : le PDF n'est pas fabriqué (il l'est sur le poste qui construit la livraison).
+      - name: Dossier d'exploitation (versions, sommaire, messages cités présents dans les scripts)
+        run: scripts/tests/test_dossier.sh
+
       # Bases jetables du service PostgreSQL (supprimées à la fin de chaque test) ; mot de passe du service.
       - name: Rétention des sauvegardes et restauration (bases jetables)
         env:
@@ -170,8 +174,9 @@ jobs:
       - name: Audit des dépendances d'exécution (failles connues)
         run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
 
+      # --sans-dossier-pdf : pas de pandoc ni de navigateur ici. Ces kits servent aux essais, jamais à la DSI.
       - name: Archive de livraison (avec wheelhouse pour Debian 13), kits d'installation et de mise à jour (.zip)
-        run: scripts/build_release.sh
+        run: scripts/build_release.sh --sans-dossier-pdf
 
       - name: Dépôt de l'archive (artefact téléchargeable)
         uses: actions/upload-artifact@v4

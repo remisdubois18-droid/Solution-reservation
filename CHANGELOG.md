@@ -19,8 +19,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > **Cinquième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc4, plus **la
 > désinstallation complète**, pour repartir de zéro sur le même serveur (ou arrêter le service), et **la
 > réinstallation avec les réglages gardés** : l'assistant propose les réponses déjà données, seuls les mots de passe
-> sont à retaper. Le kit d'installation contient le guide pas à pas. **Aucune migration.** Elle n'est pas destinée à la
-> production tant que la recette n'est pas terminée.
+> sont à retaper. Le kit d'installation contient le guide pas à pas, et les deux kits **le dossier d'exploitation**
+> au format de la DSI (PDF). **Aucune migration.** Elle n'est pas destinée à la production tant que la recette n'est
+> pas terminée.
 
 ### Ajouté
 
@@ -54,6 +55,17 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `docs/exploitation/repartir-de-zero.md` (tout effacer et réinstaller, pas à pas, pour une personne non
   informaticienne), ajouté au kit d'installation sous le nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
 - Test `scripts/tests/test_desinstaller.sh`, lancé par l'intégration continue (faux serveur dans un dossier de test).
+- **Dossier d'exploitation** au format de la charte documentaire de la DSI, dans les **deux** kits :
+  `DSI_Dossier-Exploitation-Rendevo_v0.1.pdf`. Page de garde (synthèse, historique, principe, mode d'emploi), puis
+  des étapes numérotées à suivre dans l'ordre, chacune avec la commande, le résultat attendu et quoi faire en cas de
+  problème : mettre à jour sans rien effacer (partie A), tout effacer et réinstaller (B), serveur neuf (C), relais
+  Nginx Proxy Manager de la DSI, page à remettre à son administrateur (D), connexion par l'annuaire (E), copie hors du
+  serveur et correctifs de Debian (F), tableau « En cas de problème », données personnelles, contenu des kits et
+  commandes du serveur. Il remplace `PROCEDURE-INSTALLATION.pdf`. Source : `docs/exploitation/dossier-exploitation.md`,
+  mise en PDF par `scripts/fabriquer_dossier_pdf.sh` (en-tête et pied de page de la charte, sommaire numéroté), que
+  `scripts/build_release.sh` appelle : l'option `--procedure-pdf` disparaît, `--sans-dossier-pdf` sert à
+  l'intégration continue (pas de pandoc ni de navigateur). Test `scripts/tests/test_dossier.sh` : versions, sommaire,
+  et chaque message cité existe encore mot pour mot dans les scripts et les écrans.
 
 ### Corrigé
 

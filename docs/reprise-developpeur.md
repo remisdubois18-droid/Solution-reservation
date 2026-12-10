@@ -1937,20 +1937,25 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
 3. `scripts/build_release.sh` → `dist/resco-<version>.tar.gz` (à installer), `resco-<version>-source.tar.gz` (code
    source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
    **kit remis à l'installateur**, `dist/Rendevo-kit-installation-<version>.zip` : les deux archives, les empreintes,
-   la procédure (`PROCEDURE-INSTALLATION.md`, et `PROCEDURE-INSTALLATION.pdf` avec `--procedure-pdf`), le guide simple
+   le dossier d'exploitation en PDF (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf`), la procédure en texte
+   (`PROCEDURE-INSTALLATION.md`), le guide simple
    (`GUIDE-INSTALLATION-SIMPLE.md`), le guide pour tout effacer et réinstaller (`GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`)
    et `reponses-modele.conf` (`deploy/assistant.sh --modele`), à la racine du `.zip`
    (installation pas à pas, §4). Pour les serveurs déjà installés : le **kit de mise à jour**,
-   `dist/Rendevo-mise-a-jour-<version>.zip` (archive d'installation, empreintes, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
-   `domaines-email-temporaires.txt`), et le **script de mise à jour sans question**,
+   `dist/Rendevo-mise-a-jour-<version>.zip` (archive d'installation, empreintes, dossier d'exploitation en PDF,
+   `GUIDE-MISE-A-JOUR-SIMPLE.md`, `domaines-email-temporaires.txt`), et le **script de mise à jour sans question**,
    `dist/Rendevo-mise-a-jour-automatique-<version>.sh` : `scripts/mise_a_jour_automatique.sh` avec la version et
    l'empreinte de l'archive d'installation écrites dedans. Ce script est remis **à part** des kits, comme l'empreinte.
-   L'intégration continue produit les mêmes fichiers (sans le PDF).
-   **Le PDF de la procédure** se fait à partir de `docs/exploitation/installation-pas-a-pas.md`, avec l'outil de votre
-   choix, avant la construction : par exemple `pandoc docs/exploitation/installation-pas-a-pas.md -o /tmp/procedure.pdf`
-   (pandoc et un moteur PDF installés sur votre poste), ou la page du dépôt ouverte dans le navigateur puis « Imprimer
-   → Enregistrer au format PDF » ; puis `scripts/build_release.sh --procedure-pdf /tmp/procedure.pdf`. Sans PDF, la
-   construction le signale et le kit contient la procédure en texte seulement.
+   L'intégration continue produit les mêmes fichiers, sans le PDF (`--sans-dossier-pdf`).
+   **Le dossier d'exploitation** (`docs/exploitation/dossier-exploitation.md`, charte documentaire de la DSI) est mis
+   en PDF par `scripts/fabriquer_dossier_pdf.sh`, que la construction appelle : en-tête et pied de page de la charte,
+   numéros de page du sommaire, `@VERSION@` remplacé par le contenu de `VERSION`. Il faut sur le poste : pandoc, node
+   avec playwright (et son Chromium), pdftotext (poppler-utils), la police Calibri ou Carlito
+   (fonts-crosextra-carlito) ; absents, la construction s'arrête dès le début. À chaque version : relire la section 1
+   (« Ce qui change dans la version … », titre et sommaire à la nouvelle version) ; à chaque changement du dossier
+   lui-même : sa version (`version-document`, ligne du tableau des versions). `scripts/tests/test_dossier.sh` vérifie
+   ces versions, le sommaire, et que chaque message cité existe encore mot pour mot dans les scripts : un message
+   changé dans un script doit l'être aussi dans le dossier.
 4. Transmettre à la DSI avec les empreintes ; essai en recette ; production avec `deploy/upgrade.sh`.
 
 ## 10. Où demander de l'aide
