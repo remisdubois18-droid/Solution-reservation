@@ -26,7 +26,7 @@ par …) et « Modifier ». Une liste plutôt qu'un tableau : sur téléphone, l
                 {% else %}
                   <span class="text-current text-empty">Vide&nbsp;: rien n'est affiché.</span>
                 {% endif %}
-                <span class="item-meta">{% if item.row %}<span class="status-badge sent">Modifié</span>le {{ item.row.updated_at|date:"d/m/Y" }} par {{ item.changed_by }}{% else %}<span class="status-badge inactive">Texte d'origine</span>{% endif %}</span>
+                <span class="item-meta">{% if item.row %}<span class="status-badge sent">Modifié</span>le {{ item.row.updated_at|date:"d/m/Y" }}{% if item.changed_by %} par {{ item.changed_by }}{% endif %}{% else %}<span class="status-badge inactive">Texte d'origine</span>{% endif %}</span>
               </div>
               <div class="row-actions">
                 <a class="button quiet small-button" href="{{ item.url }}">Modifier<span class="sr-only"> «&nbsp;{{ item.definition.label }}&nbsp;» ({{ group.title }})</span></a>

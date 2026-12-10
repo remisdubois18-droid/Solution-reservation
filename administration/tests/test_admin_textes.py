@@ -162,11 +162,16 @@ class ModifierUnTexteTests(AdminTestCase):
         self.assertEqual(SecurityEvent.objects.filter(kind="admin_site_text_updated").count(), 2)
 
     def test_texte_obligatoire(self):
-        response = self.edit("accueil.titre", "   ")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Écrivez un texte", text_of(response))
-        self.assertIn("Erreur", text_of(response))
-        self.assertFalse(SiteText.objects.exists())
+        for value in ("   ", ""):
+            with self.subTest(value=value):
+                response = self.edit("accueil.titre", value)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("Écrivez un texte", text_of(response))
+                self.assertIn("Erreur", text_of(response))
+                self.assertFalse(SiteText.objects.exists())
+        # « (facultatif) » seulement pour le message d'information, qui peut rester vide.
+        self.assertNotContains(self.client.get(url("site_text_edit", key="emails.rappel.objet")), "(facultatif)")
+        self.assertContains(self.client.get(url("site_text_edit", key="accueil.annonce")), "(facultatif)")
 
     def test_message_d_information_facultatif(self):
         self.edit("accueil.annonce", "Fermé pendant les vacances de Noël.")

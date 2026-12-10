@@ -389,13 +389,16 @@ def normalize(definition, value):
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+REQUIRED_MESSAGE = (
+    "Écrivez un texte. Pour revenir au texte d'origine, cliquez sur «\u00a0Remettre le texte d'origine\u00a0»."
+)
+
+
 def validate(definition, value):
     """Erreurs du texte normalisé (liste vide : il peut être enregistré)."""
     errors = []
     if not value and not definition.optional:
-        errors.append(
-            "Écrivez un texte. Pour revenir au texte d'origine, cliquez sur «\u00a0Remettre le texte d'origine\u00a0»."
-        )
+        errors.append(REQUIRED_MESSAGE)
     limit = MAX_LENGTH[definition.kind]
     if len(value) > limit:
         errors.append(f"Écrivez {limit} caractères au plus (vous en avez écrit {len(value)}).")

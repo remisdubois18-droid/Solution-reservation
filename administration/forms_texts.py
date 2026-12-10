@@ -20,6 +20,10 @@ class SiteTextForm(AccessibleFormMixin, forms.Form):
         field = self.fields["text"]
         field.label = definition.label
         field.help_text = definition.hint
+        # « (facultatif) » seulement pour un texte qui peut rester vide (message d'information) ; le même message
+        # qu'un texte fait seulement d'espaces, refusé par site_texts.check.
+        field.required = not definition.optional
+        field.error_messages["required"] = site_texts.REQUIRED_MESSAGE
         if definition.kind == site_texts.LINE:
             field.widget = forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "true"})
         else:

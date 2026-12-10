@@ -70,9 +70,10 @@ def label_of(definition):
 
 
 def changed_by(row):
+    """Auteur de la modification ; son nom gardé si le compte a été supprimé depuis ; "" s'il n'est pas connu."""
     if row.updated_by is not None:
         return row.updated_by.full_name or row.updated_by.email
-    return row.updated_by_name or "un compte supprimé depuis"
+    return row.updated_by_name
 
 
 @texts_editor_required
