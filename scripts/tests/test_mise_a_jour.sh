@@ -42,7 +42,7 @@ fail() { echo "  ✗ $*"; FAILURES=$((FAILURES + 1)); }
 
 # --- Faux serveur ------------------------------------------------------------------------------------------------
 PREFIX="$WORK/opt"
-mkdir -p "$WORK/scripts/lib" "$WORK/etc" "$WORK/bin" "$WORK/root" "$WORK/home/gestion" "$WORK/boot" "$WORK/backups"
+mkdir -p "$WORK/scripts/lib" "$WORK/etc" "$WORK/bin" "$WORK/root" "$WORK/boot" "$WORK/backups"
 cp "$REPO/scripts/mise_a_jour.sh" "$REPO/scripts/verify_release.sh" "$WORK/scripts/"
 cp "$REPO/scripts/lib/common.sh" "$REPO/scripts/lib/signature.sh" "$WORK/scripts/lib/"
 printf 'RESCO_SECRET_KEY=secret-tres-reconnaissable\nRESCO_ALLOWED_HOSTS=rdv.exemple.invalid\n' >"$WORK/etc/resco.env"
@@ -145,7 +145,7 @@ SH
 maj() {
     : >"$WORK/log"
     OUT="$(PATH="$WORK/bin:$PATH" FAKE_LOG="$WORK/log" FAKE_BACKUPS="$WORK/backups" RESCO_PREFIX="$PREFIX" \
-        RESCO_ETC="$WORK/etc" RESCO_USER=root RESCO_KIT_DIRS="$WORK/root $WORK/home" RESCO_MAJ_WORK="$WORK/travail" \
+        RESCO_ETC="$WORK/etc" RESCO_USER=root RESCO_KIT_DIRS="$WORK/root" RESCO_MAJ_WORK="$WORK/travail" \
         RESCO_MAJ_LOG_DIR="$WORK/journaux" RESCO_REBOOT_FLAG="$WORK/reboot-required" RESCO_BOOT_DIR="$WORK/boot" \
         RESCO_RUNNING_KERNEL="6.12.1-amd64" RESCO_KERNEL_BUILD="#1 SMP PREEMPT_DYNAMIC Debian 6.12.1-1 (2026-01-01)" \
         "$WORK/scripts/mise_a_jour.sh" "$@" </dev/null 2>&1)"
@@ -154,7 +154,7 @@ maj() {
 logged() { grep -qF -- "$1" "$WORK/log"; }
 line_of() { grep -nF -- "$1" "$WORK/log" | head -n 1 | cut -d: -f1; }
 empreinte() { sha256sum "$1" | cut -c1-64 | fold -w4 | paste -sd' '; }
-reset_kits() { rm -rf "${WORK:?}/root" "${WORK:?}/home" "${WORK:?}/travail"; mkdir -p "$WORK/root" "$WORK/home/gestion"; }
+reset_kits() { rm -rf "${WORK:?}/root" "${WORK:?}/travail"; mkdir -p "$WORK/root"; }
 
 make_installed 0.7.0-rc2
 
@@ -165,7 +165,7 @@ maj
 [[ "$RC" -eq 1 && "$OUT" == *"--tout, --debian ou --rendevo"* ]] && ok "sans choix ni écran : refus clair" || fail "sans choix : $RC $OUT"
 maj --debian --rendevo
 [[ "$RC" -eq 1 && "$OUT" == *"une seule action"* ]] && ok "deux actions : refus" || fail "deux actions : $RC $OUT"
-make_kit 0.7.0 "$WORK/home/gestion/resco-0.7.0.tar.gz"
+make_kit 0.7.0 "$WORK/root/kit-rendevo-0.7.0/resco-0.7.0.tar.gz"
 FAKE_APT_SIM="$SIM_3" maj --etat
 [[ "$RC" -eq 0 && "$OUT" == *"Rendevo en service : 0.7.0-rc2"*"resco-0.7.0.tar.gz (version 0.7.0)"*"en attente : 3"* ]] &&
     ok "état : version, kit, mises à jour en attente" || fail "état : $OUT"
@@ -224,10 +224,10 @@ FAKE_APT_SIM="$SIM_3" FAKE_HEALTH=ko maj --debian --oui
 
 echo "== 3. Rendevo"
 reset_kits
-make_kit 0.7.0-rc3 "$WORK/home/gestion/resco-0.7.0-rc3.tar.gz"
+make_kit 0.7.0-rc3 "$WORK/root/kit-rendevo-0.7.0-rc3/resco-0.7.0-rc3.tar.gz"
 make_kit 0.7.0 "$WORK/root/livraisons/0.7.0/resco-0.7.0.tar.gz"
 make_kit 0.6.0 "$WORK/root/resco-0.6.0.tar.gz"
-make_kit 0.9.0 "$WORK/home/gestion/resco-0.9.0-source.tar.gz"
+make_kit 0.9.0 "$WORK/root/kit-rendevo-0.9.0/resco-0.9.0-source.tar.gz"
 KIT="$WORK/root/livraisons/0.7.0/resco-0.7.0.tar.gz"
 BON="$(empreinte "$KIT")"
 

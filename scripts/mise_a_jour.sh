@@ -16,8 +16,8 @@
 # Les fichiers de réglage modifiés à la main sont gardés (--force-confold), aucun paquet n'est retiré, et Debian ne
 # change pas de version majeure. Après : Rendevo est redémarré, puis contrôlé (page /sante).
 #
-# RENDEVO : le kit resco-<version>.tar.gz est cherché dans /root et dans les dossiers personnels (/home/…), là où
-# WinSCP l'a déposé ; s'il y en a plusieurs, le plus récent. Il est d'abord copié dans un dossier réservé à root, puis
+# RENDEVO : le kit resco-<version>.tar.gz est cherché dans /root, où le kit kit-rendevo-<version>.zip est décompressé
+# (/root/kit-rendevo-<version>/) ; s'il y en a plusieurs, le plus récent. Il est d'abord copié dans un dossier réservé à root, puis
 # vérifié AVANT d'être ouvert :
 #   - si la DSI a installé la clé de l'auteur (/etc/resco/signataires-autorises) et que SHA256SUMS et
 #     SHA256SUMS.sig sont à côté du kit : signature vérifiée (resco-verifier-livraison) ;
@@ -59,7 +59,7 @@ usage() {
 }
 
 # Emplacements (modifiables par variable d'environnement, surtout pour les essais).
-RESCO_KIT_DIRS="${RESCO_KIT_DIRS:-/root /home}"
+RESCO_KIT_DIRS="${RESCO_KIT_DIRS:-/root}"
 RESCO_MAJ_WORK="${RESCO_MAJ_WORK:-/var/lib/resco-mise-a-jour}"
 RESCO_MAJ_LOG_DIR="${RESCO_MAJ_LOG_DIR:-/var/log/resco-mise-a-jour}"
 RESCO_MAJ_LOGS_TO_KEEP="${RESCO_MAJ_LOGS_TO_KEEP:-30}"
@@ -136,7 +136,7 @@ kit_version() {
     fi
 }
 
-# Le kit le plus récent trouvé là où WinSCP dépose les fichiers (chemin seul ; rien si aucun).
+# Le kit le plus récent trouvé dans /root (chemin seul ; rien si aucun).
 find_newest_kit() {
     local dir file version best="" best_version=""
     for dir in $RESCO_KIT_DIRS; do
@@ -412,7 +412,7 @@ update_rendevo() {
     fi
     if [[ -z "$KIT" ]]; then KIT="$(find_newest_kit)"; fi
     if [[ -z "$KIT" ]]; then
-        log_info "Aucun kit de Rendevo sur le serveur (fichier resco-<version>.tar.gz dans /root ou /home/…)."
+        log_info "Aucun kit de Rendevo sur le serveur (fichier resco-<version>.tar.gz dans /root : décompressez-y le kit kit-rendevo-<version>.zip)."
         RENDEVO_RESULT="✓ rien à faire : aucun nouveau kit (version $current en service)"
         return 0
     fi
@@ -522,7 +522,7 @@ show_state() {
     if [[ -n "$kit" ]]; then
         log_info "Kit trouvé : $kit (version $(kit_version "$kit"))"
     else
-        log_info "Kit trouvé : aucun (fichier resco-<version>.tar.gz dans /root ou /home/…)"
+        log_info "Kit trouvé : aucun (fichier resco-<version>.tar.gz dans /root)"
     fi
     if command -v apt-get >/dev/null 2>&1; then
         count="$(pending_packages | grep -c . || true)"

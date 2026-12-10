@@ -222,9 +222,10 @@ EOF
     printf '# Écrit par deploy/assistant.sh (Rendevo)\n[Time]\nNTP=ntp1.ville.local ntp2.ville.local\n' >"$S/timesyncd/resco.conf"
     printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >"$S/20auto-upgrades"
 
-    mkdir -p "$S/root" "$S/home/gestion/rendevo-a-copier"
-    echo kit >"$S/root/resco-$version.tar.gz"
-    echo copie >"$S/home/gestion/rendevo-a-copier/rendevo-cles-20261208.chiffre"
+    mkdir -p "$S/root/kit-rendevo-$version/resco-$version" "$S/root/rendevo-a-copier"
+    echo kit >"$S/root/kit-rendevo-$version.zip"
+    echo kit >"$S/root/kit-rendevo-$version/resco-$version.tar.gz"
+    echo copie >"$S/root/rendevo-a-copier/rendevo-cles-20261208.chiffre"
 
     echo "$USAGER" >"$NOTES/usagers"
     if [[ "$mode" != "distante" ]]; then touch "$NOTES/base"; fi
@@ -243,7 +244,7 @@ desinstaller() {
         RESCO_TLS_DIR="$S/tls" RESCO_LETSENCRYPT_DIR="$S/letsencrypt" RESCO_HOSTS_FILE="$S/hosts" \
         RESCO_NFT_FILE="$S/nftables.conf" RESCO_TIMESYNCD_FILE="$S/timesyncd/resco.conf" \
         RESCO_APT_AUTO_FILE="$S/20auto-upgrades" RESCO_MAJ_WORK="$S/var/lib/resco-mise-a-jour" \
-        RESCO_MAJ_LOG_DIR="$S/var/log/resco-mise-a-jour" RESCO_LIEUX_DES_KITS="$S/root $S/home" \
+        RESCO_MAJ_LOG_DIR="$S/var/log/resco-mise-a-jour" RESCO_LIEUX_DES_KITS="$S/root" \
         RESCO_REGLAGES_GARDES="$S/root/rendevo-reglages-gardes.conf" \
         RESCO_ANNUAIRE_GARDEE="$S/root/rendevo-annuaire-ca.pem" \
         "$script" "$@" <<<"$confirmation" 2>&1)"
@@ -303,10 +304,11 @@ grep -q "systemctl disable --now" "$NOTES/commandes" && grep -q "systemctl reloa
 gardes=""
 for p in systemd/autre.service nginx/sites-available/autre nginx/snippets/autre.inc log/nginx/access.log \
     sbin/resco-backup sbin/autre-outil nftables.conf timesyncd/resco.conf 20auto-upgrades tls/fullchain.pem \
-    tls/privkey.pem etc/resco/signataires-autorises root/resco-0.7.0-rc5.tar.gz; do
+    tls/privkey.pem etc/resco/signataires-autorises root/kit-rendevo-0.7.0-rc5.zip \
+    root/kit-rendevo-0.7.0-rc5/resco-0.7.0-rc5.tar.gz; do
     [[ -e "$S/$p" ]] || gardes+=" $p"
 done
-[[ -z "$gardes" ]] && ok "gardés : autres sites et services, commande de la DSI, pare-feu, heure, mises à jour, certificat, clé de confiance" ||
+[[ -z "$gardes" ]] && ok "gardés : autres sites et services, commande de la DSI, pare-feu, heure, mises à jour, certificat, clé de confiance, kit" ||
     fail "supprimés à tort :$gardes"
 [[ "$OUT" == *"n'est pas un raccourci posé par l'installation"* ]] && ok "commande posée par la DSI signalée et laissée" ||
     fail "commande de la DSI non signalée"
@@ -315,8 +317,11 @@ if diff <(grep -vF "$MARK_HOSTS" "$WORK/hosts.avant") "$S/hosts" >/dev/null && !
 else
     fail "/etc/hosts : $(cat "$S/hosts")"
 fi
-[[ "$OUT" == *"resco-0.7.0-rc5.tar.gz"* && "$OUT" == *"rendevo-cles-20261208.chiffre"* && "$OUT" == *"./deploy/assistant.sh"* ]] &&
-    ok "rappels : kits et copies encore présents, commande de réinstallation" || fail "rappels : $OUT"
+[[ "$OUT" == *"$S/root/kit-rendevo-0.7.0-rc5 "* && "$OUT" == *"$S/root/kit-rendevo-0.7.0-rc5.zip"* &&
+    "$OUT" == *"rendevo-cles-20261208.chiffre"* && "$OUT" == *"./deploy/assistant.sh"* ]] &&
+    ok "rappels : kit, copies encore présents, commande de réinstallation" || fail "rappels : $OUT"
+[[ "$OUT" != *"kit-rendevo-0.7.0-rc5/resco-0.7.0-rc5"* ]] &&
+    ok "rappels : le dossier du kit est cité seul, sans ce qu'il contient" || fail "rappels : $OUT"
 
 echo "== 3. Réglages gardés"
 [[ -f "$GARDES" && "$(stat -c '%a' "$GARDES")" == "600" ]] && ok "fichier écrit, en 0600" || fail "fichier des réglages gardés absent ou mal protégé"

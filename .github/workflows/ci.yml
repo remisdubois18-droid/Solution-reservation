@@ -174,8 +174,8 @@ jobs:
       - name: Audit des dépendances d'exécution (failles connues)
         run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
 
-      # --sans-dossier-pdf : pas de pandoc ni de navigateur ici. Ces kits servent aux essais, jamais à la DSI.
-      - name: Archive de livraison (avec wheelhouse pour Debian 13), kits d'installation et de mise à jour (.zip)
+      # --sans-dossier-pdf : pas de pandoc ni de navigateur ici. Ce kit sert aux essais, jamais à la DSI.
+      - name: Archive de livraison (avec wheelhouse pour Debian 13) et kit unique (kit-rendevo-<version>.zip)
         run: scripts/build_release.sh --sans-dossier-pdf
 
       - name: Dépôt de l'archive (artefact téléchargeable)
@@ -185,9 +185,7 @@ jobs:
           path: |
             dist/resco-*.tar.gz
             dist/SHA256SUMS
-            dist/Rendevo-kit-installation-*.zip
-            dist/Rendevo-mise-a-jour-*.zip
-            dist/Rendevo-mise-a-jour-automatique-*.sh
+            dist/kit-rendevo-*.zip
           if-no-files-found: error
           retention-days: 30
 

@@ -1148,8 +1148,8 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   (`deploy/assistant.sh --changer-domaine`) ; liste des décisions de la DSI dans `docs/exploitation/mise-a-jour.md`,
   « Version 0.7.0-rc3 ».
 - **Mise à jour sans question** : `scripts/mise_a_jour_automatique.sh` est un modèle (`@VERSION@`, `@EMPREINTE@`) ;
-  `scripts/build_release.sh` le remplit pour chaque version (`dist/Rendevo-mise-a-jour-automatique-<version>.sh`) et
-  fabrique le kit de mise à jour (`dist/Rendevo-mise-a-jour-<version>.zip`). Le script ne fait que trouver et vérifier
+  `scripts/build_release.sh` le remplit pour chaque version (`Rendevo-mise-a-jour-automatique-<version>.sh`) et le
+  range dans le kit (`dist/kit-rendevo-<version>.zip`, depuis la 0.7.0-rc5). Le script ne fait que trouver et vérifier
   le kit, puis lance `scripts/mise_a_jour.sh` **du kit** avec `--tout --oui --kit --empreinte --redemarrer` : toute
   règle de mise à jour se change dans `mise_a_jour.sh`, pas dans le modèle. Son dossier de travail s'appelle
   `automatique.*` (jamais `rendevo-*`, que `mise_a_jour.sh` retire). Test : `scripts/tests/test_mise_a_jour_automatique.sh`
@@ -1936,16 +1936,16 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
 2. Valider (`git commit`) : `scripts/build_release.sh` refuse de construire depuis un dépôt modifié.
 3. `scripts/build_release.sh` → `dist/resco-<version>.tar.gz` (à installer), `resco-<version>-source.tar.gz` (code
    source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
-   **kit remis à l'installateur**, `dist/Rendevo-kit-installation-<version>.zip` : les deux archives, les empreintes,
-   le dossier d'exploitation en PDF (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf`), la procédure en texte
-   (`PROCEDURE-INSTALLATION.md`), le guide simple
-   (`GUIDE-INSTALLATION-SIMPLE.md`), le guide pour tout effacer et réinstaller (`GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`)
-   et `reponses-modele.conf` (`deploy/assistant.sh --modele`), à la racine du `.zip`
-   (installation pas à pas, §4). Pour les serveurs déjà installés : le **kit de mise à jour**,
-   `dist/Rendevo-mise-a-jour-<version>.zip` (archive d'installation, empreintes, dossier d'exploitation en PDF,
-   `GUIDE-MISE-A-JOUR-SIMPLE.md`, `domaines-email-temporaires.txt`), et le **script de mise à jour sans question**,
-   `dist/Rendevo-mise-a-jour-automatique-<version>.sh` : `scripts/mise_a_jour_automatique.sh` avec la version et
-   l'empreinte de l'archive d'installation écrites dedans. Ce script est remis **à part** des kits, comme l'empreinte.
+   **kit**, `dist/kit-rendevo-<version>.zip`, le seul fichier remis à la DSI, pour tout (installation, mise à jour,
+   réinstallation) : un dossier `kit-rendevo-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) avec les
+   deux archives, les empreintes, le **script de mise à jour sans question** `Rendevo-mise-a-jour-automatique-<version>.sh`
+   (`scripts/mise_a_jour_automatique.sh` avec la version et l'empreinte de l'archive d'installation écrites dedans),
+   le dossier d'exploitation en PDF (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf`), les guides en texte
+   (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
+   `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
+   `domaines-email-temporaires.txt` et `LISEZMOI.txt` (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).
+   L'empreinte affichée à la fin, à remettre **à part** (SMS, téléphone), est celle du kit entier : elle couvre aussi
+   le script de mise à jour, qui voyage dedans.
    L'intégration continue produit les mêmes fichiers, sans le PDF (`--sans-dossier-pdf`).
    **Le dossier d'exploitation** (`docs/exploitation/dossier-exploitation.md`, charte documentaire de la DSI) est mis
    en PDF par `scripts/fabriquer_dossier_pdf.sh`, que la construction appelle : en-tête et pied de page de la charte,
@@ -1954,8 +1954,9 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
    (fonts-crosextra-carlito) ; absents, la construction s'arrête dès le début. À chaque version : relire la section 1
    (« Ce qui change dans la version … », titre et sommaire à la nouvelle version) ; à chaque changement du dossier
    lui-même : sa version (`version-document`, ligne du tableau des versions). `scripts/tests/test_dossier.sh` vérifie
-   ces versions, le sommaire, et que chaque message cité existe encore mot pour mot dans les scripts : un message
-   changé dans un script doit l'être aussi dans le dossier.
+   ces versions, le sommaire, que chaque message cité existe encore mot pour mot dans les scripts (un message changé
+   dans un script doit l'être aussi dans le dossier), que les fichiers de l'annexe 1 sont bien mis dans le kit, et
+   que le dossier ne fait rien déposer hors de `/root`.
 4. Transmettre à la DSI avec les empreintes ; essai en recette ; production avec `deploy/upgrade.sh`.
 
 ## 10. Où demander de l'aide

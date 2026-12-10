@@ -11,8 +11,10 @@
 # Les deux sont séparés exprès : une sauvegarde volée sans les clés ne permet pas de fabriquer les codes des agents.
 #
 # À lancer en root (raccourci : resco-copie-hors-serveur) :
-#     resco-copie-hors-serveur --pour gestion      prépare les deux fichiers dans /home/gestion/rendevo-a-copier/,
-#                                                  à récupérer avec WinSCP (connexion avec ce compte)
+#     resco-copie-hors-serveur --pour root         prépare les deux fichiers dans /root/rendevo-a-copier/ (avec le
+#                                                  kit, dans /root), à récupérer avec l'outil de copie habituel ;
+#                                                  --pour <compte> : dans le dossier personnel de ce compte, si l'outil
+#                                                  se connecte avec lui
 #     resco-copie-hors-serveur --fait              une fois les fichiers copiés : les retire du serveur et note la date
 #     resco-copie-hors-serveur --dsi               la DSI copie elle-même /var/backups/resco et /etc/resco avec ses
 #                                                  outils (chiffrés, hors du serveur) : le noter une fois pour toutes
@@ -86,7 +88,7 @@ dechiffrer() {
 
 preparer() {
     local user="$1" home home_id dir stamp phrase backup group gid f rc
-    home="$(getent passwd "$user" | cut -d: -f6)" || die "Compte « $user » inconnu sur ce serveur : indiquez votre identifiant (celui de WinSCP), par exemple --pour gestion."
+    home="$(getent passwd "$user" | cut -d: -f6)" || die "Compte « $user » inconnu sur ce serveur : indiquez root, ou votre identifiant sur le serveur : --pour root."
     # RESCO_COPIE_DESTINATION : autre dossier parent que le dossier personnel (essais automatiques).
     home="${RESCO_COPIE_DESTINATION:-$home}"
     [[ -n "$home" && -d "$home" ]] || die "Le compte « $user » n'a pas de dossier personnel : indiquez un autre compte."
@@ -167,9 +169,9 @@ preparer() {
 Deux fichiers chiffrés sont prêts dans $dir :
   rendevo-cles-$stamp.chiffre        → sur la clé USB n° 1 (les clés)
   rendevo-sauvegarde-$stamp.chiffre  → sur la clé USB n° 2 (les données)
-1. Avec WinSCP (connexion avec le compte « $user »), ouvrez le dossier $COPY_DIR_NAME et copiez chaque fichier sur
-   sa clé USB. Sur chaque clé, gardez les copies des 4 dernières semaines et supprimez les plus anciennes (les
-   données des familles ne doivent pas être gardées plus de 5 semaines).
+1. Avec l'outil de copie habituel (connexion avec le compte « $user »), ouvrez le dossier $dir
+   et copiez chaque fichier sur sa clé USB. Sur chaque clé, gardez les copies des 4 dernières semaines et supprimez
+   les plus anciennes (les données des familles ne doivent pas être gardées plus de 5 semaines).
 2. Rangez les deux clés à deux endroits différents, hors du bâtiment si possible (par exemple : coffre de la mairie,
    domicile du responsable). Gardez la phrase de passe sur papier, à l'abri, ailleurs que les clés.
 3. Puis tapez ici :  resco-copie-hors-serveur --fait
@@ -222,7 +224,7 @@ TARGET=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --pour)
-            [[ -n "${2:-}" ]] || die "--pour attend votre identifiant sur le serveur (celui de WinSCP), par exemple --pour gestion."
+            [[ -n "${2:-}" ]] || die "--pour attend root, ou votre identifiant sur le serveur : --pour root."
             ACTION=preparer
             TARGET="$2"
             shift 2

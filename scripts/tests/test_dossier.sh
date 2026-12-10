@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Test du dossier d'exploitation (docs/exploitation/dossier-exploitation.md), remis en PDF dans les deux kits.
+# Test du dossier d'exploitation (docs/exploitation/dossier-exploitation.md), remis en PDF dans le kit.
 #
 # Garanties vérifiées :
 #   1. versions cohérentes : version du document (en-tête « version-document ») = première ligne du tableau des
@@ -10,7 +10,9 @@
 #   3. les messages cités (ce que la personne doit voir à l'écran) existent mot pour mot dans les scripts et les
 #      écrans de Rendevo : un message changé dans un script sans le dossier fait échouer ce test ;
 #   4. les commandes resco-… citées sont des raccourcis posés par l'installation (scripts/lib/release.sh) ;
-#   5. la construction met le PDF dans les deux kits, sauf avec --sans-dossier-pdf (intégration continue) ;
+#   5. un seul kit, tout au même endroit : le nom du kit et du script de mise à jour sont ceux de la construction, le
+#      PDF et chaque fichier de l'annexe 1 y sont mis (le PDF sauf avec --sans-dossier-pdf, en intégration continue),
+#      et le dossier ne fait rien déposer hors de /root ;
 #   6. si les outils sont là (pandoc, node avec playwright, pdftotext, Carlito ou Calibri) : le PDF est fabriqué, au
 #      format A4, nommé selon la charte, avec l'en-tête et le pied de page sur chaque page et le sommaire numéroté.
 #      Sinon ce contrôle est sauté (l'intégration continue n'a pas ces outils).
@@ -69,7 +71,8 @@ MESSAGES=(
     "Debian seulement (logiciels du serveur)"
     "Redémarrer le serveur maintenant ? Le site sera coupé environ une minute."
     "Confirmer le retour à la version"
-    "Tapez l'empreinte reçue"
+    "Kit vérifié :"
+    "Deux fichiers chiffrés sont prêts dans"
     "Ce script doit être lancé en tant que root"
     "DÉSINSTALLATION COMPLÈTE DE RENDEVO"
     "(autre chose = annuler) :"
@@ -177,11 +180,30 @@ done
 grep -qF "systemctl enable --now resco-ldap-check.timer" "$D" && [[ -f "$REPO/deploy/systemd/resco-ldap-check.timer" ]] &&
     ok "minuterie resco-ldap-check.timer livrée" || fail "resco-ldap-check.timer : cité mais absent de deploy/systemd/"
 
-echo "== 5. Construction des kits"
+echo "== 5. Un seul kit, tout dans /root"
 B="$REPO/scripts/build_release.sh"
 grep -qF -- '--sans-dossier-pdf)' "$B" && grep -qF '"$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --verifier' "$B" &&
     ok "build_release.sh : outils vérifiés au début, --sans-dossier-pdf possible" || fail "build_release.sh : vérification des outils absente"
-[[ "$(grep -cF 'cp "$DOSSIER" ' "$B")" -eq 2 ]] && ok "PDF copié dans les deux kits" || fail "PDF pas copié dans les deux kits"
+[[ "$(grep -cF 'cp "$DOSSIER" "$KIT_DIR/"' "$B")" -eq 1 ]] && ok "PDF copié dans le kit" || fail "PDF pas copié dans le kit"
+grep -qxF 'KIT="kit-rendevo-$VERSION.zip"' "$B" && grep -qF 'kit-rendevo-@VERSION@.zip' "$D" &&
+    ! grep -qE 'Rendevo-kit-installation|Rendevo-mise-a-jour-[0-9@]' "$D" &&
+    ok "nom du kit : kit-rendevo-<version>.zip, le même partout" || fail "nom du kit différent entre build_release.sh et le dossier"
+grep -qxF 'AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"' "$B" &&
+    grep -qF 'install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_DIR/$AUTO_SCRIPT"' "$B" &&
+    grep -qF 'bash Rendevo-mise-a-jour-automatique-@VERSION@.sh' "$D" &&
+    ok "script de mise à jour rangé dans le kit, sous le nom cité" || fail "script de mise à jour : pas dans le kit, ou autre nom"
+ABSENTS=""
+for f in GUIDE-MISE-A-JOUR-SIMPLE.md GUIDE-TOUT-EFFACER-ET-REINSTALLER.md GUIDE-INSTALLATION-SIMPLE.md \
+    PROCEDURE-INSTALLATION.md reponses-modele.conf domaines-email-temporaires.txt LISEZMOI.txt SHA256SUMS; do
+    grep -qF "| \`$f\`" "$D" || ABSENTS+=" $f (annexe 1)"
+    grep -qF "$f" "$B" || ABSENTS+=" $f (build_release.sh)"
+done
+[[ -z "$ABSENTS" ]] && ok "fichiers de l'annexe 1 mis dans le kit par la construction" || fail "annexe 1 et kit différents :$ABSENTS"
+grep -qF 'python3 -m zipfile -e kit-rendevo-@VERSION@.zip /root && cd /root/kit-rendevo-@VERSION@' "$D" &&
+    grep -qF 'folder = os.path.basename(destination)[: -len(".zip")] + "/"' "$B" &&
+    ok "kit décompressé dans /root/kit-rendevo-<version> : un seul dossier" || fail "décompression du kit : commande ou dossier racine du .zip changés"
+HORS_ROOT="$(grep -nE '/home|WinSCP' "$D" || true)"
+[[ -z "$HORS_ROOT" ]] && ok "rien à déposer hors de /root (ni /home, ni WinSCP)" || fail "dépôt hors de /root : $HORS_ROOT"
 grep -qF 'run: scripts/build_release.sh --sans-dossier-pdf' "$REPO/.github/workflows/ci.yml" &&
     ok "intégration continue : --sans-dossier-pdf" || fail "intégration continue : construction sans --sans-dossier-pdf"
 

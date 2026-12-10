@@ -486,9 +486,11 @@ main() {
     fi
     local restes_kits
     # shellcheck disable=SC2086  # LIEUX_DES_KITS : liste de dossiers séparés par des espaces
-    restes_kits="$(find $LIEUX_DES_KITS -maxdepth 3 \( -name 'resco-*.tar.gz' -o -name 'resco-[0-9]*' -type d \
+    # Un dossier de kit décompressé (/root/kit-rendevo-<version>) est cité seul, sans tout ce qu'il contient.
+    restes_kits="$(find $LIEUX_DES_KITS -maxdepth 3 \( -type d -name 'kit-rendevo-*' -prune \) -print \
+        -o \( -name 'kit-rendevo-*.zip' -o -name 'resco-*.tar.gz' -o -name 'resco-[0-9]*' -type d \
         -o -name 'Rendevo-*.zip' -o -name 'Rendevo-mise-a-jour-automatique-*.sh' -o -name 'rendevo-*.chiffre' \
-        -o -name 'resco-assistant-*.log' \) 2>/dev/null | sort | tr '\n' ' ')"
+        -o -name 'resco-assistant-*.log' \) -print 2>/dev/null | sort | tr '\n' ' ')"
     if [[ -n "$restes_kits" ]]; then
         echo "    - kits, copies chiffrées et journaux de l'assistant encore présents : $restes_kits" >&2
     fi

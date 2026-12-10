@@ -2,14 +2,15 @@
 # =============================================================================
 # Rendevo — mise à jour complète du serveur, SANS AUCUNE QUESTION : logiciels de Debian, puis Rendevo @VERSION@.
 #
-# Ce script est fabriqué pour une seule version par scripts/build_release.sh : il contient l'empreinte de son kit
-# (resco-@VERSION@.tar.gz). Rien à taper ni à comparer : l'empreinte est vérifiée toute seule.
+# Ce script est fabriqué pour une seule version par scripts/build_release.sh : il contient l'empreinte de l'archive
+# resco-@VERSION@.tar.gz, rangée avec lui dans le kit kit-rendevo-@VERSION@.zip. Rien à taper ni à comparer : cette
+# empreinte est vérifiée toute seule.
 #
-# À lancer en root, sur le serveur où Rendevo est déjà installé :
+# À lancer en root, sur le serveur où Rendevo est déjà installé, une fois le kit décompressé dans /root :
+#     cd /root/kit-rendevo-@VERSION@
 #     bash Rendevo-mise-a-jour-automatique-@VERSION@.sh
 #
-# Le kit resco-@VERSION@.tar.gz est cherché à côté de ce script, puis dans /root et dans les dossiers personnels
-# (/home/…), là où WinSCP l'a déposé.
+# L'archive resco-@VERSION@.tar.gz est cherchée à côté de ce script, puis dans /root.
 #
 # Dans l'ordre :
 #   1. empreinte du kit vérifiée : un kit abîmé ou modifié est refusé, et rien n'est changé ;
@@ -30,9 +31,10 @@
 # refusé, Rendevo pas installé ici, sources de Debian injoignables, ancienne version de Rendevo remise en service) ;
 # 2 INTERVENTION nécessaire (voir le bilan et docs/exploitation/incident.md).
 #
-# Sécurité : l'empreinte est écrite dans ce script. Envoyé avec le kit, il prouve que le kit n'a pas été abîmé, pas
-# qu'il n'a pas été remplacé en chemin : transmettez-le par un autre chemin que le kit (autre message, autre clé). Si
-# la DSI a installé la clé de l'auteur et que le kit est signé, la signature est vérifiée en plus.
+# Sécurité : l'empreinte écrite dans ce script prouve que l'archive n'a pas été abîmée, pas que le kit n'a pas été
+# remplacé en chemin (ce script voyage avec lui). C'est l'empreinte du kit entier, reçue à part (SMS, téléphone) et
+# comparée AVANT de décompresser le kit, qui le prouve, pour ce script comme pour le reste. Si la DSI a installé la
+# clé de l'auteur et que le kit est signé, la signature est vérifiée en plus.
 # =============================================================================
 set -Eeuo pipefail
 umask 077
@@ -43,7 +45,7 @@ EMPREINTE="@EMPREINTE@"
 
 # Emplacements (modifiables par variable d'environnement, pour les essais) : les mêmes que resco-mise-a-jour.
 RESCO_PREFIX="${RESCO_PREFIX:-/opt/resco}"
-RESCO_KIT_DIRS="${RESCO_KIT_DIRS:-/root /home}"
+RESCO_KIT_DIRS="${RESCO_KIT_DIRS:-/root}"
 RESCO_MAJ_WORK="${RESCO_MAJ_WORK:-/var/lib/resco-mise-a-jour}"
 
 info() { printf '%s\n' "$*" >&2; }
@@ -70,7 +72,7 @@ done
 
 # Le modèle lui-même (dans le dépôt ou dans une version installée) ne met rien à jour.
 if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ || ! "$EMPREINTE" =~ ^[0-9a-f]{64}$ ]]; then
-    stop "Ce fichier est le modèle des scripts de mise à jour : utilisez Rendevo-mise-a-jour-automatique-<version>.sh, livré avec chaque version."
+    stop "Ce fichier est le modèle des scripts de mise à jour : utilisez Rendevo-mise-a-jour-automatique-<version>.sh, rangé dans le kit de chaque version."
 fi
 [[ "$(id -u)" -eq 0 ]] || stop "À lancer en root : tapez « su - », puis relancez la commande."
 for tool in sha256sum tar find; do
@@ -91,7 +93,7 @@ for dir in $RESCO_KIT_DIRS; do
     done < <(find "$dir" -maxdepth 3 -type f -name "$KIT_NAME" -print0 2>/dev/null)
 done
 if [[ "${#CANDIDATES[@]}" -eq 0 ]]; then
-    stop "Kit $KIT_NAME introuvable. Copiez-le avec WinSCP à côté de ce script (dans /home/gestion, par exemple), puis relancez."
+    stop "Kit $KIT_NAME introuvable. Décompressez de nouveau le kit dans /root (python3 -m zipfile -e kit-rendevo-$VERSION.zip /root), puis relancez depuis le dossier /root/kit-rendevo-$VERSION."
 fi
 KIT=""
 for file in "${CANDIDATES[@]}"; do
@@ -103,12 +105,12 @@ done
 if [[ -z "$KIT" ]]; then
     info "Kit trouvé, mais pas celui attendu (abîmé pendant la copie, ou modifié) :"
     for file in "${CANDIDATES[@]}"; do info "    $file"; done
-    stop "Recopiez le kit avec WinSCP, puis relancez. Si cela continue, appelez la personne qui vous l'a remis."
+    stop "Recopiez le kit dans /root et décompressez-le de nouveau, puis relancez. Si cela continue, appelez la personne qui vous l'a remis."
 fi
 info "Kit vérifié : $KIT (empreinte conforme)."
 
 if [[ ! -L "$RESCO_PREFIX/current" ]]; then
-    stop "Rendevo n'est pas installé sur ce serveur : ce script met à jour une installation existante. Pour une première installation, utilisez le kit d'installation et son guide."
+    stop "Rendevo n'est pas installé sur ce serveur : ce script met à jour une installation existante. Pour une première installation, suivez la partie C du dossier d'exploitation (installer sur un serveur neuf)."
 fi
 if [[ -r "$RESCO_PREFIX/current/VERSION" ]]; then
     info "Version en service : $(tr -d '[:space:]' <"$RESCO_PREFIX/current/VERSION")."

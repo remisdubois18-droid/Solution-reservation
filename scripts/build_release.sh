@@ -14,26 +14,19 @@
 #   SHA256SUMS                      empreintes des deux archives (à transmettre avec elles).
 #   SHA256SUMS.sig                  signature de SHA256SUMS par l'auteur, si une clé de signature est
 #                                   fournie (voir « Signature » ci-dessous et docs/exploitation/signature.md).
-#   Rendevo-kit-installation-<version>.zip
-#                                   le KIT remis à l'installateur (guides d'installation) : les deux archives,
-#                                   SHA256SUMS (et SHA256SUMS.sig), le dossier d'exploitation à imprimer
-#                                   (DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf, voir plus bas), la procédure
-#                                   d'installation en texte (PROCEDURE-INSTALLATION.md), le guide d'installation simple
-#                                   (GUIDE-INSTALLATION-SIMPLE.md), le guide pour tout effacer et réinstaller
-#                                   (GUIDE-TOUT-EFFACER-ET-REINSTALLER.md) et le fichier de réponses à remplir
-#                                   (reponses-modele.conf, produit par deploy/assistant.sh --modele). Fichiers à la
-#                                   racine du .zip : « Extraire tout » de Windows donne un dossier
-#                                   Rendevo-kit-installation-<version> qui les contient directement.
-#   Rendevo-mise-a-jour-<version>.zip
-#                                   le KIT DE MISE À JOUR (guide de mise à jour simple) : l'archive d'installation,
-#                                   SHA256SUMS (et SHA256SUMS.sig), le dossier d'exploitation, le guide de mise à jour simple
-#                                   (GUIDE-MISE-A-JOUR-SIMPLE.md) et la liste des domaines d'e-mails temporaires
-#                                   (domaines-email-temporaires.txt).
-#   Rendevo-mise-a-jour-automatique-<version>.sh
-#                                   le script de mise à jour SANS QUESTION (Debian, puis Rendevo, redémarrage si
-#                                   Debian le demande), fait depuis scripts/mise_a_jour_automatique.sh : il contient
-#                                   l'empreinte de l'archive d'installation. Hors des kits : à transmettre par un
-#                                   autre canal que le kit, comme l'empreinte.
+#   kit-rendevo-<version>.zip      LE KIT remis à la DSI, TOUT AU MÊME ENDROIT : un seul fichier pour mettre à jour,
+#                                   tout réinstaller ou installer un serveur neuf. Il contient un dossier
+#                                   kit-rendevo-<version>/ (copié dans /root du serveur, puis « python3 -m zipfile -e
+#                                   kit-rendevo-<version>.zip /root » : tout arrive dans /root/kit-rendevo-<version>,
+#                                   rien ailleurs) avec : les deux archives, SHA256SUMS (et SHA256SUMS.sig), le script de
+#                                   mise à jour SANS QUESTION Rendevo-mise-a-jour-automatique-<version>.sh (fait depuis
+#                                   scripts/mise_a_jour_automatique.sh : il contient l'empreinte de l'archive
+#                                   d'installation), le dossier d'exploitation à imprimer
+#                                   (DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf, voir plus bas), les guides en texte
+#                                   (PROCEDURE-INSTALLATION.md, GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
+#                                   GUIDE-TOUT-EFFACER-ET-REINSTALLER.md), le fichier de réponses à remplir
+#                                   (reponses-modele.conf, produit par deploy/assistant.sh --modele), la liste des
+#                                   domaines d'e-mails temporaires (domaines-email-temporaires.txt) et LISEZMOI.txt.
 #
 # La version vient du fichier VERSION à la racine du dépôt.
 #
@@ -50,11 +43,11 @@
 #     scripts/build_release.sh --sans-audit    construit même si pip-audit signale des failles (en connaissance de
 #                                              cause : à noter dans le CHANGELOG)
 #     scripts/build_release.sh --sans-dossier-pdf
-#                                              kits SANS le dossier d'exploitation en PDF (intégration continue, poste
+#                                              kit SANS le dossier d'exploitation en PDF (intégration continue, poste
 #                                              sans les outils ci-dessous) : à ne jamais remettre à la DSI
 #
 # Dossier d'exploitation : docs/exploitation/dossier-exploitation.md, mis en PDF par scripts/fabriquer_dossier_pdf.sh
-# (charte documentaire de la DSI) et mis dans les DEUX kits. Outils nécessaires sur le poste qui construit : pandoc,
+# (charte documentaire de la DSI) et mis dans le kit. Outils nécessaires sur le poste qui construit : pandoc,
 # node avec playwright, pdftotext, la police Calibri ou Carlito ; absents, la construction s'arrête au début (sauf
 # avec --sans-dossier-pdf).
 #
@@ -62,10 +55,11 @@
 # faille connue arrête la construction ; pip-audit absent : simple avertissement (lancez-le alors à la main :
 # pip-audit -r requirements.txt --require-hashes --disable-pip).
 #
-# Authenticité du kit : à la fin, l'empreinte SHA-256 de l'archive d'installation est affichée bien en vue, en groupes
-# de 4 caractères. Communiquez-la à l'installateur PAR UN AUTRE CANAL que le kit (téléphone, SMS) : il la compare à
-# celle que calcule son serveur avant d'installer (guide d'installation simple). SHA256SUMS, rangé dans le même kit,
-# ne prouve rien si le kit a été modifié en chemin.
+# Authenticité du kit : à la fin, l'empreinte SHA-256 du KIT ENTIER (kit-rendevo-<version>.zip) est affichée bien en
+# vue, en groupes de 4 caractères. Communiquez-la à l'installateur PAR UN AUTRE CANAL que le kit (téléphone, SMS) : il
+# la compare à celle que calcule son serveur avant de décompresser le kit (dossier d'exploitation). Elle couvre tout ce
+# que le kit contient, script de mise à jour compris ; SHA256SUMS, rangé dans le même kit, ne prouve rien si le kit a
+# été modifié en chemin.
 #
 # Signature (facultative) : avec --cle-signature FICHIER (ou la variable RESCO_SIGNING_KEY), SHA256SUMS
 # est signé avec « ssh-keygen -Y sign » : celui de dist/ (dist/SHA256SUMS.sig, vérifié par la DSI avant
@@ -126,7 +120,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --procedure-pdf)
-            die "L'option --procedure-pdf n'existe plus : le dossier d'exploitation en PDF est fabriqué et mis dans les kits tout seul (scripts/fabriquer_dossier_pdf.sh)."
+            die "L'option --procedure-pdf n'existe plus : le dossier d'exploitation en PDF est fabriqué et mis dans le kit tout seul (scripts/fabriquer_dossier_pdf.sh)."
             ;;
         -h | --help | --aide)
             usage
@@ -152,9 +146,9 @@ fi
 if [[ "$DOSSIER_PDF" == "1" ]]; then
     # Vérifié dès le début (après la clé de signature) : inutile de construire pendant des minutes pour s'arrêter à la fin.
     "$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --verifier ||
-        die "Le dossier d'exploitation en PDF ne peut pas être fabriqué sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-dossier-pdf (kits à ne pas remettre à la DSI)."
+        die "Le dossier d'exploitation en PDF ne peut pas être fabriqué sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-dossier-pdf (kit à ne pas remettre à la DSI)."
 else
-    log_warn "--sans-dossier-pdf : les kits n'auront PAS le dossier d'exploitation en PDF. Ne les remettez pas à la DSI."
+    log_warn "--sans-dossier-pdf : le kit n'aura PAS le dossier d'exploitation en PDF. Ne le remettez pas à la DSI."
 fi
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Ce n'est pas un dépôt git : impossible de lister les fichiers."
 
@@ -202,7 +196,7 @@ done >"$ALL_LIST"
 # faux fournisseur OpenID Connect des tests (e2e/faux_fournisseur_oidc.py : il importe accounts/tests/, exclu ;
 # il reste dans l'archive source), lanceur de la cible du scan ZAP (scripts/zap/demarrer_cible.sh : il crée des
 # données de démonstration ; scan.sh et regles.conf restent livrés, pour un scan de la recette), ancienne maquette,
-# source du dossier d'exploitation et ses outils de mise en page (le PDF fabriqué est dans les kits ; la source reste
+# source du dossier d'exploitation et ses outils de mise en page (le PDF fabriqué est dans le kit ; la source reste
 # dans l'archive source), éventuels résultats de construction.
 EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_pdf\.sh$|^docs/exploitation/dossier-exploitation\.md$|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
@@ -415,8 +409,9 @@ if [[ -n "$SIGNING_KEY" ]]; then
     SIGNING_FINGERPRINT="$(sign_file "$SIGNING_KEY" "$OUTPUT_DIR/SHA256SUMS")"
 fi
 
-# make_zip <dossier> <fichier .zip> : fichiers du dossier à la racine du .zip, dates figées comme les archives (une
-# même version donne le même kit). Module zipfile de Python : aucun outil de plus.
+# make_zip <dossier> <fichier .zip> : fichiers du dossier rangés dans un dossier de même nom que le .zip (sans .zip),
+# dates figées comme les archives (une même version donne le même kit). « python3 -m zipfile -e kit.zip /root » donne
+# donc un seul dossier /root/<nom du kit>, rien d'autre. Module zipfile de Python : aucun outil de plus.
 make_zip() {
     rm -f -- "$2"
     python3 -I - "$1" "$2" "$SOURCE_DATE_EPOCH" <<'PYEOF'
@@ -427,72 +422,103 @@ import zipfile
 
 source, destination, epoch = sys.argv[1], sys.argv[2], int(sys.argv[3])
 stamp = time.gmtime(max(epoch, 315532800))[:6]  # le format zip ne connaît pas les dates d'avant 1980
+folder = os.path.basename(destination)[: -len(".zip")] + "/"
 temporary = destination + ".en-cours"
 with zipfile.ZipFile(temporary, "w") as kit:
+    info = zipfile.ZipInfo(folder, date_time=stamp)
+    info.external_attr = (0o40755 << 16) | 0x10
+    kit.writestr(info, b"")
     for name in sorted(os.listdir(source)):
-        info = zipfile.ZipInfo(name, date_time=stamp)
+        info = zipfile.ZipInfo(folder + name, date_time=stamp)
         # Les archives .tar.gz sont déjà compressées : rangées telles quelles.
         info.compress_type = zipfile.ZIP_STORED if name.endswith(".gz") else zipfile.ZIP_DEFLATED
-        info.external_attr = 0o644 << 16
+        info.external_attr = (0o755 if name.endswith(".sh") else 0o644) << 16
         with open(os.path.join(source, name), "rb") as handle:
             kit.writestr(info, handle.read())
 os.replace(temporary, destination)
 PYEOF
 }
 
-# --- 5 bis. Kit d'installation (.zip) remis à l'installateur --------------------------------------------------
-# Ce que décrivent les guides (installation pas à pas, §4 ; guide simple, partie 3).
-KIT="Rendevo-kit-installation-$VERSION.zip"
-step "Kit d'installation : $OUTPUT_DIR/$KIT"
+# --- 5 bis. Script de mise à jour sans question ---------------------------------------------------------------------
+# Fait pour cette version seulement : il contient l'empreinte de l'archive d'installation et la vérifie tout seul.
+# Rangé DANS le kit (ci-dessous) : l'empreinte du kit entier, donnée à part, le protège avec le reste.
+AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"
+step "Script de mise à jour sans question : $AUTO_SCRIPT"
+ARCHIVE_SHA256="$(sha256sum "$OUTPUT_DIR/$NAME.tar.gz" | cut -c1-64)"
+# La version ne contient que des chiffres, lettres et « . _ + - » (validate_version) : rien à protéger pour sed.
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$ARCHIVE_SHA256/g" "$STAGE/scripts/mise_a_jour_automatique.sh" \
+    >"$WORK/$AUTO_SCRIPT"
+if grep -qE '@(VERSION|EMPREINTE)@' "$WORK/$AUTO_SCRIPT" || ! grep -qxF "EMPREINTE=\"$ARCHIVE_SHA256\"" "$WORK/$AUTO_SCRIPT" ||
+    ! grep -qxF "VERSION=\"$VERSION\"" "$WORK/$AUTO_SCRIPT" || ! bash -n "$WORK/$AUTO_SCRIPT"; then
+    die "Script de mise à jour sans question mal formé (scripts/mise_a_jour_automatique.sh)."
+fi
+
+# --- 5 ter. Le kit (.zip) remis à la DSI : tout au même endroit --------------------------------------------------------
+# Un seul fichier pour tout (mise à jour, réinstallation, serveur neuf), copié dans /root du serveur et décompressé
+# dans /root/kit-rendevo-<version> : rien n'est rangé ailleurs. Ce que décrivent le dossier d'exploitation et les
+# guides (installation pas à pas, §4 ; guide d'installation simple, partie 3 ; guide de mise à jour simple).
+KIT="kit-rendevo-$VERSION.zip"
+step "Kit : $OUTPUT_DIR/$KIT"
 KIT_DIR="$WORK/kit"
 mkdir -p "$KIT_DIR"
 cp "$OUTPUT_DIR/$NAME.tar.gz" "$OUTPUT_DIR/$SRC_NAME.tar.gz" "$OUTPUT_DIR/SHA256SUMS" "$KIT_DIR/"
 if [[ -f "$OUTPUT_DIR/SHA256SUMS.sig" ]]; then cp "$OUTPUT_DIR/SHA256SUMS.sig" "$KIT_DIR/"; fi
+install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_DIR/$AUTO_SCRIPT"
 cp "$STAGE/docs/exploitation/installation-pas-a-pas.md" "$KIT_DIR/PROCEDURE-INSTALLATION.md"
 cp "$STAGE/docs/exploitation/guide-installation-simple.md" "$KIT_DIR/GUIDE-INSTALLATION-SIMPLE.md"
+cp "$STAGE/docs/exploitation/guide-mise-a-jour-simple.md" "$KIT_DIR/GUIDE-MISE-A-JOUR-SIMPLE.md"
 cp "$STAGE/docs/exploitation/repartir-de-zero.md" "$KIT_DIR/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
+cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$KIT_DIR/"
 DOSSIER=""
+DOSSIER_NOM="le dossier d'exploitation en PDF"
 if [[ "$DOSSIER_PDF" == "1" ]]; then
     # Fabriqué depuis le dépôt (propre, vérifié plus haut) : la source du dossier n'est pas dans l'archive d'installation.
     DOSSIER="$("$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --sortie "$WORK/dossier" | tail -n 1)"
     [[ -f "$DOSSIER" ]] || die "Dossier d'exploitation en PDF non fabriqué (scripts/fabriquer_dossier_pdf.sh)."
     cp "$DOSSIER" "$KIT_DIR/"
+    DOSSIER_NOM="$(basename "$DOSSIER")"
 fi
 bash "$STAGE/deploy/assistant.sh" --modele >"$KIT_DIR/reponses-modele.conf"
 grep -q '^DOMAINE=' "$KIT_DIR/reponses-modele.conf" ||
     die "Modèle du fichier de réponses vide ou incomplet (deploy/assistant.sh --modele)."
+cat >"$KIT_DIR/LISEZMOI.txt" <<EOF
+Rendevo $VERSION : le kit complet
+=================================
+
+Tout est dans ce kit : mise à jour, réinstallation complète, serveur neuf. Sur le serveur, il se copie dans /root
+et se décompresse dans /root/kit-rendevo-$VERSION ; rien n'est rangé ailleurs.
+
+À suivre étape par étape : $DOSSIER_NOM (à imprimer).
+  Partie A : mettre à jour sans rien effacer (cas normal)
+  Partie B : tout effacer et réinstaller
+  Partie C : installer sur un serveur neuf
+
+Sur le serveur, en root (su -), toujours dans cet ordre :
+  1. Comparer l'empreinte du kit, groupe par groupe, avec celle reçue à part (SMS ou téléphone) :
+         sha256sum kit-rendevo-$VERSION.zip | cut -c1-64 | fold -w4 | paste -sd' '
+     Un seul groupe différent : s'arrêter, ne rien installer, appeler l'auteur.
+  2. Décompresser le kit :
+         python3 -m zipfile -e kit-rendevo-$VERSION.zip /root && cd /root/kit-rendevo-$VERSION
+  3. Mettre à jour (partie A) :
+         bash $AUTO_SCRIPT
+     Réinstaller ou installer (parties B et C) :
+         tar xzf $NAME.tar.gz && cd $NAME
+     puis la suite de la partie B ou C.
+
+Contenu du kit :
+  - $NAME.tar.gz : l'application, ses scripts et sa documentation complète (dossier docs/) ;
+  - $SRC_NAME.tar.gz : le code source complet, remis à chaque version (à conserver) ;
+  - SHA256SUMS : les empreintes des deux archives ;
+  - $AUTO_SCRIPT : la mise à jour sans question (partie A) ;
+  - GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-INSTALLATION-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md,
+    PROCEDURE-INSTALLATION.md : les mêmes opérations, en texte ;
+  - reponses-modele.conf : le fichier de réponses pour une installation sans question ;
+  - domaines-email-temporaires.txt : les adresses e-mail jetables à bloquer (facultatif).
+EOF
 make_zip "$KIT_DIR" "$OUTPUT_DIR/$KIT"
 zip_content() { python3 -I -c 'import sys, zipfile; print(", ".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$1"; }
 log_info "Contenu du kit : $(zip_content "$OUTPUT_DIR/$KIT")"
-
-# --- 5 ter. Kit de mise à jour (.zip) et script de mise à jour sans question --------------------------------------
-# Kit décrit par le guide de mise à jour simple. Le script contient l'empreinte de l'archive d'installation et la
-# vérifie tout seul : il reste HORS du kit, pour être transmis par un autre canal (sinon, un kit modifié en chemin
-# pourrait venir avec un script modifié).
-UPDATE_KIT="Rendevo-mise-a-jour-$VERSION.zip"
-step "Kit de mise à jour : $OUTPUT_DIR/$UPDATE_KIT"
-UPDATE_DIR="$WORK/kit-mise-a-jour"
-mkdir -p "$UPDATE_DIR"
-cp "$OUTPUT_DIR/$NAME.tar.gz" "$OUTPUT_DIR/SHA256SUMS" "$UPDATE_DIR/"
-if [[ -f "$OUTPUT_DIR/SHA256SUMS.sig" ]]; then cp "$OUTPUT_DIR/SHA256SUMS.sig" "$UPDATE_DIR/"; fi
-cp "$STAGE/docs/exploitation/guide-mise-a-jour-simple.md" "$UPDATE_DIR/GUIDE-MISE-A-JOUR-SIMPLE.md"
-cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$UPDATE_DIR/"
-if [[ -n "$DOSSIER" ]]; then cp "$DOSSIER" "$UPDATE_DIR/"; fi
-make_zip "$UPDATE_DIR" "$OUTPUT_DIR/$UPDATE_KIT"
-log_info "Contenu du kit de mise à jour : $(zip_content "$OUTPUT_DIR/$UPDATE_KIT")"
-
-AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"
-step "Script de mise à jour sans question : $OUTPUT_DIR/$AUTO_SCRIPT"
-KIT_SHA256="$(sha256sum "$OUTPUT_DIR/$NAME.tar.gz" | cut -c1-64)"
-rm -f -- "$OUTPUT_DIR/$AUTO_SCRIPT"
-# La version ne contient que des chiffres, lettres et « . _ + - » (validate_version) : rien à protéger pour sed.
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$KIT_SHA256/g" "$STAGE/scripts/mise_a_jour_automatique.sh" \
-    >"$WORK/$AUTO_SCRIPT"
-if grep -qE '@(VERSION|EMPREINTE)@' "$WORK/$AUTO_SCRIPT" || ! grep -qxF "EMPREINTE=\"$KIT_SHA256\"" "$WORK/$AUTO_SCRIPT" ||
-    ! grep -qxF "VERSION=\"$VERSION\"" "$WORK/$AUTO_SCRIPT" || ! bash -n "$WORK/$AUTO_SCRIPT"; then
-    die "Script de mise à jour sans question mal formé (scripts/mise_a_jour_automatique.sh)."
-fi
-install -m 0755 "$WORK/$AUTO_SCRIPT" "$OUTPUT_DIR/$AUTO_SCRIPT"
+KIT_SHA256="$(sha256sum "$OUTPUT_DIR/$KIT" | cut -c1-64)"
 
 # --- 6. Dernier contrôle du contenu de l'archive d'installation -----------------------------------------------
 if tar tzf "$OUTPUT_DIR/$NAME.tar.gz" | grep -E '/tests/|/banc-ldap/|\.pyc$|/\.git/|\.env$|\.sqlite3$' >&2; then
@@ -512,9 +538,7 @@ log_info "Pièces juridiques présentes dans les deux archives : LICENSE, THIRD-
 log_info "Archive d'installation : $OUTPUT_DIR/$NAME.tar.gz ($(du -h "$OUTPUT_DIR/$NAME.tar.gz" | cut -f1))"
 log_info "Archive source         : $OUTPUT_DIR/$SRC_NAME.tar.gz ($(du -h "$OUTPUT_DIR/$SRC_NAME.tar.gz" | cut -f1))"
 log_info "Empreintes             : $OUTPUT_DIR/SHA256SUMS"
-log_info "Kit d'installation     : $OUTPUT_DIR/$KIT ($(du -h "$OUTPUT_DIR/$KIT" | cut -f1))"
-log_info "Kit de mise à jour     : $OUTPUT_DIR/$UPDATE_KIT ($(du -h "$OUTPUT_DIR/$UPDATE_KIT" | cut -f1))"
-log_info "Mise à jour sans question : $OUTPUT_DIR/$AUTO_SCRIPT (à transmettre à part du kit)"
+log_info "Kit (tout au même endroit) : $OUTPUT_DIR/$KIT ($(du -h "$OUTPUT_DIR/$KIT" | cut -f1))"
 if [[ -n "$SIGNING_KEY" ]]; then
     log_info "Signature              : $OUTPUT_DIR/SHA256SUMS.sig (clé $SIGNING_FINGERPRINT)"
 else
@@ -522,20 +546,20 @@ else
 fi
 cat "$OUTPUT_DIR/SHA256SUMS"
 
-# Empreinte à transmettre par un autre canal que le kit : en groupes de 4 caractères, plus faciles à lire au téléphone.
+# Empreinte du KIT ENTIER, à transmettre par un autre canal : en groupes de 4 caractères, plus faciles à lire au
+# téléphone. Elle couvre tout ce qu'il contient, script de mise à jour compris.
 FINGERPRINT_GROUPS="$(printf '%s' "$KIT_SHA256" | fold -w 4 | paste -sd ' ')"
 cat >&2 <<EOF
 
 ======================================================================================================================
  À DONNER À L'INSTALLATEUR PAR UN AUTRE CANAL QUE LE KIT (téléphone, SMS, courrier ; jamais dans le même envoi) :
- empreinte SHA-256 de $NAME.tar.gz
+ empreinte SHA-256 du kit $KIT
 
      $FINGERPRINT_GROUPS
 
- Avant d'installer, il compare chaque groupe à ce qu'affiche son serveur (guide d'installation simple). Un kit modifié
- en chemin aurait une autre empreinte ; SHA256SUMS, rangé dans le même kit, ne le montrerait pas.
-
- Pour une MISE À JOUR, le script $AUTO_SCRIPT peut remplacer l'empreinte : il la contient
- et vérifie le kit tout seul, sans question (guide de mise à jour simple). Envoyez-le lui aussi À PART du kit.
+ Sur le serveur, AVANT de décompresser le kit, il compare chaque groupe à ce qu'affiche
+     sha256sum $KIT | cut -c1-64 | fold -w4 | paste -sd' '
+ (dossier d'exploitation, parties A, B et C). Un kit modifié en chemin aurait une autre empreinte : elle couvre tout
+ ce que le kit contient, le script de mise à jour compris. SHA256SUMS, rangé dans le kit, ne le montrerait pas.
 ======================================================================================================================
 EOF

@@ -136,9 +136,9 @@ if [[ -n "$PENDING_TARGET" ]]; then
         log_error "Retour REFUSÉ : rien n'a été modifié et le site continue de fonctionner."
         log_error "La version $TARGET_VERSION a besoin de $(wc -l <<<"$PENDING_TARGET") migration(s) que la base n'a pas encore : ce script ne les applique pas."
         log_error "Pour passer à la version $TARGET_VERSION, relancez sa mise à jour, depuis le dossier de son archive décompressée"
-        log_error "(dossier resco-$TARGET_VERSION, à côté de resco-$TARGET_VERSION.tar.gz ; avec le guide d'installation : /root/resco-$TARGET_VERSION) :"
-        log_error "    cd /root/resco-$TARGET_VERSION && sudo ./deploy/upgrade.sh"
-        log_error "Dossier effacé : reprenez resco-$TARGET_VERSION.tar.gz dans le kit, puis  tar xzf resco-$TARGET_VERSION.tar.gz && cd resco-$TARGET_VERSION"
+        log_error "(dossier resco-$TARGET_VERSION, à côté de resco-$TARGET_VERSION.tar.gz, dans le kit décompressé dans /root) :"
+        log_error "    cd /root/kit-rendevo-$TARGET_VERSION/resco-$TARGET_VERSION && sudo ./deploy/upgrade.sh"
+        log_error "Dossier effacé :  cd /root/kit-rendevo-$TARGET_VERSION && tar xzf resco-$TARGET_VERSION.tar.gz && cd resco-$TARGET_VERSION"
         exit 1
     fi
 fi
@@ -224,8 +224,8 @@ if wait_health 30 2; then
         # ne sait pas les appliquer (il refuserait, voir l'étape 0) ; c'est le travail de upgrade.sh, depuis l'archive
         # de cette version.
         log_info "Pour revenir à la version $CURRENT_VERSION : relancez sa mise à jour depuis le dossier de son archive décompressée"
-        log_info "(dossier resco-$CURRENT_VERSION ; avec le guide d'installation : /root/resco-$CURRENT_VERSION) :"
-        log_info "    cd /root/resco-$CURRENT_VERSION && sudo ./deploy/upgrade.sh"
+        log_info "(dossier resco-$CURRENT_VERSION, dans le kit décompressé dans /root) :"
+        log_info "    cd /root/kit-rendevo-$CURRENT_VERSION/resco-$CURRENT_VERSION && sudo ./deploy/upgrade.sh"
     else
         log_info "Pour revenir à la version $CURRENT_VERSION : sudo $TARGET/deploy/rollback.sh $CURRENT_VERSION"
     fi

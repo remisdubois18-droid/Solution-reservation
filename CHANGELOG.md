@@ -19,9 +19,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > **Cinquième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc4, plus **la
 > désinstallation complète**, pour repartir de zéro sur le même serveur (ou arrêter le service), et **la
 > réinstallation avec les réglages gardés** : l'assistant propose les réponses déjà données, seuls les mots de passe
-> sont à retaper. Le kit d'installation contient le guide pas à pas, et les deux kits **le dossier d'exploitation**
-> au format de la DSI (PDF). **Aucune migration.** Elle n'est pas destinée à la production tant que la recette n'est
-> pas terminée.
+> sont à retaper. **Un seul kit**, `kit-rendevo-0.7.0-rc5.zip`, réunit tout (archives, script de mise à jour, guides,
+> **dossier d'exploitation** au format de la DSI en PDF) ; sur le serveur, tout se range dans `/root`. **Aucune
+> migration.** Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
 
 ### Ajouté
 
@@ -53,19 +53,39 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   recopiées de la même façon.
 - Guides : `docs/exploitation/desinstallation.md` (ce qui est supprimé et gardé, options, après) et
   `docs/exploitation/repartir-de-zero.md` (tout effacer et réinstaller, pas à pas, pour une personne non
-  informaticienne), ajouté au kit d'installation sous le nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
+  informaticienne), ajouté au kit sous le nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
 - Test `scripts/tests/test_desinstaller.sh`, lancé par l'intégration continue (faux serveur dans un dossier de test).
-- **Dossier d'exploitation** au format de la charte documentaire de la DSI, dans les **deux** kits :
+- **Dossier d'exploitation** au format de la charte documentaire de la DSI, dans le kit :
   `DSI_Dossier-Exploitation-Rendevo_v0.1.pdf`. Page de garde (synthèse, historique, principe, mode d'emploi), puis
   des étapes numérotées à suivre dans l'ordre, chacune avec la commande, le résultat attendu et quoi faire en cas de
   problème : mettre à jour sans rien effacer (partie A), tout effacer et réinstaller (B), serveur neuf (C), relais
   Nginx Proxy Manager de la DSI, page à remettre à son administrateur (D), connexion par l'annuaire (E), copie hors du
-  serveur et correctifs de Debian (F), tableau « En cas de problème », données personnelles, contenu des kits et
-  commandes du serveur. Il remplace `PROCEDURE-INSTALLATION.pdf`. Source : `docs/exploitation/dossier-exploitation.md`,
-  mise en PDF par `scripts/fabriquer_dossier_pdf.sh` (en-tête et pied de page de la charte, sommaire numéroté), que
-  `scripts/build_release.sh` appelle : l'option `--procedure-pdf` disparaît, `--sans-dossier-pdf` sert à
-  l'intégration continue (pas de pandoc ni de navigateur). Test `scripts/tests/test_dossier.sh` : versions, sommaire,
-  et chaque message cité existe encore mot pour mot dans les scripts et les écrans.
+  serveur et correctifs de Debian (F), tableau « En cas de problème », données personnelles, contenu du kit et
+  rangement dans `/root`, commandes du serveur. Il remplace `PROCEDURE-INSTALLATION.pdf`. Source :
+  `docs/exploitation/dossier-exploitation.md`, mise en PDF par `scripts/fabriquer_dossier_pdf.sh` (en-tête et pied de
+  page de la charte, sommaire numéroté), que `scripts/build_release.sh` appelle : l'option `--procedure-pdf`
+  disparaît, `--sans-dossier-pdf` sert à l'intégration continue (pas de pandoc ni de navigateur). Test
+  `scripts/tests/test_dossier.sh` : versions, sommaire, contenu du kit, rien à déposer hors de `/root`, et chaque
+  message cité existe encore mot pour mot dans les scripts et les écrans.
+
+### Modifié
+
+- **Un seul kit, tout au même endroit** : `kit-rendevo-<version>.zip` remplace le kit d'installation
+  (`Rendevo-kit-installation-…zip`), le kit de mise à jour (`Rendevo-mise-a-jour-…zip`) et le script de mise à jour
+  remis à part. Il contient un dossier `kit-rendevo-<version>/` : les deux archives, `SHA256SUMS`, le script de mise
+  à jour sans question, le dossier d'exploitation, les guides en texte, `reponses-modele.conf`,
+  `domaines-email-temporaires.txt` et un `LISEZMOI.txt`. Il se copie dans `/root` et se décompresse dans
+  `/root/kit-rendevo-<version>` (`python3 -m zipfile -e … /root`) : rien n'est déposé ailleurs sur le serveur. Le
+  dossier d'exploitation, les guides et la procédure ne passent plus par `/home/gestion`, sauf, dans les guides pour
+  une personne non informaticienne, quand WinSCP se connecte avec `gestion` (Debian refuse par défaut la connexion
+  de root à distance) : le kit est alors rangé dans `/root` dès la première commande.
+- **L'empreinte remise à part est celle du kit entier**, comparée sur le serveur avant de le décompresser : elle
+  couvre aussi le script de mise à jour, qui voyage maintenant dans le kit (`scripts/build_release.sh` l'affiche à la
+  fin). Le script vérifie toujours l'archive avec l'empreinte écrite en lui.
+- `resco-mise-a-jour` et le script de mise à jour sans question ne cherchent plus le kit que dans `/root` (plus dans
+  `/home`). `resco-copie-hors-serveur` propose `--pour root` (fichiers dans `/root/rendevo-a-copier`) ; `--pour
+  <compte>` reste possible. La désinstallation cite un dossier de kit décompressé seul, sans tout son contenu. Après un
+  retour arrière, `deploy/rollback.sh` donne la commande depuis `/root/kit-rendevo-<version>/resco-<version>`.
 
 ### Corrigé
 
@@ -77,9 +97,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - **Aucune migration**, aucune variable, aucun fichier nginx ni unité systemd à reporter. La désinstallation ne se
   lance jamais d'elle-même : rien ne change pour un serveur mis à jour.
 - **Retour arrière vers la 0.7.0-rc4** (`deploy/rollback.sh`) : rien à annuler, rien n'est perdu.
-- **Comment mettre à jour** depuis la 0.7.0-rc4 : `Rendevo-mise-a-jour-automatique-0.7.0-rc5.sh` (guide de mise à
-  jour simple), ou comme avant `resco-mise-a-jour` ou `deploy/upgrade.sh`. Depuis une version plus ancienne, les
-  remarques des versions intermédiaires s'appliquent aussi (migrations `0031` et `0032` de la 0.7.0-rc4, notamment).
+- **Comment mettre à jour** depuis la 0.7.0-rc4 : copier `kit-rendevo-0.7.0-rc5.zip` dans `/root`, comparer son
+  empreinte, le décompresser, puis `bash Rendevo-mise-a-jour-automatique-0.7.0-rc5.sh` dans
+  `/root/kit-rendevo-0.7.0-rc5` (dossier d'exploitation, partie A ; guide de mise à jour simple), ou comme avant
+  `resco-mise-a-jour` ou `deploy/upgrade.sh`. Depuis une version plus ancienne, les remarques des versions
+  intermédiaires s'appliquent aussi (migrations `0031` et `0032` de la 0.7.0-rc4, notamment).
 
 ## [0.7.0-rc4] - 2026-12-09
 
