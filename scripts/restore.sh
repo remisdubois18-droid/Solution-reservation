@@ -277,7 +277,7 @@ if [[ "$MODE" == "nouvelle" ]]; then
          UNION ALL SELECT 'e-mails en file', count(*) FROM core_outboundemail"
     log_info "Restauration réussie dans « $NEW_DB »."
     remind_totp_warning
-    log_info "Une fois le contrôle terminé, supprimez la base d'essai :  sudo resco-restore --nettoyer"
+    log_info "Une fois le contrôle terminé, supprimez la base d'essai :  resco-restore --nettoyer"
     exit 0
 fi
 
@@ -372,6 +372,6 @@ else
     log_error "Consultez : journalctl -u resco.service -n 100. L'ancienne base est toujours disponible : $OLD_DB"
     exit 1
 fi
-log_info "Quand tout est vérifié (sous quelques jours : elle contient des données personnelles), supprimez l'ancienne base « $OLD_DB » :  sudo resco-restore --nettoyer"
+log_info "Quand tout est vérifié (sous quelques jours : elle contient des données personnelles), supprimez l'ancienne base « $OLD_DB » :  resco-restore --nettoyer"
 log_info "N'oubliez pas de noter l'incident et de prévenir le délégué à la protection des données si des données personnelles sont concernées."
 remind_totp_warning

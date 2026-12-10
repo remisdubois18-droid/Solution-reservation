@@ -660,7 +660,7 @@ Un agent change de nom ou d'adresse dans l'annuaire ? Rien à faire : sa connexi
 Il n'y a pas de contrôle automatique. Chaque trimestre, demandez à l'exploitant (DSI) de lancer sur le serveur :
 
 ```
-sudo resco-manage ldap_check --comptes
+resco-manage ldap_check --comptes
 ```
 
 La commande vérifie que l'entrée de chaque compte de l'annuaire existe encore. Pour chaque compte en cause, une ligne
@@ -788,7 +788,7 @@ indisponible pour cette personne. Possible même si la fonction a été désacti
 
 Désactiver son compte Microsoft (DSI) empêche toute nouvelle connexion, mais une session déjà ouverte dure jusqu'à
 8 h : **désactivez aussi le compte dans l'espace agents** (cela ferme ses sessions). Chaque trimestre, l'exploitant
-lance `sudo resco-manage oidc_check --comptes`, qui liste les comptes Microsoft sans connexion depuis 90 jours.
+lance `resco-manage oidc_check --comptes`, qui liste les comptes Microsoft sans connexion depuis 90 jours.
 
 #### Ce que vous voyez dans le journal de sécurité
 
@@ -1123,8 +1123,8 @@ permettent de refaire l'effacement par référence ([sauvegarde-restauration.md]
 L'exploitant peut toujours effacer en ligne de commande, sur le serveur (même traitement, sans reçu dans l'interface) :
 
 ```
-sudo resco-manage erase_personal_data --reference ABCD2345
-sudo resco-manage erase_personal_data --email famille@exemple.fr [--cancel-future]
+resco-manage erase_personal_data --reference ABCD2345
+resco-manage erase_personal_data --email famille@exemple.fr [--cancel-future]
 ```
 
 ### 7.2 Répondre à une demande d'accès (extrait des données)

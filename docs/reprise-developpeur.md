@@ -994,7 +994,8 @@ travail dans les feuilles et scripts servis.
   des professeurs : note `#domaines-non-restreints` des Paramètres et **`resco.W202`** (choix par défaut, gardé). Les
   deux contrôles sont dans `core/checks.py` : `deploy=True`, étiquette `database`, ils ne lisent la base qu'avec
   `check --deploy --database default` (ni `migrate`, ni `runserver`, ni `scripts/check_deploy.sh`) ; l'assistant les
-  lance dans ses vérifications finales (`reglages_ouverture` : ✗ pour W201, remarque « ! » pour W202). La règle des
+  lance dans ses vérifications finales (`reglages_ouverture` : ✗ pour W201 ; W202, choix par défaut, n'y est pas
+  signalé). La règle des
   domaines s'applique à la mise en file (`mail.teacher_address`) **et** à l'envoi
   (`notifications.services.teacher_recipient_reason`), adresses déjà enregistrées comprises, sans en modifier aucune.
 - **Version** : plus sur la page publique « À propos » ; pied de page de l'espace agents (`resco/staff_base.html`, bloc
@@ -1190,6 +1191,26 @@ gardés. Aucune migration.
   identifiant.
 - **Test** : `scripts/tests/test_desinstaller.sh` (faux serveur dans un dossier de test ; faux `systemctl`, `nginx`,
   `certbot`, `getent`, `userdel`, `groupdel` et `psql` par `RESCO_PG_ADMIN_CMD` ; utilisateur système inexistant).
+- **Fin de l'assistant** : `bilan TITRE` affiche `Vérifications réussies : N    Échecs : N`, puis l'adresse du site et
+  celle de la connexion des agents ; plus aucune liste de gestes à faire. `resultat 1` est réservé aux vraies pannes ;
+  un choix fait aux questions (certificat temporaire, essai sur adresse IP, aucun relais d'envoi) passe par
+  `remarque` (ligne `!`, compteur `RESULTATS_REMARQUES`, jamais un échec). `nom_vers_une_autre_machine` signale, sans
+  relais déclaré, un nom de site qui mène à une autre adresse que le serveur (relais de la DSI non déclaré). Derrière
+  un relais (`derriere_frontal`), le bloc de `afficher_infos_relais` (`scripts/lib/frontal.sh`) vient juste avant le
+  bilan. `install.sh --par-assistant` n'affiche plus sa propre liste de fin. Aucun message ne cite `sudo` : tout se
+  fait en root (`require_root` dit `su -`).
+- **Coordonnées du conservatoire** : questions `CONTACT_TELEPHONE` et `CONTACT_EMAIL` (`demander_contact`, reposées
+  tant que les deux sont vides à l'écran), enregistrées par `enregistrer_contact` avec la commande
+  `resco-manage contact [--email E] [--telephone T]` (`administration/management/commands/contact.py` : mêmes règles
+  que la page Réglages, option absente = valeur gardée, option vide = valeur effacée, journal
+  `admin_settings_updated` avec `source="contact"` seulement si une valeur change). La désinstallation les garde
+  (`coordonnees_conservatoire`).
+- **`resco.env`** : modèle sans réglage en commentaire, une ligne active par réglage courant ; dans `resco/settings.py`,
+  `env`, `env_bool` et `env_list` traitent une valeur vide comme absente (valeur par défaut). `ranger_fichier_env
+  MODELE` (`scripts/lib/common.sh`), appelée par `install.sh` sur un fichier existant, le réécrit dans l'ordre du
+  modèle (dernière ligne retenue pour chaque nom, réglages hors modèle à la fin, commentaires retirés) et ne le
+  remplace que si `valeurs_env` relit exactement les mêmes valeurs (codes 0, 2 = déjà en ordre, 1 = rien changé).
+  Tests : `scripts/tests/test_cles_env.sh` (cas 8 à 10), `core.tests.test_ldap_settings.EnvExampleTests`.
 - **Kit** : `scripts/build_release.sh` ajoute `docs/exploitation/repartir-de-zero.md` au kit d'installation, sous le
   nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
 - **Ordre des versions** : 0.7.0-rc4 < 0.7.0-rc5 < 0.7.0 (`scripts/tests/test_versions.sh`).

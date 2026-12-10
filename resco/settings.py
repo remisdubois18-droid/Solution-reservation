@@ -13,19 +13,22 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+# Une ligne présente mais vide dans resco.env (« RESCO_SMTP_PORT= ») vaut la valeur par défaut, comme une ligne
+# absente : le modèle du fichier montre ainsi chaque réglage sans l'imposer (fichier lisible, sans commentaires).
 def env(name, default=None):
-    return os.environ.get(name, default)
+    value = os.environ.get(name, "")
+    return value if value.strip() else default
 
 
 def env_bool(name, default=False):
-    value = os.environ.get(name)
+    value = env(name)
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "oui", "on"}
 
 
 def env_list(name, default=""):
-    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+    return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
 
 # production, recette, dev ou test. Une faute de frappe (« prod ») ferait tourner le service

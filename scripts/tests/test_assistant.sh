@@ -256,6 +256,16 @@ OUT="$(printf '192.168.1.50\nnon\nrdv.ville.fr\n' | bash -c '. "$1/deploy/assist
 [[ "$OUT" == *"ESSAI INTERNE"*"--changer-domaine"*"[rdv.ville.fr|non]" ]] && ok "à l'écran : explication, « non », puis nom de domaine" || fail "à l'écran (non) : $OUT"
 OUT="$(printf '192.168.1.50\noui\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_domaine; printf "[%s|%s]" "${REP[DOMAINE]}" "${REP[ESSAI_INTERNE]}"' _ "$REPO" 2>&1)"
 [[ "$OUT" == *"[192.168.1.50|oui]" ]] && ok "à l'écran : essai interne confirmé" || fail "à l'écran (oui) : $OUT"
+# Coordonnées du conservatoire : au moins une à l'écran ; un téléphone sans chiffre est refusé.
+OUT="$(printf '\n\nappelez-nous\n04 70 00 00 00\n\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_contact; printf "[%s|%s]" "${REP[CONTACT_TELEPHONE]}" "${REP[CONTACT_EMAIL]}"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"Indiquez au moins un téléphone ou un e-mail"*"Réponse invalide : « appelez-nous »"*"[04 70 00 00 00|]" ]] &&
+    ok "coordonnées à l'écran : au moins une, téléphone contrôlé" || fail "coordonnées : $OUT"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; manage_in() { printf "(manage %s)\n" "$*" >&2; }
+    REP[CONTACT_TELEPHONE]="04 70 00 00 00"; REP[CONTACT_EMAIL]=""; enregistrer_contact /x
+    REP[CONTACT_TELEPHONE]=""; enregistrer_contact /x' _ "$REPO" 2>&1)"
+[[ "$(grep -c '(manage' <<<"$OUT")" == 1 && "$OUT" == *"(manage /x contact --telephone 04 70 00 00 00)"* &&
+    "$OUT" == *"Coordonnées du conservatoire enregistrées"* ]] &&
+    ok "coordonnées écrites par « contact » ; une réponse vide ne retire rien" || fail "enregistrer_contact : $OUT"
 printf 'RESCO_SITE_URL=https://192.168.1.50\n' >"$WORK/resco.env"
 OUT="$(printf '\n' | RESCO_ENV_FILE="$WORK/resco.env" bash -c '. "$1/deploy/assistant.sh"; domaine_configure; echo; INTERACTIF=1; REP[DOMAINE]=rdv.ville.fr; demander_domaine; printf "[%s]" "${REP[DOMAINE]}"' _ "$REPO" 2>&1)"
 [[ "$OUT" == "192.168.1.50"* ]] && ok "nom actuel relu dans resco.env (proposé par défaut à la relance)" || fail "domaine_configure : $OUT"
@@ -316,8 +326,9 @@ OUT="$(printf 'rdv.ville.fr\n\n' | PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resc
     RESCO_TLS_DIR="$CD/tls" RESCO_PREFIX="$CD/opt" RESCO_BACKUP_DIR="$CD" RESCO_ASSUME_YES=1 \
     bash -c '. "$1/deploy/assistant.sh"; verifications() { echo "(vérifications)"; }; INTERACTIF=1; changer_domaine_seulement' _ "$REPO" 2>&1)"
 RC=$?
-[[ "$RC" -eq 0 && "$OUT" == *"Nom actuel du site : 192.168.1.50, remplacé par : rdv.ville.fr"* && "$OUT" == *"mettre à l'abri"* ]] &&
-    grep -qx 'RESCO_SITE_URL=https://rdv.ville.fr' "$CD/resco.env" && ok "--changer-domaine : questions, récapitulatif, changement, rappel final" || fail "--changer-domaine : $RC $OUT"
+[[ "$RC" -eq 0 && "$OUT" == *"Nom actuel du site : 192.168.1.50, remplacé par : rdv.ville.fr"* &&
+    "$OUT" == *"Vérifications réussies : "*"Nom du site changé : https://rdv.ville.fr"* && "$OUT" != *"mettre à l'abri"* ]] &&
+    grep -qx 'RESCO_SITE_URL=https://rdv.ville.fr' "$CD/resco.env" && ok "--changer-domaine : questions, récapitulatif, changement, bilan court" || fail "--changer-domaine : $RC $OUT"
 # Ouverture au public avec un vrai certificat : la durée HSTS courte de l'essai interne est retirée (Let's Encrypt
 # obtenu, ou certificat de la DSI), une durée choisie par la DSI est gardée.
 printf '#!/bin/sh\necho "certbot $*" >>"%s/appels-certbot"\nexit 0\n' "$CD" >"$CD/bin/certbot"
@@ -423,7 +434,7 @@ for v in "" "   " $'\t'; do
     yes_no "valide_nom \"$v\"" && fail "nom vide ou fait d'espaces accepté : « $v »" || ok "nom vide ou fait d'espaces (« $v ») : refusé"
 done
 
-echo "== 12. Vérifications finales : administrateur, nom public, copie hors du serveur"
+echo "== 12. Vérifications finales : administrateur, nom public ; un choix fait aux questions n'est pas un échec"
 V="$WORK/verif"
 mkdir -p "$V/bin" "$V/backups" "$V/tls"
 for cmd in systemctl curl timedatectl; do printf '#!/bin/sh\nexit 0\n' >"$V/bin/$cmd"; done
@@ -437,12 +448,44 @@ verif() {  # verif DOMAINE NOMBRE_D_ADMINISTRATEURS
 }
 verif 192.168.1.50 0
 [[ "$OUT" == *"✗ Administrateur créé"* ]] && ok "aucun administrateur : ✗ visible" || fail "administrateur : $OUT"
-[[ "$OUT" == *"✗ Site ouvert au public : NON, essai interne"*"--changer-domaine"* ]] && ok "essai interne sur adresse IP : ✗ qui dit comment l'ouvrir" || fail "nom public : $OUT"
-[[ "$OUT" == *"✗ Sauvegardes et clés copiées hors du serveur (jamais faite"* ]] && ok "copie hors du serveur jamais faite : ✗" || fail "copie : $OUT"
-date -u +%F >"$V/backups/derniere-copie-hors-serveur"
+[[ "$OUT" == *"! Essai interne sur l'adresse IP 192.168.1.50, non ouvert au public"*"--changer-domaine"* && "$OUT" != *"✗ Site ouvert"* ]] &&
+    ok "essai interne sur adresse IP : remarque « ! » qui dit comment l'ouvrir, pas un échec" || fail "nom public : $OUT"
+[[ "$OUT" != *"copiées hors du serveur"* ]] && ok "copie hors du serveur : pas un échec de l'installation (étape du dossier)" ||
+    fail "copie : $OUT"
+[[ "$OUT" == *"! Relais d'envoi des e-mails : aucun (choisi aux questions)"* && "$OUT" != *"✗ Relais d'envoi"* ]] &&
+    ok "aucun relais d'envoi répondu : remarque « ! », pas un échec" || fail "relais d'envoi absent : $OUT"
+certificat() {  # certificat RÉPONSE : le certificat temporaire est en service ; RÉPONSE = ce qui a été choisi aux questions
+    OUT="$(PATH="$V/bin:$PATH" RESCO_BACKUP_DIR="$V/backups" RESCO_TLS_DIR="$V/tls" RESCO_NGINX_DIR="$V" bash -c '. "$1/deploy/assistant.sh"
+        manage_in() { return 0; }; wait_health() { return 0; }; compter_administrateurs() { echo 1; }
+        certificat_temporaire_en_service() { return 0; }
+        set +e; REP[DOMAINE]=rdv.ville.fr; REP[FRONTAL]=""; REP[SMTP_HOTE]=""; REP[CERTIFICAT]="$2"; verifications /x' _ "$REPO" "$1" 2>&1)"
+}
+certificat temporaire
+[[ "$OUT" == *"! Certificat temporaire de 30 jours en place (choisi aux questions)"* && "$OUT" != *"✗ Certificat"* ]] &&
+    ok "certificat temporaire choisi aux questions : remarque, pas un échec" || fail "certificat temporaire choisi : $OUT"
+certificat letsencrypt
+[[ "$OUT" == *"✗ Certificat HTTPS définitif : le certificat TEMPORAIRE de 30 jours est encore en place"* && "$OUT" != *"choisi aux questions) : pour le certificat"* ]] &&
+    ok "certificat définitif demandé mais pas obtenu : ✗ (vraie panne)" || fail "certificat non obtenu : $OUT"
 verif rdv.ville.fr 1
-[[ "$OUT" == *"✓ Administrateur créé (1 compte(s))"* && "$OUT" == *"✓ Site sous son nom de domaine"* && "$OUT" == *"✓ Sauvegardes et clés copiées hors du serveur (dernière le"* ]] &&
-    ok "administrateur, nom de domaine et copie récente : ✓" || fail "vérifications : $OUT"
+[[ "$OUT" == *"✓ Administrateur créé (1 compte(s))"* && "$OUT" == *"✓ Site sous son nom de domaine"* ]] &&
+    ok "administrateur et nom de domaine : ✓" || fail "vérifications : $OUT"
+printf '#!/bin/sh\necho "10.0.0.2        STREAM rdv.ville.fr"\n' >"$V/bin/getent"
+chmod 755 "$V/bin/getent"
+verif rdv.ville.fr 1
+[[ "$OUT" == *"! Le nom rdv.ville.fr mène à l'adresse 10.0.0.2, qui n'est pas ce serveur"*"https, port 443"*"Adresse IP du frontal"* ]] &&
+    ok "nom du site dirigé vers une autre machine sans relais indiqué : remarque (relais en https 443, ou son adresse)" ||
+    fail "nom vers une autre machine : $OUT"
+rm -f "$V/bin/getent"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; REP[DOMAINE]=rdv.ville.fr; REP[FRONTAL]=""
+    RESULTATS_OK=19; RESULTATS_KO=0; RESULTATS_REMARQUES=1; bilan "Installation terminée"
+    RESULTATS_KO=2; RESULTATS_REMARQUES=0; bilan "Installation terminée"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"Vérifications réussies : 19    Échecs : 0    Remarques : 1 (! ci-dessus)"*"Installation terminée : https://rdv.ville.fr"*"Connexion des agents : https://rdv.ville.fr/gestion/connexion"* &&
+    "$OUT" == *"Échecs : 2"*"relancez ./deploy/assistant.sh"* && "$OUT" != *"Informations à donner"* && "$OUT" != *"reste à faire"* ]] &&
+    ok "bilan court : réussies, échecs, adresse du site ; rien à faire à la main" || fail "bilan : $OUT"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; REP[DOMAINE]=rdv.ville.fr; REP[FRONTAL]=10.0.0.2
+    afficher_infos_relais() { echo "(informations pour le relais : $*)"; }; bilan "Installation terminée"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"(informations pour le relais : rdv.ville.fr frontal)"*"resco-infos-relais"*"Installation terminée"* && "$OUT" != *"sudo"* ]] &&
+    ok "derrière le relais : ses informations à la fin, juste avant le bilan (resco-infos-relais, sans sudo)" || fail "bilan relais : $OUT"
 # Comme après --changer-domaine : ni FRONTAL ni SMTP_HOTE parmi les réponses (avant : arrêt sur « unbound variable »).
 cp "$REPO/deploy/nginx/resco.conf" "$V/resco.conf"
 mkdir -p "$V/sites-available"
@@ -457,12 +500,6 @@ OUT="$(PATH="$V/bin:$PATH" RESCO_ENV_FILE="$V/resco.env" RESCO_BACKUP_DIR="$V/ba
 [[ "$OUT" == *"✗ Certificat HTTPS définitif, mais HTTPS n'est retenu"*"RESCO_HSTS_SECONDS=300"* ]] &&
     ok "vrai certificat avec la durée HSTS de l'essai : ✗ qui dit quoi faire" || fail "HSTS courte non signalée : $OUT"
 rm -rf "$V/sites-available" "$V/resco.env"
-date -u -d '-20 days' +%F >"$V/backups/derniere-copie-hors-serveur"
-verif rdv.ville.fr 1
-[[ "$OUT" == *"✗ Sauvegardes et clés copiées hors du serveur (dernière le"* ]] && ok "copie de plus de 8 jours : ✗" || fail "copie ancienne : $OUT"
-echo dsi >"$V/backups/derniere-copie-hors-serveur"
-verif rdv.ville.fr 1
-[[ "$OUT" == *"✓ Sauvegardes et clés copiées hors du serveur (assurée par la DSI"* ]] && ok "copie assurée par la DSI : ✓" || fail "copie DSI : $OUT"
 
 echo "== 12 bis. Vérifications finales : coordonnées du conservatoire et domaines des notifications (lus dans la base)"
 reglages() {  # reglages SORTIE : ce que répond « check --deploy --database default » (core/checks.py)
@@ -473,23 +510,15 @@ reglages() {  # reglages SORTIE : ce que répond « check --deploy --database de
 reglages $'WARNINGS:\n?: (resco.W201) Aucun moyen de contact du conservatoire\n?: (resco.W202) Aucun domaine autorisé\n\nSystem check identified 2 issues (0 silenced).'
 [[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture"*"Réglages, « Établissement et contact »"* && "$OUT" == *"KO=1 OK=0"* ]] &&
     ok "aucun moyen de contact : ✗ qui dit où le renseigner" || fail "contact absent : $OUT"
-[[ "$OUT" == *"! Domaines autorisés pour les notifications des professeurs : aucun, donc aucune restriction"*"DSI"* ]] &&
-    ok "aucun domaine autorisé : remarque « ! » (choix par défaut à confirmer), sans croix de plus" || fail "domaines : $OUT"
+[[ "$OUT" != *"Domaines autorisés"* ]] && ok "domaines des notifications : réglage par défaut, rien à faire à l'installation" ||
+    fail "domaines : $OUT"
 reglages $'?: (resco.W202) Aucun domaine autorisé\nSystem check identified 1 issue (0 silenced).'
-[[ "$OUT" == *"✓ Coordonnées du conservatoire pour les familles renseignées"* && "$OUT" == *"KO=0 OK=1"* && "$OUT" == *"! Domaines"* ]] &&
-    ok "coordonnées renseignées : ✓, la remarque sur les domaines reste" || fail "contact présent : $OUT"
-reglages 'System check identified no issues (0 silenced).'
-[[ "$OUT" == *"✓ Coordonnées du conservatoire"* && "$OUT" != *"! Domaines"* ]] && ok "domaines renseignés : plus de remarque" || fail "tout renseigné : $OUT"
+[[ "$OUT" == *"✓ Coordonnées du conservatoire pour les familles renseignées"* && "$OUT" == *"KO=0 OK=1"* ]] &&
+    ok "coordonnées renseignées : ✓" || fail "contact présent : $OUT"
 reglages 'connection to server failed'
 [[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : contrôle impossible"* && "$OUT" == *"KO=1"* ]] &&
     ok "base injoignable : ✗ « contrôle impossible », jamais un ✓ par défaut" || fail "contrôle impossible : $OUT"
 
-rm -f "$V/backups/derniere-copie-hors-serveur"
-OUT="$(RESCO_BACKUP_DIR="$V/backups" bash -c '. "$1/deploy/assistant.sh"; a_mettre_a_l_abri' _ "$REPO" 2>&1)"
-[[ "$OUT" == *"mettre à l'abri, HORS de ce serveur"*"resco.env"*"resco-copie-hors-serveur --pour"* ]] && ok "rappel final bien en vue tant que la copie n'est pas faite" || fail "rappel : $OUT"
-date -u +%F >"$V/backups/derniere-copie-hors-serveur"
-OUT="$(RESCO_BACKUP_DIR="$V/backups" bash -c '. "$1/deploy/assistant.sh"; a_mettre_a_l_abri' _ "$REPO" 2>&1)"
-[[ -z "$OUT" ]] && ok "copie récente : pas de rappel" || fail "rappel inutile : $OUT"
 
 echo "== 13. Connexion par l'annuaire (LDAP) : réponses, mise en place, vérifications"
 A="$WORK/annuaire"
@@ -659,8 +688,6 @@ verif_annuaire 1 1
 [[ "$OUT" == *"✗ Connexion par l'annuaire (ldap_check, code 1"*"      [ÉCHEC]     Recherche d'essai"* &&
     "$OUT" == *"✗ Contrôle de l'annuaire dans les conditions réelles du service (resco-ldap-check.service, code 1 ; détail : journalctl"* ]] &&
     ok "ldap_check en échec : ✗, avec la raison affichée" || fail "échec ldap_check : $OUT"
-OUT="$(bash -c '. "$1/deploy/assistant.sh"; rappel_annuaire' _ "$REPO" 2>&1)"
-[[ "$OUT" == *"recette"*"LOCAUX"*"systemctl enable --now resco-ldap-check.timer"* ]] && ok "rappel final : recette, administrateurs locaux, minuteur" || fail "rappel : $OUT"
 unset RESCO_HOSTS_FILE RESCO_SYSTEMD_DIR RESCO_NGINX_DIR
 
 echo

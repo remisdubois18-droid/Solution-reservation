@@ -55,6 +55,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `docs/exploitation/repartir-de-zero.md` (tout effacer et réinstaller, pas à pas, pour une personne non
   informaticienne), ajouté au kit sous le nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
 - Test `scripts/tests/test_desinstaller.sh`, lancé par l'intégration continue (faux serveur dans un dossier de test).
+- **Coordonnées du conservatoire demandées par l'assistant** : `Téléphone du conservatoire, affiché aux familles` et
+  `E-mail de contact du conservatoire, affiché aux familles` (au moins l'un des deux ; reposées tant que les deux
+  sont vides). Elles sont enregistrées par la nouvelle commande `resco-manage contact [--email …] [--telephone …]`
+  (mêmes règles que la page Réglages ; sans option, elle affiche les valeurs ; chaque changement est noté au journal,
+  « Origine : commande lancée sur le serveur »). La désinstallation les garde pour la réinstallation.
 - **Dossier d'exploitation** au format de la charte documentaire de la DSI, dans le kit :
   `DSI_Dossier-Exploitation-Rendevo_v0.1.pdf`. Page de garde (synthèse, historique, principe, mode d'emploi), puis
   des étapes numérotées à suivre dans l'ordre, chacune avec la commande, le résultat attendu et quoi faire en cas de
@@ -81,11 +86,28 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   de root à distance) : le kit est alors rangé dans `/root` dès la première commande.
 - **Le kit se vérifie tout seul : plus d'empreinte à recevoir à part** (SMS, téléphone). Une fois le kit
   décompressé, `sha256sum -c SHA256SUMS` répond `OK` pour chaque archive (dossier d'exploitation, étapes A4, B5 et
-  C5 ; guides simples ; `LISEZMOI.txt`), comme pour les autres applications de la DSI. Le script de mise à jour sans
+  C5 ; guides simples ; `LISEZMOI.txt`). Le script de mise à jour sans
   question vérifie toujours l'archive avec l'empreinte écrite en lui, et `resco-mise-a-jour` la vérifie lui aussi
   avec le `SHA256SUMS` du kit, sans question (`Empreinte du kit conforme (fichier SHA256SUMS du kit).`) ; il ne demande
   l'empreinte que pour une archive copiée seule. Cette vérification repère un kit incomplet ou abîmé pendant une
   copie ; la preuve que le kit vient de l'auteur reste la signature (`docs/exploitation/signature.md`).
+- **Fin de l'assistant : un bilan court**, `Vérifications réussies : …    Échecs : …`, puis `Installation terminée :`
+  avec l'adresse du site et celle de la connexion des agents. Plus de liste « ce qui reste à faire » ni de rappel en
+  fin d'installation : on répond aux questions, rien d'autre. Un choix fait aux questions (certificat temporaire,
+  essai interne sur une adresse IP, aucun relais d'envoi des e-mails) est une **remarque** (ligne `!`), plus un
+  échec ; un ✗ signale une vraie panne. La vérification « Sauvegardes et clés copiées hors du serveur » et la remarque
+  sur les domaines autorisés des notifications des professeurs ne sont plus affichées à la fin de l'installation.
+  `deploy/install.sh --par-assistant` n'affiche plus sa propre liste de fin au milieu de l'installation.
+- **Derrière le relais de la DSI**, le bloc `Informations à donner à la personne qui gère le relais` s'affiche à la
+  fin, avec la commande qui le réaffiche (`resco-infos-relais`). Sans relais déclaré, une remarque signale un nom de
+  site qui mène à une autre machine que le serveur (relais non déclaré à l'assistant).
+- **`/etc/resco/resco.env` lisible d'un coup d'œil** : le modèle ne contient plus de réglages en commentaire, chaque
+  réglage courant est une ligne active (`NOM=valeur`, vide = valeur par défaut), regroupés par thème. Relancer
+  l'assistant (ou `deploy/install.sh`) remet un fichier existant dans cet ordre **sans changer aucune valeur** (chaque
+  valeur est relue avant de remplacer le fichier ; au moindre écart, il est gardé tel quel). Dans l'application, une
+  valeur vide vaut désormais la valeur par défaut, comme une ligne absente.
+- **Plus de `sudo`** dans les messages des scripts ni dans les guides : tout se fait en root (`su -`), et `sudo` n'est
+  en général pas installé sur le serveur. `resco-infos-relais` se lance tel quel.
 - `resco-mise-a-jour` et le script de mise à jour sans question ne cherchent plus le kit que dans `/root` (plus dans
   `/home`). `resco-copie-hors-serveur` propose `--pour root` (fichiers dans `/root/rendevo-a-copier`) ; `--pour
   <compte>` reste possible. La désinstallation cite un dossier de kit décompressé seul, sans tout son contenu. Après un
@@ -93,8 +115,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Corrigé
 
-- **L'assistant relancé sur un serveur déjà installé propose les réglages en place**, comme pour les autres
-  applications de la DSI : nom du site, relais de la DSI, réseaux, pare-feu, serveurs de temps, certificat, relais
+- **L'assistant relancé sur un serveur déjà installé propose les réglages en place** : nom du site, relais de la DSI, réseaux, pare-feu, serveurs de temps, certificat, relais
   d'envoi des e-mails (adresse, port, identifiant), expéditeur, administrateur ; Entrée garde chacun. Avant, seul le
   nom du site était proposé et tout était à retaper. Les réglages sont lus par `deploy/desinstaller.sh
   --reglages-seulement FICHIER`, qui ne supprime rien.

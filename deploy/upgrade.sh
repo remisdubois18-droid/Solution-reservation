@@ -203,7 +203,7 @@ rollback_upgrade() {
         log_error "INTERVENTION NÉCESSAIRE : la base contient des migrations de la version $NEW_VERSION qui"
         log_error "ne peuvent pas être annulées. Le site est ARRÊTÉ. Aucune donnée n'a été supprimée."
         log_error "Pour revenir à l'état d'avant la mise à jour, restaurez la sauvegarde préalable :"
-        log_error "    sudo resco-restore --remplacer $BACKUP_FILE"
+        log_error "    resco-restore --remplacer $BACKUP_FILE"
         log_error "Pour garder la nouvelle base et corriger la version $NEW_VERSION, contactez le développeur."
         exit 2
     fi
@@ -287,5 +287,5 @@ log_info "Mise à jour terminée : la version $NEW_VERSION est en service (préc
 # Première version qui lit RESCO_TOTP_KEY (la clé a pu être générée par une tentative précédente, en échec) : rappel,
 # en plus de celui de la sortie du script si la clé vient d'être générée.
 if [[ "$KEY_GENERATED" != "1" && ! -e "$OLD/core/totp_key.py" ]]; then log_warn "$REMINDER"; fi
-log_info "Pour revenir en arrière : sudo $NEW/deploy/rollback.sh"
+log_info "Pour revenir en arrière : $NEW/deploy/rollback.sh"
 log_info "Sauvegarde préalable conservée : $BACKUP_FILE"

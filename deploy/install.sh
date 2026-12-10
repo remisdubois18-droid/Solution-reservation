@@ -17,7 +17,7 @@
 #   4.  crée le rôle et la base PostgreSQL « resco » (connexion par socket Unix : AUCUN mot de
 #       passe, rien n'écoute sur le réseau) ;
 #   5.  crée /etc/resco/resco.env (clés générées : secrète, liens personnels, double authentification) s'il n'existe
-#       pas, et y ajoute une clé manquante ;
+#       pas ; s'il existe, le remet dans l'ordre du modèle sans changer aucune valeur et y ajoute une clé manquante ;
 #   6.  installe l'application dans /opt/resco/releases/<version>/ et active le lien « current », et les raccourcis
 #       resco-manage, resco-backup, resco-restore, resco-verifier-livraison, resco-copie-hors-serveur,
 #       resco-infos-relais et resco-mise-a-jour ;
@@ -38,6 +38,8 @@
 #                        (/etc/resco/signataires-autorises) ; à n'utiliser qu'en connaissance de cause
 #                        (voir docs/exploitation/signature.md). Sans clé de confiance, rien ne change.
 #   --oui                répond « oui » aux questions
+#   --par-assistant      appelé par deploy/assistant.sh : ni bilan ni liste « à faire » à la fin (l'assistant fait
+#                        lui-même ces réglages, puis affiche son propre bilan)
 #   --aide               affiche cette aide
 #
 # Variables facultatives (surtout pour les essais) : RESCO_SKIP_OS_CHECK=1, RESCO_SKIP_APT=1.
@@ -61,6 +63,7 @@ SERVER_NAME="${RESCO_SERVER_NAME:-}"
 FRONTAL=""
 WITH_NGINX=1
 WITH_ADMIN=1
+PAR_ASSISTANT=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --server-name)
@@ -85,6 +88,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --oui)
             RESCO_ASSUME_YES=1
+            shift
+            ;;
+        --par-assistant)
+            PAR_ASSISTANT=1
             shift
             ;;
         -h | --help | --aide)
@@ -176,7 +183,15 @@ if [[ ! -f "$RESCO_ENV_FILE" ]]; then
     done
     log_info "Fichier de configuration créé : $RESCO_ENV_FILE"
 else
-    log_info "Fichier de configuration existant conservé : $RESCO_ENV_FILE"
+    # Fichier d'une installation précédente : remis dans l'ordre du modèle (lignes actives, sans anciens exemples en
+    # commentaire), valeurs strictement inchangées (contrôlé avant de remplacer le fichier).
+    RANGE=0
+    ranger_fichier_env "$SRC_DIR/deploy/env/resco.env.example" || RANGE=$?
+    case "$RANGE" in
+        0) log_info "Fichier de configuration existant remis dans l'ordre du modèle, valeurs inchangées : $RESCO_ENV_FILE" ;;
+        2) log_info "Fichier de configuration existant conservé : $RESCO_ENV_FILE" ;;
+        *) log_warn "Fichier de configuration existant conservé tel quel (sa remise en ordre n'a pas pu être contrôlée ; il fonctionne) : $RESCO_ENV_FILE" ;;
+    esac
 fi
 # La clé secrète signe les sessions, les liens de réinitialisation et les défis anti-robot, et sert à
 # recalculer les liens personnels des familles. Elle n'est générée qu'une fois : la changer déconnecte
@@ -370,15 +385,20 @@ if [[ "$WITH_ADMIN" == "1" ]]; then
             log_info "Mot de passe : $RESCO_PASSWORD_RULE."
             # Mot de passe refusé : la question est reposée (3 essais) ; l'installation, déjà faite, n'échoue pas pour autant.
             creer_administrateur "$RELEASE" "$ADMIN_EMAIL" "$ADMIN_NAME" ||
-                log_warn "Administrateur NON créé : l'espace de gestion reste fermé. À faire : sudo resco-manage createadmin --email $ADMIN_EMAIL --nom \"$ADMIN_NAME\""
+                log_warn "Administrateur NON créé : l'espace de gestion reste fermé. À faire : resco-manage createadmin --email $ADMIN_EMAIL --nom \"$ADMIN_NAME\""
         else
-            log_info "Plus tard :  sudo resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\""
+            log_info "Plus tard :  resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\""
         fi
     else
         log_info "$ADMIN_COUNT administrateur(s) déjà présent(s)."
     fi
 fi
 
+if [[ "$PAR_ASSISTANT" == "1" ]]; then
+    # L'assistant règle lui-même le relais d'envoi, la supervision et le certificat, puis affiche son bilan.
+    log_info "Application Rendevo $VERSION installée."
+    exit 0
+fi
 if [[ -n "$FRONTAL" ]]; then
     TLS_NOTE="  - vérifier avec la DSI les trois conditions du frontal (installation.md, §7) ;"
 else
@@ -401,4 +421,4 @@ EOF
 # place. Simple affichage : l'installation, terminée, n'échoue pas à cause de lui.
 if [[ -n "$FRONTAL" ]]; then MODE_RELAIS=frontal; else MODE_RELAIS=standard; fi
 afficher_infos_relais "$SERVER_NAME" "$MODE_RELAIS" >&2 || true
-printf '   Pour réafficher ces informations à tout moment, sans rien modifier :  sudo resco-infos-relais\n' >&2
+printf '   Pour réafficher ces informations à tout moment, sans rien modifier :  resco-infos-relais\n' >&2

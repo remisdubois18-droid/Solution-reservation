@@ -8,7 +8,7 @@ Usage :
 Rotation de la clé (après une fuite de /etc/resco/resco.env, par exemple ; procédure complète dans
 docs/exploitation/configuration.md) :
   1. « totp_key --generer » ; dans resco.env, l'ancienne valeur de RESCO_TOTP_KEY passe dans RESCO_TOTP_OLD_KEYS
-     et la nouvelle prend sa place ; redémarrage (sudo systemctl restart resco) ;
+     et la nouvelle prend sa place ; redémarrage (systemctl restart resco) ;
   2. « totp_key --rechiffrer » ; « totp_key » doit alors annoncer 0 secret sous une ancienne clé ;
   3. les codes de secours ne peuvent pas être rechiffrés (seule leur empreinte est stockée) : ceux qui ont été
      générés avec l'ancienne clé restent valables tant qu'elle figure dans RESCO_TOTP_OLD_KEYS. Prévenez les

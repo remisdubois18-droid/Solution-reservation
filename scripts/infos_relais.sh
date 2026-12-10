@@ -45,5 +45,5 @@ done
 # Nom et mode lus dans la configuration en place (resco.env, site nginx).
 afficher_infos_relais "" ""
 if [[ "$(id -u)" -ne 0 ]]; then
-    log_info "(Commande lancée sans sudo : le port sur lequel nginx écoute vraiment n'a peut-être pas pu être vérifié.)"
+    log_info "(Commande lancée sans être root : le port sur lequel nginx écoute vraiment n'a peut-être pas pu être vérifié.)"
 fi

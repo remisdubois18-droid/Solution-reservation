@@ -35,7 +35,7 @@
     </div>
     {% comment %}
     Audit ux-agents#9 et rgpd-donnees#11 : la commande et le nom du document de format ne s'affichent plus (l'administrateur
-    ne peut rien en faire). Pour l'exploitant : « sudo resco-manage export_data --format json --output /dossier/protégé »
+    ne peut rien en faire). Pour l'exploitant : « resco-manage export_data --format json --output /dossier/protégé »
     (python manage.py export_data en développement) ; format décrit dans reports/EXPORT.md (clé format_version).
     {% endcomment %}
     <p class="subtle">Le format CSV (fichier ZIP) contient un fichier LISEZMOI.txt qui explique comment ouvrir les fichiers (séparateur, encodage, dates). Une copie automatique de cet export peut aussi être programmée sur le serveur&nbsp;: demandez-la à la DSI.</p>

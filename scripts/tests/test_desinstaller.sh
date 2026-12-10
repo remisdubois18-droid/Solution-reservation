@@ -63,6 +63,7 @@ case "\$sql" in
     *"count(*) FROM core_staffuser"*) echo 3 ;;
     *"FROM core_familyrequest"*) echo 1 ;;
     *"SELECT email, full_name"*) echo "admin@ville.fr|Camille Durand" ;;
+    *"FROM core_sitesettings"*) echo "accueil@conservatoire.fr|04 70 00 00 00" ;;
     "DROP DATABASE"*) rm -f "$NOTES/base" ;;
 esac
 exit 0
@@ -140,6 +141,8 @@ RESCO_HSTS_SECONDS=300
 RESCO_STATIC_ROOT=/opt/resco/releases/$version/static
 RESCO_BACKUP_KEEP_DAILY=20
 RESCO_LICENSEE_NAME=Ville de Montluçon
+RESCO_AUTHOR_NAME=
+RESCO_TRUSTED_PROXIES=127.0.0.1,::1
 RESCO_OIDC_ISSUER=https://login.microsoftonline.com/1234/v2.0
 RESCO_OIDC_CLIENT_ID=client-5678
 RESCO_OIDC_CLIENT_SECRET=valeur-secrete-microsoft
@@ -349,8 +352,13 @@ obtenu="$(valeur ANNUAIRE)|$(valeur ANNUAIRE_ADRESSE)|$(valeur ANNUAIRE_IP)|$(va
     ok "filtre de l'annuaire relu à l'identique" || fail "filtre : $(valeur ANNUAIRE_FILTRE)"
 [[ "$(valeur ADMIN_EMAIL)|$(valeur ADMIN_NOM)" == "admin@ville.fr|Camille Durand" ]] && ok "premier administrateur" ||
     fail "administrateur : $(valeur ADMIN_EMAIL)"
+[[ "$(valeur CONTACT_TELEPHONE)|$(valeur CONTACT_EMAIL)" == "04 70 00 00 00|accueil@conservatoire.fr" ]] &&
+    ok "coordonnées du conservatoire" || fail "coordonnées : $(grep '^CONTACT' "$GARDES")"
 [[ "$(valeur RESCO_BACKUP_KEEP_DAILY)|$(valeur RESCO_LICENSEE_NAME)" == "20|Ville de Montluçon" ]] &&
     ok "réglages ajoutés à la main" || fail "réglages ajoutés : $(grep '^RESCO_' "$GARDES")"
+! grep -qE '^RESCO_(TRUSTED_PROXIES|AUTHOR_NAME)=' "$GARDES" &&
+    ok "lignes du modèle laissées à leur valeur (vide, relais nginx local) : pas des réglages ajoutés" ||
+    fail "lignes du modèle reprises : $(grep -E '^RESCO_(TRUSTED|AUTHOR)' "$GARDES")"
 grep -qx '#   RESCO_OIDC_CLIENT_ID=client-5678' "$GARDES" && ! grep -q '^RESCO_OIDC' "$GARDES" &&
     ok "connexion Microsoft : notée en commentaire seulement (à régler de nouveau avec son secret)" || fail "Microsoft : $(grep OIDC "$GARDES")"
 OUT="$(RESCO_REGLAGES_GARDES="$GARDES" bash -c '. "$1/deploy/assistant.sh"; rappel_connexion_microsoft' _ "$REPO" 2>&1)"
@@ -369,7 +377,8 @@ assistant() {
 assistant 'PREPARATION=1; REP[SMTP_MOT_DE_PASSE]=tape; REP[ANNUAIRE_MOT_DE_PASSE]=tape-a-nouveau-12345678901234567890; REP[ANNUAIRE_GROUPE]=""
     poser_les_questions >/dev/null 2>&1; echo "rc=$?"
     for c in DOMAINE RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP CERTIFICAT CERTIFICAT_FULLCHAIN SMTP_HOTE SMTP_PORT \
-        MAIL_EXPEDITEUR ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_FILTRE ANNUAIRE_SEUIL ADMIN_EMAIL ADMIN_NOM; do
+        MAIL_EXPEDITEUR ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_FILTRE ANNUAIRE_SEUIL ADMIN_EMAIL ADMIN_NOM \
+        CONTACT_TELEPHONE CONTACT_EMAIL; do
         printf "%s=%s\n" "$c" "${REP[$c]}"; done
     for c in "${!GARDES[@]}"; do printf "garde:%s\n" "$c"; done'
 attendu="rc=0
@@ -390,7 +399,9 @@ ANNUAIRE_AUTORITE=$S/root/rendevo-annuaire-ca.pem
 ANNUAIRE_FILTRE=(&(objectCategory=person)(memberOf=CN=Rendevo,OU=Groupes,DC=ville,DC=local))
 ANNUAIRE_SEUIL=5
 ADMIN_EMAIL=admin@ville.fr
-ADMIN_NOM=Camille Durand"
+ADMIN_NOM=Camille Durand
+CONTACT_TELEPHONE=04 70 00 00 00
+CONTACT_EMAIL=accueil@conservatoire.fr"
 [[ "$(grep -v '^garde:' <<<"$OUT")" == "$attendu" ]] && ok "chaque réponse gardée est proposée par défaut" ||
     fail "réponses proposées : $(diff <(echo "$attendu") <(grep -v '^garde:' <<<"$OUT"))"
 grep -qE '^garde:(SMTP_MOT_DE_PASSE|ANNUAIRE_MOT_DE_PASSE)$' <<<"$OUT" && fail "un mot de passe est proposé" ||
@@ -437,12 +448,13 @@ assistant_installe() {
     OUT="$(faux_serveur bash -c '. "$1/deploy/assistant.sh"; set +e; lire_reglages_gardes 2>/dev/null
         proposer_reglages_en_place 2>&1; eval "$2"' _ "$REPO" "$1" 2>&1 </dev/null)"
 }
-assistant_installe 'for c in SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR MAIL_EXPEDITEUR RESEAU_SUPERVISION ADMIN_EMAIL; do
+assistant_installe 'for c in SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR MAIL_EXPEDITEUR RESEAU_SUPERVISION ADMIN_EMAIL CONTACT_EMAIL; do
         printf "%s=%s\n" "$c" "${GARDES[$c]:-}"; done; for c in "${!GARDES[@]}"; do printf "garde:%s\n" "$c"; done
     printf "lus=%s\n" "$GARDES_LUS"'
 [[ "$OUT" == *"Rendevo est déjà installé : ses réglages sont proposés entre crochets"* && "$OUT" == *"SMTP_HOTE=relais.ville.fr"* &&
     "$OUT" == *"SMTP_PORT=587"* && "$OUT" == *"SMTP_UTILISATEUR=rendevo"* && "$OUT" == *"ADMIN_EMAIL=admin@ville.fr"* &&
-    "$OUT" == *"lus=0"* ]] && ok "relance sur un serveur installé : relais, expéditeur, administrateur proposés" ||
+    "$OUT" == *"CONTACT_EMAIL=accueil@conservatoire.fr"* && "$OUT" == *"lus=0"* ]] &&
+    ok "relance sur un serveur installé : relais, expéditeur, administrateur, coordonnées proposés" ||
     fail "relance : $OUT"
 grep -qE '^garde:(ANNUAIRE|SMTP_MOT_DE_PASSE)' <<<"$OUT" && fail "annuaire ou mot de passe repris des réglages en place : $OUT" ||
     ok "relance : ni l'annuaire (déjà proposé par ses questions) ni aucun mot de passe repris"

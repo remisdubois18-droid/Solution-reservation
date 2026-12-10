@@ -199,13 +199,13 @@ class Command(BaseCommand):
             self.stdout.write(f"Mot de passe : {password}   Secret TOTP : {totp_secret}")
             self.stdout.write(
                 "Notez-les maintenant : ils ne seront plus affichés. Après les essais, supprimez ces comptes : "
-                "manage.py seed_demo --retirer-comptes (sur le serveur : sudo resco-manage seed_demo --retirer-comptes)"
+                "manage.py seed_demo --retirer-comptes (sur le serveur : resco-manage seed_demo --retirer-comptes)"
             )
         else:
             self.stdout.write(
                 "Comptes déjà présents : leur mot de passe n'a pas changé. Pour en obtenir un nouveau : "
-                "manage.py seed_demo --retirer-comptes, puis manage.py seed_demo (sur le serveur : sudo resco-manage "
-                "seed_demo --retirer-comptes, puis sudo resco-manage seed_demo)."
+                "manage.py seed_demo --retirer-comptes, puis manage.py seed_demo (sur le serveur : resco-manage "
+                "seed_demo --retirer-comptes, puis resco-manage seed_demo)."
             )
 
     def _refuse_real_data(self):
@@ -265,7 +265,7 @@ class Command(BaseCommand):
         if StaffUser.objects.filter(email__iendswith=DEMO_ACCOUNT_DOMAIN).exists():
             note += (
                 " Supprimez les comptes de démonstration de cette base avec la commande "
-                "« manage.py seed_demo --retirer-comptes » (sur le serveur : sudo resco-manage seed_demo "
+                "« manage.py seed_demo --retirer-comptes » (sur le serveur : resco-manage seed_demo "
                 "--retirer-comptes)."
             )
         return note

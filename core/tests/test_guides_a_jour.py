@@ -298,7 +298,7 @@ class RetourArriereRc2Tests(SimpleTestCase):
             "les **rendez-vous déjà pris** gardent leurs heures",
             "export_data --format csv",
             "« Durée d'un rendez-vous (minutes ; vide = durée habituelle du professeur) »",
-            "cd /root/livraisons/0.7.0-rc2/resco-0.7.0-rc2 && sudo ./deploy/upgrade.sh",
+            "cd /root/livraisons/0.7.0-rc2/resco-0.7.0-rc2 && ./deploy/upgrade.sh",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, part)

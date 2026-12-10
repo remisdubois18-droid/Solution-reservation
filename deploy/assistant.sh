@@ -18,7 +18,7 @@
 #   6. réglages : relais d'envoi des e-mails, connexion par l'annuaire (si choisie), supervision de /sante,
 #      certificat Let's Encrypt (si choisi) ;
 #   7. création du premier administrateur (le mot de passe se tape à l'écran, jamais dans un fichier) ;
-#   8. vérifications automatiques, puis la liste de ce qui reste à faire par des personnes.
+#   8. vérifications automatiques, puis un bilan court : vérifications réussies et échecs, adresse du site.
 #
 # Il peut être relancé sans danger : ce qui existe déjà est gardé (configuration, base, clés, certificat).
 #
@@ -46,6 +46,8 @@ DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$DEPLOY_DIR/../scripts/lib/common.sh"
 # shellcheck source=scripts/lib/nginx.sh
 . "$DEPLOY_DIR/../scripts/lib/nginx.sh"
+# shellcheck source=scripts/lib/frontal.sh
+. "$DEPLOY_DIR/../scripts/lib/frontal.sh"
 
 NGINX_DIR="${RESCO_NGINX_DIR:-/etc/nginx}"
 TLS_DIR="${RESCO_TLS_DIR:-/etc/ssl/resco}"
@@ -66,7 +68,7 @@ REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVI
     MAIL_EXPEDITEUR SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR SMTP_MOT_DE_PASSE EMAIL_TEST
     ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_MOT_DE_PASSE ANNUAIRE_BASE
     ANNUAIRE_GROUPE ANNUAIRE_FILTRE ANNUAIRE_ATTRIBUT ANNUAIRE_SEUIL ANNUAIRE_FENETRE
-    ADMIN_EMAIL ADMIN_NOM)
+    ADMIN_EMAIL ADMIN_NOM CONTACT_TELEPHONE CONTACT_EMAIL)
 # Réponses secrètes : jamais affichées, et le fichier de réponses qui en contient doit être protégé (chmod 600).
 REPONSES_SECRETES=(SMTP_MOT_DE_PASSE ANNUAIRE_MOT_DE_PASSE)
 declare -A REP=()
@@ -79,6 +81,7 @@ GARDES_LUS=0
 INTERACTIF=0
 RESULTATS_OK=0
 RESULTATS_KO=0
+RESULTATS_REMARQUES=0
 
 usage() {
     sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
@@ -168,6 +171,11 @@ ANNUAIRE_FENETRE=
 # Premier administrateur. Son mot de passe sera demandé à l'écran à la fin (jamais écrit dans ce fichier).
 ADMIN_EMAIL=
 ADMIN_NOM=
+
+# Coordonnées du conservatoire, affichées aux familles qui ne peuvent pas réserver en ligne (au moins une des deux).
+# Vide = valeur déjà enregistrée gardée (Administration → Réglages, « Établissement et contact »).
+CONTACT_TELEPHONE=
+CONTACT_EMAIL=
 
 # Facultatif : réglages supplémentaires de /etc/resco/resco.env, une ligne RESCO_…=valeur (configuration.md), sans
 # mot de passe ni clé. Ils y sont recopiés après l'installation, sauf ceux qui y sont déjà.
@@ -409,6 +417,9 @@ v_frontal() { vide_ou reseaux_valides "$1"; }
 v_reseaux() { vide_ou reseaux_valides "$1"; }
 v_ntp() { vide_ou valide_ntp "$1"; }
 v_email_facultatif() { vide_ou valide_email "$1"; }
+# Téléphone du conservatoire : mêmes règles que la page des réglages (au moins un chiffre).
+valide_telephone() { [[ "$1" =~ ^[0-9+().[:space:]-]{6,40}$ && "$1" =~ [0-9] ]]; }
+v_telephone_facultatif() { vide_ou valide_telephone "$1"; }
 v_hote_facultatif() { vide_ou valide_hote "$1"; }
 # Identifiant et mot de passe du relais : tout est permis, sauf ce qui ne pourrait pas être relu à l'identique (valeur_env).
 v_ecrivable() { valeur_env "$1" >/dev/null; }
@@ -651,6 +662,35 @@ poser_les_questions() {
     demander ADMIN_EMAIL "Adresse e-mail du premier administrateur (Entrée = plus tard)" "" v_email_facultatif
     if [[ -n "${REP[ADMIN_EMAIL]}" ]]; then
         demander ADMIN_NOM "Nom complet de l'administrateur (par exemple Camille Durand)" "" valide_nom
+    fi
+    demander_contact
+}
+
+# demander_contact : coordonnées du conservatoire affichées aux familles (Réglages, « Établissement et contact »). À
+# l'écran, au moins une des deux : sans elles, les familles bloquées en ligne ne sauraient pas comment le joindre.
+demander_contact() {
+    while true; do
+        demander CONTACT_TELEPHONE "Téléphone du conservatoire, affiché aux familles (Entrée = aucun)" "" \
+            v_telephone_facultatif
+        demander CONTACT_EMAIL "E-mail de contact du conservatoire, affiché aux familles (Entrée = aucun)" "" \
+            v_email_facultatif
+        if [[ -n "${REP[CONTACT_TELEPHONE]}${REP[CONTACT_EMAIL]}" || "$INTERACTIF" != "1" ]]; then return 0; fi
+        log_warn "Indiquez au moins un téléphone ou un e-mail : les familles qui ne peuvent pas réserver en ligne doivent pouvoir joindre le conservatoire."
+        unset "REP[CONTACT_TELEPHONE]" "REP[CONTACT_EMAIL]"
+    done
+}
+
+# enregistrer_contact VERSION : écrit les coordonnées répondues dans les Paramètres (commande « contact »). Une réponse
+# vide ne retire rien (une valeur saisie dans l'administration est gardée).
+enregistrer_contact() {
+    local options=()
+    if [[ -n "${REP[CONTACT_TELEPHONE]:-}" ]]; then options+=(--telephone "${REP[CONTACT_TELEPHONE]}"); fi
+    if [[ -n "${REP[CONTACT_EMAIL]:-}" ]]; then options+=(--email "${REP[CONTACT_EMAIL]}"); fi
+    [[ ${#options[@]} -gt 0 ]] || return 0
+    if manage_in "$1" contact "${options[@]}" >/dev/null; then
+        log_info "Coordonnées du conservatoire enregistrées (affichées aux familles)."
+    else
+        log_warn "Coordonnées du conservatoire NON enregistrées : à saisir dans Administration → Réglages, « Établissement et contact »."
     fi
 }
 
@@ -1336,6 +1376,12 @@ resultat() {
     fi
 }
 
+# remarque TEXTE : information qui n'est pas une panne (choix fait aux questions) ; ne compte pas comme un échec.
+remarque() {
+    printf '  ! %s\n' "$1" >&2
+    RESULTATS_REMARQUES=$((RESULTATS_REMARQUES + 1))
+}
+
 egal() { [[ "$1" == "$2" ]]; }
 
 # ports_publics : les ports TCP qui écoutent ailleurs que sur 127.0.0.1 / ::1, un par ligne, triés.
@@ -1344,14 +1390,14 @@ ports_publics() {
 }
 
 # reglages_ouverture VERSION : réglages des Paramètres (dans la base) à décider avant l'ouverture aux familles, lus par
-# « check --deploy --database default » (core/checks.py). Sans coordonnées du conservatoire (resco.W201) : ✗, les familles
-# bloquées en ligne ne sauraient pas comment le joindre. Sans domaine autorisé pour les notifications des professeurs
-# (resco.W202) : remarque « ! » qui ne compte pas comme une croix (réglage par défaut, gardé : à confirmer par la DSI).
+# « check --deploy --database default » (core/checks.py). Sans coordonnées du conservatoire (resco.W201, demandées aux
+# questions) : ✗, les familles bloquées en ligne ne sauraient pas comment le joindre. Le domaine autorisé pour les
+# notifications des professeurs (resco.W202) n'est pas affiché ici : réglage par défaut, vu dans l'administration.
 reglages_ouverture() {
     local sortie
     sortie="$(manage_in "$1" check --deploy --database default 2>&1 || true)"
     if ! grep -q 'System check identified' <<<"$sortie"; then
-        resultat 1 "Coordonnées du conservatoire pour les familles : contrôle impossible (sudo resco-manage check --deploy --database default)"
+        resultat 1 "Coordonnées du conservatoire pour les familles : contrôle impossible (resco-manage check --deploy --database default)"
         return 0
     fi
     if grep -q '(resco\.W201)' <<<"$sortie"; then
@@ -1359,9 +1405,17 @@ reglages_ouverture() {
     else
         resultat 0 "Coordonnées du conservatoire pour les familles renseignées (téléphone ou e-mail)"
     fi
-    if grep -q '(resco\.W202)' <<<"$sortie"; then
-        printf '  ! %s\n' "Domaines autorisés pour les notifications des professeurs : aucun, donc aucune restriction (réglage par défaut, à confirmer par la DSI ; sinon indiquer le domaine de la collectivité dans Administration → Données et sécurité, « Informations aux familles »)" >&2
-    fi
+}
+
+# nom_vers_une_autre_machine NOM : sans relais de la DSI indiqué, si le nom du site mène (DNS vu du serveur) à une
+# autre machine, c'est sans doute le relais de la DSI (Nginx Proxy Manager) : remarque, car il doit alors transmettre
+# en https, port 443 (ou bien on indique son adresse à la question du frontal, et il transmet en http, port 80).
+nom_vers_une_autre_machine() {
+    local ip
+    ip="$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+    [[ -n "$ip" && "$ip" != 127.* ]] || return 0
+    if frontal_adresses_ipv4 | grep -qxF -- "$ip"; then return 0; fi
+    remarque "Le nom $1 mène à l'adresse $ip, qui n'est pas ce serveur : si c'est le relais de la DSI (Nginx Proxy Manager), il doit transmettre en https, port 443 ; pour qu'il transmette en http, port 80, relancez l'assistant et tapez l'adresse du relais à la question « Adresse IP du frontal »"
 }
 
 verifications() {
@@ -1416,8 +1470,10 @@ verifications() {
         # Depuis le serveur lui-même, /sante est autorisé : on vérifie seulement qu'il répond.
         egal "$code" 200
         resultat $? "/sante répond (code $code ; fermé à toute autre adresse que le serveur et la supervision)"
-        if certificat_temporaire_en_service "$domaine"; then
-            resultat 1 "Certificat HTTPS définitif (le certificat TEMPORAIRE de 30 jours est en place)"
+        if certificat_temporaire_en_service "$domaine" && [[ "${REP[CERTIFICAT]:-temporaire}" == "temporaire" ]]; then
+            remarque "Certificat temporaire de 30 jours en place (choisi aux questions) : pour le certificat définitif, relancez l'assistant et répondez dsi ou letsencrypt"
+        elif certificat_temporaire_en_service "$domaine"; then
+            resultat 1 "Certificat HTTPS définitif : le certificat TEMPORAIRE de 30 jours est encore en place (le message ci-dessus dit pourquoi ; relancez l'assistant une fois la cause corrigée)"
         elif hsts_court_en_place; then
             resultat 1 "Certificat HTTPS définitif, mais HTTPS n'est retenu par les navigateurs que 5 minutes (retirez la ligne RESCO_HSTS_SECONDS=$HSTS_COURT de $RESCO_ENV_FILE, puis : systemctl restart resco)"
         else
@@ -1425,23 +1481,26 @@ verifications() {
         fi
     fi
     if est_adresse_ip "$domaine"; then
-        resultat 1 "Site ouvert au public : NON, essai interne sur l'adresse IP $domaine (pour l'ouvrir : ./deploy/assistant.sh --changer-domaine)"
+        remarque "Essai interne sur l'adresse IP $domaine, non ouvert au public (choisi aux questions ; pour l'ouvrir : ./deploy/assistant.sh --changer-domaine)"
     else
         resultat 0 "Site sous son nom de domaine ($domaine)"
+        if [[ -z "$frontal" ]]; then nom_vers_une_autre_machine "$domaine"; fi
     fi
     sortie="$(compter_administrateurs "$release" || true)"
     if [[ "$sortie" =~ ^[0-9]+$ && "$sortie" -ge 1 ]]; then
         resultat 0 "Administrateur créé ($sortie compte(s)) : connexion à l'espace de gestion possible"
     else
-        resultat 1 "Administrateur créé : AUCUN, l'espace de gestion reste fermé (relancez l'assistant, ou : sudo resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\")"
+        resultat 1 "Administrateur créé : AUCUN, l'espace de gestion reste fermé (relancez l'assistant, ou : resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\")"
     fi
     compgen -G "$RESCO_BACKUP_DIR/resco-*.dump" >/dev/null
     resultat $? "Première sauvegarde présente dans $RESCO_BACKUP_DIR"
-    sortie="$(copie_hors_serveur_etat)"
-    resultat $? "Sauvegardes et clés copiées hors du serveur ($sortie ; commande : resco-copie-hors-serveur)"
     egal "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" yes
     resultat $? "Heure synchronisée (NTP)"
-    if egal "$relais" ""; then resultat 1 "Relais d'envoi des e-mails renseigné"; else resultat 0 "Relais d'envoi des e-mails renseigné ($relais)"; fi
+    if egal "$relais" ""; then
+        remarque "Relais d'envoi des e-mails : aucun (choisi aux questions) : les e-mails attendent dans la file, rien n'est perdu ; pour le régler, relancez l'assistant et répondez à « Relais d'envoi des e-mails »"
+    else
+        resultat 0 "Relais d'envoi des e-mails renseigné ($relais)"
+    fi
     if [[ -n "$(valeur_reglage RESCO_LDAP_URI)" ]]; then
         verifier_annuaire "$release"
     fi
@@ -1459,7 +1518,7 @@ verifier_annuaire() {
     case "$code" in
         0) resultat 0 "Connexion par l'annuaire : contrôleur, certificat, compte de service et recherche d'essai (ldap_check)" ;;
         2) resultat 0 "Connexion par l'annuaire : contrôleur, certificat, compte de service et recherche d'essai (ldap_check), avec des avertissements à lire :" ;;
-        *) resultat 1 "Connexion par l'annuaire (ldap_check, code $code ; détail : sudo resco-manage ldap_check ; annuaire-ldap.md, §10) :" ;;
+        *) resultat 1 "Connexion par l'annuaire (ldap_check, code $code ; détail : resco-manage ldap_check ; annuaire-ldap.md, §10) :" ;;
     esac
     if [[ "$code" != "0" && -n "$sortie" ]]; then printf '%s\n' "$sortie" | sed 's/^/      /' >&2; fi
     if [[ -f "$SYSTEMD_DIR/resco-ldap-check.service" ]]; then
@@ -1477,47 +1536,29 @@ verifier_annuaire() {
 }
 
 # --- Programme principal ----------------------------------------------------------------
-# a_mettre_a_l_abri : rappel final, bien en vue (dernier texte affiché), des deux gestes qui protègent d'une perte du
-# serveur (constat securite-exploitation#2, audit 0.3.4).
-a_mettre_a_l_abri() {
-    local etat
-    etat="$(copie_hors_serveur_etat)" && return 0
-    cat >&2 <<EOF
-
-==============================================================================================================
- À FAIRE AUJOURD'HUI, PUIS CHAQUE SEMAINE : mettre à l'abri, HORS de ce serveur (copie : $etat)
-   1. les clés ($RESCO_ENV_FILE) : sans elles, une sauvegarde retrouvée ne sert à rien ;
-   2. les sauvegardes ($RESCO_BACKUP_DIR) : une panne du disque les emporterait avec les données.
- Commande, en administrateur :  resco-copie-hors-serveur --pour <votre identifiant sur le serveur>
- (elle prépare deux fichiers chiffrés à copier sur deux clés USB différentes ; guide d'installation simple,
- partie « Mettre Rendevo à l'abri »). Si la DSI copie elle-même ces dossiers : resco-copie-hors-serveur --dsi
-==============================================================================================================
-EOF
+# derriere_frontal : 0 si le site est publié par le relais de la DSI (réponse FRONTAL, ou, pour --changer-domaine qui ne
+# repose pas la question, site nginx en place sans HTTPS).
+derriere_frontal() {
+    [[ -n "${REP[FRONTAL]:-}" ]] && return 0
+    [[ -f "$NGINX_DIR/sites-available/resco" ]] && ! grep -qE '^[[:space:]]*listen[[:space:]]+443' "$NGINX_DIR/sites-available/resco"
 }
 
-# rappel_essai_interne : dit, à la fin, qu'un site installé sur une adresse IP n'est pas ouvert au public.
-rappel_essai_interne() {
-    est_adresse_ip "$1" || return 0
-    cat >&2 <<EOF
-
-ESSAI INTERNE : le site répond sur l'adresse IP $1, depuis le réseau du bâtiment seulement. Les familles ne peuvent
-pas encore réserver depuis chez elles ni ouvrir les liens reçus par e-mail. Pour l'ouvrir au public : obtenir un nom
-de domaine dirigé vers ce serveur (service informatique ou DSI), puis lancer  ./deploy/assistant.sh --changer-domaine
-EOF
-}
-
-# rappel_annuaire : ce qui reste à faire, par des personnes, avant d'ouvrir la connexion par l'annuaire aux agents.
-rappel_annuaire() {
-    cat >&2 <<'EOF'
-
-Connexion par l'annuaire, avant de relier le premier vrai agent (docs/exploitation/annuaire-ldap.md) :
-  - essai de bout en bout avec le compte de test de la DSI (§8, étape 7), puis la recette avec la DSI (§9) ;
-  - garder au moins deux administrateurs en comptes LOCAUX, jamais reliés à l'annuaire, avec la double
-    authentification (§8, étape 10) ;
-  - après la recette, activer le contrôle quotidien :  systemctl enable --now resco-ldap-check.timer
-  - ensuite seulement, l'administrateur ouvre l'accès aux agents, un par un : mode « Annuaire de la collectivité »
-    à la création du compte, ou « Relier à l'annuaire » dans la fiche d'un compte existant.
-EOF
+# bilan TITRE : la fin : vérifications réussies et échecs, puis l'adresse du site. Un échec
+# est une vraie panne (un choix fait aux questions n'est qu'une remarque « ! ») : relancer l'assistant, Entrée garde
+# chaque réponse. Derrière le relais de la DSI, les informations pour la personne qui le gère viennent juste avant.
+bilan() {
+    local remarques=""
+    if derriere_frontal; then
+        afficher_infos_relais "${REP[DOMAINE]}" frontal >&2 || true
+        printf '   Pour réafficher ces informations à tout moment, sans rien modifier :  resco-infos-relais\n' >&2
+    fi
+    if [[ "$RESULTATS_REMARQUES" -gt 0 ]]; then remarques="    Remarques : $RESULTATS_REMARQUES (! ci-dessus)"; fi
+    printf '\n  Vérifications réussies : %s    Échecs : %s%s\n' "$RESULTATS_OK" "$RESULTATS_KO" "$remarques" >&2
+    if [[ "$RESULTATS_KO" -gt 0 ]]; then
+        printf '  Échec (✗ ci-dessus) : relancez ./deploy/assistant.sh et corrigez la réponse en cause (Entrée garde les autres).\n' >&2
+    fi
+    printf '\n  %s : https://%s\n' "$1" "${REP[DOMAINE]}" >&2
+    printf '  Connexion des agents : https://%s/gestion/connexion\n\n' "${REP[DOMAINE]}" >&2
 }
 
 # rappel_connexion_microsoft : la connexion par le compte Microsoft n'est pas réinstallée (son secret n'est jamais
@@ -1576,13 +1617,7 @@ changer_domaine_seulement() {
     set +e
     verifications "$release"
     set -e
-    cat >&2 <<EOF
-
-Nom du site changé : $RESULTATS_OK vérification(s) réussie(s), $RESULTATS_KO à revoir (✗ ci-dessus).
-Site : https://${REP[DOMAINE]}    Connexion des agents : https://${REP[DOMAINE]}/gestion/connexion
-EOF
-    rappel_essai_interne "${REP[DOMAINE]}"
-    a_mettre_a_l_abri
+    bilan "Nom du site changé"
 }
 
 main() {
@@ -1710,7 +1745,7 @@ main() {
     # =========================================================================
     step "5/8 Installation de l'application"
     # =========================================================================
-    local -a options=(--server-name "${REP[DOMAINE]}" --sans-admin)
+    local -a options=(--server-name "${REP[DOMAINE]}" --sans-admin --par-assistant)
     if [[ -n "${REP[FRONTAL]}" ]]; then options+=(--frontal "${REP[FRONTAL]}"); fi
     if [[ "$INTERACTIF" != "1" || "${RESCO_ASSUME_YES:-0}" == "1" ]]; then options+=(--oui); fi
     "$DEPLOY_DIR/install.sh" "${options[@]}" </dev/null ||
@@ -1760,6 +1795,7 @@ main() {
     load_env_file "$RESCO_ENV_FILE"
     systemctl restart resco.service
     wait_health 30 2 || die "L'application ne répond plus après les réglages : journalctl -u resco -n 100 --no-pager"
+    enregistrer_contact "$release"
 
     if [[ -n "${REP[RESEAU_SUPERVISION]}" && -f "$NGINX_DIR/snippets/resco-locations.inc" ]]; then
         autoriser_supervision "${REP[RESEAU_SUPERVISION]}"
@@ -1788,9 +1824,9 @@ main() {
     elif [[ -n "${REP[ADMIN_EMAIL]:-}" && -t 0 ]]; then
         log_info "Choisissez le mot de passe de ${REP[ADMIN_EMAIL]} : $RESCO_PASSWORD_RULE."
         creer_administrateur "$release" "${REP[ADMIN_EMAIL]}" "${REP[ADMIN_NOM]}" ||
-            log_warn "Administrateur NON créé : l'espace de gestion reste fermé. Relancez l'assistant (rien n'est perdu), ou tapez : sudo resco-manage createadmin --email ${REP[ADMIN_EMAIL]} --nom \"${REP[ADMIN_NOM]}\""
+            log_warn "Administrateur NON créé : l'espace de gestion reste fermé. Relancez l'assistant (rien n'est perdu), ou tapez : resco-manage createadmin --email ${REP[ADMIN_EMAIL]} --nom \"${REP[ADMIN_NOM]}\""
     else
-        log_info "À faire depuis un terminal : sudo resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\""
+        log_info "À faire depuis un terminal : resco-manage createadmin --email prenom.nom@exemple.fr --nom \"Prénom Nom\""
     fi
 
     # =========================================================================
@@ -1800,34 +1836,15 @@ main() {
     verifications "$release"
     set -e
 
-    cat >&2 <<EOF
-
-Installation terminée : $RESULTATS_OK vérification(s) réussie(s), $RESULTATS_KO à revoir (✗ ci-dessus).
-Site : https://${REP[DOMAINE]}    Connexion des agents : https://${REP[DOMAINE]}/gestion/connexion
-
-Ce qui reste à faire par des personnes (docs/exploitation/installation-pas-a-pas.md, « Après l'installation ») :
-  - faire poser SPF, DKIM et DMARC pour le domaine d'envoi (installation.md, §4) ;
-  - remplacer le certificat s'il est encore temporaire ;
-  - l'administrateur se connecte dans les 7 jours, active la double authentification et suit le guide de
-    l'administrateur ; avant l'ouverture, il renseigne le téléphone ou l'e-mail de contact du conservatoire
-    (Réglages, « Établissement et contact ») ;
-  - la DSI confirme les domaines autorisés pour les notifications des professeurs (vide : aucune restriction) ;
-  - faire un essai complet depuis un téléphone (réserver, ouvrir le lien reçu, annuler) ;
-  - mettre les clés et les sauvegardes à l'abri, hors du serveur (ci-dessous).
-EOF
-    if [[ -n "$(valeur_reglage RESCO_LDAP_URI)" ]]; then
-        rappel_annuaire
-    fi
     if [[ -n "$fichier_reponses" ]] && contient_un_secret; then
         log_warn "Supprimez maintenant le fichier de réponses, qui contient un mot de passe : shred -u $fichier_reponses"
     fi
-    rappel_essai_interne "${REP[DOMAINE]}"
-    a_mettre_a_l_abri
     if [[ "$GARDES_LUS" == "1" ]]; then
         rappel_connexion_microsoft
         rm -f -- "$RESCO_REGLAGES_GARDES" "$RESCO_ANNUAIRE_GARDEE"
         log_info "Réglages gardés à la désinstallation repris : $RESCO_REGLAGES_GARDES supprimé."
     fi
+    bilan "Installation terminée"
 }
 
 # Le fichier peut être « sourcé » par les tests (scripts/tests/test_assistant.sh) sans rien lancer.

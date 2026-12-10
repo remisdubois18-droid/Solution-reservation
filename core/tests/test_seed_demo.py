@@ -134,7 +134,7 @@ class RecetteTests(TestCase):
         self.assertTrue(StaffUser.objects.get(email="admin@demo.invalid").check_password(password))
         self.assertIn("--retirer-comptes", output)
         # En recette, la commande se lance sur le serveur par resco-manage (qui exige root) : forme donnée aussi.
-        self.assertIn("sur le serveur : sudo resco-manage seed_demo --retirer-comptes", output)
+        self.assertIn("sur le serveur : resco-manage seed_demo --retirer-comptes", output)
 
     def test_deux_lancements_ne_donnent_pas_les_memes_valeurs(self):
         first = run()
@@ -147,7 +147,7 @@ class RecetteTests(TestCase):
         password = output.split("Mot de passe : ")[1].split()[0]
         again = run()
         self.assertIn("leur mot de passe n'a pas changé", again)
-        self.assertIn("sudo resco-manage seed_demo --retirer-comptes, puis sudo resco-manage seed_demo", again)
+        self.assertIn("resco-manage seed_demo --retirer-comptes, puis resco-manage seed_demo", again)
         self.assertNotIn("Mot de passe : ", again)
         self.assertTrue(StaffUser.objects.get(email="admin@demo.invalid").check_password(password))
 

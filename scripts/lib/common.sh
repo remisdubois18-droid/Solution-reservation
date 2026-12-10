@@ -53,7 +53,7 @@ step() { printf '\n%s== %s\n' "$(_prefix 6)" "$*" >&2; }
 
 # --- Contrôles de base ----------------------------------------------------------
 require_root() {
-    [[ "$(id -u)" -eq 0 ]] || die "Ce script doit être lancé en tant que root (par exemple : sudo $0)."
+    [[ "$(id -u)" -eq 0 ]] || die "Ce script doit être lancé en root : su - (mot de passe root), puis relancez-le."
 }
 
 require_command() {
@@ -152,6 +152,77 @@ set_env_value() {
     chown root:"$RESCO_USER" "$tmp"
     chmod 0640 "$tmp"
     mv -f -- "$tmp" "$RESCO_ENV_FILE"
+}
+
+# valeurs_env FICHIER CLE… : une ligne « CLE=valeur » par clé, valeur telle que la voient systemd et l'application
+# (load_env_file, dans un sous-shell : rien ne change dans l'environnement du script). Absente et vide se valent.
+valeurs_env() {
+    local file="$1" key
+    shift
+    (
+        set +e
+        for key in "$@"; do unset "$key" 2>/dev/null; done
+        load_env_file "$file" >/dev/null 2>&1
+        for key in "$@"; do printf '%s=%s\n' "$key" "${!key:-}"; done
+    )
+}
+
+# ranger_fichier_env MODELE : remet $RESCO_ENV_FILE dans l'ordre et la présentation du modèle (deploy/env/resco.env.example),
+# comme après une installation neuve, SANS CHANGER AUCUNE VALEUR. Chaque ligne « NOM=… » du modèle reçoit la valeur en
+# place (la dernière ligne NOM du fichier, celle que retiennent systemd et l'application), ou garde celle du modèle si le
+# fichier n'en avait pas (le modèle n'écrit que des valeurs par défaut, ou rien) ; les réglages absents du modèle suivent,
+# à la fin, tels quels ; les commentaires de l'ancien fichier (anciens exemples) sont retirés. Avant de remplacer le
+# fichier, chaque réglage de l'ancien fichier est relu dans le nouveau : s'il ne vaut pas exactement ce qu'il valait,
+# rien n'est changé.
+# Code de retour : 0 fichier remis en ordre ; 2 déjà en ordre ; 1 rien n'a été changé (contrôle ou écriture en échec).
+ranger_fichier_env() {
+    local modele="$1" tmp keys
+    [[ -r "$modele" && -r "$RESCO_ENV_FILE" ]] || return 1
+    tmp="$(mktemp "$(dirname "$RESCO_ENV_FILE")/.resco.env.XXXXXX")" || return 1
+    # Analyse identique à load_env_file : espaces en tête retirés, lignes « # » et « ; » ignorées, nom valide, espaces
+    # avant le « = » retirés ; la valeur est recopiée telle qu'écrite (guillemets compris).
+    if ! awk '
+        function cle(ligne,   k) {
+            sub(/^[ \t]+/, "", ligne)
+            if (ligne == "" || ligne ~ /^[#;]/ || index(ligne, "=") == 0) return ""
+            k = substr(ligne, 1, index(ligne, "=") - 1)
+            sub(/[ \t]+$/, "", k)
+            return (k ~ /^[A-Za-z_][A-Za-z0-9_]*$/) ? k : ""
+        }
+        FNR == NR {
+            k = cle($0)
+            if (k != "") {
+                ligne = $0
+                sub(/^[ \t]+/, "", ligne)
+                if (!(k in valeur)) ordre[++n] = k
+                valeur[k] = substr(ligne, index(ligne, "=") + 1)
+            }
+            next
+        }
+        {
+            k = cle($0)
+            if (k == "") { print; next }
+            if (k in valeur) print k "=" valeur[k]; else print
+            vu[k] = 1
+        }
+        END {
+            for (i = 1; i <= n; i++) if (!(ordre[i] in vu)) print ordre[i] "=" valeur[ordre[i]]
+        }' "$RESCO_ENV_FILE" "$modele" >"$tmp"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    if cmp -s "$tmp" "$RESCO_ENV_FILE"; then
+        rm -f -- "$tmp"
+        return 2
+    fi
+    keys="$(sed -nE 's/^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=.*/\1/p' "$RESCO_ENV_FILE" | sort -u)"
+    # shellcheck disable=SC2086 # une clé par mot, voulu
+    if [[ "$(valeurs_env "$RESCO_ENV_FILE" $keys)" != "$(valeurs_env "$tmp" $keys)" ]] ||
+        ! chown root:"$RESCO_USER" "$tmp" || ! chmod 0640 "$tmp" || ! mv -f -- "$tmp" "$RESCO_ENV_FILE"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    return 0
 }
 
 # Prépare les variables PG* de libpq à partir des réglages de l'application, pour que pg_dump,

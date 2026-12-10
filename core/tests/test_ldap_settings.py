@@ -248,13 +248,32 @@ class EnvExampleTests(SimpleTestCase):
     def ldap_lines(self):
         return [line for line in self.lines if re.match(r"^#?RESCO_LDAP_[A-Z_]+=", line)]
 
-    def test_les_neuf_variables_sont_presentes_et_commentees(self):
+    def test_les_neuf_variables_sont_presentes_et_vides(self):
+        """Chaque réglage est montré (ligne active, comme dans le fichier d'un serveur) mais vide : fonction désactivée."""
         lines = self.ldap_lines()
-        names = [line.lstrip("#").split("=", 1)[0] for line in lines]
+        names = [line.split("=", 1)[0] for line in lines]
         self.assertEqual(sorted(names), sorted(LDAP_SETTINGS))
         for line in lines:
             with self.subTest(ligne=line):
-                self.assertTrue(line.startswith("#"), "la fonction doit rester désactivée dans le modèle")
+                self.assertTrue(line.endswith("="), "la fonction doit rester désactivée dans le modèle")
+
+    def test_aucune_ligne_de_reglage_en_commentaire(self):
+        """Fichier lisible d'un coup d'œil : les réglages sont des lignes actives, pas des exemples en commentaire."""
+        commented = [line for line in self.lines if re.match(r"^#\s*RESCO_[A-Z0-9_]+=", line)]
+        self.assertEqual(commented, [])
+
+    def test_ligne_vide_vaut_la_valeur_par_defaut(self):
+        """Une ligne « NOM= » du modèle ne change rien : l'application prend la valeur par défaut, comme sans la ligne."""
+        environ = {line.split("=", 1)[0]: "" for line in self.lines if re.match(r"^RESCO_[A-Z0-9_]+=$", line)}
+        self.assertIn("RESCO_SMTP_HOST", environ)
+        environ.update(RESCO_ENV="test", RESCO_SMTP_PORT="", RESCO_TRUSTED_PROXIES="", RESCO_SSL_REDIRECT="")
+        with reloaded_settings(**environ) as module:
+            self.assertEqual(module.EMAIL_HOST, "localhost")
+            self.assertEqual(module.EMAIL_PORT, 587)
+            self.assertTrue(module.EMAIL_USE_TLS)
+            self.assertEqual(module.RESCO_TRUSTED_PROXIES, ["127.0.0.1", "::1"])
+            self.assertEqual(module.RESCO_LDAP_URI, "")
+            self.assertEqual(module.RESCO_OIDC_ISSUER, "")
 
     def test_pas_de_commentaire_en_fin_de_ligne(self):
         for line in self.lines:
@@ -264,7 +283,7 @@ class EnvExampleTests(SimpleTestCase):
                     self.assertNotIn("#", stripped.split("=", 1)[1])
 
     def test_aucun_secret_et_consigne_des_32_caracteres(self):
-        self.assertIn("#RESCO_LDAP_BIND_PASSWORD=", self.lines)
+        self.assertIn("RESCO_LDAP_BIND_PASSWORD=", self.lines)
         text = "\n".join(self.lines)
         self.assertIn("32 caractères", text)
         # La commande conseillée donne bien 32 caractères permis (lettres, chiffres, « - » et « _ »).

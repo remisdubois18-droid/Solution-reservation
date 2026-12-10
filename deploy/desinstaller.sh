@@ -145,11 +145,16 @@ premier_administrateur() {
     sql "$1" "SELECT email, full_name FROM core_staffuser WHERE is_active AND role = 'admin' AND auth_source = 'local' ORDER BY created_at, id LIMIT 1"
 }
 
+# coordonnees_conservatoire BASE : « e-mail|téléphone » de contact du conservatoire (Paramètres), ou rien.
+coordonnees_conservatoire() {
+    sql "$1" "SELECT contact_email, contact_phone FROM core_sitesettings WHERE id = 1"
+}
+
 # ecrire_reglages_gardes FICHIER BASE_LOCALE(0/1) : les réponses de l'assistant, sans aucun secret, d'après ce qui est
 # installé ; le certificat de l'autorité de l'annuaire est copié à côté. Format : celui du fichier de réponses de
 # l'assistant (deploy/assistant.sh --modele), plus les réglages supplémentaires RESCO_…=valeur.
 ecrire_reglages_gardes() {
-    local fichier="$1" base="$2" site site_nginx frontal admin cle autorite nom ip
+    local fichier="$1" base="$2" site site_nginx frontal admin contact cle autorite nom ip
     site="$(nom_du_site)"
     site_nginx="$(frontal_site_nginx || true)"
     frontal=""
@@ -220,11 +225,18 @@ EOF
         if [[ "$admin" == *"|"* ]]; then
             printf 'ADMIN_EMAIL=%s\nADMIN_NOM=%s\n' "${admin%%|*}" "${admin#*|}"
         fi
+        contact=""
+        if [[ "$base" == "1" ]]; then contact="$(coordonnees_conservatoire "$(reglage RESCO_DB_NAME | grep . || echo resco)")"; fi
+        if [[ "$contact" == *"|"* ]]; then
+            printf 'CONTACT_TELEPHONE=%s\nCONTACT_EMAIL=%s\n' "${contact#*|}" "${contact%%|*}"
+        fi
         # Réglages ajoutés à la main dans resco.env (nom de la collectivité, durées des sauvegardes…), sans secret.
         printf '\n# Réglages supplémentaires, recopiés tels quels dans /etc/resco/resco.env après la réinstallation :\n'
         for cle in $(grep -oE '^[[:space:]]*RESCO_[A-Z0-9_]+[[:space:]]*=' "$RESCO_ENV_FILE" 2>/dev/null |
             tr -d ' =' | awk '!vu[$0]++'); do
-            if reglage_a_reprendre "$cle" && [[ -n "$(reglage "$cle")" ]]; then
+            # La valeur que donne déjà le modèle du fichier (relais nginx local) n'est pas un réglage ajouté.
+            if reglage_a_reprendre "$cle" && [[ -n "$(reglage "$cle")" ]] &&
+                ! [[ "$cle" == RESCO_TRUSTED_PROXIES && "$(reglage "$cle")" == "127.0.0.1,::1" ]]; then
                 printf '%s=%s\n' "$cle" "$(reglage "$cle")"
             fi
         done

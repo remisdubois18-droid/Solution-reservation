@@ -748,8 +748,9 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
         elif key == "source" and value == "import":
             # Domaines bloqués par l'import d'un fichier (liste de blocage).
             lines.append(f"Origine{NBSP}: import d'un fichier")
-        elif key == "source" and value == "createadmin":
-            # Premier administrateur créé en ligne de commande sur le serveur.
+        elif key == "source" and value in ("createadmin", "contact"):
+            # Premier administrateur créé, ou coordonnées du conservatoire enregistrées, en ligne de commande sur le
+            # serveur (assistant d'installation).
             lines.append(f"Origine{NBSP}: commande lancée sur le serveur")
         elif key == "source":
             # Autre origine : ce n'est pas un mode de connexion, la valeur est affichée telle quelle.

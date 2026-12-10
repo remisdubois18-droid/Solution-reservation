@@ -330,7 +330,7 @@ def mail_retry_all(request):
         request,
         f"{RETRY_ALL} ({count})\u00a0?",
         # Audit ux-agents#9 : plus de commande du serveur à l'écran (l'administrateur ne peut pas la lancer). Pour la
-        # DSI, l'essai se fait avec « sudo resco-manage sendtestemail <adresse> ».
+        # DSI, l'essai se fait avec « resco-manage sendtestemail <adresse> ».
         "Ils partiront dans la minute qui suit, si l'envoi des e-mails fonctionne. Si des e-mails sont en échec "
         "depuis plusieurs heures, demandez d'abord à la DSI de vérifier que l'envoi fonctionne de nouveau.",
         RETRY_ALL,

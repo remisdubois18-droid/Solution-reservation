@@ -6,7 +6,7 @@ Usage :
     python manage.py ldap_check --email test@ville.fr --mot-de-passe   # + essai d'un vrai mot de passe (compte de test)
     python manage.py ldap_check --comptes                              # + revue des départs (chaque trimestre)
     python manage.py ldap_check --silencieux                           # n'affiche que les anomalies (minuteur)
-En production : sudo resco-manage ldap_check
+En production : resco-manage ldap_check
 
 Référence : docs/cadrage/05-connexion-annuaire.md, section 14.
 

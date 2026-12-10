@@ -137,7 +137,7 @@ if [[ -n "$PENDING_TARGET" ]]; then
         log_error "La version $TARGET_VERSION a besoin de $(wc -l <<<"$PENDING_TARGET") migration(s) que la base n'a pas encore : ce script ne les applique pas."
         log_error "Pour passer à la version $TARGET_VERSION, relancez sa mise à jour, depuis le dossier de son archive décompressée"
         log_error "(dossier resco-$TARGET_VERSION, à côté de resco-$TARGET_VERSION.tar.gz, dans le kit décompressé dans /root) :"
-        log_error "    cd /root/kit-rendevo-$TARGET_VERSION/resco-$TARGET_VERSION && sudo ./deploy/upgrade.sh"
+        log_error "    cd /root/kit-rendevo-$TARGET_VERSION/resco-$TARGET_VERSION && ./deploy/upgrade.sh"
         log_error "Dossier effacé :  cd /root/kit-rendevo-$TARGET_VERSION && tar xzf resco-$TARGET_VERSION.tar.gz && cd resco-$TARGET_VERSION"
         exit 1
     fi
@@ -168,7 +168,7 @@ if [[ "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ]]; then
     if ! check_reversible "$CURRENT" "$LEAVES_TARGET"; then
         log_error "Retour en arrière REFUSÉ : rien n'a été modifié et le site continue de fonctionner."
         log_error "Choisissez : garder la version $CURRENT_VERSION et demander un correctif au développeur ;"
-        log_error "ou restaurer une sauvegarde d'avant la mise à jour :  sudo resco-restore --remplacer <fichier> ;"
+        log_error "ou restaurer une sauvegarde d'avant la mise à jour :  resco-restore --remplacer <fichier> ;"
         log_error "ou forcer avec --ignorer-migrations (l'ancien code tournera sur une base plus récente : risqué)."
         exit 2
     fi
@@ -200,8 +200,8 @@ if [[ "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ]]; then
     if ! reverse_migrations "$CURRENT" "$LEAVES_TARGET"; then
         log_error "L'annulation des migrations a échoué en cours de route (le lien « current » est inchangé)."
         log_error "Le site est arrêté. Vérifiez l'état avec : resco-manage showmigrations. Pour remettre la version $CURRENT_VERSION en service :"
-        log_error "    sudo systemctl start resco.service resco-scheduler.timer resco-purge.timer resco-backup.timer"
-        log_error "ou restaurer une sauvegarde d'avant la mise à jour :  sudo resco-restore --remplacer <fichier>"
+        log_error "    systemctl start resco.service resco-scheduler.timer resco-purge.timer resco-backup.timer"
+        log_error "ou restaurer une sauvegarde d'avant la mise à jour :  resco-restore --remplacer <fichier>"
         log_error "(sauvegarde faite à l'instant : $BACKUP_FILE)"
         exit 2
     fi
@@ -225,9 +225,9 @@ if wait_health 30 2; then
         # de cette version.
         log_info "Pour revenir à la version $CURRENT_VERSION : relancez sa mise à jour depuis le dossier de son archive décompressée"
         log_info "(dossier resco-$CURRENT_VERSION, dans le kit décompressé dans /root) :"
-        log_info "    cd /root/kit-rendevo-$CURRENT_VERSION/resco-$CURRENT_VERSION && sudo ./deploy/upgrade.sh"
+        log_info "    cd /root/kit-rendevo-$CURRENT_VERSION/resco-$CURRENT_VERSION && ./deploy/upgrade.sh"
     else
-        log_info "Pour revenir à la version $CURRENT_VERSION : sudo $TARGET/deploy/rollback.sh $CURRENT_VERSION"
+        log_info "Pour revenir à la version $CURRENT_VERSION : $TARGET/deploy/rollback.sh $CURRENT_VERSION"
     fi
 else
     log_error "La version $TARGET_VERSION ne répond pas à /sante. Consultez : journalctl -u resco.service -n 100"
