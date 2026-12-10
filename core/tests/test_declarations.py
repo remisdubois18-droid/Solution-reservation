@@ -68,9 +68,11 @@ class DeclarationAccessibiliteTests(TestCase):
         self.assertContains(response, 'href="https://www.montlucon.fr/accessibilite/plan-2027"')
         self.assertIn("Accessibilité : partiellement conforme", text)
 
-    def test_schema_sans_adresse_sur_demande(self):
+    def test_schema_sans_adresse_pas_encore_publie(self):
+        """Sans adresse, la page dit que rien n'est encore publié : elle ne promet aucun document qui n'existe pas."""
         text = text_of(self.client.get(reverse("accessibility")))
-        self.assertIn("vous sont envoyés sur simple demande au conservatoire", text)
+        self.assertIn("La collectivité n'a pas encore publié de schéma pluriannuel de mise en accessibilité", text)
+        self.assertNotIn("sur simple demande", text)
 
 
 class ConfidentialiteTests(TestCase):

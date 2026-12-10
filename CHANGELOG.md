@@ -106,6 +106,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   l'assistant (ou `deploy/install.sh`) remet un fichier existant dans cet ordre **sans changer aucune valeur** (chaque
   valeur est relue avant de remplacer le fichier ; au moindre écart, il est gardé tel quel). Dans l'application, une
   valeur vide vaut désormais la valeur par défaut, comme une ligne absente.
+- **Page « Accessibilité »** : sans adresse de schéma pluriannuel ni de plan d'action renseignée, elle dit que la
+  collectivité ne les a pas encore publiés (elle annonçait un envoi « sur simple demande » d'un document qui peut ne
+  pas exister). L'exemple d'adresse de l'administration devient `https://www.ville.fr/accessibilite`.
 - **Plus de `sudo`** dans les messages des scripts ni dans les guides : tout se fait en root (`su -`), et `sudo` n'est
   en général pas installé sur le serveur. `resco-infos-relais` se lance tel quel.
 - `resco-mise-a-jour` et le script de mise à jour sans question ne cherchent plus le kit que dans `/root` (plus dans

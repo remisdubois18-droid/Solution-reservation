@@ -213,7 +213,7 @@ class PagesDInformationEtErreurTests(ContactAssertions, TestCase):
         self.assertIn("est responsable du traitement.", privacy)
         self.assertIn("coordonnées du délégué à la protection des données", privacy)
         accessibility = html_module.unescape(self.client.get("/accessibilite").content.decode())
-        self.assertIn("vous sont envoyés sur simple demande au conservatoire", accessibility)
+        self.assertIn("pas encore publié de schéma pluriannuel", accessibility)
         self.assertIn("Nous organiserons votre rendez-vous autrement", accessibility)
         self.assertIn("Défenseur des droits", accessibility)
 

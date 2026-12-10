@@ -262,7 +262,7 @@ class DeclarationsSettingsTests(AdminTestCase):
             settings_data(accessibility_schema_url="pas une adresse", accessibility_date="31/02/2027"),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Saisissez une adresse de page web, par exemple https://www.montlucon.fr/")
+        self.assertContains(response, "Saisissez une adresse de page web, par exemple https://www.ville.fr/")
         self.assertContains(response, "Saisissez une date valide, par exemple 15/01/2027.")
         self.assertContains(response, 'aria-invalid="true"')
 

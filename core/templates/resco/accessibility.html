@@ -3,7 +3,8 @@
 Déclaration d'accessibilité (loi n° 2005-102, article 47 ; décret n° 2019-768 ; modèle du RGAA 4.1). L'état de
 conformité, la date, les résultats de l'audit et les adresses du schéma pluriannuel et du plan d'action se règlent dans
 Administration → Paramètres (SiteSettings) : l'administrateur les met à jour après un audit, sans développeur. Sans
-audit, l'état légal est « non conforme » (audit ui-accessibilite#1).
+audit, l'état légal est « non conforme » (audit ui-accessibilite#1). Sans adresse du schéma ni du plan d'action, la page dit
+qu'ils ne sont pas encore publiés : elle ne promet aucun document qui n'existe pas.
 {% endcomment %}
 {% block title %}Déclaration d'accessibilité{% endblock %}
 {% block content %}
@@ -37,7 +38,7 @@ audit, l'état légal est « non conforme » (audit ui-accessibilite#1).
         {% if site.accessibility_plan_url %}<li><a href="{{ site.accessibility_plan_url }}">Plan d'action de l'année</a></li>{% endif %}
       </ul>
     {% else %}
-      <p>Le schéma pluriannuel de mise en accessibilité de la collectivité et son plan d'action de l'année vous sont envoyés sur simple demande au conservatoire (voir «&nbsp;Retour d'information et contact&nbsp;» ci-dessous).</p>
+      <p>La collectivité n'a pas encore publié de schéma pluriannuel de mise en accessibilité ni de plan d'action annuel. Ils seront indiqués ici dès leur publication.</p>
     {% endif %}
 
     <h2>Retour d'information et contact</h2>

@@ -1297,10 +1297,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         assume_scheme="https",
         help_text=(
             "Page du site de la collectivité où est publié le schéma pluriannuel de mise en accessibilité, par "
-            "exemple https://www.montlucon.fr/accessibilite."
+            "exemple https://www.ville.fr/accessibilite. Laissez vide tant qu'il n'est pas publié : la page "
+            "« Accessibilité » le dit alors."
         ),
         widget=forms.URLInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
-        error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.montlucon.fr/accessibilite."},
+        error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.ville.fr/accessibilite."},
     )
     accessibility_plan_url = forms.URLField(
         label="Adresse du plan d'action de l'année",
@@ -1309,7 +1310,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         assume_scheme="https",
         help_text="Page où est publié le plan d'action de l'année, si elle est différente de la précédente.",
         widget=forms.URLInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
-        error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.montlucon.fr/accessibilite."},
+        error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.ville.fr/accessibilite."},
     )
     accessibility_date = forms.DateField(
         label="Date de la déclaration",
