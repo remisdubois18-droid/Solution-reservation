@@ -256,10 +256,20 @@ OUT="$(printf '192.168.1.50\nnon\nrdv.ville.fr\n' | bash -c '. "$1/deploy/assist
 [[ "$OUT" == *"ESSAI INTERNE"*"--changer-domaine"*"[rdv.ville.fr|non]" ]] && ok "à l'écran : explication, « non », puis nom de domaine" || fail "à l'écran (non) : $OUT"
 OUT="$(printf '192.168.1.50\noui\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_domaine; printf "[%s|%s]" "${REP[DOMAINE]}" "${REP[ESSAI_INTERNE]}"' _ "$REPO" 2>&1)"
 [[ "$OUT" == *"[192.168.1.50|oui]" ]] && ok "à l'écran : essai interne confirmé" || fail "à l'écran (oui) : $OUT"
-# Coordonnées du conservatoire : au moins une à l'écran ; un téléphone sans chiffre est refusé.
-OUT="$(printf '\n\nappelez-nous\n04 70 00 00 00\n\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_contact; printf "[%s|%s]" "${REP[CONTACT_TELEPHONE]}" "${REP[CONTACT_EMAIL]}"' _ "$REPO" 2>&1)"
-[[ "$OUT" == *"Indiquez au moins un téléphone ou un e-mail"*"Réponse invalide : « appelez-nous »"*"[04 70 00 00 00|]" ]] &&
-    ok "coordonnées à l'écran : au moins une, téléphone contrôlé" || fail "coordonnées : $OUT"
+# Coordonnées du conservatoire : celles publiées sur son site sont proposées à l'écran (Entrée les garde) et écrites
+# dans le modèle ; une autre réponse est possible ; un téléphone sans chiffre est refusé ; avec un fichier de réponses,
+# une clé absente ne change rien.
+OUT="$(printf '\n\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_contact; printf "[%s|%s]" "${REP[CONTACT_TELEPHONE]}" "${REP[CONTACT_EMAIL]}"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"[04 70 02 27 49|conservatoire-accueil@agglo-montlucon.fr]" ]] &&
+    ok "coordonnées à l'écran : celles du site du conservatoire, gardées par Entrée" || fail "coordonnées proposées : $OUT"
+OUT="$(printf 'appelez-nous\n04 70 00 00 00\naccueil@conservatoire.fr\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_contact; printf "[%s|%s]" "${REP[CONTACT_TELEPHONE]}" "${REP[CONTACT_EMAIL]}"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"Réponse invalide : « appelez-nous »"*"[04 70 00 00 00|accueil@conservatoire.fr]" ]] &&
+    ok "coordonnées à l'écran : autre réponse possible, téléphone contrôlé" || fail "coordonnées : $OUT"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; demander_contact; printf "[%s|%s]" "${REP[CONTACT_TELEPHONE]}" "${REP[CONTACT_EMAIL]}"' _ "$REPO" 2>&1 </dev/null)"
+[[ "$OUT" == "[|]" ]] && ok "fichier de réponses sans coordonnées : rien n'est changé" || fail "coordonnées absentes : $OUT"
+OUT="$(bash "$REPO/deploy/assistant.sh" --modele 2>&1)"
+[[ "$OUT" == *$'\nCONTACT_TELEPHONE=04 70 02 27 49\nCONTACT_EMAIL=conservatoire-accueil@agglo-montlucon.fr\n'* ]] &&
+    ok "modèle du fichier de réponses : coordonnées du conservatoire déjà remplies" || fail "modèle : $OUT"
 OUT="$(bash -c '. "$1/deploy/assistant.sh"; manage_in() { printf "(manage %s)\n" "$*" >&2; }
     REP[CONTACT_TELEPHONE]="04 70 00 00 00"; REP[CONTACT_EMAIL]=""; enregistrer_contact /x
     REP[CONTACT_TELEPHONE]=""; enregistrer_contact /x' _ "$REPO" 2>&1)"

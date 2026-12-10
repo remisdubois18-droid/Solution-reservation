@@ -79,6 +79,10 @@ FILTRE_GARDE=""
 SUPPLEMENTS=()
 GARDES_LUS=0
 INTERACTIF=0
+# Coordonnées publiées sur le site du conservatoire (page « Nous contacter ») : proposées aux questions (Entrée les
+# garde) et écrites dans le modèle du fichier de réponses.
+CONTACT_TELEPHONE_PUBLIE="04 70 02 27 49"
+CONTACT_EMAIL_PUBLIE="conservatoire-accueil@agglo-montlucon.fr"
 RESULTATS_OK=0
 RESULTATS_KO=0
 RESULTATS_REMARQUES=0
@@ -88,7 +92,8 @@ usage() {
 }
 
 modele_reponses() {
-    cat <<'EOF'
+    sed -e "s|^CONTACT_TELEPHONE=\$|CONTACT_TELEPHONE=$CONTACT_TELEPHONE_PUBLIE|" \
+        -e "s|^CONTACT_EMAIL=\$|CONTACT_EMAIL=$CONTACT_EMAIL_PUBLIE|" <<'EOF'
 # Réponses pour deploy/assistant.sh (Rendevo). Une ligne CLE=valeur ; les lignes en # sont ignorées.
 # Une clé laissée vide = « non » ou « rien ». Protégez ce fichier (chmod 600) et SUPPRIMEZ-LE après
 # l'installation : il contient des mots de passe (relais d'envoi, annuaire).
@@ -172,8 +177,9 @@ ANNUAIRE_FENETRE=
 ADMIN_EMAIL=
 ADMIN_NOM=
 
-# Coordonnées du conservatoire, affichées aux familles qui ne peuvent pas réserver en ligne (au moins une des deux).
-# Vide = valeur déjà enregistrée gardée (Administration → Réglages, « Établissement et contact »).
+# Coordonnées du conservatoire, affichées aux familles qui ne peuvent pas réserver en ligne : celles publiées sur
+# le site du conservatoire. Vide = valeur déjà enregistrée gardée (Administration → Réglages, « Établissement et
+# contact »).
 CONTACT_TELEPHONE=
 CONTACT_EMAIL=
 
@@ -667,17 +673,16 @@ poser_les_questions() {
 }
 
 # demander_contact : coordonnées du conservatoire affichées aux familles (Réglages, « Établissement et contact »). À
-# l'écran, au moins une des deux : sans elles, les familles bloquées en ligne ne sauraient pas comment le joindre.
+# l'écran, celles publiées sur le site du conservatoire sont proposées (ou celles déjà enregistrées, à la relance) :
+# Entrée les garde. Avec un fichier de réponses, une clé absente ne change rien (le modèle écrit les deux).
 demander_contact() {
-    while true; do
-        demander CONTACT_TELEPHONE "Téléphone du conservatoire, affiché aux familles (Entrée = aucun)" "" \
-            v_telephone_facultatif
-        demander CONTACT_EMAIL "E-mail de contact du conservatoire, affiché aux familles (Entrée = aucun)" "" \
-            v_email_facultatif
-        if [[ -n "${REP[CONTACT_TELEPHONE]}${REP[CONTACT_EMAIL]}" || "$INTERACTIF" != "1" ]]; then return 0; fi
-        log_warn "Indiquez au moins un téléphone ou un e-mail : les familles qui ne peuvent pas réserver en ligne doivent pouvoir joindre le conservatoire."
-        unset "REP[CONTACT_TELEPHONE]" "REP[CONTACT_EMAIL]"
-    done
+    local telephone="" email=""
+    if [[ "$INTERACTIF" == "1" ]]; then
+        telephone="$CONTACT_TELEPHONE_PUBLIE"
+        email="$CONTACT_EMAIL_PUBLIE"
+    fi
+    demander CONTACT_TELEPHONE "Téléphone du conservatoire, affiché aux familles" "$telephone" v_telephone_facultatif
+    demander CONTACT_EMAIL "E-mail de contact du conservatoire, affiché aux familles" "$email" v_email_facultatif
 }
 
 # enregistrer_contact VERSION : écrit les coordonnées répondues dans les Paramètres (commande « contact »). Une réponse

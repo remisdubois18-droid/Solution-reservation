@@ -56,8 +56,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   informaticienne), ajouté au kit sous le nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
 - Test `scripts/tests/test_desinstaller.sh`, lancé par l'intégration continue (faux serveur dans un dossier de test).
 - **Coordonnées du conservatoire demandées par l'assistant** : `Téléphone du conservatoire, affiché aux familles` et
-  `E-mail de contact du conservatoire, affiché aux familles` (au moins l'un des deux ; reposées tant que les deux
-  sont vides). Elles sont enregistrées par la nouvelle commande `resco-manage contact [--email …] [--telephone …]`
+  `E-mail de contact du conservatoire, affiché aux familles`, **déjà remplies** avec les coordonnées publiées sur le
+  site du conservatoire (`04 70 02 27 49`, `conservatoire-accueil@agglo-montlucon.fr`) : Entrée les garde, et le
+  modèle du fichier de réponses les contient. Elles sont enregistrées par la nouvelle commande `resco-manage contact [--email …] [--telephone …]`
   (mêmes règles que la page Réglages ; sans option, elle affiche les valeurs ; chaque changement est noté au journal,
   « Origine : commande lancée sur le serveur »). La désinstallation les garde pour la réinstallation.
 - **Dossier d'exploitation** au format de la charte documentaire de la DSI, dans le kit :

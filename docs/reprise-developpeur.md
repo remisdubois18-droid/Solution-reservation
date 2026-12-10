@@ -1200,8 +1200,10 @@ gardés, et la page « Confidentialité » reprise du texte du délégué à la 
   un relais (`derriere_frontal`), le bloc de `afficher_infos_relais` (`scripts/lib/frontal.sh`) vient juste avant le
   bilan. `install.sh --par-assistant` n'affiche plus sa propre liste de fin. Aucun message ne cite `sudo` : tout se
   fait en root (`require_root` dit `su -`).
-- **Coordonnées du conservatoire** : questions `CONTACT_TELEPHONE` et `CONTACT_EMAIL` (`demander_contact`, reposées
-  tant que les deux sont vides à l'écran), enregistrées par `enregistrer_contact` avec la commande
+- **Coordonnées du conservatoire** : questions `CONTACT_TELEPHONE` et `CONTACT_EMAIL` (`demander_contact` ; à
+  l'écran, valeur proposée `CONTACT_TELEPHONE_PUBLIE` / `CONTACT_EMAIL_PUBLIE`, celles du site du conservatoire, ou
+  celle déjà enregistrée à la relance ; écrites aussi dans le modèle `--modele` ; avec un fichier de réponses, une clé
+  absente ne change rien), enregistrées par `enregistrer_contact` avec la commande
   `resco-manage contact [--email E] [--telephone T]` (`administration/management/commands/contact.py` : mêmes règles
   que la page Réglages, option absente = valeur gardée, option vide = valeur effacée, journal
   `admin_settings_updated` avec `source="contact"` seulement si une valeur change). La désinstallation les garde
