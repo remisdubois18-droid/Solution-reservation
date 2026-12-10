@@ -4,8 +4,8 @@
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
 #     tar xzf resco-0.7.0-rc5.tar.gz && cd resco-0.7.0-rc5
-#     sudo ./deploy/assistant.sh                              questions à l'écran, puis installation
-#     sudo ./deploy/assistant.sh --reponses /root/reponses.conf    sans aucune question (automatique)
+#     ./deploy/assistant.sh                              questions à l'écran, puis installation
+#     ./deploy/assistant.sh --reponses /root/reponses.conf    sans aucune question (automatique)
 #     ./deploy/assistant.sh --modele > reponses.conf          modèle du fichier de réponses, à remplir
 #
 # L'assistant enchaîne, dans l'ordre (guide : docs/exploitation/installation-pas-a-pas.md) :

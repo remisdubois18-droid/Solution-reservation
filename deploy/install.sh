@@ -4,7 +4,7 @@
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
 #     tar xzf resco-0.7.0-rc5.tar.gz && cd resco-0.7.0-rc5
-#     sudo ./deploy/install.sh --server-name reservation.exemple.fr
+#     ./deploy/install.sh --server-name reservation.exemple.fr
 #
 # Le serveur n'a PAS besoin d'accès à Internet pour ce script (seuls les paquets Debian sont
 # installés, depuis le miroir habituel de la DSI) : les bibliothèques Python viennent de l'archive.

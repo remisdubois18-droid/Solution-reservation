@@ -4,7 +4,7 @@
 # Manager de la DSI, ou autre frontal) : les mêmes qu'à la fin de l'installation (deploy/install.sh).
 #
 # À lancer en root (raccourci : resco-infos-relais), à tout moment. La commande NE MODIFIE RIEN :
-#     sudo resco-infos-relais
+#     resco-infos-relais
 #
 # Elle affiche :
 #   - le nom du site ;

@@ -4,7 +4,7 @@
 #
 # À lancer en root, depuis le dossier de la NOUVELLE archive décompressée :
 #     tar xzf resco-0.7.0-rc5.tar.gz && cd resco-0.7.0-rc5
-#     sudo ./deploy/upgrade.sh
+#     ./deploy/upgrade.sh
 #
 # Déroulement :
 #   1. contrôles (archive intacte et, si une clé de confiance est installée, signée ; espace disque, application actuelle en bonne santé) ;

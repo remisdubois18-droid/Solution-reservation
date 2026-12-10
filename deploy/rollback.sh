@@ -3,9 +3,9 @@
 # Rendevo — retour manuel à une version précédente.
 #
 # À lancer en root sur le serveur :
-#     sudo /opt/resco/current/deploy/rollback.sh            # revient à la version « previous »
-#     sudo /opt/resco/current/deploy/rollback.sh 0.3.0      # revient à une version précise
-#     sudo /opt/resco/current/deploy/rollback.sh --liste    # liste les versions installées
+#     /opt/resco/current/deploy/rollback.sh            # revient à la version « previous »
+#     /opt/resco/current/deploy/rollback.sh 0.3.0      # revient à une version précise
+#     /opt/resco/current/deploy/rollback.sh --liste    # liste les versions installées
 #
 # (upgrade.sh fait ce retour tout seul si la mise à jour échoue ; ce script sert quand un problème
 # apparaît APRÈS une mise à jour réussie, par exemple un défaut constaté en utilisation.)
