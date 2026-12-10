@@ -1,0 +1,10 @@
+{% comment %}
+Message d'information de l'accueil et du choix du créneau (Réglages → Textes du site, texte « accueil.annonce »).
+Vide au départ : rien n'est affiché tant qu'aucun administrateur ne l'a écrit.
+{% endcomment %}
+{% texte_present "accueil.annonce" as annonce %}{% if annonce %}
+  <aside class="annonce-box" aria-label="Information du conservatoire">
+    {% icon "info" %}
+    <p>{% texte "accueil.annonce" %}</p>
+  </aside>
+{% endif %}

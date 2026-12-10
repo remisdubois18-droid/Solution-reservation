@@ -152,6 +152,10 @@ MESSAGES=(
     "M'envoyer le lien d'activation"
     "Enregistrer votre téléphone"
     "Rendevo, version"
+    "peut maintenant modifier les textes du site."
+    "Aucun compte ne correspond à l'adresse"
+    "n'est pas administrateur"
+    "Textes du site"
 )
 SOURCES=("$REPO/deploy" "$REPO/scripts/lib" "$REPO/scripts/mise_a_jour.sh" "$REPO/scripts/mise_a_jour_automatique.sh"
     "$REPO/scripts/copie_hors_serveur.sh" "$REPO/scripts/infos_relais.sh" "$REPO/accounts" "$REPO/administration"
@@ -196,7 +200,7 @@ grep -qxF 'AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"' "$B" &&
     grep -qF 'bash Rendevo-mise-a-jour-automatique-@VERSION@.sh' "$D" &&
     ok "script de mise à jour rangé dans le kit, sous le nom cité" || fail "script de mise à jour : pas dans le kit, ou autre nom"
 ABSENTS=""
-for f in GUIDE-MISE-A-JOUR-SIMPLE.md GUIDE-TOUT-EFFACER-ET-REINSTALLER.md GUIDE-INSTALLATION-SIMPLE.md \
+for f in GUIDE-MISE-A-JOUR-SIMPLE.md GUIDE-TOUT-EFFACER-ET-REINSTALLER.md GUIDE-INSTALLATION-SIMPLE.md GUIDE-ADMINISTRATEUR.md \
     PROCEDURE-INSTALLATION.md reponses-modele.conf domaines-email-temporaires.txt LISEZMOI.txt SHA256SUMS; do
     grep -qF "| \`$f\`" "$D" || ABSENTS+=" $f (annexe 1)"
     grep -qF "$f" "$B" || ABSENTS+=" $f (build_release.sh)"

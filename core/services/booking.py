@@ -18,7 +18,7 @@ from django.conf import settings as django_settings
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 
-from core import timeutils
+from core import site_texts, timeutils
 from core.models import (
     AgendaCategory,
     AvailabilityException,
@@ -1387,47 +1387,49 @@ def cancel_many(
     wanted = sorted({int(pk) for pk in booking_ids})
     cancelled = []
     changes = {"operation": operation_id} if operation_id else {}
-    for start in range(0, len(wanted), batch_size):
-        chunk = wanted[start : start + batch_size]
-        with transaction.atomic():
-            teacher_ids = sorted(
-                set(Booking.objects.filter(pk__in=chunk).values_list("teacher_id", flat=True)) & allowed
-            )
-            list(Teacher.objects.select_for_update().filter(pk__in=teacher_ids).order_by("pk"))
-            queryset = _cancellable(Booking.objects.filter(pk__in=chunk, teacher_id__in=teacher_ids), now)
-            if still_matching is not None:
-                queryset = queryset.filter(still_matching)
-            bookings = list(queryset.select_for_update(of=("self",)).select_related("teacher").order_by("pk"))
-            if not bookings:
-                continue
-            ids = [booking.pk for booking in bookings]
-            # E-mails encore en attente pour ces familles (confirmation, rappel, nouveau lien…) : on ne les
-            # envoie plus. Les adresses peuvent être fausses : l'application ne doit pas servir de relais.
-            mail.cancel(
-                OutboundEmail.objects.filter(booking_id__in=ids, status=OutboundEmail.Status.PENDING).exclude(
-                    kind__startswith="teacher_"
-                ),
-                "Annulation en masse du rendez-vous",
-            )
-            for booking in bookings:
-                _apply_cancel(
-                    booking,
-                    actor,
-                    reason,
-                    now,
-                    notify_family=notify_family,
-                    notify_teacher=False,
-                    hide_reason=hide_reason,
-                    changes=changes,
-                    withdraw_teacher_notices=False,
+    # Textes des e-mails aux familles (core/site_texts.py) : lus une seule fois pour toute l'opération.
+    with site_texts.shared():
+        for start in range(0, len(wanted), batch_size):
+            chunk = wanted[start : start + batch_size]
+            with transaction.atomic():
+                teacher_ids = sorted(
+                    set(Booking.objects.filter(pk__in=chunk).values_list("teacher_id", flat=True)) & allowed
                 )
-                if tokens.revoke_links(booking):
-                    record_event(booking, actor, BookingEvent.Action.LINK_REVOKED, changes)
-            # Annonces aux professeurs encore en file pour ces rendez-vous : le récapitulatif ne les remplace pas.
-            mail.cancel_teacher_schedule_notices(ids)
-        cancelled.extend(ids)
-        if on_batch is not None:
-            on_batch(ids)
+                list(Teacher.objects.select_for_update().filter(pk__in=teacher_ids).order_by("pk"))
+                queryset = _cancellable(Booking.objects.filter(pk__in=chunk, teacher_id__in=teacher_ids), now)
+                if still_matching is not None:
+                    queryset = queryset.filter(still_matching)
+                bookings = list(queryset.select_for_update(of=("self",)).select_related("teacher").order_by("pk"))
+                if not bookings:
+                    continue
+                ids = [booking.pk for booking in bookings]
+                # E-mails encore en attente pour ces familles (confirmation, rappel, nouveau lien…) : on ne les
+                # envoie plus. Les adresses peuvent être fausses : l'application ne doit pas servir de relais.
+                mail.cancel(
+                    OutboundEmail.objects.filter(booking_id__in=ids, status=OutboundEmail.Status.PENDING).exclude(
+                        kind__startswith="teacher_"
+                    ),
+                    "Annulation en masse du rendez-vous",
+                )
+                for booking in bookings:
+                    _apply_cancel(
+                        booking,
+                        actor,
+                        reason,
+                        now,
+                        notify_family=notify_family,
+                        notify_teacher=False,
+                        hide_reason=hide_reason,
+                        changes=changes,
+                        withdraw_teacher_notices=False,
+                    )
+                    if tokens.revoke_links(booking):
+                        record_event(booking, actor, BookingEvent.Action.LINK_REVOKED, changes)
+                # Annonces aux professeurs encore en file pour ces rendez-vous : le récapitulatif ne les remplace pas.
+                mail.cancel_teacher_schedule_notices(ids)
+            cancelled.extend(ids)
+            if on_batch is not None:
+                on_batch(ids)
     done = set(cancelled)
     return BulkResult(cancelled=cancelled, skipped=[pk for pk in wanted if pk not in done])
 

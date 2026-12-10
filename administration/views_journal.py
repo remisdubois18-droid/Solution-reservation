@@ -84,6 +84,11 @@ EVENT_LABELS = {
     "admin_list_item_reordered": "Ordre d'une liste modifié",
     "admin_list_item_deleted": "Valeur de liste supprimée",
     "admin_settings_updated": "Réglages modifiés",
+    # Textes du site (administration/views_texts.py) et droit de les modifier, donné sur le serveur
+    "admin_site_text_updated": "Texte du site modifié",
+    "admin_site_text_reset": "Texte du site remis à l'origine",
+    "texts_editor_granted": "Droit de modifier les textes du site donné",
+    "texts_editor_revoked": "Droit de modifier les textes du site retiré",
     "admin_mail_requeued": "E-mail renvoyé",
     "admin_mail_cancelled": "Envoi d'un e-mail annulé",
     # Connexion par l'annuaire de la collectivité (section 13.1)
@@ -300,6 +305,7 @@ DETAIL_LABELS = {
     "teacher": "Professeur",
     "name": "Nom",
     "item": "Valeur",
+    "site_text": "Texte",
     "list": "Liste",
     "used": "Rendez-vous qui l'utilisent",
     "active": "Actif",
@@ -587,6 +593,7 @@ FIELD_LABELS = {
     "notify_daily_digest": "Récapitulatif quotidien",
     "digest_hour": "Heure du récapitulatif",
     "name": "Libellé",
+    "text": "Texte affiché",
     "organization_name": "Nom de l'établissement",
     "service_name": "Nom du service",
     "contact_email": "E-mail de contact",
@@ -749,9 +756,9 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
         elif key == "source" and value == "import":
             # Domaines bloqués par l'import d'un fichier (liste de blocage).
             lines.append(f"Origine{NBSP}: import d'un fichier")
-        elif key == "source" and value in ("createadmin", "contact"):
-            # Premier administrateur créé, ou coordonnées du conservatoire enregistrées, en ligne de commande sur le
-            # serveur (assistant d'installation).
+        elif key == "source" and value in ("createadmin", "contact", "textes"):
+            # Premier administrateur créé, coordonnées du conservatoire enregistrées (assistant d'installation), ou
+            # droit de modifier les textes du site donné ou retiré : en ligne de commande sur le serveur.
             lines.append(f"Origine{NBSP}: commande lancée sur le serveur")
         elif key == "source":
             # Autre origine : ce n'est pas un mode de connexion, la valeur est affichée telle quelle.

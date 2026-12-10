@@ -1,4 +1,4 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
 {% if answer_changed %}{{ priority_offered_to }} Pour le rendez-vous ci-dessous, la réponse à la question posée est maintenant « Non » : le conservatoire l'a enregistrée ainsi.
 

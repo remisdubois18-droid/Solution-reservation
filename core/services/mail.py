@@ -35,7 +35,7 @@ from django.conf import settings
 from django.db.models import Max
 from django.template import engines
 
-from core import timeutils
+from core import site_texts, timeutils
 from core.models import BookingEvent, OutboundEmail, SiteSettings, StaffUser
 from core.services import priority
 
@@ -252,8 +252,9 @@ def enqueue(kind, to_address, context, dedupe_key, booking=None):
     if not to_address:
         return None
     engine = engines["text"]
-    subject = " ".join(engine.get_template(f"emails/{kind}.subject.txt").render(context).split())
-    body = engine.get_template(f"emails/{kind}.txt").render(context).strip() + "\n"
+    with site_texts.shared():  # objet et texte : textes du site lus une seule fois
+        subject = " ".join(engine.get_template(f"emails/{kind}.subject.txt").render(context).split())
+        body = engine.get_template(f"emails/{kind}.txt").render(context).strip() + "\n"
     # Les blocs inclus (emails/_details.txt…) finissent par un saut de ligne : jamais plus d'une ligne vide de suite.
     body = re.sub(r"\n{3,}", "\n\n", body)
     email, _ = OutboundEmail.objects.get_or_create(

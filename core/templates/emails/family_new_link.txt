@@ -1,4 +1,4 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
 Un nouveau lien personnel a été créé pour votre rendez-vous. Les liens envoyés précédemment ne fonctionnent plus.
 

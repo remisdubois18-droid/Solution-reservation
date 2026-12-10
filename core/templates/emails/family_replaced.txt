@@ -1,4 +1,4 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
 Votre rendez-vous ci-dessous est annulé : {{ priority_someone }} a réservé ce créneau, qui lui était proposé en priorité. Nous vous prions de nous excuser pour ce changement.
 

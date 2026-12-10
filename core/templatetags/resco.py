@@ -8,11 +8,12 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import DatabaseError
 from django.middleware.csrf import get_token
+from django.template.defaultfilters import linebreaksbr
 from django.urls import reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
-from core import francais, teacher_colors, timeutils
+from core import francais, site_texts, teacher_colors, timeutils
 from core.middleware import SESSION_LOGIN_AT, login_url_for, session_time_left
 from core.models import phone_href
 
@@ -88,6 +89,27 @@ def local_day(value, with_year=True):
         return ""
     day = timeutils.to_local(value).date() if hasattr(value, "hour") else value
     return timeutils.format_day(day, with_year=with_year)
+
+
+@register.simple_tag(takes_context=True)
+def texte(context, key, **values):
+    """Texte du site (core/site_texts.py) : celui écrit dans Réglages → Textes du site, sinon le texte d'origine.
+
+    Usage : {% texte "accueil.titre" %} ; avec des variables : {% texte "emails.rappel.objet" date=day_label %}.
+    Dans une page : échappé, retours à la ligne en <br>. Dans un e-mail (moteur « text », sans échappement) : tel quel.
+    Une clé inconnue est une erreur de programmation (KeyError) : les tests vérifient chaque clé des gabarits."""
+    text = site_texts.for_context(context).get(key, **values)
+    if context.autoescape:
+        return linebreaksbr(text, autoescape=True)
+    return text
+
+
+@register.simple_tag(takes_context=True)
+def texte_present(context, key):
+    """Vrai si le texte en vigueur n'est pas vide (texte facultatif, comme le message d'information de l'accueil).
+
+    Usage : {% texte_present "accueil.annonce" as annonce %}{% if annonce %}…{% endif %}"""
+    return bool(site_texts.for_context(context).raw(key).strip())
 
 
 @register.simple_tag

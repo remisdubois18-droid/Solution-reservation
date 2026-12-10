@@ -5,7 +5,7 @@ import datetime as dt
 from django.urls import reverse
 
 from core import timeutils
-from core.models import Booking, BookingEvent, OutboundEmail, SecurityEvent
+from core.models import Booking, BookingEvent, OutboundEmail, SecurityEvent, SiteText
 from core.services import availability
 from core.services.booking import Actor, update_booking
 from core.tests.factories import make_booking
@@ -236,6 +236,25 @@ class CancelReasonTests(PersonalTestCase):
         self.assertIn("Choisissez le motif de l&#x27;annulation.", response.content.decode())
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 
+    def test_motifs_modifies_dans_les_textes_du_site(self):
+        """Réglages → Textes du site, « Motifs d'annulation proposés » (version 0.7.0-rc5) ; « Autre » reste en dernier."""
+        SiteText.objects.create(key="annulation.motifs", text="Grève des transports\nEmpêchement")
+        html = self.client.get(self.url).content.decode()
+        self.assertIn("<span>Grève des transports</span>", html)
+        self.assertIn('value="greve-des-transports"', html)
+        self.assertNotIn("<span>Maladie</span>", html)
+        self.assertNotIn("Pour une maladie", html)  # l'aide ne parle plus d'un motif qui n'est pas proposé
+        self.assertEqual(html.count('type="radio" '), 3)
+        self.assertLess(html.index("<span>Empêchement</span>"), html.index("<span>Autre</span>"))
+        self.post(motif="greve-des-transports")
+        self.assertEqual(self.booking_now().cancellation_reason, "Annulé par la famille : Grève des transports")
+
+    def test_motif_retire_entre_l_affichage_et_l_envoi(self):
+        SiteText.objects.create(key="annulation.motifs", text="Empêchement")
+        response = self.post(motif="maladie")
+        self.assertIn("Choisissez le motif de l&#x27;annulation.", response.content.decode())
+        self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
+
     def test_maladie_sans_autre_detail(self):
         """« Maladie » suffit : rien d'autre n'est demandé ni gardé, même si la famille avait écrit quelque chose."""
         self.post(motif="maladie", precision="grippe, 39 de fièvre")
@@ -287,7 +306,7 @@ class CancelReasonTests(PersonalTestCase):
     def test_motif_dans_l_e_mail_au_professeur(self):
         self.teacher.notify_each_event = True
         self.teacher.save(update_fields=["notify_each_event"])
-        self.post(motif="erreur")
+        self.post(motif="erreur-de-date-ou-dhoraire")  # libellé simplifié du motif (core.site_texts.reason_value)
         mail = OutboundEmail.objects.get(
             booking=self.booking, kind="teacher_event", dedupe_key__startswith="teacher:cancelled:"
         )

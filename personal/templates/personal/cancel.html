@@ -6,7 +6,7 @@
     <div>
       <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
       <h1>{% if pending %}Annuler ma réservation{% else %}Annuler mon rendez-vous{% endif %}</h1>
-      <p>Vérifiez les informations ci-dessous, choisissez le motif, puis confirmez l'annulation.</p>
+      <p>{% texte "annulation.intro" %}</p>
     </div>
   </div>
 
@@ -67,7 +67,7 @@
             <label for="id_precision">Si vous avez choisi «&nbsp;Autre&nbsp;»&nbsp;: précisez le motif</label>
             {% if precision_errors %}<p class="field-error" id="erreur-precision"><span class="sr-only">Erreur&nbsp;: </span>{{ precision_errors.0 }}</p>{% endif %}
             <input type="text" id="id_precision" name="precision" maxlength="150" autocomplete="off" value="{{ form.precision.value|default_if_none:'' }}" aria-describedby="{% if precision_errors %}erreur-precision {% endif %}aide-precision"{% if precision_errors %} aria-invalid="true"{% endif %}>
-            <span class="field-help" id="aide-precision">Quelques mots suffisent. Pour une maladie, choisissez simplement «&nbsp;Maladie&nbsp;».</span>
+            <span class="field-help" id="aide-precision">Quelques mots suffisent.{% if form.offers_illness %} Pour une maladie, choisissez simplement «&nbsp;Maladie&nbsp;».{% endif %}</span>
           </div>
         {% endwith %}
       </div>

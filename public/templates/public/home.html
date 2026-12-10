@@ -6,15 +6,16 @@
 <div class="page">
   <div class="page-heading">
     <div>
-      <h1>Réserver un créneau</h1>
-      <p>Un rendez-vous ponctuel avec un professeur, sans compte à créer.</p>
+      <h1>{% texte "accueil.titre" %}</h1>
+      <p>{% texte "accueil.intro" %}</p>
     </div>
   </div>
   {% include "public/_steps.html" %}
+  {% include "public/_annonce.html" %}
   <div class="reservation-layout">
     <section class="panel panel-padded" aria-labelledby="teacher-choice-title">
       {% comment %}La seule consigne de la page pour choisir un professeur : la question ci-dessous.{% endcomment %}
-      <h2 id="teacher-choice-title">Avec quel professeur souhaitez-vous réserver&nbsp;?</h2>
+      <h2 id="teacher-choice-title">{% texte "accueil.question" %}</h2>
       {% if teachers %}
         <p class="subtle">Aucune coordonnée n'est demandée à cette étape.</p>
         <ul class="teacher-choice-grid" role="list">
@@ -34,7 +35,7 @@
       {% else %}
         <div class="empty-state">
           <div class="empty-icon" aria-hidden="true">{% icon "calendar" %}</div>
-          <h3>Aucun professeur disponible</h3>
+          <h3>{% texte "accueil.aucun_professeur" %}</h3>
           {% include "resco/_contact.html" with contact_lead="Pour organiser votre rendez-vous" %}
         </div>
       {% endif %}

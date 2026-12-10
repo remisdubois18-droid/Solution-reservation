@@ -19,7 +19,7 @@
         <div><dt>Horaire</dt><dd>{{ summary.starts_at|local_time }} – {{ summary.ends_at|local_time }}</dd></div>
       </dl>
       <hr class="summary-divider">
-      <p class="subtle">Vous pouvez à tout moment réserver un nouveau rendez-vous. Vous pouvez aussi fermer cette page.</p>
+      <p class="subtle">{% texte "annulation.fin" %}</p>
       <div class="button-row">
         <a class="button" href="{% url 'public:home' %}">Reprendre un rendez-vous</a>
         <a class="text-button" href="{% url 'personal:home' %}">Consulter ce rendez-vous annulé</a>

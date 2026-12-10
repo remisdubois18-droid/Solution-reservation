@@ -252,7 +252,9 @@ class TasksTests(AdminTestCase):
         response = self.client.get(url("tasks"))
         html = response.content.decode()
         groups = [title for title, _tasks in response.context["groups"]]
-        self.assertEqual(groups, ["Professeurs et créneaux", "Comptes des agents", "Familles et e-mails", "Site et réglages"])
+        self.assertEqual(
+            groups, ["Professeurs et créneaux", "Comptes des agents", "Familles et e-mails", "Site et réglages", "Aide"]
+        )
         self.assertNotIn("quick-link", html)  # plus aucune tuile qui recopie les onglets
         tasks = {task.label: task.url for _title, items in response.context["groups"] for task in items}
         # Les tâches d'un professeur passent par « Pour quel professeur ? » avec leur cible.

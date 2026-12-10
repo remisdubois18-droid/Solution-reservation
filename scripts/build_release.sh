@@ -468,6 +468,7 @@ cp "$STAGE/docs/exploitation/installation-pas-a-pas.md" "$KIT_DIR/PROCEDURE-INST
 cp "$STAGE/docs/exploitation/guide-installation-simple.md" "$KIT_DIR/GUIDE-INSTALLATION-SIMPLE.md"
 cp "$STAGE/docs/exploitation/guide-mise-a-jour-simple.md" "$KIT_DIR/GUIDE-MISE-A-JOUR-SIMPLE.md"
 cp "$STAGE/docs/exploitation/repartir-de-zero.md" "$KIT_DIR/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
+cp "$STAGE/docs/utilisateur/guide-administrateur.md" "$KIT_DIR/GUIDE-ADMINISTRATEUR.md"
 cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$KIT_DIR/"
 DOSSIER=""
 DOSSIER_NOM="le dossier d'exploitation en PDF"
@@ -512,6 +513,8 @@ Contenu du kit :
   - $AUTO_SCRIPT : la mise à jour sans question (partie A) ;
   - GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-INSTALLATION-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md,
     PROCEDURE-INSTALLATION.md : les mêmes opérations, en texte ;
+  - GUIDE-ADMINISTRATEUR.md : l'utilisation de l'administration (réglages, textes du site, comptes), à remettre à
+    la personne qui administre le site ;
   - reponses-modele.conf : le fichier de réponses pour une installation sans question ;
   - domaines-email-temporaires.txt : les adresses e-mail jetables à bloquer (facultatif).
 EOF

@@ -31,6 +31,14 @@ def is_admin(user):
     return _active(user) and user.role == Role.ADMIN
 
 
+def can_edit_texts(user):
+    """Modifier les textes du site (Réglages → Textes du site) : administrateur ET droit donné sur le serveur.
+
+    Le droit (StaffUser.can_edit_texts) ne se donne qu'avec la commande « resco-manage textes --autoriser ADRESSE » ;
+    un compte qui n'est plus administrateur le garde en base, mais il ne sert plus à rien."""
+    return is_admin(user) and user.can_edit_texts
+
+
 def visible_teacher_ids(user):
     """Ensemble des identifiants de professeurs que l'agent peut consulter."""
     if not _active(user):

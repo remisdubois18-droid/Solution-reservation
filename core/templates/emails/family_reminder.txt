@@ -1,6 +1,6 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
-Nous vous rappelons votre rendez-vous.
+{% texte "emails.rappel.phrase" %}
 
 {% include "emails/_details.txt" %}
 

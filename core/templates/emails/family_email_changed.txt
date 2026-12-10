@@ -1,4 +1,4 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
 Une réservation avait été faite avec cette adresse e-mail. Juste après la réservation, l'adresse de contact a été remplacée par {{ masked_email }}. Les messages concernant ce rendez-vous partiront désormais à cette adresse, et le lien personnel reçu ici ne fonctionne plus.
 

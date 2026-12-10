@@ -5,6 +5,8 @@
 > serveur sont l'affaire de la DSI ([guides d'exploitation](../exploitation/installation.md)).
 > La connexion des agents par l'**annuaire de la collectivité** (facultative, mise en service par la DSI) est
 > expliquée au [§2.6](#26-les-comptes-reliés-à-lannuaire-de-la-collectivité-facultatif).
+> Ce guide se lit aussi dans l'administration : **Que voulez-vous faire ?** → **Aide**, avec ceux des gestionnaires,
+> des professeurs et des familles (à leur transmettre).
 
 ## Votre rôle
 
@@ -27,11 +29,11 @@ Menu de gauche → **Administration**. Une rangée d'onglets, toujours la même 
 | Onglet | Ce que vous y trouvez |
 |---|---|
 | **À traiter** | Seulement ce qui demande une action, chaque ligne avec son bouton : e-mails en échec ou en retard, comptes bloqués (bouton « Débloquer »), invitations en attente dont le lien n'est plus valable (bouton « Renvoyer l'invitation »), professeurs en « Réservation ouverte » sans aucun horaire (bouton « Ajouter des horaires habituels »), contact du conservatoire manquant, adresses de notification hors des domaines autorisés. Un nombre s'affiche sur l'onglet quand il y a quelque chose. Sinon : « Rien à traiter pour le moment. ». C'est la page d'arrivée de l'administration. |
-| **Que voulez-vous faire ?** | Les tâches courantes, écrites avec des verbes et rangées par thème : Professeurs et créneaux (par exemple « Ajouter des créneaux prioritaires (examens…) »), Comptes des agents, Familles et e-mails, Site et réglages. Chaque tâche mène à la bonne page ; pour un professeur, la page « Pour quel professeur ? » le demande d'abord. |
+| **Que voulez-vous faire ?** | Les tâches courantes, écrites avec des verbes et rangées par thème : Professeurs et créneaux (par exemple « Ajouter des créneaux prioritaires (examens…) »), Comptes des agents, Familles et e-mails, Site et réglages (dont « Changer un titre ou une phrase d'une page, ou un e-mail envoyé aux familles »), et **Aide** : les guides d'utilisation, lisibles dans le navigateur. Chaque tâche mène à la bonne page ; pour un professeur, la page « Pour quel professeur ? » le demande d'abord. |
 | **Professeurs** | La liste des professeurs, « Changer l'ordre », « Ajouter un professeur » (§1.4). |
 | **Comptes** | Les comptes des agents (§2). |
 | **E-mails** | Les e-mails envoyés par le site (§3). |
-| **Réglages** | Les réglages du site, un sujet par page (§1.2), et le formulaire de réservation (§1.3). |
+| **Réglages** | Les réglages du site, un sujet par page (§1.2), les textes du site (§1.2 bis) et le formulaire de réservation (§1.3). |
 | **Données et sécurité** | Demandes des familles, adresses bloquées, journal des consultations, journal de sécurité, conservation des données, informations aux familles, sécurité des connexions, et le lien vers l'export complet des données (§4, §4 bis, §7). |
 
 Dans chaque liste (professeurs, comptes, e-mails, instruments), une ligne a **une action principale** (par exemple
@@ -90,6 +92,7 @@ immédiats.
 | Établissement et contact | Réglages |
 | Intégration | Réglages (§6) |
 | Déclaration d'accessibilité | Réglages |
+| Textes du site | Réglages (§1.2 bis) |
 | Conservation des données | Données et sécurité |
 | Informations aux familles | Données et sécurité |
 | Sécurité des connexions | Données et sécurité |
@@ -117,6 +120,52 @@ immédiats.
 | Mentions d'information sur les données personnelles (Informations aux familles) | Texte validé par le délégué à la protection des données | Vide = texte standard (il reprend les durées réglées ici et celles de l'installation : sauvegardes, journal du serveur). Paragraphes séparés par une ligne vide. Avec votre propre texte, la page ajoute toujours à la suite une partie « Pour exercer vos droits » (lien personnel, coordonnées du conservatoire et du délégué) : inutile de la répéter. |
 | Déconnexion après inactivité (minutes) (Sécurité des connexions) | 30 (de 5 à 240 ; vide = 30) | Un agent qui n'utilise plus l'espace agents pendant ce délai est déconnecté automatiquement et lit « Votre session a expiré par inactivité ». Deux minutes avant, une fenêtre le prévient et lui propose « Rester connecté(e) » ; s'il était en train de remplir un formulaire, sa saisie lui est remise après sa reconnexion. À valider avec le RSSI ; plus court protège mieux un poste laissé ouvert, mais oblige à se reconnecter plus souvent. Une session ne dure jamais plus de 8 heures. Sans effet sur les familles et le site public. |
 | Sessions simultanées par agent (Sécurité des connexions) | 3 (de 1 à 10 ; vide = 3) | Nombre d'appareils sur lesquels un même agent peut être connecté en même temps. À la connexion de trop, la session la plus ancienne est fermée (l'agent n'est jamais empêché de se connecter). Chaque agent voit et ferme ses sessions depuis « Mon compte → Mes sessions » (en haut à droite). 1 = un seul poste à la fois ; à valider avec le RSSI. |
+
+### 1.2 bis Les textes du site
+
+Administration → **Réglages** → **Textes du site**. Cette page change, sans aucune connaissance technique, les textes
+que voient les familles :
+
+- les titres et les phrases principales des pages de réservation (accueil, choix du créneau, formulaire, réservation
+  enregistrée), de la page du lien personnel et de l'annulation ;
+- un **message d'information** en haut de l'accueil et du choix du créneau (par exemple « Pas de rendez-vous pendant
+  les vacances de Noël. ») : vide au départ, rien n'est affiché ;
+- les **motifs d'annulation** proposés aux familles, un par ligne (« Autre » est toujours proposé en dernier) ;
+- la première ligne (« Bonjour, ») et la phrase du bas de tous les e-mails ; l'objet et la phrase principale des
+  e-mails « Rendez-vous confirmé », « À confirmer », de rappel, « Rendez-vous déplacé » et « Rendez-vous annulé ».
+
+**Qui peut s'en servir.** Un administrateur qui a, en plus, un droit donné **sur le serveur** par la personne qui le
+gère (la DSI) : aucune page de l'administration ne donne ce droit. Sans lui, la page dit comment l'obtenir. La DSI
+lance, en root :
+
+```
+resco-manage textes --autoriser prenom.nom@ville.fr
+```
+
+`resco-manage textes` seul liste les comptes autorisés ; `resco-manage textes --retirer prenom.nom@ville.fr` retire le
+droit. Il ne sert qu'à un compte Administrateur actif : un compte qui n'est plus administrateur ne peut plus ouvrir la
+page.
+
+**Modifier un texte.** Cliquez sur **« Modifier »** à côté du texte. Le texte d'origine est rappelé sous le champ.
+Écrivez le nouveau texte, puis **« Enregistrer »** : il s'affiche aussitôt sur le site, et dans les e-mails préparés
+à partir de ce moment. **« Voir la page »** ouvre la page dans un nouvel onglet pour vérifier.
+
+- Les objets d'e-mail peuvent contenir `{date}` (le jour du rendez-vous) et `{heure}` (l'heure de début), remplacés à
+  l'envoi. Tout autre mot entre accolades est refusé, avec un message qui dit lesquels sont permis.
+- Un titre tient sur une ligne ; une phrase peut avoir plusieurs paragraphes (une ligne vide entre deux).
+- Motifs d'annulation : un par ligne, 10 au plus. Le motif choisi est noté dans l'historique du rendez-vous et dans
+  l'e-mail au professeur. Si vous retirez « Maladie », l'aide de la page d'annulation n'en parle plus.
+
+**Revenir en arrière.** Sur la page du texte, **« Remettre le texte d'origine »** remet le texte livré avec
+l'application. Chaque changement est noté au journal de sécurité (« Texte du site modifié », avec l'ancien et le
+nouveau texte) : on retrouve toujours ce qui a été écrit, quand et par qui. La liste montre, pour chaque texte, s'il
+est d'origine ou modifié (date et auteur).
+
+**Ce qui ne se change pas ici.** Les phrases qui dépendent des réglages ou de la situation d'un rendez-vous (délais,
+confirmation par e-mail, créneaux prioritaires…), les libellés des champs du formulaire et le reste des e-mails. Le nom
+de l'établissement et son contact, les délais, les instruments, les pages Confidentialité et Accessibilité ont leurs
+propres réglages (§1.2, §1.3). L'apparence (couleurs, symbole en haut des pages) fait partie de l'application : la
+changer demande une nouvelle version.
 
 ### 1.3 Le formulaire de réservation (instruments)
 

@@ -1222,8 +1222,33 @@ gardés, et la page « Confidentialité » reprise du texte du délégué à la 
   texte standard comme avec celui de l'administrateur. Migration `core.0033_responsable_et_delegue` : ajoute le champ,
   remplit `dpo_contact` s'il est vide (un contact saisi reste) ; au retour, le champ disparaît et le contact garde sa
   valeur. Tests : `core/tests/test_mentions_du_delegue.py`.
+- **Textes du site** (Administration → Réglages → Textes du site) : `core/site_texts.py` liste chaque texte
+  modifiable (`TEXTS` : clé, place, libellé, texte d'origine recopié du gabarit mot pour mot, genre `LINE`, `TEXT` ou
+  `LIST`, variables `{date}`/`{heure}` permises, facultatif ou non) ; un texte modifié est une ligne de
+  `core.models.SiteText` (clé, texte, auteur, date), « Remettre le texte d'origine » la supprime. Les gabarits
+  l'affichent avec `{% texte "clé" date=… heure=… %}` (`core/templatetags/resco.py` ; HTML échappé, sauts de ligne en
+  `<br>` ; e-mails en texte brut) et `{% texte_present "clé" as var %}` (encadré seulement si le texte est rempli).
+  Lecture en base : une fois par page (`request._resco_texts`), une fois par e-mail, une fois pour toute une série
+  dans un bloc `site_texts.shared()` (annulation en masse, `cancel_many`). Saisie vérifiée par `site_texts.check()`
+  (longueur, variables connues, motifs : 10 au plus, « Autre » refusé car toujours ajouté). Motifs d'annulation :
+  `site_texts.cancel_reasons()`, valeur envoyée = libellé simplifié (`slugify`), « autre » toujours en dernier
+  (`personal/forms.py`, `CancelForm`). Pages : `administration/views_texts.py`, `forms_texts.py`, gabarits
+  `admin_texts*.html` ; journal : `admin_site_text_updated` (avant/après), `admin_site_text_reset`.
+- **Droit de modifier les textes** : `StaffUser.can_edit_texts` (non modifiable par un formulaire, `editable=False`),
+  vérifié par `core.permissions.can_edit_texts` (administrateur ET droit). Il se donne seulement sur le serveur :
+  `resco-manage textes --autoriser ADRESSE` / `--retirer ADRESSE` / sans option, la liste
+  (`administration/management/commands/textes.py`, journal `texts_editor_granted`/`texts_editor_revoked`, origine
+  « commande lancée sur le serveur »). Un administrateur sans ce droit voit la page `admin_texts_forbidden.html` (403)
+  avec la commande à demander. Migration `core.0034_textes_du_site` (champ et table ; retour : tout disparaît).
+- **Ajouter un texte modifiable** : une entrée dans `TEXTS` (texte d'origine = celui du gabarit), puis la balise
+  `{% texte "clé" %}` à sa place. `core/tests/test_textes_du_site.py` vérifie que chaque clé sert dans un gabarit, que
+  chaque balise vise une clé connue et que les textes d'origine passent la vérification ;
+  `administration/tests/test_admin_textes.py` couvre la page, le droit, le journal et la commande.
+- **Aide dans l'outil** : « Que voulez-vous faire ? » a un groupe « Aide » (`administration/views_guides.py`, `GUIDES`)
+  qui sert les guides de `docs/utilisateur/` en texte brut aux administrateurs (`/gestion/administration/guides/<nom>`).
 - **Kit** : `scripts/build_release.sh` ajoute `docs/exploitation/repartir-de-zero.md` au kit d'installation, sous le
-  nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
+  nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`, et `docs/utilisateur/guide-administrateur.md` sous le nom
+  `GUIDE-ADMINISTRATEUR.md`.
 - **Ordre des versions** : 0.7.0-rc4 < 0.7.0-rc5 < 0.7.0 (`scripts/tests/test_versions.sh`).
 
 ### Version 0.7.0-rc4 : ce qui change pour un développeur

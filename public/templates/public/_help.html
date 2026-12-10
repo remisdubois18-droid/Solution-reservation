@@ -7,10 +7,10 @@ non : selon les Paramètres.
 {% endcomment %}
 <aside class="select-help" aria-labelledby="help-title">
   <div class="help-symbol" aria-hidden="true">{% icon "music" %}</div>
-  <h2 id="help-title">Bon à savoir</h2>
+  <h2 id="help-title">{% texte "aide.titre" %}</h2>
   <ul class="help-list">
     <li>{% icon "users" %}<span><strong>Plusieurs enfants&nbsp;?</strong> Faites une réservation par enfant, avec la même adresse e-mail{% if site.max_active_bookings_per_email %} (jusqu'à {{ site.max_active_bookings_per_email }} rendez-vous à venir par adresse){% endif %}.</span></li>
     <li>{% icon "mail" %}<span>{% if site.require_email_confirmation %}Chaque réservation se confirme depuis l'e-mail reçu{% else %}Confirmation par e-mail{% endif %}{% if site.reminder_hours %}, puis un rappel avant le rendez-vous{% endif %}.</span></li>
-    <li>{% icon "lock" %}<span>Un lien personnel, reçu par e-mail, pour consulter ou modifier votre rendez-vous.</span></li>
+    <li>{% icon "lock" %}<span>{% texte "aide.lien_personnel" %}</span></li>
   </ul>
 </aside>

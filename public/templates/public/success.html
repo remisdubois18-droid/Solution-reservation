@@ -8,7 +8,7 @@
   <section class="panel success-layout" aria-labelledby="success-title" data-booking-done>
     <div class="success-banner">
       <div class="success-icon" aria-hidden="true">{% icon "check" %}</div>
-      <h1 id="success-title">Votre réservation est enregistrée</h1>
+      <h1 id="success-title">{% texte "enregistree.titre" %}</h1>
       {% comment %}L'e-mail part par la file d'envoi (une minute environ) : il n'est annoncé comme envoyé que s'il l'est vraiment (public.views.email_state).{% endcomment %}
       {% if email_state == "sent" %}
         <p>Un e-mail de confirmation avec votre lien personnel a été envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
@@ -34,7 +34,7 @@
       {% endif %}
       <hr class="summary-divider">
       <p class="subtle">Conservez cet e-mail&nbsp;: votre lien personnel permet de consulter, déplacer ou annuler ce rendez-vous{% if site.family_cutoff_hours %}, jusqu'à {{ site.family_cutoff_hours }} heure{{ site.family_cutoff_hours|pluralize }} avant le début{% endif %}.</p>
-      <p class="subtle">Rien reçu d'ici quelques minutes&nbsp;? Regardez dans vos courriers indésirables et vérifiez l'adresse ci-dessus.</p>
+      <p class="subtle">{% texte "enregistree.rien_recu" %}</p>
       {% include "public/_correct_email.html" %}
       {% include "resco/_contact.html" with contact_lead="Si vous n'avez toujours rien reçu, ou pour toute question" %}
       <div class="button-row">

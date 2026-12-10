@@ -10,7 +10,7 @@
   <div class="page-heading">
     <div>
       <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
-      <h1>Réserver ce créneau</h1>
+      <h1>{% texte "formulaire.titre" %}</h1>
       {% if email_step %}
         <p>Renseignez les informations de l'élève et vérifiez le récapitulatif. Vous recevrez ensuite un e-mail pour confirmer la réservation.</p>
       {% else %}
@@ -101,7 +101,7 @@
 
         {% comment %}Sans créneau ni solution de repli, il n'y a rien à envoyer : on n'affiche pas de champs.{% endcomment %}
         {% if slot or alternatives %}
-          <h2>Les informations de l'élève</h2>
+          <h2>{% texte "formulaire.titre_eleve" %}</h2>
           <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
           <div class="form-grid">
             {% include "public/_field.html" with field=form.student_last_name %}

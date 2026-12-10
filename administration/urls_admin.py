@@ -7,12 +7,14 @@ administrateurs. Les actions qui modifient des données n'acceptent que la méth
 from django.urls import path
 
 from administration import views_admin as views
-from administration import views_blocklist, views_oidc, views_rgpd
+from administration import views_blocklist, views_guides, views_oidc, views_rgpd, views_texts
 
 urlpatterns = [
     # « À traiter » (adresse de l'ancien accueil, inchangée) et « Que voulez-vous faire ? »
     path("", views.home, name="home"),
     path("que-voulez-vous-faire", views.tasks, name="tasks"),
+    # Guides d'utilisation (docs/utilisateur), lus depuis « Que voulez-vous faire ? »
+    path("guides/<slug:name>", views_guides.guide, name="guide"),
     # Comptes des agents
     path("comptes", views.users, name="users"),
     path("comptes/nouveau", views.user_create, name="user_create"),
@@ -56,6 +58,10 @@ urlpatterns = [
     path("parametres", views.site_settings, name="settings"),
     path("parametres/<slug:subject>", views.settings_subject, name="settings_subject"),
     path("integration", views.embed, name="embed"),
+    # Textes du site : administrateurs autorisés sur le serveur (resco-manage textes --autoriser ADRESSE)
+    path("textes-du-site", views_texts.site_texts_page, name="site_texts"),
+    path("textes-du-site/<str:key>", views_texts.site_text_edit, name="site_text_edit"),
+    path("textes-du-site/<str:key>/texte-d-origine", views_texts.site_text_reset, name="site_text_reset"),
     # Données et sécurité : la liste des pages, et ses trois sujets de réglages
     path("donnees-et-securite", views.data_security, name="data_security"),
     path("donnees-et-securite/<slug:subject>", views.data_settings, name="data_settings"),

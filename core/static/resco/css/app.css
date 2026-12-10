@@ -3024,6 +3024,31 @@ a[href^="tel:"] {
   min-height:44px;
   color:var(--plum-dark);
 }
+/* Message d'information des familles (accueil et choix du créneau ; Réglages → Textes du site). */
+.annonce-box {
+  display:flex;
+  gap:12px;
+  align-items:flex-start;
+  margin:0 0 18px;
+  padding:14px 18px;
+  background:var(--amber-wash);
+  border:1px solid #e6d3b3;
+  border-left:5px solid var(--amber);
+  border-radius:var(--radius);
+  color:var(--ink);
+}
+.annonce-box svg {
+  flex:none;
+  width:22px;
+  height:22px;
+  margin-top:1px;
+  color:var(--amber);
+}
+.annonce-box p {
+  margin:0;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
 /* Coordonnées du conservatoire (pages des familles, pages d'information, page d'erreur) : un lien de 44 px de haut
    par moyen de contact, facile à toucher. */
 .contact-block {

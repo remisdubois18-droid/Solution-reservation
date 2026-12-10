@@ -1,6 +1,6 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
-Le rendez-vous suivant est annulé.
+{% texte "emails.annule.phrase" %}
 
 {% include "emails/_details.txt" %}
 {% if booking.cancellation_reason and not hide_reason %}

@@ -10,21 +10,19 @@ import re
 
 from django import forms
 
-from core import timeutils
+from core import site_texts, timeutils
 from core.models import FamilyRequest
 from core.validators import OneLineField
 
-# Motifs proposés à la famille qui annule (version 0.7.0-rc3, motif obligatoire). « Maladie » seul, sans détail : rien
-# de plus n'est demandé sur la santé. Avec « Autre », la famille écrit quelques mots ; sinon, rien de ce qu'elle aurait
-# pu écrire n'est gardé.
-CANCEL_REASONS = (
-    ("maladie", "Maladie"),
-    ("empechement", "Empêchement"),
-    ("erreur", "Erreur de date ou d'horaire"),
-    ("plus_necessaire", "Rendez-vous plus nécessaire"),
-    ("autre", "Autre"),
-)
-OTHER_REASON = "autre"
+# Motifs proposés à la famille qui annule (version 0.7.0-rc3, motif obligatoire). Depuis la version 0.7.0-rc5, leur
+# liste se modifie dans Réglages → Textes du site (texte « annulation.motifs », core/site_texts.py) ; au départ :
+# Maladie, Empêchement, Erreur de date ou d'horaire, Rendez-vous plus nécessaire. « Maladie » seul, sans détail : rien
+# de plus n'est demandé sur la santé. « Autre » est toujours proposé en dernier : la famille écrit alors quelques mots ;
+# sinon, rien de ce qu'elle aurait pu écrire n'est gardé. La valeur envoyée par le formulaire est le libellé simplifié
+# (« maladie », « erreur-de-date-ou-dhoraire ») : un motif retiré entre l'affichage et l'envoi est refusé, avec le
+# message « Choisissez le motif de l'annulation. ».
+OTHER_REASON = site_texts.OTHER_REASON_VALUE
+ILLNESS_REASON = "maladie"
 REASON_REQUIRED = "Choisissez le motif de l'annulation."
 PRECISION_REQUIRED = "Précisez le motif en quelques mots."
 # Début du motif enregistré : l'historique, l'e-mail au professeur et celui à la famille disent qui a annulé.
@@ -86,7 +84,7 @@ class CancelForm(forms.Form):
     version = forms.IntegerField(min_value=1)
     motif = forms.ChoiceField(
         label="Motif de l'annulation",
-        choices=CANCEL_REASONS,
+        choices=(),  # motifs en vigueur, posés à la création du formulaire
         widget=forms.RadioSelect,
         error_messages={"required": REASON_REQUIRED, "invalid_choice": REASON_REQUIRED},
     )
@@ -97,6 +95,15 @@ class CancelForm(forms.Form):
         error_messages={"max_length": "Écrivez 150 caractères au plus (vous en avez écrit %(show_value)d)."},
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["motif"].choices = site_texts.cancel_reasons()
+
+    @property
+    def offers_illness(self):
+        """« Maladie » est-il proposé ? (l'aide du champ « Précisez » n'en parle que dans ce cas)."""
+        return any(value == ILLNESS_REASON for value, _label in self.fields["motif"].choices)
+
     def clean(self):
         data = super().clean()
         if data.get("motif") == OTHER_REASON and not data.get("precision"):
@@ -106,7 +113,7 @@ class CancelForm(forms.Form):
     def reason(self):
         """Motif enregistré : « Annulé par la famille : Maladie », ou les mots écrits avec « Autre »."""
         motif = self.cleaned_data["motif"]
-        text = self.cleaned_data["precision"] if motif == OTHER_REASON else dict(CANCEL_REASONS)[motif]
+        text = self.cleaned_data["precision"] if motif == OTHER_REASON else dict(self.fields["motif"].choices)[motif]
         return f"{FAMILY_CANCEL_PREFIX} : {text}"
 
     def error_list(self):

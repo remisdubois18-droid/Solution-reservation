@@ -1,6 +1,6 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
-{% if booking.status == "claim" %}Une demande de réservation vient d'être faite avec cette adresse e-mail, sur un créneau prioritaire déjà réservé. Elle n'est pas encore confirmée.{% else %}Une réservation vient d'être faite avec cette adresse e-mail. Elle n'est pas encore confirmée.{% endif %}
+{% if booking.status == "claim" %}Une demande de réservation vient d'être faite avec cette adresse e-mail, sur un créneau prioritaire déjà réservé. Elle n'est pas encore confirmée.{% else %}{% texte "emails.a_confirmer.phrase" %}{% endif %}
 
 Professeur : {{ teacher.display_name }}
 Date : {{ day_label|capfirst_fr }}

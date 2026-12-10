@@ -262,6 +262,12 @@ class StaffUser(AbstractBaseUser):
         default=ContactsScope.NONE,
     )
     is_active = models.BooleanField("actif", default=True)
+    # Droit de modifier les textes du site (Réglages → Textes du site), en plus du rôle Administrateur. Il ne se donne
+    # QUE sur le serveur (commande « resco-manage textes --autoriser ADRESSE », administration/management/commands/
+    # textes.py) : aucune page de l'application ne le modifie (editable=False). Voir core.permissions.can_edit_texts.
+    can_edit_texts = models.BooleanField(
+        "peut modifier les textes du site", default=False, db_default=False, editable=False
+    )
 
     # Chiffré en base avec la clé du serveur RESCO_TOTP_KEY (core/totp_key.py) : en clair en Python seulement.
     totp_secret = EncryptedTotpSecretField(max_length=200, blank=True, editable=False)
@@ -1153,6 +1159,29 @@ def phone_href(phone):
     if not digits:
         return ""
     return ("+" if text.startswith("+") else "") + digits
+
+
+class SiteText(models.Model):
+    """Texte du site écrit par un administrateur autorisé (Réglages → Textes du site, administration/views_texts.py).
+
+    La liste des textes modifiables, leur place et leur texte d'origine sont dans core/site_texts.py. Une ligne n'existe
+    que pour un texte modifié : « Remettre le texte d'origine » la supprime, et un texte enregistré identique à
+    l'origine n'en crée pas. Une clé qui n'est plus dans la liste (texte retiré d'une version) est ignorée.
+    """
+
+    key = models.CharField("texte", max_length=80, unique=True)
+    text = models.TextField("texte affiché", blank=True)
+    updated_at = models.DateTimeField("modifié le", auto_now=True)
+    updated_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Nom de l'agent noté à l'enregistrement : la page dit qui l'a modifié, même après la suppression du compte.
+    updated_by_name = models.CharField("modifié par", max_length=150, blank=True, default="")
+
+    class Meta:
+        ordering = ["key"]
+        verbose_name = "texte du site modifié"
+
+    def __str__(self):
+        return self.key
 
 
 class SecurityEvent(models.Model):

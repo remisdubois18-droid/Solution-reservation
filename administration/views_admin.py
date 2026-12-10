@@ -27,7 +27,7 @@ from django.views.decorators.http import require_safe
 # « administration.views_admin.account_services.send_invitation ») : ils restent accessibles ici.
 from accounts import recent_proof  # noqa: F401 (ancien chemin d'accès)
 from accounts import services as account_services  # noqa: F401 (ancien chemin d'accès)
-from administration import todo
+from administration import todo, views_guides
 from administration.common import (  # noqa: F401 (ancien chemin d'import)
     DATA_SECTIONS,
     DEFAULT_COLOR,
@@ -181,6 +181,7 @@ from administration.views_settings import (  # noqa: F401 (ancien chemin d'impor
     _subject,
     _subject_now,
     _subject_page,
+    _texts_entry,
     data_security,
     data_settings,
     embed,
@@ -362,6 +363,32 @@ def task_groups(request):
                     "Établissement et contact.",
                 ),
                 Task(
+                    "Changer un titre ou une phrase d'une page, ou un e-mail envoyé aux familles",
+                    reverse("administration:site_texts"),
+                    "Textes du site, avec le texte d'origine à côté. Réservé aux administrateurs autorisés sur le "
+                    "serveur.",
+                ),
+                Task(
+                    "Changer les motifs d'annulation proposés aux familles",
+                    reverse("administration:site_texts") + "#textes-annulation",
+                    "Textes du site, «\u00a0Annulation par la famille\u00a0».",
+                ),
+                Task(
+                    "Afficher un message d'information sur l'accueil (fermeture, vacances…)",
+                    reverse("administration:site_texts") + "#textes-accueil",
+                    "Textes du site, «\u00a0Message d'information\u00a0».",
+                ),
+                Task(
+                    "Modifier la page Confidentialité",
+                    data(kwargs={"subject": "informations"}),
+                    "Responsable du traitement, délégué à la protection des données, texte de la page.",
+                ),
+                Task(
+                    "Modifier la page Accessibilité",
+                    subject(kwargs={"subject": "accessibilite"}),
+                    "Déclaration d'accessibilité.",
+                ),
+                Task(
                     "Régler la conservation des données",
                     data(kwargs={"subject": "conservation"}),
                     "Durées avant effacement.",
@@ -373,7 +400,27 @@ def task_groups(request):
                 ),
             ],
         ),
+        (
+            "Aide",
+            [
+                Task(
+                    label,
+                    reverse("administration:guide", kwargs={"name": name}),
+                    GUIDE_HINTS[name],
+                )
+                for name, (_filename, label) in views_guides.GUIDES.items()
+            ],
+        ),
     ]
+
+
+# Phrase sous chaque guide (« Que voulez-vous faire ? », groupe « Aide »).
+GUIDE_HINTS = {
+    "administrateur": "Tout ce que fait l'administration, pas à pas\u00a0: à garder pour la personne qui vous succède.",
+    "gestionnaire": "Pour les agents qui gèrent les agendas (à leur transmettre).",
+    "professeur": "Pour les professeurs\u00a0: agenda, disponibilités, notifications.",
+    "famille": "Ce que voient les familles, pour répondre à leurs questions.",
+}
 
 
 @administrator_required

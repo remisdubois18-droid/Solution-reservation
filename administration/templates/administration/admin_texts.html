@@ -1,0 +1,40 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+« Textes du site » (Réglages ; administration/views_texts.py) : les textes modifiables, rangés par page ou par e-mail
+(core/site_texts.py). Une ligne par texte : son libellé, le texte en vigueur, son état (texte d'origine, ou modifié le …
+par …) et « Modifier ». Une liste plutôt qu'un tableau : sur téléphone, le bouton passe sous le texte.
+{% endcomment %}
+{% block admin_content %}
+  <p class="form-note" role="note">
+    {% if changed_count %}{{ changed_count }} texte{{ changed_count|pluralize }} modifié{{ changed_count|pluralize }}{% else %}Tous les textes sont ceux d'origine{% endif %}.
+    Les autres phrases des pages et des e-mails dépendent des réglages ou de la situation du rendez-vous&nbsp;: elles ne se modifient pas ici.
+  </p>
+  <div class="section-stack">
+    {% for group in groups %}
+      <section class="list-section" id="textes-{{ group.key }}" aria-labelledby="titre-textes-{{ group.key }}">
+        <div class="view-title">
+          <div><h2 id="titre-textes-{{ group.key }}">{{ group.title }}</h2></div>
+          {% if group.page_url %}<a class="button secondary" href="{{ group.page_url }}" target="_blank" rel="noopener">Voir la page<span class="sr-only"> «&nbsp;{{ group.title }}&nbsp;» (nouvel onglet)</span></a>{% endif %}
+        </div>
+        <ul class="panel item-rows" aria-label="{{ group.title }}">
+          {% for item in group.rows %}
+            <li class="item-row text-row">
+              <div class="item-main">
+                <span class="item-name">{{ item.definition.label }}</span>
+                {% if item.current %}
+                  <span class="text-current">{{ item.current|linebreaksbr }}</span>
+                {% else %}
+                  <span class="text-current text-empty">Vide&nbsp;: rien n'est affiché.</span>
+                {% endif %}
+                <span class="item-meta">{% if item.row %}<span class="status-badge sent">Modifié</span>le {{ item.row.updated_at|date:"d/m/Y" }} par {{ item.changed_by }}{% else %}<span class="status-badge inactive">Texte d'origine</span>{% endif %}</span>
+              </div>
+              <div class="row-actions">
+                <a class="button quiet small-button" href="{{ item.url }}">Modifier<span class="sr-only"> «&nbsp;{{ item.definition.label }}&nbsp;» ({{ group.title }})</span></a>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  </div>
+{% endblock %}

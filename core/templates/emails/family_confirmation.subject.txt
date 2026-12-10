@@ -1,1 +1,1 @@
-Rendez-vous confirmé le {{ day_label }} à {{ start_label }}
+{% texte "emails.confirmation.objet" date=day_label heure=start_label %}

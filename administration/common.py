@@ -50,6 +50,7 @@ SETTINGS_SECTIONS = (
     "settings-etablissement",
     "embed",
     "settings-accessibilite",
+    "texts",
 )
 DATA_SECTIONS = (
     "data",

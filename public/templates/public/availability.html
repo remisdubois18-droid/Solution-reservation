@@ -7,11 +7,12 @@
   <div class="page-heading">
     <div>
       <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
-      <h1>Choisir un créneau</h1>
-      <p>Sélectionnez un jour, puis un horaire. Choisir un créneau ne réserve rien&nbsp;: vous confirmerez à l'étape suivante.</p>
+      <h1>{% texte "creneaux.titre" %}</h1>
+      <p>{% texte "creneaux.intro" %}</p>
     </div>
   </div>
   {% include "public/_steps.html" %}
+  {% include "public/_annonce.html" %}
   {% include "public/_teacher_bar.html" %}
   <div class="reservation-layout">
     <section class="panel panel-padded" aria-labelledby="week-title">

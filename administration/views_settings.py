@@ -30,8 +30,8 @@ from django.views.decorators.http import require_http_methods, require_safe
 from administration.common import log, page
 from administration.decorators import administrator_required
 from administration.forms_admin import SETTINGS_SUBJECTS, SUBJECTS_BY_KEY, SiteSettingsForm
-from core import timeutils
-from core.models import BlockedEmail, Instrument, PrivacyRequest, SiteSettings, StaffUser, Teacher
+from core import permissions, site_texts, timeutils
+from core.models import BlockedEmail, Instrument, PrivacyRequest, SiteSettings, SiteText, StaffUser, Teacher
 from core.services import mail as mail_service
 
 # Sujets des deux espaces, dans l'ordre de leurs listes et de leurs sous-navigations (gabarit admin_base.html).
@@ -209,6 +209,25 @@ def _form_entry():
     }
 
 
+def _texts_entry(user):
+    """« Textes du site » (administration/views_texts.py) : réservée aux administrateurs autorisés sur le serveur."""
+    if permissions.can_edit_texts(user):
+        changed = SiteText.objects.filter(key__in=site_texts.TEXTS).count()
+        now = _plural(changed, "texte modifié", "textes modifiés") if changed else "Tous les textes sont ceux d'origine"
+    else:
+        now = "Réservé aux administrateurs autorisés sur le serveur (la page explique comment obtenir ce droit)."
+    return {
+        "key": "textes",
+        "title": "Textes du site",
+        "url": reverse("administration:site_texts"),
+        "description": (
+            "Les titres et les phrases des pages des familles, les e-mails qu'elles reçoivent et les motifs "
+            "d'annulation."
+        ),
+        "now": now,
+    }
+
+
 def _entry(subject, site):
     return {
         "key": subject.key,
@@ -238,6 +257,7 @@ def site_settings(request):
         return redirect("administration:settings")
     site = SiteSettings.load()
     entries = [_form_entry()] + [_entry(s, site) for s in SETTINGS_SUBJECTS if s.space == SETTINGS_SPACE]
+    entries.append(_texts_entry(request.user))
     return page(
         request,
         "administration/admin_settings.html",
