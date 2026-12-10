@@ -14,7 +14,8 @@
 #   3. Rendevo : kit le plus récent trouvé (kit des sources ignoré), copié chez root avant d'être vérifié, empreinte
 #      exigée sans écran, bonne ou mauvaise empreinte, kit déjà en service ou plus ancien, contenu inattendu refusé,
 #      codes 0 / 1 / 2 / imprévu de upgrade.sh, options transmises, copies de travail abandonnées retirées ; signature
-#      de l'auteur vérifiée quand sa clé est installée, ancien SHA256SUMS d'une autre livraison sans effet ;
+#      de l'auteur vérifiée quand sa clé est installée, ancien SHA256SUMS d'une autre livraison sans effet, SHA256SUMS
+#      du kit vérifié tout seul (archive conforme acceptée, archive abîmée refusée) ;
 #   4. « --tout » : Debian puis Rendevo ; Rendevo pas lancé si Debian demande une intervention ; --kit inexistant
 #      refusé avant de toucher à Debian ;
 #   5. redémarrage : demandé par Debian (fichier, noyau plus récent ou nouvelle révision du même noyau), jamais sans
@@ -274,6 +275,21 @@ maj --rendevo --oui
 [[ "$RC" -eq 0 && "$OUT" == *"aucun nouveau kit"* ]] && ok "aucun kit : rien à faire (code 0)" || fail "aucun kit : $RC $OUT"
 
 make_installed 0.7.0-rc2
+# Kit décompressé tel que livré : le SHA256SUMS à côté de l'archive suffit, sans question ni --empreinte.
+reset_kits
+KD="$WORK/root/kit-rendevo-0.7.0"
+make_kit 0.7.0 "$KD/resco-0.7.0.tar.gz"
+make_kit 0.7.0 "$KD/resco-0.7.0-source.tar.gz"
+(cd "$KD" && sha256sum resco-0.7.0.tar.gz resco-0.7.0-source.tar.gz >SHA256SUMS)
+maj --rendevo --oui
+[[ "$RC" -eq 0 && "$OUT" == *"Empreinte du kit conforme (fichier SHA256SUMS du kit)."*"✓ version 0.7.0 en service"* ]] &&
+    ok "SHA256SUMS du kit : archive vérifiée toute seule, sans empreinte à donner" || fail "SHA256SUMS du kit : $RC $OUT"
+make_installed 0.7.0-rc2
+echo "abîmé" >>"$KD/resco-0.7.0.tar.gz"
+maj --rendevo --oui
+[[ "$RC" -eq 1 && "$OUT" == *"n'est pas celle du fichier SHA256SUMS"*"Recopiez le kit"* ]] && ! logged "upgrade.sh" &&
+    ok "archive qui ne correspond pas au SHA256SUMS du kit : refusée, rien lancé" || fail "archive abîmée : $RC $OUT"
+reset_kits
 make_kit 0.7.0 "$WORK/root/resco-0.7.0.tar.gz" intrus
 maj --rendevo --oui --empreinte "$(empreinte "$WORK/root/resco-0.7.0.tar.gz")"
 [[ "$RC" -eq 1 && "$OUT" == *"n'est pas celui attendu"* ]] && ! logged "upgrade.sh" && ok "contenu inattendu (deux dossiers) : refusé" || fail "intrus : $RC $OUT"

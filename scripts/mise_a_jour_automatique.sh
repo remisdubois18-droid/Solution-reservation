@@ -13,7 +13,7 @@
 # L'archive resco-@VERSION@.tar.gz est cherchée à côté de ce script, puis dans /root.
 #
 # Dans l'ordre :
-#   1. empreinte du kit vérifiée : un kit abîmé ou modifié est refusé, et rien n'est changé ;
+#   1. empreinte de l'archive vérifiée : un kit abîmé ou modifié est refusé, et rien n'est changé ;
 #   2. mise à jour complète par l'outil du kit (resco-mise-a-jour --tout), toutes les réponses déjà données :
 #      logiciels de Debian (si le serveur joint le miroir ou le proxy prévu par la DSI ; sinon rien n'est changé de
 #      ce côté), sauvegarde, nouvelle version de Rendevo, contrôle du site ; en cas d'échec, l'ancienne version de
@@ -31,10 +31,10 @@
 # refusé, Rendevo pas installé ici, sources de Debian injoignables, ancienne version de Rendevo remise en service) ;
 # 2 INTERVENTION nécessaire (voir le bilan et docs/exploitation/incident.md).
 #
-# Sécurité : l'empreinte écrite dans ce script prouve que l'archive n'a pas été abîmée, pas que le kit n'a pas été
-# remplacé en chemin (ce script voyage avec lui). C'est l'empreinte du kit entier, reçue à part (SMS, téléphone) et
-# comparée AVANT de décompresser le kit, qui le prouve, pour ce script comme pour le reste. Si la DSI a installé la
-# clé de l'auteur et que le kit est signé, la signature est vérifiée en plus.
+# Sécurité : l'empreinte écrite dans ce script, comme « sha256sum -c SHA256SUMS » lancé avant lui dans le dossier du
+# kit, repère une archive incomplète ou abîmée pendant une copie ; rien n'est à recevoir à part. Elle ne prouve pas
+# que le kit vient de l'auteur (ce script voyage avec lui) : si la DSI a installé la clé de l'auteur et que le kit est
+# signé, la signature est vérifiée en plus.
 # =============================================================================
 set -Eeuo pipefail
 umask 077

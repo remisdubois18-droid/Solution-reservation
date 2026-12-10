@@ -55,11 +55,11 @@
 # faille connue arrête la construction ; pip-audit absent : simple avertissement (lancez-le alors à la main :
 # pip-audit -r requirements.txt --require-hashes --disable-pip).
 #
-# Authenticité du kit : à la fin, l'empreinte SHA-256 du KIT ENTIER (kit-rendevo-<version>.zip) est affichée bien en
-# vue, en groupes de 4 caractères. Communiquez-la à l'installateur PAR UN AUTRE CANAL que le kit (téléphone, SMS) : il
-# la compare à celle que calcule son serveur avant de décompresser le kit (dossier d'exploitation). Elle couvre tout ce
-# que le kit contient, script de mise à jour compris ; SHA256SUMS, rangé dans le même kit, ne prouve rien si le kit a
-# été modifié en chemin.
+# Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
+# « sha256sum -c SHA256SUMS » répond OK pour chaque archive (dossier d'exploitation, étapes A4, B5, C5), et le script
+# de mise à jour vérifie l'archive avec l'empreinte écrite en lui. Cela repère un kit incomplet ou abîmé pendant une
+# copie ; la preuve que le kit vient de l'auteur, c'est la signature (ci-dessous). L'empreinte du kit entier est
+# affichée à la fin, pour mémoire.
 #
 # Signature (facultative) : avec --cle-signature FICHIER (ou la variable RESCO_SIGNING_KEY), SHA256SUMS
 # est signé avec « ssh-keygen -Y sign » : celui de dist/ (dist/SHA256SUMS.sig, vérifié par la DSI avant
@@ -441,7 +441,7 @@ PYEOF
 
 # --- 5 bis. Script de mise à jour sans question ---------------------------------------------------------------------
 # Fait pour cette version seulement : il contient l'empreinte de l'archive d'installation et la vérifie tout seul.
-# Rangé DANS le kit (ci-dessous) : l'empreinte du kit entier, donnée à part, le protège avec le reste.
+# Rangé DANS le kit (ci-dessous).
 AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"
 step "Script de mise à jour sans question : $AUTO_SCRIPT"
 ARCHIVE_SHA256="$(sha256sum "$OUTPUT_DIR/$NAME.tar.gz" | cut -c1-64)"
@@ -494,11 +494,11 @@ et se décompresse dans /root/kit-rendevo-$VERSION ; rien n'est rangé ailleurs.
   Partie C : installer sur un serveur neuf
 
 Sur le serveur, en root (su -), toujours dans cet ordre :
-  1. Comparer l'empreinte du kit, groupe par groupe, avec celle reçue à part (SMS ou téléphone) :
-         sha256sum kit-rendevo-$VERSION.zip | cut -c1-64 | fold -w4 | paste -sd' '
-     Un seul groupe différent : s'arrêter, ne rien installer, appeler l'auteur.
-  2. Décompresser le kit :
+  1. Décompresser le kit :
          python3 -m zipfile -e kit-rendevo-$VERSION.zip /root && cd /root/kit-rendevo-$VERSION
+  2. Vérifier le kit :
+         sha256sum -c SHA256SUMS
+     Chaque ligne doit se terminer par OK (ou Réussi). Autre chose : s'arrêter, ne rien installer, recopier le kit.
   3. Mettre à jour (partie A) :
          bash $AUTO_SCRIPT
      Réinstaller ou installer (parties B et C) :
@@ -508,7 +508,7 @@ Sur le serveur, en root (su -), toujours dans cet ordre :
 Contenu du kit :
   - $NAME.tar.gz : l'application, ses scripts et sa documentation complète (dossier docs/) ;
   - $SRC_NAME.tar.gz : le code source complet, remis à chaque version (à conserver) ;
-  - SHA256SUMS : les empreintes des deux archives ;
+  - SHA256SUMS : les empreintes des deux archives (sha256sum -c SHA256SUMS doit répondre OK) ;
   - $AUTO_SCRIPT : la mise à jour sans question (partie A) ;
   - GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-INSTALLATION-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md,
     PROCEDURE-INSTALLATION.md : les mêmes opérations, en texte ;
@@ -546,20 +546,13 @@ else
 fi
 cat "$OUTPUT_DIR/SHA256SUMS"
 
-# Empreinte du KIT ENTIER, à transmettre par un autre canal : en groupes de 4 caractères, plus faciles à lire au
-# téléphone. Elle couvre tout ce qu'il contient, script de mise à jour compris.
-FINGERPRINT_GROUPS="$(printf '%s' "$KIT_SHA256" | fold -w 4 | paste -sd ' ')"
+# Rien à remettre à part : le kit se vérifie tout seul sur le serveur. Son empreinte est affichée pour mémoire.
 cat >&2 <<EOF
 
 ======================================================================================================================
- À DONNER À L'INSTALLATEUR PAR UN AUTRE CANAL QUE LE KIT (téléphone, SMS, courrier ; jamais dans le même envoi) :
- empreinte SHA-256 du kit $KIT
-
-     $FINGERPRINT_GROUPS
-
- Sur le serveur, AVANT de décompresser le kit, il compare chaque groupe à ce qu'affiche
-     sha256sum $KIT | cut -c1-64 | fold -w4 | paste -sd' '
- (dossier d'exploitation, parties A, B et C). Un kit modifié en chemin aurait une autre empreinte : elle couvre tout
- ce que le kit contient, le script de mise à jour compris. SHA256SUMS, rangé dans le kit, ne le montrerait pas.
+ Kit à remettre : $KIT (il contient tout ; rien d'autre à envoyer).
+ Sur le serveur, une fois décompressé dans /root/kit-rendevo-$VERSION :  sha256sum -c SHA256SUMS
+ doit répondre OK pour chaque archive (dossier d'exploitation, étapes A4, B5, C5).
+ Empreinte du kit, pour mémoire : $KIT_SHA256
 ======================================================================================================================
 EOF

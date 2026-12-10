@@ -21,8 +21,9 @@
 # vérifié AVANT d'être ouvert :
 #   - si la DSI a installé la clé de l'auteur (/etc/resco/signataires-autorises) et que SHA256SUMS et
 #     SHA256SUMS.sig sont à côté du kit : signature vérifiée (resco-verifier-livraison) ;
-#   - sinon : empreinte du kit, comparée à celle reçue à part (SMS, téléphone). Tapez-la, ou appuyez sur Entrée pour
-#     la comparer à l'écran, groupe par groupe.
+#   - sinon, avec le SHA256SUMS rangé à côté de l'archive dans le kit : vérifiée toute seule, sans question ;
+#   - sinon (archive copiée seule) : empreinte demandée. Tapez-la, ou appuyez sur Entrée pour la comparer à l'écran,
+#     groupe par groupe.
 # Puis la mise à jour se fait avec deploy/upgrade.sh du kit : sauvegarde, migrations, contrôle de santé et retour
 # automatique à l'ancienne version en cas d'échec (docs/exploitation/mise-a-jour.md).
 #
@@ -31,8 +32,10 @@
 #
 # Options :
 #   --kit FICHIER         kit de Rendevo à utiliser (sinon : le plus récent trouvé)
-#   --empreinte "…"       empreinte reçue à part (64 caractères, espaces admis) : comparée sans question
-#   --oui                 répond « oui » aux questions ; sans signature vérifiée, --empreinte est alors exigée.
+#   --empreinte "…"       empreinte de l'archive (64 caractères, espaces admis) : comparée sans question, avant
+#                         le SHA256SUMS du kit
+#   --oui                 répond « oui » aux questions ; sans signature ni SHA256SUMS du kit, --empreinte est
+#                         alors exigée.
 #                         Ne redémarre jamais le serveur : ajoutez --redemarrer pour cela
 #   --redemarrer          redémarre le serveur à la fin si Debian le demande, sans question
 #   --restauration-auto   transmise à upgrade.sh (restauration de la sauvegarde si un retour est impossible)
@@ -91,7 +94,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --empreinte)
-            [[ -n "${2:-}" ]] || die "L'option --empreinte attend l'empreinte reçue à part (entre guillemets)."
+            [[ -n "${2:-}" ]] || die "L'option --empreinte attend l'empreinte de l'archive (entre guillemets)."
             EXPECTED="$2"
             shift 2
             ;;
@@ -351,9 +354,10 @@ update_debian() {
 # Rendevo
 # =============================================================================
 
-# Vérifie le kit copié dans DOSSIER : signature si possible, sinon empreinte. 0 = authentique, 1 = refusé.
+# Vérifie le kit copié dans DOSSIER : signature si possible, sinon empreinte (donnée, puis SHA256SUMS du kit, puis
+# demandée). 0 = conforme, 1 = refusé.
 check_kit() {
-    local dir="$1" kit="$2" actual typed tries
+    local dir="$1" kit="$2" actual listed typed tries
     if [[ -f "$RESCO_TRUSTED_SIGNERS" && -f "$dir/SHA256SUMS.sig" ]] &&
         awk -v k="$kit" '$2 == k || $2 == "*" k { f = 1 } END { exit !f }' "$dir/SHA256SUMS" 2>/dev/null; then
         log_info "Clé de l'auteur installée et kit signé : vérification de la signature."
@@ -367,19 +371,35 @@ check_kit() {
     actual="$(sha256sum "$dir/$kit" | cut -c1-64)"
     if [[ -n "$EXPECTED" ]]; then
         if [[ "$(normalized_fingerprint "$EXPECTED")" == "$actual" ]]; then
-            log_info "Empreinte du kit conforme à celle reçue à part."
+            log_info "Empreinte du kit conforme à celle donnée."
             return 0
         fi
         log_error "L'empreinte du kit ne correspond pas à celle donnée : ce kit n'est PAS installé."
         log_info "Empreinte du kit : $(grouped_fingerprint "$dir/$kit")"
         return 1
     fi
-    if [[ ! -t 0 || "${RESCO_ASSUME_YES:-0}" == "1" ]]; then
-        log_error "Sans question à l'écran, donnez l'empreinte reçue à part : --empreinte \"…\". Le kit n'est pas installé."
+
+    # Kit décompressé tel que livré : le SHA256SUMS rangé à côté de l'archive suffit, sans question. Il repère une
+    # archive incomplète ou abîmée pendant une copie (la preuve d'origine, c'est la signature ci-dessus). Un ancien
+    # SHA256SUMS qui ne cite pas ce kit est ignoré.
+    listed="$(awk -v k="$kit" '($2 == k || $2 == "*" k) && length($1) == 64 && $1 !~ /[^0-9a-fA-F]/ { print tolower($1); exit }' \
+        "$dir/SHA256SUMS" 2>/dev/null || true)"
+    if [[ -n "$listed" ]]; then
+        if [[ "$listed" == "$actual" ]]; then
+            log_info "Empreinte du kit conforme (fichier SHA256SUMS du kit)."
+            return 0
+        fi
+        log_error "Le kit a été abîmé ou modifié : son empreinte n'est pas celle du fichier SHA256SUMS. Ce kit n'est PAS installé."
+        log_info "Recopiez le kit dans /root, décompressez-le de nouveau, puis relancez. Si cela continue, appelez la personne qui vous l'a remis."
         return 1
     fi
 
-    printf '\nComparez l'"'"'empreinte du kit avec celle reçue à part (SMS ou téléphone).\n' >&2
+    if [[ ! -t 0 || "${RESCO_ASSUME_YES:-0}" == "1" ]]; then
+        log_error "Sans question à l'écran, donnez l'empreinte de l'archive : --empreinte \"…\". Le kit n'est pas installé."
+        return 1
+    fi
+
+    printf '\nAucun fichier SHA256SUMS ne cite ce kit : comparez son empreinte avec celle de la personne qui vous l'"'"'a remis.\n' >&2
     for tries in 1 2 3; do
         read -r -p "Tapez l'empreinte reçue (16 groupes de 4 caractères), ou appuyez sur Entrée pour la comparer à l'écran : " typed || typed=""
         if [[ -z "$(normalized_fingerprint "$typed")" ]]; then

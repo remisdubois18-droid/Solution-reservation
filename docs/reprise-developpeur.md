@@ -1944,8 +1944,9 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
    (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
    `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
    `domaines-email-temporaires.txt` et `LISEZMOI.txt` (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).
-   L'empreinte affichée à la fin, à remettre **à part** (SMS, téléphone), est celle du kit entier : elle couvre aussi
-   le script de mise à jour, qui voyage dedans.
+   Le kit se vérifie tout seul sur le serveur, rien n'est à remettre à part : `sha256sum -c SHA256SUMS`, dans son
+   dossier, répond `OK` (dossier d'exploitation, étapes A4, B5, C5), et le script de mise à jour vérifie l'archive
+   avec l'empreinte écrite en lui.
    L'intégration continue produit les mêmes fichiers, sans le PDF (`--sans-dossier-pdf`).
    **Le dossier d'exploitation** (`docs/exploitation/dossier-exploitation.md`, charte documentaire de la DSI) est mis
    en PDF par `scripts/fabriquer_dossier_pdf.sh`, que la construction appelle : en-tête et pied de page de la charte,

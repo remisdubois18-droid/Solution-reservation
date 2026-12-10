@@ -204,6 +204,18 @@ grep -qF 'python3 -m zipfile -e kit-rendevo-@VERSION@.zip /root && cd /root/kit-
     ok "kit décompressé dans /root/kit-rendevo-<version> : un seul dossier" || fail "décompression du kit : commande ou dossier racine du .zip changés"
 HORS_ROOT="$(grep -nE '/home|WinSCP' "$D" || true)"
 [[ -z "$HORS_ROOT" ]] && ok "rien à déposer hors de /root (ni /home, ni WinSCP)" || fail "dépôt hors de /root : $HORS_ROOT"
+# Le kit se vérifie tout seul : « sha256sum -c SHA256SUMS » aux étapes A4, B5 et C5, juste après la décompression,
+# et plus aucune empreinte à recevoir à part (ni dans le dossier, ni dans les guides, ni dans le LISEZMOI du kit).
+VERIF_OK=1
+for etape in A4 B5 C5; do
+    awk -v e="$etape" 'index($0, "### [" e "]{.num} Vérifier le kit") { t = 1 } t && /^sha256sum -c SHA256SUMS$/ { f = 1; exit }
+        t && /^### \[/ && !index($0, "[" e "]") { exit } END { exit !f }' "$D" || VERIF_OK=0
+done
+A_PART="$(grep -nE 'reçue[s]? à part|reçue[s]? \*\*à part|fold -w4' "$D" "$REPO/docs/exploitation/guide-"*.md \
+    "$REPO/docs/exploitation/repartir-de-zero.md" "$REPO/docs/exploitation/installation-pas-a-pas.md" || true)"
+[[ "$VERIF_OK" == "1" && -z "$A_PART" ]] && grep -qF '         sha256sum -c SHA256SUMS' "$B" &&
+    ok "kit vérifié par sha256sum -c SHA256SUMS (A4, B5, C5, LISEZMOI), plus d'empreinte reçue à part" ||
+    fail "vérification du kit : étapes $VERIF_OK, empreinte à part : $A_PART"
 grep -qF 'run: scripts/build_release.sh --sans-dossier-pdf' "$REPO/.github/workflows/ci.yml" &&
     ok "intégration continue : --sans-dossier-pdf" || fail "intégration continue : construction sans --sans-dossier-pdf"
 

@@ -65,8 +65,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `docs/exploitation/dossier-exploitation.md`, mise en PDF par `scripts/fabriquer_dossier_pdf.sh` (en-tête et pied de
   page de la charte, sommaire numéroté), que `scripts/build_release.sh` appelle : l'option `--procedure-pdf`
   disparaît, `--sans-dossier-pdf` sert à l'intégration continue (pas de pandoc ni de navigateur). Test
-  `scripts/tests/test_dossier.sh` : versions, sommaire, contenu du kit, rien à déposer hors de `/root`, et chaque
-  message cité existe encore mot pour mot dans les scripts et les écrans.
+  `scripts/tests/test_dossier.sh` : versions, sommaire, contenu du kit, vérification par `SHA256SUMS`, rien à
+  déposer hors de `/root`, et chaque message cité existe encore mot pour mot dans les scripts et les écrans.
 
 ### Modifié
 
@@ -79,9 +79,13 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   dossier d'exploitation, les guides et la procédure ne passent plus par `/home/gestion`, sauf, dans les guides pour
   une personne non informaticienne, quand WinSCP se connecte avec `gestion` (Debian refuse par défaut la connexion
   de root à distance) : le kit est alors rangé dans `/root` dès la première commande.
-- **L'empreinte remise à part est celle du kit entier**, comparée sur le serveur avant de le décompresser : elle
-  couvre aussi le script de mise à jour, qui voyage maintenant dans le kit (`scripts/build_release.sh` l'affiche à la
-  fin). Le script vérifie toujours l'archive avec l'empreinte écrite en lui.
+- **Le kit se vérifie tout seul : plus d'empreinte à recevoir à part** (SMS, téléphone). Une fois le kit
+  décompressé, `sha256sum -c SHA256SUMS` répond `OK` pour chaque archive (dossier d'exploitation, étapes A4, B5 et
+  C5 ; guides simples ; `LISEZMOI.txt`), comme pour les autres applications de la DSI. Le script de mise à jour sans
+  question vérifie toujours l'archive avec l'empreinte écrite en lui, et `resco-mise-a-jour` la vérifie lui aussi
+  avec le `SHA256SUMS` du kit, sans question (`Empreinte du kit conforme (fichier SHA256SUMS du kit).`) ; il ne demande
+  l'empreinte que pour une archive copiée seule. Cette vérification repère un kit incomplet ou abîmé pendant une
+  copie ; la preuve que le kit vient de l'auteur reste la signature (`docs/exploitation/signature.md`).
 - `resco-mise-a-jour` et le script de mise à jour sans question ne cherchent plus le kit que dans `/root` (plus dans
   `/home`). `resco-copie-hors-serveur` propose `--pour root` (fichiers dans `/root/rendevo-a-copier`) ; `--pour
   <compte>` reste possible. La désinstallation cite un dossier de kit décompressé seul, sans tout son contenu. Après un
@@ -97,8 +101,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - **Aucune migration**, aucune variable, aucun fichier nginx ni unité systemd à reporter. La désinstallation ne se
   lance jamais d'elle-même : rien ne change pour un serveur mis à jour.
 - **Retour arrière vers la 0.7.0-rc4** (`deploy/rollback.sh`) : rien à annuler, rien n'est perdu.
-- **Comment mettre à jour** depuis la 0.7.0-rc4 : copier `kit-rendevo-0.7.0-rc5.zip` dans `/root`, comparer son
-  empreinte, le décompresser, puis `bash Rendevo-mise-a-jour-automatique-0.7.0-rc5.sh` dans
+- **Comment mettre à jour** depuis la 0.7.0-rc4 : copier `kit-rendevo-0.7.0-rc5.zip` dans `/root`, le décompresser,
+  le vérifier (`sha256sum -c SHA256SUMS` répond `OK`), puis `bash Rendevo-mise-a-jour-automatique-0.7.0-rc5.sh` dans
   `/root/kit-rendevo-0.7.0-rc5` (dossier d'exploitation, partie A ; guide de mise à jour simple), ou comme avant
   `resco-mise-a-jour` ou `deploy/upgrade.sh`. Depuis une version plus ancienne, les remarques des versions
   intermédiaires s'appliquent aussi (migrations `0031` et `0032` de la 0.7.0-rc4, notamment).

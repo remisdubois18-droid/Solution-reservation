@@ -4,7 +4,7 @@
 # IRRÉVERSIBLE.
 #
 # À lancer en root, depuis le dossier d'une archive décompressée (celle du kit) :
-#     cd /root/resco-<version> && ./deploy/desinstaller.sh
+#     cd /root/kit-rendevo-<version>/resco-<version> && ./deploy/desinstaller.sh
 #
 # Supprime, après confirmation (taper le nom du site) :
 #   - les services (application, tâches planifiées, purge, sauvegarde, contrôle de l'annuaire) ;
