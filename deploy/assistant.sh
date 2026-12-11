@@ -3,7 +3,7 @@
 # Rendevo — assistant d'installation : TOUT installer sur un serveur Debian 13 neuf, en une commande.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-0.7.0-rc8.tar.gz && cd resco-0.7.0-rc8
+#     tar xzf resco-0.7.0-rc9.tar.gz && cd resco-0.7.0-rc9
 #     ./deploy/assistant.sh                              questions à l'écran, puis installation
 #     ./deploy/assistant.sh --reponses /root/reponses.conf    sans aucune question (automatique)
 #     ./deploy/assistant.sh --modele > reponses.conf          modèle du fichier de réponses, à remplir
@@ -66,7 +66,7 @@ SYSTEMD_DIR="${RESCO_SYSTEMD_DIR:-/etc/systemd/system}"
 REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP MISES_A_JOUR_AUTO
     CERTIFICAT CERTIFICAT_FULLCHAIN CERTIFICAT_CLE LETSENCRYPT_EMAIL
     MAIL_EXPEDITEUR SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR SMTP_MOT_DE_PASSE EMAIL_TEST
-    ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_MOT_DE_PASSE ANNUAIRE_BASE
+    ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_SANS_CHIFFREMENT ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_MOT_DE_PASSE ANNUAIRE_BASE
     ANNUAIRE_GROUPE ANNUAIRE_FILTRE ANNUAIRE_ATTRIBUT ANNUAIRE_SEUIL ANNUAIRE_FENETRE
     ADMIN_EMAIL ADMIN_NOM CONTACT_TELEPHONE CONTACT_EMAIL)
 # Réponses secrètes : jamais affichées, et le fichier de réponses qui en contient doit être protégé (chmod 600).
@@ -147,6 +147,10 @@ ANNUAIRE=non
 # Adresse du contrôleur, par son NOM (celui que porte son certificat), jamais par une adresse IP :
 # ldaps://dc1.ville.fr:636 (recommandé) ou ldap://dc1.ville.fr:389. Un nom seul vaut ldaps://nom:636.
 ANNUAIRE_ADRESSE=
+# Avec une adresse ldap:// seulement : oui = connexion SANS chiffrement, sur décision de la DSI (le contrôleur n'a pas
+# de certificat valable) ; les mots de passe des agents circulent alors en clair sur le réseau, et ANNUAIRE_AUTORITE
+# n'est pas demandé. non (recommandé) = chiffrement par StartTLS, vérifié avec l'autorité de la DSI.
+ANNUAIRE_SANS_CHIFFREMENT=non
 # Adresse IPv4 fixe de ce contrôleur, inscrite dans /etc/hosts (recommandé). Vide = le DNS sera utilisé.
 ANNUAIRE_IP=
 # Fichier de l'autorité de certification de la DSI (racine ET intermédiaires) : .pem, .cer ou .p7b. Il est copié,
@@ -400,6 +404,7 @@ aide_reponse() {
         DOMAINE) printf ' Exemple : reservation.ville.fr (sans https:// ni barre oblique).' ;;
         ANNUAIRE_ADRESSE)
             printf '%s' " Exemple : ldaps://dc1.ville.fr:636. Le NOM du contrôleur, celui que porte son certificat, jamais son adresse IP (elle va dans la question suivante, pour /etc/hosts)." ;;
+        ANNUAIRE_SANS_CHIFFREMENT) printf '%s' " Répondez oui ou non." ;;
         ANNUAIRE_IP) printf '%s' " Une adresse IPv4, par exemple 192.0.2.10 (l'annuaire se joint en IPv4 seulement)." ;;
         ANNUAIRE_AUTORITE)
             printf '%s' " Chemin complet d'un fichier lisible (PEM, .cer ou .p7b) qui contient la racine ET les intermédiaires de l'autorité de la DSI (annuaire-ldap.md, §8, étape 2)." ;;
@@ -712,6 +717,29 @@ vide_vers_defaut() {
 # demander_annuaire : connexion des agents par l'annuaire de la collectivité (facultative). « non » ne change rien :
 # un réglage déjà en place est gardé (le retirer : annuaire-ldap.md, §16). À la relance, chaque question propose la
 # valeur déjà enregistrée ; le mot de passe du compte de service n'est jamais proposé ni affiché (Entrée = le garder).
+# demander_chiffrement_annuaire : avec une adresse ldap:// seulement, la connexion sans chiffrement décidée par la DSI
+# (RESCO_LDAP_TLS=non). Avec ldaps://, toujours chiffrée.
+demander_chiffrement_annuaire() {
+    local defaut=non
+    if [[ "${REP[ANNUAIRE_ADRESSE]}" == ldaps://* ]]; then
+        REP[ANNUAIRE_SANS_CHIFFREMENT]=non
+        return 0
+    fi
+    if [[ "$(valeur_reglage RESCO_LDAP_TLS)" == "non" ]]; then defaut=oui; fi
+    if [[ "$INTERACTIF" == "1" && ! -v "REP[ANNUAIRE_SANS_CHIFFREMENT]" ]]; then
+        cat >&2 <<'EOF'
+
+Sans chiffrement, le mot de passe de chaque agent qui se connecte circule en clair entre ce serveur et le contrôleur.
+Répondez « oui » seulement si la DSI l'a décidé (par exemple, contrôleur sans certificat valable). Sinon « non » :
+la connexion sera chiffrée (StartTLS) et vérifiée avec le fichier de l'autorité de la DSI.
+EOF
+    fi
+    demander ANNUAIRE_SANS_CHIFFREMENT "Connexion SANS chiffrement, décidée par la DSI ? oui/non" "$defaut" valide_oui_non
+    if [[ "${REP[ANNUAIRE_SANS_CHIFFREMENT]}" == "oui" ]]; then
+        log_warn "Connexion par l'annuaire SANS chiffrement : les mots de passe des agents circuleront en clair sur le réseau. À remplacer par ldaps:// dès que le contrôleur aura un certificat valable (annuaire-ldap.md, §5.3)."
+    fi
+}
+
 demander_annuaire() {
     local actuelle filtre_actuel defaut_filtre
     actuelle="$(valeur_reglage RESCO_LDAP_URI)"
@@ -729,15 +757,20 @@ EOF
         demander ANNUAIRE "Régler maintenant la connexion des agents par l'annuaire ? oui/non" "non" valide_oui_non
     fi
     if [[ "${REP[ANNUAIRE]}" != "oui" ]]; then return 0; fi
-    vide_vers_defaut ANNUAIRE_ADRESSE ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_BASE ANNUAIRE_FILTRE \
+    vide_vers_defaut ANNUAIRE_ADRESSE ANNUAIRE_SANS_CHIFFREMENT ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_BASE ANNUAIRE_FILTRE \
         ANNUAIRE_ATTRIBUT ANNUAIRE_SEUIL ANNUAIRE_FENETRE
     demander ANNUAIRE_ADRESSE "Adresse du contrôleur, par son nom, par exemple ldaps://dc1.ville.fr:636" "$actuelle" \
         v_adresse_annuaire
     REP[ANNUAIRE_ADRESSE]="$(uri_annuaire "${REP[ANNUAIRE_ADRESSE]}")"
+    demander_chiffrement_annuaire
     demander ANNUAIRE_IP "Adresse IPv4 fixe de ce contrôleur, à inscrire dans /etc/hosts (Entrée = passer par le DNS)" \
         "$(ip_dans_hosts "$(nom_controleur "${REP[ANNUAIRE_ADRESSE]}")")" v_ipv4_facultative
-    demander ANNUAIRE_AUTORITE "Chemin du fichier de l'autorité de certification de la DSI (racine et intermédiaires)" \
-        "$(valeur_reglage RESCO_LDAP_CA_FILE)" valide_autorite
+    if [[ "${REP[ANNUAIRE_SANS_CHIFFREMENT]}" == "oui" ]]; then
+        REP[ANNUAIRE_AUTORITE]=""
+    else
+        demander ANNUAIRE_AUTORITE "Chemin du fichier de l'autorité de certification de la DSI (racine et intermédiaires)" \
+            "$(valeur_reglage RESCO_LDAP_CA_FILE)" valide_autorite
+    fi
     demander ANNUAIRE_COMPTE "Compte de service en lecture seule, par exemple CN=svc-resco,OU=Comptes de service,DC=ville,DC=local" \
         "$(valeur_reglage RESCO_LDAP_BIND_DN)" valide_compte_annuaire
     if [[ -n "$(valeur_reglage RESCO_LDAP_BIND_PASSWORD)" ]]; then
@@ -917,9 +950,14 @@ installer_unites_annuaire() {
 # regler_annuaire VERSION : écrit la connexion par l'annuaire d'après les réponses ANNUAIRE_*. RESCO_LDAP_URI, qui
 # ouvre la fonction, est écrite en dernier. L'appelant redémarre ensuite l'application.
 regler_annuaire() {
-    local release="$1" cible
-    cible="$(dirname "$RESCO_ENV_FILE")/ldap-ca.pem"
-    deposer_autorite "${REP[ANNUAIRE_AUTORITE]}" "$cible"
+    local release="$1" cible=""
+    if [[ "${REP[ANNUAIRE_SANS_CHIFFREMENT]:-non}" == "oui" ]]; then
+        ecrire_reglage RESCO_LDAP_TLS non
+    else
+        cible="$(dirname "$RESCO_ENV_FILE")/ldap-ca.pem"
+        deposer_autorite "${REP[ANNUAIRE_AUTORITE]}" "$cible"
+        ecrire_reglage RESCO_LDAP_TLS ""
+    fi
     if [[ -n "${REP[ANNUAIRE_IP]:-}" ]]; then
         inscrire_controleur "${REP[ANNUAIRE_IP]}" "$(nom_controleur "${REP[ANNUAIRE_ADRESSE]}")"
     fi

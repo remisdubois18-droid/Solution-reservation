@@ -332,7 +332,7 @@ class DisabledFeatureTests(TestCase):
         return self.report[key]
 
     def test_le_processus_de_controle_tourne_sans_reglage_ldap(self):
-        self.assertEqual(len(self.result("ldap_settings")), 9)
+        self.assertEqual(len(self.result("ldap_settings")), 10)  # dont RESCO_LDAP_TLS (0.7.0-rc9)
         self.assertEqual(set(self.result("ldap_settings").values()), {""})
         self.assertIs(self.result("context_ldap_enabled"), False)
 

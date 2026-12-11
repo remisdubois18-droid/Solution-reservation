@@ -26,10 +26,12 @@ from core.models import OutboundEmail, SecurityEvent
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 
-# Contrat 20.1 : exactement ces neuf réglages, des chaînes brutes (vide si la variable est absente).
+# Contrat 20.1 : exactement ces dix réglages (RESCO_LDAP_TLS depuis la 0.7.0-rc9), des chaînes brutes (vide si la
+# variable est absente).
 LDAP_SETTINGS = (
     "RESCO_LDAP_URI",
     "RESCO_LDAP_CA_FILE",
+    "RESCO_LDAP_TLS",
     "RESCO_LDAP_BIND_DN",
     "RESCO_LDAP_BIND_PASSWORD",
     "RESCO_LDAP_BASE_DN",
@@ -66,7 +68,7 @@ def reloaded_settings(**environ):
 
 
 class LdapSettingsTests(SimpleTestCase):
-    def test_exactement_neuf_reglages(self):
+    def test_exactement_dix_reglages(self):
         names = sorted(name for name in dir(settings) if name.startswith("RESCO_LDAP_"))
         self.assertEqual(names, sorted(LDAP_SETTINGS))
 
@@ -248,7 +250,7 @@ class EnvExampleTests(SimpleTestCase):
     def ldap_lines(self):
         return [line for line in self.lines if re.match(r"^#?RESCO_LDAP_[A-Z_]+=", line)]
 
-    def test_les_neuf_variables_sont_presentes_et_vides(self):
+    def test_les_dix_variables_sont_presentes_et_vides(self):
         """Chaque réglage est montré (ligne active, comme dans le fichier d'un serveur) mais vide : fonction désactivée."""
         lines = self.ldap_lines()
         names = [line.split("=", 1)[0] for line in lines]

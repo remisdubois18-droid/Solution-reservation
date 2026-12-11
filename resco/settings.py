@@ -288,6 +288,9 @@ else:
 # fermée). Description : docs/cadrage/05-connexion-annuaire.md, section 5.
 RESCO_LDAP_URI = env("RESCO_LDAP_URI", "")
 RESCO_LDAP_CA_FILE = env("RESCO_LDAP_CA_FILE", "")
+# « non » : liaison sans chiffrement (ldap://, sans StartTLS), seulement par décision écrite de la DSI ; les mots de
+# passe des agents circulent alors en clair sur le réseau. Vide ou « oui » : chiffrement vérifié obligatoire.
+RESCO_LDAP_TLS = env("RESCO_LDAP_TLS", "")
 RESCO_LDAP_BIND_DN = env("RESCO_LDAP_BIND_DN", "")
 # Le nom contient « PASS » : Django masque cette valeur dans ses rapports d'erreur.
 RESCO_LDAP_BIND_PASSWORD = env("RESCO_LDAP_BIND_PASSWORD", "")

@@ -315,11 +315,13 @@ class _Config:
     host: str
     port: int
     use_ssl: bool
-    ca_file: str
+    ca_file: str  # vide quand encrypted est faux
     bind_dn: str
     base_dn: str
     user_filter: str
     login_attribute: str
+    # Faux seulement avec RESCO_LDAP_TLS=non (décision de la DSI) : ni LDAPS ni StartTLS, mots de passe en clair.
+    encrypted: bool = True
 
 
 def is_enabled():
@@ -440,6 +442,25 @@ def _lockout_problems():
     return problems
 
 
+def _tls_choice():
+    """RESCO_LDAP_TLS : vide ou « oui » = chiffrement obligatoire (True) ; « non » = liaison en clair, par décision
+    de la DSI (False) ; toute autre valeur = None (problème de configuration, la fonction reste fermée)."""
+    value = _setting("RESCO_LDAP_TLS").strip().lower()
+    if value in ("", "oui"):
+        return True
+    if value == "non":
+        return False
+    return None
+
+
+def is_plaintext():
+    """Vrai si la connexion par l'annuaire est activée SANS chiffrement (RESCO_LDAP_TLS=non). Ne lève jamais."""
+    try:
+        return is_enabled() and _tls_choice() is False
+    except Exception:
+        return False
+
+
 def _read_config():
     """Renvoie (configuration, problèmes). La configuration vaut None dès qu'il y a un problème."""
     problems = []
@@ -449,8 +470,16 @@ def _read_config():
             "RESCO_LDAP_URI doit être « ldaps://nom-du-controleur[:port] » ou « ldap://nom-du-controleur[:port] » "
             "(un nom DNS présent dans le certificat, pas une adresse IP)."
         )
-    ca_file = _setting("RESCO_LDAP_CA_FILE")
-    ca_problem = _ca_file_problem(ca_file)
+    encrypted = _tls_choice()
+    if encrypted is None:
+        problems.append("RESCO_LDAP_TLS doit valoir oui (ou rester vide) ou non.")
+    elif not encrypted and uri is not None and uri[2]:
+        problems.append(
+            "RESCO_LDAP_TLS=non va avec une adresse « ldap://nom-du-controleur[:389] », jamais « ldaps:// » : "
+            "pour du LDAPS, laissez RESCO_LDAP_TLS vide."
+        )
+    ca_file = _setting("RESCO_LDAP_CA_FILE") if encrypted is not False else ""
+    ca_problem = _ca_file_problem(ca_file) if encrypted is not False else None
     if ca_problem:
         problems.append(ca_problem)
     bind_dn = _setting("RESCO_LDAP_BIND_DN")
@@ -483,7 +512,7 @@ def _read_config():
     if problems:
         return None, problems
     host, port, use_ssl = uri
-    config = _Config(host, port, use_ssl, ca_file, bind_dn, base_dn, user_filter, canonical)
+    config = _Config(host, port, use_ssl, ca_file, bind_dn, base_dn, user_filter, canonical, encrypted)
     return config, []
 
 
@@ -731,7 +760,10 @@ def _new_connection(ldap3, config, user, secret, budget):
     Connection : liaison simple explicite (P4), jamais automatique (P7), lecture seule, stratégie synchrone,
     mot de passe en octets (P1), délai de réponse fixe (P5).
     """
-    tls = ldap3.Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=config.ca_file, sni=config.host)
+    # Sans chiffrement (RESCO_LDAP_TLS=non, décision de la DSI) : aucun objet Tls, aucun StartTLS (_establish).
+    tls = None
+    if config.encrypted:
+        tls = ldap3.Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=config.ca_file, sni=config.host)
     server = ldap3.Server(
         config.host,
         port=config.port,
@@ -788,6 +820,8 @@ def _establish(conn, config, budget):
     ou un échec arrête tout, sans liaison. Puis contrôle propre du SAN (P17).
     """
     conn.open(read_server_info=False)
+    if not config.encrypted:
+        return  # RESCO_LDAP_TLS=non : liaison en clair, choisie par la DSI ; rien à vérifier
     if not config.use_ssl:
         budget.check()
         if conn.start_tls(read_server_info=False) is not True:
@@ -1207,7 +1241,7 @@ def _diagnose(steps, address, password, accounts):
         return
     config = _usable_config()
     failures, minutes = lock_policy()
-    mode = "LDAPS" if config.use_ssl else "StartTLS"
+    mode = _mode(config)
     steps.append(
         Step(
             "configuration",
@@ -1225,7 +1259,10 @@ def _diagnose(steps, address, password, accounts):
                 "un seuil d'au moins 5.",
             )
         )
-    _authority_step(steps, config)
+    if config.encrypted:
+        _authority_step(steps, config)
+    else:
+        steps.append(Step("autorite", STEP_WARNING, PLAINTEXT_WARNING))
     if not _resolution_step(steps, config):
         return
     try:
@@ -1299,8 +1336,23 @@ def _resolution_step(steps, config):
     return True
 
 
+def _mode(config):
+    if not config.encrypted:
+        return "sans chiffrement (RESCO_LDAP_TLS=non)"
+    return "LDAPS" if config.use_ssl else "StartTLS"
+
+
+PLAINTEXT_WARNING = (
+    "Connexion SANS chiffrement (RESCO_LDAP_TLS=non, décision de la DSI)\u00a0: le mot de passe du compte de service "
+    "et celui de chaque agent qui se connecte circulent en clair entre ce serveur et le contrôleur. Dès que le "
+    "contrôleur a un certificat valable, passez en ldaps:// et videz RESCO_LDAP_TLS."
+)
+
+
 def _transport_summary(conn, config):
     """(niveau, message) décrivant la connexion chiffrée : version TLS, noms du certificat, expiration."""
+    if not config.encrypted:
+        return STEP_WARNING, f"Connexion ouverte vers {config.host}, port {config.port}, sans chiffrement."
     sock = conn.socket
     certificate = sock.getpeercert() or {}
     names = [value for kind, value in certificate.get("subjectAltName", ()) if kind == "DNS"]
@@ -1340,6 +1392,12 @@ def _server_steps(steps, ldap3, config):
         except Exception as exc:
             result = _result_from_exception(exc)
             message = "Compte de service\u00a0: " + _advice(result.detail)
+            if result.detail == "bind_8" and not config.encrypted:
+                message += (
+                    " Le code 8 répond ici à une liaison en clair\u00a0: le contrôleur exige une connexion signée ou "
+                    "chiffrée (stratégie « exigences de signature du serveur LDAP » de la DSI). Il faut alors un "
+                    "certificat valable sur le contrôleur et une adresse ldaps://."
+                )
             steps.append(Step("compte_service", STEP_ERROR, message, result=result))
             return False
         elapsed = int((_clock() - started) * 1000)

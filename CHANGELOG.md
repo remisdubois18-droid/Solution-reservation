@@ -14,6 +14,31 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc9] - 2026-12-11
+
+> **Neuvième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc8, plus une
+> liaison à l'annuaire **sans chiffrement**, possible seulement sur décision de la DSI. **Aucune migration.** Elle
+> n'est pas destinée à la production tant que la recette n'est pas terminée.
+
+### Ajouté
+
+- **Connexion par l'annuaire sans chiffrement** (`RESCO_LDAP_TLS=non`, nouvelle variable facultative) : pour un
+  contrôleur qui n'a pas de certificat valable, quand la DSI décide de s'en passer. Adresse `ldap://` obligatoire
+  (refusée avec `ldaps://`), ni StartTLS ni fichier d'autorité. Le mot de passe du compte de service et celui de
+  chaque agent qui se connecte circulent alors **en clair** sur le réseau : l'assistant le dit avant d'enregistrer, et
+  `ldap_check` l'affiche en avertissement à chaque passage (code de sortie 2). Un refus du contrôleur qui exige la
+  signature LDAP (code 8) est expliqué. Vide (par défaut) : chiffrement vérifié obligatoire, comme avant.
+- **Assistant** : nouvelle question « Connexion SANS chiffrement, décidée par la DSI ? » (clé
+  `ANNUAIRE_SANS_CHIFFREMENT`), posée seulement avec une adresse `ldap://` ; avec `oui`, le fichier de l'autorité
+  n'est pas demandé. Revenir à `ldaps://` vide `RESCO_LDAP_TLS`.
+- Documentation : annuaire (§5.3), configuration, installation, dossier d'exploitation, mesures de sécurité
+  (limite n° 32) et registre des traitements.
+
+### Mise à jour
+
+- Aucune migration. Retour vers la 0.7.0-rc8 sans perte ; avec `RESCO_LDAP_TLS=non`, la 0.7.0-rc8 ferme toutefois la
+  connexion par l'annuaire (elle exige le chiffrement) ; les comptes locaux se connectent toujours.
+
 ## [0.7.0-rc8] - 2026-12-11
 
 > **Huitième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc7, plus un mot de

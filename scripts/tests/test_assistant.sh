@@ -679,6 +679,25 @@ reponses_annuaire "$A/r7.conf" "ANNUAIRE_SEUIL=0" "ANNUAIRE_FENETRE="
 annuaire "$A/r7.conf" 'printf "<%s>" "${REP[ANNUAIRE_FENETRE]}"'
 [[ "$RC" -eq 0 && "$OUT" == *"<0>" ]] && ok "seuil 0 (jamais de blocage) : pas de fenêtre demandée" || fail "seuil 0 : $OUT"
 
+# Sans chiffrement (décision de la DSI) : ldap:// seulement, aucune autorité demandée ni déposée, RESCO_LDAP_TLS=non.
+lire_ldap() {
+    LU="$(RESCO_ENV_FILE="$A/etc/resco.env" bash -c '. "$1/scripts/lib/common.sh"; load_env_file "$RESCO_ENV_FILE"
+        printf "%s|" "$RESCO_LDAP_URI" "$RESCO_LDAP_TLS" "$RESCO_LDAP_CA_FILE"' _ "$REPO")"
+}
+reponses_annuaire "$A/r8.conf" "ANNUAIRE_ADRESSE=ldap://dc1.ville.fr" "ANNUAIRE_SANS_CHIFFREMENT=oui" "ANNUAIRE_AUTORITE=$A/absent.pem"
+annuaire "$A/r8.conf" 'regler_annuaire "$1"'
+lire_ldap
+[[ "$RC" -eq 0 && "$LU" == "ldap://dc1.ville.fr:389|non||" && "$OUT" == *"SANS chiffrement"*"en clair"* ]] &&
+    ok "sans chiffrement : ldap://…:389, RESCO_LDAP_TLS=non, aucune autorité, avertissement" || fail "sans chiffrement : $RC $LU $OUT"
+reponses_annuaire "$A/r9.conf" "ANNUAIRE_ADRESSE=ldaps://dc1.ville.fr" "ANNUAIRE_SANS_CHIFFREMENT=oui"
+annuaire "$A/r9.conf" 'regler_annuaire "$1"'
+lire_ldap
+[[ "$RC" -eq 0 && "$LU" == "ldaps://dc1.ville.fr:636||$A/etc/ldap-ca.pem|" ]] &&
+    ok "ldaps:// : toujours chiffré, RESCO_LDAP_TLS vidée, autorité déposée" || fail "retour au chiffrement : $RC $LU $OUT"
+reponses_annuaire "$A/r10.conf" "ANNUAIRE_ADRESSE=ldap://dc1.ville.fr" "ANNUAIRE_SANS_CHIFFREMENT=peut-etre"
+annuaire "$A/r10.conf" 'true'
+[[ "$RC" -ne 0 && "$OUT" == *"ANNUAIRE_SANS_CHIFFREMENT"* ]] && ok "ANNUAIRE_SANS_CHIFFREMENT : oui ou non seulement" || fail "valeur inconnue acceptée : $OUT"
+
 grep -v 'mdp_debut' "$REPO/deploy/nginx/resco-http.inc" >"$A/nginx/snippets/resco-http.inc"
 yes_no 'jeton_masque_par_nginx' && fail "resco-http.inc sans masquage du jeton accepté" || ok "resco-http.inc sans masquage du jeton : fonction non ouverte"
 cp "$REPO/deploy/nginx/resco-http.inc" "$A/nginx/snippets/"

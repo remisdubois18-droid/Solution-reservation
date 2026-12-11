@@ -1161,6 +1161,22 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 0.7.0-rc9 : ce qui change pour un développeur
+
+Neuvième version candidate : la 0.7.0-rc8, plus une liaison à l'annuaire sans chiffrement, sur décision de la DSI.
+Aucune migration.
+
+- **`RESCO_LDAP_TLS`** (`resco/settings.py`, dixième réglage `RESCO_LDAP_*`) : vide ou `oui` = chiffrement
+  obligatoire (inchangé) ; `non` = liaison en clair. `accounts/directory.py` : `_tls_choice()`, `is_plaintext()`,
+  champ `_Config.encrypted` ; `_new_connection` ne crée alors aucun `ldap3.Tls`, `_establish` ne fait ni StartTLS ni
+  contrôle du SAN ; `RESCO_LDAP_CA_FILE` est ignorée ; `non` avec `ldaps://` est un problème de configuration.
+  `ldap_check` : étape « autorite » remplacée par un avertissement (`PLAINTEXT_WARNING`), transport en
+  avertissement, explication du code 8 en clair. Tests : `accounts/tests/test_directory_sans_chiffrement.py`.
+- **Assistant** (`deploy/assistant.sh`) : clé `ANNUAIRE_SANS_CHIFFREMENT` (`demander_chiffrement_annuaire`), posée
+  seulement avec `ldap://` ; `regler_annuaire` écrit `RESCO_LDAP_TLS=non` sans déposer d'autorité, ou vide la
+  variable. Tests : `scripts/tests/test_assistant.sh`.
+- **Ordre des versions** : 0.7.0-rc8 < 0.7.0-rc9 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
 ### Version 0.7.0-rc8 : ce qui change pour un développeur
 
 Huitième version candidate : la 0.7.0-rc7, plus un mot de passe du compte de service de l'annuaire qui peut contenir
