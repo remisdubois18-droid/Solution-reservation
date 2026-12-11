@@ -282,11 +282,13 @@ class EnvExampleTests(SimpleTestCase):
                 with self.subTest(ligne=line):
                     self.assertNotIn("#", stripped.split("=", 1)[1])
 
-    def test_aucun_secret_et_consigne_des_32_caracteres(self):
+    def test_aucun_secret_et_consigne_du_mot_de_passe(self):
         self.assertIn("RESCO_LDAP_BIND_PASSWORD=", self.lines)
         text = "\n".join(self.lines)
-        self.assertIn("32 caractères", text)
-        # La commande conseillée donne bien 32 caractères permis (lettres, chiffres, « - » et « _ »).
+        # Depuis la 0.7.0-rc8, « $ » et « # » sont permis ; seuls « " », « ' » et « \ » restent refusés.
+        self.assertIn("« $ » « # »", text)
+        self.assertIn("« \" » « ' » « \\ » sont refusés", text)
+        # La commande conseillée donne bien un mot de passe permis (lettres, chiffres, « - » et « _ »).
         self.assertIn("secrets.token_urlsafe(24)", text)
         for _ in range(20):
             self.assertRegex(secrets.token_urlsafe(24), r"^[A-Za-z0-9_-]{32}$")

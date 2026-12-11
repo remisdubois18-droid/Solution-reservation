@@ -1161,6 +1161,19 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 0.7.0-rc8 : ce qui change pour un développeur
+
+Huitième version candidate : la 0.7.0-rc7, plus un mot de passe du compte de service de l'annuaire qui peut contenir
+`$` et `#`. Aucune migration.
+
+- **Caractères refusés dans `RESCO_LDAP_BIND_PASSWORD`** : `accounts/directory.py` (`_ENV_FILE_UNSAFE`) et
+  `deploy/assistant.sh` (`valide_mdp_annuaire`) ne refusent plus que `"`, `'`, `\`, les caractères de contrôle et
+  une espace au début ou à la fin. `$` et `#` sont sûrs dans `resco.env` écrit sans guillemets : `EnvironmentFile` de
+  systemd ne développe pas `$` et ne lit `#` comme commentaire qu'en début de ligne ; `load_env_file`
+  (`scripts/lib/common.sh`) lit la ligne telle quelle. Tests : `accounts/tests/test_directory.py`,
+  `scripts/tests/test_assistant.sh` (écriture par `ecrire_reglage`, relecture identique par `load_env_file`).
+- **Ordre des versions** : 0.7.0-rc7 < 0.7.0-rc8 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
 ### Version 0.7.0-rc7 : ce qui change pour un développeur
 
 Septième version candidate : la 0.7.0-rc6, plus un agenda toujours affiché et des champs alignés. Aucune migration.

@@ -3,7 +3,7 @@
 # Rendevo — assistant d'installation : TOUT installer sur un serveur Debian 13 neuf, en une commande.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-0.7.0-rc7.tar.gz && cd resco-0.7.0-rc7
+#     tar xzf resco-0.7.0-rc8.tar.gz && cd resco-0.7.0-rc8
 #     ./deploy/assistant.sh                              questions à l'écran, puis installation
 #     ./deploy/assistant.sh --reponses /root/reponses.conf    sans aucune question (automatique)
 #     ./deploy/assistant.sh --modele > reponses.conf          modèle du fichier de réponses, à remplir
@@ -153,7 +153,7 @@ ANNUAIRE_IP=
 # au format PEM, dans /etc/resco/ldap-ca.pem.
 ANNUAIRE_AUTORITE=
 # Compte de service en lecture seule (DN ou UPN), jamais le compte d'une personne, et son mot de passe
-# (32 caractères parmi les lettres sans accent, les chiffres, - et _ ; " ' \ # $ refusés).
+# (lettres, chiffres et symboles comme $ # ! @ % - _ ; seuls " ' \ sont refusés).
 ANNUAIRE_COMPTE=
 ANNUAIRE_MOT_DE_PASSE=
 # Unité d'organisation des agents (pas la racine du domaine), par exemple OU=Agents,DC=ville,DC=local.
@@ -405,7 +405,7 @@ aide_reponse() {
             printf '%s' " Chemin complet d'un fichier lisible (PEM, .cer ou .p7b) qui contient la racine ET les intermédiaires de l'autorité de la DSI (annuaire-ldap.md, §8, étape 2)." ;;
         ANNUAIRE_COMPTE) printf '%s' " Par exemple CN=svc-resco,OU=Comptes de service,DC=ville,DC=local (ou svc-resco@ville.local)." ;;
         ANNUAIRE_MOT_DE_PASSE)
-            printf '%s' " Les caractères \" ' \\ # \$ sont refusés (altérés à la lecture du fichier de configuration) : demandez à la DSI un mot de passe de 32 caractères pris parmi les lettres sans accent, les chiffres, - et _." ;;
+            printf '%s' " Les caractères \" ' \\ sont refusés (altérés à la lecture du fichier de configuration), ainsi qu'une espace au début ou à la fin. Les lettres, les chiffres et les symboles comme \$ # ! @ % - _ sont acceptés." ;;
         ANNUAIRE_BASE) printf '%s' " Par exemple OU=Agents,DC=ville,DC=local." ;;
         ANNUAIRE_GROUPE) printf '%s' " Le nom COMPLET du groupe, par exemple CN=Rendevo-Agents,OU=Groupes,DC=ville,DC=local (Entrée = pas de groupe)." ;;
         ANNUAIRE_FILTRE)
@@ -514,11 +514,12 @@ sans_controle() { [[ "$1" == *[![:space:]]* && "$1" != *[[:cntrl:]]* ]]; }
 valide_compte_annuaire() { sans_controle "$1" && valeur_env "$1" >/dev/null; }
 valide_base_annuaire() { valide_compte_annuaire "$1" && [[ "$1" == *=* ]]; }
 
-# Mot de passe du compte de service : caractères que la lecture du fichier d'environnement n'altère pas. Vide accepté
-# seulement si un mot de passe est déjà enregistré (relance : il est gardé).
+# Mot de passe du compte de service : caractères que la lecture du fichier d'environnement n'altère pas. « $ » et « # »
+# sont acceptés (version 0.7.0-rc8) : systemd et load_env_file les lisent tels quels, sans rien remplacer ; seuls « " »,
+# « ' » et « \ » restent refusés. Vide accepté seulement si un mot de passe est déjà enregistré (relance : il est gardé).
 valide_mdp_annuaire() {
     if [[ -z "$1" ]]; then [[ -n "$(valeur_reglage RESCO_LDAP_BIND_PASSWORD)" ]]; return; fi
-    sans_controle "$1" && [[ "$1" != *[\"\'\\\#\$]* && "$1" == "$(trim "$1")" ]]
+    sans_controle "$1" && [[ "$1" != *[\"\'\\]* && "$1" == "$(trim "$1")" ]]
 }
 
 # Groupe d'admission : vide (pas de groupe), ou le nom complet du groupe (« CN=…,… »).

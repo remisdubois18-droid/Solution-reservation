@@ -171,8 +171,9 @@ _UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 _URI_RE = re.compile(r"(ldaps?)://([^:/?#@\s\[\]]+)(?::([0-9]{1,5}))?/?", re.IGNORECASE)
 _HOST_LABEL_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _NUMBER_RE = re.compile(r"[0-9]{1,5}")
-# Caractères altérés par la lecture du fichier d'environnement (systemd, shell) : section 5.
-_ENV_FILE_UNSAFE = set("\"'\\#$")
+# Caractères altérés par la lecture du fichier d'environnement (systemd, shell) : section 5. « $ » et « # » n'en sont
+# pas (version 0.7.0-rc8) : systemd et les scripts les lisent tels quels.
+_ENV_FILE_UNSAFE = set("\"'\\")
 
 
 # ---------------------------------------------------------------------------
@@ -461,8 +462,8 @@ def _read_config():
     elif _ENV_FILE_UNSAFE & set(password) or _has_control_characters(password) or password != password.strip():
         problems.append(
             "RESCO_LDAP_BIND_PASSWORD contient un caractère altéré par la lecture du fichier d'environnement "
-            "(\" ' \\ # $, espace au début ou à la fin)\u00a0: utilisez 32 caractères parmi les lettres, "
-            "chiffres, - et _."
+            "(\" ' \\, espace au début ou à la fin)\u00a0: utilisez des lettres, des chiffres et, par exemple, "
+            "- _ $ # ! @ % * . ou +."
         )
     base_dn = _setting("RESCO_LDAP_BASE_DN")
     if not base_dn.strip() or _has_control_characters(base_dn):

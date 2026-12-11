@@ -148,7 +148,7 @@ class ConfigProblemsTests(LdapSimpleTestCase):
         self.assertProblem("RESCO_LDAP_BASE_DN", "  ")
 
     def test_service_password_characters_spoiled_by_the_environment_file(self):
-        for character in "\"'\\#$":
+        for character in "\"'\\":
             secret = f"Sentinelle{character}Secret-De-Service-0123456789"
             with self.subTest(character=character):
                 problem = self.assertProblem("RESCO_LDAP_BIND_PASSWORD", secret)
@@ -156,6 +156,9 @@ class ConfigProblemsTests(LdapSimpleTestCase):
         self.assertProblem("RESCO_LDAP_BIND_PASSWORD", " Secret-avec-espace-au-debut-000")
         self.assertProblem("RESCO_LDAP_BIND_PASSWORD", "Secret-avec-espace-a-la-fin-000 ")
         with ldap_settings(RESCO_LDAP_BIND_PASSWORD="Abc_def-0123456789_ABCDEFGHIJKLMN"):
+            self.assertEqual(directory.config_problems(), [])
+        # « $ » et « # » (version 0.7.0-rc8) : lus tels quels par systemd et les scripts, donc acceptés.
+        with ldap_settings(RESCO_LDAP_BIND_PASSWORD="Ab3$Cd#Ef9$Gh_0123456789"):
             self.assertEqual(directory.config_problems(), [])
 
     def test_user_filter(self):

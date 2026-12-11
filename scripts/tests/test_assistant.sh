@@ -542,10 +542,18 @@ for v in "ldaps://192.0.2.10" "https://dc1.ville.fr" "ldaps://dc1.ville.fr:70000
     yes_no "uri_annuaire '$v' >/dev/null" && fail "adresse « $v » acceptée" || ok "adresse « $v » refusée"
 done
 yes_no 'valide_mdp_annuaire "Svc-Resco_Test-1"' && ok "mot de passe du compte de service : lettres, chiffres, - et _" || fail "mot de passe ordinaire refusé"
-for c in '"' "'" "\\" '#' '$'; do
+for c in '"' "'" "\\"; do
     export VALEUR="ab${c}cd"
     yes_no 'valide_mdp_annuaire "$VALEUR"' && fail "mot de passe avec « $c » accepté" || ok "mot de passe avec « $c » refusé (altéré à la lecture de resco.env)"
 done
+# « $ » et « # » (version 0.7.0-rc8) : acceptés, écrits sans guillemets et relus à l'identique.
+export VALEUR='Ab3$x#Y9$Z'
+yes_no 'valide_mdp_annuaire "$VALEUR"' && ok "mot de passe avec « \$ » et « # » accepté" || fail "mot de passe avec « \$ » et « # » refusé"
+printf 'RESCO_ENV=production\n' >"$WORK/resco.env"
+RELU="$(RESCO_ENV_FILE="$WORK/resco.env" RESCO_USER=root bash -c '. "$1/deploy/assistant.sh"; ecrire_reglage RESCO_LDAP_BIND_PASSWORD "$VALEUR"; unset RESCO_LDAP_BIND_PASSWORD; load_env_file "$RESCO_ENV_FILE"; printf "%s" "$RESCO_LDAP_BIND_PASSWORD"' _ "$REPO" 2>&1)"
+[[ "$RELU" == "$VALEUR" ]] && grep -qxF "RESCO_LDAP_BIND_PASSWORD=$VALEUR" "$WORK/resco.env" &&
+    ok "mot de passe avec « \$ » écrit sans guillemets, relu à l'identique" || fail "relu : « $RELU » ($(cat "$WORK/resco.env"))"
+rm -f "$WORK/resco.env"
 yes_no 'valide_mdp_annuaire ""' && fail "mot de passe vide accepté sans mot de passe enregistré" || ok "mot de passe vide refusé à la première installation"
 printf 'RESCO_LDAP_BIND_PASSWORD=Ancien-Mot-1\n' >"$WORK/resco.env"
 yes_no 'valide_mdp_annuaire ""' && ok "mot de passe vide à la relance = celui déjà enregistré est gardé" || fail "relance : mot de passe vide refusé"

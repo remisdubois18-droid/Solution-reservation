@@ -14,6 +14,26 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc8] - 2026-12-11
+
+> **Huitième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc7, plus un mot de
+> passe du compte de service de l'annuaire qui peut contenir `$` et `#`. **Aucune migration.** Elle n'est pas
+> destinée à la production tant que la recette n'est pas terminée.
+
+### Corrigé
+
+- **Connexion par l'annuaire : mot de passe du compte de service avec `$` ou `#`**. L'assistant et l'application
+  refusaient ces deux symboles, alors que le fichier `/etc/resco/resco.env` les garde tels quels : systemd ne remplace
+  pas un `$` dans `EnvironmentFile`, et un `#` n'y commence un commentaire qu'en début de ligne. Ils sont maintenant
+  acceptés ; seuls `"`, `'`, `\`, un caractère de contrôle et une espace au début ou à la fin restent refusés.
+  L'assistant écrit un tel mot de passe sans guillemets et le relit à l'identique (contrôle ajouté aux tests de
+  l'assistant). Documentation de l'annuaire, de la configuration et de l'installation mise à jour.
+
+### Mise à jour
+
+- Aucune migration, aucune variable nouvelle. Retour vers la 0.7.0-rc7 sans perte ; avec un mot de passe contenant
+  `$` ou `#`, la 0.7.0-rc7 ferme toutefois la connexion par l'annuaire (les comptes locaux se connectent toujours).
+
 ## [0.7.0-rc7] - 2026-12-11
 
 > **Septième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc6, plus un agenda

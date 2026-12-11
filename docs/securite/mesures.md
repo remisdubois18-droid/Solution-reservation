@@ -441,7 +441,7 @@ et des pièces à fournir : [annuaire-ldap.md, §3](../exploitation/annuaire-lda
    lecture-écriture (refus probable pour une machine exposée) ; **B, contrôleur en lecture seule ou relais LDAP en
    zone intermédiaire (à privilégier)** ; C, OIDC à la place de LDAP (point 25).
 9. **DSI, porte G1** : créer un compte de service en lecture seule (ouverture de session refusée, mot de passe de
-   32 caractères parmi les lettres, chiffres, `-` et `_`, sans expiration, compte exempté du verrouillage ou à seuil
+   long, fait de lettres, chiffres et symboles comme `$` ou `#` (ni `"`, ni `'`, ni `\`), sans expiration, compte exempté du verrouillage ou à seuil
    d'au moins 5) ; n'ouvrir que le port LDAPS vers le contrôleur désigné ; fournir l'autorité de certification,
    l'unité d'organisation, le groupe d'admission, ainsi que le **seuil et la fenêtre de verrouillage** de l'annuaire
    (sans eux la fonction reste fermée) ; déclarer la VM à son SIEM ou SOC (point 27).
