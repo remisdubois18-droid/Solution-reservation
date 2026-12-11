@@ -303,7 +303,7 @@ class ReglageTests(AccountsTestCase):
 
 
 class AnnuaireTests(LdapTestCase):
-    """Compte de l'annuaire : même limite (page « Connexion avec l'annuaire », annuaire simulé)."""
+    """Compte de l'annuaire : même limite (page de connexion commune, annuaire simulé)."""
 
     def setUp(self):
         super().setUp()

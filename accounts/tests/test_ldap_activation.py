@@ -157,7 +157,7 @@ class ActivationEndToEndTests(ActivationTestCase):
         self.assertInvalidLink(self.activate(client=Client()))
         self.assertEqual(self.authenticate.call_count, 1)
 
-        # 5. Les fois suivantes : la page « Connexion avec l'annuaire », avec le code du nouveau téléphone.
+        # 5. Les fois suivantes : la page de connexion commune, avec le code du nouveau téléphone.
         later = FIXED_TIME + 120
         with clock_at(later):
             response = ldap_login(Client(), user, AGENT_PASSWORD, code_for(user, later))

@@ -1,7 +1,7 @@
 """Pages de connexion par l'annuaire : non-régression des corrections de la revue.
 
 - InvalidActivationLinkPageTests : la page « lien non valable » d'un lien d'ACTIVATION de l'annuaire renvoie vers
-  « Connexion avec l'annuaire » (et l'administrateur), jamais vers « Mot de passe oublié », qui n'envoie rien à un
+  la page de connexion commune (et l'administrateur), jamais vers « Mot de passe oublié », qui n'envoie rien à un
   compte de l'annuaire ; les liens locaux (invitation, réinitialisation) gardent leur bouton.
 - ActivationExpiryTests : si l'étape intermédiaire (5 minutes) expire sur la page du code QR, l'agent de l'annuaire
   est renvoyé vers la page de l'annuaire avec la consigne de rouvrir son lien d'activation, et non vers la page

@@ -786,7 +786,7 @@ class LinkPageTests(AdminLdapTestCase):
         self.assertFalse(self.agent.has_usable_password())
         self.assertTrue(self.agent.has_mfa)  # conservée
         self.assertFalse(session_exists(session))
-        # Double authentification conservée : e-mail sans lien, qui indique la page annuaire.
+        # Double authentification conservée : e-mail sans lien, qui renvoie à la page de connexion habituelle.
         [mail] = self.emails(self.agent)
         self.assertEqual(mail.kind, "staff_ldap_welcome")
         self.assertNotRegex(mail.body_text, ACTIVATION_LINK)
@@ -796,7 +796,7 @@ class LinkPageTests(AdminLdapTestCase):
         self.assertNotIn(entry.external_id.split(":")[1], all_event_details())
         [text] = messages_of(response)
         self.assertIn(f"est relié à l'entrée «{NBSP}{ENTRY_NAME}{NBSP}» de l'annuaire", text)
-        self.assertIn("Connexion avec l'annuaire", text)
+        self.assertIn("se connecter désormais avec le mot de passe de sa session", text)
         self.assertFrenchPunctuation(text)
 
     def test_compte_local_sans_double_authentification(self):

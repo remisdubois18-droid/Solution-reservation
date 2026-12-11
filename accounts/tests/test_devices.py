@@ -6,7 +6,7 @@
 - LocalLockTests : un inconnu verrouille le compte comme avant (force brute) ; l'agent sur son appareil reconnu se
   connecte malgré ce verrouillage ; ses propres échecs ont un compteur à part, limité ; la limite par adresse
   e-mail (épuisable par n'importe qui) ne le bloque pas ;
-- LdapLockTests : page « Connexion avec l'annuaire » : même protection, sans affaiblir le budget de l'annuaire.
+- LdapLockTests : page de connexion commune, compte de l'annuaire : même protection, sans affaiblir le budget de l'annuaire.
 """
 
 import datetime as dt
