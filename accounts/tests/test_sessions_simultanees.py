@@ -22,7 +22,7 @@ from django.urls import reverse
 from accounts import directory, sessions
 from accounts.services import end_sessions
 from accounts.tests.helpers import FIXED_TIME, NEW_PASSWORD, PASSWORD, AccountsTestCase, clock_at, code_for, make_agent
-from accounts.tests.ldap_helpers import AGENT_PASSWORD, LdapTestCase, make_ldap_agent
+from accounts.tests.ldap_helpers import AGENT_PASSWORD, LdapTestCase, ldap_login, make_ldap_agent
 from accounts.tests.oidc_helpers import OidcTestCase, make_oidc_agent
 from administration.tests.test_admin_settings import settings_data
 from core import timeutils
@@ -316,10 +316,7 @@ class AnnuaireTests(LdapTestCase):
         client = Client(HTTP_USER_AGENT=FIREFOX_WINDOWS)
         at = FIXED_TIME + 60 * number
         with clock_at(at):
-            response = client.post(
-                reverse("accounts:ldap_login"),
-                {"email": self.agent.email, "password": AGENT_PASSWORD, "code": code_for(self.agent, at)},
-            )
+            response = ldap_login(client, self.agent, AGENT_PASSWORD, code_for(self.agent, at))
         self.assertEqual(response.status_code, 302)
         return client
 

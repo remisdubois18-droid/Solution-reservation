@@ -39,15 +39,10 @@ PASSWORD_HELP = (
 LOGIN_FAILED_MESSAGE = "Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez."
 TOO_MANY_ATTEMPTS_MESSAGE = "Trop de tentatives. Patientez quelques minutes avant de réessayer."
 
-# Page « Connexion avec l'annuaire » (docs/cadrage/05-connexion-annuaire.md, section 4.4).
-# Tant que le code n'est pas reconnu valable : message UNIQUE, quel que soit le motif (compte inconnu,
-# inactif, local, sans double authentification, code faux ou déjà utilisé…).
-LDAP_LOGIN_FAILED_MESSAGE = (
-    "Identifiants incorrects. Vérifiez votre adresse e-mail, votre mot de passe de session et le code "
-    "affiché par votre application d'authentification, puis réessayez."
-)
-# Après un code valable, la personne a prouvé son second facteur : un message précis ne renseigne plus
-# un attaquant anonyme. Aucun sous-code d'Active Directory, texte de la bibliothèque ou DN n'est affiché.
+# Page d'activation par le lien reçu (l'agent a prouvé qu'il reçoit les e-mails du compte) : un message précis ne
+# renseigne plus un attaquant anonyme. Sur la page de connexion, seuls ces deux messages de panne s'affichent ;
+# les autres refus reçoivent le message unique LOGIN_FAILED_MESSAGE.
+# Aucun sous-code d'Active Directory, texte de la bibliothèque ou DN n'est affiché.
 LDAP_PASSWORD_REFUSED_MESSAGE = (
     "L'annuaire de la collectivité a refusé ce mot de passe. Vérifiez le mot de passe de votre session. "
     "S'il a expiré, changez-le sur votre poste ; si votre compte est verrouillé, adressez-vous à la DSI. "
@@ -74,7 +69,7 @@ LDAP_NOT_RECOGNIZED_MESSAGE = (
 # Message de chaque refus de accounts.authentication.check_ldap_password (sauf « suspended », qui
 # contient une heure : voir ldap_attempt_message).
 LDAP_ATTEMPT_MESSAGES = {
-    LDAP_REFUSED: LDAP_LOGIN_FAILED_MESSAGE,  # compte désactivé ou modifié entre-temps : message unique
+    LDAP_REFUSED: LOGIN_FAILED_MESSAGE,  # compte désactivé ou modifié entre-temps : message unique
     LDAP_BAD_PASSWORD: LDAP_PASSWORD_REFUSED_MESSAGE,
     LDAP_UNAVAILABLE: LDAP_UNAVAILABLE_MESSAGE,
     LDAP_MISCONFIGURED: LDAP_OUT_OF_SERVICE_MESSAGE,
@@ -176,19 +171,6 @@ def session_password_field():
     )
 
 
-class LdapLoginForm(LoginForm, TotpCodeForm):
-    """Page « Connexion avec l'annuaire » : adresse, mot de passe de session ET code, en un seul envoi.
-
-    L'adresse vient de LoginForm et le code de TotpCodeForm (mêmes contrôles, mêmes messages). Ce
-    formulaire ne contrôle que la forme : c'est la vue qui vérifie le code AVANT que le mot de passe
-    parte vers l'annuaire.
-    """
-
-    password = session_password_field()
-
-    field_order = ["email", "password", "code"]
-
-
 def recovery_code_field():
     """Code de secours (téléphone perdu ou indisponible). Minuscules, espaces et tirets acceptés."""
     return forms.CharField(
@@ -218,22 +200,6 @@ class RecoveryCodeForm(AccessibleForm):
 
     def clean_recovery_code(self):
         return clean_recovery_value(self.cleaned_data["recovery_code"])
-
-
-class LdapRecoveryLoginForm(LoginForm):
-    """Page « Connexion avec l'annuaire et un code de secours » : adresse, mot de passe de session, code de secours.
-
-    Le champ du code s'appelle « code », comme sur la page avec le code TOTP : la vue commune
-    (accounts.views._ldap_login) lit cleaned_data["code"].
-    """
-
-    password = session_password_field()
-    code = recovery_code_field()
-
-    field_order = ["email", "password", "code"]
-
-    def clean_code(self):
-        return clean_recovery_value(self.cleaned_data["code"])
 
 
 class LdapActivationForm(AccessibleForm):

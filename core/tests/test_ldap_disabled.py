@@ -176,7 +176,7 @@ with transaction.atomic(), mock.patch.object(totp, "time_step", fixed_step):
     admin = agent("admin.d2@example.invalid", role=StaffUser.Role.ADMIN)
     login_url = reverse("accounts:login")
     reset_url = reverse("accounts:password_reset_request")
-    ldap_url = reverse("accounts:ldap_login")
+    ldap_url = reverse("accounts:ldap_login")  # ancienne adresse : renvoie vers la page commune
 
     # 2. Pages de connexion vues par un visiteur.
     visitor = Client()

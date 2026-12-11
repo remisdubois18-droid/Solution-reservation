@@ -9,8 +9,7 @@
 - mfa_change_phone : page « Changer de téléphone » de l'agent connecté (nouveau téléphone ou second téléphone),
                     après un code saisi sur la page (application actuelle, ou code de secours si le téléphone est
                     perdu) ; les codes de secours ne changent pas.
-La page « Connexion avec l'annuaire et un code de secours » est dans accounts/views.py (ldap_recovery_login_view),
-car elle partage tout le déroulé de la page avec le code TOTP.
+Les comptes de l'annuaire passent par les mêmes pages (code, code de secours) après leur mot de passe de session.
 Logique des codes : accounts/recovery.py.
 """
 

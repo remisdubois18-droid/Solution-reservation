@@ -45,7 +45,9 @@ SESSION_EXPIRED = "staff_session_expired"
 SESSION_EXPIRED_SOURCE = "staff_session_expired_source"
 # Réglage qui active chaque mode de connexion, et sa page. Même règle que accounts.views.login_page_for, calculée
 # ici depuis les réglages (core n'importe pas accounts ; même expression que core.context_processors).
-LOGIN_PAGES = {"ldap": ("RESCO_LDAP_URI", "accounts:ldap_login"), "oidc": ("RESCO_OIDC_ISSUER", "accounts:oidc_login")}
+# Les comptes de l'annuaire se connectent sur la page commune (version 0.7.0-rc10) : seule la page Microsoft
+# reste à part.
+LOGIN_PAGES = {"oidc": ("RESCO_OIDC_ISSUER", "accounts:oidc_login")}
 # L'heure de la dernière activité n'est réécrite qu'au plus une fois par minute (une écriture en base par
 # requête serait inutile) : la déconnexion intervient donc entre N et N + 1 minutes d'inactivité.
 ACTIVITY_WRITE_SECONDS = 60

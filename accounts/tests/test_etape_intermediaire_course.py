@@ -73,14 +73,14 @@ class LdapActivationRaceTests(StepAssertions, ActivationTestCase):
         self.activate_while(
             lambda: services.switch_auth_source(self.agent, "ldap", external_id=new_external_id(), reset_mfa=True)
         )
-        self.assert_step_dead(self.agent, reverse("accounts:ldap_login"))
+        self.assert_step_dead(self.agent, reverse("accounts:login"))
         self.assertFalse(self.fresh().has_mfa)  # personne n'a enregistré son téléphone sur le compte relié ailleurs
-        response = self.client.get(reverse("accounts:ldap_login"))
+        response = self.client.get(reverse("accounts:login"))
         self.assertContains(response, "Votre activation a expiré")
 
     def test_repasse_en_local_pendant_l_activation(self):
         self.activate_while(lambda: services.switch_auth_source(self.agent, "local"))
-        self.assert_step_dead(self.agent, reverse("accounts:ldap_login"))
+        self.assert_step_dead(self.agent, reverse("accounts:login"))
         self.assertFalse(self.fresh().has_mfa)
 
     def test_sans_geste_l_activation_aboutit(self):
@@ -99,7 +99,7 @@ class LdapActivationRaceTests(StepAssertions, ActivationTestCase):
         session["pre_mfa_at"] = int(time.time())
         session.save()
         self.assertRedirects(
-            self.client.get(reverse("accounts:mfa_setup")), reverse("accounts:ldap_login"), fetch_redirect_response=False
+            self.client.get(reverse("accounts:mfa_setup")), reverse("accounts:login"), fetch_redirect_response=False
         )
 
 

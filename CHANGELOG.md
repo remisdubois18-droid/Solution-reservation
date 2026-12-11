@@ -14,6 +14,36 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc10] - 2026-12-11
+
+> **Dixième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc9, plus **une seule
+> page de connexion** pour les comptes locaux et les comptes de l'annuaire. **Aucune migration.** Elle n'est pas
+> destinée à la production tant que la recette n'est pas terminée.
+
+### Modifié
+
+- **Une seule page de connexion** (`/gestion/connexion`) : un agent relié à l'annuaire de la collectivité y saisit son
+  adresse et le mot de passe de sa session, puis le code de son téléphone (ou un code de secours) sur la même page du
+  code que les comptes locaux. Le mot de passe est vérifié par l'annuaire avant le code, dans la limite du budget
+  d'échecs du compte : un compte inconnu, désactivé, bloqué ou pas encore activé est refusé sans aucun échange avec
+  l'annuaire, et l'application ne fait jamais verrouiller un compte dans l'annuaire. Tous les refus donnent le message
+  unique de la page ; seules une panne de l'annuaire et une erreur de réglage ont leur propre message.
+- Les anciennes adresses `/gestion/connexion-annuaire` et `/gestion/connexion-annuaire/secours` renvoient vers la page
+  de connexion (adresse de retour gardée). La page d'activation par le lien reçu par e-mail est inchangée.
+- E-mail « Votre accès à l'espace agents par l'annuaire », page « Ce lien n'est plus valable », messages de
+  l'administration et guides : ils indiquent la page de connexion habituelle.
+- Documentation : guides du professeur et de l'administrateur, annuaire, incidents, mise à jour, mesures de sécurité
+  (nouvelle limite n° 38) et registre des traitements.
+
+### Supprimé
+
+- Les pages « Connexion avec l'annuaire » et « Connexion avec l'annuaire et un code de secours ».
+
+### Mise à jour
+
+- Aucune migration, aucune variable nouvelle. Retour vers la 0.7.0-rc9 sans perte ; les agents de l'annuaire y
+  retrouvent la page à part « Connexion avec l'annuaire ».
+
 ## [0.7.0-rc9] - 2026-12-11
 
 > **Neuvième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc8, plus une

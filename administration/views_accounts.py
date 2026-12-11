@@ -840,8 +840,8 @@ def user_ldap_link(request, pk):
                 text = f"Le compte {de(account.full_name)} est relié à {entry_text(form.entry)}."
                 if sent and account.has_mfa:
                     text += (
-                        f" Un e-mail a été mis en file d'envoi à {account.email}\u00a0: il lui indique la page "
-                        "«\u00a0Connexion avec l'annuaire\u00a0»."
+                        f" Un e-mail a été mis en file d'envoi à {account.email}\u00a0: il lui indique de se "
+                        "connecter désormais avec le mot de passe de sa session."
                     )
                 elif sent:
                     text += f" Un e-mail d'activation a été mis en file d'envoi à {account.email}."
@@ -878,7 +878,7 @@ def user_ldap_link(request, pk):
             if account.is_local
             else "Le compte n'est plus relié à son compte Microsoft\u00a0: l'identifiant Microsoft est remplacé par "
             "celui de l'entrée de l'annuaire.",
-            "La personne se connectera sur la page «\u00a0Connexion avec l'annuaire\u00a0», avec le mot de passe de "
+            "La personne se connectera sur la page de connexion habituelle, avec le mot de passe de "
             "sa session et le code de son application d'authentification.",
             "Si sa double authentification est déjà activée (et que la case n'est pas cochée), elle la garde. "
             "Sinon, un e-mail d'activation lui est envoyé.",

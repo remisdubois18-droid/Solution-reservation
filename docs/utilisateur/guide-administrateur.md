@@ -516,8 +516,8 @@ Cette partie ne vous concerne que si la DSI a mis en service la connexion par l'
 Sinon, aucun de ces écrans n'apparaît, et vous pouvez l'ignorer.
 
 **Le principe.** Un agent dont le compte est relié à l'annuaire se connecte avec le **mot de passe de sa session**
-(celui de son ordinateur de travail de la collectivité), plus le code de son téléphone, sur une page à part :
-**« Connexion avec l'annuaire »**. L'application ne connaît pas ce mot de passe : elle le fait vérifier par
+(celui de son ordinateur de travail de la collectivité), plus le code de son téléphone, sur **la même page de
+connexion que tous les agents**. L'application ne connaît pas ce mot de passe : elle le fait vérifier par
 l'annuaire, et ne le garde jamais. Vous ne pouvez donc ni le voir, ni le changer : c'est l'affaire de la DSI.
 
 Vous continuez à tout décider dans l'application : rôle, agendas, professeur associé, droits. **Rien de cela
@@ -695,7 +695,7 @@ Action **« Renvoyer l'invitation »** sur la fiche (elle n'apparaît que tant q
 « À traiter » la propose aussi quand le lien n'est plus valable). Le nouveau lien remplace l'ancien.
 
 Si l'agent voit « Ce lien n'est plus valable » en ouvrant un lien d'activation, la page lui dit de vous demander de lui
-renvoyer l'invitation, et lui propose la page « Connexion avec l'annuaire » au cas où son accès serait déjà activé :
+renvoyer l'invitation, et lui propose la page de connexion au cas où son accès serait déjà activé :
 renvoyez-lui l'invitation.
 
 Si l'agent est resté plus de 20 minutes sur la page du code QR pendant son activation, il est renvoyé vers « Connexion
@@ -748,13 +748,12 @@ un compte local, le peuvent. Ce sont les comptes de secours.
 
 | Événement (et détail) | Signification |
 |---|---|
-| « Échec de connexion », Raison `ldap_bad_password` | L'annuaire a refusé le mot de passe (après un code valable). |
+| « Échec de connexion », Raison `ldap_bad_password` | L'annuaire a refusé le mot de passe de session. |
 | « Échec de connexion », Raison `ldap_locked` | Tentative pendant une suspension. |
 | « Échec de connexion », Raison `ldap_not_found` | Entrée introuvable : agent parti, retiré du groupe, entrée recréée. |
 | « Échec de connexion », Raison `ldap_unavailable` | L'annuaire ne répondait pas. |
 | « Échec de connexion », Raison `ldap_not_activated` | L'agent n'a pas encore activé son accès : il doit utiliser le lien de l'e-mail. |
-| « Échec de connexion », Raison `not_ldap_account` | Un compte local a été saisi sur la page « Connexion avec l'annuaire ». |
-| « Échec de connexion », Raison `no_password_yet` | Un compte sans mot de passe propre à l'application (invitation non acceptée, ou compte de l'annuaire) a été saisi sur la page « Connexion au conservatoire ». |
+| « Échec de connexion », Raison `no_password_yet` | Un compte sans mot de passe propre à l'application (invitation non acceptée, ou compte de l'annuaire alors que la connexion par l'annuaire est arrêtée) a essayé de se connecter. |
 | « Compte bloqué (trop d'essais) », avec « Mode de connexion : Annuaire de la collectivité » | La connexion par l'annuaire vient d'être bloquée. Sans cette mention, ce sont des codes de double authentification faux qui ont bloqué le compte. |
 | « Mode de connexion modifié », « Compte relié de nouveau à l'annuaire » | Vos actions (ou celles d'un autre administrateur) sur la fiche. |
 | « Annuaire injoignable », « Compte de service refusé par l'annuaire », « Configuration de l'annuaire fautive », « Identité relue dans l'annuaire différente » | Incident de l'annuaire : prévenez la DSI ([incident.md, §9](../exploitation/incident.md#9-la-connexion-par-lannuaire-ne-fonctionne-plus)). Le nombre de ces lignes est plafonné : il ne compte pas les tentatives. La valeur `breaker` (disjoncteur) signale une tentative refusée sans contacter l'annuaire, juste après la panne : la cause est dans la première ligne de la série (30 secondes pour une panne réseau, une heure pour un compte de service refusé ou un réglage fautif). |
@@ -770,13 +769,10 @@ Liste complète des motifs : [annuaire-ldap.md, §14](../exploitation/annuaire-l
 
 | L'agent voit… | Cause probable | Que faire |
 |---|---|---|
-| « Identifiants incorrects. Vérifiez votre adresse e-mail, votre mot de passe de session et le code […] » | Compte local sur la mauvaise page, activation pas faite, heure du téléphone déréglée, trop de codes faux, compte désactivé | Ouvrez sa fiche : mode de connexion, état « Invitation en attente » ou « Bloqué ». Renvoyez l'invitation, ou débloquez. |
-| « Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez. » sur la page « Connexion au conservatoire » | Compte de l'annuaire sur la page des comptes locaux | Indiquez-lui la page « Connexion avec l'annuaire » ([adresse du site]/gestion/connexion-annuaire). |
-| « L'annuaire de la collectivité a refusé ce mot de passe. […] » | Mot de passe faux, expiré, à changer ; compte bloqué dans l'annuaire | La DSI. S'il n'a pas d'ordinateur de la collectivité : « Repasser en compte local ». |
-| « Votre connexion par l'annuaire est bloquée jusqu'à HH:MM […] » | Plusieurs mots de passe refusés | Attendre l'heure, ou « Débloquer » : **un seul** essai. |
+| « Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez. » | Mot de passe de session faux, expiré ou à changer ; activation pas faite ; connexion bloquée après plusieurs mots de passe refusés ; compte bloqué par des codes faux ; compte désactivé, ou plus reconnu par l'annuaire | Ouvrez sa fiche : mode de connexion, état « Invitation en attente » ou « Bloqué ». Le journal donne la raison exacte (tableau ci-dessus). Renvoyez l'invitation, ou « Débloquer » (**un seul** essai pour l'annuaire). Mot de passe expiré ou compte bloqué dans l'annuaire : la DSI. S'il n'a pas d'ordinateur de la collectivité : « Repasser en compte local ». |
+| « Ce code n'est pas valable ou a déjà été utilisé. […] » (page du code) | Heure du téléphone déréglée, code déjà utilisé | Heure automatique sur le téléphone ; sinon « Réinitialiser la double authentification ». |
 | « L'annuaire de la collectivité ne répond pas pour le moment. […] » | Panne de l'annuaire ou du réseau | Si cela dure ou touche plusieurs agents : la DSI. Les comptes locaux, eux, fonctionnent. |
 | « La connexion par l'annuaire est momentanément indisponible. […] » | Compte de service de l'application refusé, ou réglage fautif | La DSI, tout de suite. |
-| « Votre compte n'est plus reconnu par l'annuaire de la collectivité […] » | Entrée désactivée, retirée du groupe, supprimée ou recréée | La DSI. Agent parti : désactivez. Entrée recréée, identité vérifiée : « Relier de nouveau à l'annuaire ». |
 | « Ce lien n'est plus valable » | Lien d'activation expiré ou déjà utilisé | « Renvoyer l'invitation ». |
 
 Autres cas, côté serveur : [annuaire-ldap.md, §15](../exploitation/annuaire-ldap.md#15-dépannage).

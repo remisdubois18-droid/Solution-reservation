@@ -112,7 +112,7 @@ def send_invitation(user, request=None):
 
     Compte annuaire : AUCUN jeton de mot de passe. Si la double authentification n'est pas encore activée,
     l'e-mail contient le lien d'activation (mot de passe de session puis code QR, section 4.3) ; sinon il
-    n'a pas de lien et indique la page « Connexion avec l'annuaire », où l'agent se connecte tout de suite.
+    n'a pas de lien et indique la page de connexion commune, où l'agent se connecte tout de suite.
     Lève ValueError pour un compte annuaire si la fonction est désactivée (le lien mènerait à une page absente).
     Un nouvel envoi REMPLACE les liens envoyés avant (revoke_links) : une invitation renvoyée parce que la première
     s'est perdue (boîte partagée, message transféré) ne laisse pas l'ancien lien valable 3 jours de plus.

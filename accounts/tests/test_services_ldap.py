@@ -4,7 +4,7 @@ Référence : docs/cadrage/05-connexion-annuaire.md, sections 6.3, 8.4, 9.5, 10.
 directory_enabled, lookup_directory_entry, switch_auth_source, send_invitation (e-mail staff_ldap_welcome),
 send_password_reset, reset_mfa, unlock, end_sessions et la commande resetmfa.
 
-Les routes de la page annuaire (accounts:ldap_login et accounts:ldap_activation) sont ajoutées par une autre
+Les routes de l'annuaire (accounts:ldap_login et accounts:ldap_activation) sont ajoutées par une autre
 tâche (vues de connexion). Tant qu'elles n'existent pas encore dans accounts/urls.py, le plan d'adresses de ce
 fichier (`urlpatterns` ci-dessous) les déclare avec les mêmes noms et les mêmes adresses (contrat 20.1) ; dès
 qu'elles existent, ce sont les vraies qui servent.
@@ -76,7 +76,7 @@ for _pattern in site_urls.urlpatterns:
 # ---------------------------------------------------------------------------
 
 ACTIVATION_RE = re.compile(r"http://localhost:8000/gestion/connexion-annuaire/activation/([\w-]+)/([\w-]+)/")
-LDAP_LOGIN_URL = "http://localhost:8000/gestion/connexion-annuaire\n"
+LDAP_LOGIN_URL = "http://localhost:8000/gestion/connexion\n"  # page de connexion commune
 
 
 def open_session(**data):

@@ -39,6 +39,7 @@ DOC_OLD_NAMES = [
     r"Sécurité de l'espace agents",
     r"Sites autorisés à intégrer",
     r"accès par l'annuaire est suspendu",
+    r"Connexion avec l'annuaire",  # une seule page de connexion depuis la version 0.7.0-rc10
     r"(?<!M')\benvoyer le lien d'activation\b(?! du téléphone)",
     r"\bDPO\b(?!@)",  # une adresse e-mail en « dpo@… » n'est pas le sigle (même règle que OLD_NAMES)
 ]

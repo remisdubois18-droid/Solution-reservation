@@ -97,7 +97,7 @@ class IdleTimeoutTests(IdleTestCase):
         self.advance(minutes=31)
         self.agenda()
         with ldap_settings():
-            response = self.client.get(reverse("accounts:ldap_login"))
+            response = self.client.get(reverse("accounts:login"))
         self.assertContains(response, "Votre session a expiré par inactivité")
 
     def test_formulaire_envoye_apres_expiration(self):

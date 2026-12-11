@@ -17,9 +17,8 @@ Principe :
   (accounts.services.reset_mfa et switch_auth_source).
 
 Les échecs comptent exactement comme ceux d'un code TOTP (mêmes compteurs, mêmes limites de débit) : c'est la
-vue qui s'en charge, comme pour le code TOTP. Page « Connexion avec l'annuaire » : le code de secours est
-vérifié ET consommé AVANT toute liaison à l'annuaire (un code de secours = un seul essai de mot de passe ;
-docs/cadrage/05-connexion-annuaire.md, D4).
+vue qui s'en charge, comme pour le code TOTP. Un compte de l'annuaire utilise la même page « code de secours »
+qu'un compte local, après son mot de passe de session (page de connexion commune).
 """
 
 import hashlib

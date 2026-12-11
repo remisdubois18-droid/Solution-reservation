@@ -634,3 +634,15 @@ def capture_all_logs():
     finally:
         root.removeHandler(handler)
         root.setLevel(previous)
+
+
+def ldap_login(client, user, password, code):
+    """Connexion d'un compte de l'annuaire sur la page commune : adresse et mot de passe de session, puis le code.
+
+    Renvoie la réponse de la seconde étape, ou celle de la première si elle ne mène pas à la page du code (refus)."""
+    from django.urls import reverse
+
+    response = client.post(reverse("accounts:login"), {"email": user.email, "password": password})
+    if response.status_code != 302 or response["Location"] != reverse("accounts:mfa_verify"):
+        return response
+    return client.post(reverse("accounts:mfa_verify"), {"code": code})

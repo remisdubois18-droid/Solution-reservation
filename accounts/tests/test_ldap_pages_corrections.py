@@ -24,7 +24,7 @@ from django.utils.http import urlsafe_base64_encode
 from accounts import directory, services, views
 from accounts.authentication import ENROLLMENT_SECONDS, SESSION_SECRET, SESSION_STARTED, SESSION_USER
 from accounts.directory import DirectoryResult
-from accounts.forms import LDAP_LOGIN_FAILED_MESSAGE, LDAP_PASSWORD_REFUSED_MESSAGE
+from accounts.forms import LDAP_PASSWORD_REFUSED_MESSAGE, LDAP_UNAVAILABLE_MESSAGE, LOGIN_FAILED_MESSAGE
 from accounts.tests.helpers import NEW_PASSWORD, code_for, last_email_link, make_invited_user, messages_of
 from accounts.tests.ldap_helpers import ldap_settings
 from accounts.tests.test_ldap_activation import ActivationTestCase
@@ -45,7 +45,7 @@ class InvalidActivationLinkPageTests(ActivationTestCase):
     def assertDirectoryAdvice(self, response):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "accounts/link_invalid.html")
-        self.assertContains(response, f'href="{reverse("accounts:ldap_login")}"')
+        self.assertContains(response, f'href="{reverse("accounts:login")}"')
         self.assertContains(response, "renvoyer l'invitation")
         self.assertNotContains(response, reverse("accounts:password_reset_request"))
         self.assertNotContains(response, "Recevoir un nouveau lien")
@@ -107,7 +107,7 @@ class ActivationExpiryTests(ActivationTestCase):
         session.save()
 
     def assertSentBackToDirectoryPage(self, response, client=None):
-        self.assertRedirects(response, reverse("accounts:ldap_login"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
         self.assertIn(views.LDAP_ACTIVATION_EXPIRED_MESSAGE, messages_of(response))
         self.assertNotIn(views.PRE_MFA_EXPIRED_MESSAGE, messages_of(response))
         self.assertNotIn(SESSION_USER, (client or self.client).session)
@@ -174,32 +174,19 @@ class PasswordFieldErrorMixin:
         self.assertNotIn('href="#id_', html)
 
 
-class PasswordFieldErrorTests(PasswordFieldErrorMixin, LdapLoginTestCase):
+class CommonPageRefusalTests(PasswordFieldErrorMixin, LdapLoginTestCase):
+    """Page de connexion commune : un refus ne désigne aucun champ, comme pour un compte local (message unique)."""
+
     def test_mot_de_passe_refuse_par_l_annuaire(self):
         self.authenticate.return_value = REFUSED
-        self.assertPasswordFieldMarked(self.post())
+        response = self.post()
+        self.assertEqual(response.context["form"].non_field_errors(), [LOGIN_FAILED_MESSAGE])
+        self.assertNoFieldMarked(response)
 
-    def test_mot_de_passe_fait_d_espaces(self):
-        self.assertPasswordFieldMarked(self.post(password="   "))
-        self.assertEqual(self.authenticate.call_count, 0)
-
-    def test_n_ieme_refus_la_suspension_reste_un_message_general(self):
-        self.authenticate.return_value = REFUSED
-        for _ in range(3):
-            response = self.post(client=Client())
-        self.assertPasswordFieldMarked(response)
-        general = response.context["form"].non_field_errors()
-        self.assertEqual(len(general), 1)
-        self.assertIn("bloquée jusqu'à", general[0])
-
-    def test_autres_issues_messages_generaux(self):
+    def test_annuaire_indisponible(self):
         self.authenticate.return_value = UNAVAILABLE
-        self.assertNoFieldMarked(self.post())
-
-    def test_refus_avant_le_code_aucun_champ_designe(self):
-        response = self.post(code=self.wrong_code())
-        self.assertContains(response, "Identifiants incorrects")
-        self.assertEqual(response.context["form"].non_field_errors(), [LDAP_LOGIN_FAILED_MESSAGE])
+        response = self.post()
+        self.assertEqual(response.context["form"].non_field_errors(), [LDAP_UNAVAILABLE_MESSAGE])
         self.assertNoFieldMarked(response)
 
 
