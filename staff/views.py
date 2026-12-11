@@ -242,9 +242,15 @@ def agenda(request):
     # reprend que pour qui gère un agenda affiché (ses autres entrées lui sont réservées).
     can_create = any(t.active for t in teachers)
     can_manage_create = any(t.active and t.pk in snapshot.managed for t in teachers)
-    categories_url = f"{reverse('staff:category_list')}?{urlencode({'next': full_path})}" if snapshot.managed else ""
+    # Catégories : pour qui gère un agenda, et pour l'administrateur même avant le premier professeur (catégories
+    # communes, staff/categories.py).
+    can_categories = bool(snapshot.managed) or permissions.is_admin(user)
+    categories_url = f"{reverse('staff:category_list')}?{urlencode({'next': full_path})}" if can_categories else ""
     # Menu « Ajouter ou modifier » de la barre (staff/agenda_edit.py) : tout ce qui change l'agenda (rendez-vous,
     # créneaux, fermetures, horaires habituels, durée, catégories), chaque entrée seulement pour qui peut s'en servir.
+    # « Un professeur » : l'administrateur ajoute un professeur sans quitter l'agenda (version 0.7.0-rc7) ; c'est aussi
+    # la première chose à faire sur un site qui n'en compte encore aucun.
+    add_teacher_url = reverse("administration:teacher_create") if permissions.is_admin(user) else ""
     menu = agenda_edit.edit_menu(
         snapshot,
         teachers,
@@ -255,6 +261,7 @@ def agenda(request):
         booking_url=booking_url if can_manage_create else "",
         personal_url=add_personal_url(snapshot, teachers, teacher_id, monday, today, full_path),
         categories_url=categories_url,
+        teacher_url=add_teacher_url,
     )
     context = {
         "nav_section": "agenda",
@@ -289,6 +296,7 @@ def agenda(request):
         "single_teacher": single,
         "can_edit_shown": can_edit_shown,
         "can_add_here": can_add_here,
+        "add_teacher_url": add_teacher_url,
         "horizon_note": horizon_note,
         # Clic sur une heure de la grille (staff/static/staff/agenda.js) : fenêtre des actions de ce moment.
         "grid_actions_url": grid_actions_url,

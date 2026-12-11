@@ -335,6 +335,7 @@ rendez-vous » ou touche un créneau libre.
 | Ajouter › **Une fermeture** | Le formulaire « Fermer une période » (absence, vacances, jour férié). |
 | Ajouter › **Un créneau personnel** | Réunion, concert, simple note, vus seulement des agents. |
 | Ajouter › **Des horaires habituels** | Le formulaire « Ajouter des horaires habituels » : les créneaux qui reviennent chaque semaine. |
+| Ajouter › **Un professeur** | Administrateur seulement : la fiche d'un nouveau professeur (puis ses horaires habituels). |
 | Modifier › **Les horaires habituels** | La page **Disponibilités**, partie « Horaires habituels ». |
 | Modifier › **Les créneaux ponctuels et prioritaires** | La page **Disponibilités**, partie « Créneaux ponctuels » (les prioritaires sont juste dessous). |
 | Modifier › **Les fermetures (rouvrir)** | La page **Disponibilités**, partie « Fermetures », avec le bouton « Rouvrir ». |

@@ -861,6 +861,13 @@ input[type=color] {
 .form-grid .span-2 {
   grid-column:1/-1;
 }
+/* Champs côte à côte (grilles, barres de filtres) : quand l'un porte une phrase d'aide ou un message d'erreur et pas
+   son voisin, les libellés restent alignés en haut et les champs à remplir en bas de la ligne, au lieu d'être décalés.
+   Seulement là où l'aide et les erreurs sont écrites AVANT le champ (pas de grille qui en porte une après lui :
+   pages des familles, connexion), sinon le décalage changerait seulement de place. */
+:is(.form-grid,.period-grid,.builder-grid,.filter-bar):not(:has(>.field>:is(input,select,textarea)~:is(.field-help,.errorlist,.field-error)))>.field>:is(input,select,textarea) {
+  margin-top:auto;
+}
 .checkbox-row {
   display:flex;
   align-items:flex-start;
@@ -1273,7 +1280,7 @@ input[type=color] {
   display:flex;
   gap:11px;
   flex-wrap:wrap;
-  align-items:flex-end;
+  align-items:stretch;
   padding:16px 20px;
   background:#fff;
   border:1px solid var(--line);
@@ -1288,6 +1295,9 @@ input[type=color] {
 .filter-bar .field.narrow {
   flex:0 1 146px;
 }
+.filter-bar .field.wide {
+  flex:2 1 230px;
+}
 .filter-bar input,.filter-bar select {
   font-size:.75rem;
   min-height:37px;
@@ -1298,6 +1308,9 @@ input[type=color] {
 }
 .filter-bar .button {
   min-height:37px;
+}
+.filter-bar>:not(.field) {
+  align-self:flex-end;
 }
 .table-panel {
   overflow:hidden;
@@ -1397,6 +1410,7 @@ tbody tr:hover {
 }
 .duration-form .field {
   max-width:160px;
+  margin-bottom:0;
 }
 .rule-toolbar {
   display:flex;

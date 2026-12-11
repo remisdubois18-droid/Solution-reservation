@@ -215,7 +215,9 @@ rendez-vous à venir. Action principale : **« Ouvrir la fiche »**. **« Autres
 **« Changer l'ordre »**, au-dessus de la liste, ouvre une page avec **« Monter »** et **« Descendre »** : c'est l'ordre
 dans lequel les familles voient les professeurs.
 
-**Ajouter un professeur** : quatre groupes de champs.
+**Ajouter un professeur** : depuis cette liste, ou depuis l'agenda (**« Ajouter ou modifier »** → **« Un
+professeur »**). Sur un site qui n'a encore aucun professeur, l'agenda garde sa grille et son menu et vous propose de
+commencer par là. Quatre groupes de champs.
 
 - **Identité** : nom affiché (« Alice Martin », tel que les familles le voient) et discipline (« Violon »).
 - **Rendez-vous et affichage** : **durée d'un rendez-vous** (de 5 à 240 minutes ; c'est sa durée habituelle, celle
@@ -319,8 +321,9 @@ des traitements à jour).
 
 **Depuis l'agenda**, vous pouvez aussi tout faire : le bouton **« Ajouter ou modifier »**, au-dessus de l'agenda,
 réunit l'ajout d'un rendez-vous, de créneaux ponctuels ou prioritaires, d'une fermeture, d'un créneau personnel ou
-d'horaires habituels, et la modification des horaires habituels, des créneaux, des fermetures, de la durée des
-rendez-vous et des catégories ; un clic sur une heure, un créneau libre ou des heures fermées ouvre « Que voulez-vous
+d'horaires habituels, d'un professeur (**« Un professeur »**, pour l'administrateur seulement), et la modification
+des horaires habituels, des créneaux, des fermetures, de la durée des rendez-vous et des catégories. La grille et ce
+bouton restent affichés même quand la semaine est vide ou passée, et même avant le premier professeur ; un clic sur une heure, un créneau libre ou des heures fermées ouvre « Que voulez-vous
 faire ? » (nouveau rendez-vous, fermer ou rouvrir, ajouter des créneaux ponctuels ou prioritaires, créneau personnel,
 « Modifier les horaires habituels du mardi ») ; voir le [guide du professeur, §3](guide-professeur.md#3-lagenda). L'affichage de l'agenda (couleurs,
 contenu des cases, heures et jours) se règle **par chaque agent pour lui-même** (« Personnaliser mon agenda ») : il

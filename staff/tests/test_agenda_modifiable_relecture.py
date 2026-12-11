@@ -401,9 +401,10 @@ class PastWeekTests(Base):
         )
 
     def test_semaine_passee_vide(self):
+        # La grille reste affichée (version 0.7.0-rc7), mais rien ne s'ajoute à une semaine passée.
         page = self.past_week()
         self.assertIn("Aucun rendez-vous cette semaine", page)
-        self.assertNotIn("agenda-grid-body", page)
+        self.assertIn("agenda-grid-body", page)
         self.assertNotIn("choisissez « Ajouter » sous le nom d'un jour", page)
         self.assertNotIn("data-day-add", page)
         self.assertNotIn("data-actions-url", page)

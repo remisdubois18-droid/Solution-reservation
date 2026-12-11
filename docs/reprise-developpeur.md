@@ -1161,6 +1161,23 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 0.7.0-rc7 : ce qui change pour un développeur
+
+Septième version candidate : la 0.7.0-rc6, plus un agenda toujours affiché et des champs alignés. Aucune migration.
+
+- **Agenda toujours affiché** (`staff/views.py`, `staff/templates/staff/agenda.html`) : la grille n'est plus
+  conditionnée par `can_add_here` ; seuls « Ajouter » sous les jours et le clic sur les heures le restent (semaine pas
+  entièrement passée, agenda géré). Sans professeur visible, une courte phrase « Aucun professeur pour l'instant ».
+  Le menu « Ajouter ou modifier » (`staff.agenda_edit.edit_menu`) reçoit `teacher_url` (entrée « Un professeur »,
+  administrateur seulement) ; « Les catégories de l'agenda » est aussi proposée à l'administrateur sans agenda géré.
+  Tests : `staff/tests/test_agenda_tablette.py` (`AgendaSansProfesseurTests`), `test_agenda_modifiable_relecture.py`.
+- **Alignement des champs côte à côte** (`core/static/resco/css/app.css`, « Champs côte à côte ») : dans
+  `.form-grid`, `.period-grid`, `.builder-grid` et `.filter-bar`, la case à remplir prend `margin-top:auto` (libellés
+  en haut, cases en bas), seulement dans un conteneur où aucune aide ni erreur n'est écrite APRÈS la case (`:has()`).
+  `staff/templates/staff/_field.html` écrit donc l'aide avant la case, comme `administration/admin_field.html` et
+  `reports/_field.html`. `.filter-bar` passe en `align-items:stretch`, ses boutons restent en bas.
+- **Ordre des versions** : 0.7.0-rc6 < 0.7.0-rc7 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
 ### Version 0.7.0-rc6 : ce qui change pour un développeur
 
 Sixième version candidate : la 0.7.0-rc5, plus les textes du site modifiables dans le navigateur. Une migration

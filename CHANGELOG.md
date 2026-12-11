@@ -14,6 +14,36 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc7] - 2026-12-11
+
+> **Septième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc6, plus un agenda
+> qui garde sa grille et son menu « Ajouter ou modifier » même vide, et des champs côte à côte enfin alignés.
+> **Aucune migration.** Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
+
+### Modifié
+
+- **Agenda : la grille de la semaine reste toujours affichée**, même sans aucun rendez-vous, sans créneau ouvert,
+  pour une semaine passée, en lecture seule, et avant le premier professeur. Une courte phrase au-dessus dit seulement
+  que la semaine est vide et quoi faire. Avant, une semaine vide passée (ou un site sans professeur) n'affichait qu'un
+  grand message, sans grille. Rien ne s'ajoute pour autant à un jour passé.
+- **Agenda, menu « Ajouter ou modifier » : nouvelle entrée « Un professeur »** (administrateur seulement), qui ouvre
+  la fiche d'un nouveau professeur. Le menu reste donc là même sur un site qui n'a encore aucun professeur, avec aussi
+  « Les catégories de l'agenda » ; l'agenda dit « Aucun professeur pour l'instant » et propose de commencer par là.
+
+### Corrigé
+
+- **Champs côte à côte décalés** : quand l'un porte une phrase d'aide et pas son voisin, les deux cases à remplir
+  sont maintenant à la même hauteur (libellés alignés en haut, cases en bas). Concernait notamment « Heure de début » /
+  « Heure de fin » (horaires habituels), la période et le professeur des Rapports, la barre de filtres des
+  Réservations (« Rechercher un élève »), la fiche d'un compte, l'annulation en masse et le journal des
+  consultations. Dans les formulaires de l'espace agents, la phrase d'aide est désormais écrite avant la case, comme
+  ailleurs dans le site. Le bouton « Enregistrer » de la durée des rendez-vous est aligné sur sa case.
+
+### Mise à jour
+
+- **Aucune migration** : la mise à jour se fait comme d'habitude (`resco-mise-a-jour`, ou `deploy/upgrade.sh`), et le
+  retour vers la 0.7.0-rc6 ne perd rien. Il ne faut jamais tout effacer et réinstaller pour mettre à jour.
+
 ## [0.7.0-rc6] - 2026-12-11
 
 > **Sixième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc5, plus les

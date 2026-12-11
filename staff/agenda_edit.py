@@ -147,7 +147,17 @@ def _availability_section(teacher, section):
 
 
 def edit_menu(
-    snapshot, teachers, single, monday, today, agenda_url, *, booking_url="", personal_url="", categories_url=""
+    snapshot,
+    teachers,
+    single,
+    monday,
+    today,
+    agenda_url,
+    *,
+    booking_url="",
+    personal_url="",
+    categories_url="",
+    teacher_url="",
 ):
     """Menu « Ajouter ou modifier » de la barre de l'agenda (EditMenu).
 
@@ -161,6 +171,8 @@ def edit_menu(
     déjà calculés par la vue (`booking_url`, `personal_url`, `categories_url` : vides si l'agent n'y a pas droit),
     qui choisissent eux-mêmes le professeur. Les ajouts reprennent le premier jour à venir de la semaine affichée et
     reviennent à l'agenda (`next`) ; les « Modifier » mènent à la section de la page Disponibilités.
+    « Un professeur » (`teacher_url`, administrateur seulement) : le menu reste là même quand le site n'a encore aucun
+    professeur, pour tout commencer depuis l'agenda.
     """
     managed = [teacher for teacher in teachers if teacher.pk in snapshot.managed]
     if single is not None:
@@ -227,6 +239,13 @@ def edit_menu(
             "Les créneaux qui reviennent chaque semaine.",
             adding("administration:availability_weekly_add", "ajouter-horaires-habituels", jour=day.weekday()),
             "clock",
+        ),
+        MenuEntry(
+            "professeur",
+            "Un professeur",
+            "Sa fiche, puis ses horaires habituels.",
+            teacher_url,
+            "music",
         ),
     ]
     if target is not None:

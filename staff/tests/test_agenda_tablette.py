@@ -156,7 +156,7 @@ class BarreDeLAgendaTests(AgendaBarBase):
         limited = make_user(Role.PROFESSOR, teacher=self.bruno, all_teachers=False)
         cases = {
             # agent : (nouveau rendez-vous, liste des professeurs, entrées « Ajouter ou modifier »)
-            "administrateur": (self.admin, {"prof": ""}, True, True, EDIT_ALL),
+            "administrateur": (self.admin, {"prof": ""}, True, True, EDIT_ALL | {"Un professeur"}),
             "gestionnaire": (self.manager, {"prof": ""}, True, True, EDIT_ALL),
             # Version 0.7.0-rc3 : le lecteur saisit un rendez-vous dans les agendas qu'il consulte (créneau libre).
             "lecteur": (self.reader, {"prof": ""}, True, True, set()),
@@ -367,3 +367,40 @@ class FeuillesEtScriptsTests(SimpleTestCase):
         ):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, reminders)
+
+
+class AgendaSansProfesseurTests(StaffTestCase):
+    """Site qui ne compte encore aucun professeur (demande du 11 décembre 2026) : la grille et le menu « Ajouter ou
+    modifier » restent là, pour tout commencer depuis l'agenda."""
+
+    def setUp(self):
+        super().setUp()
+        from core.models import Teacher
+
+        Teacher.objects.all().delete()
+
+    def get(self, user):
+        self.login(user)
+        response = self.client.get(reverse("staff:agenda"))
+        self.assertEqual(response.status_code, 200)
+        return self.html(response)
+
+    def test_l_administrateur_garde_la_grille_et_peut_ajouter_un_professeur(self):
+        html = self.get(self.admin)
+        self.assertIn("agenda-grid-body", html)
+        self.assertIn("Aucun professeur pour l'instant", html)
+        self.assertIn(EDIT_HOLDER, html)
+        names = entry_names(html)
+        self.assertIn("Un professeur", names)
+        self.assertIn("Les catégories de l'agenda", names)
+        self.assertIn(f'href="{reverse("administration:teacher_create")}"', html)
+        # Rien qui demande un professeur : ni « Nouveau rendez-vous », ni « Ajouter » sous les jours.
+        self.assertNotIn("Nouveau rendez-vous", html)
+        self.assertNotIn("data-day-add", html)
+
+    def test_un_lecteur_voit_la_grille_sans_menu(self):
+        reader = make_user(Role.READER)
+        html = self.get(reader)
+        self.assertIn("agenda-grid-body", html)
+        self.assertNotIn(EDIT_HOLDER, html)
+        self.assertIn("Aucun agenda ne vous est encore confié", html)
