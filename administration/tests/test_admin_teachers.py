@@ -178,10 +178,91 @@ class TeacherAccountTests(AdminTestCase):
     def test_adresse_obligatoire_et_unique(self):
         response = self.client.post(url("teacher_create"), teacher_data(account_email=""))
         self.assertContains(response, "elle sert à créer son compte")
+        self.assertNotContains(response, "Relier ce professeur à ce compte")  # case montrée seulement si utile
         StaffUser.objects.create_user(email="claire.durand@example.fr", full_name="Déjà là")
         response = self.client.post(url("teacher_create"), teacher_data(account_email="Claire.Durand@example.fr"))
         self.assertContains(response, "Un compte existe déjà avec cette adresse e-mail.")
+        self.assertContains(response, "celui de Déjà là (Lecteur)")
+        self.assertContains(response, 'name="link_account"')  # la page propose de relier ce compte
         self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+
+
+class TeacherLinkedToExistingAccountTests(AdminTestCase):
+    """« Ajouter un professeur » pour une personne qui a déjà un compte : la fiche est reliée à ce compte (case
+    « Relier ce professeur à ce compte »), sans nouveau compte ni invitation. Avant, la page renvoyait vers « Comptes »,
+    où le rôle Professeur demande un professeur qu'on ne pouvait pas créer : impasse."""
+
+    def post_link(self, email, **overrides):
+        return self.client.post(
+            url("teacher_create"), teacher_data(account_email=email, link_account="on", **overrides)
+        )
+
+    def test_un_compte_lecteur_devient_professeur_de_sa_fiche(self):
+        from core.models import OutboundEmail
+
+        account = StaffUser.objects.create_user(email="claire.durand@example.fr", full_name="Claire D.")
+        response = self.post_link("Claire.Durand@example.fr", notification_email="", account_contacts="none")
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
+        account.refresh_from_db()
+        self.assertEqual(
+            (account.role, account.teacher, account.contacts_scope, account.all_teachers, account.full_name),
+            (StaffUser.Role.PROFESSOR, teacher, "none", False, "Claire D."),
+        )
+        self.assertEqual(StaffUser.objects.filter(email__iexact="claire.durand@example.fr").count(), 1)
+        self.assertFalse(OutboundEmail.objects.filter(kind="staff_invitation").exists())
+        self.assertEqual(teacher.notification_email, account.email)
+        self.assertTrue(any("reliée au compte existant de Claire D." in text for text in messages_of(response)))
+        self.assertTrue(SecurityEvent.objects.filter(kind="admin_teacher_created").exists())
+        event = SecurityEvent.objects.get(kind="admin_rights_changed", user=account)
+        self.assertEqual(event.detail["changes"]["role"], {"old": "Lecteur", "new": "Professeur"})
+        self.assertEqual(event.detail["changes"]["teacher"], {"old": "aucun", "new": "Claire Durand"})
+
+    def test_l_administrateur_garde_son_role(self):
+        response = self.post_link(self.admin.email)
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
+        self.admin.refresh_from_db()
+        self.assertEqual((self.admin.role, self.admin.teacher), (StaffUser.Role.ADMIN, teacher))
+        # Il voit et gère toujours tous les agendas, le sien compris : la grille de son agenda s'affiche.
+        agenda = self.client.get("/gestion/agenda?prof=" + str(teacher.pk))
+        self.assertEqual(agenda.status_code, 200)
+        self.assertContains(agenda, "agenda-surface")
+
+    def test_un_gestionnaire_limite_recoit_cet_agenda(self):
+        manager = StaffUser.objects.create_user(
+            email="g@example.fr", full_name="Gestion", role=StaffUser.Role.MANAGER, all_teachers=False
+        )
+        manager.perimeter.add(self.teacher)
+        self.post_link("g@example.fr")
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        manager.refresh_from_db()
+        self.assertEqual((manager.role, manager.teacher), (StaffUser.Role.MANAGER, teacher))
+        self.assertEqual(set(manager.perimeter.all()), {self.teacher, teacher})
+
+    def test_un_compte_deja_relie_est_refuse(self):
+        StaffUser.objects.create_user(
+            email="p@example.fr", full_name="Prof", role=StaffUser.Role.PROFESSOR, teacher=self.teacher
+        )
+        response = self.post_link("p@example.fr")
+        self.assertContains(response, "Ce compte est déjà relié au professeur «\u00a0Alice Martin\u00a0»")
+        self.assertNotContains(response, 'name="link_account"')
+        self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+
+    def test_sans_la_case_rien_n_est_cree(self):
+        StaffUser.objects.create_user(email="claire.durand@example.fr", full_name="Claire D.")
+        response = self.client.post(url("teacher_create"), teacher_data())
+        self.assertContains(response, "cochez «\u00a0Relier ce professeur à ce compte\u00a0»")
+        self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+        self.assertIsNone(StaffUser.objects.get(email="claire.durand@example.fr").teacher)
+
+    def test_case_cochee_avec_une_nouvelle_adresse_cree_le_compte(self):
+        response = self.post_link("nouvelle@example.fr")
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
+        account = StaffUser.objects.get(email="nouvelle@example.fr")
+        self.assertEqual((account.role, account.teacher), (StaffUser.Role.PROFESSOR, teacher))
+        self.assertTrue(any("invitation est envoyée" in text for text in messages_of(response)))
 
     def test_tout_ou_rien_si_l_invitation_echoue(self):
         from unittest import mock

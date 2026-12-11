@@ -163,6 +163,18 @@ installed_version() {
     if [[ -n "$current" && -r "$current/VERSION" ]]; then tr -d '[:space:]' <"$current/VERSION"; fi
 }
 
+# Repère de fabrication (ligne « commit= » du fichier BUILD-INFO, écrit par build_release.sh) : celui d'un kit, lu dans
+# l'archive sans rien en extraire, et celui de la version en service. Rien s'il n'est pas connu. Deux kits du même
+# numéro fabriqués à partir de codes différents ont deux repères différents.
+kit_build_commit() {
+    tar -xzf "$1" -O "resco-$2/BUILD-INFO" 2>/dev/null | sed -n 's/^commit=//p' | head -n 1 || true
+}
+installed_build_commit() {
+    local current
+    current="$(current_release)"
+    if [[ -n "$current" && -r "$current/BUILD-INFO" ]]; then sed -n 's/^commit=//p' "$current/BUILD-INFO" | head -n 1; fi
+}
+
 # Vrai si Debian demande un redémarrage : fichier posé par les paquets, ou noyau installé plus récent que celui qui
 # tourne (le cas d'une machine virtuelle mise à jour sans redémarrer).
 reboot_needed() {
@@ -421,7 +433,7 @@ check_kit() {
 }
 
 update_rendevo() {
-    local current version kit_name dir code extra listing path
+    local current version kit_name dir code extra listing path kit_commit running_commit
     step "Rendevo"
     current="$(installed_version)"
     if [[ -z "$current" ]]; then
@@ -439,6 +451,18 @@ update_rendevo() {
     version="$(kit_version "$KIT")"
     log_info "Version en service : $current. Kit trouvé : $KIT (version $version)."
     if [[ "$version" == "$current" ]]; then
+        # Même numéro, mais pas le même code : ce kit n'est pas celui en service. Une version n'est jamais remplacée
+        # par une autre du même numéro (dossier releases/<version>) : le dire, au lieu d'un « déjà à jour » trompeur.
+        kit_commit="$(kit_build_commit "$KIT" "$version")"
+        running_commit="$(installed_build_commit)"
+        if [[ -n "$kit_commit" && -n "$running_commit" && "$kit_commit" != "$running_commit" ]]; then
+            log_error "Ce kit porte le même numéro de version que celle en service ($current), mais son contenu est différent :"
+            log_error "il n'est PAS installé (une version n'est jamais remplacée par une autre du même numéro)."
+            log_error "Demandez à la personne qui vous l'a remis un kit avec un nouveau numéro de version."
+            RENDEVO_RESULT="✗ kit refusé : même numéro que la version en service ($current), mais contenu différent. Demandez un kit avec un nouveau numéro."
+            RENDEVO_CODE=1
+            return 0
+        fi
         RENDEVO_RESULT="✓ déjà à jour (version $current) : vous pouvez supprimer $KIT"
         log_info "Ce kit est déjà en service : rien à faire."
         return 0

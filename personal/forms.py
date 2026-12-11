@@ -14,7 +14,7 @@ from core import site_texts, timeutils
 from core.models import FamilyRequest
 from core.validators import OneLineField
 
-# Motifs proposés à la famille qui annule (version 0.7.0-rc3, motif obligatoire). Depuis la version 0.7.0-rc5, leur
+# Motifs proposés à la famille qui annule (version 0.7.0-rc3, motif obligatoire). Depuis la version 0.7.0-rc6, leur
 # liste se modifie dans Réglages → Textes du site (texte « annulation.motifs », core/site_texts.py) ; au départ :
 # Maladie, Empêchement, Erreur de date ou d'horaire, Rendez-vous plus nécessaire. « Maladie » seul, sans détail : rien
 # de plus n'est demandé sur la santé. « Autre » est toujours proposé en dernier : la famille écrit alors quelques mots ;

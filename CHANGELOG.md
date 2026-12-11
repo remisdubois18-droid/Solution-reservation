@@ -14,16 +14,82 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc6] - 2026-12-11
+
+> **Sixième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc5, plus les
+> **textes du site** (pages des familles, e-mails, motifs d'annulation, message d'information), modifiables dans le
+> navigateur par les administrateurs qui en ont reçu le droit dans la fiche de leur compte, et « Ajouter un
+> professeur » qui relie la fiche à un compte déjà existant. Le numéro change pour que
+> la mise à jour s'applique aussi à un serveur qui a déjà une 0.7.0-rc5 : une version n'est jamais remplacée par une
+> autre du même numéro. **Une migration, réversible.** Elle n'est pas destinée à la production tant que la recette
+> n'est pas terminée.
+
+### Ajouté
+
+- **Textes du site modifiables dans le navigateur** : Administration → Réglages → **Textes du site**. Sans rien
+  connaître à l'informatique, un administrateur change un titre ou une phrase des pages des familles (accueil, choix
+  du créneau, formulaire, réservation enregistrée, lien personnel, annulation), la formule de politesse, l'objet et la
+  phrase principale des e-mails aux familles (confirmation, réservation à confirmer, rappel, déplacement, annulation)
+  et la phrase « ne pas répondre ». Chaque texte montre son texte d'origine, se modifie dans un formulaire, s'affiche
+  aussitôt (« Voir la page ») et se remet à l'origine d'un clic (« Remettre le texte d'origine »). Les objets et
+  phrases des e-mails acceptent `{date}` et `{heure}` ; une variable inconnue est refusée avec la liste de celles
+  permises. Chaque modification est notée au journal de sécurité (« Texte du site modifié », avant et après).
+- **Droit « Modifier les textes du site »**, en plus du rôle Administrateur : une case de la fiche d'un compte
+  d'administrateur (Administration → Comptes), décochée au départ, comme les autres droits. Pour un autre rôle, elle
+  est retirée à l'enregistrement. Un administrateur sans ce droit voit, sur la page « Textes du site », comment
+  l'obtenir, avec un lien vers sa fiche. Chaque droit donné ou retiré est noté au journal (« Modifier les textes du
+  site : non → oui »).
+- **Message d'information** en haut de l'accueil et du choix du créneau (fermeture pendant les vacances,
+  permanence…), vide au départ : rien ne s'affiche tant qu'il n'est pas rempli. Il se règle dans les textes du site.
+- **Motifs d'annulation modifiables** (liste proposée à la famille qui annule) : un motif par ligne, 10 au plus,
+  « Autre » toujours proposé en dernier. Une famille qui avait ouvert la page avant une modification et choisi un
+  motif retiré entre-temps voit sa liste mise à jour, sans erreur.
+- **« Que voulez-vous faire ? »** : nouvelles tâches (changer un titre, une phrase ou un e-mail, les motifs
+  d'annulation, le message d'information, modifier les pages Confidentialité et Accessibilité) et un groupe **Aide**
+  qui ouvre les guides de l'administrateur, du gestionnaire, du professeur et des familles dans le navigateur.
+- Le kit contient le **guide de l'administrateur** (`GUIDE-ADMINISTRATEUR.md`), à remettre à la personne qui fera
+  vivre le site.
+
+### Corrigé
+
+- **Ajouter un professeur pour une personne qui a déjà un compte** (même adresse e-mail, par exemple un
+  administrateur qui enseigne aussi) : la page refusait l'adresse et renvoyait vers « Comptes », où le rôle
+  Professeur demande un professeur… qu'on ne pouvait pas créer sans un nouveau compte. Elle donne maintenant le nom et
+  le rôle du compte, et propose la case **« Relier ce professeur à ce compte »** : la fiche est créée et reliée à ce
+  compte, sans nouveau compte ni invitation. Un compte Lecteur devient Professeur (avec les choix de la page) ; un
+  administrateur ou un gestionnaire garde son rôle et ses droits (un gestionnaire limité à certains agendas reçoit
+  celui-ci). Chaque changement est noté au journal (« Professeur associé : aucun → … »). Un compte déjà relié à un
+  autre professeur reste refusé.
+- **Kit au même numéro que la version en service** : `resco-mise-a-jour` (et le script de mise à jour sans question,
+  qui le lance) répondait « déjà à jour » et n'installait rien, même quand le kit contenait un autre code. Il compare
+  maintenant le repère de fabrication (ligne `commit=` du fichier `BUILD-INFO`) : un tel kit est refusé, rien n'est
+  modifié, et le bilan le dit (`Rendevo : ✗ kit refusé : même numéro que la version en service (…), mais contenu
+  différent. Demandez un kit avec un nouveau numéro.`, code 1). `deploy/upgrade.sh` le dit aussi, au lieu de « La
+  version … est déjà en service. ». Un kit identique à la version en service reste « déjà à jour ».
+
+### Mise à jour
+
+- **Une migration, réversible** : `core.0034_textes_du_site` (textes modifiés et droit de les modifier, vides au
+  départ : le site garde ses textes). Depuis la 0.7.0-rc4, la migration `core.0033_responsable_et_delegue` de la
+  0.7.0-rc5 s'applique aussi. Aucune variable, aucun fichier nginx ni unité systemd à reporter.
+- **Après la mise à jour**, personne n'a le droit de modifier les textes : un administrateur le donne dans la fiche
+  d'un compte (Administration → Comptes, case « Modifier les textes du site »). Rien à faire sur le serveur.
+- **Retour arrière vers la 0.7.0-rc5** (`deploy/rollback.sh`) : la migration `0034` est annulée. Les textes modifiés
+  et le droit de les modifier sont perdus (le site reprend ses textes d'origine). Aucun rendez-vous n'est touché.
+- **Comment mettre à jour** depuis la 0.7.0-rc5 ou la 0.7.0-rc4 : copier `kit-rendevo-0.7.0-rc6.zip` dans `/root`, le
+  décompresser, le vérifier (`sha256sum -c SHA256SUMS` répond `OK`), puis `bash
+  Rendevo-mise-a-jour-automatique-0.7.0-rc6.sh` dans `/root/kit-rendevo-0.7.0-rc6` (dossier d'exploitation, partie A ;
+  guide de mise à jour simple), ou comme avant `resco-mise-a-jour` ou `deploy/upgrade.sh`. La mise à jour garde toutes
+  les données : il ne faut jamais tout effacer et réinstaller pour passer à une nouvelle version.
+
 ## [0.7.0-rc5] - 2026-12-09
 
 > **Cinquième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc4, plus **la
 > désinstallation complète**, pour repartir de zéro sur le même serveur (ou arrêter le service), et **la
 > réinstallation avec les réglages gardés** : l'assistant propose les réponses déjà données, seuls les mots de passe
 > sont à retaper. **Un seul kit**, `kit-rendevo-0.7.0-rc5.zip`, réunit tout (archives, script de mise à jour, guides,
-> **dossier d'exploitation** au format de la DSI en PDF) ; sur le serveur, tout se range dans `/root`. Les **textes du
-> site** (pages des familles, e-mails, motifs d'annulation, message d'information) se modifient dans le navigateur,
-> par les administrateurs qui en ont reçu le droit. **Deux migrations, réversibles.** Elle n'est pas destinée à
-> la production tant que la recette n'est pas terminée.
+> **dossier d'exploitation** au format de la DSI en PDF) ; sur le serveur, tout se range dans `/root`. **Une
+> migration, réversible.** Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
 
 ### Ajouté
 
@@ -75,30 +141,6 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   disparaît, `--sans-dossier-pdf` sert à l'intégration continue (pas de pandoc ni de navigateur). Test
   `scripts/tests/test_dossier.sh` : versions, sommaire, contenu du kit, vérification par `SHA256SUMS`, rien à
   déposer hors de `/root`, et chaque message cité existe encore mot pour mot dans les scripts et les écrans.
-- **Textes du site modifiables dans le navigateur** : Administration → Réglages → **Textes du site**. Sans rien
-  connaître à l'informatique, un administrateur change un titre ou une phrase des pages des familles (accueil, choix
-  du créneau, formulaire, réservation enregistrée, lien personnel, annulation), la formule de politesse, l'objet et la
-  phrase principale des e-mails aux familles (confirmation, réservation à confirmer, rappel, déplacement, annulation)
-  et la phrase « ne pas répondre ». Chaque texte montre son texte d'origine, se modifie dans un formulaire, s'affiche
-  aussitôt (« Voir la page ») et se remet à l'origine d'un clic (« Remettre le texte d'origine »). Les objets et
-  phrases des e-mails acceptent `{date}` et `{heure}` ; une variable inconnue est refusée avec la liste de celles
-  permises. Chaque modification est notée au journal de sécurité (« Texte du site modifié », avant et après).
-- **Droit « Modifier les textes du site »**, en plus du rôle Administrateur : une case de la fiche d'un compte
-  d'administrateur (Administration → Comptes), décochée au départ, comme les autres droits. Pour un autre rôle, elle
-  est retirée à l'enregistrement. Un administrateur sans ce droit voit, sur la page « Textes du site », comment
-  l'obtenir, avec un lien vers sa fiche. Chaque droit donné ou retiré est noté au journal (« Modifier les textes du
-  site : non → oui »).
-- **Message d'information** en haut de l'accueil et du choix du créneau (fermeture pendant les vacances,
-  permanence…), vide au départ : rien ne s'affiche tant qu'il n'est pas rempli. Il se règle dans les textes du site.
-- **Motifs d'annulation modifiables** (liste proposée à la famille qui annule) : un motif par ligne, 10 au plus,
-  « Autre » toujours proposé en dernier. Une famille qui avait ouvert la page avant une modification et choisi un
-  motif retiré entre-temps voit sa liste mise à jour, sans erreur.
-- **« Que voulez-vous faire ? »** : nouvelles tâches (changer un titre, une phrase ou un e-mail, les motifs
-  d'annulation, le message d'information, modifier les pages Confidentialité et Accessibilité) et un groupe **Aide**
-  qui ouvre les guides de l'administrateur, du gestionnaire, du professeur et des familles dans le navigateur.
-- Le kit contient le **guide de l'administrateur** (`GUIDE-ADMINISTRATEUR.md`), à remettre à la personne qui fera
-  vivre le site.
-
 ### Modifié
 
 - **Un seul kit, tout au même endroit** : `kit-rendevo-<version>.zip` remplace le kit d'installation
@@ -165,15 +207,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Mise à jour
 
-- **Deux migrations, réversibles** : `core.0033_responsable_et_delegue` (réglage « Responsable du traitement »,
-  contact du délégué rempli s'il était vide) et `core.0034_textes_du_site` (textes modifiés et droit de les
-  modifier, vides au départ : le site garde ses textes). Aucune variable, aucun fichier nginx ni unité systemd à
-  reporter. La désinstallation ne se lance jamais d'elle-même : rien ne change pour un serveur mis à jour.
-- **Après la mise à jour**, personne n'a le droit de modifier les textes : un administrateur le donne dans la fiche
-  d'un compte (Administration → Comptes, case « Modifier les textes du site »). Rien à faire sur le serveur.
-- **Retour arrière vers la 0.7.0-rc4** (`deploy/rollback.sh`) : les deux migrations sont annulées. Les textes modifiés
-  et le droit de les modifier sont perdus (le site reprend les textes de la 0.7.0-rc4), ainsi que le réglage
-  « Responsable du traitement » ; le contact du délégué garde sa valeur.
+- **Une migration, réversible** : `core.0033_responsable_et_delegue` (réglage « Responsable du traitement »,
+  contact du délégué rempli s'il était vide). Aucune variable, aucun fichier nginx ni unité systemd à reporter. La
+  désinstallation ne se lance jamais d'elle-même : rien ne change pour un serveur mis à jour.
+- **Retour arrière vers la 0.7.0-rc4** (`deploy/rollback.sh`) : la migration est annulée. Le réglage « Responsable du
+  traitement » est perdu ; le contact du délégué garde sa valeur.
 - **Comment mettre à jour** depuis la 0.7.0-rc4 : copier `kit-rendevo-0.7.0-rc5.zip` dans `/root`, le décompresser,
   le vérifier (`sha256sum -c SHA256SUMS` répond `OK`), puis `bash Rendevo-mise-a-jour-automatique-0.7.0-rc5.sh` dans
   `/root/kit-rendevo-0.7.0-rc5` (dossier d'exploitation, partie A ; guide de mise à jour simple), ou comme avant

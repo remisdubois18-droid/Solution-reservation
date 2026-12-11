@@ -28,7 +28,7 @@ Role = StaffUser.Role
 Scope = StaffUser.ContactsScope
 Source = StaffUser.AuthSource
 
-NBSP = " "
+NBSP = "\u00a0"
 
 EMAIL_TAKEN = "Un compte existe déjà avec cette adresse e-mail."
 
@@ -864,6 +864,10 @@ class TeacherCreateForm(TeacherForm):
     """Ajout d'un professeur AVEC son compte de l'espace agents : sans compte, le professeur ne pourrait ni voir ni
     gérer ses rendez-vous. Le compte (rôle Professeur, relié à ce professeur) reçoit une invitation par e-mail.
 
+    Personne qui a déjà un compte (même adresse) : la page propose de lui relier ce professeur (case « Relier ce
+    professeur à ce compte », `existing_account`) au lieu d'en créer un autre. Avant, elle renvoyait vers « Comptes »,
+    où le rôle Professeur demande un professeur… qu'on ne pouvait pas créer sans nouveau compte.
+
     La durée d'un rendez-vous et « Réservation ouverte aux familles » se choisissent ici (ensuite : Disponibilités, et
     le bouton « Retirer de la réservation » / « Remettre dans la réservation »). Le nouveau professeur passe en dernier
     dans l'ordre proposé aux familles (« Changer l'ordre » pour le déplacer)."""
@@ -907,9 +911,21 @@ class TeacherCreateForm(TeacherForm):
         initial=Scope.OWN,
         widget=forms.RadioSelect,
     )
+    link_account = forms.BooleanField(
+        label="Relier ce professeur à ce compte",
+        required=False,
+        help_text=(
+            "La personne garde son compte et son mot de passe\u00a0: aucune invitation n'est envoyée. Un compte "
+            "Lecteur devient Professeur, avec les deux choix ci-dessous\u00a0; un administrateur ou un gestionnaire "
+            "garde son rôle et ses droits."
+        ),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Compte qui a déjà l'adresse saisie, sans professeur associé (clean_account_email) : à relier si la case
+        # « Relier ce professeur à ce compte » est cochée.
+        self.existing_account = None
         # Un nouveau professeur passe en dernier (move_item renumérote ensuite 1, 2, 3…).
         last = Teacher.objects.aggregate(last=Max("position"))["last"]
         self.instance.position = 0 if last is None else last + 1
@@ -944,12 +960,27 @@ class TeacherCreateForm(TeacherForm):
 
     def clean_account_email(self):
         email = self.cleaned_data["account_email"].strip().lower()
-        if StaffUser.objects.filter(email__iexact=email).exists():
+        account = StaffUser.objects.select_related("teacher").filter(email__iexact=email).first()
+        if account is not None and account.teacher_id:
             raise ValidationError(
-                f"{EMAIL_TAKEN} Pour relier un compte existant à un professeur, ouvrez ce compte dans "
-                f"«{NBSP}Comptes{NBSP}» et choisissez le rôle Professeur."
+                f"{EMAIL_TAKEN} Ce compte est déjà relié au professeur «{NBSP}{account.teacher.display_name}{NBSP}»"
+                f"\u00a0: un compte ne se relie qu'à un seul professeur. Choisissez une autre adresse, ou changez son "
+                f"professeur associé dans «{NBSP}Comptes{NBSP}»."
             )
+        self.existing_account = account
         return email
+
+    def clean(self):
+        cleaned = super().clean()
+        account = self.existing_account
+        if account is not None and not cleaned.get("link_account"):
+            self.add_error(
+                "account_email",
+                f"{EMAIL_TAKEN} C'est celui de {account.full_name} ({account.get_role_display()}). Pour lui relier "
+                f"ce professeur, cochez «{NBSP}Relier ce professeur à ce compte{NBSP}» juste en dessous, puis "
+                "enregistrez.",
+            )
+        return cleaned
 
 
 def teacher_snapshot(teacher):

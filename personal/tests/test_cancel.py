@@ -237,7 +237,7 @@ class CancelReasonTests(PersonalTestCase):
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 
     def test_motifs_modifies_dans_les_textes_du_site(self):
-        """Réglages → Textes du site, « Motifs d'annulation proposés » (version 0.7.0-rc5) ; « Autre » reste en dernier."""
+        """Réglages → Textes du site, « Motifs d'annulation proposés » (version 0.7.0-rc6) ; « Autre » reste en dernier."""
         SiteText.objects.create(key="annulation.motifs", text="Grève des transports\nEmpêchement")
         html = self.client.get(self.url).content.decode()
         self.assertIn("<span>Grève des transports</span>", html)

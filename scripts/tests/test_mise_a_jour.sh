@@ -134,6 +134,8 @@ env | grep -q 'secret-tres-reconnaissable' && echo "SECRET VU PAR UPGRADE" >>"$F
 exit "${FAKE_UPGRADE_RC:-0}"
 SH
     chmod 755 "$build/resco-$version/deploy/upgrade.sh"
+    # Repère de fabrication, comme build_release.sh (KIT_COMMIT donné) : sert à reconnaître un kit au même numéro.
+    if [[ -n "${KIT_COMMIT:-}" ]]; then printf 'version=%s\ncommit=%s\n' "$version" "$KIT_COMMIT" >"$build/resco-$version/BUILD-INFO"; fi
     if [[ "$extra" == "intrus" ]]; then mkdir -p "$build/autre" && echo x >"$build/autre/f"; fi
     mkdir -p "$(dirname "$dest")"
     if [[ "$extra" == "intrus" ]]; then
@@ -266,6 +268,20 @@ rm -rf "${WORK:?}/travail"
 make_installed 0.7.0
 maj --rendevo --oui --empreinte "$BON"
 [[ "$RC" -eq 0 && "$OUT" == *"déjà à jour (version 0.7.0)"* ]] && ! logged "upgrade.sh" && ok "kit déjà en service : rien à faire" || fail "déjà en service : $RC $OUT"
+# Même numéro, autre fabrication : refusé clairement (avant : « déjà à jour », et rien n'était installé sans le dire).
+printf 'version=0.7.0\ncommit=aaaa\n' >"$PREFIX/releases/0.7.0/BUILD-INFO"
+reset_kits
+KIT_COMMIT=bbbb make_kit 0.7.0 "$WORK/root/resco-0.7.0.tar.gz"
+maj --rendevo --oui --empreinte "$(empreinte "$WORK/root/resco-0.7.0.tar.gz")"
+[[ "$RC" -eq 1 && "$OUT" == *"son contenu est différent"*"PAS installé"*"nouveau numéro de version"* &&
+    "$OUT" == *"Rendevo : ✗ kit refusé : même numéro que la version en service (0.7.0), mais contenu différent."* &&
+    "$OUT" != *"déjà à jour (version 0.7.0)"* ]] && ! logged "upgrade.sh" &&
+    ok "même numéro, contenu différent : refusé clairement (pas « déjà à jour »), code 1, rien lancé" || fail "même numéro, autre contenu : $RC $OUT"
+reset_kits
+KIT_COMMIT=aaaa make_kit 0.7.0 "$WORK/root/resco-0.7.0.tar.gz"
+maj --rendevo --oui --empreinte "$(empreinte "$WORK/root/resco-0.7.0.tar.gz")"
+[[ "$RC" -eq 0 && "$OUT" == *"déjà à jour (version 0.7.0)"* ]] && ! logged "upgrade.sh" &&
+    ok "même numéro, même fabrication : déjà à jour" || fail "même kit : $RC $OUT"
 reset_kits
 make_kit 0.6.0 "$WORK/root/resco-0.6.0.tar.gz"
 maj --rendevo --oui

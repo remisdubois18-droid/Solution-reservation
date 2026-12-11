@@ -1,4 +1,4 @@
-"""Textes du site modifiables (version 0.7.0-rc5).
+"""Textes du site modifiables (version 0.7.0-rc6).
 
 Aller :
 - droit « peut modifier les textes du site » sur les comptes (`StaffUser.can_edit_texts`), non donné au départ : un

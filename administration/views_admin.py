@@ -200,6 +200,7 @@ from administration.views_teachers import (  # noqa: F401 (ancien chemin d'impor
     account_blocker,
     account_never_used,
     account_used,
+    link_existing_account,
     notification_block,
     own_durations_note,
     teacher_create,

@@ -59,8 +59,9 @@ genre du professeur n'est pas connu.
       {% if not teacher %}
         <section class="form-section" aria-labelledby="teacher-account-title">
           <h2 id="teacher-account-title">Compte de l'espace agents</h2>
-          <p>Le professeur reçoit un compte pour voir et gérer ses rendez-vous (confirmer, déplacer, annuler). Il est créé en même temps que le professeur.</p>
+          <p>Le professeur reçoit un compte pour voir et gérer ses rendez-vous (confirmer, déplacer, annuler). Il est créé en même temps que le professeur. Si la personne a déjà un compte (même adresse e-mail), la page propose de lui relier ce professeur.</p>
           {% include "administration/admin_field.html" with field=form.account_email %}
+          {% if form.existing_account %}{% include "administration/admin_field.html" with field=form.link_account %}{% endif %}
           {% include "administration/admin_field.html" with field=form.account_all_teachers %}
           {% include "administration/admin_field.html" with field=form.account_contacts %}
         </section>

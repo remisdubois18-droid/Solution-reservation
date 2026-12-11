@@ -1161,6 +1161,52 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 0.7.0-rc6 : ce qui change pour un développeur
+
+Sixième version candidate : la 0.7.0-rc5, plus les textes du site modifiables dans le navigateur. Une migration
+(`0034`). **Chaque kit remis porte un nouveau numéro** (fichier `VERSION`) : une version installée n'est jamais
+remplacée par une autre du même numéro (dossier `/opt/resco/releases/<version>`).
+
+- **Textes du site** (Administration → Réglages → Textes du site) : `core/site_texts.py` liste chaque texte
+  modifiable (`TEXTS` : clé, place, libellé, texte d'origine recopié du gabarit mot pour mot, genre `LINE`, `TEXT` ou
+  `LIST`, variables `{date}`/`{heure}` permises, facultatif ou non) ; un texte modifié est une ligne de
+  `core.models.SiteText` (clé, texte, auteur, date), « Remettre le texte d'origine » la supprime. Les gabarits
+  l'affichent avec `{% texte "clé" date=… heure=… %}` (`core/templatetags/resco.py` ; HTML échappé, sauts de ligne en
+  `<br>` ; e-mails en texte brut) et `{% texte_present "clé" as var %}` (encadré seulement si le texte est rempli).
+  Lecture en base : une fois par page (`request._resco_texts`), une fois par e-mail, une fois pour toute une série
+  dans un bloc `site_texts.shared()` (annulation en masse, `cancel_many`). Saisie vérifiée par `site_texts.check()`
+  (longueur, variables connues, motifs : 10 au plus, « Autre » refusé car toujours ajouté). Motifs d'annulation :
+  `site_texts.cancel_reasons()`, valeur envoyée = libellé simplifié (`slugify`), « autre » toujours en dernier
+  (`personal/forms.py`, `CancelForm`). Pages : `administration/views_texts.py`, `forms_texts.py`, gabarits
+  `admin_texts*.html` ; journal : `admin_site_text_updated` (avant/après), `admin_site_text_reset`.
+- **Droit de modifier les textes** : `StaffUser.can_edit_texts`, vérifié par `core.permissions.can_edit_texts`
+  (administrateur ET droit). Case « Modifier les textes du site » du formulaire des comptes (`AccountForm`,
+  `administration/forms_admin.py`), affichée pour le rôle Administrateur et remise à faux pour un autre rôle dans
+  `clean()` ; elle fait partie de `RIGHTS_FIELDS` (journal `admin_rights_changed`, « non → oui »). Un administrateur
+  sans ce droit voit la page `admin_texts_forbidden.html` (403), avec un lien vers sa fiche. Migration
+  `core.0034_textes_du_site` (champ et table ; retour : tout disparaît).
+- **Ajouter un texte modifiable** : une entrée dans `TEXTS` (texte d'origine = celui du gabarit), puis la balise
+  `{% texte "clé" %}` à sa place. `core/tests/test_textes_du_site.py` vérifie que chaque clé sert dans un gabarit, que
+  chaque balise vise une clé connue et que les textes d'origine passent la vérification ;
+  `administration/tests/test_admin_textes.py` couvre la page, le droit et le journal.
+- **Aide dans l'outil** : « Que voulez-vous faire ? » a un groupe « Aide » (`administration/views_guides.py`, `GUIDES`)
+  qui sert les guides de `docs/utilisateur/` en texte brut aux administrateurs (`/gestion/administration/guides/<nom>`).
+- **Kit** : `scripts/build_release.sh` ajoute `docs/utilisateur/guide-administrateur.md` sous le nom
+  `GUIDE-ADMINISTRATEUR.md`.
+- **Kit au même numéro** : `scripts/mise_a_jour.sh` (`kit_build_commit`, `installed_build_commit`) compare la ligne
+  `commit=` de `BUILD-INFO` dans l'archive du kit (lue avec `tar -O`, sans rien extraire) et dans la version en
+  service : différente, le kit est refusé (`RENDEVO_CODE=1`) au lieu de « déjà à jour » ; inconnue d'un côté, rien ne
+  change. `deploy/upgrade.sh` fait la même comparaison avant de dire « déjà en service ». Tests :
+  `scripts/tests/test_mise_a_jour.sh` (faux kits avec `KIT_COMMIT`) et `scripts/tests/test_retour_et_mise_a_jour.sh`
+  (cas 10).
+- **Professeur relié à un compte existant** : `TeacherCreateForm` (`administration/forms_admin.py`) garde dans
+  `existing_account` le compte qui a déjà l'adresse saisie (sans professeur associé ; déjà relié : refus) et exige la
+  case `link_account`, affichée seulement dans ce cas ; `link_existing_account` (`administration/views_teachers.py`)
+  crée la fiche et la relie, Lecteur → Professeur (choix « Agendas » et « Coordonnées » de la page), gestionnaire
+  limité : fiche ajoutée à `perimeter` ; aucune invitation ; journal `admin_teacher_created` et
+  `admin_rights_changed`. Tests : `TeacherLinkedToExistingAccountTests` (`administration/tests/test_admin_teachers.py`).
+- **Ordre des versions** : 0.7.0-rc5 < 0.7.0-rc6 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
 ### Version 0.7.0-rc5 : ce qui change pour un développeur
 
 Cinquième version candidate : la 0.7.0-rc4, plus la désinstallation complète et la réinstallation avec les réglages
@@ -1222,33 +1268,8 @@ gardés, et la page « Confidentialité » reprise du texte du délégué à la 
   texte standard comme avec celui de l'administrateur. Migration `core.0033_responsable_et_delegue` : ajoute le champ,
   remplit `dpo_contact` s'il est vide (un contact saisi reste) ; au retour, le champ disparaît et le contact garde sa
   valeur. Tests : `core/tests/test_mentions_du_delegue.py`.
-- **Textes du site** (Administration → Réglages → Textes du site) : `core/site_texts.py` liste chaque texte
-  modifiable (`TEXTS` : clé, place, libellé, texte d'origine recopié du gabarit mot pour mot, genre `LINE`, `TEXT` ou
-  `LIST`, variables `{date}`/`{heure}` permises, facultatif ou non) ; un texte modifié est une ligne de
-  `core.models.SiteText` (clé, texte, auteur, date), « Remettre le texte d'origine » la supprime. Les gabarits
-  l'affichent avec `{% texte "clé" date=… heure=… %}` (`core/templatetags/resco.py` ; HTML échappé, sauts de ligne en
-  `<br>` ; e-mails en texte brut) et `{% texte_present "clé" as var %}` (encadré seulement si le texte est rempli).
-  Lecture en base : une fois par page (`request._resco_texts`), une fois par e-mail, une fois pour toute une série
-  dans un bloc `site_texts.shared()` (annulation en masse, `cancel_many`). Saisie vérifiée par `site_texts.check()`
-  (longueur, variables connues, motifs : 10 au plus, « Autre » refusé car toujours ajouté). Motifs d'annulation :
-  `site_texts.cancel_reasons()`, valeur envoyée = libellé simplifié (`slugify`), « autre » toujours en dernier
-  (`personal/forms.py`, `CancelForm`). Pages : `administration/views_texts.py`, `forms_texts.py`, gabarits
-  `admin_texts*.html` ; journal : `admin_site_text_updated` (avant/après), `admin_site_text_reset`.
-- **Droit de modifier les textes** : `StaffUser.can_edit_texts`, vérifié par `core.permissions.can_edit_texts`
-  (administrateur ET droit). Case « Modifier les textes du site » du formulaire des comptes (`AccountForm`,
-  `administration/forms_admin.py`), affichée pour le rôle Administrateur et remise à faux pour un autre rôle dans
-  `clean()` ; elle fait partie de `RIGHTS_FIELDS` (journal `admin_rights_changed`, « non → oui »). Un administrateur
-  sans ce droit voit la page `admin_texts_forbidden.html` (403), avec un lien vers sa fiche. Migration
-  `core.0034_textes_du_site` (champ et table ; retour : tout disparaît).
-- **Ajouter un texte modifiable** : une entrée dans `TEXTS` (texte d'origine = celui du gabarit), puis la balise
-  `{% texte "clé" %}` à sa place. `core/tests/test_textes_du_site.py` vérifie que chaque clé sert dans un gabarit, que
-  chaque balise vise une clé connue et que les textes d'origine passent la vérification ;
-  `administration/tests/test_admin_textes.py` couvre la page, le droit, le journal et la commande.
-- **Aide dans l'outil** : « Que voulez-vous faire ? » a un groupe « Aide » (`administration/views_guides.py`, `GUIDES`)
-  qui sert les guides de `docs/utilisateur/` en texte brut aux administrateurs (`/gestion/administration/guides/<nom>`).
 - **Kit** : `scripts/build_release.sh` ajoute `docs/exploitation/repartir-de-zero.md` au kit d'installation, sous le
-  nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`, et `docs/utilisateur/guide-administrateur.md` sous le nom
-  `GUIDE-ADMINISTRATEUR.md`.
+  nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
 - **Ordre des versions** : 0.7.0-rc4 < 0.7.0-rc5 < 0.7.0 (`scripts/tests/test_versions.sh`).
 
 ### Version 0.7.0-rc4 : ce qui change pour un développeur

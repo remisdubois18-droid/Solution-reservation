@@ -229,8 +229,13 @@ dans lequel les familles voient les professeurs.
   (obligatoire), case **« Voir aussi tous les agendas de ses collègues (sans les gérer) »** (décochée : il ne voit
   que son agenda) et **coordonnées des familles** de ses rendez-vous. Le compte (rôle Professeur, relié à ce
   professeur) est créé en même temps et reçoit une **invitation** pour choisir son mot de passe : sans compte, le
-  professeur ne peut ni confirmer, ni déplacer, ni annuler ses rendez-vous. Adresse déjà utilisée par un compte :
-  ouvrez ce compte dans « Comptes » et donnez-lui le rôle Professeur.
+  professeur ne peut ni confirmer, ni déplacer, ni annuler ses rendez-vous. **La personne a déjà un compte** (même
+  adresse e-mail, par exemple un administrateur qui enseigne aussi) : la page le dit, avec le nom et le rôle du
+  compte, et propose la case **« Relier ce professeur à ce compte »** ; cochez-la, puis **Ajouter ce professeur**. La
+  fiche est reliée à ce compte, sans nouveau compte ni invitation : la personne se connecte comme d'habitude. Un
+  compte Lecteur devient Professeur (avec les deux choix ci-dessus) ; un administrateur ou un gestionnaire garde son
+  rôle et ses droits (un gestionnaire limité à certains agendas reçoit aussi celui-ci). Un compte déjà relié à un
+  autre professeur est refusé.
 - **Notifications** : adresse e-mail de notification (laissée vide à l'ajout : celle du compte est reprise, si elle
   est dans les domaines autorisés ; vidée plus tard sur sa fiche, aucun e-mail n'est envoyé au professeur), « Un
   e-mail à chaque rendez-vous pris, déplacé ou annulé », « Un récapitulatif quotidien » et son heure. Aucun e-mail ne

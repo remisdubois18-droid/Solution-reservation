@@ -151,7 +151,12 @@ def teacher_order(request):
 def teacher_create(request):
     """Ajout d'un professeur et de son compte (rôle Professeur, invitation par e-mail), enregistrés ensemble."""
     form = TeacherCreateForm(posted_data(request))
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and form.existing_account is not None:
+        # Adresse d'un compte existant, case « Relier ce professeur à ce compte » cochée (sinon formulaire refusé).
+        teacher = link_existing_account(request, form)
+        if teacher is not None:
+            return redirect("administration:teacher_edit", pk=teacher.pk)
+    elif request.method == "POST" and form.is_valid():
         if not allow_mail_action(request):
             form.add_error(None, TOO_MANY_MAILS)
         else:
@@ -213,6 +218,49 @@ def teacher_create(request):
         teacher=None,
         color=DEFAULT_COLOR,
     )
+
+
+def link_existing_account(request, form):
+    """« Ajouter un professeur » avec l'adresse d'un compte existant : la fiche est créée et reliée à ce compte, sans
+    nouveau compte ni invitation. Un compte Lecteur devient Professeur (avec les choix « Agendas » et « Coordonnées
+    des familles » de la page) ; un gestionnaire limité à certains agendas reçoit celui-ci, pour voir et gérer ses
+    propres rendez-vous ; un administrateur garde ses droits. Renvoie le professeur créé, ou None si le compte a été
+    relié à un autre professeur entre-temps (erreur ajoutée au formulaire)."""
+    data = form.cleaned_data
+    with transaction.atomic():
+        account = StaffUser.objects.select_for_update().get(pk=form.existing_account.pk)
+        if account.teacher_id:
+            form.add_error("account_email", f"{EMAIL_TAKEN} Il vient d'être relié à un autre professeur.")
+            return None
+        before = account_snapshot(account)
+        teacher = form.save(commit=False)
+        if not teacher.notification_email and mail_service.domain_allowed(
+            account.email, mail_service.notification_domains()
+        ):
+            teacher.notification_email = account.email  # ses notifications arrivent dans sa boîte
+        teacher.save()
+        account.teacher = teacher
+        fields = ["teacher"]
+        if account.role == Role.READER:
+            account.role = Role.PROFESSOR
+            account.all_teachers = data["account_all_teachers"]
+            account.contacts_scope = data["account_contacts"]
+            fields += ["role", "all_teachers", "contacts_scope"]
+        account.save(update_fields=fields)
+        if account.role == Role.MANAGER and not account.all_teachers:
+            account.perimeter.add(teacher)
+    log(request, "admin_teacher_created", teacher=teacher.pk, name=teacher.display_name)
+    rights = snapshot_changes(before, account_snapshot(account), RIGHTS_FIELDS)
+    if rights:
+        log_about(request, "admin_rights_changed", account, changes=rights)
+    messages.success(
+        request,
+        f"Fiche créée pour {teacher.display_name} et reliée au compte existant de {account.full_name} "
+        f"({account.email}, rôle {account.get_role_display()})\u00a0: aucune invitation n'est envoyée, la personne se "
+        "connecte comme d'habitude. Il reste à ajouter ses horaires habituels (bouton «\u00a0Disponibilités\u00a0» en "
+        "haut de sa fiche), pour que des créneaux soient proposés aux familles.",
+    )
+    return teacher
 
 
 @administrator_required

@@ -1,4 +1,4 @@
-"""Réglages → Textes du site (version 0.7.0-rc5) : réservés aux administrateurs qui ont le droit « Modifier les
+"""Réglages → Textes du site (version 0.7.0-rc6) : réservés aux administrateurs qui ont le droit « Modifier les
 textes du site », une case de la fiche de leur compte (Administration → Comptes).
 
 Un texte enregistré s'affiche aussitôt, « Remettre le texte d'origine » annule, et chaque changement (texte ou droit)

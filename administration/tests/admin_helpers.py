@@ -38,7 +38,7 @@ PAGE_ROUTES = [
     ("data_settings", {"subject": "conservation"}),
     ("data_settings", {"subject": "informations"}),
     ("data_settings", {"subject": "connexions"}),
-    # Textes du site (version 0.7.0-rc5) : l'administrateur des tests a le droit « Modifier les textes du site ».
+    # Textes du site (version 0.7.0-rc6) : l'administrateur des tests a le droit « Modifier les textes du site ».
     ("site_texts", {}),
     ("site_text_edit", {"key": "accueil.titre"}),
     ("site_text_edit", {"key": "annulation.motifs"}),

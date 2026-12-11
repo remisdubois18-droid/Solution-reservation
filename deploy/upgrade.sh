@@ -3,7 +3,7 @@
 # Rendevo — mise à jour vers une nouvelle version, avec retour automatique en cas d'échec.
 #
 # À lancer en root, depuis le dossier de la NOUVELLE archive décompressée :
-#     tar xzf resco-0.7.0-rc5.tar.gz && cd resco-0.7.0-rc5
+#     tar xzf resco-0.7.0-rc6.tar.gz && cd resco-0.7.0-rc6
 #     ./deploy/upgrade.sh
 #
 # Déroulement :
@@ -95,7 +95,15 @@ OLD_VERSION="$(release_version "$OLD")"
 NEW_VERSION="$(release_version "$SRC_DIR")"
 validate_version "$NEW_VERSION"
 NEW="$RESCO_PREFIX/releases/$NEW_VERSION"
-[[ "$NEW_VERSION" != "$OLD_VERSION" ]] || die "La version $NEW_VERSION est déjà en service."
+if [[ "$NEW_VERSION" == "$OLD_VERSION" ]]; then
+    # Même numéro, mais fabriquée à partir d'un autre code (repère « commit= » de BUILD-INFO) : la version en service
+    # ne peut pas être remplacée par une autre du même numéro (dossier releases/<version>). Le dire clairement.
+    if [[ -r "$SRC_DIR/BUILD-INFO" && -r "$OLD/BUILD-INFO" ]] &&
+        [[ "$(sed -n 's/^commit=//p' "$SRC_DIR/BUILD-INFO")" != "$(sed -n 's/^commit=//p' "$OLD/BUILD-INFO")" ]]; then
+        die "Cette archive porte le même numéro que la version en service ($OLD_VERSION), mais son contenu est différent : elle ne peut pas la remplacer. Il faut une archive avec un nouveau numéro de version."
+    fi
+    die "La version $NEW_VERSION est déjà en service."
+fi
 if version_older_than "$NEW_VERSION" "$OLD_VERSION"; then
     log_warn "La version $NEW_VERSION est plus ANCIENNE que la version en service ($OLD_VERSION)."
     ask_yes_no "Continuer quand même (pour un simple retour en arrière, préférez rollback.sh) ?" n || die "Opération annulée."

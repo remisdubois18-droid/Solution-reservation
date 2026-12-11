@@ -20,6 +20,8 @@
 #      demander « version plus ANCIENNE » (il le demande dans l'autre sens) ; rollback.sh ramène la 0.7.0-rc2 à la
 #      0.7.0-rc1 en annulant core 0028, 0027 puis 0026 (base ramenée à core 0025) et donne upgrade.sh pour revenir à
 #      la rc2.
+#   6. archive au même numéro que la version en service : refusée avant toute sauvegarde ; si elle a été fabriquée à
+#      partir d'un autre code (repère « commit= » de BUILD-INFO), le message le dit et demande un nouveau numéro.
 #
 # Prérequis : bash, coreutils, python3 (module venv), être root (les scripts l'exigent). Ni réseau, ni base.
 # Usage :  sudo scripts/tests/test_retour_et_mise_a_jour.sh
@@ -271,6 +273,25 @@ logged "0.7.0-rc2 manage.py migrate --noinput core 0025_rappels_cloche_et_fenetr
     ok "migrations 0028, 0027 et 0026 annulées avec le code de la rc2 (base ramenée à core 0025)" || fail "annulation absente : $(cat "$WORK/log")"
 grep -q "cd /root/kit-rendevo-0.7.0-rc2/resco-0.7.0-rc2 && ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.7.0-rc2" "$WORK/out" &&
     ok "pour revenir à la 0.7.0-rc2, le message donne upgrade.sh" || fail "message : $(tail -4 "$WORK/out")"
+
+echo "== 10. upgrade.sh : archive au même numéro que la version en service"
+fresh_install 0.4.0
+printf 'version=0.4.0\ncommit=aaaa\n' >"$PREFIX/releases/0.4.0/BUILD-INFO"
+ARCHIVE="$WORK/resco-0.4.0"
+rm -rf "$ARCHIVE"; mkdir -p "$ARCHIVE/wheelhouse"
+cp -r "$REPO/deploy" "$REPO/scripts" "$ARCHIVE/"
+echo "0.4.0" >"$ARCHIVE/VERSION"
+printf 'version=0.4.0\ncommit=bbbb\n' >"$ARCHIVE/BUILD-INFO"
+run "$ARCHIVE/deploy/upgrade.sh"
+[[ "$RC" -eq 1 ]] && grep -q "même numéro que la version en service (0.4.0), mais son contenu est différent" "$WORK/out" &&
+    grep -q "nouveau numéro de version" "$WORK/out" && ! logged "sauvegarde" &&
+    ok "même numéro, autre fabrication : refus clair, avant toute sauvegarde" || fail "même numéro, autre contenu : code $RC $(cat "$WORK/out")"
+printf 'version=0.4.0\ncommit=aaaa\n' >"$ARCHIVE/BUILD-INFO"
+run "$ARCHIVE/deploy/upgrade.sh"
+[[ "$RC" -eq 1 ]] && grep -q "La version 0.4.0 est déjà en service." "$WORK/out" && ! grep -q "contenu est différent" "$WORK/out" &&
+    ok "même archive : « déjà en service »" || fail "même archive : code $RC $(cat "$WORK/out")"
+[[ "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.4.0" && -f "$PREFIX/releases/0.4.0/manage.py" ]] &&
+    ok "version en service intacte" || fail "version en service touchée"
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then echo "TOUS LES CONTRÔLES PASSENT"; exit 0; else echo "$FAILURES CONTRÔLE(S) EN ÉCHEC"; exit 1; fi

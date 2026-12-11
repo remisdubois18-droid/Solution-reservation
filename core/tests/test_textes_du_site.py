@@ -1,4 +1,4 @@
-"""Textes du site modifiables (version 0.7.0-rc5, core/site_texts.py).
+"""Textes du site modifiables (version 0.7.0-rc6, core/site_texts.py).
 
 - Chaque texte de la liste est affiché par un gabarit (ou lu par le code, pour les motifs d'annulation), et chaque
   balise {% texte %} des gabarits vise un texte connu.

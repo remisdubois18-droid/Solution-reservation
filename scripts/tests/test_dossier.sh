@@ -61,6 +61,8 @@ MESSAGES=(
     "(empreinte conforme)."
     "Version en service :"
     "Kit trouvé, mais pas celui attendu"
+    "✓ déjà à jour"
+    "✗ kit refusé : même numéro que la version en service"
     "Mise à jour automatique terminée."
     "INTERVENTION nécessaire"
     "sources de mises à jour injoignables"
