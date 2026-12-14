@@ -1182,6 +1182,8 @@ Onzième version candidate : la 0.7.0-rc10, plus trois scripts de réglage sépa
   nginx, changement de nom, annuaire seul, système seul) ; `scripts/tests/test_desinstaller.sh` (réglages en place
   sans ligne dans `/etc/hosts`).
 - **Ordre des versions** : 0.7.0-rc10 < 0.7.0-rc11 < 0.7.0 (`scripts/tests/test_versions.sh`).
+- **Dépendances** : Django 5.2.20 (correctifs de sécurité ; `pip-audit` refusait la 5.2.19). `requirements.in`,
+  `requirements.txt` (bloc Django seul), `core/third_party.py` et `THIRD-PARTY-NOTICES.md` suivent.
 
 ### Version 0.7.0-rc10 : ce qui change pour un développeur
 

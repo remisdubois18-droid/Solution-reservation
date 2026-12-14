@@ -4,6 +4,8 @@
 Inventaire établi le 16 octobre 2026 pour la version 0.3.0 du code (dépôt au commit `3577e69`, archive de livraison `dist/resco-0.3.0.tar.gz` construite au commit `b4eaa5d`).
 **Mis à jour le 16 octobre 2026** pour la connexion facultative des agents par l'annuaire (LDAP / Active Directory) : ajout de `ldap3` 2.9.1 et de sa dépendance `pyasn1` 0.6.4, soit **14 roues** (`requirements.txt` du commit `f1eb2b1`) ; les deux nouvelles roues ont été téléchargées depuis PyPI, contrôlées par leurs empreintes SHA-256 et examinées fichier par fichier (§10).
 **Mis à jour le 4 novembre 2026** : `pyasn1` passe de 0.6.4 à 0.6.5 (correctifs de sécurité, §10.3) ; même licence, mêmes fichiers et mêmes en-têtes que la 0.6.4, toujours **14 roues**.
+**Mis à jour le 14 décembre 2026** : `Django` passe de 5.2.19 à 5.2.20 (correctifs de sécurité) ; même licence (`BSD-3-Clause`). Les fichiers de licence de la roue 5.2.20 (et ceux de ses sous-dossiers) sont identiques à ceux de la 5.2.19 ; seule la liste des auteurs (`AUTHORS`) compte un contributeur de plus.
+
 **Mis à jour le 27 novembre 2026** : `Django` passe de 5.2.18 à 5.2.19 et `gunicorn` de 23.0.0 à 27.0.1 (correctifs de sécurité) ; mêmes licences (`BSD-3-Clause`, `MIT`). Depuis sa version 26.1, gunicorn ne dépend plus d'aucune bibliothèque : `packaging` n'est plus livré, soit **13 roues**. Les fichiers de licence de la roue Django 5.2.19 (et ceux de ses sous-dossiers) sont identiques à ceux de la 5.2.18 ; dans la roue gunicorn 27.0.1, seule l'année du premier copyright change (2009-2026, annexe A4), et le fichier est rangé dans `dist-info/licenses/`.
 
 > **À RELIRE AVANT SIGNATURE OU DIFFUSION.** Ce document doit être relu par le service juridique de [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] et, idéalement, par un conseil de l'auteur [NOM Prénom DE L'AUTEUR] avant toute signature de la licence ou de la convention, et avant toute diffusion de l'archive. Il a été établi avec l'aide d'un outil d'IA à partir des métadonnées et des fichiers de licence **réellement présents dans les paquets** ; ce n'est pas un avis juridique. Les points incertains sont signalés au §11.
@@ -42,7 +44,7 @@ Source : `requirements.txt` (`requirements.in` pour les bibliothèques directes)
 
 | Paquet | Version | Rôle | Licence (SPDX) | Titulaire du droit d'auteur | Livrable dans l'archive ? | Mention ou obligation |
 |---|---|---|---|---|---|---|
-| Django | 5.2.19 | direct : framework | `BSD-3-Clause` ; code issu de la bibliothèque standard Python sous `PSF-2.0` (fichier `LICENSE.python` de la roue) ; éléments tiers non utilisés, §7.4 | Django Software Foundation et contributeurs | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A5) ; ne pas utiliser le nom « Django » pour promouvoir l'application sans accord. |
+| Django | 5.2.20 | direct : framework | `BSD-3-Clause` ; code issu de la bibliothèque standard Python sous `PSF-2.0` (fichier `LICENSE.python` de la roue) ; éléments tiers non utilisés, §7.4 | Django Software Foundation et contributeurs | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A5) ; ne pas utiliser le nom « Django » pour promouvoir l'application sans accord. |
 | asgiref | 3.12.1 | indirect (Django) | `BSD-3-Clause` | Django Software Foundation et contributeurs | Oui | Idem (annexe A6). |
 | sqlparse | 0.6.0 | indirect (Django) | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Andi Albrecht | Oui | Idem (annexe A9). |
 | psycopg | 3.2.13 | direct : pilote PostgreSQL, partie Python | `LGPL-3.0-only` | Daniele Varrazzo et l'équipe Psycopg | Oui, **avec conditions** | Voir §5 (texte LGPL, GPL, remplacement, sources). |
@@ -159,7 +161,7 @@ Le balisage (`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, extr
 
 Ces éléments voyagent dans la roue Django, avec leurs fichiers de licence. L'application n'active pas `django.contrib.admin` (absent de `INSTALLED_APPS`) : les fichiers statiques de l'administration Django **ne sont ni collectés ni servis**. Ils sont redistribués avec la roue, ce qui est permis, et ne doivent pas être retirés (empreinte de la roue).
 
-| Contenu (dans la roue Django 5.2.19) | Licence | Titulaire | Utilisé par Rendevo ? |
+| Contenu (dans la roue Django 5.2.20) | Licence | Titulaire | Utilisé par Rendevo ? |
 |---|---|---|---|
 | jQuery 3.7.1 (`admin/js/vendor/jquery`) | `MIT` | OpenJS Foundation et contributeurs | Non |
 | Select2 4.0.13 (`admin/js/vendor/select2`, `admin/css/vendor/select2`) | `MIT` | Kevin Brown, Igor Vaynberg, contributeurs Select2 | Non |
@@ -169,7 +171,7 @@ Ces éléments voyagent dans la roue Django, avec leurs fichiers de licence. L'a
 | `django.dispatch` (signaux), dérivé de PyDispatcher | `BSD-3-Clause` | Patrick K. O'Brien et contributeurs | **Oui** (noyau de Django) |
 | Code recopié de la bibliothèque standard Python | `PSF-2.0` | Python Software Foundation | **Oui** (noyau de Django) |
 
-Les textes figurent dans la roue : `django-5.2.19.dist-info/licenses/LICENSE`, `LICENSE.python`, et les fichiers `LICENSE` des sous-dossiers ci-dessus.
+Les textes figurent dans la roue : `django-5.2.20.dist-info/licenses/LICENSE`, `LICENSE.python`, et les fichiers `LICENSE` des sous-dossiers ci-dessus.
 
 ## 8. Outils de développement et de test (non distribués)
 
@@ -379,9 +381,9 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### A5. BSD-3-Clause : Django 5.2.19
+### A5. BSD-3-Clause : Django 5.2.20
 
-Source du texte : roue django-5.2.19, dist-info/licenses/LICENSE.
+Source du texte : roue django-5.2.20, dist-info/licenses/LICENSE.
 
 ```text
 Copyright (c) Django Software Foundation and individual contributors.

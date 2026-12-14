@@ -32,7 +32,7 @@ class Component:
 
 # Bibliothèques Python installées depuis wheelhouse/ (une ligne par paquet de requirements.txt).
 PYTHON_PACKAGES = (
-    Component("Django", "5.2.19", "cadre applicatif", "BSD-3-Clause", "Django Software Foundation et contributeurs"),
+    Component("Django", "5.2.20", "cadre applicatif", "BSD-3-Clause", "Django Software Foundation et contributeurs"),
     Component(
         "asgiref", "3.12.1", "dépendance de Django", "BSD-3-Clause", "Django Software Foundation et contributeurs"
     ),

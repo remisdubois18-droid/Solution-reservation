@@ -40,6 +40,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - Aux questions de l'assistant, « aucun » efface une valeur proposée entre crochets, là où une réponse vide est
   permise (par exemple : plus de relais de la DSI devant le serveur).
 
+### Sécurité
+
+- Django 5.2.20 (au lieu de 5.2.19) : correctifs de sécurité publiés pour la branche 5.2. Licence inchangée
+  (`THIRD-PARTY-NOTICES.md`).
+
 ### Corrigé
 
 - `deploy/desinstaller.sh --reglages-seulement` (lecture des réglages en place quand on relance l'assistant) s'arrêtait
@@ -48,7 +53,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Mise à jour
 
-- Aucune migration, aucune variable nouvelle. Retour vers la 0.7.0-rc10 sans perte.
+- Aucune migration, aucune variable nouvelle. Retour vers la 0.7.0-rc10 sans perte (elle revient à Django 5.2.19).
 
 ## [0.7.0-rc10] - 2026-12-11
 
