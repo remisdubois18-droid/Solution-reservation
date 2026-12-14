@@ -14,6 +14,14 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+### Corrigé
+
+- **Réglages gardés quand le contrôleur de l'annuaire n'est pas dans `/etc/hosts`** : si la connexion par l'annuaire
+  est réglée mais que `/etc/hosts` n'a pas la ligne posée par l'assistant (contrôleur trouvé par le DNS de la DSI, ou
+  ligne retirée), `deploy/desinstaller.sh` s'arrêtait avant d'écrire le fichier des réglages. L'assistant relancé ne
+  proposait alors aucun réglage en place, et une désinstallation ne gardait pas les réglages. Le fichier est désormais
+  écrit, avec l'adresse IP du contrôleur laissée vide.
+
 ## [0.7.0-rc10] - 2026-12-11
 
 > **Dixième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc9, plus **une seule

@@ -210,7 +210,10 @@ EOF
             nom="$(reglage RESCO_LDAP_URI)"
             nom="${nom#*://}"
             nom="${nom%%[:/]*}"
-            ip="$(grep -F "$HOSTS_MARK" "$HOSTS_FILE" 2>/dev/null | awk -v n="${nom,,}" 'tolower($2) == n { print $1; exit }')"
+            # Sans ligne de l'assistant dans /etc/hosts (contrôleur trouvé par le DNS, ligne retirée), grep ne trouve rien :
+            # l'adresse reste vide, sans arrêter le script avant d'avoir écrit les réglages.
+            ip="$(grep -F "$HOSTS_MARK" "$HOSTS_FILE" 2>/dev/null |
+                awk -v n="${nom,,}" 'tolower($2) == n { print $1; exit }' || true)"
             printf 'ANNUAIRE=oui\nANNUAIRE_ADRESSE=%s\nANNUAIRE_IP=%s\nANNUAIRE_AUTORITE=%s\nANNUAIRE_COMPTE=%s\n' \
                 "$(reglage RESCO_LDAP_URI)" "$ip" "$autorite" "$(reglage RESCO_LDAP_BIND_DN)"
             printf 'ANNUAIRE_BASE=%s\nANNUAIRE_FILTRE=%s\nANNUAIRE_ATTRIBUT=%s\nANNUAIRE_SEUIL=%s\nANNUAIRE_FENETRE=%s\n' \

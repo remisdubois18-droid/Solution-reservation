@@ -442,6 +442,17 @@ done
 [[ "$(sed -n 's/^SMTP_HOTE=//p' "$EN_PLACE")" == "relais.ville.fr" && "$(sed -n 's/^ADMIN_EMAIL=//p' "$EN_PLACE")" == "admin@ville.fr" &&
     "$(sed -n 's/^ANNUAIRE_AUTORITE=//p' "$EN_PLACE")" == "$S/etc/resco/ldap-ca.pem" ]] && ! grep -q 'valeur-secrete' "$EN_PLACE" &&
     ok "--reglages-seulement : relais, administrateur, autorité en place, aucun mot de passe" || fail "réglages en place : $(cat "$EN_PLACE")"
+# Annuaire réglé mais aucune ligne de l'assistant dans /etc/hosts (contrôleur trouvé par le DNS de la DSI, ou ligne
+# retirée) : le fichier est écrit quand même, avec l'adresse du contrôleur vide.
+grep -vF "$MARK_HOSTS" "$WORK/hosts.avant" >"$S/hosts"
+rm -f "$EN_PLACE"
+OUT="$(faux_serveur "$REPO/deploy/desinstaller.sh" --reglages-seulement "$EN_PLACE" </dev/null 2>&1)"; RC=$?
+[[ "$RC" -eq 0 && -f "$EN_PLACE" && "$(sed -n 's/^ANNUAIRE=//p' "$EN_PLACE")" == "oui" &&
+    "$(sed -n 's/^ANNUAIRE_ADRESSE=//p' "$EN_PLACE")" == "ldaps://dc1.ville.local:636" ]] &&
+    grep -qx 'ANNUAIRE_IP=' "$EN_PLACE" && grep -qx 'SMTP_HOTE=relais.ville.fr' "$EN_PLACE" &&
+    ok "--reglages-seulement sans ligne du contrôleur dans /etc/hosts : réglages écrits, adresse du contrôleur vide" ||
+    fail "--reglages-seulement sans ligne du contrôleur ($RC) : $OUT ; $(cat "$EN_PLACE" 2>/dev/null)"
+cp "$WORK/hosts.avant" "$S/hosts"
 
 # assistant_installe 'code' : fonctions de l'assistant chargées, sur le faux serveur installé ; OUT.
 assistant_installe() {
